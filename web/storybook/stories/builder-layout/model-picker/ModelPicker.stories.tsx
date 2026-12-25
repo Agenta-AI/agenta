@@ -14,12 +14,11 @@ const ModelViewFrame = () => {
             className="ag-panel-raised flex h-[720px] flex-col border border-solid border-border"
             style={{width: 440}}
         >
-            <div data-testid="panel-view" className="flex min-h-0 flex-1 flex-col pt-3.5">
+            <div data-testid="panel-view" className="flex min-h-0 flex-1 flex-col">
                 <ModelPickerList
-                    options={MODEL_PICKER_GROUPS}
+                    state={{kind: "ready", groups: MODEL_PICKER_GROUPS}}
                     selectedKey={picked}
                     onChange={(_value, option) => setPicked(option.key ?? option.value)}
-                    searchPlaceholder="Search models"
                     onManageProviders={() => undefined}
                 />
             </div>
@@ -36,5 +35,5 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
-/** F01 f2: Agenta, an organization key, a key and a subscription; the signed-out one is left out. */
+/** F01 f2: Agenta, an organization key, a key and a subscription. */
 export const Grouped: Story = {}

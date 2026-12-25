@@ -1,4 +1,4 @@
-import {useId, type MouseEvent, type ReactNode} from "react"
+import {useId, type ComponentProps, type MouseEvent, type ReactNode} from "react"
 
 import {
     CaretRightIcon,
@@ -27,7 +27,8 @@ import {useListLines} from "./list-group"
 import {PART} from "./part-metrics"
 
 export type ListRowEnd =
-    | {kind: "value"; text: string; mono?: boolean; badge?: RowBadge}
+    /** `wideOnly`: not drawn at the phone size (a person's email). */
+    | {kind: "value"; text: string; mono?: boolean; wideOnly?: boolean; badge?: RowBadge}
     /** `hoverAction` takes the badge's place on hover and focus, and shows beside it on touch. */
     | {kind: "badge"; badge: RowBadge; hoverAction?: ListRowAction}
     | {
@@ -48,7 +49,8 @@ export type ListRowEnd =
           disabledReason?: string
           badge?: RowBadge
       }
-    | {kind: "busy"; label: string}
+    /** "busy" blocks the row; a "running" row (a live session) still opens. */
+    | {kind: "busy" | "running"; label: string}
     /** The text takes the second line, in every list. */
     | {kind: "error"; text: string; action?: {label: string; onSelect: () => void; busy?: boolean}}
     | {kind: "locked"; reason: string}
@@ -67,30 +69,42 @@ export interface ListRowAction {
 
 /** What the whole row does: a view opens (a caret), or the row picks something (no caret). */
 type ListRowPress =
-    | {onOpen: () => void; onPick?: never; checkbox?: never}
-    | {onPick: () => void; onOpen?: never; checkbox?: never}
+    | {onOpen: (() => void) | undefined; onPick?: never; checkbox?: never; trigger?: never}
+    | {onPick: (() => void) | undefined; onOpen?: never; checkbox?: never; trigger?: never}
     | {
           checkbox: {checked: boolean | "indeterminate"; onChange: (next: boolean) => void}
           onOpen?: never
           onPick?: never
+          trigger?: never
       }
-    | {onOpen?: never; onPick?: never; checkbox?: never}
+    /** The row opens a popover: the props its `asChild` trigger hands down. */
+    | {trigger: ComponentProps<"button">; onOpen?: never; onPick?: never; checkbox?: never}
+    | {onOpen?: never; onPick?: never; checkbox?: never; trigger?: never}
 
 export type ListRowProps = ListRowPress & {
     /** The Mark at 24px (an `IconTile`, a logo, a person's `AvatarBox`). */
     mark?: ReactNode
     title: string
+    /** A chip beside the title (a connection's scope). */
+    titleChip?: ReactNode
+    /** The title says what to do, not what is set ("Choose a model"). */
+    mutedTitle?: boolean
     mono?: boolean
     /** The second line. In a one-line list it is the row's tooltip. */
-    meta?: string
+    meta?: ReactNode
     /** Up to three clamped lines under the title (AGENTS.md). */
     preview?: string
     /** The hover text, in place of `meta`. */
     tooltip?: ReactNode
     end?: ListRowEnd
     actions?: readonly ListRowAction[]
-    /** Rows of a ··· button after `actions`. */
-    menu?: {label: string; items: readonly RowMenuItem[]}
+    /** Rows of a ··· button after `actions`. `panel`: what one of its rows opens, at the button. */
+    menu?: {
+        label: string
+        items: readonly RowMenuItem[]
+        disabledReason?: string
+        panel?: ReactNode
+    }
     selected?: boolean
     /** 50%, no press, and why as a tooltip. */
     disabledReason?: string
@@ -108,6 +122,8 @@ export type ListRowProps = ListRowPress & {
 export function ListRow({
     mark,
     title,
+    titleChip,
+    mutedTitle,
     mono,
     meta,
     preview,
@@ -118,6 +134,7 @@ export function ListRow({
     onOpen,
     onPick,
     checkbox,
+    trigger,
     selected = false,
     disabledReason,
     inactive = false,
@@ -128,14 +145,18 @@ export function ListRow({
     const lines = useListLines()
     const checkboxId = useId()
     const busy = end?.kind === "busy"
-    const press = disabledReason || busy ? undefined : (onOpen ?? onPick)
+    const press =
+        disabledReason || busy
+            ? undefined
+            : (onOpen ?? onPick ?? (trigger ? () => undefined : undefined))
     const error = end?.kind === "error" ? end.text : undefined
     const second = error ?? meta
     const pressable = Boolean(press) || Boolean(checkbox && !disabledReason)
     const hint = disabledReason ?? tooltip ?? (lines === 2 ? undefined : meta)
 
     const titleClass = cn(
-        "block min-w-0 truncate text-label font-medium leading-5 text-foreground",
+        "block min-w-0 truncate text-label font-medium leading-5",
+        mutedTitle ? "text-muted-foreground" : "text-foreground",
         mono && "font-mono",
     )
     const COVER =
@@ -146,6 +167,7 @@ export function ListRow({
             data-row-press=""
             aria-current={selected ? "true" : undefined}
             onClick={press}
+            {...trigger}
             className={cn(
                 titleClass,
                 "cursor-pointer border-0 bg-transparent p-0 text-left font-[inherit] outline-none",
@@ -212,7 +234,14 @@ export function ListRow({
             ) : null}
             <SimpleTooltip title={hint}>
                 <div className={cn("flex min-w-0 flex-1 flex-col", inactive && "opacity-50")}>
-                    {name}
+                    {titleChip ? (
+                        <span className="flex min-w-0 items-center gap-1.5">
+                            {name}
+                            {titleChip}
+                        </span>
+                    ) : (
+                        name
+                    )}
                     {preview ? (
                         <span className="line-clamp-3 whitespace-pre-line text-meta text-muted-foreground">
                             {preview}
@@ -238,6 +267,7 @@ export function ListRow({
             {actions.map((action) => (
                 <RowAction key={action.key} action={action} />
             ))}
+            {menu?.panel}
             {menu && menu.items.length > 0 ? (
                 <DropdownMenu>
                     <SimpleTooltip title={menu.label}>
@@ -255,7 +285,7 @@ export function ListRow({
                         </span>
                     </SimpleTooltip>
                     <DropdownMenuContent align="end">
-                        <RowMenuItems items={menu.items} />
+                        <RowMenuItems items={menu.items} disabledReason={menu.disabledReason} />
                     </DropdownMenuContent>
                 </DropdownMenu>
             ) : null}
@@ -321,6 +351,7 @@ function RowEnd({end}: {end: ListRowEnd | undefined}) {
                         className={cn(
                             "min-w-0 max-w-[50%] truncate text-label text-muted-foreground",
                             end.mono && "font-mono text-code-sm",
+                            end.wideOnly && "in-data-[part-size=phone]:hidden",
                         )}
                     >
                         {end.text}
@@ -385,6 +416,7 @@ function RowEnd({end}: {end: ListRowEnd | undefined}) {
                 </>
             )
         case "busy":
+        case "running":
             return (
                 <CircleNotchIcon
                     role="status"

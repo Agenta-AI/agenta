@@ -1,0 +1,162 @@
+import {useCallback, useRef, useState, type ReactNode} from "react"
+
+import {useT} from "@agenta/i18n"
+import skillsEditorCatalog from "@agenta/i18n/catalogs/skills.editor"
+import {
+    PaneBody,
+    useIsPanePhone,
+    usePaneFeatures,
+    type PaneAction,
+    type PaneMenuItem,
+} from "@agenta/ui/pane"
+import {cn} from "@agenta/ui/styles"
+import {useViewHeader, ViewStep} from "@agenta/ui/view-stack"
+import {FolderIcon} from "@phosphor-icons/react"
+
+import type {SkillDraft} from "./skillDraft"
+import {SkillFields} from "./SkillFields"
+import {SkillFilesPanel} from "./SkillFilesPanel"
+import {SkillFileView} from "./SkillFileView"
+import {useSkillFiles} from "./useSkillFiles"
+
+/** The `672px` container query below, less the view's 12px at each side. */
+const FILES_COLUMN_FROM = 648
+
+export interface SkillPaneEditorProps {
+    draft: SkillDraft
+    onChange: (next: SkillDraft) => void
+    readOnly?: boolean
+    /** A write runs: everything is off, and the header says what runs. */
+    busyReason?: string
+    showMissing?: boolean
+    /** Above the hero (banners). */
+    notices?: ReactNode
+    /** The skill's name; hidden while Files or a file is open. */
+    hero: ReactNode
+    /** False: this skill has no files to show (a built-in one). */
+    hasFiles?: boolean
+    /** Header actions before Files. */
+    actions?: readonly PaneAction[]
+    menu?: readonly PaneMenuItem[]
+}
+
+/** The skill editor of a pane view. Files is a column, or takes the fields' place when narrow. */
+export function SkillPaneEditor({
+    draft,
+    onChange,
+    readOnly = false,
+    busyReason,
+    showMissing = false,
+    notices,
+    hero,
+    hasFiles = true,
+    actions = [],
+    menu = [],
+}: SkillPaneEditorProps) {
+    const t = useT(skillsEditorCatalog)
+    const {fileTree, wideLayout} = usePaneFeatures()
+    const phone = useIsPanePhone()
+    const files = useSkillFiles(draft, onChange)
+    const {current, setOpenPath} = files
+    const [filesOpen, setFilesOpen] = useState(false)
+    const rowRef = useRef<HTMLDivElement>(null)
+    const showFiles = hasFiles && fileTree
+    const off = readOnly || Boolean(busyReason)
+
+    const openFile = useCallback(
+        (path: string | null) => {
+            setOpenPath(path)
+            const width = rowRef.current?.clientWidth ?? 0
+            if (!wideLayout || width < FILES_COLUMN_FROM) setFilesOpen(false)
+        },
+        [setOpenPath, wideLayout],
+    )
+
+    const filesAction: PaneAction = {
+        key: "files",
+        label: t("skills.editor.files"),
+        icon: <FolderIcon aria-hidden />,
+        display: "icon",
+        pressed: filesOpen,
+        disabledReason: busyReason,
+        onSelect: () => setFilesOpen((open) => !open),
+    }
+    const rows = menu.map((item) => (busyReason ? {...item, disabledReason: busyReason} : item))
+    // On a phone a menu of one row is that row as a button.
+    const single = phone && rows.length === 1 ? rows[0] : undefined
+    const singleAction: PaneAction[] = single
+        ? [
+              {
+                  key: single.key,
+                  label: single.label,
+                  icon: single.icon,
+                  display: "icon",
+                  onSelect: single.onSelect,
+                  disabledReason: single.disabledReason,
+              },
+          ]
+        : []
+    useViewHeader({
+        actions: [...actions, ...(showFiles ? [filesAction] : []), ...singleAction],
+        menu: single ? [] : [...rows],
+    })
+
+    const size = phone ? "content" : "fill"
+    const column = wideLayout && "@min-[672px]/pane-view:flex"
+    return (
+        <PaneBody>
+            {notices}
+            <div ref={rowRef} className="flex min-w-0 flex-1 gap-4">
+                {showFiles && filesOpen ? (
+                    <aside
+                        className={cn(
+                            "ag-view-enter min-w-0 flex-1",
+                            wideLayout &&
+                                "@min-[672px]/pane-view:w-64 @min-[672px]/pane-view:flex-none",
+                        )}
+                    >
+                        <SkillFilesPanel
+                            files={draft.files}
+                            allowExecutable={draft.allowExecutable}
+                            readOnly={off}
+                            openPath={current?.path ?? null}
+                            onOpen={openFile}
+                            onMoved={files.moved}
+                            onFiles={files.updateFiles}
+                            onAllowExecutable={files.setAllowExecutable}
+                        />
+                    </aside>
+                ) : null}
+                <ViewStep
+                    step={current?.path ?? "skill"}
+                    index={current ? 1 : 0}
+                    className={cn(
+                        "min-w-0 flex-1 flex-col gap-4",
+                        showFiles && filesOpen ? cn("hidden", column) : "flex",
+                    )}
+                >
+                    {current ? (
+                        <SkillFileView
+                            file={current}
+                            onContent={files.setContent}
+                            readOnly={off}
+                            allowExecutable={draft.allowExecutable}
+                            size={size}
+                        />
+                    ) : (
+                        <>
+                            {showFiles && filesOpen ? null : hero}
+                            <SkillFields
+                                draft={draft}
+                                onChange={files.set}
+                                readOnly={off}
+                                showMissing={showMissing}
+                                size={size}
+                            />
+                        </>
+                    )}
+                </ViewStep>
+            </div>
+        </PaneBody>
+    )
+}

@@ -4,101 +4,43 @@ import {USER_ACCOUNT_SOURCE} from "@agenta/entities/accountChoice"
 import {
     findCustomMcpEndpoint,
     getMcpConnectionStatus,
-    getMcpConnectionStatusLabel,
-    mcpEndpointsQueryAtom,
-    mcpReconnectTarget,
     readMcpConnectionSlug,
     readMcpPolicy,
     readMcpToolCount,
-    type MCPEndpoint,
-    type McpConnectionStatus,
     type McpServerPolicy,
 } from "@agenta/entities/mcpEndpoint"
 import {useT} from "@agenta/i18n"
 import integrationViewsCatalog from "@agenta/i18n/catalogs/entityUi.integrationViews"
-import mcpPermissionsCatalog from "@agenta/i18n/catalogs/entityUi.mcpPermissions"
 import mcpViewsCatalog from "@agenta/i18n/catalogs/entityUi.mcpViews"
-import {McpServerMark} from "@agenta/ui/agent-icon"
-import {ItemHero} from "@agenta/ui/composed"
-import {Badge, Button} from "@agenta/ui/ui"
-import {useViewTitle, type ConfigItemRef, type ViewNav, type ViewProps} from "@agenta/ui/view-stack"
-import {ArrowClockwise} from "@phosphor-icons/react"
-import {useAtomValue} from "jotai"
+import {PaneBody} from "@agenta/ui/pane"
+import {
+    useViewHeader,
+    useViewTitle,
+    type ConfigItemRef,
+    type ViewProps,
+} from "@agenta/ui/view-stack"
+import {HardDrivesIcon, TrashIcon} from "@phosphor-icons/react"
 
-import {useMcpPermissionSource} from "../../../../mcpEndpoint/McpPermissionDrawer"
+import {HiddenToolRules} from "../../../../mcpEndpoint/HiddenToolRules"
+import {McpHero} from "../../../../mcpEndpoint/McpHero"
+import {useMcpPermissionSource} from "../../../../mcpEndpoint/useMcpPermissionSource"
 import {McpAccountBlock} from "../accounts/McpAccountBlock"
-import {PermissionDrawerBody} from "../IntegrationPermissionList"
 import {
     findMcpIndex,
     readMcpAccountSource,
-    customMcpEndpoints,
     mcpsOf,
     removeMcpByRef,
     updateMcpByRef,
     withMcpAccountSource,
 } from "../mcpRail"
+import {ToolPermissionBody} from "../ToolPermissionBody"
 import {useAgentConfigWriter} from "../useAgentConfigWriter"
 
-import {mcpConnectView} from "./mcpConnectView"
 import type {McpServerViewParams} from "./mcpServerView"
+import {ReadOnlyAgentBanner} from "./ReadOnlyAgentBanner"
 import {RemovedItemState} from "./RemovedItemState"
 import {RemoveFromAgentDialog} from "./RemoveFromAgentDialog"
-import {RemoveFromAgentFooter} from "./RemoveFromAgentFooter"
-
-/** The project's `custom` servers, the namespace an agent's connection reference names. */
-const useCustomEndpoints = (): MCPEndpoint[] => {
-    const query = useAtomValue(mcpEndpointsQueryAtom)
-    return useMemo(() => customMcpEndpoints(query.data), [query.data])
-}
-
-/** "Reconnect" opens the reconnect step over this view; the permissions stay as they are. */
-const useReconnect = (endpoint: MCPEndpoint | undefined, nav: ViewNav) => {
-    const {push} = nav
-    return useMemo(() => {
-        const target = mcpReconnectTarget(endpoint)
-        if (!target || !push) return undefined
-        return () => void push(mcpConnectView, {reconnect: target}, {kind: "project"})
-    }, [endpoint, push])
-}
-
-/**
- * The title line: the server, its host, and only when something needs attention, its state with
- * "Reconnect" (F03 f6). No banner says it a second time.
- */
-const ServerTitle = ({
-    name,
-    status,
-    onReconnect,
-}: {
-    name: string
-    /** The project's sign-in state; absent when it is not the one this place uses. */
-    status: McpConnectionStatus | undefined
-    onReconnect?: () => void
-}) => {
-    const t = useT(mcpPermissionsCatalog)
-    return (
-        <ItemHero
-            className="px-4 pt-4"
-            mark={<McpServerMark size={40} name={name} />}
-            title={name}
-            status={
-                status && status !== "connected" ? (
-                    <Badge variant="warning" className="shrink-0">
-                        {getMcpConnectionStatusLabel(status)}
-                    </Badge>
-                ) : null
-            }
-            actions={
-                status && status !== "connected" && onReconnect ? (
-                    <Button variant="outline" size="compact" onClick={onReconnect}>
-                        <ArrowClockwise data-icon="inline-start" />
-                        {t("entityUi.mcpPermissions.reconnect")}
-                    </Button>
-                ) : null
-            }
-        />
-    )
-}
+import {useCustomEndpoints, useReconnect} from "./useMcpEndpoints"
 
 const McpServerViewBody = (props: ViewProps<McpServerViewParams>) =>
     "item" in props.params ? (
@@ -134,77 +76,82 @@ const AgentServer = ({
     )
     const onReconnect = useReconnect(endpoint, nav)
     const projectStatus = endpoint ? getMcpConnectionStatus(endpoint) : undefined
-    // Each person's own sign-in: the project's sign-in state is not whose account runs, so the
-    // title says nothing about it. The tool list reads with the project's sign-in while there is
-    // one, else with the viewer's own; with neither, it shows no list and no error.
+    // Each person's own sign-in: the project's state is not whose account runs. The tool list reads
+    // with the project's sign-in while there is one, else with the viewer's own.
     const personal = readMcpAccountSource(entry) === USER_ACCOUNT_SOURCE
     const projectSignedIn = projectStatus === "connected"
     const ownSignIn = endpoint?.user_sign_in?.is_ready === true
-    const readsOwnSignIn = personal && !projectSignedIn
     const accountContext = useMemo(
         () => ({revisionId: writer.revisionId, agent: writer.agent}),
         [writer.revisionId, writer.agent],
     )
-    const mcp = useMcpPermissionSource({
+    const onPolicy = useCallback(
+        (policy: McpServerPolicy) => update((current) => ({...current, policy})),
+        [update],
+    )
+    const {hiddenRules, needsSignIn, ...permissions} = useMcpPermissionSource({
         slug,
-        connectionName: endpoint?.name || undefined,
-        // Passed rather than defaulted: the source assumes "connected" when given nothing.
-        status: personal ? "connected" : projectStatus,
         cachedToolCount: endpoint ? readMcpToolCount(endpoint) : null,
         policy: readMcpPolicy(entry),
-        onChange: (policy: McpServerPolicy) => update((current) => ({...current, policy})),
-        // A refused personal sign-in is repaired in "Your sign-in", never by the project's consent.
-        onReconnect: readsOwnSignIn ? undefined : onReconnect,
-        disabled: writer.readOnly,
-        // The title line says it, with "Reconnect".
-        banner: false,
-        listTools: !personal || projectSignedIn || ownSignIn,
-        accountSource: readsOwnSignIn ? USER_ACCOUNT_SOURCE : "agent",
+        onChange: onPolicy,
+        listTools: projectSignedIn || (personal && ownSignIn),
+        accountSource: personal && !projectSignedIn ? USER_ACCOUNT_SOURCE : "agent",
+    })
+    useViewHeader({
+        menu:
+            entry && !writer.readOnly
+                ? [
+                      {
+                          key: "remove",
+                          label: t("entityUi.integrationViews.removeFromAgent"),
+                          icon: <TrashIcon />,
+                          tone: "destructive",
+                          onSelect: () => setConfirming(true),
+                      },
+                  ]
+                : undefined,
     })
 
     if (!entry) {
         return (
             <RemovedItemState
+                icon={<HardDrivesIcon />}
                 message={t("entityUi.mcpViews.removedState")}
                 onBack={() => void nav.back()}
             />
         )
     }
 
+    // A refused personal sign-in is repaired in "Your sign-in", never by the project's consent.
+    const status = personal ? undefined : needsSignIn ? "login_expired" : projectStatus
+    const blocked = status === "login_expired"
     const remove = () => {
-        setConfirming(false)
         writer.update((agent) => ({...agent, mcps: removeMcpByRef(mcpsOf(agent), item)}))
         void nav.back()
     }
 
     return (
-        <div className="flex min-h-0 flex-1 flex-col">
-            <ServerTitle
+        <PaneBody>
+            {writer.readOnly ? <ReadOnlyAgentBanner /> : null}
+            <McpHero
                 name={name}
-                status={personal ? undefined : projectStatus}
+                endpoint={endpoint}
+                toolPrefix={typeof entry.name === "string" ? entry.name : undefined}
+                status={status}
                 onReconnect={writer.readOnly ? undefined : onReconnect}
             />
-            <div className="flex min-h-0 flex-1 flex-col">
-                <PermissionDrawerBody
-                    {...mcp.source}
-                    permissions={mcp.permissions}
-                    onChangePermissions={mcp.write}
-                    onChangeToolPermission={mcp.setTool}
-                    disabled={writer.readOnly}
-                    account={
-                        <McpAccountBlock
-                            endpoint={endpoint}
-                            source={readMcpAccountSource(entry)}
-                            onChange={(source) =>
-                                update((current) => withMcpAccountSource(current, source))
-                            }
-                            context={accountContext}
-                            disabled={writer.readOnly}
-                        />
-                    }
-                />
-            </div>
-            {writer.readOnly ? null : <RemoveFromAgentFooter onClick={() => setConfirming(true)} />}
+            <McpAccountBlock
+                endpoint={endpoint}
+                source={personal ? USER_ACCOUNT_SOURCE : "agent"}
+                onChange={(source) => update((current) => withMcpAccountSource(current, source))}
+                context={accountContext}
+                disabled={writer.readOnly || blocked}
+                // The project's sign-in reads the list while there is one.
+                signInRefused={needsSignIn && !projectSignedIn}
+            />
+            <ToolPermissionBody {...permissions} disabled={writer.readOnly} blocked={blocked}>
+                <HiddenToolRules rules={hiddenRules} disabled={writer.readOnly} />
+            </ToolPermissionBody>
             <RemoveFromAgentDialog
                 open={confirming}
                 name={name}
@@ -212,50 +159,39 @@ const AgentServer = ({
                 onConfirm={remove}
                 onCancel={() => setConfirming(false)}
             />
-        </div>
+        </PaneBody>
     )
 }
 
 const NO_POLICY: McpServerPolicy = {}
 const ignore = () => undefined
 
-/**
- * The project's connection in Settings: the same tools, read-only. A permission belongs to an
- * agent, so there is nothing to set here.
- */
-const ProjectServer = ({nav, slug}: ViewProps<McpServerViewParams> & {slug: string}) => {
-    const endpoints = useCustomEndpoints()
-    const endpoint = findCustomMcpEndpoint(endpoints, slug)
+/** The project's connection: the same body, off. A permission belongs to an agent. */
+const ProjectServer = ({slug}: ViewProps<McpServerViewParams> & {slug: string}) => {
+    const endpoint = findCustomMcpEndpoint(useCustomEndpoints(), slug)
     const name = endpoint?.name || slug
     useViewTitle(name)
-    const onReconnect = useReconnect(endpoint, nav)
-    const mcp = useMcpPermissionSource({
+    const status = endpoint ? getMcpConnectionStatus(endpoint) : undefined
+    const {
+        hiddenRules: _,
+        needsSignIn,
+        ...permissions
+    } = useMcpPermissionSource({
         slug,
-        connectionName: endpoint?.name || undefined,
-        status: endpoint ? getMcpConnectionStatus(endpoint) : undefined,
         cachedToolCount: endpoint ? readMcpToolCount(endpoint) : null,
         policy: NO_POLICY,
         onChange: ignore,
-        onReconnect,
-        readOnly: true,
-        banner: false,
+        listTools: status === "connected",
     })
     return (
-        <div className="flex min-h-0 flex-1 flex-col">
-            <ServerTitle
+        <PaneBody>
+            <McpHero
                 name={name}
-                status={endpoint ? getMcpConnectionStatus(endpoint) : undefined}
-                onReconnect={onReconnect}
+                endpoint={endpoint}
+                status={needsSignIn ? "login_expired" : status}
             />
-            <div className="flex min-h-0 flex-1 flex-col">
-                <PermissionDrawerBody
-                    {...mcp.source}
-                    permissions={mcp.permissions}
-                    onChangePermissions={mcp.write}
-                    onChangeToolPermission={mcp.setTool}
-                />
-            </div>
-        </div>
+            <ToolPermissionBody {...permissions} disabled />
+        </PaneBody>
     )
 }
 

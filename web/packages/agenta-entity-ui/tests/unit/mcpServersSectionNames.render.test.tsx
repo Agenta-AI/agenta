@@ -58,12 +58,12 @@ const saved = {
 describe("McpServersSectionBody row names", () => {
     it("shows the connection's name and opens the saved item", () => {
         const openServer = vi.fn()
-        const openForm = vi.fn()
+        const openRepair = vi.fn()
         act(() =>
             root.render(
                 createElement(McpServersSectionBody, {
                     items: [saved],
-                    openForm,
+                    openRepair,
                     openServer,
                     removeServer: vi.fn(),
                     removeServerAt: vi.fn(),
@@ -73,10 +73,10 @@ describe("McpServersSectionBody row names", () => {
         )
         expect(container.textContent).toContain("audit2-mock")
         expect(container.textContent).not.toContain("audit2_mock")
-        const row = container.querySelector("[role=button]") as HTMLElement
+        const row = container.querySelector("[data-row-press]") as HTMLElement
         act(() => row.click())
         // A server that resolves opens its view, keyed by the saved item, not the form.
-        expect(openForm).not.toHaveBeenCalled()
+        expect(openRepair).not.toHaveBeenCalled()
         expect(openServer).toHaveBeenCalledTimes(1)
         expect(JSON.stringify(openServer.mock.calls[0])).toContain("audit2_mock")
     })

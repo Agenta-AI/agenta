@@ -5,8 +5,9 @@
     "yourSignIn": "Seu login",
     "yourSignInNote": "O login do {{name}} que suas próprias execuções usam",
     "notSignedInYet": "Ainda não conectado",
-    "signInTo": "Entrar no {{name}}",
-    "signedInAs": "Seu login: {{account}}",
     "signedIn": "Conectado",
-    "noPersonWarning": "Execuções de um canal ou de uma automação criada com uma chave de API não têm pessoa. Elas não podem usar o login de cada pessoa, então este servidor não está disponível para elas."
+    "yourToken": "Seu token",
+    "expired": "Expirado",
+    "personalOff": "As contas pessoais estão desativadas neste projeto.",
+    "noSignIn": "Este servidor não aceita login."
 }

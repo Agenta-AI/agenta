@@ -15,14 +15,5 @@
     "couldNotLoadDelivery": "Diese Zustellung konnte nicht geladen werden",
     "retry": "Erneut versuchen",
     "deliveryNotFound": "Zustellung nicht gefunden",
-    "eventIdCopied": "Ereignis-ID kopiert",
-    "when": "Zeitpunkt",
-    "runInPlayground": "Im Playground ausführen",
-    "viewTrace": "Trace anzeigen",
-    "viewPayload": "Payload anzeigen",
-    "copyEventId": "Ereignis-ID kopieren",
-    "noDeliveriesYet": "Noch keine Zustellungen",
-    "deliveryDetails": "Zustellungsdetails",
-    "deliveries": "Zustellungen",
-    "deliveriesFor": "Zustellungen · {{name}}"
+    "deliveryDetails": "Zustellungsdetails"
 }

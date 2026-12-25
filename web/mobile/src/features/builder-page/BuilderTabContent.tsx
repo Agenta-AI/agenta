@@ -3,6 +3,8 @@ import type {MutableRefObject} from "react"
 import type {MarkableSectionKey} from "@agenta/entity-ui/drill-in"
 import {useT} from "@agenta/i18n"
 import builderPageCatalog from "@agenta/i18n/catalogs/builder.page"
+import {EmptyBlock} from "@agenta/ui/composed"
+import {PaneBody} from "@agenta/ui/pane"
 
 import type {PageViewStackGuardApi} from "../agent-pages/PageViewStackGuard"
 
@@ -12,10 +14,10 @@ import {BuilderConfigurationTabContent} from "./BuilderConfigurationTabContent"
 import type {BuilderTab} from "./builderTabs"
 import {FilesTabContent} from "./FilesTabContent"
 import type {PaneTabRequest} from "./nextSteps"
-import {PaneNotice} from "./PaneNotice"
 import type {PaneSessionRequest} from "./paneSessionRequest"
 import {SettingsTabContent} from "./SettingsTabContent"
 import type {BuilderSettingsSection} from "./SettingsTabRoot"
+import {TAB_KIND_ICONS} from "./tabKindIcons"
 
 /**
  * The view of the active builder tab. An agent tab shows the agent's pane tabs, an automation tab
@@ -104,5 +106,13 @@ export const BuilderTabContent = ({
         )
     if (tab.kind === "configuration")
         return <BuilderConfigurationTabContent guardRef={guardRef} projectId={projectId} />
-    return <PaneNotice>{t("builder.page.itemNotShown")}</PaneNotice>
+    return (
+        <PaneBody>
+            <EmptyBlock
+                icon={TAB_KIND_ICONS[tab.kind]}
+                title={t("builder.page.itemNotShown")}
+                description={t("builder.page.itemNotShownLine")}
+            />
+        </PaneBody>
+    )
 }

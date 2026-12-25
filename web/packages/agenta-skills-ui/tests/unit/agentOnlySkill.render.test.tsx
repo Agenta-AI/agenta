@@ -1,0 +1,120 @@
+/** An agent-only skill: Save keeps what the editor does not show; Publish swaps it or says why not. */
+import type {AgentOnlySkillBodyProps} from "@agenta/editor/drill-in"
+import {PaneShell} from "@agenta/ui/pane"
+import {defineView, useViewStack, ViewStackHost} from "@agenta/ui/view-stack"
+import {beforeEach, expect, it, vi} from "vitest"
+
+const {createSkill} = vi.hoisted(() => ({createSkill: vi.fn()}))
+vi.mock("@agenta/entity-ui/drill-in", async () => (await import("./drillInMock")).drillInMock)
+vi.mock("@agenta/skills", async (original) => ({
+    ...(await original<object>()),
+    createSkillWorkflow: createSkill,
+}))
+vi.mock("@agenta/skills/state", () => ({invalidateSkillsListCache: () => undefined}))
+vi.mock("@agenta/shared/state", async (original) => ({
+    ...(await original<object>()),
+    projectIdAtom: (await import("jotai")).atom("proj-1"),
+}))
+
+import {AgentOnlySkillBody} from "../../src/AgentOnlySkillBody"
+
+import {button, press, render, type, until} from "./domHelpers"
+
+const ENTRY = {
+    name: "ticket-triage",
+    description: "Triage tickets",
+    body: "# Steps",
+    disable_model_invocation: true,
+    added_by_hand: {keep: 1},
+}
+const DESCRIPTION = 'textarea[placeholder="When the agent should use this skill"]'
+
+const onReplace = vi.fn((_next: Record<string, unknown>) => true)
+
+const view = defineView<Pick<AgentOnlySkillBodyProps, "entry">>({
+    id: "test.skill",
+    apply: "on_save",
+    Component: ({params, nav}) => (
+        <AgentOnlySkillBody
+            entry={params.entry}
+            title="Skill"
+            access="edit"
+            onReplace={onReplace}
+            keepsAddress={() => true}
+            nav={nav}
+        />
+    ),
+})
+const Opener = ({entry}: {entry: Record<string, unknown>}) => {
+    const stack = useViewStack()
+    return <button onClick={() => void stack.open(view, {entry}, {kind: "project"})}>open</button>
+}
+const open = async (entry: Record<string, unknown> = ENTRY) => {
+    await render(
+        <PaneShell layout={{kind: "docked", size: "regular"}}>
+            <ViewStackHost rootTitle="Agent">
+                <Opener entry={entry} />
+            </ViewStackHost>
+        </PaneShell>,
+    )
+    await press("open")
+    await until(() => document.querySelector(DESCRIPTION))
+}
+
+beforeEach(() => {
+    onReplace.mockClear()
+    createSkill.mockReset()
+})
+
+it("Save writes the changed field and keeps every key the editor does not show", async () => {
+    await open()
+    await type(DESCRIPTION, "Triage every new ticket")
+    await press("Save")
+    expect(onReplace).toHaveBeenCalledExactlyOnceWith({
+        ...ENTRY,
+        description: "Triage every new ticket",
+    })
+})
+
+it("Publish puts the registry reference in the skill's place", async () => {
+    createSkill.mockResolvedValue({slug: "ticket-triage-4k2p", workflowId: "wf-1"})
+    await open()
+    await press("More actions")
+    await press("Publish to skill registry")
+    await until(() => onReplace.mock.calls.length || undefined)
+    expect(JSON.stringify(onReplace.mock.calls[0][0])).toContain("ticket-triage-4k2p")
+})
+
+it("a refused publish says why in the view, and has no Retry", async () => {
+    createSkill.mockRejectedValue({statusCode: 409, body: {detail: "The name is taken."}})
+    await open()
+    await press("More actions")
+    await press("Publish to skill registry")
+    await until(() => document.body.textContent?.includes("The name is taken.") || undefined)
+    expect(button("Retry")).toBeUndefined()
+    expect(onReplace).not.toHaveBeenCalled()
+})
+
+it("Retry after a failed publish publishes the skill with the edits made since", async () => {
+    createSkill.mockRejectedValueOnce(new Error("network"))
+    createSkill.mockResolvedValue({slug: "ticket-triage-4k2p"})
+    await open()
+    await press("More actions")
+    await press("Publish to skill registry")
+    await until(() => button("Retry"))
+    await type(DESCRIPTION, "Edited")
+    await press("Retry")
+    await until(() => onReplace.mock.calls.length || undefined)
+    expect(createSkill.mock.calls[1][0].skill.description).toBe("Edited")
+})
+
+it("a file path that Save refuses turns Publish off too", async () => {
+    await open({...ENTRY, files: [{path: "../notes.txt", content: "x"}]})
+    await press("More actions")
+    const item = await until(() =>
+        [...document.querySelectorAll('[role="menuitem"]')].find((each) =>
+            each.textContent?.startsWith("Publish"),
+        ),
+    )
+    expect(item.getAttribute("aria-disabled")).toBe("true")
+})

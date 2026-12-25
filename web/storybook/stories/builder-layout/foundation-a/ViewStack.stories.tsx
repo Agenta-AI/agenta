@@ -16,7 +16,7 @@ const InstructionsBody = ({params}: ViewProps<{file: string}>) => {
     useViewTitle(params.file)
     useViewForm({
         dirty: text !== "Be terse. Answer in one line.",
-        valid: true,
+        blocked: null,
         save: async () => true,
         leaveDescription: "Save your changes to this agent draft, or discard them?",
     })

@@ -31,11 +31,7 @@ import {
     type MCPEndpoint,
 } from "@agenta/entities/mcpEndpoint"
 import {customNamedSecretsAtom, personalAccountsAccessAtom} from "@agenta/entities/secret"
-import {
-    McpConnectJourney,
-    McpConnectionDetail,
-    McpServerToolsSheet,
-} from "@agenta/entity-ui/mcpEndpoint"
+import {McpConnectionDetail, mcpConnectView, mcpServerView} from "@agenta/entity-ui/mcpEndpoint"
 import {useT, createT, type CatalogKey} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import settingsMcpCatalog from "@agenta/i18n/catalogs/settings.mcp"
@@ -54,6 +50,7 @@ import {
 } from "@agenta/ui/list-table"
 import {useIsPhone} from "@agenta/ui/phone"
 import {Button} from "@agenta/ui/ui"
+import {useViewOpener} from "@agenta/ui/view-stack"
 import {
     ArrowClockwise,
     CheckCircle,
@@ -211,8 +208,7 @@ export default function McpServersSection({
     const [search, setSearch] = useState("")
     const [statusFilter, setStatusFilter] = useState<StatusFilter>("all")
 
-    const [connecting, setConnecting] = useState(false)
-    const [reconnecting, setReconnecting] = useState<MCPEndpoint | null>(null)
+    const {open: openView, dialog: viewDialog} = useViewOpener()
     /**
      * Which connection is open, by identity rather than by value.
      *
@@ -221,8 +217,6 @@ export default function McpServersSection({
      * disconnect again (QA-D2). The row is looked up fresh on every render instead.
      */
     const [viewingKey, setViewingKey] = useState<string | null>(null)
-    /** "View tools", tracked by key for the same reason as the connection above. */
-    const [toolsKey, setToolsKey] = useState<string | null>(null)
     const [renamingKey, setRenamingKey] = useState<string | null>(null)
     const projectId = useAtomValue(projectIdAtom)
 
@@ -249,10 +243,6 @@ export default function McpServersSection({
     const setViewing = useCallback(
         (record: MCPEndpoint | null) => setViewingKey(record ? rowKey(record) : null),
         [rowKey],
-    )
-    const viewingTools = useMemo(
-        () => allRows.find((row) => rowKey(row) === toolsKey) ?? null,
-        [allRows, rowKey, toolsKey],
     )
 
     // An OAuth sign-in opens its popup inside the click; a token server asks for the token.
@@ -297,24 +287,23 @@ export default function McpServersSection({
         return byId
     }, [namedSecrets])
 
-    const openConnect = useCallback(() => {
-        setReconnecting(null)
-        setConnecting(true)
-    }, [])
+    const openConnect = useCallback(
+        (reconnect: MCPEndpoint | null = null) =>
+            void openView(
+                mcpConnectView,
+                {reconnect: mcpReconnectTarget(reconnect), onConnected: () => void refresh()},
+                {kind: "project"},
+            ),
+        [openView, refresh],
+    )
 
     const openReconnect = useCallback(
         (endpoint: MCPEndpoint) => {
             setViewing(null)
-            setReconnecting(endpoint)
-            setConnecting(true)
+            openConnect(endpoint)
         },
-        [setViewing],
+        [setViewing, openConnect],
     )
-
-    const closeConnect = useCallback(() => {
-        setConnecting(false)
-        setReconnecting(null)
-    }, [])
 
     /**
      * Disconnecting gives back the login. The connection stays.
@@ -362,7 +351,6 @@ export default function McpServersSection({
                 try {
                     await deleteEndpoint(endpoint.id as string)
                     setViewing(null)
-                    setToolsKey(null)
                 } catch (error) {
                     message.error((error as Error)?.message || tNow("settings.mcp.removeFailed"))
                 }
@@ -392,7 +380,7 @@ export default function McpServersSection({
     const {columns, shows, wide} = usePhoneColumns(allColumns, phoneKeysFor(layoutPersonal))
 
     const connect = (
-        <Button data-testid="mcp-connect-open" onClick={openConnect}>
+        <Button data-testid="mcp-connect-open" onClick={() => openConnect()}>
             <Plus size={14} />
             {copy.connect}
         </Button>
@@ -597,7 +585,12 @@ export default function McpServersSection({
                                     label: t("settings.mcp.viewTools"),
                                     icon: <Wrench size={14} />,
                                     hidden: readOnly || !canListTools,
-                                    onClick: () => setToolsKey(rowKey(record)),
+                                    onClick: () =>
+                                        void openView(
+                                            mcpServerView,
+                                            {connectionSlug: record.slug ?? ""},
+                                            {kind: "project"},
+                                        ),
                                 },
                                 {
                                     key: "rename",
@@ -697,25 +690,7 @@ export default function McpServersSection({
                 onClose={() => setTokenFor(null)}
             />
 
-            {/* A new journey per attempt: a reconnect chosen while one is open starts over. */}
-            <McpConnectJourney
-                key={reconnecting?.id ?? "new"}
-                open={connecting}
-                onClose={closeConnect}
-                existingNames={names}
-                reconnect={mcpReconnectTarget(reconnecting)}
-                onConnected={() => void refresh()}
-            />
-
-            {/* "View tools": the project's connection, read-only; a permission belongs to an agent. */}
-            {viewingTools?.slug ? (
-                <McpServerToolsSheet
-                    key={rowKey(viewingTools)}
-                    endpoint={viewingTools}
-                    onReconnect={() => openReconnect(viewingTools)}
-                    onClosed={() => setToolsKey(null)}
-                />
-            ) : null}
+            {viewDialog}
 
             <McpConnectionDetail
                 endpoint={viewing}

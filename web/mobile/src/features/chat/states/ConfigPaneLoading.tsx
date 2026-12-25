@@ -21,7 +21,7 @@ export const ConfigPaneLoading = () => {
                 role="status"
                 aria-busy
                 aria-label={t("chat.mobileConfig.loadingConfiguration")}
-                className="min-h-0 flex-1 overflow-hidden px-4"
+                className="min-h-0 flex-1 overflow-hidden p-3"
             >
                 {configTab === "agent" ? (
                     <AgentSectionsSkeleton layout={panel.phone ? "rows" : "groups"} />

@@ -1,6 +1,7 @@
 import {useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode} from "react"
 
 import type {ProjectMemberProfile} from "@agenta/entities/sharing"
+import {Banner} from "@agenta/ui/composed"
 import {
     Button,
     Empty,
@@ -39,6 +40,7 @@ export interface MemberPickerProps {
     invalidUserIds?: readonly string[]
     loading?: boolean
     error?: boolean
+    onRetry?: () => void
     /** Opens the project's members page; the empty list offers it. */
     onAddMembers?: () => void
     /** A control at the field's end (the invite role), inside its border. */
@@ -62,6 +64,7 @@ export const MemberPicker = ({
     invalidUserIds = [],
     loading = false,
     error = false,
+    onRetry,
     onAddMembers,
     end,
     placeholder = memberPickerCopy.placeholder,
@@ -120,6 +123,7 @@ export const MemberPicker = ({
     const query = search.trim()
 
     const noMembers = !loading && !error && options.length === 0 && !query
+    const noMatch = !loading && !error && options.length === 0 && Boolean(query)
 
     return (
         <Popover open={open && !disabled} onOpenChange={setOpen} modal={false}>
@@ -212,26 +216,43 @@ export const MemberPicker = ({
                     if (fieldRef.current?.contains(event.target as Node)) event.preventDefault()
                 }}
             >
-                {noMembers ? null : (
+                {noMembers || noMatch || error ? null : (
                     <span className="px-2.5 pb-1 pt-1.5 text-meta text-muted-foreground">
                         {memberPickerCopy.heading()}
                     </span>
                 )}
                 <div id={listId} role="listbox" aria-label={memberPickerCopy.heading()}>
                     {loading ? (
-                        <div className="flex flex-col gap-2 px-2.5 py-1.5" aria-busy>
-                            <SkeletonBlock className="h-7 w-full" />
-                            <SkeletonBlock className="h-7 w-full" />
-                            <SkeletonBlock className="h-7 w-full" />
+                        <div aria-busy>
+                            {["w-40", "w-28", "w-32"].map((width) => (
+                                <div key={width} className="flex items-center gap-2 px-2.5 py-1.5">
+                                    <SkeletonBlock shape="mark" className="size-6 shrink-0" />
+                                    <SkeletonBlock className={cn("h-3", width)} />
+                                </div>
+                            ))}
                         </div>
                     ) : error ? (
-                        <span className="block px-2.5 py-1.5 text-label text-destructive">
-                            {memberPickerCopy.error}
-                        </span>
-                    ) : options.length === 0 && query ? (
-                        <span className="block px-2.5 py-1.5 text-label text-muted-foreground">
-                            {memberPickerCopy.noMatch(query)}
-                        </span>
+                        <div className="p-1">
+                            <Banner
+                                tone="destructive"
+                                actions={
+                                    onRetry
+                                        ? [{label: memberPickerCopy.retry, onSelect: onRetry}]
+                                        : undefined
+                                }
+                            >
+                                {memberPickerCopy.error}
+                            </Banner>
+                        </div>
+                    ) : noMatch ? (
+                        <div role="status" className="flex flex-col gap-1 px-2.5 py-4 text-center">
+                            <span className="text-label font-medium">
+                                {memberPickerCopy.noMatch(query)}
+                            </span>
+                            <span className="text-label text-muted-foreground">
+                                {memberPickerCopy.noMatchHint}
+                            </span>
+                        </div>
                     ) : noMembers ? (
                         <Empty className="gap-3 p-4">
                             <EmptyHeader>
@@ -272,17 +293,16 @@ export const MemberPicker = ({
                                     )}
                                 >
                                     <PersonAvatar person={member} />
-                                    <span className="flex min-w-0 flex-1 flex-col">
-                                        <span className="truncate text-label">
-                                            {personName(member)}
-                                        </span>
-                                        {member.name ? (
-                                            <span className="truncate text-meta text-muted-foreground">
+                                    <span className="min-w-0 flex-1 truncate text-label font-medium">
+                                        {personName(member)}
+                                    </span>
+                                    {enabled ? (
+                                        member.name ? (
+                                            <span className="min-w-0 max-w-1/2 truncate text-label text-muted-foreground">
                                                 {member.email}
                                             </span>
-                                        ) : null}
-                                    </span>
-                                    {enabled ? null : (
+                                        ) : null
+                                    ) : (
                                         <span className="text-meta text-muted-foreground">
                                             {memberPickerCopy.hasAccess}
                                         </span>
@@ -292,8 +312,8 @@ export const MemberPicker = ({
                         })
                     )}
                 </div>
-                {/* The empty state already says who can be added. */}
-                {noMembers ? null : (
+                {/* The transfer picker adds nobody, and the empty state says who can be added. */}
+                {noMembers || mode === "single" ? null : (
                     <>
                         <div className="my-1 h-px bg-border" />
                         <span className="px-2.5 pb-1.5 pt-1 text-meta text-muted-foreground">

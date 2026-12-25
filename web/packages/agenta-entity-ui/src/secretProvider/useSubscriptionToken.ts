@@ -64,8 +64,10 @@ export const useSubscriptionToken = ({
     const [replacing, setReplacing] = useState(false)
 
     const name = connection?.name || subscriptionProviderName(provider)
-    // A failed replacement keeps the old token, so the steps stay open on its error.
-    const connected = subscriptionIsReady(connection?.subscription) && !replacing
+    // The old token works until a new one is stored.
+    const ready = subscriptionIsReady(connection?.subscription)
+    // A failed replacement keeps the steps open on its error.
+    const connected = ready && !replacing
     const token = setupTokenOf(value)
     const canSubmit = !!token && !checking
 
@@ -138,7 +140,20 @@ export const useSubscriptionToken = ({
         setReplacing(false)
     }, [])
 
-    return {name, value, onChange, canSubmit, checking, error, connected, submit, replace, reset}
+    return {
+        name,
+        value,
+        onChange,
+        canSubmit,
+        checking,
+        error,
+        ready,
+        connected,
+        replacing: ready && replacing,
+        submit,
+        replace,
+        reset,
+    }
 }
 
 export type SubscriptionTokenState = ReturnType<typeof useSubscriptionToken>

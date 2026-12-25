@@ -15,14 +15,5 @@
     "couldNotLoadDelivery": "No se ha podido cargar esta entrega",
     "retry": "Reintentar",
     "deliveryNotFound": "No se ha encontrado la entrega",
-    "eventIdCopied": "ID del evento copiado",
-    "when": "Cuándo",
-    "runInPlayground": "Ejecutar en el Playground",
-    "viewTrace": "Ver traza",
-    "viewPayload": "Ver payload",
-    "copyEventId": "Copiar ID del evento",
-    "noDeliveriesYet": "Aún no hay entregas",
-    "deliveryDetails": "Detalles de la entrega",
-    "deliveries": "Entregas",
-    "deliveriesFor": "Entregas · {{name}}"
+    "deliveryDetails": "Detalles de la entrega"
 }

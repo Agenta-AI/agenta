@@ -1,6 +1,7 @@
 import {useContext, useEffect, useRef} from "react"
 
 import {useOptionalViewStack, ViewRequestContext} from "./context"
+import {viewRequest} from "./eraseView"
 import type {ViewRequest} from "./types"
 import {ViewDialogHost} from "./ViewDialogHost"
 
@@ -23,7 +24,7 @@ export function RequestedView<P>({request, onClosed}: RequestedViewProps<P>) {
         if (!inPane || asked.current) return
         asked.current = true
         if (stackOpen) void stackOpen(request.view, request.params, request.target)
-        else void requestView?.(request as ViewRequest)
+        else void requestView?.(viewRequest(request.view, request.params, request.target))
         onClosed()
     }, [inPane, stackOpen, requestView, request, onClosed])
     return inPane ? null : <ViewDialogHost request={request} onClosed={onClosed} />

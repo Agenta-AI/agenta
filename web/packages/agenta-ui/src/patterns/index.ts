@@ -64,8 +64,6 @@ export {default as PageLayout, type PageLayoutProps} from "../layout/PageLayout"
 
 export {pageContentWidthClass, pageGutterClass} from "../layout/pageWidth"
 
-export {EntityCard, type EntityCardProps} from "./EntityCard"
-
 // ============================================================================
 // SCROLL COMPONENTS
 // ============================================================================

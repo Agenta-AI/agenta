@@ -1,9 +1,11 @@
 import {useRef} from "react"
 
 import {useScrollFadeEdges} from "../../foundation/hooks/useScrollFadeEdges"
+import {cn} from "../../foundation/utils/cn"
 import {Badge} from "../../primitives/badge"
 import {Tabs, TabsList, TabsTrigger} from "../../primitives/tabs"
 
+import {PANE} from "./pane-metrics"
 import {paneTabId} from "./PaneTabButton"
 
 export interface PaneSegment<Id extends string> {
@@ -41,7 +43,7 @@ export function PaneSegments<Id extends string>({
                 const picked = segments.find((segment) => segment.id === next)
                 if (picked) onChange(picked.id)
             }}
-            className="shrink-0 px-3 pt-3"
+            className={cn("box-border shrink-0 px-3 pt-3", PANE.column)}
         >
             <div
                 ref={ref}
@@ -59,7 +61,7 @@ export function PaneSegments<Id extends string>({
                             id={paneTabId(panelId, segment.id)}
                             aria-controls={panelId}
                             data-pane-segment={segment.id}
-                            className="flex-[1_0_auto] px-2 in-data-[part-size=phone]:h-10"
+                            className="flex-[1_0_auto] px-2 in-data-[part-size=phone]:h-10 in-data-[part-size=phone]:px-1.5"
                         >
                             {segment.label}
                             {segment.badge ? <Badge variant="info">{segment.badge}</Badge> : null}

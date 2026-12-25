@@ -1,10 +1,10 @@
 import type {ReactNode} from "react"
 
-import {OWNER_ICON, useOwnerWord} from "@agenta/entity-ui/secret"
+import {SCOPE_OF_OWNER} from "@agenta/entity-ui/secret"
 import {useT} from "@agenta/i18n"
 import settingsSharedCatalog from "@agenta/i18n/catalogs/settings.shared"
 import type {OwnerKind} from "@agenta/shared/types"
-import {PageToolbar, Segmented} from "@agenta/ui/composed"
+import {PageToolbar, SCOPE_ICON, Segmented, useScopeWord} from "@agenta/ui/composed"
 import {useIsPhone} from "@agenta/ui/phone"
 
 import {SettingsPageToolbar} from "../SettingsPageShell"
@@ -37,7 +37,7 @@ export const ConnectionsToolbar = ({
     onOwnerChange,
 }: ConnectionsToolbarProps) => {
     const t = useT(settingsSharedCatalog)
-    const word = useOwnerWord()
+    const word = useScopeWord()
     const phone = useIsPhone()
     const segment =
         owners && owners.length > 1 && onOwnerChange ? (
@@ -50,11 +50,11 @@ export const ConnectionsToolbar = ({
                 options={[
                     {value: "all", label: t("settings.shared.ownerAll")},
                     ...owners.map((item) => {
-                        const Icon = OWNER_ICON[item]
+                        const Icon = SCOPE_ICON[SCOPE_OF_OWNER[item]]
                         // The word in its own span: a bare text node reads as an icon-only option.
                         return {
                             value: item,
-                            label: <span>{word(item)}</span>,
+                            label: <span>{word(SCOPE_OF_OWNER[item])}</span>,
                             icon: <Icon size={14} />,
                         }
                     }),

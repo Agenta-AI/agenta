@@ -12,6 +12,8 @@ export type ItemHeroEditable = Omit<
     onChange: (next: string) => void
     /** Marks the field and shows under the title, in the place of the meta line. */
     error?: string
+    /** One click that fixes the error ("Use weekly-report"), at the end of its line. */
+    errorAction?: {label: string; onSelect: () => void}
     inputRef?: React.Ref<HTMLInputElement>
 }
 
@@ -37,7 +39,14 @@ export function ItemHero({mark, title, editable, meta, status, actions, classNam
     const error = editable?.error
     let name: React.ReactNode
     if (editable) {
-        const {value, onChange, error: _error, inputRef, ...input} = editable
+        const {
+            value,
+            onChange,
+            error: _error,
+            errorAction: _errorAction,
+            inputRef,
+            ...input
+        } = editable
         name = (
             // Hangs 4px left, so the typed text stays where the read-only name sits.
             <input
@@ -77,9 +86,20 @@ export function ItemHero({mark, title, editable, meta, status, actions, classNam
                     {status}
                 </div>
                 {error ? (
-                    <p id={errorId} className="m-0 text-meta text-destructive">
-                        {error}
-                    </p>
+                    <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-2 text-meta">
+                        <span id={errorId} className="text-destructive">
+                            {error}
+                        </span>
+                        {editable?.errorAction ? (
+                            <button
+                                type="button"
+                                onClick={editable.errorAction.onSelect}
+                                className="min-w-0 cursor-pointer truncate rounded-sm border-0 bg-transparent p-0 font-[inherit] text-meta text-foreground underline underline-offset-2 focus-ring"
+                            >
+                                {editable.errorAction.label}
+                            </button>
+                        ) : null}
+                    </div>
                 ) : meta ? (
                     <div className="min-w-0 text-meta text-muted-foreground">{meta}</div>
                 ) : null}

@@ -31,8 +31,12 @@ const agentOf = (parameters: unknown): Config => {
 export interface AgentEditor {
     revisionId: string
     readOnly: boolean
+    /** The revision on screen at the time of the call; a write after auto-save needs it. */
+    currentRevisionId?: () => string
     /** The agent answers in a channel (a run without a person); absent when unknown. */
     hasChannel?: boolean
+    /** Save the draft as a new version now, through auto-save's own checks. Resolves to whether it saved. */
+    saveDraft?: () => Promise<boolean>
     /** What the pane may show and change, for an agent whose code owns part of it (the builder). */
     scope?: AgentConfigScope
 }
@@ -80,16 +84,20 @@ export const useAgentConfigWriter = (targetRevisionId: string): AgentConfigWrite
 
     const update = useCallback(
         (next: (agent: Config) => Config) => {
-            // Read at write time: two writes in one tick must not drop the first.
-            const parameters = store.get(configurationAtom) as Config | null
+            // Read at write time: two writes in one tick must not drop the first, and auto-save
+            // can have moved the revision since this was rendered (Undo in a toast).
+            const current = editor?.currentRevisionId?.() ?? revisionId
+            const parameters = store.get(
+                workflowMolecule.selectors.configuration(current),
+            ) as Config | null
             // A write over a configuration that has not loaded would replace it with an empty one.
             if (readOnly || !parameters) return
-            store.set(workflowMolecule.actions.updateConfiguration, revisionId, {
+            store.set(workflowMolecule.actions.updateConfiguration, current, {
                 ...parameters,
                 agent: next(agentOf(parameters)),
             })
         },
-        [store, configurationAtom, revisionId, readOnly],
+        [store, editor, revisionId, readOnly],
     )
     return {agent, schema, revisionId, readOnly, update}
 }

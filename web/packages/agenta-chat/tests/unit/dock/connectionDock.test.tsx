@@ -5,11 +5,17 @@
 import {act, cleanup, fireEvent, screen, waitFor} from "@testing-library/react"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 
-const {handleCreate, findBySlug, endpoints, journeys, connected} = vi.hoisted(() => ({
+interface OpenedParams {
+    reconnect?: {slug?: string} | null
+    request?: {onSaved: () => void}
+}
+
+const {handleCreate, findBySlug, endpoints, journeys, connected, provider} = vi.hoisted(() => ({
     connected: {rows: [] as unknown[]},
     handleCreate: vi.fn(),
     findBySlug: vi.fn(async (): Promise<unknown> => null),
     endpoints: [] as Record<string, unknown>[],
+    provider: {save: null as (() => void) | null},
     journeys: [] as ({slug?: string} | null)[],
 }))
 
@@ -29,20 +35,19 @@ vi.mock("@agenta/entities/gatewayTool", async (importOriginal) => ({
 }))
 vi.mock("@agenta/entity-ui/secretProvider", () => ({
     providerIconFor: () => () => null,
-    ProviderDrawer: ({open, onSaved}: {open: boolean; onSaved: () => void}) =>
-        open ? (
-            <div role="dialog">
-                <button type="button" onClick={onSaved}>
-                    Save provider
-                </button>
-            </div>
-        ) : null,
+    providerAddView: {id: "provider.add"},
 }))
-vi.mock("@agenta/entity-ui/mcpEndpoint", () => ({
-    McpConnectJourney: ({open, reconnect}: {open: boolean; reconnect?: {slug?: string} | null}) => {
-        if (open) journeys.push(reconnect ?? null)
-        return null
-    },
+vi.mock("@agenta/entity-ui/mcpEndpoint", () => ({mcpConnectView: {id: "mcp.connect"}}))
+vi.mock("@agenta/ui/view-stack", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@agenta/ui/view-stack")>()),
+    useViewOpener: () => ({
+        open: async (view: {id: string}, params: OpenedParams) => {
+            if (view.id === "provider.add") provider.save = params.request?.onSaved ?? null
+            else journeys.push(params.reconnect ?? null)
+            return true
+        },
+        dialog: null,
+    }),
 }))
 // The gateway flow reads the catalog drawer and endpoint atoms; neither matters here.
 vi.mock("jotai", async (importOriginal) => ({
@@ -168,7 +173,8 @@ describe("ProviderKeyDock", () => {
 
         expect(screen.queryByRole("radiogroup")).toBeNull()
         fireEvent.click(button("Add OpenAI key"))
-        fireEvent.click(await screen.findByRole("button", {name: "Save provider"}))
+        await waitFor(() => expect(provider.save).not.toBeNull())
+        act(() => provider.save?.())
 
         await waitFor(() =>
             expect(settle).toHaveBeenCalledWith({

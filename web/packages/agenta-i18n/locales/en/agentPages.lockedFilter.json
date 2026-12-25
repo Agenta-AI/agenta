@@ -1,5 +1,4 @@
 {
-    "agent": "Agent",
     "onlyThisAgent": "This page shows only this agent",
     "agentNamed": "Agent: {{name}}"
 }

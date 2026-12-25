@@ -9,7 +9,7 @@ import {
     type NamedSecretRow,
 } from "@agenta/entities/secret"
 import {workflowMolecule} from "@agenta/entities/workflow"
-import {OwnerChip, type SecretOwner} from "@agenta/entity-ui/secret"
+import {SCOPE_OF_OWNER, type SecretOwner} from "@agenta/entity-ui/secret"
 import {formatLocale, useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import settingsSecretsCatalog from "@agenta/i18n/catalogs/settings.secrets"
@@ -17,7 +17,7 @@ import settingsSharedCatalog from "@agenta/i18n/catalogs/settings.shared"
 import {getSettingsSidebarIcon} from "@agenta/settings"
 import type {LlmProvider} from "@agenta/shared/types"
 import {LoadError} from "@agenta/ui/components/presentational"
-import {IconTile} from "@agenta/ui/composed"
+import {IconTile, ScopeChip} from "@agenta/ui/composed"
 import {
     formatListDateTime,
     LIST_COLUMN_WIDTH,
@@ -276,7 +276,11 @@ export const NamedSecretTable = ({
                                     </IconTile>
                                 }
                                 title={record.name ?? ""}
-                                badge={showsChip ? <OwnerChip owner={record.owner} /> : undefined}
+                                badge={
+                                    showsChip ? (
+                                        <ScopeChip value={SCOPE_OF_OWNER[record.owner]} />
+                                    ) : undefined
+                                }
                                 meta={
                                     <>
                                         <span className="text-code">{record.slug}</span>

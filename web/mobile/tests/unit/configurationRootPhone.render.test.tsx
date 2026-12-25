@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * The panel's Configuration on a phone (M07): three tabs (no Channels) and a tab switch that goes
- * back to the rows. The version status is not here on any width: it lives in the session header.
+ * back to the rows.
  */
 import {act} from "react"
 
@@ -11,8 +11,6 @@ import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 
 import {AgentPanelContext, type AgentPanelApi} from "@/features/agent-layout/agentPanelContext"
 
-const state = vi.hoisted(() => ({statusProps: [] as Record<string, unknown>[]}))
-
 vi.mock("@/features/chat/ConfigPane", () => ({ConfigPane: () => <div data-testid="agent-tab" />}))
 vi.mock("@/features/agent-layout/AutomationsTab", () => ({
     AutomationsTab: () => <div data-testid="automations-tab" />,
@@ -21,12 +19,6 @@ vi.mock("@/features/agent-layout/ChannelsTab", () => ({
     ChannelsTab: () => <div data-testid="channels-tab" />,
 }))
 vi.mock("@/features/agent-layout/AccessTab", () => ({AccessTab: () => null}))
-vi.mock("@agenta/playground-ui/agent-page-header", () => ({
-    AgentRevisionStatus: (props: Record<string, unknown>) => {
-        state.statusProps.push(props)
-        return <span data-testid="revision-status" />
-    },
-}))
 
 const {ConfigurationRoot} = await import("@/features/agent-layout/ConfigurationRoot")
 
@@ -34,7 +26,6 @@ let host: HTMLDivElement
 let root: Root
 beforeEach(() => {
     ;(globalThis as {IS_REACT_ACT_ENVIRONMENT?: boolean}).IS_REACT_ACT_ENVIRONMENT = true
-    state.statusProps = []
     host = document.createElement("div")
     document.body.append(host)
     root = createRoot(host)
@@ -77,11 +68,9 @@ const mount = (api: AgentPanelApi, onCloseSection = vi.fn()) =>
 const tabs = () => [...host.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent)
 
 describe("panel Configuration on a phone", () => {
-    it("shows three tabs, with no version status in the tab row", async () => {
+    it("shows three tabs", async () => {
         await mount(panel({}))
         expect(tabs()).toEqual(["Agent", "Automations", "Access"])
-        expect(host.querySelector('[data-testid="revision-status"]')).toBeNull()
-        expect(state.statusProps).toEqual([])
     })
 
     it("shows the Agent tab when the stored tab is Channels", async () => {
@@ -104,16 +93,24 @@ describe("panel Configuration on a phone", () => {
         expect(api.setConfigTab).toHaveBeenCalledWith("access")
     })
 
-    it("shows the Automations tab with no version status (M10)", async () => {
+    it("shows the Automations tab", async () => {
         await mount(panel({configTab: "automations"}))
         expect(host.querySelector('[data-testid="automations-tab"]')).not.toBeNull()
-        expect(host.querySelector('[data-testid="revision-status"]')).toBeNull()
     })
 
-    it("on a wide window keeps four tabs, and no version status in the pane", async () => {
+    it("keeps the Agent tab mounted under another tab, so its scroll stays", async () => {
+        await mount(panel({}))
+        const agent = host.querySelector('[data-testid="agent-tab"]')
+        await mount(panel({configTab: "automations"}))
+        expect(host.querySelector('[data-testid="agent-tab"]')).toBe(agent)
+        expect(agent?.closest(".hidden")).not.toBeNull()
+        await mount(panel({}))
+        expect(agent?.closest(".hidden")).toBeNull()
+    })
+
+    it("on a wide window keeps four tabs", async () => {
         await mount(panel({phone: false}))
         expect(tabs()).toEqual(["Agent", "Automations", "Channels", "Access"])
         expect(host.querySelector('[data-testid="agent-tab"]')).not.toBeNull()
-        expect(host.querySelector('[data-testid="revision-status"]')).toBeNull()
     })
 })

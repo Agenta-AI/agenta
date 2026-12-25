@@ -33,9 +33,9 @@ describe("pane width", () => {
         expect(paneLayoutOf("floating", 360)).toEqual({kind: "floating", size: "regular"})
     })
 
-    it("a docked pane leaves the page its column; a floating one may cover it", () => {
+    it("a docked pane leaves the page its column; a floating one leaves its scrim a strip", () => {
         expect(paneMaxWidth("docked", 1200, 560)).toBe(640)
-        expect(paneMaxWidth("floating", 900, 560)).toBe(900)
+        expect(paneMaxWidth("floating", 900, 560)).toBe(852)
         // No room for both: the pane keeps its least width.
         expect(paneMaxWidth("docked", 700, 560)).toBe(PANE_MIN_WIDTH)
         // Not measured yet.

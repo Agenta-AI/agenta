@@ -1,39 +1,32 @@
 // @vitest-environment jsdom
 /**
- * The Automations tab (F05 f1): "Scheduled triggers" first, "App triggers" second, a group with
- * no automation does not show, and "Delete" asks first with "Delete this automation?" (F06 f4).
- * A failed delete keeps the dialog and the automation. A list that failed to load says so, with
- * Retry, rather than "No automations yet".
+ * The Automations list of one agent: schedules first, then app triggers. One failed read says so
+ * and keeps the other. The menu holds what the person may do, "Delete" asks first, and a refused
+ * switch says so with a Retry that sends the same change.
  */
-import {act, createElement} from "react"
-
-import {TriggerManagementSection} from "@agenta/entity-ui/drill-in"
-import {createRoot, type Root} from "react-dom/client"
+import {AutomationList, type Automation, type AutomationListLoad} from "@agenta/automation-ui"
+import {PanePage} from "@agenta/ui/pane"
+import {act, cleanup, fireEvent, render, screen} from "@testing-library/react"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 
-const triggers = vi.hoisted(() => ({
-    schedules: [] as unknown[],
-    subscriptions: [] as unknown[],
+const calls = vi.hoisted(() => ({
     removeSchedule: vi.fn(),
-    listError: null as Error | null,
-    listLoading: false,
-    refetch: vi.fn(),
+    setScheduleActive: vi.fn(),
+    toast: vi.fn(),
 }))
 
-vi.mock("@agenta/entities/gatewayTrigger", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@agenta/entities/gatewayTrigger")>()),
-    useTriggerSchedule: () => ({remove: triggers.removeSchedule, setActive: vi.fn()}),
-    useTriggerSchedules: () => ({
-        schedules: [],
-        error: triggers.listError,
-        isLoading: triggers.listLoading,
-        refetch: triggers.refetch,
-    }),
-    useTriggerSubscriptions: () => ({
-        subscriptions: [],
-        error: null,
-        isLoading: triggers.listLoading,
-        refetch: vi.fn(),
+vi.mock("@agenta/ui/pane", async (original) => {
+    const toast = {show: calls.toast, dismiss: vi.fn()}
+    return {
+        ...(await original<typeof import("@agenta/ui/pane")>()),
+        usePaneToast: () => toast,
+    }
+})
+vi.mock("@agenta/entities/gatewayTrigger", async (original) => ({
+    ...(await original<typeof import("@agenta/entities/gatewayTrigger")>()),
+    useTriggerSchedule: () => ({
+        remove: calls.removeSchedule,
+        setActive: calls.setScheduleActive,
     }),
     useTriggerSubscription: () => ({
         remove: vi.fn(),
@@ -41,211 +34,210 @@ vi.mock("@agenta/entities/gatewayTrigger", async (importOriginal) => ({
         revoke: vi.fn(),
         setActive: vi.fn(),
     }),
+    useTriggerConnectionsQuery: () => ({connections: []}),
+    useTriggerCatalogIntegrations: () => ({integrations: []}),
+    useTriggerDeliveries: () => ({deliveries: [], count: 0, isLoading: false}),
 }))
 
-vi.mock(
-    "../../../packages/agenta-entity-ui/src/DrillInView/SchemaControls/triggerManagement/useAgentTriggers",
-    () => ({
-        useAgentTriggers: () => ({
-            scopedSchedules: triggers.schedules,
-            scopedSubscriptions: triggers.subscriptions,
-            count: triggers.schedules.length + triggers.subscriptions.length,
-            defaultReferences: {},
-            defaultBoundLabel: "Support triage",
-        }),
-    }),
-)
-vi.mock(
-    "../../../packages/agenta-entity-ui/src/DrillInView/SchemaControls/triggerManagement/AppTriggerProviderGroups",
-    () => ({
-        AppTriggerProviderGroups: ({
-            scopedSubscriptions,
-        }: {
-            scopedSubscriptions: {name: string}[]
-        }) =>
-            createElement(
-                "div",
-                {"data-testid": "app-triggers"},
-                scopedSubscriptions.map((s) => s.name).join(","),
-            ),
-    }),
+// The menu and the tooltips measure themselves; jsdom has no ResizeObserver.
+vi.stubGlobal(
+    "ResizeObserver",
+    class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+    },
 )
 
-const schedule = {id: "sch-1", name: "Daily summary", flags: {is_active: true}, data: {}}
-const subscription = {id: "sub-1", name: "New Zendesk ticket", flags: {is_active: true}, data: {}}
-
-let container: HTMLDivElement
-let root: Root
+const automation = (fields: Partial<Automation>): Automation =>
+    ({
+        id: "sch-1",
+        kind: "schedule",
+        name: "Daily summary",
+        description: "",
+        agentId: "agent-1",
+        isActive: true,
+        cron: "0 9 * * 1-5",
+        eventKey: null,
+        connectionId: null,
+        updatedAt: null,
+        raw: {name: "Daily summary", data: {}},
+        ...fields,
+    }) as unknown as Automation
+const schedule = automation({})
+const event = automation({
+    id: "sub-1",
+    kind: "event",
+    name: "New Zendesk ticket",
+    cron: null,
+    eventKey: "ZENDESK_NEW_TICKET",
+    raw: {name: "New Zendesk ticket", data: {event_key: "ZENDESK_NEW_TICKET"}} as never,
+})
+const ready = (value: Automation[]) => ({kind: "ready" as const, value})
 
 beforeEach(() => {
-    ;(globalThis as {IS_REACT_ACT_ENVIRONMENT?: boolean}).IS_REACT_ACT_ENVIRONMENT = true
-    // The menu's tooltip trigger measures itself; jsdom has no ResizeObserver.
-    vi.stubGlobal(
-        "ResizeObserver",
-        class {
-            observe() {}
-            unobserve() {}
-            disconnect() {}
-        },
-    )
-    triggers.schedules = []
-    triggers.subscriptions = []
-    triggers.removeSchedule.mockReset()
-    triggers.listError = null
-    triggers.listLoading = false
-    triggers.refetch.mockReset()
-    container = document.createElement("div")
-    document.body.appendChild(container)
-    root = createRoot(container)
+    calls.removeSchedule.mockReset().mockResolvedValue(undefined)
+    calls.setScheduleActive.mockReset().mockResolvedValue(undefined)
+    calls.toast.mockReset()
 })
+afterEach(cleanup)
 
-afterEach(() => {
-    act(() => root.unmount())
-    container.remove()
-    vi.unstubAllGlobals()
-})
-
-const renderSection = (props: Record<string, unknown> = {}) =>
-    act(() =>
-        root.render(
-            createElement(TriggerManagementSection, {
-                entityId: "rev-1",
-                automationDrawer: null,
-                ...props,
-            }),
-        ),
+const show = (
+    load: Partial<AutomationListLoad>,
+    {canEdit = true, phone = false}: {canEdit?: boolean; phone?: boolean} = {},
+) => {
+    const host = {onOpen: vi.fn(), onOpenRuns: vi.fn(), onAdd: vi.fn()}
+    render(
+        <PanePage phone={phone}>
+            <AutomationList
+                load={{schedules: ready([]), events: ready([]), ...load}}
+                canEdit={canEdit}
+                runNow={{kind: "playground", revisionId: "rev-1"}}
+                {...host}
+            />
+        </PanePage>,
     )
-
-const flush = () => act(async () => await new Promise((resolve) => setTimeout(resolve, 0)))
-
-/** Opens the first row's "⋯" menu and returns its items once they render. */
-const openRowMenu = async () => {
-    const trigger = container.querySelector("[aria-haspopup=menu]") as HTMLButtonElement
-    act(() => {
-        trigger.focus()
-        trigger.dispatchEvent(new KeyboardEvent("keydown", {key: "Enter", bubbles: true}))
-    })
-    await flush()
-    return [...document.querySelectorAll("[role=menuitem]")] as HTMLElement[]
+    return host
 }
-const item = (items: HTMLElement[], text: string) =>
-    items.find((element) => element.textContent === text) as HTMLElement
-const headings = () => [...container.querySelectorAll("h3")].map((h) => h.textContent)
+const headings = () => screen.queryAllByRole("heading").map((heading) => heading.textContent)
+const openMenu = (name: string) => {
+    fireEvent.keyDown(screen.getByRole("button", {name: `More actions for ${name}`}), {
+        key: "Enter",
+    })
+    return screen.getAllByRole("menuitem").map((item) => item.textContent)
+}
 
-describe("Automations tab list", () => {
-    it("shows Scheduled triggers before App triggers", () => {
-        triggers.schedules = [schedule]
-        triggers.subscriptions = [subscription]
-        renderSection()
-        expect(headings()).toEqual(["Scheduled triggers", "App triggers"])
+describe("the groups", () => {
+    it("gives the focus of a deleted row to the next one", () => {
+        const second = automation({id: "sch-2", raw: {name: "Weekly review", data: {}} as never})
+        const list = (schedules: Automation[]) => (
+            <PanePage phone={false}>
+                <AutomationList
+                    load={{schedules: ready(schedules), events: ready([])}}
+                    canEdit
+                    runNow={{kind: "playground", revisionId: "rev-1"}}
+                    onOpen={vi.fn()}
+                    onOpenRuns={vi.fn()}
+                    onAdd={vi.fn()}
+                />
+            </PanePage>
+        )
+        const {rerender} = render(list([schedule, second]))
+        const [first, next] = [
+            ...document.querySelectorAll<HTMLElement>("[data-fold] > [data-group-row]"),
+        ]
+        first.querySelector<HTMLElement>("button:last-of-type")?.focus()
+        expect(first.contains(document.activeElement)).toBe(true)
+        rerender(list([second]))
+        expect(next.contains(document.activeElement)).toBe(true)
     })
 
-    it("hides a group with no automation", () => {
-        triggers.subscriptions = [subscription]
-        renderSection()
+    it("shows schedules before app triggers, and no empty group", () => {
+        show({schedules: ready([schedule]), events: ready([event])})
+        expect(headings()).toEqual(["Schedules", "App triggers"])
+        cleanup()
+        show({events: ready([event])})
         expect(headings()).toEqual(["App triggers"])
     })
 
-    it("says No automations yet with none", () => {
-        renderSection()
-        expect(container.textContent).toContain("No automations yet")
+    it("says No automations yet only when both reads answered", () => {
+        show({})
+        expect(screen.getByText("No automations yet")).toBeTruthy()
+        cleanup()
+        show({schedules: {kind: "loading"}})
+        expect(screen.queryByText("No automations yet")).toBeNull()
     })
 
-    it("says nothing about an empty list while it loads", () => {
-        triggers.listLoading = true
-        renderSection()
-        expect(container.textContent).not.toContain("No automations yet")
+    it("keeps the group that loaded when the other fails, and retries the failed one", () => {
+        const onRetry = vi.fn()
+        show({schedules: {kind: "error", title: "", onRetry}, events: ready([event])})
+        expect(screen.getByText("New Zendesk ticket")).toBeTruthy()
+        fireEvent.click(screen.getByRole("button", {name: "Retry"}))
+        expect(onRetry).toHaveBeenCalledTimes(1)
     })
 
-    it("shows the load error with Retry when the list fails to load", () => {
-        triggers.listError = new Error("502")
-        renderSection()
-        expect(container.textContent).toContain("Could not load automations")
-        expect(container.textContent).not.toContain("No automations yet")
-        const retry = [...container.querySelectorAll("button")].find(
-            (button) => button.textContent === "Retry",
-        ) as HTMLButtonElement
-        act(() => retry.click())
-        expect(triggers.refetch).toHaveBeenCalledTimes(1)
-    })
-})
-
-describe("Schedule row", () => {
-    it("says Weekdays for a Monday to Friday cron, and names its menu after the automation", () => {
-        triggers.schedules = [{...schedule, data: {schedule: "0 9 * * 1-5"}}]
-        renderSection()
-        expect(container.textContent).toContain("Weekdays at 09:00 UTC")
-        expect(container.textContent).not.toContain("Monday")
-        const menu = container.querySelector("[aria-haspopup=menu]")
-        expect(menu?.getAttribute("aria-label")).toBe("More actions for Daily summary")
+    it("adds the kind of the group", () => {
+        const {onAdd} = show({schedules: ready([schedule]), events: ready([event])})
+        const [, addEvent] = screen.getAllByRole("button", {name: "Add automation"})
+        fireEvent.click(addEvent!)
+        expect(onAdd).toHaveBeenCalledWith("event")
     })
 })
 
-describe("Row menu", () => {
-    it("deletes the row's automation only after the question", async () => {
-        triggers.schedules = [schedule]
-        triggers.removeSchedule.mockResolvedValue(undefined)
-        renderSection()
-        const items = await openRowMenu()
-        act(() => item(items, "Delete").click())
-        // The dialog mounts after the menu closes.
-        await flush()
-        expect(triggers.removeSchedule).not.toHaveBeenCalled()
-        const dialog = document.querySelector("[data-testid=automation-delete-dialog]")
-        expect(dialog?.textContent).toContain("“Daily summary” stops running")
-        const confirm = [...(dialog?.querySelectorAll("button") ?? [])].find(
-            (b) => b.textContent === "Delete",
-        ) as HTMLButtonElement
-        await act(async () => confirm.click())
-        expect(triggers.removeSchedule).toHaveBeenCalledWith("sch-1")
-    })
-
-    it("opens the automation in the host from Edit", async () => {
-        triggers.schedules = [schedule]
-        const onOpenAutomation = vi.fn()
-        renderSection({onOpenAutomation, onOpenRunHistory: vi.fn()})
-        const items = await openRowMenu()
-        expect(items.map((element) => element.textContent)).toEqual([
+describe("the row menu", () => {
+    it("holds what an editor may do", () => {
+        show({schedules: ready([schedule])})
+        expect(openMenu("Daily summary")).toEqual([
             "Run now",
             "Run history",
             "Edit",
-            "Deactivate",
+            "Switch off",
             "Delete",
         ])
-        act(() => item(items, "Edit").click())
-        expect(onOpenAutomation).toHaveBeenCalledWith({kind: "schedule", id: "sch-1"})
     })
 
-    it("offers a viewer Run history only", async () => {
-        triggers.schedules = [schedule]
-        renderSection({disabled: true, onOpenRunHistory: vi.fn()})
-        expect((await openRowMenu()).map((element) => element.textContent)).toEqual(["Run history"])
+    it("adds Refresh and Revoke for an app trigger", () => {
+        show({events: ready([event])})
+        expect(openMenu("New Zendesk ticket")).toEqual([
+            "Run now",
+            "Run history",
+            "Edit",
+            "Switch off",
+            "Refresh",
+            "Revoke",
+            "Delete",
+        ])
+    })
+
+    it("keeps every row, all off, for an automation that is not saved", () => {
+        show({events: ready([{...event, id: ""}])})
+        expect(openMenu("New Zendesk ticket")).toHaveLength(7)
+        const rows = screen.getAllByRole("menuitem")
+        expect(rows.every((row) => row.getAttribute("aria-disabled") === "true")).toBe(true)
+        expect(screen.getByRole("group").getAttribute("aria-description")).toBeTruthy()
+    })
+
+    it("offers a viewer Run history only, and nothing to add", () => {
+        show({schedules: ready([schedule])}, {canEdit: false})
+        expect(screen.queryByRole("button", {name: "Add automation"})).toBeNull()
+        expect(openMenu("Daily summary")).toEqual(["Run history"])
+    })
+
+    it("deletes after the question, and keeps the question when the delete fails", async () => {
+        calls.removeSchedule.mockRejectedValueOnce(new Error("boom"))
+        show({schedules: ready([schedule])})
+        openMenu("Daily summary")
+        fireEvent.click(screen.getByRole("menuitem", {name: "Delete"}))
+        const confirm = await screen.findByRole("button", {name: "Delete"})
+        expect(calls.removeSchedule).not.toHaveBeenCalled()
+        await act(async () => fireEvent.click(confirm))
+        expect(calls.removeSchedule).toHaveBeenCalledWith("sch-1")
+        expect(screen.getByRole("alert").textContent).toContain("Could not delete this automation")
     })
 })
 
-describe("Delete this automation?", () => {
-    it("deletes only after Delete, and keeps the dialog when the delete fails", async () => {
-        triggers.schedules = [schedule]
-        triggers.removeSchedule.mockRejectedValueOnce(new Error("boom"))
-        vi.spyOn(console, "error").mockImplementation(() => undefined)
-        renderSection()
-        const menu = await openRowMenu()
-        act(() => item(menu, "Delete").click())
-        await flush()
-        const dialog = document.querySelector("[data-testid=automation-delete-dialog]")
-        expect(dialog?.textContent).toContain("Delete this automation?")
-        expect(dialog?.textContent).toContain(
-            "“Daily summary” stops running and leaves your list. Its past runs stay in your history.",
-        )
-        expect(triggers.removeSchedule).not.toHaveBeenCalled()
-        const deleteButton = [...(dialog?.querySelectorAll("button") ?? [])].find(
-            (b) => b.textContent === "Delete",
-        ) as HTMLButtonElement
-        await act(async () => deleteButton.click())
-        expect(triggers.removeSchedule).toHaveBeenCalledTimes(1)
-        expect(document.querySelector("[data-testid=automation-delete-dialog]")).not.toBeNull()
-        expect(document.querySelector("[role=alert]")?.textContent).toBe(
-            "Couldn't delete this automation. Try again.",
-        )
+describe("on a phone", () => {
+    it("sends a refused switch again from Retry", async () => {
+        calls.setScheduleActive.mockRejectedValueOnce(new Error("503"))
+        show({schedules: ready([schedule])}, {phone: true})
+        await act(async () => fireEvent.click(screen.getByRole("switch", {name: "Daily summary"})))
+        expect(calls.setScheduleActive).toHaveBeenCalledWith("sch-1", false)
+        const failed = calls.toast.mock.calls.at(-1)?.[0]
+        expect(failed.kind).toBe("error")
+        await act(async () => failed.action.onSelect())
+        expect(calls.setScheduleActive).toHaveBeenCalledTimes(2)
+        expect(calls.setScheduleActive).toHaveBeenLastCalledWith("sch-1", false)
+    })
+
+    it("adds from one button at the bottom", () => {
+        const {onAdd} = show({schedules: ready([schedule])}, {phone: true})
+        fireEvent.click(screen.getByRole("button", {name: "Add automation"}))
+        expect(onAdd).toHaveBeenCalledWith("schedule")
+    })
+
+    it("gives a viewer no switch and no button", () => {
+        show({schedules: ready([schedule])}, {phone: true, canEdit: false})
+        expect(screen.queryByRole("switch")).toBeNull()
+        expect(screen.queryByRole("button", {name: "Add automation"})).toBeNull()
     })
 })

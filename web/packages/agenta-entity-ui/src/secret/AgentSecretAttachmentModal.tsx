@@ -5,14 +5,17 @@
 import type {AgentSecretBinding} from "@agenta/entities/secret"
 import {useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
+import agentSecretsCatalog from "@agenta/i18n/catalogs/entityUi.agentSecrets"
 import secretAttachmentCatalog from "@agenta/i18n/catalogs/entityUi.secretAttachment"
-import {LoadingButton} from "@agenta/ui/composed"
+import secretFormCatalog from "@agenta/i18n/catalogs/entityUi.secretForm"
+import {Banner, LoadingButton} from "@agenta/ui/composed"
 import {BottomSheet, PHONE_BUTTON_CLASS, useIsPhone} from "@agenta/ui/phone"
 import {Button, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle} from "@agenta/ui/ui"
 
 import type {AgentSecretRequestSeed, SecretOwner} from "./agentSecretRules"
 import {SecretAttachFields} from "./attach/SecretAttachFields"
 import {useSecretAttachForm, type SecretAttachFormOptions} from "./attach/useSecretAttachForm"
+import {DIRTY_NOTICE_DELAY_MS, useHeldTrue} from "./useHeldTrue"
 
 export interface AgentSecretAttachmentTarget {
     revisionId: string
@@ -70,6 +73,8 @@ export function AgentSecretAttachmentModal({
     const phone = useIsPhone()
     const t = useT(secretAttachmentCatalog)
     const tCommon = useT(commonCatalog)
+    const tForm = useT(secretFormCatalog)
+    const tSecrets = useT(agentSecretsCatalog)
     const form = useSecretAttachForm({
         open,
         revisionId: baseRevisionId,
@@ -89,19 +94,37 @@ export function AgentSecretAttachmentModal({
         : t("entityUi.secretAttachment.attachTitle")
 
     const submit = () =>
-        void form.submit().then((attached) => {
-            if (attached) onClose()
+        void form.submit().then((outcome) => {
+            if (outcome === "attached") onClose()
         })
+    const showDirtyNotice = useHeldTrue(dirty, DIRTY_NOTICE_DELAY_MS)
+    const {failure} = form
+    const problem =
+        failure === null
+            ? null
+            : failure.kind === "create"
+              ? tForm("entityUi.secretForm.saveFailed")
+              : failure.saved
+                ? t("entityUi.secretAttachment.savedNotAttached", {reason: failure.reason})
+                : failure.reason
     const fields = (
-        <SecretAttachFields
-            form={form}
-            request={request}
-            agentDirty={dirty}
-            container={container}
-            // The Select list portals to <body> at z-50; one layer up keeps it over the modal (#6733).
-            popupZIndex={zIndex + 1}
-            onCreateNew={onCreateNew}
-        />
+        <div className="flex flex-col gap-4">
+            <SecretAttachFields
+                form={form}
+                request={request}
+                container={container}
+                // The Select list portals to <body> at z-50; one layer up keeps it over the modal (#6733).
+                popupZIndex={zIndex + 1}
+                onCreateNew={onCreateNew}
+            />
+            {problem ? (
+                <Banner tone="destructive">{problem}</Banner>
+            ) : showDirtyNotice ? (
+                <Banner tone="warning">
+                    {tSecrets("entityUi.agentSecrets.saveOrDiscardFirst")}
+                </Banner>
+            ) : null}
+        </div>
     )
 
     if (phone && !container) {

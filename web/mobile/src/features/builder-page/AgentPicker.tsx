@@ -1,54 +1,22 @@
-import {useState, type ReactNode} from "react"
+import {useState, type ReactElement} from "react"
 
-import {AgentPickerPanel} from "@agenta/entity-ui/agent"
-import {useT} from "@agenta/i18n"
-import builderPageCatalog from "@agenta/i18n/catalogs/builder.page"
-import {Popover, PopoverContent, PopoverTrigger} from "@agenta/ui/ui"
+import {PaneSearchMenu} from "@agenta/ui/pane"
 
 import type {AgentRef} from "./paneAgent"
-import {useAgentRefOf} from "./useAgentRefOf"
+import {useAgentSearch} from "./useAgentSearch"
 
-const NO_SELECTION: string[] = []
-
-/**
- * The builder's agent picker: the app's one agent picker panel (CONS-02) behind the caller's
- * trigger. A pick names the agent; the caller opens its tab or puts its chip in the composer.
- */
+/** The agent search behind a button; the caller opens the agent's tab or puts its chip in the composer. */
 export const AgentPicker = ({
     trigger,
     onPick,
     selectedId = null,
 }: {
-    trigger: ReactNode
+    trigger: ReactElement
     onPick: (agent: AgentRef) => void
     /** The agent already picked: its row wears the check. */
     selectedId?: string | null
 }) => {
-    const t = useT(builderPageCatalog)
-    const agentRefOf = useAgentRefOf()
     const [open, setOpen] = useState(false)
-    const pick = (agentId: string) => {
-        setOpen(false)
-        onPick(agentRefOf(agentId))
-    }
-
-    return (
-        <Popover open={open} onOpenChange={setOpen}>
-            <PopoverTrigger asChild>{trigger}</PopoverTrigger>
-            <PopoverContent
-                align="start"
-                sideOffset={6}
-                aria-label={t("builder.page.pickAgent")}
-                className="flex w-popover-md flex-col gap-0 p-0"
-                data-testid="builder-agent-picker"
-                // The panel takes the caret itself, a frame late (FORM-03).
-                onOpenAutoFocus={(event) => event.preventDefault()}
-            >
-                <AgentPickerPanel
-                    selectedIds={selectedId ? [selectedId] : NO_SELECTION}
-                    onSelect={pick}
-                />
-            </PopoverContent>
-        </Popover>
-    )
+    const search = useAgentSearch(onPick, selectedId)
+    return <PaneSearchMenu {...search} open={open} onOpenChange={setOpen} trigger={trigger} />
 }

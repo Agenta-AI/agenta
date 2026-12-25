@@ -1,4 +1,4 @@
-import {act, useState, type ReactNode} from "react"
+import {act, useState} from "react"
 
 import type {SchemaProperty} from "@agenta/entities/shared"
 import {openAgentConfigSectionAtom} from "@agenta/shared/state"
@@ -44,9 +44,6 @@ vi.mock("@agenta/entities/workflow", async (original) => {
         harnessCatalogFailedAtom: atom(false),
     }
 })
-vi.mock("../../src/DrillInView/SchemaControls/TriggerManagementSection", () => ({
-    useAgentTriggers: () => ({count: 0}),
-}))
 vi.mock("../../src/DrillInView/components/MoleculeDrillInContext", async (original) => ({
     ...(await original<object>()),
     useOptionalDrillIn: () => (fixture.revision ? {entityId: fixture.revision} : null),
@@ -59,46 +56,9 @@ vi.mock("@agenta/ui/view-stack", async (original) => ({
             fixture.opened.push(view.id)
             return true
         },
-        drawer: null,
+        dialog: null,
     }),
 }))
-vi.mock("@agenta/ui/components/presentational", async (original) => ({
-    ...(await original<object>()),
-    ConfigAccordionSection: ({
-        title,
-        children,
-        onOpen,
-        defaultOpen,
-        extra,
-    }: {
-        title: ReactNode
-        children: ReactNode
-        onOpen?: () => void
-        defaultOpen?: boolean
-        extra?: ReactNode
-    }) => {
-        const [open, setOpen] = useState(defaultOpen)
-        return (
-            <section aria-label={String(title)}>
-                <button onClick={() => (onOpen ? onOpen() : setOpen(!open))}>{title}</button>
-                {extra}
-                {!onOpen && open ? children : null}
-            </section>
-        )
-    },
-}))
-vi.mock("../../src/DrillInView/SchemaControls/agentTemplate/ModelPickerControl", () => ({
-    default: ({onSelect}: {onSelect: (selection: object) => void}) => (
-        <button
-            onClick={() =>
-                onSelect({modelId: "gpt-5", provider: "openai", mode: "agenta", harness: "pi_core"})
-            }
-        >
-            Pick model
-        </button>
-    ),
-}))
-
 import {AgentTemplateControl} from "../../src/DrillInView/SchemaControls/AgentTemplateControl"
 
 const schema = (environments = ["local", "daytona"]): SchemaProperty => ({
@@ -146,7 +106,6 @@ let root: Root
 let host: HTMLDivElement
 let store: ReturnType<typeof createStore>
 let live: Record<string, unknown>
-let update: (next: Record<string, unknown>) => void
 const writes = vi.fn()
 
 async function mount(
@@ -156,7 +115,6 @@ async function mount(
     function Host() {
         const [config, setConfig] = useState<Record<string, unknown>>(value)
         live = config
-        update = setConfig
         return (
             <AgentTemplateControl
                 schema={schema(options.environments)}
@@ -181,8 +139,6 @@ async function click(element: Element | null | undefined) {
     expect(element).toBeTruthy()
     await act(async () => (element as HTMLElement).click())
 }
-const button = (text: string, scope: ParentNode = document) =>
-    [...scope.querySelectorAll("button")].find((node) => node.textContent === text)
 async function choose(trigger: Element | null, text: string) {
     expect(trigger).toBeTruthy()
     await act(async () =>
@@ -201,6 +157,12 @@ function expectRules(value = saved()) {
     )
     expect((live.sandbox as Record<string, unknown>).permissions).toEqual(value.sandbox.permissions)
 }
+
+globalThis.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+} as unknown as typeof ResizeObserver
 
 beforeEach(() => {
     Object.assign(globalThis, {IS_REACT_ACT_ENVIRONMENT: true})
@@ -223,17 +185,14 @@ afterEach(async () => {
 })
 
 describe("shared agent settings", () => {
+    const section = (key: string) => host.querySelector(`[data-config-section="${key}"]`)
+
     it.each(["pi_core", "claude", "codex"])(
-        "shows only the shared policy for %s, outside Advanced",
+        "writes only the shared policy for %s, and keeps its own rules",
         async (kind) => {
             await mount(saved(kind))
-            // Permissions starts closed (canvas S02); its row opens the policy inline.
-            await click(button("Permissions"))
-            const permissions = host.querySelector('section[aria-label="Permissions"]')!
-            expect(permissions.querySelector('[aria-label="Policy"]')).not.toBeNull()
-            const advanced = host.querySelector('section[aria-label="Advanced"]')!
-            expect(advanced.querySelector('[aria-label="Policy"]')).toBeNull()
-            await choose(permissions.querySelector('[aria-label="Policy"]'), "Allow all")
+            const policy = section("permissions")!.querySelector('[role="combobox"]')
+            await choose(policy, "Allow all")
             expect((live.runner as ReturnType<typeof saved>["runner"]).permissions.default).toBe(
                 "allow",
             )
@@ -246,8 +205,8 @@ describe("shared agent settings", () => {
         async ({environments}) => {
             fixture.environments = environments
             await mount()
-            expect(button("Advanced")).toBeUndefined()
-            expect(button("Permissions")).toBeDefined()
+            expect(section("advanced")).toBeNull()
+            expect(section("permissions")).not.toBeNull()
             expect(writes).not.toHaveBeenCalled()
         },
     )
@@ -255,21 +214,21 @@ describe("shared agent settings", () => {
     it("opens the Advanced view from its row, and on a remote request", async () => {
         fixture.revision = "saved-revision"
         await mount()
-        await click(button("Advanced"))
+        await click(section("advanced")!.querySelector("button"))
         await act(async () => store.set(openAgentConfigSectionAtom, "advanced"))
         expect(fixture.opened).toEqual(["agent.advanced", "agent.advanced"])
         expect(writes).not.toHaveBeenCalled()
     })
 
-    it("shows Secrets as its own section after Skills, and not in Advanced", async () => {
+    it("keeps one order: Secrets before Permissions, Advanced last", async () => {
         fixture.revision = "saved-revision"
         await mount()
-        const titles = [...host.querySelectorAll("section")].map((s) =>
-            s.getAttribute("aria-label"),
+        const keys = [...host.querySelectorAll<HTMLElement>("[data-config-section]")].map(
+            (node) => node.dataset.configSection,
         )
-        expect(titles).toContain("Secrets")
-        expect(titles.indexOf("Secrets")).toBeLessThan(titles.indexOf("Permissions"))
-        expect(button("Custom secrets")).toBeUndefined()
+        expect(keys.indexOf("secrets")).toBeGreaterThan(-1)
+        expect(keys.indexOf("secrets")).toBeLessThan(keys.indexOf("permissions"))
+        expect(keys.at(-1)).toBe("advanced")
     })
 
     it("does not normalize an invalid sandbox on a disabled surface", async () => {
@@ -278,67 +237,10 @@ describe("shared agent settings", () => {
         expect((live.sandbox as {kind: string}).kind).toBe("removed")
     })
 
-    it("offers no Restore action for a disabled dirty policy", async () => {
-        fixture.committed = saved()
-        await mount(
-            {...saved(), runner: {permissions: {...saved().runner.permissions, default: "deny"}}},
-            {disabled: true},
-        )
-        await click(button("Permissions"))
-        const permissions = host.querySelector('section[aria-label="Permissions"]')!
-        expect(
-            (permissions.querySelector('[aria-label="Policy"]') as HTMLButtonElement).disabled,
-        ).toBe(true)
-        // The policy select runs full width with no rail label, so there is no change marker to open.
-        expect(button("Policy", permissions)).toBeUndefined()
-        expect(button("Restore")).toBeUndefined()
-        expect(writes).not.toHaveBeenCalled()
-    })
-
-    it("normalizes only once through the live owner and preserves sandbox rules", async () => {
+    it("normalizes only once and preserves the sandbox rules", async () => {
         await mount({...saved(), sandbox: {...saved().sandbox, kind: "removed"}})
         expect(writes).toHaveBeenCalledTimes(1)
         expect((live.sandbox as {kind: string}).kind).toBe("local")
         expectRules()
-    })
-
-    it("leaves a dirty policy and hidden rules alone, with no inline Restore", async () => {
-        fixture.committed = saved()
-        const dirty = {
-            ...saved(),
-            runner: {permissions: {default: "allow", rules: [{tool: "new", policy: "deny"}]}},
-            harness: {
-                ...saved().harness,
-                permissions: {...saved().harness.permissions, deny: ["Edit"]},
-            },
-        }
-        await mount(dirty)
-        const permissions = host.querySelector('section[aria-label="Permissions"]')!
-        // The Policy row no longer carries a change marker, so nothing reverts the policy inline.
-        expect(button("Policy", permissions)).toBeUndefined()
-        expect(button("Restore", permissions)).toBeUndefined()
-        expect((live.runner as typeof dirty.runner).permissions.default).toBe("allow")
-        expectRules(dirty)
-    })
-
-    it("focuses only sandbox.kind inline and its Restore leaves hidden rules dirty", async () => {
-        fixture.committed = saved()
-        const dirty = {
-            ...saved(),
-            sandbox: {
-                kind: "daytona",
-                permissions: {network: "on", filesystem: "read_write", enforcement: "strict"},
-            },
-        }
-        await mount(dirty)
-        await click(button("Advanced"))
-        expect(document.querySelector('[role="dialog"]')).toBeNull()
-        const advanced = host.querySelector('section[aria-label="Advanced"]')!
-        expect(advanced.querySelector('[role="combobox"]')).not.toBeNull()
-        expect(advanced.textContent).not.toMatch(/Network|Filesystem|Enforcement|Policy/)
-        await click(button("Sandbox", advanced))
-        await click(button("Restore"))
-        expect((live.sandbox as {kind: string}).kind).toBe("local")
-        expectRules(dirty)
     })
 })

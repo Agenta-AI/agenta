@@ -9,6 +9,7 @@ afterEach(cleanup)
 
 const option = (value: string, label: string, key = value) => ({value, label, key})
 
+const signIn = vi.fn()
 const groups: ProviderGroup[] = [
     {
         key: "builtin:agenta",
@@ -42,9 +43,8 @@ const groups: ProviderGroup[] = [
         key: "claude-sub",
         label: "Claude subscription",
         tag: "Subscription",
-        tagTone: "olive",
         disabled: true,
-        caption: "Sign in needed",
+        action: {label: "Sign in", onSelect: signIn},
         options: [],
     },
 ]
@@ -54,9 +54,8 @@ const renderList = (props: Partial<Parameters<typeof ModelPickerList>[0]> = {}) 
     const onManage = vi.fn()
     render(
         <ModelPickerList
-            options={groups}
+            state={{kind: "ready", groups}}
             onChange={onChange}
-            searchPlaceholder="Search models"
             selectedKey="a:sonnet"
             onManageProviders={onManage}
             {...props}
@@ -66,14 +65,11 @@ const renderList = (props: Partial<Parameters<typeof ModelPickerList>[0]> = {}) 
 }
 
 describe("ModelPickerList", () => {
-    it("shows each group with its tag and harness, and each model by its name only", () => {
+    it("shows each group with its tag, and each model by its name only", () => {
         renderList()
         expect(screen.getByText("Agenta")).toBeTruthy()
         expect(screen.getByText("Built-in")).toBeTruthy()
-        expect(screen.getByText("via Claude Code")).toBeTruthy()
         expect(screen.queryByText("claude-sonnet-5-5")).toBeNull()
-        expect(screen.queryByText("google/gemini-3.8-flash")).toBeNull()
-        expect(screen.getByText("Manage model providers")).toBeTruthy()
         const picked = screen.getByRole("button", {pressed: true})
         expect(picked.textContent).toContain("Claude Sonnet 5.5")
     })
@@ -87,71 +83,29 @@ describe("ModelPickerList", () => {
         )
     })
 
-    it("leaves out a group that needs a sign-in", () => {
+    it("a group that needs a sign-in offers it", () => {
         renderList()
-        expect(screen.queryByText("Claude subscription")).toBeNull()
-        expect(screen.queryByText("Sign in needed")).toBeNull()
+        fireEvent.click(screen.getByRole("button", {name: "Sign in"}))
+        expect(signIn).toHaveBeenCalledOnce()
     })
 
-    it("search still matches the raw id it does not show", () => {
+    it("search matches the raw id it does not show, and says when nothing matches", () => {
         renderList()
-        fireEvent.change(screen.getByPlaceholderText("Search models"), {
-            target: {value: "google/gemini"},
-        })
+        const search = screen.getByPlaceholderText("Search models")
+        fireEvent.change(search, {target: {value: "google/gemini"}})
         expect(screen.getByText("Gemini 3.8 Flash")).toBeTruthy()
         expect(screen.queryByText("Claude Sonnet 5.5")).toBeNull()
+        fireEvent.change(search, {target: {value: "zzz"}})
+        expect(screen.getByText(/zzz/)).toBeTruthy()
     })
 
-    it("a search with no match shows the production empty text", () => {
-        renderList()
-        fireEvent.change(screen.getByPlaceholderText("Search models"), {
-            target: {value: "zzz"},
-        })
-        expect(screen.getByText("No data")).toBeTruthy()
-    })
-
-    it("with only a signed-out subscription, says to sign in again from Manage model providers", () => {
-        renderList({options: [groups[2]], layout: "popover"})
-        expect(
-            screen.getByText(
-                "Your subscription needs a new sign-in. Open Manage model providers to sign in again.",
-            ),
-        ).toBeTruthy()
-        expect(screen.queryByText("No data")).toBeNull()
-    })
-
-    it.each(["panel", "popover"] as const)(
-        "the %s draws one head row: logo, name, tag, and the harness",
-        (layout) => {
-            renderList({layout})
-            const head = screen.getByText("Anthropic").parentElement as HTMLElement
-            expect(head.textContent).toBe("AnthropicOrganizationvia Claude Code")
-            expect(head.querySelector("svg")).not.toBeNull()
-            // The harness sits on the head row only: no second line for it.
-            expect(screen.getAllByText("via Claude Code")).toHaveLength(1)
-        },
-    )
-
-    it("draws each model as one menu row (ROW-02)", () => {
-        renderList({layout: "popover"})
-        const row = screen.getByText("Gemini 3.8 Flash").closest("button") as HTMLElement
-        expect(row.className).toContain("min-h-8")
-    })
-
-    it("draws Manage model providers as one more menu row, not an outlined button", () => {
-        renderList({layout: "popover"})
-        const manage = screen.getByRole("button", {name: "Manage model providers"})
-        expect(manage.className).toContain("min-h-8")
-        expect(manage.getAttribute("data-variant")).toBeNull()
-    })
-
-    it("Manage model providers is a button under the list", () => {
-        const {onManage} = renderList()
+    it("a failed read offers Retry, and the providers stay in reach", () => {
+        const onRetry = vi.fn()
+        const {onManage} = renderList({state: {kind: "error", onRetry}})
+        fireEvent.click(screen.getByRole("button", {name: "Retry"}))
+        expect(onRetry).toHaveBeenCalledOnce()
         fireEvent.click(screen.getByRole("button", {name: "Manage model providers"}))
         expect(onManage).toHaveBeenCalledOnce()
-        cleanup()
-        renderList({onManageProviders: undefined})
-        expect(screen.queryByText("Manage model providers")).toBeNull()
     })
 
     // jsdom has no layout: every box is placed by hand. The list's top is at 100 and it is

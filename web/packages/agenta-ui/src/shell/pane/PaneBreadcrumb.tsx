@@ -53,14 +53,18 @@ const CRUMB_BUTTON =
 export function PaneBreadcrumb({crumbs}: {crumbs: readonly PaneCrumb[]}) {
     const t = useT(paneCatalog)
     const {head, folded, tail} = foldCrumbs(crumbs, visibleLevels(usePaneLayout()))
+    // A control of its own (a menu, a name field) cannot be a row of the "…" menu: it stays.
+    const inMenu = folded.filter(({title}) => title.kind === "text" || title.kind === "loading")
+    const kept = folded.filter((item) => !inMenu.includes(item))
+    const currentKey = crumbs.at(-1)?.key
     const crumb = (item: PaneCrumb, first: boolean) => (
-        <CrumbItem key={item.key} crumb={item} first={first} />
+        <CrumbItem key={item.key} crumb={item} first={first} current={item.key === currentKey} />
     )
     return (
         <Breadcrumb className="min-w-0">
             <BreadcrumbList className="min-w-0 flex-nowrap">
                 {head.map((item, index) => crumb(item, index === 0))}
-                {folded.length > 0 ? (
+                {inMenu.length > 0 ? (
                     <>
                         <Separator />
                         <BreadcrumbItem className="shrink-0">
@@ -72,10 +76,10 @@ export function PaneBreadcrumb({crumbs}: {crumbs: readonly PaneCrumb[]}) {
                                     <DotsIcon aria-hidden />
                                 </DropdownMenuTrigger>
                                 <DropdownMenuContent align="start">
-                                    {folded.map((item) => (
+                                    {inMenu.map((item) => (
                                         <DropdownMenuItem key={item.key} onSelect={item.onSelect}>
                                             <span className="min-w-0 truncate">
-                                                {crumbText(item.title)}
+                                                {crumbText(item.title) ?? t("ui.pane.loadingTitle")}
                                             </span>
                                         </DropdownMenuItem>
                                     ))}
@@ -84,6 +88,7 @@ export function PaneBreadcrumb({crumbs}: {crumbs: readonly PaneCrumb[]}) {
                         </BreadcrumbItem>
                     </>
                 ) : null}
+                {kept.map((item) => crumb(item, false))}
                 {tail.map((item) => crumb(item, false))}
             </BreadcrumbList>
         </Breadcrumb>
@@ -94,8 +99,7 @@ const Separator = () => (
     <BreadcrumbSeparator className="mx-0.5 shrink-0 text-muted-foreground">/</BreadcrumbSeparator>
 )
 
-function CrumbItem({crumb, first}: {crumb: PaneCrumb; first: boolean}) {
-    const current = !crumb.onSelect
+function CrumbItem({crumb, first, current}: {crumb: PaneCrumb; first: boolean; current: boolean}) {
     return (
         <>
             {first ? null : <Separator />}
@@ -135,7 +139,9 @@ function CrumbTitle({crumb, current}: {crumb: PaneCrumb; current: boolean}) {
                             current && "text-foreground",
                         )}
                     >
-                        <span className="min-w-0 truncate">{title.text}</span>
+                        <span title={title.text} className="min-w-0 truncate">
+                            {title.text}
+                        </span>
                         <CaretDownIcon aria-hidden className="ag-caret size-3 shrink-0" />
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="start" className="max-h-90">
@@ -144,7 +150,7 @@ function CrumbTitle({crumb, current}: {crumb: PaneCrumb; current: boolean}) {
                 </DropdownMenu>
             )
         case "text":
-            return onSelect ? (
+            return onSelect && !current ? (
                 <button
                     type="button"
                     onClick={onSelect}

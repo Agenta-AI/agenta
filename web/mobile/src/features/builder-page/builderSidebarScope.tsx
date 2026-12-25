@@ -4,6 +4,7 @@ import {useT} from "@agenta/i18n"
 import agentSidebarCatalog from "@agenta/i18n/catalogs/agentSidebar"
 import builderPageCatalog from "@agenta/i18n/catalogs/builder.page"
 import type {
+    SidebarConfig,
     SidebarScope,
     SidebarSection,
     SidebarSelection,
@@ -11,7 +12,14 @@ import type {
 } from "@agenta/navigation"
 import {SidebarBackButton, SidebarToggleButton} from "@agenta/navigation-ui"
 import {sessionActivityAt} from "@agenta/sessions/row"
-import {ArrowClockwiseIcon, ChartLineUpIcon, ChatsIcon, PlusIcon} from "@phosphor-icons/react"
+import {LoadingButton, SimpleTooltip} from "@agenta/ui/composed"
+import {
+    ArrowClockwiseIcon,
+    ChartLineUpIcon,
+    ChatsIcon,
+    PlusIcon,
+    WarningCircleIcon,
+} from "@phosphor-icons/react"
 import {useRouter} from "next/router"
 
 import {AgentSidebarHeader} from "../agent-sidebar/AgentSidebarHeader"
@@ -85,41 +93,41 @@ export const createBuilderSidebarScope = (
                     }
                 },
             })
-            const states =
-                chats.rows.length > 0
-                    ? []
-                    : chats.failed
-                      ? [
-                            {
-                                key: "builder-chats-error",
-                                title: t("builder.page.chatsFailed"),
-                                disabled: true,
-                                isPlaceholder: true,
-                            },
-                            {
-                                key: "builder-chats-retry",
-                                title: t("builder.page.retry"),
-                                icon: createElement(ArrowClockwiseIcon, {size: 16}),
-                                onClick: chats.retry,
-                            },
-                        ]
-                      : chats.pending
-                        ? [
-                              {
-                                  key: "builder-chats-loading",
-                                  title: t("builder.page.chatsLoading"),
-                                  disabled: true,
-                                  isLoading: true,
-                              },
-                          ]
-                        : [
-                              {
-                                  key: "builder-chats-empty",
-                                  title: t("builder.page.noChatsYet"),
-                                  disabled: true,
-                                  isPlaceholder: true,
-                              },
-                          ]
+            const states: SidebarConfig[] = []
+            if (chats.failed)
+                states.push({
+                    key: "builder-chats-error",
+                    title: t("builder.page.chatsFailed"),
+                    icon: createElement(WarningCircleIcon, {size: 16}),
+                    disabled: true,
+                    trailing: (
+                        <SimpleTooltip title={t("builder.page.retry")}>
+                            <LoadingButton
+                                variant="ghost"
+                                size="icon-xs"
+                                aria-label={t("builder.page.retry")}
+                                loading={chats.retrying}
+                                onClick={chats.retry}
+                            >
+                                <ArrowClockwiseIcon aria-hidden />
+                            </LoadingButton>
+                        </SimpleTooltip>
+                    ),
+                })
+            else if (chats.pending || chats.loadingMore)
+                states.push({
+                    key: "builder-chats-loading",
+                    title: t("builder.page.chatsLoading"),
+                    disabled: true,
+                    isLoading: true,
+                })
+            else if (chats.rows.length === 0)
+                states.push({
+                    key: "builder-chats-empty",
+                    title: t("builder.page.noChatsYet"),
+                    disabled: true,
+                    isPlaceholder: true,
+                })
             return [
                 {
                     key: "builder",

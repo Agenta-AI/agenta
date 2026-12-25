@@ -13,12 +13,9 @@ import type {PaneSaveStatus} from "./types"
 
 const TOAST_ID = "pane-save"
 
-/**
- * Saving, or "Not saved" as a button that tries again. At rest it draws nothing. A failed save
- * also shows one toast, which stays until a save works.
- */
-export function PaneSaveIndicator({status}: {status: PaneSaveStatus}) {
-    const t = useT(paneCatalog, commonCatalog)
+/** A failed save shows one toast with Retry, which stays until a save works. */
+export function usePaneSaveToast(status: PaneSaveStatus): void {
+    const t = useT(commonCatalog)
     const {show, dismiss} = usePaneToast()
     const reason = status.kind === "failed" ? status.reason : null
     const retry = useRef<(() => void) | null>(null)
@@ -47,6 +44,12 @@ export function PaneSaveIndicator({status}: {status: PaneSaveStatus}) {
         },
         [dismiss],
     )
+}
+
+/** Saving, or "Not saved" as a button that tries again, with the toast. At rest it draws nothing. */
+export function PaneSaveIndicator({status}: {status: PaneSaveStatus}) {
+    const t = useT(paneCatalog)
+    usePaneSaveToast(status)
     switch (status.kind) {
         case "saved":
             return null

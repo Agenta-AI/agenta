@@ -6,7 +6,7 @@ import {cn} from "@/lib/utils"
 
 /**
  * A line across the chat with a label in the middle: a group of messages, or a note such as
- * lost history. While it sticks to the top it sits on the page color with a soft shadow.
+ * lost history. While it sticks to the top it sits on the page color with a hairline under it.
  */
 export const ChatDivider = ({
     ref,
@@ -32,7 +32,7 @@ export const ChatDivider = ({
     tooltip?: string
     role?: "separator" | "note"
     sticky?: boolean
-    /** It is at the top now: the shadow shows. */
+    /** It is at the top now: the hairline shows. */
     stuck?: boolean
     className?: string
     "data-testid"?: string
@@ -46,11 +46,11 @@ export const ChatDivider = ({
         {...data}
         className={cn(
             // 16px apart from the messages: 8px margin and 8px of its own page color, so it keeps
-            // its size when it sticks and only the shadow comes.
+            // its size when it sticks and only the hairline comes.
             "my-2 flex min-h-10 w-full min-w-0 items-center gap-3 whitespace-nowrap bg-background py-2 text-label font-normal text-muted-foreground first:mt-0",
             sticky && "sticky top-0 z-10",
-            // The menu shadow is a dark shade in both themes; the foreground turns light in dark mode.
-            stuck && "shadow-menu",
+            stuck &&
+                "after:absolute after:inset-x-0 after:bottom-0 after:h-px after:bg-border-muted after:content-['']",
             className,
         )}
     >

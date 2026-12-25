@@ -82,7 +82,34 @@ export interface SessionLocalCache {
     remove: (target: SessionActionTarget) => void | Promise<unknown>
 }
 
+/** A verb that did not land; `retry` runs it again. */
+export interface SessionActionFailure {
+    verb: "archive" | "unarchive" | "delete"
+    retry: () => void
+}
+
+const defaultFailure = ({verb}: SessionActionFailure) => {
+    switch (verb) {
+        case "archive":
+            return message.error(tNow("sessions.rows.archiveFailed"))
+        case "unarchive":
+            return message.error(tNow("sessions.rows.unarchiveFailed"))
+        case "delete":
+            return message.error(tNow("sessions.rows.deleteFailed"))
+    }
+}
+
+/** Words for a host whose rows are not called sessions (the Builder's chats). */
+export interface SessionActionWords {
+    deleteTitle: string
+    deleteBody: (name: string | null) => string
+    noLink: string
+}
+
 export interface UseSessionActionsOptions {
+    /** Shows a failed verb the host's way; the default is a plain error message. */
+    onFailed?: (failure: SessionActionFailure) => void
+    words?: SessionActionWords
     /** Omit on a surface with no local tab cache — every action then goes straight to the server. */
     localCache?: SessionLocalCache
     /**
@@ -119,6 +146,8 @@ export const useSessionActions = ({
     onRemoved,
     currentUserId,
     onShare,
+    onFailed = defaultFailure,
+    words,
 }: UseSessionActionsOptions = {}) => {
     const queryClient = useQueryClient()
     const projectId = useAtomValue(projectIdAtom) ?? ""
@@ -183,18 +212,17 @@ export const useSessionActions = ({
     )
 
     const setArchived = useCallback(
-        async (target: SessionActionTarget) => {
+        async function archive(target: SessionActionTarget): Promise<void> {
             if (isCached(target)) {
                 await localCache?.setArchived(target)
             } else {
                 const call = target.archived ? unarchiveSessionRemote : archiveSessionRemote
                 const ok = await call({sessionId: target.sessionId, projectId})
                 if (!ok) {
-                    message.error(
-                        target.archived
-                            ? tNow("sessions.rows.unarchiveFailed")
-                            : tNow("sessions.rows.archiveFailed"),
-                    )
+                    onFailed({
+                        verb: target.archived ? "unarchive" : "archive",
+                        retry: () => void archive(target),
+                    })
                     return
                 }
             }
@@ -206,57 +234,57 @@ export const useSessionActions = ({
             }
             revalidate()
         },
-        [isCached, localCache, onRemoved, projectId, revalidate, unpin],
+        [isCached, localCache, onFailed, onRemoved, projectId, revalidate, unpin],
     )
 
     const remove = useCallback(
         (target: SessionActionTarget) => {
+            const deleteNow = async (): Promise<void> => {
+                if (isCached(target)) {
+                    // AWAITED: the local verb fires the server call itself, and revalidating
+                    // ahead of it refetches a list the row is still in, which puts the row
+                    // back until the next poll.
+                    await localCache?.remove(target)
+                } else {
+                    const ok = await deleteSessionRemote({sessionId: target.sessionId, projectId})
+                    if (!ok) {
+                        onFailed({verb: "delete", retry: () => void deleteNow()})
+                        return
+                    }
+                }
+                unpin(target.sessionId)
+                await onRemoved?.(target)
+                revalidate()
+            }
             modal.confirm({
                 centered: true,
-                title: tNow("sessions.rows.deleteTitle"),
+                title: words?.deleteTitle ?? tNow("sessions.rows.deleteTitle"),
                 // Delete is a hard fan-out across turns, streams, interactions and mounts. Say so:
                 // archive sits right next to it in the menu and looks like the same kind of verb.
-                content: tNow("sessions.rows.deleteBody", {
-                    name: target.name?.trim() || tNow("sessions.rows.thisSession"),
-                }),
+                content: words
+                    ? words.deleteBody(target.name?.trim() || null)
+                    : tNow("sessions.rows.deleteBody", {
+                          name: target.name?.trim() || tNow("sessions.rows.thisSession"),
+                      }),
                 okText: tNow("sessions.rows.delete"),
                 okButtonProps: {danger: true},
-                onOk: async () => {
-                    if (isCached(target)) {
-                        // AWAITED: the local verb fires the server call itself, and revalidating
-                        // ahead of it refetches a list the row is still in — which puts the row
-                        // back until the next poll.
-                        await localCache?.remove(target)
-                    } else {
-                        const ok = await deleteSessionRemote({
-                            sessionId: target.sessionId,
-                            projectId,
-                        })
-                        if (!ok) {
-                            message.error(tNow("sessions.rows.deleteFailed"))
-                            return
-                        }
-                    }
-                    unpin(target.sessionId)
-                    await onRemoved?.(target)
-                    revalidate()
-                },
+                onOk: deleteNow,
             })
         },
-        [isCached, localCache, onRemoved, projectId, revalidate, unpin],
+        [isCached, localCache, onFailed, onRemoved, projectId, revalidate, unpin, words],
     )
 
     const copyShareLink = useCallback(
         async (target: SessionActionTarget) => {
             const link = shareUrl(sharePathFor?.(target) ?? "")
             if (!link) {
-                message.error(tNow("sessions.rows.noLink"))
+                message.info(words?.noLink ?? tNow("sessions.rows.noLink"))
                 return
             }
             if (await copyToClipboard(link)) message.success(tNow("sessions.rows.linkCopied"))
             else message.error(tNow("sessions.rows.copyFailed"))
         },
-        [sharePathFor],
+        [sharePathFor, words],
     )
 
     const pinnedSet = useMemo(() => new Set(pinnedIds), [pinnedIds])

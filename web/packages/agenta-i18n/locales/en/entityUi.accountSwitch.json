@@ -8,9 +8,8 @@
     "sharedAccount": "Shared account",
     "sharedAccountNote": "Every run uses this account, whoever starts it",
     "useMyDefault": "Use my default",
-    "connectAnotherShared": "Connect another shared account",
-    "noAccountYet": "No account yet",
+    "noAccountYet": "No account yet.",
     "connectApp": "Connect {{name}}",
-    "noSharedAccountYet": "No shared account yet",
-    "noPersonWarning": "Runs from a channel or from an automation created with an API key have no person. They cannot use each person's own account, so this integration is not available to them."
+    "noSharedAccountYet": "No shared account yet.",
+    "notInProject": "Not in project"
 }

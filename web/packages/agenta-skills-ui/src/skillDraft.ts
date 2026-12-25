@@ -21,16 +21,48 @@ export const EMPTY_SKILL_DRAFT: SkillDraft = {
 
 const text = (value: unknown): string => (typeof value === "string" ? value : "")
 
+/** A value written by hand may hold anything; a path that is not text is an empty, invalid one. */
+const toFile = (entry: unknown): SkillFile => {
+    const file: {path?: unknown; content?: unknown} =
+        entry && typeof entry === "object" ? entry : {}
+    return {...file, path: text(file.path), content: text(file.content)}
+}
+
 export const toSkillDraft = (skill?: Record<string, unknown> | null): SkillDraft => ({
     name: text(skill?.name),
     description: text(skill?.description),
     body: text(skill?.body),
-    files: Array.isArray(skill?.files) ? (skill.files as SkillFile[]) : [],
+    files: Array.isArray(skill?.files) ? skill.files.map(toFile) : [],
     allowExecutable: Boolean(skill?.allow_executable_files),
     ...(skill?.disable_model_invocation != null
         ? {disableModelInvocation: Boolean(skill.disable_model_invocation)}
         : {}),
 })
+
+/** The draft as a skill value, with the name as typed. */
+export const fromSkillDraft = (draft: SkillDraft): Record<string, unknown> => ({
+    name: draft.name,
+    description: draft.description,
+    body: draft.body,
+    files: draft.files,
+    allow_executable_files: draft.allowExecutable,
+    ...(draft.disableModelInvocation != null
+        ? {disable_model_invocation: draft.disableModelInvocation}
+        : {}),
+})
+
+/** `entry` with the fields the draft changed; every other key of the entry stays as it is. */
+export const mergeSkillDraft = (
+    entry: Record<string, unknown>,
+    draft: SkillDraft,
+): Record<string, unknown> => {
+    const before = fromSkillDraft(toSkillDraft(entry))
+    const next = {...entry}
+    for (const [key, value] of Object.entries(fromSkillDraft(draft)))
+        if (JSON.stringify(value) !== JSON.stringify(before[key])) next[key] = value
+    if (draft.disableModelInvocation == null) delete next.disable_model_invocation
+    return next
+}
 
 /** The stored name: the typed name when it is a valid slug, else its slug. */
 export const draftSkillName = (draft: Pick<SkillDraft, "name">): string =>
@@ -44,14 +76,9 @@ export const skillNameProblem = (name: string): "missing" | "invalid" | null =>
 export const SKILL_NAME_INPUT = "data-skill-name"
 
 export const toSkillContent = (draft: SkillDraft): Record<string, unknown> => ({
+    ...fromSkillDraft(draft),
     name: draftSkillName(draft),
     description: draft.description.trim(),
-    body: draft.body,
-    files: draft.files,
-    allow_executable_files: draft.allowExecutable,
-    ...(draft.disableModelInvocation != null
-        ? {disable_model_invocation: draft.disableModelInvocation}
-        : {}),
 })
 
 export const descriptionTooLong = (draft: Pick<SkillDraft, "description">): boolean =>

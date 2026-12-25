@@ -269,7 +269,6 @@ export const SecretDockBody = ({
         initialName: request.name,
         initialDefaultEnvVar: request.envVar,
         ownerKind: savesPersonal ? "user" : undefined,
-        silent: true,
     })
     const conflict = problem === "save-failed" && !!form.slugError
 
@@ -372,13 +371,13 @@ export const SecretDockBody = ({
             const base = inPlace ? targetId : await baseRevision()
             if (!base) return false
             const saved = await form.submit()
-            if (!saved) {
+            if (saved.kind !== "saved") {
                 setProblem("save-failed")
                 return false
             }
             setEntryChoice(false)
             setTyping(false)
-            return afterSave(saved, base)
+            return afterSave(saved.secret, base)
         }, t("chat.secretDock.outcomeAdded"))
 
     // "Save under a new name" changes the slug; the save runs once the form holds it.

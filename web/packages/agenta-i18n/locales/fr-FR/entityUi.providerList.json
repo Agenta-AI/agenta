@@ -4,9 +4,15 @@
     "apiKeys": "Clés API",
     "builtIn": "Intégré",
     "formLeaveDescription": "Enregistrer vos modifications de cette connexion, ou les abandonner ?",
-    "loadFailed": "Agenta n’a pas pu charger les fournisseurs de modèles.",
+    "loadFailed": "Impossible de charger les fournisseurs de modèles.",
     "providedByAgenta": "Fournie par Agenta",
     "saveConnection": "Enregistrer la connexion",
-    "signInNeeded": "Connexion requise",
-    "subscriptions": "Abonnements"
+    "subscriptions": "Abonnements",
+    "addProvider": "Ajouter un fournisseur",
+    "connectionsLoadFailed": "Impossible de charger les connexions.",
+    "emptyTitle": "Aucun fournisseur de modèles",
+    "emptyDescription": "Ajoutez un fournisseur pour que vos agents utilisent ses modèles.",
+    "noBuiltinModels": "Aucun modèle pour le moment.",
+    "noMatchTitle": "Aucun fournisseur ne correspond à « {{query}} »",
+    "noMatchDescription": "Essayez un autre nom."
 }

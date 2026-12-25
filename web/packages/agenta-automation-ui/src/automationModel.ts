@@ -227,21 +227,31 @@ export function agentLabel(
     return agentId ? tNow("automations.model.unknownAgent") : null
 }
 
-/** "GITHUB_STAR_ADDED_EVENT" → "When star added in Github". The first segment is the app. */
-function eventPhrase(eventKey: string, tr: AutomationsModelT): string {
-    const parts = eventKey
+/** "GITHUB_STAR_ADDED_EVENT" → the app and the event's own words; "EVENT" at the end adds nothing. */
+function eventWords(eventKey: string | null): {app: string; words: string} | null {
+    const parts = (eventKey ?? "")
         .trim()
         .split(/[_\s./-]+/)
         .filter(Boolean)
-    if (!parts.length) return tr("automations.model.eventWhenNone")
+        .map((part) => part.toLowerCase())
+    if (parts.length > 1 && parts[parts.length - 1] === "event") parts.pop()
+    const [app, ...rest] = parts
+    return app ? {app, words: rest.join(" ")} : null
+}
 
-    // Composio keys carry a trailing "EVENT" that adds nothing to the sentence.
-    const words = parts.map((part) => part.toLowerCase())
-    if (words.length > 1 && words[words.length - 1] === "event") words.pop()
+/** "GITHUB_STAR_ADDED_EVENT" → "Star added", for a row whose Mark is the app's logo. */
+export function eventName(eventKey: string | null): string {
+    const event = eventWords(eventKey)
+    return event ? capitalize(event.words || event.app) : ""
+}
 
-    const [app, ...rest] = words
-    if (!rest.length) return tr("automations.model.eventWhenApp", {app: capitalize(app)})
-    return tr("automations.model.eventWhenIn", {event: rest.join(" "), app: capitalize(app)})
+/** "GITHUB_STAR_ADDED_EVENT" → "When star added in Github". */
+function eventPhrase(eventKey: string, tr: AutomationsModelT): string {
+    const event = eventWords(eventKey)
+    if (!event) return tr("automations.model.eventWhenNone")
+    const app = capitalize(event.app)
+    if (!event.words) return tr("automations.model.eventWhenApp", {app})
+    return tr("automations.model.eventWhenIn", {event: event.words, app})
 }
 
 function capitalize(word: string): string {

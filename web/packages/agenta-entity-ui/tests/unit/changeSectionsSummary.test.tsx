@@ -43,7 +43,7 @@ describe("summaryLines", () => {
 })
 
 describe("ChangeSummary", () => {
-    it("shows each section with its plain status and its rows, with no toggle", () => {
+    it("names what happened to each row, with no toggle", () => {
         const html = renderToStaticMarkup(
             <ChangeSummary
                 sections={[
@@ -58,7 +58,7 @@ describe("ChangeSummary", () => {
             />,
         )
         expect(html).toContain("Tools")
-        expect(html).toContain("1 added")
+        expect(html).toContain("Added")
         expect(html).toContain("send_email")
         expect(html).not.toContain("aria-expanded")
     })
@@ -78,7 +78,6 @@ describe("ChangeSummary", () => {
                 ]}
             />,
         )
-        expect(html).toContain("Changed")
         expect(html).toContain("rule 8")
     })
 })

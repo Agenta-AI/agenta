@@ -188,6 +188,9 @@ export const memberPickerCopy = {
         return t("sessions.memberPicker.footer")
     },
     noMatch: (text: string) => t("sessions.memberPicker.noMatch", {text}),
+    get noMatchHint() {
+        return t("sessions.memberPicker.noMatchHint")
+    },
     get noMembersTitle() {
         return t("sessions.memberPicker.noMembersTitle")
     },
@@ -199,6 +202,9 @@ export const memberPickerCopy = {
     },
     get error() {
         return t("sessions.memberPicker.error")
+    },
+    get retry() {
+        return t("sessions.sharing.retry")
     },
     remove: (name: string) => t("sessions.memberPicker.remove", {name}),
 }
@@ -229,10 +235,4 @@ export const shareDisclosureCopy = {
         t("sessions.shareDisclosure.bodyAgentNoAccounts", {project}),
     bodyAgentNoAccountsDrive: (project: string) =>
         t("sessions.shareDisclosure.bodyAgentNoAccountsDrive", {project}),
-    get cancel() {
-        return t("sessions.shareDisclosure.cancel")
-    },
-    get shareWithProject() {
-        return t("sessions.shareDisclosure.shareWithProject")
-    },
 }

@@ -49,7 +49,7 @@ vi.mock("../../src/gatewayTool/components/IntegrationConnectionDetail", () => ({
         createElement("div", {"data-testid": "connection-detail"}, connection.id),
 }))
 
-import {IntegrationCatalog} from "../../src/DrillInView/SchemaControls/agentTemplate/IntegrationCatalog"
+import {IntegrationCatalogPage} from "../../src/DrillInView/SchemaControls/agentTemplate/IntegrationCatalogPage"
 
 let host: HTMLDivElement
 let root: ReturnType<typeof createRoot>
@@ -75,16 +75,16 @@ const button = (label: string) =>
     )
 
 const yours = (overrides = {}) => ({
-    label: "Yours",
     empty: createElement("p", null, "No accounts of your own"),
     makeDefault: {label: "Make default", defaultLabel: "Default", onMakeDefault: vi.fn()},
     ...overrides,
 })
 
+const controls = {query: "", category: null, owner: "all" as const, onClearSearch: vi.fn()}
+const page = {controls, canManageProject: true}
+
 beforeEach(() => {
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
-    // jsdom has no scrolling; the chip row keeps its selected chip in view.
-    Element.prototype.scrollIntoView = vi.fn()
     state.connections = []
     state.connectionsLoading = false
     state.personal = []
@@ -101,51 +101,58 @@ afterEach(async () => {
 })
 
 describe("the integration list on the Settings page", () => {
-    it("lists the person's own accounts first and marks the default", async () => {
+    it("lists the person's own accounts before the project's and marks the default", async () => {
         state.personal = [
             {
                 id: "p1",
                 slug: "gmail-me",
-                name: "Me",
+                name: "Mine",
                 integration_key: "gmail",
                 flags,
                 is_default: true,
             },
         ]
+        state.connections = [
+            {
+                id: "c1",
+                slug: "gh",
+                name: "Main",
+                integration_key: "github",
+                provider_key: "composio",
+                flags,
+            },
+        ]
         await mount(
-            createElement(IntegrationCatalog, {
-                layout: "page",
-                onConnect: vi.fn(),
-                yours: yours(),
-                projectHeading: createElement("span", null, "Project Alpha"),
-            }),
+            createElement(IntegrationCatalogPage, {...page, onConnect: vi.fn(), yours: yours()}),
         )
-        const body = text()
-        expect(body.indexOf("Yours")).toBeGreaterThanOrEqual(0)
-        expect(body.indexOf("Yours")).toBeLessThan(body.indexOf("Project Alpha"))
-        expect(body).toContain("Me")
-        expect(body).toContain("Default")
-        expect(body).not.toContain("No accounts of your own")
+        expect(text().indexOf("Mine")).toBeGreaterThanOrEqual(0)
+        expect(text().indexOf("Mine")).toBeLessThan(text().indexOf("Main"))
+        expect(text()).toContain("Default")
     })
 
-    it("keeps the project heading when the project has no accounts, and says Yours is empty", async () => {
-        await mount(
-            createElement(IntegrationCatalog, {
-                layout: "page",
-                onConnect: vi.fn(),
-                yours: yours(),
-                projectHeading: createElement("span", null, "Project Alpha"),
-            }),
-        )
-        expect(text()).toContain("Project Alpha")
+    it("says that Personal is empty only on that tab, and not while a search runs", async () => {
+        const at = (over: object) =>
+            mount(
+                createElement(IntegrationCatalogPage, {
+                    ...page,
+                    controls: {...controls, ...over},
+                    onConnect: vi.fn(),
+                    yours: yours(),
+                }),
+            )
+        await at({owner: "user"})
         expect(text()).toContain("No accounts of your own")
+        await at({owner: "all"})
+        expect(text()).not.toContain("No accounts of your own")
+        await at({owner: "user", query: "gm"})
+        expect(text()).not.toContain("No accounts of your own")
     })
 
     it("shows a failed read in place of the empty note", async () => {
         state.personal = null
         await mount(
-            createElement(IntegrationCatalog, {
-                layout: "page",
+            createElement(IntegrationCatalogPage, {
+                ...page,
                 onConnect: vi.fn(),
                 yours: yours({error: createElement("p", null, "Could not load")}),
             }),
@@ -164,27 +171,13 @@ describe("the integration list on the Settings page", () => {
             flags,
         }
         state.connections = [connection]
-        await mount(createElement(IntegrationCatalog, {layout: "page", onConnect: vi.fn()}))
-        const row = [...document.querySelectorAll<HTMLElement>("[role=button]")].find((node) =>
-            (node.textContent ?? "").includes("Main"),
+        await mount(createElement(IntegrationCatalogPage, {...page, onConnect: vi.fn()}))
+        const row = [...document.querySelectorAll<HTMLElement>("[role=button], button")].find(
+            (node) => (node.textContent ?? "").includes("Main"),
         )
         expect(row).toBeDefined()
         await act(async () => row!.click())
         expect(document.querySelector("[data-testid=connection-detail]")?.textContent).toBe("c1")
-    })
-
-    it("picks a category with the chips on a page and keeps the select in a panel", async () => {
-        await mount(createElement(IntegrationCatalog, {layout: "page", onConnect: vi.fn()}))
-        expect(document.querySelector("[role=toolbar]")).not.toBeNull()
-        expect(document.querySelector("[aria-pressed=true]")?.textContent).toBe("All")
-        const crm = [...document.querySelectorAll<HTMLElement>("[aria-pressed]")].find(
-            (chip) => chip.textContent === "CRM",
-        )
-        await click(crm!)
-        expect(document.querySelector("[aria-pressed=true]")?.textContent).toBe("CRM")
-
-        await mount(createElement(IntegrationCatalog, {onConnect: vi.fn()}))
-        expect(document.querySelector("[role=toolbar]")).toBeNull()
     })
 
     it("offers Make default on the person's own working account that is not the default", async () => {
@@ -192,15 +185,15 @@ describe("the integration list on the Settings page", () => {
         state.personal = [mine]
         const onMakeDefault = vi.fn()
         await mount(
-            createElement(IntegrationCatalog, {
-                layout: "page",
+            createElement(IntegrationCatalogPage, {
+                ...page,
                 onConnect: vi.fn(),
                 yours: yours({
                     makeDefault: {label: "Make default", defaultLabel: "Default", onMakeDefault},
                 }),
             }),
         )
-        await click(document.querySelector<HTMLElement>("[aria-label='Connection actions']")!)
+        await click(document.querySelector<HTMLElement>("[aria-haspopup=menu]")!)
         await click(button("Make default")!)
         expect(onMakeDefault).toHaveBeenCalledWith(mine)
     })
@@ -217,14 +210,14 @@ describe("the integration list on the Settings page", () => {
         state.connections = [pending]
         const confirmConnectionAction = vi.fn()
         await mount(
-            createElement(IntegrationCatalog, {
-                layout: "page",
+            createElement(IntegrationCatalogPage, {
+                ...page,
                 onConnect: vi.fn(),
                 confirmConnectionAction,
             }),
         )
-        const row = [...document.querySelectorAll<HTMLElement>("[role=button]")].find((node) =>
-            (node.textContent ?? "").includes("New"),
+        const row = [...document.querySelectorAll<HTMLElement>("[role=button], button")].find(
+            (node) => (node.textContent ?? "").includes("New"),
         )
         await act(async () => row!.click())
         await click(button("Delete")!)
@@ -234,30 +227,25 @@ describe("the integration list on the Settings page", () => {
     })
 
     // A new atom per render loops through useAtomValue; with the old code this case never ends.
-    it("settles while the connections load, through a chip and a search", async () => {
+    it("settles while the connections load, through a search", async () => {
         state.connectionsLoading = true
         state.personal = [{id: "p1", slug: "gmail-me", name: "Me", integration_key: "gmail", flags}]
         const errors = vi.spyOn(console, "error").mockImplementation(() => undefined)
         await mount(
-            createElement(IntegrationCatalog, {
-                layout: "page",
+            createElement(IntegrationCatalogPage, {
+                ...page,
                 onConnect: vi.fn(),
                 yours: yours(),
-                projectHeading: createElement("span", null, "Project Alpha"),
             }),
         )
-        // No pinned heading over a list that has not loaded.
-        expect(text()).not.toContain("Project Alpha")
-        const crm = [...document.querySelectorAll<HTMLElement>("[aria-pressed]")].find(
-            (chip) => chip.textContent === "CRM",
+        await mount(
+            createElement(IntegrationCatalogPage, {
+                ...page,
+                controls: {...controls, query: "gm"},
+                onConnect: vi.fn(),
+                yours: yours(),
+            }),
         )
-        await click(crm!)
-        const search = document.querySelector<HTMLInputElement>("input")!
-        await act(async () => {
-            const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set
-            setter?.call(search, "gm")
-            search.dispatchEvent(new Event("input", {bubbles: true}))
-        })
         const loops = errors.mock.calls.filter((call) =>
             String(call[0]).includes("Maximum update depth"),
         )

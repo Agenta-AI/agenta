@@ -10,5 +10,6 @@
     "clearSearch": "清除搜索",
     "pickAnAgent": "选择 Agent",
     "agent": "Agent",
-    "startBlank": "从空白开始"
+    "startBlank": "从空白开始",
+    "loadFailed": "无法加载智能体"
 }

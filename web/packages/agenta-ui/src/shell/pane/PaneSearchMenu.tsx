@@ -1,8 +1,10 @@
 import {useState, type ReactElement, type ReactNode} from "react"
 
 import {useT} from "@agenta/i18n"
+import commonCatalog from "@agenta/i18n/catalogs/common"
 import paneCatalog from "@agenta/i18n/catalogs/ui.pane"
 
+import {Button} from "../../primitives/button"
 import {
     Command,
     CommandGroup,
@@ -21,6 +23,8 @@ import {useIsPanePhone} from "./layoutContext"
 export interface SearchMenuRow {
     key: string
     label: string
+    /** More text the search reads (a description). */
+    keywords?: string
     mark?: ReactNode
     /** A quiet word at the row's end. */
     meta?: string
@@ -41,45 +45,53 @@ export type SearchMenuList =
     | {kind: "ready"; groups: readonly SearchMenuGroup[]}
     | {kind: "error"; text: string; retryLabel: string; onRetry: () => void}
 
-export interface PaneSearchMenuProps {
-    open: boolean
-    onOpenChange: (open: boolean) => void
-    /** The button. It takes a ref. */
-    trigger: ReactElement
+export interface PaneSearchListProps {
     /** Names the menu, and the sheet on a phone. */
     title: string
     placeholder: string
     list: SearchMenuList
+    /** A heading that stays while the list loads, fails or is empty. */
+    heading?: string
+    /** Shown when there is nothing to search yet. */
+    emptyText?: string
+    noMatchText?: (query: string) => string
     /** Given: the caller filters (a server search) and gets each query. Absent: the rows filter here. */
     onQueryChange?: (query: string) => void
     /** The last row, under a line; it stays while the search hides the others ("Create new secret"). */
     lastAction?: {label: string; icon: ReactNode; onSelect: () => void}
 }
 
-/** A search over grouped rows, from a button: a popover, or a sheet on a phone. */
-export function PaneSearchMenu({
-    open,
-    onOpenChange,
-    trigger,
+export interface PaneSearchMenuProps extends PaneSearchListProps {
+    open: boolean
+    onOpenChange: (open: boolean) => void
+    /** The button. It takes a ref. */
+    trigger: ReactElement
+}
+
+/** The search and its rows, for a popover that is already open (a "+" menu). */
+export function PaneSearchList({
     title,
     placeholder,
     list,
+    heading,
+    emptyText,
+    noMatchText,
     onQueryChange,
     lastAction,
-}: PaneSearchMenuProps) {
-    const t = useT(paneCatalog)
+    onPicked,
+}: PaneSearchListProps & {
+    /** Runs before the picked row, to close the popover. */
+    onPicked: () => void
+}) {
+    const t = useT(paneCatalog, commonCatalog)
     const phone = useIsPanePhone()
     const [query, setQuery] = useState("")
     const change = (next: string) => {
         setQuery(next)
         onQueryChange?.(next)
     }
-    const setOpen = (next: boolean) => {
-        if (!next) change("")
-        onOpenChange(next)
-    }
     const pick = (action: () => void) => {
-        setOpen(false)
+        onPicked()
         action()
     }
 
@@ -91,11 +103,13 @@ export function PaneSearchMenu({
               ? list.groups
               : list.groups.map((group) => ({
                     ...group,
-                    rows: group.rows.filter((row) => row.label.toLowerCase().includes(needle)),
+                    rows: group.rows.filter((row) =>
+                        `${row.label} ${row.keywords ?? ""}`.toLowerCase().includes(needle),
+                    ),
                 }))
     const shown = groups.filter((group) => group.rows.length > 0)
 
-    const body = (
+    return (
         <Command shouldFilter={false} label={title} className="h-auto">
             <CommandInput
                 value={query}
@@ -105,6 +119,11 @@ export function PaneSearchMenu({
                 autoFocus={!phone}
             />
             <CommandList className={phone ? "max-h-[60svh]" : undefined}>
+                {heading ? (
+                    <p className="m-0 px-3 pt-2.5 pb-1 text-meta font-medium text-muted-foreground">
+                        {heading}
+                    </p>
+                ) : null}
                 {list.kind === "loading" ? (
                     <div role="status" aria-busy aria-label={title} className="p-1">
                         {["w-28", "w-36", "w-24"].map((width) => (
@@ -124,9 +143,22 @@ export function PaneSearchMenu({
                         </CommandItem>
                     </CommandGroup>
                 ) : shown.length === 0 ? (
-                    <p role="status" className="m-0 px-3 py-4 text-label text-muted-foreground">
-                        {t("ui.pane.noMatch", {query: query.trim()})}
-                    </p>
+                    <div
+                        role="status"
+                        className="flex min-h-24 flex-col items-center justify-center gap-2 px-3 py-2 text-center text-label"
+                    >
+                        <span className="max-w-full min-w-0 break-words">
+                            {!needle && emptyText
+                                ? emptyText
+                                : (noMatchText?.(query.trim()) ??
+                                  t("ui.pane.noMatch", {query: query.trim()}))}
+                        </span>
+                        {needle ? (
+                            <Button variant="secondary" size="sm" onClick={() => change("")}>
+                                {t("common.clearSearch")}
+                            </Button>
+                        ) : null}
+                    </div>
                 ) : (
                     shown.map((group) => (
                         <CommandGroup key={group.key} heading={group.label}>
@@ -168,6 +200,16 @@ export function PaneSearchMenu({
             </CommandList>
         </Command>
     )
+}
+
+/** A search over grouped rows, from a button: a popover, or a sheet on a phone. */
+export function PaneSearchMenu({open, onOpenChange, trigger, ...list}: PaneSearchMenuProps) {
+    const phone = useIsPanePhone()
+    const setOpen = (next: boolean) => {
+        if (!next) list.onQueryChange?.("")
+        onOpenChange(next)
+    }
+    const body = <PaneSearchList {...list} onPicked={() => setOpen(false)} />
 
     if (phone)
         return (
@@ -175,7 +217,7 @@ export function PaneSearchMenu({
                 <span className="contents" onClick={() => setOpen(true)}>
                     {trigger}
                 </span>
-                <MenuSheet open={open} onOpenChange={setOpen} title={title}>
+                <MenuSheet open={open} onOpenChange={setOpen} title={list.title}>
                     {body}
                 </MenuSheet>
             </>
@@ -183,7 +225,7 @@ export function PaneSearchMenu({
     return (
         <Popover open={open} onOpenChange={setOpen}>
             <PopoverTrigger asChild>{trigger}</PopoverTrigger>
-            <PopoverContent collisionPadding={8} aria-label={title} className="w-popover-md">
+            <PopoverContent collisionPadding={8} aria-label={list.title} className="w-popover-md">
                 {body}
             </PopoverContent>
         </Popover>

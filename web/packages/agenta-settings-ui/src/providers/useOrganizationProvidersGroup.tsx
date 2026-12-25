@@ -160,7 +160,6 @@ export const useOrganizationProvidersGroup = (
             organization: drawerScope,
             // A manager signs the organization in to ChatGPT or Claude here.
             offersSubscriptions: manage,
-            onSaved: () => void refresh(),
         }
     }, [
         scope,

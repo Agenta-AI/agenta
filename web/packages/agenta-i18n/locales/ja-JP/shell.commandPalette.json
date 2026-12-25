@@ -6,8 +6,10 @@
     "groupPages": "ページ",
     "groupPrompts": "プロンプト",
     "newAgent": "新しいエージェント",
-    "nothingMatches": "一致するものはありません。別の言葉で試してください。",
+    "nothingMatches": "一致するものはありません",
     "placeholder": "セッション、エージェント、ページを検索…",
     "searching": "検索中…",
-    "goTo": "{{page}} に移動"
+    "goTo": "{{page}} に移動",
+    "tryAnotherWord": "別の言葉で試してください。",
+    "retry": "再試行"
 }

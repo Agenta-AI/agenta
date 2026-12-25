@@ -303,18 +303,18 @@ describe("the session screen on the agent layout", () => {
         ).toBe("files")
     })
 
-    it("hands the screen back to the composer on a phone when a prompt is prefilled", async () => {
+    it("opens the Builder for a Create with AI prompt, also on a phone", async () => {
         media.width = 390
         const store = createStore()
         store.set(configPaneRevealRequestAtom, Date.now())
         await render(store)
         await act(async () => undefined)
         const panel = frame()
-        expect(panel.dataset.state).toBe("open")
+        expect(panel.getAttribute("aria-label")).toBe("Configuration")
         await act(async () => {
             store.set(composerPrefillRequestAtom, {id: 1, text: "Add a skill"})
         })
-        expect(panel.dataset.state).toBe("closed")
+        expect(panel.getAttribute("aria-label")).toBe("Builder")
     })
 
     it("on a phone shows Files read only under the phone header, whose back arrow closes it", async () => {

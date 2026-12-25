@@ -11,7 +11,7 @@ const meta = {
         docs: {
             description: {
                 component:
-                    "The `@agenta/ui` Input family (cva-based). Includes affix, password, search, and textarea variants — see the subcomponent tables below.\n\n**Used in:** bare `Input` in 9 places (`SharedEditor`, `EditableText`, `LabelInput`, the drill-in controls, the LLM provider picker, the editor form nodes, the markdown toolbar). The composed variants ship wider: `SearchInput` in 7 (entity picker variants, table search), `AutosizeTextarea` in 5 (`SharedEditor`, `CommitMessageInput`, `LabelInput`, the editor primitive node), `InputAffix` in 5 (upload pills, column-visibility search). `PasswordInput` has a single call-site (`LabelInput`) and bare `Textarea` only backs `AutosizeTextarea`.",
+                    "The `@agenta/ui` Input family (cva-based). Includes affix, password, search, and textarea variants — see the subcomponent tables below.\n\n**Used in:** bare `Input` in 8 places (`SharedEditor`, `EditableText`, the drill-in controls, the LLM provider picker, the editor form nodes, the markdown toolbar). The composed variants ship wider: `SearchInput` in 7 (entity picker variants, table search), `AutosizeTextarea` in 4 (`SharedEditor`, `CommitMessageInput`, the editor primitive node), `InputAffix` in 5 (upload pills, column-visibility search). Bare `Textarea` only backs `AutosizeTextarea`.",
             },
         },
     },

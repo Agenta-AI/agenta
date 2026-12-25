@@ -1,12 +1,11 @@
 {
     "drives": "Volúmenes",
     "attachTitle": "Adjuntar un volumen",
-    "noDrives": "No hay volúmenes adjuntos.",
     "home": "Inicio",
     "readOnly": "Solo lectura",
-    "readOnlyNote": "El agente puede abrir los archivos.",
+    "readOnlyNote": "Puede abrir los archivos.",
     "readWrite": "Lectura y escritura",
-    "readWriteNote": "El agente también puede añadir, cambiar y eliminar archivos.",
+    "readWriteNote": "También puede editar y eliminar.",
     "notAvailable": "No disponible",
     "limitReached": "Un agente puede tener hasta 8 volúmenes.",
     "removeBody": "El volumen permanece en el proyecto.",
@@ -16,5 +15,11 @@
     "access": "Acceso",
     "attach": "Adjuntar",
     "attachLeaveDescription": "¿Guardar los cambios para adjuntar este volumen al agente o descartarlos?",
-    "removedState": "Este volumen ya no está en el agente."
+    "removedState": "Este volumen ya no está en el agente.",
+    "empty": "Conserva los archivos del agente entre ejecuciones.",
+    "projectDrives": "Volúmenes del proyecto",
+    "noDrivesYet": "Aún no hay volúmenes",
+    "askAdmin": "Pide a un administrador del proyecto que cree uno.",
+    "homeUnknown": "No se pudieron cargar los volúmenes del agente. Inténtalo más tarde.",
+    "couldNotAttach": "No se pudo adjuntar el volumen."
 }

@@ -66,11 +66,7 @@ vi.mock("@agenta/ui/ui", () => ({
     TooltipContent: () => null,
     TooltipProvider: ({children}: {children?: unknown}) => children,
 }))
-vi.mock("@phosphor-icons/react", () => ({
-    CaretRight: () => null,
-    ChatCircle: () => null,
-    Info: () => null,
-}))
+vi.mock("@agenta/ui/composed", () => ({Disclosure: () => null, FieldHelp: () => null}))
 // The composer's editor is not this file's subject.
 vi.mock("@agenta/entity-ui/gatewayTrigger", async () => ({
     ...(await import("../../../packages/agenta-entity-ui/src/gatewayTrigger/scheduleText")),
@@ -122,12 +118,12 @@ describe("creating a schedule before the agent's revision loads", () => {
         return null
     }
 
-    it("does not create while the revision is loading, and says so on the instruction", async () => {
+    it("does not create while the revision is loading, and says that it waits", async () => {
         await render(createElement(Probe))
         await act(async () => void (await seen.create()))
 
         expect(createSchedule).not.toHaveBeenCalled()
-        expect(seen.errors.instruction).toBe("Loading the agent. Try again in a moment.")
+        expect(seen.agentLoading).toBe(true)
     })
 
     it("does not create when the revision read failed", async () => {

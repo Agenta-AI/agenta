@@ -19,9 +19,9 @@ const delivery = (fields: Partial<TriggerDelivery>): TriggerDelivery =>
 describe("run times", () => {
     it("read in UTC, as the schedule's next run does", () => {
         const run = delivery({created_at: "2026-11-20T09:00:05Z", status: {message: "success"}})
-        expect(runTimeOfDay(run)).toBe("09:00")
-        expect(runWhenLabel(run, Date.parse("2026-11-20T23:30:00Z"))).toBe("Today 09:00")
-        expect(runWhenLabel(run, Date.parse("2026-11-21T00:30:00Z"))).toBe("Yesterday 09:00")
+        expect(runTimeOfDay(run)).toBe("09:00 UTC")
+        expect(runWhenLabel(run, Date.parse("2026-11-20T23:30:00Z"))).toBe("Today 09:00 UTC")
+        expect(runWhenLabel(run, Date.parse("2026-11-21T00:30:00Z"))).toBe("Yesterday 09:00 UTC")
     })
 })
 

@@ -89,6 +89,8 @@ export interface ComboboxProps extends Pick<SelectTriggerProps, "size" | "varian
     defaultOpen?: boolean
     /** Portal target for the dropdown; defaults to document.body. */
     container?: HTMLElement | null
+    /** An icon before the value. */
+    prefix?: React.ReactNode
     /** The trailing icon in place of the chevron (the canvas up-down icon, for one). */
     icon?: React.ReactElement | null
 }
@@ -118,6 +120,7 @@ export function Combobox({
     id,
     "aria-label": ariaLabel,
     "aria-labelledby": ariaLabelledby,
+    prefix,
 }: ComboboxProps) {
     const t = useT(listControlsCatalog, commonCatalog)
     const placeholder = placeholderProp ?? t("ui.listControls.select")
@@ -279,6 +282,7 @@ export function Combobox({
                         openMenu()
                     }}
                 >
+                    {prefix}
                     <div className="relative flex min-w-0 flex-1 items-center">
                         {/* Selected label / placeholder overlay — hidden while typing. */}
                         {!query && (

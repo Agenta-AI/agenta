@@ -94,11 +94,28 @@ export const SUBJECT_COPY: Record<Exclude<BuilderSubject["kind"], "agent">, Subj
 /** A list's chip label and, where the list offers one, the picker of one of its items. */
 export const LIST_COPY: Record<
     BuilderListKind,
-    {all: AskKey; pick?: {item: BuilderItemKind; heading: AskKey; search: AskKey}}
+    {
+        all: AskKey
+        pick?: {
+            item: BuilderItemKind
+            heading: AskKey
+            search: AskKey
+            none: AskKey
+            noMatch: AskKey
+            failed: AskKey
+        }
+    }
 > = {
     skills: {
         all: "builder.ask.allSkills",
-        pick: {item: "skill", heading: "builder.ask.pickSkill", search: "builder.ask.searchSkills"},
+        pick: {
+            item: "skill",
+            heading: "builder.ask.pickSkill",
+            search: "builder.ask.searchSkills",
+            none: "builder.ask.noSkills",
+            noMatch: "builder.ask.noSkillMatches",
+            failed: "builder.ask.skillsFailedToLoad",
+        },
     },
     automations: {
         all: "builder.ask.allAutomations",
@@ -106,11 +123,21 @@ export const LIST_COPY: Record<
             item: "automation",
             heading: "builder.ask.pickAutomation",
             search: "builder.ask.searchAutomations",
+            none: "builder.ask.noAutomations",
+            noMatch: "builder.ask.noAutomationMatches",
+            failed: "builder.ask.automationsFailedToLoad",
         },
     },
     agents: {
         all: "builder.ask.allAgents",
-        pick: {item: "agent", heading: "builder.ask.pickAgent", search: "builder.ask.searchAgents"},
+        pick: {
+            item: "agent",
+            heading: "builder.ask.pickAgent",
+            search: "builder.ask.searchAgents",
+            none: "builder.ask.noAgents",
+            noMatch: "builder.ask.noAgentMatches",
+            failed: "builder.ask.agentsFailedToLoad",
+        },
     },
     sessions: {
         all: "builder.ask.allSessions",
@@ -118,6 +145,9 @@ export const LIST_COPY: Record<
             item: "session",
             heading: "builder.ask.pickSession",
             search: "builder.ask.searchSessions",
+            none: "builder.ask.noSessions",
+            noMatch: "builder.ask.noSessionMatches",
+            failed: "builder.ask.sessionsFailedToLoad",
         },
     },
     connections: {all: "builder.ask.allConnections"},

@@ -1,36 +1,28 @@
 import {useState} from "react"
 
 import {
-    AgentOperationsSkeleton,
     BooleanToggleControl,
     CodeConfigControl,
     EnumSelectControl,
     FieldsTagsEditorControl,
     GroupedChoiceControl,
     HookConfigControl,
-    JsonObjectEditor,
     NumberSliderControl,
-    SectionDrawer,
-    SectionQuickAction,
-    SubSectionHeader,
     TextInputControl,
 } from "@agenta/entity-ui/drill-in"
 import {CollapseToggleButton} from "@agenta/ui/components/presentational"
 import {
     Button,
     Combobox,
-    Field,
-    Input,
-    SkeletonBlock,
     Tooltip,
     TooltipContent,
     TooltipProvider,
     TooltipTrigger,
 } from "@agenta/ui/ui"
-import {CopySimple, Info} from "@phosphor-icons/react"
+import {CopySimple} from "@phosphor-icons/react"
 import type {Meta, StoryObj} from "@storybook/nextjs"
 
-// The DrillInView SchemaControls LEAVES: sixteen small, mostly presentational controls on
+// The DrillInView SchemaControls LEAVES: small, mostly presentational controls on
 // @agenta/ui. `Variants` lists each leaf in its common states as a single column.
 const meta = {
     title: "@agenta/entity-ui/DrillIn/LeafControls",
@@ -40,7 +32,7 @@ const meta = {
         docs: {
             description: {
                 component:
-                    "Schema-control leaves: toggle, number slider, enum and grouped selects, text input, fields tags editor, hook config, code config header, section drawer footers and the operations skeleton.",
+                    "Schema-control leaves: toggle, number slider, enum and grouped selects, text input, fields tags editor, hook config, code config header.",
             },
         },
     },
@@ -340,50 +332,6 @@ function LeafControlsVariants() {
                     />
                 </div>
             </Row>
-
-            {/* sectionGroups */}
-            <Row label="sub-section header">
-                <SubSectionHeader label="Connected apps" count={5} />
-            </Row>
-
-            {/* JsonObjectEditor (error line only — the body is the shared SharedEditor) */}
-            <Row label="json editor · error line">
-                <span className="text-xs text-error">Invalid JSON</span>
-            </Row>
-
-            {/* SectionDrawer */}
-            <Row label="section drawer · footer">
-                <div className="flex items-center justify-between gap-3">
-                    <span className="min-w-0 truncate text-xs text-[var(--ag-c-97A4B0,#97a4b0)]">
-                        Draft — applies on save
-                    </span>
-                    <div className="flex shrink-0 items-center gap-2">
-                        <Button variant="outline">Cancel</Button>
-                        <Button>Save</Button>
-                    </div>
-                </div>
-            </Row>
-            <Row label="section drawer · confirm footer">
-                <div className="flex items-center justify-end gap-2">
-                    <Button variant="outline">Keep editing</Button>
-                    <Button variant="destructive-outline">Discard</Button>
-                    <Button>Save changes</Button>
-                </div>
-            </Row>
-
-            {/* SectionQuickAction */}
-            <Row label="section quick action">
-                <SectionQuickAction onOpenDetails={noop}>
-                    <Input placeholder="sk-…" aria-label="API key" />
-                </SectionQuickAction>
-            </Row>
-
-            {/* AgentOperationsSections' skeleton */}
-            <Row label="operations header count skeleton">
-                <div className="flex">
-                    <SkeletonBlock active className="h-3.5 w-11 shrink-0" />
-                </div>
-            </Row>
         </div>
     )
 }
@@ -424,79 +372,4 @@ export const CodeConfig: Story = {
             </div>
         )
     },
-}
-
-/** Raw-JSON object editor — valid, then the parse-error line. */
-export const JsonEditor: Story = {
-    render: () => (
-        <div className="flex max-w-[620px] flex-col gap-6">
-            <JsonObjectEditor value={{type: "builtin", name: "read"}} onChange={noop} />
-            <JsonObjectEditor value={"{ not json"} onChange={noop} />
-        </div>
-    ),
-}
-
-/** The section drawer, open, with its Cancel/Save footer. */
-export const SectionDrawerOpen: Story = {
-    render: () => (
-        <SectionDrawer
-            open
-            title="Model & harness"
-            icon={<Info size={14} />}
-            onCancel={noop}
-            onSave={noop}
-        >
-            <div className="text-xs text-colorTextSecondary">Section body</div>
-        </SectionDrawer>
-    ),
-}
-
-/** Loading shape for the Triggers / Files operational regions. */
-export const OperationsSkeleton: Story = {
-    render: () => (
-        <div className="max-w-[520px]">
-            <AgentOperationsSkeleton sticky={false} />
-        </div>
-    ),
-}
-
-/** The quick-action body a section shows when required info is missing. */
-export const QuickAction: Story = {
-    render: () => (
-        <div className="max-w-[420px]">
-            <SectionQuickAction onOpenDetails={noop}>
-                <Field label="Provider API key">
-                    <Input placeholder="sk-…" />
-                </Field>
-            </SectionQuickAction>
-        </div>
-    ),
-}
-
-/** Every leaf that takes a `disabled` prop, in its disabled state. */
-export const DisabledStates: Story = {
-    render: () => (
-        <div className="flex max-w-[520px] flex-col gap-4">
-            <BooleanToggleControl label="Stream" value disabled onChange={noop} />
-            <NumberSliderControl label="Temperature" value={0.7} disabled onChange={noop} />
-            <EnumSelectControl
-                schema={ENUM_SCHEMA}
-                label="Format"
-                value="text"
-                disabled
-                onChange={noop}
-            />
-            <TextInputControl label="Name" value="locked" disabled onChange={noop} />
-            <FieldsTagsEditorControl
-                label="Fields"
-                value={["user.name"]}
-                disabled
-                onChange={noop}
-            />
-            <HookConfigControl value={{url: "https://x"}} disabled onChange={noop} />
-            <SectionQuickAction onOpenDetails={noop} disabled>
-                <Input placeholder="sk-…" aria-label="API key" disabled />
-            </SectionQuickAction>
-        </div>
-    ),
 }

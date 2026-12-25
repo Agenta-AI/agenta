@@ -10,6 +10,7 @@ import {
     DropdownMenuTrigger,
 } from "../../primitives/dropdown-menu"
 import {FieldHelp} from "../../primitives/field-help"
+import {SkeletonBlock} from "../../primitives/skeleton"
 import {SearchInput} from "../controls/input-affix"
 import {LoadingButton} from "../controls/loading-button"
 import {RowBadgeView, type RowBadge} from "../feedback/row-badge"
@@ -27,6 +28,7 @@ export type GroupLabelAction =
           icon?: ReactNode
           onSelect: () => void
           busy?: boolean
+          tooltip?: string
           disabledReason?: string
       }
 
@@ -40,6 +42,8 @@ export interface GroupLabelSearch {
 export interface GroupLabelProps {
     id?: string
     children: string
+    /** The text waits for data, or gives its place to the search field (no result). */
+    text?: "loading" | "hidden"
     badge?: RowBadge
     /** The "?" tooltip. */
     help?: ReactNode
@@ -53,6 +57,7 @@ export interface GroupLabelProps {
 export function GroupLabel({
     id,
     children,
+    text,
     badge,
     help,
     search,
@@ -67,17 +72,21 @@ export function GroupLabel({
         >
             <Heading
                 id={id}
-                className="m-0 min-w-0 truncate font-[inherit] text-meta font-medium text-muted-foreground"
+                className={cn(
+                    "m-0 min-w-0 truncate font-[inherit] text-meta font-medium text-muted-foreground",
+                    text && "sr-only",
+                )}
             >
                 {children}
             </Heading>
+            {text === "loading" ? <SkeletonBlock className="h-3 w-20" /> : null}
             {badge ? <RowBadgeView badge={badge} /> : null}
             {help ? <FieldHelp label={children}>{help}</FieldHelp> : null}
-            <span className="min-w-2 flex-1" />
+            {text === "hidden" ? null : <span className="min-w-2 flex-1" />}
             {search ? (
                 <SearchInput
                     size="compact-search"
-                    className="w-40 min-w-0"
+                    className={cn("min-w-0", text === "hidden" ? "flex-1" : "w-40")}
                     value={search.value}
                     onValueChange={search.onChange}
                     placeholder={search.placeholder}
@@ -132,7 +141,7 @@ function LabelAction({action}: {action: GroupLabelAction}) {
             )
         case "text":
             return (
-                <SimpleTooltip title={action.disabledReason}>
+                <SimpleTooltip title={action.disabledReason ?? action.tooltip}>
                     <LoadingButton
                         variant="ghost"
                         size="xs"

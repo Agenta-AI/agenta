@@ -1,5 +1,3 @@
-import {AgentPanelContext, type AgentPanelApi} from "@/features/agent-layout/agentPanelContext"
-import {ConfigurationRoot} from "@/features/agent-layout/ConfigurationRoot"
 import {AgentEditorContext} from "@agenta/entity-ui/drill-in"
 import {ViewStackHost} from "@agenta/ui/view-stack"
 import type {Meta, StoryObj} from "@storybook/nextjs"
@@ -7,6 +5,9 @@ import type {Meta, StoryObj} from "@storybook/nextjs"
 import type {StoryScope} from "../../../.storybook/decorators/withAgentaData"
 import {agentTabQueries} from "../../../fixtures/builderLayout/agent-tab"
 import {workflowIds} from "../../../fixtures/workflow"
+
+import {AgentPanelContext, type AgentPanelApi} from "@/features/agent-layout/agentPanelContext"
+import {ConfigurationRoot} from "@/features/agent-layout/ConfigurationRoot"
 
 const panel: AgentPanelApi = {
     content: "configuration",
@@ -18,10 +19,7 @@ const panel: AgentPanelApi = {
     available: {files: true, configuration: true, builder: false},
 }
 
-/**
- * F01 f1 and S02: the Agent tab of the right panel, the sections in today's order. No
- * "Configuration" bar: the save status and the version stay in the session header (auto-save).
- */
+/** The Agent tab of the right pane. */
 const AgentTabPanel = ({
     projectId,
     workflowId,
@@ -44,6 +42,8 @@ const AgentTabPanel = ({
                         sessionId="session"
                         workspaceId="workspace"
                         projectId={projectId}
+                        phoneSection={null}
+                        onCloseSection={() => undefined}
                     />
                 </ViewStackHost>
             </div>
@@ -71,7 +71,6 @@ type Story = StoryObj<typeof meta>
 
 const args = {projectId: "", workflowId: "", revisionId: ""}
 
-/** F01 f1: Model, Instructions, Integrations, Subagents, MCP servers, Skills, Permissions, Advanced. */
 export const Light: Story = {args, globals: {theme: "light"}}
 
 export const Dark: Story = {args, globals: {theme: "dark"}}

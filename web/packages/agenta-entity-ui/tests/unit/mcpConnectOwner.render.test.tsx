@@ -1,8 +1,4 @@
-/**
- * "Add MCP server › Connect server" asks for the Owner (F03 f5) with the integration form's
- * switch and texts, under the name and only on the OAuth screen. The choice goes to the journey
- * as the owner of the first sign-in.
- */
+/** The connect view asks "Who can use it" with the address, and signs in for that owner. */
 import {act, createElement} from "react"
 
 import {
@@ -135,8 +131,6 @@ const radio = (label: string) =>
     [...document.querySelectorAll<HTMLElement>('[role="radio"]')].find((node) =>
         node.textContent?.startsWith(label),
     )
-const text = () => (document.body.textContent ?? "").replace(/\s+/g, " ")
-
 const lastOwner = () => useMcpConnectJourney.mock.calls.at(-1)?.[0]?.owner
 
 beforeAll(async () => {
@@ -157,39 +151,37 @@ afterEach(async () => {
     useMcpConnectJourney.mockReset()
 })
 
-describe("Connect server, Owner", () => {
-    it("asks for the Owner, starts on Personal, and says what it means", async () => {
-        stubJourney(journeyState("naming"))
+describe("Connect server, who can use it", () => {
+    it("asks who can use it, starts on Only me, and says what it means", async () => {
+        stubJourney(journeyState("url_entry"))
         await openWith({owners: ["user", "project"]})
-        await findByText("Owner")
-        expect(radio("Personal")?.getAttribute("aria-checked")).toBe("true")
+        await findByText("Who can use it")
+        expect(radio("Only me")?.getAttribute("aria-checked")).toBe("true")
         expect(radio("Project")).toBeTruthy()
-        expect(text()).toContain("Only you can use it. It follows you to every project.")
         expect(lastOwner()).toBe("user")
     })
 
     it("hands Project to the journey as the project's sign-in", async () => {
-        stubJourney(journeyState("naming"))
+        stubJourney(journeyState("url_entry"))
         await openWith({owners: ["user", "project"]})
-        await findByText("Owner")
+        await findByText("Who can use it")
         await click(radio("Project"))
         expect(lastOwner()).toBe("project")
-        expect(text()).toContain("Everyone in Support can add it to an agent.")
     })
 
     it("does not ask where the opener allows one owner", async () => {
-        stubJourney(journeyState("naming"))
+        stubJourney(journeyState("url_entry"))
         await openWith({})
         await findByText("Connect", "button")
-        expect(radio("Personal")).toBeUndefined()
+        expect(radio("Only me")).toBeUndefined()
         expect(lastOwner()).toBe("project")
     })
 
     it("uses the one permitted owner without asking", async () => {
-        stubJourney(journeyState("naming"))
+        stubJourney(journeyState("url_entry"))
         await openWith({owners: ["user"]})
         await findByText("Connect", "button")
-        expect(radio("Personal")).toBeUndefined()
+        expect(radio("Only me")).toBeUndefined()
         expect(lastOwner()).toBe("user")
     })
 
@@ -206,7 +198,7 @@ describe("Connect server, Owner", () => {
             } as McpConnectViewParams["reconnect"],
         })
         await findByText("", '[data-testid="mcp-connect-journey"]')
-        expect(radio("Personal")).toBeUndefined()
+        expect(radio("Only me")).toBeUndefined()
         expect(lastOwner()).toBe("project")
     })
 })

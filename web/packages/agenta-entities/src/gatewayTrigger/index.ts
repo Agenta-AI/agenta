@@ -160,7 +160,7 @@ export {
 } from "./api"
 
 // ---------------------------------------------------------------------------
-// STATE — drawer + selection atoms
+// STATE — the delivery drawer, cache refresh and optimistic switches
 // ---------------------------------------------------------------------------
 
 export {
@@ -168,21 +168,9 @@ export {
     applySubscriptionActiveOptimistic,
     invalidateTriggerSchedules,
     invalidateTriggerSubscriptions,
-    triggerCatalogDrawerOpenAtom,
     triggerDeliveriesDrawerAtom,
-    triggerEventsDrawerAtom,
-    triggerEventSearchAtom,
-    triggerScheduleDrawerAtom,
-    triggerSelectedCatalogEventAtom,
-    triggerSubscriptionDrawerAtom,
 } from "./state"
-export type {
-    DeliveriesDrawerState,
-    ExactDeliveryDrawerState,
-    EventsDrawerState,
-    ScheduleDrawerState,
-    SubscriptionDrawerState,
-} from "./state"
+export type {DeliveriesDrawerState, ExactDeliveryDrawerState} from "./state"
 
 // ---------------------------------------------------------------------------
 // HOOKS — query hooks for React consumers

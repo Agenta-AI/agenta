@@ -16,11 +16,8 @@
     "needsSignIn": "Requer login",
     "noProjects": "Nenhum projeto",
     "orgLoadFailed": "Não foi possível carregar as conexões da organização.",
-    "projectConnectionsLoadFailed": "Não foi possível carregar as conexões do projeto.",
     "removeFailed": "A Agenta não conseguiu remover {{name}}. Tente novamente.",
-    "signInAgain": "Entrar novamente",
     "vertexFields": "Projeto, localização e credenciais",
-    "modelsDefaults": "Padrões",
     "modelsActive": "{{active}} de {{total}} ativos",
     "searchProviders": "Pesquisar provedores",
     "subscriptions": "Assinaturas"

@@ -6,6 +6,7 @@ import {
     subscriptionAttemptFailure,
     subscriptionProviderName,
     subscriptionStatus,
+    type ProviderConnection,
 } from "@agenta/entities/secret"
 import {createT} from "@agenta/i18n"
 import subscriptionSignInCatalog from "@agenta/i18n/catalogs/entityUi.subscriptionSignIn"
@@ -56,3 +57,7 @@ export const subscriptionAttemptErrorSentence = (
             return tNow("entityUi.subscriptionSignIn.attemptIncomplete")
     }
 }
+
+/** A sign-in that never finished (a cancelled Connect): still one to start, not held. */
+export const neverSignedIn = (connection: ProviderConnection): boolean =>
+    connection.subscription?.loginState === "pending_login"

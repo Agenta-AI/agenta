@@ -1,9 +1,9 @@
 /** The Name and Value fields of an inline "create a secret", for a text secret. */
-import type {Ref} from "react"
+import {useEffect, type Ref, type RefObject} from "react"
 
 import {useT} from "@agenta/i18n"
 import secretFormCatalog from "@agenta/i18n/catalogs/entityUi.secretForm"
-import {AutosizeTextarea} from "@agenta/ui/composed"
+import {SecretField} from "@agenta/ui/composed"
 import {Field, Input} from "@agenta/ui/ui"
 
 import type {SecretFormController} from "./SecretForm"
@@ -24,43 +24,45 @@ export function SecretCreateFields({
     focusValue?: boolean
     /** The help in the Value label's tooltip, or nothing. */
     valueTooltip?: string
-    onNameChange?: (name: string) => void
-    nameRef?: Ref<HTMLInputElement>
-    valueRef?: Ref<HTMLTextAreaElement>
+    onNameChange: (name: string) => void
+    nameRef: Ref<HTMLInputElement>
+    valueRef: RefObject<HTMLTextAreaElement | null>
 }) {
     const t = useT(secretFormCatalog)
+    useEffect(() => {
+        if (focusValue) valueRef.current?.focus()
+        // On mount only: later the person decides where the focus is.
+    }, [])
     return (
         <>
-            <Field label={t("entityUi.secretForm.name")}>
+            {/* Without an error the space of its line stays, so Value never moves. */}
+            <Field
+                label={t("entityUi.secretForm.name")}
+                error={controller.slugError ? t("entityUi.secretForm.nameTaken") : undefined}
+                className={controller.slugError ? undefined : "pb-5.5"}
+            >
                 <Input
                     id={NAME_FIELD_ID}
                     ref={nameRef}
                     autoFocus={!focusValue}
                     className="font-mono"
-                    placeholder={t("entityUi.secretForm.envPlaceholder")}
+                    placeholder={t("entityUi.secretForm.attachNamePlaceholder")}
+                    autoComplete="off"
+                    spellCheck={false}
                     value={controller.name}
                     onChange={(event) => {
                         controller.onChangeName(event.target.value)
-                        onNameChange?.(event.target.value)
+                        onNameChange(event.target.value)
                     }}
                 />
             </Field>
-            <Field
-                label={t("entityUi.secretForm.value")}
-                tooltip={valueTooltip}
-                className="ph-no-capture"
-            >
-                {/* One line like an input; it grows for a value with several lines. */}
-                <AutosizeTextarea
+            <Field label={t("entityUi.secretForm.value")} tooltip={valueTooltip}>
+                <SecretField
                     id={VALUE_FIELD_ID}
-                    ref={valueRef}
-                    autoSize={{minRows: 1, maxRows: 6}}
+                    fieldRef={valueRef}
                     placeholder={t("entityUi.secretForm.pasteSecret")}
-                    autoFocus={focusValue}
                     value={controller.textValue}
-                    onChange={(event) => controller.setTextValue(event.target.value)}
-                    autoComplete="off"
-                    spellCheck={false}
+                    onChange={controller.setTextValue}
                 />
             </Field>
         </>

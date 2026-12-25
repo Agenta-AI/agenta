@@ -25,6 +25,14 @@ const Bar = ({
 }) => {
     const [open, setOpen] = useState(tabs)
     const [active, setActive] = useState<string | null>("config")
+    const closed = TABS.filter((tab) => !open.some((each) => each.id === tab.id)).map((tab) => ({
+        key: tab.id,
+        label: tab.label,
+        onSelect: () => {
+            setOpen([...open, tab])
+            setActive(tab.id)
+        },
+    }))
     return (
         <PaneShell
             layout={{kind: "docked", size: "regular"}}
@@ -40,7 +48,11 @@ const Bar = ({
                         setOpen(left)
                         if (id === active) setActive(left[0]?.id ?? null)
                     }}
-                    add={{kind: "items", label: "Open an item", items: []}}
+                    add={
+                        closed.length > 0
+                            ? {kind: "items", label: "Open an item", items: closed}
+                            : undefined
+                    }
                     fullScreen={{on: false, onToggle: () => undefined}}
                     saveStatus={
                         onRetry
@@ -91,11 +103,11 @@ describe("PaneBar", () => {
     })
 
     it("a switched-off feature removes its control", () => {
-        render(<Bar />)
+        render(<Bar tabs={TABS.slice(0, 2)} />)
         expect(screen.getByRole("button", {name: "Open an item"})).toBeTruthy()
         expect(screen.getByRole("button", {name: "Full screen"})).toBeTruthy()
         cleanup()
-        render(<Bar features={{addTab: false, fullScreen: false}} />)
+        render(<Bar tabs={TABS.slice(0, 2)} features={{addTab: false, fullScreen: false}} />)
         expect(screen.queryByRole("button", {name: "Open an item"})).toBeNull()
         expect(screen.queryByRole("button", {name: "Full screen"})).toBeNull()
         expect(screen.getByRole("button", {name: "Close the pane"})).toBeTruthy()
@@ -108,5 +120,13 @@ describe("PaneBar", () => {
         expect(await screen.findByText("The draft was not saved.")).toBeTruthy()
         fireEvent.click(screen.getByRole("button", {name: "Retry"}))
         expect(onRetry).toHaveBeenCalledTimes(2)
+    })
+
+    it("a pick in the + menu moves the focus to the opened tab, also when + goes away", async () => {
+        render(<Bar tabs={TABS.slice(0, 2)} />)
+        fireEvent.keyDown(screen.getByRole("button", {name: "Open an item"}), {key: "Enter"})
+        fireEvent.click(await screen.findByRole("menuitem", {name: "Builder"}))
+        await waitFor(() => expect(document.activeElement).toBe(tab("Builder")))
+        expect(screen.queryByRole("button", {name: "Open an item"})).toBeNull()
     })
 })

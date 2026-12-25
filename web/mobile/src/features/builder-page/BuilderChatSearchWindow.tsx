@@ -1,4 +1,4 @@
-import {useEffect, useMemo, useState} from "react"
+import {useEffect, useState} from "react"
 
 import {useT} from "@agenta/i18n"
 import builderPageCatalog from "@agenta/i18n/catalogs/builder.page"
@@ -8,9 +8,9 @@ import {sessionActivityAt} from "@agenta/sessions/row"
 import {useRouter} from "next/router"
 
 import {builderChatHref} from "../builder/builderChatHref"
+import {useChatAgeLabel} from "../builder/useChatAgeLabel"
 import {sessionStatusMark} from "../nav/sessionStatusMark"
 
-import {chatDayLabel} from "./chatDayLabel"
 import {useBuilderChats} from "./useBuilderChats"
 
 /** The search waits this long after the last key: it is a server request. */
@@ -41,30 +41,28 @@ export const BuilderChatSearchWindow = ({
     // With no term this is the sidebar's own list query, so opening the window sends nothing new.
     const chats = useBuilderChats(term)
     const searching = chats.stale || term !== query.trim()
-    // Strings, not `t`: a new language changes them, and the list builds again.
-    const today = t("builder.page.today")
-    const yesterday = t("builder.page.yesterday")
-    const untitled = t("builder.page.untitledChat")
-    const groups = useMemo<CommandPaletteGroup[]>(() => {
-        const now = new Date()
-        const words = {today, yesterday}
-        return [
-            {
-                key: "builder-chats",
-                // No heading: the window lists one kind of thing.
-                heading: "",
-                // The previous term's rows are not matches for this one: hidden while the new
-                // term waits for its debounce or for the server.
-                entries: (searching ? [] : chats.rows).map((row) => ({
-                    key: row.session_id,
-                    label: row.name?.trim() || untitled,
-                    icon: sessionStatusMark(row.flags?.is_running ? "running" : null),
-                    hint: chatDayLabel(sessionActivityAt(row), now, words),
-                    href: builderChatHref({workspaceId, projectId, sessionId: row.session_id}),
-                })),
-            },
-        ]
-    }, [chats.rows, projectId, searching, today, untitled, workspaceId, yesterday])
+    const age = useChatAgeLabel()
+    const now = Date.now()
+    const groups: CommandPaletteGroup[] = [
+        {
+            key: "builder-chats",
+            // No heading: the window lists one kind of thing.
+            heading: "",
+            // The previous term's rows are not matches for this one: hidden while the new term
+            // waits for its debounce or for the server.
+            entries: (searching || chats.failed ? [] : chats.rows).map((row) => ({
+                key: row.session_id,
+                label: row.name?.trim() || t("builder.page.untitledChat"),
+                hint: (
+                    <span className="flex items-center gap-2 tabular-nums">
+                        {row.flags?.is_running ? sessionStatusMark("running") : null}
+                        {age(sessionActivityAt(row), now)}
+                    </span>
+                ),
+                href: builderChatHref({workspaceId, projectId, sessionId: row.session_id}),
+            })),
+        },
+    ]
     return (
         <CommandPalette
             open
@@ -72,7 +70,18 @@ export const BuilderChatSearchWindow = ({
             query={query}
             onQueryChange={setQuery}
             groups={groups}
-            loading={chats.pending || searching}
+            loading={!chats.failed && (chats.pending || searching)}
+            failed={
+                chats.failed
+                    ? {
+                          text: t("builder.page.chatSearchFailed"),
+                          onRetry: chats.retry,
+                          retrying: chats.retrying,
+                      }
+                    : undefined
+            }
+            noMatchText={t("builder.page.noChatMatches", {query: query.trim()})}
+            emptyText={t("builder.page.noChatsYet")}
             onNavigate={(href) => void router.push(href)}
             placeholder={t("navigation.items.searchChats")}
         />

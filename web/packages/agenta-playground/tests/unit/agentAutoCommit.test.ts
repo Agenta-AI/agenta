@@ -90,7 +90,6 @@ import {agentSelfCommitSignalAtom, projectIdAtom} from "@agenta/shared/state"
 
 import {
     __resetAgentAutoCommit,
-    agentAutoCommitErrorAtomFamily,
     agentAutoCommitScheduledAtomFamily,
     agentAutoCommitStatusAtomFamily,
     flushAgentAutoCommitAtom,
@@ -342,7 +341,6 @@ describe("failure", () => {
         await vi.advanceTimersByTimeAsync(RETRY + 100)
         expect(commitCalls).toHaveLength(2)
         expect(store.get(agentAutoCommitStatusAtomFamily(id))).toBe("error")
-        expect(store.get(agentAutoCommitErrorAtomFamily(id))).toBe("network down")
 
         // No third attempt: the user drives it from here.
         await vi.advanceTimersByTimeAsync(RETRY * 5)
@@ -361,7 +359,6 @@ describe("failure", () => {
 
         commitOutcome = {success: true, newRevisionId: "new-rev"}
         edit(id)
-        expect(store.get(agentAutoCommitErrorAtomFamily(id))).toBeNull()
         await vi.advanceTimersByTimeAsync(DEBOUNCE + 100)
         expect(store.get(agentAutoCommitStatusAtomFamily(id))).toBe("idle")
     })
@@ -382,7 +379,6 @@ describe("failure", () => {
         await vi.advanceTimersByTimeAsync(100)
 
         expect(store.get(agentAutoCommitStatusAtomFamily(id))).toBe("idle")
-        expect(store.get(agentAutoCommitErrorAtomFamily(id))).toBeNull()
     })
 
     it("the header's retry fires immediately and spends no fresh automatic retry", async () => {

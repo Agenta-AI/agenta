@@ -28,7 +28,7 @@ import {
 } from "@agenta/ui/ui"
 import {LinkSimpleIcon, LockSimpleIcon, UsersThreeIcon} from "@phosphor-icons/react"
 
-import {joinNames, sessionRoleCopy, sessionSharingCopy as copy} from "./copy"
+import {joinNames, sessionRoleCopy, sessionSharingCopy as copy, shareDisclosureCopy} from "./copy"
 import {MemberPicker} from "./MemberPicker"
 import {PersonAvatar, personName, type SharingPerson} from "./people"
 import type {SharingWriteResult} from "./result"
@@ -538,15 +538,17 @@ export const SessionShareDialog = ({
                         <AlertDialogDescription>{disclosureText.body}</AlertDialogDescription>
                         {disclosureText.personalAccounts.length ? (
                             <ul className="m-0 list-none p-0 text-body text-muted-foreground">
-                                {disclosureText.personalAccounts.map((line) => (
-                                    <li key={line}>{line}</li>
+                                {disclosureText.personalAccounts.map((account) => (
+                                    <li key={account}>
+                                        {shareDisclosureCopy.personalAccount(account)}
+                                    </li>
                                 ))}
                             </ul>
                         ) : null}
                     </AlertDialogHeader>
                     <AlertDialogFooter>
                         <AlertDialogCancel disabled={saving !== null}>
-                            {disclosureText.cancelLabel}
+                            {shareDisclosureCopy.back}
                         </AlertDialogCancel>
                         <LoadingButton
                             loading={saving !== null}

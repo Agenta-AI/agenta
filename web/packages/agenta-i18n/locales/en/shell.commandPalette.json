@@ -6,8 +6,10 @@
     "groupPages": "Pages",
     "groupPrompts": "Prompts",
     "newAgent": "New agent",
-    "nothingMatches": "Nothing matches. Try another word.",
+    "nothingMatches": "Nothing matches",
     "placeholder": "Search sessions, agents, pages…",
     "searching": "Searching…",
-    "goTo": "Go to {{page}}"
+    "goTo": "Go to {{page}}",
+    "tryAnotherWord": "Try another word.",
+    "retry": "Retry"
 }

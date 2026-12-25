@@ -12,7 +12,7 @@ export type LeaveAnswer = "keep" | "discard" | "save"
 
 export type LeaveProblem =
     /** Save is off, and why ("Add a client ID"). */
-    {kind: "invalid"; reason?: string} | {kind: "save-failed"; reason?: string}
+    {kind: "invalid"; reason: string} | {kind: "save-failed"; reason?: string}
 
 export interface LeaveQuestion {
     title?: string

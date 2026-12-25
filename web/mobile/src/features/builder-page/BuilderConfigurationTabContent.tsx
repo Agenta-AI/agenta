@@ -8,12 +8,15 @@ import {AgentConfigSkeleton, BUILDER_CONFIG_SCOPE} from "@agenta/entity-ui/drill
 import {useT} from "@agenta/i18n"
 import agentLayoutHeaderCatalog from "@agenta/i18n/catalogs/agentLayout.header"
 import schemaControlsCatalog from "@agenta/i18n/catalogs/entityUi.schemaControls"
-import {LoadError} from "@agenta/ui/components/presentational"
+import {PaneBody} from "@agenta/ui/pane"
 import {useAtomValue} from "jotai"
 
 import {AgentConfigHost} from "../agent-layout/AgentConfigHost"
 import type {PageViewStackGuardApi} from "../agent-pages/PageViewStackGuard"
 import {ConfigPane} from "../chat/ConfigPane"
+
+import {ConfigSectionScreen} from "./ConfigSectionScreen"
+import {PaneLoadFailed} from "./PaneLoadFailed"
 
 /**
  * The load error shows only while no revision is loaded: a failed background refetch keeps the
@@ -45,13 +48,11 @@ export const BuilderConfigurationTabContent = ({
 
     if (builderConfigLoadFailed(builder))
         return (
-            <div className="p-4">
-                <LoadError
-                    framed
-                    title={tControls("entityUi.schemaControls.configCouldNotLoad")}
-                    onRetry={() => void builder.refetch()}
-                />
-            </div>
+            <PaneLoadFailed
+                text={tControls("entityUi.schemaControls.configCouldNotLoad")}
+                onRetry={() => void builder.refetch()}
+                retrying={builder.isFetching}
+            />
         )
     return (
         <AgentConfigHost
@@ -65,14 +66,19 @@ export const BuilderConfigurationTabContent = ({
             guardRef={guardRef}
             scope={BUILDER_CONFIG_SCOPE}
         >
-            {() =>
+            {(section) =>
                 revisionId ? (
-                    <ConfigPane entityId={revisionId} column />
+                    <ConfigSectionScreen
+                        section={section.shown}
+                        rootTitle={t("agentLayout.header.configuration")}
+                        onBack={section.close}
+                    >
+                        <ConfigPane entityId={revisionId} />
+                    </ConfigSectionScreen>
                 ) : (
-                    // The loaded pane's 16 px line, as the agent tab draws its skeleton.
-                    <div className="h-full px-4">
+                    <PaneBody>
                         <AgentConfigSkeleton />
-                    </div>
+                    </PaneBody>
                 )
             }
         </AgentConfigHost>

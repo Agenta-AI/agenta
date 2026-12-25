@@ -6,12 +6,14 @@ import skillsPageCatalog from "@agenta/i18n/catalogs/skills.page"
 import {extractApiErrorMessage, timeAgo} from "@agenta/shared/utils"
 import {
     commitSkillRevision,
+    fetchBuiltinSkill,
     fetchSkillRevisions,
     querySkillReferencedBy,
     skillContentSchema,
 } from "@agenta/skills"
 import {invalidateSkillsListCache, skillsResolveDataAtom} from "@agenta/skills/state"
 import {
+    builtinSkillQueryKey,
     descriptionTooLong,
     draftSkillName,
     EMPTY_SKILL_DRAFT,
@@ -78,6 +80,13 @@ export const SkillPageScreen = ({
         queryFn: () => fetchSkillRevisions({projectId, workflowId}),
         enabled: Boolean(projectId && workflowId) && !builtin,
         staleTime: 15_000,
+    })
+    const builtinSlug = item?.workflowSlug ?? ""
+    const builtinContent = useQuery({
+        queryKey: builtinSkillQueryKey(projectId, builtinSlug),
+        queryFn: () => fetchBuiltinSkill({projectId, slug: builtinSlug}),
+        enabled: Boolean(projectId && builtinSlug) && builtin,
+        staleTime: Infinity,
     })
     const usage = useQuery({
         queryKey: skillUsageQueryKey(projectId, workflowId),
@@ -308,11 +317,17 @@ export const SkillPageScreen = ({
         ) : (
             notFound
         )
+    } else if (builtin && builtinContent.isPending) {
+        body = <SkillPageSkeleton />
     } else if (builtin) {
         body = (
             <SkillEditor
                 key={item.id}
-                draft={{...EMPTY_SKILL_DRAFT, name: item.name, description: item.description ?? ""}}
+                draft={toSkillDraft({
+                    name: item.name,
+                    description: item.description,
+                    ...builtinContent.data,
+                })}
                 onChange={() => undefined}
                 readOnly
                 notices={notices}

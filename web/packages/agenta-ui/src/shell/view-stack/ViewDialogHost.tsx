@@ -6,10 +6,10 @@ import commonCatalog from "@agenta/i18n/catalogs/common"
 import {COMPACT_WINDOW_QUERY, useWindowMatch} from "../../foundation/hooks/useWindowMatch"
 import {cn} from "../../foundation/utils/cn"
 import {Dialog, DialogContent, DialogTitle} from "../../primitives/dialog"
-import {Sheet, SheetContent, SheetTitle} from "../../primitives/sheet"
 import {PaneShell, type PaneLayout} from "../pane"
 
 import {useViewStack} from "./context"
+import {viewRequest} from "./eraseView"
 import type {ViewRequest, ViewStack} from "./types"
 import {ViewStackHost} from "./ViewStackHost"
 
@@ -47,7 +47,7 @@ export function ViewDialogHost<P>({
         <PaneShell layout={phone ? PHONE : PAGE}>
             <ViewStackHost onClose={close}>
                 <OpenOnMount
-                    request={request as ViewRequest}
+                    request={viewRequest(request.view, request.params, request.target)}
                     stackRef={stackRef}
                     onEmpty={finish}
                     onTitle={setTitle}
@@ -55,46 +55,39 @@ export function ViewDialogHost<P>({
             </ViewStackHost>
         </PaneShell>
     )
-    const onOpenChange = (next: boolean) => {
-        if (!next) close()
-    }
-    const content = {
-        "aria-describedby": undefined,
-        // A field that focused itself keeps the focus.
-        onOpenAutoFocus: (event: Event) => {
-            const node = event.currentTarget
-            if (node instanceof HTMLElement && node.contains(document.activeElement))
-                event.preventDefault()
-        },
-        onCloseAutoFocus: () => onClosed(),
-        // Escape is the stack's: back one level, and out from the first one.
-        onEscapeKeyDown: (event: KeyboardEvent) => {
-            event.preventDefault()
-            void stackRef.current?.back()
-        },
-    }
-    if (phone)
-        return (
-            <Sheet open={open} onOpenChange={onOpenChange}>
-                <SheetContent
-                    side="bottom"
-                    className="flex max-h-[85dvh] flex-col gap-0 overflow-hidden rounded-t-xl p-0"
-                    {...content}
-                >
-                    <SheetTitle className="sr-only">{title ?? t("common.dialog")}</SheetTitle>
-                    {body}
-                </SheetContent>
-            </Sheet>
-        )
     return (
-        <Dialog open={open} onOpenChange={onOpenChange}>
+        <Dialog
+            open={open}
+            onOpenChange={(next) => {
+                if (!next) close()
+            }}
+        >
+            {/* One dialog at every width, so crossing 640px keeps the views and their edits. */}
             <DialogContent
                 showCloseButton={false}
+                data-pane-sheet={phone ? "" : undefined}
                 className={cn(
-                    "flex max-h-[min(760px,calc(100dvh-2rem))] w-full flex-col gap-0 overflow-hidden p-0",
-                    maxWidth === "content-md" ? "max-w-content-md" : "max-w-content-sm",
+                    "flex w-full flex-col gap-0 overflow-hidden p-0",
+                    phone
+                        ? "max-h-[85dvh] max-w-none rounded-b-none rounded-t-xl"
+                        : [
+                              "max-h-[min(760px,calc(100dvh-2rem))]",
+                              maxWidth === "content-md" ? "max-w-content-md" : "max-w-content-sm",
+                          ],
                 )}
-                {...content}
+                aria-describedby={undefined}
+                // A field that focused itself keeps the focus.
+                onOpenAutoFocus={(event) => {
+                    const node = event.currentTarget
+                    if (node instanceof HTMLElement && node.contains(document.activeElement))
+                        event.preventDefault()
+                }}
+                onCloseAutoFocus={() => onClosed()}
+                // Escape is the stack's: back one level, and out from the first one.
+                onEscapeKeyDown={(event) => {
+                    event.preventDefault()
+                    void stackRef.current?.back()
+                }}
             >
                 <DialogTitle className="sr-only">{title ?? t("common.dialog")}</DialogTitle>
                 {body}

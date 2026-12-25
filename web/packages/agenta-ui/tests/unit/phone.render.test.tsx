@@ -34,7 +34,7 @@ const FormBody = ({params, readOnly}: ViewProps<{name: string}>) => {
     useViewTitle(params.name)
     useViewForm({
         dirty: value !== "",
-        valid: true,
+        blocked: null,
         save: async () => true,
         leaveDescription: "leave",
     })

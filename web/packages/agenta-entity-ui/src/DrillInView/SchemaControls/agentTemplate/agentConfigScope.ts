@@ -13,7 +13,7 @@ import {isStaticSkill} from "./itemDescriptors"
 import {AgentEditorContext} from "./useAgentConfigWriter"
 
 /** The parts of Advanced (see `advancedParts.ts`). */
-export type AdvancedPartKey = "execution" | "agentaTools" | "buildKit"
+export type AdvancedPartKey = "sandbox" | "agentaTools" | "buildKit"
 
 export interface AgentConfigScope {
     /** The sections shown, by section key; the others are not shown. */

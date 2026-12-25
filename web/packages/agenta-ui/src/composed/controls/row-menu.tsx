@@ -5,6 +5,7 @@ import {
     DropdownMenuSeparator,
     DropdownMenuShortcut,
 } from "../../primitives/dropdown-menu"
+import {SimpleTooltip} from "../feedback/simple-tooltip"
 
 /** One row of a ··· menu, in a list row or in the pane header. */
 export interface RowMenuItem {
@@ -19,14 +20,21 @@ export interface RowMenuItem {
 }
 
 /** The rows of a ··· menu; destructive rows come last, after a line, whatever the order. */
-export function RowMenuItems({items}: {items: readonly RowMenuItem[]}) {
+export function RowMenuItems({
+    items,
+    disabledReason,
+}: {
+    items: readonly RowMenuItem[]
+    /** Every row is off for this one reason, in a tooltip under the menu. */
+    disabledReason?: string
+}) {
     const safe = items.filter((item) => item.tone !== "destructive")
     const destructive = items.filter((item) => item.tone === "destructive")
     const row = (item: RowMenuItem) => (
         <DropdownMenuItem
             key={item.key}
             variant={item.tone}
-            disabled={Boolean(item.disabledReason)}
+            disabled={Boolean(disabledReason ?? item.disabledReason)}
             onSelect={item.onSelect}
         >
             {item.icon}
@@ -41,11 +49,20 @@ export function RowMenuItems({items}: {items: readonly RowMenuItem[]}) {
             ) : null}
         </DropdownMenuItem>
     )
-    return (
+    const rows = (
         <>
             {safe.map(row)}
             {safe.length > 0 && destructive.length > 0 ? <DropdownMenuSeparator /> : null}
             {destructive.map(row)}
         </>
+    )
+    return disabledReason ? (
+        <SimpleTooltip title={disabledReason} side="bottom">
+            <div role="group" aria-description={disabledReason}>
+                {rows}
+            </div>
+        </SimpleTooltip>
+    ) : (
+        rows
     )
 }

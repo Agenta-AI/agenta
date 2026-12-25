@@ -1,37 +1,44 @@
 import {useT} from "@agenta/i18n"
-import modelHarnessCatalog from "@agenta/i18n/catalogs/entityUi.modelHarness"
-import {ConfigAccordionSection} from "@agenta/ui/components/presentational"
-import {useViewTitle, type ViewProps} from "@agenta/ui/view-stack"
+import advancedViewCatalog from "@agenta/i18n/catalogs/entityUi.advancedView"
+import {IconTile, ListGroup, ListRow} from "@agenta/ui/composed"
+import {PaneBody} from "@agenta/ui/pane"
+import {useViewTitle, type ViewDef, type ViewProps} from "@agenta/ui/view-stack"
 
-import {useAdvancedPartRows} from "../sections/AdvancedPartRows"
+import {useAdvancedParts} from "../advancedParts"
+import type {AdvancedPartKey} from "../agentConfigScope"
 import {useAgentConfigWriter} from "../useAgentConfigWriter"
 
-import type {AdvancedViewParams} from "./advancedViews"
+import {agentaToolsView, buildKitView, sandboxView, type AdvancedViewParams} from "./advancedViews"
+import {PART_ICON} from "./PartHero"
+
+const PART_VIEW: Record<AdvancedPartKey, ViewDef<AdvancedViewParams>> = {
+    sandbox: sandboxView,
+    agentaTools: agentaToolsView,
+    buildKit: buildKitView,
+}
 
 const AdvancedViewBody = ({target, nav}: ViewProps<AdvancedViewParams>) => {
-    const t = useT(modelHarnessCatalog)
+    const t = useT(advancedViewCatalog)
     const writer = useAgentConfigWriter(target.kind === "agent_draft" ? target.revisionId : "")
-    const rows = useAdvancedPartRows(writer.schema, writer.agent, writer.revisionId)
-    useViewTitle(t("entityUi.modelHarness.advanced"))
-
-    // The Agent tab's section cards: muted, a white 28 px Mark, the summary and the triangle (CONS-02).
+    const {parts} = useAdvancedParts(writer.schema, writer.agent, writer.revisionId)
+    const title = t("entityUi.advancedView.advanced")
+    useViewTitle(title)
     return (
-        <div className="flex flex-col gap-2 px-4 pt-3">
-            {rows.map((row) => (
-                <div key={row.key} data-testid={`advanced-part-${row.key}`}>
-                    <ConfigAccordionSection
-                        icon={row.icon}
-                        title={row.title}
-                        summary={row.summary}
-                        onOpen={() => void nav.push?.(row.view, {}, target)}
-                        drawerAffordance="triangle"
-                        canvas="panel"
-                        noDivider
-                        iconTile
-                    />
-                </div>
-            ))}
-        </div>
+        <PaneBody>
+            {parts.length ? (
+                <ListGroup aria-label={title}>
+                    {parts.map(({key, value}) => (
+                        <ListRow
+                            key={key}
+                            mark={<IconTile>{PART_ICON[key]}</IconTile>}
+                            title={t(`entityUi.advancedView.${key}`)}
+                            end={value ? {kind: "value", text: value} : undefined}
+                            onOpen={() => void nav.push?.(PART_VIEW[key], {}, target)}
+                        />
+                    ))}
+                </ListGroup>
+            ) : null}
+        </PaneBody>
     )
 }
 

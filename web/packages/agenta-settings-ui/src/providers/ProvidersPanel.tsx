@@ -10,22 +10,24 @@ import {
     type ProviderConnection,
 } from "@agenta/entities/secret"
 import {builtinModelEndpointsQueryAtom} from "@agenta/entities/workflow"
-import {OwnerChip} from "@agenta/entity-ui/secret"
+import {SCOPE_OF_OWNER} from "@agenta/entity-ui/secret"
 import {
-    BuiltinModelsSheet,
+    builtinModelsView,
     CLOUD_PLATFORMS,
     MODEL_PROVIDERS,
     providerCatalogDescription,
-    ProviderDrawer,
+    neverSignedIn,
+    providerConnectionView,
     providerIconFor,
     ProviderOwnerChoiceContext,
+    ProviderOwnersContext,
     SUBSCRIPTION_HINT,
     SUBSCRIPTION_PRODUCTS,
-    SubscriptionSheet,
+    subscriptionViewFor,
+    subscriptionViewOf,
     type OrganizationConnectionScope,
     type ProviderOwnerChoice,
-    type SubscriptionSheetOwner,
-    type SubscriptionViewParams,
+    type ProviderOwnerScope,
 } from "@agenta/entity-ui/secretProvider"
 import {useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
@@ -33,6 +35,8 @@ import providerListCatalog from "@agenta/i18n/catalogs/entityUi.providerList"
 import settingsProvidersCatalog from "@agenta/i18n/catalogs/settings.providers"
 import settingsSharedCatalog from "@agenta/i18n/catalogs/settings.shared"
 import type {OwnerKind} from "@agenta/shared/types"
+import {ScopeChip} from "@agenta/ui/composed"
+import {ViewDialogHost, viewRequest, type ViewDef, type ViewRequest} from "@agenta/ui/view-stack"
 import {MagnifyingGlass, PencilSimple, Trash, WarningCircle} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
@@ -56,13 +60,13 @@ export interface ProviderRemovalState {
 
 /** Where a providers list gets its rows and what it may do with them. */
 export interface ProvidersSource {
-    /** Every connection of this owner: the drawer and the sign-in read them. */
+    /** Every connection of this owner: the views read them. */
     connections: ProviderConnection[]
     /** The rows of the group. */
     rows: ProviderConnection[]
     loading: boolean
     describe: (connection: ProviderConnection) => string
-    /** Whether a row opens: a key in the drawer, a subscription in its sign-in. Every row does when absent. */
+    /** Whether a row opens: Every row does when absent. */
     canOpen?: (connection: ProviderConnection) => boolean
     /** Edit and delete on each row; a read-only list has neither. */
     manage: boolean
@@ -70,11 +74,10 @@ export interface ProvidersSource {
     removeFailed: (failure: unknown, connection: ProviderConnection) => string
     /** A load failure, shown under the group whether or not it has rows. */
     failure?: ReactNode
-    /** Set for the organization's connections: the drawer and the sign-in save to the organization. */
+    /** Set for the organization's connections: the views save to the organization. */
     organization?: OrganizationConnectionScope
     /** Offers the ChatGPT and Claude sign-ins this owner does not hold yet, as rows. */
     offersSubscriptions?: boolean
-    onSaved?: () => void
 }
 
 /** One owner's group on the page: the project's, or the organization's. */
@@ -85,23 +88,11 @@ export interface ProvidersGroup {
     source: ProvidersSource
 }
 
-/**
- * What the drawer is open on. A saved connection is held by id and read from the current list,
- * so a save that lands in part (the projects but not the key) shows the drawer what is stored.
- */
-interface DrawerTarget {
-    groupKey: string
-    /** A saved connection to open on. */
-    connectionId?: string
-    /** A new connection of this kind (a catalog row). */
-    kind?: string
-}
-
-type SubscriptionProvider = "chatgpt" | "claude"
-
-const subscriptionProviderOf = (connection: ProviderConnection): SubscriptionProvider | null => {
-    const provider = connection.subscription?.provider
-    return provider === "chatgpt" || provider === "claude" ? provider : null
+/** The open view, and the groups whose connections it reads. */
+interface OpenView {
+    id: number
+    request: ViewRequest
+    groupKeys: readonly string[]
 }
 
 /** A provider's title as shown; the OpenAI-compatible kind's name is translated. */
@@ -111,9 +102,6 @@ export const providerTitle = (kind: string, title: string, t: ReturnType<typeof 
 export const ProviderLogo = ({kind}: {kind: string}) =>
     createElement(providerIconFor(kind), {className: "size-4"})
 
-/** A subscription whose sign-in never finished (a cancelled Connect): still one to start, not held. */
-const neverSignedIn = (connection: ProviderConnection) =>
-    !!connection.subscription && connection.subscription.loginState === "pending_login"
 /** The AI providers list: every owner's rows in one Connected list, sign-ins, the catalog. */
 export const ProvidersPanel = ({
     groups: ownerGroups,
@@ -124,14 +112,13 @@ export const ProvidersPanel = ({
     ownerChips = false,
     connectedLabel,
     renderRemoveDialog,
-    subscriptionDocsUrl,
 }: {
     groups: ProvidersGroup[]
     /** Where a new connection goes; absent, no catalog. */
     projectGroup?: ProvidersGroup
     /** The search: rows whose name holds it. */
     query?: string
-    /** The drawer's Owner field for a new connection of this kind; absent, it is the project's. */
+    /** "Who can use it" for a new connection of this kind; absent, it is the project's. */
     ownerChoiceFor?: (kind: string) => ProviderOwnerChoice | undefined
     loading?: boolean
     /** Every owner's rows in one Connected list, each with its owner chip (the All tab). */
@@ -139,7 +126,6 @@ export const ProvidersPanel = ({
     /** The Connected heading, named by the owner tab; absent, "Connected". */
     connectedLabel?: string
     renderRemoveDialog?: (state: ProviderRemovalState) => ReactNode
-    subscriptionDocsUrl: string
 }) => {
     const t = useT(
         commonCatalog,
@@ -149,7 +135,6 @@ export const ProvidersPanel = ({
     )
     const builtinEndpoints = useAtomValue(builtinModelEndpointsQueryAtom).data
     const builtinModels = useMemo(() => builtinModelsOf(builtinEndpoints), [builtinEndpoints])
-    const [drawerTarget, setDrawerTarget] = useState<DrawerTarget | null>(null)
     const allGroups = useMemo(
         () =>
             projectGroup && !ownerGroups.some((group) => group.key === projectGroup.key)
@@ -157,20 +142,7 @@ export const ProvidersPanel = ({
                 : ownerGroups,
         [ownerGroups, projectGroup],
     )
-    const drawerGroup = drawerTarget
-        ? (allGroups.find((group) => group.key === drawerTarget.groupKey) ?? null)
-        : null
-    const drawerConnection = drawerTarget?.connectionId
-        ? (drawerGroup?.source.connections.find(
-              (candidate) => candidate.id === drawerTarget.connectionId,
-          ) ?? null)
-        : null
-    // The open subscription or built-in models sheet; a new id remounts it fresh.
-    const [sheet, setSheet] = useState<
-        | {id: number; view: "subscription"; params: SubscriptionViewParams; groupKeys: string[]}
-        | {id: number; view: "builtin"}
-        | null
-    >(null)
+    const [opened, setOpened] = useState<OpenView | null>(null)
     const [pendingRemoval, setPendingRemoval] = useState<{
         groupKey: string
         connection: ProviderConnection
@@ -183,21 +155,13 @@ export const ProvidersPanel = ({
         [renderRemoveDialog],
     )
 
-    // One owner opens its own sign-in; several let the dialog ask which owner first.
-    const openSignIn = useCallback(
-        (
-            groupKeys: string[],
-            provider: SubscriptionProvider,
-            connectionId?: string,
-            start = false,
-        ) => {
-            setSheet({
+    const openView = useCallback(
+        <P,>(view: ViewDef<P>, params: P, groupKeys: readonly string[]) =>
+            setOpened({
                 id: Date.now(),
-                view: "subscription",
-                params: {provider, connectionId, start: start && groupKeys.length === 1},
+                request: viewRequest(view, params, {kind: "project"}),
                 groupKeys,
-            })
-        },
+            }),
         [],
     )
 
@@ -222,21 +186,42 @@ export const ProvidersPanel = ({
         }
     }, [pendingRemoval, allGroups])
 
-    const onSaved = useCallback(() => {
-        allGroups.forEach((group) => group.source.onSaved?.())
-    }, [allGroups])
+    const owners = useMemo(
+        () =>
+            allGroups.flatMap<ProviderOwnerScope>(({key, source}) =>
+                !opened?.groupKeys.includes(key)
+                    ? []
+                    : source.organization
+                      ? [
+                            {
+                                kind: "organization",
+                                connections: source.connections,
+                                organization: source.organization,
+                            },
+                        ]
+                      : [{kind: "project", connections: source.connections}],
+            ),
+        [allGroups, opened],
+    )
 
     const term = query.trim().toLowerCase()
     const groups = useMemo<SettingsCatalogGroup[]>(() => {
         const matches = (item: SettingsCatalogItem) =>
             !term || (typeof item.name === "string" && item.name.toLowerCase().includes(term))
         const owned = ownerGroups.map(({key: groupKey, owner, source}) => {
-            const badge = ownerChips ? <OwnerChip owner={owner} /> : undefined
+            const badge = ownerChips ? <ScopeChip value={SCOPE_OF_OWNER[owner]} /> : undefined
             const canRemove = canRemoveIn(source)
             const open = (connection: ProviderConnection) => {
-                const provider = subscriptionProviderOf(connection)
-                if (provider) openSignIn([groupKey], provider, connection.id)
-                else setDrawerTarget({groupKey, connectionId: connection.id})
+                if (connection.subscription) {
+                    const {view, params} = subscriptionViewOf(connection)
+                    openView(view, params, [groupKey])
+                } else {
+                    openView(
+                        providerConnectionView,
+                        {kind: connection.kind, connectionId: connection.id},
+                        [groupKey],
+                    )
+                }
             }
             const held = source.rows
                 .filter((connection) => !neverSignedIn(connection))
@@ -314,7 +299,7 @@ export const ProvidersPanel = ({
                               description: t("entityUi.providerList.builtIn"),
                               status: "connected",
                               statusLabel: t("common.connected"),
-                              onOpen: () => setSheet({id: Date.now(), view: "builtin"}),
+                              onOpen: () => openView(builtinModelsView, {}, []),
                           },
                       ] satisfies SettingsCatalogItem[]
                   ).filter(matches)
@@ -351,7 +336,12 @@ export const ProvidersPanel = ({
                               statusLabel: t("settings.providers.connectName", {
                                   name: subscriptionProviderName(provider),
                               }),
-                              onOpen: () => openSignIn(groupKeys, provider, undefined, true),
+                              onOpen: () =>
+                                  openView(
+                                      subscriptionViewFor(provider),
+                                      {provider, start: true},
+                                      groupKeys,
+                                  ),
                           },
                       ]
                     : []
@@ -368,7 +358,7 @@ export const ProvidersPanel = ({
                 name: providerTitle(entry.kind, entry.title, t),
             }),
             onOpen: projectGroup
-                ? () => setDrawerTarget({groupKey: projectGroup.key, kind: entry.kind})
+                ? () => openView(providerConnectionView, {kind: entry.kind}, [projectGroup.key])
                 : undefined,
         })
         return [
@@ -394,7 +384,7 @@ export const ProvidersPanel = ({
         term,
         canRemoveIn,
         requestRemoval,
-        openSignIn,
+        openView,
         t,
     ])
 
@@ -433,46 +423,16 @@ export const ProvidersPanel = ({
             })}
 
             <ProviderOwnerChoiceContext.Provider value={ownerChoiceFor ?? null}>
-                {sheet?.view === "subscription" ? (
-                    <SubscriptionSheet
-                        key={sheet.id}
-                        params={sheet.params}
-                        owners={sheet.groupKeys.flatMap<SubscriptionSheetOwner>((groupKey) => {
-                            const group = allGroups.find((candidate) => candidate.key === groupKey)
-                            if (!group) return []
-                            // The organization's sheet finds its connections and signs in on its routes.
-                            const organization = group.source.organization
-                            return [
-                                organization
-                                    ? {
-                                          kind: "organization",
-                                          context: {
-                                              connections: group.source.connections,
-                                              organization,
-                                          },
-                                      }
-                                    : {kind: "project", context: null},
-                            ]
-                        })}
-                        onClosed={() => setSheet(null)}
-                    />
-                ) : sheet?.view === "builtin" ? (
-                    <BuiltinModelsSheet key={sheet.id} onClosed={() => setSheet(null)} />
-                ) : null}
+                <ProviderOwnersContext.Provider value={owners}>
+                    {opened ? (
+                        <ViewDialogHost
+                            key={opened.id}
+                            request={opened.request}
+                            onClosed={() => setOpened(null)}
+                        />
+                    ) : null}
+                </ProviderOwnersContext.Provider>
             </ProviderOwnerChoiceContext.Provider>
-
-            <ProviderDrawer
-                open={!!drawerTarget}
-                onClose={() => setDrawerTarget(null)}
-                context="settings"
-                connections={drawerGroup?.source.connections ?? []}
-                connection={drawerConnection}
-                kind={drawerTarget?.kind ?? null}
-                onSaved={onSaved}
-                subscriptionDocsUrl={subscriptionDocsUrl}
-                organization={drawerGroup?.source.organization}
-                ownerChoice={drawerTarget?.kind ? ownerChoiceFor?.(drawerTarget.kind) : undefined}
-            />
         </div>
     )
 }

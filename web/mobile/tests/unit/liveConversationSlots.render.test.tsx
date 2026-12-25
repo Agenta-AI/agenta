@@ -40,13 +40,10 @@ vi.mock("@agenta/entities/secret", async (importOriginal) => {
         personalAccountsAccessAtom: atom("on"),
     }
 })
-vi.mock("@agenta/entity-ui/secret", async (importOriginal) => ({
-    ...(await importOriginal<object>()),
-    secretAttachView: {},
-}))
+vi.mock("@agenta/entity-ui/secret", () => ({secretAttachView: {}}))
 vi.mock("@agenta/ui/view-stack", async (importOriginal) => ({
     ...(await importOriginal<object>()),
-    useViewOpener: () => ({open: vi.fn(), drawer: null}),
+    useViewOpener: () => ({open: vi.fn(), dialog: null}),
 }))
 vi.mock("@agenta/chat/dock", async () =>
     (await import("./helpers/dockModuleMock")).dockModuleMock(),
@@ -245,14 +242,12 @@ vi.mock("@/components/ScreenScaffold", () => ({
         children,
         footer,
         scrollRef,
-        scrollClassName,
     }: {
         children: ReactNode
         footer?: ReactNode
         scrollRef?: React.Ref<HTMLDivElement>
-        scrollClassName?: string
     }) => (
-        <div ref={scrollRef} data-testid="scroller" data-scroll-class={scrollClassName ?? ""}>
+        <div ref={scrollRef} data-testid="scroller">
             {children}
             {footer}
         </div>
@@ -283,6 +278,8 @@ vi.mock("@/features/wallet/useWalletSummary", () => ({
     walletSummaryKey: (projectId: string) => ["wallet", "summary", projectId],
 }))
 vi.mock("@agenta/chat/transcript", () => import("../support/transcriptStub"))
+vi.mock("@/features/chat/ChatOriginLine", () => ({ChatOriginLine: () => null}))
+vi.mock("@/features/chat/ChildSessionLink", () => ({ChildSessionLink: () => null}))
 vi.mock("@/features/chat/transcriptParts", () => ({TRANSCRIPT_PARTS: {}}))
 vi.mock("@/features/chat/useOpenMcpServers", () => ({useOpenMcpServers: () => undefined}))
 vi.mock("@/features/chat/buildKitWait", () => ({waitForBuildKit: async () => true}))
@@ -413,7 +410,6 @@ describe("LiveConversation slots", () => {
         await render({
             emptyState: <div data-testid="empty" />,
             composerHeaderExtra: <span data-testid="chip" />,
-            belowComposer: <div data-testid="below" />,
             composerPlaceholder: "Ask the builder about this agent",
             inputRef,
             composerFeatures: {slash: false},
@@ -430,7 +426,6 @@ describe("LiveConversation slots", () => {
         // The builder chats keep the model button with no palette.
         expect(composer.getAttribute("data-model-button-hidden")).toBe("false")
         expect(composerSeen.inputRef).toBe(inputRef)
-        expect(byId("below")).not.toBeNull()
         // The accessory gets the stored message, full text and metadata included.
         expect(byId("sent-chip")?.textContent).toBe("seen")
     })
@@ -445,53 +440,26 @@ describe("LiveConversation slots", () => {
         expect(byId("earlier")?.textContent).toBe("m0")
     })
 
-    it("shows the new chat slots around the composer only while the chat is new and loaded", async () => {
+    it("shows the new chat slots only while the chat is new and loaded, then what follows the messages", async () => {
         const slots = {
             aboveComposer: <div data-testid="above" />,
-            belowComposer: <div data-testid="below" />,
-            newChatFooter: <div data-testid="footer" />,
+            afterMessages: <div data-testid="after" />,
         }
         await render(slots)
-        const order = [...host.querySelectorAll("[data-testid]")]
-            .map((node) => node.getAttribute("data-testid"))
-            .filter((id) => ["above", "composer", "below", "footer"].includes(id ?? ""))
-        expect(order).toEqual(["above", "composer", "below", "footer"])
+        expect(byId("above")).not.toBeNull()
+        expect(byId("after")).toBeNull()
 
-        // A chat that still loads its messages is not new: no quick actions, no recent chats.
+        // A chat that still loads its messages is not new: no quick actions.
         engine.isHydrating = true
         await render(slots)
         expect(byId("above")).toBeNull()
-        expect(byId("footer")).toBeNull()
+        expect(byId("after")).toBeNull()
 
         engine.isHydrating = false
         engine.isEmpty = false
         await render(slots)
         expect(byId("above")).toBeNull()
-        expect(byId("footer")).toBeNull()
-        expect(byId("below")).not.toBeNull()
-    })
-
-    it("groups a new chat in the middle or at the top, and keeps the composer mounted after the first message", async () => {
-        await render({newChatLayout: "middle", emptyState: <div data-testid="empty" />})
-        expect(byId("scroller")!.getAttribute("data-scroll-class")).toBe("basis-auto")
-        const composer = byId("composer")
-        expect(composer!.parentElement!.className).toContain("grow")
-
-        await render({newChatLayout: "top", emptyState: <div data-testid="empty" />})
-        expect(byId("scroller")!.getAttribute("data-scroll-class")).toBe("grow-0 basis-auto")
-
-        // The first message: the default layout, and the same composer node (no remount).
-        engine.isEmpty = false
-        await render({newChatLayout: "top", emptyState: <div data-testid="empty" />})
-        expect(byId("scroller")!.getAttribute("data-scroll-class")).toBe("")
-        expect(byId("composer")).toBe(composer)
-        expect(composer!.parentElement!.className).toBe("relative")
-    })
-
-    it("keeps the session layout when no new chat layout is set", async () => {
-        await render({emptyState: <div data-testid="empty" />})
-        expect(byId("scroller")!.getAttribute("data-scroll-class")).toBe("")
-        expect(byId("composer")!.parentElement!.className).toBe("relative")
+        expect(byId("after")).not.toBeNull()
     })
 
     it("hides the model button while the model needs setup", async () => {

@@ -15,9 +15,7 @@
         "./hooks": "./src/hooks/index.ts",
         "./agent-build": "./src/components/AgentBuildPanel.tsx",
         "./commit": "./src/components/CommitVariantChanges/index.ts",
-        "./agent-page-header": "./src/components/AgentPageHeader/index.ts",
         "./agent-version-history": "./src/components/AgentVersionHistory/index.ts",
-        "./agent-version-history/store": "./src/components/AgentVersionHistory/store.ts",
         "./panels/*": "./src/panels/*/index.ts"
     },
     "dependencies": {

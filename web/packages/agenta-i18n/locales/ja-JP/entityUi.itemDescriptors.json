@@ -1,7 +1,5 @@
 {
     "subagent": "サブエージェント",
-    "subagentType": "サブエージェント",
-    "subagentWithSlug": "サブエージェント · {{slug}}",
     "workflowTool": "ワークフローツール",
     "workflowTag": "ワークフロー",
     "referencedWorkflow": "参照しているワークフロー",
@@ -29,7 +27,5 @@
     "skill": "スキル",
     "skillType": "スキル",
     "inlineSkill": "インラインの SKILL.md パッケージ",
-    "emptyFile": "空のファイル",
-    "instructionsType": "指示",
-    "instructionsSubtitle": "エージェント向けの Markdown の指示"
+    "emptyFile": "空のファイル"
 }

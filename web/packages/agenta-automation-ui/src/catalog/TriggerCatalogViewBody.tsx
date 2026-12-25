@@ -1,0 +1,174 @@
+import {useEffect, useMemo, useState} from "react"
+
+import {
+    isConnectionActive,
+    triggerIntegrationsSearchAtom,
+    useTriggerCatalogIntegrations,
+    useTriggerConnectionsQuery,
+} from "@agenta/entities/gatewayTrigger"
+import {useT} from "@agenta/i18n"
+import automationsEditorCatalog from "@agenta/i18n/catalogs/automations.editor"
+import triggerConnectCatalog from "@agenta/i18n/catalogs/entityUi.triggerConnect"
+import {EmptyBlock, ListGroup, ListRow, ListRowSkeleton} from "@agenta/ui/composed"
+import {PaneBody} from "@agenta/ui/pane"
+import {useViewTitle, type ViewProps} from "@agenta/ui/view-stack"
+import {MagnifyingGlass} from "@phosphor-icons/react"
+import {useSetAtom} from "jotai"
+
+import {LoadErrorRow} from "../LoadErrorRow"
+import {AppIcon} from "../pickers/AppIcon"
+import {appLabel} from "../pickers/connectedApps"
+import type {EventSelection} from "../pickers/EventPickerPanel"
+import {useLoadAtEnd} from "../useLoadAtEnd"
+
+import {triggerAppView, type TriggerAppViewParams} from "./triggerCatalogViews"
+
+const TriggerCatalogViewBody = ({
+    target,
+    nav,
+}: ViewProps<Record<string, never>, EventSelection>) => {
+    const t = useT(triggerConnectCatalog, automationsEditorCatalog)
+    useViewTitle(t("entityUi.triggerConnect.addAppTrigger"))
+    const catalog = useTriggerCatalogIntegrations()
+    const {integrations, requestMore} = catalog
+    const connections = useTriggerConnectionsQuery()
+    const [search, setSearch] = useAppSearch()
+
+    // The app view leaves first; then this one hands the event on.
+    const [picked, setPicked] = useState<EventSelection | null>(null)
+    useEffect(() => {
+        if (picked) nav.finish(picked)
+        // `nav` is new when the view gets its place back; the pick runs once.
+    }, [picked])
+    const openApp = (params: TriggerAppViewParams) =>
+        void nav.push?.(triggerAppView, params, target, setPicked)
+
+    const catalogByKey = useMemo(
+        () => new Map(integrations.map((integration) => [integration.key, integration])),
+        [integrations],
+    )
+    const accounts = connections.connections.filter(
+        (connection) => connection.id && isConnectionActive(connection),
+    )
+    const perApp = new Map<string, number>()
+    for (const {integration_key: key} of accounts) perApp.set(key, (perApp.get(key) ?? 0) + 1)
+
+    const term = search.trim().toLowerCase()
+    const apps = integrations.filter(({name, key}) => `${name} ${key}`.toLowerCase().includes(term))
+    const more = catalog.hasNextPage && !catalog.error
+    const end = useLoadAtEnd(more && !catalog.isFetchingNextPage, requestMore)
+
+    return (
+        <PaneBody>
+            {connections.isLoading || connections.error || accounts.length > 0 ? (
+                <ListGroup label={{children: t("entityUi.triggerConnect.yourConnections")}}>
+                    {connections.isLoading ? (
+                        [0, 1, 2].map((index) => <ListRowSkeleton key={index} index={index} />)
+                    ) : connections.error ? (
+                        <LoadErrorRow
+                            text={t("entityUi.triggerConnect.loadConnectionsFailed")}
+                            onRetry={() => void connections.refetch()}
+                        />
+                    ) : (
+                        accounts.map((connection) => {
+                            const app = catalogByKey.get(connection.integration_key)
+                            const name = appLabel(connection, app?.name)
+                            const logo = app?.logo ?? null
+                            return (
+                                <ListRow
+                                    key={connection.id}
+                                    mark={<AppIcon logo={logo} label={name} />}
+                                    title={name}
+                                    // Two accounts of one app: which one it is.
+                                    end={
+                                        (perApp.get(connection.integration_key) ?? 0) > 1
+                                            ? {
+                                                  kind: "value",
+                                                  text: connection.name || connection.slug || "",
+                                              }
+                                            : undefined
+                                    }
+                                    onOpen={() =>
+                                        openApp({
+                                            integration: {
+                                                key: connection.integration_key,
+                                                name,
+                                                logo,
+                                            },
+                                            connectionId: connection.id ?? undefined,
+                                        })
+                                    }
+                                />
+                            )
+                        })
+                    )}
+                </ListGroup>
+            ) : null}
+            <ListGroup
+                label={{
+                    children: t("entityUi.triggerConnect.connectNew"),
+                    search: {
+                        value: search,
+                        onChange: setSearch,
+                        placeholder: t("entityUi.triggerConnect.searchIntegrations"),
+                        loading: catalog.isFetchingNextPage && Boolean(term),
+                    },
+                }}
+            >
+                {apps.map((app) => (
+                    <ListRow
+                        key={app.key}
+                        mark={<AppIcon logo={app.logo} label={app.name} />}
+                        title={app.name}
+                        tooltip={app.description ?? undefined}
+                        onOpen={() =>
+                            openApp({
+                                integration: {
+                                    key: app.key,
+                                    name: app.name,
+                                    logo: app.logo ?? null,
+                                },
+                            })
+                        }
+                    />
+                ))}
+                {catalog.isLoading ? (
+                    [0, 1, 2, 3, 4, 5].map((index) => <ListRowSkeleton key={index} index={index} />)
+                ) : catalog.error ? (
+                    <LoadErrorRow
+                        text={t("entityUi.triggerConnect.loadAppsFailed")}
+                        onRetry={() => void catalog.refetch()}
+                    />
+                ) : more ? (
+                    <div ref={end} data-group-row="">
+                        <ListRowSkeleton index={1} />
+                    </div>
+                ) : apps.length === 0 ? (
+                    <EmptyBlock
+                        icon={<MagnifyingGlass />}
+                        title={t("entityUi.triggerConnect.noAppsMatch", {query: search.trim()})}
+                        action={{
+                            label: t("automations.editor.clearSearch"),
+                            onSelect: () => setSearch(""),
+                        }}
+                    />
+                ) : null}
+            </ListGroup>
+        </PaneBody>
+    )
+}
+
+/** The rows follow the search at once; the server reads it 200ms later. */
+const useAppSearch = () => {
+    const [search, setSearch] = useState("")
+    const setQuery = useSetAtom(triggerIntegrationsSearchAtom)
+    useEffect(() => {
+        const timer = setTimeout(() => setQuery(search.trim()), 200)
+        return () => clearTimeout(timer)
+    }, [search, setQuery])
+    // The catalog also names the connected apps elsewhere: leave it whole.
+    useEffect(() => () => setQuery(""), [setQuery])
+    return [search, setSearch] as const
+}
+
+export default TriggerCatalogViewBody

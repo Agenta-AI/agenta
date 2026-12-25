@@ -7,8 +7,7 @@
  */
 import {safeParseWithLogging} from "@agenta/entities/shared"
 import {retrieveWorkflowRevision} from "@agenta/entities/workflow"
-import {getSkillsClient, getWorkflowsClient} from "@agenta/sdk/resources"
-import {generateId} from "@agenta/shared/utils"
+import {getSkillsClient} from "@agenta/sdk/resources"
 
 import {
     skillsQueryResponseSchema,
@@ -25,7 +24,6 @@ import {
     type UpdateApplyResponse,
     type UpdateCheckResponse,
 } from "../core/schema"
-import {parseSkillEmbedEntry} from "../embed"
 
 export interface QuerySkillsParams {
     projectId: string
@@ -251,167 +249,21 @@ export async function commitSkillRevision({
     )
 }
 
-/** The workflow slug an embed entry references (either ref level), for dedup checks. */
-function embedEntrySlug(item: unknown): string | null {
-    if (!item || typeof item !== "object") return null
-    const embed = (item as Record<string, unknown>)["@ag.embed"]
-    if (!embed || typeof embed !== "object") return null
-    const refs = (embed as Record<string, unknown>)["@ag.references"]
-    if (!refs || typeof refs !== "object") return null
-    for (const key of ["workflow", "workflow_revision"]) {
-        const ref = (refs as Record<string, unknown>)[key]
-        if (ref && typeof ref === "object") {
-            const slug = (ref as Record<string, unknown>).slug
-            if (typeof slug === "string" && slug) return slug
-        }
-    }
-    return null
-}
-
-/** Whether an embed entry references the skill workflow, by slug or by workflow id. */
-function embedEntryMatches(item: unknown, slug: string, workflowId?: string): boolean {
-    const parsed = parseSkillEmbedEntry(item)
-    if (!parsed) return false
-    return parsed.slug === slug || Boolean(workflowId && parsed.workflowId === workflowId)
-}
-
-export interface AddSkillToAgentsParams {
+export interface FetchBuiltinSkillParams {
     projectId: string
-    agentWorkflowIds: string[]
-    /** A fully-built skill embed entry (buildSkillEmbedEntry output). */
-    entry: Record<string, unknown>
-    message?: string
-}
-
-export interface AddSkillToAgentsResult {
-    added: string[]
-    failed: {workflowId: string; error: string}[]
-}
-
-export interface RemoveSkillFromAgentsParams {
-    projectId: string
-    agentWorkflowIds: string[]
-    /** The workflow slug the agents' embed entries reference. */
+    /** The reserved slug (`__ag__…`). */
     slug: string
-    /** The skill workflow's id: also matches entries whose slug differs. */
-    skillWorkflowId?: string
-    message?: string
 }
 
-export interface RemoveSkillFromAgentsResult {
-    removed: string[]
-    failed: {workflowId: string; error: string}[]
-}
-
-/**
- * One whole-revision write of an agent's `parameters.agent.skills`: read the HEAD, hand its
- * skills to `next`, commit what comes back — the same write the config panel's auto-commit
- * performs, with the head's id as `base_revision_id` so a concurrent edit conflicts instead
- * of being clobbered. `next` returning null means nothing to write: a success, not a commit.
- */
-async function commitAgentSkills(
-    projectId: string,
-    workflowId: string,
-    message: string | undefined,
-    next: (skills: unknown[]) => unknown[] | null,
-): Promise<void> {
-    const head = (await retrieveWorkflowRevision({
-        projectId,
-        workflowRef: {id: workflowId},
-    })) as Record<string, unknown> | null
-    const data = head?.data as Record<string, unknown> | undefined
-    if (!head || !data) throw new Error("The agent's head revision could not be read.")
-
-    const parameters =
-        data.parameters && typeof data.parameters === "object"
-            ? (data.parameters as Record<string, unknown>)
-            : {}
-    const agent =
-        parameters.agent && typeof parameters.agent === "object"
-            ? (parameters.agent as Record<string, unknown>)
-            : {}
-    const skills = next(Array.isArray(agent.skills) ? agent.skills : [])
-    if (!skills) return
-
-    await getWorkflowsClient().commitWorkflowRevision(
-        {
-            workflow_revision: {
-                workflow_id: workflowId,
-                workflow_variant_id:
-                    typeof head.workflow_variant_id === "string"
-                        ? head.workflow_variant_id
-                        : undefined,
-                slug: generateId().replace(/-/g, "").slice(0, 12),
-                data: {...data, parameters: {...parameters, agent: {...agent, skills}}},
-                message: message || undefined,
-                base_revision_id: typeof head.id === "string" ? head.id : undefined,
-            } as never,
-        },
-        {queryParams: {project_id: projectId}},
-    )
-}
-
-const failure = (workflowId: string, err: unknown) => ({
-    workflowId,
-    error: err instanceof Error && err.message ? err.message : "commit failed",
-})
-
-/**
- * Registry-side batch install (the pick-agents step): for each agent, append the embed
- * entry to its skills and commit.
- */
-export async function addSkillToAgents({
+/** The content of a skill that Agenta ships: the server answers from its static catalogue. */
+export async function fetchBuiltinSkill({
     projectId,
-    agentWorkflowIds,
-    entry,
-    message,
-}: AddSkillToAgentsParams): Promise<AddSkillToAgentsResult> {
-    const result: AddSkillToAgentsResult = {added: [], failed: []}
-    const entrySlug = embedEntrySlug(entry)
-
-    for (const workflowId of agentWorkflowIds) {
-        try {
-            await commitAgentSkills(projectId, workflowId, message, (skills) =>
-                // Idempotent per agent: an already-embedded slug is a success, not a
-                // duplicate entry the runner would silently drop.
-                entrySlug && skills.some((item) => embedEntrySlug(item) === entrySlug)
-                    ? null
-                    : [...skills, entry],
-            )
-            result.added.push(workflowId)
-        } catch (err) {
-            result.failed.push(failure(workflowId, err))
-        }
-    }
-
-    return result
-}
-
-/** The install's undo: for each agent, drop the embed entries that reference `slug` and commit. */
-export async function removeSkillFromAgents({
-    projectId,
-    agentWorkflowIds,
     slug,
-    skillWorkflowId,
-    message,
-}: RemoveSkillFromAgentsParams): Promise<RemoveSkillFromAgentsResult> {
-    const result: RemoveSkillFromAgentsResult = {removed: [], failed: []}
-
-    for (const workflowId of agentWorkflowIds) {
-        try {
-            await commitAgentSkills(projectId, workflowId, message, (skills) => {
-                const kept = skills.filter(
-                    (item) => !embedEntryMatches(item, slug, skillWorkflowId),
-                )
-                return kept.length === skills.length ? null : kept
-            })
-            result.removed.push(workflowId)
-        } catch (err) {
-            result.failed.push(failure(workflowId, err))
-        }
-    }
-
-    return result
+}: FetchBuiltinSkillParams): Promise<Record<string, unknown>> {
+    const revision = await retrieveWorkflowRevision({projectId, workflowRef: {slug}})
+    const skill = revision?.data?.parameters?.skill
+    if (!skill || typeof skill !== "object") throw new Error(`No content for ${slug}.`)
+    return {...skill}
 }
 
 /** Archive a registry skill (its slug stays reserved; unarchive brings it back). */

@@ -1,4 +1,4 @@
-import {useRef, useState, type KeyboardEvent, type PointerEvent} from "react"
+import {useEffect, useRef, useState, type KeyboardEvent, type PointerEvent} from "react"
 
 import {clampPaneWidth, PANE_DEFAULT_WIDTH, PANE_KEY_STEP, PANE_MIN_WIDTH} from "./paneMode"
 
@@ -6,15 +6,23 @@ import {clampPaneWidth, PANE_DEFAULT_WIDTH, PANE_KEY_STEP, PANE_MIN_WIDTH} from 
 export const usePaneResize = ({
     width,
     max,
+    enabled,
     onCommit,
 }: {
     /** The stored width. */
     width: number
     max: number
+    /** False while the pane covers the page: it draws no edge. */
+    enabled: boolean
     onCommit: (width: number) => void
 }) => {
     const [live, setLive] = useState<number | null>(null)
     const drag = useRef<{id: number; x: number; width: number} | null>(null)
+    // The edge left during a drag, so no release comes: the drag ends here.
+    if (!enabled && live !== null) setLive(null)
+    useEffect(() => {
+        if (!enabled) drag.current = null
+    }, [enabled])
     const shown = clampPaneWidth(live ?? width, max)
 
     const widthAt = (x: number) => {
@@ -56,6 +64,12 @@ export const usePaneResize = ({
             },
             onDoubleClick: () => commit(PANE_DEFAULT_WIDTH),
             onKeyDown: (event: KeyboardEvent<HTMLElement>) => {
+                // Back to the stored width; the pane stays open.
+                if (event.key === "Escape" && drag.current) {
+                    end()
+                    event.preventDefault()
+                    return
+                }
                 const step = event.shiftKey ? PANE_KEY_STEP * 4 : PANE_KEY_STEP
                 if (event.key === "ArrowLeft") commit(shown + step)
                 else if (event.key === "ArrowRight") commit(shown - step)

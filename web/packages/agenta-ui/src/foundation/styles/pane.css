@@ -1,0 +1,42 @@
+/* The pane rules that must win over a utility on the same element, or over Sonner's own sheet.
+   Unlayered on purpose; the rest of the pane is in surfaces.css. */
+
+/* While the pane opens or closes, its content keeps the settled width (less the 1px edge). */
+.ag-pane[data-moving] > [data-pane-content] {
+    width: calc(var(--ag-pane-w) - 1px);
+}
+
+/* A pane dialog on a phone is a bottom sheet (`PaneDialog`, `ViewDialogHost`). */
+:is([data-slot="alert-dialog-positioner"], [data-slot="dialog-positioner"]):has(
+    > [data-pane-sheet]
+) {
+    align-items: flex-end;
+    padding: 0;
+}
+
+/* Field text at the phone size of the pane, and the placeholder that a rich field draws. */
+[data-part-size="phone"]
+    :is(input, textarea, [contenteditable="true"], [contenteditable="true"] + [aria-hidden] > *) {
+    font-size: 16px;
+}
+
+/* The pane's toasts (`PaneToaster`): at its foot, 12px in, and above the footer on screen. */
+[data-pane-toaster] {
+    position: absolute;
+    right: 12px;
+    bottom: calc(var(--ag-pane-footer-h, 0px) + 12px);
+    left: 12px;
+    /* Under the pane's dialogs: a toast that stays must not cover their buttons. */
+    z-index: 40;
+    height: 0;
+}
+
+[data-pane-toaster] [data-sonner-toaster][data-y-position][data-x-position] {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    width: min(100%, 24rem);
+    margin-inline: auto;
+    transform: none;
+}

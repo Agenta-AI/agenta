@@ -8,6 +8,7 @@ export const PANE = {
     body: "p-3",
     /** Between groups. */
     stack: "gap-4",
-    footer: "min-h-13 px-3 py-2",
+    /** 52px with the line above it. */
+    footer: "min-h-[calc(var(--spacing)*13-1px)] px-3 py-2",
     button: "size-control-sm",
 } as const

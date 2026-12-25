@@ -1,15 +1,13 @@
 // @vitest-environment jsdom
 /**
- * Escape in the agent pane outside the view stack: the automation's name field, and the phone
- * section screen.
+ * Escape in the agent pane outside the view stack: the phone section screen.
  */
-import {useContext, type ReactNode} from "react"
+import {useContext} from "react"
 
-import {AutomationTitle} from "@agenta/automation-ui"
 import {PhoneSectionsContext} from "@agenta/entity-ui/drill-in"
 import {PaneLayoutProvider} from "@agenta/ui/pane"
 import {QueryClientProvider} from "@tanstack/react-query"
-import {act, cleanup, fireEvent, render, screen, waitFor} from "@testing-library/react"
+import {act, cleanup, fireEvent, render, screen} from "@testing-library/react"
 import {createStore, Provider} from "jotai"
 import {queryClientAtom} from "jotai-tanstack-query"
 import {afterEach, describe, expect, it, vi} from "vitest"
@@ -27,66 +25,7 @@ vi.mock("@/features/context/useProjectPermission", async (original) => ({
     useProjectPermissionState: () => ({pending: false, allowed: true}),
 }))
 
-// The title's tooltip measures itself; jsdom has no ResizeObserver.
-vi.stubGlobal(
-    "ResizeObserver",
-    class {
-        observe() {}
-        unobserve() {}
-        disconnect() {}
-    },
-)
-
 afterEach(cleanup)
-
-/** The pane around a tab: an Escape nothing inside took closes it. */
-const Pane = ({onClose, children}: {onClose: () => void; children: ReactNode}) => (
-    <div
-        onKeyDown={(event) => {
-            if (event.key === "Escape" && !event.defaultPrevented) onClose()
-        }}
-    >
-        {children}
-    </div>
-)
-
-describe("AutomationTitle", () => {
-    const renderTitle = () => {
-        const onClose = vi.fn()
-        const onRename = vi.fn(async () => true)
-        render(
-            <Pane onClose={onClose}>
-                <AutomationTitle
-                    name=""
-                    description=""
-                    onRename={onRename}
-                    autoEdit
-                    placeholder="Automation name"
-                />
-            </Pane>,
-        )
-        return {onClose, onRename}
-    }
-
-    it("Escape in the name field ends the rename only: the form around it stays", async () => {
-        const {onClose} = renderTitle()
-        const input = await screen.findByLabelText(/name/i)
-        fireEvent.change(input, {target: {value: "My draft"}})
-        fireEvent.keyDown(input, {key: "Escape"})
-        expect(onClose).not.toHaveBeenCalled()
-        // The title takes the focus, so the next Escape reaches the view.
-        await waitFor(() => expect(document.activeElement?.tagName).toBe("BUTTON"))
-    })
-
-    it("Enter commits the name and does not reach the form", async () => {
-        const {onClose, onRename} = renderTitle()
-        const input = await screen.findByLabelText(/name/i)
-        fireEvent.change(input, {target: {value: "My draft"}})
-        fireEvent.keyDown(input, {key: "Enter"})
-        await waitFor(() => expect(onRename).toHaveBeenCalledWith("My draft"))
-        expect(onClose).not.toHaveBeenCalled()
-    })
-})
 
 describe("AgentConfigHost phone section screen", () => {
     const OpenSkills = () => {

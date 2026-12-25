@@ -27,7 +27,7 @@ import {
 import {createT} from "@agenta/i18n"
 import mcpPermissionsCatalog from "@agenta/i18n/catalogs/entityUi.mcpPermissions"
 
-import type {PermissionPresetOption} from "../DrillInView/SchemaControls/agentTemplate/IntegrationPermissionDrawer"
+import type {PermissionPresetOption} from "../DrillInView/SchemaControls/agentTemplate/ToolPermissionBody"
 import {
     INTEGRATION_PRESETS,
     type PermissionPresetValue,

@@ -152,3 +152,24 @@ export const removeMcpByRef = (mcps: unknown[], ref: ConfigItemRef): unknown[] =
     const index = findMcpIndex(mcps, ref)
     return index < 0 ? mcps : mcps.filter((_, i) => i !== index)
 }
+
+/** One entry of `mcps`: by its key, or by its place when it has no key of its own. */
+export type McpEntryAddress = {item: ConfigItemRef} | {index: number}
+
+/** Where the addressed entry is now; -1 once it is gone. */
+export const mcpEntryIndex = (mcps: unknown[], address: McpEntryAddress): number =>
+    "item" in address
+        ? findMcpIndex(mcps, address.item)
+        : address.index < mcps.length
+          ? address.index
+          : -1
+
+/** The list with the entry at `index` replaced by `next(entry)`. */
+export const updateMcpAt = (
+    mcps: unknown[],
+    index: number,
+    next: (item: Record<string, unknown>) => Record<string, unknown>,
+): unknown[] =>
+    mcps.map((item, i) =>
+        i === index && item && typeof item === "object" ? next({...item}) : item,
+    )

@@ -1,9 +1,13 @@
 // @vitest-environment jsdom
-/** The words `useScheduleBuilder` gives the "Runs when" field for a cron. */
+/** The schedule builder: its words for a cron, and a time that a cron cannot hold. */
 import {describeSchedule} from "@agenta/entities/gatewayTrigger"
-import {scheduleTextNow, useScheduleBuilder} from "@agenta/entity-ui/gatewayTrigger"
-import {renderHook} from "@testing-library/react"
-import {describe, expect, it} from "vitest"
+import {
+    ScheduleBuilderPanel,
+    scheduleTextNow,
+    useScheduleBuilder,
+} from "@agenta/entity-ui/gatewayTrigger"
+import {cleanup, fireEvent, render, renderHook, screen} from "@testing-library/react"
+import {afterEach, describe, expect, it, vi} from "vitest"
 
 const summaryOf = (cron: string) =>
     renderHook(() => useScheduleBuilder(cron, () => undefined)).result.current.summary
@@ -21,5 +25,22 @@ describe("the schedule summary", () => {
 
     it("shows an invalid expression as typed", () => {
         expect(summaryOf("not a cron")).toBe("not a cron")
+    })
+})
+
+describe("a time that needs a second schedule", () => {
+    afterEach(cleanup)
+
+    it("is refused with the reason, and the schedule keeps its times", () => {
+        const onChange = vi.fn()
+        const cron = "0 9,17 * * *"
+        const Panel = () => (
+            <ScheduleBuilderPanel value={cron} controls={useScheduleBuilder(cron, onChange)} />
+        )
+        render(<Panel />)
+        // The first free slot, 09:05, would also run at 17:05.
+        fireEvent.click(screen.getByRole("button", {name: "Add"}))
+        expect(screen.getByRole("alert").textContent).toContain("09:05")
+        expect(onChange).not.toHaveBeenCalled()
     })
 })

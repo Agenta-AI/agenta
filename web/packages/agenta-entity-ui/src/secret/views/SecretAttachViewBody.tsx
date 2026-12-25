@@ -3,35 +3,69 @@ import {useCallback, useMemo, useState} from "react"
 import {useDrillInUI} from "@agenta/editor/drill-in"
 import {commitAgentCredentialsAtom, workflowMolecule} from "@agenta/entities/workflow"
 import {useT} from "@agenta/i18n"
+import commonCatalog from "@agenta/i18n/catalogs/common"
 import agentSecretsCatalog from "@agenta/i18n/catalogs/entityUi.agentSecrets"
+import integrationViewsCatalog from "@agenta/i18n/catalogs/entityUi.integrationViews"
 import secretAttachmentCatalog from "@agenta/i18n/catalogs/entityUi.secretAttachment"
+import secretFormCatalog from "@agenta/i18n/catalogs/entityUi.secretForm"
 import secretViewsCatalog from "@agenta/i18n/catalogs/entityUi.secretViews"
-import {useViewForm, useViewTitle, type ViewProps} from "@agenta/ui/view-stack"
+import {Banner} from "@agenta/ui/composed"
+import {PaneBody, PaneFooter, usePaneToast} from "@agenta/ui/pane"
+import {Button} from "@agenta/ui/ui"
+import {
+    useViewForm,
+    useViewHeader,
+    useViewTitle,
+    type ViewProps,
+    type ViewSaveResult,
+} from "@agenta/ui/view-stack"
+import {Trash, Vault} from "@phosphor-icons/react"
 import {useAtomValue, useSetAtom} from "jotai"
 
 import {useAgentConfigWriter} from "../../DrillInView/SchemaControls/agentTemplate/useAgentConfigWriter"
 import {RemovedItemState} from "../../DrillInView/SchemaControls/agentTemplate/views/RemovedItemState"
-import {RemoveFromAgentDialog} from "../../DrillInView/SchemaControls/agentTemplate/views/RemoveFromAgentDialog"
-import {RemoveFromAgentFooter} from "../../DrillInView/SchemaControls/agentTemplate/views/RemoveFromAgentFooter"
 import {SecretAttachFields} from "../attach/SecretAttachFields"
-import {useSecretAttachForm, type SecretAttachFormOptions} from "../attach/useSecretAttachForm"
+import {
+    useSecretAttachForm,
+    type SecretAttachFormOptions,
+    type SecretAttachOutcome,
+} from "../attach/useSecretAttachForm"
+import {RemoveSecretDialog} from "../RemoveSecretDialog"
 import {findSecretBinding, readSecretBindings} from "../secretBindings"
+import {DIRTY_NOTICE_DELAY_MS, useHeldTrue} from "../useHeldTrue"
 
 import type {SecretAttachViewParams} from "./secretAttachView"
 
+const SAVE_RESULT: Record<SecretAttachOutcome, ViewSaveResult> = {
+    attached: true,
+    failed: false,
+    "field-error": "stay",
+}
+
 const SecretAttachViewBody = ({params, target, nav}: ViewProps<SecretAttachViewParams>) => {
-    const t = useT(secretAttachmentCatalog, secretViewsCatalog, agentSecretsCatalog)
+    const t = useT(
+        secretAttachmentCatalog,
+        secretViewsCatalog,
+        secretFormCatalog,
+        agentSecretsCatalog,
+        integrationViewsCatalog,
+        commonCatalog,
+    )
+    const toast = usePaneToast()
     const writer = useAgentConfigWriter(target.kind === "agent_draft" ? target.revisionId : "")
     const {permissions, onWorkflowRevisionCommitted} = useDrillInUI()
     const canEditSecrets = permissions?.canEditSecrets ?? false
     const commit = useSetAtom(commitAgentCredentialsAtom)
     const agentDirty = useAtomValue(workflowMolecule.selectors.isDirty(writer.revisionId))
+    const showDirtyHint = useHeldTrue(agentDirty, DIRTY_NOTICE_DELAY_MS)
     const bindings = useMemo(() => readSecretBindings(writer.agent), [writer.agent])
     // Found by its variable in the list as it is now, so a builder save under the open view never
     // puts another attachment here.
     const editing = params.envVar ? findSecretBinding(bindings, params.envVar) : undefined
+    const removed = Boolean(params.envVar) && !editing
     const committed = !writer.revisionId.startsWith("local-")
-    useViewTitle(t("entityUi.secretAttachment.attachTitle"))
+    const locked = writer.readOnly || !canEditSecrets
+    const [removing, setRemoving] = useState(false)
 
     const commitBinding = useCallback<SecretAttachFormOptions["commitBinding"]>(
         async ({baseRevisionId, credential, editIndex}) => {
@@ -55,80 +89,91 @@ const SecretAttachViewBody = ({params, target, nav}: ViewProps<SecretAttachViewP
         initialMode: params.initialMode,
         defaultOwner: params.owner ?? "user",
         dirty: agentDirty,
-        disabled: writer.readOnly || !canEditSecrets,
+        disabled: locked,
         canCreateSecret: canEditSecrets,
         commitBinding,
     })
+    const creating = form.choice.kind === "new"
 
+    useViewTitle(params.envVar ?? t("entityUi.secretAttachment.attachTitle"))
+    useViewHeader({
+        menu:
+            editing && committed && !locked
+                ? [
+                      {
+                          key: "remove",
+                          label: t("entityUi.integrationViews.removeFromAgent"),
+                          icon: <Trash />,
+                          tone: "destructive",
+                          onSelect: () => setRemoving(true),
+                      },
+                  ]
+                : undefined,
+    })
     useViewForm({
         // Leaving asks only after the person picked a secret or changed the variable.
-        dirty: form.dirty,
-        saveWhenClean: true,
+        dirty: form.dirty && !locked && !removed,
+        // A new attachment can open filled in (what the agent asked for).
+        saveWhenClean: params.envVar ? undefined : true,
         leaveDescription: t("entityUi.secretViews.attachLeaveDescription"),
-        valid: form.canSubmit,
-        save: form.submit,
+        // An auto-save in flight blocks the attach at once; the reason shows only when it lasts.
+        blocked: agentDirty
+            ? showDirtyHint
+                ? t("entityUi.agentSecrets.saveOrDiscardFirst")
+                : ""
+            : form.missing,
+        save: async () => {
+            const outcome = await form.submit()
+            if (outcome === "attached" && creating)
+                toast.show({kind: "success", text: t("entityUi.secretForm.saved")})
+            return SAVE_RESULT[outcome]
+        },
         saveLabel: form.submitLabel,
+        saveErrorText: params.envVar
+            ? t("entityUi.secretForm.saveFailed")
+            : t("entityUi.secretAttachment.couldNotAttach"),
+        actionRow: locked || removed ? false : undefined,
     })
 
-    // "Remove from agent": saves a version without this attachment; the dialog keeps a failure.
-    const [confirming, setConfirming] = useState(false)
-    const [removePending, setRemovePending] = useState(false)
-    const [removeError, setRemoveError] = useState<string | null>(null)
-    const remove = async () => {
-        if (!params.envVar || removePending) return
-        setRemovePending(true)
-        setRemoveError(null)
-        try {
-            if (agentDirty) throw new Error(t("entityUi.agentSecrets.saveOrDiscardFirst"))
-            const result = await commit({
-                revisionId: writer.revisionId,
-                bindings: bindings.filter((binding) => binding.binding.name !== params.envVar),
-            })
-            onWorkflowRevisionCommitted?.(result.revisionId)
-            setConfirming(false)
-            nav.cancel()
-        } catch (cause) {
-            setRemoveError(
-                cause instanceof Error ? cause.message : t("entityUi.agentSecrets.unableToRemove"),
-            )
-        } finally {
-            setRemovePending(false)
-        }
-    }
-
-    if (params.envVar && !editing) {
+    const back = () => void nav.back()
+    if (removed)
         return (
             <RemovedItemState
+                icon={<Vault />}
                 message={t("entityUi.secretViews.removedState")}
-                onBack={() => void nav.back()}
+                onBack={back}
             />
         )
-    }
-
+    if (locked)
+        return (
+            <PaneBody>
+                <Banner tone="neutral">
+                    {canEditSecrets
+                        ? t("entityUi.agentSecrets.agentReadOnly")
+                        : t("entityUi.agentSecrets.cannotEdit")}
+                </Banner>
+                <PaneFooter>
+                    <Button variant="outline" onClick={back}>
+                        {t("common.back")}
+                    </Button>
+                </PaneFooter>
+            </PaneBody>
+        )
     return (
-        <div className="flex flex-col gap-3 px-4 py-3">
-            {!canEditSecrets ? (
-                <div className="rounded-lg border border-border-muted p-3 text-meta text-muted-foreground">
-                    {t("entityUi.agentSecrets.needPermission")}
-                </div>
-            ) : null}
-            <SecretAttachFields form={form} request={params.request} agentDirty={agentDirty} />
-            {editing && committed && canEditSecrets && !writer.readOnly ? (
-                <RemoveFromAgentFooter onClick={() => setConfirming(true)} />
-            ) : null}
-            <RemoveFromAgentDialog
-                open={confirming}
-                name={params.envVar ?? ""}
-                body={t("entityUi.agentSecrets.removeAttachmentBody")}
-                pending={removePending}
-                error={removeError}
-                onConfirm={() => void remove()}
-                onCancel={() => {
-                    setRemoveError(null)
-                    setConfirming(false)
+        <PaneBody>
+            <SecretAttachFields form={form} request={params.request} />
+            <RemoveSecretDialog
+                open={removing}
+                onOpenChange={setRemoving}
+                envVar={params.envVar ?? ""}
+                revisionId={writer.revisionId}
+                bindings={bindings}
+                onRemoved={(revisionId) => {
+                    if (revisionId) onWorkflowRevisionCommitted?.(revisionId)
+                    nav.cancel()
                 }}
             />
-        </div>
+        </PaneBody>
     )
 }
 

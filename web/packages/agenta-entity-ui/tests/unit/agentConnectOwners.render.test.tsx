@@ -96,12 +96,15 @@ const catalogElement = () =>
             onAddIntegration,
             onAddAccount: vi.fn(),
             onAddPersonalIntegration,
+            onRemoveIntegration: vi.fn(),
         },
         onConnect,
     })
 
 const clickConnect = async () => {
-    const connect = document.querySelector<HTMLButtonElement>('button[aria-label="Connect Gmail"]')
+    const connect = [...document.querySelectorAll<HTMLButtonElement>("button")].find((node) =>
+        /^(Connect )?Gmail$/.test(node.getAttribute("aria-label") ?? node.textContent ?? ""),
+    )
     await act(async () => connect!.click())
 }
 
@@ -266,8 +269,7 @@ describe("the catalog with no agent (chat, playground, prompts)", () => {
         await render(createElement(IntegrationCatalog, {onConnect}))
         // The row is there; only its Add is not.
         expect(document.body.textContent).toContain("Connected")
-        expect(document.querySelector('[aria-label="Add Gmail"]')).toBeNull()
-        expect(document.body.textContent).not.toContain("Added")
+        expect(document.querySelector('[aria-label^="Add "]')).toBeNull()
     })
 })
 
@@ -293,7 +295,7 @@ describe("an app with several connections and no agent", () => {
         // One row per connection, each with its own menu; no app row to open first.
         expect(document.body.textContent).toContain("Work")
         expect(document.body.textContent).toContain("Backup")
-        expect(document.querySelectorAll('[aria-label="Connection actions"]')).toHaveLength(2)
+        expect(document.querySelectorAll("[aria-haspopup=menu]")).toHaveLength(2)
         expect(document.querySelector('[aria-label^="Add "]')).toBeNull()
     })
 })

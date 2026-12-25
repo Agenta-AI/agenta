@@ -1,5 +1,6 @@
 import {useRef, type ReactNode} from "react"
 
+import {Banner} from "../../composed/feedback/banner"
 import {cn} from "../../foundation/utils/cn"
 import {
     AlertDialog,
@@ -9,11 +10,13 @@ import {
     AlertDialogHeader,
     AlertDialogTitle,
 } from "../../primitives/alert-dialog"
+import {useDialogScope} from "../../primitives/dialog-scope"
 import {SheetHandle, useSheetDrag} from "../../primitives/menu-sheet"
 
-import {useIsPanePhone} from "./layoutContext"
+import {usePaneLayout} from "./layoutContext"
+import {isNarrowPane} from "./paneMode"
 
-/** Internal: a question of the pane. Centred in the pane, or a bottom sheet on a phone. */
+/** A question of the pane; `PaneConfirmDialog` when it has one action. Centred in the pane, or a bottom sheet on a phone. */
 export function PaneDialog({
     open,
     onClose,
@@ -34,7 +37,19 @@ export function PaneDialog({
     footer: ReactNode
     testId?: string
 }) {
-    const phone = useIsPanePhone()
+    const layout = usePaneLayout()
+    const phone = layout.kind === "phone"
+    // Three buttons do not fit on one line in a narrow pane either.
+    const stacked = phone || isNarrowPane(layout)
+    const scope = useDialogScope()
+    // The editor drops the focus on Escape: it goes to the open view, so the next Escape works.
+    const focusView = () => {
+        const views = scope?.querySelectorAll<HTMLElement>("[data-view-top]") ?? []
+        for (const node of [...[...views].reverse(), scope]) {
+            node?.focus({preventScroll: true})
+            if (node && node === document.activeElement) return
+        }
+    }
     const sheetRef = useRef<HTMLDivElement>(null)
     const noScrim = useRef<HTMLDivElement>(null)
     useSheetDrag(open && phone, sheetRef, noScrim, onClose)
@@ -43,8 +58,11 @@ export function PaneDialog({
             <AlertDialogContent
                 ref={sheetRef}
                 data-testid={testId}
+                onOverlayClick={onClose}
+                onFocusLost={focusView}
                 data-pane-sheet={phone ? "" : undefined}
-                aria-describedby={description || problem ? undefined : ""}
+                // Radix names its own description only when the prop is absent.
+                {...(description || problem ? {} : {"aria-describedby": ""})}
                 className={cn(
                     phone &&
                         "max-w-none rounded-b-none rounded-t-xl pb-[calc(20px+env(safe-area-inset-bottom,0px))] pt-7",
@@ -54,17 +72,24 @@ export function PaneDialog({
                 <AlertDialogHeader>
                     <AlertDialogTitle>{title}</AlertDialogTitle>
                     {problem ? (
-                        <AlertDialogDescription role="alert" className="text-destructive">
-                            {problem}
+                        <AlertDialogDescription asChild>
+                            <div className="py-1">
+                                <Banner tone="destructive">{problem}</Banner>
+                            </div>
                         </AlertDialogDescription>
-                    ) : description ? (
+                    ) : typeof description === "string" ? (
                         <AlertDialogDescription>{description}</AlertDialogDescription>
+                    ) : description ? (
+                        <AlertDialogDescription asChild>
+                            <div className="flex flex-col gap-2">{description}</div>
+                        </AlertDialogDescription>
                     ) : null}
                 </AlertDialogHeader>
                 <AlertDialogFooter
                     className={cn(
-                        phone
-                            ? "bg-transparent border-0 mb-0 pb-0 sm:flex-col-reverse [&>*]:min-h-11 [&>*]:w-full"
+                        phone && "bg-transparent border-0 mb-0 pb-0",
+                        stacked
+                            ? "sm:flex-col-reverse [&>*]:min-h-11 [&>*]:w-full"
                             : "flex-row flex-wrap justify-end",
                     )}
                 >

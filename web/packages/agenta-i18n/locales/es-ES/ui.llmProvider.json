@@ -7,6 +7,9 @@
     "outputLabel": "Salida:",
     "providers": "Proveedores",
     "selectProvider": "Selecciona un proveedor",
-    "signInToPick": "Tu suscripción necesita un nuevo inicio de sesión. Abre Gestionar proveedores de modelos para volver a iniciar sesión.",
-    "via": "vía"
+    "via": "vía",
+    "searchModels": "Buscar modelos",
+    "loadingModels": "Cargando modelos",
+    "couldNotLoadModels": "No se pudieron cargar los modelos.",
+    "noModelsMatch": "Ningún modelo coincide con «{{query}}»"
 }

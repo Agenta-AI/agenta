@@ -59,15 +59,17 @@ export const AccessPrivateOwner: Story = {
     render: () => (
         <Frame>
             <AgentPrivacyPanel
-                active
                 agentName={agentPagesAgentName}
                 projectName="Acme Agency"
-                sharing={privateOwnedSharing}
-                disclosure={null}
+                load={{kind: "ready", value: {state: privateOwnedSharing, disclosure: null}}}
                 owner={owner}
-                members={[]}
-                membersSearch=""
-                onMembersSearch={() => undefined}
+                members={{
+                    list: [],
+                    search: "",
+                    onSearch: () => undefined,
+                    status: "ready",
+                    onRetry: () => undefined,
+                }}
                 onSetVisibility={async () => "ok"}
                 onTransfer={async () => "ok"}
                 onTakeOwnership={async () => "ok"}

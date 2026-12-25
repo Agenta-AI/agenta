@@ -1,6 +1,18 @@
 {
-    "added": "Ajouté",
     "configLoadError": "Impossible de charger la configuration de cet agent.",
     "removedState": "Ce sous-agent ne fait plus partie de l’agent.",
-    "agentStays": "L’agent reste dans le projet."
+    "empty": "Confiez une partie du travail à d’autres agents.",
+    "notAnAgent": "Pas un agent",
+    "removed": "{{name}} retiré.",
+    "undo": "Annuler",
+    "description": "Description",
+    "descriptionHint": "L’agent lit cette description pour décider quand appeler ce sous-agent. Modifiez-la pour changer le moment où il est utilisé.",
+    "model": "Modèle",
+    "noModel": "Aucun modèle",
+    "instructions": "Instructions",
+    "noInstructions": "Aucune instruction",
+    "integrations": "Intégrations",
+    "noConnectedApps": "Aucune application connectée",
+    "skills": "Skills",
+    "noSkills": "Aucun skill"
 }

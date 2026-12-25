@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
- * Agent sharing around the channels on /m: the privacy control learns which channel connections
- * are still off, from the connections Publish already read.
+ * Agent sharing around the channels on /m: the Access tab learns which channel connections
+ * of the agent are still off.
  */
 import {createElement} from "react"
 
@@ -10,8 +10,9 @@ import {createStore, Provider} from "jotai"
 import {renderToStaticMarkup} from "react-dom/server"
 import {beforeEach, describe, expect, it, vi} from "vitest"
 
-const {controlProps} = vi.hoisted(() => ({
-    controlProps: [] as Record<string, unknown>[],
+const {panelProps, channels} = vi.hoisted(() => ({
+    panelProps: [] as Record<string, unknown>[],
+    channels: {connections: null as unknown},
 }))
 
 vi.mock("@agenta/shared/state", async (importOriginal) => {
@@ -23,12 +24,10 @@ vi.mock("@agenta/shared/state", async (importOriginal) => {
 })
 
 vi.mock("@agenta/entity-ui/sharing", () => ({
-    AgentPrivacyControl: (props: Record<string, unknown>) => {
-        controlProps.push(props)
+    AgentPrivacyPanel: (props: Record<string, unknown>) => {
+        panelProps.push(props)
         return null
     },
-    AgentPrivacyDialog: () => null,
-    sharingWriteResultFromError: () => "failed",
 }))
 
 vi.mock("@agenta/entities/sharing", async () => {
@@ -46,6 +45,12 @@ vi.mock("@agenta/entities/sharing", async () => {
     }
 })
 
+vi.mock("../../src/features/agents/useAgentChannels", () => ({
+    useAgentChannels: () => channels,
+}))
+vi.mock("../../src/features/agent-layout/useAgentRow", () => ({
+    useAgentRow: () => ({row: {name: "Support triage"}}),
+}))
 vi.mock("../../src/features/context/useCurrentProject", () => ({
     useCurrentProject: () => ({project_name: "Acme support"}),
 }))
@@ -55,13 +60,13 @@ vi.mock("@tanstack/react-query", async (importOriginal) => ({
     useQueryClient: () => ({invalidateQueries: vi.fn()}),
 }))
 
-import {AgentPrivacyHost} from "../../src/features/chat/AgentPrivacyHost"
+import {AccessTabBody} from "../../src/features/agent-layout/AccessTabBody"
 
 beforeEach(() => {
-    controlProps.length = 0
+    panelProps.length = 0
 })
 
-describe("the privacy control's channel state", () => {
+describe("the Access tab's channel state", () => {
     const slack = (over: Partial<ChannelConnection>): ChannelConnection => ({
         platform: "slack",
         kind: "hosted",
@@ -81,28 +86,26 @@ describe("the privacy control's channel state", () => {
         agentConnections: {slack: rows, telegram: [], whatsapp: [], discord: [], teams: []},
         allConnections: rows,
     })
-    const render = (rows: ChannelConnection[]) =>
+    const render = (rows: ChannelConnection[]) => {
+        channels.connections = connections(rows)
         renderToStaticMarkup(
             createElement(
                 Provider,
                 {store: createStore()},
-                createElement(AgentPrivacyHost, {
+                createElement(AccessTabBody, {
                     agentId: "agent-1",
-                    agentName: "Support triage",
                     workspaceId: "workspace-1",
                     projectId: "project-1",
-                    connections: connections(rows),
                     onOpenChannels: () => undefined,
                 }),
             ),
         )
+    }
 
     it("names a platform whose connection is still off", () => {
         render([slack({connectionId: "a", workspaceName: "Acme", agentOff: true})])
-        const props = controlProps.at(-1)!
+        const props = panelProps.at(-1)!
         expect(props.channelsOff).toEqual(["Slack"])
-        expect(props).not.toHaveProperty("channelConnections")
-        expect(typeof props.onOpenChannels).toBe("function")
     })
 
     it("names nothing when every connection answers", () => {
@@ -110,6 +113,6 @@ describe("the privacy control's channel state", () => {
             slack({connectionId: "a", workspaceName: "Acme"}),
             slack({connectionId: "b", workspaceName: "Beta"}),
         ])
-        expect(controlProps.at(-1)!.channelsOff).toEqual([])
+        expect(panelProps.at(-1)!.channelsOff).toEqual([])
     })
 })

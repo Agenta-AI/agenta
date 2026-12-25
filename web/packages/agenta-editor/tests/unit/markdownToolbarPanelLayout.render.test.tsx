@@ -1,43 +1,41 @@
 /** @vitest-environment jsdom */
 import {cleanup, render, screen} from "@testing-library/react"
-import {afterEach, describe, expect, it} from "vitest"
+import {afterEach, describe, expect, it, vi} from "vitest"
 
 import {EditorProvider, MarkdownToolbar} from "../../src/editor"
 
-afterEach(cleanup)
+afterEach(() => {
+    cleanup()
+    vi.unstubAllGlobals()
+})
 
-const labels = () =>
-    screen.getAllByRole("button").map((button) => button.getAttribute("aria-label"))
-
-const renderToolbar = (layout?: "default" | "inline") =>
+const labelsAt = async (width: number) => {
+    vi.stubGlobal(
+        "ResizeObserver",
+        class {
+            constructor(private report: (entries: {contentRect: {width: number}}[]) => void) {}
+            observe() {
+                this.report([{contentRect: {width}}])
+            }
+            unobserve() {}
+            disconnect() {}
+        },
+    )
     render(
-        <EditorProvider id={`toolbar-${layout ?? "default"}`} codeOnly={false} showToolbar={false}>
-            <MarkdownToolbar layout={layout} />
+        <EditorProvider id={`toolbar-${width}`} codeOnly={false} showToolbar={false}>
+            <MarkdownToolbar />
         </EditorProvider>,
     )
+    await screen.findByRole("button", {name: "Link"})
+    return screen.getAllByRole("button").map((button) => button.getAttribute("aria-label"))
+}
 
 describe("MarkdownToolbar", () => {
-    it("the panel bar shows the F01 items in order: B, I, S, code, list, table", async () => {
-        renderToolbar()
-        await screen.findByRole("button", {name: "Bold"})
-        expect(labels()).toEqual([
-            "Text style",
-            "Bold",
-            "Italic",
-            "Strikethrough",
-            "Inline code",
-            "Bulleted list",
-            "Insert table",
-        ])
-        const select = screen.getByRole("button", {name: "Text style"})
-        expect(select.className).toContain("h-control-xs")
-        expect(select.className).toContain("border-border")
-    })
-
-    it("the inline bar keeps its numbered list and link", async () => {
-        renderToolbar("inline")
-        await screen.findByRole("button", {name: "Bold"})
-        expect(labels()).toContain("Numbered list")
-        expect(labels()).toContain("Link")
+    it("has the text styles in one menu, and each style as a button when there is room", async () => {
+        expect(await labelsAt(400)).toContain("Text style")
+        cleanup()
+        const wide = await labelsAt(900)
+        expect(wide).not.toContain("Text style")
+        expect(wide).toEqual(expect.arrayContaining(["Bold", "Numbered list", "Link"]))
     })
 })

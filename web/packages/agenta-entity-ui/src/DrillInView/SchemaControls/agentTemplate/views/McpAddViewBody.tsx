@@ -9,240 +9,171 @@ import {
     mcpEndpointsQueryAtom,
     mcpReconnectTarget,
     readMcpConnectionSlug,
-    readMcpToolCount,
-    type MCPEndpoint,
     type McpSignInOwner,
 } from "@agenta/entities/mcpEndpoint"
 import {personalAccountsAccessAtom} from "@agenta/entities/secret"
 import {useT} from "@agenta/i18n"
-import integrationDrawerCatalog from "@agenta/i18n/catalogs/entityUi.integrationDrawer"
 import integrationViewsCatalog from "@agenta/i18n/catalogs/entityUi.integrationViews"
 import mcpConnectCatalog from "@agenta/i18n/catalogs/entityUi.mcpConnect"
-import {message} from "@agenta/ui/app-message"
-import {
-    AlertDialog,
-    AlertDialogContent,
-    AlertDialogDescription,
-    AlertDialogFooter,
-    AlertDialogHeader,
-    AlertDialogTitle,
-    Button,
-} from "@agenta/ui/ui"
+import {PaneBody} from "@agenta/ui/pane"
 import {useViewTitle, type ViewProps} from "@agenta/ui/view-stack"
 import {useAtomValue, useSetAtom} from "jotai"
 
+import {ConnectionActionDialog} from "../../../../gatewayTool/components/ConnectionActionDialog"
 import {McpAddServerList, type McpConnectionOption} from "../../../../mcpEndpoint/McpAddServerList"
-import {
-    buildMcpAgentItem,
-    customMcpEndpoints,
-    mcpItemRef,
-    mcpsOf,
-    withMcpAccountSource,
-} from "../mcpRail"
+import {buildMcpAgentItem, mcpItemRef, mcpsOf, withMcpAccountSource} from "../mcpRail"
 import {useAgentConfigWriter} from "../useAgentConfigWriter"
 
 import type {McpAddViewParams} from "./mcpAddView"
 import {mcpConnectView} from "./mcpConnectView"
 import {mcpServerView} from "./mcpServerView"
 import {RemoveFromAgentDialog} from "./RemoveFromAgentDialog"
+import {useCustomEndpoints} from "./useMcpEndpoints"
+
+const slugOf = (item: unknown): string | null =>
+    item && typeof item === "object" ? (readMcpConnectionSlug({...item}) ?? null) : null
 
 const McpAddViewBody = ({target, nav}: ViewProps<McpAddViewParams>) => {
-    const t = useT(mcpConnectCatalog, integrationDrawerCatalog, integrationViewsCatalog)
+    const t = useT(mcpConnectCatalog, integrationViewsCatalog)
     useViewTitle(t("entityUi.mcpConnect.addMcpServer"))
     const writer = useAgentConfigWriter(target.kind === "agent_draft" ? target.revisionId : "")
-    const endpointsQuery = useAtomValue(mcpEndpointsQueryAtom)
-
-    // `custom` only, which is the namespace an agent's connection reference names.
-    const endpoints = useMemo(() => customMcpEndpoints(endpointsQuery.data), [endpointsQuery.data])
+    const query = useAtomValue(mcpEndpointsQueryAtom)
+    const endpoints = useCustomEndpoints()
     const mcps = mcpsOf(writer.agent)
-    const addedSlugs = useMemo(
-        () =>
-            new Set(
-                mcps
-                    .map((item) => readMcpConnectionSlug(item as Record<string, unknown>))
-                    .filter((slug): slug is string => Boolean(slug)),
-            ),
-        [mcps],
-    )
-    const options = useMemo<McpConnectionOption[]>(
-        () =>
-            endpoints
-                .filter((endpoint): endpoint is MCPEndpoint & {slug: string} =>
-                    Boolean(endpoint.slug),
-                )
-                .map((endpoint) => ({
-                    slug: endpoint.slug,
-                    name: endpoint.name || endpoint.slug,
-                    host: hostnameLabel(endpoint.data.route.base_url ?? ""),
-                    status: getMcpConnectionStatus(endpoint),
-                    toolCount: readMcpToolCount(endpoint),
-                    added: addedSlugs.has(endpoint.slug),
-                }))
-                // An added row keeps its place: the reader is looking a server up.
-                .sort((a, b) => a.name.localeCompare(b.name)),
-        [endpoints, addedSlugs],
-    )
+    const failed = query.isError && !query.data
+
+    const options = useMemo<McpConnectionOption[]>(() => {
+        const onAgent = new Set(mcps.flatMap((item) => slugOf(item) ?? []))
+        // The agent's own servers still show when the project's list did not load.
+        const all: McpConnectionOption[] = failed
+            ? [...onAgent].map((slug) => ({
+                  slug,
+                  name: slug,
+                  host: "",
+                  status: "connected",
+                  added: true,
+              }))
+            : endpoints.flatMap((endpoint) =>
+                  endpoint.slug
+                      ? [
+                            {
+                                slug: endpoint.slug,
+                                name: endpoint.name || endpoint.slug,
+                                host: hostnameLabel(endpoint.data.route.base_url ?? ""),
+                                status: getMcpConnectionStatus(endpoint),
+                                added: onAgent.has(endpoint.slug),
+                            },
+                        ]
+                      : [],
+              )
+        return all.sort((a, b) => a.name.localeCompare(b.name))
+    }, [endpoints, mcps, failed])
 
     const {push, replace} = nav
     /**
-     * Add the server to the agent, then open its server view in place of this one. A server
-     * signed in with "Only me" starts on "Each person's own", the sign-in it has.
+     * Adds the server to the agent, then opens its view in place of this one. A server signed in
+     * with "Only me" starts on each person's own sign-in, the one it has.
      */
     const add = useCallback(
-        (option: {slug: string; name: string; owner?: McpSignInOwner}) => {
+        async (option: {slug: string; name: string; owner?: McpSignInOwner}) => {
             const built = buildMcpAgentItem(option)
             const item =
                 option.owner === "user" ? withMcpAccountSource(built, USER_ACCOUNT_SOURCE) : built
-            // Opens the server's view only when the write landed (the writer skips a write while
-            // the configuration loads, or without the edit right).
+            // The writer skips a write while the configuration loads, or without the edit right.
             const written: {mcps: unknown[] | null} = {mcps: null}
             writer.update((agent) => {
                 written.mcps = [...mcpsOf(agent), item]
                 return {...agent, mcps: written.mcps}
             })
             const ref = written.mcps ? mcpItemRef(item, written.mcps) : null
-            if (ref) void replace(mcpServerView, {item: ref}, target)
+            if (ref) await replace(mcpServerView, {item: ref}, target)
         },
         [writer, replace, target],
     )
-
-    // The connect step reports back after its sign-in, when auto-save may have moved the
-    // revision: it calls the add of this view as it is then, with the writer it has then.
+    // The connect step answers after its sign-in, when auto-save may have moved the revision: it
+    // calls the add of this view as it is then.
     const addRef = useRef(add)
     addRef.current = add
-    // With personal accounts on, Connect for an agent asks "Who can use it", as the integration
-    // connect form does. With no agent the sign-in is the project's.
+
+    // With no agent the sign-in is the project's.
     const access = useAtomValue(personalAccountsAccessAtom)
     const askOwner = target.kind === "agent_draft" && access === "on"
-    const connect = useCallback(() => {
+    const connect = () =>
         void push?.(
             mcpConnectView,
             {
                 owners: askOwner ? ["user", "project"] : undefined,
-                onConnected: (endpoint) => addRef.current(endpoint),
+                onConnected: (endpoint) => void addRef.current(endpoint),
             },
             {kind: "project"},
         )
-    }, [push, askOwner])
-    const reconnect = useCallback(
-        (option: McpConnectionOption) => {
-            const reconnectTarget = mcpReconnectTarget(
-                findCustomMcpEndpoint(endpoints, option.slug),
-            )
-            if (!reconnectTarget) return
-            // A server that is not on the agent yet joins it once it is signed in again, as a
-            // new connection does.
-            void push?.(
-                mcpConnectView,
-                {
-                    reconnect: reconnectTarget,
-                    onConnected: option.added ? undefined : (endpoint) => addRef.current(endpoint),
-                },
-                {kind: "project"},
-            )
-        },
-        [endpoints, push],
-    )
-
-    // "Remove from agent" from an added row's menu, after the question: every item of that server.
-    const [removing, setRemoving] = useState<McpConnectionOption | null>(null)
-    const confirmRemove = () => {
-        const slug = removing?.slug
-        if (slug) {
-            writer.update((agent) => ({
-                ...agent,
-                mcps: mcpsOf(agent).filter(
-                    (item) => readMcpConnectionSlug(item as Record<string, unknown>) !== slug,
-                ),
-            }))
-        }
-        setRemoving(null)
+    const reconnect = (option: McpConnectionOption) => {
+        const reconnectTarget = mcpReconnectTarget(findCustomMcpEndpoint(endpoints, option.slug))
+        if (!reconnectTarget) return
+        // A server that is not on the agent yet joins it once it is signed in again.
+        void push?.(
+            mcpConnectView,
+            {
+                reconnect: reconnectTarget,
+                onConnected: option.added ? undefined : (endpoint) => void addRef.current(endpoint),
+            },
+            {kind: "project"},
+        )
     }
 
-    // Delete from a connected row's menu, after the question.
     const deleteEndpoint = useSetAtom(deleteMcpEndpointAtom)
-    const [deleting, setDeleting] = useState<McpConnectionOption | null>(null)
-    const [deleteBusy, setDeleteBusy] = useState(false)
-    const confirmDelete = async () => {
-        const endpoint = deleting ? findCustomMcpEndpoint(endpoints, deleting.slug) : undefined
-        if (!endpoint?.id) return setDeleting(null)
-        setDeleteBusy(true)
-        try {
-            await deleteEndpoint(endpoint.id)
-            // A deleted server also leaves this agent, so the agent keeps no broken reference.
-            if (deleting?.added) {
-                const slug = deleting.slug
-                writer.update((agent) => ({
-                    ...agent,
-                    mcps: mcpsOf(agent).filter(
-                        (item) => readMcpConnectionSlug(item as Record<string, unknown>) !== slug,
-                    ),
-                }))
-            }
-            setDeleting(null)
-        } catch {
-            message.error(t("entityUi.integrationDrawer.deleteFailed"))
-        } finally {
-            setDeleteBusy(false)
-        }
-    }
+    const [question, setQuestion] = useState<{
+        kind: "remove" | "delete"
+        option: McpConnectionOption
+    } | null>(null)
+    const close = () => setQuestion(null)
+    /** Every item of that server leaves the agent. */
+    const takeOffAgent = (slug: string) =>
+        writer.update((agent) => ({
+            ...agent,
+            mcps: mcpsOf(agent).filter((item) => slugOf(item) !== slug),
+        }))
 
     return (
-        // pt-3: the search sits where the integration catalog's does.
-        <div className="flex min-h-0 flex-1 flex-col pt-3">
+        <PaneBody>
             <McpAddServerList
                 options={options}
-                loading={endpointsQuery.isPending}
-                error={endpointsQuery.isError && !endpointsQuery.data}
-                onRetry={() => void endpointsQuery.refetch()}
+                load={query.isPending ? "loading" : failed ? "failed" : "ready"}
+                retrying={query.isFetching}
+                onRefresh={() => void query.refetch()}
                 onConnectServer={connect}
                 onAdd={add}
                 onReconnect={reconnect}
-                onRefresh={() => void endpointsQuery.refetch()}
-                onDelete={setDeleting}
-                onRemoveFromAgent={writer.readOnly ? undefined : setRemoving}
+                onDelete={(option) => setQuestion({kind: "delete", option})}
+                onRemoveFromAgent={
+                    writer.readOnly ? undefined : (option) => setQuestion({kind: "remove", option})
+                }
             />
             <RemoveFromAgentDialog
-                open={removing !== null}
-                name={removing?.name ?? ""}
+                open={question?.kind === "remove"}
+                name={question?.option.name ?? ""}
                 body={t("entityUi.integrationViews.connectionStays")}
-                onConfirm={confirmRemove}
-                onCancel={() => setRemoving(null)}
+                onConfirm={() => {
+                    if (question) takeOffAgent(question.option.slug)
+                }}
+                onCancel={close}
             />
-            {deleting ? (
-                <AlertDialog
-                    open
-                    onOpenChange={(next) => (next || deleteBusy ? undefined : setDeleting(null))}
-                >
-                    <AlertDialogContent>
-                        <AlertDialogHeader>
-                            <AlertDialogTitle>
-                                {t("entityUi.integrationDrawer.deleteTitle", {name: deleting.name})}
-                            </AlertDialogTitle>
-                            <AlertDialogDescription>
-                                {t("entityUi.integrationDrawer.deleteBody")}
-                            </AlertDialogDescription>
-                        </AlertDialogHeader>
-                        <AlertDialogFooter>
-                            <Button
-                                variant="outline"
-                                disabled={deleteBusy}
-                                onClick={() => setDeleting(null)}
-                            >
-                                {t("entityUi.integrationDrawer.cancel")}
-                            </Button>
-                            <Button
-                                variant="destructive"
-                                disabled={deleteBusy}
-                                onClick={() => void confirmDelete()}
-                            >
-                                {t("entityUi.integrationDrawer.delete")}
-                            </Button>
-                        </AlertDialogFooter>
-                    </AlertDialogContent>
-                </AlertDialog>
+            {question?.kind === "delete" ? (
+                <ConnectionActionDialog
+                    action="delete"
+                    name={question.option.name}
+                    onConfirm={async () => {
+                        const {slug, added} = question.option
+                        const id = findCustomMcpEndpoint(endpoints, slug)?.id
+                        if (!id) return
+                        await deleteEndpoint(id)
+                        // The agent keeps no reference to a server that is gone.
+                        if (added) takeOffAgent(slug)
+                    }}
+                    onClose={close}
+                />
             ) : null}
-        </div>
+        </PaneBody>
     )
 }
 

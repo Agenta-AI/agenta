@@ -6,15 +6,14 @@ import {COMPACT_WINDOW_QUERY, useWindowMatch} from "@agenta/ui/hooks"
 import {RightPane} from "@agenta/ui/pane"
 import dynamic from "next/dynamic"
 
-import {ChatLoading} from "../chat/states/ChatStates"
-
 import type {BuilderSubject} from "./pageContext"
+import {BuilderChatLoading} from "./states/BuilderChatLoading"
 import {useBuilderSplitMenu} from "./useBuilderSplitMenu"
 
 // No builder code loads on a page until Ask Builder opens it.
 const BuilderPanel = dynamic(() => import("./BuilderPanel").then((m) => m.BuilderPanel), {
     ssr: false,
-    loading: ChatLoading,
+    loading: () => <BuilderChatLoading />,
 })
 
 /** The Builder in the layout's right pane (LAYOUT-04), under the pane's bar. */

@@ -8,6 +8,9 @@ export const PANE_NARROW_BELOW = 360
 /** Under this window width the pane floats over the page. */
 export const PANE_FLOAT_BELOW = 1100
 export const PANE_KEY_STEP = 16
+/** `duration-base` and `duration-fast` of the theme, in ms, for what must wait for the motion. */
+export const PANE_OPEN_MS = 200
+export const PANE_CLOSE_MS = 120
 
 export interface PaneModeInput {
     /** Under 640px, 640 to 1099px, 1100px and up. */
@@ -23,6 +26,10 @@ export const paneMode = ({windowWidth, full, features}: PaneModeInput): PaneKind
     return windowWidth === "wide" ? "docked" : "floating"
 }
 
+/** A docked or floating pane too thin for desktop sizes. */
+export const isNarrowPane = (layout: PaneLayout): boolean =>
+    (layout.kind === "docked" || layout.kind === "floating") && layout.size === "narrow"
+
 export const paneLayoutOf = (kind: PaneKind, paneWidth: number): PaneLayout => {
     const size = paneWidth < PANE_NARROW_BELOW ? "narrow" : "regular"
     switch (kind) {
@@ -35,10 +42,13 @@ export const paneLayoutOf = (kind: PaneKind, paneWidth: number): PaneLayout => {
     }
 }
 
-/** The widest the pane may be drawn: the page keeps its column while the pane is docked. */
+/** What a floating pane leaves of the page, so a click on the scrim can close it. */
+const SCRIM_MIN = 48
+
+/** The widest the pane may be drawn: the page keeps its column, or the scrim its strip. */
 export const paneMaxWidth = (kind: PaneKind, rowWidth: number, pageMinWidth: number): number => {
     if (rowWidth <= 0) return PANE_MAX_WIDTH
-    const room = kind === "docked" ? rowWidth - pageMinWidth : rowWidth
+    const room = rowWidth - (kind === "docked" ? pageMinWidth : kind === "floating" ? SCRIM_MIN : 0)
     return Math.min(PANE_MAX_WIDTH, Math.max(PANE_MIN_WIDTH, Math.floor(room)))
 }
 

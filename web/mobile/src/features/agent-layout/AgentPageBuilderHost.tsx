@@ -1,4 +1,4 @@
-import {createContext, useCallback, useContext, useMemo, type ReactNode} from "react"
+import {createContext, useCallback, useContext, useMemo, useState, type ReactNode} from "react"
 
 import {userAtom} from "@agenta/shared/state"
 import {COMPACT_WINDOW_QUERY, useWindowMatch} from "@agenta/ui/hooks"
@@ -52,10 +52,13 @@ export const AgentPageBuilderHost = ({
         agentPanelStateAtomFamily(panelStateKey(user?.id ?? "anonymous", projectId)),
     )
     const phone = useWindowMatch(COMPACT_WINDOW_QUERY)
-    const open = state.content === "builder"
+    // On a phone the pane covers the page: only a Builder opened here shows, not the stored one.
+    const [openedHere, setOpenedHere] = useState(false)
+    const open = state.content === "builder" && (!phone || openedHere)
 
     const setOpen = useCallback(
         (next: boolean) => {
+            setOpenedHere(next)
             setState({content: next ? "builder" : null})
         },
         [setState],

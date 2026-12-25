@@ -133,7 +133,6 @@ export const MODEL_PICKER_GROUPS: ProviderGroup[] = [
         key: "chatgpt",
         label: "ChatGPT subscription",
         tag: "Subscription",
-        tagTone: "olive",
         iconKey: "openai",
         options: [],
         sections: [
@@ -149,10 +148,9 @@ export const MODEL_PICKER_GROUPS: ProviderGroup[] = [
         key: "claude-subscription",
         label: "Claude subscription",
         tag: "Subscription",
-        tagTone: "olive",
         iconKey: "anthropic",
         disabled: true,
-        caption: "Sign in needed",
+        action: {label: "Sign in", onSelect: () => undefined},
         options: [],
     },
 ].map((group) => ({

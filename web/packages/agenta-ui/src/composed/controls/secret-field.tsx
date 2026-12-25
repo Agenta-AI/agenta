@@ -13,7 +13,7 @@ import {PASSWORD_MANAGER_OPT_OUT} from "./password-manager-opt-out"
 /** `id` and the aria attributes come from `Field` when the field has a visible label. */
 export interface SecretFieldProps extends Pick<
     TextareaProps,
-    "id" | "aria-label" | "aria-invalid" | "aria-describedby"
+    "id" | "aria-label" | "aria-invalid" | "aria-describedby" | "autoFocus"
 > {
     value: string
     onChange: (next: string) => void

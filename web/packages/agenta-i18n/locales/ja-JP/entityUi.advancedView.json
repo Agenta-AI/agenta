@@ -1,3 +1,13 @@
 {
-    "toolsSummary_other": "{{policy}} · {{count}} 個のツール"
+    "advanced": "詳細設定",
+    "loading": "設定を読み込み中",
+    "sandbox": "サンドボックス",
+    "sandboxHint": "エージェントのツールとコードが実行される場所です。",
+    "runsIn": "実行環境",
+    "edited": "編集済み",
+    "editedNotSaved": "編集済み、まだ保存されていません。",
+    "agentaTools": "Agentaツール",
+    "agentaToolsHint": "エージェントがどこで実行されても使えるツールです。",
+    "buildKit": "ビルドキット",
+    "buildKitHint": "エージェントが自身を構築するために使うツールです。"
 }

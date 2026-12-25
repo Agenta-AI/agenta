@@ -39,6 +39,8 @@ export interface ViewDef<P, R = void> {
     readOnlyOnPhone?: boolean
     /** False: no footer, for a view whose body has its own primary action. */
     actionRow?: false
+    /** An "on_save" view that hands its result to the form under it: that form stays as it is. */
+    keepsParents?: true
     /** The body. Use a `next/dynamic` component so the code loads on first open. */
     Component: ComponentType<ViewProps<P, R>>
 }
@@ -85,7 +87,7 @@ export interface ViewNav<R = void> {
     /** Cancel: discards the local form without asking, then goes back. */
     cancel: () => void
     /**
-     * The footer's Save, for a view that draws its own Save inside the body
+     * This view's Save, for a view that draws its own Save inside the body
      * (`actionRow: false`): the same guarded save, and the view leaves when it lands.
      */
     save: () => Promise<void>
@@ -97,14 +99,24 @@ export interface ViewNav<R = void> {
  */
 export type ViewSaveResult = boolean | "stay"
 
-/** What an "on_save" view reports. An "immediate" view reports nothing. */
+/** A step inside a view (`useViewStep`): a last crumb of its own, and what Back does on it. */
+export interface ViewInnerStep {
+    title: string
+    onBack: () => void
+}
+
+/** What an "on_save" view reports with `useViewForm`. An "immediate" view has no form. */
 export interface ViewForm {
     /**
      * True only when the form differs from what the view loaded. Opening a view and leaving it
      * with no change, or with a change undone, must not count: leaving a dirty form asks.
      */
     dirty: boolean
-    valid: boolean
+    /**
+     * Why Save cannot run ("Add a client ID"), or null while it can. The footer shows it, and so
+     * does the leave dialog.
+     */
+    blocked: string | null
     /**
      * Write the edits. Resolve true on success. From Save the stack then goes back; before a
      * child form opens, the view mounts again from the saved data. Resolve false on failure.
@@ -118,8 +130,6 @@ export interface ViewForm {
     save: () => Promise<ViewSaveResult>
     /** Text of the unsaved-changes dialog for this view (it names what Save writes). */
     leaveDescription?: string
-    /** Why Save is off while the form is invalid ("Add a client ID"): in the footer, and on leaving. */
-    invalidReason?: string
     /** The Save button's label when the view names its action (for example "Connect"). */
     saveLabel?: string
     /** The toast after a Save that did not land, and the line in the leave dialog. */
@@ -134,8 +144,6 @@ export interface ViewForm {
      * that Cancel closes (an upload step goes back to the file).
      */
     cancel?: () => void
-    /** A step inside the view: a last crumb of its own, and what Back does on it. */
-    step?: {title: string; onBack: () => void}
     /** The unsaved-changes dialog's title, in place of the generic one. */
     leaveTitle?: string
     /** `false`: the unsaved-changes dialog offers only Keep editing and Discard. */
@@ -152,7 +160,7 @@ export interface ViewStack {
     open: <P, R>(view: ViewDef<P, R>, params: P, target: ViewTarget) => Promise<boolean>
     /** Leave every view. Resolves false when the person chose "Keep editing". */
     closeAll: () => Promise<boolean>
-    /** Guarded back one level from the top view (what Escape does). Resolves true at the root. */
+    /** What Escape does: a step inside the top view goes back, else the top view does, guarded. Resolves true at the root. */
     back: () => Promise<boolean>
     /** True while any view has a dirty form or a save in flight. A picker on top does not hide a dirty parent. */
     dirty: boolean

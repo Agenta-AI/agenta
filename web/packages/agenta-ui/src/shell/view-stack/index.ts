@@ -5,11 +5,13 @@ export {
     useSetViewParams,
     useViewForm,
     useViewHeader,
+    useViewStep,
     useViewTitle,
     ViewFooterStart,
 } from "./hooks"
 export {ViewStackHost, type ViewStackHostProps} from "./ViewStackHost"
 export {RequestedView, type RequestedViewProps} from "./RequestedView"
+export {viewRequest} from "./eraseView"
 export {ViewDialogHost, type ViewDialogHostProps} from "./ViewDialogHost"
 export {ViewStep, viewEnterClass, type ViewDirection} from "./ViewStep"
 export {restartSystemBack, useSystemBack, type SystemBackRank} from "./systemBack"
@@ -21,6 +23,7 @@ export type {
     ViewDef,
     ViewDepth,
     ViewForm,
+    ViewInnerStep,
     ViewNav,
     ViewProps,
     ViewPush,

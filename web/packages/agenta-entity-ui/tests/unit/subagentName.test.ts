@@ -7,8 +7,10 @@
  * saved before this still shows its copy as a placeholder while that name resolves. */
 import {describe, expect, it} from "vitest"
 
-import {describeSubagent} from "../../src/DrillInView/SchemaControls/agentTemplate/itemDescriptors"
-import {normalizeSubagentReference} from "../../src/DrillInView/SchemaControls/agentTemplate/subagentReference"
+import {
+    normalizeSubagentReference,
+    subagentName,
+} from "../../src/DrillInView/SchemaControls/agentTemplate/subagentReference"
 
 const legacy = {
     type: "reference",
@@ -36,18 +38,18 @@ describe("normalizeSubagentReference", () => {
     })
 })
 
-describe("describeSubagent", () => {
+describe("subagentName", () => {
     it("shows the target's current name, not the copy saved beside it", () => {
-        expect(describeSubagent(legacy, undefined, "Helper Two").name).toBe("Helper Two")
+        expect(subagentName(legacy, "Helper Two")).toBe("Helper Two")
     })
 
     it("falls back to the stored copy while the artifact is still resolving", () => {
         // A raw slug would be a worse placeholder than the name the row showed a moment ago.
-        expect(describeSubagent(legacy).name).toBe("Helper One")
+        expect(subagentName(legacy)).toBe("Helper One")
     })
 
     it("falls back to the slug for a reference saved without a name", () => {
         const saved = normalizeSubagentReference(legacy)
-        expect(describeSubagent(saved).name).toBe("helper-9f21")
+        expect(subagentName(saved)).toBe("helper-9f21")
     })
 })

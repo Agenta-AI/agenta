@@ -2,10 +2,11 @@
     "popupBlocked": "ポップアップがブロックされました。このタブでリダイレクトします。",
     "connectName": "{{name}} を接続",
     "name": "名前",
-    "required": "必須",
-    "namePlaceholder": "例：自分の {{name}} アカウント",
+    "required": "この接続の名前を入力してください。",
+    "namePlaceholder": "例: サポート受信箱",
     "authMethod": "認証方式",
     "apiKey": "API キー",
-    "submitFailed": "接続を開始できませんでした。サーバーが拒否しました。もう一度お試しください。失敗が続く場合は、このデプロイで接続プロバイダーが設定されていません。",
-    "connect": "接続"
+    "submitFailed": "接続を開始できませんでした。",
+    "connect": "接続",
+    "finishInPopup": "ポップアップでサインインを完了してください"
 }

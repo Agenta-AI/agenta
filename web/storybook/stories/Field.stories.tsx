@@ -11,7 +11,7 @@ const meta = {
         docs: {
             description: {
                 component:
-                    "The `@agenta/ui` Field — a label + control wrapper with `required`, `description`, `error`, `tooltip` and `direction` props.\n\n**Used in:** 11 places — nine agent config drill-in controls (`@agenta/entity-ui/DrillInView/SchemaControls`: text input, enum select, code editor, grouped choice, harness select, hook config, feedback config, tags editor, skill form) plus `CommitMessageInput` and `LabelInput`.",
+                    "The `@agenta/ui` Field — a label + control wrapper with `required`, `description`, `error`, `tooltip` and `direction` props.\n\n**Used in:** 10 places — nine agent config drill-in controls (`@agenta/entity-ui/DrillInView/SchemaControls`: text input, enum select, code editor, grouped choice, harness select, hook config, feedback config, tags editor, skill form) plus `CommitMessageInput`.",
             },
         },
     },

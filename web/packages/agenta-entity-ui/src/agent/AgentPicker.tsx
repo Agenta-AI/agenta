@@ -1,9 +1,14 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from "react"
 
-import {agentWorkflowsListQueryStateAtom, type Workflow} from "@agenta/entities/workflow"
+import {
+    agentWorkflowsListQueryStateAtom,
+    invalidateWorkflowsListCache,
+    type Workflow,
+} from "@agenta/entities/workflow"
 import {createT, useT} from "@agenta/i18n"
+import commonCatalog from "@agenta/i18n/catalogs/common"
 import agentPickerCatalog from "@agenta/i18n/catalogs/entityUi.agentPicker"
-import {EmptyState, IconTile, type IconTileSize} from "@agenta/ui/composed"
+import {EmptyState, IconTile, LoadingButton, type IconTileSize} from "@agenta/ui/composed"
 import {
     Button,
     cn,
@@ -74,7 +79,7 @@ const AgentPickerEmpty = ({
 }: {
     icon: React.ReactNode
     title: string
-    body: string
+    body?: string
     action?: React.ReactNode
 }) => (
     <EmptyState
@@ -239,7 +244,7 @@ export const AgentPickerPanel = ({
     creatingLabel,
     autoFocusSearch = true,
 }: AgentPickerPanelProps) => {
-    const t = useT(agentPickerCatalog)
+    const t = useT(agentPickerCatalog, commonCatalog)
     const searchPlaceholder = searchPlaceholderProp ?? t("entityUi.agentPicker.searchAgents")
     const createLabel = createLabelProp ?? t("entityUi.agentPicker.newAgent")
     const [query, setQuery] = useState("")
@@ -318,6 +323,22 @@ export const AgentPickerPanel = ({
                         <SkeletonBlock active className="h-8 w-4/5" />
                         <SkeletonBlock active className="h-8 w-3/5" />
                     </>
+                ) : agentsQuery.isError && agents.length === 0 ? (
+                    <AgentPickerEmpty
+                        icon={<Robot aria-hidden size={20} />}
+                        title={t("entityUi.agentPicker.loadFailed")}
+                        action={
+                            <LoadingButton
+                                type="button"
+                                variant="secondary"
+                                size="sm"
+                                loading={agentsQuery.isFetching}
+                                onClick={() => invalidateWorkflowsListCache()}
+                            >
+                                {t("common.retry")}
+                            </LoadingButton>
+                        }
+                    />
                 ) : matched.length === 0 ? (
                     // Two different facts: a project with no agents yet, and a search that
                     // matched none of the ones it has. Telling a reader "no agents" while

@@ -1,12 +1,11 @@
 {
     "drives": "存储卷",
     "attachTitle": "附加存储卷",
-    "noDrives": "没有附加存储卷。",
     "home": "主目录",
     "readOnly": "只读",
-    "readOnlyNote": "Agent 可以打开这些文件。",
+    "readOnlyNote": "可以打开文件。",
     "readWrite": "读写",
-    "readWriteNote": "Agent 还可以添加、更改和删除文件。",
+    "readWriteNote": "还可以编辑和删除。",
     "notAvailable": "不可用",
     "limitReached": "一个 Agent 最多可以有 8 个存储卷。",
     "removeBody": "存储卷仍保留在项目中。",
@@ -16,5 +15,11 @@
     "access": "访问权限",
     "attach": "附加",
     "attachLeaveDescription": "保存更改以将此存储卷附加到 Agent，还是放弃更改？",
-    "removedState": "此存储卷已不在该 Agent 中。"
+    "removedState": "此存储卷已不在该 Agent 中。",
+    "empty": "在多次运行之间保留 Agent 的文件。",
+    "projectDrives": "项目存储卷",
+    "noDrivesYet": "还没有存储卷",
+    "askAdmin": "请让项目管理员创建一个。",
+    "homeUnknown": "无法加载 Agent 的存储卷。请稍后重试。",
+    "couldNotAttach": "无法附加该存储卷。"
 }

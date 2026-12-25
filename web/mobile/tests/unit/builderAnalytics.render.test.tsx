@@ -48,6 +48,7 @@ vi.mock("@agenta/entities/workflow", () => ({
     agentWorkflowsListQueryStateAtom: agentsListAtom,
     workflowMolecule: {atoms: {query: () => revisionQueryAtom}},
 }))
+vi.mock("@agenta/chat/dock", () => ({AgentMark: () => null}))
 vi.mock("@agenta/navigation", () => ({
     agentDisplayNameAtomFamily: (id: string) => (id ? builderNameAtom : noNameAtom),
 }))
@@ -118,7 +119,6 @@ describe("the Builder's Analytics page", () => {
     it("shows the cards loading and mounts no Analytics page while the Builder loads", async () => {
         renderScreen()
         expect(screen.getByRole("heading").textContent).toBe("Analytics")
-        expect(screen.getByText("Cost, runs and success rate of this agent.")).toBeTruthy()
         expect(screen.queryByTestId("analytics-tab")).toBeNull()
         expect(tabMounts).toHaveLength(0)
         // The revision is known, its detail is not: still loading, still no unlocked page.
@@ -194,19 +194,19 @@ describe("the locked Agent chip", () => {
     it("names the Builder, which the agent list leaves out", () => {
         store.set(builderWorkflowIdAtom, "builder-wf")
         renderChip("builder-wf")
-        expect(screen.getByTestId("locked-agent-chip").textContent).toBe("AgentBuilder")
+        expect(screen.getByTestId("locked-agent-chip").textContent).toBe("Builder")
     })
 
     it("uses the Builder's artifact name when it has one", () => {
         store.set(builderWorkflowIdAtom, "builder-wf")
         store.set(builderNameAtom, "Project builder")
         renderChip("builder-wf")
-        expect(screen.getByTestId("locked-agent-chip").textContent).toBe("AgentProject builder")
+        expect(screen.getByTestId("locked-agent-chip").textContent).toBe("Project builder")
     })
 
     it("still names an agent from the agent list", () => {
         store.set(builderWorkflowIdAtom, "builder-wf")
         renderChip("a1")
-        expect(screen.getByTestId("locked-agent-chip").textContent).toBe("AgentSupport bot")
+        expect(screen.getByTestId("locked-agent-chip").textContent).toBe("Support bot")
     })
 })

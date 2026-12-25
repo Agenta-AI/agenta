@@ -13,13 +13,17 @@ const listCalls: Record<string, unknown>[] = []
 vi.mock("@agenta/entities/workflow", () => {
     // One atom per selector, as the molecule keeps them: a new atom per call re-renders forever.
     const workflowId = atom("builder-workflow")
+    const revision = atom({isPending: false, isError: false})
     return {
         builderAgentRevisionIdQueryAtom: atom({
             data: "builder-revision",
             isError: false,
             isPending: false,
         }),
-        workflowMolecule: {selectors: {workflowId: () => workflowId}},
+        workflowMolecule: {
+            selectors: {workflowId: () => workflowId},
+            atoms: {query: () => revision},
+        },
     }
 })
 

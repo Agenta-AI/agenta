@@ -4,7 +4,6 @@ import {useT} from "@agenta/i18n"
 import headerCatalog from "@agenta/i18n/catalogs/playground.agentHeader"
 // The lean subpath: the `state` barrel is heavier.
 import {
-    agentAutoCommitErrorAtomFamily,
     agentAutoCommitStatusAtomFamily,
     flushAgentAutoCommitAtom,
 } from "@agenta/playground/agent-auto-commit"
@@ -16,9 +15,8 @@ export const useConfigSaveStatus = (revisionId: string | null): PaneSaveStatus =
     const t = useT(headerCatalog)
     const key = revisionId ?? ""
     const status = useAtomValue(agentAutoCommitStatusAtomFamily(key))
-    const error = useAtomValue(agentAutoCommitErrorAtomFamily(key))
     const retry = useSetAtom(flushAgentAutoCommitAtom)
-    const reason = error ?? t("playground.agentHeader.couldNotSave")
+    const reason = t("playground.agentHeader.couldNotSave")
     return useMemo<PaneSaveStatus>(() => {
         switch (status) {
             case "idle":

@@ -1,18 +1,11 @@
 /**
- * The provider connection form: the one place a connection is configured, in the provider
- * views, the provider drawer and the run error drawer.
+ * The form of one provider connection: Name, the credential, "Who can use it" where the host
+ * offers it, Active models, Harnesses. The host draws Cancel and Save from `onSaveStateChange`.
  *
- * Fields in this order: Name (required, pre-filled), the credential, "Who can use it" where the
- * host offers it, Active models, Harnesses. The host draws Cancel and Save: the form publishes
- * its save state through `onSaveStateChange`.
- *
- * The key check runs by itself (there is no "Test" button): on a paste, a moment after the last
- * keystroke, on a blur after an edit, when a saved connection opens (with the stored key, which the browser never sends), and on
- * "Check again" or "Update". "Stop" or a new edit drops the running check. A standard provider
- * shows its models and harnesses only after the check passes; a provider with several
- * credential fields keeps the dashed "Active models" box until then.
- *
- * Spec: openspec model-providers ("Automatic key check" and the per-provider forms).
+ * The key check runs by itself: on a paste, a moment after the last keystroke, on a blur after an
+ * edit, when a saved connection opens (with the stored key, which the browser never sends), and on
+ * "Check again" or "Update". "Stop" or a new edit drops the running check. The models show after
+ * the check passes, and at once for a saved connection.
  */
 import {useCallback, useEffect, useId, useMemo, useRef, useState} from "react"
 
@@ -27,7 +20,6 @@ import {
     endpointProtocolFieldForKind,
     harnessSupportsProviderKind,
     hasRequiredCredential,
-    httpStatusOf,
     initialEndpointProtocol,
     modelDisplayOrder,
     nextConnectionName,
@@ -43,35 +35,37 @@ import {
     type OrganizationSecretProjects,
     type ProbeProviderResponse,
     type ProviderConnection,
-    type ProviderFieldConfig,
 } from "@agenta/entities/secret"
 import {harnessCapabilitiesAtomFamily} from "@agenta/entities/workflow"
-import {createT, useT} from "@agenta/i18n"
+import {useT} from "@agenta/i18n"
 import providerConnectionCatalog from "@agenta/i18n/catalogs/entityUi.providerConnection"
 import providerKeyFormCatalog from "@agenta/i18n/catalogs/entityUi.providerKeyForm"
 import {projectIdAtom} from "@agenta/shared/state"
-import type {OwnerKind} from "@agenta/shared/types"
 import {message} from "@agenta/ui/app-message"
-import {InputAffix, PASSWORD_MANAGER_OPT_OUT, PasswordInput, Segmented} from "@agenta/ui/composed"
-import {cn} from "@agenta/ui/styles"
-import {Button, Spinner, Textarea} from "@agenta/ui/ui"
-import {WarningCircle} from "@phosphor-icons/react"
+import {
+    Banner,
+    PASSWORD_MANAGER_OPT_OUT,
+    ScopeChip,
+    ScopeSwitch,
+    Segmented,
+} from "@agenta/ui/composed"
+import {HeightCollapse} from "@agenta/ui/layout"
+import {Field, Input} from "@agenta/ui/ui"
+import type {ViewSaveResult} from "@agenta/ui/view-stack"
 import {useAtomValue, useSetAtom} from "jotai"
 
-import {OwnerField} from "../accounts/OwnerField"
 import {harnessMetaFor, selectableHarnesses} from "../DrillInView/SchemaControls/harnessMeta"
 
-import ActiveModelsSection from "./ActiveModelsSection"
+import ActiveModelsSection, {type ModelListStatus} from "./ActiveModelsSection"
+import {CredentialField, isSecretField} from "./CredentialField"
 import HarnessesSection, {type HarnessChoice} from "./HarnessesSection"
+import {KeyCheckLine} from "./KeyCheckLine"
 import OrganizationProjectsSection, {
     type OrganizationConnectionScope,
 } from "./OrganizationProjectsSection"
-import {manualModelPlaceholder, probeFailureText} from "./providerCardText"
-import {
-    providerDisplayTitle,
-    translateProtocolField,
-    translateProviderField,
-} from "./providerFieldText"
+import {manualModelPlaceholder} from "./providerCardText"
+import {providerDisplayTitle, translateProtocolField} from "./providerFieldText"
+import {saveBlocked} from "./saveGate"
 import {useKeyCheck, type KeyCheckRequest} from "./useKeyCheck"
 import {
     organizationSavedToast,
@@ -83,33 +77,17 @@ import {DEFAULT_KEY_HARNESS as DEFAULT_HARNESS} from "./useSaveProviderKey"
 /** The capability map is global; the key only records which surface asked for it. */
 const HARNESS_CATALOG_KEY = "agenta:settings:ai-providers"
 
-/** Where a harness comes from, shown beside its name. Only Pi is a place today. */
-const HARNESS_DOMAINS: Record<string, string> = {pi_core: "pi.dev"}
-
-/**
- * The card's 13px row scale, reached through the affix wrapper: `InputAffix` sizes its inner
- * `<input>` from its own size variant, so a class on the wrapper never lands on the text.
- */
-const FIELD_TYPE_SCALE = "[&_input]:!text-meta"
-
 /** How long the form waits after the last keystroke before it checks by itself. */
 const SETTLE_MS = 800
 
-/** A field whose value is a secret: the vault never returns it, and it is never shown. */
-const isSecretField = (field: ProviderFieldConfig): boolean =>
-    field.attributes?.kind === "json" ||
-    (field.attributes?.kind === "text" && field.attributes.type === "password")
-
 /** What the host needs from the form to draw Cancel and Save for it. */
 export interface ProviderCardSaveState {
-    canSave: boolean
-    saving: boolean
-    /** The last save failure, for the host to state where the button was pressed. */
-    error: string | null
+    /** Why Save cannot run, or null. */
+    blocked: string | null
     /** The form differs from what it opened with. */
     dirty: boolean
-    /** Saves the connection; resolves `true` when it is stored. */
-    submit: () => Promise<boolean>
+    /** Saves the connection. "stay": the form shows why the organization refused it. */
+    submit: () => Promise<ViewSaveResult>
 }
 
 export interface ProviderConnectionCardProps {
@@ -139,8 +117,6 @@ export interface ProviderConnectionCardProps {
 
 /** The two owners a new Settings connection can have. */
 export interface ProviderOwnerChoice {
-    /** For "Everyone in {project}". */
-    projectName: string
     /** The organization's scope, as the organization's own connections get it. */
     organization: OrganizationConnectionScope
     /** The organization's connections, for the default-name preview. */
@@ -149,12 +125,9 @@ export interface ProviderOwnerChoice {
     defaultOwner?: ProviderOwner
 }
 
-type ProviderOwner = Exclude<OwnerKind, "user">
-
 /** A provider key is never personal: the project's or the organization's. */
+type ProviderOwner = "project" | "organization"
 const PROVIDER_OWNERS: readonly ProviderOwner[] = ["project", "organization"]
-
-const tNow = createT(providerConnectionCatalog)
 
 /** Who a saved organization connection reaches, or null for a project connection. */
 const savedProjectsOf = (
@@ -168,11 +141,6 @@ const savedProjectsOf = (
         : null
 
 const ALL_PROJECTS: OrganizationSecretProjects = {availability: "all_projects", projectIds: []}
-
-/** One line under the credential fields. */
-type StatusLine =
-    | {tone: "progress"}
-    | {tone: "success" | "neutral" | "error"; text: string; checkAgain: boolean}
 
 const ProviderConnectionCard = ({
     kind,
@@ -216,8 +184,8 @@ const ProviderConnectionCard = ({
     const [credential, setCredential] = useState<CredentialValues>(storedCredential)
     // `null` is "not typed": the field shows the default name, and a save stores it.
     const [name, setName] = useState<string | null>(connection?.name ?? null)
-    const [saveError, setSaveError] = useState<string | null>(null)
-    const [saving, setSaving] = useState(false)
+    // Why the organization refused the save; another failure is the host's toast.
+    const [refusal, setRefusal] = useState<string | null>(null)
     const [manualModels, setManualModels] = useState<string[]>([])
     // `null` means "not chosen yet" — the defaults apply until the user touches the list.
     const [checkedModels, setCheckedModels] = useState<string[] | null>(connection?.models ?? null)
@@ -250,8 +218,6 @@ const ProviderConnectionCard = ({
 
     // The saved connection the list was last fetched for, when it opened.
     const refreshedFor = useRef<string | null>(null)
-    // The field a paste landed in: its next change starts the check.
-    const pastedInto = useRef<string | null>(null)
 
     // The hosts key the card by the connection id, so another connection mounts a new card.
     const dirty = !readOnly && snapshot !== openedWith.current
@@ -307,7 +273,7 @@ const ProviderConnectionCard = ({
         const request = requestFor(values)
         if (!testableFor(request)) return
         setCheckMode(unchangedFromStored(values) ? "refresh" : "key")
-        setSaveError(null)
+        setRefusal(null)
         void keyCheck.check(request, {force})
     }
 
@@ -418,7 +384,6 @@ const ProviderConnectionCard = ({
                 id,
                 label: harnessMetaFor(id).label,
                 supported: harnessSupportsProviderKind(capabilities, id, kind, protocol),
-                domain: HARNESS_DOMAINS[id],
             })),
         [capabilities, kind, protocol],
     )
@@ -440,10 +405,8 @@ const ProviderConnectionCard = ({
         [harnesses, defaultHarness],
     )
 
-    // The models show once the check passed, and at once for a saved connection.
     const showModels = passed || !!connection
-    // A standard provider keeps its harnesses with its models; the forms with several credential
-    // fields show them from the start, under the dashed "Active models" box.
+    // A form with several credential fields shows its harnesses from the start.
     const showHarnesses = !readOnly && (showModels || !isStandard)
 
     const done = doneState({
@@ -468,15 +431,15 @@ const ProviderConnectionCard = ({
     const nameValue = name ?? namePreview
     const checkedCount = modelOptions.filter((option) => option.checked).length
 
-    const canSave =
-        !readOnly &&
-        done.enabled &&
-        !!nameValue.trim() &&
-        // A list with models needs one checked; an endpoint with no list saves with none, and
-        // an edit that leaves a saved choice as it was keeps it.
-        (modelOptions.length === 0 ||
-            checkedCount > 0 ||
-            (!!connection && checkedModels === (connection.models ?? null)))
+    const blocked = saveBlocked({
+        done,
+        credentialFilled,
+        keyOnly: isStandard,
+        checking: checking && checkMode === "key",
+        name: nameValue,
+        models: {total: modelOptions.length, checked: checkedCount},
+        savedChoiceKept: !!connection && checkedModels === (connection.models ?? null),
+    })
 
     // The form checks by itself a moment after the last keystroke, even when the focus stays in
     // the field.
@@ -513,9 +476,8 @@ const ProviderConnectionCard = ({
                 : effectiveChecked.filter((model) => model !== id),
         )
 
-    const onSave = async (): Promise<boolean> => {
-        setSaving(true)
-        setSaveError(null)
+    const onSave = async (): Promise<ViewSaveResult> => {
+        setRefusal(null)
         const draft = {
             kind,
             name: nameValue.trim(),
@@ -558,13 +520,11 @@ const ProviderConnectionCard = ({
             onSaved(savedConnectionId ?? undefined)
             return true
         } catch (error) {
-            setSaveError(
-                (organization && organizationSaveError(error, organization.name, savedName)) ||
-                    tNow("entityUi.providerConnection.couldNotSave", {provider: displayTitle}),
-            )
-            return false
-        } finally {
-            setSaving(false)
+            const refused = organization
+                ? organizationSaveError(error, organization.name, savedName)
+                : null
+            setRefusal(refused)
+            return refused ? "stay" : false
         }
     }
 
@@ -574,91 +534,30 @@ const ProviderConnectionCard = ({
     const submit = useCallback(() => saveRef.current(), [])
 
     useEffect(() => {
-        onSaveStateChange?.({canSave, saving, error: saveError, dirty, submit})
-    }, [onSaveStateChange, canSave, saving, saveError, dirty, submit])
+        onSaveStateChange?.({blocked, dirty, submit})
+    }, [onSaveStateChange, blocked, dirty, submit])
 
-    // The detail of a failed check goes to the logs; the form says what it means.
-    const failedError = checkState.phase === "failed" ? checkState.error : undefined
-    useEffect(() => {
-        if (failedError !== undefined)
-            console.warn("[provider key check]", probeFailureText(failedError, title))
-    }, [failedError, title])
-
-    const checkAgain = () => runCheck(credential, true)
-
-    // The line under the credential fields: the check that runs, or what it answered.
     // The status line explains a rejected key; the rejected fields point to it.
     const statusId = useId()
-    const statusLine = ((): StatusLine | null => {
-        if (checkState.phase === "idle") return null
-        // Stopped: nothing to report, and "Check again" starts it again.
-        if (checkState.phase === "stopped")
-            return checkMode === "key" ? {tone: "neutral", text: "", checkAgain: true} : null
-        if (checking) return checkMode === "key" ? {tone: "progress"} : null
-        if (checkFailed) {
-            if (checkMode === "refresh") return null
-            const refused = takesBaseUrl && httpStatusOf(checkState.error) === 422
-            return {
-                tone: "error",
-                text: refused
-                    ? t("entityUi.providerKeyForm.addressRefused")
-                    : t("entityUi.providerKeyForm.checkFailed"),
-                checkAgain: !refused,
-            }
-        }
-        if (!probe) return null
-        if (credentialStatus === "invalid") {
-            return {
-                tone: "error",
-                text: t("entityUi.providerKeyForm.keyRejected", {provider: displayTitle}),
-                checkAgain: true,
-            }
-        }
-        // A refresh with the stored key reports on the list, not on the key.
-        if (checkMode === "refresh") return null
-        if (credentialStatus === "valid") {
-            return {
-                tone: "success",
-                text: discovered
-                    ? t("entityUi.providerKeyForm.keyWorks", {
-                          count: probe.discovery.models?.length ?? 0,
-                      })
-                    : t("entityUi.providerKeyForm.keyWorksNoList"),
-                checkAgain: false,
-            }
-        }
-        if (probe.discovery.status === "failed") {
-            return {
-                tone: "neutral",
-                text: t("entityUi.providerKeyForm.notReachedInTime", {provider: sentenceTitle}),
-                checkAgain: true,
-            }
-        }
-        if (kind === "custom" && probe.discovery.status === "unsupported") {
-            return {
-                tone: "neutral",
-                text: t("entityUi.providerKeyForm.noModelList"),
-                checkAgain: false,
-            }
-        }
-        if (kind === "custom" && !(credential.apiKey ?? "").trim()) {
-            return {
-                tone: "neutral",
-                text: t("entityUi.providerKeyForm.answeredWithoutKey"),
-                checkAgain: false,
-            }
-        }
-        return {tone: "neutral", text: t("entityUi.providerKeyForm.noFreeCheck"), checkAgain: false}
-    })()
+    const keyRejected = credentialStatus === "invalid"
 
     // A refresh with the stored key that did not come back: the saved list stays.
-    const unreachableNote =
+    const notRefreshed =
         checkMode === "refresh" &&
-        (checkFailed || (credentialStatus !== "invalid" && probe?.discovery.status === "failed"))
-            ? t("entityUi.providerKeyForm.unreachable", {provider: sentenceTitle})
-            : null
+        (checkFailed || (!keyRejected && probe?.discovery.status === "failed"))
+    const listStatus: ModelListStatus =
+        checking && checkMode === "refresh"
+            ? {kind: "updating"}
+            : notRefreshed
+              ? {
+                    kind: "unreachable",
+                    note: t("entityUi.providerKeyForm.unreachable", {provider: sentenceTitle}),
+                }
+              : discovered && probe?.fetched_at
+                ? {kind: "fetched", at: probe.fetched_at}
+                : {kind: "none"}
 
-    const keyRejected = statusLine?.tone === "error" && credentialStatus === "invalid"
+    const lockedReason = readOnly ? t("entityUi.providerConnection.organizationLocked") : undefined
     const protocolText = protocolField ? translateProtocolField(protocolField) : null
     const firstSecretField = fields.find(isSecretField)?.key
     // The first required field takes the focus: the base URL where the key is optional.
@@ -667,223 +566,88 @@ const ProviderConnectionCard = ({
             ? (fields.find((field) => field.key === "apiBaseUrl")?.key ?? firstSecretField)
             : firstSecretField
 
-    const renderField = (declaredField: ProviderFieldConfig) => {
-        const field = translateProviderField(declaredField, kind, {perKindLabels: true})
-        const value = credential[field.key] ?? ""
-        const block =
-            field.attributes?.kind === "json" || field.attributes?.kind === "textarea"
-                ? field.attributes
-                : null
-        const secret = field.attributes?.kind === "text" && field.attributes.type === "password"
-        // Stored but unreadable: the field is a replace box, never a prefilled value.
-        const replaceOnly = storedFields.includes(field.key)
-        const isKey = field.key === "apiKey"
-        // A rejected key marks the secret fields it came from.
-        const rejected = keyRejected && isSecretField(field)
-        const label = replaceOnly
-            ? isKey
-                ? t("entityUi.providerConnection.replaceKey")
-                : t("entityUi.providerConnection.replaceField", {field: field.label})
-            : isKey && kind === "custom"
-              ? t("entityUi.providerKeyForm.apiKeyOptional")
-              : field.key === "accessKey"
-                ? t("entityUi.providerKeyForm.secretAccessKey")
-                : field.label
-        const placeholder =
-            isKey && replaceOnly && connection?.keyPreview
-                ? t("entityUi.providerKeyForm.replaceKeyPlaceholder", {
-                      preview: connection.keyPreview,
-                  })
-                : isKey && isStandard && !replaceOnly
-                  ? t("entityUi.providerKeyForm.pasteKey", {provider: displayTitle})
-                  : field.placeholder
-        // Only the hints that say what to type (a base URL's shape); the secret notes are the
-        // "Encrypted at rest" tag.
-        const note = replaceOnly
-            ? isKey
-                ? t("entityUi.providerKeyForm.leaveBlank")
-                : t("entityUi.providerConnection.savedValueKeep")
-            : !isSecretField(field)
-              ? field.note
-              : undefined
-        const common = {
-            disabled: readOnly,
-            placeholder,
-            "aria-invalid": rejected || undefined,
-            "aria-describedby": rejected ? statusId : undefined,
-            ...PASSWORD_MANAGER_OPT_OUT,
-            onPaste: () => {
-                pastedInto.current = field.key
-            },
-            onBlur: () => {
-                clearTimeout(settleTimer.current ?? undefined)
-                autoCheck(credential)
-            },
-        }
-        const change = (next: string) => {
-            const pasted = pastedInto.current === field.key
-            pastedInto.current = null
-            setField(field.key, next, pasted)
-        }
-
-        return (
-            <div key={field.key} className="flex flex-col gap-1">
-                <div className="flex items-baseline justify-between gap-3">
-                    <span className="font-medium text-foreground">{label}</span>
-                    {field.key === firstSecretField ? (
-                        <span className="shrink-0 text-caption text-muted-foreground">
-                            {t("entityUi.providerConnection.encryptedAtRest")}
-                        </span>
-                    ) : null}
-                </div>
-                {block ? (
-                    <Textarea
-                        {...common}
-                        rows={block.rows ?? 8}
-                        className=" !text-code-sm"
-                        spellCheck={false}
-                        autoComplete="off"
-                        value={value}
-                        onChange={(event) => change(event.target.value)}
-                    />
-                ) : secret ? (
-                    <PasswordInput
-                        {...common}
-                        autoFocus={!connection && field.key === focusField}
-                        // Red stays while the field has focus: the focus border would hide it.
-                        className={cn(
-                            FIELD_TYPE_SCALE,
-                            rejected &&
-                                "border-destructive/40 focus-within:border-destructive/40 focus-ring-field dark:focus-within:ring-[color:color-mix(in_srgb,var(--destructive)_40%,transparent)]",
-                        )}
-                        autoComplete="new-password"
-                        value={value}
-                        onValueChange={change}
-                    />
-                ) : (
-                    <InputAffix
-                        {...common}
-                        autoFocus={!connection && field.key === focusField}
-                        className={FIELD_TYPE_SCALE}
-                        autoComplete="off"
-                        value={value}
-                        onValueChange={change}
-                    />
-                )}
-                {note ? <span className="text-caption text-muted-foreground">{note}</span> : null}
-            </div>
-        )
-    }
-
-    const statusNode = statusLine ? (
-        statusLine.tone === "progress" ? (
-            <span className="flex items-center gap-1.5 text-muted-foreground" role="status">
-                <Spinner size="small" />
-                <span className="min-w-0 flex-1">
-                    {t("entityUi.providerKeyForm.checking", {provider: displayTitle})}
-                </span>
-                <Button
-                    variant="link"
-                    size="sm"
-                    className="h-auto shrink-0 px-0 font-medium text-foreground no-underline"
-                    onClick={() => keyCheck.stop()}
-                >
-                    {t("entityUi.providerKeyForm.stop")}
-                </Button>
-            </span>
-        ) : (
-            <span
-                className={
-                    statusLine.tone === "error"
-                        ? "flex min-w-0 items-start gap-1.5 text-destructive"
-                        : statusLine.tone === "success"
-                          ? "flex min-w-0 items-start gap-1.5 text-success"
-                          : "flex min-w-0 items-start gap-1.5 text-muted-foreground"
-                }
-                role={statusLine.tone === "error" ? "alert" : "status"}
-            >
-                {statusLine.tone === "error" ? (
-                    <WarningCircle size={14} className="mt-0.5 shrink-0" />
-                ) : statusLine.tone === "success" ? (
-                    <span className="mt-1.5 size-1.5 shrink-0 rounded-round bg-success" />
-                ) : null}
-                <span id={statusId} className="min-w-0 flex-1">
-                    {statusLine.text}
-                </span>
-                {statusLine.checkAgain ? (
-                    <Button
-                        variant="link"
-                        size="sm"
-                        className="h-auto shrink-0 px-0 font-medium text-foreground no-underline"
-                        onClick={checkAgain}
-                    >
-                        {t("entityUi.providerKeyForm.checkAgain")}
-                    </Button>
-                ) : null}
-            </span>
-        )
-    ) : // Before any check, a new standard key says what will happen.
-    isStandard && !connection && !readOnly ? (
-        <span className="text-muted-foreground">{t("entityUi.providerKeyForm.keyCheckHint")}</span>
-    ) : null
-
     return (
-        <div className="flex min-h-full flex-1 flex-col gap-4 text-meta">
+        <>
+            {refusal ? <Banner tone="destructive">{refusal}</Banner> : null}
             {/* A member cannot rename an organization connection, so the field is not offered. */}
-            {readOnly ? null : (
-                <div className="flex shrink-0 flex-col gap-1">
-                    <span className="font-medium text-foreground">
-                        {t("entityUi.providerKeyForm.name")}
-                    </span>
-                    <InputAffix
-                        className={FIELD_TYPE_SCALE}
+            {readOnly ? (
+                <span className="flex">
+                    <ScopeChip value="organization" tooltip={lockedReason} />
+                </span>
+            ) : (
+                <Field label={t("entityUi.providerKeyForm.name")}>
+                    <Input
                         autoComplete="off"
                         {...PASSWORD_MANAGER_OPT_OUT}
                         value={nameValue}
-                        onValueChange={setName}
+                        onChange={(event) => setName(event.target.value)}
                     />
-                </div>
+                </Field>
             )}
 
-            <section className="flex shrink-0 flex-col gap-3">
-                {fields.map(renderField)}
+            <div className="flex flex-col gap-3">
+                {fields.map((field) => (
+                    <CredentialField
+                        key={field.key}
+                        field={field}
+                        kind={kind}
+                        title={displayTitle}
+                        isStandard={isStandard}
+                        value={credential[field.key] ?? ""}
+                        onChange={(next, pasted) => setField(field.key, next, pasted)}
+                        onSettled={() => {
+                            clearTimeout(settleTimer.current ?? undefined)
+                            autoCheck(credential)
+                        }}
+                        stored={storedFields.includes(field.key)}
+                        keyPreview={connection?.keyPreview}
+                        rejectedBy={keyRejected && isSecretField(field) ? statusId : undefined}
+                        disabled={readOnly}
+                        autoFocus={!connection && field.key === focusField}
+                    />
+                ))}
 
                 {protocolText ? (
-                    <div className="flex flex-col gap-1">
-                        <span className="font-medium text-foreground">{protocolText.label}</span>
+                    <Field label={protocolText.label}>
                         <Segmented
+                            aria-label={protocolText.label}
                             className="self-start"
                             disabled={readOnly}
-                            // 28px options with 12px text (F11 f7).
-                            options={protocolText.options.map((option) => ({
-                                ...option,
-                                className: "text-meta",
-                            }))}
+                            options={protocolText.options}
                             // An undeclared record shows the default without having declared it;
                             // pressing an option is what makes the statement.
                             value={protocol ?? DEFAULT_ENDPOINT_PROTOCOL}
                             onChange={(next) => changeProtocol(next as LlmEndpointProtocol)}
                         />
-                    </div>
+                    </Field>
                 ) : null}
 
-                {statusNode}
-            </section>
+                <KeyCheckLine
+                    check={keyCheck}
+                    mode={checkMode}
+                    kind={kind}
+                    title={displayTitle}
+                    sentenceTitle={sentenceTitle}
+                    takesBaseUrl={takesBaseUrl}
+                    keyTyped={Boolean((credential.apiKey ?? "").trim())}
+                    onCheckAgain={() => runCheck(credential, true)}
+                    textId={statusId}
+                />
+            </div>
 
             {ownerChoice ? (
-                <div className="shrink-0">
-                    <OwnerField<ProviderOwner>
-                        value={owner}
-                        owners={PROVIDER_OWNERS}
-                        onChange={setOwner}
-                        projectName={ownerChoice.projectName}
-                    />
-                </div>
+                <ScopeSwitch value={owner} levels={PROVIDER_OWNERS} onChange={setOwner} />
             ) : null}
 
-            {showModels ? (
+            {/* Closed, it gives back the gap that the pane body puts around it. */}
+            <HeightCollapse
+                open={showModels}
+                lazy
+                fade
+                className={showModels ? undefined : "-mt-4"}
+            >
                 <ActiveModelsSection
-                    readOnly={readOnly}
+                    lockedReason={lockedReason}
                     options={modelOptions}
                     manualPlaceholder={manualModelPlaceholder(kind)}
                     onToggle={toggleModel}
@@ -894,38 +658,15 @@ const ProviderConnectionCard = ({
                         )
                         setCheckedModels([...effectiveChecked.filter((model) => model !== id), id])
                     }}
-                    fetchedAt={discovered ? (probe?.fetched_at ?? null) : null}
+                    status={listStatus}
                     onRefresh={() => runCheck(credential, true)}
-                    refreshing={checking && checkMode === "refresh"}
-                    unreachableNote={unreachableNote}
                 />
-            ) : isStandard ? (
-                // The models come after the key works; one line says so.
-                <p className="m-0 border-0 border-t border-solid border-border-muted pt-3 text-meta text-muted-foreground">
-                    {t("entityUi.providerKeyForm.nextModels")}
-                </p>
-            ) : (
-                // Says where the model list comes from instead of leaving the card blank.
-                <section className="flex shrink-0 flex-col gap-2">
-                    <span className="font-medium text-foreground">
-                        {t("entityUi.providerConnection.activeModels")}
-                    </span>
-                    <p className="m-0 text-label text-muted-foreground">
-                        {t("entityUi.providerConnection.enterCredential", {provider: displayTitle})}
-                    </p>
-                </section>
-            )}
+            </HeightCollapse>
 
             {showHarnesses ? (
                 <HarnessesSection
                     choices={harnessChoices}
                     selected={effectiveHarnesses}
-                    // "Any harness" only when one can reach this provider at all.
-                    unrestricted={
-                        !harnesses &&
-                        !defaultHarness &&
-                        harnessChoices.some((choice) => choice.supported)
-                    }
                     onToggle={(id, checked) =>
                         setHarnesses(
                             checked
@@ -944,7 +685,7 @@ const ProviderConnectionCard = ({
                     saved={savedProjects}
                 />
             ) : null}
-        </div>
+        </>
     )
 }
 

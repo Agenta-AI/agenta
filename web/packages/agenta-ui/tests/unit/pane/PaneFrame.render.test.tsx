@@ -60,6 +60,19 @@ describe("PaneFrame width", () => {
         expect(store).not.toHaveBeenCalled()
     })
 
+    it("Escape during a drag goes back to the stored width, and the pane stays open", () => {
+        const store = vi.fn()
+        const close = vi.fn()
+        render(<Frame onWidthCommit={store} onClose={close} />)
+        fireEvent.pointerDown(edge(), {button: 0, pointerId: 1, clientX: 500})
+        fireEvent.pointerMove(edge(), {pointerId: 1, clientX: 450})
+        fireEvent.keyDown(edge(), {key: "Escape"})
+        fireEvent.pointerUp(edge(), {pointerId: 1, clientX: 440})
+        expect(edge().getAttribute("aria-valuenow")).toBe("400")
+        expect(store).not.toHaveBeenCalled()
+        expect(close).not.toHaveBeenCalled()
+    })
+
     it("the keys store each step, and never go under 320px", () => {
         const store = vi.fn()
         render(<Frame width={330} onWidthCommit={store} />)
@@ -110,6 +123,26 @@ describe("PaneFrame keys and focus", () => {
         expect(document.activeElement).toBe(pane())
         fireEvent.keyDown(pane(), {key: "Escape"})
         await waitFor(() => expect(document.activeElement).toBe(opener))
+    })
+
+    it("the resize edge comes after the content in the Tab order", () => {
+        render(<Frame />)
+        const order = screen.getByLabelText("pane field").compareDocumentPosition(edge())
+        expect(order & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    })
+
+    it("over a scrim, Escape in the page's header closes the pane", () => {
+        const close = vi.fn()
+        render(<Frame kind="floating" pageHeader={<button>header</button>} onClose={close} />)
+        fireEvent.keyDown(screen.getByText("header"), {key: "Escape"})
+        expect(close).toHaveBeenCalledOnce()
+    })
+
+    it("keeps the focus in the pane when the phone layout removes the edge", () => {
+        const {rerender} = render(<Frame />)
+        edge().focus()
+        rerender(<Frame kind="phone" />)
+        expect(document.activeElement).toBe(pane())
     })
 
     it("over the page, the page takes no focus and the scrim closes the pane", () => {

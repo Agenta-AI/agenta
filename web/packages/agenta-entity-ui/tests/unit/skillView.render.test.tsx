@@ -1,8 +1,7 @@
 /**
- * The skill view of an agent: a skill is found by its key; Save writes the agent-only skill into
- * the agent configuration (auto-save then saves the version); Publish swaps it for the registry
- * reference and the view still finds it; a registry skill renders the bridge's body; a skill that
- * left the agent shows the removed state.
+ * The skill view of an agent: a skill is found by its address in the list as it is now; the body
+ * for its kind gets it and writes it back in place; a skill that left the agent shows the removed
+ * state. The bodies have their own tests in @agenta/skills-ui.
  */
 import {act, createElement} from "react"
 
@@ -12,12 +11,12 @@ import {createRoot, type Root} from "react-dom/client"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 
 import {
-    findSkillByKey,
+    skillIndexOf,
     skillItemRef,
     skillView,
 } from "../../src/DrillInView/SchemaControls/agentTemplate/views/skillView"
 
-import {byText, change, click, currentCrumb, findByText, waitFor} from "./domHelpers"
+import {byText, click, currentCrumb, findByText} from "./domHelpers"
 
 const {writer} = vi.hoisted(() => ({
     writer: {
@@ -38,13 +37,6 @@ vi.mock(
         useAgentConfigWriter: () => writer,
     }),
 )
-vi.mock("../../src/DrillInView/SchemaControls/MarkdownEditor", () => ({
-    MarkdownEditor: () => createElement("div"),
-}))
-vi.mock("../../src/DrillInView/SchemaControls/CodeEditor", () => ({
-    CodeEditor: () => createElement("div"),
-    codeLanguageFromPath: () => "code",
-}))
 
 const TRIAGE = {name: "ticket-triage", description: "Triage tickets", body: "# Steps"}
 const EMBED = {
@@ -72,10 +64,10 @@ const Opener = ({skillKey}: {skillKey: string}) => {
 let root: Root
 let host: HTMLDivElement
 
-const openSkill = async (skillKey: string, bridge?: Partial<SkillsBridge>) => {
+const openSkill = async (skillKey: string, bridge: Partial<SkillsBridge>) => {
     await act(async () =>
         root.render(
-            <DrillInUIProvider components={bridge ? {skills: bridge as SkillsBridge} : {}}>
+            <DrillInUIProvider components={{skills: bridge as SkillsBridge}}>
                 <ViewStackHost rootTitle="Agent">
                     <Opener skillKey={skillKey} />
                 </ViewStackHost>
@@ -85,19 +77,13 @@ const openSkill = async (skillKey: string, bridge?: Partial<SkillsBridge>) => {
     await click(byText("open"))
 }
 
-/** Radix menus open on pointerdown, which `click()` alone does not send. */
-const openMenu = async (trigger: HTMLElement) => {
-    await act(async () => {
-        trigger.dispatchEvent(new MouseEvent("pointerdown", {bubbles: true, button: 0}))
-    })
-}
-
 beforeEach(() => {
     Object.assign(globalThis, {IS_REACT_ACT_ENVIRONMENT: true})
     host = document.createElement("div")
     document.body.append(host)
     root = createRoot(host)
     writer.agent = {skills: [{name: "plain-writing", description: "d", body: "b"}, TRIAGE]}
+    writer.readOnly = false
     writer.update = vi.fn((next) => {
         writer.agent = next(writer.agent)
     })
@@ -109,74 +95,82 @@ afterEach(async () => {
     document.body.innerHTML = ""
 })
 
-describe("skill keys", () => {
-    it("an agent-only skill is keyed by its name, a registry skill by its embed slug", () => {
-        expect(skillItemRef(TRIAGE)).toEqual({list: "skills", key: "ticket-triage"})
-        expect(skillItemRef(EMBED)).toEqual({list: "skills", key: "ticket-triage-4k2p"})
-        expect(skillItemRef({description: "no name"})).toBeNull()
+const RegistrySkillBody: SkillsBridge["RegistrySkillBody"] = ({params, readOnly}) =>
+    createElement("span", null, `registry:${params.slug}:${Boolean(readOnly)}`)
+
+describe("skill addresses", () => {
+    it("is the name, the embed slug, or the place of a skill that has none or shares it", () => {
+        const skills = [TRIAGE, EMBED, {description: "no name"}, TRIAGE]
+        const keys = skills.map((_, index) => skillItemRef(skills, index).key)
+        expect(keys).toEqual(["ticket-triage", "ticket-triage-4k2p", "#2", "#3"])
+        expect(keys.map((key) => skillIndexOf(skills, key))).toEqual([0, 1, 2, 3])
+        expect(skillIndexOf(skills, "#9")).toBe(-1)
     })
 
     it("finds the published skill by its name after Publish swapped it for a reference", () => {
-        expect(findSkillByKey([EMBED], "ticket-triage")).toBe(EMBED)
-        expect(findSkillByKey([EMBED], "ticket-triage-4k2p")).toBe(EMBED)
-        expect(findSkillByKey([TRIAGE], "other")).toBeUndefined()
+        expect(skillIndexOf([EMBED], "ticket-triage")).toBe(0)
+        expect(skillIndexOf([TRIAGE], "other")).toBe(-1)
     })
 })
 
-describe("agent-only skill", () => {
-    it("Save writes this skill into the agent configuration and leaves the others", async () => {
-        await openSkill("ticket-triage")
-        await findByText("Only available to this agent")
-        expect(currentCrumb("ticket-triage")).toBeTruthy()
-        const description = (await findByText(
-            "",
-            'textarea[placeholder="When the agent should reach for this skill"]',
-        )) as HTMLTextAreaElement
-        await change(description, "Triage every new ticket")
-        await click(byText("Save"))
-        expect(writer.update).toHaveBeenCalledTimes(1)
+describe("skill view", () => {
+    // A save once stored `skills: []` over entries the panel did not write.
+    it("Save leaves every entry the panel did not write byte-identical", async () => {
+        const others = [
+            EMBED,
+            {"@ag.embed": {"@ag.references": {file: "/tmp/agenta/gstack-autoplan/SKILL.md"}}},
+            {
+                "@ag.embed": {
+                    "@ag.references": {workflow: {slug: "__ag__getting_started_with_agenta"}},
+                    "@ag.selector": {path: "parameters.skill"},
+                },
+            },
+        ]
+        const stored = JSON.stringify(others)
+        const mine = {name: "labels", description: "d", body: "b"}
+        writer.agent = {skills: [...others, mine]}
+        const AgentOnlySkillBody: SkillsBridge["AgentOnlySkillBody"] = ({onReplace}) =>
+            createElement("button", {onClick: () => onReplace({...mine, body: "c"})}, "save")
+        await openSkill("labels", {AgentOnlySkillBody})
+        await click(await findByText("save"))
+        const next = writer.agent.skills as unknown[]
+        expect(JSON.stringify(next.slice(0, 3))).toBe(stored)
+        expect(next[3]).toEqual({...mine, body: "c"})
+    })
+
+    it("writes an agent-only skill back in place and leaves the others", async () => {
+        const next = {...TRIAGE, description: "Triage every new ticket"}
+        const AgentOnlySkillBody: SkillsBridge["AgentOnlySkillBody"] = ({entry, onReplace}) =>
+            createElement("button", {onClick: () => onReplace(next)}, `edit:${String(entry.name)}`)
+        await openSkill("ticket-triage", {AgentOnlySkillBody})
+        await click(await findByText("edit:ticket-triage"))
         expect(writer.agent.skills).toEqual([
             {name: "plain-writing", description: "d", body: "b"},
-            {...TRIAGE, description: "Triage every new ticket"},
+            next,
         ])
-        await waitFor(() => expect(byText("Only available to this agent")).toBeUndefined())
     })
 
-    it("Publish swaps the skill for the registry reference in place", async () => {
-        const publishInlineSkill = vi.fn(async () => ({entry: EMBED}))
-        const RegistrySkillBody = ({params}: {params: {slug: string}}) =>
-            createElement("span", null, `registry:${params.slug}`)
-        await openSkill("ticket-triage", {publishInlineSkill, RegistrySkillBody})
-        await openMenu(await findByText("", 'button[aria-label="Skill actions"]'))
-        await click(await findByText("Publish to skill registry"))
-        expect(publishInlineSkill).toHaveBeenCalledWith(TRIAGE)
-        expect((writer.agent.skills as unknown[])[1]).toBe(EMBED)
-        await findByText("registry:ticket-triage-4k2p")
+    it("shows the registry body once the skill is a reference, still at its old address", async () => {
+        const AgentOnlySkillBody: SkillsBridge["AgentOnlySkillBody"] = ({onReplace}) =>
+            createElement("button", {onClick: () => onReplace(EMBED)}, "publish")
+        await openSkill("ticket-triage", {AgentOnlySkillBody, RegistrySkillBody})
+        await click(await findByText("publish"))
+        await openSkill("ticket-triage", {AgentOnlySkillBody, RegistrySkillBody})
+        await findByText("registry:ticket-triage-4k2p:false")
     })
 
-    it("Publish is off while a file path is one Save refuses", async () => {
-        const publishInlineSkill = vi.fn(async () => ({entry: EMBED}))
-        writer.agent = {skills: [{...TRIAGE, files: [{path: "../notes.txt", content: "x"}]}]}
-        await openSkill("ticket-triage", {publishInlineSkill})
-        await openMenu(await findByText("", 'button[aria-label="Skill actions"]'))
-        await click(await findByText("Publish to skill registry"))
-        expect(publishInlineSkill).not.toHaveBeenCalled()
-    })
-})
-
-describe("registry skill and removed skill", () => {
-    it("a registry skill renders the bridge's registry body with its slug", async () => {
+    it("a person who cannot edit the agent gets the registry skill read only", async () => {
         writer.agent = {skills: [EMBED]}
-        const RegistrySkillBody = ({params}: {params: {slug: string}}) =>
-            createElement("span", null, `registry:${params.slug}`)
+        writer.readOnly = true
         await openSkill("ticket-triage-4k2p", {RegistrySkillBody})
-        await findByText("registry:ticket-triage-4k2p")
+        await findByText("registry:ticket-triage-4k2p:true")
     })
 
     it("a skill that left the agent shows the removed state, never another skill", async () => {
         writer.agent = {skills: [{name: "plain-writing", description: "d", body: "b"}]}
-        await openSkill("ticket-triage")
+        await openSkill("ticket-triage", {})
         await findByText("This skill is no longer in the agent.")
+        expect(currentCrumb("ticket-triage")).toBeTruthy()
         expect(byText("plain-writing")).toBeUndefined()
     })
 })

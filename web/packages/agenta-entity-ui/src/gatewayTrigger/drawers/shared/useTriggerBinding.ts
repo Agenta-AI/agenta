@@ -11,11 +11,17 @@ import {useMemo} from "react"
 import {
     workflowMolecule,
     workflowRevisionsListQueryStateAtomFamily,
-    workflowVariantsListQueryStateAtomFamily,
 } from "@agenta/entities/workflow"
 import {useAtomValue} from "jotai"
 
-import type {TriggerReferences} from "./RunVersionField"
+interface StoredReference {
+    id?: string | null
+    slug?: string | null
+    version?: string | null
+    [key: string]: unknown
+}
+/** A trigger's stored `data.references`. */
+type TriggerReferences = Record<string, StoredReference> | null | undefined
 
 export type TriggerBindingMode = "latest" | "pinned"
 
@@ -90,8 +96,7 @@ export const EMPTY_BINDING: TriggerBinding = {
 
 /**
  * Read a stored `data.references` family back into a binding. A pinned reference names the
- * revision but not always its variant, which {@link useTriggerBinding} fills in from the
- * revision entity.
+ * revision but not always its variant; {@link useBoundRevision} reads the revision itself.
  */
 export function parseStoredBinding(references: TriggerReferences): TriggerBinding {
     if (!references) return EMPTY_BINDING
@@ -111,110 +116,6 @@ export function parseStoredBinding(references: TriggerReferences): TriggerBindin
     if (revisionId) return {mode: "pinned", workflowId, variantId: null, revisionId, family}
     const variantId = references[keys.variant]?.id ?? null
     return {mode: "latest", workflowId, variantId, revisionId: null, family}
-}
-
-/**
- * Complete a binding from whatever the drawer knows.
- *
- * - Edit: `storedReferences` wins outright, so opening a trigger can never rebind it.
- * - Playground create: the open revision already names its variant.
- * - Settings create: the chosen agent names the workflow; the variant follows only when the app
- *   has exactly one. Otherwise it stays null and the version picker asks.
- */
-export function useTriggerBinding({
-    storedReferences,
-    playgroundEntityId,
-    agentWorkflowId,
-}: {
-    storedReferences?: TriggerReferences
-    playgroundEntityId?: string
-    agentWorkflowId?: string | null
-}): TriggerBinding {
-    // `{}` is truthy but names nothing; treating it as stored would strand the create paths
-    // on an all-null binding the version picker can't resolve.
-    const stored = useMemo(() => {
-        if (!storedReferences || Object.keys(storedReferences).length === 0) return null
-        const parsed = parseStoredBinding(storedReferences)
-        return parsed.workflowId || parsed.variantId || parsed.revisionId ? parsed : null
-    }, [storedReferences])
-
-    // A pinned reference carries the revision id; its variant lives on the revision entity.
-    const pinnedRevision = useAtomValue(
-        workflowMolecule.selectors.data(stored?.revisionId ?? ""),
-    ) as {workflow_variant_id?: string | null; workflow_id?: string | null} | null
-
-    // The playground's open revision names both its workflow and its variant.
-    const playgroundRevision = useAtomValue(
-        workflowMolecule.selectors.data(playgroundEntityId ?? ""),
-    ) as {workflow_variant_id?: string | null; workflow_id?: string | null} | null
-
-    // The user picked a different agent than the stored one: the stored variant/revision belong
-    // to the old agent, so the binding starts over on the new one.
-    const rebound =
-        !!agentWorkflowId && !!stored?.workflowId && agentWorkflowId !== stored.workflowId
-
-    // Must follow the rebind, or the single-variant fallback below would pick the OLD agent's
-    // variant and bind the new agent to a foreign one.
-    const variants = useAtomValue(
-        workflowVariantsListQueryStateAtomFamily(
-            rebound
-                ? agentWorkflowId
-                : (stored?.workflowId ?? agentWorkflowId ?? playgroundRevision?.workflow_id ?? ""),
-        ),
-    )
-
-    return useMemo(() => {
-        if (stored) {
-            if (rebound) {
-                const only = variants.data.length === 1 ? variants.data[0] : null
-                return {
-                    mode: "latest",
-                    workflowId: agentWorkflowId,
-                    variantId: only?.id ?? null,
-                    revisionId: null,
-                    family: stored.family,
-                }
-            }
-            return {
-                ...stored,
-                // A variant-only binding names no artifact, and without one the version list has
-                // nothing to query — fall back to the open agent's workflow, which is the same
-                // artifact. Never overrides a stored id, so it can't rebind the trigger.
-                workflowId:
-                    stored.workflowId ??
-                    pinnedRevision?.workflow_id ??
-                    playgroundRevision?.workflow_id ??
-                    agentWorkflowId ??
-                    null,
-                variantId: stored.variantId ?? pinnedRevision?.workflow_variant_id ?? null,
-            }
-        }
-        if (playgroundEntityId) {
-            return {
-                mode: "latest",
-                workflowId: playgroundRevision?.workflow_id ?? playgroundEntityId,
-                variantId: playgroundRevision?.workflow_variant_id ?? null,
-                revisionId: null,
-                family: "application",
-            }
-        }
-        const only = variants.data.length === 1 ? variants.data[0] : null
-        return {
-            mode: "latest",
-            workflowId: agentWorkflowId ?? null,
-            variantId: only?.id ?? null,
-            revisionId: null,
-            family: "application",
-        }
-    }, [
-        stored,
-        rebound,
-        pinnedRevision,
-        playgroundEntityId,
-        playgroundRevision,
-        agentWorkflowId,
-        variants,
-    ])
 }
 
 /** The revision row a binding points at: the pinned one, else the variant's newest. */

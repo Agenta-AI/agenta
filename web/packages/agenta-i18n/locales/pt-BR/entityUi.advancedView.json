@@ -1,5 +1,13 @@
 {
-    "toolsSummary_one": "{{policy}} · {{count}} ferramenta",
-    "toolsSummary_many": "{{policy}} · {{count}} ferramentas",
-    "toolsSummary_other": "{{policy}} · {{count}} ferramentas"
+    "advanced": "Avançado",
+    "loading": "Carregando configurações",
+    "sandbox": "Sandbox",
+    "sandboxHint": "Onde as ferramentas e o código do agente são executados.",
+    "runsIn": "Executa em",
+    "edited": "Editado",
+    "editedNotSaved": "Editado, ainda não salvo.",
+    "agentaTools": "Ferramentas da Agenta",
+    "agentaToolsHint": "Ferramentas que seu agente pode usar onde quer que seja executado.",
+    "buildKit": "Kit de criação",
+    "buildKitHint": "Ferramentas que o agente usa para se construir."
 }

@@ -68,8 +68,9 @@ vi.mock("jotai", async (importOriginal) => ({
     useSetAtom: () => async () => undefined,
 }))
 
-import McpConnectJourney from "../../src/mcpEndpoint/McpConnectJourney"
 import {consentPopupFeatures} from "../../src/shared/consentPopupFeatures"
+
+import {ConnectHarness} from "./mcpConnectHarness"
 
 /** jsdom has none, and a Radix trigger on the reconnect screen measures itself on mount. */
 class StubResizeObserver {
@@ -168,7 +169,7 @@ let setOpen: (open: boolean) => void
 const Host = () => {
     const [open, setOpenState] = useState(true)
     setOpen = setOpenState
-    return createElement(McpConnectJourney, {open, onClose: () => setOpenState(false)})
+    return createElement(ConnectHarness, {open, onClose: () => setOpenState(false)})
 }
 
 /** The connection whose login was revoked, as every Reconnect entry point hands it over. */
@@ -184,7 +185,7 @@ const REVOKED = {
 const ReconnectHost = () => {
     const [open, setOpenState] = useState(true)
     setOpen = setOpenState
-    return createElement(McpConnectJourney, {
+    return createElement(ConnectHarness, {
         open,
         onClose: () => setOpenState(false),
         reconnect: REVOKED,
@@ -306,8 +307,7 @@ describe("the rendered journey", () => {
         // waits. Reading that status as busy disabled Connect and Cancel together, and the
         // press that would have resolved it was the one disabled: no way forward and no way
         // back but the close X (round 6c, D-R6C-4).
-        expect(document.body.textContent).toContain("Reconnect MCP server")
-        expect(button("Connect")?.disabled).toBe(false)
+        expect(button("Reconnect")?.disabled).toBe(false)
         expect(button("Cancel")?.disabled).toBe(false)
 
         // And nothing has gone to the provider yet, because nobody has pressed anything.
@@ -318,7 +318,7 @@ describe("the rendered journey", () => {
 
     it("starts the work on the press, which is what the wait was for", async () => {
         await openReconnect()
-        await press(button("Connect"))
+        await press(button("Reconnect"))
 
         // The press is what opens the provider's window, so it is also what may start
         // discovery: an engine refuses `window.open` once a promise has resolved. Enabling
@@ -339,7 +339,7 @@ describe("the rendered journey", () => {
         )
 
         await openReconnect()
-        await press(button("Connect"))
+        await press(button("Reconnect"))
 
         // Re-renders while discovery is in flight, which is when the defect fired.
         for (let i = 0; i < 3; i++) {
@@ -368,7 +368,7 @@ describe("the rendered journey", () => {
         discoverMcpConnect.mockRejectedValueOnce(new Error("discovery is down"))
 
         await openReconnect()
-        await press(button("Connect"))
+        await press(button("Reconnect"))
         expect(discoverMcpConnect).toHaveBeenCalledTimes(1)
 
         // The refusal screen offers Try again, which opens a window and starts over.
@@ -550,13 +550,13 @@ describe("an OAuth reconnect's saved settings", () => {
 
         await openReconnect()
         // An early click does nothing: the empty fields would save over the saved app.
-        expect(button("Connect")?.disabled).toBe(true)
-        await press(button("Connect"))
+        expect(button("Reconnect")?.disabled).toBe(true)
+        await press(button("Reconnect"))
         expect(discoverMcpConnect).not.toHaveBeenCalled()
 
         await act(async () => read.release({count: 1, endpoints: [savedRow]}))
         await settle()
-        expect(button("Connect")?.disabled).toBe(false)
+        expect(button("Reconnect")?.disabled).toBe(false)
     })
 
     it("keeps the scopes asked for last time, whichever answer arrives first", async () => {
@@ -577,18 +577,16 @@ describe("an OAuth reconnect's saved settings", () => {
         expect(boxes.map((box) => box.getAttribute("aria-checked"))).toEqual(["true", "false"])
     })
 
-    it("says when they could not be read, and reads them again on Try again", async () => {
+    it("says when they could not be read, and reads them again on Retry", async () => {
         queryMcpEndpoints.mockRejectedValueOnce(new Error("down"))
 
         await openReconnect()
-        expect(document.body.textContent).toContain(
-            "The saved OAuth settings could not be read. Try again.",
-        )
+        expect(document.body.textContent).toContain("Could not read the saved OAuth settings.")
 
         queryMcpEndpoints.mockResolvedValue({count: 1, endpoints: [savedRow]})
-        await press(button("Try again"))
-        expect(document.body.textContent).not.toContain("could not be read")
-        expect(button("Connect")?.disabled).toBe(false)
+        await press(button("Retry"))
+        expect(document.body.textContent).not.toContain("Could not read")
+        expect(button("Reconnect")?.disabled).toBe(false)
     })
 })
 
@@ -652,9 +650,9 @@ describe("one form: the address checks itself", () => {
         await settle()
         expect(probeMcpUrl).toHaveBeenCalledTimes(1)
         // The answer opens the rest of the same form under the address.
-        expect(field("Server URL")?.value).toBe("https://mcp.acme.test/")
+        expect(document.body.textContent).toContain("https://mcp.acme.test/")
         expect(field("Name")).toBeTruthy()
-        expect(document.querySelector('[data-testid="mcp-probe-result"]')).toBeTruthy()
+        expect(document.body.textContent).toContain("Reachable")
     })
 
     it("takes typing while a check runs, and drops that check's late answer", async () => {
@@ -682,7 +680,7 @@ describe("one form: the address checks itself", () => {
             }),
         )
         await settle()
-        expect(document.querySelector('[data-testid="mcp-probe-result"]')).toBeNull()
+        expect(document.body.textContent).not.toContain("Reachable")
         expect(field("Server URL")!.value).toBe("https://mcp.other.test/")
 
         // The new address gets its own check.
@@ -694,6 +692,22 @@ describe("one form: the address checks itself", () => {
             undefined,
             undefined,
         )
+    })
+
+    it("Change shows the address again, and leaving it unchanged checks nothing again", async () => {
+        await openJourney()
+        await typeInto(field("Server URL")!, "https://mcp.acme.test/")
+        await checkAddress()
+        await press(button("Change"))
+        expect(field("Server URL")!.value).toBe("https://mcp.acme.test/")
+        await act(async () => {
+            field("Server URL")!.dispatchEvent(new FocusEvent("focusout", {bubbles: true}))
+        })
+        await settle()
+
+        expect(field("Server URL")).toBeNull()
+        expect(document.body.textContent).toContain("Reachable")
+        expect(probeMcpUrl).toHaveBeenCalledTimes(1)
     })
 
     it("checks when the field is left", async () => {

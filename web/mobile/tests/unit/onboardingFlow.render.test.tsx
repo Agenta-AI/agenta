@@ -59,7 +59,6 @@ vi.mock("@agenta/shared/api/env", async (importOriginal) => ({
 }))
 vi.mock("@agenta/entity-ui/secretProvider", () => ({
     KEY_PROVIDERS: [],
-    ProviderDrawer: () => null,
     providerIconFor: () => () => null,
     subscriptionSignInView: {},
     subscriptionTokenView: {},

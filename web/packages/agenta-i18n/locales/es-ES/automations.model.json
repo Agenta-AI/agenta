@@ -9,9 +9,6 @@
     "eventWhenNone": "Cuando llega su evento",
     "eventWhenApp": "Cuando {{app}}",
     "eventWhenIn": "Cuando {{event}} en {{app}}",
-    "runCount_one": "{{count}} ejecución en los últimos {{days}} días",
-    "runCount_many": "{{count}} ejecuciones en los últimos {{days}} días",
-    "runCount_other": "{{count}} ejecuciones en los últimos {{days}} días",
     "dayToday": "Hoy",
     "dayYesterday": "Ayer",
     "dayEarlier": "Anteriores",
@@ -23,10 +20,11 @@
     "outcomeSucceeded": "Correcta",
     "outcomeFailed": "Fallida",
     "outcomeRunning": "En curso",
-    "skippedNeedsSetup": "Omitida: el agente necesita configuración",
+    "skippedNeedsSetup": "El agente necesita configuración",
     "failureConnection": "La conexión con la app ya no es válida. Vuelve a conectarla y activa de nuevo la automatización.",
     "failurePrepare": "No se pudo preparar la ejecución con los datos de este evento.",
     "failureStart": "No se pudo iniciar el agente.",
     "failureStopped": "El agente se detuvo antes de terminar.",
-    "failureWithDetail": "{{lead}} {{detail}}"
+    "failureWithDetail": "{{lead}} {{detail}}",
+    "outcomeSkipped": "Omitida"
 }

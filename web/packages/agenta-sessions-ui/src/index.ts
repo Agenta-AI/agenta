@@ -70,14 +70,16 @@ export {withSessionShortcutKeys, withShortcutKey} from "./menuShortcut"
 export {
     useSessionActions,
     sessionMenuAccess,
+    type SessionActionFailure,
     type SessionActionTarget,
+    type SessionActionWords,
     type SessionMenuAccess,
     type SessionLocalCache,
     type UseSessionActionsOptions,
 } from "./useSessionActions"
 export {
     createSessionAutomationActions,
-    type SessionAutomationDrawerOpeners,
+    type SessionAutomationOpeners,
 } from "./sessionAutomationActions"
 export {default as SessionRowActions, type SessionRowTarget} from "./SessionRowActions"
 export {default as InlineRenameInput} from "./InlineRenameInput"

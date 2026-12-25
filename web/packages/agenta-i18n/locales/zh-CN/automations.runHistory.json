@@ -1,4 +1,7 @@
 {
     "openInNewTab": "在新标签页中打开运行历史",
-    "openRunInNewTab": "在新标签页中打开此次运行"
+    "openRunInNewTab": "在新标签页中打开此次运行",
+    "run": "运行",
+    "loadingRun": "正在加载运行",
+    "loadRunFailed": "无法加载此运行"
 }

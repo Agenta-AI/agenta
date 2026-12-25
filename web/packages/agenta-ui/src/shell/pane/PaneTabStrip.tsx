@@ -49,12 +49,13 @@ export function PaneTabStrip<Id extends string>({
 
     const close = async (id: Id) => {
         await onClose?.(id)
-        // The closed tab held the focus: it moves to the tab that is active now.
-        requestAnimationFrame(() =>
+        // The closed tab held the focus: it moves to the tab that is active now. A kept tab keeps it.
+        requestAnimationFrame(() => {
+            if (nodeOf(id)) return
             ref.current
                 ?.querySelector<HTMLElement>("[role=tab][aria-selected=true]")
-                ?.focus({preventScroll: true}),
-        )
+                ?.focus({preventScroll: true})
+        })
     }
 
     const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {

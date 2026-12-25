@@ -12,15 +12,15 @@ import {
     type CronTimeOfDay,
     type ScheduleBuilderState,
 } from "@agenta/entities/gatewayTrigger"
-import {createT, useT} from "@agenta/i18n"
+import {useT} from "@agenta/i18n"
 import scheduleCatalog from "@agenta/i18n/catalogs/entityUi.scheduleBuilder"
 import scheduleTextCatalog from "@agenta/i18n/catalogs/entityUi.scheduleText"
-import {message} from "@agenta/ui/app-message"
 import {TimePicker} from "@agenta/ui/composed"
 import {
     Button,
     cn,
     Field,
+    FieldHelp,
     Input,
     Popover,
     PopoverContent,
@@ -39,8 +39,6 @@ import {scheduleTextNow} from "../scheduleText"
 // The row shows the schedule in words plus the next run; everything editable lives in the
 // popover, so the form reads as five short fields rather than an open control panel.
 // ---------------------------------------------------------------------------
-
-const tNow = createT(scheduleCatalog)
 
 const CADENCES = [
     {value: "hourly", label: "entityUi.scheduleBuilder.cadenceHourly"},
@@ -195,25 +193,28 @@ export function ScheduleBuilderPanel({
 }) {
     const {builder, nextLine, validation, emit, setCronText, selectCadence} = controls
     const t = useT(scheduleCatalog)
+    // The two times of a refused edit; any accepted change clears it.
+    const [refused, setRefused] = useState<[string, string] | null>(null)
+    useEffect(() => setRefused(null), [value])
 
     return (
         <div className="flex flex-col gap-3.5">
             <ChipRow label={t("entityUi.scheduleBuilder.cadence")}>
                 {CADENCES.map((c) => (
-                    <Chip
+                    <PickerChip
                         key={c.value}
                         active={c.value === builder.cadence}
                         onClick={() => selectCadence(c.value)}
                     >
                         {t(c.label)}
-                    </Chip>
+                    </PickerChip>
                 ))}
             </ChipRow>
 
             {builder.cadence === "weekly" && (
                 <ChipRow label={t("entityUi.scheduleBuilder.days")}>
                     {WEEKDAYS.map((d) => (
-                        <Chip
+                        <PickerChip
                             key={d.value}
                             active={builder.weekdays.includes(d.value)}
                             onClick={() =>
@@ -224,7 +225,7 @@ export function ScheduleBuilderPanel({
                             }
                         >
                             {t(d.label)}
-                        </Chip>
+                        </PickerChip>
                     ))}
                 </ChipRow>
             )}
@@ -263,24 +264,24 @@ export function ScheduleBuilderPanel({
                 <>
                     <ChipRow label={t("entityUi.scheduleBuilder.every")}>
                         {intervalOptions(builder.everyNHours).map((n) => (
-                            <Chip
+                            <PickerChip
                                 key={n}
                                 active={n === builder.everyNHours}
                                 onClick={() => emit({...builder, everyNHours: n})}
                             >
                                 {t("entityUi.scheduleBuilder.hoursChip", {hours: n})}
-                            </Chip>
+                            </PickerChip>
                         ))}
                     </ChipRow>
                     <ChipRow label={t("entityUi.scheduleBuilder.atMinute")}>
                         {minuteOptions(builder.times[0]?.minute ?? 0).map((m) => (
-                            <Chip
+                            <PickerChip
                                 key={m}
                                 active={m === (builder.times[0]?.minute ?? 0)}
                                 onClick={() => emit({...builder, times: [{hour: 0, minute: m}]})}
                             >
                                 :{String(m).padStart(2, "0")}
-                            </Chip>
+                            </PickerChip>
                         ))}
                     </ChipRow>
                 </>
@@ -288,7 +289,12 @@ export function ScheduleBuilderPanel({
 
             {builder.cadence === "custom" && (
                 <div className="flex flex-col gap-1.5">
-                    <FieldLabel>{t("entityUi.scheduleBuilder.expression")}</FieldLabel>
+                    <span className="flex items-center gap-1.5">
+                        <FieldLabel>{t("entityUi.scheduleBuilder.expression")}</FieldLabel>
+                        <FieldHelp label={t("entityUi.scheduleBuilder.expression")}>
+                            {t("entityUi.scheduleBuilder.cronHelp")}
+                        </FieldHelp>
+                    </span>
                     <Input
                         placeholder={t("entityUi.scheduleBuilder.cronPlaceholder")}
                         value={value}
@@ -297,17 +303,31 @@ export function ScheduleBuilderPanel({
                         aria-label={t("entityUi.scheduleBuilder.cronAria")}
                         className="font-mono"
                     />
-                    <span className="text-meta leading-snug text-muted-foreground">
-                        {t("entityUi.scheduleBuilder.cronHelp")}
-                    </span>
                 </div>
             )}
 
             {builder.cadence !== "custom" && builder.cadence !== "hourly" && (
-                <TimesField times={builder.times} onChange={(times) => emit({...builder, times})} />
+                <TimesField
+                    times={builder.times}
+                    onChange={(times) => emit({...builder, times})}
+                    onRefused={(first, second) => setRefused([first, second])}
+                />
             )}
 
-            {nextLine ? <span className="text-meta text-muted-foreground">{nextLine}</span> : null}
+            {refused ? (
+                <span role="alert" className="text-meta text-destructive">
+                    {t("entityUi.scheduleBuilder.timesConflict", {
+                        first: refused[0],
+                        second: refused[1],
+                    })}
+                </span>
+            ) : !validation.valid ? (
+                <span role="alert" className="text-meta text-destructive">
+                    {validation.error}
+                </span>
+            ) : nextLine ? (
+                <span className="text-meta text-muted-foreground">{nextLine}</span>
+            ) : null}
         </div>
     )
 }
@@ -366,25 +386,34 @@ export function ScheduleBuilderField({
 // TimesField — one or more run times. The last one can't be removed, so the list is never
 // empty (an empty list would emit `0 0 * * *` and silently reschedule to midnight). Cron's
 // minute and hour fields are independent, so a time that would force cross-product runs is
-// refused with a hint to use a second schedule.
+// refused, and the line under the times says so.
 // ---------------------------------------------------------------------------
 
 function TimesField({
     times,
     onChange,
+    onRefused,
 }: {
     times: CronTimeOfDay[]
     onChange: (times: CronTimeOfDay[]) => void
+    /** The new time and the one it cannot share a schedule with. */
+    onRefused: (first: string, second: string) => void
 }) {
     const t = useT(scheduleCatalog)
     const sorted = sortTimes(times)
 
-    const commit = (next: CronTimeOfDay[]) => {
-        if (!timesFormCleanGrid(next)) {
-            message.warning(tNow("entityUi.scheduleBuilder.gridWarning"))
+    const commit = (others: CronTimeOfDay[], added: CronTimeOfDay) => {
+        const next = [...others, added]
+        if (timesFormCleanGrid(next)) {
+            onChange(sortTimes(next))
             return
         }
-        onChange(sortTimes(next))
+        // Two times that differ in both fields are what cron cannot combine.
+        const other =
+            others.find((time) => time.hour !== added.hour && time.minute !== added.minute) ??
+            others[0]
+        const [first, second] = sortTimes([other, added])
+        onRefused(fmtTime(first), fmtTime(second))
     }
 
     // Appends the first free 5-minute slot from 09:00; the new field is immediately editable.
@@ -397,15 +426,15 @@ function TimesField({
                 slot.hour = (slot.hour + 1) % 24
             }
         }
-        commit([...sorted, slot])
+        commit(sorted, slot)
     }
 
     // Rejected edits keep the old value: the input is controlled off `times`.
     const setTimeAt = (index: number, next: string) => {
-        const t = parseTime(next)
-        if (!t) return
-        if (sorted.some((x, i) => i !== index && sameTime(x, t))) return
-        commit(sorted.map((x, i) => (i === index ? t : x)))
+        const time = parseTime(next)
+        const others = sorted.filter((_, i) => i !== index)
+        if (!time || others.some((other) => sameTime(other, time))) return
+        commit(others, time)
     }
 
     return (
@@ -454,7 +483,8 @@ function TimesField({
 // Bits
 // ---------------------------------------------------------------------------
 
-function Chip({
+/** One choice of a chip row. */
+export function PickerChip({
     active,
     onClick,
     children,
@@ -470,7 +500,7 @@ function Chip({
             aria-pressed={active}
             onClick={onClick}
             className={cn(
-                "flex h-control-sm cursor-pointer items-center justify-center rounded-md border border-solid border-border-muted px-2.5 py-0 font-[inherit] text-label text-foreground outline-none transition-colors",
+                "flex h-control-sm shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md in-data-[part-size=phone]:h-11 border border-solid border-border-muted px-2.5 py-0 font-[inherit] text-label text-foreground outline-none transition-colors",
                 "focus-ring",
                 active ? "bg-selected" : "bg-background hover:bg-accent",
             )}

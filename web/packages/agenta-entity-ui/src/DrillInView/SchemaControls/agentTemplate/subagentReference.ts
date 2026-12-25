@@ -1,5 +1,6 @@
 import type {WorkflowReferenceBridge} from "@agenta/editor/drill-in"
 import type {ConfigItemRef} from "@agenta/ui/view-stack"
+import deepEqual from "fast-deep-equal"
 
 import {toolReferenceSlug} from "./itemDescriptors"
 
@@ -86,12 +87,6 @@ export function uniqueSlugRef(tool: unknown, tools: unknown[]): ConfigItemRef | 
     return findSubagentIndex(tools, ref) >= 0 ? ref : null
 }
 
-/** The tools without the subagent `ref` names; unchanged when it is gone already. */
-export function removeSubagentByRef(tools: unknown[], ref: ConfigItemRef): unknown[] {
-    const index = findSubagentIndex(tools, ref)
-    return index < 0 ? tools : tools.filter((_, i) => i !== index)
-}
-
 /** The tools with the description of the subagent `ref` names set; unchanged when it is gone. */
 export function setSubagentDescription(
     tools: unknown[],
@@ -143,9 +138,63 @@ export const addSubagentReference = (
 ): unknown[] =>
     tools.some((tool) => toolReferenceSlug(tool) === reference.slug) ? tools : [...tools, reference]
 
+/** What a remove names: one saved entry, or every entry of an agent (the "Add subagents" list). */
+export type SubagentMatch = {kind: "entry"; tool: unknown} | {kind: "slug"; slug: string}
+
+/** A removed entry and what Undo needs to put it back. */
+export interface RemovedSubagent {
+    /** Its place in the list it was removed from. */
+    index: number
+    tool: unknown
+    /** How many entries its agent had then, itself included. */
+    count: number
+}
+
+const sameAgent = (a: unknown, b: unknown): boolean => {
+    const slug = toolReferenceSlug(a)
+    return slug ? toolReferenceSlug(b) === slug : deepEqual(a, b)
+}
+const countOf = (tools: unknown[], tool: unknown): number =>
+    tools.filter((other) => sameAgent(tool, other)).length
+
+/** The tools without the entries `match` names, and those entries. */
+export function takeSubagents(
+    tools: unknown[],
+    match: SubagentMatch,
+): {tools: unknown[]; removed: RemovedSubagent[]} {
+    // Two identical entries are the same thing: the first one goes.
+    const first =
+        match.kind === "entry" ? tools.findIndex((tool) => deepEqual(tool, match.tool)) : -1
+    const taken = (tool: unknown, index: number) =>
+        match.kind === "entry" ? index === first : toolReferenceSlug(tool) === match.slug
+    return {
+        tools: tools.filter((tool, index) => !taken(tool, index)),
+        removed: tools.flatMap((tool, index) =>
+            taken(tool, index) ? [{index, tool, count: countOf(tools, tool)}] : [],
+        ),
+    }
+}
+
+/** Puts the removed entries back in their places; one that the person added again stays single. */
+export const restoreSubagents = (tools: unknown[], removed: RemovedSubagent[]): unknown[] =>
+    removed.reduce<unknown[]>((next, {index, tool, count}) => {
+        if (countOf(next, tool) >= count) return next
+        return [...next.slice(0, index), tool, ...next.slice(index)]
+    }, tools)
+
+/** The agent's saved subagent slugs, in list order. */
+export const savedSubagentSlugs = (tools: unknown[]): string[] =>
+    tools.map(toolReferenceSlug).filter((slug): slug is string => Boolean(slug))
+
 /**
- * The tools without any entry for the agent `slug` names. The picker removes by slug, not by
- * item key: an older entry that stores a `name` is still the same agent to the person.
+ * A subagent's name. The agent's CURRENT name wins: a reference saved before #6444 still carries a
+ * copy that a rename never reached, and it is only a placeholder until that name resolves.
  */
-export const removeSubagentSlug = (tools: unknown[], slug: string): unknown[] =>
-    tools.filter((tool) => toolReferenceSlug(tool) !== slug)
+export const subagentName = (tool: unknown, currentName?: string | null): string | undefined => {
+    const stored = (tool as {name?: unknown} | null)?.name
+    return (
+        currentName ||
+        (typeof stored === "string" && stored ? stored : undefined) ||
+        toolReferenceSlug(tool)
+    )
+}

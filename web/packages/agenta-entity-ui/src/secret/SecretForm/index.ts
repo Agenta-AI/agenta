@@ -4,4 +4,5 @@ export {
     type UseSecretFormOptions,
     type SecretFormController,
     type SavedSecret,
+    type SecretSaveResult,
 } from "./useSecretForm"

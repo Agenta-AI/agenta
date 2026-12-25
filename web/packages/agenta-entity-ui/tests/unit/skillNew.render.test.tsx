@@ -1,17 +1,23 @@
 /**
  * "Add skills" and "New skill" in the agent: each row click adds or removes a skill in the agent
  * configuration at once; "New skill" opens at depth 2 and a created skill is added to the
- * agent. The Skills section header has Manage and "+"; its bin asks first.
+ * agent. A row of the Skills section removes its skill at once, with Undo.
  */
 import {act, createElement} from "react"
 
 import {DrillInUIProvider, type SkillsBridge} from "@agenta/editor/drill-in"
+import {ListGroup} from "@agenta/ui/composed"
+import {PaneShell} from "@agenta/ui/pane"
 import {ViewStackHost, useViewStack} from "@agenta/ui/view-stack"
 import {createRoot, type Root} from "react-dom/client"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 
 import {isReadOnlySkill} from "../../src/DrillInView/SchemaControls/agentTemplate/agentConfigScope"
 import {skillsSection} from "../../src/DrillInView/SchemaControls/agentTemplate/sections/SkillsSection"
+import {
+    restoreSkill,
+    takeSkill,
+} from "../../src/DrillInView/SchemaControls/agentTemplate/useSkillRemoval"
 import {skillAddView} from "../../src/DrillInView/SchemaControls/agentTemplate/views/skillAddView"
 
 import {byText, click, crumb, currentCrumb, findByText} from "./domHelpers"
@@ -75,15 +81,10 @@ const bridge: Partial<SkillsBridge> = {
             ),
             createElement("button", {onClick: onNewSkill}, "new"),
         ),
-    NewSkillBody: ({onCreated, onDone}) =>
+    NewSkillBody: ({onFinish}) =>
         createElement(
             "button",
-            {
-                onClick: () => {
-                    onCreated([embed("weekly-digest-5e3f", "weekly-digest")])
-                    onDone?.()
-                },
-            },
+            {onClick: () => onFinish([embed("weekly-digest-5e3f", "weekly-digest")])},
             "create weekly-digest",
         ),
 }
@@ -169,82 +170,42 @@ describe("Add skills", () => {
 })
 
 describe("Skills section remove", () => {
-    const renderSection = async (removeItem: (kind: string, index: number) => void) => {
-        const section = skillsSection({
+    const section = () => {
+        const result = skillsSection({
             t: ((key: string) => key) as never,
             hasSkills: true,
             fieldTitle: (_f, fallback) => fallback,
-            sectionIndicator: () => undefined,
-            skills: [TRIAGE, INLINE],
+            skills: writer.agent.skills as unknown[],
+            revisionId: "rev-1",
             handleAddSkill: () => undefined,
             openSkillItem: () => undefined,
-            removeItem: removeItem as never,
-            closeEditor: () => undefined,
-            readOnlySkill: (skill: unknown) => isReadOnlySkill(skill, null),
-            skillStatusFor: () => undefined,
+            readOnlySkill: (skill) => isReadOnlySkill(skill, null),
         })
-        if (!section) throw new Error("no section")
-        await render(<>{section.content}</>)
-    }
-    it('says "None" when the agent has no skill', () => {
-        const section = skillsSection({
-            t: ((key: string) => key) as never,
-            hasSkills: true,
-            fieldTitle: (_f, fallback) => fallback,
-            sectionIndicator: () => undefined,
-            skills: [],
-            handleAddSkill: () => undefined,
-            openSkillItem: () => undefined,
-            removeItem: () => undefined,
-            closeEditor: () => undefined,
-            readOnlySkill: (skill: unknown) => isReadOnlySkill(skill, null),
-            skillStatusFor: () => undefined,
-        })
-        expect(section && section.summary).toBe("None")
-    })
-    it('the header has one "+", and it opens the add list', async () => {
-        const handleAddSkill = vi.fn()
-        const section = skillsSection({
-            t: ((key: string) => key) as never,
-            hasSkills: true,
-            fieldTitle: (_f, fallback) => fallback,
-            sectionIndicator: () => undefined,
-            skills: [],
-            handleAddSkill,
-            openSkillItem: () => undefined,
-            removeItem: () => undefined,
-            closeEditor: () => undefined,
-            readOnlySkill: (skill: unknown) => isReadOnlySkill(skill, null),
-            skillStatusFor: () => undefined,
-        })
-        if (!section) throw new Error("no section")
-        await render(<>{section.extra}</>)
-        expect(document.querySelectorAll("button")).toHaveLength(1)
-        await click(
-            document.querySelector<HTMLElement>(
-                'button[aria-label="entityUi.agentTemplate.addSkill"]',
-            )!,
+        if (!result) throw new Error("no section")
+        return (
+            <PaneShell layout={{kind: "docked", size: "regular"}}>
+                <ListGroup aria-label="Skills">{result.content}</ListGroup>
+            </PaneShell>
         )
-        expect(handleAddSkill).toHaveBeenCalledTimes(1)
-    })
-    const bins = () => [...document.querySelectorAll<HTMLElement>('button[aria-label^="Remove "]')]
+    }
 
-    it("asks first, then removes the skill; the registry text says the skill stays", async () => {
-        const removeItem = vi.fn()
-        await renderSection(removeItem)
-        await click(bins()[0])
-        await findByText("The skill stays in your skill registry.")
-        expect(removeItem).not.toHaveBeenCalled()
-        await click(byText("Remove", "button"))
-        expect(removeItem).toHaveBeenCalledWith("skill", 0)
+    it("removes at once, and Undo puts the whole entry back at its place", async () => {
+        await render(section())
+        await click(document.querySelector('button[aria-label="Remove ticket-triage"]'))
+        expect(writer.agent.skills).toEqual([INLINE])
+        await click(await findByText("Undo"))
+        expect(writer.agent.skills).toEqual([TRIAGE, INLINE])
     })
 
-    it("Cancel changes nothing; an agent-only skill says it is deleted", async () => {
-        const removeItem = vi.fn()
-        await renderSection(removeItem)
-        await click(bins()[1])
-        await findByText("This skill is only in this agent. Removing it deletes it.")
-        await click(byText("Cancel", "button"))
-        expect(removeItem).not.toHaveBeenCalled()
+    it("Undo adds nothing when the same registry skill is on the agent again", () => {
+        const taken = takeSkill([TRIAGE, INLINE], {index: 0, entry: TRIAGE})
+        expect(taken?.skills).toEqual([INLINE])
+        const again = [INLINE, embed("ticket-triage-8f2a", "ticket-triage")]
+        expect(taken && restoreSkill(again, taken.removed)).toBe(again)
+    })
+
+    it("a row that moved since it was drawn removes its own skill, not the one at its place", () => {
+        expect(takeSkill([INLINE, TRIAGE], {index: 0, entry: TRIAGE})?.skills).toEqual([INLINE])
+        expect(takeSkill([INLINE], {index: 0, entry: TRIAGE})).toBeNull()
     })
 })

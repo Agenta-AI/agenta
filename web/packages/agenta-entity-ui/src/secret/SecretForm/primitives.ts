@@ -1,4 +1,4 @@
-// Flat-JSON primitive handling for the custom-secret grid: values stay native
+// Flat-JSON primitive handling for the custom-secret table: values stay native
 // (string/number/boolean/null) so the type survives the round-trip.
 import {inferLogicalType, type LogicalType} from "@agenta/shared/utils"
 
@@ -66,26 +66,17 @@ export const textToValue = (text: string, type: PrimitiveType): PrimitiveValue =
     }
 }
 
-/** True when `value` is a flat object of JSON primitives (no nesting/arrays). */
-export const isFlatPrimitiveObject = (value: unknown): value is Record<string, PrimitiveValue> => {
-    if (!value || typeof value !== "object" || Array.isArray(value)) return false
-    return Object.values(value).every(
-        (v) => v === null || ["string", "number", "boolean"].includes(typeof v),
-    )
-}
-
 export const rowsToObject = (rows: KvRow[]): Record<string, PrimitiveValue> =>
     Object.fromEntries(rows.filter((r) => r.key.trim()).map((r) => [r.key.trim(), r.value]))
 
-export const objectToRows = (value: unknown): KvRow[] => {
-    if (value && typeof value === "object" && !Array.isArray(value)) {
-        const rows = Object.entries(value as Record<string, unknown>).map(([key, v]) => ({
-            key,
-            value: (v === null || ["string", "number", "boolean"].includes(typeof v)
-                ? v
-                : String(v)) as PrimitiveValue,
-        }))
-        if (rows.length) return rows
-    }
-    return [{key: "", value: ""}]
-}
+const isPrimitive = (value: unknown): value is PrimitiveValue =>
+    value === null || ["string", "number", "boolean"].includes(typeof value)
+
+/** One row per field; none for a value that is not an object. */
+export const objectToRows = (value: unknown): KvRow[] =>
+    value && typeof value === "object" && !Array.isArray(value)
+        ? Object.entries(value).map(([key, field]) => ({
+              key,
+              value: isPrimitive(field) ? field : String(field),
+          }))
+        : []

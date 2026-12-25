@@ -2,7 +2,7 @@ import {createContext, useContext} from "react"
 
 import type {PaneAction, PaneMenuItem} from "../pane"
 
-import type {ViewForm, ViewRequest, ViewStack} from "./types"
+import type {ViewApply, ViewForm, ViewInnerStep, ViewRequest, ViewStack} from "./types"
 
 /** Actions and ··· rows of a view's header. */
 export interface ViewHeader {
@@ -12,6 +12,8 @@ export interface ViewHeader {
 
 /** Internal: what a mounted view reports to its host. */
 export interface ViewEntryApi {
+    apply: ViewApply
+    setStep: (step: ViewInnerStep | null) => void
     setForm: (form: ViewForm | null) => void
     /** Null while the title loads. */
     setTitle: (title: string | null) => void

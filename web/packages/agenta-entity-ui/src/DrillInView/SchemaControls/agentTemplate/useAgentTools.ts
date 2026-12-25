@@ -24,17 +24,12 @@ import {
     type GatewayPermission,
 } from "../toolUtils"
 
-import type {ItemKind} from "./itemKinds"
-
 export function useAgentTools({
     config,
     onChange,
-    openCreate,
 }: {
     config: Record<string, unknown>
     onChange: (next: Record<string, unknown>) => void
-    /** Opens the shared item-config drawer in "create" mode (for inline function tools). */
-    openCreate: (kind: ItemKind, seed: Record<string, unknown>, view: "form" | "json") => void
 }) {
     // Tools live as a flat array on the agent definition (the same tool-object shape the
     // prompt control uses, so the backend resolver parses them identically).

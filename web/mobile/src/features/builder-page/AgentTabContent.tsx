@@ -14,9 +14,9 @@ import type {PageViewStackGuardApi} from "../agent-pages/PageViewStackGuard"
 
 import {AgentPane} from "./AgentPane"
 import type {PaneTabRequest} from "./nextSteps"
-import {PaneNotice} from "./PaneNotice"
+import {PaneLoadFailed} from "./PaneLoadFailed"
+import {PaneNoAccess} from "./PaneNoAccess"
 import type {PaneSessionRequest} from "./paneSessionRequest"
-import {AgentListLoadError} from "./states/AgentListLoadError"
 
 /** An agent tab: its pane tabs, or the no-access line when it was deleted or hidden. */
 export const AgentTabContent = ({
@@ -52,15 +52,21 @@ export const AgentTabContent = ({
     const t = useT(builderPageCatalog)
     const agents = useAtomValue(agentWorkflowsListQueryStateAtom)
     const sharing = useAtomValue(agentSharingQueryAtomFamily(agentId))
-    const listed = (agents.data ?? []).some((agent) => agent.id === agentId)
+    const listed = (agents.data ?? []).find((agent) => agent.id === agentId)
     if (agents.isError && !agents.data?.length)
-        return <AgentListLoadError onRetry={() => invalidateWorkflowsListCache()} />
+        return (
+            <PaneLoadFailed
+                text={t("builder.page.agentsFailed")}
+                onRetry={() => void invalidateWorkflowsListCache()}
+                retrying={agents.isFetching}
+            />
+        )
     // The agent list does not hold it and its access read fails.
-    if (!agents.isPending && !listed && sharing.isError)
-        return <PaneNotice>{t("builder.page.noAccess")}</PaneNotice>
+    if (!agents.isPending && !listed && sharing.isError) return <PaneNoAccess />
     return (
         <AgentPane
             agentId={agentId}
+            agentName={listed?.name || listed?.slug || ""}
             builderSaveToolCallId={builderSaveToolCallId}
             builderSaveRevisionId={builderSaveRevisionId}
             changedSections={changedSections}

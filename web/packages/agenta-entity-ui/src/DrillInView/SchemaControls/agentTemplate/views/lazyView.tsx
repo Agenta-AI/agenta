@@ -29,12 +29,12 @@ const ReadOnlyEditor = ({
 }
 
 /** A view body that loads on first open, with a fallback in its own place while it loads. */
-export const lazyView = <P,>(
-    load: () => Promise<{default: ComponentType<ViewProps<P>>}>,
+export const lazyView = <P, R = void>(
+    load: () => Promise<{default: ComponentType<ViewProps<P, R>>}>,
     fallback: ReactNode = null,
-): ComponentType<ViewProps<P>> => {
+): ComponentType<ViewProps<P, R>> => {
     const Body = lazy(load)
-    const LazyView = (props: ViewProps<P>) => {
+    const LazyView = (props: ViewProps<P, R>) => {
         // One root in both modes, so a resize across the phone width keeps the body's draft.
         return (
             <ReadOnlyEditor

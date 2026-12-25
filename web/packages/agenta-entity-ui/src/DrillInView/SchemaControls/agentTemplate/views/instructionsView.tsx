@@ -1,3 +1,4 @@
+import {PaneBody} from "@agenta/ui/pane"
 import {defineView} from "@agenta/ui/view-stack"
 
 import {MarkdownEditorSkeleton} from "../../DrawerSkeletons"
@@ -9,13 +10,15 @@ export interface InstructionsViewParams {
     file: "AGENTS.md"
 }
 
-/** The AGENTS.md editor, edge to edge, with Cancel and Save (F01 f3). */
+/** The AGENTS.md editor, edge to edge, with Cancel and Save. */
 export const instructionsView = defineView<InstructionsViewParams>({
     id: "agent.instructions",
     apply: "on_save",
     readOnlyOnPhone: true,
     Component: lazyView(
         () => import("./InstructionsViewBody"),
-        <MarkdownEditorSkeleton framed={false} />,
+        <PaneBody mode="fill">
+            <MarkdownEditorSkeleton />
+        </PaneBody>,
     ),
 })

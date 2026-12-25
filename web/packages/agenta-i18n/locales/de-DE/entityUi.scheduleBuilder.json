@@ -19,11 +19,11 @@
     "expression": "Ausdruck",
     "cronAria": "Cron-Ausdruck",
     "cronHelp": "Cron mit 5 Feldern in UTC (z. B. 0 9 * * * = täglich um 09:00 UTC).",
-    "gridWarning": "Cron kann diese Zeiten nicht in einem Zeitplan kombinieren – es würden zusätzliche Ausführungen ausgelöst. Fügen Sie stattdessen einen zweiten Zeitplan hinzu.",
     "timeUtc": "Uhrzeit (UTC)",
     "runTimeAria": "Ausführungszeit {{time}} (UTC)",
     "removeTime": "{{time}} entfernen",
     "add": "Hinzufügen",
     "hoursChip": "{{hours}} Std.",
-    "cronPlaceholder": "Minute Stunde Tag Monat Wochentag (UTC)"
+    "cronPlaceholder": "Minute Stunde Tag Monat Wochentag (UTC)",
+    "timesConflict": "{{first}} und {{second}} passen nicht in einen Zeitplan. Füge stattdessen einen zweiten Zeitplan hinzu."
 }

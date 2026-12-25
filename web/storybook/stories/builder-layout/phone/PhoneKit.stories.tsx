@@ -50,7 +50,7 @@ const InstructionsBody = ({readOnly}: ViewProps<{file: string}>) => {
     useViewTitle("AGENTS.md")
     useViewForm({
         dirty: text !== AGENTS_MD,
-        valid: true,
+        blocked: null,
         save: async () => true,
         leaveDescription: "Save your changes to this agent draft, or discard them?",
     })

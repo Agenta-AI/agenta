@@ -4,9 +4,15 @@
     "apiKeys": "API キー",
     "builtIn": "組み込み",
     "formLeaveDescription": "この接続への変更を保存しますか？それとも破棄しますか？",
-    "loadFailed": "Agenta はモデルプロバイダーを読み込めませんでした。",
+    "loadFailed": "モデルプロバイダーを読み込めませんでした。",
     "providedByAgenta": "Agenta が提供",
     "saveConnection": "接続を保存",
-    "signInNeeded": "サインインが必要",
-    "subscriptions": "サブスクリプション"
+    "subscriptions": "サブスクリプション",
+    "addProvider": "プロバイダーを追加",
+    "connectionsLoadFailed": "接続を読み込めませんでした。",
+    "emptyTitle": "モデルプロバイダーはまだありません",
+    "emptyDescription": "プロバイダーを追加すると、エージェントがそのモデルを使えます。",
+    "noBuiltinModels": "現在モデルはありません。",
+    "noMatchTitle": "「{{query}}」に一致するプロバイダーはありません",
+    "noMatchDescription": "別の名前をお試しください。"
 }

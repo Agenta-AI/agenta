@@ -669,7 +669,7 @@ export function vaultPickedProviderFamily(
 // surface (azure/bedrock/vertex_ai/custom/sagemaker — a hosting mechanism, gated against what the
 // harness can *consume*) or a plain PROVIDER FAMILY (openai/anthropic/gemini/... — the "custom"
 // provider is really a second, differently-configured connection for a standard family, gated
-// against what the harness can *reach*). `CustomProviderForm` lets a connection be created under
+// against what the harness can *reach*). The connection form lets a connection be created under
 // either flavor (its provider Select offers both azure/bedrock/vertex_ai/custom AND every standard
 // provider), so both must be recognized here or one flavor's connections silently vanish.
 const DEPLOYMENT_KINDS = new Set(["direct", "custom", "azure", "bedrock", "vertex_ai", "sagemaker"])

@@ -2,9 +2,9 @@
 import {describe, expect, it} from "vitest"
 
 import {
-    accountSourcePick,
     defaultAccountOf,
     hasAutomationWithoutPerson,
+    projectAccountFor,
     sharedAccountOptions,
     showAccountSwitch,
     USE_MY_DEFAULT,
@@ -115,21 +115,10 @@ describe("runs without a person", () => {
     })
 })
 
-describe("a pick on the switch", () => {
-    it("each person's own drops the slug", () => {
-        expect(accountSourcePick("user", {connection: "acme"}, [])).toEqual({
-            write: {accountSource: "user"},
-        })
-    })
-    it("one shared account keeps the saved slug, else takes the project's first connection", () => {
-        expect(accountSourcePick("agent", {connection: "acme"}, [{slug: "eu"}])).toEqual({
-            write: {accountSource: "agent", slug: "acme"},
-        })
-        expect(accountSourcePick("agent", {connection: ""}, [{slug: "eu"}])).toEqual({
-            write: {accountSource: "agent", slug: "eu"},
-        })
-    })
-    it("one shared account with no connection connects one first and writes nothing", () => {
-        expect(accountSourcePick("agent", {connection: ""}, [])).toEqual({connect: "project"})
+describe("a pick of Project", () => {
+    it("starts with the account the entry had, else the project's first one", () => {
+        expect(projectAccountFor("eu", [{slug: "acme"}, {slug: "eu"}])).toBe("eu")
+        expect(projectAccountFor("gone", [{slug: "acme"}])).toBe("acme")
+        expect(projectAccountFor("eu", [])).toBeUndefined()
     })
 })

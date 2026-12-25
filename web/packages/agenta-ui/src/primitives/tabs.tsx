@@ -97,7 +97,14 @@ function TabsIndicator({variant}: {variant: TabsListVariant}) {
         measure()
         const mutations = new MutationObserver(measure)
         mutations.observe(list, {subtree: true, attributes: true, attributeFilter: ["data-state"]})
-        const sizes = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure)
+        const sizes =
+            typeof ResizeObserver === "undefined"
+                ? null
+                : new ResizeObserver(() => {
+                      // A new size places it at once; only a new tab slides.
+                      setReady(false)
+                      measure()
+                  })
         sizes?.observe(list)
         return () => {
             mutations.disconnect()

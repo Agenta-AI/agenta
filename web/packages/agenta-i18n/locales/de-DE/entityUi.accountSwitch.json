@@ -8,9 +8,8 @@
     "sharedAccount": "Gemeinsames Konto",
     "sharedAccountNote": "Jede Ausführung verwendet dieses Konto, egal wer sie startet",
     "useMyDefault": "Mein Standardkonto verwenden",
-    "connectAnotherShared": "Weiteres gemeinsames Konto verbinden",
-    "noAccountYet": "Noch kein Konto",
+    "noAccountYet": "Noch kein Konto.",
     "connectApp": "{{name}} verbinden",
-    "noSharedAccountYet": "Noch kein gemeinsames Konto",
-    "noPersonWarning": "Ausführungen aus einem Kanal oder aus einer mit einem API-Schlüssel erstellten Automatisierung haben keine Person. Sie können nicht das eigene Konto einer Person verwenden, daher ist diese Integration für sie nicht verfügbar."
+    "noSharedAccountYet": "Noch kein gemeinsames Konto.",
+    "notInProject": "Nicht im Projekt"
 }

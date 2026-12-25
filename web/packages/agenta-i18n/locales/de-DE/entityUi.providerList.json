@@ -4,9 +4,15 @@
     "apiKeys": "API-Schlüssel",
     "builtIn": "Integriert",
     "formLeaveDescription": "Änderungen an dieser Verbindung speichern oder verwerfen?",
-    "loadFailed": "Agenta konnte die Modellanbieter nicht laden.",
+    "loadFailed": "Modellanbieter konnten nicht geladen werden.",
     "providedByAgenta": "Von Agenta bereitgestellt",
     "saveConnection": "Verbindung speichern",
-    "signInNeeded": "Anmeldung erforderlich",
-    "subscriptions": "Abonnements"
+    "subscriptions": "Abonnements",
+    "addProvider": "Anbieter hinzufügen",
+    "connectionsLoadFailed": "Verbindungen konnten nicht geladen werden.",
+    "emptyTitle": "Noch keine Modellanbieter",
+    "emptyDescription": "Fügen Sie einen Anbieter hinzu, damit Ihre Agents seine Modelle nutzen können.",
+    "noBuiltinModels": "Derzeit keine Modelle.",
+    "noMatchTitle": "Keine Anbieter für „{{query}}“",
+    "noMatchDescription": "Versuchen Sie einen anderen Namen."
 }

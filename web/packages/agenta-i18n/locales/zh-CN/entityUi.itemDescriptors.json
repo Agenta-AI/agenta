@@ -1,7 +1,5 @@
 {
     "subagent": "子 Agent",
-    "subagentType": "子 Agent",
-    "subagentWithSlug": "子 Agent · {{slug}}",
     "workflowTool": "工作流工具",
     "workflowTag": "工作流",
     "referencedWorkflow": "引用的工作流",
@@ -29,7 +27,5 @@
     "skill": "Skill",
     "skillType": "Skill",
     "inlineSkill": "内联 SKILL.md 包",
-    "emptyFile": "空文件",
-    "instructionsType": "指令",
-    "instructionsSubtitle": "给 Agent 的 Markdown 指令"
+    "emptyFile": "空文件"
 }

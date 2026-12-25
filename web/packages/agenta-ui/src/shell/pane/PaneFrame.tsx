@@ -6,6 +6,7 @@ import {
     useRef,
     useState,
     type CSSProperties,
+    type KeyboardEvent,
     type ReactNode,
     type RefObject,
 } from "react"
@@ -19,13 +20,16 @@ import {ResizeEdgeLine} from "../../primitives/resize-edge"
 
 import {isFreeEscape} from "./escape"
 import {PaneLayoutProvider} from "./layoutContext"
-import {PANE_MIN_WIDTH, paneLayoutOf, paneMaxWidth} from "./paneMode"
+import {
+    isNarrowPane,
+    PANE_CLOSE_MS,
+    PANE_MIN_WIDTH,
+    PANE_OPEN_MS,
+    paneLayoutOf,
+    paneMaxWidth,
+} from "./paneMode"
 import type {PaneKind} from "./types"
 import {usePaneResize} from "./usePaneResize"
-
-/** Theme durations in ms: open is `duration-base`, close and the fade back are `duration-fast`. */
-const OPEN_MS = 200
-const CLOSE_MS = 120
 
 type Phase = "opening" | "open" | "closing" | "closed"
 
@@ -99,13 +103,18 @@ export function PaneFrame({
     }, [])
 
     const max = paneMaxWidth(kind, rowWidth, pageMinWidth)
-    const {shown, dragging, edgeProps} = usePaneResize({width, max, onCommit: onWidthCommit})
-    const nextLayout = paneLayoutOf(kind, shown)
-    const size = "size" in nextLayout ? nextLayout.size : undefined
+    const covers = kind === "page" || kind === "phone"
+    const {shown, dragging, edgeProps} = usePaneResize({
+        width,
+        max,
+        enabled: !covers,
+        onCommit: onWidthCommit,
+    })
+    const narrow = isNarrowPane(paneLayoutOf(kind, shown))
     // One object per kind and size, so a drag does not render what reads the layout.
     const layout = useMemo(
-        () => paneLayoutOf(kind, size === "narrow" ? PANE_MIN_WIDTH : Number.MAX_SAFE_INTEGER),
-        [kind, size],
+        () => paneLayoutOf(kind, narrow ? PANE_MIN_WIDTH : Number.MAX_SAFE_INTEGER),
+        [kind, narrow],
     )
 
     // Set during render: an effect would leave one frame without the pane, and a close would jump.
@@ -123,7 +132,7 @@ export function PaneFrame({
         const next = phase === "opening" ? "open" : "closed"
         const timer = window.setTimeout(
             () => setPhase(next),
-            phase === "opening" ? OPEN_MS : CLOSE_MS,
+            phase === "opening" ? PANE_OPEN_MS : PANE_CLOSE_MS,
         )
         return () => window.clearTimeout(timer)
     }, [phase])
@@ -137,11 +146,10 @@ export function PaneFrame({
     }
     useEffect(() => {
         if (!unfull) return
-        const timer = window.setTimeout(() => setUnfull(false), CLOSE_MS)
+        const timer = window.setTimeout(() => setUnfull(false), PANE_CLOSE_MS)
         return () => window.clearTimeout(timer)
     }, [unfull])
 
-    const covers = kind === "page" || kind === "phone"
     const bodyInert = open && kind !== "docked"
 
     const returnIdsRef = useRef(returnFocusIds)
@@ -180,14 +188,31 @@ export function PaneFrame({
         }
     }, [bodyInert, pane])
 
+    // The phone layout has no edge: the focus that was on it stays in the pane.
+    const coveredBefore = useRef(covers)
+    useLayoutEffect(() => {
+        const before = coveredBefore.current
+        coveredBefore.current = covers
+        const active = document.activeElement
+        if (covers && !before && open && (!active || active === document.body))
+            pane?.focus({preventScroll: true})
+    }, [covers, open, pane])
+    const closeOnEscape = (event: KeyboardEvent<HTMLElement>) => {
+        if (!isFreeEscape(event)) return
+        event.preventDefault()
+        onClose()
+    }
+
     const moving = phase === "opening" || phase === "closing"
     const state = open ? "open" : "closed"
     return (
         // Clipped, not scrollable: focus in a row wider than a phone must not scroll it sideways.
         <div ref={rowRef} className="relative flex h-full min-h-0 min-w-0 overflow-x-clip">
             <div
-                className="ag-canvas flex h-full min-h-0 min-w-0 flex-1 flex-col"
+                className="flex h-full min-h-0 min-w-0 flex-1 flex-col"
                 inert={open && covers}
+                // Over a scrim only the page's header is in reach, and the pane is what it closes.
+                onKeyDown={open && kind === "floating" ? closeOnEscape : undefined}
             >
                 {pageHeader}
                 <div
@@ -223,11 +248,7 @@ export function PaneFrame({
                 data-state={state}
                 data-moving={moving || undefined}
                 data-unfull={unfull || undefined}
-                onKeyDown={(event) => {
-                    if (!isFreeEscape(event)) return
-                    event.preventDefault()
-                    onClose()
-                }}
+                onKeyDown={closeOnEscape}
                 style={
                     covers
                         ? undefined
@@ -247,6 +268,13 @@ export function PaneFrame({
                     !covers && "border-0 border-l border-solid border-border-muted",
                 )}
             >
+                <div data-pane-content="" className="flex h-full min-h-0 w-full flex-col">
+                    <PaneLayoutProvider layout={layout}>
+                        {/* Dialogs opened in the pane cover the pane, not the page. */}
+                        <DialogScope container={pane}>{children}</DialogScope>
+                    </PaneLayoutProvider>
+                </div>
+                {/* Last, so the first Tab lands on the open tab. */}
                 {covers ? null : (
                     <div
                         role="separator"
@@ -262,12 +290,6 @@ export function PaneFrame({
                         <ResizeEdgeLine active={dragging} />
                     </div>
                 )}
-                <div data-pane-content="" className="flex h-full min-h-0 w-full flex-col">
-                    <PaneLayoutProvider layout={layout}>
-                        {/* Dialogs opened in the pane cover the pane, not the page. */}
-                        <DialogScope container={pane}>{children}</DialogScope>
-                    </PaneLayoutProvider>
-                </div>
             </aside>
         </div>
     )

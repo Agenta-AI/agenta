@@ -1,4 +1,7 @@
 {
     "openInNewTab": "Abrir o histórico de execuções em uma nova aba",
-    "openRunInNewTab": "Abrir esta execução em uma nova aba"
+    "openRunInNewTab": "Abrir esta execução em uma nova aba",
+    "run": "Execução",
+    "loadingRun": "Carregando a execução",
+    "loadRunFailed": "Não foi possível carregar esta execução"
 }

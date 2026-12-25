@@ -22,6 +22,7 @@ export {PASSWORD_MANAGER_OPT_OUT} from "./controls/password-manager-opt-out"
 export {
     DropOverlay,
     DropZone,
+    useFileDrop,
     type DropOverlayProps,
     type DropZoneProps,
     type DropZoneState,

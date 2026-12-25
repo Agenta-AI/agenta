@@ -1,18 +1,24 @@
+import {ListGroupSkeleton} from "@agenta/ui/composed"
+import {PaneBody} from "@agenta/ui/pane"
+import {SkeletonBlock} from "@agenta/ui/ui"
 import {defineView} from "@agenta/ui/view-stack"
-
-import {CatalogListSkeleton} from "../CatalogRowSkeleton"
 
 import {lazyView} from "./lazyView"
 
 export type IntegrationAddViewParams = Record<string, never>
 
-/** "Add integration" (F02 f4); with the target project it only browses and connects (chat, playground). */
+/** "Add integration"; with the target project it only browses and connects (chat, playground). */
 export const integrationAddView = defineView<IntegrationAddViewParams>({
     id: "agent.integration.add",
     apply: "immediate",
+    section: "integrations",
     Component: lazyView(
         () => import("./IntegrationAddViewBody"),
-        // "Create with AI", then Connected and All apps, beside the 144 px category select.
-        <CatalogListSkeleton action="w-36" groups={[3, 6]} />,
+        <PaneBody>
+            <SkeletonBlock className="h-control w-full rounded-control" />
+            <SkeletonBlock className="h-control w-full rounded-control" />
+            <ListGroupSkeleton rows={3} label mark end />
+            <ListGroupSkeleton rows={6} label mark />
+        </PaneBody>,
     ),
 })

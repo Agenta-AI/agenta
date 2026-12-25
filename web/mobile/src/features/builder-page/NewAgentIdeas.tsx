@@ -2,14 +2,11 @@ import {useMemo} from "react"
 
 import {useT} from "@agenta/i18n"
 import builderPageCatalog from "@agenta/i18n/catalogs/builder.page"
-import {Button} from "@agenta/ui/ui"
 
 import {storedPersonaCategory} from "../onboarding/onboardingPersona"
 
+import {ActionChip, ActionChipRow} from "./ActionChipRow"
 import type {PageKey} from "./ideas"
-
-// The kit's small outline button, muted until hovered, as the quick actions.
-const buttonClass = "shrink-0 text-muted-foreground hover:text-foreground"
 
 const ENGINEERING_IDEAS: readonly PageKey[] = [
     "builder.page.ideaReviewPullRequests",
@@ -45,25 +42,12 @@ export const NewAgentIdeas = ({
     const t = useT(builderPageCatalog)
     const ideas = useMemo(() => newAgentIdeas(storedPersonaCategory(userId)), [userId])
     return (
-        <div
-            // The same row as the quick actions: one row that scrolls sideways in a narrow chat column.
-            className="flex flex-wrap justify-center gap-1.5 @max-content-sm/builder-chat:flex-nowrap @max-content-sm/builder-chat:justify-start @max-content-sm/builder-chat:overflow-x-auto @max-content-sm/builder-chat:[scrollbar-width:none]"
-            data-testid="builder-page-new-agent-ideas"
-        >
+        <ActionChipRow onMoreIdeas={onMoreIdeas} data-testid="builder-page-new-agent-ideas">
             {ideas.map((idea) => (
-                <Button
-                    key={idea}
-                    variant="outline"
-                    size="sm"
-                    className={buttonClass}
-                    onClick={() => onFill(t(idea))}
-                >
+                <ActionChip key={idea} onClick={() => onFill(t(idea))}>
                     {t(idea)}
-                </Button>
+                </ActionChip>
             ))}
-            <Button variant="outline" size="sm" className={buttonClass} onClick={onMoreIdeas}>
-                {t("builder.page.moreIdeas")}
-            </Button>
-        </div>
+        </ActionChipRow>
     )
 }

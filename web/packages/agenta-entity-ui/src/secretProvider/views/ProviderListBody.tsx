@@ -1,14 +1,5 @@
-/**
- * The Model providers list (F09 f1): only what the project has. The "Agenta" row with the
- * built-in models first, then "Subscriptions", then "API keys" (a phone, M12, lists "API keys"
- * first), each row with an outlined "Edit".
- * A row shows a state only when it needs attention. "Add a provider or subscription" is the one
- * primary action, fixed at the bottom.
- *
- * A body, not a view: the panel mounts it in `providerListView`, and Settings › AI providers
- * mounts it as the root of its container. The host decides how the rows open.
- */
-import {createElement, useMemo, type ReactNode} from "react"
+/** The Model providers list: Agenta's own models, the subscriptions, then the API keys. */
+import {useMemo} from "react"
 
 import {
     buildModelProviderList,
@@ -21,110 +12,24 @@ import {useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import providerListCatalog from "@agenta/i18n/catalogs/entityUi.providerList"
 import settingsProvidersCatalog from "@agenta/i18n/catalogs/settings.providers"
-import {SkeletonRows} from "@agenta/ui/composed"
-import {PhonePrimaryAction, useIsPhone} from "@agenta/ui/phone"
+import {Banner, EmptyBlock, ListGroup, ListGroupSkeleton, ListRow} from "@agenta/ui/composed"
+import {PaneBody, PaneFooter, useIsPanePhone} from "@agenta/ui/pane"
 import {Button} from "@agenta/ui/ui"
-import {Plus} from "@phosphor-icons/react"
+import {Cpu, Plus} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
-import {providerIconFor} from "../providerIcon"
+import {harnessMetaFor} from "../../DrillInView/SchemaControls/harnessMeta"
+import {credentialSummaryText} from "../providerCardText"
+import {ProviderMark} from "../ProviderMark"
+import {useMountedSubscriptions} from "../useMountedSubscriptions"
 
 export interface ProviderListBodyProps {
     onAdd: () => void
-    /** "Edit" on an API key connection. */
     onOpenConnection: (connection: ProviderConnection) => void
-    /** "Edit" or "Sign in again" on a subscription. */
     onOpenSubscription: (connection: ProviderConnection) => void
-    /** "Edit" on the "Agenta" row. */
     onOpenBuiltin: () => void
-    /** Extra actions of a row (Settings puts Delete here). */
-    rowMenu?: (connection: ProviderConnection) => ReactNode
-}
-
-/** A provider's bare 20 px logo, as the rows draw it (F09, M12). */
-export const ProviderLogo = ({kind}: {kind: string}) => (
-    <span className="flex size-5 shrink-0 items-center justify-center text-foreground">
-        {createElement(providerIconFor(kind), {className: "size-5"})}
-    </span>
-)
-
-/** A 20 px tag beside a row's name: outlined ("Built-in") or amber ("Sign in needed"). */
-const RowTag = ({children, warn = false}: {children: ReactNode; warn?: boolean}) => (
-    <span
-        className={
-            warn
-                ? "inline-flex h-5 shrink-0 items-center whitespace-nowrap rounded-sm px-1.5 text-caption bg-warning/10 text-warning"
-                : "inline-flex h-5 shrink-0 items-center whitespace-nowrap rounded-sm px-1.5 text-caption bg-background text-muted-foreground ring-1 ring-inset ring-border-muted"
-        }
-    >
-        {children}
-    </span>
-)
-
-const GroupLabel = ({children}: {children: ReactNode}) => (
-    <div className="px-4 pb-1 pt-3.5 text-meta font-medium leading-5 text-muted-foreground max-md:pb-1.5 max-md:pt-4">
-        {children}
-    </div>
-)
-
-/**
- * One row. Desktop (F09): 13 px name, no divider, a 28 px "Edit". Phone (M12): a 56 px row with a
- * full-width divider, 15 px name, and a 36 px "Edit" with a 44 px tap area.
- */
-const Row = ({
-    kind,
-    name,
-    tag,
-    state,
-    action,
-    menu,
-}: {
-    kind: string
-    name: string
-    tag?: string
-    state?: string
-    action: {label: string; onClick: () => void}
-    menu?: ReactNode
-}) => (
-    <li className="flex items-center gap-3 px-4 py-2 max-md:border-0 max-md:border-b max-md:border-solid max-md:border-border-muted max-md:py-1.5 max-md:pr-2">
-        <ProviderLogo kind={kind} />
-        {/* A phone has no width for a tag beside the name and the action, so the tag drops to
-            a second line under the name. */}
-        <span className="flex min-w-0 flex-1 items-center gap-3 max-md:flex-col max-md:items-start max-md:gap-0.5">
-            <span className="max-w-full truncate text-label leading-5 text-foreground">{name}</span>
-            <span className="flex min-w-0 flex-1 items-center gap-1.5 max-md:flex-none max-md:empty:hidden">
-                {tag ? <RowTag>{tag}</RowTag> : null}
-                {state ? <RowTag warn>{state}</RowTag> : null}
-            </span>
-        </span>
-        <Button
-            variant="outline"
-            size="compact"
-            className={`shrink-0 max-md:mr-2`}
-            onClick={action.onClick}
-        >
-            {action.label}
-        </Button>
-        {menu ? <span className="flex shrink-0">{menu}</span> : null}
-    </li>
-)
-
-/** "Add a provider or subscription", fixed at the bottom of the view; the phone draws its own. */
-export const ProviderAddBar = ({onAdd}: {onAdd: () => void}) => {
-    const t = useT(providerListCatalog)
-    const phone = useIsPhone()
-    return phone ? (
-        <PhonePrimaryAction icon={<Plus size={14} />} onClick={onAdd}>
-            {t("entityUi.providerList.addProviderOrSubscription")}
-        </PhonePrimaryAction>
-    ) : (
-        <div className="shrink-0 border-0 border-t border-solid border-border-muted p-3">
-            <Button className="h-control w-full rounded-md text-label" onClick={onAdd}>
-                <Plus size={14} />
-                {t("entityUi.providerList.addProviderOrSubscription")}
-            </Button>
-        </div>
-    )
+    /** A login the deployment mounts, by the key of its pair. */
+    onOpenMounted: (pairKey: string) => void
 }
 
 export const ProviderListBody = ({
@@ -132,101 +37,128 @@ export const ProviderListBody = ({
     onOpenConnection,
     onOpenSubscription,
     onOpenBuiltin,
-    rowMenu,
+    onOpenMounted,
 }: ProviderListBodyProps) => {
     const t = useT(providerListCatalog, settingsProvidersCatalog, commonCatalog)
+    const phone = useIsPanePhone()
     const connections = useAtomValue(providerConnectionsAtom)
     const vault = useAtomValue(vaultSecretsQueryAtom)
     const builtinEndpoints = useAtomValue(builtinModelEndpointsQueryAtom).data
+    const mounted = useMountedSubscriptions()
     const list = useMemo(
         () => buildModelProviderList({connections, builtinEndpoints}),
         [connections, builtinEndpoints],
     )
-
-    const loading = vault.isPending
     const failed = vault.isError && !connections.length
+    const empty =
+        !failed &&
+        !list.builtin &&
+        !list.subscriptions.length &&
+        !list.apiKeys.length &&
+        !mounted.length
+    const add = {
+        label: t("entityUi.providerList.addProviderOrSubscription"),
+        icon: <Plus aria-hidden />,
+        onSelect: onAdd,
+    }
 
     return (
-        <div className="flex min-h-0 flex-1 flex-col">
-            <div className="min-h-0 flex-1 overflow-y-auto pb-2">
-                {loading ? (
-                    <SkeletonRows count={4} className="px-4 pt-4" />
-                ) : failed ? (
-                    <div role="alert" className="flex flex-col items-start gap-2 px-4 pt-4">
-                        <span className="text-label text-foreground">
-                            {t("entityUi.providerList.loadFailed")}
-                        </span>
-                        <Button
-                            variant="outline"
-                            size="compact"
-                            onClick={() => void vault.refetch()}
+        <PaneBody>
+            {vault.isPending ? (
+                <>
+                    <ListGroupSkeleton label rows={1} />
+                    <ListGroupSkeleton label rows={2} />
+                    <ListGroupSkeleton label rows={2} lines={2} />
+                </>
+            ) : empty ? (
+                <EmptyBlock
+                    icon={<Cpu aria-hidden />}
+                    title={t("entityUi.providerList.emptyTitle")}
+                    description={t("entityUi.providerList.emptyDescription")}
+                />
+            ) : (
+                <>
+                    {failed ? (
+                        <Banner
+                            tone="destructive"
+                            actions={[
+                                {
+                                    label: t("common.retry"),
+                                    busy: vault.isFetching,
+                                    onSelect: () => void vault.refetch(),
+                                },
+                            ]}
                         >
-                            {t("common.tryAgain")}
-                        </Button>
-                    </div>
-                ) : (
-                    // The desktop (F09) lists Subscriptions before API keys; the phone (M12) lists
-                    // API keys first.
-                    <div className="flex flex-col">
-                        {list.builtin ? (
-                            <ul className="m-0 list-none p-0 pt-2">
-                                <Row
-                                    kind="agenta"
-                                    name={t("entityUi.providerList.agenta")}
-                                    tag={t("entityUi.providerList.builtIn")}
-                                    action={{label: t("common.edit"), onClick: onOpenBuiltin}}
+                            {t("entityUi.providerList.loadFailed")}
+                        </Banner>
+                    ) : null}
+                    {list.builtin ? (
+                        <div className="animate-in fade-in duration-[var(--duration-fast)] motion-reduce:animate-none">
+                            <ListGroup label={{children: t("entityUi.providerList.builtIn")}}>
+                                <ListRow
+                                    mark={<ProviderMark kind="agenta" />}
+                                    title={t("entityUi.providerList.agenta")}
+                                    onOpen={onOpenBuiltin}
                                 />
-                            </ul>
-                        ) : null}
-                        {list.subscriptions.length ? (
-                            <div className="max-md:order-2">
-                                <GroupLabel>{t("entityUi.providerList.subscriptions")}</GroupLabel>
-                                <ul className="m-0 list-none p-0">
-                                    {list.subscriptions.map(({connection, signInNeeded}) => (
-                                        <Row
-                                            key={connection.id}
-                                            kind={connection.kind}
-                                            name={connection.name}
-                                            state={
-                                                signInNeeded
-                                                    ? t("entityUi.providerList.signInNeeded")
-                                                    : undefined
-                                            }
-                                            action={{
-                                                label: signInNeeded
-                                                    ? t("settings.providers.signInAgain")
-                                                    : t("common.edit"),
-                                                onClick: () => onOpenSubscription(connection),
-                                            }}
-                                            menu={rowMenu?.(connection)}
-                                        />
-                                    ))}
-                                </ul>
-                            </div>
-                        ) : null}
-                        {list.apiKeys.length ? (
-                            <div className="max-md:order-1">
-                                <GroupLabel>{t("entityUi.providerList.apiKeys")}</GroupLabel>
-                                <ul className="m-0 list-none p-0">
-                                    {list.apiKeys.map((connection) => (
-                                        <Row
-                                            key={connection.id}
-                                            kind={connection.kind}
-                                            name={connection.name}
-                                            action={{
-                                                label: t("common.edit"),
-                                                onClick: () => onOpenConnection(connection),
-                                            }}
-                                            menu={rowMenu?.(connection)}
-                                        />
-                                    ))}
-                                </ul>
-                            </div>
-                        ) : null}
-                    </div>
-                )}
-            </div>
-            <ProviderAddBar onAdd={onAdd} />
-        </div>
+                            </ListGroup>
+                        </div>
+                    ) : null}
+                    {list.subscriptions.length || mounted.length ? (
+                        <ListGroup label={{children: t("entityUi.providerList.subscriptions")}}>
+                            {list.subscriptions.map(({connection, signInNeeded}) => (
+                                <ListRow
+                                    key={connection.id}
+                                    mark={<ProviderMark kind={connection.kind} />}
+                                    title={connection.name}
+                                    onOpen={() => onOpenSubscription(connection)}
+                                    end={
+                                        signInNeeded
+                                            ? {
+                                                  kind: "badge",
+                                                  badge: {
+                                                      kind: "status",
+                                                      tone: "warning",
+                                                      label: t("settings.providers.needsSignIn"),
+                                                  },
+                                              }
+                                            : undefined
+                                    }
+                                />
+                            ))}
+                            {mounted.map((pair) => (
+                                <ListRow
+                                    key={pair.key}
+                                    mark={<ProviderMark kind={pair.provider} />}
+                                    title={pair.name}
+                                    onOpen={() => onOpenMounted(pair.key)}
+                                    end={{kind: "value", text: harnessMetaFor(pair.harness).label}}
+                                />
+                            ))}
+                        </ListGroup>
+                    ) : null}
+                    {list.apiKeys.length ? (
+                        <ListGroup label={{children: t("entityUi.providerList.apiKeys")}} lines={2}>
+                            {list.apiKeys.map((connection) => (
+                                <ListRow
+                                    key={connection.id}
+                                    mark={<ProviderMark kind={connection.kind} />}
+                                    title={connection.name}
+                                    meta={credentialSummaryText(connection) || undefined}
+                                    onOpen={() => onOpenConnection(connection)}
+                                />
+                            ))}
+                        </ListGroup>
+                    ) : null}
+                </>
+            )}
+            {phone ? (
+                <PaneFooter>
+                    <Button onClick={add.onSelect}>
+                        {add.icon}
+                        {add.label}
+                    </Button>
+                </PaneFooter>
+            ) : null}
+        </PaneBody>
     )
 }

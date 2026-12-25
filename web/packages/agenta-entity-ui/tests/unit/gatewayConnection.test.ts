@@ -19,7 +19,7 @@ import {
     integrationItemRef,
     integrationTargetOf,
     removeIntegrationByRef,
-} from "../../src/DrillInView/SchemaControls/agentTemplate/itemKinds/tool"
+} from "../../src/DrillInView/SchemaControls/agentTemplate/configItemRef"
 import {
     accountNameFromConnection,
     accountNameProblem,

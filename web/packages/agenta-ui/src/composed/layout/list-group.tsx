@@ -1,10 +1,12 @@
-import {createContext, useContext, useId, type ReactNode} from "react"
+import {createContext, useContext, useId, useLayoutEffect, useRef, type ReactNode} from "react"
 
+import {useScrollFadeEdges} from "../../foundation/hooks/useScrollFadeEdges"
 import {cn} from "../../foundation/utils/cn"
 import {MenuGlide} from "../../primitives/menu-glide"
 
 import {GroupLabel, type GroupLabelProps} from "./group-label"
 import {PART} from "./part-metrics"
+import {useFoldRows, type FoldPhase} from "./use-fold-rows"
 
 /** One height for a whole list. "phone-2": one line, and a second line at the phone size. */
 export type ListLines = 1 | 2 | "phone-2"
@@ -18,6 +20,14 @@ interface ListGroupBaseProps {
     lines?: ListLines
     /** Sets `data-config-section`, for a section crumb and the builder's marks. */
     section?: string
+    /** Caps the group at 320px; its rows scroll inside, with a fade at an edge that hides rows. */
+    capped?: boolean
+    /**
+     * Rows that come or go fold (200ms) while this stays the same; a new value (a search) swaps
+     * them at once. Each row needs a key. With no rows the group draws nothing, and its label
+     * folds with the first and the last row. Absent: no motion.
+     */
+    foldKey?: string
     children: ReactNode
 }
 
@@ -28,20 +38,75 @@ export type ListGroupProps = ListGroupBaseProps &
         | {label?: never; "aria-label": string}
     )
 
+/** A row that leaves with the focus in it gives it to the next row, or to the one before. */
+const passFocusOn = (row: HTMLElement | null) => {
+    if (!row?.contains(document.activeElement)) return
+    const rows = [...(row.parentElement?.querySelectorAll(":scope > [data-fold]") ?? [])]
+    const at = rows.indexOf(row)
+    const next = [...rows.slice(at + 1), ...rows.slice(0, at).reverse()].find(
+        (each) => !each.hasAttribute("inert"),
+    )
+    next?.querySelector<HTMLElement>("button")?.focus()
+}
+
+function FoldRowBox({
+    phase,
+    leaving,
+    children,
+}: {
+    phase: FoldPhase
+    leaving: boolean
+    children: ReactNode
+}) {
+    const box = useRef<HTMLDivElement>(null)
+    useLayoutEffect(() => {
+        if (leaving) passFocusOn(box.current)
+    }, [leaving])
+    return (
+        <div ref={box} data-fold={phase} inert={leaving} className="min-w-0">
+            {children}
+        </div>
+    )
+}
+
 /** A label over a list of rows; one hover fill glides between the rows that open or pick. */
-export function ListGroup({
+export function ListGroup({foldKey, children, ...props}: ListGroupProps) {
+    const {rows, group} = useFoldRows(foldKey === undefined ? null : children, foldKey)
+    if (foldKey === undefined) return <ListGroupBox {...props}>{children}</ListGroupBox>
+    if (rows.length === 0) return null
+    return (
+        <ListGroupBox {...props} phase={group}>
+            {rows.map(({key, node, phase}) => (
+                <FoldRowBox
+                    key={key}
+                    phase={group === "still" ? phase : "still"}
+                    leaving={phase === "leaving"}
+                >
+                    {node}
+                </FoldRowBox>
+            ))}
+        </ListGroupBox>
+    )
+}
+
+function ListGroupBox({
     label,
     "aria-label": ariaLabel,
     variant = "bordered",
     lines = 1,
     section,
+    capped = false,
+    phase,
     children,
-}: ListGroupProps) {
+}: ListGroupProps & {phase?: FoldPhase}) {
     const labelId = useId()
+    const scroller = useRef<HTMLDivElement>(null)
+    useScrollFadeEdges(scroller, {enabled: capped})
     return (
         <section
             data-slot="list-group"
             data-config-section={section}
+            data-fold={phase}
             tabIndex={section ? -1 : undefined}
             aria-labelledby={label ? labelId : undefined}
             aria-label={ariaLabel}
@@ -49,17 +114,21 @@ export function ListGroup({
         >
             {label ? <GroupLabel {...label} id={labelId} /> : null}
             <div
+                ref={scroller}
                 data-variant={variant}
                 className={cn(
                     "flex min-w-0 flex-col",
+                    capped && "ag-scroll-fade max-h-80 !overflow-y-auto [&>*]:shrink-0",
                     variant === "flat"
                         ? "gap-0.5"
                         : cn(
                               PART.group,
                               "overflow-hidden",
                               "[&>[data-group-row]+[data-group-row]]:border-t [&>[data-group-row]+[data-group-row]]:border-solid [&>[data-group-row]+[data-group-row]]:border-border-muted",
+                              "[&>[data-fold]+[data-fold]>[data-group-row]]:border-t [&>[data-fold]+[data-fold]>[data-group-row]]:border-solid [&>[data-fold]+[data-fold]>[data-group-row]]:border-border-muted",
                               // One line of help is a muted block, not a boxed row.
                               "has-[>[data-slot=empty-row]]:border-0 has-[>[data-slot=empty-row]]:bg-muted",
+                              "has-[>[data-fold]>[data-slot=empty-row]]:border-0 has-[>[data-fold]>[data-slot=empty-row]]:bg-muted",
                           ),
                 )}
             >

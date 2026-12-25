@@ -15,14 +15,5 @@
     "couldNotLoadDelivery": "この配信を読み込めませんでした",
     "retry": "再試行",
     "deliveryNotFound": "配信が見つかりません",
-    "eventIdCopied": "イベント ID をコピーしました",
-    "when": "日時",
-    "runInPlayground": "プレイグラウンドで実行",
-    "viewTrace": "トレースを表示",
-    "viewPayload": "ペイロードを表示",
-    "copyEventId": "イベント ID をコピー",
-    "noDeliveriesYet": "配信はまだありません",
-    "deliveryDetails": "配信の詳細",
-    "deliveries": "配信",
-    "deliveriesFor": "配信 · {{name}}"
+    "deliveryDetails": "配信の詳細"
 }

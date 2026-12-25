@@ -1,17 +1,20 @@
 {
     "accountsStay": "La cuenta propia de cada persona sigue conectada.",
-    "appLoadError": "No se pudo cargar esta app.",
+    "appLoadError": "No se pudo cargar esta app",
     "connectLeaveDescription": "¿Guardar los cambios para conectar la app en este proyecto o descartarlos?",
     "connectionStays": "La conexión se queda en el proyecto.",
     "removeFromAgent": "Quitar del agente",
     "removeTitle": "¿Quitar {{name}} de este agente?",
     "removedState": "Esta integración ya no está en el agente.",
-    "tryAgain": "Reintentar",
     "accountName": "Nombre de la cuenta",
     "accountNamePlaceholder": "p. ej., {{name}}",
-    "accountNameViewHelp": "El modelo y las instrucciones usan este nombre. Cámbialo aquí.",
-    "accountNameAddHelp": "El agente elige la cuenta por este nombre.",
+    "accountNameViewHelp": "Lo usan el modelo y las instrucciones",
     "accountNameExistingGets": "{{connection}} recibe el nombre {{account}}.",
-    "accountNameInvalid": "Empieza con a-z o 0-9. Usa hasta 32 caracteres de a-z, 0-9, - y _.",
-    "accountNameTaken": "Otra cuenta de {{name}} ya usa este nombre."
+    "accountNameInvalid": "Usa de 1 a 32 caracteres a-z, 0-9, - y _; empieza por a-z o 0-9.",
+    "accountNameTaken": "Otra cuenta de {{name}} ya usa este nombre.",
+    "accountNameRequired": "Escribe un nombre de cuenta.",
+    "readOnlyAgent": "Puedes ver este agente, pero no cambiarlo.",
+    "oldFormat": "Formato antiguo",
+    "oldFormatFix": "Quítala y vuelve a añadir cada cuenta.",
+    "accountNameAddHelp": "El agente elige la cuenta por este nombre."
 }

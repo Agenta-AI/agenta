@@ -1,22 +1,25 @@
+import {ListGroupSkeleton} from "@agenta/ui/composed"
+import {PaneBody} from "@agenta/ui/pane"
+import {SkeletonBlock} from "@agenta/ui/ui"
 import {defineView} from "@agenta/ui/view-stack"
-
-import {CatalogListSkeleton} from "../CatalogRowSkeleton"
 
 import {lazyView} from "./lazyView"
 
 export type McpAddViewParams = Record<string, never>
 
 /**
- * "Add MCP server" (F03 f4): a picker over the project's servers. A click adds the server to the
- * agent and opens its server view in place; "Connect server" opens the connect step at depth 2
- * with the target project. A picker has no Done; the back arrow and close leave.
+ * "Add MCP server": a click adds one of the project's servers to the agent and opens its view in
+ * place; Connect opens the connect step.
  */
 export const mcpAddView = defineView<McpAddViewParams>({
     id: "agent.mcp.add",
     apply: "immediate",
-    actionRow: false,
+    section: "mcp",
     Component: lazyView(
         () => import("./McpAddViewBody"),
-        <CatalogListSkeleton action="w-35" groups={[3]} />,
+        <PaneBody>
+            <SkeletonBlock className="h-control w-full rounded-control" />
+            <ListGroupSkeleton rows={3} label mark />
+        </PaneBody>,
     ),
 })

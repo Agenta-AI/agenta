@@ -40,6 +40,7 @@ vi.mock("@/features/chat/useTriggerTestRun", () => ({useTriggerTestRun: () => un
 vi.mock("@/features/chat/useStartBlankSession", () => ({startBlankSession: vi.fn()}))
 vi.mock("@/features/builder/pageContext", () => ({usePublishPageContext: () => undefined}))
 vi.mock("@/features/agent-pages/AgentBuilderButton", () => ({AgentBuilderButton: () => null}))
+vi.mock("@/features/agent-layout/AgentMenu", () => ({AgentMenu: () => null}))
 vi.mock("@/features/agent-layout/AgentChannelPresence", () => ({default: () => null}))
 vi.mock("@/features/context/useBindProjectContext", () => ({
     useBindProjectContext: () => undefined,

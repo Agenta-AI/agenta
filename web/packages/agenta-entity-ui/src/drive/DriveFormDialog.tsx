@@ -1,4 +1,4 @@
-import {useState} from "react"
+import {useRef, useState} from "react"
 
 import {createMount, editMount} from "@agenta/entities/drive"
 import {isConflictError, type Mount} from "@agenta/entities/session"
@@ -7,24 +7,19 @@ import commonCatalog from "@agenta/i18n/catalogs/common"
 import driveFormCatalog from "@agenta/i18n/catalogs/entityUi.driveForm"
 import {projectIdAtom} from "@agenta/shared/state"
 import {slugifyBase} from "@agenta/shared/utils"
-import {BottomSheet, PHONE_BUTTON_CLASS, useIsPhone} from "@agenta/ui/phone"
-import {
-    Button,
-    Dialog,
-    DialogContent,
-    DialogFooter,
-    DialogHeader,
-    DialogTitle,
-    Field,
-    Input,
-    Textarea,
-} from "@agenta/ui/ui"
+import {usePaneToast} from "@agenta/ui/pane"
+import {Field, Input, Textarea} from "@agenta/ui/ui"
 import {useAtomValue} from "jotai"
+
+import {FormDialog} from "../shared/FormDialog"
+import {SlugField} from "../shared/SlugField"
+
+const TOAST_ID = "drive-form"
 
 export interface DriveFormDialogProps {
     /** The drive to edit; absent creates one. */
     mount?: Mount | null
-    /** The drive was saved ("Attach a drive" selects a new drive). */
+    /** The drive was saved ("Attach a volume" selects a new drive). */
     onSaved?: (mount: Mount) => void
     /** The dialog has closed: the host drops it. */
     onClosed: () => void
@@ -36,7 +31,7 @@ export interface DriveFormDialogProps {
  */
 export const DriveFormDialog = ({mount, onSaved, onClosed}: DriveFormDialogProps) => {
     const t = useT(commonCatalog, driveFormCatalog)
-    const phone = useIsPhone()
+    const toast = usePaneToast()
     const projectId = useAtomValue(projectIdAtom) ?? ""
     const editing = Boolean(mount)
     const [open, setOpen] = useState(true)
@@ -44,22 +39,18 @@ export const DriveFormDialog = ({mount, onSaved, onClosed}: DriveFormDialogProps
     const [description, setDescription] = useState(mount?.description ?? "")
     const [slug, setSlug] = useState(mount?.slug ?? "")
     const [slugTouched, setSlugTouched] = useState(false)
-    const [slugOpen, setSlugOpen] = useState(false)
     const [slugError, setSlugError] = useState<string | null>(null)
-    const [error, setError] = useState<string | null>(null)
     const [saving, setSaving] = useState(false)
 
     const trimmedName = name.trim()
-    const valid = Boolean(trimmedName && slug) && !slugError && !saving
-    // A taken slug, or a name that gives no slug (no ASCII letters), opens the slug field. A
-    // typed slug keeps it open, so the field does not close under the cursor.
-    const slugShown =
-        !editing && (slugOpen || slugTouched || Boolean(slugError) || Boolean(trimmedName && !slug))
-    const close = () => setOpen(false)
+    const canSave = Boolean(trimmedName && slug) && !slugError && !saving
+    const close = () => {
+        toast.dismiss(TOAST_ID)
+        setOpen(false)
+    }
 
     const onChangeName = (next: string) => {
         setName(next)
-        setError(null)
         if (!editing && !slugTouched) {
             setSlug(slugifyBase(next))
             setSlugError(null)
@@ -67,136 +58,92 @@ export const DriveFormDialog = ({mount, onSaved, onClosed}: DriveFormDialogProps
     }
 
     const save = async () => {
-        if (!valid) return
+        if (!canSave) return
+        toast.dismiss(TOAST_ID)
         setSaving(true)
-        setError(null)
         const fields = {name: trimmedName, description: description.trim() || null}
         try {
             const saved = mount
                 ? await editMount({projectId, mountId: mount.id, ...fields})
                 : await createMount({projectId, slug, ...fields})
             onSaved?.(saved)
-            close()
+            setOpen(false)
         } catch (cause) {
             if (!editing && isConflictError(cause)) setSlugError(t("entityUi.driveForm.slugTaken"))
-            else setError(t("entityUi.driveForm.saveFailed"))
+            else
+                toast.show({
+                    id: TOAST_ID,
+                    kind: "error",
+                    text: t("entityUi.driveForm.saveFailed"),
+                    pinned: true,
+                    action: {label: t("common.retry"), onSelect: () => void saveRef.current()},
+                })
         } finally {
             setSaving(false)
         }
     }
+    // Retry saves the form as it is now.
+    const saveRef = useRef(save)
+    saveRef.current = save
 
-    const title = editing ? t("entityUi.driveForm.editTitle") : t("entityUi.driveForm.createTitle")
-    const saveButton = (
-        <Button
-            className={phone ? PHONE_BUTTON_CLASS : undefined}
-            disabled={!valid}
-            onClick={() => void save()}
+    return (
+        <FormDialog
+            open={open}
+            title={
+                editing ? t("entityUi.driveForm.editTitle") : t("entityUi.driveForm.createTitle")
+            }
+            saveLabel={editing ? t("common.save") : t("entityUi.driveForm.createTitle")}
+            saving={saving}
+            canSave={canSave}
+            onSave={() => void save()}
+            onClose={close}
+            onClosed={onClosed}
         >
-            {saving
-                ? t("common.saving")
-                : editing
-                  ? t("common.save")
-                  : t("entityUi.driveForm.createTitle")}
-        </Button>
-    )
-    const fields = (
-        <form
-            className="flex flex-col gap-4"
-            onSubmit={(event) => {
-                event.preventDefault()
-                void save()
-            }}
-        >
-            <Field
-                label={t("entityUi.driveForm.name")}
-                tooltip={slug ? t("entityUi.driveForm.nameHelp", {slug}) : undefined}
-                labelEnd={
-                    // The slug follows the name: it shows here and opens only on Edit.
-                    slugShown ? null : (
-                        <span className="flex min-w-0 items-center gap-1.5 text-meta text-muted-foreground">
-                            {slug ? (
-                                <span className="truncate font-mono" title={slug}>
-                                    {slug}
-                                </span>
-                            ) : null}
-                            {editing || !slug ? null : (
-                                <Button
-                                    type="button"
-                                    variant="link"
-                                    size="sm"
-                                    className="h-auto shrink-0 p-0 text-meta"
-                                    onClick={() => setSlugOpen(true)}
-                                >
-                                    {t("common.edit")}
-                                </Button>
-                            )}
-                        </span>
-                    )
-                }
+            <form
+                className="flex flex-col gap-4"
+                onSubmit={(event) => {
+                    event.preventDefault()
+                    void save()
+                }}
             >
-                <Input
-                    autoFocus={!editing}
-                    value={name}
-                    onChange={(event) => onChangeName(event.target.value)}
-                />
-            </Field>
-            {slugShown ? (
-                <Field label={t("entityUi.driveForm.slug")} error={slugError || undefined}>
-                    <Input
-                        className="font-mono"
-                        value={slug}
-                        onChange={(event) => {
-                            setSlugTouched(true)
-                            // A space becomes a hyphen now: slugifyBase trims, so it would drop a
-                            // trailing space before the next word is typed.
-                            setSlug(slugifyBase(event.target.value.replace(/\s/g, "-")))
-                            setSlugError(null)
-                        }}
+                <div>
+                    <Field
+                        label={t("entityUi.driveForm.name")}
+                        tooltip={slug ? t("entityUi.driveForm.nameHelp", {slug}) : undefined}
+                    >
+                        <Input
+                            autoFocus={!editing}
+                            value={name}
+                            onChange={(event) => onChangeName(event.target.value)}
+                        />
+                    </Field>
+                    <SlugField
+                        slug={slug}
+                        name={name}
+                        error={slugError}
+                        onChange={
+                            editing
+                                ? undefined
+                                : (next) => {
+                                      setSlugTouched(true)
+                                      // A space becomes a hyphen now: slugifyBase trims, so it
+                                      // would drop one typed before the next word.
+                                      setSlug(slugifyBase(next.replace(/\s/g, "-")))
+                                      setSlugError(null)
+                                  }
+                        }
+                    />
+                </div>
+                <Field label={t("entityUi.driveForm.description")} optional>
+                    <Textarea
+                        rows={2}
+                        value={description}
+                        onChange={(event) => setDescription(event.target.value)}
                     />
                 </Field>
-            ) : null}
-            <Field label={t("entityUi.driveForm.description")}>
-                <Textarea
-                    rows={2}
-                    placeholder={t("entityUi.driveForm.descriptionPlaceholder")}
-                    value={description}
-                    onChange={(event) => setDescription(event.target.value)}
-                />
-            </Field>
-            {error ? <p className="m-0 text-body text-destructive">{error}</p> : null}
-            {/* Enter in the name submits. */}
-            <button type="submit" hidden aria-hidden tabIndex={-1} />
-        </form>
-    )
-
-    if (phone) {
-        return (
-            <BottomSheet
-                open={open}
-                onOpenChange={(next) => (next || saving ? undefined : close())}
-                title={title}
-                showTitle
-                actions={saveButton}
-                onCloseAutoFocus={onClosed}
-            >
-                <div className="px-4">{fields}</div>
-            </BottomSheet>
-        )
-    }
-    return (
-        <Dialog open={open} onOpenChange={(next) => (next || saving ? undefined : close())}>
-            <DialogContent onCloseAutoFocus={onClosed}>
-                <DialogHeader>
-                    <DialogTitle>{title}</DialogTitle>
-                </DialogHeader>
-                {fields}
-                <DialogFooter>
-                    <Button variant="outline" disabled={saving} onClick={close}>
-                        {t("common.cancel")}
-                    </Button>
-                    {saveButton}
-                </DialogFooter>
-            </DialogContent>
-        </Dialog>
+                {/* Enter in the name submits. */}
+                <button type="submit" hidden aria-hidden tabIndex={-1} />
+            </form>
+        </FormDialog>
     )
 }

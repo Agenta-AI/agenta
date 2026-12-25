@@ -129,8 +129,8 @@ const button = (label: string): HTMLButtonElement => {
 }
 
 const type = async (value: string) => {
-    const input = document.querySelector("input") as HTMLInputElement
-    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!
+    const input = document.querySelector("textarea") as HTMLTextAreaElement
+    const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!
     await act(async () => {
         setter.call(input, value)
         input.dispatchEvent(new Event("input", {bubbles: true}))
@@ -181,7 +181,7 @@ describe("opening a subscription view", {timeout: 30_000}, () => {
 
         expect(startLogin).not.toHaveBeenCalled()
         expect(createConnection).not.toHaveBeenCalled()
-        expect(text()).toContain("Paste a token to run agents on your Pro or Max plan.")
+        expect(text()).toContain("Run agents on your Claude Pro or Max plan.")
         expect(text()).toContain("claude setup-token")
         expect(text()).toContain("You need Claude Code installed.")
     })
@@ -199,7 +199,7 @@ describe("the token steps", {timeout: 30_000}, () => {
         expect(button("Connect").disabled).toBe(false)
     })
 
-    it("says Checking while the API checks the token", async () => {
+    it("Connect is busy while the API checks the token", async () => {
         let finish: () => void = () => undefined
         setToken.mockReturnValue(new Promise<void>((resolve) => (finish = resolve)))
         await render("claude")
@@ -207,7 +207,7 @@ describe("the token steps", {timeout: 30_000}, () => {
 
         await press("Connect")
 
-        expect(button("Checking…").disabled).toBe(true)
+        expect(button("Connect").getAttribute("aria-busy")).toBe("true")
         await act(async () => finish())
     })
 
@@ -243,7 +243,7 @@ describe("the token steps", {timeout: 30_000}, () => {
         expect(text()).toContain(
             "Claude did not accept this token. Run claude setup-token again and paste the new token.",
         )
-        expect(document.querySelector("input")?.getAttribute("aria-invalid")).toBe("true")
+        expect(document.querySelector("textarea")?.getAttribute("aria-invalid")).toBe("true")
 
         await press("Connect")
 
@@ -275,8 +275,7 @@ describe("the token steps", {timeout: 30_000}, () => {
     it("opens a ready connection on its status, and replaces the token on the same row", async () => {
         await render("claude", claudeConnection("ready"))
 
-        expect(text()).toContain("Agents can run on this subscription.")
-        expect(text()).toContain("Ready. Pick a Claude model in any agent.")
+        expect(text()).toContain("Pick a Claude model in any agent.")
         expect(text()).not.toContain("expires")
 
         await press("Replace token")
@@ -305,7 +304,7 @@ describe("the token steps", {timeout: 30_000}, () => {
         await press("Connect")
 
         expect(text()).toContain("Claude did not accept this token.")
-        expect(text()).not.toContain("Ready. Pick a Claude model in any agent.")
+        expect(document.querySelector("textarea")).not.toBeNull()
     })
 
     it("cannot be left while a check is in flight, and goes back once the token is stored", async () => {
@@ -318,7 +317,6 @@ describe("the token steps", {timeout: 30_000}, () => {
         await press("Connect")
 
         expect(button("Cancel").disabled).toBe(true)
-        expect(text()).toContain("Checking…")
 
         await act(async () => finish())
         expect(setToken).toHaveBeenCalledWith({
@@ -354,7 +352,7 @@ describe("an organization subscription", {timeout: 30_000}, () => {
     it("saves its projects without a token", async () => {
         await render("claude", organizationConnection(claudeConnection("pending_login")), ACME)
         await chooseSelectedProjects()
-        await press("Done")
+        await press("Save connection")
 
         expect(setProjects).toHaveBeenCalledWith({
             connectionId: "claude-1",
@@ -398,7 +396,7 @@ describe("an organization subscription", {timeout: 30_000}, () => {
         )
         await render("claude", organizationConnection(claudeConnection("pending_login")), ACME)
         await chooseSelectedProjects()
-        await press("Done")
+        await press("Save connection")
 
         expect(text()).toContain("Choosing projects is available on Business and Enterprise plans.")
         expect(text()).not.toContain("no longer an owner or admin")

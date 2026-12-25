@@ -1,78 +1,60 @@
 // @vitest-environment jsdom
 /**
- * "Run history" in an automation row's menu opens the automation view with its history on top, so
- * the crumb keeps the automation's name and Back returns to it.
+ * Where an automation opens. "Run history" in a row's menu opens the automation with its history
+ * on top, so Back returns to the automation. A builder tab always shows its automation.
  */
-import {act, type ReactNode} from "react"
+import {render} from "@testing-library/react"
+import {beforeEach, describe, expect, it, vi} from "vitest"
 
-import {createRoot, type Root} from "react-dom/client"
-import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
-
-const captured = vi.hoisted(() => ({
-    onOpenRunHistory: undefined as undefined | ((ref: {id: string; kind: string}) => void),
-    open: vi.fn(),
-}))
-
-vi.mock("@agenta/automation-ui", () => ({AutomationTriggerDrawers: () => null}))
-vi.mock("@agenta/entities/gatewayTrigger", async () => {
-    const {atom} = await import("jotai")
-    return {triggerScheduleDrawerAtom: atom(null), triggerSubscriptionDrawerAtom: atom(null)}
-})
-vi.mock("@agenta/entity-ui/drill-in", () => ({
-    AgentOperationsSections: (props: {onOpenRunHistory: typeof captured.onOpenRunHistory}) => {
-        captured.onOpenRunHistory = props.onOpenRunHistory
+const stack = vi.hoisted(() => ({depth: 0, open: vi.fn()}))
+const list = vi.hoisted(() => ({props: null as null | {onOpenRuns: (row: {id: string}) => void}}))
+vi.mock("@agenta/automation-ui", () => ({
+    AutomationList: (props: typeof list.props) => {
+        list.props = props
         return null
     },
+    useAgentAutomations: () => ({load: {}, references: {}}),
 }))
-vi.mock("@agenta/entity-ui/drive", () => ({
-    StorageFilesHeader: () => null,
-    StorageSection: () => null,
-}))
-vi.mock("@agenta/ui/phone", () => ({useIsPhone: () => false}))
-vi.mock("@agenta/ui/view-stack", () => ({useViewStack: () => ({open: captured.open})}))
-vi.mock("@/features/chat/DrillInBridgeProvider", () => ({
-    DrillInBridgeProvider: ({children}: {children: ReactNode}) => <>{children}</>,
-}))
+vi.mock("@agenta/ui/pane", () => ({PaneBody: ({children}: {children: unknown}) => children}))
+vi.mock("@agenta/ui/view-stack", () => ({useViewStack: () => ({...stack})}))
 vi.mock("@/features/context/useProjectPermission", () => ({
     useProjectPermissionState: () => ({pending: false, allowed: true}),
 }))
 vi.mock("@/features/automations/automationView", () => ({
-    automationView: {id: "automations.automation"},
-    automationNewView: {id: "automations.new"},
+    automationView: "automation",
+    automationNewView: "new",
 }))
 
-const {AutomationsTab} = await import("@/features/agent-layout/AutomationsTab")
+import {AutomationsTab} from "@/features/agent-layout/AutomationsTab"
+import {AutomationTabRoot} from "@/features/builder-page/AutomationTabRoot"
 
-let host: HTMLDivElement
-let root: Root
 beforeEach(() => {
-    ;(globalThis as {IS_REACT_ACT_ENVIRONMENT?: boolean}).IS_REACT_ACT_ENVIRONMENT = true
-    host = document.createElement("div")
-    document.body.append(host)
-    root = createRoot(host)
-    captured.open.mockClear()
-})
-afterEach(() => {
-    act(() => root.unmount())
-    host.remove()
+    stack.depth = 0
+    stack.open.mockClear()
 })
 
-describe("AutomationsTab", () => {
-    it("opens Run history inside the automation view", () => {
-        act(() =>
-            root.render(<AutomationsTab revisionId="rev-1" workspaceId="w1" projectId="p1" />),
-        )
-        act(() => captured.onOpenRunHistory?.({id: "auto-1", kind: "subscription"}))
-        expect(captured.open).toHaveBeenCalledWith(
-            {id: "automations.automation"},
-            {
-                automationId: "auto-1",
-                kind: "event",
-                workspaceId: "w1",
-                projectId: "p1",
-                openRuns: true,
-            },
+describe("the Automations tab", () => {
+    it("opens Run history over the automation", () => {
+        render(<AutomationsTab revisionId="rev-1" workspaceId="w1" projectId="p1" />)
+        list.props?.onOpenRuns({id: "auto-1"})
+        expect(stack.open).toHaveBeenCalledWith(
+            "automation",
+            expect.objectContaining({automationId: "auto-1", openRuns: true}),
             {kind: "project"},
         )
+    })
+})
+
+describe("a builder tab of an automation", () => {
+    it("opens it at once, and again when the view is left", () => {
+        const tab = <AutomationTabRoot automationId="auto-1" workspaceId="w1" projectId="p1" />
+        const {rerender} = render(tab)
+        expect(stack.open).toHaveBeenCalledTimes(1)
+        stack.depth = 1
+        rerender(<AutomationTabRoot automationId="auto-1" workspaceId="w1" projectId="p1" />)
+        expect(stack.open).toHaveBeenCalledTimes(1)
+        stack.depth = 0
+        rerender(<AutomationTabRoot automationId="auto-1" workspaceId="w1" projectId="p1" />)
+        expect(stack.open).toHaveBeenCalledTimes(2)
     })
 })

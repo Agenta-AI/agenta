@@ -13,7 +13,7 @@ export const AgentConfigurationPageSkeleton = () => (
             </div>
         }
     >
-        <div className="-mx-4">
+        <div className="-mx-3">
             <AgentConfigSectionsSkeleton />
         </div>
     </AgentPageSkeleton>

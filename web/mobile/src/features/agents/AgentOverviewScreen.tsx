@@ -14,7 +14,7 @@ import {useStartBlankSession} from "../chat/useStartBlankSession"
 import {useBindProjectContext} from "../context/useBindProjectContext"
 import {AppShell} from "../nav/AppShell"
 import {NavDrawer} from "../nav/NavDrawer"
-import {SessionAutomationDrawers} from "../sessions/SessionAutomationDrawers"
+import {SessionAutomationTargets} from "../sessions/SessionAutomationTargets"
 import {useSessionRowMenu} from "../sessions/useSessionRowMenu"
 
 import {AgentChannelsCard} from "./AgentChannelsCard"
@@ -161,7 +161,7 @@ export const AgentOverviewScreen = ({
             </AppShell>
             {publish.panel}
             {/* Mounted at screen level so a drawer survives its row unmounting underneath it. */}
-            <SessionAutomationDrawers base={base} />
+            <SessionAutomationTargets base={base} />
         </>
     )
 }

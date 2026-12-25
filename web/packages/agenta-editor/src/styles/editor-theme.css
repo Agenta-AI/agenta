@@ -941,12 +941,12 @@ pre::-webkit-scrollbar-thumb {
 }
 
 /* ------------------------------------------------------------------------- *
- * Panel scale (canvas F01 f3, F07): text-body-sm body, text-style headings, 16px inset
- * (15px padding + the 1px editor border). Opt in with a `md-prose-panel` ancestor.
+ * Panel scale (canvas F01 f3, F07): text-body-sm body, text-style headings, 12px inset
+ * (11px padding + the 1px editor border). Opt in with a `md-prose-panel` ancestor.
  * A blank source line is an empty 8px paragraph; headings carry their own margins.
  * ------------------------------------------------------------------------- */
 .md-prose-panel .md-prose .agenta-shared-editor {
-    padding: 15px;
+    padding: 11px;
 }
 .md-prose-panel .md-prose .editor-container {
     color: var(--foreground);
@@ -1010,12 +1010,16 @@ pre::-webkit-scrollbar-thumb {
     margin-top: 0;
     margin-bottom: 0;
 }
-/* The placeholder keeps its line breaks ("# My skill", a blank line, then the steps; F07 f13). */
+/* The placeholder keeps its line breaks: a heading, then a line of help. */
 .md-prose-panel .md-prose .editor-placeholder {
     white-space: pre-wrap;
     font-size: var(--text-body-sm);
     line-height: var(--text-body-sm--line-height);
     color: var(--muted-foreground);
+}
+.md-prose-panel .md-prose .editor-placeholder::first-line {
+    font-size: var(--text-title);
+    font-weight: 600;
 }
 
 /* The import keeps each source line as its own paragraph: lines with no blank line between them

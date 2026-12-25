@@ -1,4 +1,4 @@
-import {useEffect, useRef, useState} from "react"
+import {useCallback, useEffect, useRef, useState} from "react"
 
 import {usePhoneSectionScreen} from "@agenta/entity-ui/drill-in"
 import {useT} from "@agenta/i18n"
@@ -6,23 +6,31 @@ import agentLayoutPanelCatalog from "@agenta/i18n/catalogs/agentLayout.panel"
 import agentPagesPageCatalog from "@agenta/i18n/catalogs/agentPages.page"
 import agentSidebarCatalog from "@agenta/i18n/catalogs/agentSidebar"
 import schemaControlsCatalog from "@agenta/i18n/catalogs/entityUi.schemaControls"
-import {AgentRevisionStatus} from "@agenta/playground-ui/agent-page-header"
+import {agentDisplayNameAtomFamily} from "@agenta/navigation"
+import {useAgentVersionFollow} from "@agenta/playground-ui/agent-version-history"
 import {composerPrefillRequestAtom} from "@agenta/shared/state"
-import {LoadError} from "@agenta/ui/components/presentational"
-import {PageToolbar, Segmented} from "@agenta/ui/composed"
-import {PanePage} from "@agenta/ui/pane"
+import {ErrorBlock, PageToolbar, Segmented} from "@agenta/ui/composed"
+import {PanePage, PaneRoot, usePaneSaveToast} from "@agenta/ui/pane"
 import {PhoneScreenHeader, useIsPhone} from "@agenta/ui/phone"
-import {ReportOpenViewItemContext, type OpenViewItem} from "@agenta/ui/view-stack"
+import {
+    ReportOpenViewItemContext,
+    ViewRequestContext,
+    type OpenViewItem,
+    type ViewRequest,
+} from "@agenta/ui/view-stack"
 import {useAtomValue} from "jotai"
 import {useRouter} from "next/router"
 
 import {AccessTab} from "../agent-layout/AccessTab"
 import {AgentConfigHost} from "../agent-layout/AgentConfigHost"
+import {AgentMenu} from "../agent-layout/AgentMenu"
+import {useAgentPageBuilder} from "../agent-layout/AgentPageBuilderHost"
 import {PANE_FEATURES} from "../agent-layout/paneFeatures"
+import {useConfigSaveStatus} from "../agent-layout/useConfigSaveStatus"
+import {agentPageHref} from "../agent-sidebar/agentPages"
 import {usePublishPageContext} from "../builder/pageContext"
 import {ConfigPane} from "../chat/ConfigPane"
 import {SessionWorkspaceDrawers} from "../chat/SessionWorkspaceDrawers"
-import {startBlankSession} from "../chat/useStartBlankSession"
 import {useTriggerTestRun} from "../chat/useTriggerTestRun"
 import {useBindProjectContext} from "../context/useBindProjectContext"
 import {PageLayout} from "../page-layout/PageLayout"
@@ -52,13 +60,17 @@ export const AgentConfigurationScreen = ({
     const router = useRouter()
     const phone = useIsPhone()
     const {revisionId, pin, failed, retry} = useConfigurationRevision(agentId)
-    // "Create with AI" needs a composer: open a new session of the agent.
+    const base = `/w/${workspaceId}/p/${projectId}`
+    // "Create with AI" writes in the Builder's composer.
     const prefill = useAtomValue(composerPrefillRequestAtom)
+    const openBuilder = useAgentPageBuilder()?.setOpen
     useEffect(() => {
-        if (prefill) startBlankSession(`/w/${workspaceId}/p/${projectId}`, agentId)
-    }, [agentId, prefill, projectId, workspaceId])
+        if (prefill) openBuilder?.(true)
+    }, [prefill, openBuilder])
+    const agentName = useAtomValue(agentDisplayNameAtomFamily(agentId))
+    usePaneSaveToast(useConfigSaveStatus(revisionId))
     // An automation's "Test run" starts a new session of this agent, as from the panel.
-    useTriggerTestRun({entityId: revisionId, agentId, base: `/w/${workspaceId}/p/${projectId}`})
+    useTriggerTestRun({entityId: revisionId, agentId, base})
     // The builder reads the open tab and the item an open view shows.
     const [item, setItem] = useState<OpenViewItem | null>(null)
     usePublishPageContext({kind: "configuration", tab, ...(item ? {item} : {})})
@@ -76,15 +88,17 @@ export const AgentConfigurationScreen = ({
 
     const body =
         tab === "access" ? (
-            <AccessTab agentId={agentId} workspaceId={workspaceId} projectId={projectId} />
+            <AccessTab
+                agentId={agentId}
+                workspaceId={workspaceId}
+                projectId={projectId}
+                onOpenChannels={() => void router.push(agentPageHref(base, agentId, "channels"))}
+            />
         ) : failed ? (
-            <div className="p-4">
-                <LoadError
-                    framed
-                    title={tControls("entityUi.schemaControls.configCouldNotLoad")}
-                    onRetry={retry}
-                />
-            </div>
+            <ErrorBlock
+                title={tControls("entityUi.schemaControls.configCouldNotLoad")}
+                onRetry={retry}
+            />
         ) : !revisionId ? (
             <AgentConfigSectionsSkeleton />
         ) : (
@@ -94,6 +108,19 @@ export const AgentConfigurationScreen = ({
     const configuration = t("agentSidebar.configuration")
     // An open view hides the page head; on a phone it covers the page as its own screen.
     const [viewsOpen, setViewsOpen] = useState(false)
+    // An open view edits the held version: no update, manual or automatic, under it.
+    const {update} = useAgentVersionFollow({
+        revisionId,
+        workflowId: agentId,
+        onUpdate: viewsOpen ? undefined : pin,
+        autoUpdate: true,
+    })
+    // The agent menu is in the page head, outside the stack its views open in.
+    const requestView = useCallback(
+        ({view, params, target}: ViewRequest) =>
+            guard.current?.stack.open(view, params, target) ?? Promise.resolve(false),
+        [],
+    )
     const phoneSection = phone && shownSection && revisionId ? shownSection : null
     const screen =
         phone && (viewsOpen || phoneSection)
@@ -110,7 +137,7 @@ export const AgentConfigurationScreen = ({
     const fill = !screen && viewsOpen
     // One tree on every width, so a resize or a section keeps the open views and their edits.
     return (
-        <>
+        <ViewRequestContext.Provider value={requestView}>
             <PageLayout
                 workspaceId={workspaceId}
                 projectId={projectId}
@@ -119,19 +146,16 @@ export const AgentConfigurationScreen = ({
                 description={t("agentPages.page.configurationDescription")}
                 actions={
                     <>
-                        {/* Quiet: Update to vN for a newer version, or a failed save's retry. */}
-                        {revisionId && tab !== "access" ? (
-                            <AgentRevisionStatus
-                                quiet
-                                revisionId={revisionId}
-                                historyWorkflowId={agentId}
-                                // An open view edits the held version: no update, manual or auto, under it.
-                                onUpdate={viewsOpen ? undefined : pin}
-                                autoUpdate={!viewsOpen}
-                                phone={phone}
-                            />
-                        ) : null}
                         <AgentBuilderButton />
+                        <AgentMenu
+                            trigger="more"
+                            agentId={agentId}
+                            name={agentName ?? ""}
+                            projectId={projectId}
+                            base={base}
+                            phone={phone}
+                            update={update}
+                        />
                     </>
                 }
                 screen={screen}
@@ -159,14 +183,14 @@ export const AgentConfigurationScreen = ({
                     )
                 }
             >
-                {/* The pane's 16 px inset sits on the page column's line. */}
+                {/* The pane's 12px inset sits on the page column's line. */}
                 <div
                     className={
                         screen
                             ? "flex min-h-0 flex-1 flex-col"
                             : fill
-                              ? "-mx-4 flex min-h-0 flex-1 flex-col"
-                              : "-mx-4"
+                              ? "-mx-3 flex min-h-0 flex-1 flex-col"
+                              : "-mx-3"
                     }
                     aria-busy={tab !== "access" && !revisionId && !failed}
                 >
@@ -186,7 +210,9 @@ export const AgentConfigurationScreen = ({
                                     <>
                                         <ReportViewsOpen onChange={setViewsOpen} />
                                         {phoneSection && revisionId ? (
-                                            <ConfigPane entityId={revisionId} />
+                                            <PaneRoot>
+                                                <ConfigPane entityId={revisionId} />
+                                            </PaneRoot>
                                         ) : (
                                             body
                                         )}
@@ -199,6 +225,6 @@ export const AgentConfigurationScreen = ({
             </PageLayout>
             {/* The automation and catalog drawers the tabs open. */}
             <SessionWorkspaceDrawers />
-        </>
+        </ViewRequestContext.Provider>
     )
 }

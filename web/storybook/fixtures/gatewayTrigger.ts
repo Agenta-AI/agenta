@@ -12,8 +12,7 @@ import type {QueryKey} from "@tanstack/react-query"
 import type {StoryScope} from "../.storybook/decorators/withAgentaData"
 
 /**
- * Fixture builders for the agent config panel's **Triggers** section
- * (`@agenta/entity-ui/drill-in` → `TriggerManagementSection`).
+ * Fixture builders for an agent's automations (`AutomationList` of `@agenta/automation-ui`).
  *
  * Same contract as `workflow.ts` / `entityModals.ts`: every payload goes through the zod
  * schema the API boundary already validates with (`triggerSubscriptionsResponseSchema`,

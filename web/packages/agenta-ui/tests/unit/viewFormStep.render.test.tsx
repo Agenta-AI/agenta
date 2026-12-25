@@ -8,15 +8,17 @@ import {
     defineView,
     useViewForm,
     useViewStack,
+    useViewStep,
     useViewTitle,
     ViewStackHost,
     type ViewDef,
     type ViewForm,
+    type ViewInnerStep,
 } from "../../src/shell/view-stack"
 
 import {here, renderInPane} from "./pane/paneTestUtils"
 
-type Extra = Pick<ViewForm, "actionRow" | "cancel" | "step">
+type Extra = Pick<ViewForm, "actionRow" | "cancel"> & {step?: ViewInnerStep}
 
 /** A form view whose step fields come from a button, so a test can switch them on. */
 const makeView = (step: (back: () => void) => Extra): ViewDef<Record<string, never>> =>
@@ -26,12 +28,14 @@ const makeView = (step: (back: () => void) => Extra): ViewDef<Record<string, nev
         Component: () => {
             const [inStep, setInStep] = useState(false)
             useViewTitle("skill")
+            const {step: innerStep, ...extra} = inStep ? step(() => setInStep(false)) : {}
+            useViewStep(innerStep ?? null)
             useViewForm({
                 dirty: false,
-                valid: false,
+                blocked: "Pick a file",
                 leaveDescription: "Unsaved",
                 save: async () => true,
-                ...(inStep ? step(() => setInStep(false)) : {}),
+                ...extra,
             })
             return (
                 <div>
@@ -88,7 +92,7 @@ describe("ViewForm step fields", () => {
                 useViewTitle("token")
                 useViewForm({
                     dirty: true,
-                    valid: true,
+                    blocked: null,
                     leaveDescription: "Unsaved",
                     save: async () => {
                         saved += 1

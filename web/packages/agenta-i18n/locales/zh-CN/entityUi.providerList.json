@@ -4,9 +4,15 @@
     "apiKeys": "API 密钥",
     "builtIn": "内置",
     "formLeaveDescription": "保存对此连接的更改，还是放弃更改？",
-    "loadFailed": "Agenta 无法加载模型供应商。",
+    "loadFailed": "无法加载模型提供商。",
     "providedByAgenta": "由 Agenta 提供",
     "saveConnection": "保存连接",
-    "signInNeeded": "需要登录",
-    "subscriptions": "订阅"
+    "subscriptions": "订阅",
+    "addProvider": "添加提供商",
+    "connectionsLoadFailed": "无法加载连接。",
+    "emptyTitle": "还没有模型提供商",
+    "emptyDescription": "添加提供商后，您的 Agent 即可运行其模型。",
+    "noBuiltinModels": "目前没有模型。",
+    "noMatchTitle": "没有与“{{query}}”匹配的提供商",
+    "noMatchDescription": "请尝试其他名称。"
 }

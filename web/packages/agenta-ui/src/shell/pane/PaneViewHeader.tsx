@@ -2,7 +2,7 @@ import type {ReactNode} from "react"
 
 import {useT} from "@agenta/i18n"
 import paneCatalog from "@agenta/i18n/catalogs/ui.pane"
-import {ArrowLeftIcon} from "@phosphor-icons/react"
+import {ArrowLeftIcon, CircleNotchIcon} from "@phosphor-icons/react"
 
 import {LoadingButton} from "../../composed/controls/loading-button"
 import {RowMenuItems} from "../../composed/controls/row-menu"
@@ -21,6 +21,7 @@ import {usePaneLayout} from "./layoutContext"
 import {PANE} from "./pane-metrics"
 import {crumbText, PaneBreadcrumb} from "./PaneBreadcrumb"
 import {PaneIconButton} from "./PaneIconButton"
+import {isNarrowPane} from "./paneMode"
 import type {PaneAction, PaneCrumb, PaneCrumbTitle, PaneMenuItem} from "./types"
 
 export interface PaneViewHeaderProps {
@@ -48,14 +49,18 @@ export function PaneViewHeader({crumbs, onBack, actions = [], menu = []}: PaneVi
     const parentName = parent ? crumbText(parent.title) : null
     const backLabel = parentName ? t("ui.pane.backTo", {title: parentName}) : t("ui.pane.back")
 
-    const narrow = "size" in layout && layout.size === "narrow"
+    const narrow = isNarrowPane(layout)
     const shown = narrow ? actions.slice(0, 1) : actions
     const rows = [...(narrow ? actions.slice(1).map(asMenuItem) : []), ...menu]
     const tools =
         shown.length > 0 || rows.length > 0 ? (
             <div className="ml-auto flex shrink-0 items-center gap-1">
                 {shown.map((action) => (
-                    <HeaderAction key={action.key} action={action} />
+                    // No room for a label in a narrow pane.
+                    <HeaderAction
+                        key={action.key}
+                        action={narrow && action.icon ? {...action, display: "icon"} : action}
+                    />
                 ))}
                 {rows.length > 0 ? <HeaderMenu items={rows} /> : null}
             </div>
@@ -66,6 +71,8 @@ export function PaneViewHeader({crumbs, onBack, actions = [], menu = []}: PaneVi
         return (
             <PhoneScreenHeader
                 title={current ? <PhoneTitle title={current.title} /> : null}
+                hideTitle={current?.title.kind === "text" && current.title.hidden}
+                backTitle={parentName ?? undefined}
                 backLabel={backLabel}
                 onBack={onBack}
                 trailing={tools}
@@ -74,7 +81,11 @@ export function PaneViewHeader({crumbs, onBack, actions = [], menu = []}: PaneVi
     return (
         <div
             data-slot="pane-view-header"
-            className={cn("box-border flex min-w-0 shrink-0 items-center gap-1", PANE.header)}
+            className={cn(
+                "box-border flex min-w-0 shrink-0 items-center gap-1",
+                PANE.column,
+                PANE.header,
+            )}
         >
             {onBack ? (
                 <PaneIconButton label={backLabel} onClick={onBack} className="-ml-1.5">
@@ -112,7 +123,11 @@ function HeaderAction({action}: {action: PaneAction}) {
                     aria-busy={action.busy || undefined}
                     onClick={action.busy ? undefined : action.onSelect}
                 >
-                    {action.icon}
+                    {action.busy ? (
+                        <CircleNotchIcon aria-hidden className="animate-spin" />
+                    ) : (
+                        action.icon
+                    )}
                 </PaneIconButton>
             )
         case "button":

@@ -5,10 +5,8 @@ import type {ProviderConnection} from "@agenta/entities/secret"
 import {ViewStackHost, useViewStack} from "@agenta/ui/view-stack"
 
 import type {OrganizationConnectionScope} from "../../src/secretProvider/OrganizationProjectsSection"
-import {
-    SubscriptionOwnerContext,
-    subscriptionViewFor,
-} from "../../src/secretProvider/views/subscriptionViews"
+import {ProviderOwnersContext} from "../../src/secretProvider/views/providerOwners"
+import {subscriptionViewFor} from "../../src/secretProvider/views/subscriptionViews"
 
 const Open = ({provider, connectionId}: {provider: string; connectionId?: string}) => {
     const stack = useViewStack()
@@ -29,15 +27,19 @@ export const SubscriptionViewStage = ({
     organization?: OrganizationConnectionScope
     wrap?: (node: ReactNode) => ReactNode
 }) => (
-    <SubscriptionOwnerContext.Provider
-        value={{connections: connection ? [connection] : [], organization}}
+    <ProviderOwnersContext.Provider
+        value={[
+            organization
+                ? {kind: "organization", connections: connection ? [connection] : [], organization}
+                : {kind: "project", connections: connection ? [connection] : []},
+        ]}
     >
         {wrap(
             <ViewStackHost>
                 <Open provider={provider} connectionId={connection?.id} />
             </ViewStackHost>,
         )}
-    </SubscriptionOwnerContext.Provider>
+    </ProviderOwnersContext.Provider>
 )
 
 /** The view bodies load on first open; load them once so no test waits on the import. */

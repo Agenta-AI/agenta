@@ -57,15 +57,16 @@ export const useAutomations = (search?: string) => {
         [agentsQuery.data],
     )
 
-    const {resolveAgentId, pending: bindingsPending} = useBoundAgentIds(schedules, subscriptions)
+    const bindings = useBoundAgentIds(schedules, subscriptions)
+    const {resolveAgentId, retry: retryBindings} = bindings
 
     const automations = useMemo<Automation[]>(() => {
         const merged = [
             ...schedules.map((schedule) => toAutomation(schedule, "schedule")),
             ...subscriptions.map((subscription) => toAutomation(subscription, "event")),
         ]
-            // A binding still resolving keeps its leaf id: the row is gated blank by `agentsReady`
-            // until the workflow id arrives, so the leaf id is never read as an agent.
+            // An unsettled binding keeps its leaf id. `agentsReady` stays false, so no row reads
+            // that id as an agent.
             .map((automation) => ({
                 ...automation,
                 agentId: resolveAgentId(automation.agentId) ?? automation.agentId,
@@ -86,7 +87,8 @@ export const useAutomations = (search?: string) => {
     const refetch = useCallback(() => {
         void refetchSchedules()
         void refetchSubscriptions()
-    }, [refetchSchedules, refetchSubscriptions])
+        retryBindings()
+    }, [refetchSchedules, refetchSubscriptions, retryBindings])
 
     return {
         automations,
@@ -95,8 +97,12 @@ export const useAutomations = (search?: string) => {
         error: schedulesError ?? subscriptionsError,
         refetch,
         agentNames,
-        /** False until every row's agent can be named — a binding still resolving is not unknown. */
-        agentsReady: !agentsQuery.isPending && !bindingsPending,
+        /** False until every row's agent can be named: an unsettled binding is not unknown. */
+        agentsReady: !agentsQuery.isPending && !bindings.pending && !bindings.failed,
+        /** The lookup of some row's agent failed. `refetch` runs it again. */
+        bindingsFailed: bindings.failed,
+        /** Whether the lookup of this bound id failed. */
+        bindingFailed: bindings.hasFailed,
         /**
          * The workflow id behind a bound id; the id itself when it needs no lookup or resolves
          * to nothing; null while its lookup is pending or failed — an id that cannot be trusted.
@@ -123,21 +129,24 @@ function useBoundAgentIds(schedules: TriggerSchedule[], subscriptions: TriggerSu
         return byId
     }, [schedules, subscriptions])
 
-    // `ids` holds only SETTLED lookups: a workflow id, or null for a binding that names nothing.
-    // A pending or failed lookup stays absent and keeps `pending` up, so a transport error can
-    // never read as "Unknown agent" in a row, nor as "this variant is the agent" in the editor —
-    // that leaf id would seed the draft and be written back as the agent on the next Save. The
-    // query retries on its own; until it settles, "not known yet" is the only honest label.
+    // `ids` holds only settled lookups: a workflow id, or null for a binding that names nothing.
+    // A failed lookup is neither: read as "this variant is the agent", the leaf id would seed the
+    // draft and the next Save would write it back as the agent.
     const resolvedAtom = useMemo(
         () =>
             atom((get) => {
                 const ids = new Map<string, string | null>()
+                const failed = new Map<string, () => unknown>()
                 let pending = false
                 for (const {kind, id} of lookups.values()) {
                     let revisionId: string | null = id
                     if (kind === "variant") {
                         const query = get(workflowRevisionsQueryAtomFamily(id))
-                        if (query.isPending || query.isError) {
+                        if (query.isError) {
+                            failed.set(id, query.refetch)
+                            continue
+                        }
+                        if (query.isPending) {
                             pending = true
                             continue
                         }
@@ -149,13 +158,17 @@ function useBoundAgentIds(schedules: TriggerSchedule[], subscriptions: TriggerSu
                         }
                     }
                     const revision = get(workflowQueryAtomFamily(revisionId))
-                    if (revision.isPending || revision.isError) {
+                    if (revision.isError) {
+                        failed.set(id, revision.refetch)
+                        continue
+                    }
+                    if (revision.isPending) {
                         pending = true
                         continue
                     }
                     ids.set(id, revision.data?.workflow_id ?? null)
                 }
-                return {ids, pending}
+                return {ids, failed, pending}
             }),
         [lookups],
     )
@@ -170,5 +183,15 @@ function useBoundAgentIds(schedules: TriggerSchedule[], subscriptions: TriggerSu
         [lookups, resolved.ids],
     )
 
-    return {resolveAgentId, pending: resolved.pending}
+    const {failed} = resolved
+    const hasFailed = useCallback((id: string) => failed.has(id), [failed])
+    const retry = useCallback(() => failed.forEach((refetch) => void refetch()), [failed])
+
+    return {
+        resolveAgentId,
+        pending: resolved.pending,
+        failed: failed.size > 0,
+        hasFailed,
+        retry,
+    }
 }

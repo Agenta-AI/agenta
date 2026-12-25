@@ -758,10 +758,6 @@
     overflow: clip;
 }
 
-.ag-pane[data-moving] > [data-pane-content] {
-    width: var(--ag-pane-w);
-}
-
 .ag-pane[data-mode="docked"][data-moving][data-state="open"] {
     animation: ag-pane-grow var(--duration-base) var(--ease-out);
 }
@@ -770,11 +766,19 @@
     animation: ag-pane-shrink var(--duration-fast) var(--ease-in) forwards;
 }
 
-.ag-pane:is([data-mode="floating"], [data-mode="page"], [data-mode="phone"])[data-moving][data-state="open"] {
+.ag-pane:is(
+        [data-mode="floating"],
+        [data-mode="page"],
+        [data-mode="phone"]
+    )[data-moving][data-state="open"] {
     animation: ag-pane-float-in var(--duration-base) var(--ease-out);
 }
 
-.ag-pane:is([data-mode="floating"], [data-mode="page"], [data-mode="phone"])[data-moving][data-state="closed"] {
+.ag-pane:is(
+        [data-mode="floating"],
+        [data-mode="page"],
+        [data-mode="phone"]
+    )[data-moving][data-state="closed"] {
     animation: ag-pane-float-out var(--duration-fast) var(--ease-in) forwards;
 }
 
@@ -788,6 +792,54 @@
 
 .ag-pane-scrim[data-state="closed"] {
     animation: ag-pane-fade-out var(--duration-fast) var(--ease-in) forwards;
+}
+
+/* A row that comes to or leaves a `ListGroup`; a group's label comes and goes with its rows, and
+   takes the 16px gap to the group beside it along. */
+@keyframes ag-row-fold-in {
+    from {
+        height: 0;
+        margin-bottom: calc(-1 * var(--ag-fold-gap, 0px));
+        opacity: 0;
+    }
+}
+
+@keyframes ag-row-fold-out {
+    to {
+        height: 0;
+        margin-bottom: calc(-1 * var(--ag-fold-gap, 0px));
+        opacity: 0;
+    }
+}
+
+[data-fold="entering"],
+[data-fold="leaving"] {
+    /* A flex item keeps its content's height without this. */
+    min-height: 0;
+    overflow: clip;
+    interpolate-size: allow-keywords;
+}
+
+[data-fold="entering"] {
+    animation: ag-row-fold-in var(--duration-base) var(--ease-out);
+}
+
+[data-fold="leaving"] {
+    animation: ag-row-fold-out var(--duration-base) var(--ease-out) forwards;
+}
+
+[data-slot="list-group"]:is([data-fold="entering"], [data-fold="leaving"]) {
+    --ag-fold-gap: 16px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    [data-fold="entering"] {
+        animation-name: ag-fade-in;
+    }
+
+    [data-fold="leaving"] {
+        animation-name: ag-pane-fade-out;
+    }
 }
 
 /* A tab body or a loaded view that takes the place of another. */
@@ -816,12 +868,7 @@
     animation: ag-pane-skeleton 1.2s var(--ease-in-out) infinite;
 }
 
-/* A pane dialog on a phone is a bottom sheet (`PaneDialog`). */
-[data-slot="alert-dialog-positioner"]:has(> [data-pane-sheet]) {
-    align-items: flex-end;
-    padding: 0;
-}
-
+/* A pane dialog on a phone is a bottom sheet (`PaneDialog`, `ViewDialogHost`). */
 [data-pane-sheet][data-state="open"] {
     animation: ag-menu-sheet-in var(--duration-base) var(--ease-out);
 }
@@ -839,23 +886,23 @@
     --spacing-row-double: 56px;
 }
 
-[data-part-size="phone"]
-    :is([data-slot="button"], [data-slot="loading-button"]):not([data-size^="icon"], [data-variant="link"]) {
+/* By variant and size: a tooltip or a menu on a button takes its `data-slot`. */
+[data-part-size="phone"] [data-variant][data-size]:not([data-size^="icon"], [data-variant="link"]) {
     min-height: 44px;
 }
 
 [data-part-size="phone"]
-    :is([data-slot="button"], [data-slot="loading-button"])[data-size^="icon"]:not(.absolute) {
+    :is([data-variant][data-size^="icon"], [data-slot="back-link"]):not(.absolute) {
     position: relative;
 }
 
-[data-part-size="phone"]
-    :is([data-slot="button"], [data-slot="loading-button"])[data-size^="icon"]::after {
+[data-part-size="phone"] :is([data-variant][data-size^="icon"], [data-slot="back-link"])::after {
     content: "";
     position: absolute;
     top: 50%;
     left: 50%;
-    width: 40px;
+    width: 100%;
+    min-width: 40px;
     height: 40px;
     transform: translate(-50%, -50%);
 }
@@ -869,10 +916,6 @@
         [data-slot="textarea"]
     ) {
     min-height: 44px;
-}
-
-[data-part-size="phone"] :is(input, textarea, [contenteditable="true"]) {
-    font-size: 16px;
 }
 
 /* COMPACT-04: a menu as a bottom sheet (`MenuSheet`). Up in `duration-base`, down in
@@ -1132,27 +1175,4 @@
     .ag-composer-shell {
         transition: none;
     }
-}
-
-/* The pane's toasts (`PaneToaster`): at its foot, 12px in, and above a footer. */
-[data-pane-toaster] {
-    position: absolute;
-    right: 12px;
-    bottom: 12px;
-    left: 12px;
-    z-index: var(--z-toast);
-    height: 0;
-}
-
-[data-pane]:has([data-slot="pane-footer"]) > [data-pane-toaster] {
-    bottom: 64px;
-}
-
-[data-pane-toaster] [data-sonner-toaster] {
-    position: absolute;
-    right: 0;
-    left: 0;
-    width: min(100%, 24rem);
-    margin-inline: auto;
-    transform: none;
 }

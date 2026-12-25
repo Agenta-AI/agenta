@@ -45,7 +45,6 @@ const useProvidersOrganization = (
     return useMemo(() => {
         if (!group?.organizationId || !current) return null
         return {
-            projectName: current.project_name,
             name: group.organizationName,
             projectChoice: entitlements.hasRBAC
                 ? "choose"

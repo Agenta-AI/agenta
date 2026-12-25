@@ -4,9 +4,15 @@
     "apiKeys": "API keys",
     "builtIn": "Built-in",
     "formLeaveDescription": "Save your changes to this connection, or discard them?",
-    "loadFailed": "Agenta could not load the model providers.",
+    "loadFailed": "Could not load model providers.",
     "providedByAgenta": "Provided by Agenta",
     "saveConnection": "Save connection",
-    "signInNeeded": "Sign in needed",
-    "subscriptions": "Subscriptions"
+    "subscriptions": "Subscriptions",
+    "addProvider": "Add provider",
+    "connectionsLoadFailed": "Could not load connections.",
+    "emptyTitle": "No model providers yet",
+    "emptyDescription": "Add a provider so your agents can run its models.",
+    "noBuiltinModels": "No models right now.",
+    "noMatchTitle": "No providers match “{{query}}”",
+    "noMatchDescription": "Try another name."
 }

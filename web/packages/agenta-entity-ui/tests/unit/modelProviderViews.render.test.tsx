@@ -1,7 +1,6 @@
 /**
- * The model providers views (F09 f1 to f3): the list shows only what the project has, the add
- * view replaces itself with the picked provider's form (Save goes back to the list), and the
- * built-in card lists the built-in models with no switches.
+ * The model providers views: the list shows only what the project has, the catalog gives its place
+ * to the picked provider's form (Save goes back to the list), and Agenta's own models are locked.
  */
 import {act, createElement, useEffect, useRef} from "react"
 
@@ -92,23 +91,16 @@ vi.mock("../../src/secretProvider/ProviderConnectionCard", () => ({
         const latest = useRef({onSaved, onSaveStateChange})
         latest.current = {onSaved, onSaveStateChange}
         useEffect(() => {
-            const publish = (error: string | null) =>
-                latest.current.onSaveStateChange({
-                    canSave: true,
-                    saving: false,
-                    error,
-                    dirty: true,
-                    submit: async () => {
-                        if (fixture.failSave) {
-                            publish("Agenta could not save this.")
-                            return false
-                        }
-                        fixture.saved.push(kind)
-                        latest.current.onSaved("new-id")
-                        return true
-                    },
-                })
-            publish(null)
+            latest.current.onSaveStateChange({
+                blocked: null,
+                dirty: true,
+                submit: async () => {
+                    if (fixture.failSave) return false
+                    fixture.saved.push(kind)
+                    latest.current.onSaved("new-id")
+                    return true
+                },
+            })
         }, [kind])
         return createElement("input", {"aria-label": `key ${kind}`})
     },
@@ -148,16 +140,19 @@ const openList = async () => {
     await findCurrentCrumb("Model providers")
 }
 
-// The add view is the Settings catalog under the "Model providers" title; its search marks it.
+// The catalog's search marks it.
 const openAdd = async () => {
-    await click(byText("Add a provider or subscription"))
+    await click(byText("Add provider", "button"))
     await findByText("", 'input[placeholder="Search providers"]')
 }
-// A catalog row is a role=button row named by its "+" label.
+// A connected provider's row has the same name above; the catalog row to connect is the last one.
 const pickCatalogRow = async (name: string) =>
-    click(document.querySelector(`[role="button"][aria-label="Connect ${name}"]`))
-// Back on the list: its add bar shows and no view sits above it.
-const backOnList = () => findByText("Add a provider or subscription")
+    click(
+        [...document.querySelectorAll("[data-row-press]")]
+            .filter((row) => row.textContent === name)
+            .at(-1),
+    )
+const backOnList = () => findCurrentCrumb("Model providers")
 
 const connection = (id: string, extra: Record<string, unknown> = {}) => ({
     id,
@@ -217,24 +212,13 @@ describe("Model providers list", {timeout: 30_000}, () => {
         for (const part of ["Agenta", "Built-in", "Subscriptions", "API keys", "Anthropic"]) {
             expect(text).toContain(part)
         }
-        // The Claude sign-in expired: it says so and offers a new sign-in instead of Edit.
-        expect(byText("Sign in needed")).toBeTruthy()
-        // An amber tag (F09, M12), not plain text.
-        expect(byText("Sign in needed")?.className).toContain("bg-warning/10")
-        expect(byText("Sign in needed")?.className).toContain("text-warning")
-        // The desktop lists Subscriptions first; a phone (M12) moves API keys above them.
+        const row = (name: string) =>
+            byText(name, "[data-row-press]")?.closest("[data-group-row]")?.textContent
+        expect(row("Claude")).toBe("ClaudeNeeds sign-in")
+        expect(row("ChatGPT")).toBe("ChatGPT")
         expect(text.indexOf("Subscriptions")).toBeLessThan(text.indexOf("API keys"))
-        const group = (label: string) =>
-            [...document.querySelectorAll("div")].find(
-                (element) => element.firstElementChild?.textContent === label,
-            )
-        expect(group("API keys")?.className).toContain("max-md:order-1")
-        expect(group("Subscriptions")?.className).toContain("max-md:order-2")
-        expect(byText("Sign in again")).toBeTruthy()
-        expect(text).not.toContain("Connected")
         // The organization's connection is not the project's to edit here.
         expect(text).not.toContain("Org key")
-        expect(byText("Add a provider or subscription")).toBeTruthy()
     })
 
     it("a picked provider replaces the add view; Save goes back to the list", async () => {
@@ -243,7 +227,6 @@ describe("Model providers list", {timeout: 30_000}, () => {
         const text = document.body.textContent ?? ""
         expect(text.indexOf("ChatGPT")).toBeLessThan(text.indexOf("Mistral AI"))
         expect(text).toContain("OpenAI-compatible endpoint")
-        expect(text).toContain("Self-hosted or proxied models that speak the OpenAI API")
 
         await pickCatalogRow("OpenAI")
         await findCurrentCrumb("OpenAI")
@@ -311,25 +294,27 @@ describe("Model providers list", {timeout: 30_000}, () => {
         expect(fixture.saved).toEqual([])
     })
 
-    it("search with no match shows the production text", async () => {
+    it("search with no match says so and clears", async () => {
         await openList()
         await openAdd()
         const search = await findByText("", 'input[placeholder="Search providers"]')
         await change(search, "zzz")
-        await findByText("No provider matches this search.")
+        await findByText("No providers match “zzz”")
+        await click(byText("Clear search", "button"))
+        expect(byText("OpenAI-compatible endpoint", "[data-row-press]")).toBeTruthy()
     })
 
     it("a subscription row opens its sign-in one level down", async () => {
         await openList()
-        await click(byText("Sign in again"))
+        await click(byText("Claude", "[data-row-press]"))
         await findCurrentCrumb("Claude")
         expect(crumb("Model providers")).toBeTruthy()
         expect(document.body.textContent).toContain("Paste the token the command prints")
     })
 
-    it("the Agenta card lists every built-in model, with no switches and no Save", async () => {
+    it("the Agenta card lists every built-in model, locked and with no Save", async () => {
         await openList()
-        await click(document.querySelector("ul li button"))
+        await click(byText("Agenta", "[data-row-press]"))
         await findCurrentCrumb("Agenta")
         for (const model of [
             "google/gemini-3.8-flash",
@@ -338,11 +323,9 @@ describe("Model providers list", {timeout: 30_000}, () => {
         ]) {
             expect(document.body.textContent).toContain(model)
         }
-        expect(byText("Provided by Agenta")).toBeTruthy()
-        expect(document.querySelector('[role="checkbox"], input[type="checkbox"]')).toBeNull()
+        const boxes = [...document.querySelectorAll<HTMLButtonElement>('[role="checkbox"]')]
+        expect(boxes.every((box) => box.disabled)).toBe(true)
         expect(byText("Save")).toBeUndefined()
-        // An instant view has no Done; the crumb goes back.
-        expect(byText("Done")).toBeUndefined()
         await click(crumb("Model providers"))
         await waitFor(() => expect(currentCrumb("Model providers")).toBeTruthy())
     })

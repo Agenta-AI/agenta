@@ -47,6 +47,18 @@ function AlertDialogOverlay({
     )
 }
 
+/** Radix focuses its own Cancel part only. With plain buttons the focus would stay behind the dialog. */
+const focusFirstAnswer = (event: Event) => {
+    const dialog = event.currentTarget
+    if (!(dialog instanceof HTMLElement)) return
+    if (dialog.querySelector('[data-slot="alert-dialog-cancel"]')) return
+    event.preventDefault()
+    const first = dialog.querySelector<HTMLElement>(
+        '[data-slot="alert-dialog-footer"] button:not(:disabled)',
+    )
+    ;(first ?? dialog).focus({preventScroll: true})
+}
+
 function AlertDialogContent({
     className,
     container: containerProp,
@@ -54,6 +66,8 @@ function AlertDialogContent({
     showCloseButton = false,
     onOpenAutoFocus,
     onCloseAutoFocus,
+    onOverlayClick,
+    onFocusLost,
     ...props
 }: React.ComponentProps<typeof AlertDialogPrimitive.Content> & {
     /** Portal target; defaults to document.body. A given container (positioned) is the dialog's
@@ -61,15 +75,26 @@ function AlertDialogContent({
     container?: HTMLElement | null
     /** No close XIcon by default (an alert forces a choice); opting in makes dismiss = cancel. */
     showCloseButton?: boolean
+    /** An alert ignores a click outside, unless its caller has an answer for it. */
+    onOverlayClick?: () => void
+    /** On close, what had the focus is gone. */
+    onFocusLost?: () => void
 }) {
     const t = useT(commonCatalog)
     // Opened inside a DialogScope (a side pane), it covers that region, not the window.
     const scope = useDialogScope()
     const container = containerProp ?? scope
-    const {handlers: focusHandlers, probe} = useOpenerFocus({onOpenAutoFocus, onCloseAutoFocus})
+    const {handlers: focusHandlers, probe} = useOpenerFocus({
+        onOpenAutoFocus,
+        onCloseAutoFocus,
+        onFocusLost,
+    })
     return (
         <AlertDialogPortal container={container}>
-            <AlertDialogOverlay className={container ? "absolute" : undefined} />
+            <AlertDialogOverlay
+                className={container ? "absolute" : undefined}
+                onClick={onOverlayClick}
+            />
             {/* Flex-centred, not transform-centred: the zoom keyframes would overwrite a translate. */}
             <div
                 data-slot="alert-dialog-positioner"
@@ -90,6 +115,10 @@ function AlertDialogContent({
                     )}
                     {...props}
                     {...focusHandlers}
+                    onOpenAutoFocus={(event) => {
+                        focusHandlers.onOpenAutoFocus(event)
+                        if (!event.defaultPrevented) focusFirstAnswer(event)
+                    }}
                 >
                     {probe}
                     {children}

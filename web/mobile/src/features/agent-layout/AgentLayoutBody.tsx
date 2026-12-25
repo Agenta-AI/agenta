@@ -326,19 +326,26 @@ const AgentLayout = ({
                 if (!(await confirmLeave("swap"))) return false
                 setContent("configuration")
             }
-            return new Promise<boolean>((resolve) => setViewRequest({request, resolve}))
+            return new Promise<boolean>((resolve) =>
+                setViewRequest((waiting) => {
+                    // The newer request wins; the one before it did not open.
+                    waiting?.resolve(false)
+                    return {request, resolve}
+                }),
+            )
         },
         [content, confirmLeave, setContent],
     )
 
-    // "Create with AI" fills the composer. On a phone the panel covers it, so hand the screen back.
+    // "Create with AI" writes its prompt in the Builder chat.
     const prefillRequest = useAtomValue(composerPrefillRequestAtom)
     const lastPrefill = useRef(prefillRequest)
     useEffect(() => {
         if (prefillRequest === lastPrefill.current) return
         lastPrefill.current = prefillRequest
-        if (prefillRequest && phone && content) void close()
-    }, [prefillRequest, phone, content, close])
+        if (!prefillRequest || content === "builder") return
+        void confirmLeave("swap").then((ok) => ok && setContent("builder"))
+    }, [prefillRequest, content, confirmLeave, setContent])
 
     const builderSubject = useMemo<BuilderSubject>(
         () => ({kind: "agent", id: agentId ?? "", name: ""}),
@@ -505,7 +512,14 @@ const AgentLayout = ({
                     paneRef={panelRef}
                     // A phone's header has one menu for every content.
                     returnFocusIds={[`agent-panel-icon-${shown}`, "agent-panel-more"]}
-                    page={conversation}
+                    // The stored open state can arrive late, with the person in the composer.
+                    focusOnOpen={false}
+                    // `ag-canvas`: where the composer takes dropped files.
+                    page={
+                        <div className="ag-canvas flex h-full min-h-0 min-w-0 flex-1 flex-col">
+                            {conversation}
+                        </div>
+                    }
                 >
                     <PaneShell bar={phone ? null : bar}>
                         <div

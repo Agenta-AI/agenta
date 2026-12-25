@@ -6,11 +6,8 @@ import {
     type AgentChangeActions,
     type ChangeVersionRef,
 } from "@agenta/chat/transcript"
-import {
-    openAgentVersionHistoryAtom,
-    selectAgentVersionAtom,
-} from "@agenta/playground-ui/agent-version-history/store"
-import {useSetAtom} from "jotai"
+import {agentVersionHistoryView} from "@agenta/playground-ui/agent-version-history"
+import {useViewOpener, viewRequest} from "@agenta/ui/view-stack"
 
 import {useOpenAgent} from "../builder-page/openAgent"
 
@@ -31,21 +28,22 @@ export const SavedAgentChanges = ({
     const {onReply} = useTranscriptHost()
     // One message per click: the card stops offering it once sent.
     const [retried, setRetried] = useState(false)
-    const openHistory = useSetAtom(openAgentVersionHistoryAtom)
-    const selectVersion = useSetAtom(selectAgentVersionAtom)
-    // A builder chat shows the agent in its side pane; the version history lives in that pane.
+    const {open: openView, dialog} = useViewOpener()
+    // The Builder page opens the version history in the agent's tab of its pane.
     const openAgent = useOpenAgent()
     const actions = useMemo<AgentChangeActions>(
         () => ({
             onView: (version: ChangeVersionRef) => {
-                const open = () => {
-                    selectVersion({workflowId: version.workflowId, revisionId: version.revisionId})
-                    openHistory(version.workflowId)
-                }
-                // Nothing opens when the pane keeps its tab.
-                const shown = openAgent?.({id: version.workflowId, name: version.name ?? ""})
-                if (shown) void shown.then((ok) => ok && open())
-                else open()
+                const history = viewRequest(
+                    agentVersionHistoryView,
+                    {workflowId: version.workflowId, versionId: version.revisionId},
+                    {kind: "project"},
+                )
+                const inAgentPane = openAgent?.(
+                    {id: version.workflowId, name: version.name ?? ""},
+                    history,
+                )
+                if (!inAgentPane) void openView(history.view, history.params, history.target)
             },
             onTryAgain:
                 latest && finished && onReply && !retried
@@ -54,9 +52,14 @@ export const SavedAgentChanges = ({
                           onReply(TRY_AGAIN_MESSAGE)
                       }
                     : undefined,
-            onOpenAgent: openAgent ?? undefined,
+            onOpenAgent: openAgent ? (agent) => void openAgent(agent) : undefined,
         }),
-        [onReply, latest, finished, retried, openHistory, selectVersion, openAgent],
+        [onReply, latest, finished, retried, openView, openAgent],
     )
-    return <AgentChanges parts={parts} actions={actions} finished={finished} />
+    return (
+        <>
+            <AgentChanges parts={parts} actions={actions} finished={finished} />
+            {dialog}
+        </>
+    )
 }

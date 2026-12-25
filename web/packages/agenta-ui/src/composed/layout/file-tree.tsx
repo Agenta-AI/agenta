@@ -182,9 +182,13 @@ export function FileTree({
         editing
             ? {
                   onDragOver: (event: DragEvent) => {
-                      if (!drag || folderOf(drag.path) === folder) return
-                      event.preventDefault()
+                      if (!drag) return
                       event.stopPropagation()
+                      if (folderOf(drag.path) === folder) {
+                          if (drag.over !== null) setDrag({...drag, over: null})
+                          return
+                      }
+                      event.preventDefault()
                       if (drag.over !== folder) setDrag({...drag, over: folder})
                   },
                   onDrop: (event: DragEvent) => {
@@ -223,7 +227,10 @@ export function FileTree({
             onKeyDown={onKeyDown}
             onDragEnd={() => setDrag(null)}
             {...dropOn("")}
-            className="flex min-w-0 flex-col gap-0.5"
+            className={cn(
+                "flex min-w-0 flex-col gap-0.5 rounded-md",
+                drag?.over === "" && "ring-2 ring-inset ring-ring",
+            )}
         >
             <MenuGlide hover rest={false} />
             {edit?.kind === "new" && edit.folder === "" ? field(0, edit.initial ?? "", edit) : null}
@@ -246,7 +253,8 @@ export function FileTree({
                             event.dataTransfer.effectAllowed = "move"
                             setDrag({path: row.path, over: null})
                         }}
-                        {...(row.kind === "folder" ? dropOn(row.path) : undefined)}
+                        // A file stands for the folder it is in.
+                        {...dropOn(row.kind === "folder" ? row.path : folderOf(row.path))}
                         onFocus={(event) => {
                             if (event.target === event.currentTarget) setActive(row.path)
                         }}

@@ -14,9 +14,6 @@ import {
     EMPTY_BINDING,
     parseStoredBinding,
 } from "@agenta/entity-ui/gatewayTrigger"
-import {createT} from "@agenta/i18n"
-import automationsEditorCatalog from "@agenta/i18n/catalogs/automations.editor"
-import {message} from "@agenta/ui/app-message"
 import {useAtomValue} from "jotai"
 
 import {buildAutomationEdit, type AutomationEditBody} from "./automationEdit"
@@ -47,8 +44,6 @@ type SaveAutomation = (
     body: AutomationEditBody,
 ) => Promise<TriggerSchedule | TriggerSubscription | null>
 
-const tNow = createT(automationsEditorCatalog)
-
 const EMPTY_DRAFT: AutomationConfigDraft = {
     agentId: null,
     cron: "",
@@ -59,8 +54,7 @@ const EMPTY_DRAFT: AutomationConfigDraft = {
 }
 
 /**
- * The detail screen's unsaved config — agent, runs-when, instruction — and the one save that
- * persists them.
+ * An automation's unsaved settings (agent, runs when, instruction) and the one save for them.
  *
  * Every field used to write on its own, which made "what is this automation" a question with two
  * answers mid-edit: a cron already saved, an instruction not yet blurred. The three belong to one
@@ -74,7 +68,7 @@ const EMPTY_DRAFT: AutomationConfigDraft = {
 export const useAutomationDraft = (automation: Automation | null, edit: SaveAutomation) => {
     const seed = useMemo(() => seedFrom(automation), [automation])
     const [state, setState] = useState<DraftState>(() => ({baseline: seed, draft: seed}))
-    const [saving, setSaving] = useState(false)
+    const saving = useRef(false)
     const idRef = useRef<string | null>(automation?.id ?? null)
 
     // A refetch moves the baseline; it only moves the draft when nothing has been edited (or when
@@ -116,22 +110,15 @@ export const useAutomationDraft = (automation: Automation | null, edit: SaveAuto
     )
     const setIncludeEvent = useCallback((includeEvent: boolean) => patch({includeEvent}), [patch])
 
-    const discard = useCallback(() => {
-        setState((current) => ({...current, draft: current.baseline}))
-    }, [])
+    const rebinding = Boolean(draft.agentId && draft.agentId !== baseline.agentId)
+    // The variant list is what "latest" binds: a save before it lands would write a reference to
+    // the agent alone.
+    const waiting = rebinding && variants.isPending
 
-    // True only when the edit landed: the view stack reads it for "Save changes".
+    /** True when the edit landed. A failure keeps the draft; the caller says so. */
     const save = useCallback(async (): Promise<boolean> => {
-        if (!automation || saving || !dirty) return false
-        const rebinding = Boolean(draft.agentId && draft.agentId !== baseline.agentId)
-        // The variant list is what "latest" binds; saving before it lands would write an
-        // artifact-only reference and call it the same binding.
-        if (rebinding && variants.isPending) {
-            message.error(tNow("automations.editor.stillLoadingAgent"))
-            return false
-        }
-
-        setSaving(true)
+        if (!automation || saving.current || waiting || !dirty) return false
+        saving.current = true
         try {
             const saved = await edit(
                 buildAutomationEdit(automation, {
@@ -161,32 +148,24 @@ export const useAutomationDraft = (automation: Automation | null, edit: SaveAuto
                           }),
                 }),
             )
-            if (!saved) {
-                message.error(tNow("automations.editor.saveFailed"))
-                return false
-            }
-            // The edit is the new baseline immediately: waiting for the refetch would leave the
-            // footer standing over changes that are already saved.
+            if (!saved) return false
             // The baseline is what was sent: an edit typed while the request ran stays unsaved.
             setState((current) => ({baseline: draft, draft: current.draft}))
-            message.success(tNow("automations.editor.changesSaved"))
             return true
         } catch {
-            // The draft is untouched, so the footer stays and nothing typed is lost.
-            message.error(tNow("automations.editor.saveFailed"))
             return false
         } finally {
-            setSaving(false)
+            saving.current = false
         }
     }, [
         automation,
-        baseline.agentId,
         dirty,
         draft,
         edit,
         latestRevision.data?.workflow_variant_id,
-        saving,
-        variants,
+        rebinding,
+        variants.data,
+        waiting,
     ])
 
     // The fields read an `Automation` — the saved row with the draft written over it, so they
@@ -200,13 +179,13 @@ export const useAutomationDraft = (automation: Automation | null, edit: SaveAuto
         draft,
         preview,
         dirty,
-        saving,
+        /** The new agent still loads: there is nothing to save yet. */
+        waiting,
         setAgent,
         setCron,
         setInputs,
         setEvent,
         setIncludeEvent,
-        discard,
         save,
     }
 }

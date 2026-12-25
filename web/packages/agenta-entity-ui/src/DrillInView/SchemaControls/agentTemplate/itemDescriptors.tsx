@@ -7,7 +7,7 @@ import {createT} from "@agenta/i18n"
 import itemDescriptorsCatalog from "@agenta/i18n/catalogs/entityUi.itemDescriptors"
 import {humanizeActionKey, stripStaticSkillPrefix} from "@agenta/shared/utils"
 import {McpServerMark, SkillMark} from "@agenta/ui/agent-icon"
-import {FileText, GraphIcon, Plugs, Robot} from "@phosphor-icons/react"
+import {FileText, GraphIcon, Plugs} from "@phosphor-icons/react"
 
 import {SKILL_NAME_PATTERN} from "../skillName"
 import {parseGatewayEntry, type ToolObj} from "../toolUtils"
@@ -100,39 +100,6 @@ export function monogram(value: string): string {
 /** Uppercase the first character (leaves the rest untouched). */
 function capitalizeFirst(value: string): string {
     return value ? value.charAt(0).toUpperCase() + value.slice(1) : value
-}
-
-/** A saved subagent row. Not `describeTool`: that returns the internal vocabulary (a "workflow"
- *  tag, a teal square, a monospace name), none of which is true of another agent. */
-export function describeSubagent(
-    tool: unknown,
-    chrome?: {glyph: React.ReactNode; className: string; style?: React.CSSProperties},
-    currentName?: string,
-): ItemDescriptor {
-    const t = (tool ?? {}) as Record<string, unknown>
-    const slug = typeof t.slug === "string" ? t.slug : undefined
-    // The target's CURRENT name wins: a reference saved before #6444 still carries a copy that a
-    // rename never reached, and that copy is only a placeholder until the artifact resolves.
-    const stored = typeof t.name === "string" && t.name ? t.name : undefined
-    const name = currentName || stored || slug
-    return {
-        name: name ?? tNow("entityUi.itemDescriptors.subagent"),
-        // Prose, never monospace: this is an agent's name, not an identifier.
-        monoName: false,
-        description: typeof t.description === "string" ? t.description : undefined,
-        mono: "",
-        icon: chrome?.glyph ?? <Robot />,
-        // Always chipped: an unchipped avatar paints white on transparent and the glyph vanishes.
-        avatarClassName: chrome?.className ?? "bg-secondary text-muted-foreground",
-        avatarStyle: chrome?.style,
-        // No type tag. "workflow" is an internal type and nothing user-meaningful replaces it.
-        tags: [],
-        typeLabel: tNow("entityUi.itemDescriptors.subagentType"),
-        typeColor: "geekblue",
-        subtitle: slug
-            ? tNow("entityUi.itemDescriptors.subagentWithSlug", {slug})
-            : tNow("entityUi.itemDescriptors.subagent"),
-    }
 }
 
 /** Classify a tool into its row avatar / name / description / type tags. */
@@ -417,17 +384,4 @@ export function mdPreview(md: string, maxLength = 140): string {
         .replace(/\s+/g, " ") // collapse newlines + runs of whitespace
         .trim()
         .slice(0, maxLength)
-}
-
-/** Row descriptor for an instructions markdown file (e.g. AGENTS.md). */
-export function describeInstruction(filename: string, content: string): ItemDescriptor {
-    return {
-        name: filename,
-        description: mdPreview(content) || tNow("entityUi.itemDescriptors.emptyFile"),
-        mono: "md",
-        icon: <FileText size={14} />,
-        tags: [],
-        typeLabel: tNow("entityUi.itemDescriptors.instructionsType"),
-        subtitle: tNow("entityUi.itemDescriptors.instructionsSubtitle"),
-    }
 }

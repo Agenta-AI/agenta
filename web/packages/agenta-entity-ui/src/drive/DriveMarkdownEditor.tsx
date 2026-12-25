@@ -94,11 +94,8 @@ export function DriveMarkdownEditor({
                     onChange={onChange}
                     view={mode}
                     onViewApplied={onViewApplied}
-                    showToolbar
                     toolbarContainer={toolbarContainer}
-                    toolbarWrap={false}
-                    hideHeader
-                    bordered={false}
+                    toolbarAlign="end"
                     grow
                     onLinkClick={onLinkClick}
                 />

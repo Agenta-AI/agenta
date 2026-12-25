@@ -8,7 +8,6 @@ import {useIsPhone} from "@agenta/ui/phone"
 import {AgentConfigHost} from "../agent-layout/AgentConfigHost"
 import {PANE_FEATURES} from "../agent-layout/paneFeatures"
 import {AutomationListScreen, type AgentAutomationsPage} from "../automations/AutomationListScreen"
-import {SessionWorkspaceDrawers} from "../chat/SessionWorkspaceDrawers"
 import {useTriggerTestRun} from "../chat/useTriggerTestRun"
 
 import {AutomationViewOpener, type AutomationOpener} from "./AutomationViewOpener"
@@ -77,15 +76,11 @@ export const AgentAutomationsScreen = ({
     )
 
     return (
-        <>
-            <AutomationListScreen
-                workspaceId={workspaceId}
-                projectId={projectId}
-                agentId={agentId}
-                agentPage={agentPage}
-            />
-            {/* The automation and catalog drawers the views open. */}
-            <SessionWorkspaceDrawers />
-        </>
+        <AutomationListScreen
+            workspaceId={workspaceId}
+            projectId={projectId}
+            agentId={agentId}
+            agentPage={agentPage}
+        />
     )
 }

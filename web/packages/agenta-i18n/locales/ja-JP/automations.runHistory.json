@@ -1,4 +1,7 @@
 {
     "openInNewTab": "実行履歴を新しいタブで開く",
-    "openRunInNewTab": "この実行を新しいタブで開く"
+    "openRunInNewTab": "この実行を新しいタブで開く",
+    "run": "実行",
+    "loadingRun": "実行を読み込み中",
+    "loadRunFailed": "この実行を読み込めませんでした"
 }

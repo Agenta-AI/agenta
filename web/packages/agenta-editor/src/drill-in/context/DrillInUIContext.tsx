@@ -235,12 +235,28 @@ export interface AddSkillsBodyProps {
     onNewSkill: () => void
 }
 
-/** What the agent's "New skill" view hands the create steps (F07 f12 to f15). */
+/** What the agent's "New skill" view hands the create steps. */
 export interface NewSkillBodyProps {
-    /** Each created or imported skill, as the `@ag.embed` entry the agent adds. */
-    onCreated: (entries: Record<string, unknown>[]) => void
-    /** Leaves the view without its Save (an import that added its skills, a discarded draft). */
-    onDone?: () => void
+    /** Leaves the view and adds each created or imported skill, as its `@ag.embed` entry. */
+    onFinish: (entries: Record<string, unknown>[]) => void
+    /** Leaves the view with nothing made; the body has asked about a written draft. */
+    onCancel: () => void
+    /** Hands the task to the Builder chat. Absent: the host has no Builder. */
+    onCreateWithAi?: () => void
+}
+
+/** What the agent's skill view hands the body of a skill that only this agent has. */
+export interface AgentOnlySkillBodyProps {
+    entry: Record<string, unknown>
+    /** The crumb of a skill with no name. */
+    title: string
+    /** "locked": the builder manages the skill. "read_only": the host gives no edit. */
+    access: "edit" | "locked" | "read_only"
+    /** Writes the whole entry into the agent. False when the skill left the agent meanwhile. */
+    onReplace: (next: Record<string, unknown>) => boolean
+    /** The open view still finds the skill once it has this name. */
+    keepsAddress: (name: string) => boolean
+    nav: ViewProps<unknown>["nav"]
 }
 
 /**
@@ -255,7 +271,7 @@ export interface RegistrySkillParams {
  * Bridge for the registry-backed skills flow. Injected as COMPONENTS so this package
  * stays dependency-free: the implementation (registry list, create, upload, import)
  * lives in @agenta/skills-ui and is wired by each host's DrillInUIProvider. Parallels
- * {@link GatewayToolsBridge}. Absent → the panel falls back to the inline-skill editor.
+ * {@link GatewayToolsBridge}. Absent: skills do not open.
  */
 export interface SkillsBridge {
     enabled: boolean
@@ -270,15 +286,11 @@ export interface SkillsBridge {
     /** Embed slugs of registry skills that are archived, so the panel can mark those rows.
      * Optional; when set, a host-stable hook like `useHeadVersions`. */
     useArchivedSlugs?: () => ReadonlySet<string>
-    /** Publish an INLINE skill package to the registry. Resolves with the `@ag.embed`
-     * entry that replaces the inline entry in place, or an error the caller surfaces.
-     * The migration path for pre-registry configs; runtime keeps accepting inline. */
-    publishInlineSkill: (
-        skill: Record<string, unknown>,
-    ) => Promise<{entry: Record<string, unknown>} | {error: string}>
+    /** The body of the skill view for a skill that only this agent has. */
+    AgentOnlySkillBody: ComponentType<AgentOnlySkillBodyProps>
     /** The body of the skill view for a registry skill, addressed by its embed slug. The agent's
-     * skill view renders it for an `@ag.embed` entry; the Skills page mounts the same body. */
-    RegistrySkillBody?: ComponentType<ViewProps<RegistrySkillParams>>
+     * skill view renders it for an `@ag.embed` entry. */
+    RegistrySkillBody: ComponentType<ViewProps<RegistrySkillParams>>
 }
 
 /**
@@ -380,10 +392,6 @@ export interface DrillInUIComponents {
          * while the vault has not answered yet, so no host claims "nothing connected" early.
          */
         emptyStateContent?: ReactElement | null
-        /** Opens the host's "Configure provider" drawer for a NEW custom provider, pre-selecting
-         * `kind` (e.g. "azure", "bedrock", "vertex_ai", "custom"). Absent on hosts with no drawer
-         * wired up — callers hide the affordance in that case. */
-        openConfigureProvider?: (kind: string) => void
     }
 
     /**

@@ -49,14 +49,15 @@ export type PaneLoad<T> =
     | {kind: "ready"; value: T}
 
 export type PaneCrumbTitle =
-    | {kind: "text"; text: string}
+    /** `hidden`: on a phone the title is for screen readers only (the root of Configuration). */
+    | {kind: "text"; text: string; hidden?: boolean}
     | {kind: "loading"}
     /** The crumb opens a menu; `children` are `DropdownMenuItem` rows. */
     | {kind: "menu"; text: string; label: string; children: ReactNode}
     /** The caller's own control (a name edited in place). */
     | {kind: "node"; node: ReactNode}
 
-/** A level of the path. The last one is the current view and has no `onSelect`. */
+/** A level of the path. The last one is the current view; its `onSelect` is not used. */
 export interface PaneCrumb {
     key: string
     title: PaneCrumbTitle

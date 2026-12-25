@@ -10,5 +10,6 @@
     "clearSearch": "Clear search",
     "pickAnAgent": "Pick an agent",
     "agent": "Agent",
-    "startBlank": "start blank"
+    "startBlank": "start blank",
+    "loadFailed": "Could not load agents"
 }

@@ -55,6 +55,8 @@ export interface ProviderGroup {
      * keeps its place in the cascade even with no options, and the keyboard walks past it.
      */
     disabled?: boolean
+    /** A button on the group's head in `ModelPickerList` ("Sign in", "Connect"). */
+    action?: {label: string; onSelect: () => void}
     /**
      * The group's flyout, split into labelled runs. Absent leaves `options` a flat list; when
      * present the sections ARE the flyout and `options` only backs search and selection.

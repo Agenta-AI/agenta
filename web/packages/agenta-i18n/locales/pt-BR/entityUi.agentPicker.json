@@ -10,5 +10,6 @@
     "clearSearch": "Limpar pesquisa",
     "pickAnAgent": "Escolha um agente",
     "agent": "Agente",
-    "startBlank": "começar do zero"
+    "startBlank": "começar do zero",
+    "loadFailed": "Não foi possível carregar os agentes"
 }

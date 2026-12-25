@@ -41,7 +41,7 @@ type PageViewStackGuardApi =
 
 const DirtyBody = () => {
     useViewTitle("Morning check")
-    useViewForm({dirty: true, valid: true, save: async () => true, leaveDescription: "Leave?"})
+    useViewForm({dirty: true, blocked: null, save: async () => true, leaveDescription: "Leave?"})
     return null
 }
 const dirtyView = defineView<Record<string, never>>({
@@ -150,4 +150,31 @@ describe("PageViewStackGuard", () => {
         expect(router.push).not.toHaveBeenCalled()
         expect(router.replace).not.toHaveBeenCalled()
     })
+
+    it.each(["a form with edits", "no form"])(
+        "asks about a later form when a pass given over %s was never used",
+        async (before) => {
+            if (before === "no form") {
+                await act(async () => void stack.closeAll())
+                await act(async () => button("Discard")!.click())
+                await act(async () => guardRef.current?.allowNext())
+            } else {
+                // Escape at the pane's root: the views close and no navigation follows.
+                await act(
+                    async () =>
+                        void guardRef.current?.stack
+                            .closeAll()
+                            .then((left) => left && guardRef.current?.allowNext()),
+                )
+                await act(async () => button("Discard")!.click())
+            }
+            await act(async () => void stack.open(dirtyView, {}, {kind: "project"}))
+            let aborted = false
+            await act(async () => {
+                aborted = start("/m/settings")
+            })
+            expect(aborted).toBe(true)
+            expect(button("Keep editing")).toBeTruthy()
+        },
+    )
 })

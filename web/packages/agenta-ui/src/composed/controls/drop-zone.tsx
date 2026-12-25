@@ -16,6 +16,8 @@ export type DropZoneState =
 export interface DropZoneProps {
     state: DropZoneState
     onFiles: (files: File[]) => void
+    /** Takes a drop in place of `onFiles`: only the transfer can read a dropped folder. */
+    onTransfer?: (transfer: DataTransfer) => void
     /** The idle line ("Drop a .zip or a SKILL.md"). */
     title: string
     hint?: string
@@ -29,8 +31,13 @@ export interface DropZoneProps {
 
 const hasFiles = (event: DragEvent) => Array.from(event.dataTransfer.types).includes("Files")
 
-/** Counts enters and leaves, so a move over a child does not end the hover. */
-function useFileDrop(onFiles: (files: File[]) => void, enabled: boolean) {
+const filesOf = (onFiles: (files: File[]) => void) => (transfer: DataTransfer) => {
+    const files = Array.from(transfer.files)
+    if (files.length > 0) onFiles(files)
+}
+
+/** Makes an element take files. Counts enters and leaves, so a move over a child does not end the hover. */
+export function useFileDrop(onTransfer: (transfer: DataTransfer) => void, enabled: boolean) {
     const [over, setOver] = useState(false)
     const depth = useRef(0)
     const end = () => {
@@ -57,8 +64,7 @@ function useFileDrop(onFiles: (files: File[]) => void, enabled: boolean) {
                 if (!enabled || !hasFiles(event)) return
                 event.preventDefault()
                 end()
-                const files = Array.from(event.dataTransfer.files)
-                if (files.length > 0) onFiles(files)
+                onTransfer(event.dataTransfer)
             },
         },
     }
@@ -68,6 +74,7 @@ function useFileDrop(onFiles: (files: File[]) => void, enabled: boolean) {
 export function DropZone({
     state,
     onFiles,
+    onTransfer,
     title,
     hint,
     overLabel,
@@ -79,7 +86,7 @@ export function DropZone({
     const inputRef = useRef<HTMLInputElement>(null)
     const lineId = useId()
     const off = disabled || state.kind === "busy"
-    const {over, handlers} = useFileDrop(onFiles, !off)
+    const {over, handlers} = useFileDrop(onTransfer ?? filesOf(onFiles), !off)
     const line = over ? overLabel : state.kind === "idle" ? title : state.text
     return (
         <div
@@ -157,7 +164,7 @@ export interface DropOverlayProps {
 
 /** Lets a list take files: a cover with one line shows while they are over it. */
 export function DropOverlay({label, onFiles, disabled = false, children}: DropOverlayProps) {
-    const {over, handlers} = useFileDrop(onFiles, !disabled)
+    const {over, handlers} = useFileDrop(filesOf(onFiles), !disabled)
     return (
         <div className="relative min-w-0" {...handlers}>
             {children}

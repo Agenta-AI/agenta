@@ -1,7 +1,10 @@
 import type {MutableRefObject} from "react"
 
-import {AutomationRunConversationUnavailable} from "@agenta/automation-ui"
 import type {RichChatInputHandle} from "@agenta/editor/rich-chat-input"
+import {useT} from "@agenta/i18n"
+import automationsEditorCatalog from "@agenta/i18n/catalogs/automations.editor"
+import {EmptyBlock} from "@agenta/ui/composed"
+import {Warning} from "@phosphor-icons/react"
 import dynamic from "next/dynamic"
 
 import {conversationKey} from "../chat/conversationKey"
@@ -40,6 +43,7 @@ export const AutomationRunConversation = ({
     /** The composer's handle, for a host that focuses it. */
     inputRef?: MutableRefObject<RichChatInputHandle | null>
 }) => {
+    const t = useT(automationsEditorCatalog)
     const {
         entityId,
         agentId: resolvedAgentId,
@@ -53,7 +57,15 @@ export const AutomationRunConversation = ({
     const sharedReader = Boolean(liveStream?.capabilities?.shared_reader)
 
     if (!entityId) {
-        return resolving ? <ChatLoading /> : <AutomationRunConversationUnavailable />
+        return resolving ? (
+            <ChatLoading />
+        ) : (
+            <EmptyBlock
+                icon={<Warning />}
+                title={t("automations.editor.conversationUnavailable")}
+                description={t("automations.editor.conversationUnavailableBody")}
+            />
+        )
     }
 
     return (

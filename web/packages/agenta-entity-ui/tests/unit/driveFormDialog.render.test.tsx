@@ -13,6 +13,11 @@ import {byText, change, click} from "./domHelpers"
 const writes = vi.hoisted(() => ({createMount: vi.fn(), editMount: vi.fn()}))
 
 vi.mock("@agenta/entities/drive", () => writes)
+const showToast = vi.hoisted(() => vi.fn())
+vi.mock("@agenta/ui/pane", async (original) => ({
+    ...(await original<object>()),
+    usePaneToast: () => ({show: showToast, dismiss: () => undefined}),
+}))
 
 vi.mock("jotai", async (importOriginal) => ({
     ...(await importOriginal<typeof import("jotai")>()),
@@ -44,6 +49,7 @@ beforeEach(() => {
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
     writes.createMount.mockReset()
     writes.editMount.mockReset()
+    showToast.mockReset()
     host = document.createElement("div")
     document.body.appendChild(host)
     root = createRoot(host)
@@ -62,7 +68,6 @@ describe("DriveFormDialog", () => {
         expect(heading()).toBe("Create volume")
         await change(nameInput(), "Price lists")
         expect(byText("price-lists")).toBeTruthy()
-        expect(document.querySelector("textarea")?.placeholder).toBe("Optional")
         await click(byText("Create volume", "button"))
         expect(writes.createMount).toHaveBeenCalledWith({
             projectId: "p1",
@@ -80,6 +85,20 @@ describe("DriveFormDialog", () => {
         expect(document.body.textContent).toContain("Another volume uses this slug.")
         const inputs = [...document.querySelectorAll("input")].map((input) => input.value)
         expect(inputs).toContain("price-lists")
+    })
+
+    it("keeps what was typed when the save fails, and Retry sends it again", async () => {
+        writes.createMount.mockRejectedValueOnce(new Error("offline"))
+        writes.createMount.mockResolvedValue({id: "m1", slug: "price-lists"})
+        const onSaved = vi.fn()
+        await show({onSaved})
+        await change(nameInput(), "Price lists")
+        await click(byText("Create volume", "button"))
+        const [toast] = showToast.mock.calls[0]
+        expect(nameInput().value).toBe("Price lists")
+        await act(async () => toast.action.onSelect())
+        expect(writes.createMount).toHaveBeenCalledTimes(2)
+        expect(onSaved).toHaveBeenCalledTimes(1)
     })
 
     it("opens the slug field when the name gives no slug", async () => {

@@ -43,11 +43,14 @@ const chatgptFrame = (copied: boolean) =>
             useViewTitle("ChatGPT")
             return (
                 <SubscriptionSignInCard
+                    provider="chatgpt"
                     name="ChatGPT"
-                    phase="waiting"
-                    attempt={CHATGPT_ATTEMPT}
-                    now={SIGN_IN_NOW}
-                    copied={copied}
+                    state={{
+                        phase: "waiting",
+                        attempt: CHATGPT_ATTEMPT,
+                        now: SIGN_IN_NOW,
+                        copied,
+                    }}
                     onCopy={() => undefined}
                     onCancel={() => undefined}
                     onConnect={() => undefined}

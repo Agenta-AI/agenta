@@ -8,9 +8,8 @@
     "sharedAccount": "Compte partagé",
     "sharedAccountNote": "Chaque exécution utilise ce compte, quelle que soit la personne qui la lance",
     "useMyDefault": "Utiliser mon compte par défaut",
-    "connectAnotherShared": "Connecter un autre compte partagé",
-    "noAccountYet": "Aucun compte pour l'instant",
+    "noAccountYet": "Aucun compte pour l’instant.",
     "connectApp": "Connecter {{name}}",
-    "noSharedAccountYet": "Aucun compte partagé pour l'instant",
-    "noPersonWarning": "Les exécutions depuis un canal ou depuis une automatisation créée avec une clé API n'ont pas de personne. Elles ne peuvent pas utiliser le compte propre de chaque personne, donc cette intégration ne leur est pas disponible."
+    "noSharedAccountYet": "Aucun compte partagé pour l’instant.",
+    "notInProject": "Absent du projet"
 }

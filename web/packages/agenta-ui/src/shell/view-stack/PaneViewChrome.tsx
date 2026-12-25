@@ -16,7 +16,29 @@ import {
 } from "../pane"
 
 import type {ViewHeader} from "./context"
-import type {ViewApply, ViewForm} from "./types"
+import type {ViewDef, ViewForm} from "./types"
+
+/** What the foot of a view draws. */
+export type ViewFooter =
+    | {kind: "none"}
+    /** An "immediate" view: only the action it puts there itself. */
+    | {kind: "start-only"}
+    /** Cancel and Save. The form is null until the view reports it. */
+    | {kind: "form"; form: ViewForm | null}
+
+/** The only place that decides on a footer. */
+export const viewFooter = (
+    view: Pick<ViewDef<unknown>, "apply" | "actionRow">,
+    form: ViewForm | null,
+    readOnly: boolean,
+): ViewFooter => {
+    if (readOnly || view.actionRow === false || form?.actionRow === false) return {kind: "none"}
+    return view.apply === "immediate" ? {kind: "start-only"} : {kind: "form", form}
+}
+
+/** Off until the view reports its form, and while it is clean or blocked. */
+const saveIsOff = (form: ViewForm | null) =>
+    !form || form.blocked !== null || (!form.dirty && !form.saveWhenClean)
 
 export interface PaneViewChromeProps {
     crumbs: readonly PaneCrumb[]
@@ -25,10 +47,7 @@ export interface PaneViewChromeProps {
     onBack?: () => void
     /** The × of a host that has its own way out. */
     onClose?: () => void
-    apply: ViewApply
-    /** The view is read only, or it has its own primary action. */
-    hideFooter: boolean
-    form: ViewForm | null
+    footer: ViewFooter
     saving: boolean
     footerStartRef: (element: HTMLElement | null) => void
     onCancel: () => void
@@ -42,9 +61,7 @@ export function PaneViewChrome({
     header,
     onBack,
     onClose,
-    apply,
-    hideFooter,
-    form,
+    footer,
     saving,
     footerStartRef,
     onCancel,
@@ -65,8 +82,6 @@ export function PaneViewChrome({
           ]
         : []
     const start = <span ref={footerStartRef} data-footer-start="" className="contents" />
-    // Off until the view reports its form, and while it is clean or invalid.
-    const off = !form || !form.valid || (!form.dirty && !form.saveWhenClean)
     return (
         <div data-slot="pane-view" className="flex h-full min-h-0 min-w-0 flex-col">
             <PaneViewHeader
@@ -79,33 +94,24 @@ export function PaneViewChrome({
                 <div className="flex min-h-0 flex-1 flex-col">{children}</div>
             </PaneFooterSlotContext.Provider>
             <div ref={setSlot} className="contents" />
-            {hideFooter ? null : (
+            {footer.kind === "none" ? null : (
                 <PaneFooterSlotContext.Provider value={undefined}>
-                    {apply === "immediate" ? (
+                    {footer.kind === "start-only" ? (
                         // It saves as it goes: a footer only while the view puts an action in it.
                         <div className="contents has-[[data-footer-start]:empty]:hidden">
                             <PaneFooter start={start} />
                         </div>
                     ) : (
-                        <PaneFooter
-                            start={start}
-                            hint={form && !form.valid ? form.invalidReason : undefined}
-                        >
-                            <Button
-                                variant="ghost"
-                                size="compact"
-                                disabled={saving}
-                                onClick={onCancel}
-                            >
+                        <PaneFooter start={start} hint={footer.form?.blocked ?? undefined}>
+                            <Button variant="ghost" disabled={saving} onClick={onCancel}>
                                 {t("ui.viewStack.cancel")}
                             </Button>
                             <LoadingButton
-                                size="compact"
                                 loading={saving}
-                                disabled={off}
+                                disabled={saveIsOff(footer.form)}
                                 onClick={onSave}
                             >
-                                {form?.saveLabel ?? t("ui.viewStack.save")}
+                                {footer.form?.saveLabel ?? t("ui.viewStack.save")}
                             </LoadingButton>
                         </PaneFooter>
                     )}

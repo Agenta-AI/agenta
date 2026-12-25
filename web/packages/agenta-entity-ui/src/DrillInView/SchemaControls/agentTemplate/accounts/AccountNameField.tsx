@@ -1,24 +1,15 @@
-/**
- * "Account name": the name the author gives one entry of an integration that has several, which
- * the model passes as `run_tool.account`. Used by the integration view (rename) and by the add
- * view's "Add as another account" form.
- */
-import type {ReactNode} from "react"
-
+/** "Account name": what the model passes as `run_tool.account` for an app with several accounts. */
 import {useT} from "@agenta/i18n"
-import connectFormCatalog from "@agenta/i18n/catalogs/entityUi.connectForm"
 import integrationViewsCatalog from "@agenta/i18n/catalogs/entityUi.integrationViews"
 import {Field, Input} from "@agenta/ui/ui"
 
-import {CANVAS_FIELD_LABEL} from "../../../../accounts/ConnectOwnerField"
 import type {AccountNameProblem} from "../../toolUtils"
 
-/** The connect form's control: control-md (32, 44 on touch), radius 6, 13 px. */
-const CANVAS_CONTROL = "h-control rounded-md text-label"
-
-/** The view's part heading (13/20/600), as "Owner" below it. */
-const VIEW_FIELD_LABEL =
-    "[&_[data-slot=field-label]]:font-semibold [&_[data-slot=field-label]]:leading-5"
+const PROBLEM = {
+    required: "entityUi.integrationViews.accountNameRequired",
+    invalid: "entityUi.integrationViews.accountNameInvalid",
+    taken: "entityUi.integrationViews.accountNameTaken",
+} as const
 
 export function AccountNameField({
     value,
@@ -27,67 +18,54 @@ export function AccountNameField({
     appName,
     suggestion,
     help,
-    variant,
+    note,
     disabled,
     autoFocus,
     onEnter,
 }: {
     value: string
     onChange: (next: string) => void
-    /** Shown under the control; null when the name is fine. */
     problem: AccountNameProblem | null
-    /** The app's name, for "Another Gmail account already uses this name." */
     appName: string
-    /** The name the placeholder suggests ("e.g. work"). */
+    /** The name in the placeholder ("e.g. work"). */
     suggestion: string
-    /** The muted line under the field. */
-    help: ReactNode
-    /** `view`: a part of the integration view. `add`: the add view's inline form. */
-    variant: "view" | "add"
+    help: string
+    /** What the name changes elsewhere, under the field while it has no problem. */
+    note?: string
     disabled?: boolean
     autoFocus?: boolean
     onEnter?: () => void
 }) {
-    const t = useT(integrationViewsCatalog, connectFormCatalog)
-    const error =
-        problem === "required"
-            ? t("entityUi.connectForm.required")
-            : problem === "invalid"
-              ? t("entityUi.integrationViews.accountNameInvalid")
-              : problem === "taken"
-                ? t("entityUi.integrationViews.accountNameTaken", {name: appName})
-                : null
+    const t = useT(integrationViewsCatalog)
     return (
-        <div className="flex flex-col gap-1.5">
+        // The error line has a reserved place, so the fields below do not move.
+        <div className="min-h-18 in-data-[part-size=phone]:min-h-21">
             <Field
-                className={variant === "add" ? CANVAS_FIELD_LABEL : VIEW_FIELD_LABEL}
                 label={t("entityUi.integrationViews.accountName")}
-                error={error}
+                tooltip={help}
+                error={problem ? t(PROBLEM[problem], {name: appName}) : null}
             >
                 <Input
-                    className={CANVAS_CONTROL}
+                    className="font-mono"
                     value={value}
                     placeholder={t("entityUi.integrationViews.accountNamePlaceholder", {
                         name: suggestion || "work",
                     })}
                     aria-required
-                    aria-invalid={problem ? true : undefined}
                     autoFocus={autoFocus}
                     disabled={disabled}
-                    // Names are lower case: typing "Work" writes `work`.
+                    // Names are lower case.
                     onChange={(event) => onChange(event.target.value.toLowerCase())}
-                    onKeyDown={
-                        onEnter
-                            ? (event) => {
-                                  if (event.key !== "Enter") return
-                                  event.preventDefault()
-                                  onEnter()
-                              }
-                            : undefined
-                    }
+                    onKeyDown={(event) => {
+                        if (event.key !== "Enter" || !onEnter) return
+                        event.preventDefault()
+                        onEnter()
+                    }}
                 />
             </Field>
-            <span className="text-meta text-muted-foreground">{help}</span>
+            {note && !problem ? (
+                <p className="m-0 pt-1 text-meta text-muted-foreground">{note}</p>
+            ) : null}
         </div>
     )
 }

@@ -3,7 +3,7 @@ import {useContext, useEffect, useRef, type ReactNode} from "react"
 import {createPortal} from "react-dom"
 
 import {useViewEntry, ViewFooterStartContext, type ViewHeader} from "./context"
-import type {ViewDef, ViewForm} from "./types"
+import type {ViewDef, ViewForm, ViewInnerStep} from "./types"
 
 /** Identity helper that types a view definition. */
 export const defineView = <P, R = void>(def: ViewDef<P, R>): ViewDef<P, R> => def
@@ -13,22 +13,34 @@ export const defineView = <P, R = void>(def: ViewDef<P, R>): ViewDef<P, R> => de
  * calls the latest `save` for Save and for the leave dialog.
  */
 export const useViewForm = (form: ViewForm): void => {
-    const {setForm} = useViewEntry("useViewForm")
+    const {apply, setForm} = useViewEntry("useViewForm")
+    if (apply === "immediate") throw new Error("An immediate view has no form: use useViewStep")
     const latest = useRef(form)
     latest.current = form
     // The functions are read when they run; only the data decides when the form is sent again.
-    const {step, save: _save, cancel, ...data} = form
-    const signature = JSON.stringify([data, step?.title ?? null, Boolean(cancel)])
+    const {save: _save, cancel, ...data} = form
+    const signature = JSON.stringify([data, Boolean(cancel)])
     useEffect(() => {
-        const {step: now, save: _, cancel: hasCancel, ...rest} = latest.current
+        const {save: _, cancel: hasCancel, ...rest} = latest.current
         setForm({
             ...rest,
             save: () => latest.current.save(),
             cancel: hasCancel ? () => latest.current.cancel?.() : undefined,
-            step: now ? {title: now.title, onBack: () => latest.current.step?.onBack()} : undefined,
         })
     }, [setForm, signature])
     useEffect(() => () => setForm(null), [setForm])
+}
+
+/** The step inside the view that shows now, or null: a crumb after the view's, with its own Back. */
+export const useViewStep = (step: ViewInnerStep | null): void => {
+    const {setStep} = useViewEntry("useViewStep")
+    const latest = useRef(step)
+    latest.current = step
+    const title = step?.title ?? null
+    useEffect(() => {
+        setStep(title === null ? null : {title, onBack: () => latest.current?.onBack()})
+    }, [setStep, title])
+    useEffect(() => () => setStep(null), [setStep])
 }
 
 /** The view reports its breadcrumb title; null while it loads. A renamed item updates the crumb at once. */

@@ -1,65 +1,15 @@
 import {useT} from "@agenta/i18n"
 import configItemsCatalog from "@agenta/i18n/catalogs/entityUi.configItems"
 import {AgentSectionsSkeleton} from "@agenta/ui/composed"
-import {SkeletonBlock} from "@agenta/ui/ui"
 
 import {usePhoneSections} from "./phoneSections"
 
-/**
- * Loading placeholder for the agent's sections, in the shape of each layout: the panel's cards
- * and two-line rows for the phone. Shown while the revision/schema is still loading so the panel holds
- * its real shape instead of the generic prompt-config pulse boxes. Triggers/Mounts are NOT
- * config sections — their loading shape is `AgentOperationsSkeleton` (sibling regions).
- */
-
-/** One pulsing section row (icon + title + value + affordances) — shared with the ops skeleton. */
-export const SkeletonSectionRow = ({
-    title,
-    value,
-    withAdd,
-    divider,
-}: {
-    title: number
-    value: number
-    withAdd?: boolean
-    divider?: boolean
-}) => (
-    <div
-        className={
-            // Mirror the real ConfigAccordionSection header row exactly: `gap-2`, a 16px leading
-            // icon, title + summary + chevron, and the same 44px text-driven header height (min-h
-            // pins it so the 16px placeholders don't collapse the row) — a divider row then totals
-            // 45px like a real bordered section, and the last (no-divider) row is 44px like Advanced.
-            "flex min-h-11 items-center gap-2 overflow-hidden py-3" +
-            (divider ? " border-0 border-b border-solid border-border-muted" : "")
-        }
-    >
-        {/* antd `Skeleton.Avatar size={n}` = an n×n block (square = no radius, circle = 50%);
-            `Skeleton.Button size="small"` = a 6px-radius block with antd's controlHeightSM*2
-            = 48px MIN-WIDTH, which is why the 44px value bars render 48px wide. */}
-        <SkeletonBlock active shape="square" className="h-4 w-4" />
-        <SkeletonBlock active className="min-w-12" style={{width: title, height: 16}} />
-        <div className="ml-auto flex items-center gap-2">
-            <SkeletonBlock active className="min-w-12" style={{width: value, height: 14}} />
-            {withAdd ? <SkeletonBlock active shape="mark" className="h-4 w-4" /> : null}
-            <SkeletonBlock active shape="mark" className="h-3.5 w-3.5" />
-        </div>
-    </div>
-)
-
+/** The agent's sections while they load: a pane's groups, or a phone's rows. */
 const AgentConfigSkeleton = () => {
     const t = useT(configItemsCatalog)
     const phone = usePhoneSections() !== null
     return (
-        // No padding of its own: the surrounding field/fallback wrapper provides the 16px inset.
-        // `role="status"`: a bare div is role=generic, which may not carry `aria-label`
-        // (axe aria-prohibited-attr) — the live region is also what makes the label useful.
-        <div
-            className="flex flex-col"
-            role="status"
-            aria-busy
-            aria-label={t("entityUi.configItems.loadingAgentConfig")}
-        >
+        <div role="status" aria-busy aria-label={t("entityUi.configItems.loadingAgentConfig")}>
             <AgentSectionsSkeleton layout={phone ? "rows" : "groups"} />
         </div>
     )

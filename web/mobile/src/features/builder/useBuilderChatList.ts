@@ -69,6 +69,7 @@ export const useBuilderChatList = ({
         /** The rows shown answer an earlier search while this one loads. */
         refreshing: hasChats && list.isPlaceholderData,
         failed: hasChats && failed,
+        retrying: list.isFetching,
         retry: () => void list.refetch(),
     }
 }

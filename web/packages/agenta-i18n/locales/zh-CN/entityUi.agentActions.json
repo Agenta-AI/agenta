@@ -20,10 +20,11 @@
     "archiveAgent": "归档 Agent",
     "waitingOnYou_other": "{{count}} 项等待你处理",
     "waitingCount_other": "{{count}} 项待处理",
-    "couldNotRename": "无法重命名此 Agent",
+    "couldNotRename": "无法重命名此智能体。",
     "couldNotUpdateDescription": "无法更新此 Agent 的描述",
-    "archiveConfirm": "“{{name}}”及其变体和修订版本将被归档。其过往会话仍可查看。",
-    "thisAgent": "此 Agent",
+    "archiveConfirm": "该智能体及其所有已保存版本将移至归档。你仍可阅读其过去的聊天。",
     "archive": "归档",
-    "couldNotArchive": "无法归档此 Agent"
+    "couldNotArchive": "无法归档此智能体。",
+    "archiveTitle": "归档 {{name}}？",
+    "archiveTitleUnnamed": "归档此智能体？"
 }

@@ -1,29 +1,21 @@
-import {createT} from "@agenta/i18n"
-import commonCatalog from "@agenta/i18n/catalogs/common"
-import {HardDrives, Plus} from "@phosphor-icons/react"
+import {HardDrivesIcon} from "@phosphor-icons/react"
 
-import {countSummary} from "../agentTemplateUtils"
 import {McpServersSectionBody, type McpServersSectionBodyProps} from "../McpServersSectionBody"
-import {SectionAddButton} from "../SectionAddButton"
 
-import type {AgentTemplateT, SectionIndicatorFor, SectionResult} from "./types"
-
-// Read when the section is built, so it is in the active language.
-const tNow = createT(commonCatalog)
+import type {AgentTemplateT, SectionResult} from "./types"
 
 export interface AgentMcpSectionParams {
     t: AgentTemplateT
     hasMcp: boolean
     fieldTitle: (field: string, fallback: string) => string
-    sectionIndicator: SectionIndicatorFor
     disabled?: boolean
     mcpServers: unknown[]
     /** Opens "Add MCP server". Undefined when the host has no view target. */
     openAddMcpServer: (() => void) | undefined
     openMcpServer: McpServersSectionBodyProps["openServer"]
+    openRepair: McpServersSectionBodyProps["openRepair"]
     removeMcpServer: McpServersSectionBodyProps["removeServer"]
     removeMcpServerAt: McpServersSectionBodyProps["removeServerAt"]
-    openForm: McpServersSectionBodyProps["openForm"]
     mcpStatusFor: McpServersSectionBodyProps["statusFor"]
 }
 
@@ -32,54 +24,42 @@ export const agentMcpSection = ({
     t,
     hasMcp,
     fieldTitle,
-    sectionIndicator,
-    disabled,
+    disabled = false,
     mcpServers,
     openAddMcpServer,
     openMcpServer,
+    openRepair,
     removeMcpServer,
     removeMcpServerAt,
-    openForm,
     mcpStatusFor,
-}: AgentMcpSectionParams): SectionResult =>
-    hasMcp && {
+}: AgentMcpSectionParams): SectionResult => {
+    const onAdd = disabled ? undefined : openAddMcpServer
+    if (!hasMcp || (mcpServers.length === 0 && !onAdd)) return false
+    return {
         key: "mcp",
-        icon: <HardDrives size={14} />,
+        icon: <HardDrivesIcon />,
         title: fieldTitle("mcps", t("entityUi.agentTemplate.mcpServers")),
-        // "None" when empty, as the canvas draws the Agent tab.
-        summary: countSummary(mcpServers.length, "server") || tNow("common.none"),
-        empty: mcpServers.length === 0,
-        indicator: sectionIndicator("mcp"),
-        extra:
-            !disabled && openAddMcpServer ? (
-                <SectionAddButton
-                    label={t("entityUi.agentTemplate.addMcpServer")}
-                    onClick={openAddMcpServer}
-                />
-            ) : undefined,
-        docsHref: "https://docs.agenta.ai/guides/add-an-mcp-server",
-        emptyAction:
-            !disabled && openAddMcpServer
-                ? {label: t("entityUi.agentTemplate.addMcpServer"), onClick: openAddMcpServer}
-                : undefined,
-        phoneAction:
-            !disabled && openAddMcpServer
-                ? {
-                      label: t("entityUi.agentTemplate.addMcpServer"),
-                      icon: <Plus className="size-3.5" />,
-                      onClick: openAddMcpServer,
-                  }
-                : undefined,
-        defaultOpen: mcpServers.length > 0,
+        phoneSummary: mcpServers.flatMap(nameOf).join(", ") || undefined,
+        add: onAdd && {
+            kind: "action",
+            label: t("entityUi.agentTemplate.addMcpServer"),
+            onSelect: onAdd,
+        },
         content: (
             <McpServersSectionBody
                 items={mcpServers}
                 disabled={disabled}
-                openForm={openForm}
                 openServer={openMcpServer}
+                openRepair={openRepair}
                 removeServer={removeMcpServer}
                 removeServerAt={removeMcpServerAt}
                 statusFor={mcpStatusFor}
             />
         ),
     }
+}
+
+const nameOf = (item: unknown): string[] =>
+    item && typeof item === "object" && "name" in item && typeof item.name === "string" && item.name
+        ? [item.name]
+        : []

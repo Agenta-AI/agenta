@@ -10,5 +10,6 @@
     "clearSearch": "Suche löschen",
     "pickAnAgent": "Agent auswählen",
     "agent": "Agent",
-    "startBlank": "leer beginnen"
+    "startBlank": "leer beginnen",
+    "loadFailed": "Agenten konnten nicht geladen werden"
 }

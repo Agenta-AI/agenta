@@ -1,5 +1,4 @@
 export * from "./SecretForm"
-export {CreateSecretDrawer, type CreateSecretDrawerProps} from "./CreateSecretDrawer"
 
 export {
     AgentSecretAttachmentModal,
@@ -19,19 +18,11 @@ export {
     type SecretOwner,
 } from "./agentSecretRules"
 
-export {OwnerRadioGroup, type OwnerOption, type OwnerRadioGroupProps} from "./OwnerRadioGroup"
-export {
-    OWNER_ICON,
-    OWNER_ORDER,
-    OwnerField,
-    useConnectionsHeading,
-    useOwnerWord,
-    type OwnerFieldProps,
-} from "../accounts/OwnerField"
-export {OwnerChip} from "../accounts/OwnerChip"
+export {OWNER_ICON, OWNER_ORDER, useConnectionsHeading, useOwnerWord} from "../accounts/ownerWords"
 export {useAccountChoice} from "../accounts/useAccountChoice"
 export {useItemAccount} from "../accounts/useItemAccount"
 
 export {secretAttachView, type SecretAttachViewParams} from "./views/secretAttachView"
-export {secretFormView, type SecretFormViewParams} from "./views/secretFormView"
+export {mcpSecretName, secretFormView, type SecretFormViewParams} from "./views/secretFormView"
+export {SCOPE_OF_OWNER} from "../accounts/OwnerScopeField"
 export {SecretFormDialog, type SecretFormDialogProps} from "./SecretFormDialog"

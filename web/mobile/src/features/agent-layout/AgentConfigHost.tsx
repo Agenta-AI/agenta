@@ -1,4 +1,4 @@
-import {useEffect, useMemo, useState, type MutableRefObject, type ReactNode} from "react"
+import {useEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode} from "react"
 
 import {
     AgentEditorContext,
@@ -6,10 +6,17 @@ import {
     usePhoneSectionScreen,
     type AgentConfigScope,
     type AgentEditor,
+    type ConfigSectionKey,
     type PhoneSection,
 } from "@agenta/entity-ui/drill-in"
+import {useT, type CatalogKey} from "@agenta/i18n"
+import agentDrivesCatalog from "@agenta/i18n/catalogs/entityUi.agentDrives"
+import agentTemplateCatalog from "@agenta/i18n/catalogs/entityUi.agentTemplate"
+import secretViewsCatalog from "@agenta/i18n/catalogs/entityUi.secretViews"
+import {flushAgentAutoCommitAtom} from "@agenta/playground/agent-auto-commit"
 import {useIsPanePhone} from "@agenta/ui/pane"
-import {useSystemBack, ViewStackHost} from "@agenta/ui/view-stack"
+import {useSystemBack, ViewStackHost, type ViewSectionCrumb} from "@agenta/ui/view-stack"
+import {useSetAtom} from "jotai"
 import dynamic from "next/dynamic"
 
 import {PageViewStackGuard, type PageViewStackGuardApi} from "../agent-pages/PageViewStackGuard"
@@ -20,6 +27,25 @@ import {StackGuards} from "./StackGuards"
 
 // The channel read loads on its own: its code is not part of the Configuration chunk.
 const AgentChannelPresence = dynamic(() => import("./AgentChannelPresence"), {ssr: false})
+
+/** The section of the Agent tab that a view belongs to: its name, and its group in the list. */
+const VIEW_SECTIONS: Record<
+    string,
+    | {
+          key: ConfigSectionKey
+          title: CatalogKey<
+              typeof agentTemplateCatalog | typeof secretViewsCatalog | typeof agentDrivesCatalog
+          >
+      }
+    | undefined
+> = {
+    integrations: {key: "tools", title: "entityUi.agentTemplate.integrations"},
+    mcp: {key: "mcp", title: "entityUi.agentTemplate.mcpServers"},
+    skills: {key: "skills", title: "entityUi.agentTemplate.skills"},
+    secrets: {key: "secrets", title: "entityUi.secretViews.secrets"},
+    subagents: {key: "subagents", title: "entityUi.agentTemplate.subagents"},
+    volumes: {key: "drives", title: "entityUi.agentDrives.drives"},
+}
 
 /** On a phone, the section shown as its own screen and the way back to the rows. */
 interface PhoneSectionScreen {
@@ -68,10 +94,41 @@ export const AgentConfigHost = ({
     const readOnly = !editAccess.pending && !editAccess.allowed
     // A channel run has no person: integrations that use each person's own account warn.
     const [hasChannel, setHasChannel] = useState<boolean | undefined>(undefined)
+    // Auto-save moves the revision under a caller that keeps an old editor (an Undo toast).
+    const currentRevision = useRef(revisionId)
+    useEffect(() => {
+        currentRevision.current = revisionId
+    }, [revisionId])
+    const flushAutoCommit = useSetAtom(flushAgentAutoCommitAtom)
     const editor = useMemo<AgentEditor | null>(
-        () => (revisionId ? {revisionId, readOnly, hasChannel, ...(scope ? {scope} : {})} : null),
-        [revisionId, readOnly, hasChannel, scope],
+        () =>
+            revisionId
+                ? {
+                      revisionId,
+                      readOnly,
+                      hasChannel,
+                      currentRevisionId: () => currentRevision.current ?? revisionId,
+                      saveDraft: () =>
+                          flushAutoCommit({revisionId: currentRevision.current ?? revisionId}),
+                      ...(scope ? {scope} : {}),
+                  }
+                : null,
+        [revisionId, readOnly, hasChannel, scope, flushAutoCommit],
     )
+    const t = useT(agentTemplateCatalog, secretViewsCatalog, agentDrivesCatalog)
+    const rootRef = useRef<HTMLDivElement>(null)
+    // A phone's section is a screen of its own, and the root's name says it.
+    const resolveSection = (section: string): ViewSectionCrumb | null => {
+        const known = phone ? undefined : VIEW_SECTIONS[section]
+        return known
+            ? {
+                  title: t(known.title),
+                  onSelect: () =>
+                      // After the closed view has left the root on screen again.
+                      requestAnimationFrame(() => showSection(rootRef.current, known.key)),
+              }
+            : null
+    }
     const ownSectionScreen = usePhoneSectionScreen(phone && !pageSectionScreen)
     const sectionScreen = pageSectionScreen ?? ownSectionScreen
     useSystemBack(shown && sectionScreen.shown ? 1 : 0, "section", sectionScreen.close)
@@ -92,16 +149,26 @@ export const AgentConfigHost = ({
             <AgentEditorContext.Provider value={editor}>
                 <PhoneSectionsContext.Provider value={sectionScreen.api}>
                     <ViewStackHost
+                        resolveSection={resolveSection}
                         rootTitle={(phone && sectionScreen.shown?.title) || rootTitle}
                         // On a section screen Escape is its back arrow, not a close.
                         onEscapeAtRoot={sectionScreen.shown ? closeSection : undefined}
                     >
                         <StackGuards />
                         {guardRef ? <PageViewStackGuard guardRef={guardRef} /> : null}
-                        {children({shown: sectionScreen.shown, close: sectionScreen.close})}
+                        <div ref={rootRef} className="contents">
+                            {children({shown: sectionScreen.shown, close: sectionScreen.close})}
+                        </div>
                     </ViewStackHost>
                 </PhoneSectionsContext.Provider>
             </AgentEditorContext.Provider>
         </DrillInBridgeProvider>
     )
+}
+
+/** Brings a section of the list into view and puts the focus on its first control. */
+const showSection = (root: HTMLElement | null, key: ConfigSectionKey) => {
+    const section = root?.querySelector<HTMLElement>(`[data-config-section="${key}"]`)
+    section?.scrollIntoView({block: "nearest"})
+    section?.querySelector<HTMLElement>("button")?.focus({preventScroll: true})
 }

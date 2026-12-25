@@ -41,7 +41,7 @@ const FormBody = ({params, target, nav}: ViewProps<{name: string}>) => {
     useViewTitle(value || params.name)
     useViewForm({
         dirty: value !== "",
-        valid: value !== "invalid",
+        blocked: value === "invalid" ? "Not valid" : null,
         save: () => saveImpl(),
         leaveDescription: `leave ${params.name}`,
     })
@@ -91,25 +91,13 @@ const pickerView: ViewDef<{name: string}> = defineView({
     Component: PickerBody,
 })
 
-/** An "immediate" view whose body still reports a dirty form: leaving must not ask. */
-const ImmediateFormBody = () => {
-    useViewTitle("toggles")
-    useViewForm({dirty: true, valid: true, save: async () => true})
-    return <span>immediate body</span>
-}
-const immediateFormView: ViewDef<{name: string}> = defineView({
-    id: "test.immediateForm",
-    apply: "immediate",
-    Component: ImmediateFormBody,
-})
-
 /** A form that stays open after its Save lands, as the automation view does. */
 const StayingFormBody = ({params}: ViewProps<{name: string}>) => {
     const [value, setValue] = useState("")
     useViewTitle(params.name)
     useViewForm({
         dirty: value !== "",
-        valid: true,
+        blocked: null,
         closeOnSave: false,
         save: async () => {
             const ok = await saveImpl()
@@ -608,16 +596,26 @@ describe("ViewStackHost", () => {
         expect(dialog()).toBeNull()
     })
 
-    it("an immediate view never asks, even with a form that reports edits", async () => {
+    it("a Retry that fails at once keeps its toast, and saves the view that failed", async () => {
+        const save = vi.fn(async () => false)
+        saveImpl = save
         renderHost()
-        act(() => {
-            void stackRef!.open(immediateFormView, {name: "toggles"}, AGENT)
-        })
-        await screen.findByText("immediate body")
-        expect(stackRef?.dirty).toBe(false)
-        fireEvent.keyDown(screen.getByText("immediate body"), {key: "Escape"})
-        await waitFor(() => expect(screen.queryByText("immediate body")).toBeNull())
-        expect(dialog()).toBeNull()
+        fireEvent.click(screen.getByText("open skill"))
+        await screen.findByLabelText("field skill")
+        type("skill", "edited")
+        answer("Save")
+        await screen.findByRole("button", {name: "Retry"})
+        fireEvent.click(screen.getByText("open picker"))
+        await screen.findByText(/picker at depth/)
+        answer("Retry")
+        await waitFor(() => expect(save).toHaveBeenCalledTimes(2))
+        // Longer than Sonner takes to remove a toast.
+        await act(() => new Promise((resolve) => setTimeout(resolve, 400)))
+        expect(screen.getByRole("button", {name: "Retry"})).toBeTruthy()
+        saveImpl = async () => true
+        answer("Retry")
+        await waitFor(() => expect(screen.getByText("root body")).toBeTruthy())
+        await waitFor(() => expect(stackRef?.depth).toBe(0))
     })
 
     it("a view that stays open after Save still leaves from Save changes", async () => {
@@ -712,7 +710,7 @@ describe("useViewOpener", () => {
         useViewTitle("connect")
         useViewForm({
             dirty: true,
-            valid: true,
+            blocked: null,
             save: async () => true,
             leaveDescription: "leave connect",
             saveLabel: "Connect",

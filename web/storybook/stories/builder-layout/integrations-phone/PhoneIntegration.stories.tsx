@@ -8,7 +8,7 @@ import {useViewStack, ViewStackHost} from "@agenta/ui/view-stack"
 import type {Meta, StoryObj} from "@storybook/nextjs"
 
 // Imported from source: the package barrel does not re-export the views.
-import {integrationItemRef} from "../../../../packages/agenta-entity-ui/src/DrillInView/SchemaControls/agentTemplate/itemKinds/tool"
+import {integrationItemRef} from "../../../../packages/agenta-entity-ui/src/DrillInView/SchemaControls/agentTemplate/configItemRef"
 import {integrationView} from "../../../../packages/agenta-entity-ui/src/DrillInView/SchemaControls/agentTemplate/views/integrationView"
 import type {StoryScope} from "../../../.storybook/decorators/withAgentaData"
 import {

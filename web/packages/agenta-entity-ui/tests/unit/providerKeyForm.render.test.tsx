@@ -101,32 +101,37 @@ const render = async (
     })
 }
 
-const inputs = () => [...host.querySelectorAll<HTMLInputElement>("input")]
+type TextField = HTMLInputElement | HTMLTextAreaElement
+const canSave = () => saveState?.blocked === null
+const inputs = () => [...host.querySelectorAll<TextField>("input, textarea")]
 /** The field under a label, found by its placeholder. */
 const field = (placeholder: string) => {
     const found = inputs().find((input) => input.placeholder === placeholder)
     if (!found) throw new Error(`no field "${placeholder}"`)
     return found
 }
-const nameField = () => inputs()[0] as HTMLInputElement
+const nameField = () => inputs()[0] as TextField
 const text = () => host.textContent ?? ""
 const button = (label: string) =>
     [...host.querySelectorAll("button")].find((candidate) => candidate.textContent === label)
 
-const setValue = (input: HTMLInputElement, value: string) => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, value)
+const setValue = (input: TextField, value: string) => {
+    const prototype = input instanceof HTMLTextAreaElement ? HTMLTextAreaElement : HTMLInputElement
+    Object.getOwnPropertyDescriptor(prototype.prototype, "value")?.set?.call(input, value)
     input.dispatchEvent(new Event("input", {bubbles: true}))
 }
-const type = async (input: HTMLInputElement, value: string) => {
+const type = async (input: TextField, value: string) => {
     await act(async () => setValue(input, value))
 }
-const paste = async (input: HTMLInputElement, value: string) => {
+const paste = async (input: TextField, value: string) => {
     await act(async () => {
-        input.dispatchEvent(new Event("paste", {bubbles: true}))
-        setValue(input, value)
+        const event = new Event("paste", {bubbles: true, cancelable: true})
+        Object.assign(event, {clipboardData: {getData: () => value}})
+        // A secret field takes the paste itself; else the browser puts the text in.
+        if (input.dispatchEvent(event)) setValue(input, value)
     })
 }
-const blur = async (input: HTMLInputElement) => {
+const blur = async (input: TextField) => {
     await act(async () => {
         input.dispatchEvent(new FocusEvent("focusout", {bubbles: true}))
     })
@@ -180,8 +185,7 @@ afterEach(async () => {
 describe("the key check", () => {
     it("starts on paste, shows its progress line with Stop, and keeps Save disabled", async () => {
         await render("openai")
-        expect(text()).toContain("Agenta checks the key as soon as you paste it.")
-        expect(text()).toContain("Next: choose the models. This part shows when the key works.")
+        expect(text()).not.toContain("Active models")
         const probe = deferredProbe()
 
         await paste(field("Paste your OpenAI API key"), "sk-pasted")
@@ -191,7 +195,7 @@ describe("the key check", () => {
         )
         expect(text()).toContain("Checking the key with OpenAI…")
         expect(button("Stop")).toBeDefined()
-        expect(saveState?.canSave).toBe(false)
+        expect(canSave()).toBe(false)
         await probe.resolve(answer("valid", ["gpt-5.5", "gpt-5.5-mini", "gpt-4.1"]))
     })
 
@@ -267,9 +271,10 @@ describe("the answers", () => {
         await paste(field("Paste your OpenAI API key"), "sk-good")
 
         expect(text()).toContain("The key works. Agenta found 3 models.")
-        expect(text()).toContain("2 of 3")
-        expect(text()).toContain("List updated just now ·")
-        expect(saveState?.canSave).toBe(true)
+        const checked = [...host.querySelectorAll('[role="checkbox"][aria-checked="true"]')]
+        const models = checked.map((box) => box.closest("[data-group-row]")?.textContent)
+        expect(models.slice(0, 2)).toEqual(["gpt-5.5Recommended", "gpt-5.5-miniRecommended"])
+        expect(canSave()).toBe(true)
     })
 
     it("a rejected key says so with Check again, and keeps Save disabled", async () => {
@@ -277,16 +282,13 @@ describe("the answers", () => {
         await render("openai")
         await paste(field("Paste your OpenAI API key"), "sk-bad")
 
-        // The key field is marked: a red border and aria-invalid.
         const key = field("Paste your OpenAI API key")
         expect(key.getAttribute("aria-invalid")).toBe("true")
-        expect(key.closest("[data-slot=input-affix]")?.className).toContain("border-destructive/40")
-
-        expect(text()).toContain(
-            "OpenAI did not accept this key. Check that you copied all of it, then paste it again.",
+        const why = document.getElementById(key.getAttribute("aria-describedby") ?? "")
+        expect(why?.textContent).toBe(
+            "OpenAI did not accept this key. Check that you copied all of it.",
         )
-        expect(text()).toContain("Next: choose the models.")
-        expect(saveState?.canSave).toBe(false)
+        expect(canSave()).toBe(false)
 
         await click(button("Check again"))
         expect(probeMutation.mutateAsync).toHaveBeenCalledTimes(2)
@@ -298,7 +300,7 @@ describe("the answers", () => {
         await paste(field("Paste your MiniMax API key"), "mm-key")
 
         expect(text()).toContain(
-            "This provider offers no free credential check, so the key is saved untested.",
+            "Agenta cannot test keys for this provider. The key is saved untested.",
         )
     })
 })
@@ -308,11 +310,11 @@ describe("the Name field", () => {
         await render("openai", {connections: [openaiConnection()]})
         expect(nameField().value).toBe("OpenAI 2")
         await paste(field("Paste your OpenAI API key"), "sk-good")
-        expect(saveState?.canSave).toBe(true)
+        expect(canSave()).toBe(true)
 
         await type(nameField(), "")
 
-        expect(saveState?.canSave).toBe(false)
+        expect(canSave()).toBe(false)
     })
 })
 
@@ -324,7 +326,6 @@ describe("a saved connection", () => {
             expect.objectContaining({secretId: "conn-1", provider: {}}),
         )
         expect(field("Paste a new key to replace sk-••••f2K")).toBeDefined()
-        expect(text()).toContain("Leave blank to keep the key.")
         expect(saveState?.dirty).toBe(false)
     })
 
@@ -332,7 +333,7 @@ describe("a saved connection", () => {
         await render("openai", {connection: openaiConnection(), strict: true})
 
         expect(text()).not.toContain("Updating the list…")
-        expect(text()).toContain("List updated just now ·")
+        expect(text()).toContain("List updated just now")
     })
 
     it("says the provider could not be reached and keeps Save enabled", async () => {
@@ -340,7 +341,7 @@ describe("a saved connection", () => {
         await render("openai", {connection: openaiConnection()})
 
         expect(text()).toContain("Agenta could not reach OpenAI. The saved list stays.")
-        expect(saveState?.canSave).toBe(true)
+        expect(canSave()).toBe(true)
     })
 
     it("reports an edit as dirty", async () => {
@@ -363,11 +364,11 @@ describe("AWS Bedrock", () => {
 
         await type(field("Enter Bedrock API key"), "bedrock-key")
         await blur(field("Enter Bedrock API key"))
-        expect(saveState?.canSave).toBe(false)
+        expect(canSave()).toBe(false)
 
         await type(field("Enter AWS region"), "us-east-1")
         await blur(field("Enter AWS region"))
-        expect(saveState?.canSave).toBe(true)
+        expect(canSave()).toBe(true)
         await act(async () => {
             await saveState?.submit()
         })
@@ -383,7 +384,7 @@ describe("submit", () => {
         await render("openai")
         await paste(field("Paste your OpenAI API key"), "sk-good")
 
-        let stored: boolean | undefined
+        let stored: unknown
         await act(async () => {
             stored = await saveState?.submit()
         })
@@ -394,17 +395,24 @@ describe("submit", () => {
             stored = await saveState?.submit()
         })
         expect(stored).toBe(false)
-        expect(saveState?.error).toBe("Agenta could not save this OpenAI connection. Try again.")
     })
 })
 
-describe("the Harnesses summary", () => {
-    it("does not say any harness when no harness can reach the provider", async () => {
-        // The capabilities above declare no Azure deployment, so every harness is incompatible.
-        await render("azure")
-        expect(text()).toContain("Incompatible with this provider")
-        expect(text()).not.toContain("any harness Agenta supports")
-        expect(text()).toContain("no harness selected")
+describe("why Save is off", () => {
+    it("names one cause at a time: no key, the check, the refused key, no model", async () => {
+        await render("openai")
+        expect(saveState?.blocked).toBe("Paste a key that works to save.")
+
+        const probe = deferredProbe()
+        await paste(field("Paste your OpenAI API key"), "sk-pasted")
+        expect(saveState?.blocked).toBe("Wait for the key check to save.")
+        await probe.resolve(answer("invalid"))
+        expect(saveState?.blocked).toBe("The key must work before you save.")
+
+        await click(button("Check again"))
+        expect(saveState?.blocked).toBeNull()
+        await click(host.querySelector('[role="checkbox"][aria-checked="true"]') ?? undefined)
+        expect(saveState?.blocked).toBe("Check at least one model.")
     })
 })
 
@@ -442,7 +450,7 @@ describe("review fixes", () => {
                 provider: expect.objectContaining({url: "https://new.openai.azure.com"}),
             }),
         )
-        expect(saveState?.canSave).toBe(true)
+        expect(canSave()).toBe(true)
     })
 
     it("a blur after Stop does not start the stopped check again", async () => {
@@ -455,7 +463,6 @@ describe("review fixes", () => {
         await blur(key)
 
         expect(probeMutation.mutateAsync).toHaveBeenCalledTimes(1)
-        expect(text()).not.toContain("Agenta checks the key as soon as you paste it.")
 
         await click(button("Check again"))
         expect(probeMutation.mutateAsync).toHaveBeenCalledTimes(2)

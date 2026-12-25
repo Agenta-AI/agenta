@@ -65,13 +65,11 @@ const Row = ({label, initial, schema}: {label: string; initial: string; schema?:
                     isChat
                     primaryKey="messages"
                     insertApi={insertApi}
-                    fields={
-                        <EventFieldTags
-                            fields={fields}
-                            used={used}
-                            onInsert={(field) => insertApi.current?.insert(field.selector)}
-                        />
-                    }
+                />
+                <EventFieldTags
+                    fields={fields}
+                    used={used}
+                    onInsert={(field) => insertApi.current?.insert(field.selector)}
                 />
             </div>
         </div>

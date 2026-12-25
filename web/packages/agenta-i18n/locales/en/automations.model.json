@@ -9,8 +9,6 @@
     "eventWhenNone": "When its event arrives",
     "eventWhenApp": "When {{app}}",
     "eventWhenIn": "When {{event}} in {{app}}",
-    "runCount_one": "{{count}} run in the last {{days}} days",
-    "runCount_other": "{{count}} runs in the last {{days}} days",
     "dayToday": "Today",
     "dayYesterday": "Yesterday",
     "dayEarlier": "Earlier",
@@ -22,10 +20,11 @@
     "outcomeSucceeded": "Succeeded",
     "outcomeFailed": "Failed",
     "outcomeRunning": "Running",
-    "skippedNeedsSetup": "Skipped: agent needs setup",
+    "skippedNeedsSetup": "The agent needs setup",
     "failureConnection": "The app connection is no longer valid. Reconnect it, then turn the automation back on.",
     "failurePrepare": "The run couldn't be prepared from this event's data.",
     "failureStart": "The agent couldn't be started.",
     "failureStopped": "The agent stopped before finishing.",
-    "failureWithDetail": "{{lead}} {{detail}}"
+    "failureWithDetail": "{{lead}} {{detail}}",
+    "outcomeSkipped": "Skipped"
 }

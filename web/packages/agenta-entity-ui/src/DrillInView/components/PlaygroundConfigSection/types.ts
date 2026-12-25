@@ -93,10 +93,6 @@ export interface PlaygroundConfigSectionProps {
      * of floating 48px down into the editor content.
      */
     stickyHeaderTop?: number
-    /**
-     * Rendered instead of the generic pulse boxes while the config/schema is
-     * loading. Lets the caller show a layout-matched skeleton (e.g. the agent
-     * section-row list) when it knows the entity's shape before the data lands.
-     */
-    loadingFallback?: React.ReactNode
+    /** For a host that knows what it shows (an agent's sections): its own loading and empty states. */
+    fallbacks?: {loading: React.ReactNode; empty: React.ReactNode}
 }

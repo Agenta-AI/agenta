@@ -1,42 +1,33 @@
-/** The two connected halves of the Subagents section: the picker and the saved list. */
-import {useCallback, useEffect, useMemo} from "react"
+/** "Add subagents" with the project's agents. Mounted only while its view is open. */
+import {useEffect, useMemo} from "react"
 
-import type {
-    WorkflowReferenceBridge,
-    WorkflowReferencePayload,
-    WorkflowReferenceUI,
-} from "@agenta/editor/drill-in"
+import type {WorkflowReferenceBridge} from "@agenta/editor/drill-in"
 import {agentIconAtomFamily, workflowMolecule} from "@agenta/entities/workflow"
-import {agentIconChrome} from "@agenta/ui/agent-icon"
-import {Robot} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
 import {useFamilyMap} from "../hooks/useFamilyMap"
 
-import {AddSubagentList, type SubagentOption} from "./AddSubagentList"
-import {toolReferenceSlug} from "./itemDescriptors"
-import {SubagentList, type SubagentListProps} from "./ToolManagementList"
+import {AddSubagentList, type AddSubagentListProps, type SubagentOption} from "./AddSubagentList"
 
 const iconFamily = (id: string) => agentIconAtomFamily(id)
-const artifactNameFamily = (id: string) => workflowMolecule.selectors.artifactName(id)
 
-export interface ConnectedAddSubagentListProps {
+export interface ConnectedAddSubagentListProps extends Pick<
+    AddSubagentListProps,
+    "onAdd" | "onRemove"
+> {
     bridge: WorkflowReferenceBridge
     /** The revision being edited, so the agent cannot be offered itself. */
-    revisionId: string | null
+    revisionId: string
     /** Slugs already saved as references on this agent, agent-typed or not. */
     savedSlugs: string[]
-    onAdd: (payload: WorkflowReferencePayload) => Promise<void>
-    onRemoveSlug: (slug: string) => void
 }
 
-/** "Add subagents" with the project's agents. Mounted only while its view is open. */
 export function ConnectedAddSubagentList({
     bridge,
     revisionId,
     savedSlugs,
     onAdd,
-    onRemoveSlug,
+    onRemove,
 }: ConnectedAddSubagentListProps) {
     // The project-wide list is lazy: opening the picker is what needs it.
     const activate = bridge.activate
@@ -45,19 +36,12 @@ export function ConnectedAddSubagentList({
         () => bridge.workflows.map((w) => w.slug).filter(Boolean),
         [bridge.workflows],
     )
-    const {
-        bySlug,
-        failedSlugs,
-        loading: catalogLoading,
-        retry,
-    } = bridge.useWorkflowReferenceCatalog(projectSlugs)
+    const {bySlug, failedSlugs, loading, retry} = bridge.useWorkflowReferenceCatalog(projectSlugs)
 
     // The agent being edited, matched on its WORKFLOW id. Offering it to itself loops the runner.
-    const selfWorkflowId = useAtomValue(workflowMolecule.selectors.workflowId(revisionId ?? "")) as
-        | string
-        | undefined
+    const selfWorkflowId = useAtomValue(workflowMolecule.selectors.workflowId(revisionId))
 
-    // Agents only. Every type is undefined while the catalog loads, so the drawer shows loading.
+    // Agents only. Every type is undefined while the catalog loads, so the list shows loading.
     const agents = useMemo(
         () =>
             bridge.workflows.filter((w) => {
@@ -80,122 +64,27 @@ export function ConnectedAddSubagentList({
 
     const options = useMemo<SubagentOption[]>(() => {
         const saved = new Set(savedSlugs)
-        return agents.map((wf: WorkflowReferenceUI) => {
-            const entry = bySlug[wf.slug]
-            return {
-                id: wf.slug,
-                name: wf.name || wf.slug,
-                description: wf.description,
-                icon: iconById.get(wf.id) ?? null,
-                model: entry?.model,
-                provider: entry?.provider,
-                added: saved.has(wf.slug),
-            }
-        })
-    }, [agents, bySlug, iconById, savedSlugs])
-
-    // Sequential on purpose: each add re-reads the freshest config after an await.
-    const handleAdd = useCallback(
-        async (selected: SubagentOption[]) => {
-            // No pinned version: the server reads a bare variant slug as the latest revision.
-            for (const option of selected) {
-                await onAdd({slug: option.id})
-            }
-        },
-        [onAdd],
-    )
-
-    const handleRemove = useCallback(
-        (selected: SubagentOption[]) => {
-            for (const option of selected) onRemoveSlug(option.id)
-        },
-        [onRemoveSlug],
-    )
+        return agents.map((wf) => ({
+            id: wf.slug,
+            name: wf.name || wf.slug,
+            description: wf.description,
+            icon: iconById.get(wf.id) ?? null,
+            added: saved.has(wf.slug),
+        }))
+    }, [agents, iconById, savedSlugs])
 
     return (
         <AddSubagentList
             options={options}
-            loading={catalogLoading || bridge.workflowsLoading}
-            failedCount={failedSlugs.length}
-            onRetry={retry}
-            onAdd={handleAdd}
-            onRemove={handleRemove}
-        />
-    )
-}
-
-/** The Subagents section body. Resolves only the saved slugs: the project-wide workflow list
- *  stays empty until the picker is opened once. */
-export function ConnectedSubagentList({
-    bridge,
-    ...listProps
-}: SubagentListProps & {bridge: WorkflowReferenceBridge}) {
-    const savedSlugs = useMemo(
-        () =>
-            listProps.entries
-                .map(({item}) => toolReferenceSlug(item))
-                .filter((s): s is string => Boolean(s)),
-        [listProps.entries],
-    )
-    const {bySlug} = bridge.useWorkflowReferenceCatalog(savedSlugs)
-
-    // The agent each saved subagent points at. Its icon and its name both key off this id.
-    const workflowIdsKey = useMemo(
-        () =>
-            savedSlugs
-                .map((slug) => bySlug[slug]?.workflowId)
-                .filter((id): id is string => Boolean(id))
-                .join("\n"),
-        [savedSlugs, bySlug],
-    )
-    const iconById = useFamilyMap(workflowIdsKey, iconFamily)
-
-    // The CURRENT name, off the workflow ARTIFACT. The reference stores no name of its own, so a
-    // rename reaches every parent without re-adding the subagent (#6444).
-    const nameById = useFamilyMap(workflowIdsKey, artifactNameFamily)
-    const nameBySlug = useMemo(() => {
-        const map = new Map<string, string>()
-        for (const slug of savedSlugs) {
-            const workflowId = bySlug[slug]?.workflowId
-            const name = workflowId ? nameById.get(workflowId) : null
-            if (name) map.set(slug, name)
-        }
-        return map
-    }, [savedSlugs, bySlug, nameById])
-
-    const chromeBySlug = useMemo(() => {
-        const map = new Map<
-            string,
-            {glyph: React.ReactNode; className: string; style?: React.CSSProperties}
-        >()
-        for (const slug of savedSlugs) {
-            const workflowId = bySlug[slug]?.workflowId
-            const chrome = agentIconChrome(workflowId ? (iconById.get(workflowId) ?? null) : null, {
-                size: 15,
-                fallbackGlyph: <Robot size={15} />,
-                fallbackClassName: "bg-secondary text-muted-foreground",
-            })
-            map.set(slug, {glyph: chrome.glyph, className: chrome.className, style: chrome.style})
-        }
-        return map
-    }, [savedSlugs, bySlug, iconById])
-
-    // Marks only what the catalog resolved, so a slow fetch never mislabels a good agent.
-    const nonAgentSlugs = useMemo(() => {
-        const slugs = new Set<string>()
-        for (const slug of savedSlugs) {
-            const type = bySlug[slug]?.type
-            if (type && type !== "agent") slugs.add(slug)
-        }
-        return slugs
-    }, [savedSlugs, bySlug])
-
-    return (
-        <SubagentList
-            {...listProps}
-            nonAgentSlugs={nonAgentSlugs}
-            chromeBySlug={chromeBySlug}
-            nameBySlug={nameBySlug}
+            load={
+                loading || bridge.workflowsLoading
+                    ? {kind: "loading"}
+                    : failedSlugs.length > 0
+                      ? {kind: "partial", failed: failedSlugs.length, onRetry: retry}
+                      : {kind: "ready"}
+            }
+            onAdd={onAdd}
+            onRemove={onRemove}
         />
     )
 }

@@ -71,7 +71,7 @@ function PlaygroundConfigSection({
     onRefinePrompt,
     viewMode: externalViewMode,
     stickyHeaderTop = 48,
-    loadingFallback,
+    fallbacks,
 }: PlaygroundConfigSectionProps) {
     const t = useT(playgroundConfigCatalog)
     const {llmProviderConfig} = useDrillInUI()
@@ -377,12 +377,7 @@ function PlaygroundConfigSection({
     const isConfigLoading = schemaQuery.isPending && !hasRenderableConfigSections(activeData)
 
     if (isConfigLoading) {
-        if (loadingFallback) {
-            // px-4 pb-3 pt-1 mirrors the agent_config field-content wrapper the real sections (and
-            // the lazy control's Suspense fallback) render inside — without it the fallback skeleton
-            // shifts when the schema lands.
-            return <div className={clsx("px-4 pb-3 pt-1", className)}>{loadingFallback}</div>
-        }
+        if (fallbacks) return <>{fallbacks.loading}</>
         return (
             <div className={clsx("p-4 flex flex-col gap-3", className)}>
                 <div className="h-9 rounded bg-secondary animate-pulse" />
@@ -393,6 +388,7 @@ function PlaygroundConfigSection({
     }
 
     if (!hasRenderableConfigSections(activeData)) {
+        if (fallbacks) return <>{fallbacks.empty}</>
         return (
             <div
                 className={clsx("flex flex-col items-center justify-center py-12 px-6", className)}

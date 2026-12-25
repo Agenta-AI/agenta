@@ -65,6 +65,8 @@ export function PaneTabButton<Id extends string>({
                 "group/tab focus-ring-inset relative box-border flex min-w-0 max-w-50 shrink-0 cursor-pointer items-center gap-1.5 rounded-md outline-none transition-colors duration-[var(--duration-fast)] motion-reduce:transition-none",
                 PANE.tab,
                 (close || dirty) && "pr-7",
+                // No hover on touch: the dot and the × stand side by side.
+                close && dirty && "[@media(hover:none)]:pr-13",
                 active
                     ? "bg-muted text-foreground"
                     : "text-muted-foreground hover:bg-accent hover:text-foreground",
@@ -100,7 +102,14 @@ export function PaneTabButton<Id extends string>({
                 </Badge>
             ) : null}
             {close || dirty ? (
-                <span className="absolute inset-y-0 right-1 grid w-6 place-items-center">
+                <span
+                    className={cn(
+                        "absolute inset-y-0 right-1 grid w-6 place-items-center",
+                        close &&
+                            dirty &&
+                            "[@media(hover:none)]:w-12 [@media(hover:none)]:grid-cols-2",
+                    )}
+                >
                     {dirty ? (
                         <SimpleTooltip title={t("ui.pane.unsaved")} side="bottom">
                             <span
@@ -108,7 +117,7 @@ export function PaneTabButton<Id extends string>({
                                 className={cn(
                                     "col-start-1 row-start-1 flex size-6 items-center justify-center",
                                     close &&
-                                        "group-hover/tab:hidden group-has-[button:focus-visible]/tab:hidden",
+                                        "[@media(hover:hover)]:group-hover/tab:hidden [@media(hover:hover)]:group-has-[button:focus-visible]/tab:hidden",
                                 )}
                             >
                                 <span className="size-1.5 rounded-round bg-warning" />
@@ -123,6 +132,8 @@ export function PaneTabButton<Id extends string>({
                             <Button
                                 variant="ghost"
                                 size="icon-xs"
+                                // Hidden until hover: the keyboard closes with Delete.
+                                tabIndex={active ? undefined : -1}
                                 aria-label={t("ui.pane.closeTab", {name: tab.label})}
                                 onClick={(event) => {
                                     event.stopPropagation()
@@ -131,7 +142,7 @@ export function PaneTabButton<Id extends string>({
                                 className={cn(
                                     "col-start-1 row-start-1 focus-visible:opacity-100 group-hover/tab:opacity-100",
                                     dirty
-                                        ? "opacity-0"
+                                        ? "opacity-0 [@media(hover:none)]:col-start-2 [@media(hover:none)]:opacity-100"
                                         : active
                                           ? "opacity-100"
                                           : "opacity-0 [@media(hover:none)]:opacity-100",

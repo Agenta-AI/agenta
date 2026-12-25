@@ -3,7 +3,7 @@
  */
 import type {AgentRequirementItem} from "@agenta/entities/workflow"
 
-import type {ItemRowStatus} from "./ItemRow"
+import type {ItemRowStatus} from "./statusBadge"
 import {needsSetupLabel, needsSetupReasonText} from "./needsSetupText"
 
 /** The row status for an item that needs setup: the tag, and the reason on a second line. */

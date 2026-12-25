@@ -188,11 +188,11 @@ describe("the builder sidebar's top rows", () => {
         routerQuery = {}
     })
 
-    it("has New session, then Analytics, which opens the Builder's Analytics page", () => {
+    it("has New chat, then Analytics, which opens the Builder's Analytics page", () => {
         render(<TopRows />)
         const links = screen.getAllByRole("link")
-        expect(links.map((link) => link.textContent?.trim())).toEqual(["New session", "Analytics"])
-        expect(screen.getByRole("link", {name: "New session"}).getAttribute("href")).toBe(
+        expect(links.map((link) => link.textContent?.trim())).toEqual(["New chat", "Analytics"])
+        expect(screen.getByRole("link", {name: "New chat"}).getAttribute("href")).toBe(
             "/w/w1/p/p1/builder",
         )
         expect(screen.getByRole("link", {name: "Analytics"}).getAttribute("href")).toBe(
@@ -204,19 +204,19 @@ describe("the builder sidebar's top rows", () => {
         routerQuery = {view: "analytics"}
         render(<TopRows />)
         expect(row("Analytics")).not.toBeNull()
-        expect(row("New session")).toBeNull()
+        expect(row("New chat")).toBeNull()
     })
 
-    it("selects New session on a new chat", () => {
+    it("selects New chat on a new chat", () => {
         render(<TopRows />)
-        expect(row("New session")).not.toBeNull()
+        expect(row("New chat")).not.toBeNull()
         expect(row("Analytics")).toBeNull()
     })
 
     it("selects neither top row while a chat is open", () => {
         routerQuery = {chat: ["s1"]}
         render(<TopRows />)
-        expect(row("New session")).toBeNull()
+        expect(row("New chat")).toBeNull()
         expect(row("Analytics")).toBeNull()
     })
 })
@@ -280,10 +280,10 @@ describe("the search next to Chats", () => {
     it("opens the search window over the builder chats, searches on the server, and opens a pick", async () => {
         render(<Sidebar />)
         expect(screen.queryByRole("dialog")).toBeNull()
-        fireEvent.click(screen.getByRole("button", {name: "Search sessions"}))
+        fireEvent.click(screen.getByRole("button", {name: "Search chats"}))
 
         const dialog = await screen.findByRole("dialog")
-        const field = within(dialog).getByPlaceholderText("Search sessions")
+        const field = within(dialog).getByPlaceholderText("Search chats")
         expect(within(dialog).getByText("Weekly report")).toBeTruthy()
 
         fireEvent.change(field, {target: {value: "refund"}})
@@ -296,13 +296,13 @@ describe("the search next to Chats", () => {
 
     it("does not show the previous term's rows as matches while the new search loads", async () => {
         render(<Sidebar />)
-        fireEvent.click(screen.getByRole("button", {name: "Search sessions"}))
+        fireEvent.click(screen.getByRole("button", {name: "Search chats"}))
         const dialog = await screen.findByRole("dialog")
-        fireEvent.change(within(dialog).getByPlaceholderText("Search sessions"), {
+        fireEvent.change(within(dialog).getByPlaceholderText("Search chats"), {
             target: {value: "slow"},
         })
         await waitFor(() => expect(chatsCalls.at(-1)).toBe("slow"))
         expect(within(dialog).queryByText("Weekly report")).toBeNull()
-        expect(within(dialog).getByText("Searching…")).toBeTruthy()
+        expect(within(dialog).getByRole("status", {name: "Searching…"})).toBeTruthy()
     })
 })

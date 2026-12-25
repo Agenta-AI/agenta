@@ -6,19 +6,16 @@ import agentLayoutHeaderCatalog from "@agenta/i18n/catalogs/agentLayout.header"
 import chatMobileScreenCatalog from "@agenta/i18n/catalogs/chat.mobileScreen"
 import uiControlsCatalog from "@agenta/i18n/catalogs/ui.controls"
 import {agentDisplayNameAtomFamily} from "@agenta/navigation"
-import {agentAutoCommitStatusAtomFamily} from "@agenta/playground/state"
-import {AgentRevisionStatus} from "@agenta/playground-ui/agent-page-header"
+import {useAgentVersionFollow} from "@agenta/playground-ui/agent-version-history"
 import {BuilderIcon} from "@agenta/ui/agent-icon"
 import {SimpleTooltip} from "@agenta/ui/composed"
 import {DotsIcon} from "@agenta/ui/icons"
+import {PaneSaveIndicator} from "@agenta/ui/pane"
 import {KeyboardShortcutsSheet, useShortcutsSheetHotkey} from "@agenta/ui/shortcuts"
 import {cn} from "@agenta/ui/styles"
 import {Button} from "@agenta/ui/ui"
 import {Folder, LockSimpleIcon, SlidersHorizontal} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
-
-import {PageTitle} from "@/components/PageTitle"
-import {sharingCopy} from "@/lib/sharingCopy"
 
 import {heldCommitAtomFamily} from "../chat/selectedRevision"
 import {SessionSharingControl} from "../chat/SessionSharingControl"
@@ -33,6 +30,10 @@ import {MoreSheet} from "./MoreSheet"
 import {SessionMenu} from "./SessionMenu"
 import {useAgentSessionOrder} from "./useAgentSessionOrder"
 import {useCallingSession} from "./useCallingSession"
+import {useConfigSaveStatus} from "./useConfigSaveStatus"
+
+import {PageTitle} from "@/components/PageTitle"
+import {sharingCopy} from "@/lib/sharingCopy"
 
 /** The header's icon buttons: the kit's `icon-sm`, the same size as the other header controls. */
 const HEADER_ICON_CLASS = "shrink-0 text-muted-foreground"
@@ -112,20 +113,19 @@ export const SessionHeader = ({
             omit={TAB_STRIP_SHORTCUTS}
         />
     )
-    const revisionStatus =
-        entityId && !agentHidden ? (
-            <AgentRevisionStatus
-                revisionId={entityId}
-                historyWorkflowId={agentId}
-                onUpdate={onUpdate}
-                autoUpdate={autoUpdate}
-                checkKey={heldCommit ? `${sessionId}:${heldCommit}` : sessionId}
-                // On a phone the failed-save notice keeps its "Not saved" words.
-                phone={panel.phone}
-            />
+    const {update} = useAgentVersionFollow({
+        revisionId: entityId,
+        workflowId: agentHidden ? null : agentId,
+        onUpdate,
+        autoUpdate,
+        checkKey: heldCommit ? `${sessionId}:${heldCommit}` : sessionId,
+    })
+    // The pane's bar shows the save status; with no bar on screen, a failed save shows here.
+    const saveStatus = useConfigSaveStatus(agentHidden ? null : entityId)
+    const saveFailed =
+        saveStatus.kind === "failed" && (panel.phone || panel.content === null) ? (
+            <PaneSaveIndicator status={saveStatus} />
         ) : null
-    // Mounted for session follow; shown only on a failed save.
-    const saveFailed = useAtomValue(agentAutoCommitStatusAtomFamily(entityId ?? "")) === "error"
     const sessionTitle = session.data?.name || t("agentLayout.header.untitledSession")
     const sharing = (
         <SessionSharingControl
@@ -205,15 +205,7 @@ export const SessionHeader = ({
                 ) : (
                     <span className="truncate px-2 text-label">{sessionTitle}</span>
                 )}
-                {/* Mounted even when hidden: it drives session follow; a failed save shows here. */}
-                {revisionStatus ? (
-                    <span
-                        data-testid="session-header-save-status"
-                        className={cn("shrink-0 items-center", saveFailed ? "flex" : "hidden")}
-                    >
-                        {revisionStatus}
-                    </span>
-                ) : null}
+                {saveFailed}
                 <div className="min-w-0 flex-1" />
                 {sharing}
                 {showAgentActions && agentId ? (
@@ -223,6 +215,7 @@ export const SessionHeader = ({
                         name={name}
                         projectId={projectId}
                         base={base}
+                        update={update}
                         phoneTrigger={moreButton}
                         leadingEntries={moreEntries}
                     />
@@ -250,17 +243,18 @@ export const SessionHeader = ({
             ) : agentId ? (
                 // shrink-[4]: the agent name gives way first; no gap, the name button's 8px padding spaces it from the tile.
                 <div className="flex min-w-24 shrink-[4] items-center overflow-hidden">
-                    <AgentMenu agentId={agentId} name={name} projectId={projectId} base={base} />
+                    <AgentMenu
+                        agentId={agentId}
+                        name={name}
+                        projectId={projectId}
+                        base={base}
+                        update={update}
+                    />
                 </div>
             ) : (
                 <span className="truncate text-label">{name}</span>
             )}
-            {/* Mounted for session follow; shown only on a failed save (history is in the agent menu). */}
-            {revisionStatus ? (
-                <span className={cn("shrink-0", saveFailed ? "flex" : "hidden")}>
-                    {revisionStatus}
-                </span>
-            ) : null}
+            {saveFailed}
             <div className="flex-1" />
             {agentId ? (
                 <SessionMenu

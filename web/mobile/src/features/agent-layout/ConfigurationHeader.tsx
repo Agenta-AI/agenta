@@ -60,7 +60,10 @@ export const ConfigurationHeader = ({
                             title: {kind: "text", text: t("agentLayout.phone.session")},
                             onSelect: () => void panel.close(),
                         },
-                        {key: "root", title: {kind: "text", text: configuration}},
+                        {
+                            key: "root",
+                            title: {kind: "text", text: configuration, hidden: true},
+                        },
                     ]}
                     onBack={() => void panel.close()}
                     actions={

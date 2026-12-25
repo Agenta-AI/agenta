@@ -1,4 +1,4 @@
-import {useState, type ReactNode} from "react"
+import {useRef, useState, type ReactNode} from "react"
 
 import {useT} from "@agenta/i18n"
 import paneCatalog from "@agenta/i18n/catalogs/ui.pane"
@@ -76,8 +76,10 @@ export function PaneBar<Id extends string>({
             {full.on ? <ArrowsInSimpleIcon aria-hidden /> : <ArrowsOutSimpleIcon aria-hidden />}
         </PaneIconButton>
     ) : null
+    const bar = useRef<HTMLDivElement>(null)
     return (
         <div
+            ref={bar}
             data-slot="pane-bar"
             className={cn(
                 "box-border flex min-w-0 shrink-0 items-center gap-1 border-0 border-b border-solid border-border-muted",
@@ -92,7 +94,16 @@ export function PaneBar<Id extends string>({
                     onActivate={onActivate}
                     onClose={onCloseTab}
                 />
-                {add && features.addTab ? <AddMenu {...add} /> : null}
+                {add && features.addTab ? (
+                    <AddMenu
+                        menu={add}
+                        focusOpened={() =>
+                            bar.current
+                                ?.querySelector<HTMLElement>("[role=tab][aria-selected=true]")
+                                ?.focus({preventScroll: true})
+                        }
+                    />
+                ) : null}
             </div>
             {saveStatus ? <PaneSaveIndicator status={saveStatus} /> : null}
             {actions.map((action) => (
@@ -123,9 +134,17 @@ export function PaneBar<Id extends string>({
     )
 }
 
-function AddMenu(menu: PaneAddMenu) {
+function AddMenu({menu, focusOpened}: {menu: PaneAddMenu; focusOpened: () => void}) {
     const [open, setOpen] = useState(false)
-    if (menu.kind === "items")
+    const picked = useRef(false)
+    if (menu.kind === "items") {
+        const items = menu.items.map((item) => ({
+            ...item,
+            onSelect: () => {
+                picked.current = true
+                item.onSelect()
+            },
+        }))
         return (
             <DropdownMenu>
                 <span className="inline-flex shrink-0">
@@ -135,11 +154,22 @@ function AddMenu(menu: PaneAddMenu) {
                         </PaneIconButton>
                     </DropdownMenuTrigger>
                 </span>
-                <DropdownMenuContent align="start" data-testid="pane-add-menu">
-                    <RowMenuItems items={menu.items} />
+                <DropdownMenuContent
+                    align="start"
+                    data-testid="pane-add-menu"
+                    onCloseAutoFocus={(event) => {
+                        // The focus goes to the opened tab: "+" can leave with the last item.
+                        if (!picked.current) return
+                        picked.current = false
+                        event.preventDefault()
+                        focusOpened()
+                    }}
+                >
+                    <RowMenuItems items={items} />
                 </DropdownMenuContent>
             </DropdownMenu>
         )
+    }
     return (
         <Popover open={open} onOpenChange={setOpen}>
             {/* The span keeps the tooltip's trigger and the popover's trigger apart. */}

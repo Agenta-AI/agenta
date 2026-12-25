@@ -19,11 +19,11 @@
     "expression": "Expressão",
     "cronAria": "Expressão cron",
     "cronHelp": "Cron de 5 campos em UTC (por exemplo, 0 9 * * * = todos os dias às 09:00 UTC).",
-    "gridWarning": "O cron não consegue combinar esses horários em um único agendamento: eles disparariam execuções extras. Adicione um segundo agendamento.",
     "timeUtc": "Horário (UTC)",
     "runTimeAria": "Horário de execução {{time}} (UTC)",
     "removeTime": "Remover {{time}}",
     "add": "Adicionar",
     "hoursChip": "{{hours}} h",
-    "cronPlaceholder": "minuto hora dia mês dia-da-semana (UTC)"
+    "cronPlaceholder": "minuto hora dia mês dia-da-semana (UTC)",
+    "timesConflict": "{{first}} e {{second}} não podem ficar no mesmo agendamento. Adicione um segundo agendamento."
 }

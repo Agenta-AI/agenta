@@ -24,10 +24,11 @@
     "waitingCount_one": "{{count}} en attente",
     "waitingCount_many": "{{count}} en attente",
     "waitingCount_other": "{{count}} en attente",
-    "couldNotRename": "Impossible de renommer cet agent",
+    "couldNotRename": "Impossible de renommer cet agent.",
     "couldNotUpdateDescription": "Impossible de mettre à jour la description de cet agent",
-    "archiveConfirm": "« {{name}} » sera archivé avec ses variantes et ses révisions. Ses sessions passées restent consultables.",
-    "thisAgent": "Cet agent",
+    "archiveConfirm": "L’agent et toutes ses versions enregistrées sont archivés. Vous pouvez toujours lire ses anciens chats.",
     "archive": "Archiver",
-    "couldNotArchive": "Impossible d’archiver cet agent"
+    "couldNotArchive": "Impossible d’archiver cet agent.",
+    "archiveTitle": "Archiver {{name}} ?",
+    "archiveTitleUnnamed": "Archiver cet agent ?"
 }

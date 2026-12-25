@@ -1,7 +1,7 @@
 import {useEffect, useRef} from "react"
 
-import type {Automation, AutomationKind} from "@agenta/automation-ui"
-import {useAddAutomation} from "@agenta/entity-ui/drill-in"
+import type {Automation} from "@agenta/automation-ui"
+import {useAgentTriggers} from "@agenta/entity-ui/drill-in"
 import {useViewStack} from "@agenta/ui/view-stack"
 
 import {automationNewView, automationView} from "../automations/automationView"
@@ -25,15 +25,15 @@ export const AutomationViewOpener = ({
     onChange: (opener: AutomationOpener) => void
 }) => {
     const stack = useViewStack()
-    const add = useAddAutomation(revisionId, (kind, references) => {
+    const {defaultReferences: references} = useAgentTriggers(revisionId ?? "")
+    const add = () => {
         if (!revisionId) return
-        const automationKind: AutomationKind = kind === "schedule" ? "schedule" : "event"
         void stack.open(
             automationNewView,
-            {kind: automationKind, revisionId, references},
+            {kind: "schedule", agent: {kind: "bound", revisionId, references}},
             {kind: "project"},
         )
-    })
+    }
     // The page keeps one opener; it calls the latest stack and references.
     const latest = useRef({stack, add})
     useEffect(() => {
@@ -46,9 +46,9 @@ export const AutomationViewOpener = ({
                     automationView,
                     {
                         automationId: automation.id,
-                        kind: automation.kind,
                         workspaceId,
                         projectId,
+                        place: "pane",
                         openRuns,
                     },
                     {kind: "project"},

@@ -1,6 +1,6 @@
 /**
- * The key form's "Active models": 60 rows, then "Show all"; a typed id that is not in the list
- * becomes an "Add" row; the line under the list follows the fetch with the stored key.
+ * The key form's "Active models": a typed id that is not in the list becomes an "Add" row, and the
+ * line under the list follows the fetch with the stored key.
  */
 import {act, createElement} from "react"
 
@@ -33,6 +33,8 @@ const render = async (props: Partial<ActiveModelsSectionProps> = {}) => {
                 onSelectAll: vi.fn(),
                 onAddManual,
                 manualPlaceholder: "Add a model ID",
+                status: {kind: "none"},
+                onRefresh: vi.fn(),
                 ...props,
             }),
         )
@@ -41,7 +43,6 @@ const render = async (props: Partial<ActiveModelsSectionProps> = {}) => {
 }
 
 const text = () => host.textContent ?? ""
-const rows = () => host.querySelectorAll('[role="checkbox"]').length
 
 beforeEach(() => {
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
@@ -57,13 +58,6 @@ afterEach(async () => {
 })
 
 describe("Active models", () => {
-    it("shows 60 rows and Show all above 60 models", async () => {
-        await render({options: options(140)})
-        expect(rows()).toBe(60)
-        expect(text()).toContain("Show all 140")
-        expect(text()).toContain("Active models · 3 of 140")
-    })
-
     it("offers a typed id that is not in the list as an Add row, and Enter adds it", async () => {
         const {onAddManual} = await render()
         const search = host.querySelector<HTMLInputElement>("input")
@@ -84,14 +78,14 @@ describe("Active models", () => {
     })
 
     it("follows the fetch with the stored key in the line under the list", async () => {
-        await render({refreshing: true, onRefresh: vi.fn()})
+        await render({status: {kind: "updating"}})
         expect(text()).toContain("Updating the list…")
 
-        await render({unreachableNote: "Agenta could not reach OpenAI.", onRefresh: vi.fn()})
+        await render({status: {kind: "unreachable", note: "Agenta could not reach OpenAI."}})
         expect(text()).toContain("Agenta could not reach OpenAI.")
         expect(text()).toContain("Update")
 
-        await render({fetchedAt: new Date().toISOString(), onRefresh: vi.fn()})
-        expect(text()).toContain("List updated just now ·")
+        await render({status: {kind: "fetched", at: new Date().toISOString()}})
+        expect(text()).toContain("List updated just now")
     })
 })

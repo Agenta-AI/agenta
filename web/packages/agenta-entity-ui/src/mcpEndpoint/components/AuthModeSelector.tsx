@@ -1,11 +1,4 @@
-/**
- * How the connection authenticates, chosen by the person.
- *
- * The probe only suggests a mode. A server that publishes OAuth metadata may also take a
- * personal token, and one that answered without a key may give higher limits with one, so the
- * probe's answer is marked "Detected" and the person can pick another.
-
- */
+/** How the connection authenticates. The probe only suggests a mode; the person can pick another. */
 import type {MCPAuthMode} from "@agenta/entities/mcpEndpoint"
 import {useT, type CatalogKey} from "@agenta/i18n"
 import mcpConnectCatalog from "@agenta/i18n/catalogs/entityUi.mcpConnect"
@@ -54,9 +47,8 @@ export const AuthModeSelector = ({
         oauthSelectable ? null : OAUTH_UNAVAILABLE,
     ].filter((key): key is McpConnectKey => Boolean(key))
 
-    // The Owner field's ChoiceSwitch, so the two choices on this form are drawn the same way.
     return (
-        <div className="flex flex-col gap-1.5" data-testid="mcp-auth-mode">
+        <div className="flex flex-col gap-1" data-testid="mcp-auth-mode">
             <Field label={t("entityUi.mcpConnect.authentication")}>
                 <ChoiceSwitch<MCPAuthMode>
                     aria-label={t("entityUi.mcpConnect.authentication")}
@@ -67,7 +59,8 @@ export const AuthModeSelector = ({
                         value: mode,
                         label: t(MCP_AUTH_MODE_LABEL[mode]),
                         tag: mode === detected ? t("entityUi.mcpConnect.detected") : undefined,
-                        disabled: mode === "oauth" && !oauthSelectable,
+                        disabledReason:
+                            mode === "oauth" && !oauthSelectable ? t(OAUTH_UNAVAILABLE) : undefined,
                     }))}
                 />
             </Field>
@@ -79,5 +72,3 @@ export const AuthModeSelector = ({
         </div>
     )
 }
-
-export default AuthModeSelector

@@ -1,8 +1,10 @@
 import {memo, useEffect, type ReactNode} from "react"
 
 import {useT} from "@agenta/i18n"
+import commonCatalog from "@agenta/i18n/catalogs/common"
 import navigationCatalog from "@agenta/i18n/catalogs/navigation"
 import commandPaletteCatalog from "@agenta/i18n/catalogs/shell.commandPalette"
+import {EmptyBlock, LoadingButton} from "@agenta/ui/composed"
 import {
     CommandDialog,
     CommandEmpty,
@@ -11,7 +13,9 @@ import {
     CommandItem,
     CommandList,
     CommandSeparator,
+    SkeletonBlock,
 } from "@agenta/ui/ui"
+import {MagnifyingGlass, WarningCircle} from "@phosphor-icons/react"
 
 /** One row: a place to go (`href`) or a thing to do (`onSelect`). */
 export interface CommandPaletteEntry {
@@ -41,6 +45,12 @@ export interface CommandPaletteProps {
     onNavigate: (href: string) => void
     /** A result set is still on its way, so an empty list is not "nothing matches" yet. */
     loading?: boolean
+    /** The results did not load: one line with Retry, in place of the rows. */
+    failed?: {text: string; onRetry: () => void; retrying: boolean}
+    /** Names what did not match; the default says that nothing did. */
+    noMatchText?: string
+    /** Shown with no query and no rows. */
+    emptyText?: string
     placeholder?: string
     /** ⌘K / Ctrl+K toggles it while mounted. */
     shortcut?: boolean
@@ -59,10 +69,13 @@ const CommandPalette = ({
     groups,
     onNavigate,
     loading = false,
+    failed,
+    noMatchText,
+    emptyText,
     placeholder,
     shortcut = false,
 }: CommandPaletteProps) => {
-    const t = useT(navigationCatalog, commandPaletteCatalog)
+    const t = useT(navigationCatalog, commandPaletteCatalog, commonCatalog)
     useEffect(() => {
         if (!shortcut) return
         const onKey = (event: KeyboardEvent) => {
@@ -96,16 +109,48 @@ const CommandPalette = ({
                 value={query}
                 onValueChange={onQueryChange}
                 placeholder={placeholder ?? t("shell.commandPalette.placeholder")}
+                loading={loading}
                 autoFocus
             />
             <CommandList>
-                {shown.length === 0 ? (
+                {shown.length > 0 ? null : failed ? (
+                    <div role="alert" className="flex items-center gap-2 p-1 pl-3 text-label">
+                        <WarningCircle aria-hidden size={16} className="shrink-0" />
+                        <span className="min-w-0 flex-1 truncate">{failed.text}</span>
+                        <LoadingButton
+                            variant="ghost"
+                            size="sm"
+                            loading={failed.retrying}
+                            onClick={failed.onRetry}
+                        >
+                            {t("shell.commandPalette.retry")}
+                        </LoadingButton>
+                    </div>
+                ) : loading ? (
+                    <div
+                        role="status"
+                        aria-busy
+                        aria-label={t("shell.commandPalette.searching")}
+                        className="p-1"
+                    >
+                        {["w-40", "w-28", "w-48"].map((width) => (
+                            <span key={width} className="flex h-8 items-center px-2">
+                                <SkeletonBlock className={`h-3 ${width}`} />
+                            </span>
+                        ))}
+                    </div>
+                ) : query.trim() ? (
+                    <EmptyBlock
+                        icon={<MagnifyingGlass aria-hidden />}
+                        title={noMatchText ?? t("shell.commandPalette.nothingMatches")}
+                        description={t("shell.commandPalette.tryAnotherWord")}
+                        action={{label: t("common.clearSearch"), onSelect: () => onQueryChange("")}}
+                    />
+                ) : (
                     <CommandEmpty>
-                        {loading
-                            ? t("shell.commandPalette.searching")
-                            : t("shell.commandPalette.nothingMatches")}
+                        {emptyText ?? t("shell.commandPalette.nothingMatches")}
                     </CommandEmpty>
-                ) : null}
+                )}
                 {shown.map((group, index) => (
                     <div key={group.key}>
                         {index > 0 ? <CommandSeparator /> : null}

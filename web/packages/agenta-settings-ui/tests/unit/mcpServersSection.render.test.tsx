@@ -43,26 +43,40 @@ vi.mock("@agenta/entities/secret", () => ({
     personalAccountsAccessAtom: {toString: () => "personalAccessAtom"},
 }))
 
-// The connect dialog and the tools sheet are @agenta/entity-ui components. Neither is this file's
-// subject: each stands in for itself and draws what it was handed, which is what these cases assert.
-vi.mock("@agenta/entity-ui/mcpEndpoint", () => ({
-    McpConnectJourney: ({
-        open,
-        reconnect,
-    }: {
-        open: boolean
+// The views and the detail are @agenta/entity-ui's, not this file's subject: each stands in for
+// itself and draws what it was handed.
+vi.mock("@agenta/ui/view-stack", async (importOriginal) => {
+    const {useCallback, useState} = await import("react")
+    interface Params {
         reconnect?: {slug?: string; name?: string} | null
-    }) => {
-        if (!open) return null
-        // Records what it is handed, so a case can assert the reconnect reaches it. A journey
-        // opened without one starts at address entry, which repairs nothing and invites a
-        // second connection (D131's remainder, after D132).
-        opened.push(reconnect ?? null)
-        return <div data-testid="mcp-connect-journey" />
-    },
-    McpServerToolsSheet: ({endpoint}: {endpoint: {slug?: string}}) => (
-        <div data-testid="mcp-permission-drawer" data-slug={endpoint.slug} />
-    ),
+        connectionSlug?: string
+    }
+    return {
+        ...(await importOriginal<typeof import("@agenta/ui/view-stack")>()),
+        useViewOpener: () => {
+            const [shown, setShown] = useState<{id: string; params: Params} | null>(null)
+            const open = useCallback(async (view: {id: string}, params: Params) => {
+                // A connect step opened without a reconnect starts at address entry, which
+                // repairs nothing and invites a second connection.
+                if (view.id === "mcp.connect") opened.push(params.reconnect ?? null)
+                setShown({id: view.id, params})
+                return true
+            }, [])
+            const dialog = shown ? (
+                <div
+                    data-testid={
+                        shown.id === "mcp.connect" ? "mcp-connect-journey" : "mcp-permission-drawer"
+                    }
+                    data-slug={shown.params.connectionSlug}
+                />
+            ) : null
+            return {open, dialog}
+        },
+    }
+})
+vi.mock("@agenta/entity-ui/mcpEndpoint", () => ({
+    mcpConnectView: {id: "mcp.connect"},
+    mcpServerView: {id: "mcp.server"},
     McpConnectionDetail: ({
         endpoint,
         readOnly,
@@ -453,19 +467,6 @@ describe("viewing a connection's tools", () => {
         // Rename runs once the menu has closed and handed focus back.
         expect(await screen.findByRole("textbox", {name: "Connection name"})).toBeTruthy()
         expect(screen.queryByTestId("mcp-connection-detail")).toBeNull()
-        expect(screen.queryByTestId("mcp-permission-drawer")).toBeNull()
-    })
-
-    it("follows the row by key, so a disconnect does not leave it open on a dead one", () => {
-        const {rerender} = show([LINEAR])
-        openRowMenu("Linear")
-        act(() => {
-            fireEvent.click(screen.getByRole("menuitem", {name: "View tools"}))
-        })
-        expect(screen.getByTestId("mcp-permission-drawer")).toBeTruthy()
-
-        state.query = {data: [], isPending: false}
-        rerender(<McpServersSection confirm={confirmSpy} />)
         expect(screen.queryByTestId("mcp-permission-drawer")).toBeNull()
     })
 })

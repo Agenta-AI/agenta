@@ -221,6 +221,7 @@ export {
     type RegistrySkillParams,
     type SkillsBridge,
     type AddSkillsBodyProps,
+    type AgentOnlySkillBodyProps,
     type NewSkillBodyProps,
     type WorkflowReferenceBridge,
     type WorkflowReferenceCatalogEntry,

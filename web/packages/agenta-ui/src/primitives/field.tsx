@@ -11,9 +11,7 @@ import {Label} from "./label"
 
 /**
  * Field — the label-over-control consolidation primitive in @agenta/ui, following shadcn's
- * source conventions (no `forwardRef`, `data-slot` on every part). It replaces the three
- * hand-rolled wrappers this package shipped: `LabeledField` (label + info-tooltip + layout),
- * `LabelInput` (label + required asterisk), and the label side of form rows.
+ * source conventions (no `forwardRef`, `data-slot` on every part).
  *
  * Composition, not props-soup: it renders the package's own `Label` + `FieldHelp`. A label sits
  * above (vertical) or beside (horizontal) a control SLOT (`children`), with an optional
@@ -77,12 +75,6 @@ export interface FieldProps extends VariantProps<typeof fieldLabelVariants> {
     invalid?: boolean
     /** Layout direction. `vertical` (default) stacks; `horizontal` puts the label beside the control. */
     direction?: "vertical" | "horizontal"
-    /**
-     * Boxed layout (was `LabelInput`): wraps the label + control in a bordered container with the
-     * label inside, for compact credential-style fields. Expects a borderless (ghost) control.
-     * Vertical only.
-     */
-    boxed?: boolean
     /** Gap between label block and control (vertical only). Defaults to `xs` (4px). */
     gap?: keyof typeof GAP_CLASS
     /** Associates the label with the control. Omit to auto-generate + inject an id into the child. */
@@ -111,7 +103,6 @@ function Field({
     size,
     htmlFor,
     disabled = false,
-    boxed = false,
     children,
     className,
 }: FieldProps) {
@@ -243,13 +234,7 @@ function Field({
         <div
             data-slot="field"
             data-disabled={disabled || undefined}
-            className={cn(
-                "flex flex-col",
-                boxed
-                    ? "gap-0 rounded-lg border border-solid border-border p-1 pl-2.5"
-                    : GAP_CLASS[gap],
-                className,
-            )}
+            className={cn("flex flex-col", GAP_CLASS[gap], className)}
         >
             {header}
             {control}

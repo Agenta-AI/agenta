@@ -7,6 +7,7 @@ import {
     PANEL_ACTION_CLASS,
     PanelSection,
 } from "@agenta/ui/components/presentational"
+import {IconTile, ListRow} from "@agenta/ui/composed"
 import {SkeletonBlock} from "@agenta/ui/ui"
 import {
     CpuIcon,
@@ -18,7 +19,7 @@ import {
 } from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
-import {InstructionsFileRow} from "../DrillInView/SchemaControls/agentTemplate/ItemRow"
+import {mdPreview} from "../DrillInView/SchemaControls/agentTemplate/itemDescriptors"
 
 import {
     AGENT_CONFIG_ROW_TITLES,
@@ -197,11 +198,15 @@ export const AgentConfigSummaryCard = ({
                         noDivider
                     >
                         {row.expands && row.key === "instructions" ? (
-                            <InstructionsFileRow
-                                filename={INSTRUCTIONS_FILE}
-                                content={summary.instructions ?? ""}
-                                // The row demands a handler; a read-only host has nowhere to go.
-                                onOpen={onEdit ?? (() => undefined)}
+                            <ListRow
+                                mark={
+                                    <IconTile>
+                                        <FileTextIcon />
+                                    </IconTile>
+                                }
+                                title={INSTRUCTIONS_FILE}
+                                preview={mdPreview(summary.instructions ?? "")}
+                                onOpen={onEdit}
                             />
                         ) : null}
                         {row.expands && row.key === "skills" ? (

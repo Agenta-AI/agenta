@@ -43,13 +43,12 @@ export const useShareDisclosureText = (
     const personalOff = useAtomValue(personalAccountsAccessAtom) === "off"
     const personalAccounts = personalOff
         ? []
-        : disclosurePersonalAccountNames(disclosure, providerLabel).map(copy.personalAccount)
-    const isAgent = target.kind === "agent"
+        : disclosurePersonalAccountNames(disclosure, providerLabel)
     return {
         title: titleOf(target),
         body: bodyOf(target, accounts, Boolean(disclosure?.private_drives?.length)),
+        /** The accounts that each person signs in to on their own. */
         personalAccounts,
-        cancelLabel: isAgent ? copy.cancel : copy.back,
-        confirmLabel: isAgent ? copy.shareWithProject : copy.share,
+        confirmLabel: copy.share,
     }
 }

@@ -9,7 +9,7 @@ import {
     useDriveSessionId,
     useLazyDriveTree,
 } from "@agenta/entity-ui/drive"
-import {formatNumber, useT} from "@agenta/i18n"
+import {formatShortAge, useT} from "@agenta/i18n"
 import chatFilePaletteCatalog from "@agenta/i18n/catalogs/chat.filePalette"
 import {FileText, Folder} from "@phosphor-icons/react"
 
@@ -25,18 +25,6 @@ import {
 const SEARCH_DELAY_MS = 180
 const ROOT_PATHS = [""]
 const NO_PATHS: string[] = []
-
-/** A Recent row's age as the design writes it: "15h", "6d" (no "ago"), in the user's language. */
-export function shortAge(at: number, now = Date.now()): string {
-    const minutes = Math.max(1, Math.round((now - at) / 60_000))
-    const [value, unit] =
-        minutes < 60
-            ? [minutes, "minute"]
-            : minutes < 24 * 60
-              ? [Math.round(minutes / 60), "hour"]
-              : [Math.round(minutes / (24 * 60)), "day"]
-    return formatNumber(value, {style: "unit", unit, unitDisplay: "narrow"})
-}
 
 export interface FilePalette {
     /** Undefined when off or outside a conversation: the composer then mounts no `@` list. */
@@ -88,7 +76,10 @@ export function useFilePalette({enabled = false}: {enabled?: boolean} = {}): Fil
                     : [where, row.size !== undefined ? humanSize(row.size) : ""]
                           .filter(Boolean)
                           .join(" · "),
-                tail: keyPrefix === "recent" && row.touchedAt ? shortAge(row.touchedAt) : undefined,
+                tail:
+                    keyPrefix === "recent" && row.touchedAt
+                        ? formatShortAge(row.touchedAt)
+                        : undefined,
                 icon: row.isFolder ? <Folder size={14} /> : <FileText size={14} />,
                 kind: "insert",
                 // The presented drive path: the name the runner links into the working folder.

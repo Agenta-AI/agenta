@@ -10,7 +10,6 @@
 import {describe, expect, it} from "vitest"
 
 import {describeTool} from "../../src/DrillInView/SchemaControls/agentTemplate/itemDescriptors"
-import {ITEM_KINDS} from "../../src/DrillInView/SchemaControls/agentTemplate/itemKinds"
 import {gatewayToolIdentity, parseGatewayTool} from "../../src/DrillInView/SchemaControls/toolUtils"
 
 const legacyTool = (name: string, extra: Record<string, unknown> = {}) => ({
@@ -160,19 +159,6 @@ describe("describeTool on a canonical gateway object", () => {
 
     it("uses the connected-app subtitle", () => {
         expect(descriptor.subtitle.startsWith("Connected app tool")).toBe(true)
-    })
-})
-
-describe("ITEM_KINDS.tool drill-in routing", () => {
-    const canonical = {type: "gateway", integration: "slack", action: "OPEN_DM", connection: "c"}
-    const builtin = {type: "web_search_preview"}
-
-    it("opens a canonical gateway tool in the Form", () => {
-        expect(ITEM_KINDS.tool.jsonOnly(canonical)).toBe(false)
-    })
-
-    it("keeps a bare builtin tool JSON-only (regression)", () => {
-        expect(ITEM_KINDS.tool.jsonOnly(builtin)).toBe(true)
     })
 })
 

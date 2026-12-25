@@ -1,7 +1,5 @@
 {
     "subagent": "Subagente",
-    "subagentType": "subagente",
-    "subagentWithSlug": "Subagente · {{slug}}",
     "workflowTool": "Herramienta de flujo de trabajo",
     "workflowTag": "flujo de trabajo",
     "referencedWorkflow": "Flujo de trabajo referenciado",
@@ -29,7 +27,5 @@
     "skill": "Skill",
     "skillType": "skill",
     "inlineSkill": "Paquete SKILL.md en línea",
-    "emptyFile": "Archivo vacío",
-    "instructionsType": "instrucciones",
-    "instructionsSubtitle": "Instrucciones en Markdown para el agente"
+    "emptyFile": "Archivo vacío"
 }

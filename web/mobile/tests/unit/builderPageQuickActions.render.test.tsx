@@ -63,16 +63,12 @@ const click = (label: string) =>
     )
 
 describe("PageQuickActions", () => {
-    it("shows the three actions and More ideas, in order, each with an icon", () => {
+    it("shows the three actions and More ideas, in order", () => {
         expect(buttons().map((button) => button.textContent)).toEqual([
             "Suggest improvements",
             "Check for problems",
             "Optimize an agent",
             "More ideas",
-        ])
-        // A 14px icon on each; Optimize an agent adds a caret: it opens the agent list.
-        expect(buttons().map((button) => button.querySelectorAll("svg").length)).toEqual([
-            1, 1, 2, 1,
         ])
     })
 

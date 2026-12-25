@@ -11,8 +11,8 @@ import {
 import {personalAccountsAccessAtom} from "@agenta/entities/secret"
 import {
     categoryLabel,
-    IntegrationCatalog,
-    IntegrationConnectDialog,
+    IntegrationCatalogPage,
+    integrationConnectView,
     type CategorySelection,
     type ConnectionAction,
     type IntegrationCatalogControls,
@@ -24,6 +24,7 @@ import settingsSharedCatalog from "@agenta/i18n/catalogs/settings.shared"
 import settingsToolsCatalog from "@agenta/i18n/catalogs/settings.tools"
 import {message} from "@agenta/ui/app-message"
 import {FilterMenu, type FilterMenuSection} from "@agenta/ui/filter-menu"
+import {useViewOpener} from "@agenta/ui/view-stack"
 import {Asterisk, Tag} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
@@ -83,7 +84,6 @@ export default function GatewayToolsSection({
     // The switch alone decides the owners, so a pending list read never defaults to the project.
     const connectOwners = addAccountOwners(access, canEdit)
     const {handleDelete, handleRevoke} = useToolConnectionActions()
-    const [connectTarget, setConnectTarget] = useState<string | null>(null)
     const [query, setQuery] = useState("")
     const [category, setCategory] = useState<CategorySelection | null>(null)
     const [ownerFilter, setOwnerFilter] = useState<OwnerFilter>("all")
@@ -167,7 +167,6 @@ export default function GatewayToolsSection({
         () =>
             showYours
                 ? {
-                      label: t("settings.shared.yours"),
                       empty: <YoursEmpty projectCount={projectCount} />,
                       error: personalError ? (
                           <LoadFailed
@@ -193,6 +192,17 @@ export default function GatewayToolsSection({
         [showYours, projectCount, personalError, refetchPersonal, t],
     )
 
+    const opener = useViewOpener()
+    const connect = (integrationKey: string) =>
+        void opener.open(
+            integrationConnectView,
+            {
+                integrationKey,
+                owners: connectOwners && ownersWithDefault(connectOwners, ownerFilter),
+            },
+            {kind: "project"},
+        )
+
     return (
         <>
             <ConnectionsToolbar
@@ -215,24 +225,16 @@ export default function GatewayToolsSection({
                 onOwnerChange={setOwnerFilter}
             />
             <section className="ph-no-capture">
-                <IntegrationCatalog
-                    layout="page"
-                    searchPlaceholder={copy.searchPlaceholder}
+                <IntegrationCatalogPage
                     yours={yours}
                     confirmConnectionAction={confirm ? confirmConnectionAction : undefined}
-                    onConnect={(integrationKey) => setConnectTarget(integrationKey)}
+                    onConnect={connect}
                     controls={controls}
                     canManageProject={canEdit}
                 />
             </section>
 
-            {connectTarget ? (
-                <IntegrationConnectDialog
-                    integrationKey={connectTarget}
-                    owners={connectOwners && ownersWithDefault(connectOwners, ownerFilter)}
-                    onClosed={() => setConnectTarget(null)}
-                />
-            ) : null}
+            {opener.dialog}
         </>
     )
 }

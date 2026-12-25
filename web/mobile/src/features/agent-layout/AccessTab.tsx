@@ -1,30 +1,30 @@
-import {cn} from "@/lib/utils"
+import {useT} from "@agenta/i18n"
+import sharingCatalog from "@agenta/i18n/catalogs/entityUi.sharing"
+import {FieldSkeleton, ListGroupSkeleton} from "@agenta/ui/composed"
+import {PaneBody, lazyPaneContent} from "@agenta/ui/pane"
 
-import {AgentPrivacyPanelHost} from "../chat/AgentPrivacyHost"
+import type {AccessTabProps} from "./AccessTabBody"
 
-import {useAgentRow} from "./useAgentRow"
-
-/** The Access tab: who can see the agent and who owns it, applied at once. */
-export const AccessTab = ({
-    agentId,
-    workspaceId,
-    projectId,
-    className,
-}: {
-    agentId: string
-    workspaceId: string
-    projectId: string
-    className?: string
-}) => {
-    const {row} = useAgentRow(agentId)
+const AccessTabLoading = () => {
+    const t = useT(sharingCatalog)
     return (
-        <div className={cn("flex h-full min-h-0 flex-col gap-4 overflow-y-auto p-4", className)}>
-            <AgentPrivacyPanelHost
-                agentId={agentId}
-                agentName={row?.name || row?.slug || ""}
-                workspaceId={workspaceId}
-                projectId={projectId}
-            />
-        </div>
+        <PaneBody>
+            <div
+                role="status"
+                aria-busy
+                aria-label={t("entityUi.sharing.loading")}
+                className="flex flex-col gap-4"
+            >
+                <FieldSkeleton control="scope" />
+                <ListGroupSkeleton rows={1} label />
+            </div>
+        </PaneBody>
     )
 }
+
+/** Loaded when the tab first opens: it reads the agent's channels, whose code is large. */
+export const AccessTab = lazyPaneContent<AccessTabProps>({
+    load: () => import("./AccessTabBody").then((m) => m.AccessTabBody),
+    Loading: AccessTabLoading,
+    useFailedTitle: () => useT(sharingCatalog)("entityUi.sharing.loadError"),
+})

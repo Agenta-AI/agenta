@@ -1,7 +1,7 @@
 /**
  * The authoring model for one integration's permission policy: the presets (contracts section 10),
  * the four per-tool values, and the derived views the permission drawer shows — the read-only
- * partition, the group rollups, and the stale-key list.
+ * partition, and the stale-key list.
  *
  * A preset is a DISPLAY of the saved shape, never a saved value. Writing one sets
  * `permissions.default` and clears `permissions.tools`; reading one maps the saved shape back.
@@ -186,20 +186,15 @@ export function integrationPermissionSummary(permissions: GatewayConnectionPermi
 }
 
 // ---------------------------------------------------------------------------
-// Per-tool values and group rollups
+// Per-tool values
 // ---------------------------------------------------------------------------
 
 export interface ToolPermissionOption {
     value: GatewayPermission
-    label: string
+    title: string
     help: string
 }
 
-/**
- * The four per-tool values. "Follow agent policy" is the saved value `inherit`: migration writes it
- * for every legacy tool that carried no explicit permission, so without it a migrated row would
- * hold a value the select cannot show and an author could not restore once they changed it.
- */
 /** A per-tool option whose texts read the active language each time they are read. */
 const toolOption = (
     value: GatewayPermission,
@@ -207,7 +202,7 @@ const toolOption = (
     help: PermissionsKey,
 ): ToolPermissionOption => ({
     value,
-    get label() {
+    get title() {
         return t(label)
     },
     get help() {
@@ -215,17 +210,17 @@ const toolOption = (
     },
 })
 
+/**
+ * The four per-tool values. "Inherit" stays pickable: migration writes it for every legacy tool
+ * that carried no explicit permission, so an author must be able to restore it.
+ */
 export const TOOL_PERMISSION_OPTIONS: ToolPermissionOption[] = [
-    toolOption(
-        "ask",
-        "entityUi.permissions.presetAlwaysAsk",
-        "entityUi.permissions.presetAlwaysAskHelp",
-    ),
     toolOption("allow", "entityUi.permissions.allow", "entityUi.permissions.toolAllowHelp"),
+    toolOption("ask", "entityUi.permissions.ask", "entityUi.permissions.presetAlwaysAskHelp"),
     toolOption("deny", "entityUi.permissions.deny", "entityUi.permissions.toolDenyHelp"),
     toolOption(
         "inherit",
-        "entityUi.permissions.presetFollowAgent",
+        "entityUi.permissions.toolInherit",
         "entityUi.permissions.toolInheritHelp",
     ),
 ]
@@ -279,22 +274,6 @@ export interface CatalogToolInfo {
     stale?: boolean
 }
 
-/**
- * Whether a tool row should offer its "Show more" toggle.
- *
- * `overflows` is the row's own width measurement, taken only while collapsed. Two rules it cannot
- * supply: a description carrying a NEWLINE hides text no width measurement can see, and a row with
- * no description at all must never offer a toggle — a row reused for the same tool key after the
- * description went away keeps the last measurement, and without this it grew a toggle over nothing.
- */
-export function isDescriptionTruncatable(
-    description: string | undefined,
-    overflows: boolean,
-): boolean {
-    if (!description) return false
-    return description.includes("\n") || overflows
-}
-
 export interface ToolPartition {
     readOnly: CatalogToolInfo[]
     write: CatalogToolInfo[]
@@ -325,45 +304,4 @@ export function withStaleTools(
         .filter((key) => !known.has(key))
         .map((key) => ({key, stale: true}))
     return [...catalog, ...stale]
-}
-
-export type GroupRollup =
-    | {kind: "shared"; permission: GatewayPermission}
-    | {kind: "mixed"}
-    | {kind: "empty"}
-
-/**
- * What a group header summarizes: the SAVED values of the tools inside it, one shared value when
- * they agree and mixed when they do not. Never resolves `inherit`.
- */
-export function rollupGroupPermission(
-    tools: (string | Pick<CatalogToolInfo, "key" | "readOnly">)[],
-    permissions: GatewayConnectionPermissions,
-): GroupRollup {
-    if (tools.length === 0) return {kind: "empty"}
-    let shared: GatewayPermission | null = null
-    for (const tool of tools) {
-        const value = shownToolPermission(
-            permissions,
-            typeof tool === "string" ? {key: tool} : tool,
-        )
-        if (shared === null) shared = value
-        else if (shared !== value) return {kind: "mixed"}
-    }
-    return {kind: "shared", permission: shared as GatewayPermission}
-}
-
-const ROLLUP_LABELS: Record<GatewayPermission, PermissionsKey> = {
-    inherit: "entityUi.permissions.rollupInherit",
-    allow: "entityUi.permissions.rollupAllow",
-    ask: "entityUi.permissions.rollupAsk",
-    deny: "entityUi.permissions.rollupDeny",
-    // Only reachable through a per-tool entry saved outside the drawer: rows resolve it.
-    allow_reads: "entityUi.permissions.rollupAllowReads",
-}
-
-export function rollupLabel(rollup: GroupRollup): string {
-    if (rollup.kind === "mixed") return t("entityUi.permissions.rollupMixed")
-    if (rollup.kind === "empty") return ""
-    return t(ROLLUP_LABELS[rollup.permission])
 }

@@ -20,10 +20,6 @@ vi.mock("@agenta/entities/workflow", async () => {
     return {agentWorkflowsListQueryStateAtom: list}
 })
 vi.mock("@agenta/entity-ui/agent", () => ({useAgentActions: () => ({})}))
-vi.mock("@agenta/playground-ui/agent-version-history", async () => {
-    const {atom} = await import("jotai")
-    return {openAgentVersionHistoryAtom: atom(null, () => undefined)}
-})
 vi.mock("@/features/context/useProjectPermission", () => ({useProjectPermission: () => true}))
 
 const {LeaveWhenArchived} = await import("@/features/agent-layout/LeaveWhenArchived")

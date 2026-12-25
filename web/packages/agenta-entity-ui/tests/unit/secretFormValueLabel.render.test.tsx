@@ -29,16 +29,16 @@ let root: ReturnType<typeof createRoot>
 
 let controls: ReturnType<typeof useSecretForm>
 
-/** The form as the in-sheet Create secret step mounts it: text format, nothing typed. */
-const Host = ({textOnly = true}: {textOnly?: boolean} = {}) => {
+/** The form as the New secret view mounts it: text format, nothing typed. */
+const Host = () => {
     const controller = useSecretForm({open: true, initialName: "ACME_API_KEY"})
     controls = controller
-    return createElement(SecretForm, {controller, textOnly})
+    return createElement(SecretForm, {controller})
 }
 
-const render = async (props: {textOnly?: boolean} = {}) => {
+const render = async () => {
     await act(async () => {
-        root.render(createElement(Host, props))
+        root.render(createElement(Host))
     })
     for (let i = 0; i < 3; i++) {
         await act(async () => {
@@ -78,15 +78,6 @@ describe("the secret value field", () => {
         expect(control).not.toBeNull()
         expect(control?.tagName).toBe("TEXTAREA")
     })
-
-    it("carries the same name on the control itself", async () => {
-        // Belt and braces: the label association is what a screen reader uses, and the
-        // accessible name is what a test or an audit reads. One string feeds both.
-        await render()
-
-        const control = host.querySelector("textarea")
-        expect(control?.getAttribute("aria-label")).toBe("Value")
-    })
 })
 
 describe("the same field in the formats it also takes", () => {
@@ -107,37 +98,14 @@ describe("the same field in the formats it also takes", () => {
         }
     }
 
-    it("names the editor by the label on screen, not by a copy of its words", async () => {
-        // A copied string is a second place for the wording to live, and a name that has
-        // drifted from the visible label is the mismatch WCAG 2.5.3 is about (round 5).
-        await render({textOnly: false})
-        await chooseJsonFormat()
-        // The grid is the default view of that format; the editor is the other one.
-        await act(async () => {
-            controls.onSwitchToJson()
-        })
-        await act(async () => {
-            await Promise.resolve()
-        })
-
-        const group = host.querySelector('[role="group"][aria-labelledby]')
-        expect(group).not.toBeNull()
-        const label = document.getElementById(group!.getAttribute("aria-labelledby")!)
-        expect(label).not.toBeNull()
-        expect(label?.textContent?.trim()).toBe("Content")
-
-        const editor = group!.querySelector("textarea")
-        expect(editor?.getAttribute("aria-labelledby")).toBe(group!.getAttribute("aria-labelledby"))
-        expect(editor?.value).toBe(controls.jsonText)
-    })
-
     it("names the grid's value control by the key it belongs to", async () => {
         // "Value" repeated down a column says which column a reader is in, not which row,
         // and a row with no key yet still has to be announced as something. The name was
         // wired only in the default format, so this one announced a bare "Value" or nothing
         // at all (round 6c, D143).
-        await render({textOnly: false})
+        await render()
         await chooseJsonFormat()
+        await act(async () => controls.addRow())
 
         const named = [...host.querySelectorAll("[aria-label]")].map((node) =>
             node.getAttribute("aria-label"),

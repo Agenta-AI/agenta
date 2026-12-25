@@ -81,6 +81,7 @@ export type {
     RegistrySkillParams,
     SkillsBridge,
     AddSkillsBodyProps,
+    AgentOnlySkillBodyProps,
     NewSkillBodyProps,
     WorkflowReferenceBridge,
     WorkflowReferenceCatalogEntry,

@@ -4,6 +4,7 @@ import {
     useContext,
     useEffect,
     useId,
+    useLayoutEffect,
     useMemo,
     useRef,
     useState,
@@ -20,15 +21,15 @@ import type {PaneFeatures} from "./features"
 import {PaneLayoutProvider, usePaneLayout, usePaneMode} from "./layoutContext"
 import {PaneBar} from "./PaneBar"
 import {PaneFrame} from "./PaneFrame"
-import {clampPaneWidth, PANE_DEFAULT_WIDTH} from "./paneMode"
+import {clampPaneWidth, PANE_CLOSE_MS, PANE_DEFAULT_WIDTH} from "./paneMode"
 import {PaneShell} from "./PaneShell"
 import {PaneViewHeader} from "./PaneViewHeader"
 import type {PaneLayout} from "./types"
 
 /** The page beside a docked pane keeps at least `content-sm`. */
 const PAGE_MIN = 560
-/** The closing slide; the content goes once it is over. */
-const LINGER_MS = 160
+/** The content goes a moment after the frame has hidden it, never during the closing slide. */
+const LINGER_MS = PANE_CLOSE_MS + 40
 const WIDTH_KEY = "agenta:right-pane:width"
 
 const readStoredWidth = () => {
@@ -77,7 +78,8 @@ export function RightPaneHost({features, children}: RightPaneHostProps) {
     // Written in `claim` and `release` themselves: two of them can run in one commit.
     const activeRef = useRef(active)
     const [width, setWidth] = useState(PANE_DEFAULT_WIDTH)
-    useEffect(() => setWidth(readStoredWidth()), [])
+    // Before paint: a pane that is open at mount draws once, at its own width.
+    useLayoutEffect(() => setWidth(readStoredWidth()), [])
 
     const claim = useCallback((pane: ActivePane) => {
         const previous = activeRef.current

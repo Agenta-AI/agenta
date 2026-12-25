@@ -77,8 +77,7 @@ export {
 // STATE — drawer + selection atoms
 // ---------------------------------------------------------------------------
 
-export {connectionDrawerAtom, toolCatalogDrawerOpenAtom} from "./state"
-export type {ConnectionDrawerState} from "./state"
+export {toolCatalogDrawerOpenAtom} from "./state"
 
 // ---------------------------------------------------------------------------
 // HOOKS — query/mutation hooks for React consumers

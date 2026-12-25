@@ -13,8 +13,10 @@ const NO_EXPANSIONS = [] as const
  */
 export const useBuilderChats = (search = "") => {
     const builder = useAtomValue(builderAgentRevisionIdQueryAtom)
+    const revisionId = builder.data ?? ""
     const builderWorkflowId =
-        useAtomValue(workflowMolecule.selectors.workflowId(builder.data ?? "")) || null
+        useAtomValue(workflowMolecule.selectors.workflowId(revisionId)) || null
+    const revision = useAtomValue(workflowMolecule.atoms.query(revisionId))
     const list = useSessionList({
         agentId: builderWorkflowId,
         originPolicy: "all",
@@ -24,15 +26,30 @@ export const useBuilderChats = (search = "") => {
     })
     const pages = list.data?.pages
     const rows = useMemo(() => rowsFromPages(pages), [pages])
-    const failed = builder.isError || list.isError || Boolean(pages?.some((page) => page === null))
+    // No Builder in the project: nothing to wait for, so the list is empty.
+    const finding =
+        builder.isPending || (Boolean(revisionId) && !builderWorkflowId && revision.isPending)
+    const revisionFailed = Boolean(revisionId) && !builderWorkflowId && revision.isError
+    const failed =
+        builder.isError ||
+        revisionFailed ||
+        list.isError ||
+        Boolean(pages?.some((page) => page === null))
     return {
         rows,
         builderWorkflowId,
-        pending: !failed && (builder.isPending || !builderWorkflowId || list.isPending),
+        pending: !failed && (finding || (Boolean(builderWorkflowId) && list.isPending)),
         /** The rows are the previous search's, kept on screen while this one loads. */
         stale: list.isPlaceholderData,
         failed,
-        retry: () => void (builder.isError ? builder.refetch() : list.refetch()),
+        retrying: builder.isFetching || revision.isFetching || list.isFetching,
+        retry: () =>
+            void (builder.isError
+                ? builder.refetch()
+                : revisionFailed
+                  ? revision.refetch()
+                  : list.refetch()),
+        loadingMore: list.isFetchingNextPage,
         loadMore: () => {
             if (list.hasNextPage && !list.isFetchingNextPage) void list.fetchNextPage()
         },

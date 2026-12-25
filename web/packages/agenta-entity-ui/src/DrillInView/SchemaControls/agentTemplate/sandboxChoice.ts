@@ -32,13 +32,24 @@ export const useSandboxChoice = (
             (o) => enabled.has(o.value) && !(daytonaEnabled && o.value === "inprocess"),
         )
     }, [sandboxProps.kind, daytonaEnabled])
+    const label = shownSandboxKind
+        ? (getEnumOptions(sandboxProps.kind).find((option) => option.value === shownSandboxKind)
+              ?.label ?? shownSandboxKind)
+        : undefined
     return {
-        sandboxProps,
+        /** The schema's name of the sandbox shown ("Daytona"), else its kind. */
+        label,
         sandbox,
         sandboxKind,
         shownSandboxKind,
         sandboxOptions,
-        /** Execution shows only when there is more than one sandbox to pick. */
-        hasExecutionGroup: sandboxOptions.length > 1,
+        /** The Sandbox part shows only when there is more than one sandbox to pick. */
+        canChoose: sandboxOptions.length > 1,
     }
+}
+
+/** The sandbox of the saved version, or null when it names none. */
+export const savedSandboxKind = (parameters: unknown): string | null => {
+    const {kind} = asObject(asObject(asObject(parameters).agent).sandbox)
+    return typeof kind === "string" ? kind : null
 }

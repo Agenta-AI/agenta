@@ -1,6 +1,18 @@
 {
-    "added": "Added",
-    "configLoadError": "Couldn't load this agent's configuration.",
+    "configLoadError": "Could not load this agent's configuration.",
     "removedState": "This subagent is no longer in the agent.",
-    "agentStays": "The agent stays in the project."
+    "empty": "Hand parts of the work to other agents.",
+    "notAnAgent": "Not an agent",
+    "removed": "Removed {{name}}.",
+    "undo": "Undo",
+    "description": "Description",
+    "descriptionHint": "The agent reads this description to decide when to call this subagent. Edit it to change when it is used.",
+    "model": "Model",
+    "noModel": "No model",
+    "instructions": "Instructions",
+    "noInstructions": "No instructions",
+    "integrations": "Integrations",
+    "noConnectedApps": "No connected apps",
+    "skills": "Skills",
+    "noSkills": "No skills"
 }

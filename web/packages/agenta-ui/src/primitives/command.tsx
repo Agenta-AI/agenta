@@ -2,7 +2,7 @@ import * as React from "react"
 
 import {useT} from "@agenta/i18n"
 import uiControlsCatalog from "@agenta/i18n/catalogs/ui.controls"
-import {CheckIcon, MagnifyingGlassIcon} from "@phosphor-icons/react"
+import {CheckIcon, CircleNotchIcon, MagnifyingGlassIcon} from "@phosphor-icons/react"
 import {Command as CommandPrimitive} from "cmdk"
 
 import {cn} from "../foundation/utils/cn"
@@ -88,12 +88,23 @@ function CommandDialog({
     )
 }
 
-function CommandInput({className, ...props}: React.ComponentProps<typeof CommandPrimitive.Input>) {
+function CommandInput({
+    className,
+    loading = false,
+    ...props
+}: React.ComponentProps<typeof CommandPrimitive.Input> & {
+    /** A search runs: a spinner takes the place of the glass. */
+    loading?: boolean
+}) {
     // Nova's field: a low, filled input group sitting in the panel's own gutter.
     return (
         <div data-slot="command-input-wrapper" className="p-1 pb-0">
             <div className="flex h-8 items-center gap-2 rounded-control bg-secondary pl-2 pr-3 ring-1 ring-inset ring-border transition-[box-shadow] focus-ring-field">
-                <MagnifyingGlassIcon className="size-4 shrink-0 opacity-50" />
+                {loading ? (
+                    <CircleNotchIcon className="size-4 shrink-0 animate-spin opacity-50" />
+                ) : (
+                    <MagnifyingGlassIcon className="size-4 shrink-0 opacity-50" />
+                )}
                 <CommandPrimitive.Input
                     data-slot="command-input"
                     className={cn(

@@ -2,10 +2,11 @@
     "popupBlocked": "Pop-up blockiert. Weiterleitung in diesem Tab.",
     "connectName": "{{name}} verbinden",
     "name": "Name",
-    "required": "Erforderlich",
-    "namePlaceholder": "z. B. Mein {{name}}-Konto",
+    "required": "Gib einen Namen für diese Verbindung ein.",
+    "namePlaceholder": "z. B. Support-Postfach",
     "authMethod": "Authentifizierungsmethode",
     "apiKey": "API-Schlüssel",
-    "submitFailed": "Die Verbindung konnte nicht gestartet werden, der Server hat sie abgelehnt. Versuchen Sie es erneut. Wenn es weiter fehlschlägt, ist der Verbindungsanbieter dieser Installation nicht konfiguriert.",
-    "connect": "Verbinden"
+    "submitFailed": "Die Verbindung konnte nicht gestartet werden.",
+    "connect": "Verbinden",
+    "finishInPopup": "Schließe die Anmeldung im Popup ab"
 }

@@ -147,8 +147,6 @@ export {
     customRouteFamily,
     declaredEndpointProtocol,
     initialEndpointProtocol,
-    MODEL_LIST_RENDER_CAP,
-    modelListView,
     buildConnectionPayload,
     buildModelOptions,
     modelDisplayOrder,

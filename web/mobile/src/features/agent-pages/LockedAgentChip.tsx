@@ -1,3 +1,4 @@
+import {AgentMark} from "@agenta/chat/dock"
 import {builderAgentWorkflowIdAtom} from "@agenta/entities/workflow"
 import {useT} from "@agenta/i18n"
 import lockedFilterCatalog from "@agenta/i18n/catalogs/agentPages.lockedFilter"
@@ -13,7 +14,7 @@ import {useAgentRow} from "../agent-layout/useAgentRow"
  * The Agent filter of a page locked to one agent (the Sessions and Analytics pages of an agent,
  * and the Builder's Analytics page). It names the agent and cannot be removed.
  *
- * - `toolbar` (Analytics): a 28 px chip beside the toolbar buttons, "Agent" in gray, the name,
+ * - `toolbar` (Analytics): a 28 px chip beside the toolbar buttons: the agent's mark and name,
  *   then the lock.
  * - `inline` (Sessions): a quiet 24 px tag after the filter button, the lock first, then
  *   "Agent: name".
@@ -47,11 +48,9 @@ export const LockedAgentChip = ({
             ) : (
                 <span
                     data-testid="locked-agent-chip"
-                    className="inline-flex h-7 min-w-0 items-center gap-1.5 rounded-md bg-muted pl-2.5 pr-1 text-label"
+                    className="inline-flex h-7 min-w-0 items-center gap-1.5 rounded-md bg-muted px-1 text-label"
                 >
-                    <span className="text-muted-foreground">
-                        {t("agentPages.lockedFilter.agent")}
-                    </span>
+                    <AgentMark workflowId={agentId} size={20} />
                     <span className="max-w-55 truncate">{name}</span>
                     <span className="grid size-5 shrink-0 place-items-center text-muted-foreground">
                         <LockSimple size={12} aria-hidden />

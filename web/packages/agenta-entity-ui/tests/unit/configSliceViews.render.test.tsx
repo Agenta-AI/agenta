@@ -22,7 +22,7 @@ import {afterEach, beforeAll, beforeEach, describe, expect, it, vi} from "vitest
 import {
     integrationItemRef,
     removeIntegrationByRef,
-} from "../../src/DrillInView/SchemaControls/agentTemplate/itemKinds/tool"
+} from "../../src/DrillInView/SchemaControls/agentTemplate/configItemRef"
 import {instructionsView} from "../../src/DrillInView/SchemaControls/agentTemplate/views/instructionsView"
 import {integrationConnectView} from "../../src/DrillInView/SchemaControls/agentTemplate/views/integrationConnectView"
 import {integrationView} from "../../src/DrillInView/SchemaControls/agentTemplate/views/integrationView"
@@ -87,24 +87,30 @@ vi.mock("../../src/DrillInView/SchemaControls/MarkdownEditor", () => ({
         }),
 }))
 
-// Today's model list: one pick button.
-vi.mock(
-    "../../src/DrillInView/SchemaControls/agentTemplate/sections/ModelHarnessSectionBody",
-    () => ({
-        ModelHarnessSectionBody: ({
-            config,
-            onChange,
-        }: {
-            config: Record<string, unknown>
-            onChange: (next: Record<string, unknown>) => void
-        }) =>
-            createElement(
-                "button",
-                {onClick: () => onChange({...config, llm: {model: "claude-opus-5-5"}})},
-                "Claude Opus 5.5",
-            ),
+// The candidates come from the vault and the harness catalog; one model stands in for them.
+vi.mock("../../src/DrillInView/SchemaControls/agentTemplate/useModelPicker", () => ({
+    useModelPicker: () => ({
+        groups: [
+            {
+                key: "anthropic",
+                label: "Anthropic",
+                options: [
+                    {
+                        label: "Claude Opus 5.5",
+                        value: "claude-opus-5-5",
+                        metadata: {harness: "claude", mode: "agenta", provider: "anthropic"},
+                    },
+                ],
+            },
+        ],
+        connections: [],
+        picked: {modelId: null, key: null},
+        status: "ready",
+        retry: () => undefined,
+        retrying: false,
+        beforeProviderView: () => undefined,
     }),
-)
+}))
 
 vi.mock("@agenta/entities/gatewayTool", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@agenta/entities/gatewayTool")>()),
@@ -180,6 +186,20 @@ beforeAll(async () => {
     await import("../../src/DrillInView/SchemaControls/agentTemplate/views/IntegrationConnectViewBody")
 }, 60_000)
 
+globalThis.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+} as unknown as typeof ResizeObserver
+
+/** "Remove from agent" is in the view's "···" menu, and it asks first. */
+const removeFromAgent = async () => {
+    const more = await findByText("", 'button[aria-label="More actions"]')
+    await keyDown(more, "Enter")
+    await click(await findByText("Remove from agent", "[role=menuitem] span"))
+    return findByText("", "[role=alertdialog]")
+}
+
 beforeEach(() => {
     Object.assign(globalThis, {IS_REACT_ACT_ENVIRONMENT: true})
     host = document.createElement("div")
@@ -225,7 +245,8 @@ describe("Model view", () => {
         await openIn(modelView, {}, AGENT)
         expect(byText("Save")).toBeUndefined()
         await click(await findByText("Claude Opus 5.5"))
-        expect(writer.agent.llm).toEqual({model: "claude-opus-5-5"})
+        expect(writer.agent.llm).toMatchObject({model: "claude-opus-5-5"})
+        expect(writer.agent.harness).toMatchObject({kind: "claude"})
         expect(byText("Done")).toBeUndefined()
     })
 })
@@ -254,8 +275,7 @@ describe("Integration view", () => {
             {item: integrationItemRef({provider: "composio", integration: "zendesk"})},
             AGENT,
         )
-        await click(await findByText("Remove from agent"))
-        const dialog = await findByText("", '[data-testid="remove-from-agent-dialog"]')
+        const dialog = await removeFromAgent()
         expect(dialog.textContent).toContain("Remove Zendesk from this agent?")
         expect(dialog.textContent).toContain("The connection stays in the project.")
         expect(writer.update).not.toHaveBeenCalled()
@@ -294,7 +314,7 @@ describe("Integration view", () => {
             key: "gateway_connection:composio:zendesk:office",
             name: "Zendesk · office",
         })
-        await click(await findByText("Remove from agent"))
+        await removeFromAgent()
         await click(byText("Remove"))
         expect(tools()).toEqual([other])
     })
@@ -359,7 +379,7 @@ describe("Connect view", () => {
 
     it("in a dialog, back with the filled-in name untouched closes without asking", async () => {
         await mount(<DialogHost />)
-        const name = await findByText("", 'input[placeholder="e.g. My GitHub Account"]')
+        const name = await findByText("", 'input[placeholder="e.g. Support inbox"]')
         await keyDown(name, "Escape")
         await waitFor(() => expect(byText("closed")).toBeTruthy(), 2000)
         expect(document.querySelector('[data-testid="unsaved-changes-dialog"]')).toBeNull()
@@ -368,7 +388,7 @@ describe("Connect view", () => {
 
     it("in a dialog, back after the name was changed asks; Discard closes and creates nothing", async () => {
         await mount(<DialogHost />)
-        const name = await findByText("", 'input[placeholder="e.g. My GitHub Account"]')
+        const name = await findByText("", 'input[placeholder="e.g. Support inbox"]')
         await change(name, "Work GitHub")
         await keyDown(name, "Escape")
         expect(await findByText("", '[data-testid="unsaved-changes-dialog"]')).toBeTruthy()

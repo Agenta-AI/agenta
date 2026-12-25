@@ -36,7 +36,7 @@ export {PaneShell, type PaneShellProps} from "./PaneShell"
 export {usePaneAnnounce, type PaneAnnounce} from "./PaneAnnouncer"
 export {PaneBar, type PaneAddMenu, type PaneBarProps} from "./PaneBar"
 export {paneTabId} from "./PaneTabButton"
-export {PaneSaveIndicator} from "./PaneSaveIndicator"
+export {PaneSaveIndicator, usePaneSaveToast} from "./PaneSaveIndicator"
 export {PaneIconButton, type PaneIconButtonProps} from "./PaneIconButton"
 export {PaneSegments, type PaneSegment, type PaneSegmentsProps} from "./PaneSegments"
 export {PaneViewHeader, type PaneViewHeaderProps} from "./PaneViewHeader"
@@ -52,9 +52,12 @@ export {
     type LeaveQuestion,
     type UnsavedChangesDialogProps,
 } from "./UnsavedChangesDialog"
+export {PaneDialog} from "./PaneDialog"
 export {PaneConfirmDialog, type PaneConfirmDialogProps} from "./PaneConfirmDialog"
 export {
+    PaneSearchList,
     PaneSearchMenu,
+    type PaneSearchListProps,
     type PaneSearchMenuProps,
     type SearchMenuGroup,
     type SearchMenuList,

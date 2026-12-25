@@ -40,9 +40,15 @@ const OPTIONS: McpConnectionOption[] = [
         status: "connected",
         added: true,
     },
-    {slug: "axiom", name: "Axiom", host: "mcp.axiom.co", status: "connected"},
-    {slug: "octolens", name: "Octolens", host: "mcp.octolens.com", status: "login_expired"},
-    {slug: "sentry", name: "Sentry", host: "mcp.sentry.dev", status: "connected"},
+    {slug: "axiom", name: "Axiom", host: "mcp.axiom.co", status: "connected", added: false},
+    {
+        slug: "octolens",
+        name: "Octolens",
+        host: "mcp.octolens.com",
+        status: "login_expired",
+        added: false,
+    },
+    {slug: "sentry", name: "Sentry", host: "mcp.sentry.dev", status: "connected", added: false},
 ]
 
 // The width of the agent panel, where the list's view opens.
@@ -53,7 +59,11 @@ const Frame = (children: React.ReactNode) => (
 )
 
 const args = {
-    onAdd: noop,
+    load: "ready" as const,
+    retrying: false,
+    onRefresh: noop,
+    onDelete: noop,
+    onAdd: async () => undefined,
     onReconnect: noop,
     onConnectServer: noop,
 }
@@ -90,7 +100,7 @@ export const AllRowStates: Story = {
     render: (a) => Frame(<McpAddServerList {...a} />),
 }
 
-/** B2. The header action is gone and the centred block carries the only one. */
+/** The header action is gone and the centred block carries the only one. */
 export const EmptyProject: Story = {
     args: {...args, options: []},
     render: (a) => Frame(<McpAddServerList {...a} />),
@@ -107,12 +117,6 @@ export const NoSearchResults: Story = {
 
 /** Decision 25: three skeleton rows while the project registry is in flight. */
 export const Loading: Story = {
-    args: {...args, options: [], loading: true},
-    render: (a) => Frame(<McpAddServerList {...a} />),
-}
-
-/** The list at full height, for the visual comparison harness. */
-export const OpenState: Story = {
-    args: {...args, options: OPTIONS},
+    args: {...args, options: [], load: "loading"},
     render: (a) => Frame(<McpAddServerList {...a} />),
 }

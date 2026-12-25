@@ -93,6 +93,20 @@ describe("Ask Builder on an agent page", () => {
         expect(q("builder")?.getAttribute("data-autofocus")).toBe("false")
     })
 
+    it("on a phone keeps the page on screen until the person opens the builder there", async () => {
+        vi.stubGlobal("matchMedia", (query: string) => ({
+            matches: query.includes("max-width"),
+            addEventListener: () => undefined,
+            removeEventListener: () => undefined,
+        }))
+        localStorage.setItem(KEY, JSON.stringify({content: "builder"}))
+        await render()
+        expect(q("builder")).toBeNull()
+        await act(async () => askButton()?.click())
+        expect(q("builder")).not.toBeNull()
+        vi.unstubAllGlobals()
+    })
+
     it("shows nothing for a Files or Configuration panel left open in a session", async () => {
         localStorage.setItem(KEY, JSON.stringify({content: "configuration"}))
         await render()

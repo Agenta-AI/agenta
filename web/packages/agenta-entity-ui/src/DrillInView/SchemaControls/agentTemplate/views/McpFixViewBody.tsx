@@ -10,33 +10,44 @@ import {
     refreshMcpEndpointsAtom,
 } from "@agenta/entities/mcpEndpoint"
 import {useT} from "@agenta/i18n"
+import commonCatalog from "@agenta/i18n/catalogs/common"
 import mcpViewsCatalog from "@agenta/i18n/catalogs/entityUi.mcpViews"
 import needsSetupCatalog from "@agenta/i18n/catalogs/entityUi.needsSetup"
 import {projectIdAtom} from "@agenta/shared/state"
-import {LoadingButton} from "@agenta/ui/composed"
+import {McpServerMark} from "@agenta/ui/agent-icon"
+import {ListGroup, ListRow, type ListRowEnd} from "@agenta/ui/composed"
+import {PaneBody} from "@agenta/ui/pane"
 import {useViewTitle, type ViewNav, type ViewProps} from "@agenta/ui/view-stack"
+import {CircleNotchIcon} from "@phosphor-icons/react"
 import {useAtomValue, useSetAtom} from "jotai"
+
+import {MCP_STATUS_FIX} from "../../../../mcpEndpoint/mcpStatusFix"
 
 import {mcpConnectView} from "./mcpConnectView"
 import type {McpFixViewParams, McpServerToFix} from "./mcpFixView"
 
-type Check = "none" | "running" | "failed" | "passed"
-
 const ServerRow = ({server, push}: {server: McpServerToFix; push: ViewNav["push"]}) => {
-    const t = useT(mcpViewsCatalog, needsSetupCatalog)
+    const t = useT(mcpViewsCatalog, needsSetupCatalog, commonCatalog)
     const projectId = useAtomValue(projectIdAtom)
     const endpoints = useAtomValue(mcpEndpointsQueryAtom)
     const refresh = useSetAtom(refreshMcpEndpointsAtom)
-    const [check, setCheck] = useState<Check>("none")
-    // A sign-in made here settles what the run reported.
-    const [reconnected, setReconnected] = useState(false)
+    // "fixed": a sign-in or a check made here settles what the run reported.
+    const [check, setCheck] = useState<"none" | "running" | "fixed">("none")
 
     const endpoint = findCustomMcpEndpoint(endpoints.data, server.slug ?? server.name)
     const target = mcpReconnectTarget(endpoint)
-    const onConnected = () => {
-        setReconnected(true)
-        void refresh()
-    }
+    const connect = () =>
+        void push?.(
+            mcpConnectView,
+            {
+                reconnect: target,
+                onConnected: () => {
+                    setCheck("fixed")
+                    void refresh()
+                },
+            },
+            {kind: "project"},
+        )
     const tryAgain = async () => {
         if (!target) return
         setCheck("running")
@@ -45,78 +56,62 @@ const ServerRow = ({server, push}: {server: McpServerToFix; push: ViewNav["push"
             () => false,
         )
         await recordMcpEndpointCheck(target.id, {ok}, projectId ?? undefined)
-        setCheck(ok ? "passed" : "failed")
+        setCheck(ok ? "fixed" : "none")
         void refresh()
     }
 
-    const signedOut =
-        endpoint && (server.needsAuthorization || getMcpConnectionStatus(endpoint) !== "connected")
-    const fix = reconnected
-        ? {reason: t("entityUi.mcpViews.fixConnected"), action: null}
-        : !target
-          ? {
-                reason: t("entityUi.mcpViews.fixNotSetUp"),
-                action: {
-                    label: t("entityUi.needsSetup.actionSetUp"),
-                    run: () => void push?.(mcpConnectView, {onConnected}, {kind: "project"}),
+    const end = (): ListRowEnd | undefined => {
+        if (check === "fixed") return {kind: "value", text: t("common.connected")}
+        if (check === "running")
+            return {
+                kind: "action",
+                label: t("common.retry"),
+                onSelect: () => undefined,
+                disabledReason: t("entityUi.mcpViews.connecting"),
+                badge: {
+                    kind: "status",
+                    tone: "default",
+                    label: t("entityUi.mcpViews.connecting"),
+                    icon: <CircleNotchIcon className="animate-spin" />,
                 },
             }
-          : signedOut
-            ? {
-                  reason: t("entityUi.needsSetup.reasonSignInExpired"),
-                  action: {
-                      label: t("entityUi.needsSetup.actionReconnect"),
-                      run: () =>
-                          void push?.(
-                              mcpConnectView,
-                              {reconnect: target, onConnected},
-                              {kind: "project"},
-                          ),
-                  },
-              }
-            : check === "passed"
-              ? {reason: t("entityUi.mcpViews.fixConnected"), action: null}
-              : {
-                    reason: t("entityUi.mcpViews.fixDidNotConnect"),
-                    action: {
-                        label: t("entityUi.mcpViews.fixTryAgain"),
-                        run: () => void tryAgain(),
-                    },
-                }
-
-    return (
-        <li className="flex min-h-11.5 items-center gap-3 px-4 py-1.5">
-            <span className="flex min-w-0 flex-1 flex-col">
-                <span className="truncate text-label text-foreground">
-                    {endpoint?.name || server.name}
-                </span>
-                <span role="status" className="text-meta text-muted-foreground">
-                    {fix.reason}
-                </span>
-            </span>
-            {fix.action && !endpoints.isPending ? (
-                <LoadingButton
-                    variant="ghost"
-                    size="sm"
-                    loading={check === "running"}
-                    onClick={fix.action.run}
-                >
-                    {fix.action.label}
-                </LoadingButton>
-            ) : null}
-        </li>
-    )
+        if (endpoints.isPending) return undefined
+        const status = endpoint && getMcpConnectionStatus(endpoint)
+        const fix = !target
+            ? MCP_STATUS_FIX.not_signed_in
+            : server.needsAuthorization
+              ? MCP_STATUS_FIX.login_expired
+              : status && status !== "connected"
+                ? MCP_STATUS_FIX[status]
+                : null
+        return {
+            kind: "action",
+            label: t(fix?.action ?? "common.retry"),
+            onSelect: fix ? connect : () => void tryAgain(),
+            badge: {
+                kind: "status",
+                tone: "warning",
+                label: t(fix?.reason ?? "entityUi.mcpViews.fixDidNotConnect"),
+            },
+        }
+    }
+    return <ListRow mark={<McpServerMark />} title={endpoint?.name || server.name} end={end()} />
 }
 
 const McpFixViewBody = ({params, nav}: ViewProps<McpFixViewParams>) => {
     const t = useT(mcpViewsCatalog)
     useViewTitle(t("entityUi.mcpViews.fixTitle"))
     return (
-        <ul className="m-0 flex list-none flex-col p-0 py-1">
-            {params.servers.map((server) => (
-                <ServerRow key={server.name} server={server} push={nav.push} />
-            ))}
-        </ul>
+        <PaneBody>
+            <p className="m-0 text-label text-muted-foreground">
+                {t("entityUi.mcpViews.fixIntro")}
+            </p>
+            <ListGroup aria-label={t("entityUi.mcpViews.fixTitle")}>
+                {params.servers.map((server) => (
+                    <ServerRow key={server.name} server={server} push={nav.push} />
+                ))}
+            </ListGroup>
+        </PaneBody>
     )
 }
 

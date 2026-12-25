@@ -127,6 +127,7 @@ export const useToolCatalogIntegrations = () => {
         total,
         prefetchThreshold: PREFETCH * CHUNK_SIZE,
         isLoading: query.isPending,
+        isFetching: query.isFetching,
         isFetchingNextPage: query.isFetchingNextPage,
         hasNextPage: query.hasNextPage ?? false,
         error: query.error,

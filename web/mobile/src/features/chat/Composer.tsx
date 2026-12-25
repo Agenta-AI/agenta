@@ -38,7 +38,6 @@ import {useProjectPermission} from "../context/useProjectPermission"
 import {useIsBuilderChat} from "./builderChat"
 import {ownsShortcutAt} from "./conversationFocus"
 import {useConversationRole} from "./conversationRole"
-import {useComposerPrefill} from "./useComposerPrefill"
 import {useManageModelProviders} from "./useManageModelProviders"
 
 // Loaded on the first "Add a model provider" that the pane cannot take.
@@ -137,7 +136,6 @@ export const Composer = ({
     // A tab switch is a route change here, so the draft carries unsent text across it.
     const draft = useComposerDraft({sessionId, richInputRef})
     // The config panel's "Create with AI" writes its starter prompt here.
-    useComposerPrefill(richInputRef)
 
     const slash = useChatSlashCommands({
         entityId,

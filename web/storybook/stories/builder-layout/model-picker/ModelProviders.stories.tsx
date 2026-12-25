@@ -30,8 +30,6 @@ type Frame = "list" | "add" | "builtin"
 
 const PROJECT: ViewTarget = {kind: "project"}
 
-const VIEWS = {list: providerListView, add: providerAddView, builtin: builtinModelsView}
-
 /**
  * Opens the frame's view at depth 1. In the panel the add view and the card open one level
  * under the list; the story opens them alone, so the crumb skips "Model providers".
@@ -39,7 +37,9 @@ const VIEWS = {list: providerListView, add: providerAddView, builtin: builtinMod
 const Open = ({frame}: {frame: Frame}) => {
     const stack = useViewStack()
     useEffect(() => {
-        void stack.open(VIEWS[frame], {}, PROJECT)
+        if (frame === "list") void stack.open(providerListView, {}, PROJECT)
+        else if (frame === "add") void stack.open(providerAddView, {}, PROJECT)
+        else void stack.open(builtinModelsView, {}, PROJECT)
         // Open once on mount, like a click.
     }, [])
     return null
@@ -77,11 +77,11 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
-/** F09 f1: what the project has, with "Add a provider or subscription" fixed at the bottom. */
+/** What the project has, with "Add provider" in the header. */
 export const List: Story = {args: {frame: "list"}}
 
-/** F09 f1b: a subscription or an API key, the production catalog in production order. */
+/** What is connected, then the subscriptions, API keys and cloud platforms to add. */
 export const Add: Story = {args: {frame: "add"}}
 
-/** F09 f1c: the built-in models, with no switches, and Done. */
+/** Agenta's own models, locked. */
 export const Builtin: Story = {args: {frame: "builtin"}}

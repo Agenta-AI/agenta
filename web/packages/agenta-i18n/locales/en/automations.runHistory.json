@@ -1,4 +1,7 @@
 {
     "openInNewTab": "Open run history in a new tab",
-    "openRunInNewTab": "Open this run in a new tab"
+    "openRunInNewTab": "Open this run in a new tab",
+    "run": "Run",
+    "loadingRun": "Loading the run",
+    "loadRunFailed": "Could not load this run"
 }

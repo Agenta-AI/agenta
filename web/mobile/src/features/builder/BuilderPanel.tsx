@@ -3,10 +3,9 @@ import {memo} from "react"
 import {userAtom} from "@agenta/shared/state"
 import {useAtomValue} from "jotai"
 
-import {ChatLoading} from "../chat/states/ChatStates"
-
 import {BuilderChat} from "./BuilderChat"
 import {subjectKey, type BuilderSubject} from "./pageContext"
+import {BuilderChatLoading} from "./states/BuilderChatLoading"
 
 export interface BuilderPanelProps {
     /** What the builder chat is about: the agent, skill or automation of the screen, or its list. */
@@ -39,6 +38,6 @@ export const BuilderPanel = memo(function BuilderPanel(props: BuilderPanelProps)
             {...props}
         />
     ) : (
-        <ChatLoading />
+        <BuilderChatLoading />
     )
 })

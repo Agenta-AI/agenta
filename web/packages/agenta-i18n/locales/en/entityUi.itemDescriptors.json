@@ -1,7 +1,5 @@
 {
     "subagent": "Subagent",
-    "subagentType": "subagent",
-    "subagentWithSlug": "Subagent · {{slug}}",
     "workflowTool": "Workflow tool",
     "workflowTag": "workflow",
     "referencedWorkflow": "Referenced workflow",
@@ -29,7 +27,5 @@
     "skill": "Skill",
     "skillType": "skill",
     "inlineSkill": "Inline SKILL.md package",
-    "emptyFile": "Empty file",
-    "instructionsType": "instructions",
-    "instructionsSubtitle": "Markdown instructions for the agent"
+    "emptyFile": "Empty file"
 }

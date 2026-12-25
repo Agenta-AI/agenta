@@ -2,95 +2,126 @@ import {useState} from "react"
 
 import {readAgentaTools} from "@agenta/entities/workflow"
 import {useT} from "@agenta/i18n"
-import commonCatalog from "@agenta/i18n/catalogs/common"
+import advancedViewCatalog from "@agenta/i18n/catalogs/entityUi.advancedView"
 import buildKitCatalog from "@agenta/i18n/catalogs/entityUi.buildKit"
 import configItemsCatalog from "@agenta/i18n/catalogs/entityUi.configItems"
-import modelHarnessCatalog from "@agenta/i18n/catalogs/entityUi.modelHarness"
-import {Button} from "@agenta/ui/ui"
+import {Banner, EmptyRow, ErrorBlock} from "@agenta/ui/composed"
+import {PaneBody} from "@agenta/ui/pane"
 import {useViewForm, useViewTitle, type ViewProps} from "@agenta/ui/view-stack"
 
-import {ToolPermissionsSkeleton} from "../../DrawerSkeletons"
 import {
     agentaToolEditsBetween,
     applyAgentaToolEdits,
     type AgentaToolEdits,
 } from "../agentaToolEdits"
-import {AgentaToolsSection, useAgentaToolsData, withAgentaTools} from "../AgentaToolsSection"
-import {ADVANCED_PART_ICONS} from "../sections/AdvancedPartRows"
+import {
+    agentaToolOptions,
+    agentaToolsOf,
+    agentaToolsPreset,
+    shownAgentaTool,
+    useAgentaTools,
+    withAgentaTool,
+    withAgentaTools,
+} from "../agentaTools"
+import {describeBuildKitPlatformTool} from "../buildKitDescriptors"
+import {ToolPermissionBody} from "../ToolPermissionBody"
+import {isPickedPreset, toolPresetOptions} from "../toolPresets"
 import {useAgentConfigWriter} from "../useAgentConfigWriter"
 
-import {AdvancedPartHeader} from "./AdvancedPartHeader"
 import type {AdvancedViewParams} from "./advancedViews"
+import {PART_ICON, PartHero, PartToolsSkeleton} from "./PartHero"
 
 /**
- * Today's Agenta tools body. The form keeps only the tools the person edited and shows them over
- * the current configuration, so a change made elsewhere while the view is open (the approval
- * card's "Always auto-approve") shows here. Save applies only the edited tools to the latest
- * configuration; auto-save saves.
+ * The form keeps only the tools the person edited and shows them over the current configuration,
+ * so a change made elsewhere while the view is open (the approval card's "Always allow") shows
+ * here. Save applies only the edited tools to the latest configuration.
  */
 const AgentaToolsViewBody = ({target}: ViewProps<AdvancedViewParams>) => {
-    const t = useT(modelHarnessCatalog, configItemsCatalog, buildKitCatalog, commonCatalog)
+    const t = useT(advancedViewCatalog, buildKitCatalog, configItemsCatalog)
     const writer = useAgentConfigWriter(target.kind === "agent_draft" ? target.revisionId : "")
-    const data = useAgentaToolsData(writer.agent, writer.revisionId)
+    const {load, tools, fixed, buildKitWins} = useAgentaTools(writer.agent, writer.revisionId)
     const [edits, setEdits] = useState<AgentaToolEdits>({})
-    const shown = applyAgentaToolEdits(data.tools, edits)
-    useViewTitle(t("entityUi.modelHarness.agentaTools"))
+    const shown = applyAgentaToolEdits(tools, edits)
+    useViewTitle(t("entityUi.advancedView.agentaTools"))
     useViewForm({
-        dirty: Object.keys(agentaToolEditsBetween(data.tools, shown)).length > 0,
-        valid: !writer.readOnly,
+        dirty: Object.keys(agentaToolEditsBetween(tools, shown)).length > 0,
+        blocked: null,
         save: async () => {
-            if (writer.readOnly) return false
-            if (Object.keys(edits).length)
-                writer.update((agent) =>
-                    withAgentaTools(
-                        agent,
-                        applyAgentaToolEdits(
-                            readAgentaTools(Array.isArray(agent.tools) ? agent.tools : []) ?? {},
-                            edits,
-                        ),
+            writer.update((agent) =>
+                withAgentaTools(
+                    agent,
+                    applyAgentaToolEdits(
+                        readAgentaTools(Array.isArray(agent.tools) ? agent.tools : []) ?? {},
+                        edits,
                     ),
-                )
+                ),
+            )
             return true
         },
         leaveDescription: t("entityUi.configItems.saveOrDiscardDraft"),
+        ...(writer.readOnly || load.kind !== "ready" ? {actionRow: false as const} : {}),
     })
 
+    switch (load.kind) {
+        case "loading":
+            return <PartToolsSkeleton />
+        case "error":
+            return (
+                <PaneBody>
+                    <ErrorBlock
+                        title={t("entityUi.buildKit.couldNotLoadAgentaTools")}
+                        onRetry={load.onRetry}
+                        retrying={load.retrying}
+                    />
+                </PaneBody>
+            )
+        case "ready":
+            break
+    }
+
+    const access = load.value
+    const rows = Object.entries(access).map(([op, kind]) => {
+        const {name, description} = describeBuildKitPlatformTool(op)
+        return {key: op, name, description, readOnly: kind === "read"}
+    })
+    // A tool turned back to its value holds no edit, so a later grant to it shows here.
+    const change = (next: typeof tools) => setEdits(agentaToolEditsBetween(tools, next))
     return (
-        <div className="flex min-h-0 flex-1 flex-col">
-            <AdvancedPartHeader
-                icon={ADVANCED_PART_ICONS.agentaTools}
-                title={t("entityUi.modelHarness.agentaTools")}
-                description={
-                    // The playground note is said once here, not on every row it touches.
-                    Object.keys(data.access).some((op) => data.buildKitOps.has(op))
-                        ? `${t("entityUi.buildKit.agentaToolsHint")} ${t("entityUi.buildKit.agentaToolsPlaygroundNote")}`
-                        : t("entityUi.buildKit.agentaToolsHint")
-                }
-            />
-            {data.status === "loading" ? (
-                <ToolPermissionsSkeleton account="none" />
-            ) : data.status === "error" ? (
-                // What happened and the fix, in the permission list's place (STATE-03).
-                <div className="flex flex-col items-start gap-3 px-4 py-4">
-                    <span className="text-meta text-muted-foreground">
-                        {t("entityUi.buildKit.couldNotLoadAgentaTools")}
-                    </span>
-                    <Button variant="outline" size="sm" onClick={() => void data.retry()}>
-                        {t("common.tryAgain")}
-                    </Button>
-                </div>
+        <PaneBody>
+            <PartHero part="agentaTools" />
+            {buildKitWins ? (
+                <Banner tone="info">{t("entityUi.buildKit.agentaToolsPlaygroundNote")}</Banner>
+            ) : null}
+            {rows.length === 0 ? (
+                <EmptyRow icon={PART_ICON.agentaTools}>
+                    {t("entityUi.buildKit.noAgentaTools")}
+                </EmptyRow>
             ) : (
-                <AgentaToolsSection
-                    tools={shown}
-                    // The edits are what differs from the configuration now, so a tool turned
-                    // back to its value holds no edit and a later grant to it shows here.
-                    onChange={(next) => setEdits(agentaToolEditsBetween(data.tools, next))}
-                    access={data.access}
-                    readOnly={writer.readOnly}
-                    fixed={data.fixed}
+                <ToolPermissionBody
+                    catalog={{
+                        kind: "ready",
+                        tools: rows,
+                        empty: {title: t("entityUi.buildKit.noAgentaTools")},
+                    }}
+                    denyIsRed={false}
+                    disabled={writer.readOnly}
+                    valueOf={(tool) => shownAgentaTool(shown, tool.key)}
+                    optionsOf={(op) => agentaToolOptions(op, fixed)}
+                    onChangeTool={(op, permission) => {
+                        if (permission === "inherit" || permission === "allow_reads") return
+                        change(withAgentaTool(shown, op, permission))
+                    }}
+                    presets={{
+                        options: toolPresetOptions({fixed}),
+                        value: agentaToolsPreset(shown, access),
+                        overrideCount: 0,
+                        onPick: (preset) => {
+                            if (isPickedPreset(preset)) change(agentaToolsOf(preset, access))
+                        },
+                    }}
                 />
             )}
-        </div>
+        </PaneBody>
     )
 }
 

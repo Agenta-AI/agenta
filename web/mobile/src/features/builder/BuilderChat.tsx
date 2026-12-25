@@ -20,9 +20,9 @@ import {BuilderChatContext} from "../chat/builderChat"
 import {ConversationRoleContext} from "../chat/conversationRole"
 import {LiveConversation} from "../chat/LiveConversation"
 import {pageSessionIdAtom} from "../chat/pageSessionId"
-import {ChatLoading} from "../chat/states/ChatStates"
 import {ChatUnreachable} from "../chat/states/ChatUnreachable"
 import {useChildSessionsView} from "../chat/useChildSessionsView"
+import {useComposerPrefill} from "../chat/useComposerPrefill"
 import {useSessionHeader} from "../chat/useSessionHeader"
 import {viewFormDirtyAtom} from "../chat/viewFormDirty"
 import {useLivenessPoll} from "../sessions/useLivenessPoll"
@@ -50,6 +50,7 @@ import {readPagePart, removedPagePartAtom} from "./pagePart"
 import {QuickActions} from "./QuickActions"
 import {RecentChats} from "./RecentChats"
 import {sentContextDivider} from "./SentContextDivider"
+import {BuilderChatLoading} from "./states/BuilderChatLoading"
 import {keepChatBesideAgent, swapToAgent} from "./swapToAgent"
 import {builderChatLinkVersionAtom, useBuilderChatList} from "./useBuilderChatList"
 
@@ -245,6 +246,7 @@ export const BuilderChat = ({
 
     // A ready request replaces the composer text and is not sent.
     const inputRef = useRef<RichChatInputHandle | null>(null)
+    useComposerPrefill(inputRef)
     const fillComposer = useCallback((text: string) => {
         const input = inputRef.current
         if (!input) return
@@ -266,14 +268,17 @@ export const BuilderChat = ({
         return () => cancelAnimationFrame(frame)
     }, [autoFocus, ready])
 
+    const readyRequests = isUnlinked ? (
+        <QuickActions subject={subject} onPick={fillComposer} />
+    ) : null
     let body
-    if (builder.isPending || !builderSessionId) body = <ChatLoading />
+    if (builder.isPending || !builderSessionId) body = <BuilderChatLoading />
     else if (!builderRevisionId)
         body = (
             <ChatUnreachable
+                title={t("builder.panel.unreachable")}
                 onRetry={() => void builder.refetch()}
                 retrying={builder.isFetching}
-                quiet
             />
         )
     else
@@ -297,35 +302,25 @@ export const BuilderChat = ({
                     composerFeatures={NO_SLASH}
                     composerPlaceholder={t("builder.panel.placeholder")}
                     composerHeaderExtra={<ContextChip projectId={projectId} subject={subject} />}
-                    emptyState={<NewChatIntro subject={subject} phone={phone} />}
-                    // New chat group in the middle (S07), at the top on a phone (M04).
-                    newChatLayout={phone ? "top" : "middle"}
-                    belowComposer={
-                        isUnlinked ? (
-                            // The rows' text sits on the composer's edge; the hover fill hangs out.
-                            <div className="px-1">
-                                <QuickActions
-                                    subject={subject}
-                                    onPick={fillComposer}
-                                    phone={phone}
-                                />
+                    emptyState={
+                        <div className="flex flex-col gap-4 pt-10">
+                            <div className="pb-6">
+                                <NewChatIntro subject={subject} />
                             </div>
-                        ) : null
-                    }
-                    newChatFooter={
-                        isUnlinked ? (
-                            <div className={phone ? "px-2 pt-2 pb-5" : "px-2 pt-3 pb-3.5"}>
+                            {readyRequests}
+                            {isUnlinked ? (
                                 <RecentChats
                                     rows={recent.rows}
                                     failed={recent.failed}
+                                    retrying={recent.retrying}
                                     onRetry={recent.retry}
                                     onOpen={show}
                                     onViewAll={() => setView("history")}
-                                    phone={phone}
                                 />
-                            </div>
-                        ) : null
+                            ) : null}
+                        </div>
                     }
+                    afterMessages={readyRequests}
                     userMessageAccessory={sentContextDivider}
                     onMessagesChanged={onChildMessages}
                 />
@@ -335,31 +330,40 @@ export const BuilderChat = ({
 
     return (
         <div data-testid="builder-panel" className="flex h-full min-h-0 flex-col">
-            <BuilderHeader
-                title={title}
-                isHistory={view === "history"}
-                menuRows={recent.rows.slice(0, TITLE_MENU_CHATS)}
-                onBack={() => setView("chat")}
-                onOpenChat={show}
-                onOpenHistory={() => setView("history")}
-                onNewChat={() => show(newBuilderSessionId())}
-                onClose={onClose}
-                phone={phone}
-                backTitle={onSessionPage ? tPhone("agentLayout.phone.session") : undefined}
-            />
             {view === "history" ? (
                 <ChatHistory
                     userId={userId}
                     projectId={projectId}
                     subjectKey={key}
                     emptyText={
-                        subject.kind === "agent" ? undefined : tAsk("builder.ask.noChatsYet")
+                        subject.kind === "agent"
+                            ? t("builder.panel.noChatsYet")
+                            : tAsk("builder.ask.noChatsYet")
                     }
+                    onBack={() => setView("chat")}
                     onOpen={show}
                     onNewChat={() => show(newBuilderSessionId())}
-                    phone={phone}
                 />
-            ) : null}
+            ) : (
+                <BuilderHeader
+                    title={title}
+                    sessionId={builderSessionId}
+                    menuRows={recent.rows.slice(0, TITLE_MENU_CHATS)}
+                    onOpenChat={show}
+                    onOpenHistory={() => setView("history")}
+                    onNewChat={() => show(newBuilderSessionId())}
+                    back={
+                        phone
+                            ? {
+                                  title: onSessionPage
+                                      ? tPhone("agentLayout.phone.session")
+                                      : undefined,
+                                  onBack: onClose,
+                              }
+                            : undefined
+                    }
+                />
+            )}
             {/* The builder chat is the "embedded" conversation: its keys answer only while the
                 focus is in it, never the session's own approval card. It stays mounted under the
                 history, so its composer text and scroll position are there on the way back. */}

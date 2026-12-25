@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useRef, useState} from "react"
+import {useCallback, useEffect, useRef, useState, type ReactNode} from "react"
 
 import {useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
@@ -10,11 +10,13 @@ import {
     SkillEditor,
     SkillNameTitle,
     SkillGithubImport,
+    useGithubImport,
     useSkillCreateFlow,
     type CreatedSkill,
     type ImportedSkill,
 } from "@agenta/skills-ui"
 import {IconTile, LoadingButton} from "@agenta/ui/composed"
+import {usePaneToast} from "@agenta/ui/pane"
 import {Alert, Button} from "@agenta/ui/ui"
 import {GithubLogo} from "@phosphor-icons/react"
 import {useAtom} from "jotai"
@@ -28,6 +30,16 @@ import {ConfirmModalDialog} from "../settings/ConfirmModalDialog"
 import {pendingSkillUploadAtom} from "./pendingSkillUpload"
 import {skillPageHref, skillsListHref} from "./skillRoutes"
 import {useSkillLeaveGuard} from "./useSkillLeaveGuard"
+
+/** The action of a step that has no Save in the page header, stuck to the page's end. */
+const PageStepFooter = ({note, children}: {note?: string; children: ReactNode}) => (
+    <div className="sticky bottom-0 z-sticky mt-2 flex flex-wrap items-center justify-end gap-x-4 gap-y-2 border-0 border-t border-solid border-border-muted bg-background py-3">
+        {note ? (
+            <span className="grow basis-60 text-meta text-muted-foreground">{note}</span>
+        ) : null}
+        {children}
+    </div>
+)
 
 /** New skill: the ways in, then the editor, the upload picks or the GitHub import. */
 export const SkillCreateScreen = ({
@@ -61,7 +73,36 @@ export const SkillCreateScreen = ({
         },
         [base, listHref],
     )
-    const flow = useSkillCreateFlow({projectId, onCreated: showAdded})
+    const toast = usePaneToast()
+    const flow = useSkillCreateFlow({
+        projectId,
+        onCreated: useCallback(
+            (skills: CreatedSkill[]) => {
+                toast.show({
+                    kind: "success",
+                    text:
+                        skills.length === 1
+                            ? t("skills.editor.created")
+                            : t("skills.editor.added", {count: skills.length}),
+                })
+                showAdded(skills)
+            },
+            [showAdded, t, toast],
+        ),
+    })
+    const github = useGithubImport({
+        projectId,
+        onImported: (skills, skipped) => {
+            const done = t("skills.editor.imported", {count: skills.length})
+            toast.show({
+                kind: "success",
+                text: skipped
+                    ? `${done} ${t("skills.editor.skippedCount", {count: skipped})}`
+                    : done,
+            })
+            showAdded(skills)
+        },
+    })
     const {leave, confirmDialog, discardThen} = useSkillLeaveGuard(
         flow.dirty && !flow.busy,
         t("skills.page.discardNewBody"),
@@ -78,7 +119,7 @@ export const SkillCreateScreen = ({
         if (start === "write") write()
         else if (start === "import") setStep("import")
         else if (start === "upload" && pendingUpload) {
-            upload(pendingUpload.scan)
+            upload(pendingUpload.scan, pendingUpload.name)
             setPendingUpload(null)
         } else if (start === "upload") {
             // The picked files do not survive a reload: drop the stale `start`.
@@ -104,7 +145,7 @@ export const SkillCreateScreen = ({
     )
     const errorAlert = flow.error ? <Alert type="error" showIcon message={flow.error} /> : null
 
-    let body: React.ReactNode
+    let body: ReactNode
     if (flow.step === "write") {
         body = (
             <SkillEditor
@@ -138,41 +179,41 @@ export const SkillCreateScreen = ({
             />
         )
     } else if (flow.step === "import") {
-        body = <SkillGithubImport projectId={projectId} onImported={showAdded} />
+        const {picked, importing} = github
+        body = (
+            <div className="flex flex-col gap-4">
+                <SkillGithubImport flow={github} />
+                {github.scan.kind === "found" && github.scan.found.candidates.length ? (
+                    <PageStepFooter>
+                        <LoadingButton
+                            type="button"
+                            onClick={() => void github.runImport()}
+                            loading={importing}
+                            disabled={!picked.size}
+                        >
+                            {picked.size
+                                ? t("skills.editor.importSkills", {count: picked.size})
+                                : t("skills.editor.importNone")}
+                        </LoadingButton>
+                    </PageStepFooter>
+                ) : null}
+            </div>
+        )
     } else if (flow.step === "upload") {
-        // The same Select all and footer as the GitHub step.
-        const keys = flow.uploadCandidates.map((c) => c.key)
-        const allPicked = keys.length > 0 && flow.picked.size === keys.length
         body = (
             <div className="flex flex-col gap-6">
                 {stepHeading(t("skills.page.uploadTitle"), t("skills.page.uploadHint"))}
                 <div className="flex flex-col gap-3">
-                    {keys.length > 1 ? (
-                        <div className="flex min-h-8 items-center justify-end">
-                            <Button
-                                type="button"
-                                variant="ghost"
-                                size="sm"
-                                disabled={flow.busy}
-                                onClick={() => flow.setPicked(new Set(allPicked ? [] : keys))}
-                            >
-                                {allPicked
-                                    ? t("skills.editor.clearAll")
-                                    : t("skills.editor.selectAll")}
-                            </Button>
-                        </div>
-                    ) : null}
-                    <SkillCandidateList
-                        candidates={flow.uploadCandidates}
-                        selected={flow.picked}
-                        onToggle={flow.togglePick}
-                        disabled={flow.busy}
-                    />
+                    <div className="flex flex-col gap-4" inert={flow.busy}>
+                        <SkillCandidateList
+                            label={t("skills.editor.skillsInUpload")}
+                            candidates={flow.uploadCandidates}
+                            picked={flow.picked}
+                            onPick={flow.setPicked}
+                        />
+                    </div>
                     {errorAlert}
-                    <div className="sticky bottom-0 z-sticky mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 border-0 border-t border-solid border-border-muted bg-background py-3">
-                        <span className="grow basis-60 text-meta text-muted-foreground">
-                            {t("skills.editor.trustNote")}
-                        </span>
+                    <PageStepFooter note={t("skills.editor.trustNote")}>
                         <LoadingButton
                             type="button"
                             onClick={() => void flow.importUploads()}
@@ -183,21 +224,18 @@ export const SkillCreateScreen = ({
                                 ? t("skills.page.addSkills", {count: flow.picked.size})
                                 : t("skills.page.chooseToAdd")}
                         </LoadingButton>
-                    </div>
+                    </PageStepFooter>
                 </div>
             </div>
         )
     } else {
         body = (
-            <div className="flex flex-col gap-4">
-                <SkillCreateWays
-                    onWrite={() => write()}
-                    onUpload={upload}
-                    onImport={() => setStep("import")}
-                    busy={flow.busy}
-                />
-                {errorAlert}
-            </div>
+            <SkillCreateWays
+                onWrite={() => write()}
+                onUpload={upload}
+                onImport={() => setStep("import")}
+                read={flow.read}
+            />
         )
     }
 

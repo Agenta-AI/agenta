@@ -17,6 +17,8 @@
 @import "@agenta/ui/focus.css";
 /* Bottom-docked sheets on compact windows (COMPACT-04). */
 @import "@agenta/ui/touch.css";
+/* The right pane's rules that must win over a utility. */
+@import "@agenta/ui/pane.css";
 /* The Lexical editor's own theme + Prism code tokens. Mobile renders the SAME editor (the chat
    composer and the config panel's JSON/YAML views), so it needs the same stylesheets — without
    them code blocks and editor chrome render untokenised. */

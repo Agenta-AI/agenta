@@ -1,6 +1,6 @@
 /**
- * AI providers when the project's secrets fail to load: the list must say so and offer Try
- * again, not show an empty list as if the project had no providers.
+ * AI providers when the project's secrets fail to load: the list must say so and offer
+ * Retry, not show an empty list as if the project had no providers.
  */
 import {act} from "react"
 
@@ -47,7 +47,7 @@ afterEach(async () => {
 })
 
 describe("AI providers with a failed secrets read", {timeout: 30_000}, () => {
-    it("shows the failure with Try again instead of an empty list", async () => {
+    it("shows the failure with Retry instead of an empty list", async () => {
         await act(async () =>
             root.render(
                 <ProviderListBody
@@ -55,11 +55,13 @@ describe("AI providers with a failed secrets read", {timeout: 30_000}, () => {
                     onOpenConnection={() => undefined}
                     onOpenSubscription={() => undefined}
                     onOpenBuiltin={() => undefined}
+                    onOpenMounted={() => undefined}
                 />,
             ),
         )
-        expect(byText("Agenta could not load the model providers.")).toBeTruthy()
-        await click(byText("Try again", "button"))
+        expect(byText("Could not load model providers.")).toBeTruthy()
+        expect(byText("No model providers yet")).toBeUndefined()
+        await click(byText("Retry", "button"))
         expect(vault.refetch).toHaveBeenCalled()
     })
 })

@@ -35,6 +35,13 @@ describe("UnsavedChangesDialog", () => {
         expect(onAnswer.mock.calls).toEqual([["discard"], ["save"], ["keep"]])
     })
 
+    it("takes the focus, and a click outside keeps editing", () => {
+        const onAnswer = ask()
+        expect(document.activeElement).toBe(button("Keep editing"))
+        fireEvent.click(document.querySelector('[data-slot="alert-dialog-overlay"]')!)
+        expect(onAnswer.mock.calls).toEqual([["keep"]])
+    })
+
     it("an invalid form: Save is off and the dialog says why", () => {
         ask({problem: {kind: "invalid", reason: "Add a client ID"}})
         expect(button("Save changes")?.disabled).toBe(true)

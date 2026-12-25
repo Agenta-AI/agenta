@@ -15,14 +15,5 @@
     "couldNotLoadDelivery": "无法加载此投递",
     "retry": "重试",
     "deliveryNotFound": "未找到投递",
-    "eventIdCopied": "已复制事件 ID",
-    "when": "时间",
-    "runInPlayground": "在调试台中运行",
-    "viewTrace": "查看追踪",
-    "viewPayload": "查看载荷",
-    "copyEventId": "复制事件 ID",
-    "noDeliveriesYet": "还没有投递",
-    "deliveryDetails": "投递详情",
-    "deliveries": "投递",
-    "deliveriesFor": "投递 · {{name}}"
+    "deliveryDetails": "投递详情"
 }

@@ -4,9 +4,15 @@
     "apiKeys": "Claves de API",
     "builtIn": "Integrado",
     "formLeaveDescription": "¿Guardar los cambios en esta conexión o descartarlos?",
-    "loadFailed": "Agenta no pudo cargar los proveedores de modelos.",
+    "loadFailed": "No se pudieron cargar los proveedores de modelos.",
     "providedByAgenta": "Proporcionada por Agenta",
     "saveConnection": "Guardar conexión",
-    "signInNeeded": "Requiere iniciar sesión",
-    "subscriptions": "Suscripciones"
+    "subscriptions": "Suscripciones",
+    "addProvider": "Añadir proveedor",
+    "connectionsLoadFailed": "No se pudieron cargar las conexiones.",
+    "emptyTitle": "Aún no hay proveedores de modelos",
+    "emptyDescription": "Añade un proveedor para que tus agentes usen sus modelos.",
+    "noBuiltinModels": "No hay modelos en este momento.",
+    "noMatchTitle": "Ningún proveedor coincide con «{{query}}»",
+    "noMatchDescription": "Prueba con otro nombre."
 }

@@ -22,10 +22,11 @@
     "waitingOnYou_other": "{{count}} warten auf Sie",
     "waitingCount_one": "{{count}} wartet",
     "waitingCount_other": "{{count}} warten",
-    "couldNotRename": "Dieser Agent konnte nicht umbenannt werden",
+    "couldNotRename": "Dieser Agent konnte nicht umbenannt werden.",
     "couldNotUpdateDescription": "Die Beschreibung dieses Agents konnte nicht aktualisiert werden",
-    "archiveConfirm": "„{{name}}“ wird zusammen mit seinen Varianten und Revisionen archiviert. Die bisherigen Sitzungen bleiben lesbar.",
-    "thisAgent": "Dieser Agent",
+    "archiveConfirm": "Der Agent und alle gespeicherten Versionen werden ins Archiv verschoben. Frühere Chats können Sie weiterhin lesen.",
     "archive": "Archivieren",
-    "couldNotArchive": "Dieser Agent konnte nicht archiviert werden"
+    "couldNotArchive": "Dieser Agent konnte nicht archiviert werden.",
+    "archiveTitle": "{{name}} archivieren?",
+    "archiveTitleUnnamed": "Diesen Agent archivieren?"
 }

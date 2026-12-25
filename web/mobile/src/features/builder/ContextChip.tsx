@@ -49,7 +49,7 @@ export const ContextChip = ({projectId, subject}: {projectId: string; subject: B
                         wrap: (trigger) => (
                             <ContextPicker
                                 list={subject.kind}
-                                picked={Boolean(picked)}
+                                pickedId={picked?.item.id ?? null}
                                 onPick={(item) => setPicked(item ? {kind: "pick", item} : null)}
                                 trigger={trigger}
                             />

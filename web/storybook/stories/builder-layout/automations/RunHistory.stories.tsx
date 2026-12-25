@@ -1,80 +1,48 @@
-import {AutomationRunHistoryView} from "@agenta/automation-ui"
+import {AutomationRunHistory} from "@agenta/automation-ui"
+import {PaneBody, PanePage} from "@agenta/ui/pane"
 import type {Meta, StoryObj} from "@storybook/nextjs"
 
 import type {StoryScope} from "../../../.storybook/decorators/withAgentaData"
-import {
-    DAILY_SUMMARY,
-    INSTRUCTION,
-    runHistoryQueries,
-} from "../../../fixtures/builderLayout/automations"
+import {DAILY_SUMMARY, runHistoryQueries} from "../../../fixtures/builderLayout/automations"
 
-/** A stand-in for the app's chat surface: the instruction and the agent's answer, read only. */
-const Transcript = ({sessionId}: {sessionId: string}) => (
-    <div data-testid="run-transcript" data-session={sessionId} className="flex flex-col gap-3 p-4">
-        <div className="self-end rounded-lg bg-muted px-3 py-2 text-[13px]">{INSTRUCTION}</div>
-        <div className="text-[13px] leading-relaxed text-foreground">
-            Yesterday had 23 tickets: 9 billing, 8 bugs, 4 account, 2 other. Three were high
-            urgency, all about the double charge for March. I posted the digest to #ops.
-        </div>
-    </div>
-)
+const noop = () => undefined
 
-/** The run history in a panel-wide container, as the right panel mounts it (F05 f6 to f9). */
-const PanelRunHistory = ({
-    width,
-    runNow,
-    runId,
-}: {
-    width: number
-    runNow?: boolean
-    runId?: string
-}) => (
+/** The run history of one automation, in the pane or on a phone. */
+const RunHistory = ({phone = false}: {phone?: boolean}) => (
     <div
-        data-testid="run-history-panel"
-        className="ag-panel-raised flex h-[640px] flex-col border border-solid border-border"
-        style={{width}}
+        className="flex flex-col border border-solid border-border"
+        style={phone ? {width: 390, height: 844} : {width: 440, height: 640}}
     >
-        <AutomationRunHistoryView
-            automation={DAILY_SUMMARY}
-            frame="panel"
-            initialRunId={runId}
-            runHistoryHref="#full-run-history"
-            sessionHref={(sessionId) => `#session-${sessionId}`}
-            runNow={
-                runNow ? (
-                    <button type="button" className="rounded-md border px-3 py-1 text-xs">
-                        Run now
-                    </button>
-                ) : null
-            }
-            renderConversation={(sessionId) => <Transcript sessionId={sessionId} />}
-        />
+        <PanePage phone={phone}>
+            <PaneBody>
+                <AutomationRunHistory
+                    automation={DAILY_SUMMARY}
+                    canFilter={false}
+                    runNow={{onRun: noop, busy: false}}
+                    selectedId={null}
+                    onOpenRun={noop}
+                />
+            </PaneBody>
+        </PanePage>
     </div>
 )
 
 const meta = {
     title: "BuilderLayout/automations/Run history",
-    component: PanelRunHistory,
+    component: RunHistory,
     parameters: {
         layout: "padded",
         agenta: {queries: (scope: StoryScope) => runHistoryQueries(scope)},
     },
-} satisfies Meta<typeof PanelRunHistory>
+} satisfies Meta<typeof RunHistory>
 
 export default meta
 type Story = StoryObj<typeof meta>
 
-/** F05 f6: the list in the 440px panel, one column. */
-export const List: Story = {args: {width: 440}}
+export const List: Story = {}
+export const Phone: Story = {args: {phone: true}}
 
-/** F05 f7: a run open in the 440px panel; it replaces the list. */
-export const RunOpen: Story = {args: {width: 440, runId: "delivery-1"}}
-
-/** F05 f8: the widened 760px panel, the list beside the newest run. */
-export const WidePanel: Story = {args: {width: 760}}
-
-/** F05 f9: no run yet, with "Run now". */
+/** No run yet, with "Run now". */
 export const NoRuns: Story = {
-    args: {width: 440, runNow: true},
     parameters: {agenta: {queries: (scope: StoryScope) => runHistoryQueries(scope, [])}},
 }

@@ -8,6 +8,7 @@ import {act, type ReactNode} from "react"
 
 import {sessionMessagesAtom, setSessionStatusAtom} from "@agenta/chat/state"
 import {clearSessionFresh, isSessionFresh} from "@agenta/entities/session"
+import {DropdownMenu, DropdownMenuContent, DropdownMenuTrigger} from "@agenta/ui/ui"
 import {QueryClientProvider} from "@tanstack/react-query"
 import {createStore, Provider} from "jotai"
 import {queryClientAtom} from "jotai-tanstack-query"
@@ -37,19 +38,16 @@ vi.mock("@/features/automations/AutomationRunConversation", () => ({
 // The real blank-session start, with ids in order.
 const minted = vi.hoisted(() => ({count: 0}))
 vi.mock("@/lib/ids", () => ({newId: () => `blank-${++minted.count}`}))
-// The popover renders its content in place, so the rows are clickable in jsdom.
-vi.mock("@agenta/ui/ui", async (importOriginal) => ({
+const toasts = vi.hoisted(() => ({show: vi.fn(), dismiss: vi.fn()}))
+vi.mock("@agenta/ui/pane", async (importOriginal) => ({
     ...(await importOriginal<object>()),
-    Popover: ({children}: {children: ReactNode}) => <div>{children}</div>,
-    PopoverTrigger: ({children}: {children: ReactNode}) => <div>{children}</div>,
-    PopoverContent: ({children}: {children: ReactNode}) => <div>{children}</div>,
+    usePaneToast: () => toasts,
 }))
-
-const menu = vi.hoisted(() => ({clicked: [] as string[]}))
+const menu = vi.hoisted(() => ({clicked: [] as string[], renamed: true}))
 vi.mock("@agenta/sessions-ui", async (importOriginal) => ({
     ...(await importOriginal<object>()),
     useSessionActions: () => ({
-        commitRename: async () => true,
+        commitRename: async () => menu.renamed,
         menuItems: () => [
             {key: "rename", label: "Rename"},
             {key: "archive", label: "Archive"},
@@ -68,7 +66,7 @@ vi.mock("@/features/sessions/SessionRowMenu", () => ({
         onSelect,
         trigger,
     }: {
-        entries: {key: string; label: string}[]
+        entries: {key: string; label: string; disabled?: boolean}[]
         onSelect: (key: string) => (() => void) | void
         trigger: ReactNode
     }) => (
@@ -78,6 +76,7 @@ vi.mock("@/features/sessions/SessionRowMenu", () => ({
                 <button
                     key={entry.key}
                     data-testid={`menu-${entry.key}`}
+                    disabled={entry.disabled}
                     onClick={() => {
                         const run = onSelect(entry.key)
                         if (typeof run === "function") run()
@@ -95,8 +94,12 @@ vi.mock("next/router", () => ({
 
 import {BuilderChatTitle} from "@/features/builder-page/BuilderChatTitle"
 import {PaneSessionList} from "@/features/builder-page/PaneSessionList"
-import {PaneSessions, usePaneSessionPick} from "@/features/builder-page/PaneSessions"
-import {PaneSessionSwitcher} from "@/features/builder-page/PaneSessionSwitcher"
+import {PaneSessionMenuRows} from "@/features/builder-page/PaneSessionMenuRows"
+import {
+    PaneSessions,
+    usePaneSessionPick,
+    type PaneSessionPick,
+} from "@/features/builder-page/PaneSessions"
 import {queryClient} from "@/lib/queryClient"
 ;(globalThis as typeof globalThis & {IS_REACT_ACT_ENVIRONMENT: boolean}).IS_REACT_ACT_ENVIRONMENT =
     true
@@ -141,15 +144,33 @@ const render = async (node: ReactNode) => {
     })
 }
 
-/** As the agent pane shows it: the open session with its switcher and "+", or the list. */
+/** The menu on the open session's name, open. */
+const SwitchMenu = ({pick}: {pick: PaneSessionPick}) => (
+    <DropdownMenu open modal={false}>
+        <DropdownMenuTrigger />
+        <DropdownMenuContent>
+            <PaneSessionMenuRows pick={pick} />
+        </DropdownMenuContent>
+    </DropdownMenu>
+)
+
+/** As the agent pane shows it: the open session with its menu and "New session", or the list. */
 const Pane = () => {
     const pick = usePaneSessionPick("p1", "agent-1")
     if (!pick.session)
-        return <PaneSessionList pick={pick} onOpen={pick.pick} onNew={pick.startNew} />
+        return (
+            <PaneSessionList
+                pick={pick}
+                agentName="Support triage"
+                onBack={() => undefined}
+                onOpen={pick.pick}
+                onNew={pick.startNew}
+            />
+        )
     return (
         <>
-            <PaneSessionSwitcher pick={pick} />
-            <button data-testid="pane-new-session" onClick={pick.startNew} />
+            <SwitchMenu pick={pick} />
+            <button onClick={pick.startNew}>New session</button>
             <PaneSessions pick={pick} agentId="agent-1" projectId="p1" workspaceId="w1" />
         </>
     )
@@ -162,24 +183,22 @@ const refetchList = () =>
         await queryClient.refetchQueries()
         await new Promise((resolve) => setTimeout(resolve, 0))
     })
-const newSession = () => byId("pane-new-session") as HTMLButtonElement
-/** A row of the picker list (not the picker button itself). */
-const pickerRow = (name: string) =>
-    [...host.querySelectorAll<HTMLButtonElement>("button:not([data-testid])")].find(
-        (button) => button.textContent === name,
-    )
+const newSession = () =>
+    [...host.querySelectorAll("button")].find((node) => node.textContent === "New session")!
+/** The rows of the open menu. */
+const pickerRows = () => [...document.querySelectorAll<HTMLElement>("[role=menuitemradio]")]
+const pickerRow = (name: string) => pickerRows().find((row) => row.textContent === name)
+const checkedRow = () =>
+    pickerRows().find((row) => row.getAttribute("aria-checked") === "true")?.textContent
 
 describe("Pane Sessions (B04)", () => {
     it("shows the latest session at once and switches to the one picked", async () => {
         await render(<Pane />)
         expect(byId("conversation")?.textContent).toBe("s-new")
-        expect(byId("pane-session-switcher")?.textContent).toContain("Zahnwerk GmbH")
-        const older = [...host.querySelectorAll("button")].find(
-            (button) => button.textContent === "Dentalis AG",
-        )
-        await act(async () => older?.click())
+        expect(checkedRow()).toBe("Zahnwerk GmbH")
+        await act(async () => pickerRow("Dentalis AG")?.click())
         expect(byId("conversation")?.textContent).toBe("s-old")
-        expect(byId("pane-session-switcher")?.textContent).toContain("Dentalis AG")
+        expect(checkedRow()).toBe("Dentalis AG")
     })
 
     it("shows a blank session of the agent in place on New session", async () => {
@@ -187,7 +206,7 @@ describe("Pane Sessions (B04)", () => {
         await act(async () => newSession().click())
         expect(byId("conversation")?.textContent).toBe("blank-1")
         expect(byId("conversation")?.getAttribute("data-agent")).toBe("agent-1")
-        expect(byId("pane-session-switcher")?.textContent).toContain("Untitled session")
+        expect(checkedRow()).toBe("Untitled session")
         expect(isSessionFresh("blank-1")).toBe(true)
         expect(router.push).not.toHaveBeenCalled()
     })
@@ -247,7 +266,9 @@ describe("Pane Sessions (B04)", () => {
         rows.shift()
         await refetchList()
         expect(pickerRow("Untitled session")).toBeUndefined()
-        expect(byId("pane-session-switcher")?.textContent).toContain("Weekly check")
+        expect(pickerRow("Weekly check")).toBeUndefined()
+        // The conversation on screen stays.
+        expect(byId("conversation")?.textContent).toBe("blank-1")
     })
 
     it("opens a session row it is given, also one outside the latest sessions", async () => {
@@ -267,7 +288,7 @@ describe("Pane Sessions (B04)", () => {
             return (
                 <>
                     <button data-testid="show-outside" onClick={() => pick.show(outside)} />
-                    <PaneSessionSwitcher pick={pick} />
+                    <SwitchMenu pick={pick} />
                     <PaneSessions pick={pick} agentId="agent-1" projectId="p1" workspaceId="w1" />
                 </>
             )
@@ -276,7 +297,8 @@ describe("Pane Sessions (B04)", () => {
         expect(byId("conversation")?.textContent).toBe("s-0")
         await act(async () => (byId("show-outside") as HTMLButtonElement).click())
         expect(byId("conversation")?.textContent).toBe("s-test")
-        expect(byId("pane-session-switcher")?.textContent).toContain("Summary of unread email")
+        // Not among the latest sessions: no row wears the check.
+        expect(checkedRow()).toBeUndefined()
         // A later read of the list keeps it.
         await refetchList()
         expect(byId("conversation")?.textContent).toBe("s-test")
@@ -285,7 +307,7 @@ describe("Pane Sessions (B04)", () => {
     it("offers New session when the agent has no sessions yet", async () => {
         rows.splice(0, rows.length)
         await render(<Pane />)
-        expect(byId("pane-session-switcher")).toBeNull()
+        expect(pickerRows()).toEqual([])
         expect(host.textContent).toContain("This agent has no sessions yet.")
         await act(async () => newSession().click())
         expect(byId("conversation")?.textContent).toBe("blank-1")
@@ -293,16 +315,44 @@ describe("Pane Sessions (B04)", () => {
 })
 
 describe("Builder chat menu (B03)", () => {
-    const title = (
+    const chat = {project_id: "p1", session_id: "chat-1", name: "Lead outreach system"}
+    const titleOf = (session: typeof chat | undefined) => (
         <BuilderChatTitle
             title="Lead outreach system"
-            session={null}
+            session={session}
             sessionId="chat-1"
             workspaceId="w1"
             projectId="p1"
             userId="user-1"
         />
     )
+    const title = titleOf(chat)
+
+    it("holds the owner's verbs back until it knows whose chat it is", async () => {
+        await render(titleOf(undefined))
+        const disabled = (key: string) => (byId(`menu-${key}`) as HTMLButtonElement).disabled
+        expect(["rename", "archive", "delete"].map(disabled)).toEqual([true, true, true])
+    })
+
+    it("shows the new name at once, and offers Retry when the rename fails", async () => {
+        menu.renamed = false
+        await render(title)
+        await act(async () => (byId("menu-rename") as HTMLButtonElement).click())
+        const field = host.querySelector("input")!
+        await act(async () => {
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
+                field,
+                "Lead finder",
+            )
+            field.dispatchEvent(new Event("input", {bubbles: true}))
+        })
+        await act(async () => field.blur())
+        expect(toasts.show).toHaveBeenCalledWith(
+            expect.objectContaining({text: "Could not rename this chat.", pinned: true}),
+        )
+        expect(host.textContent).toContain("Lead outreach system")
+        menu.renamed = true
+    })
 
     it("offers the session actions and sends every verb but Rename to them", async () => {
         await render(title)

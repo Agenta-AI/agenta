@@ -1,12 +1,11 @@
 {
     "drives": "Volumes",
     "attachTitle": "Volume zuordnen",
-    "noDrives": "Keine Volumes zugeordnet.",
     "home": "Home",
     "readOnly": "Nur lesen",
-    "readOnlyNote": "Der Agent kann die Dateien öffnen.",
+    "readOnlyNote": "Kann die Dateien öffnen.",
     "readWrite": "Lesen und schreiben",
-    "readWriteNote": "Der Agent kann auch Dateien hinzufügen, ändern und löschen.",
+    "readWriteNote": "Kann auch bearbeiten und löschen.",
     "notAvailable": "Nicht verfügbar",
     "limitReached": "Ein Agent kann bis zu 8 Volumes haben.",
     "removeBody": "Das Volume bleibt im Projekt.",
@@ -16,5 +15,11 @@
     "access": "Zugriff",
     "attach": "Zuordnen",
     "attachLeaveDescription": "Änderungen speichern, um dieses Volume dem Agenten zuzuordnen, oder verwerfen?",
-    "removedState": "Dieses Volume ist nicht mehr im Agenten."
+    "removedState": "Dieses Volume ist nicht mehr im Agenten.",
+    "empty": "Behalten Sie die Dateien des Agents zwischen den Ausführungen.",
+    "projectDrives": "Projekt-Volumes",
+    "noDrivesYet": "Noch keine Volumes",
+    "askAdmin": "Bitten Sie einen Projekt-Admin, eines zu erstellen.",
+    "homeUnknown": "Die Volumes des Agents konnten nicht geladen werden. Versuchen Sie es später erneut.",
+    "couldNotAttach": "Das Volume konnte nicht zugeordnet werden."
 }

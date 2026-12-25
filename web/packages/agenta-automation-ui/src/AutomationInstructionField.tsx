@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useMemo, useRef, useState} from "react"
+import {useCallback, useEffect, useMemo, useRef} from "react"
 
 import {
     addsEventText,
@@ -27,8 +27,8 @@ import {useT} from "@agenta/i18n"
 import automationsEditorCatalog from "@agenta/i18n/catalogs/automations.editor"
 import triggerScheduleCatalog from "@agenta/i18n/catalogs/entityUi.triggerSchedule"
 import triggerSharedCatalog from "@agenta/i18n/catalogs/entityUi.triggerShared"
+import {Disclosure} from "@agenta/ui/composed"
 import {Checkbox} from "@agenta/ui/ui"
-import {CaretRight, FileText} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
 import {AutomationField} from "./AutomationField"
@@ -236,7 +236,6 @@ function EventInstruction({
             ? null
             : renderMessagePreview(template, lastEvent, includeEvent && addsEvent)
 
-    const [showPreview, setShowPreview] = useState(false)
     const insertApi = useRef<{insert: (selector: string) => void} | null>(null)
     const onInsert = useCallback((field: EventField) => {
         insertApi.current?.insert(field.selector)
@@ -248,15 +247,15 @@ function EventInstruction({
             helper={t("entityUi.triggerShared.sentEachEvent")}
             error={error}
         >
-            <div className="flex flex-col gap-3">
+            <div className="flex flex-col gap-2">
                 <EventMessageComposer
                     inputsText={inputsText}
                     onChange={onChange}
                     isChat={isChat}
                     primaryKey={primaryKey}
                     insertApi={insertApi}
-                    fields={<EventFieldTags fields={fields} used={used} onInsert={onInsert} />}
                 />
+                <EventFieldTags fields={fields} used={used} onInsert={onInsert} />
                 <label className="flex cursor-pointer items-center gap-2 text-label text-foreground">
                     <Checkbox
                         checked={includeEvent}
@@ -264,47 +263,18 @@ function EventInstruction({
                     />
                     {t("automations.editor.attachEvent")}
                 </label>
-                {/* A closed row, "What the agent gets · Preview ›"; the preview opens under it
-                    (F05 f4). */}
                 {preview === null ? null : (
-                    <div className="flex flex-col border-0 border-b border-solid border-border-muted">
-                        <button
-                            type="button"
-                            aria-expanded={showPreview}
-                            onClick={() => setShowPreview((open) => !open)}
-                            className="flex h-10 w-full cursor-pointer items-center gap-2 border-0 bg-transparent px-1 text-left"
-                        >
-                            <FileText
-                                aria-hidden
-                                size={14}
-                                className="shrink-0 text-muted-foreground"
-                            />
-                            <span className="text-label font-medium text-foreground">
-                                {t("automations.editor.whatAgentGets")}
-                            </span>
-                            {lastEvent ? (
-                                <span className="text-label text-muted-foreground">
-                                    {t("automations.editor.fromLastEvent")}
-                                </span>
-                            ) : null}
-                            <span className="ml-auto truncate text-meta text-muted-foreground">
-                                {t("automations.editor.preview")}
-                            </span>
-                            <CaretRight
-                                aria-hidden
-                                size={10}
-                                weight="fill"
-                                className={`shrink-0 text-muted-foreground transition-transform ${
-                                    showPreview ? "rotate-90" : ""
-                                }`}
-                            />
-                        </button>
-                        {showPreview ? (
-                            <pre className="m-0 mb-3 max-h-80 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-muted px-3 py-2 font-[inherit] text-label text-foreground">
+                    <Disclosure label={t("automations.editor.whatAgentGets")}>
+                        {preview.trim() ? (
+                            <p className="m-0 max-h-80 overflow-y-auto whitespace-pre-wrap break-words rounded-md bg-muted px-3 py-2 text-label text-foreground">
                                 {preview}
-                            </pre>
-                        ) : null}
-                    </div>
+                            </p>
+                        ) : (
+                            <p className="m-0 text-label text-muted-foreground">
+                                {t("automations.editor.nothingSent")}
+                            </p>
+                        )}
+                    </Disclosure>
                 )}
             </div>
         </AutomationField>

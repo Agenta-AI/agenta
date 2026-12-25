@@ -1,3 +1,13 @@
 {
-    "toolsSummary_other": "{{policy}} · {{count}} 个工具"
+    "advanced": "高级",
+    "loading": "正在加载设置",
+    "sandbox": "沙盒",
+    "sandboxHint": "智能体的工具和代码运行的位置。",
+    "runsIn": "运行环境",
+    "edited": "已编辑",
+    "editedNotSaved": "已编辑，尚未保存。",
+    "agentaTools": "Agenta 工具",
+    "agentaToolsHint": "您的智能体在任何运行位置都可以使用的工具。",
+    "buildKit": "构建套件",
+    "buildKitHint": "智能体用来构建自身的工具。"
 }

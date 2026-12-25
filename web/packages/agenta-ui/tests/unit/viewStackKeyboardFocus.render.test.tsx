@@ -4,10 +4,12 @@ import {useState} from "react"
 import {act, cleanup, fireEvent, render, screen, waitFor} from "@testing-library/react"
 import {afterEach, describe, expect, it} from "vitest"
 
+import {PaneShell} from "../../src/shell/pane"
 import {
     defineView,
     useViewForm,
     useViewStack,
+    useViewStep,
     useViewTitle,
     ViewStackHost,
     type ViewDef,
@@ -40,20 +42,32 @@ const fieldView: ViewDef<Record<string, never>> = defineView({
 /** A view with an inner step: the header Back, and Escape, return to the list first. */
 const stepView: ViewDef<Record<string, never>> = defineView({
     id: "test.step",
-    apply: "on_save",
+    apply: "immediate",
     Component: () => {
         const [inStep, setInStep] = useState(false)
         useViewTitle("history")
-        useViewForm({
-            dirty: false,
-            valid: true,
-            save: async () => true,
-            step: inStep ? {title: "step", onBack: () => setInStep(false)} : undefined,
-        })
+        useViewStep(inStep ? {title: "step", onBack: () => setInStep(false)} : null)
         return inStep ? (
             <button>step body</button>
         ) : (
             <button onClick={() => setInStep(true)}>open step</button>
+        )
+    },
+})
+
+/** A rich editor drops the focus on Escape. */
+const editorView: ViewDef<Record<string, never>> = defineView({
+    id: "test.editor",
+    apply: "on_save",
+    Component: () => {
+        useViewTitle("editor")
+        useViewForm({dirty: true, blocked: null, save: async () => true})
+        return (
+            <input
+                aria-label="editor"
+                autoFocus
+                onKeyDown={(event) => event.key === "Escape" && event.currentTarget.blur()}
+            />
         )
     },
 })
@@ -67,6 +81,9 @@ const Root = () => {
             </button>
             <button onClick={() => void stack.open(fieldView, {}, {kind: "project"})}>
                 open field
+            </button>
+            <button onClick={() => void stack.open(editorView, {}, {kind: "project"})}>
+                open editor
             </button>
             <button onClick={() => void stack.open(stepView, {}, {kind: "project"})}>
                 open step view
@@ -87,9 +104,11 @@ const Root = () => {
 
 const renderHost = () =>
     render(
-        <ViewStackHost rootTitle="Agent">
-            <Root />
-        </ViewStackHost>,
+        <PaneShell layout={{kind: "docked", size: "regular"}}>
+            <ViewStackHost rootTitle="Agent">
+                <Root />
+            </ViewStackHost>
+        </PaneShell>,
     )
 
 /** Click with the focus a real click gives the button. */
@@ -117,6 +136,21 @@ describe("ViewStackHost focus and Escape", () => {
         await press("open field")
         const field = await screen.findByLabelText("name")
         await waitFor(() => expect(document.activeElement).toBe(field))
+    })
+
+    it("Keep editing leaves the focus in the view, so the next Escape asks again", async () => {
+        renderHost()
+        await press("open editor")
+        const field = await screen.findByLabelText("editor")
+        await waitFor(() => expect(document.activeElement).toBe(field))
+        escape()
+        await screen.findByRole("alertdialog")
+        expect(document.activeElement?.textContent).toBe("Keep editing")
+        escape()
+        await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
+        await waitFor(() => expect(document.activeElement).toBe(openView()))
+        escape()
+        await screen.findByRole("alertdialog")
     })
 
     it("back returns focus to the element that opened the view", async () => {

@@ -137,6 +137,7 @@ export const SkillListScreen = ({
         useMemo(() => rows.map((row) => ({id: row.id, name: row.title})), [rows]),
         query.isPending,
         query.isError,
+        () => void invalidateSkillsListCache(),
     )
     // The group headings are text, so the groups are cut again when the language changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -221,8 +222,8 @@ export const SkillListScreen = ({
         [base, router],
     )
     const onUpload = useCallback(
-        (scan: Promise<SkillUploadScan>) => {
-            setPendingUpload({scan})
+        (scan: Promise<SkillUploadScan>, name: string) => {
+            setPendingUpload({scan, name})
             void router.push(skillCreateHref(base, "upload"))
         },
         [base, router, setPendingUpload],

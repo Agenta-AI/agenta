@@ -8,8 +8,8 @@ import type {StoryScope} from "../../.storybook/decorators/withAgentaData"
  * twelve runs in 30 days, one test capture, one skipped run and one failed run.
  */
 
-export const AUTOMATION_ID = "sch-daily-summary"
-export const INSTRUCTION = "Summarize yesterday's support tickets and post the digest to #ops."
+const AUTOMATION_ID = "sch-daily-summary"
+const INSTRUCTION = "Summarize yesterday's support tickets and post the digest to #ops."
 
 export const DAILY_SUMMARY = {
     id: AUTOMATION_ID,
@@ -51,7 +51,7 @@ const run = (
         ...extra,
     }) as TriggerDelivery
 
-export const RUNS: TriggerDelivery[] = [
+const RUNS: TriggerDelivery[] = [
     run(1, at(0, 9)),
     run(2, at(0, 8, 41), {data: {is_test: true}}),
     run(3, at(1, 9)),

@@ -1,16 +1,30 @@
 /** An item view whose item left the agent while open: one line and Back. */
+import type {ReactNode} from "react"
+
 import {useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
-import {Button} from "@agenta/ui/ui"
+import {EmptyBlock} from "@agenta/ui/composed"
+import {PaneBody} from "@agenta/ui/pane"
+import {ArrowLeft} from "@phosphor-icons/react"
 
-export function RemovedItemState({message, onBack}: {message: string; onBack: () => void}) {
+export function RemovedItemState({
+    icon,
+    message,
+    onBack,
+}: {
+    /** The section's icon. */
+    icon: ReactNode
+    message: string
+    onBack: () => void
+}) {
     const t = useT(commonCatalog)
     return (
-        <div className="flex flex-col items-start gap-3 px-4 py-6 text-label">
-            <span className="text-muted-foreground">{message}</span>
-            <Button variant="outline" size="sm" onClick={onBack}>
-                {t("common.back")}
-            </Button>
-        </div>
+        <PaneBody>
+            <EmptyBlock
+                icon={icon}
+                title={message}
+                action={{label: t("common.back"), icon: <ArrowLeft />, onSelect: onBack}}
+            />
+        </PaneBody>
     )
 }

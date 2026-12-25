@@ -37,10 +37,6 @@ export const agentAutoCommitStatusAtomFamily = atomFamily((_revisionId: string) 
     atom<AgentAutoCommitStatus>("idle"),
 )
 
-export const agentAutoCommitErrorAtomFamily = atomFamily((_revisionId: string) =>
-    atom<string | null>(null),
-)
-
 /** A flush is armed. The header needs it to tell "about to save" from "dirty, nobody is coming". */
 export const agentAutoCommitScheduledAtomFamily = atomFamily((_revisionId: string) => atom(false))
 
@@ -153,13 +149,12 @@ const schedule = (
 }
 
 /**
- * Stand down. A failed save keeps its error while the draft is still unsaved; once clean the
+ * Stand down. A failed save stays failed while the draft is still unsaved; once clean the
  * warning is stale and would strand the header on "Not saved" with nothing left to retry.
  */
 const settleIdle = (store: Store, revisionId: string, blocker: "skip" | "clean") => {
     clearTimer(store, revisionId)
     if (blocker === "clean") {
-        store.set(agentAutoCommitErrorAtomFamily(revisionId), null)
         store.set(agentAutoCommitStatusAtomFamily(revisionId), "idle")
     } else if (store.get(agentAutoCommitStatusAtomFamily(revisionId)) !== "error") {
         store.set(agentAutoCommitStatusAtomFamily(revisionId), "idle")
@@ -177,7 +172,6 @@ const forgetRevision = (store: Store, revisionId: string) => {
     if (store.get(workflowMolecule.selectors.isDirty(revisionId))) return
     clearTimer(store, revisionId)
     agentAutoCommitStatusAtomFamily.remove(revisionId)
-    agentAutoCommitErrorAtomFamily.remove(revisionId)
     agentAutoCommitScheduledAtomFamily.remove(revisionId)
 }
 
@@ -209,7 +203,6 @@ const runFlush = async (
 
         if (result.success) {
             store.set(agentAutoCommitStatusAtomFamily(revisionId), "idle")
-            store.set(agentAutoCommitErrorAtomFamily(revisionId), null)
             // The commit atom invalidates everything BUT the latest-revision query, which an
             // unattended writer notices: the next read keeps answering with the superseded id.
             const workflowId = store.get(workflowMolecule.selectors.data(revisionId))?.workflow_id
@@ -234,10 +227,6 @@ const runFlush = async (
         }
 
         store.set(agentAutoCommitStatusAtomFamily(revisionId), "error")
-        store.set(
-            agentAutoCommitErrorAtomFamily(revisionId),
-            result.error?.message ?? "Couldn't save changes",
-        )
         return false
     } finally {
         inFlight.delete(revisionId)
@@ -253,7 +242,6 @@ const scheduleAgentAutoCommit = (revisionId: string) => {
         return
     }
     // A fresh edit supersedes a standing failure — re-arm the normal timer.
-    store.set(agentAutoCommitErrorAtomFamily(revisionId), null)
     if (store.get(agentAutoCommitStatusAtomFamily(revisionId)) === "error") {
         store.set(agentAutoCommitStatusAtomFamily(revisionId), "idle")
     }

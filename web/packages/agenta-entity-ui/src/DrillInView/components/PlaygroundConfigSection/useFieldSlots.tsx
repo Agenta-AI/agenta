@@ -392,9 +392,8 @@ export function useFieldSlots({
                 isAgentMarker(fieldSchema?.["x-ag-type-ref"]) ||
                 isAgentMarker(fieldSchema?.["x-ag-type"])
             ) {
-                // pt-0 (not py-3) tightens the gap between the region header and the first section
-                // row; pb-3 keeps the bottom breathing room. The loading fallback below matches.
-                return <div className="px-4 pb-3 pt-0">{props.defaultRender()}</div>
+                // The host sets the inset of the agent's sections (a pane, a page, a drawer).
+                return props.defaultRender()
             }
 
             return (

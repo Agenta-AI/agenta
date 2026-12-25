@@ -1,10 +1,10 @@
-import {useCallback, useMemo, useRef, useState} from "react"
+import {useCallback, useRef, useState} from "react"
 
 import type {Automation} from "@agenta/automation-ui"
 import {getScheduleMessagePreview} from "@agenta/entities/gatewayTrigger"
 import {createT} from "@agenta/i18n"
 import automationsScreensCatalog from "@agenta/i18n/catalogs/automations.screens"
-import {message} from "@agenta/ui/app-message"
+import {usePaneToast} from "@agenta/ui/pane"
 
 import {useStartTaskSession} from "../chat/useStartTaskSession"
 
@@ -12,13 +12,13 @@ import {runNowText} from "./runNowText"
 
 const tNow = createT(automationsScreensCatalog)
 
-export const RUN_NOW_BLOCKED_TEXT = {
+const RUN_NOW_BLOCKED_TEXT = {
     agent: "automations.screens.blockedAgent",
     instruction: "automations.screens.blockedInstruction",
     dirty: "automations.screens.blockedDirty",
 } as const
 
-export type RunNowBlockedReason = keyof typeof RUN_NOW_BLOCKED_TEXT
+type RunNowBlockedReason = keyof typeof RUN_NOW_BLOCKED_TEXT
 
 export const runNowBlockedReason = ({
     agentId,
@@ -36,55 +36,61 @@ export const runNowBlockedReason = ({
     return null
 }
 
+const blockedReasonOf = (automation: Automation, dirty = false) =>
+    runNowBlockedReason({
+        agentId: automation.agentId,
+        // Read off the stored inputs, so no agent schema has to load first.
+        instruction: getScheduleMessagePreview(automation.raw.data?.inputs_fields).trim(),
+        dirty,
+    })
+
 /**
- * "Run now" for every entry point of this app (the detail button, the list row menu, the empty
- * run history, the panel's run history view): a NEW session with the bound agent, the
- * automation's message sent as its first turn, and the screen moves to it. No delivery is
- * written, so the run does not show in the run history.
- *
- * One hook so every entry point refuses for the same reasons. `run` shows the reason as a toast
- * when it is blocked (a menu item has no disabled-with-tooltip state); a button reads `blocked`
- * and disables itself instead. A second call while one is in flight does nothing.
+ * Starts a run: a new session with the bound agent, the saved message as its first turn, and the
+ * screen moves to it. A second call while one is in flight does nothing.
  */
+export const useStartAutomationRun = (base: string) => {
+    const startTask = useStartTaskSession(base)
+    const toast = usePaneToast()
+    const [starting, setStarting] = useState(false)
+    const inFlight = useRef(false)
+    const start = useCallback(
+        async (automation: Automation) => {
+            if (inFlight.current) return
+            const blocked = blockedReasonOf(automation)
+            // A menu row has no place for a reason; a button reads it before the press.
+            if (blocked !== null || !automation.agentId) {
+                toast.show({kind: "error", text: tNow(RUN_NOW_BLOCKED_TEXT[blocked ?? "agent"])})
+                return
+            }
+            inFlight.current = true
+            setStarting(true)
+            try {
+                const text = await runNowText(automation)
+                // No text: the events could not be read, or the pills came to nothing.
+                if (text) await startTask(automation.agentId, text)
+            } finally {
+                inFlight.current = false
+                setStarting(false)
+            }
+        },
+        [startTask, toast],
+    )
+    return {start, starting}
+}
+
+/** "Run now" of one open automation: disabled with its reason. */
 export const useAutomationRunNow = (
     automation: Automation | null,
     base: string,
     {dirty = false}: {dirty?: boolean} = {},
 ) => {
-    const startTask = useStartTaskSession(base)
-    const [starting, setStarting] = useState(false)
-    const inFlight = useRef(false)
-
-    // Shape-agnostic: the message is read straight off the stored inputs, so no agent schema has
-    // to resolve before "Run now" can be pressed.
-    const instruction = useMemo(
-        () => getScheduleMessagePreview(automation?.raw.data?.inputs_fields).trim(),
-        [automation?.raw.data?.inputs_fields],
-    )
-    const blocked = automation
-        ? runNowBlockedReason({agentId: automation.agentId, instruction, dirty})
-        : "agent"
-    const blockedText = blocked ? tNow(RUN_NOW_BLOCKED_TEXT[blocked]) : undefined
-
-    const run = useCallback(async () => {
-        if (!automation || inFlight.current) return
-        if (blocked !== null || !automation.agentId) {
-            if (blocked !== null) message.error(tNow(RUN_NOW_BLOCKED_TEXT[blocked]))
-            return
-        }
-        inFlight.current = true
-        setStarting(true)
-        try {
-            const text = await runNowText(automation)
-            // Null: the deliveries call failed. Empty: the pills resolved to nothing. Either way
-            // there is no message, so no session opens.
-            // Awaited, so a second press waits until the screen has moved to the new session.
-            if (text) await startTask(automation.agentId, text)
-        } finally {
-            inFlight.current = false
-            setStarting(false)
-        }
-    }, [automation, blocked, startTask])
-
-    return {blocked, blockedText, starting, run}
+    const {start, starting} = useStartAutomationRun(base)
+    const blocked = automation ? blockedReasonOf(automation, dirty) : "agent"
+    return {
+        blockedText: blocked ? tNow(RUN_NOW_BLOCKED_TEXT[blocked]) : undefined,
+        starting,
+        run: async () => {
+            if (automation && blocked === null) await start(automation)
+        },
+    }
 }

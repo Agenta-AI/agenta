@@ -149,17 +149,6 @@ export const OpenAiKeyRejected: Story = {
     play: ({canvasElement}) => pasteKey(canvasElement, "Paste your OpenAI API key"),
 }
 
-/** F11 f1: the key works and "Harnesses" is open. */
-export const HarnessesOpen: Story = {
-    args: {kind: "openai"},
-    beforeEach: answerProbe(PROBE_ANSWERS.works),
-    play: async ({canvasElement}) => {
-        await pasteKey(canvasElement, "Paste your OpenAI API key")
-        const canvas = within(canvasElement)
-        await userEvent.click(await canvas.findByRole("button", {name: /Harnesses/}))
-    },
-}
-
 /** F11 f2: an existing connection; the saved choice at once, the list updated in the background. */
 export const EditConnection: Story = {
     args: {kind: "openai", connectionId: OPENAI_CONNECTION_ID},
@@ -171,15 +160,6 @@ export const Azure: Story = {args: {kind: "azure"}}
 
 /** F11 f4: AWS Bedrock signing in with one API key. */
 export const BedrockApiKey: Story = {args: {kind: "bedrock"}}
-
-/** F11 f5: AWS Bedrock signing in with access keys. */
-export const BedrockAccessKeys: Story = {
-    args: {kind: "bedrock"},
-    play: async ({canvasElement}) => {
-        const canvas = within(canvasElement)
-        await userEvent.click(await canvas.findByRole("radio", {name: /Access keys/}))
-    },
-}
 
 /** F11 f6: Google Vertex AI, with the 10-row credentials box. */
 export const Vertex: Story = {args: {kind: "vertex_ai"}}

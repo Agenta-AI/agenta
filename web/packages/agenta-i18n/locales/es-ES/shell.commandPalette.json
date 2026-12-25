@@ -6,8 +6,10 @@
     "groupPages": "Páginas",
     "groupPrompts": "Prompts",
     "newAgent": "Nuevo agente",
-    "nothingMatches": "No hay coincidencias. Prueba con otra palabra.",
+    "nothingMatches": "No hay coincidencias",
     "placeholder": "Buscar sesiones, agentes, páginas…",
     "searching": "Buscando…",
-    "goTo": "Ir a {{page}}"
+    "goTo": "Ir a {{page}}",
+    "tryAnotherWord": "Prueba con otra palabra.",
+    "retry": "Reintentar"
 }

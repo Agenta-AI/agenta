@@ -37,7 +37,7 @@ src/
 │   ├── presentational/          # @agenta/ui/components/presentational
 │   ├── selection/               # @agenta/ui/components/selection
 │   ├── select-llm-provider/     # @agenta/ui/select-llm-provider
-│   └── EntityCard.tsx, DropdownButton.tsx
+│   └── DropdownButton.tsx
 └── index.ts         # root barrel (kept for old callers; import a subpath instead)
 ```
 

@@ -1,189 +1,78 @@
 // @vitest-environment jsdom
 /**
- * "Run now" keeps today's browser path: a new session with the automation's message, and the
- * screen moves to it. The detail button and the list row menu call the one hook and refuse for
- * the same reasons.
+ * "Run now" from a page: a new session with the automation's message. An open automation reads why
+ * it cannot run before the press; a menu row says it in a toast.
  */
-import {act, createElement} from "react"
-
 import type {Automation} from "@agenta/automation-ui"
-import {createRoot, type Root} from "react-dom/client"
-import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
-
-import {AutomationActionsMenu} from "@/features/automations/AutomationActionsMenu"
-import {AutomationRunNowButton} from "@/features/automations/AutomationRunNowButton"
+import {act, renderHook} from "@testing-library/react"
+import {beforeEach, describe, expect, it, vi} from "vitest"
 
 const startTask = vi.hoisted(() => vi.fn())
-const toastError = vi.hoisted(() => vi.fn())
-const hookCalls = vi.hoisted(() => [] as string[])
-
-vi.mock("next/router", () => ({useRouter: () => ({push: vi.fn(), basePath: "/m"})}))
+const toast = vi.hoisted(() => ({show: vi.fn(), dismiss: vi.fn()}))
 vi.mock("@/features/chat/useStartTaskSession", () => ({useStartTaskSession: () => startTask}))
 vi.mock("@/features/automations/runNowText", () => ({
     runNowText: async () => "Summarize yesterday's tickets",
 }))
-vi.mock("@agenta/ui/app-message", () => ({
-    message: {error: toastError, success: vi.fn(), info: vi.fn()},
-}))
-vi.mock("@agenta/automation-ui", () => ({
-    useAutomation: () => ({remove: vi.fn(), setActive: vi.fn()}),
-}))
-vi.mock("@/features/automations/useAutomationRunNow", async (importOriginal) => {
-    const actual =
-        await importOriginal<typeof import("@/features/automations/useAutomationRunNow")>()
-    return {
-        ...actual,
-        useAutomationRunNow: (...args: Parameters<typeof actual.useAutomationRunNow>) => {
-            hookCalls.push(args[0]?.id ?? "")
-            return actual.useAutomationRunNow(...args)
-        },
-    }
-})
+vi.mock("@agenta/ui/pane", () => ({usePaneToast: () => toast}))
 
-const automation = (overrides: Partial<Automation> = {}) =>
+import {
+    useAutomationRunNow,
+    useStartAutomationRun,
+} from "@/features/automations/useAutomationRunNow"
+
+const automation = (overrides: Record<string, unknown> = {}) =>
     ({
         id: "sch-1",
         kind: "schedule",
-        name: "Daily summary",
         agentId: "agent-1",
-        isActive: true,
         raw: {data: {inputs_fields: {message: "Summarize yesterday's tickets"}}},
         ...overrides,
     }) as unknown as Automation
 
-let container: HTMLDivElement
-let root: Root
-
 beforeEach(() => {
-    ;(globalThis as {IS_REACT_ACT_ENVIRONMENT?: boolean}).IS_REACT_ACT_ENVIRONMENT = true
     startTask.mockReset()
-    toastError.mockReset()
-    hookCalls.length = 0
-    // The open tooltip measures its trigger.
-    vi.stubGlobal(
-        "ResizeObserver",
-        class {
-            observe() {}
-            unobserve() {}
-            disconnect() {}
-        },
-    )
-    container = document.createElement("div")
-    document.body.appendChild(container)
-    root = createRoot(container)
+    toast.show.mockReset()
 })
 
-afterEach(() => {
-    act(() => root.unmount())
-    container.remove()
-    vi.unstubAllGlobals()
-})
+describe("Run now of an open automation", () => {
+    const open = (saved: Automation, dirty = false) =>
+        renderHook(() => useAutomationRunNow(saved, "/w/ws/p/pr", {dirty})).result
 
-const flush = () => act(async () => await new Promise((resolve) => setTimeout(resolve, 0)))
-
-// The reason is the button's tooltip; focus on its wrapper opens it.
-const tooltipText = () => {
-    const wrapper = container.querySelector("button")?.parentElement as HTMLElement
-    act(() => {
-        wrapper.dispatchEvent(new FocusEvent("focusin", {bubbles: true}))
-    })
-    return document.querySelector("[role=tooltip]")?.textContent ?? ""
-}
-
-describe("Run now", () => {
-    it("starts a new session with the automation's message from the button", async () => {
-        act(() =>
-            root.render(
-                createElement(AutomationRunNowButton, {
-                    automation: automation(),
-                    base: "/w/ws/p/pr",
-                    dirty: false,
-                }),
-            ),
-        )
-        expect(hookCalls).toContain("sch-1")
-        const button = container.querySelector("button") as HTMLButtonElement
-        expect(button.disabled).toBe(false)
-        act(() => button.click())
-        await flush()
+    it("starts a session with the message", async () => {
+        const result = open(automation())
+        expect(result.current.blockedText).toBeUndefined()
+        await act(() => result.current.run())
         expect(startTask).toHaveBeenCalledWith("agent-1", "Summarize yesterday's tickets")
     })
 
-    it("is blocked with the production reason while settings have unsaved edits", () => {
-        act(() =>
-            root.render(
-                createElement(AutomationRunNowButton, {
-                    automation: automation(),
-                    base: "/w/ws/p/pr",
-                    dirty: true,
-                }),
-            ),
+    it("says why it cannot run, and starts nothing", async () => {
+        const unsaved = open(automation(), true)
+        expect(unsaved.current.blockedText).toContain("Save your changes first")
+        await act(() => unsaved.current.run())
+        expect(open(automation({raw: {data: {inputs_fields: {}}}})).current.blockedText).toBe(
+            "Add an instruction to test this automation",
         )
-        const button = container.querySelector("button") as HTMLButtonElement
-        expect(button.disabled).toBe(true)
-        expect(tooltipText().startsWith("Save your changes first")).toBe(true)
-    })
-
-    it("is blocked when the automation has no instruction", () => {
-        act(() =>
-            root.render(
-                createElement(AutomationRunNowButton, {
-                    automation: automation({raw: {data: {inputs_fields: {}}}} as never),
-                    base: "/w/ws/p/pr",
-                    dirty: false,
-                }),
-            ),
-        )
-        expect((container.querySelector("button") as HTMLButtonElement).disabled).toBe(true)
-        expect(tooltipText()).toBe("Add an instruction to test this automation")
-    })
-
-    it("starts the same session from the list row menu, through the same hook", async () => {
-        act(() =>
-            root.render(
-                createElement(AutomationActionsMenu, {
-                    automation: automation(),
-                    base: "/w/ws/p/pr",
-                    surface: "list",
-                }),
-            ),
-        )
-        expect(hookCalls).toContain("sch-1")
-        const trigger = container.querySelector("button") as HTMLButtonElement
-        act(() => {
-            trigger.focus()
-            trigger.dispatchEvent(new KeyboardEvent("keydown", {key: "Enter", bubbles: true}))
-        })
-        const item = [...document.querySelectorAll("[role=menuitem]")].find(
-            (element) => element.textContent === "Run now",
-        ) as HTMLElement
-        expect(item).toBeTruthy()
-        act(() => item.click())
-        await flush()
-        expect(startTask).toHaveBeenCalledWith("agent-1", "Summarize yesterday's tickets")
-    })
-
-    it("tells the reason in a toast when the row menu cannot run", async () => {
-        act(() =>
-            root.render(
-                createElement(AutomationActionsMenu, {
-                    automation: automation({agentId: null} as never),
-                    base: "/w/ws/p/pr",
-                    surface: "list",
-                }),
-            ),
-        )
-        const trigger = container.querySelector("button") as HTMLButtonElement
-        act(() => {
-            trigger.focus()
-            trigger.dispatchEvent(new KeyboardEvent("keydown", {key: "Enter", bubbles: true}))
-        })
-        const item = [...document.querySelectorAll("[role=menuitem]")].find(
-            (element) => element.textContent === "Run now",
-        ) as HTMLElement
-        act(() => item.click())
-        await flush()
         expect(startTask).not.toHaveBeenCalled()
-        expect(toastError).toHaveBeenCalledWith("Pick the agent this automation runs first")
+    })
+})
+
+describe("Run now of a list row", () => {
+    it("starts one session for two quick presses", async () => {
+        const {result} = renderHook(() => useStartAutomationRun("/w/ws/p/pr"))
+        await act(async () => {
+            void result.current.start(automation())
+            void result.current.start(automation())
+        })
+        expect(startTask).toHaveBeenCalledTimes(1)
+    })
+
+    it("tells the reason in a toast", async () => {
+        const {result} = renderHook(() => useStartAutomationRun("/w/ws/p/pr"))
+        await act(() => result.current.start(automation({agentId: null})))
+        expect(startTask).not.toHaveBeenCalled()
+        expect(toast.show).toHaveBeenCalledWith({
+            kind: "error",
+            text: "Pick the agent this automation runs first",
+        })
     })
 })

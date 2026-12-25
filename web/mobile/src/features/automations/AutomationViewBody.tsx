@@ -1,206 +1,181 @@
 import {useCallback, useEffect, useRef, useState} from "react"
 
 import {
+    AutomationDeleteDialog,
     AutomationDetailBody,
-    AutomationPaneSkeleton,
-    useAutomation,
+    AutomationViewSkeleton,
+    triggerCatalogView,
     useAutomationEditor,
+    useRunPersonNotice,
 } from "@agenta/automation-ui"
-import {useAutomationDelete} from "@agenta/entity-ui/drill-in"
-import {createT, useT} from "@agenta/i18n"
+import type {TriggerDelivery} from "@agenta/entities/gatewayTrigger"
+import {useT} from "@agenta/i18n"
 import automationsEditorCatalog from "@agenta/i18n/catalogs/automations.editor"
-import automationsPanelCatalog from "@agenta/i18n/catalogs/automations.panel"
 import automationsScreensCatalog from "@agenta/i18n/catalogs/automations.screens"
-import {message} from "@agenta/ui/app-message"
-import {EmptyState} from "@agenta/ui/composed"
+import {EmptyBlock} from "@agenta/ui/composed"
+import {PaneBody, PaneLoadView, usePaneToast} from "@agenta/ui/pane"
 import {
-    Alert,
-    AlertDialog,
-    AlertDialogCancel,
-    AlertDialogContent,
-    AlertDialogDescription,
-    AlertDialogFooter,
-    AlertDialogHeader,
-    AlertDialogTitle,
-    Button,
-} from "@agenta/ui/ui"
-import {useViewForm, useViewTitle, ViewFooterStart, type ViewProps} from "@agenta/ui/view-stack"
+    useViewForm,
+    useViewHeader,
+    useViewTitle,
+    ViewFooterStart,
+    type ViewProps,
+} from "@agenta/ui/view-stack"
 import {Lightning, Trash} from "@phosphor-icons/react"
 
-import {automationRunHistoryView} from "./automationRunHistoryView"
-import {AutomationRunNowButton} from "./AutomationRunNowButton"
-import type {AutomationViewParams} from "./automationView"
-
-const tNow = createT(automationsScreensCatalog)
+import {
+    automationRunHistoryView,
+    automationRunView,
+    type AutomationViewParams,
+} from "./automationView"
+import {useReportOpenAutomation} from "./openAutomation"
+import {useAutomationRunNow} from "./useAutomationRunNow"
 
 const AutomationViewBody = ({params, target, nav}: ViewProps<AutomationViewParams>) => {
-    const t = useT(automationsScreensCatalog, automationsPanelCatalog)
-    const tEditor = useT(automationsEditorCatalog)
-    const editor = useAutomationEditor(params.automationId)
-    const {remove} = useAutomation(params.automationId, params.kind)
-    const base = `/w/${params.workspaceId}/p/${params.projectId}`
-    const [confirmDelete, setConfirmDelete] = useState(false)
+    const t = useT(automationsScreensCatalog, automationsEditorCatalog)
+    const {automationId, workspaceId, projectId, place} = params
+    const toast = usePaneToast()
+    const editor = useAutomationEditor(automationId)
+    const {load, dirty} = editor
+    const open = load.kind === "ready" ? load.value : null
+    const automation = open?.automation ?? null
+    const runNow = useAutomationRunNow(automation, `/w/${workspaceId}/p/${projectId}`, {dirty})
+    const personNotice = useRunPersonNotice(automation, editor.draft.agentId, dirty)
+    const [deleting, setDeleting] = useState(false)
+    const [saveRefused, setSaveRefused] = useState(false)
+    const filtersMissing = editor.filtersMissing
+    useReportOpenAutomation(automationId)
 
-    useViewTitle(editor.automation?.name || t("automations.screens.detailFallbackTitle"))
+    useViewTitle(
+        load.kind === "loading"
+            ? null
+            : automation?.name || t("automations.screens.detailFallbackTitle"),
+    )
+    useViewHeader({
+        menu: automation
+            ? [
+                  {
+                      key: "delete",
+                      label: t("automations.screens.deleteAutomation"),
+                      icon: <Trash aria-hidden />,
+                      tone: "destructive",
+                      onSelect: () => setDeleting(true),
+                  },
+              ]
+            : [],
+    })
     useViewForm({
-        dirty: editor.dirty,
-        valid: true,
-        // The automation stays open after Save; a failed save says so itself, so it stays too.
+        dirty,
+        blocked: editor.waiting ? t("automations.editor.loadingAgent") : null,
         closeOnSave: false,
-        save: async () => (await editor.save()) || "stay",
+        save: async () => {
+            if (filtersMissing) {
+                // The field says which part is missing.
+                setSaveRefused(true)
+                return "stay"
+            }
+            const saved = await editor.save()
+            if (saved) toast.show({kind: "success", text: t("automations.editor.changesSaved")})
+            return saved
+        },
+        saveErrorText: t("automations.editor.saveFailed"),
         leaveDescription: t("automations.screens.leaveMessage"),
+        // Nothing to save without an automation.
+        ...(automation ? {} : {actionRow: false}),
     })
 
-    const openRuns = useCallback(
-        (runId?: string) => {
-            if (!nav.push) return
-            void nav.push(
+    const openHistory = useCallback(
+        () =>
+            void nav.push?.(
                 automationRunHistoryView,
-                {
-                    automationId: params.automationId,
-                    kind: params.kind,
-                    workspaceId: params.workspaceId,
-                    projectId: params.projectId,
-                    runId,
-                    // The settings are covered while the history is open, so this stays true.
-                    unsavedSettings: editor.dirty,
-                },
+                {automationId, workspaceId, projectId, place, unsavedSettings: dirty},
                 target,
-            )
-        },
-        [editor.dirty, nav, params, target],
+            ),
+        [automationId, dirty, nav, place, projectId, target, workspaceId],
     )
-
-    // The row menu's "Run history" opens this view with `openRuns`: the history goes on top once,
-    // as soon as the stack can take it, so Back lands on the automation.
-    const openedRuns = useRef(false)
+    const openRun = (run: TriggerDelivery) => {
+        if (!run.id) return
+        void nav.push?.(
+            automationRunView,
+            {runId: run.id, run, agentId: automation?.agentId ?? null, workspaceId, projectId},
+            target,
+        )
+    }
+    // Once, on the first paint: Back then lands on the automation.
+    const historyOpened = useRef(false)
     useEffect(() => {
-        if (!params.openRuns || openedRuns.current || !nav.push) return
-        openedRuns.current = true
-        openRuns()
-    }, [nav.push, openRuns, params.openRuns])
-
-    // Deleted: nothing is left to save, so the view leaves without asking.
-    const onDelete = useCallback(async () => {
-        await remove(params.automationId)
-        message.success(tNow("automations.screens.deleted"))
-        nav.cancel()
-    }, [nav, params.automationId, remove])
-    const deletion = useAutomationDelete({onDelete, onClose: () => setConfirmDelete(false)})
-
-    if (editor.loading) return <AutomationPaneSkeleton />
-    if (editor.loadFailed)
-        return (
-            <div className="p-4">
-                <Alert
-                    type="error"
-                    showIcon
-                    message={t("automations.screens.loadOneFailed")}
-                    description={t("automations.screens.loadOneFailedBody")}
-                    action={
-                        <Button
-                            variant="outline"
-                            size="compact"
-                            onClick={() => void editor.retry()}
-                        >
-                            {tEditor("automations.editor.tryAgain")}
-                        </Button>
-                    }
-                />
-            </div>
-        )
-    if (!editor.automation || !editor.preview)
-        return (
-            <EmptyState
-                className="px-4 py-14"
-                image={<Lightning aria-hidden />}
-                title={t("automations.screens.noLongerExists")}
-                description={t("automations.screens.noLongerExistsBody")}
-            >
-                <Button variant="outline" size="compact" onClick={() => nav.cancel()}>
-                    {t("automations.screens.backToAutomations")}
-                </Button>
-            </EmptyState>
-        )
+        if (!params.openRuns || historyOpened.current) return
+        historyOpened.current = true
+        openHistory()
+    }, [openHistory, params.openRuns])
 
     return (
-        <div className="flex h-full min-h-0 flex-col">
-            <div className="ag-scroll-no-bar min-h-0 flex-1 overflow-y-auto">
-                <AutomationDetailBody
-                    automation={editor.automation}
-                    preview={editor.preview}
-                    agentName={editor.agentName}
-                    className="flex min-w-0 flex-col px-4 pb-6 pt-4"
-                    panel
-                    hideSaveBar
-                    onOpenRunHistory={openRuns}
-                    failureReason={editor.failureReason}
-                    dirty={editor.dirty}
-                    saving={editor.saving}
-                    onRename={editor.onRename}
-                    onChangeCron={editor.setCron}
-                    onSelectEvent={editor.setEvent}
-                    onChangeInputs={editor.setInputs}
-                    includeEvent={editor.draft.includeEvent}
-                    onChangeIncludeEvent={editor.setIncludeEvent}
-                    onToggle={editor.onToggle}
-                    onDiscard={editor.discard}
-                    onSave={() => void editor.save()}
-                    runNow={
-                        <AutomationRunNowButton
-                            automation={editor.automation}
-                            base={base}
-                            dirty={editor.dirty}
-                        />
-                    }
-                />
-            </div>
-            <ViewFooterStart>
-                <Button
-                    type="button"
-                    variant="destructive-ghost"
-                    size="compact"
-                    className="-ml-2"
-                    onClick={() => setConfirmDelete(true)}
-                >
-                    <Trash data-icon="inline-start" />
-                    {t("automations.screens.delete")}
-                </Button>
-            </ViewFooterStart>
-            <AlertDialog
-                open={confirmDelete}
-                onOpenChange={(next) => (next ? undefined : deletion.close())}
+        <PaneBody>
+            <PaneLoadView
+                load={load}
+                label={t("automations.screens.loadingOne")}
+                skeleton={<AutomationViewSkeleton />}
             >
-                <AlertDialogContent data-testid="automation-delete-dialog">
-                    <AlertDialogHeader>
-                        <AlertDialogTitle>{t("automations.screens.deleteTitle")}</AlertDialogTitle>
-                        <AlertDialogDescription>
-                            {t("automations.screens.deleteMessage", {name: editor.automation.name})}
-                        </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    {deletion.failed ? (
-                        <p role="alert" className="m-0 text-label text-destructive">
-                            {t("automations.panel.deleteFailed")}
-                        </p>
-                    ) : null}
-                    <AlertDialogFooter>
-                        {/* Focus starts on Cancel when the dialog opens. */}
-                        <AlertDialogCancel asChild>
-                            <Button variant="outline" disabled={deletion.pending}>
-                                {t("automations.screens.cancel")}
-                            </Button>
-                        </AlertDialogCancel>
-                        <Button
-                            variant="destructive"
-                            disabled={deletion.pending}
-                            onClick={() => void deletion.remove()}
-                        >
-                            {t("automations.screens.delete")}
-                        </Button>
-                    </AlertDialogFooter>
-                </AlertDialogContent>
-            </AlertDialog>
-        </div>
+                {(ready) =>
+                    ready ? (
+                        <AutomationDetailBody
+                            open={ready}
+                            editor={editor}
+                            canRebind={place === "page"}
+                            runNow={{
+                                onRun: () => void runNow.run(),
+                                busy: runNow.starting,
+                                blockedReason: runNow.blockedText,
+                            }}
+                            onOpenRun={openRun}
+                            onOpenHistory={openHistory}
+                            onConnectApp={() =>
+                                void nav.push?.(triggerCatalogView, {}, target, editor.setEvent)
+                            }
+                            runsWhenError={
+                                saveRefused && filtersMissing
+                                    ? t("automations.editor.errFilters")
+                                    : undefined
+                            }
+                        />
+                    ) : (
+                        <EmptyBlock
+                            icon={<Lightning />}
+                            title={t("automations.screens.deletedTitle")}
+                            description={
+                                place === "tab"
+                                    ? t("automations.screens.deletedCloseTab")
+                                    : t("automations.screens.deletedBody")
+                            }
+                            action={
+                                place === "tab"
+                                    ? undefined
+                                    : {
+                                          label: t("automations.screens.backToAutomations"),
+                                          onSelect: nav.cancel,
+                                      }
+                            }
+                        />
+                    )
+                }
+            </PaneLoadView>
+            {personNotice ? (
+                <ViewFooterStart>
+                    <span
+                        role="status"
+                        className="min-w-0 truncate text-meta text-muted-foreground"
+                    >
+                        {t("automations.editor.runsAsYou")}
+                    </span>
+                </ViewFooterStart>
+            ) : null}
+            <AutomationDeleteDialog
+                automation={deleting ? automation : null}
+                onClose={() => setDeleting(false)}
+                // Nothing is left to save, so the view leaves without asking.
+                onDeleted={nav.cancel}
+            />
+        </PaneBody>
     )
 }
 

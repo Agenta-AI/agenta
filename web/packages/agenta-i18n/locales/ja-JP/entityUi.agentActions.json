@@ -20,10 +20,11 @@
     "archiveAgent": "エージェントをアーカイブ",
     "waitingOnYou_other": "{{count}} 件があなたの対応を待っています",
     "waitingCount_other": "{{count}} 件待機中",
-    "couldNotRename": "このエージェントの名前を変更できませんでした",
+    "couldNotRename": "このエージェントの名前を変更できませんでした。",
     "couldNotUpdateDescription": "このエージェントの説明を更新できませんでした",
-    "archiveConfirm": "「{{name}}」はバリアントとリビジョンとともにアーカイブされます。過去のセッションは引き続き閲覧できます。",
-    "thisAgent": "このエージェント",
+    "archiveConfirm": "エージェントと保存済みのすべてのバージョンがアーカイブに移動します。過去のチャットは引き続き読めます。",
     "archive": "アーカイブ",
-    "couldNotArchive": "このエージェントをアーカイブできませんでした"
+    "couldNotArchive": "このエージェントをアーカイブできませんでした。",
+    "archiveTitle": "{{name}} をアーカイブしますか？",
+    "archiveTitleUnnamed": "このエージェントをアーカイブしますか？"
 }

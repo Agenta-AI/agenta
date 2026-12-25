@@ -1,110 +1,59 @@
 /** Mirrors the SDK's pydantic rules: a name the SDK rejects must be rejected here too. */
 import {describe, expect, it} from "vitest"
 
-import {ITEM_KINDS} from "../../src/DrillInView/SchemaControls/agentTemplate/itemKinds"
 import {
-    skillDraftError,
-    skillNameError,
+    skillDraftInvalid,
+    skillNameProblem,
     slugifySkillName,
 } from "../../src/DrillInView/SchemaControls/skillName"
 
-describe("skillNameError", () => {
+describe("skillNameProblem", () => {
     it("accepts the lowercase-hyphen slugs the harness requires", () => {
-        for (const name of ["my-skill", "release-notes", "a", "skill1", "a-b-c9"])
-            expect(skillNameError(name)).toBeUndefined()
+        for (const name of ["my-skill", "a", "skill1", "a-b-c9", "123", "a".repeat(64)])
+            expect(skillNameProblem(name), name).toBeNull()
     })
 
-    it("rejects capitalised names — the reported break", () => {
-        expect(skillNameError("Weather")).toBe("Lowercase, digits and hyphens only.")
-        expect(skillNameError("My Skill")).toBe("Lowercase, digits and hyphens only.")
+    it("rejects the shapes pydantic rejects, spaces at the ends included", () => {
+        const names = ["Weather", "my_skill", "my skill", "-lead", "trail-", "a--b", "a.b", "a "]
+        for (const name of names) expect(skillNameProblem(name), name).toBe("format")
+        expect(skillNameProblem("a".repeat(65))).toBe("tooLong")
     })
 
-    it("keeps the message to one short line — the fix is offered as a separate action", () => {
-        const error = skillNameError("My Skill") ?? ""
-        expect(error.length).toBeLessThanOrEqual(40)
+    it("rejects values that are not text instead of coercing them", () => {
+        // pydantic's `name: str` refuses 123 outright, but String(123) is "123", a valid slug.
+        for (const value of [123, true, {}, []])
+            expect(skillNameProblem(value), JSON.stringify(value)).toBe("format")
+        for (const value of [null, undefined, "", "  "])
+            expect(skillNameProblem(value)).toBe("missing")
     })
+})
 
-    it("rejects the other shapes pydantic rejects", () => {
-        for (const name of ["my_skill", "my skill", "-lead", "trail-", "double--hyphen", "a.b"])
-            expect(skillNameError(name), name).toBeDefined()
-        expect(skillNameError("a".repeat(65))).toBe("Max 64 characters.")
-    })
-
-    it("rejects surrounding whitespace, which the form stores untrimmed", () => {
-        expect(skillNameError("weather ")).toBe("No leading or trailing spaces.")
-        expect(skillNameError(" weather")).toBe("No leading or trailing spaces.")
-        expect(skillDraftError({name: "weather ", description: "d", body: "b"})).toBe(
-            "No leading or trailing spaces.",
-        )
-        expect(skillNameError(" My Skill ")).toBe("Lowercase, digits and hyphens only.")
-    })
-
-    it("slugifies away the whitespace so the one-click fix resolves it", () => {
-        expect(slugifySkillName("weather ")).toBe("weather")
+describe("slugifySkillName", () => {
+    it("makes a name that passes from a human-written one", () => {
         expect(slugifySkillName(" My Skill ")).toBe("my-skill")
-    })
-
-    it("slugifies a human-written name for the one-click fix", () => {
-        expect(slugifySkillName("My Skill")).toBe("my-skill")
         expect(slugifySkillName("Release Notes!")).toBe("release-notes")
         expect(slugifySkillName("Café Notes")).toBe("cafe-notes")
     })
-
-    it("rejects non-string values instead of coercing them", () => {
-        // pydantic's `name: str` refuses 123 outright, but String(123) is "123", a valid slug.
-        for (const value of [123, 1.2, true, {}, []])
-            expect(skillNameError(value), JSON.stringify(value)).toBe("Must be text.")
-        expect(skillDraftError({name: 123, description: "d", body: "b"})).toBe("Must be text.")
-        expect(skillDraftError({name: "ok", description: 5, body: "b"})).toBe(
-            "Description must be text.",
-        )
-        expect(skillDraftError({name: "ok", description: "d", body: 5})).toBe(
-            "SKILL.md content must be text.",
-        )
-        // A digit string is still a legal slug, and pydantic accepts it.
-        expect(skillNameError("123")).toBeUndefined()
-    })
-
-    it("treats null and undefined as the required case, not as bad text", () => {
-        expect(skillNameError(null)).toBe("Required.")
-        expect(skillNameError(undefined)).toBe("Required.")
-        expect(skillNameError(null, {touched: false})).toBeUndefined()
-    })
-
-    it("stays quiet on an untouched empty field but still reports it as invalid", () => {
-        expect(skillNameError("", {touched: false})).toBeUndefined()
-        expect(skillNameError("")).toBe("Required.")
-    })
 })
 
-describe("skillDraftError", () => {
+describe("skillDraftInvalid", () => {
     const draft = {name: "my-skill", description: "when to use it", body: "# do this"}
 
-    it("passes a complete draft", () => {
-        expect(skillDraftError(draft)).toBeUndefined()
+    it("wants a name, a description and a body within the SDK's limits", () => {
+        expect(skillDraftInvalid(draft)).toBe(false)
+        const bad = [
+            {name: "Weather"},
+            {description: "  "},
+            {description: 5},
+            {description: "d".repeat(1025)},
+            {body: ""},
+            {body: "b".repeat(50_001)},
+        ]
+        for (const patch of bad)
+            expect(skillDraftInvalid({...draft, ...patch}), Object.keys(patch)[0]).toBe(true)
     })
 
-    it("reports the required fields the SDK enforces with min_length=1", () => {
-        expect(skillDraftError({...draft, description: "  "})).toBe("Description is required.")
-        expect(skillDraftError({...draft, body: ""})).toBe("SKILL.md content is required.")
-    })
-
-    it("reports the name first", () => {
-        expect(skillDraftError({name: "Weather", description: "", body: ""})).toBe(
-            "Lowercase, digits and hyphens only.",
-        )
-    })
-})
-
-describe("the skill item kind blocks Save on an invalid draft", () => {
-    const {draftInvalid} = ITEM_KINDS.skill
-
-    it("blocks a capitalised name", () => {
-        expect(draftInvalid({name: "Weather", description: "d", body: "b"})).toBe(true)
-        expect(draftInvalid({name: "weather", description: "d", body: "b"})).toBe(false)
-    })
-
-    it("still lets `@ag.embed` references through untouched", () => {
-        expect(draftInvalid({"@ag.embed": {uri: "agenta://workflows/some-skill"}})).toBe(false)
+    it("counts characters as the SDK does: an emoji is one", () => {
+        expect(skillDraftInvalid({...draft, description: "😀".repeat(1024)})).toBe(false)
     })
 })

@@ -23,6 +23,12 @@ import {mcpServerView} from "../../src/DrillInView/SchemaControls/agentTemplate/
 
 import {byText, click, currentCrumb, findByText, findCurrentCrumb, waitFor} from "./domHelpers"
 
+globalThis.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+}
+
 const {writer, listeners, endpoints, access, toolReads, deletes} = vi.hoisted(() => ({
     access: {value: "on"},
     deletes: [] as string[],
@@ -178,6 +184,16 @@ const openIn = async <P,>(view: ViewDef<P>, params: P) => {
     await click(byText("open"))
 }
 
+/** Picks a row of the ··· menu that a button opens. */
+const pickFromMenu = async (trigger: Element | null | undefined, label: string) => {
+    await act(async () => {
+        trigger?.dispatchEvent(
+            new MouseEvent("pointerdown", {bubbles: true, cancelable: true, button: 0}),
+        )
+    })
+    await click(await findByText(label, "[role='menuitem'], [role='menuitem'] *"))
+}
+
 const mcps = () => (writer.agent.mcps as Record<string, unknown>[]) ?? []
 const linear = buildMcpAgentItem({slug: "linear", name: "linear"})
 const docs = buildMcpAgentItem({slug: "docs-search", name: "docs-search"})
@@ -198,6 +214,7 @@ beforeEach(() => {
     writer.readOnly = false
     deletes.length = 0
     access.value = "on"
+    toolReads.failWith = null
     writer.update = vi.fn((next) => {
         writer.agent = next(writer.agent)
         listeners.forEach((listener) => listener())
@@ -214,8 +231,7 @@ describe("Add MCP server view", () => {
     it("adds a server with one click and opens its server view in place", async () => {
         await openIn(mcpAddView, {})
         await findCurrentCrumb("Add MCP server")
-        expect(byText("Added")).toBeTruthy()
-        await click(await findByText("", 'button[aria-label="Add docs-search to this agent"]'))
+        await click(await findByText("", 'button[aria-label="Add to this agent"]'))
         expect(mcps().map((item) => item.name)).toEqual(["linear", "docs_search"])
         await findCurrentCrumb("docs-search")
         expect(currentCrumb("Add MCP server")).toBeUndefined()
@@ -224,17 +240,16 @@ describe("Add MCP server view", () => {
     it("takes a deleted server off the agent too, so no broken reference stays", async () => {
         await openIn(mcpAddView, {})
         await findCurrentCrumb("Add MCP server")
-        // The added row (linear) holds the "Added" mark and its own menu.
-        let row: HTMLElement | null | undefined = byText("Added")
-        while (row && !row.textContent?.includes("linear")) row = row.parentElement
-        const linearMenu = row?.querySelector("[aria-label='Connection actions']")
-        await act(async () => {
-            linearMenu?.dispatchEvent(
-                new MouseEvent("pointerdown", {bubbles: true, cancelable: true, button: 0}),
-            )
-        })
-        await click(await findByText("Delete", "[role='menuitem']"))
-        await click(await findByText("Delete", "[role='alertdialog'] button"))
+        const linearMenu = byText("linear")
+            ?.closest("[data-slot=list-row]")
+            ?.querySelector("[aria-label='Connection actions']")
+        await pickFromMenu(linearMenu, "Delete")
+        await click(
+            await findByText(
+                "Delete",
+                "[role='alertdialog'] button, [role='alertdialog'] button *",
+            ),
+        )
         await waitFor(() => expect(deletes).toEqual(["id-linear"]))
         expect(mcps()).toEqual([])
     })
@@ -245,7 +260,7 @@ describe("Connect server, who can use it", () => {
 
     it("asks for the owner, and an Only me sign-in starts on each person's own", async () => {
         await openIn(mcpAddView, {})
-        await click(await findByText("Connect server", "button"))
+        await click(await findByText("Connect", "button"))
         await findByText("owners: user,project")
         await click(byText("finish as user"))
         expect(added()?.connection).toEqual({
@@ -259,7 +274,7 @@ describe("Connect server, who can use it", () => {
 
     it("keeps one shared sign-in for Everyone", async () => {
         await openIn(mcpAddView, {})
-        await click(await findByText("Connect server", "button"))
+        await click(await findByText("Connect", "button"))
         await click(await findByText("finish as project"))
         expect(added()?.connection).toEqual({
             type: "gateway",
@@ -272,7 +287,7 @@ describe("Connect server, who can use it", () => {
     it("does not ask with personal accounts off", async () => {
         access.value = "off"
         await openIn(mcpAddView, {})
-        await click(await findByText("Connect server", "button"))
+        await click(await findByText("Connect", "button"))
         await findByText("owners: none")
     })
 })
@@ -281,7 +296,7 @@ describe("Reconnect", () => {
     it("opens the reconnect step for the expired row it was pressed on", async () => {
         endpoints.rows = [endpoint("linear", "healthy"), endpoint("octolens", "expired")]
         await openIn(mcpAddView, {})
-        await click(await findByText("", 'button[aria-label="Reconnect octolens"]'))
+        await click(await findByText("Reconnect"))
         await findByText("connect step: octolens")
     })
 
@@ -298,7 +313,7 @@ describe("MCP server view", () => {
         endpoints.rows = [endpoint("linear", "expired")]
         await openIn(mcpServerView, {item: mcpItemRef(linear, [linear])!})
         await findCurrentCrumb("linear")
-        await findByText("Login expired")
+        await waitFor(() => expect(document.body.textContent).toMatch(/expired/i))
         expect(byText("Reconnect")).toBeTruthy()
         expect(document.body.textContent).not.toContain("needs a new sign-in")
     })
@@ -308,24 +323,14 @@ describe("MCP server view", () => {
         await findCurrentCrumb("linear")
         // A builder save puts another server in front of it.
         writer.agent = {mcps: [docs, linear]}
-        await click(byText("Remove from agent"))
-        const dialog = await findByText("", '[data-testid="remove-from-agent-dialog"]')
-        expect(dialog.textContent).toContain("The connection stays in the project.")
-        await click(byText("Remove"))
+        await pickFromMenu(document.querySelector("[aria-haspopup=menu]"), "Remove from agent")
+        const dialog = await findByText("", "[role='alertdialog']")
+        expect(dialog.textContent).toContain("stays in the project")
+        await click(byText("Remove", "[role='alertdialog'] button, [role='alertdialog'] button *"))
         expect(mcps().map((item) => item.name)).toEqual(["docs_search"])
     })
 
-    it("puts Remove from agent at the left of the action row (F03 f7)", async () => {
-        await openIn(mcpServerView, {item: mcpItemRef(linear, [linear])!})
-        await findCurrentCrumb("linear")
-        const remove = byText("Remove from agent")!.closest("button")!
-        // An immediate view's action row keeps only its start slot: no Done, the back leaves.
-        expect(remove.closest("[data-footer-start]")).not.toBeNull()
-        expect(byText("Done")).toBeUndefined()
-        expect(remove.querySelector("svg"), "the trash icon").not.toBeNull()
-    })
-
-    it("shows a lapsed sign-in as the filled no-account row with its sign-in button", async () => {
+    it("asks a person whose own sign-in lapsed to sign in", async () => {
         // `user_sign_in` with no ready flag: the viewer signed in once and it lapsed.
         endpoints.rows = [
             {
@@ -338,13 +343,9 @@ describe("MCP server view", () => {
         const own = withMcpAccountSource(linear, "user")
         writer.agent = {mcps: [own]}
         await openIn(mcpServerView, {item: mcpItemRef(own, [own])!})
-        await findByText("Personal")
-        const box = document.querySelector<HTMLElement>("[data-testid=empty-account-box]")
-        expect(box, "the no-account row").not.toBeNull()
-        // Tone, not a dashed line (SURF-01).
-        expect(box!.className).toContain("bg-muted")
-        expect(box!.className).not.toContain("border-dashed")
-        expect(box!.textContent).toContain("Sign in to linear")
+        await findByText("Only me")
+        expect(document.body.textContent).toContain("Your sign-in")
+        expect(byText("Sign in")).toBeTruthy()
     })
 
     it("says nothing about the project's sign-in on each person's own entry", async () => {
@@ -362,12 +363,12 @@ describe("MCP server view", () => {
         toolReads.count = 0
         await openIn(mcpServerView, {item: mcpItemRef(own, [own])!})
         await findCurrentCrumb("linear")
-        await findByText("Personal")
+        await findByText("Only me")
         expect(byText("Not signed in")).toBeUndefined()
         expect(byText("Reconnect")).toBeUndefined()
         // The project's credential cannot read this server's tools: no list and no error.
         expect(toolReads.count).toBe(0)
-        expect(document.body.textContent).not.toContain("Couldn't read this server's tools")
+        expect(document.body.textContent).not.toContain("did not answer")
     })
 
     it("lists the tools of each person's own entry with the viewer's own sign-in", async () => {
@@ -405,9 +406,9 @@ describe("MCP server view", () => {
         writer.agent = {mcps: [own]}
         toolReads.count = 0
         await openIn(mcpServerView, {item: mcpItemRef(own, [own])!})
-        await findByText("Couldn't read this server's tools")
+        await findByText("Expired")
+        expect(byText("Sign in")).toBeTruthy()
         expect(byText("Connect")).toBeUndefined()
-        toolReads.failWith = null
     })
 
     it("lists the tools of each person's own entry while the project is signed in", async () => {
@@ -420,6 +421,37 @@ describe("MCP server view", () => {
         expect(toolReads.count).toBe(1)
         expect(toolReads.accountSources).toEqual(["agent"])
         expect(byText("Reconnect")).toBeUndefined()
+    })
+
+    it("reads Inherit, never Allow, for a tool with no rule on a server that allows all", async () => {
+        const item = {
+            ...linear,
+            policy: {permission: "allow", tool_permissions: {list_issues: "ask"}},
+        }
+        writer.agent = {mcps: [item]}
+        await openIn(mcpServerView, {item: mcpItemRef(item, [item])!})
+        await findByText("Create issue")
+        const value = document.querySelector('[aria-label="Permission for Create issue"]')
+        expect(value?.textContent).toBe("Inherit")
+    })
+
+    it("leaves out a tool the filter hides, and removes the rule it still holds", async () => {
+        const item = {
+            ...linear,
+            policy: {
+                tools: {mode: "include", names: ["list_issues"]},
+                tool_permissions: {list_issues: "allow", create_issue: "deny"},
+            },
+        }
+        writer.agent = {mcps: [item]}
+        await openIn(mcpServerView, {item: mcpItemRef(item, [item])!})
+        await findByText("List issues")
+        expect(document.querySelector('[aria-label="Permission for Create issue"]')).toBeNull()
+        await click(document.querySelector('[aria-label="Remove create_issue"]'))
+        expect(mcps()[0]?.policy).toEqual({
+            tools: {mode: "include", names: ["list_issues"]},
+            tool_permissions: {list_issues: "allow"},
+        })
     })
 
     it("shows the removed state when the server left the agent", async () => {

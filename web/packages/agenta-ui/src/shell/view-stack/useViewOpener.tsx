@@ -1,6 +1,7 @@
 import {useCallback, useContext, useRef, useState, type ReactNode} from "react"
 
 import {useOptionalViewStack, ViewRequestContext} from "./context"
+import {viewRequest} from "./eraseView"
 import type {ViewDef, ViewRequest, ViewStack, ViewTarget} from "./types"
 import {ViewDialogHost} from "./ViewDialogHost"
 
@@ -23,7 +24,7 @@ export const useViewOpener = (): {
     const open = useCallback(
         <P, R>(view: ViewDef<P, R>, params: P, target: ViewTarget) => {
             if (stackOpen) return stackOpen(view, params, target)
-            const next: ViewRequest = {view: view as ViewDef<unknown>, params, target}
+            const next = viewRequest(view, params, target)
             if (requestView) return requestView(next)
             if (dialogStack.current) return dialogStack.current.open(view, params, target)
             setRequest({...next, key: ++lastDialogKey})

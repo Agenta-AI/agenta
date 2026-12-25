@@ -1,15 +1,22 @@
 /**
- * The Access tab shows the privacy content in place: who can see the agent, the owner and
- * "Transfer ownership". Making the agent private asks first, as the dialog does.
+ * Who may change an agent's access, and what happens to a change: a question first, one write,
+ * and a Retry that sends the same write again.
  */
 import {act, createElement} from "react"
 
 import type {AgentSharingState} from "@agenta/entities/sharing"
+import type {SharingWriteResult} from "@agenta/sessions-ui/sharing"
+import {PaneShell, type PaneLoad} from "@agenta/ui/pane"
 import {createRoot, type Root} from "react-dom/client"
 import {afterEach, beforeAll, beforeEach, describe, expect, it, vi} from "vitest"
 
-import {AgentPrivacyPanel, type AgentPrivacyProps} from "../../src/sharing/AgentPrivacyDialog"
-import {agentSharingCopy} from "../../src/sharing/copy"
+import {
+    AgentPrivacyPanel,
+    type AgentPrivacyProps,
+    type AgentSharing,
+} from "../../src/sharing/AgentPrivacyPanel"
+
+import {byText, click, findByText} from "./domHelpers"
 
 const alice = {user_id: "u-alice", email: "alice@acme.com", name: "Alice Martin"}
 
@@ -20,15 +27,21 @@ const state = (over: Partial<AgentSharingState> = {}): AgentSharingState => ({
     can_take_ownership: false,
     ...over,
 })
+const ready = (over: Partial<AgentSharingState> = {}): PaneLoad<AgentSharing> => ({
+    kind: "ready",
+    value: {state: state(over), disclosure: null},
+})
 
 beforeAll(() => {
-    ;(globalThis as {IS_REACT_ACT_ENVIRONMENT?: boolean}).IS_REACT_ACT_ENVIRONMENT = true
-    class ResizeObserverStub {
-        observe() {}
-        unobserve() {}
-        disconnect() {}
-    }
-    vi.stubGlobal("ResizeObserver", ResizeObserverStub)
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
+    vi.stubGlobal(
+        "ResizeObserver",
+        class {
+            observe() {}
+            unobserve() {}
+            disconnect() {}
+        },
+    )
 })
 
 let container: HTMLDivElement
@@ -40,59 +53,111 @@ beforeEach(() => {
 })
 afterEach(() => {
     act(() => root.unmount())
-    container.remove()
     document.body.innerHTML = ""
 })
 
-const render = (sharing: AgentSharingState, extra: Partial<AgentPrivacyProps> = {}) => {
+const render = (load: PaneLoad<AgentSharing>, extra: Partial<AgentPrivacyProps> = {}) => {
     const props: AgentPrivacyProps = {
         agentName: "Support triage",
         projectName: "Acme support",
-        sharing,
-        disclosure: null,
+        load,
         owner: alice,
-        members: [],
-        membersSearch: "",
-        onMembersSearch: () => {},
+        members: {
+            list: [],
+            search: "",
+            onSearch: () => undefined,
+            status: "ready",
+            onRetry: () => undefined,
+        },
         onSetVisibility: async () => "ok",
         onTransfer: async () => "ok",
         onTakeOwnership: async () => "ok",
         ...extra,
     }
-    act(() => root.render(createElement(AgentPrivacyPanel, {...props, active: true})))
+    act(() =>
+        root.render(
+            createElement(
+                PaneShell,
+                {layout: {kind: "page"}, children: null},
+                createElement(AgentPrivacyPanel, props),
+            ),
+        ),
+    )
 }
 
+const choice = (label: string) =>
+    [...document.querySelectorAll<HTMLButtonElement>('[role="radio"]')].find((radio) =>
+        radio.textContent?.startsWith(label),
+    )
+const dialog = () => document.querySelector('[role="alertdialog"]')
+const text = () => document.body.textContent ?? ""
+
 describe("AgentPrivacyPanel", () => {
-    it("shows who can see the agent, the owner and Transfer ownership in place", () => {
-        render(state())
-        const text = document.body.textContent ?? ""
-        expect(text).toContain(agentSharingCopy.whoSection)
-        expect(text).toContain(agentSharingCopy.cardPrivate)
-        expect(text).toContain(agentSharingCopy.cardProject)
-        expect(text).toContain(agentSharingCopy.ownerSection)
-        expect(text).toContain("Alice Martin")
-        expect(text).toContain(agentSharingCopy.transferButton)
-        // No dialog frame around it.
-        expect(document.querySelector('[role="dialog"]')).toBeNull()
+    it("lets only the owner change who sees the agent and transfer it", () => {
+        render(ready())
+        expect(choice("Only me")?.disabled).toBe(false)
+        expect(byText("Transfer ownership")).toBeTruthy()
+
+        render(ready({my_role: "viewer"}))
+        expect(choice("Only me")?.disabled).toBe(true)
+        expect(byText("Transfer ownership")).toBeUndefined()
+        expect(text()).toContain("Only Alice Martin can make this agent private")
     })
 
-    it("asks before making the agent private, and changes nothing before the answer", () => {
-        const onSetVisibility = vi.fn(async () => "ok" as const)
-        render(state(), {onSetVisibility})
-        const privateRadio = Array.from(
-            document.querySelectorAll<HTMLButtonElement>('button[role="radio"]'),
-        ).find((radio) => radio.textContent?.startsWith(agentSharingCopy.cardPrivate))!
-        act(() => privateRadio.click())
-        expect(document.body.textContent).toContain(
-            agentSharingCopy.makePrivateTitle("Support triage"),
-        )
+    it.each([
+        ["made by an API key", {policy: {visibility: "project", owner_user_id: null}}],
+        ["whose owner left", {owner_is_active: false}],
+    ] as const)("offers an agent %s to an admin only", (_, over) => {
+        render(ready({...over, my_role: "viewer", can_take_ownership: true}))
+        expect(byText("Take ownership")).toBeTruthy()
+        expect(choice("Only me")?.disabled).toBe(true)
+
+        render(ready({...over, my_role: "viewer"}))
+        expect(byText("Take ownership")).toBeUndefined()
+        expect(byText("No owner")).toBeUndefined()
+    })
+
+    it("asks before a change, and drops the question when the ownership is lost or unknown", async () => {
+        const onSetVisibility = vi.fn(async (): Promise<SharingWriteResult> => "ok")
+        render(ready(), {onSetVisibility})
+        await click(choice("Only me"))
+        expect(dialog()?.textContent).toContain("Make Support triage private?")
+
+        for (const load of [
+            {kind: "error", title: "Could not load access", onRetry: () => undefined} as const,
+            ready({my_role: "viewer"}),
+        ]) {
+            render(load, {onSetVisibility})
+            expect(dialog()).toBeNull()
+            render(ready(), {onSetVisibility})
+            expect(dialog()).toBeNull()
+            await click(choice("Only me"))
+        }
         expect(onSetVisibility).not.toHaveBeenCalled()
     })
 
-    it("is read only for someone who is not the owner", () => {
-        render(state({my_role: "viewer" as AgentSharingState["my_role"]}))
-        const text = document.body.textContent ?? ""
-        expect(text).toContain(agentSharingCopy.notOwner("Alice Martin"))
-        expect(text).not.toContain(agentSharingCopy.transferButton)
+    it("a change that did not save closes the question, and Retry sends the same change", async () => {
+        const onSetVisibility = vi
+            .fn<AgentPrivacyProps["onSetVisibility"]>()
+            .mockResolvedValueOnce("failed")
+            .mockResolvedValue("ok")
+        render(ready(), {onSetVisibility})
+        await click(choice("Only me"))
+        await click(byText("Make private"))
+        const retry = await findByText("Retry")
+        expect(dialog()).toBeNull()
+        await click(retry)
+        await findByText("Support triage is now private.")
+        expect(onSetVisibility.mock.calls).toEqual([["private"], ["private"]])
+    })
+
+    it("a refused change says why in the panel, and reads the state again", async () => {
+        const onReload = vi.fn()
+        render(ready(), {onSetVisibility: async () => "conflict", onReload})
+        await click(choice("Only me"))
+        await click(byText("Make private"))
+        await findByText("Access changed while this was open. Check it and try again.")
+        expect(onReload).toHaveBeenCalledOnce()
+        expect(byText("Retry")).toBeUndefined()
     })
 })

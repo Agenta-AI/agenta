@@ -1,3 +1,4 @@
+import {PaneBody} from "@agenta/ui/pane"
 import {defineView} from "@agenta/ui/view-stack"
 
 import {lazyView} from "../../DrillInView/SchemaControls/agentTemplate/views/lazyView"
@@ -11,22 +12,22 @@ export interface SecretAttachViewParams {
     request?: AgentSecretRequestSeed
     /** "create" opens on a new secret, as the chat's secret dock asks. */
     initialMode?: "existing" | "create"
-    /** Who owns a new secret until the person picks. Absent: Only you. */
+    /** Who owns a new secret until the person picks. Absent: only me. */
     owner?: SecretOwner
 }
 
 /**
- * "Attach a secret" (F04 f4 to f7). The attach saves a new agent version at once, as production
+ * "Attach a secret". The attach saves a new agent version at once, as production
  * does (`commitAgentCredentialsAtom`); a new secret goes to the vault first.
  */
 export const secretAttachView = defineView<SecretAttachViewParams>({
     id: "agent.secret.attach",
     apply: "on_save",
+    section: "secrets",
     Component: lazyView(
         () => import("./SecretAttachViewBody"),
-        // The body's padding around the most common opening: pick an existing secret.
-        <div className="px-4 py-3">
+        <PaneBody>
             <SecretAttachSkeleton />
-        </div>,
+        </PaneBody>,
     ),
 })

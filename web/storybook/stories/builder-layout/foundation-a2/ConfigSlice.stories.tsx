@@ -1,6 +1,5 @@
 import {useEffect} from "react"
 
-import {AgentPanelContext, type AgentPanelApi} from "@/features/agent-layout/agentPanelContext"
 import {integrationConnectView} from "@agenta/entity-ui/gatewayTool"
 import {
     useViewStack,
@@ -12,7 +11,7 @@ import {
 import type {Meta, StoryObj} from "@storybook/nextjs"
 
 // Imported from source: the package barrel does not re-export the views of the slice.
-import {integrationItemRef} from "../../../../packages/agenta-entity-ui/src/DrillInView/SchemaControls/agentTemplate/itemKinds/tool"
+import {integrationItemRef} from "../../../../packages/agenta-entity-ui/src/DrillInView/SchemaControls/agentTemplate/configItemRef"
 import {instructionsView} from "../../../../packages/agenta-entity-ui/src/DrillInView/SchemaControls/agentTemplate/views/instructionsView"
 import {integrationAddView} from "../../../../packages/agenta-entity-ui/src/DrillInView/SchemaControls/agentTemplate/views/integrationAddView"
 import {integrationView} from "../../../../packages/agenta-entity-ui/src/DrillInView/SchemaControls/agentTemplate/views/integrationView"
@@ -22,6 +21,8 @@ import {
     configSliceQueries,
     configSliceRevisionId,
 } from "../../../fixtures/builderLayout/foundation-a2"
+
+import {AgentPanelContext, type AgentPanelApi} from "@/features/agent-layout/agentPanelContext"
 
 const panel: AgentPanelApi = {
     content: "configuration",
@@ -40,8 +41,8 @@ const Open = ({frame, revisionId}: {frame: Frame; revisionId: string}) => {
     const stack = useViewStack()
     useEffect(() => {
         const agent: ViewTarget = {kind: "agent_draft", revisionId}
-        const open = <P,>(view: ViewDef<P>, params: P) => void stack.open(view, params, agent)
-        if (frame === "instructions") open(instructionsView, {file: "AGENTS.md"})
+        const open = <P, V>(view: ViewDef<P, V>, params: P) => void stack.open(view, params, agent)
+        if (frame === "instructions") open(instructionsView, {file: "AGENTS.md" as const})
         if (frame === "model") open(modelView, {})
         if (frame === "add" || frame === "connect") open(integrationAddView, {})
         if (frame === "integration")
@@ -86,7 +87,7 @@ type Story = StoryObj<typeof meta>
 /** F01 f3: AGENTS.md edge to edge, with Cancel and Save. */
 export const Instructions: Story = {args: {frame: "instructions", revisionId: ""}}
 
-/** F01 f2: today's model list; a pick applies at once, so the view has Done. */
+/** F01 f2: the model list; a pick applies at once. */
 export const Model: Story = {args: {frame: "model", revisionId: ""}}
 
 /** F02 f4: Add integration, a picker over the project's apps. */

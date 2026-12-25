@@ -3,78 +3,58 @@ import {useState} from "react"
 import {useT} from "@agenta/i18n"
 import configItemsCatalog from "@agenta/i18n/catalogs/entityUi.configItems"
 import instructionsViewCatalog from "@agenta/i18n/catalogs/entityUi.instructionsView"
+import {PaneBody} from "@agenta/ui/pane"
 import {useViewForm, useViewTitle, type ViewProps} from "@agenta/ui/view-stack"
 
-import {MarkdownBodySkeleton, MarkdownToolbarSkeleton} from "../../DrawerSkeletons"
+import {MarkdownEditorSkeleton} from "../../DrawerSkeletons"
 import {MarkdownEditor} from "../../MarkdownEditor"
+import {asObj} from "../itemDescriptors"
 import {useAgentConfigWriter} from "../useAgentConfigWriter"
 
 import type {InstructionsViewParams} from "./instructionsView"
 
-const instructionsOf = (agent: Record<string, unknown>): Record<string, unknown> =>
-    agent.instructions && typeof agent.instructions === "object"
-        ? (agent.instructions as Record<string, unknown>)
-        : {}
+const textOf = (agent: Record<string, unknown>): string => {
+    const text = asObj(agent.instructions)?.agents_md
+    return typeof text === "string" ? text : ""
+}
 
-/**
- * Edits a copy of AGENTS.md. Save applies it to the agent configuration; auto-save then saves the
- * version. Cancel drops the copy.
- */
+/** Edits a copy of AGENTS.md. Save writes it to the agent; auto-save then saves the version. */
 const InstructionsViewBody = ({target}: ViewProps<InstructionsViewParams>) => {
     const t = useT(instructionsViewCatalog, configItemsCatalog)
     const writer = useAgentConfigWriter(target.kind === "agent_draft" ? target.revisionId : "")
     // The text the view opened with. A builder save meanwhile does not reset the person's edits.
-    const [original] = useState(
-        () => (instructionsOf(writer.agent).agents_md as string | null | undefined) ?? "",
-    )
+    const [original] = useState(() => textOf(writer.agent))
     const [draft, setDraft] = useState(original)
-    const [toolbarHost, setToolbarHost] = useState<HTMLDivElement | null>(null)
-    // Read only (a Viewer, or a phone) shows the text with no editor toolbar.
-    const showToolbar = !writer.readOnly
     useViewTitle(t("entityUi.instructionsView.title"))
     useViewForm({
         dirty: draft !== original,
-        valid: !writer.readOnly,
+        blocked: null,
+        actionRow: writer.readOnly ? false : undefined,
         leaveDescription: t("entityUi.configItems.saveOrDiscardDraft"),
         save: async () => {
             writer.update((agent) => ({
                 ...agent,
-                instructions: {...instructionsOf(agent), agents_md: draft},
+                instructions: {...asObj(agent.instructions), agents_md: draft},
             }))
             return true
         },
     })
-    // Edge to edge (F01 f3), with no frame around the text. `md-prose-panel` sets the panel text
-    // scale (editor-theme.css).
     return (
-        <div className="md-prose-panel flex min-h-0 flex-1 flex-col">
-            {showToolbar ? (
-                // Tone alone sets the band apart (SURF-01); the left edge and the text sit at 16px.
-                <div className="flex shrink-0 items-center gap-1 bg-muted py-1.5 pl-4 pr-2">
-                    <div className="relative min-w-0 flex-1">
-                        <div ref={setToolbarHost} className="peer min-w-0" />
-                        {/* The tools' shape holds the place until the editor puts them in. */}
-                        <MarkdownToolbarSkeleton className="absolute inset-y-0 left-0 hidden peer-empty:flex" />
-                    </div>
-                </div>
-            ) : null}
-            <MarkdownEditor
-                value={draft}
-                onChange={setDraft}
-                disabled={writer.readOnly}
-                autoFocus={!writer.readOnly}
-                showToolbar={showToolbar}
-                toolbarContainer={showToolbar ? toolbarHost : undefined}
-                toolbarWrap
-                // The rendered view only: no switch to the Markdown source.
-                view="rendered"
-                hideHeader
-                bordered={false}
-                grow
-                loadingSkeleton={<MarkdownBodySkeleton />}
-                placeholder={t("entityUi.instructionsView.placeholder")}
-            />
-        </div>
+        <PaneBody mode="fill">
+            {/* `md-prose-panel` sets the panel's text scale (editor-theme.css). */}
+            <div className="md-prose-panel flex min-h-0 flex-1 flex-col">
+                <MarkdownEditor
+                    value={draft}
+                    onChange={setDraft}
+                    disabled={writer.readOnly}
+                    autoFocus={!writer.readOnly}
+                    view="rendered"
+                    grow
+                    loadingSkeleton={<MarkdownEditorSkeleton />}
+                    placeholder={t("entityUi.instructionsView.placeholder")}
+                />
+            </div>
+        </PaneBody>
     )
 }
 

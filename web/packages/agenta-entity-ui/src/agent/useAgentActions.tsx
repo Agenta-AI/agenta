@@ -2,15 +2,17 @@ import {useCallback} from "react"
 
 import {archiveWorkflow, unarchiveWorkflow, updateWorkflow} from "@agenta/entities/workflow"
 import {createT} from "@agenta/i18n"
+import commonCatalog from "@agenta/i18n/catalogs/common"
 import agentActionsCatalog from "@agenta/i18n/catalogs/entityUi.agentActions"
 import {projectIdAtom} from "@agenta/shared/state"
 import {message, modal} from "@agenta/ui/app-message"
+import {usePaneToast} from "@agenta/ui/pane"
 import {Input} from "@agenta/ui/ui"
 import {useQueryClient} from "@tanstack/react-query"
 import {useAtomValue} from "jotai"
 
 // Toasts and modals are opened from callbacks, so they translate at call time.
-const tNow = createT(agentActionsCatalog)
+const tNow = createT(agentActionsCatalog, commonCatalog)
 
 export interface AgentActionTarget {
     id: string
@@ -18,24 +20,33 @@ export interface AgentActionTarget {
     slug?: string | null
 }
 
-/** The rename write on its own, so an inline editor can commit without the confirm modal. */
+/** The rename write on its own, so an inline editor can commit without the dialog. */
 export const useRenameAgent = () => {
     const queryClient = useQueryClient()
     const projectId = useAtomValue(projectIdAtom) ?? ""
+    const toast = usePaneToast()
 
     return useCallback(
         async (id: string, name: string): Promise<boolean> => {
-            try {
-                await updateWorkflow(projectId, {id, name})
-            } catch {
-                message.error(tNow("entityUi.agentActions.couldNotRename"))
-                return false
+            const run = async (): Promise<boolean> => {
+                try {
+                    await updateWorkflow(projectId, {id, name})
+                } catch {
+                    toast.show({
+                        id: `agent-rename-${id}`,
+                        kind: "error",
+                        text: tNow("entityUi.agentActions.couldNotRename"),
+                        action: {label: tNow("common.retry"), onSelect: () => void run()},
+                    })
+                    return false
+                }
+                void queryClient.invalidateQueries({queryKey: ["workflows"]})
+                void queryClient.invalidateQueries({queryKey: ["agent-workflows"]})
+                return true
             }
-            void queryClient.invalidateQueries({queryKey: ["workflows"]})
-            void queryClient.invalidateQueries({queryKey: ["agent-workflows"]})
-            return true
+            return run()
         },
-        [projectId, queryClient],
+        [projectId, queryClient, toast],
     )
 }
 
@@ -99,6 +110,7 @@ export const useAgentActions = () => {
     const queryClient = useQueryClient()
     const projectId = useAtomValue(projectIdAtom) ?? ""
     const renameAgent = useRenameAgent()
+    const toast = usePaneToast()
 
     const revalidate = useCallback(() => {
         void queryClient.invalidateQueries({queryKey: ["workflows"]})
@@ -143,25 +155,32 @@ export const useAgentActions = () => {
 
     const remove = useCallback(
         (target: AgentActionTarget) => {
+            const archive = async () => {
+                try {
+                    await archiveWorkflow(projectId, target.id)
+                } catch {
+                    toast.show({
+                        id: `agent-archive-${target.id}`,
+                        kind: "error",
+                        text: tNow("entityUi.agentActions.couldNotArchive"),
+                        action: {label: tNow("common.retry"), onSelect: () => void archive()},
+                    })
+                    return
+                }
+                revalidate()
+            }
+            const name = target.name?.trim()
             modal.confirm({
-                title: tNow("entityUi.agentActions.archiveAgent"),
-                content: tNow("entityUi.agentActions.archiveConfirm", {
-                    name: target.name?.trim() || tNow("entityUi.agentActions.thisAgent"),
-                }),
+                title: name
+                    ? tNow("entityUi.agentActions.archiveTitle", {name})
+                    : tNow("entityUi.agentActions.archiveTitleUnnamed"),
+                content: tNow("entityUi.agentActions.archiveConfirm"),
                 okText: tNow("entityUi.agentActions.archive"),
                 okButtonProps: {danger: true},
-                onOk: async () => {
-                    try {
-                        await archiveWorkflow(projectId, target.id)
-                    } catch {
-                        message.error(tNow("entityUi.agentActions.couldNotArchive"))
-                        return
-                    }
-                    revalidate()
-                },
+                onOk: archive,
             })
         },
-        [projectId, revalidate],
+        [projectId, revalidate, toast],
     )
 
     return {copy, rename, remove}

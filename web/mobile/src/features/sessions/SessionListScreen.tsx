@@ -39,7 +39,7 @@ import {FeatureOnboarding} from "../education/FeatureOnboarding"
 import {HowThisWorksButton} from "../education/HowThisWorksButton"
 import {PageLayout} from "../page-layout/PageLayout"
 
-import {SessionAutomationDrawers} from "./SessionAutomationDrawers"
+import {SessionAutomationTargets} from "./SessionAutomationTargets"
 import {SessionFilterMenu} from "./SessionFilterMenu"
 import {SessionListTable} from "./SessionListTable"
 import {
@@ -155,6 +155,7 @@ const SessionListBody = ({
         ),
         list.isPending,
         list.isError,
+        () => void list.refetch(),
     )
 
     // Debounced: the search is a server predicate on two queries, so every keystroke would
@@ -330,7 +331,7 @@ const SessionListBody = ({
             </PageLayout>
             {/* The trigger drawers the automation row verbs open, at screen level so one survives
                 its row unmounting underneath it. */}
-            <SessionAutomationDrawers base={base} />
+            <SessionAutomationTargets base={base} />
         </>
     )
 }

@@ -10,6 +10,12 @@ export interface SkillFileEntry {
     executable?: boolean
 }
 
+/** A file that an upload leaves out, and why. */
+export interface SkippedFile {
+    path: string
+    reason: "binary" | "too large"
+}
+
 export interface ParsedSkill {
     name?: string
     description?: string
@@ -230,18 +236,8 @@ export function mergePastedSkill(
     return next
 }
 
-/** Top-level: a selected FileList → a parsed skill. */
-export async function parseSkillFromFileList(list: FileList | File[]): Promise<ParsedSkill> {
-    return buildSkillFromFiles(expandArchives(await filesToRaw(list)))
-}
-
-/** Top-level: a drop's DataTransfer → a parsed skill. */
-export async function parseSkillFromDataTransfer(dt: DataTransfer): Promise<ParsedSkill> {
-    return buildSkillFromFiles(expandArchives(await readDataTransfer(dt)))
-}
-
 // ---------------------------------------------------------------------------
-// Multi-candidate scan (the upload drawer's 1c/1d/1e states)
+// Upload that starts a new skill: one candidate per SKILL.md
 // ---------------------------------------------------------------------------
 
 export interface SkillScanCandidate {
@@ -255,8 +251,7 @@ export interface SkillScanCandidate {
 export interface SkillUploadScan {
     /** One entry per SKILL.md found; empty = nothing importable (the invalid state). */
     candidates: SkillScanCandidate[]
-    /** Files skipped with a reason ("binary", "too large") — the gold warnings. */
-    skipped: {path: string; reason: string}[]
+    skipped: SkippedFile[]
     /** Total files considered, for the "N files parsed" tag. */
     fileCount: number
 }
@@ -275,10 +270,10 @@ const looksBinary = (bytes: Uint8Array): boolean => {
 function splitTextFiles(raw: RawFile[]): {
     files: RawFile[]
     usable: RawFile[]
-    skipped: {path: string; reason: string}[]
+    skipped: SkippedFile[]
 } {
     const files = raw.filter((f) => f.bytes && !f.path.endsWith("/") && !IGNORED.test(f.path))
-    const skipped: {path: string; reason: string}[] = []
+    const skipped: SkippedFile[] = []
     const usable: RawFile[] = []
     for (const f of files) {
         if (looksBinary(f.bytes)) skipped.push({path: f.path, reason: "binary"})
@@ -329,6 +324,14 @@ export async function scanSkillFromDataTransfer(dt: DataTransfer): Promise<Skill
     return scanSkillFiles(expandArchives(await readDataTransfer(dt)))
 }
 
+/** Loose files picked or dropped into the Files list, as text; an archive is not opened. */
+export async function readTextFiles(
+    list: FileList | File[],
+): Promise<{files: SkillFileEntry[]; skipped: SkippedFile[]}> {
+    const {usable, skipped} = splitTextFiles(await filesToRaw(list))
+    return {files: usable.map((f) => ({path: f.path, content: strFromU8(f.bytes)})), skipped}
+}
+
 // ---------------------------------------------------------------------------
 // Upload into an open skill: "Add to this skill" or "Replace the whole skill"
 // ---------------------------------------------------------------------------
@@ -343,7 +346,7 @@ export interface SkillUpload {
     duplicatePath?: string
     skill: ParsedSkill
     /** Files that are not text, or too large, with the reason. */
-    skipped: {path: string; reason: string}[]
+    skipped: SkippedFile[]
 }
 
 /** Split an upload into its text files and the files that are skipped. */

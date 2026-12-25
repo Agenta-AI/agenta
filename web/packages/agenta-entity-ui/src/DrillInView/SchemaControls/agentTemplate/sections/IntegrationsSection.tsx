@@ -1,114 +1,80 @@
 import {Fragment} from "react"
 
-import {useToolIntegrationDetail} from "@agenta/entities/gatewayTool"
-import {createT} from "@agenta/i18n"
-import commonCatalog from "@agenta/i18n/catalogs/common"
-import {humanizeActionKey} from "@agenta/shared/utils"
-import {Plugs, Plus} from "@phosphor-icons/react"
+import {PlugsIcon} from "@phosphor-icons/react"
 
 import {distinctIntegrationRows, type IntegrationRow} from "../../toolUtils"
-import {countSummary} from "../agentTemplateUtils"
-import {IntegrationLogoStack} from "../IntegrationLogoStack"
-import {SectionAddButton} from "../SectionAddButton"
-import {ToolManagementList, type ToolManagementListProps} from "../ToolManagementList"
+import {IntegrationName, IntegrationRows, type IntegrationRowsProps} from "../IntegrationRows"
+import {describeTool} from "../itemDescriptors"
+import {selectPlainTools} from "../toolSelection"
 
-import type {AgentTemplateT, SectionIndicatorFor, SectionResult} from "./types"
-
-const tNow = createT(commonCatalog)
+import type {AgentTemplateT, SectionResult} from "./types"
 
 export interface IntegrationsSectionParams {
     t: AgentTemplateT
     hasTools: boolean
-    sectionIndicator: SectionIndicatorFor
     disabled?: boolean
     /** Opens "Add integration". Undefined when the host wires no gateway tools. */
     openAddIntegration: (() => void) | undefined
-    integrationCount: number
     tools: unknown[]
     integrationRows: IntegrationRow[]
-    toolStatusFor: ToolManagementListProps["statusFor"]
+    toolStatusFor: IntegrationRowsProps["statusFor"]
     gatewayToolsEnabled: boolean
     openIntegrationRow: (row: IntegrationRow) => void
-    /** The row's bin: asks with the remove dialog before anything is removed. */
+    /** Opens a function or built-in tool. */
+    openToolItem: IntegrationRowsProps["onOpenTool"]
+    /** Asks before anything is removed. */
     askRemoveIntegration: (row: IntegrationRow) => void
 }
 
-/** Connected apps. Shares the `tools` config array with Subagents. */
+/** Connected apps and the agent's other tools. Shares the `tools` list with Subagents. */
 export const integrationsSection = ({
     t,
     hasTools,
-    sectionIndicator,
-    disabled,
+    disabled = false,
     openAddIntegration,
-    integrationCount,
     tools,
     integrationRows,
     toolStatusFor,
     gatewayToolsEnabled,
     openIntegrationRow,
+    openToolItem,
     askRemoveIntegration,
-}: IntegrationsSectionParams): SectionResult =>
-    hasTools &&
-    (Boolean(openAddIntegration) || integrationCount > 0) && {
+}: IntegrationsSectionParams): SectionResult => {
+    const otherTools = selectPlainTools(tools, integrationRows)
+    const empty = integrationRows.length + otherTools.length === 0
+    const onAdd = disabled ? undefined : openAddIntegration
+    if (!hasTools || (empty && !onAdd)) return false
+    return {
         key: "tools",
-        icon: <Plugs size={14} />,
+        icon: <PlugsIcon />,
         title: t("entityUi.agentTemplate.integrations"),
-        // "None" when empty, as the canvas draws the phone (M07).
-        summary: countSummary(integrationCount, "integration") || tNow("common.none"),
-        empty: integrationCount === 0,
-        // The connected apps' logos stand in for the count.
-        panelSummary: integrationRows.length ? (
-            <IntegrationLogoStack
+        phoneSummary: empty ? undefined : (
+            <Names
                 rows={distinctIntegrationRows(integrationRows)}
-                label={countSummary(integrationCount, "integration")}
+                toolNames={otherTools.map((index) => describeTool(tools[index]).name)}
             />
-        ) : undefined,
-        // The phone row names the integrations (M07: "Zendesk").
-        phoneSummary: integrationRows.length ? (
-            <IntegrationNames rows={distinctIntegrationRows(integrationRows)} />
-        ) : (
-            tNow("common.none")
         ),
-        indicator: sectionIndicator("tools"),
-        // "+" opens "Add integration"; its first row is "Create with AI".
-        extra:
-            !disabled && openAddIntegration ? (
-                <SectionAddButton
-                    label={t("entityUi.agentTemplate.addIntegration")}
-                    onClick={openAddIntegration}
-                />
-            ) : undefined,
-        docsHref:
-            "https://docs.agenta.ai/concepts/tools-and-integrations#built-in-integrations-connect-common-apps",
-        emptyAction:
-            !disabled && openAddIntegration
-                ? {label: t("entityUi.agentTemplate.addIntegration"), onClick: openAddIntegration}
-                : undefined,
-        // On a phone the one primary action at the bottom opens the catalog (M08).
-        phoneAction:
-            !disabled && openAddIntegration
-                ? {
-                      label: t("entityUi.agentTemplate.addIntegration"),
-                      // A 14 px plus (canvas M08); a size class keeps the button from resizing it.
-                      icon: <Plus className="size-3.5" />,
-                      onClick: openAddIntegration,
-                  }
-                : undefined,
-        defaultOpen: integrationCount > 0,
+        add: onAdd && {
+            kind: "action",
+            label: t("entityUi.agentTemplate.addIntegration"),
+            onSelect: onAdd,
+        },
         content: (
-            <ToolManagementList
+            <IntegrationRows
                 tools={tools}
                 integrationRows={integrationRows}
+                otherTools={otherTools}
                 disabled={disabled}
                 statusFor={toolStatusFor}
                 onOpenIntegration={gatewayToolsEnabled ? openIntegrationRow : undefined}
                 onRemoveIntegration={askRemoveIntegration}
+                onOpenTool={openToolItem}
             />
         ),
     }
+}
 
-/** The integrations' names, comma separated. */
-const IntegrationNames = ({rows}: {rows: IntegrationRow[]}) => (
+const Names = ({rows, toolNames}: {rows: IntegrationRow[]; toolNames: string[]}) => (
     <>
         {rows.map((row, index) => (
             <Fragment key={row.integration}>
@@ -116,11 +82,7 @@ const IntegrationNames = ({rows}: {rows: IntegrationRow[]}) => (
                 <IntegrationName slug={row.integration} />
             </Fragment>
         ))}
+        {rows.length > 0 && toolNames.length > 0 ? ", " : null}
+        {toolNames.join(", ")}
     </>
 )
-
-/** The app's name as its card writes it ("Zendesk", not the slug "zendesk"). */
-const IntegrationName = ({slug}: {slug: string}) => {
-    const {integration} = useToolIntegrationDetail(slug)
-    return <>{integration?.name || humanizeActionKey(slug)}</>
-}

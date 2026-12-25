@@ -163,9 +163,9 @@ const openList = async () => {
 
 // The add view is the Settings catalog; a subscription row's Connect starts its sign-in.
 const pick = async (name: string) => {
-    await click(byText("Add a provider or subscription"))
+    await click(byText("Add provider", "button"))
     await findByText("", 'input[placeholder="Search providers"]')
-    await click(document.querySelector(`[role="button"][aria-label="Connect ${name}"]`))
+    await click(byText(name, "[data-row-press]"))
     await findCurrentCrumb(name)
 }
 
@@ -221,7 +221,7 @@ describe("ChatGPT device code view", {timeout: 30_000}, () => {
     it("shows the code; after Copy it says Copied and waits; the sign-in returns to the list", async () => {
         await openList()
         await pick("ChatGPT")
-        await findByText("KXRT-9P4M")
+        await findByText("KXRT-9P4M", "code")
         const text = document.body.textContent ?? ""
         for (const part of [
             "Waiting for you to sign in",
@@ -241,14 +241,14 @@ describe("ChatGPT device code view", {timeout: 30_000}, () => {
 
         await act(async () => store.set(fx.atoms.attemptState, "succeeded"))
         await findCurrentCrumb("Model providers")
-        expect(byText("ChatGPT", "li span")).toBeTruthy()
+        expect(byText("ChatGPT", "[data-row-press]")).toBeTruthy()
         expect(fx.polling.size).toBe(0)
     })
 
     it("stays on the view and says so when the vault refresh after the sign-in fails", async () => {
         await openList()
         await pick("ChatGPT")
-        await findByText("KXRT-9P4M")
+        await findByText("KXRT-9P4M", "code")
         fx.refreshFails = true
 
         await act(async () => store.set(fx.atoms.attemptState, "succeeded"))
@@ -259,7 +259,7 @@ describe("ChatGPT device code view", {timeout: 30_000}, () => {
     it("Cancel ends the sign-in, stops the poll and returns to the list", async () => {
         await openList()
         await pick("ChatGPT")
-        await findByText("KXRT-9P4M")
+        await findByText("KXRT-9P4M", "code")
         await click(button("Cancel"))
         await findCurrentCrumb("Model providers")
         await waitFor(() => expect(fx.cancelled).toEqual(["attempt-1"]))
@@ -269,7 +269,7 @@ describe("ChatGPT device code view", {timeout: 30_000}, () => {
     it("closing the container stops the poll", async () => {
         await openList()
         await pick("ChatGPT")
-        await findByText("KXRT-9P4M")
+        await findByText("KXRT-9P4M", "code")
         expect(fx.polling.size).toBe(1)
         await click(byText("close all"))
         await waitFor(() => expect(currentCrumb("ChatGPT")).toBeUndefined())
@@ -277,17 +277,17 @@ describe("ChatGPT device code view", {timeout: 30_000}, () => {
         expect(fx.polling.size).toBe(0)
     })
 
-    it("an expired code says so in a red line", async () => {
+    it("an expired code says so", async () => {
         await openList()
         await pick("ChatGPT")
-        await findByText("KXRT-9P4M")
+        await findByText("KXRT-9P4M", "code")
         await act(async () => store.set(fx.atoms.attemptState, "expired"))
-        await findByText("The sign-in code expired. Start again.", "p")
+        await findByText("The sign-in code expired. Start again.")
         expect(byText("Connect ChatGPT")).toBeTruthy()
         expect(fx.polling.size).toBe(0)
     })
 
-    it("Sign in again on the list row opens that connection's sign-in; Connect starts it", async () => {
+    it("the list row opens that connection's sign-in; Connect starts it", async () => {
         store.set(fx.atoms.connections, [
             {
                 id: "chatgpt-1",
@@ -299,11 +299,11 @@ describe("ChatGPT device code view", {timeout: 30_000}, () => {
             },
         ])
         await openList()
-        await click(button("Sign in again"))
+        await click(button("ChatGPT"))
         await findCurrentCrumb("ChatGPT")
         expect(fx.started).toBe(0)
         await click(button("Connect ChatGPT"))
-        await findByText("KXRT-9P4M")
+        await findByText("KXRT-9P4M", "code")
         // From the list, Cancel goes back to the list.
         await click(button("Cancel"))
         await findCurrentCrumb("Model providers")
@@ -324,21 +324,21 @@ describe("ChatGPT view on a ready connection", {timeout: 30_000}, () => {
     it("opens to its status and starts nothing", async () => {
         store.set(fx.atoms.connections, [ready])
         await openList()
-        await click(button("Edit"))
+        await click(button("ChatGPT"))
         await findCurrentCrumb("ChatGPT")
-        await findByText("Ready. Pick a ChatGPT model in any agent.")
+        await findByText("Pick a ChatGPT model in any agent.")
         expect(fx.started).toBe(0)
     })
 
     it("a failed new sign-in stays on the view with its error", async () => {
         store.set(fx.atoms.connections, [ready])
         await openList()
-        await click(button("Edit"))
+        await click(button("ChatGPT"))
         await findCurrentCrumb("ChatGPT")
         await click(button("Sign in again"))
-        await findByText("KXRT-9P4M")
+        await findByText("KXRT-9P4M", "code")
         await act(async () => store.set(fx.atoms.attemptState, "expired"))
-        await findByText("The sign-in code expired. Start again.", "p")
+        await findByText("The sign-in code expired. Start again.")
         expect(currentCrumb("ChatGPT")).toBeTruthy()
     })
 })
@@ -349,7 +349,7 @@ describe("Claude token view", {timeout: 30_000}, () => {
         await pick("Claude")
         const text = document.body.textContent ?? ""
         for (const part of [
-            "Paste a token to run agents on your Pro or Max plan.",
+            "Run agents on your Claude Pro or Max plan.",
             "Run this command on your computer",
             "claude setup-token",
             "Sign in to Claude",
@@ -357,28 +357,18 @@ describe("Claude token view", {timeout: 30_000}, () => {
         ]) {
             expect(text).toContain(part)
         }
-        const field = document.querySelector('input[type="password"]') as HTMLInputElement
+        const field = document.querySelector("textarea") as HTMLTextAreaElement
         expect(button("Connect")?.disabled).toBe(true)
         await change(field, "sk-ant-api03-abc")
         expect(button("Connect")?.disabled).toBe(true)
         await change(field, "sk-ant-oat01-abc")
         await waitFor(() => expect(button("Connect")?.disabled).toBe(false))
-        // Connect and Cancel are inside the card, Connect first; the stack draws no action row.
-        const card = button("Connect")?.closest("section")
-        expect(card?.textContent).toContain("Paste the token the command prints")
-        const inCard = [...(card?.querySelectorAll("button") ?? [])].map((b) => b.textContent)
-        expect(inCard.slice(-2)).toEqual(["Connect", "Cancel"])
-        expect(
-            [...document.querySelectorAll("button")].filter((b) => b.textContent === "Connect"),
-        ).toHaveLength(1)
-        expect(field.className).toContain("font-mono")
-        expect(byText("Claude Code", "a")?.className).toContain("underline")
         // Enter stores nothing: Connect is the one save path.
         await keyDown(field, "Enter")
         expect(fx.tokens).toEqual([])
         await click(button("Connect"))
         await findCurrentCrumb("Model providers")
         expect(fx.tokens).toEqual(["sk-ant-oat01-abc"])
-        expect(byText("Claude", "li span")).toBeTruthy()
+        expect(byText("Claude", "[data-row-press]")).toBeTruthy()
     })
 })

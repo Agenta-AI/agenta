@@ -4,7 +4,7 @@
     "configuration": "Configuración",
     "exportAgent": "Exportar agente",
     "files": "Archivos",
-    "history": "Historial",
+    "history": "Historial de versiones",
     "loadFailed": "No se pudieron cargar las sesiones",
     "newSession": "Nueva sesión",
     "rename": "Cambiar nombre",
@@ -12,5 +12,6 @@
     "sessions": "Sesiones",
     "shareConversation": "Compartir la conversación",
     "untitledSession": "Sesión sin título",
-    "backToSession": "Volver a {{name}}"
+    "backToSession": "Volver a {{name}}",
+    "updateToLatest": "Actualizar a la última versión"
 }

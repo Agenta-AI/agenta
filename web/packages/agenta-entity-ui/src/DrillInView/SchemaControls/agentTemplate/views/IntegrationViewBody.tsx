@@ -6,7 +6,10 @@ import {personalAccountsAccessAtom} from "@agenta/entities/secret"
 import {agentRequirementsAtomFamily, requirementForItem} from "@agenta/entities/workflow"
 import {useT} from "@agenta/i18n"
 import integrationViewsCatalog from "@agenta/i18n/catalogs/entityUi.integrationViews"
-import {useSetViewParams, useViewTitle, type ViewProps} from "@agenta/ui/view-stack"
+import {Banner} from "@agenta/ui/composed"
+import {PaneBody} from "@agenta/ui/pane"
+import {useSetViewParams, useViewHeader, useViewTitle, type ViewProps} from "@agenta/ui/view-stack"
+import {PlugsIcon, TrashIcon} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
 import {personalConnectionsFor} from "../../../../accounts/personalAccounts"
@@ -21,23 +24,18 @@ import {
 } from "../../toolUtils"
 import {AccountNameField} from "../accounts/AccountNameField"
 import {IntegrationAccountBlock} from "../accounts/IntegrationAccountBlock"
-import {
-    IntegrationDrawerBody,
-    IntegrationTitle,
-    UnmigratedNotice,
-} from "../IntegrationPermissionList"
-import {integrationItemRef, integrationTargetOf, removeIntegrationByRef} from "../itemKinds/tool"
+import {integrationItemRef, integrationTargetOf, removeIntegrationByRef} from "../configItemRef"
 import {needsSetupReasonText, needsSetupLabel} from "../needsSetupText"
 import {useAgentConfigWriter} from "../useAgentConfigWriter"
 import {useAgentTools} from "../useAgentTools"
 
 import {integrationConnectView} from "./integrationConnectView"
+import {IntegrationHero} from "./IntegrationHero"
+import {IntegrationPermissions} from "./IntegrationPermissions"
 import type {IntegrationViewParams} from "./integrationView"
+import {ReadOnlyAgentBanner} from "./ReadOnlyAgentBanner"
 import {RemovedItemState} from "./RemovedItemState"
 import {RemoveFromAgentDialog} from "./RemoveFromAgentDialog"
-import {RemoveFromAgentFooter} from "./RemoveFromAgentFooter"
-
-const noCreate = () => undefined
 
 const IntegrationViewBody = ({params, target, nav}: ViewProps<IntegrationViewParams>) => {
     const t = useT(integrationViewsCatalog)
@@ -52,7 +50,7 @@ const IntegrationViewBody = ({params, target, nav}: ViewProps<IntegrationViewPar
         setIntegrationAccountName,
         setIntegrationPermissions,
         setIntegrationToolPermission,
-    } = useAgentTools({config: writer.agent, onChange, openCreate: noCreate})
+    } = useAgentTools({config: writer.agent, onChange})
     // The entry's key holds its account name, so a rename moves the key: the view's params follow
     // it, so every action and the builder's open-item context use the new key.
     const {item} = params
@@ -127,9 +125,25 @@ const IntegrationViewBody = ({params, target, nav}: ViewProps<IntegrationViewPar
         [push, integrationTarget],
     )
 
+    useViewHeader({
+        menu:
+            row && !writer.readOnly
+                ? [
+                      {
+                          key: "remove",
+                          label: t("entityUi.integrationViews.removeFromAgent"),
+                          icon: <TrashIcon />,
+                          tone: "destructive",
+                          onSelect: () => setConfirming(true),
+                      },
+                  ]
+                : undefined,
+    })
+
     if (!integrationTarget || !row) {
         return (
             <RemovedItemState
+                icon={<PlugsIcon />}
                 message={t("entityUi.integrationViews.removedState")}
                 onBack={() => void nav.back()}
             />
@@ -152,12 +166,11 @@ const IntegrationViewBody = ({params, target, nav}: ViewProps<IntegrationViewPar
           ? (needsSetupReasonText(requirement.reason) ?? needsSetupLabel())
           : null
     const eachPerson = row.entry?.accountSource === USER_ACCOUNT_SOURCE
-    const notConnected =
+    const noOwnAccount =
         eachPerson &&
         access === "on" &&
         personalConnectionsFor(personal, integrationTarget).length === 0
     const remove = () => {
-        setConfirming(false)
         writer.update((agent) => ({
             ...agent,
             tools: removeIntegrationByRef(
@@ -168,65 +181,53 @@ const IntegrationViewBody = ({params, target, nav}: ViewProps<IntegrationViewPar
         void nav.back()
     }
 
+    const {entry} = row
     return (
-        <div className="flex min-h-0 flex-1 flex-col">
-            <div className="shrink-0 px-4 pt-4">
-                <IntegrationTitle
-                    target={integrationTarget}
-                    connectionSlug={eachPerson ? "" : connectionSlug}
-                    notConnected={notConnected}
-                    attention={attention}
-                />
-            </div>
-            <div className="flex min-h-0 flex-1 flex-col">
-                {row.entry?.permissions ? (
-                    <IntegrationDrawerBody
+        <PaneBody>
+            {writer.readOnly ? <ReadOnlyAgentBanner /> : null}
+            <IntegrationHero
+                target={integrationTarget}
+                connectionSlug={eachPerson ? "" : connectionSlug}
+                oldFormat={!entry}
+                noOwnAccount={noOwnAccount}
+                attention={attention}
+            />
+            {entry ? (
+                <>
+                    {row.account || siblingRows.length > 0 ? (
+                        <AccountNamePart
+                            target={integrationTarget}
+                            appName={name}
+                            taken={siblingRows.flatMap((sibling) =>
+                                sibling.account ? [sibling.account] : [],
+                            )}
+                            onRename={rename}
+                            disabled={writer.readOnly}
+                        />
+                    ) : null}
+                    <IntegrationAccountBlock
                         target={integrationTarget}
-                        connectionSlug={connectionSlug}
-                        permissions={row.entry.permissions}
-                        onChangePermissions={(next) =>
-                            setIntegrationPermissions(integrationTarget, next)
-                        }
-                        onChangeToolPermission={(toolKey, permission) =>
+                        entry={entry}
+                        context={accountContext}
+                        onChange={(source) => setIntegrationSource(integrationTarget, source)}
+                        siblings={siblings}
+                        onConnect={connect}
+                        disabled={writer.readOnly}
+                    />
+                    <IntegrationPermissions
+                        target={integrationTarget}
+                        appName={name}
+                        permissions={entry.permissions}
+                        onChange={(next) => setIntegrationPermissions(integrationTarget, next)}
+                        onChangeTool={(toolKey, permission) =>
                             setIntegrationToolPermission(integrationTarget, toolKey, permission)
                         }
                         disabled={writer.readOnly}
-                        account={
-                            row.entry ? (
-                                // "Account name" above Owner, once the integration has several
-                                // entries or this one already names an account.
-                                <div className="flex flex-col gap-4">
-                                    {row.account || siblingRows.length > 0 ? (
-                                        <AccountNamePart
-                                            target={integrationTarget}
-                                            appName={name}
-                                            taken={siblingRows.flatMap((sibling) =>
-                                                sibling.account ? [sibling.account] : [],
-                                            )}
-                                            onRename={rename}
-                                            disabled={writer.readOnly}
-                                        />
-                                    ) : null}
-                                    <IntegrationAccountBlock
-                                        target={integrationTarget}
-                                        entry={row.entry}
-                                        context={accountContext}
-                                        onChange={(source) =>
-                                            setIntegrationSource(integrationTarget, source)
-                                        }
-                                        siblings={siblings}
-                                        onConnect={connect}
-                                        disabled={writer.readOnly}
-                                    />
-                                </div>
-                            ) : undefined
-                        }
                     />
-                ) : (
-                    <UnmigratedNotice target={integrationTarget} />
-                )}
-            </div>
-            {writer.readOnly ? null : <RemoveFromAgentFooter onClick={() => setConfirming(true)} />}
+                </>
+            ) : (
+                <Banner tone="info">{t("entityUi.integrationViews.oldFormatFix")}</Banner>
+            )}
             <RemoveFromAgentDialog
                 open={confirming}
                 name={integrationRowLabel(name, integrationTarget.account)}
@@ -238,7 +239,7 @@ const IntegrationViewBody = ({params, target, nav}: ViewProps<IntegrationViewPar
                 onConfirm={remove}
                 onCancel={() => setConfirming(false)}
             />
-        </div>
+        </PaneBody>
     )
 }
 
@@ -258,7 +259,7 @@ function AccountNamePart({
     /** The names of the integration's other accounts. */
     taken: string[]
     onRename: (account: string) => void
-    disabled?: boolean
+    disabled: boolean
 }) {
     const t = useT(integrationViewsCatalog)
     const saved = target.account ?? ""
@@ -267,7 +268,6 @@ function AccountNamePart({
     const problem = accountNameProblem(draft, taken)
     return (
         <AccountNameField
-            variant="view"
             value={draft}
             appName={appName}
             suggestion={saved}

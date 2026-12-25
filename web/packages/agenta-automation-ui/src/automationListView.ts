@@ -41,7 +41,7 @@ export const DEFAULT_AUTOMATION_LIST_VIEW: AutomationListView = {
     status: "all",
     agent: "all",
     sort: "updated",
-    group: "none",
+    group: "type",
     mode: "list",
 }
 

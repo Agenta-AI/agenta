@@ -6,10 +6,9 @@ import type {MCPEndpoint} from "@agenta/entities/mcpEndpoint"
 import {userAtom} from "@agenta/shared/state"
 import type {Meta, StoryObj} from "@storybook/nextjs"
 
-// Imported from source: the DrillInView barrel does not re-export the drawer or the blocks.
+// Imported from source: the DrillInView barrel does not re-export the blocks.
 import {IntegrationAccountBlock} from "../../../packages/agenta-entity-ui/src/DrillInView/SchemaControls/agentTemplate/accounts/IntegrationAccountBlock"
 import {McpAccountBlock} from "../../../packages/agenta-entity-ui/src/DrillInView/SchemaControls/agentTemplate/accounts/McpAccountBlock"
-import {IntegrationPermissionDrawer} from "../../../packages/agenta-entity-ui/src/DrillInView/SchemaControls/agentTemplate/IntegrationPermissionDrawer"
 import type {
     GatewayConnectionSource,
     ParsedGatewayConnection,
@@ -23,8 +22,7 @@ import {
 } from "../../fixtures/gatewayIntegration"
 
 /**
- * The "Account" block at the top of an item's drawer (approved boards
- * `editor-gmail-permissions` and `editor-linear-permissions`): whose account the item runs under,
+ * The "Account" block at the top of an item's view: whose account the item runs under,
  * and, for each person's own account, which one the viewer gets when they run it.
  */
 const meta = {
@@ -101,7 +99,7 @@ const seeded = ({
     },
 })
 
-function DrawerHost({initial}: {initial: ParsedGatewayConnection}) {
+function BlockHost({initial}: {initial: ParsedGatewayConnection}) {
     const [entry, setEntry] = useState(initial)
     const onChange = (source: GatewayConnectionSource) =>
         setEntry((current) =>
@@ -110,27 +108,13 @@ function DrawerHost({initial}: {initial: ParsedGatewayConnection}) {
                 : {...current, connection: source.slug, accountSource: undefined},
         )
     return (
-        <div className="min-h-[560px]">
-            <IntegrationPermissionDrawer
-                open
-                onClose={() => undefined}
+        <div className="w-[480px]">
+            <IntegrationAccountBlock
                 target={TARGET}
-                connectionSlug={entry.connection}
-                permissions={entry.permissions}
-                onChangePermissions={() => undefined}
-                onChangeToolPermission={() => undefined}
-                account={
-                    <IntegrationAccountBlock
-                        target={TARGET}
-                        entry={entry}
-                        context={{
-                            revisionId: null,
-                            workflowId: WORKFLOW_ID,
-                            agent: agentWith(entry),
-                        }}
-                        onChange={onChange}
-                    />
-                }
+                entry={entry}
+                context={{revisionId: null, workflowId: WORKFLOW_ID, agent: agentWith(entry)}}
+                onChange={onChange}
+                onConnect={() => undefined}
             />
         </div>
     )
@@ -148,7 +132,7 @@ export const EachPersonDefault: Story = {
             candidates: 2,
         },
     }),
-    render: () => <DrawerHost initial={userEntry} />,
+    render: () => <BlockHost initial={userEntry} />,
 }
 
 /** The viewer picked another of their accounts for this agent: Change offers to make it default. */
@@ -163,20 +147,20 @@ export const EachPersonChosen: Story = {
             candidates: 2,
         },
     }),
-    render: () => <DrawerHost initial={userEntry} />,
+    render: () => <BlockHost initial={userEntry} />,
 }
 
 /** The viewer has no account of their own for the integration yet. */
 export const EachPersonNoAccount: Story = {
     parameters: seeded({yours: []}),
-    render: () => <DrawerHost initial={userEntry} />,
+    render: () => <BlockHost initial={userEntry} />,
 }
 
 /** A project connection: the select names it, and there is no line. */
 export const ProjectConnection: Story = {
     parameters: seeded(),
     render: () => (
-        <DrawerHost initial={{...userEntry, connection: "github-work", accountSource: undefined}} />
+        <BlockHost initial={{...userEntry, connection: "github-work", accountSource: undefined}} />
     ),
 }
 
@@ -184,7 +168,7 @@ export const ProjectConnection: Story = {
 export const PersonalAccountsOff: Story = {
     parameters: seeded({personal: false}),
     render: () => (
-        <DrawerHost initial={{...userEntry, connection: "github-work", accountSource: undefined}} />
+        <BlockHost initial={{...userEntry, connection: "github-work", accountSource: undefined}} />
     ),
 }
 

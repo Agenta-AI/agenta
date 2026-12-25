@@ -70,6 +70,7 @@ const mount = async (tools: unknown[], personalAccounts = false) => {
         onAddIntegration: vi.fn(),
         onAddAccount: vi.fn(),
         onAddPersonalIntegration: vi.fn(),
+        onRemoveIntegration: vi.fn(),
     }
     await act(async () => {
         root.render(createElement(IntegrationCatalog, {onConnect: vi.fn(), adding}))
@@ -88,6 +89,12 @@ const click = async (node: Element | undefined) => {
         ;(node as HTMLElement).click()
     })
 }
+
+/** The "+" of one row; every row of the app has the same label. */
+const addAnother = (row: string) =>
+    [...document.querySelectorAll<HTMLElement>("[data-slot=list-row]")]
+        .find((node) => node.querySelector("[data-row-press]")?.textContent?.trim() === row)
+        ?.querySelector('button[aria-label="Add as another account"]') ?? undefined
 
 const nameInput = () => document.querySelector<HTMLInputElement>("input[placeholder^='e.g.']")
 
@@ -108,12 +115,10 @@ afterEach(async () => {
 describe("Add as another account", () => {
     it("prefills both names from the connection names and adds, never swaps", async () => {
         const adding = await mount([workEntry()])
-        await click(button("Add Gmail (personal) as another account"))
+        await click(addAnother("Gmail (personal)"))
 
         expect(nameInput()?.value).toBe("personal")
-        expect(document.body.textContent).toContain(
-            "The agent picks the account by this name. Gmail (work) gets the name work.",
-        )
+        expect(document.body.textContent).toContain("Gmail (work) gets the name work.")
         await click(button("Add account"))
 
         expect(adding.onAddIntegration).not.toHaveBeenCalled()
@@ -126,7 +131,7 @@ describe("Add as another account", () => {
 
     it("refuses a name another account of the app already uses", async () => {
         const adding = await mount([workEntry("personal")])
-        await click(button("Add Gmail (personal) as another account"))
+        await click(addAnother("Gmail (personal)"))
         // The prefill steps around the taken name.
         expect(nameInput()?.value).toBe("personal-2")
 
@@ -143,15 +148,17 @@ describe("Add as another account", () => {
 
     it("Cancel closes the form and writes nothing", async () => {
         const adding = await mount([workEntry()])
-        await click(button("Add Gmail (personal) as another account"))
+        await click(addAnother("Gmail (personal)"))
         await click(button("Cancel"))
-        expect(nameInput()).toBeNull()
+        // Closed: the collapse keeps the content until its motion ends, and takes it out of reach.
+        const input = nameInput()
+        expect(input === null || input.closest("[inert]") !== null).toBe(true)
         expect(adding.onAddAccount).not.toHaveBeenCalled()
     })
 
     it("closes the form when another entry starts using the connection", async () => {
         const adding = await mount([workEntry()])
-        await click(button("Add Gmail (personal) as another account"))
+        await click(addAnother("Gmail (personal)"))
         expect(nameInput()).not.toBeNull()
 
         const personalEntry = buildGatewayConnectionEntry({
@@ -178,11 +185,10 @@ describe("Add as another account", () => {
 })
 
 describe("Add a per-person entry as another account", () => {
-    const personalButton = () => button("Add Gmail as another account")
+    const personalButton = () => addAnother("Gmail")
 
     it("adds a per-person entry next to the shared one and names the shared one", async () => {
         const adding = await mount([workEntry()], true)
-        expect(document.body.textContent).toContain("Everyone uses their own Gmail account.")
         await click(personalButton())
 
         expect(adding.onAddAccount).not.toHaveBeenCalled()
@@ -192,7 +198,7 @@ describe("Add a per-person entry as another account", () => {
         )
     })
 
-    it("shows Added once the agent has a per-person entry", async () => {
+    it("is not offered again once the agent has a per-person entry", async () => {
         const personal = buildGatewayConnectionEntry({
             provider: "composio",
             integration: "gmail",
@@ -203,12 +209,10 @@ describe("Add a per-person entry as another account", () => {
         })
         await mount([workEntry("work"), personal], true)
         expect(personalButton()).toBeUndefined()
-        expect(document.body.textContent).toContain("Added as home")
     })
 
     it("is not offered when personal accounts are off", async () => {
         await mount([workEntry()])
         expect(personalButton()).toBeUndefined()
-        expect(document.body.textContent).not.toContain("Everyone uses their own Gmail account.")
     })
 })

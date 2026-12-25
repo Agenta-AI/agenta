@@ -6,7 +6,7 @@ import {AgentEditorContext, DrillInUIProvider} from "@agenta/entity-ui/drill-in"
 import {useSkillsBridge} from "@agenta/skills-ui"
 import {useViewStack, ViewStackHost} from "@agenta/ui/view-stack"
 import type {Meta, StoryObj} from "@storybook/nextjs"
-import {expect, userEvent, waitFor, within} from "storybook/test"
+import {userEvent, within} from "storybook/test"
 
 // Imported from source: the package barrel does not re-export the agent's views.
 import {skillAddView} from "../../../../packages/agenta-entity-ui/src/DrillInView/SchemaControls/agentTemplate/views/skillAddView"
@@ -30,7 +30,7 @@ const panel: AgentPanelApi = {
 
 const PANEL = "ag-panel-raised flex h-[820px] w-[440px] flex-col border border-solid border-border"
 
-/** Opens "Add skills" the way "Add manually" does. */
+/** Opens "Add skills" the way the section's add button does. */
 const OpenAddSkills = ({revisionId}: {revisionId: string}) => {
     const stack = useViewStack()
     useEffect(() => {
@@ -78,11 +78,11 @@ const args = {revisionId: ""}
 const openNewSkill = async (canvasElement: HTMLElement) => {
     const canvas = within(canvasElement)
     await canvas.findByText("refund-check")
-    await userEvent.click(canvas.getByRole("button", {name: /New skill/}))
-    await canvas.findByText("The new skill is added to your skill registry and to this agent.")
+    await userEvent.click(canvas.getByRole("button", {name: "New skill"}))
+    await canvas.findByText("Write a skill")
 }
 
-/** F04 f2: the registry, two rows "Added", search and "New skill", Done. */
+/** The registry, with the skills of this agent on top. */
 export const AddSkills: Story = {
     args,
     play: async ({canvasElement}) => {
@@ -90,7 +90,7 @@ export const AddSkills: Story = {
     },
 }
 
-/** F04 f2: a click on a row adds it; the row shows "Added". */
+/** A click on a row adds the skill; the row moves to "Added". */
 export const AddOne: Story = {
     args,
     play: async ({canvasElement}) => {
@@ -100,18 +100,16 @@ export const AddOne: Story = {
     },
 }
 
-/** F04 f2: a search with no result. */
 export const SearchNoMatch: Story = {
     args,
     play: async ({canvasElement}) => {
         const canvas = within(canvasElement)
         await canvas.findByText("refund-check")
-        await userEvent.type(canvas.getByPlaceholderText("Search skills..."), "zzz")
+        await userEvent.type(canvas.getByPlaceholderText("Search skills"), "zzz")
         await canvas.findByText("No skills match your search")
     },
 }
 
-/** F04 f2: an empty registry. */
 export const EmptyRegistry: Story = {
     args,
     parameters: {
@@ -125,45 +123,30 @@ export const EmptyRegistry: Story = {
     },
 }
 
-/** F07 f12: "New skill", choose how. */
+/** New skill: the four ways to start. */
 export const ChooseHow: Story = {
     args,
     play: async ({canvasElement}) => openNewSkill(canvasElement),
 }
 
-/** F07 f13: "Write from scratch", empty; "Create skill" is off. */
-export const WriteFromScratch: Story = {
+export const Write: Story = {
     args,
     play: async ({canvasElement}) => {
         const canvas = within(canvasElement)
         await openNewSkill(canvasElement)
-        await userEvent.click(canvas.getByText("Write from scratch"))
-        await canvas.findByText("Not saved yet")
-        await waitFor(() =>
-            expect(canvas.getByRole("button", {name: "Create skill"})).toBeDisabled(),
-        )
+        await userEvent.click(canvas.getByText("Write a skill"))
+        await canvas.findByRole("button", {name: "Create and add"})
     },
 }
 
-/** F07 f14: "Upload", the drop zone. */
-export const Upload: Story = {
+/** The repository link and "Find skills" (the search itself needs a backend). */
+export const ImportFromGithub: Story = {
     args,
     play: async ({canvasElement}) => {
         const canvas = within(canvasElement)
         await openNewSkill(canvasElement)
-        await userEvent.click(canvas.getByText("Upload"))
-        await canvas.findByText("Browse files")
-    },
-}
-
-/** F07 f15: "Import from a repo", the address field and "Scan" (the scan needs a backend). */
-export const ImportFromRepo: Story = {
-    args,
-    play: async ({canvasElement}) => {
-        const canvas = within(canvasElement)
-        await openNewSkill(canvasElement)
-        await userEvent.click(canvas.getByText("Import from a repo"))
-        await canvas.findByRole("button", {name: "Scan"})
+        await userEvent.click(canvas.getByText("Import from GitHub"))
+        await canvas.findByRole("button", {name: "Find skills"})
     },
 }
 
@@ -173,7 +156,7 @@ const SkillsBridgeProvider = ({children}: {children: ReactNode}) => {
     return <DrillInUIProvider components={{skills}}>{children}</DrillInUIProvider>
 }
 
-/** F04 f1 and F06 f2: the Agent tab, the Skills "+" menu, and the remove dialog of a skill. */
+/** The Agent tab, for the Skills section and its rows. */
 const AgentTabPanel = ({
     projectId,
     workflowId,
@@ -194,6 +177,8 @@ const AgentTabPanel = ({
                             sessionId="session"
                             workspaceId="workspace"
                             projectId={projectId}
+                            phoneSection={null}
+                            onCloseSection={() => undefined}
                         />
                     </ViewStackHost>
                 </div>
@@ -214,35 +199,13 @@ const agentTab = {
     },
 }
 
-/** F04 f1: "Create with AI" and "Add manually". */
-export const PlusMenu: StoryObj<typeof AgentTabPanel> = {
+/** Remove acts at once, with Undo. */
+export const RemovedSkill: StoryObj<typeof AgentTabPanel> = {
     ...agentTab,
     args: {projectId: "", workflowId: "", revisionId: ""},
     play: async ({canvasElement}) => {
         const canvas = within(canvasElement)
-        await userEvent.click(await canvas.findByRole("button", {name: "Add skill"}))
-        await within(document.body).findByText("From your registry, or write one")
-        await userEvent.click(within(document.body).getByText("Add manually"))
-        await canvas.findByText("refund-check")
-        // Back to the menu for the capture.
-        await userEvent.click(canvas.getByRole("button", {name: "Agent"}))
-        await userEvent.click(await canvas.findByRole("button", {name: "Add skill"}))
-        await within(document.body).findByText("From your registry, or write one")
-    },
-}
-
-/** F06 f2 for a skill: the row's bin asks first. */
-export const RemoveDialog: StoryObj<typeof AgentTabPanel> = {
-    ...agentTab,
-    args: {projectId: "", workflowId: "", revisionId: ""},
-    play: async ({canvasElement}) => {
-        const canvas = within(canvasElement)
-        // The bin of the row "ticket-labels": the nearest parent with a Remove button.
-        let row: HTMLElement | null = await canvas.findByText("ticket-labels")
-        while (row && !within(row).queryByRole("button", {name: "Remove"})) row = row.parentElement
-        await userEvent.click(within(row as HTMLElement).getByRole("button", {name: "Remove"}))
-        await within(document.body).findByText(
-            "This skill is only in this agent. Removing it deletes it.",
-        )
+        await userEvent.click(await canvas.findByRole("button", {name: "Remove ticket-labels"}))
+        await within(document.body).findByText("Undo")
     },
 }

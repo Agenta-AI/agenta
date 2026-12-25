@@ -1,0 +1,73 @@
+import {
+    getScheduleMessagePreview,
+    queryTriggerDeliveries,
+    type TriggerDelivery,
+} from "@agenta/entities/gatewayTrigger"
+import {timeAgo} from "@agenta/shared/utils"
+
+/** A real event that an app trigger got, to run the agent with. */
+export interface SampledEvent {
+    id: string
+    label: string
+    /** "2m ago". */
+    time: string
+    payload: Record<string, unknown>
+}
+
+const RECENT = 4
+
+const payloadOf = (delivery: TriggerDelivery): Record<string, unknown> =>
+    (delivery.data?.inputs ?? delivery.data ?? {}) as Record<string, unknown>
+
+const hasPayload = (delivery: TriggerDelivery) => Object.keys(payloadOf(delivery)).length > 0
+
+const timeOf = (delivery: TriggerDelivery): number => Date.parse(delivery.created_at ?? "") || 0
+
+const toSample = (delivery: TriggerDelivery, label: string): SampledEvent => {
+    const payload = payloadOf(delivery)
+    const at = timeOf(delivery)
+    return {
+        id: delivery.id ?? "delivery",
+        label: getScheduleMessagePreview(payload).trim() || label,
+        time: at ? timeAgo(at) : "",
+        payload,
+    }
+}
+
+/** The endpoint does not promise an order: the newest few with a payload. */
+const newest = (deliveries: TriggerDelivery[], label: string): SampledEvent[] =>
+    deliveries
+        .filter(hasPayload)
+        .sort((a, b) => timeOf(b) - timeOf(a))
+        .slice(0, RECENT)
+        .map((delivery) => toSample(delivery, label))
+
+const deliveriesOf = async (subscriptionId: string) =>
+    (await queryTriggerDeliveries({subscription_id: subscriptionId})).deliveries
+
+export const loadRecentEvents = async (
+    subscriptionId: string,
+    label: string,
+): Promise<SampledEvent[]> => newest(await deliveriesOf(subscriptionId), label)
+
+/**
+ * Asks for the subscription's deliveries until a new one arrives (a second provider trigger would
+ * collide with the saved one). Null when none came in time, or when `signal` stopped the wait.
+ */
+export const waitForEvent = async (
+    subscriptionId: string,
+    label: string,
+    signal: AbortSignal,
+    {timeoutMs = 120_000, intervalMs = 2000}: {timeoutMs?: number; intervalMs?: number} = {},
+): Promise<SampledEvent | null> => {
+    const seen = new Set((await deliveriesOf(subscriptionId)).map((delivery) => delivery.id))
+    const deadline = Date.now() + timeoutMs
+    while (!signal.aborted && Date.now() < deadline) {
+        const fresh = (await deliveriesOf(subscriptionId)).find(
+            (delivery) => hasPayload(delivery) && !seen.has(delivery.id),
+        )
+        if (fresh) return signal.aborted ? null : toSample(fresh, label)
+        await new Promise((resolve) => setTimeout(resolve, intervalMs))
+    }
+    return null
+}

@@ -11,6 +11,7 @@ import {driveQuickLookAtomFamily} from "@agenta/entity-ui/drive"
 import {useT} from "@agenta/i18n"
 import agentLayoutHeaderCatalog from "@agenta/i18n/catalogs/agentLayout.header"
 import builderPageCatalog from "@agenta/i18n/catalogs/builder.page"
+import builderPanelCatalog from "@agenta/i18n/catalogs/builder.panel"
 import {userAtom} from "@agenta/shared/state"
 import {
     PaneBar,
@@ -37,6 +38,7 @@ import type {PageViewStackGuardApi} from "../agent-pages/PageViewStackGuard"
 import {openMainSidebar, useSelectedSidebar} from "../agent-sidebar/selectedSidebar"
 import {linkedAgentIdOf} from "../builder/builderChatLink"
 import {newBuilderSessionId} from "../builder/newBuilderSession"
+import {BuilderChatLoading} from "../builder/states/BuilderChatLoading"
 import {openAgentInNewTab, swapToAgent} from "../builder/swapToAgent"
 import {SessionWorkspaceDrawers} from "../chat/SessionWorkspaceDrawers"
 import {ChatLoading} from "../chat/states/ChatStates"
@@ -79,7 +81,7 @@ import {PaneAddMenu} from "./PaneAddMenu"
 import type {AgentRef} from "./paneAgent"
 import type {PaneSessionRequest} from "./paneSessionRequest"
 import type {BuilderSettingsSection} from "./SettingsTabRoot"
-import {TAB_KIND_ICONS} from "./tabKindIcons"
+import {TabMark} from "./tabKindIcons"
 import {useBuilderTabs} from "./useBuilderTabs"
 import {usePrivateAgents} from "./usePrivateAgents"
 
@@ -120,7 +122,7 @@ const BuilderPageBody = ({
     tab,
     newAgent = false,
 }: BuilderPageProps) => {
-    const t = useT(builderPageCatalog, agentLayoutHeaderCatalog)
+    const t = useT(builderPageCatalog, builderPanelCatalog, agentLayoutHeaderCatalog)
     useBindProjectContext(projectId)
     // An unsaved file edit in the Drives pane tab warns before a tab close, as on the session page.
     useDriveDirtyGuard()
@@ -255,10 +257,15 @@ const BuilderPageBody = ({
     const title = (routeChatId && header.data?.name?.trim()) || t("builder.page.newChat")
 
     let chat
-    if (builder.isPending || !userId) chat = <ChatLoading />
+    if (builder.isPending || !userId)
+        chat = routeChatId ? <ChatLoading /> : <BuilderChatLoading actions="chips" />
     else if (!builderRevisionId)
         chat = (
-            <ChatUnreachable onRetry={() => void builder.refetch()} retrying={builder.isFetching} />
+            <ChatUnreachable
+                title={t("builder.panel.unreachable")}
+                onRetry={() => void builder.refetch()}
+                retrying={builder.isFetching}
+            />
         )
     else
         chat = (
@@ -352,19 +359,14 @@ const BuilderPageBody = ({
     }
     const showSessionRef = useRef(showSession)
     showSessionRef.current = showSession
-    // A pane tab of an agent ("Connect a channel", "Share access", "Connect an app").
+    // A pane tab of an agent ("Connect a channel"), or a view over it ("Review" on a saved change).
     const [tabRequest, setTabRequest] = useState<PaneTabRequest | null>(null)
-    const showPaneTab = async (agent: AgentRef, paneTab: PaneTabRequest["tab"]) => {
-        if (!(await openTab({kind: "agent", id: agent.id, name: agent.name}))) return
-        setTabRequest({agentId: agent.id, tab: paneTab})
-        if (phone) setPhonePane(true)
-        else setLayout({hidden: false})
-    }
-    const showPaneTabRef = useRef(showPaneTab)
-    showPaneTabRef.current = showPaneTab
+    if (tabRequest && (activeTab?.kind !== "agent" || activeTab.id !== tabRequest.agentId))
+        setTabRequest(null)
     /** Opens the agent's tab in the pane on the right, with the pane open. */
-    const showAgent = async (agent: AgentRef) => {
+    const showAgent = async (agent: AgentRef, request?: Omit<PaneTabRequest, "agentId">) => {
         if (!(await openTab({kind: "agent", id: agent.id, name: agent.name}))) return false
+        if (request) setTabRequest({agentId: agent.id, ...request})
         if (phone) setPhonePane(true)
         else setLayout({hidden: false})
         return true
@@ -390,13 +392,16 @@ const BuilderPageBody = ({
         openAgentInNewTab({store, userId, workspaceId, projectId, agentId, chatId: sessionId})
     }
     // One stable value for the chat.
-    const openAgent = useCallback<OpenAgent>((agent) => showAgentRef.current(agent), [])
+    const openAgent = useCallback<OpenAgent>(
+        (agent, view) => showAgentRef.current(agent, view ? {tab: "agent", view} : undefined),
+        [],
+    )
     const nextSteps = useMemo<NextStepsActions>(
         () => ({
             testIt: (agent) =>
                 void showSessionRef.current(agent, {session: null, focus: true, follow: false}),
             openStep: (agent, kind) =>
-                void showPaneTabRef.current(agent, NEXT_STEP_PANE_TABS[kind]),
+                void showAgentRef.current(agent, {tab: NEXT_STEP_PANE_TABS[kind]}),
         }),
         [],
     )
@@ -447,7 +452,7 @@ const BuilderPageBody = ({
         return {
             id,
             label: name,
-            mark: TAB_KIND_ICONS[held.kind],
+            mark: <TabMark tab={held} size={16} />,
             status:
                 id === shownKey && formDirty
                     ? "dirty"
@@ -649,7 +654,7 @@ const BuilderPageBody = ({
                         pageHeader={chatHeader}
                         floatTopClass="top-11"
                         label={t("builder.page.openItems")}
-                        onClose={() => void leaveActiveTab().then((ok) => ok && hidePane())}
+                        onClose={hidePane}
                         returnFocusIds={[OPEN_PANE_ID]}
                         page={chatColumn}
                     >
