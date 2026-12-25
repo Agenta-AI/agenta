@@ -137,7 +137,7 @@ These variables control how external users access Agenta:
 | `AGENTA_WEB_URL` | Frontend URL | `http://localhost` | External frontend URL |
 | `AGENTA_SERVICES_URL` | Services URL | `http://localhost/services` | External services URL template |
 | `AGENTA_SERVICES_INTERNAL_URL` | Internal services URL between the API, the workers and the services container | `http://services:8080` | Internal services URL |
-| `AGENTA_API_INTERNAL_URL` | Internal API URL between services and backend | `http://api:8000/api` | Internal API URL |
+| `AGENTA_API_INTERNAL_URL` | Internal API URL between services and backend | `http://api:8000` | Internal API URL |
 | `DOCKER_NETWORK_MODE` | Docker network mode hint for runtime URL logic | `bridge` | Should be `bridge` for compose-based deployments |
 
 ### Internal Service Communication
@@ -328,7 +328,8 @@ This section applies when your containers cannot open the public address of the 
 - Only your company's DNS server knows the public name.
 
 Browsers use the public address. The containers call each other at their internal addresses, so they
-do not need to resolve or open the public address.
+do not need to resolve or open the public address. With Helm, this is true only after you set
+`agenta.apiInternalUrl`, as described below.
 
 ### Settings to check
 
@@ -370,6 +371,8 @@ kubectl -n agenta exec deploy/agenta-api -- \
 The answer is `200`.
 
 ### Checklist per network type
+
+With Helm, the last column is true only after you set `agenta.apiInternalUrl`.
 
 | Network | Public URLs (`AGENTA_WEB_URL`, `AGENTA_API_URL`, `AGENTA_SERVICES_URL`) | Containers |
 |---------|------------|------------|

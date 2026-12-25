@@ -338,6 +338,9 @@ spec:
         - port: http
 ```
 
+This policy also blocks every source that no policy lists. Keep a rule that lets your ingress
+controller reach the services pods.
+
 If you also deny outgoing connections, allow the same path in the egress policy of the three callers.
 
 ## Secret keys per workload
