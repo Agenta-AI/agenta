@@ -41,6 +41,7 @@ The services pod keeps the public address when you set the runner's address your
 
 Check these points before you upgrade:
 
+- **Your own network policies.** Allow the services pods and the web pods to reach the API pods on the port of the API Service. In a cluster that denies connections between pods by default, their calls fail until the rule exists.
 - **Rules on the public API route.** A rule on your Ingress or load balancer, such as a rate limit, no longer applies to calls from these two pods.
 - **Encryption between pods.** These calls use plain HTTP and carry credentials, as in Docker Compose. If traffic between your pods must be encrypted, set `agenta.apiInternalUrl` to an `https` address or use a service mesh.
 - **`AGENTA_ACCESS_TRUSTED_PROXY_HOPS`.** A run that a user starts goes to services, and services sends it to the API. The request used to pass your Ingress twice and now passes it once. Set the value to the number of proxies in front of the API. If you raised it to count the second pass, lower it again.
