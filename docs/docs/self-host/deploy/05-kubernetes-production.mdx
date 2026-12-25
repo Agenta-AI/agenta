@@ -264,28 +264,102 @@ services:
 
 The Docker Compose deployments use the same value.
 
-## Lock down the bundled data stores
+## Restrict connections between the pods {#lock-down-the-bundled-data-stores}
 
-By default no NetworkPolicy selects the bundled Redis instances or the bundled SeaweedFS, so any
-pod in the namespace can reach them. Turn one policy on per bundled store:
+By default any pod in the cluster can connect to the pods of the release. The chart can limit these
+connections with Kubernetes NetworkPolicies:
 
 ```yaml
 networkPolicy:
   enabled: true
 ```
 
-The chart then renders one NetworkPolicy per bundled store it deploys. Each policy allows ingress
-only from pods of this release, in the same namespace, on that store's port.
+Each of these targets then accepts connections only from the pods of the release that call it:
 
-Two things to check before you count a store as locked down:
+- the bundled Redis instances and the bundled SeaweedFS
+- the runner
+- the bundled SuperTokens
+- the private port of the API
+
+Check these points before you count a pod as locked down:
 
 - Policies are additive. A namespace-wide allow policy that also selects these pods still lets its
   own sources in.
-- A cluster whose CNI does not implement NetworkPolicy accepts the objects and ignores them, with
-  no event and no warning. On GKE, turn on network policy enforcement or Dataplane V2.
+- A cluster whose network plugin does not implement NetworkPolicy accepts the objects and ignores
+  them, with no event and no warning. On GKE, turn on network policy enforcement or Dataplane V2.
+- If you added a pod of your own that uses a bundled store, list it in
+  `networkPolicy.extraIngressFrom`.
 
-The bundled PostgreSQL is not covered. The Bitnami subchart renders its own policy, which allows
-every source on port 5432. Restrict it through the subchart's own values:
+The [chart's README](https://github.com/Agenta-AI/agenta/blob/main/hosting/kubernetes/README.md#restricting-connections-between-the-pods)
+has the full table of callers, the limits and a script that checks the policies on a cluster.
+
+### Close the ports that the Ingress serves
+
+The API, the services container and the web app stay open to every source, because the chart cannot
+know from which address your Ingress controller connects. Name that source to close them. For
+example, for Traefik in the namespace `traefik`:
+
+```yaml
+networkPolicy:
+  enabled: true
+  ingressControllerFrom:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: traefik
+      podSelector:
+        matchLabels:
+          app.kubernetes.io/name: traefik
+```
+
+The list must cover the forwarded requests and the health checks of the load balancer, which can
+come from different addresses. The README has examples for a controller on the host network and for a
+cloud load balancer. After the upgrade, open `/api/health`, `/services/health` and `/m` through the
+public address.
+
+### Limit what agents and evaluators can connect to
+
+With the `local` sandbox provider, agent code runs inside the runner pod. Evaluator code runs inside
+the services pod by default. A second switch limits which connections these two pods can open:
+
+```yaml
+agenta:
+  apiInternalUrl: http://<fullname>-api:8000
+networkPolicy:
+  enabled: true
+  egress:
+    enabled: true
+```
+
+`<fullname>` is the release name when it contains `agenta`, and `<release>-agenta` when it does not.
+
+The two pods can then connect only to the pods they call, to the cluster's name server and to
+internet addresses. They cannot connect to private addresses, such as the data stores, other
+namespaces and the metadata address of a cloud provider.
+
+If agents or evaluators use a model provider, an MCP server or a file store on a private address, add
+a rule for it. This example lets the runner connect to a file store:
+
+```yaml
+networkPolicy:
+  egress:
+    extraRules:
+      runner:
+        - to:
+            - ipBlock:
+                cidr: 10.20.0.15/32
+          ports:
+            - port: 9000
+              protocol: TCP
+```
+
+The switch does not support a runner outside the release (`agentRunner.externalUrl`). The policy also
+does not cover the node that the pod runs on. See the README for the other limits and for a cluster
+whose name server is not `kube-dns`.
+
+### The bundled PostgreSQL
+
+`networkPolicy.enabled` does not cover the bundled PostgreSQL. The Bitnami subchart renders its own
+policy, which allows every source on port 5432. Restrict it through the subchart's own values:
 
 ```yaml
 postgresql:
@@ -299,11 +373,15 @@ postgresql:
             - podSelector:
                 matchLabels:
                   app.kubernetes.io/instance: '{{ .Release.Name }}'
+                matchExpressions:
+                  - key: app.kubernetes.io/component
+                    operator: In
+                    values: [api, worker-queues, worker-streams, alembic, supertokens]
 ```
 
-`allowExternal: false` narrows the subchart's rule to pods labelled
+`allowExternal: false` narrows the subchart's rule to its own pods and to pods labelled
 `<release>-postgresql-client: "true"`, which the Agenta workloads do not carry. The `extraIngress`
-entry above lets them back in.
+entry above lets the five pods that use the database back in.
 
 ## Secret keys per workload
 
