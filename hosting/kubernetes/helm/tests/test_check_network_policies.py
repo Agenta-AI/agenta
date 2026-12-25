@@ -45,6 +45,12 @@ METADATA = "169.254.169.254"
 API_SELECTOR = "app.kubernetes.io/instance=agenta,app.kubernetes.io/component=api"
 
 
+def address_rule(cidr: str, *excepted: str) -> dict:
+    """An egress rule for one port, as an operator writes it in extraRules."""
+    block = {"cidr": cidr} | ({"except": [*excepted]} if excepted else {})
+    return {"to": [{"ipBlock": block}], "ports": [{"port": 443, "protocol": "TCP"}]}
+
+
 class FakeCluster:
     """A release whose policies work. Each argument breaks or changes one thing."""
 
@@ -66,6 +72,9 @@ class FakeCluster:
         postgresql: bool = False,
         not_ready: tuple = (),
         scaled_to_zero: tuple = (),
+        deleting: tuple = (),
+        other_release: tuple = (),
+        rules: tuple = (),
         blocked: tuple = ("10.0.0.0/8", "100.64.0.0/10", "8.8.8.0/24", "34.1.2.3/24"),
     ) -> None:
         self.mode = mode
@@ -74,6 +83,9 @@ class FakeCluster:
         self.missing = missing if postgresql else (*missing, "primary")
         self.not_ready = not_ready
         self.scaled_to_zero = scaled_to_zero
+        self.deleting = deleting
+        self.other_release = other_release
+        self.rules = rules
         self.endpoint = endpoint
         self.api_services = api_services
         self.broken_probe = broken_probe
@@ -95,7 +107,11 @@ class FakeCluster:
                 charts.remove(("web-mobile", "Ingress"))
             if self.mode == "egress":
                 charts += [("services", "Egress"), ("runner", "Egress")]
+            others = [self.policy(*key, name="other") for key in self.other_release]
+            for policy in others:
+                policy["metadata"]["labels"]["app.kubernetes.io/instance"] = "other"
             return [
+                *others,
                 # The operator's own policies come first, as with a name that sorts first.
                 *(
                     self.policy(*key, name="own", blocked=())
@@ -104,6 +120,7 @@ class FakeCluster:
                 *(self.policy(*key) for key in charts if key not in self.no_policy),
             ]
         if kind.startswith("pods"):
+            assert "app.kubernetes.io/instance=agenta" in args, args
             names = [name for name in PORTS if name not in self.missing]
             found = [
                 self.pod(name) for name in names if name not in self.scaled_to_zero
@@ -138,7 +155,10 @@ class FakeCluster:
             "metadata": self.metadata(
                 component, f"{name}-{component}-{direction}".lower()
             ),
-            "spec": {"policyTypes": [direction], "egress": [{"to": [internet]}]},
+            "spec": {
+                "policyTypes": [direction],
+                "egress": [{"to": [internet]}, *self.rules],
+            },
         }
 
     @staticmethod
@@ -158,9 +178,10 @@ class FakeCluster:
             for name, port in PORTS[component].items()
         ]
         ready = "False" if component in self.not_ready else "True"
+        deleting = {"deletionTimestamp": "now"} if component in self.deleting else {}
         return {
             "kind": "Pod",
-            "metadata": self.metadata(component),
+            "metadata": self.metadata(component) | deleting,
             "spec": {"nodeName": "node", "containers": [{"ports": ports}]},
             "status": {
                 "podIP": IPS[component],
@@ -368,6 +389,16 @@ def test_a_missing_ingress_policy_exits_1() -> None:
         )
 
 
+def test_a_policy_of_another_release_does_not_count() -> None:
+    check(
+        "ingress",
+        1,
+        "FAILED    services: the release has no ingress policy",
+        no_policy=(("services", "Ingress"),),
+        other_release=(("services", "Ingress"),),
+    )
+
+
 def test_a_missing_ingress_policy_fails_when_something_else_refuses() -> None:
     for component in ("redis-volatile", "seaweedfs", "supertokens", "runner"):
         cluster = FakeCluster("ingress", no_policy=((component, "Ingress"),))
@@ -402,13 +433,14 @@ def test_two_policies_for_one_component_exit_2() -> None:
 
 def test_a_target_without_a_ready_pod_is_unproven() -> None:
     for component in ("redis-durable", "web-mobile"):
-        check(
-            "ingress",
-            3,
-            f"UNPROVEN  {component}: the release has no ready pod of it",
-            "0 failed, 1 unproven, 0 skipped",
-            missing=(component,),
-        )
+        for state in ("missing", "not_ready", "scaled_to_zero", "deleting"):
+            check(
+                "ingress",
+                3,
+                f"UNPROVEN  {component}: the release has no ready pod of it",
+                "0 failed, 1 unproven, 0 skipped",
+                **{state: (component,)},
+            )
     check(
         "ingress",
         3,
@@ -605,6 +637,7 @@ def test_a_policy_without_its_blocked_ranges_is_a_failure() -> None:
         ("10.96.0.9", ()),
         ("100.64.0.5", ()),
         ("8.8.8.8", ("--extra-blocked-cidrs", "8.8.8.1/24")),
+        ("2001:4860:4860::8888", ()),
     ):
         check(
             "egress",
@@ -613,6 +646,7 @@ def test_a_policy_without_its_blocked_ranges_is_a_failure() -> None:
             endpoint=endpoint,
             opened=(("runner", endpoint),),
             blocked=(),
+            rules=(address_rule("::/0"),),
             options=options,
         )
 
@@ -634,6 +668,54 @@ def test_a_stated_range_must_be_in_both_egress_policies() -> None:
     )
 
 
+def test_a_stated_range_that_any_rule_opens_is_a_failure() -> None:
+    chart = ("10.0.0.0/8", "34.1.2.0/24")
+    halves = ("34.1.0.0/17", "34.1.128.0/17")
+    for blocked, rule, stated, is_open in (
+        # The chart's rule blocks the range, and a rule of the operator opens it again.
+        (chart, ("0.0.0.0/0",), "34.1.2.0/24", True),
+        (chart, ("34.1.2.64/26",), "34.1.2.0/24", True),
+        (chart, ("0.0.0.0/0", "34.1.2.0/24"), "34.1.2.0/24", False),
+        (chart, ("34.1.0.0/16", "34.1.2.0/24"), "34.1.2.0/25", False),
+        (chart, ("35.0.0.0/8",), "34.1.2.0/24", False),
+        # The chart's rule lost the range, and a rule of the operator leaves it out.
+        (chart[:1], ("0.0.0.0/0", "34.1.2.0/24"), "34.1.2.0/24", True),
+        # Two entries block the range together, or only a half of it.
+        (halves, ("35.0.0.0/8",), "34.1.0.0/16", False),
+        (halves[:1], ("35.0.0.0/8",), "34.1.0.0/16", True),
+    ):
+        lines = [
+            f"FAILED    {source}: the egress policy does not block {stated}"
+            for source in ("runner", "services")
+        ]
+        check(
+            "egress",
+            1 if is_open else 0,
+            *(lines if is_open else []),
+            f"{2 if is_open else 0} failed, 0 unproven, 0 skipped",
+            blocked=blocked,
+            rules=(address_rule(*rule),),
+            options=("--extra-blocked-cidrs", stated),
+        )
+
+
+def test_every_blocked_address_that_answers_is_a_failure() -> None:
+    names = (
+        "metadata address",
+        "pod in another namespace",
+        "private address, port 53 TCP",
+        "private address, port 53 UDP",
+        "address of the kubernetes Service",
+    )
+    check(
+        "egress",
+        1,
+        *(f"FAILED    runner -> {name}: must refuse, and answers" for name in names),
+        "5 failed, 0 unproven, 0 skipped",
+        opened=tuple(("runner", host) for host in (METADATA, "10.5.0.9", "10.96.0.1")),
+    )
+
+
 def test_the_policy_adds_to_what_the_control_plane_check_expects() -> None:
     # A shared address and two from extraBlockedCidrs, one in a range with host bits.
     for endpoint in ("100.64.0.5", "8.8.8.8", "34.1.2.99"):
@@ -647,7 +729,7 @@ def test_the_policy_adds_to_what_the_control_plane_check_expects() -> None:
     check(
         "egress",
         0,
-        "RECORDED  runner -> kubernetes endpoint (not in a blocked range): answers",
+        "RECORDED  runner -> kubernetes endpoint (not blocked): answers",
         endpoint="9.9.9.9",
         opened=(("runner", "9.9.9.9"),),
     )

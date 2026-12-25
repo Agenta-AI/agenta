@@ -33,10 +33,11 @@ because a policy that is missing would then lower the number of checks:
                                    see that a policy lost such a range.
 
 The script stops when the release has something that an option denies. A component is part of
-the release when it has a Deployment, a StatefulSet or a pod, ready or not.
+the release when it has a Deployment, a StatefulSet, a network policy or a pod, ready or not.
 
-The script finds the chart's policies by their labels and compares nothing in them but the
-blocked ranges, so do not put the chart's component labels on your own policy.
+The script finds the chart's policies by their labels, so do not put the chart's component
+labels on your own policy. It compares only the ranges in --extra-blocked-cidrs with a policy.
+test_network_policy.py compares the chart's default ranges when it renders the chart.
 
 The script needs `kubectl`. The README lists the permissions. The script creates the namespace
 `<release>-policy-check` with one pod and deletes it at the end. It changes nothing in the
@@ -58,9 +59,8 @@ ready api, cron, services and runner pod, and ends with 2 without one.
 
 Exit codes:
   0  no check failed and none is unproven
-  1  a check failed, or an ingress policy of the chart is missing. A rule of your own in
-     extraRules or dnsRules that covers a checked address makes its check fail too, although
-     the policy works as written.
+  1  a check failed, or an ingress policy of the chart is missing. A check also fails when
+     your own rule in extraRules or dnsRules opens a checked address or a stated range.
   2  the script could not run, or could not finish
   3  no check failed, but at least one is unproven
   120  the reader of the output went away, for example with `| head`; the same as 2
@@ -376,15 +376,21 @@ def check_policies_exist(
             checks.fails(f"{component}: the release has no ingress policy{hint}")
 
 
-def blocked_ranges(policy: dict) -> list[ipaddress.IPv4Network]:
-    """The ranges that the internet rule of an egress policy leaves out."""
-    return [
-        ipv4_range(cidr)
-        for rule in policy["spec"]["egress"]
-        for peer in rule["to"]
-        if peer.get("ipBlock", {}).get("cidr") == "0.0.0.0/0"
-        for cidr in peer["ipBlock"].get("except", [])
-    ]
+def admits(policy: dict, network: ipaddress.IPv4Network) -> bool:
+    """Whether an address rule of an egress policy opens any part of the network."""
+    for rule in policy["spec"]["egress"]:
+        for block in (peer["ipBlock"] for peer in rule["to"] if "ipBlock" in peer):
+            # Kubernetes accepts a range such as 34.1.2.3/24.
+            cidr, *closed = (
+                ipaddress.ip_network(value, strict=False)
+                for value in (block["cidr"], *block.get("except", []))
+            )
+            # Of two ranges that overlap, one contains the other.
+            shared = max(cidr, network, key=lambda part: part.prefixlen)
+            closed = ipaddress.collapse_addresses(closed)
+            if cidr.overlaps(network) and not any(map(shared.subnet_of, closed)):
+                return True
+    return False
 
 
 def check_ingress(
@@ -408,7 +414,7 @@ def check_ingress(
     }
     if postgresql:
         targets["postgresql"] = ("primary", "tcp-postgresql", "api")
-    deployed = {
+    with_ready_pod = {
         name: (
             checks.pods[component]["status"]["podIP"],
             port_of(checks.pods[component], port),
@@ -421,7 +427,7 @@ def check_ingress(
         if name in not_deployed:
             checks.skipped += 1
             checks.line("SKIPPED", f"{name}: not deployed, as --not-deployed says")
-        elif name not in deployed:
+        elif name not in with_ready_pod:
             checks.unproven += 1
             checks.line("UNPROVEN", f"{name}: the release has no ready pod of it")
 
@@ -444,8 +450,8 @@ def check_ingress(
     }
     for source, names in refused.items():
         for name in names:
-            if name in deployed:
-                host, port, control = deployed[name]
+            if name in with_ready_pod:
+                host, port, control = with_ready_pod[name]
                 checks.refuses(source, name, host, port, control)
 
     answered = {
@@ -456,8 +462,8 @@ def check_ingress(
     }
     for source, names in answered.items():
         for name in names:
-            if name in deployed:
-                host, port, _ = deployed[name]
+            if name in with_ready_pod:
+                host, port, _ = with_ready_pod[name]
                 checks.answers(source, name, host, port)
 
 
@@ -515,9 +521,9 @@ def check_egress(
     api_port = port_of(checks.pods["api"], "http")
 
     for source in ("runner", "services"):
-        blocked = blocked_ranges(one_policy(policies, source, "Egress"))
+        policy = one_policy(policies, source, "Egress")
         for stated in extra_blocked:
-            if not any(stated.subnet_of(cidr) for cidr in blocked):
+            if admits(policy, stated):
                 checks.fails(f"{source}: the egress policy does not block {stated}")
         for name, host, port, protocol in (
             ("metadata address", "169.254.169.254", 80, "tcp"),
@@ -532,26 +538,21 @@ def check_egress(
             ),
         ):
             checks.refuses(source, name, host, port, "api", protocol)
-        # A control plane with an internet address stays open, unless a blocked range has
-        # it. A range that is missing from the policy does not excuse an open private
-        # address. A rule of the operator in extraRules or dnsRules is not considered: when
-        # one covers this address, the check fails although the policy works as written.
-        address = ipaddress.ip_address(endpoint)
+        # The policy may open a control plane with an internet address, but not one that is
+        # private, IPv6 or in a stated range, also not with a rule of the operator.
+        address = ipaddress.ip_network(endpoint)
         if (
             not address.is_global
-            # The internet rule lists only IPv4, so it leaves out every IPv6 address.
             or address.version == 6
-            or any(address in cidr for cidr in [*blocked, *extra_blocked])
+            or any(address.overlaps(stated) for stated in extra_blocked)
+            or not admits(policy, address)
         ):
             checks.refuses(
                 source, "kubernetes endpoint", endpoint, endpoint_port, "api"
             )
         else:
             checks.records(
-                source,
-                "kubernetes endpoint (not in a blocked range)",
-                endpoint,
-                endpoint_port,
+                source, "kubernetes endpoint (not blocked)", endpoint, endpoint_port
             )
         # By name, so that a name server that dnsRules does not match fails here.
         checks.answers(
@@ -573,7 +574,6 @@ def host_and_port(value: str) -> tuple[str, int]:
 
 
 def ipv4_range(value: str) -> ipaddress.IPv4Network:
-    # Kubernetes accepts a range such as 34.1.2.3/24.
     return ipaddress.IPv4Network(value, strict=False)
 
 
