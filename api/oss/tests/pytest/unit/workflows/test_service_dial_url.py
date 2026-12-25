@@ -239,6 +239,15 @@ async def test_a_url_that_cannot_move_is_refused_and_logged_and_nothing_is_sent(
         assert absent not in caplog.text
 
 
+async def test_a_refusal_does_not_show_the_error_of_the_parser():
+    with pytest.raises(EgressRefusedError) as raised:
+        await WorkflowsService._open_service(
+            url=f"{PUBLIC}/agent\n/v0", headers={}, project_id=PROJECT_ID
+        )
+
+    assert raised.value.__suppress_context__ is True
+
+
 @CALLERS
 async def test_a_tenant_url_on_the_internal_address_goes_to_the_outbound_guard(
     monkeypatch, call
@@ -439,4 +448,29 @@ async def test_a_failed_dial_to_a_tenant_url_logs_no_services_warning(
         await _failed_call(call, "http://203.0.113.10/agent/v0")
 
     assert dialled == [("203.0.113.10", 80)]
+    assert WARNING not in caplog.text
+
+
+@CALLERS
+async def test_a_slow_answer_logs_no_services_warning(monkeypatch, caplog, call):
+    class SlowStream(httpcore.AsyncMockStream):
+        async def read(self, max_bytes, timeout=None):
+            raise httpcore.ReadTimeout("slow")
+
+    dialled = []
+
+    async def connect(self, host, port, *args, **kwargs):
+        dialled.append((host, port))
+        return SlowStream([])
+
+    monkeypatch.setattr(AutoBackend, "connect_tcp", connect)
+
+    with caplog.at_level(logging.WARNING):
+        if call is _child:
+            assert (await call(f"{PUBLIC}/agent/v0")).status.code == 504
+        else:
+            with pytest.raises(httpx.ReadTimeout):
+                await call(f"{PUBLIC}/agent/v0")
+
+    assert dialled == [("services", 8080)]
     assert WARNING not in caplog.text

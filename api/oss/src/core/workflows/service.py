@@ -587,8 +587,8 @@ def service_dial_url(url: str) -> str:
 
     With an internal address set, the route moves to it. Without one, `url` is returned.
     Raises `ValueError` when `url` is not a platform service URL: every other URL goes
-    through the outbound address guard. Raises `httpx.InvalidURL` when the HTTP client does
-    not accept `url`.
+    through the outbound address guard. With an internal address set, raises
+    `httpx.InvalidURL` when the HTTP client does not accept `url`.
     """
     if not WorkflowsService._is_platform_service_url(url):
         raise ValueError("The URL is not under the public services address.")
