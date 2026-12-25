@@ -37,6 +37,8 @@ ALLOWED = {
     ("services", IPS["runner"], 8765),
     ("web-mobile", IPS["web-mobile"], 3000),
 }
+# The ports that stay open without networkPolicy.ingressControllerFrom.
+SERVED = [(IPS["api"], 8000), (IPS["services"], 80), (IPS["web-mobile"], 3000)]
 METADATA = "169.254.169.254"
 API_SELECTOR = "app.kubernetes.io/instance=agenta,app.kubernetes.io/component=api"
 
@@ -57,6 +59,7 @@ class FakeCluster:
         closed: bool = True,
         delete_fails: bool = False,
         egress_of: tuple = ("services", "runner"),
+        cut_off: bool = False,
     ) -> None:
         self.mode = mode
         self.opened = opened
@@ -69,6 +72,7 @@ class FakeCluster:
         self.closed = closed
         self.delete_fails = delete_fails
         self.egress_of = egress_of
+        self.cut_off = cut_off
 
     def items(self, kind: str, *args: str) -> list[dict]:
         if kind == "networkpolicies":
@@ -145,10 +149,12 @@ class FakeCluster:
         host, port = args[-4], int(args[-3])
         if host == self.broken_probe:
             raise script.CannotRun("the pod is gone")
-        if host in self.dead:
+        if host in self.dead or (source == "outside" and self.cut_off):
             return "closed"
         is_open = (
-            source in ("api", "cron")
+            source == "api"
+            or (source == "cron" and host == IPS["api"])
+            or (not self.closed and (host, port) in SERVED)
             or (source, host, port) in ALLOWED
             or (source, host) in self.opened
             or host in ("1.1.1.1", "agenta-api.ns")
@@ -225,18 +231,38 @@ def test_a_failing_public_address_exits_1() -> None:
     )
 
 
-def test_open_ingress_ports_are_named_and_not_checked() -> None:
+def test_open_ingress_ports_are_named() -> None:
     check(
         "ingress",
         0,
         "networkPolicy.ingressControllerFrom is empty",
+        "OK        outside -> api public port: answers",
         "0 failed, 0 unproven, 0 skipped",
         closed=False,
-        opened=tuple(
-            (source, IPS[target])
-            for source in ("outside", "runner")
-            for target in ("services", "web-mobile")
-        ),
+    )
+
+
+def test_a_pod_of_the_release_that_does_not_call_the_runner_must_be_refused() -> None:
+    """Something else than the chart's policy stops the pod in the other namespace."""
+    check(
+        "ingress",
+        1,
+        "OK        outside -> runner: refuses",
+        "FAILED    cron -> runner: must refuse, and answers",
+        "1 failed, 0 unproven, 0 skipped",
+        cut_off=True,
+        opened=(("cron", IPS["runner"]),),
+    )
+
+
+def test_the_pod_in_the_other_namespace_must_have_a_route() -> None:
+    check(
+        "ingress",
+        1,
+        "FAILED    outside -> api public port: must answer, and does not",
+        "1 failed, 0 unproven, 0 skipped",
+        closed=False,
+        cut_off=True,
     )
 
 
@@ -295,12 +321,15 @@ def test_an_unexpected_error_exits_2_and_keeps_the_counts() -> None:
 
 
 def test_a_missing_egress_policy_exits_2() -> None:
-    check(
-        "egress",
-        2,
-        "CANNOT RUN: unexpected error",
-        egress_of=("services", "api"),
-    )
+    for egress_of in (("services",), ("services", "api")):
+        check(
+            "egress",
+            2,
+            "CANNOT RUN: --mode egress needs networkPolicy.egress.enabled: true",
+            "The runner pods have no egress policy",
+            "0 failed, 0 unproven, 0 skipped",
+            egress_of=egress_of,
+        )
 
 
 def test_a_namespace_that_stays_is_named() -> None:

@@ -27,8 +27,13 @@ checks have a control: a pod that no policy keeps from the target. When the cont
 answer either, the line says UNPROVEN. A cluster without a metadata address always ends with
 two UNPROVEN lines for it.
 
+The pod in the other namespace must also be able to reach the pods of the release when no
+policy stops it. A run without networkPolicy.ingressControllerFrom proves that: this pod must
+then reach the public port of the api.
+
 The last line has the number of failed, unproven and skipped checks. A target is skipped when
-the release has no ready pod of it.
+the release has no ready pod of it. The script needs a ready api, cron, services and runner
+pod, and ends with 2 without one.
 
 Exit codes:
   0  no check failed and none is unproven
@@ -289,8 +294,13 @@ def read_policies(
                 "--mode ingress needs a namespace without egress policies, because they "
                 f"can hide an ingress policy that does nothing. Found: {', '.join(egress)}"
             )
-    elif sum("Egress" in policy["spec"]["policyTypes"] for policy in own) != 2:
-        raise CannotRun("--mode egress needs networkPolicy.egress.enabled: true")
+    else:
+        for component in ("services", "runner"):
+            if policy_of(own, component, "Egress") is None:
+                raise CannotRun(
+                    "--mode egress needs networkPolicy.egress.enabled: true. The "
+                    f"{component} pods have no egress policy"
+                )
     return own
 
 
@@ -362,6 +372,9 @@ def check_ingress(checks: Checks, closed: bool, postgresql: bool) -> None:
         "runner": [*refused_to_both, "supertokens", "api private port"]
         + (served if closed else []),
         "services": [*refused_to_both, "seaweedfs", "supertokens", "api private port"],
+        # A pod of the release that does not call the runner. Something else than the chart's
+        # policy can stop the pod in the other namespace.
+        "cron": ["runner"],
         OUTSIDE_POD: [
             *refused_to_both,
             "seaweedfs",
@@ -377,10 +390,13 @@ def check_ingress(checks: Checks, closed: bool, postgresql: bool) -> None:
                 host, port, control = deployed[name]
                 checks.refuses(source, name, host, port, control)
 
-    for source, names in {
+    answered = {
         "runner": ["api public port", "seaweedfs"],
         "services": ["api public port", "runner"],
-    }.items():
+        # This proves the route of the pod in the other namespace.
+        OUTSIDE_POD: [] if closed else ["api public port"],
+    }
+    for source, names in answered.items():
         for name in names:
             if name in deployed:
                 host, port, _ = deployed[name]
@@ -531,7 +547,8 @@ def main(arguments: list[str] | None = None) -> int:
         if not closed:
             print(
                 "networkPolicy.ingressControllerFrom is empty: the api public port, the "
-                "services port and the web-mobile port stay open and are not checked."
+                "services port and the web-mobile port stay open, so no refusal is checked "
+                "there."
             )
 
         cluster.run("create", "namespace", outside)
