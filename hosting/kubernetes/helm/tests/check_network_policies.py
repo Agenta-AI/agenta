@@ -14,9 +14,23 @@ run needs a release without egress policies:
   1. networkPolicy.enabled: true, networkPolicy.egress.enabled: false
      uv run hosting/kubernetes/helm/tests/check_network_policies.py \
        --namespace agenta --release agenta --mode ingress \
-       --public-url https://agenta.example.com
+       --ingress-controller-from set --public-url https://agenta.example.com
   2. networkPolicy.egress.enabled: true as well
      the same command with --mode egress
+
+Some options say what the release contains. The script does not read that from the cluster,
+because a policy that is missing would then lower the number of checks:
+
+  --ingress-controller-from set    networkPolicy.ingressControllerFrom has an entry
+  --ingress-controller-from empty  it has none, so the api public port, the services port and
+                                   the web-mobile port stay open
+  --not-deployed seaweedfs         the release does not deploy these components: any of
+                                   redis-volatile, redis-durable, seaweedfs, supertokens
+  --postgresql                     also check the bundled PostgreSQL
+  --extra-blocked-cidrs RANGE      the ranges in networkPolicy.egress.extraBlockedCidrs. The
+                                   script uses them for the address of the control plane.
+
+The script stops when the release has something that an option denies.
 
 The script needs `kubectl` with the right to run `exec` in the release's namespace and to
 create a namespace. It creates the namespace `<release>-policy-check` with one pod and
@@ -28,17 +42,18 @@ answer either, the line says UNPROVEN. A cluster without a metadata address alwa
 two UNPROVEN lines for it.
 
 The pod in the other namespace must also be able to reach the pods of the release when no
-policy stops it. A run without networkPolicy.ingressControllerFrom proves that: this pod must
-then reach the public port of the api.
+policy stops it. A run with --ingress-controller-from empty proves that: this pod must then
+reach the public port of the api.
 
-The last line has the number of failed, unproven and skipped checks. A target is skipped when
-the release has no ready pod of it. The script needs a ready api, cron, services and runner
-pod, and ends with 2 without one.
+The last line has the number of failed, unproven and skipped checks. Only a target in
+--not-deployed is skipped. Another target without a ready pod is unproven. The script needs a
+ready api, cron, services and runner pod, and ends with 2 without one.
 
 Exit codes:
   0  no check failed and none is unproven
-  1  a check failed. A rule of your own in extraRules or dnsRules that covers a checked
-     address makes its check fail too, although the policy works as written.
+  1  a check failed, or an ingress policy of the chart is missing. A rule of your own in
+     extraRules or dnsRules that covers a checked address makes its check fail too, although
+     the policy works as written.
   2  the script could not run, or could not finish
   3  no check failed, but at least one is unproven
   120  the reader of the output went away, for example with `| head`; the same as 2
@@ -55,6 +70,12 @@ import traceback
 
 TIMEOUT_SECONDS = 4
 OUTSIDE_POD = "outside"
+# The components that a release can leave out.
+OPTIONAL = ("redis-volatile", "redis-durable", "seaweedfs", "supertokens")
+# The components that get an ingress policy with networkPolicy.enabled, and the ones that get
+# it only when networkPolicy.ingressControllerFrom is set.
+ALWAYS_CLOSED = (*OPTIONAL, "runner", "api")
+CLOSED_WITH_CONTROLLER = ("services", "web-mobile")
 OUTSIDE_PORT = 8080
 
 # Both probes take: host, port, protocol, timeout in seconds. They print "open" when the
@@ -262,11 +283,28 @@ def start_outside_pod(cluster: Cluster, namespace: str, image: str) -> str:
     )
 
 
+def one_policy(policies: list[dict], component: str, direction: str) -> dict | None:
+    """The policy of a component. Two would leave open which one is the chart's."""
+    found = [
+        policy
+        for policy in policies
+        if policy["metadata"]["labels"]["app.kubernetes.io/component"] == component
+        and direction in policy["spec"]["policyTypes"]
+    ]
+    if len(found) > 1:
+        names = ", ".join(policy["metadata"]["name"] for policy in found)
+        raise CannotRun(
+            f"more than one {direction.lower()} policy has the labels of the "
+            f"{component} pods: {names}. Remove these labels from your own policy"
+        )
+    return found[0] if found else None
+
+
 def read_policies(
     cluster: Cluster, namespace: str, release: str, mode: str
 ) -> list[dict]:
-    """Check that the release fits the mode. Return the chart's policies of the pods that
-    this script looks at."""
+    """Check that the release fits the mode. Return the policies with the labels of the
+    release."""
     policies = cluster.items("networkpolicies", "-n", namespace)
     own = [
         policy
@@ -274,7 +312,7 @@ def read_policies(
         if policy["metadata"].get("labels", {}).get("app.kubernetes.io/instance")
         == release
         and policy["metadata"]["labels"].get("app.kubernetes.io/component")
-        in ("api", "services", "runner")
+        in (*ALWAYS_CLOSED, *CLOSED_WITH_CONTROLLER)
     ]
     if not own:
         raise CannotRun(
@@ -296,7 +334,7 @@ def read_policies(
             )
     else:
         for component in ("services", "runner"):
-            if policy_of(own, component, "Egress") is None:
+            if one_policy(own, component, "Egress") is None:
                 raise CannotRun(
                     "--mode egress needs networkPolicy.egress.enabled: true. The "
                     f"{component} pods have no egress policy"
@@ -304,15 +342,28 @@ def read_policies(
     return own
 
 
-def policy_of(policies: list[dict], component: str, direction: str) -> dict | None:
-    for policy in policies:
-        labels = policy["metadata"]["labels"]
-        if (
-            labels["app.kubernetes.io/component"] == component
-            and direction in policy["spec"]["policyTypes"]
-        ):
-            return policy
-    return None
+def check_policies_exist(
+    checks: Checks, policies: list[dict], closed: bool, not_deployed: list[str]
+) -> None:
+    """Compare the ingress policies with what the operator says about the release. A
+    missing policy is a failure, and never a reason to check less."""
+    for component in (*ALWAYS_CLOSED, *CLOSED_WITH_CONTROLLER):
+        exists = one_policy(policies, component, "Ingress") is not None
+        if component in not_deployed:
+            if exists:
+                raise CannotRun(
+                    f"--not-deployed names {component}, but the release has an ingress "
+                    "policy for it"
+                )
+        elif component in CLOSED_WITH_CONTROLLER and not closed:
+            if exists:
+                raise CannotRun(
+                    f"--ingress-controller-from is empty, but the {component} pods have "
+                    "an ingress policy, so networkPolicy.ingressControllerFrom is set"
+                )
+        elif not exists:
+            checks.failed += 1
+            checks.line("FAILED", f"{component}: the release has no ingress policy")
 
 
 def blocks(policy: dict, address: str) -> bool:
@@ -333,7 +384,9 @@ def blocks(policy: dict, address: str) -> bool:
     )
 
 
-def check_ingress(checks: Checks, closed: bool, postgresql: bool) -> None:
+def check_ingress(
+    checks: Checks, closed: bool, postgresql: bool, not_deployed: list[str]
+) -> None:
     """The checks for networkPolicy.enabled. Both modes run them."""
     # name -> (component, port name, pod that no policy keeps from the target)
     targets = {
@@ -362,15 +415,22 @@ def check_ingress(checks: Checks, closed: bool, postgresql: bool) -> None:
         if component in checks.pods
     }
     for name in targets:
-        if name not in deployed:
+        if name in not_deployed:
             checks.skipped += 1
-            checks.line("SKIPPED", f"{name}: the release has no ready pod of it")
+            checks.line("SKIPPED", f"{name}: not deployed, as --not-deployed says")
+        elif name not in deployed:
+            hint = (
+                ". If the release does not deploy it, add it to --not-deployed"
+                if name in OPTIONAL
+                else ""
+            )
+            checks.unproven += 1
+            checks.line("UNPROVEN", f"{name}: the release has no ready pod of it{hint}")
 
     refused_to_both = ["redis-volatile", "redis-durable", "postgresql"]
-    served = ["services", "web-mobile"]
     refused = {
         "runner": [*refused_to_both, "supertokens", "api private port"]
-        + (served if closed else []),
+        + ([*CLOSED_WITH_CONTROLLER] if closed else []),
         "services": [*refused_to_both, "seaweedfs", "supertokens", "api private port"],
         # A pod of the release that does not call the runner. Something else than the chart's
         # policy can stop the pod in the other namespace.
@@ -382,7 +442,7 @@ def check_ingress(checks: Checks, closed: bool, postgresql: bool) -> None:
             "runner",
             "api private port",
         ]
-        + (["api public port", *served] if closed else []),
+        + (["api public port", *CLOSED_WITH_CONTROLLER] if closed else []),
     }
     for source, names in refused.items():
         for name in names:
@@ -427,6 +487,7 @@ def check_egress(
     policies: list[dict],
     outside_ip: str,
     internet: tuple[str, int],
+    extra_blocked: list[ipaddress.IPv4Network],
 ) -> None:
     """The checks for networkPolicy.egress.enabled, from the two pods that run user code."""
     cluster = checks.cluster
@@ -471,11 +532,16 @@ def check_egress(
         ):
             checks.refuses(source, name, host, port, "api", protocol)
         # A control plane with an internet address stays open, unless the operator lists
-        # its range in extraBlockedCidrs. So the exceptions of the internet rule say what to
-        # expect. They do not include a rule of the operator in extraRules or dnsRules: when
-        # one covers this address, the check fails although the policy works as written.
-        egress = policy_of(policies, source, "Egress")
-        if blocks(egress, endpoint):
+        # its range in extraBlockedCidrs. The policy can add to what must refuse, but a
+        # range that is missing from it does not excuse an open private address. A rule of
+        # the operator in extraRules or dnsRules is not considered: when one covers this
+        # address, the check fails although the policy works as written.
+        address = ipaddress.ip_address(endpoint)
+        if (
+            not address.is_global
+            or any(address in cidr for cidr in extra_blocked)
+            or blocks(one_policy(policies, source, "Egress"), endpoint)
+        ):
             checks.refuses(
                 source, "kubernetes endpoint", endpoint, endpoint_port, "api"
             )
@@ -491,7 +557,8 @@ def check_egress(
             source, "api by its name", f"{api_service}.{checks.namespace}", api_port
         )
         checks.answers(source, "internet address", *internet)
-        # NetworkPolicy always allows traffic between a pod and its own node.
+        # Kubernetes describes this traffic as always allowed, but some network plugins
+        # refuse it.
         checks.records(
             source, "own node, kubelet", checks.pods[source]["status"]["hostIP"], 10250
         )
@@ -504,11 +571,35 @@ def host_and_port(value: str) -> tuple[str, int]:
     return host, int(port)
 
 
+def ipv4_range(value: str) -> ipaddress.IPv4Network:
+    return ipaddress.IPv4Network(value, strict=False)
+
+
 def main(arguments: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--namespace", required=True)
     parser.add_argument("--release", required=True)
     parser.add_argument("--mode", required=True, choices=("ingress", "egress"))
+    parser.add_argument(
+        "--ingress-controller-from",
+        required=True,
+        choices=("set", "empty"),
+        help="whether the release sets networkPolicy.ingressControllerFrom",
+    )
+    parser.add_argument(
+        "--not-deployed",
+        nargs="+",
+        default=[],
+        choices=OPTIONAL,
+        help="the components that the release does not deploy",
+    )
+    parser.add_argument(
+        "--extra-blocked-cidrs",
+        nargs="+",
+        default=[],
+        type=ipv4_range,
+        help="the ranges in networkPolicy.egress.extraBlockedCidrs, for --mode egress",
+    )
     parser.add_argument("--public-url", required=True, help="for example https://host")
     parser.add_argument(
         "--insecure",
@@ -530,6 +621,7 @@ def main(arguments: list[str] | None = None) -> int:
     parser.add_argument("--context", help="kubectl context")
     args = parser.parse_args(arguments)
 
+    closed = args.ingress_controller_from == "set"
     cluster = Cluster(args.context)
     outside = f"{args.release}-policy-check"
     checks = Checks(cluster, args.namespace, outside)
@@ -537,8 +629,13 @@ def main(arguments: list[str] | None = None) -> int:
     finished = False
     try:
         policies = read_policies(cluster, args.namespace, args.release, args.mode)
-        closed = policy_of(policies, "services", "Ingress") is not None
+        check_policies_exist(checks, policies, closed, args.not_deployed)
         checks.pods = running_pods(cluster, args.namespace, args.release)
+        for component in args.not_deployed:
+            if component in checks.pods:
+                raise CannotRun(
+                    f"--not-deployed names {component}, but the release has a pod of it"
+                )
         missing = {"api", "cron", "services", "runner"} - checks.pods.keys()
         if missing:
             raise CannotRun(f"no ready pod for: {', '.join(sorted(missing))}")
@@ -550,16 +647,25 @@ def main(arguments: list[str] | None = None) -> int:
                 "services port and the web-mobile port stay open, so no refusal is checked "
                 "there."
             )
+        if "primary" in checks.pods and not args.postgresql:
+            print(
+                "The bundled PostgreSQL is not checked, because --postgresql is not set."
+            )
 
         cluster.run("create", "namespace", outside)
         created = True
         outside_ip = start_outside_pod(cluster, outside, args.image)
 
-        check_ingress(checks, closed, args.postgresql)
+        check_ingress(checks, closed, args.postgresql, args.not_deployed)
         check_public_address(checks, args.public_url, args.insecure)
         if args.mode == "egress":
             check_egress(
-                checks, args.release, policies, outside_ip, args.internet_address
+                checks,
+                args.release,
+                policies,
+                outside_ip,
+                args.internet_address,
+                args.extra_blocked_cidrs,
             )
         finished = True
     except CannotRun as error:

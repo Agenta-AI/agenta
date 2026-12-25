@@ -58,8 +58,10 @@ class FakeCluster:
         public_status: str = "200",
         closed: bool = True,
         delete_fails: bool = False,
-        egress_of: tuple = ("services", "runner"),
         cut_off: bool = False,
+        no_policy: tuple = (),
+        own_policies: tuple = (),
+        blocked: tuple = ("10.0.0.0/8", "100.64.0.0/10", "8.8.8.0/24", "34.1.2.3/24"),
     ) -> None:
         self.mode = mode
         self.opened = opened
@@ -71,18 +73,26 @@ class FakeCluster:
         self.public_status = public_status
         self.closed = closed
         self.delete_fails = delete_fails
-        self.egress_of = egress_of
         self.cut_off = cut_off
+        self.no_policy = no_policy
+        self.own_policies = own_policies
+        self.blocked = blocked
 
     def items(self, kind: str, *args: str) -> list[dict]:
         if kind == "networkpolicies":
-            directions = ["Ingress"] + (["Egress"] if self.mode == "egress" else [])
+            charts = [(name, "Ingress") for name in PORTS if name != "cron"]
+            if not self.closed:
+                charts.remove(("services", "Ingress"))
+                charts.remove(("web-mobile", "Ingress"))
+            if self.mode == "egress":
+                charts += [("services", "Egress"), ("runner", "Egress")]
             return [
-                self.policy(component, direction)
-                for direction in directions
-                for component in ("api", "services", "runner")
-                if (direction == "Ingress" or component in self.egress_of)
-                and (self.closed or (component, direction) != ("services", "Ingress"))
+                # The operator's own policies come first, as with a name that sorts first.
+                *(
+                    self.policy(*key, name="own", blocked=())
+                    for key in self.own_policies
+                ),
+                *(self.policy(*key) for key in charts if key not in self.no_policy),
             ]
         if kind == "pods":
             return [self.pod(name) for name in PORTS if name not in self.missing]
@@ -97,13 +107,18 @@ class FakeCluster:
             }
         ]
 
-    @staticmethod
-    def policy(component: str, direction: str) -> dict:
-        blocked = ["10.0.0.0/8", "100.64.0.0/10", "8.8.8.0/24", "34.1.2.3/24"]
-        internet = {"ipBlock": {"cidr": "0.0.0.0/0", "except": blocked}}
+    def policy(
+        self,
+        component: str,
+        direction: str,
+        name: str = "agenta",
+        blocked: tuple | None = None,
+    ) -> dict:
+        blocked = self.blocked if blocked is None else blocked
+        internet = {"ipBlock": {"cidr": "0.0.0.0/0", "except": [*blocked]}}
         return {
             "metadata": {
-                "name": f"agenta-{component}-{direction}",
+                "name": f"{name}-{component}-{direction}".lower(),
                 "labels": {
                     "app.kubernetes.io/name": "agenta",
                     "app.kubernetes.io/instance": "agenta",
@@ -155,6 +170,10 @@ class FakeCluster:
             source == "api"
             or (source == "cron" and host == IPS["api"])
             or (not self.closed and (host, port) in SERVED)
+            # A pod without an ingress policy accepts every source.
+            or any(
+                host == IPS[name] for name, way in self.no_policy if way == "Ingress"
+            )
             or (source, host, port) in ALLOWED
             or (source, host) in self.opened
             or host in ("1.1.1.1", "agenta-api.ns")
@@ -162,7 +181,9 @@ class FakeCluster:
         return "open" if is_open else "closed"
 
 
-def run_script(cluster: FakeCluster | None, mode: str) -> tuple[int, str]:
+def run_script(
+    cluster: FakeCluster | None, mode: str, controller: str, options: tuple = ()
+) -> tuple[int, str]:
     original = script.Cluster
     if cluster:
         script.Cluster = lambda context: cluster
@@ -173,6 +194,8 @@ def run_script(cluster: FakeCluster | None, mode: str) -> tuple[int, str]:
                 [
                     *("--namespace", "ns", "--release", "agenta", "--mode", mode),
                     *("--public-url", "https://agenta.example.com"),
+                    *("--ingress-controller-from", controller),
+                    *options,
                 ]
             )
     finally:
@@ -181,9 +204,17 @@ def run_script(cluster: FakeCluster | None, mode: str) -> tuple[int, str]:
 
 
 def check(
-    mode: str, code: int, *texts: str, release_mode: str = "", **changes: object
+    mode: str,
+    code: int,
+    *texts: str,
+    release_mode: str = "",
+    controller: str = "",
+    options: tuple = (),
+    **changes: object,
 ) -> None:
-    got, output = run_script(FakeCluster(release_mode or mode, **changes), mode)
+    cluster = FakeCluster(release_mode or mode, **changes)
+    controller = controller or ("set" if cluster.closed else "empty")
+    got, output = run_script(cluster, mode, controller, options)
     assert got == code, output
     for text in texts:
         assert text in output, output
@@ -293,8 +324,103 @@ def test_a_failure_wins_over_an_unproven_check() -> None:
     )
 
 
-def test_skipped_targets_are_counted() -> None:
-    check("ingress", 0, "0 failed, 0 unproven, 1 skipped", missing=("redis-durable",))
+def test_a_missing_ingress_policy_exits_1() -> None:
+    for mode in ("ingress", "egress"):
+        for component in ("services", "web-mobile"):
+            check(
+                mode,
+                1,
+                f"FAILED    {component}: the release has no ingress policy",
+                f"FAILED    runner -> {component}: must refuse, and answers",
+                f"FAILED    outside -> {component}: must refuse, and answers",
+                "3 failed, 0 unproven, 0 skipped",
+                no_policy=((component, "Ingress"),),
+            )
+        check(
+            mode,
+            1,
+            "FAILED    api: the release has no ingress policy",
+            "FAILED    outside -> api public port: must refuse, and answers",
+            "FAILED    runner -> api private port: must refuse, and answers",
+            no_policy=(("api", "Ingress"),),
+        )
+
+
+def test_a_missing_ingress_policy_fails_when_something_else_refuses() -> None:
+    for component in ("redis-volatile", "seaweedfs", "supertokens", "runner"):
+        cluster = FakeCluster("ingress", no_policy=((component, "Ingress"),))
+        cluster.run = FakeCluster("ingress").run
+        code, output = run_script(cluster, "ingress", "set")
+        assert code == 1, output
+        assert f"FAILED    {component}: the release has no ingress policy" in output
+        assert "1 failed, 0 unproven, 0 skipped" in output, output
+
+
+def test_the_statement_empty_must_fit_the_release() -> None:
+    for missing, named in (((), "services"), (("services", "Ingress"), "web-mobile")):
+        check(
+            "ingress",
+            2,
+            f"--ingress-controller-from is empty, but the {named} pods have an ingress",
+            controller="empty",
+            no_policy=(missing,) if missing else (),
+        )
+
+
+def test_two_policies_for_one_component_exit_2() -> None:
+    for component, direction in (("runner", "Egress"), ("services", "Ingress")):
+        check(
+            "egress",
+            2,
+            f"CANNOT RUN: more than one {direction.lower()} policy has the labels of the "
+            f"{component} pods: own-{component}-{direction.lower()}, agenta-{component}",
+            own_policies=((component, direction),),
+            opened=((component, "10.96.0.9"),),
+        )
+
+
+def test_a_target_without_a_ready_pod_is_unproven() -> None:
+    for component in ("redis-durable", "web-mobile"):
+        check(
+            "ingress",
+            3,
+            f"UNPROVEN  {component}: the release has no ready pod of it",
+            "0 failed, 1 unproven, 0 skipped",
+            missing=(component,),
+        )
+    check(
+        "ingress",
+        3,
+        "UNPROVEN  postgresql: the release has no ready pod of it",
+        options=("--postgresql",),
+    )
+
+
+def test_only_a_component_that_is_not_deployed_is_skipped() -> None:
+    options = ("--not-deployed", "redis-durable")
+    check(
+        "ingress",
+        0,
+        "SKIPPED   redis-durable: not deployed, as --not-deployed says",
+        "0 failed, 0 unproven, 1 skipped",
+        missing=("redis-durable",),
+        no_policy=(("redis-durable", "Ingress"),),
+        options=options,
+    )
+    check(
+        "ingress",
+        2,
+        "--not-deployed names redis-durable, but the release has an ingress policy",
+        missing=("redis-durable",),
+        options=options,
+    )
+    check(
+        "ingress",
+        2,
+        "--not-deployed names redis-durable, but the release has a pod of it",
+        no_policy=(("redis-durable", "Ingress"),),
+        options=options,
+    )
 
 
 def test_a_late_stop_exits_2_and_keeps_the_counts() -> None:
@@ -321,14 +447,14 @@ def test_an_unexpected_error_exits_2_and_keeps_the_counts() -> None:
 
 
 def test_a_missing_egress_policy_exits_2() -> None:
-    for egress_of in (("services",), ("services", "api")):
+    for component in ("services", "runner"):
         check(
             "egress",
             2,
             "CANNOT RUN: --mode egress needs networkPolicy.egress.enabled: true",
-            "The runner pods have no egress policy",
+            f"The {component} pods have no egress policy",
             "0 failed, 0 unproven, 0 skipped",
-            egress_of=egress_of,
+            no_policy=((component, "Egress"),),
         )
 
 
@@ -369,13 +495,31 @@ def test_the_script_cannot_run() -> None:
 
     script.subprocess.run = no_kubectl
     try:
-        code, output = run_script(None, "ingress")
+        code, output = run_script(None, "ingress", "set")
     finally:
         script.subprocess.run = original
     assert code == 2 and "cannot start kubectl" in output, output
 
 
-def test_the_policy_decides_what_the_control_plane_check_expects() -> None:
+def test_a_policy_without_its_blocked_ranges_is_a_failure() -> None:
+    """The policy must not decide alone what the control plane check expects."""
+    for endpoint, options in (
+        ("10.96.0.9", ()),
+        ("100.64.0.5", ()),
+        ("8.8.8.8", ("--extra-blocked-cidrs", "8.8.8.1/24")),
+    ):
+        check(
+            "egress",
+            1,
+            "FAILED    runner -> kubernetes endpoint: must refuse, and answers",
+            endpoint=endpoint,
+            opened=(("runner", endpoint),),
+            blocked=(),
+            options=options,
+        )
+
+
+def test_the_policy_adds_to_what_the_control_plane_check_expects() -> None:
     # A shared address and two from extraBlockedCidrs, one in a range with host bits.
     for endpoint in ("100.64.0.5", "8.8.8.8", "34.1.2.99"):
         check(
