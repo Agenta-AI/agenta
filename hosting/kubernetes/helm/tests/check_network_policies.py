@@ -24,9 +24,17 @@ deletes it at the end. It changes nothing in the release.
 
 A refused connection proves something only when the target answers another pod. So most
 checks have a control: a pod that no policy keeps from the target. When the control gets no
-answer either (a cluster without a metadata address, for example), the line says UNPROVEN.
+answer either, the line says UNPROVEN. A cluster without a metadata address always ends with
+two UNPROVEN lines for it.
 
-Exit code: 0 when no check failed, 1 when a check failed, 2 when the script could not run.
+The last line has the number of failed, unproven and skipped checks. A target is skipped when
+the release has no ready pod of it.
+
+Exit codes:
+  0  no check failed and none is unproven
+  1  a check failed
+  2  the script could not run, or could not finish
+  3  no check failed, but at least one is unproven
 """
 
 from __future__ import annotations
@@ -40,7 +48,6 @@ import sys
 TIMEOUT_SECONDS = 4
 OUTSIDE_POD = "outside"
 OUTSIDE_PORT = 8080
-CONTAINERS = {"redis-volatile": "redis", "redis-durable": "redis"}
 
 # Both probes take: host, port, protocol, timeout in seconds. They print "open" when the
 # target accepts the connection (TCP) or sends an answer (UDP), and "closed" when not.
@@ -106,9 +113,12 @@ class Cluster:
         self.command = ["kubectl", *(["--context", context] if context else [])]
 
     def run(self, *args: str, stdin: str | None = None) -> str:
-        result = subprocess.run(
-            [*self.command, *args], input=stdin, capture_output=True, text=True
-        )
+        try:
+            result = subprocess.run(
+                [*self.command, *args], input=stdin, capture_output=True, text=True
+            )
+        except OSError as error:
+            raise CannotRun(f"cannot start kubectl: {error}") from error
         if result.returncode != 0:
             raise CannotRun(f"kubectl {' '.join(args[:4])}: {result.stderr.strip()}")
         return result.stdout
@@ -125,6 +135,7 @@ class Checks:
         self.pods: dict[str, dict] = {}
         self.failed = 0
         self.unproven = 0
+        self.skipped = 0
 
     def exec(self, source: str, *command: str) -> str:
         if source == OUTSIDE_POD:
@@ -132,7 +143,7 @@ class Checks:
         else:
             namespace = self.namespace
             pod = self.pods[source]["metadata"]["name"]
-            container = CONTAINERS.get(source, source)
+            container = source  # each source pod names its container after itself
         return self.cluster.run(
             "exec", "-n", namespace, pod, "-c", container, "--", *command
         ).strip()
@@ -243,9 +254,11 @@ def start_outside_pod(cluster: Cluster, namespace: str, image: str) -> str:
     )
 
 
-def read_policies(cluster: Cluster, namespace: str, release: str, mode: str) -> bool:
-    """Check that the release fits the mode. Return whether the Ingress-served ports are
-    closed (networkPolicy.ingressControllerFrom is set)."""
+def read_policies(
+    cluster: Cluster, namespace: str, release: str, mode: str
+) -> list[dict]:
+    """Check that the release fits the mode. Return the chart's policies of the pods that
+    this script looks at."""
     policies = cluster.items("networkpolicies", "-n", namespace)
     own = [
         policy
@@ -275,11 +288,32 @@ def read_policies(cluster: Cluster, namespace: str, release: str, mode: str) -> 
             )
     elif sum("Egress" in policy["spec"]["policyTypes"] for policy in own) != 2:
         raise CannotRun("--mode egress needs networkPolicy.egress.enabled: true")
-    return any(
-        policy["metadata"]["labels"]["app.kubernetes.io/component"] == "services"
-        and "Ingress" in policy["spec"]["policyTypes"]
-        for policy in own
-    )
+    return own
+
+
+def policy_of(policies: list[dict], component: str, direction: str) -> dict | None:
+    for policy in policies:
+        labels = policy["metadata"]["labels"]
+        if (
+            labels["app.kubernetes.io/component"] == component
+            and direction in policy["spec"]["policyTypes"]
+        ):
+            return policy
+    return None
+
+
+def blocks(policy: dict, address: str) -> bool:
+    """Whether the internet rule of an egress policy leaves the address out."""
+    ip = ipaddress.ip_address(address)
+    blocked = [
+        cidr
+        for rule in policy["spec"]["egress"]
+        for peer in rule["to"]
+        if peer.get("ipBlock", {}).get("cidr") == "0.0.0.0/0"
+        for cidr in peer["ipBlock"].get("except", [])
+    ]
+    # The rule lists only IPv4, so it leaves out every IPv6 address.
+    return ip.version == 6 or any(ip in ipaddress.ip_network(cidr) for cidr in blocked)
 
 
 def check_ingress(checks: Checks, closed: bool, postgresql: bool) -> None:
@@ -311,6 +345,7 @@ def check_ingress(checks: Checks, closed: bool, postgresql: bool) -> None:
     }
     for name in targets:
         if name not in deployed:
+            checks.skipped += 1
             checks.line("SKIPPED", f"{name}: the release has no ready pod of it")
 
     stores = ["redis-volatile", "redis-durable", "postgresql"]
@@ -356,7 +391,13 @@ def check_public_address(checks: Checks, public_url: str, insecure: bool) -> Non
             checks.line("FAILED", f"{OUTSIDE_POD} -> {url}: must answer, got {status}")
 
 
-def check_egress(checks: Checks, outside_ip: str, internet: str) -> None:
+def check_egress(
+    checks: Checks,
+    release: str,
+    policies: list[dict],
+    outside_ip: str,
+    internet: tuple[str, int],
+) -> None:
     """The checks for networkPolicy.egress.enabled, from the two pods that run user code."""
     cluster = checks.cluster
     kubernetes = json.loads(
@@ -369,20 +410,21 @@ def check_egress(checks: Checks, outside_ip: str, internet: str) -> None:
         "-l",
         "kubernetes.io/service-name=kubernetes",
     )
+    if not slices or not slices[0].get("endpoints"):
+        raise CannotRun("the kubernetes Service has no endpoint")
     endpoint = slices[0]["endpoints"][0]["addresses"][0]
     endpoint_port = slices[0]["ports"][0]["port"]
-    api_service = next(
-        service["metadata"]["name"]
-        for service in cluster.items(
-            "services",
-            "-n",
-            checks.namespace,
-            "-l",
-            "app.kubernetes.io/component=api",
-        )
+    api_services = cluster.items(
+        "services",
+        "-n",
+        checks.namespace,
+        "-l",
+        f"app.kubernetes.io/instance={release},app.kubernetes.io/component=api",
     )
+    if len(api_services) != 1:
+        raise CannotRun(f"found {len(api_services)} api Services, expected one")
+    api_service = api_services[0]["metadata"]["name"]
     api_port = port_of(checks.pods["api"], "http")
-    internet_host, internet_port = internet.rsplit(":", 1)
 
     for source in ("runner", "services"):
         for name, host, port, protocol in (
@@ -398,27 +440,39 @@ def check_egress(checks: Checks, outside_ip: str, internet: str) -> None:
             ),
         ):
             checks.refuses(source, name, host, port, "api", protocol)
-        # A control plane with an internet address stays open, as the README says.
-        if ipaddress.ip_address(endpoint).is_private:
+        # A control plane with an internet address stays open, unless the operator lists
+        # its range in extraBlockedCidrs. So the policy itself says what to expect.
+        egress = policy_of(policies, source, "Egress")
+        if egress and blocks(egress, endpoint):
             checks.refuses(
                 source, "kubernetes endpoint", endpoint, endpoint_port, "api"
             )
         else:
             checks.records(
-                source, "kubernetes endpoint (not private)", endpoint, endpoint_port
+                source,
+                "kubernetes endpoint (not in a blocked range)",
+                endpoint,
+                endpoint_port,
             )
         # By name, so that a name server that dnsRules does not match fails here.
         checks.answers(
             source, "api by its name", f"{api_service}.{checks.namespace}", api_port
         )
-        checks.answers(source, "internet address", internet_host, int(internet_port))
+        checks.answers(source, "internet address", *internet)
         # NetworkPolicy always allows traffic between a pod and its own node.
         checks.records(
             source, "own node, kubelet", checks.pods[source]["status"]["hostIP"], 10250
         )
 
 
-def main() -> int:
+def host_and_port(value: str) -> tuple[str, int]:
+    host, _, port = value.rpartition(":")
+    if not host or not port.isdigit():
+        raise argparse.ArgumentTypeError(f"{value!r} is not an address and a port")
+    return host, int(port)
+
+
+def main(arguments: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--namespace", required=True)
     parser.add_argument("--release", required=True)
@@ -435,18 +489,23 @@ def main() -> int:
         help="also check the bundled PostgreSQL (needs the subchart's own keys)",
     )
     parser.add_argument(
-        "--internet-address", default="1.1.1.1:443", help="IPv4 address and port"
+        "--internet-address",
+        type=host_and_port,
+        default="1.1.1.1:443",
+        help="IPv4 address and port",
     )
     parser.add_argument("--image", default="python:3.12-alpine")
     parser.add_argument("--context", help="kubectl context")
-    args = parser.parse_args()
+    args = parser.parse_args(arguments)
 
     cluster = Cluster(args.context)
     outside = f"{args.release}-policy-check"
     checks = Checks(cluster, args.namespace, outside)
     created = False
+    finished = False
     try:
-        closed = read_policies(cluster, args.namespace, args.release, args.mode)
+        policies = read_policies(cluster, args.namespace, args.release, args.mode)
+        closed = policy_of(policies, "services", "Ingress") is not None
         checks.pods = running_pods(cluster, args.namespace, args.release)
         missing = {"api", "cron", "services", "runner"} - checks.pods.keys()
         if missing:
@@ -456,7 +515,7 @@ def main() -> int:
         if not closed:
             print(
                 "networkPolicy.ingressControllerFrom is empty: the api public port, the "
-                "services port and the web port stay open and are not checked."
+                "services port and the web-mobile port stay open and are not checked."
             )
 
         cluster.run("create", "namespace", outside)
@@ -466,10 +525,12 @@ def main() -> int:
         check_ingress(checks, closed, args.postgresql)
         check_public_address(checks, args.public_url, args.insecure)
         if args.mode == "egress":
-            check_egress(checks, outside_ip, args.internet_address)
+            check_egress(
+                checks, args.release, policies, outside_ip, args.internet_address
+            )
+        finished = True
     except CannotRun as error:
         print(f"CANNOT RUN: {error}", file=sys.stderr)
-        return 2
     finally:
         if created:
             subprocess.run(
@@ -477,8 +538,14 @@ def main() -> int:
                 check=False,
             )
 
-    print(f"{checks.failed} failed, {checks.unproven} unproven")
-    return 1 if checks.failed else 0
+    print(
+        f"{checks.failed} failed, {checks.unproven} unproven, {checks.skipped} skipped"
+    )
+    if not finished:
+        return 2
+    if checks.failed:
+        return 1
+    return 3 if checks.unproven else 0
 
 
 if __name__ == "__main__":
