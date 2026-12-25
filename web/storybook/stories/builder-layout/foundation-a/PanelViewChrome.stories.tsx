@@ -18,8 +18,8 @@ const noopPanel = (phone: boolean): AgentPanelApi => ({
     close: async () => true,
     configTab: "agent",
     setConfigTab: () => undefined,
-    wide: false,
-    setWide: () => undefined,
+    full: false,
+    setFull: () => undefined,
     phone,
     available: {files: true, configuration: true, builder: false},
 })
@@ -57,7 +57,7 @@ const Root = () => {
     return null
 }
 
-/** The right panel's chrome around an open view: breadcrumb, widen, close, Cancel and Save. */
+/** The right panel's chrome around an open view: breadcrumb, full-page toggle, close, Cancel and Save. */
 const PanelView = ({phone = false}: {phone?: boolean}) => (
     <AgentPanelContext.Provider value={noopPanel(phone)}>
         <div

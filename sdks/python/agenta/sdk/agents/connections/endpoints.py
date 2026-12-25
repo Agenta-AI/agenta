@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Dict, Iterable, List, Optional, Tuple
 from urllib.parse import urlparse
 
@@ -15,7 +16,6 @@ from .models import (
     ResolvedConnection,
     ResolvedCredential,
     ResolvedSubscription,
-    gateway_insecure_http_allowed,
     is_effective_https_endpoint,
 )
 
@@ -41,6 +41,8 @@ _NON_SECRET_ENV = {
 }
 # Endpoint-region environment fields; Google project remains environment-provided.
 _REGION_ENV = {"AWS_REGION", "AWS_DEFAULT_REGION", "GOOGLE_CLOUD_LOCATION"}
+# A region becomes part of the host, so it may hold nothing that ends the host name.
+_REGION = re.compile(r"[a-z0-9-]{1,32}")
 _LOCAL_USE_ENV = {
     "AWS_ACCESS_KEY_ID",
     "AWS_SECRET_ACCESS_KEY",
@@ -81,6 +83,8 @@ def effective_endpoint(
         )
         if not region:
             raise ValueError("bedrock model connection requires an AWS region")
+        if not _REGION.fullmatch(region):
+            raise ValueError("bedrock model connection region is not an AWS region")
         resolved = Endpoint(
             base_url=f"https://bedrock-runtime.{region}.amazonaws.com", region=region
         )
@@ -90,6 +94,8 @@ def effective_endpoint(
         )
         if not location:
             raise ValueError("vertex model connection requires GOOGLE_CLOUD_LOCATION")
+        if not _REGION.fullmatch(location):
+            raise ValueError("vertex model connection location is not a location")
         resolved = Endpoint(
             base_url=f"https://{location}-aiplatform.googleapis.com", region=location
         )
@@ -212,9 +218,14 @@ def gateway_route(
     The Anthropic and Mistral SDKs, like their direct endpoints, own the version segment
     themselves and append ``/v1/messages`` and ``/v1/chat/completions``. Giving them an
     already-versioned base produces ``/v1/v1/...``, which the gateway does not route.
+    Google's SDK appends ``/models/...`` to a base that carries its version, as the direct
+    Gemini base does, so a Gemini route ends in ``/v1beta``.
     """
     route = f"{gateway_base_url.rstrip('/')}/gateways/llms/{namespace}/{name}"
-    return route if provider.lower() in _SDK_VERSIONED_PROVIDERS else f"{route}/v1"
+    provider = provider.lower()
+    if provider in _SDK_VERSIONED_PROVIDERS:
+        return route
+    return f"{route}/v1beta" if provider == "gemini" else f"{route}/v1"
 
 
 def build_gateway_resolved_connection(
@@ -249,9 +260,7 @@ def build_gateway_resolved_connection(
         provider=provider,
         gateway_base_url=gateway_base_url,
     )
-    if not is_effective_https_endpoint(
-        route, allow_insecure_http=gateway_insecure_http_allowed()
-    ):
+    if not is_effective_https_endpoint(route, allow_own_api_http=True):
         raise GatewayInsecureEndpointError(base_url=route)
 
     return ResolvedConnection(

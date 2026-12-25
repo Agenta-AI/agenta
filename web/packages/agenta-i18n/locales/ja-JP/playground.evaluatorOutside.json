@@ -1,0 +1,6 @@
+{
+    "runsOutside": "この評価器は Agenta の外、あなたのコードの中で動きます。Agenta はその結果を保存します。",
+    "outputFields": "出力フィールド",
+    "noOutputFields": "この評価器には出力フィールドがありません。",
+    "judgeQuestion": "判定の質問"
+}

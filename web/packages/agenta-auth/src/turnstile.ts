@@ -22,20 +22,12 @@ export const TURNSTILE_HEADER = "x-turnstile-token"
 let pendingTurnstileToken: string | null = null
 let fetchPatched = false
 
-/** `@agenta/shared`'s `isEE`, read through the injected env so tests and apps agree. */
-const isEELicense = (): boolean => {
-    const license = authEnv("NEXT_PUBLIC_AGENTA_LICENSE").toLowerCase()
-    return license === "ee" || license.startsWith("cloud")
-}
-
 export const getTurnstileSiteKey = (): string => {
     // TEST: ENFORCE CHALLENGE
     // const siteKey = "3x00000000000000000000FF"
     // TEST: BYPASS CHALLENGE
     // const siteKey = "1x00000000000000000000AA"
-    const siteKey = authEnv("NEXT_PUBLIC_CLOUDFLARE_TURNSTILE_SITE_KEY").trim()
-
-    return isEELicense() ? siteKey : ""
+    return authEnv("NEXT_PUBLIC_CLOUDFLARE_TURNSTILE_SITE_KEY").trim()
 }
 
 export const isTurnstileEnabled = (): boolean => Boolean(getTurnstileSiteKey())
@@ -88,11 +80,14 @@ export const installTurnstileFetchPatch = (): void => {
 
 /**
  * The API answers a missing or rejected Turnstile token with a 401 `{detail: {message}}`, and
- * too many sign-in code or sign-up requests from one IP with a 429 of the same shape.
+ * too many sign-in code or sign-up requests with a 429 of the same shape, and a sign-in code
+ * request it cannot count (its limit store is down) with a 503 of the same shape.
  * SuperTokens' client throws that Response as is, so this reads the message for the form to show.
  */
+const AUTH_REJECTION_STATUSES = new Set([401, 429, 503])
+
 export const readAuthRejection = async (error: unknown): Promise<string | null> => {
-    if (!(error instanceof Response) || (error.status !== 401 && error.status !== 429)) return null
+    if (!(error instanceof Response) || !AUTH_REJECTION_STATUSES.has(error.status)) return null
     try {
         const body = (await error.clone().json()) as {detail?: {message?: unknown}}
         const message = body?.detail?.message

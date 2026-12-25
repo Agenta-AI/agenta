@@ -8,7 +8,7 @@ delegates its webhook guard here rather than duplicating the checks.
 import ipaddress
 import os
 import socket
-from typing import Optional, Tuple
+from typing import List, Optional, Tuple
 from urllib.parse import urlparse, urlunparse
 
 from agenta.sdk.utils.constants import TRUTHY
@@ -31,6 +31,11 @@ if not _ALLOW_INSECURE:
         "cloud-metadata targets are blocked. Set AGENTA_INSECURE_EGRESS_ALLOWED=true to "
         "permit them (trusted/single-tenant deployments only)."
     )
+
+
+def insecure_egress_allowed() -> bool:
+    """Whether the deployment allows http and private targets (AGENTA_INSECURE_EGRESS_ALLOWED)."""
+    return _ALLOW_INSECURE
 
 
 # RFC 6598 shared address space, the one range this guard blocks that Python does not.
@@ -65,6 +70,12 @@ def _is_blocked_ip(
 ) -> bool:
     if _ALLOW_INSECURE if allow_insecure is None else allow_insecure:
         return False
+    # An IPv4-mapped address (`::ffff:a.b.c.d`) is judged as the IPv4 address it carries.
+    # Python versions disagree on these: some mark every one reserved, and some do not mark
+    # `::ffff:127.0.0.1` as loopback.
+    embedded = getattr(ip, "ipv4_mapped", None)
+    if embedded is not None:
+        ip = embedded
     return (
         ip.is_private
         or ip.is_loopback
@@ -102,6 +113,13 @@ def validate_endpoint_url(url: str, *, allow_insecure: Optional[bool] = None) ->
     reuse this guard under a caller's own policy (e.g. a different env-var precedence).
     """
     insecure = _ALLOW_INSECURE if allow_insecure is None else allow_insecure
+    hostname = checked_url_hostname(url, allow_insecure=insecure)
+    return checked_host_addresses(hostname, allow_insecure=insecure)[0]
+
+
+def checked_url_hostname(url: str, *, allow_insecure: Optional[bool] = None) -> str:
+    """Check the scheme, host and user info of `url`, without a lookup. Returns the host."""
+    insecure = _ALLOW_INSECURE if allow_insecure is None else allow_insecure
 
     if not url:
         raise ValueError("URL is required.")
@@ -120,6 +138,16 @@ def validate_endpoint_url(url: str, *, allow_insecure: Optional[bool] = None) ->
     hostname = (parsed.hostname or "").lower()
     if not hostname:
         raise ValueError("URL must include a valid hostname.")
+    return hostname
+
+
+def checked_host_addresses(
+    host: str, *, allow_insecure: Optional[bool] = None
+) -> List[str]:
+    """Resolve `host` and return its addresses, when no address it has is blocked."""
+    insecure = _ALLOW_INSECURE if allow_insecure is None else allow_insecure
+    hostname = host.strip("[]").lower()
+
     if hostname in {"localhost", "localhost.localdomain"} and not insecure:
         raise ValueError("URL hostname is not allowed.")
 
@@ -131,7 +159,7 @@ def validate_endpoint_url(url: str, *, allow_insecure: Optional[bool] = None) ->
     if ip is not None:
         if _is_blocked_ip(ip, allow_insecure=insecure):
             raise ValueError("URL resolves to a blocked IP range.")
-        return str(ip)
+        return [str(ip)]
 
     try:
         addresses = [
@@ -146,7 +174,7 @@ def validate_endpoint_url(url: str, *, allow_insecure: Optional[bool] = None) ->
     ):
         raise ValueError("URL resolves to a blocked IP range.")
 
-    return str(addresses[0])
+    return list(dict.fromkeys(str(address) for address in addresses))
 
 
 def pin_url_to_ip(url: str, resolved_ip: str) -> Tuple[str, str]:

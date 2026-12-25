@@ -61,12 +61,11 @@ vi.mock("@agenta/observability/traceDrawer", async () => {
         setTraceDrawerActiveSpanAtom: setActiveSpanAtom,
         setTraceDrawerTraceAtom: atom(null, () => undefined),
         traceDrawerActiveSpanIdAtom: activeSpanIdAtom,
+        traceSidePanelOpenAtom: atom(true),
     }
 })
 
-vi.mock("@agenta/ui/components/presentational", () => ({
-    EnhancedButton: () => null,
-}))
+vi.mock("@agenta/ui/components/presentational", () => ({}))
 
 vi.mock("next/dynamic", () => ({
     default: () =>

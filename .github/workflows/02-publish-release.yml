@@ -1,0 +1,203 @@
+name: 02 - publish release
+run-name: "Publish v${{ inputs.version || github.event.client_payload.version }}"
+
+# Publishes a release whose release pull request is already merged into main.
+#
+# Both jobs run only when github.ref is refs/heads/main, so only the copy of
+# the script on main runs. Job "find-release" runs
+# .github/scripts/release/find-release.sh with a read-only token. The script
+# checks that the environment release-publish has exactly one required
+# reviewer (the release approver, by numeric user id), accepts only main and
+# has no administrator bypass. It reads the merged release pull request (head
+# branch release/vX.Y.Z, base main) and takes the commit to tag from its
+# merge_commit_sha. It writes the version, the full commit hash, the link to
+# the pull request and the account that started the run into the run summary.
+#
+# The run name is "Publish v<version>", built from the same value that the
+# first job checks and the publish job tags. The receiving workflow in
+# agenta_cloud reads it.
+#
+# Job "publish" runs in the environment release-publish and waits until a
+# required reviewer approves it. After the approval, the job:
+#   1. creates the tag refs/tags/vX.Y.Z on that commit and the GitHub release,
+#      with a token of the "Agenta Release" App for this repository only;
+#   2. sends the repository_dispatch event publish-release to
+#      Agenta-AI/agenta_cloud with a token of the same App for that repository
+#      only. The payload is:
+#        client_payload[version-tag]  vX.Y.Z
+#        client_payload[commit-sha]   the commit the tag points at
+#        client_payload[run-id]       the id of this run, whose approval the
+#                                     receiving workflow can read
+#
+# Start it by hand from main with the input "version", or with the
+# repository_dispatch event publish-release and client_payload.version, for
+# example: {"event_type": "publish-release", "client_payload": {"version": "0.134.0"}}
+#
+# The publish job checks out no code, runs no repository script and restores
+# no cache. It receives only the version and the commit hash from the first
+# job, and checks both against a fixed pattern again. It decides "Latest"
+# just before it creates the release.
+#
+# If the publish job fails after the tag exists, re-run it, or start the
+# workflow again: an existing tag on the same commit is accepted, and an
+# existing release is not created twice.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to publish, X.Y.Z (no leading v). Its release pull request must be merged into main."
+        type: string
+        required: true
+  repository_dispatch:
+    types: [publish-release]
+
+permissions: {}
+
+# No job of this workflow restores or saves a GitHub Actions cache.
+cache-mode: none
+
+concurrency:
+  group: publish-release
+  cancel-in-progress: false
+
+jobs:
+  find-release:
+    name: Find the merged release pull request
+    # The script below is read from the run's own ref. Only main's copy runs.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    outputs:
+      version: ${{ steps.find.outputs.version }}
+      sha: ${{ steps.find.outputs.sha }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts/release
+
+      - name: Find the release commit
+        id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          SENDER: ${{ github.event.sender.login }}
+          VERSION: ${{ inputs.version || github.event.client_payload.version }}
+        run: bash .github/scripts/release/find-release.sh
+
+  publish:
+    name: Publish (waits for approval)
+    needs: find-release
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: release-publish
+    permissions: {}
+    steps:
+      - name: Token of the release App for agenta
+        id: agenta-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          repositories: agenta
+          permission-contents: write
+          # GitHub may refuse a tag on a commit whose workflow files differ
+          # from main unless the token can write workflows.
+          permission-workflows: write
+
+      - name: Token of the release App for agenta_cloud
+        id: cloud-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          repositories: agenta_cloud
+          permission-contents: write
+
+      - name: Check the inputs, create the tag and the release, send publish-release
+        env:
+          AGENTA_TOKEN: ${{ steps.agenta-token.outputs.token }}
+          CLOUD_TOKEN: ${{ steps.cloud-token.outputs.token }}
+          REPOSITORY: ${{ github.repository }}
+          SENDER: ${{ github.event.sender.login }}
+          VERSION: ${{ needs.find-release.outputs.version }}
+          SHA: ${{ needs.find-release.outputs.sha }}
+        run: |
+          set -euo pipefail
+          # Same refusal line as find-release.sh; each value is checked first.
+          safe() { if [[ "$1" =~ $2 ]]; then printf '%s' "$1"; else printf 'invalid'; fi; }
+          fail() {
+            echo "::error::Refused (repository=$(safe "$REPOSITORY" '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$') sender=$(safe "${SENDER:-}" '^[A-Za-z0-9-]+(\[bot\])?$') event=$(safe "$GITHUB_EVENT_NAME" '^[a-z_]+$') run=$(safe "$GITHUB_RUN_ID" '^[0-9]+$')): $1"
+            exit 1
+          }
+          # Every call to agenta uses the agenta token; only the dispatch
+          # uses the agenta_cloud token.
+          export GH_TOKEN="$AGENTA_TOKEN"
+          # get <endpoint> <jq>: exit status 0 on success, 4 on HTTP 404, 1 on other errors.
+          gh_error="$(mktemp)"
+          get() {
+            if gh api "$1" --jq "$2" 2>"$gh_error"; then return 0
+            elif grep -q "HTTP 404" "$gh_error"; then return 4
+            else return 1; fi
+          }
+
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "The version is not valid."
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || fail "The commit hash is not valid."
+          tag="v$VERSION"
+
+          # A tag from an earlier, partly failed run is accepted only if it is
+          # a lightweight tag on the same commit.
+          rc=0
+          existing="$(get "repos/$REPOSITORY/git/ref/tags/$tag" '.object.type + " " + .object.sha')" || rc=$?
+          case "$rc" in
+            0) [ "$existing" = "commit $SHA" ] || fail "The tag $tag exists and does not point at $SHA." ;;
+            4)
+              tag_response="$(mktemp)"
+              if ! gh api -i "repos/$REPOSITORY/git/refs" -f ref="refs/tags/$tag" -f sha="$SHA" >"$tag_response" 2>&1; then
+                # The status and these two headers let GitHub support trace the refusal.
+                grep -iE '^(HTTP/|x-github-request-id:|x-accepted-github-permissions:)' "$tag_response" || true
+                fail "Cannot create the tag $tag. Create it by hand on $SHA, then start a new run of this workflow (not a re-run)."
+              fi
+              ;;
+            *) fail "Cannot read the tag $tag." ;;
+          esac
+
+          rc=0
+          url="$(get "repos/$REPOSITORY/releases/tags/$tag" .html_url)" || rc=$?
+          case "$rc" in
+            0) ;;
+            4)
+              # "Latest" only if no published release has a higher version,
+              # read now, so a re-run sees releases made in the meantime.
+              make_latest=true
+              rc=0
+              latest="$(get "repos/$REPOSITORY/releases/latest" .tag_name)" || rc=$?
+              case "$rc" in
+                0)
+                  if [[ "$latest" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] &&
+                    [ "$(printf '%s\n%s\n' "${latest#v}" "$VERSION" | sort -V | tail -1)" != "$VERSION" ]; then
+                    make_latest=false
+                  fi
+                  ;;
+                4) ;;
+                *) fail "Cannot read the latest release." ;;
+              esac
+              url="$(gh api "repos/$REPOSITORY/releases" -f tag_name="$tag" -f name="$tag" \
+                -F generate_release_notes=true -f make_latest="$make_latest" --jq .html_url)" ||
+                fail "Cannot create the release $tag."
+              ;;
+            *) fail "Cannot read the release $tag." ;;
+          esac
+          echo "- GitHub release: $url (tag \`$tag\` on \`$SHA\`)" >> "$GITHUB_STEP_SUMMARY"
+
+          GH_TOKEN="$CLOUD_TOKEN" gh api repos/Agenta-AI/agenta_cloud/dispatches \
+            -f event_type=publish-release \
+            -f "client_payload[version-tag]=$tag" \
+            -f "client_payload[commit-sha]=$SHA" \
+            -f "client_payload[run-id]=$GITHUB_RUN_ID" ||
+            fail "Cannot send publish-release to Agenta-AI/agenta_cloud."
+          echo "- Sent publish-release for \`$tag\` (\`$SHA\`, run $GITHUB_RUN_ID) to Agenta-AI/agenta_cloud." >> "$GITHUB_STEP_SUMMARY"

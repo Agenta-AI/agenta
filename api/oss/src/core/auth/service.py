@@ -4,27 +4,25 @@ from uuid import UUID
 from sqlalchemy import select
 
 from oss.src.utils.env import env
-from oss.src.utils.common import is_ee
 from oss.src.utils.logging import get_module_logger
 from oss.src.core.access.service import get_access_service
 from oss.src.core.memberships.service import get_memberships_service
 
 from oss.src.core.auth.dtos import DiscoverResponse
 
-from oss.src.models.db_models import InvitationDB, ProjectDB, OrganizationDB
+from oss.src.models.db_models import OrganizationDB
 from oss.src.services import db_manager
 
 from oss.src.dbs.postgres.shared.engine import get_transactions_engine
 from oss.src.dbs.postgres.users.dao import IdentitiesDAO
 
-if is_ee():
-    from ee.src.dbs.postgres.organizations.dao import (
-        OrganizationDomainsDAO,
-        OrganizationProvidersDAO,
-    )
-    from oss.src.models.db_models import (
-        OrganizationMemberDB,
-    )
+from ee.src.dbs.postgres.organizations.dao import (
+    OrganizationDomainsDAO,
+    OrganizationProvidersDAO,
+)
+from oss.src.models.db_models import (
+    OrganizationMemberDB,
+)
 
 
 log = get_module_logger(__name__)
@@ -41,13 +39,8 @@ class AuthService:
     def __init__(self):
         self.identities_dao = IdentitiesDAO()
 
-        # Initialize EE DAOs if available
-        if is_ee():
-            self.domains_dao = OrganizationDomainsDAO()
-            self.providers_dao = OrganizationProvidersDAO()
-        else:
-            self.domains_dao = None
-            self.providers_dao = None
+        self.domains_dao = OrganizationDomainsDAO()
+        self.providers_dao = OrganizationProvidersDAO()
 
     # ============================================================================
     # DISCOVERY: Determine available authentication methods
@@ -61,12 +54,13 @@ class AuthService:
         determine which auth flows to present to the user.
 
         Logic:
-        1. Check user's organization memberships and pending invitations
-        2. Check for organizations with verified domains matching user's email
-        3. For each relevant organization:
-           - If org has verified domain + active SSO: enforce SSO-only
-           - Otherwise: aggregate allowed methods from org policy flags
-        4. SSO providers are shown if user has access to orgs with active SSO
+        1. Find the organization whose verified domain matches the email's domain
+        2. If that organization has an active SSO provider: enforce SSO-only
+        3. Otherwise: take the allowed methods from that organization's policy flags,
+           or from the deployment configuration when no organization matches
+
+        The answer depends only on the deployment configuration and the email's domain.
+        It does not read the user, the memberships or the invitations of the email.
 
         SSO Enforcement Rules:
         - SSO can ONLY be the sole auth method if org has BOTH:
@@ -80,7 +74,6 @@ class AuthService:
 
         Response format:
         {
-            "exists": bool,  # Whether user account exists
             "methods": {
                 "email:password": true,  # Only present if available
                 "email:otp": true,       # Only present if available
@@ -98,115 +91,43 @@ class AuthService:
         # Extract domain from email (if provided)
         domain = email.split("@")[1] if email and "@" in email else None
 
-        # Check if user exists only when email looks valid
-        user = None
-        user_exists = False
-        user_id = None
-        if email and "@" in email:
-            user = await db_manager.get_user_with_email(email)
-            user_exists = user is not None
-            user_id = UUID(str(user.id)) if user else None
+        # The organization whose verified domain matches the email's domain (EE only)
+        domain_org_id: Optional[UUID] = None
+        if domain and self.domains_dao:
+            domain_dto = await self.domains_dao.get_verified_by_slug(slug=domain)
+            if domain_dto:
+                domain_org_id = domain_dto.organization_id
 
-        # Get relevant organization IDs (EE only)
-        # Include: memberships, pending invitations, and domain-based access
-        org_ids: List[UUID] = []
-        domain_org_ids: List[
-            UUID
-        ] = []  # Orgs with verified domain matching user's email
-
-        if is_ee():
-            # 1. User's existing memberships
-            if user_exists and user_id:
-                try:
-                    orgs = await db_manager.get_user_organizations(str(user_id))
-                    org_ids = [org.id for org in orgs]
-                except Exception:
-                    log.error(
-                        "[DISCOVERY] Error fetching user organizations",
-                        exc_info=True,
-                    )
-                    org_ids = []
-
-            # 2. Organizations with pending project invitations
-            if email:
-                try:
-                    engine = get_transactions_engine()
-
-                    async with engine.session() as session:
-                        # Query project_invitations for this email, join with projects to get organization_id
-                        stmt = (
-                            select(ProjectDB.organization_id)
-                            .join(InvitationDB, InvitationDB.project_id == ProjectDB.id)
-                            .where(InvitationDB.email == email)
-                            .where(~InvitationDB.used)
-                            .distinct()
-                        )
-                        result = await session.execute(stmt)
-                        invitation_org_ids = [row[0] for row in result.fetchall()]
-
-                        # Add to org_ids if not already present
-                        for invitation_org_id in invitation_org_ids:
-                            if invitation_org_id not in org_ids:
-                                org_ids.append(invitation_org_id)
-                except Exception:
-                    log.error(
-                        "[DISCOVERY] Error fetching pending invitations",
-                        exc_info=True,
-                    )
-
-            # 3. Organizations with verified domain matching user's email
-            if domain and self.domains_dao:
-                domain_dto = await self.domains_dao.get_verified_by_slug(slug=domain)
-
-                if domain_dto:
-                    domain_org_ids.append(domain_dto.organization_id)
-
-                    # Include in org_ids for policy aggregation
-                    if domain_dto.organization_id not in org_ids:
-                        org_ids.append(domain_dto.organization_id)
-
-        # Aggregate allowed methods across all organizations (EE only)
         all_allowed_methods: set[str] = set()
-        has_sso_enforcement = False  # Track if any org has SSO + verified domain
+        has_sso_enforcement = False
+        active_providers: List[Any] = []
 
-        if is_ee() and org_ids:
-            # Check policy flags for each organization
-            for org_id in org_ids:
-                org_flags = await self._get_organization_flags(org_id)
+        org_flags = (
+            await self._get_organization_flags(domain_org_id) if domain_org_id else None
+        )
+        if domain_org_id and self.providers_dao:
+            providers = await self.providers_dao.list_by_organization(
+                organization_id=str(domain_org_id)
+            )
+            active_providers = [
+                p for p in providers if p.flags and p.flags.get("is_active", False)
+            ]
 
-                if org_flags:
-                    # Check if this org has verified domain (enables SSO enforcement)
-                    has_verified_domain = org_id in domain_org_ids
+        if org_flags:
+            # SSO enforcement: only SSO allowed when the verified-domain org has active SSO
+            if active_providers:
+                has_sso_enforcement = True
+                all_allowed_methods.add("sso:*")
+            else:
+                # Default to True if not explicitly set
+                if org_flags.get("allow_email", env.auth.email_enabled):
+                    all_allowed_methods.add("email:*")
+                if org_flags.get("allow_social", env.auth.oidc_enabled):
+                    all_allowed_methods.add("social:*")
+                if org_flags.get("allow_sso", False):
+                    all_allowed_methods.add("sso:*")
 
-                    # Check if this org has active SSO providers
-                    has_active_sso = False
-                    if self.providers_dao:
-                        providers = await self.providers_dao.list_by_organization(
-                            organization_id=str(org_id)
-                        )
-
-                        has_active_sso = any(
-                            p.flags and p.flags.get("is_active", False)
-                            for p in providers
-                        )
-
-                    # SSO enforcement: only SSO allowed if org has both verified domain + active SSO
-                    if has_verified_domain and has_active_sso:
-                        has_sso_enforcement = True
-                        all_allowed_methods.add("sso:*")
-                        # Skip adding email/social methods for this org
-                        continue
-
-                    # Otherwise, check normal policy flags
-                    # Default to True if not explicitly set
-                    if org_flags.get("allow_email", env.auth.email_enabled):
-                        all_allowed_methods.add("email:*")
-                    if org_flags.get("allow_social", env.auth.oidc_enabled):
-                        all_allowed_methods.add("social:*")
-                    if org_flags.get("allow_sso", False):
-                        all_allowed_methods.add("sso:*")
-
-        # If user has no organizations, show globally configured auth methods
+        # When no organization matches the domain, show the deployment's configured methods
         if not all_allowed_methods:
             # Check what's actually enabled in the SuperTokens configuration
             if env.auth.email_method == "password":
@@ -253,32 +174,19 @@ class AuthService:
             if env.identity.boxy_saml.enabled:
                 all_allowed_methods.add("social:boxy-saml")
 
-        # Get SSO providers (EE only)
-        # Show SSO providers from user's organizations (if user exists and is a member)
+        # SSO providers (EE only), from the organization of the verified domain
         sso_providers = []
-
-        if is_ee() and self.providers_dao and org_ids:
-            provider_map = {}  # Use dict to deduplicate by slug
-
-            # Get SSO providers from all user's organizations
-            for org_id in org_ids:
-                organization = await db_manager.get_organization_by_id(str(org_id))
-                if not organization or not organization.slug:
-                    continue
-
-                providers = await self.providers_dao.list_by_organization(
-                    organization_id=str(org_id)
-                )
-                for p in providers:
-                    is_active = p.flags and p.flags.get("is_active", False)
-                    if is_active:
-                        provider_map[p.slug] = {
-                            "id": str(p.id),
-                            "slug": p.slug,
-                            "third_party_id": f"sso:{organization.slug}:{p.slug}",
-                        }
-
-            sso_providers = list(provider_map.values())
+        if active_providers:
+            organization = await db_manager.get_organization_by_id(str(domain_org_id))
+            if organization and organization.slug:
+                sso_providers = [
+                    {
+                        "id": str(p.id),
+                        "slug": p.slug,
+                        "third_party_id": f"sso:{organization.slug}:{p.slug}",
+                    }
+                    for p in active_providers
+                ]
 
         # Build methods dict - only include methods that are true
         methods = {}
@@ -288,7 +196,7 @@ class AuthService:
             # SSO enforcement: only SSO providers, no email or social
             if sso_providers:
                 methods["sso"] = {"providers": sso_providers}
-            return DiscoverResponse(exists=user_exists, methods=methods)
+            return DiscoverResponse(methods=methods)
 
         # Otherwise, include all allowed methods based on policy
         # Email methods - check both specific method and wildcard
@@ -366,7 +274,7 @@ class AuthService:
         if sso_providers:
             methods["sso"] = {"providers": sso_providers}
 
-        return DiscoverResponse(exists=user_exists, methods=methods)
+        return DiscoverResponse(methods=methods)
 
     # ============================================================================
     # AUTHENTICATION: Support authentication flows
@@ -406,7 +314,7 @@ class AuthService:
         Returns:
             True if user can access this provider
         """
-        if not is_ee() or not self.providers_dao:
+        if not self.providers_dao:
             return False
 
         provider = await self.providers_dao.get_by_id_any(provider_id=str(provider_id))
@@ -426,7 +334,7 @@ class AuthService:
 
         third_party_id format: "sso:{organization_slug}:{provider_slug}"
         """
-        if not is_ee() or not self.domains_dao:
+        if not self.domains_dao:
             return False
 
         parts = third_party_id.split(":", 2)
@@ -466,7 +374,7 @@ class AuthService:
         Raises:
             Exception: If domains-only enforcement blocks access
         """
-        if not is_ee() or not self.domains_dao:
+        if not self.domains_dao:
             return
 
         # Extract domain from email
@@ -550,10 +458,6 @@ class AuthService:
         - NOT_A_MEMBER: User is not a member of the organization
         - AUTH_UPGRADE_REQUIRED: User must authenticate with additional method
         """
-        # If EE not enabled, allow access (no policy enforcement in OSS)
-        if not is_ee():
-            return None
-
         # Note: We don't check membership here - that's the responsibility of route handlers
         # This function only validates authentication method policies
 
@@ -738,7 +642,7 @@ class AuthService:
     async def _get_active_sso_providers(
         self, organization_id: UUID
     ) -> List[Dict[str, str]]:
-        if not is_ee() or not self.providers_dao:
+        if not self.providers_dao:
             return []
 
         organization = await db_manager.get_organization_by_id(str(organization_id))
@@ -768,9 +672,6 @@ class AuthService:
 
         Returns flags JSONB field or None if organization not found.
         """
-        if not is_ee():
-            return None
-
         engine = get_transactions_engine()
 
         async with engine.session() as session:
@@ -778,8 +679,37 @@ class AuthService:
                 OrganizationDB.id == organization_id
             )
             result = await session.execute(stmt)
-            flags = result.scalar()
-            return flags or {}
+            flags = result.scalar() or {}
+
+        if flags and not await self._access_entitled(organization_id):
+            # Without the access entitlement the owner cannot change the sign-in
+            # flags, so every email and social method of the deployment is allowed.
+            # SSO keeps its stored flag: SSO set up before a license expired still
+            # signs in.
+            flags = {
+                **flags,
+                "allow_email": env.auth.email_enabled,
+                "allow_social": env.auth.oidc_enabled,
+            }
+        return flags
+
+    async def _access_entitled(self, organization_id: UUID) -> bool:
+        from ee.src.core.access.entitlements.service import (  # noqa: PLC0415
+            EntitlementsException,
+            Flag,
+            check_entitlements,
+            scope_from,
+        )
+
+        try:
+            check, _, _ = await check_entitlements(
+                key=Flag.ACCESS,
+                scope=scope_from(organization_id=organization_id),
+            )
+        except EntitlementsException:
+            # No subscription or no plan: keep the stored flags.
+            return True
+        return check
 
     async def _own_sso_identities(self, organization_id: UUID) -> set:
         """`sso:{org_slug}:{provider_slug}` for each active and valid provider of the org."""
@@ -799,9 +729,6 @@ class AuthService:
         }
 
     async def _get_organization_slug(self, organization_id: UUID) -> Optional[str]:
-        if not is_ee():
-            return None
-
         engine = get_transactions_engine()
 
         async with engine.session() as session:
@@ -818,9 +745,6 @@ class AuthService:
         """
         Check if user is a member of the organization (EE only).
         """
-        if not is_ee():
-            return False
-
         engine = get_transactions_engine()
 
         async with engine.session() as session:
@@ -837,9 +761,6 @@ class AuthService:
         """
         Check if user is the owner of the organization (EE only).
         """
-        if not is_ee():
-            return False
-
         engine = get_transactions_engine()
 
         async with engine.session() as session:

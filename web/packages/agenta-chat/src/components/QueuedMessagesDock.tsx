@@ -20,15 +20,15 @@ import {useT} from "@agenta/i18n"
 import chatQueuedMessagesDockCatalog from "@agenta/i18n/catalogs/chat.queuedMessagesDock"
 import {splitQuotedMessage, truncateQuoteText, type QuotedExcerpt} from "@agenta/shared/quotes"
 import {getCollapseLabel} from "@agenta/ui/components/presentational"
-import {HeightCollapse} from "@agenta/ui/height-collapse"
+import {HeightCollapse} from "@agenta/ui/layout"
 import {Button} from "@agenta/ui/ui"
 import {
-    CaretUp,
+    CaretDown,
     File as FileIcon,
+    Hourglass,
     PencilSimple,
     Quotes,
     SpeakerHigh,
-    Stack,
     Trash,
     VideoCamera,
 } from "@phosphor-icons/react"
@@ -40,16 +40,15 @@ import type {QueuedMessage} from "../hooks/useAgentChatQueue"
 
 import {ChildUpdateNotice} from "./ChildUpdateNotice"
 
-/** The dock family's surface — same geometry as the approval and connect cards. */
-const CARD_SURFACE =
-    "rounded-lg border border-solid border-colorBorderSecondary bg-colorBgContainer shadow-sm"
+/** The dock family's surface: the same border, ground and radius as the other dock cards. */
+const CARD_SURFACE = "rounded-lg border border-solid border-border-muted bg-background"
 
 /** Five rows at the design's 32px row height. Past that the body scrolls; the card does not grow. */
 const BODY_MAX_H = "max-h-40"
 
 /** Shared tile chrome, so the count block and the type icon read as the same object. */
 const TILE_CHROME =
-    "inline-flex h-5 shrink-0 items-center justify-center rounded border border-solid border-colorBorderSecondary"
+    "inline-flex h-5 shrink-0 items-center justify-center rounded border border-solid border-border-muted"
 const TILE = `${TILE_CHROME} w-5`
 
 /** One attachment tile: image thumbnail, else a type icon. Sized to sit inside a 32px row. */
@@ -68,9 +67,9 @@ const Attachment = ({part}: {part: FileUIPart}) => {
             role="img"
             aria-label={name}
             title={name}
-            className={`${TILE} bg-colorFillTertiary text-colorTextSecondary`}
+            className={`${TILE} bg-secondary text-muted-foreground`}
         >
-            <Icon size={11} aria-hidden />
+            <Icon size={12} aria-hidden />
         </span>
     )
 }
@@ -89,7 +88,7 @@ const Attachments = ({files}: {files: FileUIPart[]}) => {
             role="img"
             aria-label={label}
             title={files.map(filePartName).join(", ")}
-            className={`${TILE} bg-colorFillTertiary text-[10px] font-medium tabular-nums text-colorTextSecondary`}
+            className={`${TILE} bg-secondary text-caption font-medium tabular-nums text-muted-foreground`}
         >
             {files.length}
         </span>
@@ -106,9 +105,9 @@ const QuoteTile = ({quotes}: {quotes: QuotedExcerpt[]}) => {
             aria-label={label}
             title={quotes.map((q) => `${q.origin}: ${truncateQuoteText(q.text, 80)}`).join("\n")}
             // Widens to fit a count.
-            className={`${TILE_CHROME} min-w-5 gap-0.5 bg-colorFillTertiary px-1 text-[10px] font-medium tabular-nums text-colorTextSecondary`}
+            className={`${TILE_CHROME} min-w-5 gap-0.5 bg-secondary px-1 text-caption font-medium tabular-nums text-muted-foreground`}
         >
-            <Quotes size={11} aria-hidden />
+            <Quotes size={12} aria-hidden />
             {quotes.length > 1 ? quotes.length : null}
         </span>
     )
@@ -117,7 +116,7 @@ const QuoteTile = ({quotes}: {quotes: QuotedExcerpt[]}) => {
 const Row = ({
     message,
     editing,
-    touchCls,
+    touch,
     onEdit,
     onCancelEdit,
     onRemove,
@@ -127,7 +126,7 @@ const Row = ({
 }: {
     message: QueuedMessage
     editing: boolean
-    touchCls: string
+    touch: boolean
     onEdit?: (message: QueuedMessage) => void
     onCancelEdit?: () => void
     onRemove: (id: string) => void
@@ -148,8 +147,8 @@ const Row = ({
     const attachmentCount = Math.max(files.length, message.attachmentCount ?? 0)
     return (
         <div
-            className={`group flex min-h-8 flex-wrap items-center gap-1.5 rounded-lg px-2 transition-colors ${
-                editing ? "bg-colorFillTertiary" : "hover:bg-colorFillTertiary"
+            className={`group flex min-h-8 flex-wrap items-center gap-1.5 rounded-sm px-2 transition-colors duration-[var(--duration-fast)] motion-reduce:transition-none ${
+                editing ? "bg-secondary" : "hover:bg-accent"
             }`}
         >
             {childUpdate ? (
@@ -165,18 +164,21 @@ const Row = ({
                 </>
             )}
             {childUpdate ? null : text ? (
-                <span title={text} className="min-w-0 flex-1 truncate text-xs text-colorText">
+                <span
+                    title={text}
+                    className="min-w-0 flex-1 truncate text-label font-normal text-foreground"
+                >
                     {text}
                 </span>
             ) : excerpt ? (
                 <span
                     title={quotes[0].text}
-                    className="min-w-0 flex-1 truncate text-xs text-colorTextSecondary"
+                    className="min-w-0 flex-1 truncate text-label font-normal text-muted-foreground"
                 >
                     {excerpt}
                 </span>
             ) : (
-                <span className="min-w-0 flex-1 truncate text-xs italic text-colorTextTertiary">
+                <span className="min-w-0 flex-1 truncate text-label font-normal italic text-muted-foreground">
                     {attachmentCount
                         ? t("chat.queuedMessagesDock.attachmentsOnly")
                         : t("chat.queuedMessagesDock.emptyMessage")}
@@ -184,17 +186,17 @@ const Row = ({
             )}
             {/* Keep Send Now visible without hover. */}
             <span
-                className={`flex shrink-0 items-center gap-0.5 transition-opacity ${
-                    editing || touchCls || (sendNow && message.source === "server")
+                className={`flex shrink-0 items-center gap-0.5 transition-opacity duration-[var(--duration-fast)] motion-reduce:transition-none ${
+                    editing || touch || (sendNow && message.source === "server")
                         ? "opacity-100"
                         : "opacity-0 focus-within:opacity-100 group-hover:opacity-100"
                 }`}
             >
                 {sendNow && message.source === "server" ? (
                     <Button
-                        size="sm"
+                        size="xs"
                         variant="ghost"
-                        className={`h-6 !text-xs text-colorTextSecondary ${touchCls}`}
+                        className="text-muted-foreground"
                         disabled={editing || sendingThis || sendNowBlocked || !!message.saving}
                         title={
                             !sendingThis && sendNowBlocked
@@ -210,19 +212,19 @@ const Row = ({
                 ) : null}
                 {editing ? (
                     <Button
-                        size="sm"
+                        size="xs"
                         variant="ghost"
-                        className={`h-6 !text-xs text-colorTextSecondary ${touchCls}`}
+                        className="text-muted-foreground"
                         onClick={onCancelEdit}
                     >
                         {t("chat.queuedMessagesDock.cancel")}
                     </Button>
                 ) : onEdit && message.editable !== false ? (
                     <Button
-                        size="icon-sm"
+                        size="icon-xs"
                         variant="ghost"
                         aria-label={t("chat.queuedMessagesDock.editQueued")}
-                        className={`size-6 text-colorTextTertiary hover:text-colorText ${touchCls}`}
+                        className="text-muted-foreground hover:text-foreground"
                         // A failed edit comes back, not the text it would have replaced.
                         onClick={() =>
                             onEdit(
@@ -237,25 +239,25 @@ const Row = ({
                             )
                         }
                     >
-                        <PencilSimple size={13} />
+                        <PencilSimple />
                     </Button>
                 ) : null}
                 {/* A local row has started, unless it is a just-sent one marked removable. */}
                 {(message.removable ?? message.source !== "local") ? (
                     <Button
-                        size="icon-sm"
+                        size="icon-xs"
                         variant="ghost"
                         aria-label={t("chat.queuedMessagesDock.removeQueued")}
                         disabled={!!message.saving}
-                        className={`size-6 text-colorTextTertiary hover:text-colorText ${touchCls}`}
+                        className="text-muted-foreground hover:text-foreground"
                         onClick={() => onRemove(message.id)}
                     >
-                        <Trash size={13} />
+                        <Trash />
                     </Button>
                 ) : null}
             </span>
             {message.error ? (
-                <span role="alert" className="basis-full pb-1 text-xs text-colorError">
+                <span role="alert" className="basis-full pb-1 text-meta text-destructive">
                     {message.error}
                 </span>
             ) : null}
@@ -314,10 +316,6 @@ const QueuedMessagesDock = ({
         if (body) body.scrollTop = body.scrollHeight
     }, [queued.length, collapsed])
 
-    const touchCls = touch
-        ? "relative after:absolute after:-inset-x-1 after:-inset-y-2 after:content-['']"
-        : ""
-
     const editingMissingRow = !!editingId && !queued.some((message) => message.id === editingId)
 
     return (
@@ -325,8 +323,8 @@ const QueuedMessagesDock = ({
             {/* px-3 so the icon starts on the same 13px line as the row text below it and the
                 composer's own text — the card reads as one left edge, not three. */}
             <div className="flex items-center gap-2 px-3 py-1.5">
-                <Stack size={14} className="shrink-0 text-colorTextTertiary" aria-hidden />
-                <span className="min-w-0 truncate text-[13px] text-colorTextSecondary">
+                <Hourglass size={14} className="shrink-0 text-muted-foreground" aria-hidden />
+                <span className="min-w-0 truncate text-label text-foreground">
                     {t("chat.queuedMessagesDock.queuedCount", {count: queued.length})}
                     {held ? t("chat.queuedMessagesDock.waitsForAnswer") : ""}
                 </span>
@@ -334,22 +332,19 @@ const QueuedMessagesDock = ({
                 {/* Not `CollapseToggleButton`: it carries a tooltip, and a caret in a two-item
                     header does not need explaining. Its label helper still applies. */}
                 <Button
-                    size="icon-sm"
+                    size="icon-xs"
                     variant="ghost"
+                    // The label says the state; aria-expanded would pin the kit's open fill.
                     aria-label={getCollapseLabel(collapsed)}
-                    className={`text-colorTextTertiary hover:text-colorText ${touchCls}`}
+                    className="text-muted-foreground hover:text-foreground"
                     onClick={() => setCollapsed((c) => !c)}
                 >
-                    <CaretUp
-                        size={12}
-                        className={`transition-transform duration-200 ease-out motion-reduce:transition-none ${
-                            collapsed ? "rotate-180" : ""
-                        }`}
-                    />
+                    {/* MICRO-01: points up while the list is open. */}
+                    <CaretDown size={12} className="ag-caret" data-open={!collapsed} />
                 </Button>
             </div>
             {editingMissingRow ? (
-                <div className="flex items-center gap-2 px-3 pb-2 text-xs text-colorTextSecondary">
+                <div className="flex items-center gap-2 px-3 pb-2 text-meta text-muted-foreground">
                     <span className="flex-1">{t("chat.queuedMessagesDock.noLongerQueued")}</span>
                     <Button size="sm" variant="ghost" onClick={onCancelEdit}>
                         {t("chat.queuedMessagesDock.cancelEditing")}
@@ -368,7 +363,7 @@ const QueuedMessagesDock = ({
                             key={message.clientId ?? message.id}
                             message={message}
                             editing={message.id === editingId}
-                            touchCls={touchCls}
+                            touch={touch}
                             onEdit={onEdit}
                             onCancelEdit={onCancelEdit}
                             onRemove={onRemove}

@@ -1,4 +1,6 @@
 import asyncio
+import hashlib
+import hmac
 from dataclasses import dataclass
 from typing import Any, Optional, Set
 
@@ -19,6 +21,26 @@ class AuthInfo:
     domain: Optional[str]
 
 
+def email_domain(email: Optional[str]) -> Optional[str]:
+    """The lowercased text after the last "@" (a quoted local part can hold another
+    "@"), or None when the address has no "@", no local part or no domain."""
+    if not isinstance(email, str):
+        return None
+    local, at, domain = email.strip().lower().rpartition("@")
+    if not at or not local or not domain:
+        return None
+    return domain
+
+
+def is_sso_required_email(email: Optional[str]) -> bool:
+    """True when the domain of the address is in AGENTA_ACCESS_SSO_REQUIRED_DOMAINS."""
+    domains = env.agenta.access.sso_required_domains
+    if not domains:
+        return False
+    domain = email_domain(email)
+    return domain is not None and domain in domains
+
+
 def parse_auth_info(email: Optional[str]) -> Optional[AuthInfo]:
     if not isinstance(email, str):
         return None
@@ -27,10 +49,36 @@ def parse_auth_info(email: Optional[str]) -> Optional[AuthInfo]:
     if not normalized_email:
         return None
 
-    domain = (
-        normalized_email.split("@", 1)[1] if normalized_email.count("@") == 1 else None
-    )
-    return AuthInfo(email=normalized_email, domain=domain)
+    return AuthInfo(email=normalized_email, domain=email_domain(normalized_email))
+
+
+# Purpose labels of the sub-keys that the log references derive from AGENTA_CRYPT_KEY, so
+# they do not use the key that also signs and encrypts other values, and one kind of
+# reference cannot be matched against another.
+_EMAIL_LOG_REF_PURPOSE = b"auth-log-email-ref"
+_API_KEY_PREFIX_LOG_REF_PURPOSE = b"auth-log-api-key-prefix-ref"
+
+
+def keyed_log_ref(value: str, *, purpose: bytes) -> str:
+    """A keyed hash of `value` (HMAC-SHA256, 16 hex characters), with a sub-key derived
+    from AGENTA_CRYPT_KEY for `purpose`. Log lines use it to name one value without the
+    value."""
+    sub_key = hmac.new(env.agenta.crypt_key.encode(), purpose, hashlib.sha256).digest()
+    return hmac.new(sub_key, value.encode(), hashlib.sha256).hexdigest()[:16]
+
+
+def email_log_ref(email: Optional[str]) -> Optional[str]:
+    """The keyed hash of the normalized address."""
+    auth_info = parse_auth_info(email)
+    if auth_info is None:
+        return None
+    return keyed_log_ref(auth_info.email, purpose=_EMAIL_LOG_REF_PURPOSE)
+
+
+def api_key_prefix_log_ref(prefix: str) -> str:
+    """The keyed hash of an API key prefix. The prefix is not a secret, but it names one
+    key, so log lines and Redis counters hold this instead."""
+    return keyed_log_ref(prefix, purpose=_API_KEY_PREFIX_LOG_REF_PURPOSE)
 
 
 def _normalize_string_set(values: Any) -> Set[str]:
@@ -61,9 +109,10 @@ async def _get_posthog_string_entries(feature_flag: str) -> Set[str]:
     if cached_entries is not None:
         return _normalize_string_set(cached_entries)
 
-    posthog = _load_posthog()
+    posthog = await _load_posthog()
     if posthog is None:
-        log.warning(
+        # Expected when the telemetry switch is off.
+        log.debug(
             "[AUTH] PostHog feature flag lookup skipped",
             feature_flag=feature_flag,
             reason="unavailable",
@@ -137,12 +186,12 @@ def matches_exact_or_subdomain(
     )
 
 
-async def is_auth_info_blocked(auth_info: AuthInfo) -> bool:
+async def _blocking_rule(auth_info: AuthInfo) -> Optional[str]:
     # Folded on both sides: one blocked Gmail inbox also blocks its dot and `+tag`
     # variants, which Gmail delivers to the same mailbox. Other domains match exactly.
     blocked_emails = {fold_gmail_variant(email) for email in await get_blocked_emails()}
     if fold_gmail_variant(auth_info.email) in blocked_emails:
-        return True
+        return "blocked_email"
 
     domain = auth_info.domain or ""
 
@@ -151,16 +200,31 @@ async def is_auth_info_blocked(auth_info: AuthInfo) -> bool:
         domain, allowed_domains
     )
     if allowed_domains:
-        return not is_domain_allowed
+        return None if is_domain_allowed else "domain_not_allowed"
 
     blocked_domains = await get_blocked_domains()
     is_domain_blocked = bool(domain and blocked_domains) and matches_exact_or_subdomain(
         domain, blocked_domains
     )
     if blocked_domains:
-        return is_domain_blocked
+        return "blocked_domain" if is_domain_blocked else None
 
-    return False
+    return None
+
+
+async def is_auth_info_blocked(auth_info: AuthInfo) -> bool:
+    """True when the access lists refuse the address. Logs each refusal with the rule,
+    the domain and the keyed hash of the address, never the address."""
+    rule = await _blocking_rule(auth_info)
+    if rule is None:
+        return False
+    log.warning(
+        "[AUTH] Access refused by the access lists",
+        rule=rule,
+        email_domain=auth_info.domain,
+        email_ref=email_log_ref(auth_info.email),
+    )
+    return True
 
 
 async def ensure_auth_info_not_blocked(

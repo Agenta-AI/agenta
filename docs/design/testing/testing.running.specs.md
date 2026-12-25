@@ -67,7 +67,7 @@ Two layers refuse to guess what the deployment they are pointed at can do, becau
 
 The API integration layer reads the deployment's Postgres directly. When it cannot reach one it fails rather than skips, so a run that touched no database cannot report success. A runner that reaches the deployment only over HTTPS has no route to its Postgres at all, which is the shape of every remote stage and of the Railway previews in `.github/workflows/44-railway-tests.yml`. Set `AGENTA_TEST_NO_DATABASE=1` for the integration layer there, and for the acceptance layer too: its few database-adjacent cases (the modules marked `integration`, such as the channels bridge and differential suites and the mounts and sessions attachment cases) go through the same guard and fail the same way. Every database-bound case then skips with a reason naming the declaration, and the run prints the count of them in its terminal summary and in the GitHub job summary, so the skip is harder to miss than the failure was.
 
-The services gateway acceptance suites exist to prove that a gateway refusal reaches the caller, so they expect the deployment to serve the LLM gateway plane and fail when it does not. The plane ships off, so a run pointed at a stack that keeps it off has to say so with `AGENTA_TESTS_EXPECT_LLM_GATEWAY=false`, and the suites then skip. Do not set it on a deployment that is supposed to serve the plane. The point of the default is that a misconfigured deployment stays loud.
+The services gateway acceptance suites exist to prove that a gateway refusal reaches the caller, so they expect the deployment to serve the LLM gateway plane and fail when it does not. The suites that drive the mock upstreams check `AGENTA_GATEWAYS_MOCKS_ENABLED` first and skip without it, before the plane check; the Railway previews run without the mocks, so there these suites skip whatever the plane. A run pointed at a stack with the plane turned off has to say so with `AGENTA_TESTS_EXPECT_LLM_GATEWAY=false`, and the suites then skip. Do not set it on a deployment that is supposed to serve the plane. The point of the default is that a misconfigured deployment stays loud.
 
 The web MCP acceptance suites drive a mock upstream that exists only in a stack started with `AGENTA_GATEWAYS_MOCKS_ENABLED=true`, and they have no equivalent declaration. They fail against a deployment that does not run the mock, which is deliberate. They used to skip whenever an address was unset, the address was set nowhere in the repository, and the feature's only end-to-end coverage never ran while every run reported green.
 
@@ -124,13 +124,6 @@ cd web/tests && pnpm test:acceptance:ui
 
 # Acceptance debug mode
 cd web/tests && pnpm test:acceptance:debug
-
-# Data layer tests (from web/)
-cd web && pnpm test:datalayer
-
-# Individual data layer tests
-cd web && pnpm test:apps
-cd web && pnpm test:observability
 ```
 
 ---

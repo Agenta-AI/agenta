@@ -71,7 +71,7 @@ describe("Channel tool settings", () => {
         )
     })
 
-    it("lists only channels the bot is a member of", async () => {
+    it("asks the backend for the bot's channels only, and reuses them on reopen", async () => {
         const {client, actions} = fixture()
         client.discoverChannelSpaces.mockResolvedValue({
             candidates: [
@@ -82,25 +82,16 @@ describe("Channel tool settings", () => {
                     membership: "member",
                     external_key: "k1",
                 },
-                {
-                    kind: "topic",
-                    external_locator: {channel: "C2"},
-                    display_name: "#random",
-                    membership: "joinable",
-                    external_key: "k2",
-                },
-                {
-                    kind: "topic",
-                    external_locator: {channel: "C3"},
-                    display_name: "#secret",
-                    membership: "invite_required",
-                    external_key: "k3",
-                },
             ],
         })
-        expect(await actions.listReadableChannels("slack", "connection-1")).toEqual([
-            {key: "k1", name: "#support", kind: "topic"},
-        ])
+        const expected = [{key: "k1", name: "#support", kind: "topic"}]
+        expect(await actions.listReadableChannels("slack", "connection-1")).toEqual(expected)
+        expect(await actions.listReadableChannels("slack", "connection-1")).toEqual(expected)
+        expect(client.discoverChannelSpaces).toHaveBeenCalledTimes(1)
+        expect(client.discoverChannelSpaces).toHaveBeenCalledWith(
+            {connection_id: "connection-1", member_only: true},
+            {queryParams: {project_id: "project-1"}},
+        )
     })
 
     it("lists a Telegram bot's stored groups, never its private chats", async () => {

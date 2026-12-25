@@ -36,6 +36,9 @@ export interface PiTurnTraceControl {
   };
   /** True when a custom model connection serves the turn; Pi marks its model spans. */
   customConnection?: boolean;
+  /** The model id the runner set on Pi, and whether it is another model than the run asked for. */
+  selectedModel?: string;
+  modelSubstituted?: boolean;
 }
 
 export function isPiTraceChannelId(value: unknown): value is string {
@@ -115,5 +118,9 @@ export function parsePiTurnTraceControl(value: unknown): PiTurnTraceControl {
     skillsDropped,
     redaction: { knownValues },
     ...(raw.customConnection === true ? { customConnection: true } : {}),
+    ...(optionalString(raw.selectedModel)
+      ? { selectedModel: optionalString(raw.selectedModel) }
+      : {}),
+    ...(raw.modelSubstituted === true ? { modelSubstituted: true } : {}),
   };
 }

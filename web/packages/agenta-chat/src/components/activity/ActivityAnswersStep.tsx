@@ -13,13 +13,7 @@ import type {ToolUIPart} from "ai"
 
 import RevealCollapse from "../RevealCollapse"
 
-import {
-    ActivityNode,
-    LIVE_TEXT_CLASS,
-    StepCaret,
-    StepRow,
-    type ActivityState,
-} from "./activityIcons"
+import {ActivityNode, StepCaret, StepRow, type ActivityState} from "./activityIcons"
 
 /** A question on the timeline: what the dock below waits on, then what the reader said. */
 export const ActivityAnswersStep = ({part}: {part: ToolUIPart}) => {
@@ -87,23 +81,19 @@ export const ActivityAnswersStep = ({part}: {part: ToolUIPart}) => {
         <div className="flex min-w-0 flex-col gap-2">
             <StepRow open={open} onToggle={expandable ? () => setOpen((v) => !v) : undefined}>
                 <ActivityNode icon="ask" state={state} yourTurn={settled === "pending"} />
-                <span
-                    className={`min-w-0 truncate text-sm text-colorText transition-colors group-hover/row:text-colorTextSecondary ${
-                        settled === "pending" ? LIVE_TEXT_CLASS : ""
-                    }`}
-                >
+                <span className="min-w-0 truncate text-label text-foreground transition-colors group-hover/row:text-muted-foreground">
                     {sentence}
                 </span>
                 {expandable ? <StepCaret open={open} /> : null}
             </StepRow>
             <RevealCollapse open={open}>
-                <dl className="ag-surface-inset m-0 flex min-w-0 flex-col gap-2 rounded px-3 py-2 text-xs ml-[38px]">
+                <dl className="ag-surface-inset m-0 flex min-w-0 flex-col gap-2 rounded-md px-3 py-2 text-meta ml-7">
                     {answers.map((answer) => (
                         <div key={answer.key} className="flex min-w-0 flex-col gap-0.5">
-                            <dt className="font-mono text-[12px] text-colorTextTertiary">
+                            <dt className="font-mono text-meta text-muted-foreground">
                                 {answer.label}
                             </dt>
-                            <dd className="m-0 break-words text-colorText">{answer.value}</dd>
+                            <dd className="m-0 break-words text-foreground">{answer.value}</dd>
                         </div>
                     ))}
                 </dl>

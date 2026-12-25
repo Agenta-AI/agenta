@@ -1,9 +1,13 @@
+import {useEffect} from "react"
+
 import dynamic from "next/dynamic"
 import {useRouter} from "next/router"
 
 import {AgentPageBuilderHost} from "@/features/agent-layout/AgentPageBuilderHost"
 import {isConfigurationTab} from "@/features/agent-pages/configurationTabs"
 import {AgentAnalyticsPageSkeleton} from "@/features/agent-pages/states/AgentAnalyticsPageSkeleton"
+import {AgentChannelsPageSkeleton} from "@/features/agent-pages/states/AgentChannelsPageSkeleton"
+import {AgentConfigurationPageSkeleton} from "@/features/agent-pages/states/AgentConfigurationPageSkeleton"
 import {isAgentOverviewEnabled, OPEN_PLAYGROUND} from "@/features/agents/agentEntry"
 import {AgentOverviewScreen} from "@/features/agents/AgentOverviewScreen"
 import {AgentPlaygroundRedirect} from "@/features/agents/AgentPlaygroundRedirect"
@@ -17,14 +21,21 @@ const AgentSessionsPage = dynamic(
 )
 const AgentChannelsPage = dynamic(
     () => import("@/features/agent-pages/AgentChannelsScreen").then((m) => m.AgentChannelsScreen),
-    {loading: () => <SessionsPageSkeleton />},
+    {loading: () => <AgentChannelsPageSkeleton />},
 )
 const AgentConfigurationPage = dynamic(
     () =>
         import("@/features/agent-pages/AgentConfigurationScreen").then(
             (m) => m.AgentConfigurationScreen,
         ),
-    {loading: () => <SessionsPageSkeleton />},
+    {loading: () => <AgentConfigurationPageSkeleton />},
+)
+const AgentAutomationsPage = dynamic(
+    () =>
+        import("@/features/agent-pages/AgentAutomationsScreen").then(
+            (m) => m.AgentAutomationsScreen,
+        ),
+    {loading: () => <AgentConfigurationPageSkeleton />},
 )
 const AgentAnalyticsPage = dynamic(
     () => import("@/features/agent-pages/AgentAnalyticsScreen").then((m) => m.AgentAnalyticsScreen),
@@ -41,6 +52,17 @@ export default function AgentOverviewPage() {
         view,
         tab,
     } = router.query
+    // Automations moved from a Configuration tab to its own page: old links land there.
+    const movedAutomations = view === "configuration" && tab === "automations"
+    useEffect(() => {
+        if (!movedAutomations) return
+        const query: Record<string, string | string[] | undefined> = {
+            ...router.query,
+            view: "automations",
+        }
+        delete query.tab
+        void router.replace({query}, undefined, {shallow: true})
+    }, [movedAutomations, router])
     if (
         typeof workspaceId !== "string" ||
         typeof projectId !== "string" ||
@@ -49,10 +71,17 @@ export default function AgentOverviewPage() {
         return null
     }
     // The agent pages are views of this route (`?view=`). Keyed by agent: each agent's page has
-    // its own filters. One builder host holds all four, so the builder panel stays mounted on a
+    // its own filters. One builder host holds them all, so the builder panel stays mounted on a
     // move between them.
     const page =
-        view === "configuration" ? (
+        view === "automations" || movedAutomations ? (
+            <AgentAutomationsPage
+                key={agentId}
+                workspaceId={workspaceId}
+                projectId={projectId}
+                agentId={agentId}
+            />
+        ) : view === "configuration" ? (
             <AgentConfigurationPage
                 key={agentId}
                 workspaceId={workspaceId}

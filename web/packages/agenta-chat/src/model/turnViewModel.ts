@@ -5,6 +5,7 @@
 // rows. Pure so the conversation hook can memoize the whole list per commit.
 import type {ToolUIPart, UIMessage} from "ai"
 
+import {getMessageTurnId} from "../assets/agentTurn"
 import {displayMessage, getDisplayContent} from "../assets/displayContent"
 import {getMessageRunError, getMessageRunErrorCode, getMessageTraceId} from "../assets/trace"
 
@@ -124,6 +125,17 @@ export interface TurnViewModel {
     traceId?: string
     /** A user turn borrows the paired (next) assistant turn's trace for its timestamp. */
     turnTraceId?: string
+    /** An answer: the turn id the records put on the user message before it. */
+    openingTurnId?: string
+}
+
+/** An answer's session turn id; a live gated turn resumed under a new execution, so null. */
+export const getAnswerTurnId = (
+    turn: Pick<TurnViewModel, "isUser" | "message" | "hadGate" | "openingTurnId">,
+): string | null => {
+    if (turn.isUser) return null
+    if (turn.openingTurnId) return turn.openingTurnId
+    return turn.hadGate ? null : getMessageTurnId(turn.message)
 }
 
 export interface BuildTurnViewModelsContext {
@@ -154,8 +166,13 @@ export const buildTurnViewModels = (
         const isActive = index >= activeStart
         const turnTraceId =
             isUser && messages[index + 1] ? getMessageTraceId(messages[index + 1]) : undefined
+        const previous = index > 0 ? messages[index - 1] : undefined
+        const openingTurnId =
+            !isUser && previous?.role === "user"
+                ? (getMessageTurnId(previous) ?? undefined)
+                : undefined
         // Everything the view model derives from beyond the message object itself.
-        const key = `${index}|${isLast}|${isStreamingTurn}|${isActive}|${precededByEmptyAssistant}|${turnTraceId ?? ""}`
+        const key = `${index}|${isLast}|${isStreamingTurn}|${isActive}|${precededByEmptyAssistant}|${turnTraceId ?? ""}|${openingTurnId ?? ""}`
         const build = () =>
             buildOneTurn(message, {
                 index,
@@ -165,6 +182,7 @@ export const buildTurnViewModels = (
                 isActive,
                 precededByEmptyAssistant,
                 turnTraceId,
+                openingTurnId,
                 executed,
                 isClientToolPart,
             })
@@ -180,6 +198,7 @@ interface OneTurnContext {
     isActive: boolean
     precededByEmptyAssistant: boolean
     turnTraceId?: string
+    openingTurnId?: string
     executed: Set<string>
     isClientToolPart?: ClientToolPartPredicate
 }
@@ -194,6 +213,7 @@ const buildOneTurn = (source: UIMessage, ctx: OneTurnContext): TurnViewModel => 
         isActive,
         precededByEmptyAssistant,
         turnTraceId,
+        openingTurnId,
         executed,
         isClientToolPart,
     } = ctx
@@ -233,5 +253,6 @@ const buildOneTurn = (source: UIMessage, ctx: OneTurnContext): TurnViewModel => 
         hidden,
         traceId: getMessageTraceId(message),
         turnTraceId,
+        openingTurnId,
     }
 }

@@ -31,5 +31,19 @@
     "tableSettings": "Configurações da tabela",
     "toggleColumns": "Alternar colunas",
     "totalItems": "Total de {{total}} itens",
-    "visibility": "Visibilidade"
+    "visibility": "Visibilidade",
+    "display": "Exibição",
+    "density": "Densidade",
+    "densityCompact": "Compacta",
+    "densityCompactHint": "ícones e números",
+    "densityComfortable": "Confortável",
+    "densityComfortableHint": "selos e barras de pontuação",
+    "columns": "Colunas",
+    "hiddenCount_one": "{{count}} oculta",
+    "hiddenCount_many": "{{count}} ocultas",
+    "hiddenCount_other": "{{count}} ocultas",
+    "rowHeightShort": "Baixa",
+    "rowHeightTall": "Alta",
+    "pixels": "{{size}} px",
+    "resetWidths": "Redefinir a largura das colunas"
 }

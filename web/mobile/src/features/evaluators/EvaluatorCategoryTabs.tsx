@@ -6,7 +6,6 @@ import {EVALUATOR_CATEGORIES, isEvaluatorCategory} from "./evaluatorsView"
 
 const ICONS = {automatic: ChartDonutIcon, human: ListChecksIcon} as const
 
-/** Automatic and human evaluators: two lists, one tab each. */
 export const EvaluatorCategoryTabs = ({
     category,
     onChange,

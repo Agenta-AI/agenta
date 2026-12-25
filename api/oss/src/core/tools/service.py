@@ -119,15 +119,29 @@ _DEFAULT_LIMIT_ALTERNATIVES = 3
 # and they sit above the service. Shares the trigger catalog's TTL and deadline:
 # both are the same project-agnostic Composio catalog data.
 #
-# This is the ONLY catalog cache keyed by toolkit version, and deliberately so. It is
-# the only one a run reads, and it holds entries for 24 hours, so an unversioned key
-# here can execute a run against a snapshot a full day older than the alias it was
-# resolved from. The router's browse caches (``tools:catalog:actions``, ``:action``,
-# ``:integration``, and the rest) always ask for latest, hold entries for 5 minutes,
-# and feed display only — no execution reads them, and they self-correct within the
-# TTL. Versioning them would pin browsing to a run's version, which is the wrong
-# answer for a person looking at what an integration offers now.
+# This cache and the action-detail cache below are the only catalog caches keyed by
+# toolkit version, and deliberately so. They are the ones a run reads, and this one
+# holds entries for 24 hours, so an unversioned key here can execute a run against a
+# snapshot a full day older than the alias it was resolved from. The router's browse
+# caches (``tools:catalog:actions``, ``:action``, ``:integration``, and the rest)
+# always ask for latest, hold entries for 5 minutes, and feed display only — no
+# execution reads them, and they self-correct within the TTL. Versioning them would
+# pin browsing to a run's version, which is the wrong answer for a person looking at
+# what an integration offers now.
 _CATALOG_CACHE_NAMESPACE = "tools:catalog:all"
+
+# The concrete version the ``latest`` alias of one integration points at. Every
+# ``gateway_connection`` resolve asks for it, once per agent turn, and it changes only
+# when the provider publishes a new toolkit version. A run pins whatever this answers
+# and reads every later catalog entry under that concrete version, so a slightly old
+# answer stays consistent; it only delays a new version by at most this TTL.
+_TOOLKIT_VERSION_CACHE_NAMESPACE = "tools:toolkit_version"
+_TOOLKIT_VERSION_CACHE_TTL_SECONDS = 300
+
+# Action detail (description and schemas) of one tool at one toolkit version. A
+# concrete version never changes, so it lives as long as the catalog entry it came
+# from. The ``latest`` alias moves, so its entry expires as fast as the version above.
+_ACTION_CACHE_NAMESPACE = "tools:catalog:action_detail"
 
 # Enough to correct a typo without turning the error into a menu.
 _MAX_TOOL_KEY_SUGGESTIONS = 5
@@ -443,6 +457,20 @@ class ToolsService:
         toolkit_version: Optional[str] = None,
     ) -> Optional[ToolCatalogActionDetails]:
         """Return full action detail including input/output schema, or None if not found."""
+        cache_key = {
+            "provider": provider_key,
+            "integration": integration_key,
+            "action": action_key,
+            "toolkit_version": toolkit_version or "latest",
+        }
+        cached = await get_cache(
+            namespace=_ACTION_CACHE_NAMESPACE,
+            key=cache_key,
+            model=ToolCatalogActionDetails,
+        )
+        if cached is not None:
+            return cached
+
         provider_action_id = await self._provider_action_id(
             provider_key=provider_key,
             integration_key=integration_key,
@@ -453,11 +481,51 @@ class ToolsService:
             return None
 
         adapter = self.adapter_registry.get(provider_key)
-        return await adapter.get_action(
+        action = await adapter.get_action(
             action_key=action_key,
             provider_action_id=provider_action_id,
             toolkit_version=toolkit_version,
         )
+        if action is not None:
+            await set_cache(
+                namespace=_ACTION_CACHE_NAMESPACE,
+                key=cache_key,
+                value=action,
+                ttl=(
+                    env.composio.catalog_cache_ttl_seconds
+                    if toolkit_version and toolkit_version != "latest"
+                    else _TOOLKIT_VERSION_CACHE_TTL_SECONDS
+                ),
+            )
+        return action
+
+    async def _resolve_toolkit_version(
+        self,
+        *,
+        provider_key: str,
+        integration_key: str,
+    ) -> str:
+        """The concrete version ``latest`` points at for one integration, cached briefly."""
+        cache_key = {"provider": provider_key, "integration": integration_key}
+        cached = await get_cache(
+            namespace=_TOOLKIT_VERSION_CACHE_NAMESPACE,
+            key=cache_key,
+        )
+        if isinstance(cached, str) and cached:
+            return cached
+
+        adapter = self.adapter_registry.get(provider_key)
+        toolkit_version = await adapter.resolve_toolkit_version(
+            integration_key=integration_key,
+            version="latest",
+        )
+        await set_cache(
+            namespace=_TOOLKIT_VERSION_CACHE_NAMESPACE,
+            key=cache_key,
+            value=toolkit_version,
+            ttl=_TOOLKIT_VERSION_CACHE_TTL_SECONDS,
+        )
+        return toolkit_version
 
     # -----------------------------------------------------------------------
     # Connection management (delegated to ConnectionsService — one-way dep)
@@ -890,10 +958,9 @@ class ToolsService:
             account_source=account_source,
         )
 
-        adapter = self.adapter_registry.get(provider_key)
-        toolkit_version = await adapter.resolve_toolkit_version(
+        toolkit_version = await self._resolve_toolkit_version(
+            provider_key=provider_key,
             integration_key=integration_key,
-            version="latest",
         )
         actions = await self.list_all_actions(
             provider_key=provider_key,

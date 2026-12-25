@@ -36,7 +36,7 @@
     "running": "En ejecución",
     "searchSessions": "Buscar sesiones",
     "sessions": "Sesiones",
-    "showChildSessions": "Mostrar sesiones creadas por otras sesiones",
+    "showChildSessions": "Mostrar subsesiones",
     "status": "Estado",
     "thisWeek": "Esta semana",
     "today": "Hoy",
@@ -47,5 +47,6 @@
     "untitledSession": "Sesión sin título",
     "waiting": "En espera",
     "waitingCount": "En espera {{count}}",
-    "yesterday": "Ayer"
+    "yesterday": "Ayer",
+    "pageDescription": "Tus conversaciones con agentes. Abre una para seguir donde lo dejaste."
 }

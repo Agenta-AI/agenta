@@ -6,19 +6,7 @@ services:
         image: agenta-ee-dev-api:latest
         build:
             context: ../../..
-            dockerfile: api/ee/docker/Dockerfile.dev
-        # === EXECUTION ============================================ #
-        command: ["true"]
-
-    .web:
-        # === ACTIVATION =========================================== #
-        profiles:
-            - with-web
-        # === IMAGE ================================================ #
-        image: agenta-ee-dev-web:latest
-        build:
-            context: ../../../web
-            dockerfile: ee/docker/Dockerfile.dev
+            dockerfile: api/docker/Dockerfile.dev
         # === EXECUTION ============================================ #
         command: ["true"]
 
@@ -27,7 +15,7 @@ services:
         image: agenta-ee-dev-services:latest
         build:
             context: ../../..
-            dockerfile: services/ee/docker/Dockerfile.dev
+            dockerfile: services/docker/Dockerfile.dev
         # === EXECUTION ============================================ #
         command: ["true"]
 
@@ -40,59 +28,17 @@ services:
         # === EXECUTION ============================================ #
         command: ["true"]
 
-    web:
-        # === ACTIVATION =========================================== #
-        profiles:
-            - with-web
-        # === IMAGE ================================================ #
-        image: agenta-ee-dev-web:latest
-        # === RESOURCES ============================================ #
-        # `next dev` grows unbounded (measured 7.2GiB steady-state on this box) and an
-        # uncapped dev server took the whole machine into swap on 2026-08-06. 8g is
-        # measured headroom, not a guess; the kernel kills the dev server instead of
-        # the machine when it leaks past that.
-        mem_limit: 8g
-        mem_reservation: 3g
-        # === EXECUTION ============================================ #
-        command: sh -c 'pnpm dev-ee'
-        # === STORAGE ============================================== #
-        volumes:
-            - ../../../web/ee/src:/app/ee/src
-            - ../../../web/ee/public:/app/ee/public
-            - ../../../web/oss/src:/app/oss/src
-            - ../../../web/oss/public:/app/oss/public
-            - ../../../web/packages:/app/packages
-            - nextjs-ee-cache:/app/ee/.next/cache
-            - nextjs-oss-cache:/app/oss/.next/cache
-            - turbo-ee-cache:/app/.turbo
-        # === CONFIGURATION ======================================== #
-        env_file:
-            - ${ENV_FILE:-./.env.ee.dev}
-        environment:
-            AGENTA_SERVICES_INTERNAL_KEY: ""
-            DOCKER_NETWORK_MODE: ${DOCKER_NETWORK_MODE:-bridge}
-            WATCHPACK_POLLING: "true"
-        # === NETWORK ============================================== #
-        networks:
-            - agenta-network
-        # === LABELS =============================================== #
-        labels:
-            - "traefik.http.routers.agenta-web.rule=PathPrefix(`/`)"
-            - "traefik.http.routers.agenta-web.entrypoints=web"
-            - "traefik.http.services.agenta-web.loadbalancer.server.port=3000"
-        # === LIFECYCLE ============================================ #
-        restart: always
-
     web-mobile:
         # === ACTIVATION =========================================== #
-        # No profile: the mobile app (/m) starts with the stack, like api and web.
-        # Always on: /m is part of every deployment.
+        # No profile: the only frontend; it starts with every stack that has a web app.
         # === IMAGE ================================================ #
-        image: agenta-ee-dev-web:latest
+        image: agenta-ee-dev-web-mobile:latest
+        build:
+            context: ../../../web
+            dockerfile: mobile/docker/Dockerfile.dev
         # === EXECUTION ============================================ #
-        # Same dev-sandbox env mirroring as the web service (see comment there). The mobile
-        # dev server reads this file for config, and its allowed hot-reload origins derive
-        # from AGENTA_WEB_URL, so that variable is mirrored here too.
+        # The dev server reads .env.development.local, and its allowed hot-reload origins
+        # derive from AGENTA_WEB_URL, so that variable is mirrored there.
         command: sh -c 'printf "AGENTA_WEB_URL=%s\n" "$${AGENTA_WEB_URL:-}" > /app/mobile/.env.development.local && pnpm dev-mobile'
         # === STORAGE ============================================== #
         volumes:
@@ -102,10 +48,10 @@ services:
             - nextjs-mobile-cache:/app/mobile/.next/cache
             - turbo-mobile-cache:/app/.turbo
         # === CONFIGURATION ======================================== #
-        env_file:
-            - ${ENV_FILE:-./.env.ee.dev}
+        extends:
+            file: ../web-mobile-environment.yml
+            service: .web-mobile-environment
         environment:
-            AGENTA_SERVICES_INTERNAL_KEY: ""
             # The embed page fetches its config from the server side, where AGENTA_API_URL
             # (often http://localhost/api) points at this container, not at the API.
             AGENTA_API_INTERNAL_URL: ${AGENTA_API_INTERNAL_URL:-http://api:8000}
@@ -115,12 +61,13 @@ services:
         networks:
             - agenta-network
         # === LABELS =============================================== #
-        # Path(`/m`) || PathPrefix(`/m/`), not PathPrefix(`/m`): the bare prefix is
-        # greedy and would also swallow /mfoo from the web catch-all PathPrefix(`/`).
-        # Still auto-wins over that catch-all by rule length; no stripprefix — the app
-        # is built with basePath /m.
+        # Catch-all; no stripprefix (the app owns /m). Priority 1000 beats the default priority
+        # (rule length) of a leftover catch-all router, such as an orphaned `web` container.
+        # The api and services routers use 2000.
         labels:
-            - "traefik.http.routers.agenta-web-mobile.rule=Path(`/m`) || PathPrefix(`/m/`)"
+            - "traefik.enable=true"
+            - "traefik.http.routers.agenta-web-mobile.rule=PathPrefix(`/`)"
+            - "traefik.http.routers.agenta-web-mobile.priority=1000"
             - "traefik.http.routers.agenta-web-mobile.entrypoints=web"
             - "traefik.http.services.agenta-web-mobile.loadbalancer.server.port=3000"
         # === LIFECYCLE ============================================ #
@@ -176,9 +123,22 @@ services:
             - ../../../sdks/python:/sdks/python
             - ../../../clients/python:/clients/python
         # === CONFIGURATION ======================================== #
-        env_file:
-            - ${ENV_FILE:-./.env.ee.dev}
+        extends:
+            file: ../api-environment.yml
+            service: .api-environment
         environment:
+            # The value the SuperTokens core gets as API_KEYS, from the same source.
+            SUPERTOKENS_API_KEY: ${SUPERTOKENS_API_KEY:?SUPERTOKENS_API_KEY is required}
+            # The keys of the admin and maintenance routes; each key opens one class of
+            # routes. The dev server listens on one port only, so this stack serves those
+            # routes on the public port instead of a private port. For test stacks only.
+            AGENTA_ADMIN_KEY: ${AGENTA_ADMIN_KEY:?AGENTA_ADMIN_KEY is required}
+            AGENTA_MAINTENANCE_KEY: ${AGENTA_MAINTENANCE_KEY:?AGENTA_MAINTENANCE_KEY is required}
+            AGENTA_API_PRIVATE_PORT: "8001"
+            AGENTA_TEST_STACK_ENABLED: "true"
+            AGENTA_API_PRIVATE_ROUTES_ON_PUBLIC_PORT_ENABLED: "true"
+            # Telemetry reports how Agenta was deployed. A value from the shell or --env-file wins.
+            AGENTA_DEPLOYMENT_METHOD: ${AGENTA_DEPLOYMENT_METHOD:-compose}
             AGENTA_SERVICES_INTERNAL_KEY: ${AGENTA_SERVICES_INTERNAL_KEY:?AGENTA_SERVICES_INTERNAL_KEY is required}
             DOCKER_NETWORK_MODE: ${DOCKER_NETWORK_MODE:-bridge}
             AGENTA_GATEWAYS_MOCKS_ENABLED: "true"
@@ -210,7 +170,9 @@ services:
                 condition: service_healthy
         # === LABELS =============================================== #
         labels:
+            - "traefik.enable=true"
             - "traefik.http.routers.api.rule=PathPrefix(`/api/`)"
+            - "traefik.http.routers.api.priority=2000"
             - "traefik.http.routers.api.entrypoints=web"
             - "traefik.http.middlewares.api-strip.stripprefix.prefixes=/api"
             - "traefik.http.middlewares.api-strip.stripprefix.forceslash=true"
@@ -247,8 +209,9 @@ services:
             - ../../../sdks/python:/sdks/python
             - ../../../clients/python:/clients/python
         # === CONFIGURATION ======================================== #
-        env_file:
-            - ${ENV_FILE:-./.env.ee.dev}
+        extends:
+            file: ../api-environment.yml
+            service: .worker-streams-environment
         environment:
             AGENTA_SERVICES_INTERNAL_KEY: ""
             DOCKER_NETWORK_MODE: ${DOCKER_NETWORK_MODE:-bridge}
@@ -305,8 +268,9 @@ services:
             - ../../../sdks/python:/sdks/python
             - ../../../clients/python:/clients/python
         # === CONFIGURATION ======================================== #
-        env_file:
-            - ${ENV_FILE:-./.env.ee.dev}
+        extends:
+            file: ../api-environment.yml
+            service: .worker-queues-environment
         environment:
             AGENTA_SERVICES_INTERNAL_KEY: ""
             DOCKER_NETWORK_MODE: ${DOCKER_NETWORK_MODE:-bridge}
@@ -347,12 +311,15 @@ services:
             - ../../../api/oss/src/crons/queries.sh:/queries.sh
             - ../../../api/oss/src/crons/triggers.sh:/triggers.sh
             - ../../../api/oss/src/crons/gateways.sh:/gateways.sh
+            - ../../../api/oss/src/crons/telemetry.sh:/telemetry.sh
             - ../../../api/ee/src/crons/meters.sh:/meters.sh
             - ../../../api/ee/src/crons/spans.sh:/spans.sh
             - ../../../api/ee/src/crons/events.sh:/events.sh
+            - ../../../api/ee/src/crons/records.sh:/records.sh
         # === CONFIGURATION ======================================== #
-        env_file:
-            - ${ENV_FILE:-./.env.ee.dev}
+        extends:
+            file: ../api-environment.yml
+            service: .cron-environment
         environment:
             AGENTA_SERVICES_INTERNAL_KEY: ""
             DOCKER_NETWORK_MODE: ${DOCKER_NETWORK_MODE:-bridge}
@@ -381,8 +348,9 @@ services:
             - ../../../sdks/python:/sdks/python
             - ../../../clients/python:/clients/python
         # === CONFIGURATION ======================================== #
-        env_file:
-            - ${ENV_FILE:-./.env.ee.dev}
+        extends:
+            file: ../api-environment.yml
+            service: .alembic-environment
         environment:
             AGENTA_SERVICES_INTERNAL_KEY: ""
             DOCKER_NETWORK_MODE: ${DOCKER_NETWORK_MODE:-bridge}
@@ -437,13 +405,141 @@ services:
             - ../../../sdks/python:/sdks/python
             - ../../../clients/python:/clients/python
         # === CONFIGURATION ======================================== #
-        env_file:
-            - ${ENV_FILE:-./.env.ee.dev}
         environment:
             AGENTA_SERVICES_INTERNAL_KEY: ${AGENTA_SERVICES_INTERNAL_KEY:?AGENTA_SERVICES_INTERNAL_KEY is required}
             DOCKER_NETWORK_MODE: ${DOCKER_NETWORK_MODE:-bridge}
             AGENTA_RUNNER_INTERNAL_URL: ${AGENTA_RUNNER_INTERNAL_URL:-http://runner:8765}
+            AGENTA_API_INTERNAL_URL: ${AGENTA_API_INTERNAL_URL:-http://api:8000}
             AGENTA_RUNNER_TOKEN: ${AGENTA_RUNNER_TOKEN:?AGENTA_RUNNER_TOKEN is required}
+            # Only the settings the services program reads. The env file is not loaded here.
+            # A name without a value is passed on from the env file or the shell when it is
+            # set there, and stays unset otherwise.
+            # Agenta settings the services program reads
+            AGENTA_LICENSE:
+            AGENTA_HOST:
+            AGENTA_API_URL:
+            AGENTA_SCOPE_TYPE:
+            AGENTA_SCOPE_ID:
+            AGENTA_REGION:
+            AGENTA_RUNTIME_PREFIX:
+            AGENTA_SERVICES_PATH_PREFIX:
+            AGENTA_SERVICES_ALLOWED_ORIGINS:
+            AGENTA_USE_CORS:
+            AGENTA_SERVICES_MIDDLEWARE_AUTH_ENABLED:
+            AGENTA_SERVICES_MIDDLEWARE_CACHING_ENABLED:
+            AGENTA_SERVICES_FORWARD_USER_RUNS:
+            AGENTA_SERVICE_MIDDLEWARE_AUTH_ENABLED:
+            AGENTA_SERVICE_MIDDLEWARE_CACHE_ENABLED:
+            AGENTA_MIDDLEWARE_CACHE_CAPACITY:
+            AGENTA_MIDDLEWARE_CACHE_TTL:
+            AGENTA_SERVICES_ENV_PROVIDER_KEYS_ENABLED:
+            AGENTA_SERVICES_CODE_SANDBOX_RUNNER:
+            AGENTA_SERVICES_SANDBOX_RUNNER:
+            AGENTA_SERVICES_CODE_SANDBOX_TIMEOUT:
+            AGENTA_SERVICES_CODE_SANDBOX_WAIT_TIMEOUT:
+            AGENTA_UNSANDBOXED_CODE_ALLOWED:
+            AGENTA_INSECURE_EGRESS_ALLOWED:
+            AGENTA_SERVICES_HOOK_ALLOW_INSECURE:
+            AGENTA_WEBHOOKS_ALLOW_INSECURE:
+            AGENTA_WEBHOOK_ALLOW_INSECURE:
+            AGENTA_CUSTOM_PROVIDER_ALLOW_INSECURE:
+            AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS:
+            AGENTA_RUNNER_DEFAULT_SANDBOX_PROVIDER:
+            AGENTA_RUNNER_TIMEOUT_SECONDS:
+            AGENTA_RUNNER_DIR:
+            AGENTA_AGENT_TEMPLATE_DIR:
+            AGENTA_AGENT_CONTENT_CAPTURE_ENABLED:
+            AGENTA_AGENT_ENABLE_PLATFORM_HANDLERS:
+            AGENTA_AGENT_SESSION_CONTEXT_TIMEOUT:
+            AGENTA_AGENT_SSE_KEEPALIVE_SECONDS:
+            AGENTA_AGENT_TOOLS_TIMEOUT:
+            AGENTA_LOG_FORMAT:
+            AGENTA_LOG_CONSOLE_ENABLED:
+            AGENTA_LOG_CONSOLE_LEVEL:
+            GOOGLE_CLOUD_PROJECT:
+            AGENTA_OTLP_ASYNC_EXPORT:
+            AGENTA_SERVER_TRACING_ENDPOINT:
+            AGENTA_SERVER_TRACING_SAMPLE_RATIO:
+            OTEL_SERVICE_NAME:
+            AGENTA_REDACTION_MODE:
+            AGENTA_REDACTED_PREFIXES:
+            AGENTA_REDACTED_SUFFIXES:
+            AGENTA_REDACTED_BLOCKLIST:
+            AGENTA_REDACTED_ALLOWLIST:
+            AGENTA_SDK_ERRORS_INCLUDE_STACKTRACE:
+            AGENTA_LITELLM_MOCK:
+            # Daytona code runner
+            DAYTONA_API_KEY:
+            DAYTONA_API_URL:
+            DAYTONA_TARGET:
+            DAYTONA_SNAPSHOT:
+            DAYTONA_SNAPSHOT_CODE:
+            # LLM provider keys (see AGENTA_SERVICES_ENV_PROVIDER_KEYS_ENABLED)
+            OPENAI_API_KEY:
+            ANTHROPIC_API_KEY:
+            GEMINI_API_KEY:
+            MISTRAL_API_KEY:
+            MISTRALAI_API_KEY:
+            COHERE_API_KEY:
+            ANYSCALE_API_KEY:
+            DEEPINFRA_API_KEY:
+            ALEPHALPHA_API_KEY:
+            GROQ_API_KEY:
+            MINIMAX_API_KEY:
+            PERPLEXITYAI_API_KEY:
+            TOGETHERAI_API_KEY:
+            TOGETHER_API_KEY:
+            TOGETHER_AI_API_KEY:
+            OPENROUTER_API_KEY:
+            XAI_API_KEY:
+            AZURE_API_KEY:
+            AZURE_OPENAI_API_KEY:
+            AZURE_AI_API_KEY:
+            AZURE_AD_TOKEN:
+            AZURE_OPENAI_AD_TOKEN:
+            AZURE_API_BASE:
+            AZURE_API_VERSION:
+            AZURE_API_TYPE:
+            AZURE_AI_API_BASE:
+            AZURE_AI_API_VERSION:
+            VERTEXAI_CREDENTIALS:
+            VERTEX_CREDENTIALS:
+            GOOGLE_APPLICATION_CREDENTIALS:
+            AWS_BEARER_TOKEN_BEDROCK:
+            BEDROCK_MANTLE_API_KEY:
+            # AWS identity and region for Bedrock and SageMaker
+            AWS_ACCESS_KEY_ID:
+            AWS_SECRET_ACCESS_KEY:
+            AWS_SESSION_TOKEN:
+            AWS_SECURITY_TOKEN:
+            AWS_SESSION_NAME:
+            AWS_ROLE_NAME:
+            AWS_ROLE_ARN:
+            AWS_PROFILE:
+            AWS_PROFILE_NAME:
+            AWS_WEB_IDENTITY_TOKEN:
+            AWS_WEB_IDENTITY_TOKEN_FILE:
+            AWS_STS_ENDPOINT:
+            AWS_EXTERNAL_ID:
+            AWS_CONTAINER_CREDENTIALS_FULL_URI:
+            AWS_CONTAINER_CREDENTIALS_RELATIVE_URI:
+            AWS_CONTAINER_AUTHORIZATION_TOKEN:
+            AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE:
+            AWS_SHARED_CREDENTIALS_FILE:
+            AWS_CONFIG_FILE:
+            AWS_REGION:
+            AWS_DEFAULT_REGION:
+            AWS_REGION_NAME:
+            # Outbound proxy and certificate authorities
+            HTTP_PROXY:
+            HTTPS_PROXY:
+            NO_PROXY:
+            http_proxy:
+            https_proxy:
+            no_proxy:
+            SSL_CERT_FILE:
+            SSL_CERT_DIR:
+            REQUESTS_CA_BUNDLE:
         # === NETWORK ============================================== #
         networks:
             - agenta-network
@@ -455,7 +551,9 @@ services:
                 condition: service_healthy
         # === LABELS =============================================== #
         labels:
+            - "traefik.enable=true"
             - "traefik.http.routers.services.rule=PathPrefix(`/services/`)"
+            - "traefik.http.routers.services.priority=2000"
             - "traefik.http.routers.services.entrypoints=web"
             - "traefik.http.middlewares.services-strip.stripprefix.prefixes=/services"
             - "traefik.http.middlewares.services-strip.stripprefix.forceslash=true"
@@ -505,6 +603,9 @@ services:
             CHOKIDAR_USEPOLLING: "1"
             CHOKIDAR_INTERVAL: "300"
             AGENTA_RUNNER_PORT: "8765"
+            # The outbound address guard for user MCP servers. The same value as the api, so one
+            # line in the env file opens or closes both. Unset means false: the guard is on.
+            AGENTA_INSECURE_EGRESS_ALLOWED: ${AGENTA_INSECURE_EGRESS_ALLOWED:-false}
             # Bind on all interfaces: the co-located Python `services` container reaches the
             # sidecar over the compose network at `runner:8765`, so the trust-model
             # default of `127.0.0.1` (same-host only) is unreachable cross-container.
@@ -521,6 +622,7 @@ services:
             AGENTA_API_KEY: ${AGENTA_API_KEY:-}
             AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS: ${AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS:-local}
             AGENTA_RUNNER_DEFAULT_SANDBOX_PROVIDER: ${AGENTA_RUNNER_DEFAULT_SANDBOX_PROVIDER:-local}
+            AGENTA_UNSANDBOXED_CODE_ALLOWED: ${AGENTA_UNSANDBOXED_CODE_ALLOWED:-}
             # Worst-case turn duration. Keep AGENTA_MOUNTS_CREDENTIALS_TTL_SECONDS (API) above it
             # plus 60s of skew, or every dispatch rebuilds the environment cold.
             AGENTA_RUNNER_RUN_TOTAL_TIMEOUT_MS: ${AGENTA_RUNNER_RUN_TOTAL_TIMEOUT_MS:-}
@@ -538,14 +640,8 @@ services:
             AGENTA_RUNNER_DAYTONA_AUTODELETE_MINUTES: ${AGENTA_RUNNER_DAYTONA_AUTODELETE_MINUTES:-}
             AGENTA_RUNNER_DAYTONA_OPAQUE_SECRETS: ${AGENTA_RUNNER_DAYTONA_OPAQUE_SECRETS:-}
             AGENTA_RUNNER_LIVE_FRAMES: ${AGENTA_RUNNER_LIVE_FRAMES:-true}
-            # Also unreachable without an explicit entry (no env_file), and the runner is
-            # the leg that refuses a gateway-routed run: it re-validates the transport rule
-            # the SDK applied, so a value set for the api and services but not here would
-            # admit the run and then strand it inside the sandbox. Default off; see
-            # docs/docs/self-host/reference/01-configuration.mdx.
-            AGENTA_GATEWAYS_INSECURE_HTTP_ALLOWED: ${AGENTA_GATEWAYS_INSECURE_HTTP_ALLOWED:-}
             # The API's wallet switch, mirrored: on, the runner asks the wallet before a Daytona
-            # turn and reports its sandbox seconds; off, it makes neither call.
+            # turn and reports its sandbox seconds; off, it only asks for admission.
             AGENTA_WALLETS_ENABLED: ${AGENTA_WALLETS_ENABLED:-}
         # === STORAGE ============================================== #
         volumes:
@@ -587,8 +683,6 @@ services:
             - postgres-data:/var/lib/postgresql/data/
             - ../../../api/ee/databases/postgres/init-db-ee.sql:/docker-entrypoint-initdb.d/init-db.sql
         # === CONFIGURATION ======================================== #
-        env_file:
-            - ${ENV_FILE:-./.env.ee.dev}
         environment:
             AGENTA_SERVICES_INTERNAL_KEY: ""
             POSTGRES_USER: ${POSTGRES_USER:-username}
@@ -693,8 +787,6 @@ services:
               EOF
               exec weed server -dir=/data -ip=seaweedfs -volume.max=64 -s3 -s3.port=8333 -s3.config=/etc/seaweedfs/s3.json -s3.iam.config=/etc/seaweedfs/iam.json
         # === CONFIGURATION ======================================== #
-        env_file:
-            - ${ENV_FILE:-./.env.ee.dev}
         environment:
             AGENTA_SERVICES_INTERNAL_KEY: ""
             # The entrypoint bakes these into s3.json/iam.json via raw shell expansion, so unlike
@@ -706,7 +798,7 @@ services:
             AGENTA_STORE_SECRET_KEY: ${AGENTA_STORE_SECRET_KEY}
             # Non-secret store config: defaults live here for the bundled store (override via env).
             AGENTA_STORE_BUCKET: ${AGENTA_STORE_BUCKET:-agenta-store}
-            AGENTA_STORE_SIGNING_KEY: ${AGENTA_STORE_SIGNING_KEY:-dGhpcy1pcy1hLXNpZ25pbmcta2V5LWZvci1tb3VudHM=}
+            AGENTA_STORE_SIGNING_KEY: ${AGENTA_STORE_SIGNING_KEY}
             AGENTA_STORE_JWT_ISSUER: ${AGENTA_STORE_JWT_ISSUER:-http://api:8000}
         # === STORAGE ============================================== #
         volumes:
@@ -836,6 +928,7 @@ services:
             - --api.dashboard=true
             - --api.insecure=true
             - --providers.docker
+            - --providers.docker.exposedbydefault=false
             - --providers.docker.constraints=Label(`com.docker.compose.project`,`${COMPOSE_PROJECT_NAME:-agenta-ee-dev}`)
             - --entrypoints.web.address=:80
             - --ping=true
@@ -862,11 +955,19 @@ services:
         # === IMAGE ================================================ #
         image: supertokens/supertokens-postgresql:11
         # === CONFIGURATION ======================================== #
-        env_file:
-            - ${ENV_FILE:-./.env.ee.dev}
         environment:
             AGENTA_SERVICES_INTERNAL_KEY: ""
-            POSTGRESQL_CONNECTION_URI: ${POSTGRES_URI_SUPERTOKENS:-postgresql://username:password@postgres:5432/agenta_ee_supertokens}
+            # The core reads its key from API_KEYS. The API reads the same value
+            # as SUPERTOKENS_API_KEY. Compose stops when it is unset or empty.
+            API_KEYS: ${SUPERTOKENS_API_KEY:?SUPERTOKENS_API_KEY is required}
+            # A set URI wins over the POSTGRESQL_* parts below. The parts keep a
+            # password with URI reserved characters (@ : /) working.
+            POSTGRESQL_CONNECTION_URI: ${POSTGRES_URI_SUPERTOKENS:-${POSTGRESQL_CONNECTION_URI:-}}
+            POSTGRESQL_HOST: postgres
+            POSTGRESQL_PORT: "5432"
+            POSTGRESQL_USER: ${POSTGRES_USER:-username}
+            POSTGRESQL_PASSWORD: ${POSTGRES_PASSWORD:-password}
+            POSTGRESQL_DATABASE_NAME: agenta_ee_supertokens
         # === NETWORK ============================================== #
         networks:
             - agenta-network
@@ -898,9 +999,8 @@ services:
                 "customer.subscription.created,customer.subscription.deleted,invoice.updated,invoice.upcoming,invoice.payment_failed,invoice.payment_succeeded,checkout.session.completed",
             ]
         # === CONFIGURATION ======================================== #
-        env_file:
-            - ${ENV_FILE:-./.env.ee.dev}
         environment:
+            STRIPE_API_KEY:
             AGENTA_SERVICES_INTERNAL_KEY: ""
         # === NETWORK ============================================== #
         networks:
@@ -1023,9 +1123,9 @@ services:
         volumes:
             - ../../../api/entrypoints/dispatcher_composio.py:/app/dispatcher_composio.py:ro
         # === CONFIGURATION ======================================== #
-        env_file:
-            - ${ENV_FILE:-./.env.ee.dev}
         environment:
+            COMPOSIO_API_KEY:
+            COMPOSIO_API_URL:
             AGENTA_SERVICES_INTERNAL_KEY: ""
             AGENTA_INGRESS_URL: http://api:8000/triggers/composio/events/
             PYTHONUNBUFFERED: "1"
@@ -1048,8 +1148,5 @@ volumes:
     redis-volatile-data:
     redis-durable-data:
     seaweed-data:
-    nextjs-ee-cache:
-    nextjs-oss-cache:
-    turbo-ee-cache:
     nextjs-mobile-cache:
     turbo-mobile-cache:

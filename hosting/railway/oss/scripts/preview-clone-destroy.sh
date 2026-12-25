@@ -31,7 +31,7 @@
 #                             needs no code change (see ../README.md).
 #   RAILWAY_TEMPLATE_ENV      Template environment name (default pr-template).
 #   RAILWAY_PREVIEW_DRY_RUN   'true' with --stale-hours: report, delete nothing.
-#   RAILWAY_API_TOKEN         Account token (auto-sourced from
+#   RAILWAY_API_TOKEN         Account or workspace token (auto-sourced from
 #                             ~/.agenta-railway.env locally; in CI exported
 #                             from secrets.RAILWAY_TOKEN — never named
 #                             RAILWAY_TOKEN).

@@ -8,8 +8,10 @@ from oss.src.core.shared.dtos import (
     Header,
     Identifier,
     Lifecycle,
+    Reference,
     Slug,
 )
+from oss.src.core.sharing.dtos import AccessPolicy
 
 
 class MountData(BaseModel):
@@ -35,6 +37,11 @@ class Mount(Identifier, Slug, Header, Lifecycle):
     flags: MountFlags = Field(default_factory=MountFlags)
     tags: Optional[Dict[str, Any]] = None
     meta: Optional[Dict[str, Any]] = None
+    #
+    # The drive's sharing policy. Only `POST /mounts/query` sets it.
+    access: Optional[AccessPolicy] = None
+    # The agents the caller can see that use the drive. Only `POST /mounts/query` sets it.
+    used_by: Optional[List[Reference]] = None
 
 
 class MountCreate(Slug, Header):
@@ -62,6 +69,7 @@ class MountScope(BaseModel):
 
 
 class MountQuery(BaseModel):
+    # Absent means only drives that belong to no session.
     session_id: Optional[str] = None
     agent_id: Optional[str] = None
     slugs: Optional[List[str]] = None
@@ -98,6 +106,24 @@ class MountFileList(BaseModel):
     # `total` is a FLOOR, not exact — the count-only scan hit its cap on a very large tree, so the UI
     # shows "N+". False for an exhaustive count.
     total_capped: bool = False
+
+
+class MountShallowEntries(BaseModel):
+    """One directory level of a mount, paths relative to the mount root."""
+
+    files: List[MountFile] = Field(default_factory=list)
+    folders: List[str] = Field(default_factory=list)
+
+
+class MountBoundedTree(BaseModel):
+    """A breadth-first listing of a mount that stopped at a fixed entry budget.
+
+    `entries` holds files and folders in visit order. Folders the caller marked as skipped
+    are listed but never descended. `is_truncated` is true when the budget stopped the walk;
+    the number of entries it did not visit is unknown."""
+
+    entries: List[MountFile] = Field(default_factory=list)
+    is_truncated: bool = False
 
 
 class MountArchiveSource(BaseModel):

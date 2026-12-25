@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * A brand-new chat gets its Share button without a reload (QA D1). The button reads the reader's
+ * A brand-new chat gets its Share button without a reload. The button reads the reader's
  * sharing state from the session row; the row does not exist before the first message, and the
  * row read runs again when the session changes (the first turn invalidates it), so the button
  * appears then. Before the fix it waited on a sharing read that answered 404 and was not retried.

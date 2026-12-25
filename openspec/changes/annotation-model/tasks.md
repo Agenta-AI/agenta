@@ -6,23 +6,23 @@
 
 ## 1. Schema and ingest (API and SDK models)
 
-- [ ] 1.1 Add the model `AgAnnotationAttributes` (`scope`, `author`, `actor`) and the field `annotation` to `AgAttributes` (`sdks/python/agenta/sdk/models/tracing.py`), and keep `ag.annotation` in `initialize_ag_attributes` (`api/oss/src/core/tracing/utils/attributes.py`) instead of moving it to `ag.unsupported`. Test: `unit/tracing/utils/test_attributes.py`.
-- [ ] 1.2 Add the enums `AnnotationScope` (`span`, `trace`, `turn`, `session`) and `AnnotationPartyType` (`person` only, for now) and the model `AgAnnotationPartyAttributes` `{type, user_id}`.
-- [ ] 1.3 Add the optional input fields `scope`, `session_id` and `turn_id` to `SimpleTraceCreate` (`api/oss/src/core/tracing/dtos.py`). No `author` and no `actor` input field. No new response field.
+- [x] 1.1 Add the model `AgAnnotationAttributes` (`scope`, `author`, `actor`) and the field `annotation` to `AgAttributes` (`sdks/python/agenta/sdk/models/tracing.py`), and keep `ag.annotation` in `initialize_ag_attributes` (`api/oss/src/core/tracing/utils/attributes.py`) instead of moving it to `ag.unsupported`. Test: `unit/tracing/utils/test_attributes.py`.
+- [x] 1.2 Add the enums `AnnotationScope` (`span`, `trace`, `turn`, `session`) and `AnnotationPartyType` (`person` only, for now) and the model `AgAnnotationPartyAttributes` `{type, user_id}`.
+- [x] 1.3 Add the optional input fields `scope`, `session_id` and `turn_id` to `SimpleTraceCreate` (`api/oss/src/core/tracing/dtos.py`). No `author` and no `actor` input field. No new response field.
 
 ## 2. Write path (API), after section 1
 
-- [ ] 2.1 In `build_otel_links` (`api/oss/src/core/tracing/utils/traces.py`), take a list item's role from `attributes.key`; keep `"key"` for a list item with no role, as today. Keep the map case.
-- [ ] 2.2 Add `find_turn(project_id, session_id?, turn_id?, trace_id?)` to the session turns DAO, its interface and its service: the matching row with the highest `turn_index`. The public turn query model does not change.
-- [ ] 2.3 Write one layer 1 builder used by both routes: subject choice (link `subject`, else the first link); the turn and session anchor (no link, scope `turn` or `session`: link the span that the turn row names, else no link); the subject span lookup by key and the copy of its session and turn; else the request's session and turn; else the turn row by the subject's trace id; no turn at scope `session`; scope default `span` when a subject exists; author and actor `{type: person, user_id}` from the credential; agent references copied from the root span of the subject's trace when the request has no `application*` reference, with `workflow*` keys written as `application*` keys. It refuses nothing.
-- [ ] 2.4 Call the builder from `AnnotationsService.create` and `SimpleTracesService.create`. Responses stay as today.
-- [ ] 2.5 Keep layer 1 on edit in both services: copy `ag.session`, `ag.turn` and `ag.annotation` from the stored annotation, and keep the stored `application*` references when the edit names none. Links in an edit behave as today.
+- [x] 2.1 In `build_otel_links` (`api/oss/src/core/tracing/utils/traces.py`), take a list item's role from `attributes.key`; keep `"key"` for a list item with no role, as today. Keep the map case.
+- [x] 2.2 Add `find_turn(project_id, session_id?, turn_id?, trace_id?)` to the session turns DAO, its interface and its service: the matching row with the highest `turn_index`. The public turn query model does not change.
+- [x] 2.3 Write one layer 1 builder used by both routes: subject choice (link `subject`, else the first link); the turn and session anchor (no link, scope `turn` or `session`: link the span that the turn row names, else no link); the subject span lookup by key and the copy of its session and turn; else the request's session and turn; else the turn row by the subject's trace id; no turn at scope `session`; scope default `span` when a subject exists; author and actor `{type: person, user_id}` from the credential; agent references copied from the root span of the subject's trace when the request has no `application*` reference, with `workflow*` keys written as `application*` keys. It refuses nothing.
+- [x] 2.4 Call the builder from `AnnotationsService.create` and `SimpleTracesService.create`. Responses stay as today.
+- [x] 2.5 Keep layer 1 on edit in both services: copy `ag.session`, `ag.turn` and `ag.annotation` from the stored annotation, and keep the stored `application*` references when the edit names none. Links in an edit behave as today.
 
 ## 3. Retention (paid edition), can run in parallel with section 2
 
-- [ ] 3.1 In `delete_traces_before_cutoff` (`api/ee/src/dbs/postgres/tracing/dao.py`), skip root spans whose attributes contain `{"ag": {"annotation": {}}}`; keep a root span with no attributes deletable.
-- [ ] 3.2 Remove the raw SQL copy `_delete_traces_before_cutoff` if nothing calls it, else give it the same condition.
-- [ ] 3.3 Add no entitlement and no second flush. Leave `delete_session` as it is.
+- [x] 3.1 In `delete_traces_before_cutoff` (`api/ee/src/dbs/postgres/tracing/dao.py`), skip root spans whose attributes contain `{"ag": {"annotation": {}}}`; keep a root span with no attributes deletable.
+- [x] 3.2 Remove the raw SQL copy `_delete_traces_before_cutoff` if nothing calls it, else give it the same condition.
+- [x] 3.3 Add no entitlement and no second flush. Leave `delete_session` as it is.
 
 ## 4. Clients, after section 2
 

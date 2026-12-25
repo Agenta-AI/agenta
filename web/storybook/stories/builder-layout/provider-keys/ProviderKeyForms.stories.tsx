@@ -26,8 +26,8 @@ const panelOf = (phone: boolean): AgentPanelApi => ({
     close: async () => true,
     configTab: "agent",
     setConfigTab: () => undefined,
-    wide: false,
-    setWide: () => undefined,
+    full: false,
+    setFull: () => undefined,
     phone,
     available: {files: true, configuration: true, builder: false},
 })

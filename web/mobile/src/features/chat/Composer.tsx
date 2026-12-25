@@ -3,7 +3,6 @@ import {
     useContext,
     useEffect,
     useRef,
-    useState,
     type MutableRefObject,
     type ReactNode,
 } from "react"
@@ -25,11 +24,11 @@ import {
     type ComposerAttachment,
     type useComposerAttachments,
 } from "@agenta/chat/hooks"
+import type {RichChatInputHandle, SlashCommandSection} from "@agenta/editor/rich-chat-input"
 import {useT} from "@agenta/i18n"
 import chatMobileComposerCatalog from "@agenta/i18n/catalogs/chat.mobileComposer"
 import uiLlmProviderCatalog from "@agenta/i18n/catalogs/ui.llmProvider"
 import {dismissSoftKeyboardAfterSend} from "@agenta/ui/hooks"
-import type {RichChatInputHandle} from "@agenta/ui/rich-chat-input"
 import type {FileUIPart} from "ai"
 import {AnimatePresence, motion} from "motion/react"
 import dynamic from "next/dynamic"
@@ -46,8 +45,10 @@ import {ComposerModelPanel} from "./ComposerModelPanel"
 import {useConversationRole} from "./conversationRole"
 import {sendRefusalRejections} from "./sessionReadOnly"
 import {useComposerPrefill} from "./useComposerPrefill"
+import {useManageModelProviders} from "./useManageModelProviders"
+import {useModelPanelPlacement} from "./useModelPanelPlacement"
 
-// Loaded on the first "Manage model providers": the provider list is not part of the chat's load.
+// Loaded on the first "Manage model providers" that the pane cannot take.
 const ProvidersDrawer = dynamic(
     () => import("./RunErrorProviderDrawer").then((m) => m.RunErrorProviderDrawer),
     {ssr: false},
@@ -86,6 +87,7 @@ export const Composer = ({
     onNewSession,
     headerExtra,
     hideSlashCommands = false,
+    slashSections,
     modelButtonHidden = false,
     className,
 }: {
@@ -138,6 +140,8 @@ export const Composer = ({
      * agent is the platform's builder, whose model and permissions are not the person's to change.
      */
     hideSlashCommands?: boolean
+    /** The host's own `/` palette, in place of the agent's commands (the builder's agents). */
+    slashSections?: SlashCommandSection[]
     /**
      * The model needs setup (the "Connect a model" strip shows): no model button. The button
      * shows with no palette too: the builder chats pick the builder's model with it.
@@ -147,7 +151,7 @@ export const Composer = ({
     className?: string
 }) => {
     const t = useT(chatMobileComposerCatalog, uiLlmProviderCatalog)
-    // The builder page's new chat draws a taller box with a smaller paperclip (B01).
+    // The builder page's new chat draws a taller box with a smaller paperclip.
     const builderChat = useIsBuilderChat()
     const role = useConversationRole()
     const pageNewChat = builderChat && role === "page" && !hasTurns
@@ -180,6 +184,12 @@ export const Composer = ({
         }, [richInputRef]),
     })
     const openModelPicker = slash.openModelPicker
+    const pickerAnchorRef = useRef<HTMLDivElement>(null)
+    const modelPlacement = useModelPanelPlacement(
+        slash.picker === "model",
+        pickerAnchorRef,
+        Boolean(hasTurns),
+    )
     // Focus can only return AFTER the picker unmounts — a focus() in the handler is undone when
     // the still-focused panel leaves the DOM.
     const hadPickerRef = useRef(slash.picker)
@@ -217,12 +227,12 @@ export const Composer = ({
         closePicker()
         richInputRef.current?.insertText("/")
     }, [closePicker, richInputRef])
-    // "Manage model providers" under the model list opens the providers drawer.
-    const [providersOpen, setProvidersOpen] = useState(false)
+    const providers = useManageModelProviders()
+    const openManageProviders = providers.open
     const openProviders = useCallback(() => {
         closePicker()
-        setProvidersOpen(true)
-    }, [closePicker])
+        openManageProviders()
+    }, [closePicker, openManageProviders])
     // No button while the model needs setup, or with no model or no list to pick from.
     const modelButtonModel =
         !modelButtonHidden && slash.modelGroups.length > 0 ? slash.currentModel : null
@@ -378,15 +388,17 @@ export const Composer = ({
     }, [])
 
     return (
-        // 16 px under the box (S03, A01), 24 px in the builder page's new chat (B01), 20 px on
-        // a phone (M01).
+        // 16 px under the box, 24 px in the builder page's new chat, 20 px on a phone.
         <div
             className={cn(
-                "bg-background shrink-0 px-3 pt-2 pb-[calc(1.25rem+env(safe-area-inset-bottom))] md:px-4 md:pb-4",
-                // The builder pads 16 px on a phone too (M04).
-                builderChat && "px-4",
-                // B01: the ideas sit 10 px over the box, and 24 px stay under it.
+                // 16 px each side on every window, as the transcript: the composer and the
+                // messages share one column and both edges.
+                "bg-background shrink-0 px-4 pt-2 pb-[calc(1.25rem+env(safe-area-inset-bottom))] md:pb-4",
+                // The ideas sit 10 px over the box, and 24 px stay under it.
                 pageNewChat && "md:pb-6 md:pt-0",
+                // A parked card holds the one primary action: Send goes quiet.
+                waitingOnUser &&
+                    "[--ag-composer-send-bg:var(--secondary)] [--ag-composer-send-fg:var(--foreground)] [--ag-composer-send-hover-bg:var(--accent)]",
                 className,
             )}
         >
@@ -408,7 +420,7 @@ export const Composer = ({
                                 : describeAccepted(attachments.limits)
                         }
                     />
-                    <div className="relative">
+                    <div ref={pickerAnchorRef} className="relative">
                         <AnimatePresence initial={false}>
                             {slash.picker === "permissions" ? (
                                 <motion.div
@@ -437,7 +449,11 @@ export const Composer = ({
                                     initial="initial"
                                     animate="animate"
                                     exit="exit"
-                                    className="absolute inset-x-0 bottom-full z-50 mb-2"
+                                    // A normal popover at the model button, not the composer's width.
+                                    className={cn(
+                                        "absolute right-0 z-50 w-popover-lg max-w-full",
+                                        modelPlacement.down ? "top-full mt-2" : "bottom-full mb-2",
+                                    )}
                                 >
                                     {/* A pick writes the agent config; auto-save commits it. */}
                                     <ComposerModelPanel
@@ -453,19 +469,19 @@ export const Composer = ({
                                                 : undefined
                                         }
                                         triggerRef={modelButtonRef}
+                                        maxHeight={modelPlacement.maxHeight}
                                     />
                                 </motion.div>
                             ) : null}
                         </AnimatePresence>
                         <ChatComposer
                             inputRef={richInputRef}
-                            // The session and builder composer as the canvas draws it (S03, M01).
                             surface="canvas"
-                            // B01: a two-line text area, the box 112 px high. Beside the builder
+                            // A two-line text area, the box 112 px high. Beside the builder
                             // panel, 34 px plus its 36 px chip row.
                             minHeightClassName={
                                 pageNewChat
-                                    ? "min-h-[60px]"
+                                    ? "min-h-15"
                                     : besideBuilder
                                       ? "min-h-[70px]"
                                       : undefined
@@ -477,20 +493,26 @@ export const Composer = ({
                             attachmentsBlocked={attachmentsBlocked}
                             initialMarkdown={draft.initialDraft}
                             onChange={draft.handleComposerChange}
-                            slashCommands={hideSlashCommands ? undefined : slash.sections}
+                            slashCommands={
+                                slashSections ?? (hideSlashCommands ? undefined : slash.sections)
+                            }
                             headerExtra={headerExtra}
                             beforeSend={
                                 modelButtonModel ? (
-                                    <ComposerModelButton
-                                        groups={slash.modelGroups}
-                                        selectedKey={slash.currentModelKey}
-                                        modelId={modelButtonModel}
-                                        open={slash.picker === "model"}
-                                        disabled={disabled}
-                                        onOpen={openModelPicker}
-                                        onClose={closePicker}
-                                        buttonRef={modelButtonRef}
-                                    />
+                                    <>
+                                        <ComposerModelButton
+                                            groups={slash.modelGroups}
+                                            selectedKey={slash.currentModelKey}
+                                            modelId={modelButtonModel}
+                                            open={slash.picker === "model"}
+                                            disabled={disabled}
+                                            onOpen={openModelPicker}
+                                            onClose={closePicker}
+                                            buttonRef={modelButtonRef}
+                                        />
+                                        {/* A 1px line sets the model off from Send, as in the session header. */}
+                                        <span aria-hidden className="h-4 w-px shrink-0 bg-border" />
+                                    </>
                                 ) : null
                             }
                             disabled={disabled}
@@ -544,9 +566,7 @@ export const Composer = ({
                     </AnimatePresence>
                 </div>
             </ContentRail>
-            {providersOpen ? (
-                <ProvidersDrawer open onClose={() => setProvidersOpen(false)} />
-            ) : null}
+            {providers.drawerOpen ? <ProvidersDrawer open onClose={providers.closeDrawer} /> : null}
         </div>
     )
 }

@@ -9,7 +9,6 @@ import {atom, useSetAtom} from "jotai"
  */
 export const pageSessionIdAtom = atom<string | null>(null)
 
-/** Publishes the page session while the session screen is mounted. */
 export const usePublishPageSessionId = (sessionId: string) => {
     const setPageSessionId = useSetAtom(pageSessionIdAtom)
     useEffect(() => {

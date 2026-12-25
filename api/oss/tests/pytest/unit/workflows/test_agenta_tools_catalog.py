@@ -31,6 +31,7 @@ def test_the_build_kit_keeps_every_tool_it_has_today():
         "list_starters",
         "create_app",
         "validate_template",
+        "export_agent_package",
     )
 
 
@@ -47,7 +48,8 @@ def test_the_agenta_tools_are_served_with_their_read_only_flag():
 
 
 # An agent gets the session tools only when its author lists them (design D12), so the
-# playground build kit does not add them.
+# playground build kit does not add them. `set_wakeup` is off by default the same way
+# (one-time-schedule-wakeups D14).
 SESSION_TOOLS = {
     "start_session",
     "send_session_message",
@@ -56,6 +58,7 @@ SESSION_TOOLS = {
     "list_sessions",
     "read_session",
     "read_session_spans",
+    "set_wakeup",
 }
 
 

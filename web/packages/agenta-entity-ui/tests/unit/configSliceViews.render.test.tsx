@@ -6,10 +6,12 @@
 import {act, createElement, useState} from "react"
 
 import {
+    ReportOpenViewItemContext,
     ViewDrawerHost,
     ViewFormActions,
     ViewStackHost,
     useViewStack,
+    type OpenViewItem,
     type ViewChromeProps,
     type ViewDef,
     type ViewTarget,
@@ -155,11 +157,16 @@ const mount = async (element: ReturnType<typeof createElement>) => {
     )
 }
 
+/** What the stack last reported as the open item, as the builder's context reads it. */
+let reported: OpenViewItem | null = null
+
 const openIn = async <P,>(view: ViewDef<P>, params: P, target: ViewTarget) => {
     await mount(
-        <ViewStackHost chrome={Chrome} rootTitle="Agent">
-            <Opener view={view} params={params} target={target} />
-        </ViewStackHost>,
+        <ReportOpenViewItemContext.Provider value={(item) => (reported = item)}>
+            <ViewStackHost chrome={Chrome} rootTitle="Agent">
+                <Opener view={view} params={params} target={target} />
+            </ViewStackHost>
+        </ReportOpenViewItemContext.Provider>,
     )
     await click(byText("open"))
 }
@@ -188,6 +195,7 @@ beforeEach(() => {
     document.body.append(host)
     root = createRoot(host)
     writer.agent = {instructions: {agents_md: "# Role"}, llm: {model: "claude-sonnet-5-5"}}
+    writer.readOnly = false
     writer.update = vi.fn((next) => {
         writer.agent = next(writer.agent)
     })
@@ -204,7 +212,7 @@ describe("Instructions view", () => {
     it("Save applies the text to the agent configuration and goes back", async () => {
         await openIn(instructionsView, {file: "AGENTS.md"}, AGENT)
         const editor = await findByText("", 'textarea[aria-label="AGENTS.md"]')
-        expect(byText("here:AGENTS.md")).toBeTruthy()
+        expect(byText("here:Instructions")).toBeTruthy()
         await change(editor, "# Role\n\nTriage tickets.")
         await click(byText("Save"))
         expect(writer.update).toHaveBeenCalledTimes(1)
@@ -222,12 +230,12 @@ describe("Instructions view", () => {
 })
 
 describe("Model view", () => {
-    it("a pick changes the configuration at once; the view has Done and no Save", async () => {
+    it("a pick changes the configuration at once; the view has no Save and no Done", async () => {
         await openIn(modelView, {}, AGENT)
         expect(byText("Save")).toBeUndefined()
-        await click(byText("Claude Opus 5.5"))
+        await click(await findByText("Claude Opus 5.5"))
         expect(writer.agent.llm).toEqual({model: "claude-opus-5-5"})
-        expect(byText("Done")).toBeTruthy()
+        expect(byText("Done")).toBeUndefined()
     })
 })
 
@@ -265,6 +273,61 @@ describe("Integration view", () => {
         expect(created.calls).toEqual([])
     })
 
+    const zendeskAccount = (account: string, slug: string) => ({
+        ...zendesk,
+        account,
+        connection: {...zendesk.connection, slug},
+    })
+
+    it("follows a rename: the title names the new account and Remove takes off that entry", async () => {
+        const other = zendeskAccount("other", "acme-other")
+        writer.agent = {tools: [zendeskAccount("work", "acme-support"), other]}
+        await openIn(
+            integrationView,
+            {
+                item: integrationItemRef({
+                    provider: "composio",
+                    integration: "zendesk",
+                    account: "work",
+                }),
+            },
+            AGENT,
+        )
+        expect(await findByText("here:Zendesk · work")).toBeTruthy()
+        await change(await findByText("", 'input[placeholder^="e.g."]'), "office")
+        expect(tools()[0]).toMatchObject({account: "office"})
+        expect(await findByText("here:Zendesk · office")).toBeTruthy()
+        // The builder's context names the renamed entry by its new key.
+        expect(reported).toEqual({
+            list: "tools",
+            key: "gateway_connection:composio:zendesk:office",
+            name: "Zendesk · office",
+        })
+        await click(await findByText("Remove from agent"))
+        await click(byText("Remove"))
+        expect(tools()).toEqual([other])
+    })
+
+    it("read only: the account name cannot be edited", async () => {
+        writer.readOnly = true
+        writer.agent = {
+            tools: [zendeskAccount("work", "acme-support"), zendeskAccount("other", "acme-other")],
+        }
+        await openIn(
+            integrationView,
+            {
+                item: integrationItemRef({
+                    provider: "composio",
+                    integration: "zendesk",
+                    account: "work",
+                }),
+            },
+            AGENT,
+        )
+        const input = await findByText("", 'input[placeholder^="e.g."]')
+        expect((input as HTMLInputElement).disabled).toBe(true)
+    })
+
     it("shows the removed state when the item left the agent", async () => {
         writer.agent = {tools: [github]}
         await openIn(
@@ -287,23 +350,33 @@ describe("Connect view", () => {
         expect(writer.update).not.toHaveBeenCalled()
     })
 
-    it("in a drawer, the guarded back asks when the name field has text", async () => {
-        const Host = () => {
-            const [open, setOpen] = useState(true)
-            return open ? (
-                <ViewDrawerHost
-                    request={{
-                        view: integrationConnectView,
-                        params: {integrationKey: "github"},
-                        target: PROJECT,
-                    }}
-                    onClosed={() => setOpen(false)}
-                />
-            ) : (
-                <span>closed</span>
-            )
-        }
-        await mount(<Host />)
+    const DrawerHost = () => {
+        const [open, setOpen] = useState(true)
+        return open ? (
+            <ViewDrawerHost
+                request={{
+                    view: integrationConnectView,
+                    params: {integrationKey: "github"},
+                    target: PROJECT,
+                }}
+                onClosed={() => setOpen(false)}
+            />
+        ) : (
+            <span>closed</span>
+        )
+    }
+
+    it("in a drawer, back with the filled-in name untouched closes without asking", async () => {
+        await mount(<DrawerHost />)
+        const name = await findByText("", 'input[placeholder="e.g. My GitHub Account"]')
+        await keyDown(name, "Escape")
+        await waitFor(() => expect(byText("closed")).toBeTruthy(), 2000)
+        expect(document.querySelector('[data-testid="unsaved-changes-dialog"]')).toBeNull()
+        expect(created.calls).toEqual([])
+    })
+
+    it("in a drawer, back after the name was changed asks; Discard closes and creates nothing", async () => {
+        await mount(<DrawerHost />)
         const name = await findByText("", 'input[placeholder="e.g. My GitHub Account"]')
         await change(name, "Work GitHub")
         await keyDown(name, "Escape")

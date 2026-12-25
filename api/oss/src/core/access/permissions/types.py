@@ -29,7 +29,7 @@ class DefaultRole(str, Enum):
             cls.OWNER: "Can fully manage the workspace, including adding and removing members.",
             cls.ADMIN: "Can manage workspace settings, members and billing but cannot delete the workspace.",
             cls.MEMBER: "Can use and build agents, chats and automations, but cannot read traces, analytics or evaluations.",
-            cls.DEVELOPER: "Can deploy, export, and manage API keys and environments.",
+            cls.DEVELOPER: "Can deploy, export, and manage environments.",
             cls.EDITOR: "Can edit prompts, testsets, evaluators, and workflows.",
             cls.ANNOTATOR: "Can run evaluations and annotate traces.",
             cls.VIEWER: "Can view the workspace content but cannot make changes.",
@@ -87,9 +87,13 @@ class Permission(str, Enum):
     VIEW_FOLDERS = "view_folders"
     EDIT_FOLDERS = "edit_folders"
 
-    # API Keys
+    # API Keys: the caller's own personal keys
     VIEW_API_KEYS = "view_api_keys"
     EDIT_API_KEYS = "edit_api_keys"
+
+    # Service accounts and their keys
+    VIEW_SERVICE_ACCOUNTS = "view_service_accounts"
+    EDIT_SERVICE_ACCOUNTS = "edit_service_accounts"
 
     # Workspace
     VIEW_WORKSPACE = "view_workspace"
@@ -227,6 +231,9 @@ class Permission(str, Enum):
             cls.VIEW_CHANNELS,
             cls.VIEW_LLM_ENDPOINTS,
             cls.VIEW_MCP_ENDPOINTS,
+            cls.VIEW_API_KEYS,
+            cls.EDIT_API_KEYS,
+            cls.VIEW_SERVICE_ACCOUNTS,
         ]
         ANNOTATOR_PERMISSIONS = VIEWER_PERMISSIONS + [
             cls.EDIT_ANNOTATIONS,
@@ -264,8 +271,6 @@ class Permission(str, Enum):
             cls.EDIT_MCP_ENDPOINTS,
         ]
         DEVELOPER_PERMISSIONS = EDITOR_PERMISSIONS + [
-            cls.VIEW_API_KEYS,
-            cls.EDIT_API_KEYS,
             cls.DEPLOY_ENVIRONMENTS,
             cls.EDIT_ENVIRONMENTS,
             cls.VIEW_EVENTS,
@@ -279,6 +284,7 @@ class Permission(str, Enum):
             cls.VIEW_WORKSPACE,
             cls.MANAGE_AGENT_OWNERSHIP,
             cls.EDIT_BILLING,
+            cls.EDIT_SERVICE_ACCOUNTS,
         ]
         # A member uses the product but reads no trace content: no spans or analytics,
         # no invocation or annotation by trace id, and no evaluation, which can copy

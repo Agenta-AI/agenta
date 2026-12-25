@@ -1,46 +1,32 @@
 import {useT} from "@agenta/i18n"
+import builderAskCatalog from "@agenta/i18n/catalogs/builder.ask"
 import builderPanelCatalog from "@agenta/i18n/catalogs/builder.panel"
-import dynamic from "next/dynamic"
+import {BuilderIcon} from "@agenta/ui/agent-icon"
+import {IconTile} from "@agenta/ui/composed"
 
-import {cn} from "@/lib/utils"
+import type {BuilderSubject} from "./pageContext"
+import {SUBJECT_COPY} from "./subjectCopy"
 
-// The hero's shader loads on its own, after the chat is on screen.
-const BuilderHero = dynamic(
-    () => import("../builder-page/hero/BuilderHero").then((m) => m.BuilderHero),
-    {ssr: false, loading: () => <div className="size-40" />},
-)
-
-/** The top of a new builder chat: the hero, the question and what the builder can do. */
-export const NewChatIntro = ({agentName, phone = false}: {agentName: string; phone?: boolean}) => {
+/**
+ * The top of a new builder chat: a 40 px neutral Mark, the question and what the builder can do
+ * for this subject. No decorative illustration in the right pane (LOUD-01/02); the title is a
+ * text style (TYPE-01).
+ */
+export const NewChatIntro = ({subject}: {subject: BuilderSubject; phone?: boolean}) => {
     const t = useT(builderPanelCatalog)
+    const tAsk = useT(builderAskCatalog)
+    const name = "name" in subject ? subject.name : ""
+    const copy = subject.kind === "agent" ? null : SUBJECT_COPY[subject.kind]
     return (
         <div className="flex flex-col items-center text-center" data-testid="builder-new-chat">
-            {/* The ribbon fills the middle of its square, so the box takes the canvas orb's
-                height (125 px in the panel, S07; 104 px on a phone, M04) and the rest overhangs. */}
-            <div
-                className={cn(
-                    "flex items-center justify-center",
-                    phone ? "h-[104px]" : "h-[125px]",
-                )}
-            >
-                <BuilderHero state="idle" className="size-40" />
-            </div>
-            <h2
-                className={cn(
-                    "m-0 font-semibold tracking-tight text-colorText",
-                    phone && "mt-1.5",
-                    phone ? "text-[22px] leading-7" : "text-xl leading-[26px]",
-                )}
-            >
-                {t("builder.panel.question", {agent: agentName})}
+            <IconTile size={40} tone="neutral" aria-hidden>
+                <BuilderIcon />
+            </IconTile>
+            <h2 className="m-0 mt-3 text-body font-normal text-foreground">
+                {copy ? tAsk(copy.question, {name}) : t("builder.panel.question", {agent: name})}
             </h2>
-            <p
-                className={cn(
-                    "m-0 mt-1 max-w-[320px] text-colorTextSecondary",
-                    phone ? "text-sm" : "text-[13px] leading-5",
-                )}
-            >
-                {t("builder.panel.intro")}
+            <p className="m-0 mt-1 max-w-popover-md text-body-sm text-muted-foreground">
+                {copy ? tAsk(copy.intro) : t("builder.panel.intro")}
             </p>
         </div>
     )

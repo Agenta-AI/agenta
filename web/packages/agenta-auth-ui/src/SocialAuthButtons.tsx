@@ -2,7 +2,8 @@ import type {ReactNode} from "react"
 
 import {useT} from "@agenta/i18n"
 import authSharedCatalog from "@agenta/i18n/catalogs/auth.shared"
-import {LoadingButton, cn} from "@agenta/ui/ui"
+import {LoadingButton} from "@agenta/ui/composed"
+import {cn} from "@agenta/ui/ui"
 
 import {KEYCAP_CLASS, SURFACE_CLASS} from "./classes"
 import {LastUsedBadge} from "./LastUsedBadge"
@@ -43,7 +44,7 @@ export const SocialAuthButtons = ({
     if (providers.length === 0) return null
 
     return (
-        <div className="flex flex-col gap-[10px]">
+        <div className="flex flex-col gap-2">
             {providers.map((provider) => {
                 const pending = Boolean(isLoading) && provider.id === pendingProviderId
                 return (

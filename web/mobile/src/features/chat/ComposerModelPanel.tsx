@@ -15,10 +15,10 @@ import {
 } from "@agenta/ui/select-llm-provider"
 
 /**
- * The composer's model list (canvas page 8): one list grouped by connection, each model with its
- * raw id, a check on the current one, and "Manage model providers" at the end. It opens above
- * the composer from the model button or from `/model`, and only `/model` offers the way back to
- * the commands.
+ * The composer's model list: one list grouped by connection, each model with its
+ * raw id, a check on the current one, and "Manage model providers" at the end. It opens from
+ * the model button or from `/model`, below the composer in an empty chat and above it otherwise,
+ * and only `/model` offers the way back to the commands.
  */
 export const ComposerModelPanel = ({
     groups,
@@ -29,6 +29,7 @@ export const ComposerModelPanel = ({
     onManageProviders,
     onBackToCommands,
     triggerRef,
+    maxHeight,
 }: {
     groups: ProviderGroup[]
     selectedKey: string | null | undefined
@@ -41,6 +42,8 @@ export const ComposerModelPanel = ({
     onBackToCommands?: () => void
     /** The model button: a press on it is its own toggle, not a press outside. */
     triggerRef?: RefObject<HTMLElement | null>
+    /** The room on the side it opens to; the list scrolls inside it. */
+    maxHeight?: number
 }) => {
     const t = useT(chatMobileComposerCatalog)
     const rootRef = useRef<HTMLDivElement | null>(null)
@@ -115,9 +118,8 @@ export const ComposerModelPanel = ({
             // An open layer for the chat's shortcuts (`isOverlayOpen`), as a Radix popover is.
             data-state="open"
             aria-label={t("chat.mobileComposer.searchModels")}
-            // The canvas popover: radius 12 and a 1px ring in its shadow. The dark shadow token
-            // already draws its own ring.
-            className="bg-popover text-popover-foreground shadow-overlay ring-foreground/10 flex outline-none max-h-[min(540px,60dvh)] flex-col rounded-[12px] p-1.5 ring-1 dark:ring-0"
+            style={maxHeight ? {maxHeight} : undefined}
+            className="bg-popover text-popover-foreground shadow-overlay flex outline-none max-h-[min(540px,60dvh)] flex-col rounded-lg p-1"
         >
             <ModelPickerList
                 options={groups}
@@ -135,7 +137,7 @@ export const ComposerModelPanel = ({
                     <button
                         type="button"
                         onClick={onBackToCommands}
-                        className="text-muted-foreground cursor-pointer border-none bg-transparent p-0 text-[10.5px]"
+                        className="text-muted-foreground cursor-pointer border-none bg-transparent p-0 text-meta"
                     >
                         {t("chat.mobileComposer.backToCommands")}
                     </button>

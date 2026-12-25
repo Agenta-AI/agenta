@@ -19,7 +19,6 @@ vi.mock("@agenta/ui/ui", () => {
             </button>
         ),
         Input: () => <input />,
-        PasswordInput: () => <input />,
         RadioGroup: Wrap,
         RadioGroupItem: () => <span />,
         Select: Wrap,
@@ -29,6 +28,30 @@ vi.mock("@agenta/ui/ui", () => {
         SelectValue: () => null,
         Spinner: () => <span />,
         Switch: () => <span />,
+    }
+})
+vi.mock("@agenta/ui/composed", () => {
+    return {
+        ItemViewTitle: ({
+            title,
+            description,
+            status,
+            actions,
+        }: {
+            title: string
+            description?: React.ReactNode
+            status?: React.ReactNode
+            actions?: React.ReactNode
+        }) => (
+            <div>
+                <h2>{title}</h2>
+                {status}
+                {actions}
+                {description ? <div>{description}</div> : null}
+            </div>
+        ),
+        SimpleTooltip: ({children}: {children?: React.ReactNode}) => <>{children}</>,
+        PasswordInput: () => <input />,
     }
 })
 vi.mock("../../src/channels/icons", () => ({AgentaMark: () => null, platformLogo: () => null}))

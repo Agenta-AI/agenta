@@ -1,6 +1,7 @@
 import {useMemo, useRef, useState, type FormEvent} from "react"
 
-import {Alert, Button, Field, Input, LoadingButton, SheetFooter, Textarea} from "@agenta/ui/ui"
+import {LoadingButton} from "@agenta/ui/composed"
+import {Alert, Button, Field, Input, SheetFooter, Textarea} from "@agenta/ui/ui"
 import {Plus} from "@phosphor-icons/react"
 
 import {FeedbackFieldCard} from "./FeedbackFieldCard"
@@ -10,9 +11,9 @@ import {
     slugFromName,
     validateHumanEvaluator,
     type HumanEvaluatorDraft,
-} from "./humanEvaluatorForm"
+} from "./humanEvaluatorDraft"
 
-/** The human evaluator create and edit form; in edit mode the name and slug stay fixed. */
+/** In edit mode the name and slug stay fixed. */
 export const HumanEvaluatorForm = ({
     initial,
     mode,
@@ -137,7 +138,7 @@ export const HumanEvaluatorForm = ({
                 <section className="flex flex-col gap-3">
                     <div className="flex flex-col gap-0.5">
                         <h3 className="m-0 text-sm font-semibold text-foreground">Feedback</h3>
-                        <p className="m-0 text-[13px] text-muted-foreground">
+                        <p className="m-0 text-label text-muted-foreground">
                             What a reviewer fills in for each item.
                         </p>
                     </div>

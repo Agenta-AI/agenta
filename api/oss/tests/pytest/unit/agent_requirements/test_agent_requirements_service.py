@@ -362,7 +362,7 @@ async def test_a_missing_custom_secret_is_one_requirement_for_every_path():
 
 @pytest.mark.asyncio
 async def test_a_model_key_requirement_blocks_the_run_and_has_no_remove():
-    result = await _service(llm=_Llm(("model_key", "not_found"))).check(
+    result = await _service(llm=_Llm(("model_key", "not_found", None))).check(
         scope=_scope(),
         parameters={
             "agent": {
@@ -387,11 +387,46 @@ async def test_a_model_key_requirement_blocks_the_run_and_has_no_remove():
 
 
 @pytest.mark.asyncio
+async def test_a_custom_provider_fix_reaches_the_requirement():
+    fix = "Open the provider nogw in Settings and save it once."
+    llm = _Llm(
+        (
+            "model_key",
+            "not_found",
+            {"code": "endpoint_not_found", "message": fix},
+        )
+    )
+    result = await _service(llm=llm).check(
+        scope=_scope(),
+        parameters={
+            "agent": {
+                "llm": {
+                    "model": "llama3.3",
+                    "provider": "openai",
+                    "connection": {"mode": "agenta", "slug": "nogw"},
+                }
+            }
+        },
+        can_edit_agent=_yes,
+        allowed=_Allowed(),
+        artifact_id=None,
+        run_person_id=None,
+        may_run_agent=_yes,
+        manages_organization=_no,
+    )
+    [requirement] = result.requirements
+    assert requirement.detail.code == "endpoint_not_found"
+    assert requirement.detail.message == fix
+
+
+@pytest.mark.asyncio
 async def test_an_organization_key_this_project_may_not_use_is_not_shared():
     vault = _Vault(
         organization_all=[_secret("org-key", SecretKind.PROVIDER_KEY, kind="openai")]
     )
-    result = await _service(vault=vault, llm=_Llm(("model_key", "not_found"))).check(
+    result = await _service(
+        vault=vault, llm=_Llm(("model_key", "not_found", None))
+    ).check(
         scope=_scope(),
         parameters={
             "agent": {
@@ -423,7 +458,9 @@ async def test_a_member_who_does_not_manage_the_organization_reads_not_found():
     vault = _Vault(
         organization_all=[_secret("org-key", SecretKind.PROVIDER_KEY, kind="openai")]
     )
-    result = await _service(vault=vault, llm=_Llm(("model_key", "not_found"))).check(
+    result = await _service(
+        vault=vault, llm=_Llm(("model_key", "not_found", None))
+    ).check(
         scope=_scope(),
         parameters={
             "agent": {
@@ -497,7 +534,7 @@ async def test_subscription_reasons(rows, reason):
 
 @pytest.mark.asyncio
 async def test_an_unnamed_self_managed_login_is_never_a_requirement():
-    llm = _Llm(("model_key", "not_found"))
+    llm = _Llm(("model_key", "not_found", None))
     result = await _service(llm=llm).check(
         scope=_scope(),
         parameters={
@@ -586,7 +623,7 @@ async def test_unset_template_slots_produce_no_requirement():
 async def test_model_requirements_read_only_the_model():
     mcp, connections = _Mcp(), _Connections()
     service = _service(
-        llm=_Llm(("model_key", "not_chosen")), mcp=mcp, connections=connections
+        llm=_Llm(("model_key", "not_chosen", None)), mcp=mcp, connections=connections
     )
     requirements = await service.model_requirements(
         scope=_scope(),

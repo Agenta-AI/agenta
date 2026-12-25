@@ -1,4 +1,4 @@
-import type {AutomationKind} from "@agenta/automation-ui"
+import {AutomationRunHistoryPanelSkeleton, type AutomationKind} from "@agenta/automation-ui"
 import {defineView} from "@agenta/ui/view-stack"
 import dynamic from "next/dynamic"
 
@@ -13,16 +13,15 @@ export interface AutomationRunHistoryViewParams {
     unsavedSettings?: boolean
 }
 
-/**
- * One automation's run history as a view (F05 f6 to f9): the list, a run open, and the list and
- * the run side by side once the view is 700px wide. It writes nothing, so it has no footer: the
- * crumb and the panel's close are the ways out.
- */
+/** It writes nothing, so it has no footer: the crumb and the panel's close are the ways out. */
 export const automationRunHistoryView = defineView<AutomationRunHistoryViewParams>({
     id: "automations.runHistory",
     apply: "immediate",
     actionRow: false,
     // "Widen the panel" gives 760px, which shows the list beside the newest run.
     wide: true,
-    Component: dynamic(() => import("./AutomationRunHistoryViewBody"), {ssr: false}),
+    Component: dynamic(() => import("./AutomationRunHistoryViewBody"), {
+        ssr: false,
+        loading: AutomationRunHistoryPanelSkeleton,
+    }),
 })

@@ -3,7 +3,8 @@ import {useEffect, useRef, useState, type FormEvent} from "react"
 import {requestEmailCode} from "@agenta/auth"
 import {useT} from "@agenta/i18n"
 import passwordlessCatalog from "@agenta/i18n/catalogs/auth.passwordlessRequestForm"
-import {Input, LoadingButton} from "@agenta/ui/ui"
+import {LoadingButton} from "@agenta/ui/composed"
+import {Input} from "@agenta/ui/ui"
 import {EnvelopeSimple} from "@phosphor-icons/react"
 
 import {FIELD_CLASS, KEYCAP_CLASS} from "./classes"
@@ -83,7 +84,7 @@ export const PasswordlessRequestForm = ({
     }, [autoSend, securityReady, send])
 
     return (
-        <form className="flex w-full flex-col gap-[10px]" onSubmit={submit} noValidate>
+        <form className="flex w-full flex-col gap-2" onSubmit={submit} noValidate>
             {lockEmail ? null : (
                 <Input
                     type="email"

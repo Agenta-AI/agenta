@@ -1,3 +1,5 @@
+import {useCompareOrder} from "../useCompareOrder"
+
 import {CompareConfigColumn} from "./CompareConfigColumn"
 
 /**
@@ -13,16 +15,19 @@ export const CompareConfigurationTab = ({
     projectId: string
     runId: string
     compareIds: readonly string[]
-}) => (
-    <div className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-2">
-        {[runId, ...compareIds].map((id, slot) => (
-            <CompareConfigColumn
-                key={id}
-                projectId={projectId}
-                runId={id}
-                baseRunId={runId}
-                slot={slot}
-            />
-        ))}
-    </div>
-)
+}) => {
+    const {slotOf} = useCompareOrder(runId, compareIds)
+    return (
+        <div className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-2">
+            {[runId, ...compareIds].map((id) => (
+                <CompareConfigColumn
+                    key={id}
+                    projectId={projectId}
+                    runId={id}
+                    baseRunId={runId}
+                    slot={slotOf(id)}
+                />
+            ))}
+        </div>
+    )
+}

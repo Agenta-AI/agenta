@@ -12,6 +12,7 @@ import {
 } from "../agent-sidebar/selectedSidebar"
 
 import {appScopeAppId, lastMainRailPathAtom} from "./appRoute"
+import {isSettingsPath} from "./lastNonSettingsPath"
 import {useMobileNavScope} from "./mobileNavScope"
 
 /** The app a page shows in the app menu: beta developer mode only, and only on an app page. */
@@ -87,7 +88,7 @@ export const useTrackLastMainRailPath = () => {
     const setLastPath = useSetAtom(lastMainRailPathAtom)
     const inAppMenu = useAppMenuAppId() !== null
     useEffect(() => {
-        const settings = router.asPath.split("?")[0].endsWith("/settings")
+        const settings = isSettingsPath(router.asPath)
         if (!inAppMenu && !settings) setLastPath(router.asPath)
     }, [inAppMenu, router.asPath, setLastPath])
 }

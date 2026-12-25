@@ -83,7 +83,7 @@ vi.mock("@agenta/entities/workflow", async (importOriginal) => {
 })
 vi.mock("@agenta/entities/shared", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@agenta/entities/shared")>()),
-    useUserDisplayName: (id: string) => fixture.names[id] ?? null,
+    useActorName: (id: string) => fixture.names[id] ?? null,
 }))
 vi.mock("@agenta/ui/app-message", () => ({message: {success: vi.fn(), error: vi.fn()}}))
 vi.mock("next/router", () => ({useRouter: () => ({push: fixture.push})}))

@@ -4,8 +4,6 @@ import {builderAgentRevisionIdQueryAtom, workflowMolecule} from "@agenta/entitie
 import {rowsFromPages, useSessionList} from "@agenta/sessions/state"
 import {useAtomValue} from "jotai"
 
-import type {BuilderChatRow} from "../builder/useBuilderChatList"
-
 const NO_EXPANSIONS = [] as const
 
 /**
@@ -25,10 +23,11 @@ export const useBuilderChats = (search = "") => {
         enabled: Boolean(builderWorkflowId),
     })
     const pages = list.data?.pages
-    const rows = useMemo<BuilderChatRow[]>(() => rowsFromPages(pages), [pages])
+    const rows = useMemo(() => rowsFromPages(pages), [pages])
     const failed = builder.isError || list.isError || Boolean(pages?.some((page) => page === null))
     return {
         rows,
+        builderWorkflowId,
         pending: !failed && (builder.isPending || !builderWorkflowId || list.isPending),
         /** The rows are the previous search's, kept on screen while this one loads. */
         stale: list.isPlaceholderData,

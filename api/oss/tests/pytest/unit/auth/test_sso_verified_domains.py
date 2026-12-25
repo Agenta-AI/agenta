@@ -19,7 +19,6 @@ OTHER_ORG_ID = uuid4()
 def _auth_service(monkeypatch, *, verified_domains):
     """An AuthService in EE mode whose verified domains map slug -> organization id."""
     service = AuthService()
-    monkeypatch.setattr(auth_service_module, "is_ee", lambda: True)
     monkeypatch.setattr(
         auth_service_module.db_manager,
         "get_organization_by_slug",
@@ -64,14 +63,6 @@ async def test_is_sso_email_allowed(monkeypatch, third_party_id, email, allowed)
     )
 
     assert await service.is_sso_email_allowed(third_party_id, email) is allowed
-
-
-@pytest.mark.asyncio
-async def test_is_sso_email_allowed_is_false_without_ee(monkeypatch):
-    monkeypatch.setattr(auth_service_module, "is_ee", lambda: False)
-    service = AuthService()
-
-    assert await service.is_sso_email_allowed("sso:acme:okta", "a@acme.com") is False
 
 
 def _thirdparty_implementation():
@@ -123,10 +114,52 @@ async def test_sso_sign_in_refused_outside_verified_domains(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_sso_refusal_logs_a_hashed_address(monkeypatch):
+    implementation, _ = _thirdparty_implementation()
+    monkeypatch.setattr(overrides.env.agenta, "crypt_key", "test-crypt-key")
+    monkeypatch.setattr(
+        overrides, "is_auth_info_blocked", AsyncMock(return_value=False)
+    )
+    monkeypatch.setattr(
+        overrides.auth_service,
+        "is_sso_email_allowed",
+        AsyncMock(return_value=False),
+    )
+    lines = []
+
+    class _Log:
+        def info(self, _message, **fields):
+            lines.append(fields)
+
+        def __getattr__(self, _level):
+            return lambda *_args, **_kwargs: None
+
+    monkeypatch.setattr(overrides, "log", _Log())
+
+    await _sign_in(
+        implementation, third_party_id="sso:acme:okta", email="user@other.com"
+    )
+
+    [fields] = lines
+    assert fields["email_domain"] == "other.com"
+    assert fields["email_ref"] == overrides.email_log_ref("user@other.com")
+    assert "user@other.com" not in repr(fields)
+
+
+@pytest.mark.asyncio
 async def test_social_sign_in_skips_sso_domain_check(monkeypatch):
     implementation, original_sign_in_up = _thirdparty_implementation()
     monkeypatch.setattr(
         overrides, "is_auth_info_blocked", AsyncMock(return_value=False)
+    )
+    monkeypatch.setattr(overrides, "get_user_with_email", AsyncMock(return_value=None))
+    monkeypatch.setattr(
+        overrides, "list_users_by_account_info", AsyncMock(return_value=[])
+    )
+    monkeypatch.setattr(
+        overrides,
+        "identities_dao",
+        SimpleNamespace(get_by_method_subject=AsyncMock(return_value=None)),
     )
     is_allowed = AsyncMock(return_value=False)
     monkeypatch.setattr(overrides.auth_service, "is_sso_email_allowed", is_allowed)
@@ -152,7 +185,6 @@ async def test_policy_counts_only_identities_the_user_has(
     monkeypatch, known_methods, allowed
 ):
     service = AuthService()
-    monkeypatch.setattr(auth_service_module, "is_ee", lambda: True)
     monkeypatch.setattr(
         service,
         "_get_organization_flags",
@@ -183,7 +215,6 @@ async def test_policy_counts_only_identities_the_user_has(
     ],
 )
 async def test_dynamic_provider_needs_active_and_valid(monkeypatch, flags, loaded):
-    monkeypatch.setattr(overrides, "is_ee", lambda: True)
     monkeypatch.setattr(
         overrides.db_manager,
         "get_organization_by_slug",
@@ -238,7 +269,6 @@ async def test_sso_policy_counts_only_the_orgs_own_providers(
     monkeypatch, session_identity, allowed
 ):
     service = AuthService()
-    monkeypatch.setattr(auth_service_module, "is_ee", lambda: True)
     monkeypatch.setattr(
         service,
         "_get_organization_flags",

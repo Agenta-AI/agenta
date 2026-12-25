@@ -177,6 +177,7 @@ def test_the_calling_session_record_round_trips():
         "turn_id": "calling-turn",
         "agent_id": str(calling_session.agent_id),
         "revision_id": str(calling_session.revision_id),
+        "tool_call_id": None,
     }
     assert "run_envelope" not in SessionStreamCreate(
         session_id="s",
@@ -184,6 +185,22 @@ def test_the_calling_session_record_round_trips():
         run_envelope=make_envelope(origin="calling_session"),
         calling_session=calling_session,
     ).model_dump(mode="json")
+
+
+def test_the_record_keeps_the_tool_call_that_started_the_session():
+    """The builder chat matches each `start_session` call to its session by this id. A
+    record written before it existed reads back `tool_call_id: null`."""
+    calling_session = _calling_session().model_copy(update={"tool_call_id": "call_7"})
+    dbe = _created(
+        run_envelope=make_envelope(origin="calling_session"),
+        calling_session=calling_session,
+    )
+
+    assert dbe.tags["ag.calling_session.tool_call_id"] == "call_7"
+    assert set(dbe.tags) <= SESSION_RESERVED_TAG_KEYS
+    stream = map_stream_dbe_to_dto(stream_dbe=dbe)
+    assert stream.calling_session.tool_call_id == "call_7"
+    assert stream.tags is None
 
 
 def test_a_record_from_a_draft_run_names_no_revision():

@@ -319,6 +319,60 @@ async def test_reinstall_restores_an_archived_connection_and_its_agents():
     dao.create_connection.assert_not_awaited()
 
 
+async def test_a_reconnect_stores_and_returns_the_newly_minted_verify_token():
+    project_id, user_id = uuid4(), uuid4()
+    existing = ChannelConnection(
+        id=uuid4(),
+        slug="support",
+        channel="whatsapp",
+        external_key=uuid4(),
+        deleted_at=datetime.now(timezone.utc),
+        data={
+            "api_app_id": "A1",
+            "enterprise_id": "",
+            "team_id": "T1",
+            "webhook_verify_token": "old-token",
+        },
+        flags=ChannelConnectionFlags(is_verified=True),
+    )
+    dao = _fake_dao(existing=existing, existing_project_id=project_id)
+    service = _service(dao=dao, adapter=_FakeAdapter(discovered={}))
+    service.adapter_registry = ChannelAdapterRegistry(
+        adapters={"whatsapp": _FakeAdapter(discovered={})}
+    )
+    service.unarchive_connection = AsyncMock(
+        side_effect=lambda **_: existing.model_copy(
+            update={
+                "data": dao.edit_connection.await_args.kwargs["connection"].data,
+                "deleted_at": None,
+            }
+        )
+    )
+
+    result = await service._reuse_existing_identity(
+        project_id=project_id,
+        user_id=user_id,
+        guard_user_id=None,
+        connection=ChannelConnectionCreate(
+            channel="whatsapp",
+            external_key=existing.external_key,
+            flags=ChannelConnectionFlags(),
+        ),
+        capabilities=await _FakeAdapter(discovered={}).fetch_capabilities(
+            connection=None
+        ),
+        locator_input={
+            "api_app_id": "A1",
+            "enterprise_id": "",
+            "team_id": "T1",
+            "webhook_verify_token": "new-token",
+        },
+        one_time_secret=None,
+    )
+
+    assert result.data["webhook_verify_token"] == "new-token"
+
+
 async def test_reinstall_rotates_the_existing_secret_rather_than_creating_a_new_one():
     project_id = uuid4()
     secret_id = uuid4()

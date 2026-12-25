@@ -291,7 +291,7 @@ export class ConversationWorkspace {
         }
         // A mount that failed may have left a dead node behind, which cannot be removed in the
         // sandbox: the next attempt starts on a new one.
-        if (err instanceof DriveUnreachableError) use.retire("its drive could not be mounted");
+        if (err instanceof DriveUnreachableError || err instanceof MountLostError) use.retire("its drive could not be mounted");
         use.release();
         throw err;
       }

@@ -1,0 +1,68 @@
+{
+  "_source": "Spans read through the tracing API of a test deployment on 2026-12-01; ids, content and API-written pricing fields removed.",
+  "pi_agent_chat": {
+    "span_name": "chat us.anthropic.claude-haiku-4-5-20251001-v1:0",
+    "span_type": "chat",
+    "attributes": {
+      "ag": {
+        "meta": {
+          "model": {
+            "custom_connection": true
+          },
+          "usage": {
+            "input_tokens_includes_cache": false
+          },
+          "system": "anthropic",
+          "request": {
+            "model": "us.anthropic.claude-haiku-4-5-20251001-v1:0"
+          },
+          "response": {
+            "model": "anthropic.claude-haiku-4-5-20251001-v1:0",
+            "finish_reasons": [
+              "stop"
+            ]
+          }
+        },
+        "metrics": {
+          "tokens": {
+            "incremental": {
+              "total": 6903,
+              "prompt": 3,
+              "cache_read": 0,
+              "completion": 6,
+              "cache_creation": 6894
+            }
+          }
+        }
+      }
+    }
+  },
+  "classic_litellm_chat": {
+    "span_name": "litellm_client",
+    "span_type": "chat",
+    "attributes": {
+      "ag": {
+        "metrics": {
+          "tokens": {
+            "incremental": {
+              "total": 57.0,
+              "prompt": 18.0,
+              "completion": 39.0
+            }
+          },
+          "costs": {
+            "incremental": {
+              "total": 0.00023429999999999998
+            }
+          }
+        },
+        "data": {
+          "parameters": {
+            "model": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+            "aws_region_name": "us-east-1"
+          }
+        }
+      }
+    }
+  }
+}

@@ -10,39 +10,16 @@ import {
     appRoutePathAtomFamily,
     workflowMolecule,
 } from "@agenta/entities/workflow"
-import {getDefaultStore, type Atom} from "jotai"
+import {getDefaultStore} from "jotai"
+
+import {settleAtom} from "@/lib/settleAtom"
 
 import type {DraftEvaluator, DraftRevision, DraftTestset} from "./newEvaluationDraft"
 
 type Store = ReturnType<typeof getDefaultStore>
 
-const SETTLE_TIMEOUT_MS = 15_000
 /** An app with no inputs never fills its schema, so that wait is short. */
 const SCHEMA_WAIT_MS = 5_000
-
-/** Resolve with the atom's value once `ready` accepts it. Subscribing is what starts its query. */
-export const settleAtom = <T>(
-    store: Store,
-    atom: Atom<T>,
-    ready: (value: T) => boolean,
-    timeoutMs = SETTLE_TIMEOUT_MS,
-): Promise<T> =>
-    new Promise((resolve, reject) => {
-        let unsubscribe: () => void = () => undefined
-        const timer = setTimeout(() => {
-            unsubscribe()
-            reject(new Error("The evaluation inputs did not load in time."))
-        }, timeoutMs)
-        const check = () => {
-            const value = store.get(atom)
-            if (!ready(value)) return
-            clearTimeout(timer)
-            unsubscribe()
-            resolve(value)
-        }
-        unsubscribe = store.sub(atom, check)
-        check()
-    })
 
 const propertyNames = (schema: unknown): string[] => {
     const properties = (schema as {properties?: unknown} | null | undefined)?.properties

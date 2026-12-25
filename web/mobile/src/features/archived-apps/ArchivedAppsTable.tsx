@@ -1,7 +1,11 @@
 import type {ReactNode} from "react"
 
-import {useMediaQuery} from "@agenta/ui/hooks"
-import {ListTable, type ListTableColumn, type ListTableSelection} from "@agenta/ui/list-table"
+import {
+    ListTable,
+    type ListTableColumn,
+    type ListTableSelection,
+    useListTableFits,
+} from "@agenta/ui/list-table"
 
 import {ArchivedAppRowCells} from "./ArchivedAppRowCells"
 import type {ArchivedAppRow} from "./archivedAppsView"
@@ -41,8 +45,8 @@ const WIDE_COLUMNS: ListTableColumn[] = [
 // A phone keeps the name and the archive date, as the agents roster drops Owner.
 const NARROW_COLUMNS: ListTableColumn[] = [NAME_COLUMN, ARCHIVED_AT_COLUMN("96px"), ACTIONS_COLUMN]
 
-/** Tailwind's `sm`. Below it the table shows the name and the archive date only. */
-const WIDE_QUERY = "(min-width: 640px)"
+/** Narrower than this, the table shows the name and the archive date only. */
+const WIDE_MIN_WIDTH = 840
 
 /**
  * The archived apps in the shared list frame. A row opens the app overview while that view is on
@@ -65,13 +69,15 @@ export const ArchivedAppsTable = ({
     selection?: ListTableSelection<ArchivedAppRow>
     onOpenOverview?: (row: ArchivedAppRow) => void
 }) => {
-    // Asked as "wide?" because the shared hook starts false before it reads the viewport.
-    const narrow = !useMediaQuery(WIDE_QUERY)
+    // The table's own width, not the window's: an open right pane narrows it too.
+    const {ref: tableRef, fits} = useListTableFits(WIDE_MIN_WIDTH)
+    const narrow = !fits
 
     return (
         <ListTable
+            ref={tableRef}
             columns={narrow ? NARROW_COLUMNS : WIDE_COLUMNS}
-            minWidth={narrow ? 300 : 840}
+            minWidth={narrow ? 300 : WIDE_MIN_WIDTH}
             stickyHeader
             loading={isLoading}
             groups={[{key: "all", label: null, rows}]}

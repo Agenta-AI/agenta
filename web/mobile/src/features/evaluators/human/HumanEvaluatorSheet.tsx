@@ -8,13 +8,13 @@ import {
     draftFromEvaluator,
     emptyHumanEvaluatorDraft,
     type HumanEvaluatorDraft,
-} from "./humanEvaluatorForm"
+} from "./humanEvaluatorDraft"
 import {HumanEvaluatorForm} from "./HumanEvaluatorForm"
 import {useSaveHumanEvaluator, type SaveHumanEvaluatorResult} from "./useSaveHumanEvaluator"
 
 const SHEET_WIDTH = {"--ag-sheet-responsive-width": "560px"} as CSSProperties
 
-/** Create or edit a human evaluator; it cannot be closed while a save runs. */
+/** It cannot be closed while a save runs. */
 export const HumanEvaluatorSheet = ({
     open,
     editing,

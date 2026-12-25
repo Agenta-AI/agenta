@@ -510,6 +510,7 @@ async def test_delete_router_passes_user_to_service(
     service = MagicMock()
     delete_method = AsyncMock(return_value=True)
     setattr(service, method_name, delete_method)
+    service.fetch_schedule_including_deleted = AsyncMock(return_value=None)
     router = TriggersRouter(triggers_service=service)
     request = SimpleNamespace(
         state=SimpleNamespace(project_id=str(project_id), user_id=str(user_id))

@@ -1,4 +1,4 @@
-import type {ReactNode, RefObject} from "react"
+import {type ReactNode, type RefObject} from "react"
 
 import type {ChildUpdate} from "@agenta/chat/assets"
 import type {ClientToolOutputHandler} from "@agenta/chat/clientTools"
@@ -7,11 +7,13 @@ import type {TurnViewModel} from "@agenta/chat/model"
 import {PendingTurn} from "./PendingTurn"
 import {TurnRow} from "./TurnRow"
 import {runIdFor, runStartedAtFor} from "./turnStatus"
+import {UserMessageAccessoryContext} from "./userMessageAccessory"
 import {useTranscriptWindow} from "./useTranscriptWindow"
 
 /** The transcript's turns, and the placeholder turn while a run has nothing to show yet. */
 export const TranscriptTurns = ({
     turns,
+    readUserMessageAccessory = null,
     scrollerRef,
     sessionId,
     remoteRunning,
@@ -23,6 +25,8 @@ export const TranscriptTurns = ({
     renderChildSession,
 }: {
     turns: TurnViewModel[]
+    /** What a host shows with a user message. */
+    readUserMessageAccessory?: ((messageId: string) => ReactNode) | null
     /** The element these turns scroll in; scrolling it up is what renders older turns. */
     scrollerRef: RefObject<HTMLDivElement | null>
     sessionId: string
@@ -39,7 +43,7 @@ export const TranscriptTurns = ({
 }) => {
     const start = useTranscriptWindow(turns.length, scrollerRef, sessionId)
     return (
-        <>
+        <UserMessageAccessoryContext.Provider value={readUserMessageAccessory}>
             {turns.slice(start).map((turn, offset) => (
                 <TurnRow
                     key={turn.message.id}
@@ -58,6 +62,6 @@ export const TranscriptTurns = ({
             {pending ? (
                 <PendingTurn sessionId={sessionId} runId={runIdFor(turns, turns.length)} />
             ) : null}
-        </>
+        </UserMessageAccessoryContext.Provider>
     )
 }

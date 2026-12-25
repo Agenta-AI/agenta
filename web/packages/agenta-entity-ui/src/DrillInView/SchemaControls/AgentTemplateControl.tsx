@@ -23,7 +23,13 @@
  */
 import {memo, useCallback, useContext, useEffect, useMemo, useRef, useState} from "react"
 
-import {toolActionAvailabilityKey, useToolActionAvailability} from "@agenta/entities/gatewayTool"
+import {useDrillInUI} from "@agenta/editor/drill-in"
+import {removeAgentDrive} from "@agenta/entities/drive"
+import {
+    toolActionAvailabilityKey,
+    useToolActionAvailability,
+    useToolIntegrationDetail,
+} from "@agenta/entities/gatewayTool"
 import type {SchemaProperty} from "@agenta/entities/shared"
 import {
     agentRequirementsAtomFamily,
@@ -32,13 +38,17 @@ import {
     requirementAtPath,
     requirementForItem,
 } from "@agenta/entities/workflow"
-import {agentItemIdentity, stableStringify} from "@agenta/entities/workflow/commitDiff"
+import {
+    agentItemIdentity,
+    hasUnnamedGatewayAccount,
+    stableStringify,
+} from "@agenta/entities/workflow/commitDiff"
 import {createT, getActiveLanguage, useT, type CatalogKey} from "@agenta/i18n"
 import agentTemplateCatalog from "@agenta/i18n/catalogs/entityUi.agentTemplate"
+import integrationViewsCatalog from "@agenta/i18n/catalogs/entityUi.integrationViews"
 import {draftConfigChangeSignalAtom, openAgentConfigSectionAtom} from "@agenta/shared/state"
 import {stripAgentaMetadataDeep} from "@agenta/shared/utils"
 import {useRecentFlag, type SectionIndicatorTone} from "@agenta/ui/components/presentational"
-import {useDrillInUI} from "@agenta/ui/drill-in"
 import {cn} from "@agenta/ui/styles"
 import {
     useViewOpener,
@@ -53,6 +63,7 @@ import {secretAttachView} from "../../secret/views/secretAttachView"
 import {useOptionalDrillIn} from "../components/MoleculeDrillInContext"
 
 import {useAutoExpandOnPopulate} from "./agentSectionAutoExpand"
+import {isReadOnlyOpenedSkill, isReadOnlySkill} from "./agentTemplate/agentConfigScope"
 import {
     AgentTemplateSectionList,
     type AgentTemplateSectionDescriptor,
@@ -77,11 +88,9 @@ import {
 } from "./agentTemplate/sectionChanges"
 import {advancedSection} from "./agentTemplate/sections/AdvancedSection"
 import {agentMcpSection} from "./agentTemplate/sections/AgentMcpSection"
+import {drivesSection, useAgentDriveRows} from "./agentTemplate/sections/DrivesSection"
 import {instructionsSection} from "./agentTemplate/sections/InstructionsSection"
-import {
-    IntegrationRemoveDialog,
-    integrationsSection,
-} from "./agentTemplate/sections/IntegrationsSection"
+import {integrationsSection} from "./agentTemplate/sections/IntegrationsSection"
 import {ModelHarnessSectionBody} from "./agentTemplate/sections/ModelHarnessSectionBody"
 import {modelSection} from "./agentTemplate/sections/ModelSection"
 import {permissionsSection} from "./agentTemplate/sections/PermissionsSection"
@@ -95,12 +104,14 @@ import {useAgentTools} from "./agentTemplate/useAgentTools"
 import {useConfigItemDrawer} from "./agentTemplate/useConfigItemDrawer"
 import {useModelHarness} from "./agentTemplate/useModelHarness"
 import {advancedView, type AdvancedViewParams} from "./agentTemplate/views/advancedViews"
+import {driveAttachView} from "./agentTemplate/views/driveAttachView"
 import {instructionsView} from "./agentTemplate/views/instructionsView"
 import {integrationAddView} from "./agentTemplate/views/integrationAddView"
 import {integrationView} from "./agentTemplate/views/integrationView"
 import {mcpAddView} from "./agentTemplate/views/mcpAddView"
 import {mcpServerView} from "./agentTemplate/views/mcpServerView"
 import {modelView} from "./agentTemplate/views/modelView"
+import {RemoveFromAgentDialog} from "./agentTemplate/views/RemoveFromAgentDialog"
 import {skillAddView} from "./agentTemplate/views/skillAddView"
 import {skillItemRef, skillView} from "./agentTemplate/views/skillView"
 import {subagentAddView} from "./agentTemplate/views/subagentAddView"
@@ -111,7 +122,9 @@ import {SkillFormSkeleton} from "./DrawerSkeletons"
 import {JsonObjectEditor} from "./JsonObjectEditor"
 import {useSectionMarks} from "./sectionMarks"
 import {
+    distinctIntegrationRows,
     integrationRowIndices,
+    integrationRowLabel,
     parseGatewayEntry,
     type GatewayEntry,
     type IntegrationRow,
@@ -154,6 +167,8 @@ export interface AgentTemplateControlProps {
 // the agent populates them (see `useAutoExpandOnPopulate`).
 /** Stable no-op stand-in when no skills bridge is wired (hook order must not depend on data). */
 const useNoHeadVersions = (): Record<string, string> => EMPTY_HEAD_VERSIONS
+const NO_ARCHIVED_SLUGS: ReadonlySet<string> = new Set()
+const useNoArchivedSlugs = (): ReadonlySet<string> => NO_ARCHIVED_SLUGS
 const EMPTY_HEAD_VERSIONS: Record<string, string> = {}
 
 const CONTROLLED_SECTION_KEYS = new Set(["tools", "subagents", "mcp", "skills", "triggers"])
@@ -193,10 +208,16 @@ export const AgentTemplateControl = memo(function AgentTemplateControl({
     const openView = views.open
     // The host's editor says whether the agent answers in a channel; a view in this drawer reads
     // it the same way as a view in the host's own stack.
-    const hasChannel = useContext(AgentEditorContext)?.hasChannel
+    const outerEditor = useContext(AgentEditorContext)
+    const hasChannel = outerEditor?.hasChannel
+    // What the container lets this pane show and change (the builder's scope), for every view.
+    const scope = outerEditor?.scope
     const editor = useMemo<AgentEditor | null>(
-        () => (revisionId ? {revisionId, readOnly: Boolean(disabled), hasChannel} : null),
-        [revisionId, disabled, hasChannel],
+        () =>
+            revisionId
+                ? {revisionId, readOnly: Boolean(disabled), hasChannel, ...(scope ? {scope} : {})}
+                : null,
+        [revisionId, disabled, hasChannel, scope],
     )
     const viewTarget = useMemo<ViewTarget | null>(
         () => (revisionId ? {kind: "agent_draft", revisionId} : null),
@@ -211,6 +232,10 @@ export const AgentTemplateControl = memo(function AgentTemplateControl({
     }, [openView, viewTarget, disabled])
     // The integration whose remove dialog is open (F06 f2).
     const [removingIntegration, setRemovingIntegration] = useState<IntegrationRow | null>(null)
+    const tViews = useT(integrationViewsCatalog)
+    const {integration: removingDetail} = useToolIntegrationDetail(
+        removingIntegration?.integration ?? "",
+    )
     // Shared draft-then-save drawer for tools, MCP servers, and skills (writes via ITEM_KINDS).
     // Nothing is registered at save any more. An MCP item names a connection that already
     // exists, created by the connect journey, so committing one writes the reference and
@@ -262,6 +287,19 @@ export const AgentTemplateControl = memo(function AgentTemplateControl({
             if (viewTarget) void openView(secretAttachView, {envVar}, viewTarget)
         },
         [openView, viewTarget],
+    )
+
+    // A drive row and the Drives "+" open "Attach a drive".
+    const openDriveAttach = useCallback(
+        (slug?: string) => {
+            if (viewTarget) void openView(driveAttachView, {slug}, viewTarget)
+        },
+        [openView, viewTarget],
+    )
+    const agentDrives = useAgentDriveRows(config, revisionId ?? "")
+    const removeDrive = useCallback(
+        (slug: string) => onChange(removeAgentDrive(configRef.current, slug)),
+        [onChange],
     )
 
     // Remote request to open a section's view (e.g. the chat's connect-a-model banner → the Model view).
@@ -382,7 +420,11 @@ export const AgentTemplateControl = memo(function AgentTemplateControl({
      */
     const openIntegrationPermissions = useCallback(
         (row: IntegrationRow) => {
-            migrateIntegrationEntries({provider: row.provider, integration: row.integration})
+            migrateIntegrationEntries({
+                provider: row.provider,
+                integration: row.integration,
+                account: row.account,
+            })
             if (viewTarget)
                 void openView(integrationView, {item: integrationItemRef(row)}, viewTarget)
         },
@@ -395,7 +437,8 @@ export const AgentTemplateControl = memo(function AgentTemplateControl({
         [tools, integrationRows],
     )
     // Each section counts only the kind it renders; what renders nowhere is counted nowhere.
-    const integrationCount = integrationRows.length
+    // Apps, not accounts: two Gmail accounts are one integration in the count.
+    const integrationCount = distinctIntegrationRows(integrationRows).length
     const subagentCount = subagentTools.length
 
     // External HTTP MCP servers from the saved agent template.
@@ -445,7 +488,7 @@ export const AgentTemplateControl = memo(function AgentTemplateControl({
         },
         [openEdit, openView, skillsBridge, viewTarget],
     )
-    // "Add manually" opens "Add skills"; a host with no skills bridge keeps the inline editor.
+    // "+" opens "Add skills"; a host with no skills bridge keeps the inline editor.
     const handleAddSkill = useCallback(() => {
         if (skillsBridge?.enabled && viewTarget) void openView(skillAddView, {}, viewTarget)
         else openCreate("skill", ITEM_KINDS.skill.createSeed())
@@ -490,6 +533,7 @@ export const AgentTemplateControl = memo(function AgentTemplateControl({
     const hasTools = Boolean(props.tools)
     const hasMcp = Boolean(props.mcps) && mh.mcpSupported
     const hasSkills = Boolean(props.skills)
+    const hasDrives = Boolean(props.drives)
 
     // Per-field section headers read their label from the template schema (`props.<field>.title`),
     // so a field rename propagates without editing this file; the literal is a fallback. Composite
@@ -707,6 +751,8 @@ export const AgentTemplateControl = memo(function AgentTemplateControl({
     // so the conditional hook resolution keeps a stable hook order in practice.
     const useHeadVersions = skillsBridge?.useHeadVersions ?? useNoHeadVersions
     const skillHeadVersions = useHeadVersions()
+    const useArchivedSlugs = skillsBridge?.useArchivedSlugs ?? useNoArchivedSlugs
+    const archivedSkillSlugs = useArchivedSlugs()
     const skillStatusFor = useMemo(() => {
         const base = statusForKind("skill")
         return (item: unknown, index: number) => {
@@ -715,6 +761,14 @@ export const AgentTemplateControl = memo(function AgentTemplateControl({
             // Gold nudge on pinned embeds the registry has moved past.
             if (!isEmbedRefSkill(item) || isStaticSkill(item)) return undefined
             const record = item as Record<string, unknown>
+            // An archived registry skill no longer runs for this agent: mark the row.
+            const embedSlug = staticEmbedSlug(record)
+            if (embedSlug && archivedSkillSlugs.has(embedSlug))
+                return {
+                    tone: "invalid" as const,
+                    label: tNow("entityUi.agentTemplate.skillArchived"),
+                    tooltip: tNow("entityUi.agentTemplate.skillArchivedTip"),
+                }
             const pinned = embedRevisionVersion(record)
             if (!pinned) return undefined
             const slug = staticEmbedSlug(record)
@@ -726,7 +780,7 @@ export const AgentTemplateControl = memo(function AgentTemplateControl({
                 tooltip: tNow("entityUi.agentTemplate.updateAvailableTip"),
             }
         }
-    }, [statusForKind, skillHeadVersions])
+    }, [statusForKind, skillHeadVersions, archivedSkillSlugs])
 
     // Section headers: a blocking problem (invalid) outranks unsaved edits (draft).
     const sectionInvalidTip = (key: string): string | null => {
@@ -750,7 +804,9 @@ export const AgentTemplateControl = memo(function AgentTemplateControl({
                     (tool, i) =>
                         owned.has(i) &&
                         ITEM_KINDS.tool.draftInvalid(tool as Record<string, unknown>),
-                )
+                ) ||
+                // An account with no name beside another account of its app: auto-save waits.
+                hasUnnamedGatewayAccount(tools)
             )
                 return t("entityUi.agentTemplate.integrationMissingName")
             if (toolResolutionSummary.unresolved > 0)
@@ -899,6 +955,7 @@ export const AgentTemplateControl = memo(function AgentTemplateControl({
             fieldTitle,
             sectionIndicator,
             disabled,
+            readOnlySkill: (skill: unknown) => isReadOnlySkill(skill, scope),
             skills,
             handleAddSkill,
             openSkillItem,
@@ -906,6 +963,15 @@ export const AgentTemplateControl = memo(function AgentTemplateControl({
             closeEditor,
             skillStatusFor,
         }),
+        hasDrives &&
+            drivesSection({
+                sectionIndicator,
+                revisionId,
+                drives: agentDrives,
+                disabled,
+                openAttach: openDriveAttach,
+                removeDrive,
+            }),
         secretsSection({
             sectionIndicator,
             bindings: secretBindings,
@@ -922,11 +988,13 @@ export const AgentTemplateControl = memo(function AgentTemplateControl({
             sectionIndicator,
             advancedChangeBody,
             openAdvanced,
-            schema,
-            config,
-            revisionId,
         }),
-    ].filter(Boolean) as AgentTemplateSectionDescriptor[]
+    ]
+        .filter(Boolean)
+        // A container with a scope (the builder) shows only the sections it lists.
+        .filter(
+            (section) => !scope || scope.sections.has((section as {key: string}).key),
+        ) as AgentTemplateSectionDescriptor[]
     // A container's marks on sections (the builder page's "Changed by the builder").
     const marked = useSectionMarks(sections)
 
@@ -952,7 +1020,11 @@ export const AgentTemplateControl = memo(function AgentTemplateControl({
                       // come from the ITEM_KINDS registry (replaces three near-identical blocks).
                       const def = ITEM_KINDS[shownEditing.kind]
                       const desc = def.describe(draft)
-                      const readOnly = disabled || def.isReadOnly(draft)
+                      const readOnly =
+                          disabled ||
+                          (shownEditing.kind === "skill"
+                              ? isReadOnlyOpenedSkill(shownEditing, config[def.field], scope)
+                              : def.isReadOnly(draft))
                       const Form = def.FormView
                       const itemKey = `${shownEditing.kind}-${shownEditing.mode}-${shownEditing.index}`
                       // Skills state their identity in their own form, and an MCP server's title
@@ -1020,23 +1092,32 @@ export const AgentTemplateControl = memo(function AgentTemplateControl({
 
             {/* A view in this drawer follows the revision on screen and the edit right. */}
             <AgentEditorContext.Provider value={editor}>{views.drawer}</AgentEditorContext.Provider>
-            {removingIntegration ? (
-                <IntegrationRemoveDialog
-                    row={removingIntegration}
-                    onRemove={() => {
-                        const latest = configRef.current
-                        onChange({
-                            ...latest,
-                            tools: removeIntegrationByRef(
-                                Array.isArray(latest.tools) ? (latest.tools as unknown[]) : [],
-                                integrationItemRef(removingIntegration),
-                            ),
-                        })
-                        setRemovingIntegration(null)
-                    }}
-                    onClose={() => setRemovingIntegration(null)}
-                />
-            ) : null}
+            <RemoveFromAgentDialog
+                open={removingIntegration !== null}
+                name={integrationRowLabel(
+                    removingDetail?.name || removingIntegration?.integration || "",
+                    removingIntegration?.account,
+                )}
+                // A per-person entry names no project connection.
+                body={
+                    removingIntegration?.entry?.accountSource === "user"
+                        ? tViews("entityUi.integrationViews.accountsStay")
+                        : tViews("entityUi.integrationViews.connectionStays")
+                }
+                onConfirm={() => {
+                    if (!removingIntegration) return
+                    const latest = configRef.current
+                    onChange({
+                        ...latest,
+                        tools: removeIntegrationByRef(
+                            Array.isArray(latest.tools) ? (latest.tools as unknown[]) : [],
+                            integrationItemRef(removingIntegration),
+                        ),
+                    })
+                    setRemovingIntegration(null)
+                }}
+                onCancel={() => setRemovingIntegration(null)}
+            />
         </div>
     )
 })

@@ -11,7 +11,7 @@ import {betaDeveloperModeActiveAtom} from "@agenta/shared/state"
 import {useQuery} from "@tanstack/react-query"
 import {atom, useAtomValue} from "jotai"
 
-export type OverviewApp =
+type OverviewApp =
     | {status: "loading"}
     | {status: "error"}
     | {status: "missing"}

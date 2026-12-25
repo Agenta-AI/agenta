@@ -8,7 +8,7 @@ import {getSettingsSidebarIcon} from "@agenta/settings"
 import {StatusIndicator} from "@agenta/ui/components/presentational"
 import {ListTable, type ListTableColumn} from "@agenta/ui/list-table"
 import {Button} from "@agenta/ui/ui"
-import {PencilSimpleLine, Plus, Trash} from "@phosphor-icons/react"
+import {PencilSimple, Plus, Trash} from "@phosphor-icons/react"
 
 import {hoverableRow} from "../shared/hoverableRow"
 import {SettingsEmpty} from "../shared/SettingsEmpty"
@@ -88,10 +88,10 @@ export const SsoProvidersSection = ({
     return (
         <section className="flex flex-col">
             <div className="mb-3">
-                <h2 className="m-0 text-[13px] font-medium leading-[18px] text-muted-foreground">
+                <h2 className="m-0 text-label font-medium text-muted-foreground">
                     {t("settings.access.ssoProviders")}
                 </h2>
-                <p className="m-0 mt-1 text-xs text-muted-foreground">
+                <p className="m-0 mt-1 text-meta text-muted-foreground">
                     {t("settings.access.ssoProvidersDescription")}
                 </p>
             </div>
@@ -127,7 +127,7 @@ export const SsoProvidersSection = ({
                             </span>
                             {!shows("callback_url") ? null : url ? (
                                 <span
-                                    className="truncate font-mono text-[13px] text-muted-foreground"
+                                    className="truncate text-code text-muted-foreground"
                                     title={url}
                                 >
                                     {url}
@@ -162,7 +162,7 @@ export const SsoProvidersSection = ({
                                     {
                                         key: "edit",
                                         label: t("settings.access.editProvider"),
-                                        icon: <PencilSimpleLine size={14} />,
+                                        icon: <PencilSimple size={14} />,
                                         hidden: !onEdit,
                                         onClick: () => onEdit?.(record),
                                     },

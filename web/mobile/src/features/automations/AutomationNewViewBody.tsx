@@ -8,11 +8,6 @@ import {useAtomValue} from "jotai"
 
 import type {AutomationNewViewParams} from "./automationView"
 
-/**
- * The body of "New automation": the create form of the chosen kind, bound to the open agent, with
- * no switch between kinds. "Create automation" is the view's Save; a press with something missing
- * creates nothing and marks the missing fields.
- */
 const AutomationNewViewBody = ({params}: ViewProps<AutomationNewViewParams>) => {
     const t = useT(automationsEditorCatalog, automationsScreensCatalog)
     useViewTitle(t("automations.editor.newAutomation"))
@@ -26,8 +21,9 @@ const AutomationNewViewBody = ({params}: ViewProps<AutomationNewViewParams>) => 
         defaultReferences: params.references.application?.id ? params.references : undefined,
     })
     useViewForm({
-        // An open form counts as edits: leaving it asks first.
-        dirty: true,
+        // Leaving asks only after a change; Create works on the untouched form too.
+        dirty: state.dirty,
+        saveWhenClean: true,
         valid: true,
         save: async () => {
             // Missing fields show their own errors, so the stack adds no failure line.
@@ -44,7 +40,6 @@ const AutomationNewViewBody = ({params}: ViewProps<AutomationNewViewParams>) => 
                 state={state}
                 // The panel binds the agent; the field shows only when its id did not resolve.
                 showAgentField={!params.references.application?.id}
-                fixedKind
             />
         </div>
     )

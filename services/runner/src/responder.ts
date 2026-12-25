@@ -25,10 +25,7 @@ import {
   type StoredPermissionDecisions,
   type Verdict,
 } from "./permission-plan.ts";
-import {
-  APPROVAL_CHOICE_BASIS,
-  type GateAnswerFetcher,
-} from "./tools/gate-answer.ts";
+import type { GateAnswerFetcher } from "./tools/gate-answer.ts";
 
 export type PermissionDecision = "allow" | "deny";
 
@@ -112,6 +109,20 @@ export function approvedCallKey(
 export function approvalKeyDigest(key: string | undefined): string {
   if (!key) return "none";
   return createHash("sha256").update(key).digest("hex").slice(0, 12);
+}
+
+/**
+ * A gate's tool name as the log may show it. A harness can name a call by its display title or,
+ * for a Codex command, by the command line itself, so anything but a plain name becomes its length.
+ * `args` are the gated call's: a one-word command or a file name looks like a plain name.
+ */
+export function loggableToolName(name: unknown, args: unknown): string {
+  if (typeof name !== "string" || !name) return "?";
+  const isArgument =
+    !!args && typeof args === "object" && Object.values(args).includes(name);
+  return !isArgument && /^[A-Za-z0-9_.:-]{1,128}$/.test(name)
+    ? name
+    : `<display text, ${name.length} characters>`;
 }
 
 /**
@@ -380,7 +391,7 @@ export class ApprovalResponder implements Responder {
         : await this.serverVerdict(request);
     }
     this.log(
-      `[HITL] gate toolName=${JSON.stringify(request.gate.toolName)} ` +
+      `[HITL] gate toolName=${JSON.stringify(loggableToolName(request.gate.toolName, request.gate.args))} ` +
         `permission=${permission} outcome=${verdict.kind}`,
     );
     return verdict;
@@ -398,14 +409,7 @@ export class ApprovalResponder implements Responder {
     if (!answer || answer.permission === "ask") {
       return { kind: "pendingApproval" };
     }
-    return {
-      kind: answer.permission,
-      byGateAnswer: true,
-      ...(answer.permission === "allow" &&
-      answer.basis === APPROVAL_CHOICE_BASIS
-        ? { autoApproved: true as const }
-        : {}),
-    };
+    return { kind: answer.permission, byGateAnswer: true };
   }
 
   async onClientTool(

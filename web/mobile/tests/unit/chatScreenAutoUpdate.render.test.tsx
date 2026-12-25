@@ -41,7 +41,6 @@ vi.mock("@agenta/shared/state", async () => {
 })
 vi.mock("@/components/ContentRail", () => ({ContentRail: () => null}))
 vi.mock("@/components/ScreenScaffold", () => ({ScreenScaffold: () => null}))
-vi.mock("@/components/StatusTag", () => ({StatusTag: () => null}))
 vi.mock("@/features/context/useBindProjectContext", () => ({
     useBindProjectContext: () => undefined,
 }))
@@ -201,7 +200,7 @@ describe("ChatScreen auto-update gate", () => {
         expect(await told()).toBe(false)
     })
 
-    // The gate half of QA plan T1; `builderCommitAdoption` shows the header's offer.
+    // The gate half; `builderCommitAdoption` shows the header's offer.
     it("holds while an open view form has edits, and allows it once the form is clean", async () => {
         store.set(viewFormDirtyAtom, true)
         expect(await told()).toBe(false)

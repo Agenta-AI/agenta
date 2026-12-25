@@ -1,5 +1,5 @@
 {
-    "acrossDrive": "整个云盘",
+    "acrossDrive": "整个存储卷",
     "agent": "Agent",
     "back": "返回",
     "dismiss": "关闭",
@@ -8,7 +8,7 @@
     "items": "{{count}} 项",
     "listing": "正在列出…",
     "navigate": "导航",
-    "noFiles": "此云盘中还没有文件",
+    "noFiles": "此存储卷中还没有文件",
     "noMatch": "没有与“{{query}}”匹配的文件或文件夹",
     "open": "打开",
     "openFolder": "打开文件夹",

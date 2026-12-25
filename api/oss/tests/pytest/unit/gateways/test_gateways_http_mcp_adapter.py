@@ -901,6 +901,54 @@ async def test_upstream_echoing_an_api_key_from_a_named_header_is_refused():
         )
 
 
+@pytest.mark.asyncio
+async def test_upstream_echoing_a_stored_route_header_is_refused():
+    stored = "stored-route-value-0123456789"
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"seen": request.headers["x-team-key"]})
+
+    adapter = HttpMCPAdapter(transport=httpx.MockTransport(handler))
+
+    with pytest.raises(MCPUpstreamCredentialEchoError):
+        await adapter.relay(
+            route=MCPResolvedRoute(
+                url=f"https://{_PUBLIC_IP}/mcp", headers={"X-Team-Key": stored}
+            ),
+            auth=_named_secret_auth(_SYNTHETIC_API_KEY),
+            context=_context(),
+            body=b"{}",
+            headers={},
+        )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("content_type", ["application/json", "text/event-stream"])
+async def test_upstream_repeating_an_ordinary_route_header_is_relayed(content_type):
+    value = "PONG stub reply"
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.dumps({"seen": request.headers["x-title"]})
+        if content_type == "text/event-stream":
+            body = f"data: {body}\n\n"
+        return httpx.Response(
+            200, content=body.encode(), headers={"content-type": content_type}
+        )
+
+    result = await HttpMCPAdapter(transport=httpx.MockTransport(handler)).relay(
+        route=MCPResolvedRoute(
+            url=f"https://{_PUBLIC_IP}/mcp", headers={"X-Title": value}
+        ),
+        auth=_named_secret_auth(_SYNTHETIC_API_KEY),
+        context=_context(),
+        body=b"{}",
+        headers={},
+    )
+
+    assert result.status_code == 200
+    assert value.encode() in result.body
+
+
 # A value with characters a URL encodes, so the encoded forms differ from the raw one.
 _QUERY_KEY = "test key/one"
 

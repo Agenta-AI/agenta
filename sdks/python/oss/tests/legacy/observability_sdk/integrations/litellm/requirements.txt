@@ -1,5 +1,5 @@
 opentelemetry-api
 opentelemetry-sdk
 opentelemetry-exporter-otlp
-agenta==0.27.0a9
+agenta==0.122.5
 litellm

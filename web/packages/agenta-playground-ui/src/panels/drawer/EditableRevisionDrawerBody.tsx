@@ -7,8 +7,8 @@ import {RevisionDetails} from "@agenta/entity-ui/variant"
 import {useT} from "@agenta/i18n"
 import panelsCatalog from "@agenta/i18n/catalogs/playground.panels"
 import {LoadError} from "@agenta/ui/components/presentational"
+import {Segmented} from "@agenta/ui/composed"
 import {useMediaQuery} from "@agenta/ui/hooks"
-import {Segmented} from "@agenta/ui/ui"
 import {useAtomValue} from "jotai"
 
 import {ConfigPanel} from "../config/ConfigPanel"
@@ -86,7 +86,7 @@ export const EditableRevisionDrawerBody = ({
     }
     if (!local && !query.isPending && !query.data) {
         return (
-            <p className="text-muted-foreground m-0 p-6 text-center text-sm">
+            <p className="text-muted-foreground m-0 p-6 text-center text-body">
                 {t("playground.panels.revisionUnavailable")}
             </p>
         )

@@ -30,6 +30,7 @@ import {
     type SessionIdsResponse,
     type TraceIdResponse,
     type AnalyticsResponse,
+    type TraceSpan,
 } from "../core"
 
 import {fernTracesToLegacyTraceMap} from "./adapters"
@@ -242,6 +243,39 @@ export async function fetchPreviewTrace(
     const parsed = safeParseWithLogging(traceResponseSchema, data, "[fetchPreviewTrace]")
     if (!parsed) return null
     return fernTracesToLegacyTraceMap(parsed.trace ? [parsed.trace] : [])
+}
+
+/**
+ * The span id a link to a trace names: `spanId` when given, else the trace's root span (the span
+ * without a parent). Returns "" when the trace cannot be read or has no span.
+ */
+export async function resolveTraceLinkSpanId({
+    projectId,
+    traceId,
+    spanId,
+}: {
+    projectId: string
+    traceId: string
+    spanId?: string | null
+}): Promise<string> {
+    if (spanId) return spanId
+
+    try {
+        const traceResponse = await fetchPreviewTrace(traceId, projectId)
+        const traceKey = traceId.replace(/-/g, "")
+        const traceEntry = traceResponse?.traces?.[traceKey] ?? traceResponse?.traces?.[traceId]
+        const rawSpans = traceEntry?.spans ? Object.values(traceEntry.spans) : []
+        const spans = rawSpans.filter(
+            (span): span is TraceSpan =>
+                !!span && typeof span === "object" && !Array.isArray(span) && "trace_id" in span,
+        )
+
+        const rootSpan = spans.find((span) => !span.parent_id) ?? spans[0]
+        return rootSpan?.span_id ?? ""
+    } catch (error) {
+        console.warn("[resolveTraceLinkSpanId] failed:", error)
+        return ""
+    }
 }
 
 /**

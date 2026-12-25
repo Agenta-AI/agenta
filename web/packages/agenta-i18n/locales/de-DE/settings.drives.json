@@ -1,0 +1,18 @@
+{
+    "createDrive": "Volume erstellen",
+    "searchDrives": "Volumes durchsuchen",
+    "visibility": "Sichtbarkeit",
+    "all": "Alle",
+    "private": "Privat",
+    "shared": "Geteilt",
+    "usedBy": "Verwendet von",
+    "createdBy": "Erstellt von",
+    "moreAgents": "+{{count}}",
+    "driveActions": "Volume-Aktionen",
+    "emptyTitle": "Noch keine Volumes",
+    "emptyBody": "Erstelle ein Volume für Dateien, die mehrere Agenten verwenden.",
+    "loadFailed": "Volumes konnten nicht geladen werden",
+    "sharedDrives": "Geteilte Volumes",
+    "agentDrives": "Agenten-Volumes",
+    "agentFiles": "Agentendateien"
+}

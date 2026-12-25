@@ -416,11 +416,14 @@ ResponseFormat = Union[
 ]
 
 
+_DEFAULT_AGENT_MODEL = "gpt-5.6-luna"
+
+
 class ModelConfig(BaseModel):
     """Configuration for model parameters"""
 
     model: str = Field(
-        default="gpt-4o-mini",
+        default=_DEFAULT_AGENT_MODEL,
         description="Model identifier to use for execution.",
         json_schema_extra={"x-ag-type-ref": "model"},
     )
@@ -581,7 +584,7 @@ class AgLLM(AgSchemaMixin):
     __ag_type__ = "llm"
 
     model: str = Field(
-        default="gpt-4o-mini",
+        default=_DEFAULT_AGENT_MODEL,
         description="Model identifier to use for execution.",
         json_schema_extra={"x-ag-type-ref": "model"},
     )
@@ -1074,14 +1077,13 @@ def _model_catalog_type() -> dict:
         "type": "string",
         "title": "Model",
         "description": "Model identifier to use for execution.",
-        "default": "gpt-4o-mini",
+        "default": _DEFAULT_AGENT_MODEL,
         "choices": deepcopy(supported_llm_models),
         "x-ag-type": "grouped_choice",
         "x-ag-metadata": deepcopy(model_metadata),
     }
 
 
-_DEFAULT_AGENT_MODEL = "gpt-5.6-luna"
 # The self-naming guidance is load-bearing, not flavor: with the bare default persona
 # the model reliably answers and stops — it never reaches for `rename_session` on its
 # own, while task-shaped personas do (live QA, 2026-08-10; benchmark class

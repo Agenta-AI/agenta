@@ -1,0 +1,587 @@
+.code-editor {
+    /* === Editor container === */
+    .editor-code {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        position: relative;
+        white-space: pre;
+        tab-size: 2;
+        padding-left: 0 !important;
+
+        /* Initialize CSS counter for line numbers */
+        counter-reset: line-number;
+
+        font-family: Menlo, Consolas, Monaco, monospace;
+        display: block;
+        line-height: 1.53;
+        font-size: 13px;
+        margin: 0;
+        margin-top: 8px;
+        margin-bottom: 8px;
+
+        tab-size: 2;
+        padding: 0px;
+
+        &:focus-visible {
+            outline: none;
+        }
+
+        /* Light theme (default) */
+        --editor-bg: var(--background);
+        --editor-text: var(--foreground);
+        --editor-line-number: var(--muted-foreground);
+        --editor-gutter-bg: var(--muted);
+        --editor-gutter-border: var(--border-muted);
+        --editor-selection-bg: rgb(171, 205, 252);
+        --editor-cursor: var(--foreground);
+        --editor-error-bg: color-mix(in oklab, var(--destructive) 5%, transparent);
+        --editor-error-border: var(--destructive);
+
+        /* Syntax colors come from the theme (code-* in theme.config.ts), in light and dark. */
+        --token-comment: var(--muted-foreground);
+        --token-string: var(--code-string, currentColor);
+        --token-keyword: var(--code-keyword, currentColor);
+        --token-number: var(--code-number, currentColor);
+        --token-property: var(--code-property, currentColor);
+        --token-operator: var(--code-keyword, currentColor);
+        --token-punctuation: var(--muted-foreground);
+        --token-function: var(--code-function, currentColor);
+        --token-class-name: var(--code-function, currentColor);
+        --token-variable: var(--foreground);
+        --token-plain: var(--foreground);
+
+        /* Apply light theme variables */
+        background-color: var(--editor-bg);
+        color: var(--editor-text);
+    }
+
+    /* use colors via css vars from this point on */
+
+    /* Add selection styling */
+    ::selection {
+        background-color: var(--editor-selection-bg) !important;
+        color: var(--editor-text) !important;
+        text-shadow: none !important;
+    }
+
+    .editor-code-highlight {
+        overflow-wrap: break-word;
+        text-wrap-mode: wrap;
+        display: inline !important;
+        vertical-align: top;
+    }
+    .editor-code-highlight.selected,
+    .editor-code-highlight::selection {
+        background-color: var(--editor-selection-bg) !important;
+        color: var(--editor-text) !important;
+        text-shadow: none !important;
+    }
+
+    /* Segment wrapper — invisible to layout, groups ~200 lines for efficient reconciliation */
+    .code-segment {
+        display: contents;
+    }
+
+    &.no-line-numbers {
+        .editor-code {
+            counter-reset: none;
+        }
+
+        .editor-code-line {
+            padding-left: 16px !important;
+            text-indent: 0;
+
+            &.diff-context,
+            &.diff-removed,
+            &.diff-added {
+                padding-left: 16px !important;
+            }
+
+            &:not(.diff-context):not(.diff-added):not(.diff-removed)::before {
+                counter-increment: none !important;
+            }
+
+            &::before,
+            &::after {
+                display: none !important;
+                content: none !important;
+            }
+        }
+
+        .fold-toggle {
+            display: none !important;
+        }
+    }
+
+    &.large-doc-optimizations {
+        .editor-input {
+            /* Remove inherited min-height so the contentEditable
+               doesn't add empty scroll space after content ends. */
+            min-height: 0 !important;
+        }
+
+        .editor-code {
+            overflow-x: auto;
+        }
+
+        .editor-code-line.virtual-hidden {
+            display: none !important;
+        }
+
+        .editor-code-line {
+            /* With segmented architecture, off-screen segments are already skipped
+               during Lexical reconciliation. content-visibility / contain are removed
+               because `content-visibility: auto` implicitly applies style containment
+               which scopes CSS counters and breaks line number propagation. */
+        }
+    }
+
+    .editor-code-line {
+        overflow-wrap: break-word;
+        text-wrap-mode: wrap;
+        text-indent: -64px;
+        padding-left: 120px !important;
+
+        &.diff-context,
+        &.diff-removed,
+        &.diff-added {
+            padding-left: 132px !important;
+            white-space: pre-wrap;
+        }
+
+        > span {
+            text-indent: 0px !important;
+        }
+
+        &:first-child {
+            &::before {
+                /* padding-top: theme("spacing.2"); */
+                /* margin-top: calc(-1 * theme("spacing.2")); */
+            }
+        }
+        /* Regular line numbers using CSS counters */
+        &:not(.diff-context):not(.diff-added):not(.diff-removed)::before {
+            content: counter(line-number);
+            counter-increment: line-number;
+            z-index: 10;
+            position: absolute;
+            border-right: 1px solid var(--editor-gutter-border);
+            top: 0;
+            bottom: 0;
+            background-color: var(--editor-bg);
+
+            left: 0;
+            padding: 0;
+            padding-right: 4px;
+            width: 3em;
+            text-align: right;
+            color: var(--editor-line-number);
+            user-select: none;
+            white-space: pre;
+        }
+
+        /* Diff line numbers using data attributes - use ::after to avoid conflict with diff symbols */
+        &.diff-context::after,
+        &.diff-added::after,
+        &.diff-removed::after {
+            content: attr(data-old-line-number) " " attr(data-new-line-number);
+            z-index: 10;
+            position: absolute;
+            border-right: 1px solid var(--editor-gutter-border);
+            top: 0;
+            bottom: 0;
+            background-color: var(--editor-bg);
+
+            left: 0;
+            padding: 0;
+            padding-right: 4px;
+            width: 4em; /* Wider for two numbers */
+            text-align: right;
+            color: var(--editor-line-number);
+            user-select: none;
+            white-space: pre;
+            font-size: 11px; /* Smaller font for two numbers */
+        }
+        position: relative;
+
+        z-index: 1;
+        /* Plain CSS, not `@apply scrollbar-*`: that plugin exists only in the desktop app's
+           Tailwind v3 config, and one unknown utility makes the WHOLE stylesheet unparsable
+           wherever it is imported. Same rendering, no plugin dependency. */
+        &::-webkit-scrollbar {
+            height: 0;
+        }
+        /* Theme tokens, not fixed greys: #ddd on #f0f0f0 is invisible against a dark editor. */
+        &::-webkit-scrollbar-thumb {
+            background-color: var(--accent);
+        }
+        &::-webkit-scrollbar-track {
+            background-color: var(--muted);
+        }
+
+        &:hover::-webkit-scrollbar {
+            height: 2px;
+        }
+        white-space: pre-wrap;
+
+        &.flex {
+            .editor-code-highlight {
+                &:not(.token-property) {
+                    white-space: pre-line;
+                }
+                &.token-plain {
+                    white-space: break-spaces;
+                }
+            }
+        }
+    }
+
+    .editor-code-line.folded {
+        display: none;
+    }
+
+    /* GitHub-style dual line number gutter using both pseudo-elements */
+    .editor-code.language-json .editor-code-line[data-old-line-number],
+    .editor-code.language-json .editor-code-line[data-new-line-number],
+    .editor-code.language-yaml .editor-code-line[data-old-line-number],
+    .editor-code.language-yaml .editor-code-line[data-new-line-number],
+    .editor-code.language-code .editor-code-line[data-old-line-number],
+    .editor-code.language-code .editor-code-line[data-new-line-number] {
+        padding-left: 64px;
+    }
+
+    .editor-code.language-json .editor-code-line[data-old-line-number]::before,
+    .editor-code.language-yaml .editor-code-line[data-old-line-number]::before,
+    .editor-code.language-code .editor-code-line[data-old-line-number]::before {
+        content: attr(data-old-line-number) !important;
+        padding-right: 4px;
+        box-sizing: border-box;
+        position: absolute !important;
+        left: 0px !important;
+        top: 0 !important;
+        width: 30px !important;
+        text-align: right !important;
+        color: var(--editor-line-number) !important;
+        background-color: var(--editor-bg) !important;
+        font-size: 10px !important;
+        line-height: inherit !important;
+        font-family:
+            "SF Mono", Monaco, "Cascadia Code", "Roboto Mono", Consolas, "Courier New", monospace !important;
+        user-select: none !important;
+        pointer-events: none !important;
+        text-indent: 0 !important;
+        border-right: 1px solid var(--editor-gutter-border) !important;
+    }
+
+    .editor-code.language-json .editor-code-line[data-new-line-number]::after,
+    .editor-code.language-yaml .editor-code-line[data-new-line-number]::after,
+    .editor-code.language-code .editor-code-line[data-new-line-number]::after {
+        content: attr(data-new-line-number) !important;
+        padding-right: 0px;
+        padding-left: 4px;
+        box-sizing: border-box;
+        position: absolute !important;
+        left: 30px !important;
+        top: 0 !important;
+        width: 30px !important;
+        text-align: left !important;
+        color: var(--editor-line-number) !important;
+        background-color: var(--editor-bg) !important;
+        font-size: 10px !important;
+        line-height: inherit !important;
+        font-family:
+            "SF Mono", Monaco, "Cascadia Code", "Roboto Mono", Consolas, "Courier New", monospace !important;
+        user-select: none !important;
+        pointer-events: none !important;
+        text-indent: 0 !important;
+    }
+
+    /* Validation error highlighting for individual tokens */
+    .editor-code-highlight.validation-error {
+        background: color-mix(in oklab, var(--destructive) 10%, transparent);
+
+        /* Enhanced wavy underline */
+        border-bottom: 1px wavy var(--destructive);
+
+        /* Subtle text color adjustment */
+        color: var(--destructive);
+
+        /* Positioning for pseudo-elements */
+        position: relative;
+
+        /* Smooth transitions */
+        transition: all 0.2s ease;
+
+        /* Subtle border radius for modern look */
+        border-radius: 2px;
+
+    }
+
+    /* Enhanced hover state */
+    .editor-code-highlight.validation-error:hover {
+        background: color-mix(in oklab, var(--destructive) 16%, transparent);
+    }
+
+    /* Focus state for accessibility */
+    .editor-code-highlight.validation-error:focus {
+        outline: 2px solid var(--ring);
+        outline-offset: 0;
+    }
+
+    /* Subtle animation for newly added errors */
+    .editor-code-highlight.validation-error.newly-added {
+        animation: errorPulse 0.6s ease-out;
+    }
+
+    /* Ensure parent containers don't clip tooltips */
+    /* Token-level tooltip styling */
+    .editor-code-highlight.validation-error[title] {
+        position: relative;
+        cursor: help;
+        z-index: 1;
+        overflow: visible;
+    }
+
+    .editor-code-highlight.validation-error[title]:hover::after {
+        content: attr(title);
+        position: absolute;
+        bottom: calc(100% + 12px);
+        left: 50%;
+        /* transform: translateX(-50%); */
+        background: var(--foreground);
+        color: var(--background);
+        padding: 4px 8px;
+        border-radius: 6px;
+        font-size: 12px;
+        font-weight: 450;
+        white-space: nowrap;
+        z-index: 2147483647;
+        pointer-events: none;
+    }
+
+    .editor-code-highlight.validation-error[title]:hover::before {
+        content: "";
+        position: absolute;
+        bottom: calc(100% + 6px);
+        left: 50%;
+        border: 6px solid transparent;
+        border-top-color: var(--foreground);
+        z-index: 2147483646;
+        pointer-events: none;
+    }
+
+    /* Separator pipe between line numbers */
+    /* .editor-code.language-json .editor-code-line[data-old-line-number][data-new-line-number]::before {
+        content: attr(data-old-line-number) "|" !important;
+    } */
+
+    /* Hide original line numbers when diff gutter is active */
+    /* .editor-code-line[data-old-line-number] .editor-line-number,
+    .editor-code-line[data-new-line-number] .editor-line-number {
+        display: none;
+    } */
+
+    /* Diff line backgrounds */
+    /* .editor-code-line[data-old-line-number]:not([data-new-line-number]) {
+        background-color: rgba(239, 68, 68, 0.15);
+        border-left: 4px solid rgb(239, 68, 68);
+    } */
+
+    /* .editor-code-line[data-new-line-number]:not([data-old-line-number]) {
+        background-color: rgba(16, 185, 129, 0.15);
+        border-left: 4px solid rgb(16, 185, 129);
+    } */
+
+    .fold-overlay {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 0;
+        height: 0;
+        overflow: visible;
+        pointer-events: none;
+        z-index: 20;
+    }
+
+    .fold-toggle {
+        position: absolute;
+        left: 42px;
+        top: 0;
+        width: 16px;
+        height: 18px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: none;
+        border: none;
+        padding: 0;
+        margin: 0;
+        cursor: pointer;
+        color: var(--editor-line-number);
+        font-size: 10px;
+        z-index: 1;
+        pointer-events: auto;
+    }
+
+    .fold-toggle:hover {
+        color: var(--editor-text);
+    }
+
+    /* === Prism token styling === */
+
+    .token-string,
+    .token-attr-value {
+        color: var(--token-string);
+    }
+
+    .token-comment {
+        color: var(--token-comment);
+        font-style: italic;
+    }
+
+    .token-punctuation {
+        color: var(--token-punctuation);
+    }
+
+    .token-namespace {
+        opacity: 0.7;
+    }
+
+    .token-key,
+    .token-property,
+    .token-tag,
+    .token-constant,
+    .token-symbol,
+    .token-deleted {
+        color: var(--token-property);
+    }
+
+    /* Clickable property keys - show pointer cursor on hover */
+    .token-property {
+        cursor: pointer;
+        transition: background-color 0.15s ease;
+
+        &:hover {
+            background-color: rgba(111, 66, 193, 0.1);
+            border-radius: 2px;
+        }
+    }
+
+    .token-boolean,
+    .token-number {
+        color: var(--token-number);
+    }
+
+    .token-selector,
+    .token-attr-name,
+    .token-char,
+    .token-builtin,
+    .token-inserted {
+        color: var(--token-string);
+    }
+
+    .token-operator,
+    .token-entity,
+    .token-url,
+    .token-variable {
+        color: var(--token-operator);
+    }
+
+    .token-atrule,
+    .token-attr-value,
+    .token-function,
+    .token-class-name {
+        color: var(--token-function);
+    }
+
+    .token-keyword {
+        color: var(--token-keyword);
+    }
+
+    .token-regex,
+    .token-important {
+        color: var(--token-string);
+    }
+
+    .token-important,
+    .token-bold {
+        font-weight: bold;
+    }
+
+    .token-italic {
+        font-style: italic;
+    }
+
+    .token-plain {
+        color: var(--token-plain);
+    }
+
+    /* Ensure empty tokens have a minimum width for caret visibility */
+    .token-empty {
+        min-width: 1px;
+        display: inline-block;
+        caret-color: var(--editor-cursor); /* Ensure caret is visible */
+    }
+
+    /* Styling for tokens that have validation errors */
+    .token-error {
+        position: relative;
+        border-bottom: 1px dashed var(--editor-error-border);
+        cursor: help;
+    }
+}
+
+.commit-diff,
+.compare-diff {
+    background: var(--muted);
+    aspect-ratio: 1.5;
+    .editor-code {
+        margin-top: 0px;
+        margin-bottom: 0px;
+        font-size: 10px;
+    }
+}
+
+/* ── Large paste loading overlay ────────────────────────────── */
+.agenta-paste-overlay {
+    /* Absolute overlay — covers the host container (typically .ant-modal-body). */
+    position: absolute;
+    inset: 0;
+    z-index: 50;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: color-mix(in oklab, var(--background) 85%, transparent);
+    backdrop-filter: blur(2px);
+    border-radius: inherit;
+}
+
+.agenta-paste-overlay-content {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    color: var(--muted-foreground);
+    font-size: 13px;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+.agenta-paste-spinner {
+    width: 24px;
+    height: 24px;
+    border: 2px solid var(--border-muted);
+    border-top-color: var(--muted-foreground);
+    border-radius: 50%;
+    animation: agenta-paste-spin 0.7s linear infinite;
+}
+
+@keyframes agenta-paste-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+/* === Dark theme === */
+.dark .code-editor .editor-code {
+    --editor-selection-bg: rgba(56, 90, 140, 0.5);
+
+}

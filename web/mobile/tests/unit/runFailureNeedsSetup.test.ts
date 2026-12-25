@@ -15,4 +15,15 @@ describe("describeRunFailure for a model that needs setup", () => {
         expect(view.onRetry).toBeUndefined()
         expect(view.recoveries).toEqual([])
     })
+    it("shows the server's exact fix when it names one", () => {
+        const text = "Open the provider nogw in Settings and save it once."
+        const view = describeRunFailure({
+            text,
+            code: "agent_needs_setup",
+            can: {providers: true, buyCredits: true, plans: true},
+        })
+        expect(view.paragraphs).toEqual([text])
+        expect(view.failure.label).toBe("This agent needs setup")
+        expect(view.recoveries).toEqual([])
+    })
 })

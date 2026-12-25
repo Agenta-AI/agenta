@@ -60,7 +60,8 @@ class _Recorder:
 @pytest.fixture
 def recorded(monkeypatch):
     recorder = _Recorder()
-    for module in (api_key_module, accounts_module, channels_module):
+    # Key deletes reach it through `core.access.service.invalidate_deleted_api_keys`.
+    for module in (access_module, channels_module):
         monkeypatch.setattr(module, "invalidate_principals_after_write", recorder)
     return recorder
 
@@ -97,6 +98,12 @@ class _Session:
     async def delete(self, obj):
         self.deleted.append(obj)
 
+    async def flush(self):
+        pass
+
+    async def rollback(self):
+        pass
+
     async def commit(self):
         self.committed = True
 
@@ -104,8 +111,10 @@ class _Session:
 @pytest.mark.parametrize("path", ["services.api_key_service", "core.accounts"])
 async def test_delete_api_key_invalidates_principal(path, recorded, monkeypatch):
     key_id = uuid4()
+    states = AsyncMock()
+    monkeypatch.setattr(access_module, "deny_api_key_states", states)
     if path == "services.api_key_service":
-        session = _Session(SimpleNamespace(id=key_id))
+        session = _Session(SimpleNamespace(id=key_id, hashed_key="abc.hash"))
         monkeypatch.setattr(
             api_key_module,
             "get_transactions_engine",
@@ -117,7 +126,7 @@ async def test_delete_api_key_invalidates_principal(path, recorded, monkeypatch)
         monkeypatch.setattr(
             accounts_module,
             "_db_get_api_key_by_id",
-            AsyncMock(return_value=SimpleNamespace(id=key_id)),
+            AsyncMock(return_value=SimpleNamespace(id=key_id, hashed_key="abc.hash")),
         )
         monkeypatch.setattr(accounts_module, "_db_delete_api_key", AsyncMock())
         service = accounts_module.PlatformAdminAccountsService.__new__(
@@ -126,6 +135,9 @@ async def test_delete_api_key_invalidates_principal(path, recorded, monkeypatch)
         await service.delete_api_key(api_key_id=str(key_id))
 
     assert recorded.principals == [_key(key_id)]
+    # The cached middleware state of the key goes too: a personal key's user and a
+    # service key's account stay active after the key is deleted.
+    states.assert_awaited_once_with(hashed_keys=["abc.hash"])
 
 
 # -- channels -----------------------------------------------------------------------
@@ -325,7 +337,7 @@ async def test_user_deletion_invalidates_user_keys_bindings_and_memberships(
         monkeypatch.setattr(
             module, "_member_organization_ids", AsyncMock(return_value=[])
         )
-        monkeypatch.setattr(module, "is_ee", lambda: False)
+        monkeypatch.setattr(module, "_ee_delete_user_memberships", AsyncMock())
 
         async def _delete(uid):
             order.append("delete")
@@ -353,7 +365,7 @@ async def test_user_deletion_invalidates_user_keys_bindings_and_memberships(
         service = module.PlatformAdminAccountsService.__new__(
             module.PlatformAdminAccountsService
         )
-        await service.delete_user(user_id=str(user_id))
+        await service.delete_user(user_id=str(user_id), write_tombstone=False)
     else:
         module = user_service_module
         monkeypatch.setattr(module, "read_user_principals_before_delete", _read)
@@ -404,11 +416,13 @@ async def test_invalidate_user_clears_user_keys_bindings_and_memberships(monkeyp
         _key(key_id),
         _binding(binding_id),
     ):
-        name = caching._pack(
-            namespace="fetch_principal", key={"k": ref.kind.value, "id": str(ref.id)}
-        )
-        cache.store[name] = b"{}"
-        names.append(name)
+        # This release's namespace and the previous release's.
+        for namespace in ("principal_record", "fetch_principal"):
+            name = caching._pack(
+                namespace=namespace, key={"k": ref.kind.value, "id": str(ref.id)}
+            )
+            cache.store[name] = b"{}"
+            names.append(name)
     membership = caching._pack(
         namespace="resolve_membership",
         key="membership",
@@ -571,3 +585,24 @@ async def test_invalidate_scope_clears_keys_bindings_and_members_project_wide(
     assert cache.names("resolve_membership") == []
     # One pattern call per namespace for the project, never one per member.
     assert len(cache.scans) == len(memberships_module.ACCESS_CACHE_NAMESPACES)
+
+
+async def test_principal_deletes_use_batches(monkeypatch):
+    monkeypatch.setattr(env.agenta.api.caching, "enabled", True)
+    monkeypatch.setattr(caching, "AGENTA_CACHE_DELETE_BATCH_SIZE", 2)
+    engine = SimpleNamespace(delete=AsyncMock())
+    monkeypatch.setattr(caching, "_cache_engine", engine)
+    keys = [_key(uuid4()) for _ in range(3)]
+    account = PrincipalRef(kind=PrincipalKind.SERVICE_ACCOUNT, id=uuid4())
+
+    assert await PrincipalsDAO(engine=None).invalidate_principals(
+        principals=[*keys, account]
+    )
+
+    assert [len(call.args) for call in engine.delete.await_args_list] == [2, 2, 2, 1]
+    assert [name for call in engine.delete.await_args_list for name in call.args] == [
+        caching._pack(namespace=namespace, key={"k": ref.kind.value, "id": str(ref.id)})
+        for ref in [*keys, account]
+        for namespace in ("principal_record", "fetch_principal")
+        if ref != account or namespace == "principal_record"
+    ]

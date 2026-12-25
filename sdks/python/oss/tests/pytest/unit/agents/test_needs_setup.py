@@ -168,6 +168,101 @@ async def test_a_deleted_model_key_fails_before_the_sandbox_starts():
     assert backend.created_configs == []
 
 
+def _gateway_refusal(code: str, message: str, target: str, *, fix: bool = True):
+    details = {"target": target, **({"fix": message} if fix else {})}
+    return GatewayConnectionRefusedError.from_response(
+        status_code=404 if code == "endpoint_not_found" else 422,
+        body={
+            "detail": {
+                "code": code,
+                "message": message,
+                "retryable": False,
+                "next_step": "x",
+                "details": details,
+            }
+        },
+    )
+
+
+async def test_a_custom_provider_refusal_reaches_the_run_with_its_own_text():
+    text = "Open the provider nogw in Settings and save it once."
+
+    async def _no_record(*, model, context):
+        raise _gateway_refusal("endpoint_not_found", text, "custom/nogw")
+
+    handler = make_agent_handler(
+        AgentComposition(
+            select_backend=lambda template: _FakeBackend(),
+            resolve_connection=_no_record,
+        )
+    )
+
+    with pytest.raises(AgentNeedsSetupError) as raised:
+        await handler(
+            request=_request(),
+            messages=[{"role": "user", "content": "hi"}],
+            parameters=_params(
+                model={
+                    "model": "llama3.3",
+                    "provider": "openai",
+                    "connection": {"mode": "agenta", "slug": "nogw"},
+                }
+            ),
+        )
+
+    assert raised.value.failure_code == AGENT_NEEDS_SETUP
+    assert raised.value.message == text
+    [needs] = raised.value.requirements
+    assert needs["detail"] == {"code": "endpoint_not_found", "message": text}
+
+
+def test_a_model_outside_a_custom_list_carries_the_gateway_text():
+    text = (
+        "The model llama3.3 is not in the model list of the provider ollama. "
+        "Open the provider in Settings and add the model."
+    )
+    needs = model_requirement_from_error(
+        _gateway_refusal("model_not_available", text, "custom/ollama"),
+        _llm(slug="ollama"),
+    )
+
+    assert needs["detail"] == {"code": "model_not_available", "message": text}
+    assert AgentNeedsSetupError([needs]).message == text
+
+
+@pytest.mark.parametrize(
+    "code,message,target",
+    [
+        (
+            "model_not_available",
+            "Model gpt-9 is not offered by builtin/agenta",
+            "builtin/agenta",
+        ),
+        (
+            "endpoint_not_found",
+            "LLM endpoint not found: standard/openai",
+            "standard/openai",
+        ),
+        # Mixed versions: an older API sends its old custom text with no `fix`.
+        (
+            "endpoint_not_found",
+            "LLM endpoint not found: custom/nogw",
+            "custom/nogw",
+        ),
+        ("endpoint_inactive", "Endpoint is deactivated: custom/x", "custom/x"),
+    ],
+)
+def test_a_refusal_without_a_fix_keeps_the_general_sentence(code, message, target):
+    needs = model_requirement_from_error(
+        _gateway_refusal(code, message, target, fix=False), _llm(slug="my-key")
+    )
+
+    assert "message" not in needs["detail"]
+    assert AgentNeedsSetupError([needs]).message == (
+        "The model needs setup before this agent can run."
+    )
+
+
 async def test_an_unready_mcp_server_is_left_out_of_the_run():
     backend = _FakeBackend()
     seen: List[Any] = []

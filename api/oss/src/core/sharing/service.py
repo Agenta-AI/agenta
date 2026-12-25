@@ -233,7 +233,9 @@ class SharingService(ResourcePolicyInterface):
             return None
         if (
             action == Permission.USE_MOUNTS
-            and _is_channel_turn(principal, context)
+            and await self._is_channel_turn_for_drive(
+                principal=principal, context=context, project_id=project_id
+            )
             and _binding_creator(principal) == policy.owner_user_id
             and await self._runs_private_agent_listing(
                 principal=principal,
@@ -244,6 +246,29 @@ class SharingService(ResourcePolicyInterface):
         ):
             return None
         return DecisionReason.RESOURCE_DENIED
+
+    async def _is_channel_turn_for_drive(
+        self,
+        *,
+        principal: PrincipalRef,
+        context: Optional[RunContext],
+        project_id: UUID,
+    ) -> bool:
+        """The binding's own channel turn, or a `schedule` run of the binding in its own
+        channel session. The session is the request's `run_session_id` claim: the
+        server signs it, and it names a session only when the run may run it."""
+
+        if _is_channel_turn(principal, context):
+            return True
+        access = get_request_access()
+        if access is None or access.principal != principal:
+            return False
+        return await self.is_own_channel_schedule_run(
+            principal=principal,
+            context=context,
+            project_id=project_id,
+            session_id=access.run_session_id,
+        )
 
     async def _runs_private_agent_listing(
         self,
@@ -707,6 +732,31 @@ class SharingService(ResourcePolicyInterface):
         )
         return None if access is None else access.policy
 
+    async def is_own_channel_schedule_run(
+        self,
+        *,
+        principal: PrincipalRef,
+        context: Optional[RunContext],
+        project_id: UUID,
+        session_id: Optional[str],
+    ) -> bool:
+        """A `schedule` run of a channel binding in that binding's own channel session
+        (a wake-up, or a "still running" schedule, set from that channel). Rules A2 and
+        D2 check it as the binding's own channel turn. Reads the session through the
+        same cache as every access decision."""
+
+        if (
+            not session_id
+            or context is None
+            or context.origin != RunOrigin.SCHEDULE
+            or principal.kind != PrincipalKind.INSTALLATION
+        ):
+            return False
+        access = await self._session_access(
+            project_id=project_id, session_id=str(session_id)
+        )
+        return access is not None and access.channel_binding_id == principal.id
+
     async def session_grants(
         self,
         *,
@@ -837,6 +887,7 @@ class SharingService(ResourcePolicyInterface):
         #
         drives: Sequence[MountVisibility] = (),
         home_drives: Sequence[MountVisibility] = (),
+        home_drive_used_by_others: bool = False,
     ) -> AgentSharingState:
         """Only the active human owner changes the visibility.
 
@@ -844,13 +895,19 @@ class SharingService(ResourcePolicyInterface):
         their home drives. To `project`, the owner's private drives among them become
         shared in the same transaction (a private drive of another owner refuses with
         `DriveNotOwned`). To `private`, every home drive must pass the home rule
-        (`HomeDriveNotAllowed`).
+        (`HomeDriveNotAllowed`), except the agent's own drive when it is shared: it
+        becomes private with the agent in the same transaction, unless
+        `home_drive_used_by_others` (another agent uses it). The caller reads that flag
+        before the write, and the write does not check it again: an agent that starts
+        to use the drive in between loses it at run time, until the agent is shared
+        again.
 
         Each decision reads the agent's own drive row again (uncached), and the write
         compares it under the agent's lock: a row written in between (the release 2
         migration) makes the write conflict and the decision run again on that row."""
 
         share_mount_ids: List[UUID] = []
+        private_mount_ids: List[UUID] = []
         agent_drive_policy: List[Optional[AccessPolicy]] = [None]
 
         async def _decide(current: Optional[AccessPolicy]) -> AccessPolicy:
@@ -859,6 +916,7 @@ class SharingService(ResourcePolicyInterface):
             )
             new = AccessPolicy(visibility=visibility, owner_user_id=owner)
             share_mount_ids.clear()
+            private_mount_ids.clear()
             agent_drive_policy[0] = await self._dao.fetch_agent_drive_policy(
                 project_id=project_id, artifact_id=artifact_id
             )
@@ -889,10 +947,16 @@ class SharingService(ResourcePolicyInterface):
                         if _follows_agent(drive, artifact_id)
                         else await self.mount_policy(project_id=project_id, mount=drive)
                     )
-                    if self.check_home_drive(new, policy) is not None:
-                        raise HomeDriveNotAllowed(
-                            slug=drive.slug or str(drive.mount_id)
-                        )
+                    if self.check_home_drive(new, policy) is None:
+                        continue
+                    if (
+                        drive.agent_id == str(artifact_id)
+                        and policy.visibility == Visibility.PROJECT
+                        and not home_drive_used_by_others
+                    ):
+                        private_mount_ids.append(drive.mount_id)
+                        continue
+                    raise HomeDriveNotAllowed(slug=drive.slug or str(drive.mount_id))
             return new
 
         return await self._write_agent(
@@ -902,6 +966,7 @@ class SharingService(ResourcePolicyInterface):
             artifact_id=artifact_id,
             decide=_decide,
             share_mount_ids=share_mount_ids,
+            private_mount_ids=private_mount_ids,
             agent_drive_policy=agent_drive_policy,
         )
 
@@ -1135,13 +1200,15 @@ class SharingService(ResourcePolicyInterface):
         artifact_id: UUID,
         decide,
         share_mount_ids: Sequence[UUID] = (),
+        private_mount_ids: Sequence[UUID] = (),
         agent_drive_policy: Optional[List[Optional[AccessPolicy]]] = None,
     ) -> AgentSharingState:
         """Read `expected`, decide, write; on a conflict decide once more on the
         committed policy and retry once. A decision equal to the current policy
-        writes nothing. `share_mount_ids` (filled by `decide`) become shared in the
-        same transaction. `agent_drive_policy` (filled by `decide`) is the own drive row the
-        decision saw; the write compares it under the lock."""
+        writes nothing. `share_mount_ids` (filled by `decide`) become shared, and
+        `private_mount_ids` private, in the same transaction. `agent_drive_policy`
+        (filled by `decide`) is the own drive row the decision saw; the write compares
+        it under the lock."""
 
         principal = access.principal
         current = await self._dao.fetch_agent_policy(
@@ -1162,6 +1229,7 @@ class SharingService(ResourcePolicyInterface):
                     policy=new,
                     user_id=principal.id,
                     share_mount_ids=list(share_mount_ids),
+                    private_mount_ids=list(private_mount_ids),
                     check_agent_drive=agent_drive_policy is not None,
                     expected_agent_drive_policy=agent_drive_policy[0]
                     if agent_drive_policy is not None
@@ -1176,7 +1244,7 @@ class SharingService(ResourcePolicyInterface):
         await invalidate_sharing_caches(
             project_id=project_id,
             artifact_ids=[artifact_id],
-            mount_ids=list(share_mount_ids),
+            mount_ids=[*share_mount_ids, *private_mount_ids],
         )
         await publish_sharing_event(
             organization_id=organization_id,

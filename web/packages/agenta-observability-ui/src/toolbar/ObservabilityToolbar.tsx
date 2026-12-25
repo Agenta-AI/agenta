@@ -31,6 +31,8 @@ export interface ObservabilityToolbarProps {
     sortSlot?: ReactNode
     /** Trailing actions on the traces row — OSS passes its add-to-testset / add-to-queue menu. */
     actionsSlot?: ReactNode
+    /** First on the traces row's actions: the table's Display menu. */
+    displaySlot?: ReactNode
     className?: string
 }
 
@@ -50,6 +52,7 @@ export const ObservabilityToolbar = ({
     filtersSlot,
     sortSlot,
     actionsSlot,
+    displaySlot,
     className,
 }: ObservabilityToolbarProps) => {
     const [internalRefreshTrigger, setInternalRefreshTrigger] = useState(0)
@@ -81,6 +84,7 @@ export const ObservabilityToolbar = ({
                 <div className="w-full flex items-center justify-between">
                     <TraceTabsControl />
                     <div className="flex items-center gap-2">
+                        {displaySlot}
                         {onExport ? (
                             <ExportButton isExporting={isExporting} onClick={onExport} />
                         ) : null}

@@ -17,7 +17,6 @@ export {
 export {
     advancedNavHiddenAtom,
     betaDeveloperModeActiveAtom,
-    betaDeveloperModeFlagAtom,
     classicModeEnabledAtom,
     navSimplifiedDefaultAtom,
     navSimplifiedOverrideAtom,
@@ -41,6 +40,12 @@ export type {DebouncedAtomBundle} from "./recipes"
 
 // Debug / logging utilities
 export {logAtom} from "./logAtom"
+
+export {
+    browserDictationLanguage,
+    DICTATION_LANGUAGES,
+    dictationLanguageAtom,
+} from "./dictationLanguage"
 
 // Storage adapters for atomWithStorage
 export {stringStorage} from "./stringStorage"

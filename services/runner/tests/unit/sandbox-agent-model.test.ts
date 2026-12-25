@@ -14,6 +14,7 @@ import {
   applyModel,
   CLAUDE_TIER_ALIASES,
   ModelNotSettableError,
+  modelSubstituted,
   normalizeRequestModel,
   pickModel,
 } from "../../src/engines/sandbox_agent/model.ts";
@@ -556,5 +557,59 @@ describe("normalizeRequestModel", () => {
         String(harness),
       );
     }
+  });
+});
+
+describe("modelSubstituted", () => {
+  it("is false when the harness runs the requested model", () => {
+    assert.equal(modelSubstituted("fable", "fable"), false);
+    assert.equal(modelSubstituted("openai/gpt-5.5", "openai/gpt-5.5"), false);
+    assert.equal(modelSubstituted(undefined, undefined), false);
+    assert.equal(modelSubstituted(undefined, "haiku"), false);
+  });
+
+  it("is false for a spelling change of the same model", () => {
+    assert.equal(modelSubstituted("gemini/gemini-4-neon", "google/gemini-4-neon"), false);
+    assert.equal(modelSubstituted("together_ai/x", "together/x"), false);
+    assert.equal(modelSubstituted("gpt-5.5", "openai-codex/gpt-5.5"), false);
+  });
+
+  it("is true for a tier alias, another context variant, or the harness default", () => {
+    assert.equal(modelSubstituted("claude-fable-5-3", "fable"), true);
+    assert.equal(modelSubstituted("sonnet", "sonnet[1m]"), true);
+    assert.equal(modelSubstituted("opus[1m]", "opus"), true);
+    assert.equal(modelSubstituted("gpt-5.5", undefined), true);
+  });
+
+  it("is true for the same id on another provider", () => {
+    assert.equal(modelSubstituted("together_ai/x", "openrouter/x"), true);
+    assert.equal(modelSubstituted("openai/gpt-5.5", "openai-codex/gpt-5.5"), true);
+  });
+});
+
+describe("the run's model spans record the selected model", () => {
+  const run = async (model: string, selected: string) => {
+    const { calls, deps } = fakeHarness();
+    deps.applyModel = async () => selected;
+    const result = await runSandboxAgent(
+      { harness: "claude", messages: [{ role: "user", content: "hello" }], model },
+      undefined,
+      undefined,
+      deps,
+    );
+    assert.equal(result.ok, true);
+    return calls.otelOptions;
+  };
+
+  it("marks a concrete Claude id that runs on its tier alias", async () => {
+    const options = await run("claude-fable-5-3", "fable");
+    assert.equal(options.model, "fable");
+    assert.equal(options.modelSubstituted, true);
+  });
+
+  it("leaves a model the harness ran as asked unmarked", async () => {
+    const options = await run("fable", "fable");
+    assert.equal(options.model, "fable");
+    assert.equal(options.modelSubstituted, false);
   });
 });

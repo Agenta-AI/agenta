@@ -61,8 +61,11 @@ Open `.env.ee.gh` and set the required values:
 ```bash
 AGENTA_LICENSE=ee
 AGENTA_AUTH_KEY=<generate with: openssl rand -hex 32>
+AGENTA_ADMIN_KEY=<generate with: openssl rand -hex 32>
+AGENTA_MAINTENANCE_KEY=<generate with: openssl rand -hex 32>
 AGENTA_CRYPT_KEY=<generate with: openssl rand -hex 32>
 AGENTA_SERVICES_INTERNAL_KEY=<generate with: openssl rand -hex 32>
+SUPERTOKENS_API_KEY=<generate with: openssl rand -hex 32>
 ```
 
 See [Environment Variables](#environment-variables) for what else you can configure.
@@ -93,22 +96,22 @@ Add `--no-cache` for a clean rebuild from scratch.
 
 If you need to build images outside of `run.sh` -- for example, to push to your own registry or to build for a different CPU architecture -- you can use `docker build` directly.
 
-The project has three images. Each has its own Dockerfile and build context:
+The project has three images. Each has its own Dockerfile and build context. The API and Services Dockerfiles are the same for both editions:
 
 | Image | Dockerfile | Build context |
 |-------|-----------|---------------|
-| API | `api/ee/docker/Dockerfile.gh` | repo root (`.`) |
-| Web | `web/ee/docker/Dockerfile.gh` | `web/` |
-| Services | `services/ee/docker/Dockerfile.gh` | repo root (`.`) |
+| API | `api/docker/Dockerfile.gh` | repo root (`.`) |
+| Web | `web/mobile/docker/Dockerfile.gh` | `web/` |
+| Services | `services/docker/Dockerfile.gh` | repo root (`.`) |
 
 ### Step 1: Build
 
 API and Services use the repo root as their build context so the local Python SDK and generated Python client are available directly at `sdks/python` and `clients/python` during the build.
 
 ```bash
-docker build -f api/ee/docker/Dockerfile.gh -t agenta-api-ee:latest .
-docker build -f web/ee/docker/Dockerfile.gh -t agenta-web-ee:latest web/
-docker build -f services/ee/docker/Dockerfile.gh -t agenta-services-ee:latest .
+docker build -f api/docker/Dockerfile.gh -t agenta-api:latest .
+docker build -f web/mobile/docker/Dockerfile.gh -t agenta-web-mobile:latest web/
+docker build -f services/docker/Dockerfile.gh -t agenta-services:latest .
 ```
 
 ### Step 2: Deploy with Docker Compose
@@ -119,25 +122,25 @@ Once you have the images (whether built locally or pulled from a registry), depl
 docker compose \
   -f hosting/docker-compose/ee/docker-compose.gh.yml \
   --env-file hosting/docker-compose/ee/.env.ee.gh \
-  --profile with-web --profile with-traefik \
+  --profile with-traefik \
   up -d
 ```
 
 To point the compose file at your custom images, set these variables in your `.env` file:
 
 ```bash
-AGENTA_API_IMAGE_NAME=agenta-api-ee
+AGENTA_API_IMAGE_NAME=agenta-api
 AGENTA_API_IMAGE_TAG=latest
-AGENTA_WEB_IMAGE_NAME=agenta-web-ee
-AGENTA_WEB_IMAGE_TAG=latest
-AGENTA_SERVICES_IMAGE_NAME=agenta-services-ee
+AGENTA_WEB_MOBILE_IMAGE_NAME=agenta-web-mobile
+AGENTA_WEB_MOBILE_IMAGE_TAG=latest
+AGENTA_SERVICES_IMAGE_NAME=agenta-services
 AGENTA_SERVICES_IMAGE_TAG=latest
 ```
 
 If you pushed the images to a private registry, use the full registry path:
 
 ```bash
-AGENTA_API_IMAGE_NAME=registry.example.com/agenta-api-ee
+AGENTA_API_IMAGE_NAME=registry.example.com/agenta-api
 AGENTA_API_IMAGE_TAG=v1.0.0
 ```
 
@@ -152,13 +155,13 @@ docker buildx create --name multiarch --use
 
 docker buildx build \
   --platform linux/arm64 \
-  -f api/ee/docker/Dockerfile.gh \
-  -t agenta-api-ee:latest \
+  -f api/docker/Dockerfile.gh \
+  -t agenta-api:latest \
   --load \
-  api/
+  .
 ```
 
-Use the same approach for the `web` and `services` images.
+Use the same approach for the `web-mobile` and `services` images.
 
 ## Environment Variables
 
@@ -174,8 +177,11 @@ cp hosting/docker-compose/ee/env.ee.gh.example hosting/docker-compose/ee/.env.ee
 |----------|-------------|
 | `AGENTA_LICENSE` | Must be `ee`. |
 | `AGENTA_AUTH_KEY` | Secret for internal service authentication. Generate with `openssl rand -hex 32`. |
+| `AGENTA_ADMIN_KEY` | Key of the admin routes on the API's private port (8001, not published). Only the `api` container gets it. Generate with `openssl rand -hex 32`; do not reuse another key. |
+| `AGENTA_MAINTENANCE_KEY` | Key of the routes of the scheduled jobs on the API's private port. Generate with `openssl rand -hex 32`; do not reuse another key. |
 | `AGENTA_CRYPT_KEY` | Encryption key for sensitive data at rest. Generate with `openssl rand -hex 32`. |
 | `AGENTA_SERVICES_INTERNAL_KEY` | Proves the Services container is the platform runtime, so a run can read write-only secret values. Set the same value on the API and the Services container; no fallback to `AGENTA_AUTH_KEY`. Generate with `openssl rand -hex 32`. |
+| `SUPERTOKENS_API_KEY` | Key for the SuperTokens core. The core gets the same value as `API_KEYS` and refuses calls without it. Docker Compose refuses to start while it is unset or empty. Generate with `openssl rand -hex 32`. |
 | `AGENTA_WEB_URL` | Public URL of the web frontend (default: `http://localhost`). |
 | `AGENTA_API_URL` | Public URL of the API (default: `http://localhost/api`). |
 | `AGENTA_SERVICES_URL` | Public URL of the services endpoint (default: `http://localhost/services`). |
@@ -203,13 +209,13 @@ The compose stack runs these services:
 
 | Service | Image | Role |
 |---------|-------|------|
-| `api` | `agenta-api-ee` | FastAPI backend (gunicorn + uvicorn) |
-| `web` | `agenta-web-ee` | Next.js frontend |
-| `services` | `agenta-services-ee` | LLM proxy and evaluator execution |
-| `worker-streams` | `agenta-api-ee` | Stream consumers: tracing, events, records |
-| `worker-queues` | `agenta-api-ee` | Queue consumers: webhooks, triggers, interactions, evaluations |
-| `cron` | `agenta-api-ee` | Scheduled tasks (cleanup, metering) |
-| `alembic` | `agenta-api-ee` | Runs database migrations on startup |
+| `api` | `agenta-api` | FastAPI backend (gunicorn + uvicorn) |
+| `web-mobile` | `agenta-web-mobile` | Next.js frontend |
+| `services` | `agenta-services` | LLM proxy and evaluator execution |
+| `worker-streams` | `agenta-api` | Stream consumers: tracing, events, records |
+| `worker-queues` | `agenta-api` | Queue consumers: webhooks, triggers, interactions, evaluations |
+| `cron` | `agenta-api` | Scheduled tasks (cleanup, metering) |
+| `alembic` | `agenta-api` | Runs database migrations on startup |
 | `postgres` | `postgres:18` | PostgreSQL (three databases: core, tracing, supertokens) |
 | `redis-volatile` | `redis:8` | Cache with LRU eviction |
 | `redis-durable` | `redis:8` | Persistent queues with append-only file |

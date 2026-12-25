@@ -6,7 +6,6 @@ import {
     triggerSubscriptionDrawerAtom,
 } from "@agenta/entities/gatewayTrigger"
 import {AgentOperationsSections, type TriggerOwnerRef} from "@agenta/entity-ui/drill-in"
-import {StorageFilesHeader, StorageSection} from "@agenta/entity-ui/drive"
 import {useIsPhone} from "@agenta/ui/phone"
 import {useViewStack} from "@agenta/ui/view-stack"
 import {useAtomValue} from "jotai"
@@ -19,24 +18,19 @@ import {useProjectPermissionState} from "../context/useProjectPermission"
 const kindOf = (kind: TriggerOwnerRef["kind"]) =>
     kind === "schedule" ? ("schedule" as const) : ("event" as const)
 
-/** The Automations tab: the agent's automations and its recent files, as production shows them. */
+/** The Automations tab: the agent's automations. Files live in the Files pane. */
 export const AutomationsTab = ({
     revisionId,
     workspaceId,
-    sessionId,
-    filesScope,
     projectId,
 }: {
     revisionId: string
     workspaceId: string
-    /** The session whose recent files show under the automations; absent, no files part. */
-    sessionId?: string
-    filesScope?: string
     projectId: string
 }) => {
     const editAccess = useProjectPermissionState(projectId, "edit_workflows")
     const stack = useViewStack()
-    // On a phone the list has phone rows and "Add automation" at the bottom (M10, M11).
+    // On a phone the list has phone rows and "Add automation" at the bottom.
     const phone = useIsPhone()
     // The automation drawer hosts its own catalog; while it is open, the tab's copy stays out so
     // one catalog answers "Connect another app".
@@ -71,34 +65,15 @@ export const AutomationsTab = ({
             ),
         [revisionId, stack],
     )
+    const disabled = !editAccess.pending && !editAccess.allowed
     return (
-        <div
-            className={`ag-scroll-no-bar h-full min-h-0 overflow-y-auto ${phone ? "flex flex-col" : ""}`}
-        >
+        <div className="ag-scroll-no-bar flex h-full min-h-0 flex-col overflow-y-auto">
             <DrillInBridgeProvider projectId={projectId}>
                 <AgentOperationsSections
                     revisionId={revisionId}
-                    disabled={!editAccess.pending && !editAccess.allowed}
+                    disabled={disabled}
                     sticky={false}
-                    showFiles={Boolean(sessionId && filesScope)}
-                    storage={
-                        sessionId && filesScope ? (
-                            <StorageSection
-                                revisionId={revisionId}
-                                sessionId={sessionId}
-                                scope={filesScope}
-                            />
-                        ) : null
-                    }
-                    storageHeader={
-                        sessionId && filesScope ? (
-                            <StorageFilesHeader
-                                revisionId={revisionId}
-                                sessionId={sessionId}
-                                scope={filesScope}
-                            />
-                        ) : null
-                    }
+                    showFiles={false}
                     // The automations open as views; the session workspace still mounts the
                     // automation drawers for its other openers.
                     automationDrawer={null}
@@ -106,6 +81,7 @@ export const AutomationsTab = ({
                     onOpenAutomation={openAutomation}
                     onAddAutomation={addAutomation}
                     phone={phone}
+                    flat={!phone}
                 />
                 {/* "Connect another app" in the automation forms opens the integration catalog
                     by atom; the tab root stays mounted under its views, so it hosts it. */}

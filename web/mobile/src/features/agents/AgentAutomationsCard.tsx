@@ -1,7 +1,7 @@
 import {useUpcomingTriggers} from "@agenta/entity-ui/agent"
 import {useT} from "@agenta/i18n"
 import agentsOverview from "@agenta/i18n/catalogs/agents.overview"
-import {Clock, Lightning} from "@phosphor-icons/react"
+import {CalendarBlank, Lightning} from "@phosphor-icons/react"
 import {useRouter} from "next/router"
 
 import {AgentOverviewCard} from "./AgentOverviewCard"
@@ -39,17 +39,16 @@ export const AgentAutomationsCard = ({
                     onRetry={retry}
                 />
             ) : rows.length === 0 ? (
-                <p className="m-0 py-2 text-[13px] text-muted-foreground">
+                <p className="m-0 py-2 text-label text-muted-foreground">
                     {t("agents.overview.automationsEmpty")}
                 </p>
             ) : (
                 rows.map((row) => (
                     <AgentOverviewCardRow
                         key={row.id}
-                        // A clock for a schedule, a bolt for an event: the two kinds of trigger.
                         icon={
                             row.kind === "schedule" ? (
-                                <Clock size={ICON} />
+                                <CalendarBlank size={ICON} />
                             ) : (
                                 <Lightning size={ICON} weight="fill" />
                             )
@@ -58,7 +57,7 @@ export const AgentAutomationsCard = ({
                         detail={row.detail}
                         title={row.tooltip}
                         onClick={() => void router.push(`${base}/automations/${row.id}`)}
-                        className="text-[13.5px]"
+                        className="text-label"
                     />
                 ))
             )}

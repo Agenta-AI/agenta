@@ -290,8 +290,6 @@ These types transform controller state for UI consumption:
 │   ├── PlaygroundContent
 │   ├── ConfigPanel
 │   └── ...
-└── Context
-    └── PlaygroundUIProvider
 ```
 
 ### Directory Structure

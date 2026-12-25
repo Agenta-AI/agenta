@@ -1,8 +1,14 @@
 {
+    "badAnswer": "回答不好",
     "copied": "已复制",
     "copy": "复制",
     "editAndRerun": "编辑并重新运行",
+    "goodAnswer": "回答很好",
     "rerunTurn": "重新运行这一轮",
+    "saveFailed": "无法保存你的反馈。请重试。",
+    "send": "发送",
+    "skip": "跳过",
     "tryAgain": "重试",
-    "viewTrace": "查看追踪"
+    "viewTrace": "查看追踪",
+    "whyPrompt": "想说说原因吗？（可选）"
 }

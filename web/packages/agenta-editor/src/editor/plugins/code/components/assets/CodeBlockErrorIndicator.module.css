@@ -1,0 +1,81 @@
+.code-block-error-icon {
+    position: absolute;
+    top: 0.25rem;
+    right: 0.25rem;
+    font-size: 1rem;
+    z-index: 20;
+    color: var(--destructive);
+    cursor: help;
+    background: color-mix(in oklab, var(--destructive) 10%, var(--background));
+    border: 1px solid color-mix(in oklab, var(--destructive) 30%, transparent);
+    border-radius: 4px;
+    width: 20px;
+    height: 20px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.2s ease;
+    backdrop-filter: blur(2px);
+}
+
+.code-block-error-icon:hover {
+    border-color: var(--destructive);
+}
+
+.code-block-error-tooltip {
+    position: absolute;
+    top: 1.5rem;
+    right: 0;
+    background-color: var(--popover);
+    color: var(--destructive);
+        border-radius: 8px;
+    padding: 0.75rem;
+    font-size: 12px;
+    white-space: pre-wrap;
+    max-width: 320px;
+    min-width: 200px;
+    box-shadow: var(--shadow-overlay);
+    z-index: 9999;
+    font-weight: 500;
+    line-height: 1.4;
+}
+
+.code-block-error-tooltip-inner {
+    & > div + div {
+        margin-top: 0.25rem;
+    }
+}
+
+.editor-code-line,
+.editor-code-highlight {
+    /* Validation error highlighting for individual tokens */
+    &:global(.validation-error) {
+        background: color-mix(in oklab, var(--destructive) 10%, transparent);
+
+        /* Enhanced wavy underline */
+        border-bottom: 1px wavy var(--destructive);
+
+        /* Subtle text color adjustment */
+        color: var(--destructive);
+
+        /* Positioning for pseudo-elements */
+        position: relative;
+
+        /* Subtle border radius for modern look */
+        border-radius: 2px;
+    }
+}
+
+/* Search Highlighting removed - injected via JS to avoid build parser errors */
+
+/* Subtle pulsing animation for unclosed blocks */
+@keyframes unclosed-block-pulse {
+    0%,
+    100% {
+        opacity: 1;
+    }
+
+    50% {
+        opacity: 0.8;
+    }
+}

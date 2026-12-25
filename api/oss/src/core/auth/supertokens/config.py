@@ -2,8 +2,10 @@ from typing import Dict, List, Any
 from urllib.parse import urlparse
 
 from supertokens_python import init, InputAppInfo, SupertokensConfig
+from supertokens_python.ingredients.emaildelivery.types import EmailDeliveryConfig
 from supertokens_python.recipe import (
     emailpassword,
+    oauth2provider,
     passwordless,
     session,
     thirdparty,
@@ -28,22 +30,25 @@ from supertokens_python.recipe.thirdparty import (
 from supertokens_python.recipe.session import (
     InputOverrideConfig as SessionInputOverrideConfig,
 )
+from supertokens_python.recipe.oauth2provider import OAuth2ProviderOverrideConfig
 
 from oss.src.utils.env import env
-from oss.src.utils.common import is_ee
 from oss.src.utils.logging import get_module_logger
 from oss.src.utils.validators import (
     validate_user_email_or_username,
     validate_actual_email,
     validate_password,
 )
+from oss.src.core.auth.passwordless_guard import log_passwordless_outcomes
 from oss.src.core.auth.supertokens.overrides import (
+    disable_oauth2provider_apis,
     override_emailpassword_apis,
     override_emailpassword_functions,
     override_thirdparty_functions,
     override_thirdparty_apis,
     override_passwordless_functions,
     override_passwordless_apis,
+    override_passwordless_email_delivery,
     override_session_functions,
 )
 
@@ -56,6 +61,20 @@ def get_supertokens_config() -> Dict[str, Any]:
         "connection_uri": env.supertokens.uri_core,
         "api_key": env.supertokens.api_key,
     }
+
+
+def require_core_key() -> None:
+    """Stop the start when the API has no key for the SuperTokens core.
+
+    The core and the API need one shared key, so an empty, blank or missing key is a
+    configuration error, not a warning.
+    """
+
+    if not (env.supertokens.api_key or "").strip():
+        raise RuntimeError(
+            "SUPERTOKENS_API_KEY is empty or not set. Set one key on the API and on the "
+            "SuperTokens core, which reads it as API_KEYS (openssl rand -hex 32)."
+        )
 
 
 def get_app_info() -> InputAppInfo:
@@ -363,6 +382,8 @@ def init_supertokens():
         log.error("[AUTH]", exc_info=True)
         raise
 
+    require_core_key()
+
     # Build recipe list based on enabled auth methods
     recipe_list = []
 
@@ -398,8 +419,13 @@ def init_supertokens():
             passwordless.init(
                 flow_type="USER_INPUT_CODE",
                 contact_config=ContactEmailOnlyConfig(),
+                email_delivery=EmailDeliveryConfig(
+                    override=override_passwordless_email_delivery,
+                ),
                 override=PasswordlessInputOverrideConfig(
-                    apis=override_passwordless_apis,
+                    apis=lambda original: log_passwordless_outcomes(
+                        override_passwordless_apis(original)
+                    ),
                     functions=override_passwordless_functions,
                 ),
             )
@@ -414,21 +440,27 @@ def init_supertokens():
         ]
         log.info("✓ OIDC providers enabled: %s", ", ".join(enabled_providers))
 
-    # Initialize thirdparty recipe if we have static providers OR if EE is enabled
-    if oidc_providers or is_ee():
-        recipe_list.append(
-            thirdparty.init(
-                sign_in_and_up_feature=thirdparty.SignInAndUpFeature(
-                    providers=oidc_providers
-                ),
-                override=ThirdPartyInputOverrideConfig(
-                    apis=override_thirdparty_apis,
-                    functions=override_thirdparty_functions,
-                ),
-            )
+    # The thirdparty recipe always runs: static providers and dynamic OIDC (EE) use it.
+    recipe_list.append(
+        thirdparty.init(
+            sign_in_and_up_feature=thirdparty.SignInAndUpFeature(
+                providers=oidc_providers
+            ),
+            override=ThirdPartyInputOverrideConfig(
+                apis=override_thirdparty_apis,
+                functions=override_thirdparty_functions,
+            ),
         )
-        if is_ee() and not oidc_providers:
-            log.info("✓ Third-party recipe enabled for dynamic OIDC (EE)")
+    )
+    if not oidc_providers:
+        log.info("✓ Third-party recipe enabled for dynamic OIDC (EE)")
+
+    # SuperTokens adds this recipe when it is not listed. Listed here with its routes off.
+    recipe_list.append(
+        oauth2provider.init(
+            override=OAuth2ProviderOverrideConfig(apis=disable_oauth2provider_apis)
+        )
+    )
 
     # Sessions always required if auth is enabled
     recipe_list.append(

@@ -27,7 +27,7 @@ export const CATEGORY_LABELS: Record<IdeaCategory | "all", PageKey> = {
 }
 
 /** One ready prompt: its title, the short line under it and the request it puts in the composer. */
-export interface Idea {
+interface Idea {
     category: IdeaCategory
     title: PageKey
     line: PageKey

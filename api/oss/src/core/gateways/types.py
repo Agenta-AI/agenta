@@ -66,18 +66,17 @@ class LLMGatewayDisabledError(GatewayPlaneDisabledError):
 class LLMGatewayConnectionNotServedError(LLMGatewayDisabledError):
     """The gateway serves this organization, but not agents on this connection.
 
-    A Bedrock connection: the gateway relays Bedrock to `bedrock-mantle`, whose model ids
-    differ from the Bedrock runtime ids people save (and which the connection test lists),
-    and which has no Claude model in some regions. The run takes the vault path, as before
-    the gateway. Same code as a plane that is off, because that is the one the agent SDK
-    reads as "resolve from the vault".
+    A Bedrock connection with a model other than Claude, with no Bedrock API key (one saved
+    with an AWS access key pair), or with no usable region: the gateway relays Bedrock only
+    on its Anthropic Messages route, only with a Bedrock API key, and only to a host it can
+    name. The run takes the vault path, as before the gateway.
+    Same code as a plane that is off, because that is the one the agent SDK reads as
+    "resolve from the vault".
     """
 
     # No switch turns this on, so the envelope names none.
     flag = ""
-    operator_hint = (
-        "Agents on a Bedrock connection resolve from the vault, not the LLM gateway."
-    )
+    operator_hint = "Agents on a Bedrock connection with a model other than Claude, or with no Bedrock API key, resolve from the vault, not the LLM gateway."
 
     def __init__(self) -> None:
         GatewayPlaneDisabledError.__init__(

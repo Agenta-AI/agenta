@@ -1,0 +1,6 @@
+{
+    "runsOutside": "此评测器在 Agenta 之外运行，即在你自己的代码中运行。Agenta 会保存它的结果。",
+    "outputFields": "输出字段",
+    "noOutputFields": "此评测器没有列出输出字段。",
+    "judgeQuestion": "评判问题"
+}

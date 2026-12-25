@@ -15,14 +15,13 @@ const STATUS_COLOR: Record<AutomationStatus, {dot: string; text: string}> = {
     attention: {dot: "bg-destructive", text: "text-destructive"},
 }
 
-/** Whether an automation is working — the same dot and word in a row's cell and a card's line. */
 export const AutomationStatusMark = ({status}: {status: AutomationStatus}) => {
     useAutomationText()
     const color = STATUS_COLOR[status]
     return (
-        <span className="flex min-w-0 items-center gap-[7px]">
-            <span aria-hidden className={`size-1.5 shrink-0 rounded-full ${color.dot}`} />
-            <span className={`text-[13px] ${color.text}`}>{automationStatusLabel(status)}</span>
+        <span className="flex min-w-0 items-center gap-1.5">
+            <span aria-hidden className={`size-1.5 shrink-0 rounded-round ${color.dot}`} />
+            <span className={`text-label ${color.text}`}>{automationStatusLabel(status)}</span>
         </span>
     )
 }

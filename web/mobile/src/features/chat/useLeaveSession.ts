@@ -10,10 +10,12 @@ import {
 import {useStore} from "jotai"
 import Router, {useRouter} from "next/router"
 
+import {isBuilderRoute} from "../agent-sidebar/agentSidebarRoute"
+
 import {startBlankSession} from "./useStartBlankSession"
 
 /** The session a verb removed, and the agent whose rail it sat in. */
-export interface LeaveSessionTarget {
+interface LeaveSessionTarget {
     sessionId: string
     appId: string | null
 }
@@ -76,6 +78,12 @@ export const useLeaveSession = (base: string) => {
     /** Drop the tab, and first move off it when it is the one on screen. */
     return useCallback(
         async ({sessionId, appId}: LeaveSessionTarget) => {
+            // Builder chats have their own route and do not use session tabs.
+            const chat = Router.query.chat
+            if (isBuilderRoute(Router.pathname) && Array.isArray(chat) && chat[0] === sessionId) {
+                await settle(router.push(`${base}/builder`))
+                return
+            }
             const scope = sessionTabScope(appId)
             // Read now, not at render: `useSessionActions` holds this callback for the length of
             // the server call, and the person may have moved to another session meanwhile.

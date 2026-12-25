@@ -2,13 +2,13 @@
 
 import {memo, useCallback, useMemo, useState} from "react"
 
+import {EditorProvider} from "@agenta/editor/editor"
+import {SharedEditor} from "@agenta/editor/shared-editor"
 import {useT, type CatalogKey} from "@agenta/i18n"
 import schemaControlsCatalog from "@agenta/i18n/catalogs/entityUi.schemaControls"
 import {CollapseToggleButton} from "@agenta/ui/components/presentational"
-import {EditorProvider} from "@agenta/ui/editor"
-import {SharedEditor} from "@agenta/ui/shared-editor"
 import {Button, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger} from "@agenta/ui/ui"
-import {CopySimple} from "@phosphor-icons/react"
+import {Copy} from "@phosphor-icons/react"
 import clsx from "clsx"
 
 const SCHEMA_FIELDS = ["parameters", "inputs", "outputs"] as const
@@ -60,7 +60,7 @@ const SchemaEditor = memo(function SchemaEditor({
 
     const header = (
         <div className="w-full flex items-start justify-between py-1">
-            <span className="text-sm font-semibold pl-2 text-colorText">
+            <span className="text-label font-semibold pl-2 text-foreground">
                 {t(FIELD_LABELS[field])}
             </span>
             <div className="flex items-center gap-1 shrink-0">
@@ -74,7 +74,7 @@ const SchemaEditor = memo(function SchemaEditor({
                                 className="invisible group-hover/schema:visible"
                                 onClick={() => navigator.clipboard.writeText(text)}
                             >
-                                <CopySimple size={14} />
+                                <Copy size={14} />
                             </Button>
                         </TooltipTrigger>
                         <TooltipContent>{t("entityUi.schemaControls.copy")}</TooltipContent>
@@ -115,8 +115,8 @@ const SchemaEditor = memo(function SchemaEditor({
                     syncWithInitialValueChanges
                     className={clsx(
                         "group/schema",
-                        "!pt-[11px] !pb-[11px] [&_.agenta-editor-wrapper]:!mb-0 [&_.editor-code]:!pb-0",
-                        "[&_.agenta-editor-wrapper]:!pl-[20px]",
+                        "!pt-3 !pb-3 [&_.agenta-editor-wrapper]:!mb-0 [&_.editor-code]:!pb-0",
+                        "[&_.agenta-editor-wrapper]:!pl-5",
                         minimized && "[&_.agenta-editor-wrapper]:!hidden",
                     )}
                     state={disabled ? "readOnly" : "filled"}

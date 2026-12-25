@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import {act, type ReactNode} from "react"
 
-import {activeUserIdAtom} from "@agenta/shared/state"
+import {activeUserIdAtom, navSimplifiedOverrideAtom} from "@agenta/shared/state"
 import {QueryClient, QueryClientProvider} from "@tanstack/react-query"
 import {createStore, Provider} from "jotai"
 import {createRoot, type Root} from "react-dom/client"
@@ -86,6 +86,8 @@ describe("Testsets list screen", () => {
         root = createRoot(host)
         store = createStore()
         store.set(activeUserIdAtom, "u1")
+        // Developer Mode off: it alone would turn every developer view on.
+        store.set(navSimplifiedOverrideAtom, true)
         state.query = {workspace_id: "ws", project_id: "pr"}
         state.replace.mockClear()
         state.allowed = new Set()
@@ -97,9 +99,9 @@ describe("Testsets list screen", () => {
         vi.useRealTimers()
     })
 
-    it("Testsets route shows not found without beta developer mode", async () => {
+    it("Testsets route shows the Developer Mode screen while it is off", async () => {
         await mount(<TestsetsPage />)
-        expect(host.querySelector('[data-testid="not-found"]')).not.toBeNull()
+        expect(host.querySelector('[data-testid="developer-mode-required"]')).not.toBeNull()
         expect(host.textContent).not.toContain("Test sets")
     })
 

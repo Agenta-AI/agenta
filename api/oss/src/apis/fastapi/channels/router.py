@@ -59,6 +59,7 @@ from oss.src.apis.fastapi.channels.models import (
 )
 from oss.src.core.channels.adapters.bridge.adapter import build_bridge_create_document
 from oss.src.core.channels.adapters.slack import oauth as slack_oauth
+from oss.src.core.channels.redaction import public_connection
 from oss.src.core.channels.dtos import (
     ChannelConnectionCreate,
     ChannelConnectionFlags,
@@ -77,12 +78,14 @@ from oss.src.core.channels.types import (
     ChannelConnectionVerificationFailed,
     ChannelLocatorIncomplete,
     ChannelNotSupported,
+    ChannelRateLimited,
     ChannelSetupFieldInvalid,
     ChannelSpaceJoinFailed,
     ChannelSpaceNotFound,
     ChannelThreadNotFound,
 )
 from oss.src.core.gateway.connections.utils import decode_oauth_state, make_oauth_state
+from oss.src.core.access.dtos import PrincipalKind
 from oss.src.core.access.permissions.types import Permission
 from oss.src.core.access.permissions.service import check_action_access
 from oss.src.apis.fastapi.shared.exceptions import FORBIDDEN_EXCEPTION
@@ -111,6 +114,14 @@ def handle_channel_adapter_exceptions():
                 raise HTTPException(
                     status_code=status.HTTP_404_NOT_FOUND,
                     detail=str(e),
+                ) from e
+            except ChannelRateLimited as e:
+                raise HTTPException(
+                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                    detail="The chat app is busy. Try again in a minute.",
+                    headers=(
+                        {"Retry-After": str(e.retry_after)} if e.retry_after else None
+                    ),
                 ) from e
 
         return wrapper
@@ -237,6 +248,7 @@ class ChannelsRouter:
             self.slack_install_callback,
             methods=["GET"],
             operation_id="slack_install_callback",
+            include_in_schema=False,
         )
 
         # --- The hosted Telegram bot: tap-to-connect bind link ---------------- #
@@ -563,9 +575,16 @@ class ChannelsRouter:
     ) -> TelegramHostedBindLinkResponse:
         """Prepare the hosted Telegram connection and its agent, then mint the
         one-time deep link the connect UI shows. 404 when the deployment has no
-        hosted bot configured."""
+        hosted bot configured. The link binds the Telegram account of the person who
+        opens it to the caller, so a service account (no person) gets 403."""
 
         await self._check(request, Permission.EDIT_CHANNELS)
+        principal = getattr(request.state, "principal", None)
+        if principal is not None and principal.kind == PrincipalKind.SERVICE_ACCOUNT:
+            raise HTTPException(
+                status_code=403,
+                detail="A service account cannot link a Telegram account.",
+            )
 
         if self.telegram_binding_service is None:
             raise HTTPException(
@@ -930,7 +949,7 @@ class ChannelsRouter:
         )
         return ChannelConnectionsResponse(
             count=len(connections),
-            connections=connections,
+            connections=[public_connection(c) for c in connections],
         )
 
     @intercept_exceptions()
@@ -957,7 +976,10 @@ class ChannelsRouter:
                 #
                 connection=body.connection,
             )
-        except ChannelConnectionVerificationFailed as e:
+        except (
+            ChannelConnectionVerificationFailed,
+            ChannelSetupFieldInvalid,
+        ) as e:
             raise HTTPException(status_code=400, detail=str(e)) from e
 
         if connection is None:
@@ -966,7 +988,9 @@ class ChannelsRouter:
                 detail="Channel connection not found",
             )
 
-        return ChannelConnectionResponse(count=1, connection=connection)
+        return ChannelConnectionResponse(
+            count=1, connection=public_connection(connection)
+        )
 
     @intercept_exceptions()
     async def archive_channel_connection(
@@ -1005,7 +1029,7 @@ class ChannelsRouter:
 
         return ChannelConnectionTeardownResponse(
             count=1,
-            connection=connection,
+            connection=public_connection(connection),
             platform_notice=platform_notice,
         )
 
@@ -1038,7 +1062,7 @@ class ChannelsRouter:
 
         return ChannelConnectionTeardownResponse(
             count=1,
-            connection=connection,
+            connection=public_connection(connection),
             platform_notice=platform_notice,
         )
 
@@ -1427,6 +1451,7 @@ class ChannelsRouter:
             candidates = await self.channels_service.discover_spaces(
                 project_id=UUID(request.state.project_id),
                 connection_id=body.connection_id,
+                member_only=body.member_only,
             )
         except ChannelConnectionNotFound as e:
             raise HTTPException(status_code=404, detail=e.message) from e

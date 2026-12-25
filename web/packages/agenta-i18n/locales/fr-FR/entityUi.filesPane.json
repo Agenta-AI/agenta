@@ -4,6 +4,6 @@
     "showFilesPane": "Afficher le volet des fichiers",
     "hideFilesPane": "Masquer le volet des fichiers",
     "openConversationToBrowse": "Ouvrez une conversation pour parcourir les fichiers.",
-    "driveId": "ID du lecteur",
+    "driveId": "ID du volume",
     "sessionId": "ID de session"
 }

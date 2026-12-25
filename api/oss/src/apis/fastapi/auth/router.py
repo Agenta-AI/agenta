@@ -1,3 +1,4 @@
+from urllib.parse import quote
 from uuid import UUID
 
 from pydantic import BaseModel
@@ -6,21 +7,42 @@ from fastapi.responses import RedirectResponse
 
 from supertokens_python.recipe.session.asyncio import get_session
 from supertokens_python.asyncio import get_user as get_supertokens_user_by_id
+from supertokens_python.framework.fastapi.fastapi_request import FastApiRequest
 
-from oss.src.utils.common import is_ee
 from oss.src.utils.logging import get_module_logger
 
 from oss.src.apis.fastapi.auth.models import DiscoverRequest, DiscoverResponse
+from oss.src.core.auth.rate_limit import (
+    ROUTE_DISCOVER,
+    enforce_auth_discover_rate_limit,
+    enforce_auth_route_total_limit,
+)
 from oss.src.core.auth.service import AuthService
 from oss.src.services import db_manager
 
-if is_ee():
-    from ee.src.dbs.postgres.organizations.dao import OrganizationProvidersDAO
+from ee.src.dbs.postgres.organizations.dao import OrganizationProvidersDAO
 
 
 auth_router = APIRouter()
 auth_service = AuthService()
 log = get_module_logger(__name__)
+
+# The answer to an unexpected failure. The detail goes to the log.
+_FAILURE_MESSAGE = "Something went wrong. Please try again."
+
+# The one answer of the SSO callback for an unknown organization, an unknown provider
+# and a provider that is off.
+_SSO_LINK_NOT_VALID_MESSAGE = "This sign-in link is not valid."
+
+# The id of no organization. An unknown organization slug runs the provider lookup with
+# it, so every refusal of the SSO callback does the same two lookups.
+_NO_ORGANIZATION_ID = str(UUID(int=0))
+
+
+def _loggable(text: str) -> str:
+    """Caller text for a log field: percent-encoded, so it has no space, no `=` and no
+    control character, and capped in length."""
+    return quote(text, safe="-._~")[:128]
 
 
 class SessionIdentitiesUpdate(BaseModel):
@@ -32,22 +54,31 @@ class SessionIdentitiesUpdate(BaseModel):
     response_model=DiscoverResponse,
     operation_id="discover_access",
 )
-async def discover(request: DiscoverRequest):
+async def discover(request: DiscoverRequest, http_request: Request):
     """
     Discover authentication methods available for a given email.
 
     This endpoint does NOT reveal:
     - Organization names
-    - User existence (optionally - currently does for UX)
+    - Whether the email has an account
     - Detailed policy information
 
     Returns minimal information needed for authentication flow.
     """
+    # Refused above the limit per client IP, then above the limit over all client
+    # IPs, before any lookup. The answer does not depend on the e-mail address.
+    st_request = FastApiRequest(http_request)
+    await enforce_auth_discover_rate_limit(request=st_request)
+    await enforce_auth_route_total_limit(
+        route=ROUTE_DISCOVER,
+        api_name="discover",
+        request=st_request,
+    )
     try:
         return await auth_service.discover(request.email)
-    except Exception as e:
-        log.error("[DISCOVERY]", exc_info=True)
-        raise HTTPException(status_code=500, detail=str(e))
+    except Exception:
+        log.error("[AUTH] discover failed", exc_info=True)
+        raise HTTPException(status_code=500, detail=_FAILURE_MESSAGE)
 
 
 @auth_router.get("/access", operation_id="check_organization_access")
@@ -140,6 +171,7 @@ async def update_session_identities(request: Request, payload: SessionIdentities
 @auth_router.get(
     "/sso/callback/{organization_slug}/{provider_slug}",
     operation_id="sso_callback_redirect",
+    include_in_schema=False,
 )
 async def sso_callback_redirect(
     organization_slug: str, provider_slug: str, request: Request
@@ -149,7 +181,7 @@ async def sso_callback_redirect(
 
     This endpoint:
     1. Accepts clean URL path: /auth/sso/callback/{organization_slug}/{provider_slug}
-    2. Validates the organization and provider exist
+    2. Checks that the organization has this provider and that it is active
     3. Builds SuperTokens thirdPartyId: sso:{organization_slug}:{provider_slug}
     4. Redirects to SuperTokens callback: /auth/callback/{thirdPartyId}
 
@@ -159,38 +191,32 @@ async def sso_callback_redirect(
     3. Call our sign_in_up override (creates user_identity, adds user_identities to session)
     4. Redirect to frontend with session cookie
     """
-    if not is_ee():
-        raise HTTPException(
-            status_code=404,
-            detail="SSO/OIDC is only available in EE",
-        )
-
     try:
-        # Validate organization exists
         organization = await db_manager.get_organization_by_slug(organization_slug)
-        if not organization:
-            raise HTTPException(
-                status_code=404,
-                detail=f"Organization '{organization_slug}' not found",
-            )
-
-        # Validate provider exists and is active
-        providers_dao = OrganizationProvidersDAO()
-        provider = await providers_dao.get_by_slug(
-            slug=provider_slug, organization_id=str(organization.id)
+        provider = await OrganizationProvidersDAO().get_by_slug(
+            slug=provider_slug,
+            organization_id=(
+                str(organization.id) if organization else _NO_ORGANIZATION_ID
+            ),
         )
 
-        if not provider:
-            raise HTTPException(
-                status_code=404,
-                detail=f"SSO provider '{provider_slug}' not found for organization '{organization_slug}'",
-            )
+        if not organization:
+            refusal = "organization_unknown"
+        elif not provider:
+            refusal = "provider_unknown"
+        elif not (provider.flags and provider.flags.get("is_active")):
+            refusal = "provider_inactive"
+        else:
+            refusal = None
 
-        if not (provider.flags and provider.flags.get("is_active")):
-            raise HTTPException(
-                status_code=400,
-                detail=f"SSO provider '{provider_slug}' is not active",
+        if refusal:
+            log.info(
+                "[AUTH] sso callback refused",
+                reason=refusal,
+                organization_slug=_loggable(organization_slug),
+                provider_slug=_loggable(provider_slug),
             )
+            raise HTTPException(status_code=404, detail=_SSO_LINK_NOT_VALID_MESSAGE)
 
         # Build thirdPartyId and redirect to SuperTokens callback
         third_party_id = f"sso:{organization.slug}:{provider.slug}"
@@ -209,8 +235,9 @@ async def sso_callback_redirect(
 
     except HTTPException:
         raise
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    except Exception:
+        log.error("[AUTH] sso callback failed", exc_info=True)
+        raise HTTPException(status_code=500, detail=_FAILURE_MESSAGE)
 
 
 # Note: Final SSO callback is handled by SuperTokens at /auth/callback/{thirdPartyId}

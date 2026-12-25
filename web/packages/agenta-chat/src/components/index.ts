@@ -54,11 +54,13 @@ export {ConnectionWarningStrip} from "./ConnectionWarningStrip"
 export {McpServerNoticeCard, type McpServerNoticeCardProps} from "./McpServerNoticeCard"
 export {SessionHistoryNotice, type SessionHistoryNoticeState} from "./SessionHistoryNotice"
 export {StartupActivity, WaitingForInput, WorkingDots} from "./TurnActivity"
-export {ConnectionDock, type ConnectionDockProps} from "./ConnectionDock"
+export {ConnectionDock, ConnectionPeek, type ConnectionDockProps} from "./ConnectionDock"
 export {ElicitationDock, type ElicitationDockProps} from "./ElicitationDock"
 export {ConnectionFocusProvider, type ConnectionFocusProviderProps} from "./ConnectionFocusProvider"
 export {default as QueuedMessagesDock, type QueuedMessagesDockProps} from "./QueuedMessagesDock"
 export {ChildUpdateNotice} from "./ChildUpdateNotice"
+export {ResultMention} from "./ChangeResultRow"
+export {ResultMentionsProvider} from "./resultMentions"
 export {
     default as ChatMarkdown,
     CHAT_MARKDOWN_STRUCTURAL_CLASS,

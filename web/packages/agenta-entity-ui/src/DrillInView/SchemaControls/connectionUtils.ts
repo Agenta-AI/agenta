@@ -25,6 +25,7 @@ import {
     connectionNamespaceFrom,
     connectionScopeFrom,
     explicitAgentConnection,
+    isBedrockClaudeProfile,
     type AgentConnectionNamespace,
     type SecretOwnerScope,
 } from "@agenta/entities/secret"
@@ -113,6 +114,20 @@ export function connectionFromConfig(model: unknown): ConnectionFields {
         }
     }
     return {provider: null, mode: "agenta", slug: null, namespace: null, scope: null}
+}
+
+/**
+ * The provider whose logo stands for a stored model. A built-in model's `provider` is the protocol
+ * its route speaks (`openai`), not its vendor, so its logo comes from the id's vendor prefix
+ * (`google/gemini-4-neon`), else the Agenta mark.
+ */
+export function modelIconProvider(model: unknown): string | null {
+    const modelId = modelIdFromConfig(model)
+    if (!modelId) return null
+    const vendor = modelId.includes("/") ? modelId.split("/")[0] : null
+    const connection = connectionFromConfig(model)
+    if (connection.namespace === "builtin") return vendor ?? "agenta"
+    return connection.provider ?? vendor
 }
 
 export interface ComposeModelValueArgs {
@@ -697,7 +712,11 @@ export function vaultModelGroups(
     for (const secret of secrets) {
         const slug = vaultSourceSlug(secret)
         const kind = secret.provider?.toLowerCase() || null
-        const models = (secret.models ?? []).filter(Boolean)
+        // The LLM gateway serves agents only Claude inference profiles on Bedrock; the list
+        // also holds the models a classic prompt calls.
+        const models = (secret.models ?? []).filter(
+            (id) => !!id && (kind !== "bedrock" || isBedrockClaudeProfile(id)),
+        )
         if (!slug || !models.length) continue
         if (kind && !harnessReachesCustomProviderKind(capabilities, harness, kind)) continue
         groups.push({

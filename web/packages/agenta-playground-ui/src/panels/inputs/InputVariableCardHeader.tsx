@@ -9,8 +9,9 @@ import {
 import {useT} from "@agenta/i18n"
 import inputsCatalog from "@agenta/i18n/catalogs/playground.inputs"
 import {message} from "@agenta/ui/app-message"
+import {SimpleTooltip} from "@agenta/ui/composed"
 import {TypeChip, type ChipVariant} from "@agenta/ui/type-chip"
-import {Badge, Button, SimpleTooltip} from "@agenta/ui/ui"
+import {Badge, Button} from "@agenta/ui/ui"
 import {CaretDown, CaretRight, CopySimple, Database, Info} from "@phosphor-icons/react"
 
 const EXPECTED_CHIP: Partial<Record<NonNullable<ExpectedType>, ChipVariant>> = {
@@ -78,9 +79,7 @@ export const InputVariableCardHeader = ({
     return (
         <div className="flex min-w-0 items-center justify-between gap-2">
             <div className="flex min-w-0 items-center gap-2">
-                <span className="truncate font-mono text-xs font-medium text-[var(--ag-c-1677FF)]">
-                    {name}
-                </span>
+                <span className="truncate text-code font-medium text-info">{name}</span>
                 <TypeChip variant={chipVariantFor(value, expectedType)} value={value} />
                 {helpText ? (
                     <SimpleTooltip title={helpText} side="top">
@@ -93,7 +92,7 @@ export const InputVariableCardHeader = ({
                 ) : null}
                 {isDraft ? (
                     <SimpleTooltip title={t("playground.inputs.draftHint")} side="top">
-                        <Badge variant="outlined" className="font-mono">
+                        <Badge variant="default" className="font-mono">
                             {t("playground.inputs.draft")}
                         </Badge>
                     </SimpleTooltip>

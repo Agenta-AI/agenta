@@ -121,30 +121,37 @@ def test_a_user_record_saved_under_the_starter_credits_slug_is_marked_custom():
 # Through the gateway, from the secrets list
 
 
-def test_a_bedrock_custom_record_through_the_gateway_is_marked_custom():
-    resolved = connections._resolve_from_secrets(
-        secrets=[
-            _custom_provider(
-                "my-bedrock",
-                "bedrock",
-                key=None,
-                extras={
-                    "aws_region_name": "eu-west-1",
-                    "aws_bearer_token_bedrock": "bearer-token",
-                },
-                models=["anthropic.claude-3-5-sonnet"],
-            )
-        ],
-        model=_model(
-            "my-bedrock", provider="anthropic", model="anthropic.claude-3-5-sonnet"
-        ),
-        harness="claude",
-        gateway_base_url=_GATEWAY_BASE,
-        gateway_credentials_value=_GATEWAY_CREDENTIALS,
+def _bedrock_record() -> dict:
+    return _custom_provider(
+        "my-bedrock",
+        "bedrock",
+        key=None,
+        extras={
+            "aws_region_name": "eu-west-1",
+            "aws_bearer_token_bedrock": "bearer-token",
+        },
+        models=["anthropic.claude-3-5-sonnet"],
     )
-    assert resolved.deployment == "bedrock"
+
+
+def test_a_bedrock_record_is_marked_not_custom():
+    # AWS bills a Bedrock model at the Bedrock list price, so the platform prices its spans.
+    model = _model(
+        "my-bedrock", provider="anthropic", model="anthropic.claude-3-5-sonnet"
+    )
+    for gateway in (
+        {},
+        {
+            "gateway_base_url": _GATEWAY_BASE,
+            "gateway_credentials_value": _GATEWAY_CREDENTIALS,
+        },
+    ):
+        resolved = connections._resolve_from_secrets(
+            secrets=[_bedrock_record()], model=model, harness="claude", **gateway
+        )
+        assert resolved.deployment == "bedrock"
+        assert resolved.to_wire()["customConnection"] is False
     assert "/gateways/llms/custom/my-bedrock" in resolved.endpoint.base_url
-    assert resolved.to_wire()["customConnection"] is True
 
 
 def test_a_provider_key_through_the_gateway_is_marked_not_custom():
@@ -192,6 +199,37 @@ async def test_the_live_gateway_namespace_sets_the_marker(
     )
     assert resolved.custom_connection is expected
     assert resolved.to_wire()["customConnection"] is expected
+
+
+@pytest.mark.parametrize(
+    ("namespace", "custom_provider"), [("custom", None), ("organization", True)]
+)
+async def test_a_live_bedrock_resolve_is_marked_not_custom(
+    fake_http, connection, namespace, custom_provider
+):
+    fake_http(
+        connections,
+        payload={
+            "connection": {
+                "namespace": namespace,
+                "name": "bedrock-us",
+                "provider_key": "anthropic",
+                "deployment_kind": "bedrock",
+                "model": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+                "custom_provider": custom_provider,
+            }
+        },
+    )
+    resolved = await VaultConnectionResolver(connection).resolve(
+        model=_model(
+            "bedrock-us",
+            provider="anthropic",
+            model="us.anthropic.claude-haiku-4-5-20251001-v1:0",
+        ),
+        context=RuntimeAuthContext(harness="pi_core", backend="local"),
+    )
+    assert resolved.custom_connection is False
+    assert resolved.to_wire()["customConnection"] is False
 
 
 # The wire

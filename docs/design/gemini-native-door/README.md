@@ -156,10 +156,61 @@ keeps today's OpenAI route.
   (lost connection), "Provider stopped with: MALFORMED_FUNCTION_CALL" (today's regex expects
   `finish_reason: malformed_function_call`), and the client's timeout and 429 wording.
 
+## A Gemini provider key on the same door
+
+Added for the gateway default (OpenSpec change `gateway-default-on`, milestone G3). Before it,
+the resolve turned a Gemini provider key into an OpenAI-compatible custom route, so Pi drove
+Google's OpenAI-compatible endpoint: no thinking level, no image input, and a 128k context
+default.
+
+```
+Pi google-generative-ai (its own provider `google`, pointed at the gateway by the provider override)
+  POST {gw}/gateways/llms/standard/gemini/v1beta/models/gemini-3.8-flash:streamGenerateContent?alt=sse
+  POST {gw}/gateways/llms/organization/{slug}/v1beta/models/...:streamGenerateContent?alt=sse
+  (the same two under /v1 for an older agent service)
+  X-AG-Credentials: ...    x-goog-api-key: agenta-gateway (placeholder, dropped)
+        |
+gateway: the same door and checks as the built-in route, minus the built-in guard, the
+capability allowlist and wallet admission (the customer's own key pays)
+        |
+AI Studio  POST https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:streamGenerateContent?alt=sse
+           x-goog-api-key: <the project's or organization's Gemini key>
+```
+
+- Resolve: a Gemini key resolves as provider `gemini`, deployment `direct`, with the model id
+  the direct path uses. No `protocol` hint: Pi's own `google` provider already speaks the
+  native protocol, as with the gateway off.
+- SDK: the gateway route for `gemini` ends in `/v1beta`, like the direct Gemini base, because
+  Pi's Google client appends `/models/<id>:streamGenerateContent` to a base that carries its
+  version.
+- Runner: no change. The provider override (`model-provider-override.ts`) points Pi's `google`
+  provider at the route with the gateway header and a placeholder key, as for OpenAI and
+  Anthropic keys, so Pi keeps its catalog facts for the model (thinking, images, context
+  window). A model newer than Pi is registered under `google` by the same registration plan
+  as on the direct path.
+- Key header: AI Studio's native API refuses a bearer key (401) and takes `x-goog-api-key`.
+  The gateway sends that header on this call only; the OpenAI-compatible call keeps
+  `Authorization: Bearer`. The echo scanner covers `x-goog-api-key`.
+- Body: relayed as Pi wrote it. The thinking normalization stays on the built-in route only:
+  its rules fit the three built-in models, and the thinking settings AI Studio models accept
+  differ from model to model. Pi sends what each model accepts, as it does with the gateway
+  off.
+- Stalls: the generated Gemini endpoint sets no `response_headers_timeout_seconds`, so the
+  gateway does not cut or retry a stalled call on this route, as with the gateway off.
+- Version skew: an agent service older than this change builds the `/v1` base for a
+  `gemini` + `direct` answer, and an older runner points Pi's `google` provider at it, so Pi
+  calls `.../standard/gemini/v1/models/<id>:streamGenerateContent`. The gateway serves the
+  native operation under `/v1` too, on the same handler. An older API still answers `openai` +
+  `custom`, and every newer agent service and runner keep the OpenAI-compatible route for it.
+- The OpenAI-compatible route for a Gemini key (`/standard/gemini/v1/chat/completions`) stays
+  for other callers.
+- Stall check: `api/oss/tests/manual/gateways/gemini_native_stall_check.py` runs follow-ups
+  with two signed tool calls on both routes, against Google directly or through a gateway.
+
 ## Version skew
 
 API, agent service (SDK) and runner deploy apart. Each new field is optional and ignored by
-older readers, so every order is safe:
+older readers, so every order is safe (a Gemini provider key: see the section above):
 
 | API | SDK | Runner | Result |
 |---|---|---|---|

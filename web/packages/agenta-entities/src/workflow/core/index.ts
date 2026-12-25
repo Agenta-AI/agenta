@@ -36,6 +36,7 @@ export {
     windowingResponseSchema,
     // URI utilities
     parseWorkflowKeyFromUri,
+    isAgentUri,
     buildWorkflowUri,
     generateSlug,
     // Workflow type utilities

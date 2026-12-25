@@ -17,8 +17,7 @@ export type ArchiveOutcome =
     | {status: "failed"}
 
 /**
- * Archive evaluators, with the toasts. An automatic evaluator that an evaluation run uses is not
- * archived. Whether an evaluator is automatic comes from the evaluator itself, never from the tab
+ * An automatic evaluator that an evaluation run uses is not archived. Whether an evaluator is automatic comes from the evaluator itself, never from the tab
  * the reader is on. A second call while one runs does nothing and reports `failed` without a toast.
  */
 export const useArchiveEvaluators = (projectId: string) => {

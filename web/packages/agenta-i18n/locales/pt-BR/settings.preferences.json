@@ -1,8 +1,6 @@
 {
     "appearance": "Aparência",
     "beta": "Beta",
-    "betaDeveloperMode": "Usar o novo modo de desenvolvedor beta",
-    "betaDeveloperModeDescription": "O modo de desenvolvedor permanece no novo app e mostra a seção Desenvolvedor, em vez de abrir o app clássico.",
     "channelDebug": "Depuração de canais",
     "channelDebugDescription": "Mostrar espaços, threads e eventos brutos dos canais nas configurações de Canais.",
     "channelProbe": "Sonda de canais da Agenta",
@@ -11,6 +9,9 @@
     "debuggingDescription": "Ferramentas para inspecionar execuções e canais.",
     "developerMode": "Modo de desenvolvedor",
     "developerModeDescription": "Mostrar Avaliação, Gerenciamento de prompts e Rastreamento na navegação.",
+    "dictationBrowserLanguage": "Idioma do navegador ({{language}})",
+    "dictationLanguage": "Idioma do ditado",
+    "dictationLanguageDescription": "O idioma e o sotaque que você usa ao ditar uma mensagem. Escolha seu sotaque para ter menos palavras erradas.",
     "featureFlags": "Sinalizadores de recursos",
     "language": "Idioma",
     "playgroundInspector": "Inspetor do Playground",

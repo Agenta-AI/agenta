@@ -6,7 +6,7 @@ import pytest
 
 from ee.src.apis.fastapi.billing import router as billing_router_module
 from ee.src.apis.fastapi.billing.router import BillingRouter
-from ee.src.core.access.entitlements.types import DefaultPlan
+from ee.src.core.access.entitlements.types import DefaultPlan, Gauge
 from ee.src.core.subscriptions.types import Event
 
 
@@ -83,14 +83,16 @@ async def test_handle_events_reads_subscription_created_metadata_from_stripe_obj
     request = DummyRequest()
 
     monkeypatch.setattr(billing_router_module.env.stripe, "api_key", "sk_test_123")
-    monkeypatch.setattr(billing_router_module.env.stripe, "webhook_secret", None)
+    monkeypatch.setattr(
+        billing_router_module.env.stripe, "webhook_secret", "whsec_test"
+    )
     monkeypatch.setattr(
         billing_router_module,
         "_load_stripe",
         lambda: SimpleNamespace(
             api_key="sk_test_123",
-            Event=SimpleNamespace(
-                construct_from=lambda payload, api_key: SimpleNamespace(
+            Webhook=SimpleNamespace(
+                construct_event=lambda payload, sig, secret: SimpleNamespace(
                     type="customer.subscription.created",
                     data=SimpleNamespace(
                         object=SimpleNamespace(
@@ -133,14 +135,16 @@ async def test_handle_events_reads_invoice_metadata_from_stripe_objects(monkeypa
     request = DummyRequest()
 
     monkeypatch.setattr(billing_router_module.env.stripe, "api_key", "sk_test_123")
-    monkeypatch.setattr(billing_router_module.env.stripe, "webhook_secret", None)
+    monkeypatch.setattr(
+        billing_router_module.env.stripe, "webhook_secret", "whsec_test"
+    )
     monkeypatch.setattr(
         billing_router_module,
         "_load_stripe",
         lambda: SimpleNamespace(
             api_key="sk_test_123",
-            Event=SimpleNamespace(
-                construct_from=lambda payload, api_key: SimpleNamespace(
+            Webhook=SimpleNamespace(
+                construct_event=lambda payload, sig, secret: SimpleNamespace(
                     type="invoice.payment_succeeded",
                     data=SimpleNamespace(
                         object=SimpleNamespace(
@@ -323,13 +327,15 @@ def _payment_failed_event(organization_id: str = "org_456", shape: str = "2023-1
 
 def _install_stripe(monkeypatch, event):
     monkeypatch.setattr(billing_router_module.env.stripe, "api_key", "sk_test_123")
-    monkeypatch.setattr(billing_router_module.env.stripe, "webhook_secret", None)
+    monkeypatch.setattr(
+        billing_router_module.env.stripe, "webhook_secret", "whsec_test"
+    )
     monkeypatch.setattr(
         billing_router_module,
         "_load_stripe",
         lambda: SimpleNamespace(
             api_key="sk_test_123",
-            Event=SimpleNamespace(construct_from=lambda payload, api_key: event),
+            Webhook=SimpleNamespace(construct_event=lambda payload, sig, secret: event),
         ),
     )
 
@@ -502,3 +508,49 @@ async def test_a_payment_failure_after_the_cancellation_is_acknowledged(monkeypa
         and "sub_123" in line
         for line in infos
     )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "cloud, plan, members",
+    [
+        # Self-hosted counts the organization's members, owner included.
+        (False, DefaultPlan.SELF_HOSTED_COMMUNITY.value, 3),
+        # Cloud bills per seat from the gauge, so it keeps reading the gauge.
+        (True, DefaultPlan.CLOUD_V0_PRO.value, 7),
+    ],
+)
+async def test_usage_members_count(monkeypatch, cloud, plan, members):
+    organization_id = "00000000-0000-0000-0000-000000000001"
+    gauge = SimpleNamespace(value=7)
+    router = BillingRouter(
+        subscription_service=SimpleNamespace(
+            read=AsyncMock(return_value=SimpleNamespace(plan=plan, anchor=1))
+        ),
+        meters_service=SimpleNamespace(
+            fetch=AsyncMock(
+                side_effect=lambda *, scope, key, period: (
+                    [gauge] if key.name == "USERS" else []
+                )
+            )
+        ),
+    )
+    count = AsyncMock(return_value=3)
+    monkeypatch.setattr(billing_router_module, "is_cloud", lambda: cloud)
+    monkeypatch.setattr(
+        billing_router_module,
+        "get_auth_scope",
+        lambda: SimpleNamespace(organization_id=organization_id),
+    )
+    monkeypatch.setattr(billing_router_module, "scope_from", lambda scope: None)
+    monkeypatch.setattr(
+        billing_router_module.db_manager, "count_organization_members", count
+    )
+
+    usage = await router.fetch_usage()
+
+    assert usage[Gauge.USERS]["value"] == members
+    if cloud:
+        count.assert_not_awaited()
+    else:
+        count.assert_awaited_once_with(organization_id)

@@ -1,4 +1,5 @@
 import {deriveEvaluationKind, type EvaluationRun} from "@agenta/entities/evaluationRun"
+import {DotsVerticalIcon} from "@agenta/ui/icons"
 import {
     Button,
     DropdownMenu,
@@ -7,16 +8,7 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from "@agenta/ui/ui"
-import {
-    Copy,
-    Database,
-    DotsThreeVertical,
-    Note,
-    Play,
-    Rocket,
-    Stop,
-    Trash,
-} from "@phosphor-icons/react"
+import {Copy, Database, Note, Play, Rocket, Stop, Trash} from "@phosphor-icons/react"
 
 import {isRunActive, isRunClosed, readRunReferences} from "./runReferences"
 import type {RunRowActions} from "./useRunRowActions"
@@ -34,17 +26,11 @@ export const RunRowMenu = ({run, actions}: {run: EvaluationRun; actions: RunRowA
     return (
         <DropdownMenu>
             <DropdownMenuTrigger asChild>
-                <Button
-                    type="button"
-                    size="icon-xs"
-                    variant="ghost"
-                    aria-label="Run actions"
-                    className="hover:bg-foreground/10 dark:hover:bg-foreground/15"
-                >
-                    <DotsThreeVertical aria-hidden className="size-3.5" weight="bold" />
+                <Button type="button" size="icon-xs" variant="ghost" aria-label="Run actions">
+                    <DotsVerticalIcon aria-hidden />
                 </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-[220px]">
+            <DropdownMenuContent align="end" className="w-60">
                 <DropdownMenuItem onSelect={() => actions.open(run)}>
                     <Note aria-hidden size={14} />
                     Open details

@@ -163,8 +163,13 @@ class TestRequirementsOfUserItems:
                 assert item["reason"] == "not_found"
                 continue
             assert item["reason"] == "needs_personal_account"
-            # An API key is not a person: nobody can set up its own account.
-            assert "fix" not in item
+            if key == "subscription:user/claude":
+                # A login is set up in the app only: no fix on any credential.
+                assert "fix" not in item
+                continue
+            # A personal key is its user (service-identity): the user sets up
+            # their own account, so the item carries the fix.
+            assert "fix" in item
         assert by_key["subscription:user/claude"]["blocks_run"] is True
         assert by_key["app_connection:user/gmail"]["blocks_run"] is False
         assert by_key["app_connection:user/gmail"]["paths"] == [

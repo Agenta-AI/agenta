@@ -4,7 +4,7 @@ import {projectRouteSegment, type MobileProject} from "@/lib/context"
  * A project row that can be routed to: `/w/:segment/p/:project_id` needs both halves. Its
  * `workspace_id` here is the route segment, the organization id (workspace removal step 2).
  */
-export type RoutableProject = MobileProject & {
+type RoutableProject = MobileProject & {
     workspace_id: string
     /** The workspace id the API answered (a legacy id on an older pod), for saved pairs. */
     legacy_workspace_id?: string | null

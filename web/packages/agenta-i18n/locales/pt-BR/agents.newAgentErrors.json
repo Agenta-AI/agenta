@@ -1,4 +1,5 @@
 {
     "openFailed": "Agente criado, mas não foi possível abri-lo: encontre-o em Agentes",
+    "builderOpenFailed": "Não foi possível abrir o Builder; tente novamente",
     "templateRetry": "Não foi possível carregar este modelo; tente novamente"
 }

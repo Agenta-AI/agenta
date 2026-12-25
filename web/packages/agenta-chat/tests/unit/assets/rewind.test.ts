@@ -1,7 +1,7 @@
 import type {UIMessage} from "ai"
 import {describe, expect, it} from "vitest"
 
-import {messageText, sideEffectingToolsInRange} from "../../../src/assets/rewind"
+import {sideEffectingToolsInRange} from "../../../src/assets/rewind"
 
 const textMessage = (id: string, text: string): UIMessage =>
     ({id, role: "user", parts: [{type: "text", text}]}) as unknown as UIMessage
@@ -12,32 +12,6 @@ const toolMessage = (id: string, toolName: string, state: string): UIMessage =>
         role: "assistant",
         parts: [{type: `tool-${toolName}`, state}],
     }) as unknown as UIMessage
-
-describe("messageText", () => {
-    it("concatenates a message's text parts", () => {
-        const message = {
-            id: "m1",
-            role: "user",
-            parts: [
-                {type: "text", text: "hello "},
-                {type: "text", text: "world"},
-            ],
-        } as unknown as UIMessage
-        expect(messageText(message)).toBe("hello world")
-    })
-
-    it("ignores non-text parts", () => {
-        const message = {
-            id: "m1",
-            role: "assistant",
-            parts: [
-                {type: "text", text: "ok"},
-                {type: "tool-search_docs", state: "output-available"},
-            ],
-        } as unknown as UIMessage
-        expect(messageText(message)).toBe("ok")
-    })
-})
 
 describe("sideEffectingToolsInRange", () => {
     it("reports a side-effecting tool that already produced output", () => {
@@ -51,6 +25,26 @@ describe("sideEffectingToolsInRange", () => {
     it("ignores read-only tools even when they ran", () => {
         const messages = [toolMessage("m1", "search_docs", "output-available")]
         expect(sideEffectingToolsInRange(messages)).toEqual([])
+    })
+
+    it("ignores tools named for reading, also under an MCP wrapper", () => {
+        const messages = [
+            toolMessage("m1", "mcp__agenta-tools__list_schedules", "output-available"),
+            toolMessage("m2", "read_agent_config", "output-available"),
+            toolMessage("m3", "mcp__agenta-tools__rename_session", "output-available"),
+        ]
+        expect(sideEffectingToolsInRange(messages)).toEqual(["mcp__agenta-tools__rename_session"])
+    })
+
+    it("keeps a reading verb that also writes", () => {
+        const messages = [
+            toolMessage("m1", "find_and_replace", "output-available"),
+            toolMessage("m2", "get_or_create_issue", "output-available"),
+        ]
+        expect(sideEffectingToolsInRange(messages)).toEqual([
+            "find_and_replace",
+            "get_or_create_issue",
+        ])
     })
 
     it("ignores tool calls that never ran (still pending, denied, or errored)", () => {

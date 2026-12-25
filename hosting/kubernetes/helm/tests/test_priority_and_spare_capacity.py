@@ -38,7 +38,13 @@ BASE_ARGS = [
     "--set",
     "agenta.authKey=test-auth-key",
     "--set",
+    "supertokens.apiKey=test-only-supertokens-core-key-0000",  # gitleaks:allow
+    "--set",
     "agenta.cryptKey=test-crypt-key",
+    "--set",
+    "agenta.adminKey=test-admin-key-0123456789abcdef0123",  # gitleaks:allow
+    "--set",
+    "agenta.maintenanceKey=test-maintenance-key-0123456789abcdef",  # gitleaks:allow
     "--set",
     "agenta.servicesInternalKey=test-services-internal-key",
     "--set",
@@ -53,7 +59,6 @@ BASE_ARGS = [
 # values key -> app.kubernetes.io/component label of the rendered workload
 WORKLOADS = {
     "api": "api",
-    "web": "web",
     "webMobile": "web-mobile",
     "services": "services",
     "agentRunner": "runner",

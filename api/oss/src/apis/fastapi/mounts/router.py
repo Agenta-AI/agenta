@@ -26,6 +26,7 @@ from oss.src.core.apps.scope_token import (
     mint as mint_app_scope,
 )
 from oss.src.apis.fastapi.sharing.utils import (
+    agent_read_scope_for_request,
     agent_resource,
     allow_mount,
     allow_resource,
@@ -36,7 +37,9 @@ from oss.src.core.sharing.service import get_sharing_service
 from oss.src.core.sharing.types import HOME_DRIVE_NOT_ALLOWED
 from oss.src.core.tools.dtos import AgentError
 from oss.src.middlewares.auth import run_agent_id_of_request
+from oss.src.core.mounts.listing import with_access_and_users
 from oss.src.core.mounts.service import MountsService
+from oss.src.core.workflows.service import WorkflowsService
 from oss.src.core.mounts.types import (
     MountArtifactIdInvalid,
     MountArtifactNotFound,
@@ -191,8 +194,10 @@ class MountsRouter:
         self,
         *,
         mounts_service: MountsService,
+        workflows_service: WorkflowsService,
     ):
         self.mounts_service = mounts_service
+        self.workflows_service = workflows_service
 
         # Main mounts surface: /mounts/...
         self.router = APIRouter()
@@ -473,8 +478,14 @@ class MountsRouter:
                 permission=Permission.VIEW_MOUNTS,
             )
         ]
+        mounts = await with_access_and_users(
+            kept,
+            project_id=UUID(request.state.project_id),
+            workflows_service=self.workflows_service,
+            read_scope=await agent_read_scope_for_request(request),
+        )
 
-        return MountsResponse(count=len(kept), mounts=kept)
+        return MountsResponse(count=len(mounts), mounts=mounts)
 
     @intercept_exceptions()
     @handle_mount_exceptions()

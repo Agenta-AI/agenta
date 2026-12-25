@@ -1,5 +1,6 @@
 import {UserAuthorLabel} from "@agenta/entities/shared/user"
 import type {Testset} from "@agenta/entities/testset"
+import {DotsVerticalIcon} from "@agenta/ui/icons"
 import {
     Button,
     DropdownMenu,
@@ -8,7 +9,7 @@ import {
     DropdownMenuTrigger,
     Spinner,
 } from "@agenta/ui/ui"
-import {ArrowCounterClockwise, DotsThreeVertical, Eye, Hash} from "@phosphor-icons/react"
+import {ArrowCounterClockwise, Eye, Hash} from "@phosphor-icons/react"
 
 import {formatTestsetDate} from "../list/formatTestsetDate"
 
@@ -49,27 +50,24 @@ export const ArchivedTestsetRowCells = ({
 
     return (
         <>
-            <span
-                className="block truncate text-[14px] font-medium leading-[18px] text-foreground"
-                title={row.name}
-            >
+            <span className="block truncate text-body font-medium text-foreground" title={row.name}>
                 {row.name}
             </span>
             {narrow ? null : (
-                <span className="block truncate text-[13px] text-placeholder">
+                <span className="block truncate text-label text-muted-foreground">
                     {formatTestsetDate(row.created_at)}
                 </span>
             )}
             {narrow ? null : (
-                <span className="block min-w-0 truncate text-[13px] text-muted-foreground">
+                <span className="block min-w-0 truncate text-label text-muted-foreground">
                     <UserAuthorLabel userId={row.created_by_id} showAvatar fallback="—" />
                 </span>
             )}
-            <span className="block truncate text-[13px] text-placeholder">
+            <span className="block truncate text-label text-muted-foreground">
                 {formatTestsetDate(row.deleted_at)}
             </span>
             {narrow ? null : (
-                <span className="block min-w-0 truncate text-[13px] text-muted-foreground">
+                <span className="block min-w-0 truncate text-label text-muted-foreground">
                     <UserAuthorLabel
                         userId={row.deleted_by_id}
                         showYouLabel
@@ -95,12 +93,11 @@ export const ArchivedTestsetRowCells = ({
                                 size="icon-xs"
                                 variant="ghost"
                                 aria-label="Test set actions"
-                                className="hover:bg-foreground/10 dark:hover:bg-foreground/15"
                             >
-                                <DotsThreeVertical aria-hidden className="size-3.5" weight="bold" />
+                                <DotsVerticalIcon aria-hidden />
                             </Button>
                         </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end" className="w-[200px]">
+                        <DropdownMenuContent align="end" className="w-60">
                             <DropdownMenuItem onSelect={onOpen}>
                                 <Eye aria-hidden size={14} />
                                 View details

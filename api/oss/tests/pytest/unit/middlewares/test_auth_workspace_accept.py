@@ -18,6 +18,7 @@ import oss.src.services.db_manager as db_manager_module
 from oss.src.core.memberships.dtos import MembershipPolicy
 from oss.src.core.memberships.service import MembershipsService
 from oss.src.middlewares import auth
+from oss.src.routers import user_profile
 from oss.src.utils.caching import _pack
 from oss.src.utils.exceptions import UnauthorizedException
 from oss.tests.pytest.utils.memberships import InMemoryMembershipsDAO, make_summary
@@ -115,7 +116,10 @@ def world(monkeypatch):
     state = SimpleNamespace(oldest_organization=str(organization_id))
 
     async def _get_session(request):
-        return SimpleNamespace(get_user_id=lambda: "supertokens-user")
+        return SimpleNamespace(
+            get_user_id=lambda: "supertokens-user",
+            get_handle=lambda: "session-handle",
+        )
 
     async def _get_project_by_id(project_id):
         reads.append("get_project_by_id")
@@ -377,9 +381,16 @@ async def test_bearer_without_parameters_ignores_a_state_cached_by_old_code(worl
 
 
 async def test_bearer_without_parameters_and_no_membership_at_all_is_refused(world):
+    # Only the profile, the project list and the organization list are open to a
+    # person without an organization.
     world.state.oldest_organization = None
-    with pytest.raises(UnauthorizedException):
-        await _bearer(world)
+    with pytest.raises(HTTPException) as error:
+        await _bearer(world, path="/apps/")
+    assert error.value.status_code == 401
+    # Not cached, so the profile and the project list still answer afterwards.
+    assert not _denied(world)
+    state = await _bearer(world, path="/profile")
+    assert state.project_id is None
 
 
 # --- API key ----------------------------------------------------------------- #
@@ -395,6 +406,9 @@ async def test_apikey_project_without_workspace_answers_the_organization_id(
             id=key_id,
             project_id=world.no_workspace.project_id,
             created_by_id=world.user,
+            service_account_id=None,
+            is_personal=True,
+            expiration_date=None,
             user=SimpleNamespace(email="member@test.agenta.ai"),
         )
 
@@ -404,7 +418,7 @@ async def test_apikey_project_without_workspace_answers_the_organization_id(
     monkeypatch.setattr(auth.api_key_service, "use_api_key", _use_api_key)
     monkeypatch.setattr(auth, "get_cache", _no_cache)
     request = _request()
-    await auth.verify_apikey_token(request=request, apikey_token="key")
+    await auth.verify_apikey_token(request=request, apikey_token="k.key")
     assert request.state.workspace_id == str(world.organization_id)
     assert request.state.organization_id == str(world.organization_id)
 
@@ -496,3 +510,123 @@ async def test_bearer_without_parameters_reads_nothing_more_for_a_default_member
     assert state.project_id == str(world.project.project_id)
     assert world.dao.reads == ["fetch_membership_row"]
     assert picked == []
+
+
+# --- a person without an organization ------------------------------------------- #
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/projects/",
+        "/api/projects/",
+        "/profile",
+        "/profile/",
+        "/organizations/",
+        "/api/organizations",
+        # The instance setting the app reads at start; a refusal looped the session
+        # refresh on the no-organization screen.
+        "/instance/telemetry",
+        "/api/instance/telemetry",
+    ],
+)
+async def test_bearer_without_organization_reads_the_profile_and_lists(world, path):
+    # Sign-up at the instance's organization limit leaves the person without one.
+    world.state.oldest_organization = None
+
+    state = await _bearer(world, path=path)
+
+    assert str(state.user_id) == str(world.user)
+    assert state.project_id is None
+    assert state.organization_id is None
+    assert world.reads == ["fetch_oldest_organization_id"]
+    assert not _denied(world)
+
+
+async def test_a_person_without_organization_reads_their_own_profile(
+    world, monkeypatch
+):
+    # The invitation screen reads the profile before it accepts, so a 403 here kept an
+    # invited person out.
+    world.state.oldest_organization = None
+    request = _request("/profile")
+    await auth.verify_bearer_token(request=request, bearer_token="token")
+
+    async def _no_cache(**kwargs):
+        return None
+
+    async def _user(*, user_id):
+        return SimpleNamespace(
+            id=user_id,
+            uid="uid",
+            email="member@test.agenta.ai",
+            username="member",
+            created_at="2026-01-01",
+            updated_at="2026-01-01",
+        )
+
+    monkeypatch.setattr(user_profile, "get_cache", _no_cache)
+    monkeypatch.setattr(user_profile, "set_cache", _no_cache)
+    monkeypatch.setattr(user_profile.db_manager, "get_user_with_id", _user)
+
+    profile = await user_profile.user_profile(request)
+
+    assert profile.id == str(world.user)
+    # A person, but no authority: nothing in an organization opens with this request.
+    assert request.state.authority is None
+    assert auth._build_request_access_from_state(request) is None
+
+
+async def test_the_invite_accept_route_marks_the_requested_tenant_unverified(world):
+    # No membership yet: the invite route resolves the project without the check.
+    state = await _bearer(
+        world,
+        project_id=world.project.project_id,
+        path="/organizations/x/workspaces/y/invite/accept",
+    )
+    assert state.membership_unverified is True
+
+    world.member()
+    other = await _bearer(world, project_id=world.project.project_id)
+    assert getattr(other, "membership_unverified", False) is False
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/gateways/mcps/builtin/github/invite/accept",
+        "/api/gateways/mcps/builtin/github/x/invite/accept",
+        "/organizations/x/workspaces/y/invite/accept/more",
+    ],
+)
+async def test_a_path_that_only_contains_the_invite_text_checks_membership(world, path):
+    # Not a member of the requested project: the membership check refuses.
+    with pytest.raises(HTTPException):
+        await _bearer(world, project_id=world.project.project_id, path=path)
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/organizations/x/workspaces/y/invite/accept",
+        "/api/organizations/x/workspaces/y/invite/accept",
+    ],
+)
+async def test_the_invite_accept_route_itself_is_matched(world, path):
+    state = await _bearer(world, project_id=world.project.project_id, path=path)
+    assert state.membership_unverified is True
+
+
+def test_invitation_policy_skip_matches_whole_routes_only():
+    for path in (
+        "/organizations/x/workspaces/y/invite",
+        "/organizations/x/workspaces/y/invite/resend",
+        "/api/organizations/x/workspaces/y/invite/accept",
+    ):
+        assert auth._INVITATION_POLICY_ROUTE_RE.match(path), path
+    for path in (
+        "/gateways/mcps/builtin/github/invite",
+        "/gateways/mcps/builtin/github/invite/accept",
+        "/organizations/x/workspaces/y/invite/other",
+    ):
+        assert not auth._INVITATION_POLICY_ROUTE_RE.match(path), path

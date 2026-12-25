@@ -18,7 +18,7 @@ on:
       - '.github/workflows/17-check-mobile.yml'
   # Dispatch builds an ad-hoc image (a preview, a one-off test). It is NOT the release
   # path: `43 - Release to GHCR` in agenta_cloud publishes agenta-web-mobile:vX.Y.Z and
-  # moves :latest, the same as it does for api, web, services and runner. There is
+  # moves :latest, the same as it does for api, services and runner. There is
   # deliberately no `latest` option here — self-hosters pull :latest by default, so a
   # manual build must not be able to take that tag away from the released version.
   workflow_dispatch:
@@ -46,15 +46,17 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
 
       - name: Install pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
         with:
           package_json_file: web/package.json
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
           cache: 'pnpm'
@@ -63,7 +65,7 @@ jobs:
       - name: Install dependencies
         run: cd web && pnpm install --frozen-lockfile
 
-      - name: Typecheck @agenta/mobile
+      - name: Typecheck @agenta/mobile (tsgo)
         run: cd web && pnpm turbo run types:check --filter=@agenta/mobile --filter=@agenta/chat
 
   prepare:
@@ -72,10 +74,11 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       image_tag: ${{ steps.meta.outputs.image_tag }}
-      cache_scope: ${{ steps.meta.outputs.cache_scope }}
       push: ${{ steps.meta.outputs.push }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
 
       - name: Determine build metadata
         id: meta
@@ -94,17 +97,10 @@ jobs:
           if [ -n "$PR" ]; then
             TAG="pr-${PR}-${SHA}"
             PUSH=false
-            CACHE_SCOPE="pr-${PR}"
           else
             TAG="${INPUT_TAG:-manual-${SHA}}"
             PUSH="$INPUT_PUSH"
-            REF="$(printf "%s" "${GITHUB_REF_NAME}" | tr '[:upper:]' '[:lower:]' | tr -cs 'a-z0-9._-' '-')"
-            REF="${REF#-}"
-            REF="${REF%-}"
-            CACHE_SCOPE="${REF:-manual}"
           fi
-
-          CACHE_SCOPE="${CACHE_SCOPE:0:80}"
 
           # `image_tag` is interpolated into later `run:` blocks, so it must be a Docker tag and
           # nothing else. `case` matches the WHOLE value, including any newline — a line-based
@@ -129,13 +125,14 @@ jobs:
           fi
 
           echo "image_tag=${TAG}" >> "$GITHUB_OUTPUT"
-          echo "cache_scope=${CACHE_SCOPE}" >> "$GITHUB_OUTPUT"
           echo "push=${PUSH}" >> "$GITHUB_OUTPUT"
 
+  # build-image runs the repository's checks on the image with a read-only
+  # token. push-image, only for a manual start with push=true, builds the same
+  # commit again and pushes it; it runs no repository script.
   build-image:
     permissions:
       contents: read
-      packages: write
     name: build-image
     # Also `typecheck`, not just `prepare`: `web/mobile/next.config.ts` sets
     # `typescript.ignoreBuildErrors: true`, so the build and the smoke test can both pass while
@@ -157,45 +154,31 @@ jobs:
             runner: ubuntu-24.04-arm
             platform: linux/arm64
     steps:
-      - uses: actions/checkout@v6
-
-      - name: Log in to GHCR
-        if: needs.prepare.outputs.push == 'true'
-        uses: docker/login-action@v3
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
+          persist-credentials: false
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Build per-arch image
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: web
           file: web/mobile/docker/Dockerfile.gh
-          push: ${{ needs.prepare.outputs.push == 'true' }}
-          load: ${{ needs.prepare.outputs.push != 'true' }}
+          push: false
+          load: true
           platforms: ${{ matrix.platform }}
           # Mirror 42-railway-build: no provenance/SBOM attestations (they add
           # unknown/unknown manifest entries we don't consume).
           provenance: false
           sbom: false
-          tags: ghcr.io/agenta-ai/agenta-web-mobile:${{ needs.prepare.outputs.image_tag }}-${{ matrix.arch }}
-          # Per-arch cache refs so amd64 and arm64 don't clobber each other.
-          # cache-to is push-gated: PR runs (incl. forks) have no registry write.
-          cache-from: |
-            type=registry,ref=ghcr.io/agenta-ai/agenta-web-mobile:buildcache-shared-${{ matrix.arch }}
-            type=registry,ref=ghcr.io/agenta-ai/agenta-web-mobile:buildcache-${{ needs.prepare.outputs.cache_scope }}-${{ matrix.arch }}
-          cache-to: ${{ needs.prepare.outputs.push == 'true' && format('type=registry,ref=ghcr.io/agenta-ai/agenta-web-mobile:buildcache-shared-{0},mode=max', matrix.arch) || '' }}
+          tags: ghcr.io/agenta-ai/agenta-preview-web-mobile:${{ needs.prepare.outputs.image_tag }}-${{ matrix.arch }}
+          # Preview builds use no registry build cache. Each build starts cold.
 
       - name: Smoke-test the image serves /m
         run: |
-          IMAGE="ghcr.io/agenta-ai/agenta-web-mobile:${{ needs.prepare.outputs.image_tag }}-${{ matrix.arch }}"
-          if [ "${{ needs.prepare.outputs.push }}" = "true" ]; then
-            docker pull "$IMAGE"
-          fi
+          IMAGE="ghcr.io/agenta-ai/agenta-preview-web-mobile:${{ needs.prepare.outputs.image_tag }}-${{ matrix.arch }}"
           docker run -d --name mobile-smoke -p 3000:3000 "$IMAGE"
           # Every request is bounded. A container that accepts the connection but never answers
           # would otherwise hang until the job timeout, with no diagnostic.
@@ -221,8 +204,8 @@ jobs:
           }
           expect_status /m 200
           expect_status /m/__env.js 200
-          # basePath /m owns the prefix, so the bare root belongs to nothing.
-          expect_status / 404
+          # Root URLs are old desktop links: next.config.ts redirects them into /m.
+          expect_status / 307
           docker rm -f mobile-smoke
 
       - name: Check first-load JavaScript budget (/m must not get heavier)
@@ -230,7 +213,7 @@ jobs:
         # build manifest and the static chunks out of the image the previous step built.
         if: matrix.arch == 'amd64'
         run: |
-          IMAGE="ghcr.io/agenta-ai/agenta-web-mobile:${{ needs.prepare.outputs.image_tag }}-${{ matrix.arch }}"
+          IMAGE="ghcr.io/agenta-ai/agenta-preview-web-mobile:${{ needs.prepare.outputs.image_tag }}-${{ matrix.arch }}"
           docker create --name mobile-speed "$IMAGE" >/dev/null
           # Copy only what the script reads. The whole folder holds dangling symlinks that `docker cp` rejects.
           mkdir -p "$RUNNER_TEMP/mobile-next"
@@ -241,42 +224,90 @@ jobs:
 
       - name: Verify image runs as non-root
         run: |
-          IMAGE="ghcr.io/agenta-ai/agenta-web-mobile:${{ needs.prepare.outputs.image_tag }}-${{ matrix.arch }}"
+          IMAGE="ghcr.io/agenta-ai/agenta-preview-web-mobile:${{ needs.prepare.outputs.image_tag }}-${{ matrix.arch }}"
           USER=$(docker inspect --format='{{.Config.User}}' "$IMAGE")
           if [ -z "$USER" ] || [ "$USER" = "root" ] || [ "$USER" = "0" ]; then
-            echo "::error::agenta-web-mobile (${{ matrix.arch }}) runs as root (User='${USER}')"
+            echo "::error::agenta-preview-web-mobile (${{ matrix.arch }}) runs as root (User='${USER}')"
             exit 1
           fi
           echo "PASS: runs as User='${USER}'"
 
       - name: Summary
         run: |
-          IMAGE="ghcr.io/agenta-ai/agenta-web-mobile:${{ needs.prepare.outputs.image_tag }}-${{ matrix.arch }}"
+          IMAGE="ghcr.io/agenta-ai/agenta-preview-web-mobile:${{ needs.prepare.outputs.image_tag }}-${{ matrix.arch }}"
           SIZE="$(docker image ls --format '{{.Size}}' "$IMAGE" | head -1)"
-          echo "- Built \`agenta-web-mobile:${{ needs.prepare.outputs.image_tag }}-${{ matrix.arch }}\` (${SIZE}), smoke on /m passed" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Built \`agenta-preview-web-mobile:${{ needs.prepare.outputs.image_tag }}-${{ matrix.arch }}\` (${SIZE}), smoke on /m passed" >> "$GITHUB_STEP_SUMMARY"
 
-  merge-manifests:
+  push-image:
     permissions:
       contents: read
       packages: write
-    name: merge-manifest
+    name: push-image
     needs: [prepare, build-image]
     if: needs.prepare.outputs.push == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        arch:
+          - amd64
+          - arm64
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+            platform: linux/amd64
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+            platform: linux/arm64
     steps:
+      # The build context only. No script from it runs in this job.
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
       - name: Log in to GHCR
-        uses: docker/login-action@v3
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build and push per-arch image
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with:
+          context: web
+          file: web/mobile/docker/Dockerfile.gh
+          push: true
+          platforms: ${{ matrix.platform }}
+          provenance: false
+          sbom: false
+          tags: ghcr.io/agenta-ai/agenta-preview-web-mobile:${{ needs.prepare.outputs.image_tag }}-${{ matrix.arch }}
+
+  merge-manifests:
+    permissions:
+      contents: read
+      packages: write
+    name: merge-manifest
+    needs: [prepare, push-image]
+    if: needs.prepare.outputs.push == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Log in to GHCR
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Stitch per-arch tags into manifest list
         env:
-          IMAGE: ghcr.io/agenta-ai/agenta-web-mobile
+          IMAGE: ghcr.io/agenta-ai/agenta-preview-web-mobile
           TAG: ${{ needs.prepare.outputs.image_tag }}
         run: |
           set -euo pipefail
@@ -284,4 +315,4 @@ jobs:
             -t "${IMAGE}:${TAG}" \
             "${IMAGE}:${TAG}-amd64" \
             "${IMAGE}:${TAG}-arm64"
-          echo "- Merged \`agenta-web-mobile:${TAG}\` (linux/amd64 + linux/arm64)" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Merged \`agenta-preview-web-mobile:${TAG}\` (linux/amd64 + linux/arm64)" >> "$GITHUB_STEP_SUMMARY"

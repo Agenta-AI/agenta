@@ -1,13 +1,13 @@
 /** The two connected halves of the Subagents section: the picker and the saved list. */
 import {useCallback, useEffect, useMemo} from "react"
 
-import {agentIconAtomFamily, workflowMolecule} from "@agenta/entities/workflow"
-import {agentIconChrome} from "@agenta/ui/agent-icon"
 import type {
     WorkflowReferenceBridge,
     WorkflowReferencePayload,
     WorkflowReferenceUI,
-} from "@agenta/ui/drill-in"
+} from "@agenta/editor/drill-in"
+import {agentIconAtomFamily, workflowMolecule} from "@agenta/entities/workflow"
+import {agentIconChrome} from "@agenta/ui/agent-icon"
 import {Robot} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
@@ -172,9 +172,8 @@ export function ConnectedSubagentList({
             const workflowId = bySlug[slug]?.workflowId
             const chrome = agentIconChrome(workflowId ? (iconById.get(workflowId) ?? null) : null, {
                 size: 15,
-                fallbackGlyph: <Robot size={15} weight="fill" />,
-                fallbackClassName:
-                    "bg-[var(--ag-colorFillSecondary)] text-[var(--ag-colorTextSecondary)]",
+                fallbackGlyph: <Robot size={15} />,
+                fallbackClassName: "bg-secondary text-muted-foreground",
             })
             map.set(slug, {glyph: chrome.glyph, className: chrome.className, style: chrome.style})
         }

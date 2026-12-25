@@ -15,6 +15,7 @@ import {createStore, Provider} from "jotai"
 import {createRoot, type Root} from "react-dom/client"
 import {afterEach, describe, expect, it, vi} from "vitest"
 
+import {TestSessionCardsContext, type TestSessionCards} from "@/features/chat/testSessionCards"
 import {TurnRow} from "@/features/chat/TurnRow"
 
 import {WithQueryClient} from "../support/queryClient"
@@ -46,7 +47,10 @@ const userRecord = (attributes: Record<string, unknown>): SessionRecord => ({
     created_at: null,
 })
 
-const renderUserRow = (record: SessionRecord): HTMLElement => {
+const renderUserRow = (
+    record: SessionRecord,
+    cards: TestSessionCards | null = null,
+): HTMLElement => {
     const messages = transcriptToMessages([record]) ?? []
     const [turn] = buildTurnViewModels(messages, {
         busy: false,
@@ -58,13 +62,15 @@ const renderUserRow = (record: SessionRecord): HTMLElement => {
         root!.render(
             <WithQueryClient>
                 <Provider store={createStore()}>
-                    <TurnRow
-                        turn={turn}
-                        sessionId="session-1"
-                        renderChildSession={(update) => (
-                            <a href={`/sessions/${update.sessionId}`}>Email writer</a>
-                        )}
-                    />
+                    <TestSessionCardsContext.Provider value={cards}>
+                        <TurnRow
+                            turn={turn}
+                            sessionId="session-1"
+                            renderChildSession={(update) => (
+                                <a href={`/sessions/${update.sessionId}`}>Email writer</a>
+                            )}
+                        />
+                    </TestSessionCardsContext.Provider>
                 </Provider>
             </WithQueryClient>,
         )
@@ -105,5 +111,37 @@ describe("mobile TurnRow: a turn that a child update started", () => {
         expect(text).toContain("Update from child session c2f1")
         expect(host.querySelector("a")).toBeNull()
         expect(text).not.toContain("Completed")
+    })
+})
+
+describe("mobile TurnRow: a child update in a builder chat with test session cards", () => {
+    const cardsFor = (sessionId: string): TestSessionCards => ({
+        byCallId: new Map([
+            [
+                "call-1",
+                {
+                    toolCallId: "call-1",
+                    agentRef: "email-writer",
+                    agent: null,
+                    status: "completed",
+                    session: {project_id: "project-1", session_id: sessionId},
+                },
+            ],
+        ]),
+        onView: () => undefined,
+    })
+    const record = userRecord({
+        child_update: {session_id: "c2f1", turn_id: "child-turn-1", status: "completed"},
+    })
+
+    it("renders nothing for the update of a session that has a card", () => {
+        const host = renderUserRow(record, cardsFor("c2f1"))
+        expect(host.textContent).toBe("")
+    })
+
+    it("keeps the notice row of another session", () => {
+        const host = renderUserRow(record, cardsFor("another-session"))
+        expect(host.querySelector("a")?.getAttribute("href")).toBe("/sessions/c2f1")
+        expect(host.textContent).toContain("Completed")
     })
 })

@@ -1,6 +1,8 @@
 """LLM gateway domain exceptions."""
 
-from typing import Optional
+from typing import List, Optional
+
+from agenta.sdk.agents.connections import AmbiguousConnectionError
 
 from oss.src.core.gateways.dtos import GatewayEndpointNamespace
 from oss.src.core.gateways.llms.dtos import LLMDeploymentKind
@@ -9,10 +11,30 @@ from oss.src.core.secrets.enums import SecretOwnerKind
 
 
 class LLMEndpointNotFoundError(GatewaysError):
-    def __init__(self, *, namespace: GatewayEndpointNamespace, name: str):
+    def __init__(
+        self,
+        *,
+        namespace: GatewayEndpointNamespace,
+        name: str,
+        message: Optional[str] = None,
+    ):
         self.namespace = namespace
         self.name = name
-        super().__init__(f"LLM endpoint not found: {namespace.value}/{name}")
+        super().__init__(message or f"LLM endpoint not found: {namespace.value}/{name}")
+
+
+class LLMCustomProviderNotRegisteredError(LLMEndpointNotFoundError):
+    """An agent names a custom provider that has no gateway record.
+
+    Saving the provider in Settings writes the record, so the message says to do that."""
+
+    def __init__(self, *, name: str):
+        super().__init__(
+            namespace=GatewayEndpointNamespace.CUSTOM,
+            name=name,
+            message=f"Open the provider {name} in Settings and save it once.",
+        )
+        self.person_fix: Optional[str] = self.message
 
 
 class LLMModelNotAllowedError(GatewaysError):
@@ -38,7 +60,18 @@ class LLMAgentModelNotAvailableError(GatewaysError):
         self.model = model
         self.namespace = namespace
         self.name = name
-        super().__init__(f"Model {model} is not offered by {namespace.value}/{name}")
+        if namespace == GatewayEndpointNamespace.CUSTOM:
+            super().__init__(
+                f"The model {model} is not in the model list of the provider {name}. "
+                "Open the provider in Settings and add the model."
+            )
+            # Written for the person: the run and the setup check show it.
+            self.person_fix: Optional[str] = self.message
+        else:
+            super().__init__(
+                f"Model {model} is not offered by {namespace.value}/{name}"
+            )
+            self.person_fix = None
 
 
 class LLMRoutingFieldNotAllowedError(GatewaysError):
@@ -129,6 +162,21 @@ class LLMUpstreamError(GatewaysError):
         super().__init__(f"Upstream {provider_key} failed ({status_code})")
 
 
+class LLMUpstreamUnreachableError(LLMUpstreamError):
+    """The API container could not resolve or connect to the provider host.
+
+    Its `message` is written for the person and names only the host, so the proxy shows it
+    where it hides the `detail` of every other upstream failure."""
+
+    def __init__(self, *, provider_key: Optional[str], host: str):
+        message = (
+            f"The Agenta API cannot reach {host}. "
+            "Give the API container outbound access to the model provider."
+        )
+        super().__init__(provider_key=provider_key, detail=message)
+        self.message = message
+
+
 class LLMUpstreamTimeoutError(LLMUpstreamError):
     """The upstream did not answer within the gateway's timeout.
 
@@ -177,15 +225,15 @@ class LLMEndpointProviderMissingError(GatewaysError):
 
 # The deployment kinds the LLM gateway serves, written out rather than derived, so adding
 # or removing one is a deliberate edit (a test pins this set against the passthrough auth
-# table, `providers/passthrough/auth.py::_AUTH`). Bedrock is relayed to an endpoint whose
-# model ids differ from the ones people save, so agents on it take the vault path; SageMaker
-# has no fixed request protocol. An organization credential of an unserved deployment could
-# reach a run only in plaintext, so organizations cannot share one (M5).
+# table, `providers/passthrough/auth.py::_AUTH`). SageMaker has no fixed request protocol.
+# An organization credential of an unserved deployment could reach a run only in plaintext,
+# so organizations cannot share one (M5).
 LLM_GATEWAY_SERVED_DEPLOYMENT_KINDS = frozenset(
     {
         LLMDeploymentKind.DIRECT,
         LLMDeploymentKind.CUSTOM,
         LLMDeploymentKind.AZURE,
+        LLMDeploymentKind.BEDROCK,
         LLMDeploymentKind.VERTEX,
         LLMDeploymentKind.MOCK,
     }
@@ -213,4 +261,31 @@ class LLMOrganizationConnectionSlugRequiredError(GatewaysError):
         super().__init__(
             "An organization connection needs scope 'organization' and the connection's "
             "slug."
+        )
+
+
+class LLMAmbiguousConnectionError(GatewaysError):
+    """An agent names no connection and the direct route's rule cannot pick one of the
+    project's connections for its provider. Carries the SDK's own message, so the person
+    reads the same error on the gateway route and on the direct route."""
+
+    def __init__(self, *, provider: str, candidates: List[str]):
+        self.provider = provider
+        self.candidates = candidates
+        super().__init__(
+            str(AmbiguousConnectionError(provider=provider, candidates=candidates))
+        )
+
+
+class LLMConnectionNotRoutableError(GatewaysError):
+    """The direct route's rule chose a connection that no gateway route reaches: it has no
+    slug of its own, or its slug is a provider name, and the provider route reads another
+    row. Refused rather than billed to another account."""
+
+    def __init__(self, *, provider: str, slug: Optional[str]):
+        self.provider = provider
+        self.slug = slug
+        super().__init__(
+            f"The {provider} connection this agent would use has no name the gateway can "
+            "route by. Name a connection in the agent."
         )

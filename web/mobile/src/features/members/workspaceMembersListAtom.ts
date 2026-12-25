@@ -1,4 +1,5 @@
 import type {WorkspaceMember} from "@agenta/entities/organization"
+import {serviceAccountNamesAtom} from "@agenta/entities/serviceAccount"
 import {setUserAtoms} from "@agenta/entities/shared/user"
 import {userAtom} from "@agenta/shared/state"
 import {atom} from "jotai"
@@ -15,6 +16,6 @@ const currentUserAtom = atom((get) => {
     return id ? {id} : null
 })
 
-/** Points the package's user lookup (`UserAuthorLabel`, "Created by") at the member list. */
+/** Points the package's actor lookup (`UserAuthorLabel`, "Created by") at members, then service accounts. */
 export const bindUserLookup = () =>
-    setUserAtoms({membersAtom: workspaceMembersListAtom, currentUserAtom})
+    setUserAtoms({membersAtom: workspaceMembersListAtom, currentUserAtom, serviceAccountNamesAtom})

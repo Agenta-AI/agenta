@@ -1,0 +1,71 @@
+---
+id: revoke-all-organization-api-keys
+title: "Revoke All Organization Api Keys"
+description: "Delete every API key of every project of the organization (owner only): personal,"
+sidebar_label: "Revoke All Organization Api Keys"
+hide_title: true
+hide_table_of_contents: true
+api: eJzlVcFu4zYQ/RViTrsAa7tpe9GpRrfAGmmRIEl78RrBhBpb3KVILkk56wr692Io2ZbipAV67ckW+TicmffesIWEuwjFGm7CDq3+C5N2NsJGQklRBe35Gwr4QIYSCdpTOIjl7Up8oYNw22HBB/eZVOKFVJFwo1jinXu2FISz5vC+EJ5CdBaN/GQN7VAdBNpSRAp7rYiDxpl4qOi0gkq5xqYoYsKDFM86Va5JA3Bp4zOFKH5a/CA5zidb5jSjsC5V2u6keK7I5pwUqorKnHZMyBiF1roknkg0vsRE5QwkOE8h570qoYBAe/eFHtGYx3FNj+j1I6cAEjwGrClR4C62YLEmKGCC1iVI0NxFj6kCCYG+NjpQCUUKDUmIqqIaoWghHTwfjylouwMJWxdqTFBA0+QoSSfDgDFbYlVC1204bPTORooc6Wqx4J8pi/eNUhTjtjHibgCDBOVsIpsYjt4brXLY+efIZ9pRdj5we5Lub8jEjJLWNtGOwijLXzKi6+QR4p5YJpMOrIc4m/Oxu9z1cnm7uqZDPCXadRzpx6ury7r+RKPLvhm/huDCfy+qpITa8D+dqI6XAOPUZBft4WabqZ9y18mLxnSbcycwBDyMWvWb6xOETkIdd69p4Qj9nWLEHcEp2NvQ3AzxwLsdS9A3PWHD9iovdBJU+jYKc2LpzKNN9O3fmeTe9OkPuBGpZ4p6ht5uxYeegtcuO0I+PjzcXgTs9VFTqhx717uYsj9TBQXMx46M8/aFQbs523ne+/07NAYk8Ag62roJhoOg15nY/rNKycdiPqdmpoxryhnuyCacoe6BG46hmqDTIQfpBf2RsKQAxXozBtyzHnuFTWEnVtDra+I+DSNm2aTKhaGE44Cp+lNdZnvrxmQvc3I8u+HlcJ9ssXFQZZ0cb8rbIF+Ufa4WJFCdbQOJsP75tMMscw/7axaz72cLXmJqarSjK3rLi6UxYjLall6L637QTlJuz/7+3zxNgw7YiXNvUOdZkSlpB5WvJ+8ON624fIiGd2sk9Y2Eis1SrKFtnzDSH8F0HS9/bSiwdjcS9hg0PrGS1i2UOvL/Eootmkj/QM67u2E+vBdvlXDUt2Vx79E0/NUn+spLmododfRQO6CWSpFPo/MXM5/NdpoNtzf3D9B1fwNdjB0S
+sidebar_class_name: "post api-method"
+info_path: reference/api/agenta-api
+custom_edit_url: null
+---
+
+import MethodEndpoint from "@theme/ApiExplorer/MethodEndpoint";
+import ParamsDetails from "@theme/ParamsDetails";
+import RequestSchema from "@theme/RequestSchema";
+import StatusCodes from "@theme/StatusCodes";
+import OperationTabs from "@theme/OperationTabs";
+import TabItem from "@theme/TabItem";
+import Heading from "@theme/Heading";
+import Translate from "@docusaurus/Translate";
+
+<Heading
+  as={"h1"}
+  className={"openapi__heading"}
+  children={"Revoke All Organization Api Keys"}
+>
+</Heading>
+
+<MethodEndpoint
+  method={"post"}
+  path={"/organizations/{organization_id}/keys/revoke-all"}
+  context={"endpoint"}
+>
+  
+</MethodEndpoint>
+
+
+
+Delete every API key of every project of the organization (owner only): personal,
+legacy and service keys. The service accounts stay, without keys. Answers 503, and
+deletes nothing, when the cached key states cannot be updated.
+
+<Heading
+  id={"request"}
+  as={"h2"}
+  className={"openapi-tabs__heading"}
+>
+  <Translate id="theme.openapi.request.title">Request</Translate>
+</Heading>
+
+<ParamsDetails
+  {...require("./revoke-all-organization-api-keys.ParamsDetails.json")}
+>
+  
+</ParamsDetails>
+
+<RequestSchema
+  {...require("./revoke-all-organization-api-keys.RequestSchema.json")}
+>
+  
+</RequestSchema>
+
+<StatusCodes
+  {...require("./revoke-all-organization-api-keys.StatusCodes.json")}
+>
+  
+</StatusCodes>
+
+
+      

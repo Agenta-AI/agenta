@@ -4,5 +4,6 @@ export const PrincipalKind = {
     Human: "human",
     ApiKey: "api_key",
     Installation: "installation",
+    ServiceAccount: "service_account",
 } as const;
 export type PrincipalKind = (typeof PrincipalKind)[keyof typeof PrincipalKind];

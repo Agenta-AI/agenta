@@ -12,13 +12,10 @@ delivery gate through the connection resolver, but the catalog still gates nothi
 The data lives in JSON files under ``data/`` (owned by the ``sync-model-catalog`` skill), not in
 code:
 
-- ``data/pi_models.generated.json`` — machine-generated from ``@earendil-works/pi-ai``. Objective
-  facts only; curated fields absent.
+- ``data/pi_models.generated.json`` — machine-generated from the newest ``@earendil-works/pi-ai``
+  on npm. Objective facts only; curated fields absent.
 - ``data/pi_models.curated.json`` — human overlay (id -> ``{label?, description?, ratings?}``),
-  merged onto the generated facts at load time so a regeneration never overwrites judgments. Its
-  ``additions`` list carries whole entries for models the pinned pi-ai release predates; a
-  generated entry of the same id always wins, so an addition retires itself on the next
-  regeneration.
+  merged onto the generated facts at load time so a regeneration never overwrites judgments.
 - ``data/claude_models.curated.json`` — hand-curated Claude alias entries (facts + judgments).
 - ``data/codex_models.curated.json``: hand-curated Codex entries (facts + judgments), with the
   same shape as the Claude catalog.
@@ -64,6 +61,14 @@ class ModelRatings(BaseModel):
     speed: Optional[int] = Field(default=None, ge=1, le=5)
 
 
+class ModelRetirement(BaseModel):
+    """When a model left the newest pi-ai list, and the pi-ai version of the catalog that last
+    listed it."""
+
+    since: str
+    catalog_pi_ai_version: str
+
+
 class ModelCatalogEntry(BaseModel):
     """One record per model. Fields split by semantic role; only identity + ``source`` required."""
 
@@ -79,6 +84,12 @@ class ModelCatalogEntry(BaseModel):
     pricing: Optional[ModelPricing] = None
     context_window: Optional[int] = None
     modalities: Optional[List[str]] = None
+    reasoning: Optional[bool] = None
+    # Claude tier aliases only: the concrete model the alias runs in the pinned Claude Code build.
+    resolved_id: Optional[str] = None
+    # Set when the newest pi-ai no longer lists the model. A retired model keeps its facts so a
+    # saved agent still runs and is priced, but no picker offers it.
+    retired: Optional[ModelRetirement] = None
 
     # curated judgments (subjective)
     label: Optional[str] = None
@@ -99,44 +110,24 @@ def _read_json(name: str) -> dict:
 
 
 def load_pi_model_catalog() -> ModelCatalog:
-    """The Pi catalog: generated facts with the human overlay merged on by id, plus additions.
+    """The Pi catalog: generated facts with the human overlay merged on by id.
 
     The overlay only ever supplies ``label`` / ``description`` / ``ratings``; every objective fact
     comes from the generated file. ``pydantic`` validates each entry on construction (including the
     1-5 rating range), so a malformed data file fails loud here.
-
-    ``additions`` carries whole hand-written entries (``source: "curated"``) for models released
-    after the pinned pi-ai snapshot. Without them such a model has no catalog entry at all, so the
-    picker can only show its bare id and ``PROVIDER_DEFAULT_MODELS`` cannot offer it. A generated
-    entry of the same id always wins: the addition is a stopgap that retires itself the moment a
-    regeneration carries the model, rather than shadowing fresher sourced facts.
     """
     generated = _read_json("pi_models.generated.json")
-    curated_file = _read_json("pi_models.curated.json")
-    overlay = curated_file.get("overlay", {})
-    additions = curated_file.get("additions", [])
+    overlay = _read_json("pi_models.curated.json").get("overlay", {})
 
-    def with_overlay(raw: dict) -> dict:
+    entries: List[ModelCatalogEntry] = []
+    for raw in generated.get("models", []):
         merged = dict(raw)
         curated = overlay.get(raw.get("id"))
         if curated:
             for field in _OVERLAY_FIELDS:
                 if field in curated:
                     merged[field] = curated[field]
-        return merged
-
-    entries: List[ModelCatalogEntry] = []
-    generated_ids = set()
-    for raw in generated.get("models", []):
-        generated_ids.add(raw.get("id"))
-        entries.append(ModelCatalogEntry.model_validate(with_overlay(raw)))
-
-    # The overlay decorates an addition too, so its judgments survive the regeneration that
-    # retires the addition.
-    for raw in additions:
-        if raw.get("id") in generated_ids:
-            continue
-        entries.append(ModelCatalogEntry.model_validate(with_overlay(raw)))
+        entries.append(ModelCatalogEntry.model_validate(merged))
 
     return ModelCatalog(schema_version="1", models=entries)
 
@@ -267,7 +258,7 @@ def model_catalog_entries(harness: str) -> List[Dict[str, object]]:
 
     Pi harnesses share the pi-ai-derived catalog; Claude uses its curated alias catalog; Codex
     uses its curated model catalog. An unknown harness has an empty catalog (like the ``models``
-    map default).
+    map default). Retired entries are left out, so no picker offers them.
     """
     if harness == "pi_core":
         catalog = pi_model_catalog()
@@ -277,4 +268,4 @@ def model_catalog_entries(harness: str) -> List[Dict[str, object]]:
         catalog = codex_model_catalog()
     else:
         return []
-    return [entry.model_dump() for entry in catalog.models]
+    return [entry.model_dump() for entry in catalog.models if entry.retired is None]

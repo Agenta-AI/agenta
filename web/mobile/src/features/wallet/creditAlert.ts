@@ -2,10 +2,10 @@ import type {WalletCredit, WalletSummary} from "./walletApi"
 import {MUSD_PER_CREDIT} from "./walletFormat"
 
 /** Mirrors `DAILY_FREE_GRANTS_PER_MONTH` in api/ee/src/core/wallets/grants.py. */
-export const DAILY_FREE_GRANTS_PER_MONTH = 10
-export const DAILY_FREE_KIND = "daily_free"
-export const LOW_CREDITS_FLOOR_MUSD = 100 * MUSD_PER_CREDIT
-export const LOW_CREDITS_RATIO = 0.2
+const DAILY_FREE_GRANTS_PER_MONTH = 10
+const DAILY_FREE_KIND = "daily_free"
+const LOW_CREDITS_FLOOR_MUSD = 100 * MUSD_PER_CREDIT
+const LOW_CREDITS_RATIO = 0.2
 
 export type CreditAlert =
     | {kind: "none"}

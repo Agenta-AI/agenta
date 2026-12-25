@@ -3,10 +3,10 @@ import {useState} from "react"
 import {useT} from "@agenta/i18n"
 import configItemsCatalog from "@agenta/i18n/catalogs/entityUi.configItems"
 import instructionsViewCatalog from "@agenta/i18n/catalogs/entityUi.instructionsView"
-import schemaControlsCatalog from "@agenta/i18n/catalogs/entityUi.schemaControls"
-import {useViewForm, useViewTitle, type ViewProps} from "@agenta/ui/view-stack"
+import {useViewForm, useViewHeaderSlot, useViewTitle, type ViewProps} from "@agenta/ui/view-stack"
+import {createPortal} from "react-dom"
 
-import {MarkdownEditorSkeleton} from "../../DrawerSkeletons"
+import {MarkdownBodySkeleton, MarkdownToolbarSkeleton} from "../../DrawerSkeletons"
 import {MarkdownEditor} from "../../MarkdownEditor"
 import {useAgentConfigWriter} from "../useAgentConfigWriter"
 
@@ -21,19 +21,19 @@ const instructionsOf = (agent: Record<string, unknown>): Record<string, unknown>
  * Edits a copy of AGENTS.md. Save applies it to the agent configuration; auto-save then saves the
  * version. Cancel drops the copy.
  */
-const InstructionsViewBody = ({params, target}: ViewProps<InstructionsViewParams>) => {
-    const t = useT(instructionsViewCatalog, configItemsCatalog, schemaControlsCatalog)
+const InstructionsViewBody = ({target}: ViewProps<InstructionsViewParams>) => {
+    const t = useT(instructionsViewCatalog, configItemsCatalog)
     const writer = useAgentConfigWriter(target.kind === "agent_draft" ? target.revisionId : "")
     // The text the view opened with. A builder save meanwhile does not reset the person's edits.
     const [original] = useState(
         () => (instructionsOf(writer.agent).agents_md as string | null | undefined) ?? "",
     )
     const [draft, setDraft] = useState(original)
-    const [view, setView] = useState<"rendered" | "source">("rendered")
     const [toolbarHost, setToolbarHost] = useState<HTMLDivElement | null>(null)
     // Read only (a Viewer, or a phone) shows the text with no editor toolbar.
     const showToolbar = !writer.readOnly
-    useViewTitle(params.file)
+    const headerSlot = useViewHeaderSlot()
+    useViewTitle(t("entityUi.instructionsView.title"))
     useViewForm({
         dirty: draft !== original,
         valid: !writer.readOnly,
@@ -46,24 +46,30 @@ const InstructionsViewBody = ({params, target}: ViewProps<InstructionsViewParams
             return true
         },
     })
-    // Edge to edge (F01 f3): the toolbar band sits under the breadcrumb, with no frame around the
-    // text. `md-prose-panel` sets the panel text scale (editor-theme.css).
+    // The tools: on the header's line where the chrome has a slot, else a band under it.
+    const tools = (
+        <>
+            <div className="relative min-w-0 flex-1">
+                <div ref={setToolbarHost} className="peer min-w-0" />
+                {/* The tools' shape holds the place until the editor puts them in. */}
+                <MarkdownToolbarSkeleton
+                    className={`absolute inset-y-0 hidden peer-empty:flex ${headerSlot ? "right-0" : "left-0"}`}
+                />
+            </div>
+        </>
+    )
+    // Edge to edge (F01 f3), with no frame around the text. `md-prose-panel` sets the panel text
+    // scale (editor-theme.css).
     return (
         <div className="md-prose-panel flex min-h-0 flex-1 flex-col">
-            {showToolbar ? (
-                <div className="flex shrink-0 items-center gap-1 border-0 border-b border-solid border-colorBorderSecondary bg-[var(--ag-surface-raised)] px-2.5 py-1.5">
-                    <div ref={setToolbarHost} className="min-w-0 flex-1" />
-                    <button
-                        type="button"
-                        onClick={() => setView((v) => (v === "source" ? "rendered" : "source"))}
-                        className="shrink-0 cursor-pointer rounded-[6px] border-0 bg-transparent px-1.5 py-0.5 font-[inherit] text-[12px] font-medium text-colorText underline underline-offset-2 hover:bg-colorFillTertiary"
-                    >
-                        {view === "source"
-                            ? t("entityUi.schemaControls.richText")
-                            : t("entityUi.schemaControls.source")}
-                    </button>
+            {!showToolbar ? null : headerSlot ? (
+                createPortal(tools, headerSlot)
+            ) : (
+                // Tone alone sets the band apart (SURF-01); the left edge and the text sit at 16px.
+                <div className="flex shrink-0 items-center gap-1 bg-muted py-1.5 pl-4 pr-2">
+                    {tools}
                 </div>
-            ) : null}
+            )}
             <MarkdownEditor
                 value={draft}
                 onChange={setDraft}
@@ -71,12 +77,13 @@ const InstructionsViewBody = ({params, target}: ViewProps<InstructionsViewParams
                 autoFocus={!writer.readOnly}
                 showToolbar={showToolbar}
                 toolbarContainer={showToolbar ? toolbarHost : undefined}
-                view={view}
-                onViewChange={setView}
+                toolbarWrap={!headerSlot}
+                // The rendered view only: no switch to the Markdown source.
+                view="rendered"
                 hideHeader
                 bordered={false}
                 grow
-                loadingSkeleton={<MarkdownEditorSkeleton />}
+                loadingSkeleton={<MarkdownBodySkeleton />}
                 placeholder={t("entityUi.instructionsView.placeholder")}
             />
         </div>

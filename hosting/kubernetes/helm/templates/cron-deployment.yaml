@@ -1,5 +1,12 @@
 {{- $values := include "agenta.values" . | fromYaml -}}
 {{- $cron := default dict $values.cron -}}
+{{- $agenta := default dict $values.agenta -}}
+{{- $apiUrlConfigured := or $agenta.apiInternalUrl (hasKey (default dict $cron.env) "AGENTA_API_INTERNAL_URL") -}}
+{{- range $cron.extraEnv -}}
+  {{- if eq .name "AGENTA_API_INTERNAL_URL" -}}
+    {{- $apiUrlConfigured = true -}}
+  {{- end -}}
+{{- end -}}
 {{- if eq (include "agenta.cron.enabled" .) "true" }}
 apiVersion: apps/v1
 kind: Deployment
@@ -29,10 +36,15 @@ spec:
       app.kubernetes.io/component: cron
   template:
     metadata:
+      {{- with include "agenta.supertokensApiKeyChecksum" . }}
+      annotations:
+        checksum/supertokens-api-key: {{ . | quote }}
+      {{- end }}
       labels:
         {{- include "agenta.selectorLabels" . | nindent 8 }}
         app.kubernetes.io/component: cron
     spec:
+      enableServiceLinks: false
       {{- include "agenta.imagePullSecrets" . | nindent 6 }}
       serviceAccountName: {{ include "agenta.serviceAccountName" . }}
       {{- if hasKey $cron "terminationGracePeriodSeconds" }}
@@ -59,8 +71,13 @@ spec:
                 exec /usr/local/bin/supercronic -json /app/crontab 2>&1
               fi
               exec /usr/local/bin/supercronic /app/crontab
+          {{- include "agenta.secretAccess.validate" (dict "ctx" . "component" "cron" "section" "cron" "extraEnv" $cron.extraEnv "envFrom" $cron.envFrom) }}
           env:
-            {{- include "agenta.commonEnv" . | nindent 12 }}
+            {{- include "agenta.secretAccess.filter" (dict "ctx" . "component" "cron" "env" (include "agenta.commonEnv" .)) | nindent 12 }}
+            {{- if not $apiUrlConfigured }}
+            - name: AGENTA_API_INTERNAL_URL
+              value: {{ printf "http://%s-api:%s" (include "agenta.fullname" .) (include "agenta.api.port" .) | quote }}
+            {{- end }}
             {{- range $key, $val := $cron.env }}
             - name: {{ $key }}
               value: {{ $val | quote }}

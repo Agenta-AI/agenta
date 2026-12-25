@@ -7,6 +7,7 @@ never raise ``HTTPException`` directly.
 
 import json
 
+from agenta.sdk.utils.header_masking import MaskedHeaderValueError
 from math import isfinite
 from typing import Any, Dict, List, Optional
 
@@ -22,6 +23,8 @@ from agenta.sdk.engines.running.utils import (  # noqa: F401
 )
 from agenta.sdk.agents import HarnessKind
 
+from oss.src.core.access.dtos import Decision, DecisionReason
+from oss.src.core.access.types import AccessDenied
 from oss.src.core.sharing.types import HOME_DRIVE_NOT_ALLOWED
 
 
@@ -116,6 +119,48 @@ def _json_safe_echo(value: Any) -> Any:
     return str(value)
 
 
+class EmbedInWorkflowUriError(Exception):
+    """A save carries a URI that holds an embed or a reference."""
+
+    code = "embed_in_workflow_uri"
+
+    def __init__(self) -> None:
+        self.message = "The URI of a workflow cannot hold an embed."
+        super().__init__(self.message)
+
+    def to_detail(self) -> Dict[str, Any]:
+        """The canonical agent-actionable envelope. See `api/AGENTS.md`."""
+        return {
+            "code": self.code,
+            "message": self.message,
+            "retryable": False,
+            "next_step": "Write the full URI, for example agenta:builtin:chat:v0.",
+        }
+
+
+class AgentNotAnEvaluatorError(Exception):
+    """An evaluator save names an agent, or carries the agent URI.
+
+    An agent's configuration needs `edit_workflows`. The evaluator routes ask for
+    `edit_evaluators`, so they never store one.
+    """
+
+    code = "agent_not_an_evaluator"
+
+    def __init__(self) -> None:
+        self.message = "An agent cannot be saved as an evaluator."
+        super().__init__(self.message)
+
+    def to_detail(self) -> Dict[str, Any]:
+        """The canonical agent-actionable envelope. See `api/AGENTS.md`."""
+        return {
+            "code": self.code,
+            "message": self.message,
+            "retryable": False,
+            "next_step": "Save the agent as a workflow instead.",
+        }
+
+
 class InvalidAgentHarnessError(Exception):
     """The commit carries an agent configuration whose harness the runtime cannot read.
 
@@ -162,7 +207,7 @@ class InvalidAgentHarnessError(Exception):
 
 
 class StaticFieldNotEditableError(Exception):
-    """A delta commit on a static workflow targets a field outside its ``editable`` list.
+    """A commit on a static workflow changes a field outside its ``editable`` fields.
 
     A static workflow is defined in code; a project may commit only the fields its catalogue
     entry lists as editable. A full-data commit drops the other fields instead, so this is
@@ -187,6 +232,87 @@ class StaticFieldNotEditableError(Exception):
                 "Change only the fields in `details.editable` and send the commit again."
             ),
             "details": {"field": self.field, "editable": self.editable},
+        }
+
+
+class StaticItemNotEditableError(Exception):
+    """A delta commit on a static workflow changes, removes or adds an item that its code
+    owns, or adds a tool entry of a type the project does not own.
+
+    Under an ``extend`` field the code's items stay as they are and a project adds its own;
+    under an ``override`` map the project may change only the values of the code's keys.
+    ``field`` is the list or the map, ``item_key`` the item or the key. For a tool entry of
+    another type, ``entry_type`` is that type. A full-data commit ignores both instead.
+    """
+
+    code = "static_item_not_editable"
+
+    def __init__(
+        self, *, field: str, item_key: str, entry_type: Optional[str] = None
+    ) -> None:
+        self.field = field
+        self.item_key = item_key
+        self.entry_type = entry_type
+        self.message = (
+            f"'{item_key}' is a {entry_type} entry; only gateway_connection entries can "
+            f"be added to '{field}'."
+            if entry_type is not None
+            else f"'{item_key}' in '{field}' belongs to this workflow's code and cannot "
+            "be changed."
+        )
+        super().__init__(self.message)
+
+    def to_detail(self) -> Dict[str, Any]:
+        """The canonical agent-actionable envelope. See `api/AGENTS.md`."""
+        details: Dict[str, Any] = {"field": self.field, "item_key": self.item_key}
+        if self.entry_type is not None:
+            details["entry_type"] = self.entry_type
+        return {
+            "code": self.code,
+            "message": self.message,
+            "retryable": False,
+            "next_step": (
+                "Remove this entry, add only `gateway_connection` entries to this list, "
+                "and send the commit again."
+                if self.entry_type is not None
+                else "Keep the workflow's own items as they are. Add, change or remove "
+                "only the project's own items, then send the commit again."
+            ),
+            "details": details,
+        }
+
+
+class StaticItemNameReservedError(Exception):
+    """A project item of a static workflow uses the prefix reserved for the code's items,
+    so a later code item could never share its name."""
+
+    code = "static_item_name_reserved"
+
+    def __init__(self, *, field: str, item_key: str, reserved_prefix: str) -> None:
+        self.field = field
+        self.item_key = item_key
+        self.reserved_prefix = reserved_prefix
+        self.message = (
+            f"'{item_key}' starts with '{reserved_prefix}', which is reserved for this "
+            "workflow's own items."
+        )
+        super().__init__(self.message)
+
+    def to_detail(self) -> Dict[str, Any]:
+        """The canonical agent-actionable envelope. See `api/AGENTS.md`."""
+        return {
+            "code": self.code,
+            "message": self.message,
+            "retryable": False,
+            "next_step": (
+                "Choose a name that does not start with `details.reserved_prefix` and "
+                "send the commit again."
+            ),
+            "details": {
+                "field": self.field,
+                "item_key": self.item_key,
+                "reserved_prefix": self.reserved_prefix,
+            },
         }
 
 
@@ -296,6 +422,35 @@ class InvalidAgentConfigurationError(Exception):
         }
 
 
+class AgentaToolNotAllowedError(Exception):
+    """An agent other than the builder lists a builder-only op in its ``agenta_tools``
+    entry. Those ops act on other agents and on the project's drives, so only the builder
+    may hold them. Refused at the write boundary like :class:`InvalidAgentHarnessError`,
+    and kept outside the :class:`WorkflowError` family for the same reason."""
+
+    code = "agenta_tool_not_allowed"
+
+    def __init__(self, *, tools: List[str]) -> None:
+        self.tools = list(tools)
+        self.message = "Only the Builder can use these Agenta tools: " + (
+            ", ".join(self.tools) + "."
+        )
+        super().__init__(self.message)
+
+    def to_detail(self) -> Dict[str, Any]:
+        """The canonical agent-actionable envelope. See `api/AGENTS.md`."""
+        return {
+            "code": self.code,
+            "message": self.message,
+            "retryable": False,
+            "next_step": (
+                "Remove the tools in `details.tools` from the `agenta_tools` entry and "
+                "send the commit again."
+            ),
+            "details": {"field": "parameters.agent.tools", "tools": self.tools},
+        }
+
+
 class AgentDriveError(Exception):
     """The commit carries ``parameters.agent.drives``, ``home_drive`` or ``has_session_drive``
     that no run can use. Kept outside :class:`WorkflowError` for the reason :class:`InvalidAgentHarnessError`
@@ -375,6 +530,15 @@ class WorkflowServiceUrlMissing(WorkflowError):
         super().__init__(message or "Workflow revision has no runnable service URL.")
 
 
+class ParentRunExpired(AccessDenied):
+    """The child could not obtain a credential before dispatch."""
+
+    def __init__(self):
+        super().__init__(
+            decision=Decision(allowed=False, reason=DecisionReason.PARENT_RUN_EXPIRED)
+        )
+
+
 class WorkflowDetachedStartFailed(WorkflowError):
     """Raised when a detached invoke could not obtain the started/accepted handshake."""
 
@@ -388,6 +552,16 @@ class WorkflowDetachedStartNeverSent(WorkflowDetachedStartFailed):
     A subclass, so every existing handler of ``WorkflowDetachedStartFailed`` is unaffected and
     only a caller asking the narrower question has to know about it.
     """
+
+
+class WorkflowSandboxRefused(WorkflowDetachedStartNeverSent):
+    """The deployment sandbox policy blocked the invoke before dispatch."""
+
+    def __init__(self):
+        super().__init__(
+            "This cannot run on this deployment. "
+            "Ask your deployment operator to check the sandbox settings."
+        )
 
 
 class WorkflowDetachedStartRejected(WorkflowDetachedStartFailed):
@@ -502,14 +676,16 @@ def transport_never_sent(error: Exception, *, url: str) -> bool:
     return httpx.URL(url) == attempted
 
 
-# What the caller of a detached invoke may treat as never dispatched. Both are raised by this
-# domain, from the one scope that can prove it: the URL check before any request is built, and
-# the transport and response classification inside the detached start. A bare httpx error is
+# Only credential signing, the URL check and the detached transport can prove the
+# invoke never reached the service. A bare httpx error is
 # deliberately not here. Reaching the caller unclassified, it can only have come from a redirect
 # hop or from outside the send, and neither proves anything.
 _NEVER_DISPATCHED = (
+    ParentRunExpired,
     WorkflowServiceUrlMissing,
     WorkflowDetachedStartNeverSent,
+    # Refused in `_prepare_invoke`, before any request is built.
+    MaskedHeaderValueError,
 )
 
 

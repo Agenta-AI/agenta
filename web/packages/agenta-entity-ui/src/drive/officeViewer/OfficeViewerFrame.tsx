@@ -1,7 +1,5 @@
 import {type ReactNode, useCallback, useEffect, useMemo, useRef, useState} from "react"
 
-import {useT} from "@agenta/i18n"
-import drivePreviewCatalog from "@agenta/i18n/catalogs/entityUi.drivePreview"
 import {
     frameRectToRoot,
     PreviewCommentLayer,
@@ -10,8 +8,11 @@ import {
     type PreviewCommentTarget,
     type PreviewPick,
     type PreviewPinRect,
-} from "@agenta/ui/quote-selection"
-import {Button, Segmented} from "@agenta/ui/ui"
+} from "@agenta/editor/quote-selection"
+import {useT} from "@agenta/i18n"
+import drivePreviewCatalog from "@agenta/i18n/catalogs/entityUi.drivePreview"
+import {Segmented} from "@agenta/ui/composed"
+import {Button} from "@agenta/ui/ui"
 import {CaretLeft, CaretRight} from "@phosphor-icons/react"
 
 import {usePreviewCommentMode, usePreviewCommentSession} from "../previewCommentMode"
@@ -271,7 +272,7 @@ export function OfficeViewerFrame({
                 />
             ) : null}
             {slides ? (
-                <div className="flex shrink-0 items-center justify-between gap-2 border-0 border-t border-solid border-colorBorderSecondary px-2 py-1">
+                <div className="flex shrink-0 items-center justify-between gap-2 border-0 border-t border-solid border-border-muted px-2 py-1">
                     <Button
                         variant="ghost"
                         size="icon"
@@ -281,7 +282,7 @@ export function OfficeViewerFrame({
                     >
                         <CaretLeft />
                     </Button>
-                    <span className="min-w-12 text-center text-xs tabular-nums text-colorTextSecondary">
+                    <span className="min-w-12 text-center text-meta tabular-nums text-muted-foreground">
                         {slides.index + 1} / {slides.slideCount}
                     </span>
                     <Button
@@ -296,8 +297,8 @@ export function OfficeViewerFrame({
                 </div>
             ) : null}
             {pages ? (
-                <div className="flex shrink-0 items-center justify-between gap-2 border-0 border-t border-solid border-colorBorderSecondary px-3 py-1">
-                    <span className="text-xs tabular-nums text-colorTextSecondary">
+                <div className="flex shrink-0 items-center justify-between gap-2 border-0 border-t border-solid border-border-muted px-3 py-1">
+                    <span className="text-meta tabular-nums text-muted-foreground">
                         {reflow || !pages.slideCount
                             ? ""
                             : t("entityUi.drivePreview.pageOf", {

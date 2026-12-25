@@ -43,6 +43,8 @@ export interface RunEvaluatorReference {
     revisionId: string | null
     slug: string | null
     stepKey: string
+    /** The annotation step's origin: `human`, `auto` or `custom`. */
+    origin: string | null
 }
 
 export interface RunQueryReference {
@@ -122,6 +124,7 @@ export const runReferencesAtomFamily = atomFamily((runId: string) =>
                               revisionId: refId(step, "evaluator_revision"),
                               slug: step.references?.evaluator?.slug ?? null,
                               stepKey: step.key,
+                              origin: step.origin ?? null,
                           },
                       ]
                     : []

@@ -16,6 +16,8 @@ type Props = WrapperProps<typeof BlogPostItemType>;
 interface ReleaseItem {
   area: string;
   text: string;
+  /** The patch version this line came with, e.g. "v0.132.1". */
+  since?: string;
 }
 
 const asItems = (value: unknown): ReleaseItem[] =>
@@ -73,15 +75,41 @@ function useReleaseItems() {
 const plural = (count: number, one: string, many: string) =>
   `${count} ${count === 1 ? one : many}`;
 
-/** The entry's `improvements` and `fixes` frontmatter, after its content. */
+const patchNumber = (version: string) => Number(version.split(".")[2]);
+
+/**
+ * The entry's `improvements` and `fixes` frontmatter, after its content: the release's own
+ * lines, then one group per patch version that has lines, newest first.
+ */
 function ReleaseItems(): ReactNode {
   const {improvements, fixes} = useReleaseItems();
   useBrokenLinks().collectAnchor(RELEASE_ITEMS_ID);
   if (improvements.length === 0 && fixes.length === 0) return null;
+  const lines = [...improvements, ...fixes];
+  const patches = [
+    ...new Set(lines.flatMap((item) => (item.since ? [item.since] : []))),
+  ].sort((a, b) => patchNumber(b) - patchNumber(a));
   return (
     <div id={RELEASE_ITEMS_ID} className={styles.releaseItems}>
-      <ReleaseItemsSection title="Improvements" items={improvements} />
-      <ReleaseItemsSection title="Fixes" items={fixes} />
+      <ReleaseItemsSection
+        title="Improvements"
+        items={improvements.filter((item) => !item.since)}
+      />
+      <ReleaseItemsSection
+        title="Fixes"
+        items={fixes.filter((item) => !item.since)}
+      />
+      {patches.length > 0 && (
+        <div className={styles.releaseSince}>Since this release</div>
+      )}
+      {patches.map((patch) => (
+        <React.Fragment key={patch}>
+          <ReleaseItemsSection
+            title={patch}
+            items={lines.filter((item) => item.since === patch)}
+          />
+        </React.Fragment>
+      ))}
     </div>
   );
 }

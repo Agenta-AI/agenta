@@ -1,5 +1,6 @@
 import {useEffect, useState} from "react"
 
+import {SimpleTooltip} from "@agenta/ui/composed"
 import {
     Button,
     Dialog,
@@ -10,7 +11,6 @@ import {
     DialogTitle,
     Input,
     Label,
-    SimpleTooltip,
     Spinner,
 } from "@agenta/ui/ui"
 import {Plus} from "@phosphor-icons/react"
@@ -135,12 +135,12 @@ export const ColumnDialog = ({
                             }}
                         />
                         {step.kind === "rename" ? (
-                            <p className="text-xs text-muted-foreground">{NAME_TIP}</p>
+                            <p className="text-meta text-muted-foreground">{NAME_TIP}</p>
                         ) : null}
                     </form>
                 )}
                 {error ? (
-                    <p role="alert" className="text-sm text-destructive">
+                    <p role="alert" className="text-body text-destructive">
                         {error}
                     </p>
                 ) : null}

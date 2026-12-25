@@ -213,6 +213,18 @@ FROM shared s
 JOIN mounts m ON m.project_id = :project_id AND m.id = s.mount_id
 """
 
+# An agent's own shared drive becomes private with the agent, to the agent's owner.
+_MAKE_MOUNTS_PRIVATE_SQL = """
+UPDATE mount_visibility
+SET visibility = 'private',
+    owner_user_id = :owner_user_id,
+    updated_at = now(),
+    updated_by_id = :user_id
+WHERE project_id = :project_id
+  AND mount_id = ANY(CAST(:mount_ids AS uuid[]))
+  AND visibility = 'project'
+"""
+
 
 # -- sessions ---------------------------------------------------------------------------
 
@@ -443,6 +455,7 @@ class SharingDAO(SharingDAOInterface):
         user_id: UUID,
         #
         share_mount_ids: Sequence[UUID] = (),
+        private_mount_ids: Sequence[UUID] = (),
         check_agent_drive: bool = False,
         expected_agent_drive_policy: Optional[AccessPolicy] = None,
     ) -> AgentPolicyWriteResult:
@@ -508,6 +521,17 @@ class SharingDAO(SharingDAOInterface):
                             },
                         )
                     ).scalars()
+                )
+
+            if private_mount_ids:
+                await connection.execute(
+                    text(_MAKE_MOUNTS_PRIVATE_SQL),
+                    {
+                        "project_id": project_id,
+                        "mount_ids": list(private_mount_ids),
+                        "owner_user_id": policy.owner_user_id,
+                        "user_id": user_id,
+                    },
                 )
 
         return AgentPolicyWriteResult(

@@ -257,6 +257,10 @@ class BaseOutput(BaseModel):
     base_name: str
 
 
+class RevokedAPIKeysResponse(BaseModel):
+    count: int
+
+
 class ListAPIKeysResponse(BaseModel):
     prefix: str
     created_at: str

@@ -139,7 +139,7 @@ def test_get_trace_url_does_not_corrupt_host_named_api(reset_singleton, monkeypa
     # The host must be preserved, not corrupted by a naive '/api' replace.
     expected_web = strip_trailing_api_segment("http://api:8000/api")
     assert expected_web == "http://api:8000"
-    assert "http://api:8000/w/ws-1/p/proj-1" in trace_url
+    assert "http://api:8000/m/w/ws-1/p/proj-1" in trace_url
     assert "http://:8000" not in trace_url
 
 
@@ -179,7 +179,7 @@ def test_get_trace_url_with_query_string_api_url(reset_singleton, monkeypatch):
     trace_url = singleton.tracing.get_trace_url(trace_id="abc123")
 
     assert trace_url == (
-        "https://cloud.agenta.ai/w/ws-1/p/proj-1/observability?trace=abc123"
+        "https://cloud.agenta.ai/m/w/ws-1/p/proj-1/observability?trace=abc123"
     )
     assert "tenant=x" not in trace_url
 

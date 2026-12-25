@@ -24,6 +24,7 @@
  *  - `project_id` / `application_id` ride the URL QUERY (never the body). `project_id` is
  *    always sent: a cookie session names its project the same way a Bearer one does.
  */
+import {projectPermissionDeniedAtomFamily} from "@agenta/entities/access"
 import {
     workflowAgentTemplateOverlayAtomFamily,
     workflowBuildKitUiStateAtomFamily,
@@ -33,6 +34,7 @@ import {
     type AgentTemplate,
 } from "@agenta/entities/workflow"
 import {projectIdAtom} from "@agenta/shared/state"
+import deepEqual from "fast-deep-equal"
 import {getDefaultStore} from "jotai"
 
 import {withBuildKitOverlay} from "./buildKitOverlay"
@@ -344,7 +346,12 @@ export async function buildAgentRequest(
         ),
     ) as Record<string, unknown>
 
-    if (opts.secretSetup) {
+    // A person who may not edit workflows runs saved revisions only. The secret setup tool would
+    // turn every run into an inline configuration, which the services refuse for them.
+    const mayNotEdit = store.get(projectPermissionDeniedAtomFamily("edit_workflows"))
+    const secretSetup = Boolean(opts.secretSetup) && !mayNotEdit
+
+    if (secretSetup) {
         parameters = withBuildKitOverlay(
             parameters,
             {
@@ -396,6 +403,18 @@ export async function buildAgentRequest(
         : null
     const references =
         gatedReferences && Object.keys(gatedReferences).length > 0 ? gatedReferences : null
+
+    // A saved revision run exactly as saved goes by its pinned revision reference, with no
+    // `data.parameters`: the services container treats inline parameters as an edit and asks
+    // for `edit_workflows`, which a viewer or annotator does not have. Any change on top of the
+    // saved config (unsaved edits, the build kit, the secret setup tool) stays inline.
+    // Compared before pruning: pruning also normalizes tool shapes, and a revision that needs
+    // that normalization must keep running with the normalized copy inline. A person who may not
+    // edit always runs a clean saved revision by reference: their inline copy would be refused.
+    const savedParameters = withAgentRunDefaults(config ?? {}) as Record<string, unknown>
+    const runsSavedRevisionAsSaved =
+        isCommittedRevisionRun &&
+        (mayNotEdit || (!secretSetup && deepEqual(parameters, savedParameters)))
 
     const headersFactory = store.get(executionHeadersAtom)
     // Negotiation 1 (transport): the Accept header picks the response channel `/invoke`
@@ -449,7 +468,10 @@ export async function buildAgentRequest(
             session_id: opts.sessionId,
             ...(opts.sharedResponse ? {flags: {detached: true}} : {}),
             references,
-            data: {inputs: {messages: outboundMessages}, parameters},
+            data: {
+                inputs: {messages: outboundMessages},
+                ...(runsSavedRevisionAsSaved ? {} : {parameters}),
+            },
         },
     }
 }

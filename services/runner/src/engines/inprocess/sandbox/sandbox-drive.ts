@@ -36,6 +36,7 @@ import { REFRESH_ROOTS_SCRIPT } from "../../sandbox_agent/turn-start-refresh.ts"
 import {
   BOUNDED_READ_RETRY_ATTEMPTS,
   discoverTunnelEndpoint,
+  FUSE_DEVICE_TEST,
   mountStorageRemote,
   shellQuote,
   storeReachableFromSandbox,
@@ -326,6 +327,10 @@ export class SandboxDrive {
       throw withPublicCode(err instanceof DriveUnreachableError ? err : new DriveUnreachableError(String(err).slice(0, 160)), "runner_error");
     }
     if (results.some((ok) => !ok)) {
+      // Some Daytona machines restart a stopped sandbox without its FUSE device, and no mount can
+      // work there. A new sandbox has the device, so the caller replaces this one and tries again.
+      const device = await use.sandbox.run(FUSE_DEVICE_TEST, { timeoutSeconds: 10, ...(signal ? { signal } : {}) }).catch(() => undefined);
+      if (device && device.exitCode !== 0) throw new MountLostError("cannot be made: the sandbox has no FUSE device");
       throw withPublicCode(new DriveUnreachableError(`mounted ${results.filter(Boolean).length} of ${results.length} roots`), "runner_error");
     }
     for (const r of roots) {

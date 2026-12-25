@@ -4,6 +4,9 @@ from fastapi.responses import JSONResponse
 from oss.src.core.agent_templates.exceptions import (
     AgentTemplateError,
     TemplateCreateConflict,
+    TemplateExportChanged,
+    TemplateExportDriveError,
+    TemplateExportInvalid,
     TemplatePackageInvalid,
     TemplateProvenanceInvalid,
     TemplateSkillCreationFailed,
@@ -24,6 +27,8 @@ from oss.src.core.workflows.types import (
     InvalidAgentConnectionError,
     InvalidAgentHarnessError,
     InvalidAgentInstructionsError,
+    AgentaToolNotAllowedError,
+    WorkflowSandboxRefused,
 )
 
 
@@ -75,6 +80,7 @@ def template_load_error_response(
             InvalidAgentConnectionError,
             InvalidAgentHarnessError,
             InvalidAgentInstructionsError,
+            AgentaToolNotAllowedError,
         ),
     ):
         # The agent the template builds cannot run. Same envelope as the workflow routes.
@@ -131,6 +137,12 @@ def template_load_error_response(
             details={"field": "Idempotency-Key"},
             next_step="Send a key that does not start with 'ag:'.",
         )
+    if isinstance(exc, WorkflowSandboxRefused):
+        return _response(
+            status_code=status.HTTP_403_FORBIDDEN,
+            code="workflow_sandbox_refused",
+            message=exc.message,
+        )
     if isinstance(exc, SessionStartNotDurable):
         return _response(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -184,5 +196,34 @@ def template_load_error_response(
             message=exc.message,
             retryable=exc.retryable,
             details=exc.details,
+        )
+    return None
+
+
+def template_export_error_response(exc: Exception) -> JSONResponse | None:
+    """The answer of the export routes for a refused export. A missing agent is answered
+    by the route as a plain 404, so it never says whether the agent exists."""
+    if isinstance(exc, TemplateExportInvalid):
+        return _response(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            code=TemplateExportInvalid.code,
+            message=exc.message,
+            details=exc.details,
+            next_step="Change the selection or metadata as the message says, then export again.",
+        )
+    if isinstance(exc, TemplateExportChanged):
+        return _response(
+            status_code=status.HTTP_409_CONFLICT,
+            code=TemplateExportChanged.code,
+            message=exc.message,
+            next_step="Read the preview again, check it, then export with its digests.",
+        )
+    if isinstance(exc, TemplateExportDriveError):
+        return _response(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            code="template_export_storage_unavailable",
+            message=exc.message,
+            retryable=True,
+            next_step="Wait a moment, then export again.",
         )
     return None

@@ -115,13 +115,17 @@ export const KNOWN_PROVIDER_ENV_VARS = [
 // ones. sandbox-agent's local() spawns `{...process.env, ...options.env}` (inherit-then-apply), so
 // an absent key here doesn't stop the leak — must be forced to "" to override the inherited value.
 export const KNOWN_SANDBOX_ENV_VARS = [
-  // The operator sets the runner's Daytona credential under this name; the runner also bridges it
-  // into the ambient `DAYTONA_API_KEY` the vendored SDK reads. Blank BOTH so neither reaches a
-  // local harness process.
+  // The operator sets the runner's Daytona credential under this name. `DAYTONA_API_KEY` is the
+  // Daytona SDK's own name, which an operator may still set. Blank BOTH so neither reaches a local
+  // harness process.
   "AGENTA_RUNNER_DAYTONA_API_KEY",
   "DAYTONA_API_KEY",
   "E2B_API_KEY",
 ] as const;
+
+// The runner's own credentials (never a harness concern), cleared on every run for the same
+// reason as KNOWN_SANDBOX_ENV_VARS. The runner reads its token in its own process only.
+export const RUNNER_SECRET_ENV_VARS = ["AGENTA_RUNNER_TOKEN"] as const;
 
 /**
  * Provider family -> the env vars a run against that family may inherit. Least privilege within a
@@ -292,6 +296,7 @@ export function buildDaemonEnv(
   // Force-blank sandbox infra creds on every run (see KNOWN_SANDBOX_ENV_VARS doc): the underlying
   // spawn inherits process.env first, so an absent key here would NOT stop the leak.
   for (const key of KNOWN_SANDBOX_ENV_VARS) env[key] = "";
+  for (const key of RUNNER_SECRET_ENV_VARS) env[key] = "";
 
   // Managed run: clear (inherit no provider keys); the caller applies only the resolved
   // `plan.modelEnvironment`. Non-managed run: keep only the DECLARED provider's own keys so its

@@ -9,3 +9,10 @@ export const ROW_VARIANTS: Variants = {
     animate: {height: "auto", opacity: 1, marginBottom: 2},
     exit: {height: 0, opacity: 0, marginBottom: 0},
 }
+
+/** Menu rows: the gap is padding inside the row's clip (`pb-1`), so tree guides cross it. */
+export const COMPACT_ROW_VARIANTS: Variants = {
+    initial: {height: 0, opacity: 0},
+    animate: {height: "auto", opacity: 1},
+    exit: {height: 0, opacity: 0},
+}

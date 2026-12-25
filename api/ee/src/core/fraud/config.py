@@ -6,14 +6,16 @@ import json
 import math
 from typing import Any, Optional
 
+from pydantic import ValidationError
+
 from oss.src.utils.caching import get_cache, set_cache
 from oss.src.utils.lazy import _load_posthog
 from oss.src.utils.logging import get_module_logger
 
 from ee.src.core.fraud.types import (
+    FLAG_READ_TIMEOUT_SECONDS,
     FRAUD_CHECK_FLAG,
     FraudCheckConfig,
-    FraudCheckMode,
 )
 
 log = get_module_logger(__name__)
@@ -33,13 +35,11 @@ def _parse_payload(raw: Any) -> Optional[dict]:
     return None
 
 
-# A flag that exists but cannot be read or parsed turns the check off. Only a flag that
-# is missing gives the defaults, so a PostHog outage or a typo in an `off` payload never
-# switches enforcement on.
-_FAILED = FraudCheckConfig(mode=FraudCheckMode.OFF)
-
-# The last payload read with success, kept for a week.
+# The last payload read with success, kept for a week. A flag that cannot be read, or
+# that carries an invalid `mode`, gives this payload, else the defaults. The check is
+# never turned off because PostHog failed: only a readable `mode: off` turns it off.
 _LAST_KNOWN_KEY = {"ff": FRAUD_CHECK_FLAG, "last_known": True}
+_FALLBACK_MARKER = "use_last_known"
 _LAST_KNOWN_TTL_SECONDS = 7 * 24 * 3600
 
 
@@ -66,7 +66,7 @@ def _is_policy(value: Any) -> bool:
 
 def _drop_invalid_fields(payload: dict) -> dict:
     """The payload without an invalid `policy` or threshold, so that field takes its
-    default. `mode` is left as is: an invalid mode turns the check off."""
+    default. `mode` is left as is: an invalid mode gives the last known settings."""
     global _last_invalid
     invalid = tuple(
         field
@@ -92,29 +92,56 @@ def _drop_invalid_fields(payload: dict) -> dict:
     return {key: value for key, value in payload.items() if key not in invalid}
 
 
-def _config_from_payload(payload: Optional[dict]) -> FraudCheckConfig:
-    if payload is None:
-        return FraudCheckConfig()
+def _config_from_payload(payload: dict) -> Optional[FraudCheckConfig]:
+    """The settings of a payload, or None when its `mode` is invalid."""
     try:
         return FraudCheckConfig(**_drop_invalid_fields(payload))
-    except Exception as exc:
-        log.warning(
-            "[fraud] flag payload invalid; check off",
+    except ValidationError:
+        return None
+
+
+async def _fall_back(*, cache_key: dict, reason: Optional[str]) -> FraudCheckConfig:
+    """The last payload read with success, else the defaults. `reason` is None when
+    PostHog returns no payload; any other reason logs an error. While the cached
+    marker lives, PostHog is not asked again."""
+    last = await get_cache(namespace=_CACHE_NAMESPACE, key=_LAST_KNOWN_KEY, retry=False)
+    payload = last if isinstance(last, dict) else {}
+    config = _config_from_payload(payload)
+    if config is None:
+        payload, config = {}, FraudCheckConfig()
+    if reason is not None:
+        log.error(
+            "[fraud] flag unreadable; using fallback settings",
             feature_flag=FRAUD_CHECK_FLAG,
-            reason=type(exc).__name__,
+            reason=reason,
+            fallback="last_known" if payload else "defaults",
+            mode=config.mode.value,
         )
-        return _FAILED
+    # Cache the failed lookup without extending the life of the last valid payload.
+    await set_cache(namespace=_CACHE_NAMESPACE, key=cache_key, value=_FALLBACK_MARKER)
+    return config
 
 
 async def read_fraud_check_config() -> FraudCheckConfig:
-    """The current check settings. A missing or unreadable flag gives the defaults."""
+    """The current check settings. PostHog not configured gives the defaults. A flag
+    that is missing, cannot be read in time, is malformed or has an invalid `mode` gives
+    the last known settings, else the defaults."""
     cache_key = {"ff": FRAUD_CHECK_FLAG}
 
     cached = await get_cache(namespace=_CACHE_NAMESPACE, key=cache_key, retry=False)
+    if cached == _FALLBACK_MARKER:
+        last = await get_cache(
+            namespace=_CACHE_NAMESPACE, key=_LAST_KNOWN_KEY, retry=False
+        )
+        return (
+            _config_from_payload(last) if isinstance(last, dict) else None
+        ) or FraudCheckConfig()
     if isinstance(cached, dict):
-        return _config_from_payload(cached)
+        config = _config_from_payload(cached)
+        if config is not None:
+            return config
 
-    posthog = _load_posthog()
+    posthog = await _load_posthog()
     if posthog is None:
         log.warning(
             "[fraud] PostHog feature flag lookup skipped; using defaults",
@@ -124,43 +151,35 @@ async def read_fraud_check_config() -> FraudCheckConfig:
         return FraudCheckConfig()
 
     try:
-        raw = await asyncio.to_thread(
-            posthog.get_feature_flag_payload, FRAUD_CHECK_FLAG, "fraud-check"
-        )
+        # The thread is not stopped by the timeout, but the decision no longer waits.
+        async with asyncio.timeout(FLAG_READ_TIMEOUT_SECONDS):
+            raw = await asyncio.to_thread(
+                posthog.get_feature_flag_payload, FRAUD_CHECK_FLAG, "fraud-check"
+            )
     except Exception as exc:
-        log.warning(
-            "[fraud] PostHog feature flag lookup failed; check off",
-            feature_flag=FRAUD_CHECK_FLAG,
-            reason=type(exc).__name__,
-        )
-        return _FAILED
+        return await _fall_back(cache_key=cache_key, reason=type(exc).__name__)
 
     if raw is None:
-        # The PostHog client also returns None when its request fails. The last payload
-        # read with success then wins over the defaults, so an outage keeps an `off`
-        # check off. Only a flag never seen gives the defaults.
-        last = await get_cache(
-            namespace=_CACHE_NAMESPACE, key=_LAST_KNOWN_KEY, retry=False
-        )
-        payload = last if isinstance(last, dict) else {}
-        # Cache it too, so that every signup and key creation does not ask PostHog again.
-        await set_cache(namespace=_CACHE_NAMESPACE, key=cache_key, value=payload)
-        return _config_from_payload(payload)
+        # The PostHog client returns None both for a missing flag and for a failed
+        # request, so this is not logged as an error.
+        return await _fall_back(cache_key=cache_key, reason=None)
 
     payload = _parse_payload(raw)
     if payload is None:
-        log.warning(
-            "[fraud] flag payload malformed; check off",
-            feature_flag=FRAUD_CHECK_FLAG,
-        )
-        return _FAILED
+        return await _fall_back(cache_key=cache_key, reason="malformed")
 
     config = _config_from_payload(payload)
-    await set_cache(namespace=_CACHE_NAMESPACE, key=cache_key, value=payload)
-    await set_cache(
+    if config is None:
+        return await _fall_back(cache_key=cache_key, reason="invalid_mode")
+
+    # Settings are cached only once their last known copy is stored. Else the next request
+    # reads the flag again and retries the copy.
+    stored = await set_cache(
         namespace=_CACHE_NAMESPACE,
         key=_LAST_KNOWN_KEY,
         value=payload,
         ttl=_LAST_KNOWN_TTL_SECONDS,
     )
+    if stored:
+        await set_cache(namespace=_CACHE_NAMESPACE, key=cache_key, value=payload)
     return config

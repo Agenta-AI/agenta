@@ -11,19 +11,27 @@ from typing import (
     Optional,
     List,
     Mapping,
+    NamedTuple,
     Protocol,
     Tuple,
     Union,
     TYPE_CHECKING,
 )
-from oss.src.core.access.dtos import ResourceKind, ResourceRef, RunEnvelope
+from oss.src.core.access.context import reset_request_access, set_request_access
+from oss.src.core.access.dtos import (
+    RequestAccess,
+    RequestCredentialKind,
+    ResourceKind,
+    ResourceRef,
+    RunEnvelope,
+)
 from oss.src.core.access.permissions.types import Permission
 from oss.src.core.access.service import get_access_service
 from oss.src.core.access.types import MissingPrincipal
 from oss.src.core.account_choices.claims import sign_run_accounts
 from oss.src.core.account_choices.items import user_items_of_revision
 from oss.src.core.git.dtos import RevisionGrouping
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
 from uuid import UUID, uuid4
 
 import httpx
@@ -44,13 +52,19 @@ from oss.src.core.gateways.egress import EgressRefusedError, open_egress
 from oss.src.core.events.utils import publish_revision_event
 
 from agenta.sdk.engines.running.utils import (
+    has_pinned_revision_reference,
     infer_flags_from_data,
     infer_url_from_uri,
     infer_outputs_schema,
+    is_agent_uri,
+    is_code_execution_uri,
+    is_managed_key,
     normalize_snippet_data,
     parse_uri,
     retrieve_interface,
+    seed_empty_parameters_from_configuration,
 )
+from agenta.sdk.engines.running.digest import may_hold_embed, run_configuration_digest
 from agenta.sdk.engines.tracing.propagation import inject
 from agenta.sdk.agents import (
     AgentTemplate,
@@ -63,6 +77,7 @@ from agenta.sdk.agents import (
     ToolConfigurationError,
     InvalidHomeDriveError as HomeDriveShapeError,
     InvalidSessionDriveError as SessionDriveShapeError,
+    MAX_AGENT_DRIVES,
     validate_agent_drives,
     validate_agent_instructions,
     validate_has_session_drive,
@@ -70,6 +85,11 @@ from agenta.sdk.agents import (
 )
 from agenta.sdk.agents.config_errors import ConfigEntryError
 from agenta.sdk.agents.dtos import BARE_TEMPLATE_KEYS
+from agenta.sdk.agents.tools import (
+    ADDITIONAL_BUILDER_AGENT_TOOLS,
+    AgentaToolsConfig,
+    coerce_tool_configs,
+)
 
 from oss.src.core.sessions.watch.interfaces import SessionsWatchPublisherInterface
 from oss.src.core.shared.dtos import Reference, Windowing
@@ -102,7 +122,7 @@ from oss.src.core.git.dtos import (
     RevisionCommit,
     RevisionsLog,
 )
-from oss.src.core.git.utils import build_retrieval_info
+from oss.src.core.git.utils import build_retrieval_info, revision_references
 from oss.src.core.workflows.dtos import CreatedAgent
 from oss.src.core.workflows.dtos import (
     AGENT_REFERENCE_KEYS,
@@ -164,15 +184,19 @@ from oss.src.core.git.types import (
     validate_retrieve_refs_consistent,
 )
 from oss.src.core.workflows.change_set import (
-    AGENT_COMMIT_SCOPE,
+    OTHER_AGENT_COMMIT_SCOPE,
     ChangeSetError,
     Reason,
-    _MISSING,
-    _value_at,
     apply_change_set,
     editable_scope,
+    item_key,
 )
-from oss.src.core.workflows.new_agent import new_agent_revision_data, new_agent_slug
+from oss.src.core.workflows.new_agent import (
+    new_agent_revision_data,
+    new_agent_slug,
+    operations_set_model,
+    with_caller_model,
+)
 from oss.src.core.workflows.read_config import (
     ReadConfigError,
     clamp_max_bytes,
@@ -184,12 +208,23 @@ from oss.src.core.workflows.commit_support import (
     find_platform_tool_entries,
     normalize_operations,
 )
-from oss.src.core.workflows.build_kit import BUILD_KIT_WORKFLOW_SLUG
+from oss.src.core.workflows.build_kit import (
+    BUILD_KIT_WORKFLOW_SLUG,
+    DEFAULT_BUILD_KIT_OPS,
+)
 from oss.src.core.workflows.interfaces import (
     StaticWorkflowProvider,
     WorkflowsDAOInterface,
 )
 from oss.src.core.sessions.types import SessionReference
+from oss.src.core.secrets.headers import (
+    MaskedHeaderValueError,
+    has_masked_revision_data,
+    mask_revision_data,
+    mask_typed_revision_data,
+    restore_data_header_values,
+    restore_revision_data,
+)
 from oss.src.core.sharing.dtos import (
     OWNERLESS_PROJECT_POLICY,
     AccessPolicy,
@@ -198,14 +233,27 @@ from oss.src.core.sharing.dtos import (
 )
 from oss.src.core.mounts.agent_drives import fill_agent_drive_keys
 from oss.src.core.mounts.types import is_static_agent_drive_slug
-from oss.src.core.sharing.admission import bind_run_session
+from oss.src.core.sharing.admission import agent_check_context, bind_run_session
 from oss.src.core.sharing.service import (
     get_sharing_service,
     invalidate_sharing_caches,
 )
-from oss.src.core.workflows.static_catalog import normalize_static_version
+from oss.src.core.workflows.static_catalog import (
+    is_builder_agent,
+    normalize_static_version,
+)
+from oss.src.core.workflows.static_editable import (
+    MergeMode,
+    check_project_item_key,
+    merge_stored,
+    new_project_embeds,
+    stored_changes,
+)
 from oss.src.core.workflows.dtos import WorkflowServiceDetachedResponse
 from oss.src.core.workflows.types import (
+    AgentaToolNotAllowedError,
+    AgentNotAnEvaluatorError,
+    EmbedInWorkflowUriError,
     AgentDriveNotFoundError,
     AgentDriveNotSharedError,
     AgentReferenceUnresolved,
@@ -222,9 +270,11 @@ from oss.src.core.workflows.types import (
     StaticWorkflowReadOnly,
     StaticWorkflowSlug,
     WorkflowServiceUrlMissing,
+    ParentRunExpired,
     WorkflowDetachedStartFailed,
     WorkflowDetachedStartNeverSent,
     WorkflowDetachedStartRejected,
+    WorkflowSandboxRefused,
     service_failure_status,
     answered_by_service,
     detached_start_never_sent,
@@ -243,14 +293,19 @@ from oss.src.core.embeds.exceptions import (
     NonEmbeddableWorkflowReferenceError,
 )
 from oss.src.core.embeds.utils import (
-    create_universal_resolver,
     AG_EMBED_KEY,
+    create_universal_resolver,
     find_object_embeds,
     find_snippet_embeds,
     find_string_embeds,
 )
 
-from oss.src.middlewares.auth import SECRET_RESOLVE_GRANT, sign_secret_token
+from oss.src.middlewares.auth import (
+    SECRET_RESOLVE_GRANT,
+    SERVICE_CALLBACK_TOKEN_AUDIENCE,
+    RunCredentialDeadlineReached,
+    sign_secret_token,
+)
 from oss.src.services.db_manager import get_project_by_id
 
 from agenta.sdk.decorators.running import (
@@ -455,14 +510,61 @@ def _with_agent_config(data: Any, agent: dict) -> Any:
     return {**data, "parameters": {**(data.get("parameters") or {}), "agent": agent}}
 
 
-def _validate_persisted_shape(data: dict) -> None:
+def _validate_persisted_shape(data: dict) -> list[str]:
     """The engine's final gate: the finished tree must be storable as it stands.
 
-    The revision DTO is the only closed shape the server owns here, so this asserts that
-    and nothing more. Without it the same failure surfaces later as an uncaught pydantic
-    error rather than a 422 naming the field (contract commit-transaction.md 3, step 5).
+    It asserts the revision DTO, so the failure is a 422 naming the field rather than a
+    later uncaught pydantic error (contract commit-transaction.md 3, step 5). It also runs
+    the SDK's rules for ``gateway_connection`` entries, which span the list (an `account`
+    on each entry of an integration with several, distinct accounts and connections), so
+    an entry the next run would refuse is refused at commit. Only those entries: other
+    tool types keep the shapes they were stored with. It checks every such entry, not only
+    the ones the change touched, so a stored entry the SDK refuses also fails an unrelated
+    edit; the fix is to replace or remove that entry, which the next run needs anyway.
     """
     WorkflowRevisionData(**data)
+    agent = (data.get("parameters") or {}).get("agent")
+    tools = agent.get("tools") if isinstance(agent, dict) else None
+    if not isinstance(tools, list):
+        return []
+    connections = [
+        entry
+        for entry in tools
+        if isinstance(entry, dict) and entry.get("type") == "gateway_connection"
+    ]
+    result = coerce_tool_configs(connections, on_error="collect")
+    return [diagnostic.message for diagnostic in result.diagnostics]
+
+
+def _platform_sandbox_kind(service_url: str, uri: Optional[str]) -> Optional[str]:
+    """What a call to the platform's own services container runs: "agent", "code", None for
+    a workflow that runs no user code, or "unknown" when the target cannot be told."""
+    base = urlparse(parse_url(env.agenta.services_url)).path.rstrip("/")
+    path = unquote(urlparse(service_url).path.removeprefix(base)).rstrip("/")
+    # The services container removes its public prefix in a loop, so a repeated one still routes.
+    while path == "/services" or path.startswith("/services/"):
+        path = path.removeprefix("/services")
+
+    # Explicit URLs and URI aliases reach the same /{key}/{version} mounts. The root picks the
+    # handler from the URI.
+    key: Optional[str] = path.lstrip("/").partition("/")[0]
+    if not key:
+        provider, _, uri_key, _ = parse_uri(uri or "")
+        key = uri_key if provider == "agenta" else None
+
+    if key == "agent":
+        return "agent"
+    if is_code_execution_uri(f"custom:{key}") or is_code_execution_uri(
+        f"builtin:{key}"
+    ):
+        return "code"
+    return None if is_managed_key(key) else "unknown"
+
+
+def _is_embed(value: Any) -> bool:
+    return (isinstance(value, dict) and "@ag.embed" in value) or (
+        isinstance(value, str) and "@ag.embed" in value
+    )
 
 
 def _effective_port(parsed) -> Optional[int]:
@@ -528,8 +630,56 @@ def _holds_embed(value: Any) -> bool:
     )
 
 
-def _reject_unrunnable_agent(data: Any) -> None:
-    """Refuse a configuration the agent runtime cannot run.
+# The builder's own ops that another agent may not list. The build-kit ops are left out:
+# every playground agent already runs them.
+_BUILDER_ONLY_REFUSED = frozenset(ADDITIONAL_BUILDER_AGENT_TOOLS) - set(
+    DEFAULT_BUILD_KIT_OPS
+)
+
+
+def _reject_builder_only_tools(template: AgentTemplate) -> None:
+    """Refuse an ``agenta_tools`` entry that lists an op only the builder may hold."""
+    listed = [
+        op
+        for tool in template.tools
+        if isinstance(tool, AgentaToolsConfig)
+        for op in tool.tools
+        if op in _BUILDER_ONLY_REFUSED
+    ]
+    if listed:
+        raise AgentaToolNotAllowedError(tools=listed)
+
+
+def reject_agent_uri(data: Any) -> None:
+    """Refuse data that names the agent, for a save that `edit_workflows` does not guard."""
+    if is_agent_uri(getattr(data, "uri", None)):
+        raise AgentNotAnEvaluatorError()
+
+
+def _reject_embed_in_uri(data: Dict[str, Any]) -> None:
+    """The URI decides who may save a revision and what runs, so it is stored as it is
+    used: `EmbedsService` never resolves it."""
+    uri = data.get("uri")
+    if isinstance(uri, str) and ("@ag." in uri or "@{{" in uri):
+        raise EmbedInWorkflowUriError()
+
+
+def _holds_embed_to_resolve(data: WorkflowRevisionData) -> bool:
+    """Whether a part of the revision that a run uses still holds an embed."""
+    configuration = data.model_dump(
+        mode="json", exclude_none=True, exclude={"uri", "schemas"}
+    )
+    try:
+        return any(
+            find(configuration)
+            for find in (find_object_embeds, find_string_embeds, find_snippet_embeds)
+        )
+    except (EmbedError, ValueError):
+        return True
+
+
+def _reject_unrunnable_agent(data: Any, *, is_builder: bool = False) -> None:
+    """Refuse a configuration the agent runtime cannot run, and an embed in any URI.
 
     Called by `_build_revision_commit`, which builds every revision a commit stores, and by
     the simple create and edit paths before their first write, where a refusal at the final
@@ -551,6 +701,7 @@ def _reject_unrunnable_agent(data: Any) -> None:
         data = data.model_dump(mode="json", exclude_none=True)
     if not isinstance(data, dict):
         return
+    _reject_embed_in_uri(data)
     _reject_unreadable_agent_instructions(data)
     _reject_unrunnable_agent_connection(data)
     # The drive fields have their own codes; checked before the parse, which refuses
@@ -596,7 +747,7 @@ def _reject_unrunnable_agent(data: Any) -> None:
         parsed = {**parameters, "agent": kept} if wrapped else kept
 
     try:
-        AgentTemplate.from_params(parsed)
+        template = AgentTemplate.from_params(parsed)
     except InvalidHarnessKindError as e:
         raise InvalidAgentHarnessError(value=e.value, message=e.message) from e
     # The parse's refusals: the entry errors, the template shape error, and the
@@ -614,6 +765,9 @@ def _reject_unrunnable_agent(data: Any) -> None:
                 break
         log.info("[workflows] agent configuration refused", issues=issues)
         raise InvalidAgentConfigurationError(issues=issues) from e
+    # Read from the parsed template, so every shape the runtime reads is checked.
+    if not is_builder:
+        _reject_builder_only_tools(template)
 
 
 def read_revision_config(
@@ -652,6 +806,113 @@ def new_agent_policy(access: Optional[AccessPolicy], *, is_agent: bool) -> Acces
     ):
         return access
     return AccessPolicy(visibility=Visibility.PROJECT, owner_user_id=None)
+
+
+def reject_no_place_for_own_drive(agent: dict) -> None:
+    """A new agent's first commit adds its own drive unless it states `home_drive`, so a
+    stated `drives` list must leave one of the `MAX_AGENT_DRIVES` places for it."""
+    drives = agent.get("drives")
+    if (
+        "home_drive" not in agent
+        and isinstance(drives, list)
+        and len(drives) >= MAX_AGENT_DRIVES
+    ):
+        raise InvalidAgentDrivesError(
+            field="drives",
+            value=len(drives),
+            message=(
+                f"An agent uses at most {MAX_AGENT_DRIVES} drives, and its own drive "
+                "takes one of them."
+            ),
+            next_step="Remove a drive from parameters.agent.drives, then commit again.",
+        )
+
+
+_REFERENCE_LEVELS = ("", "_variant", "_revision")
+
+
+class _ServerRevision(NamedTuple):
+    """The revision this process read for a request, and the content it put on it."""
+
+    revision: WorkflowRevision
+    content: Dict[str, Any]
+
+
+def _embed_server_revision(
+    *, request: WorkflowServiceRequest, revision: WorkflowRevision, content: Any
+) -> None:
+    """Put the content on the request, and keep an own copy to compare with later."""
+    if not request.data:
+        request.data = WorkflowRequestData()
+    request.data.revision = content
+    request._server_revision = _ServerRevision(
+        revision=revision, content=copy.deepcopy(content)
+    )
+
+
+def _server_revision(request: Any) -> Optional[_ServerRevision]:
+    """The revision the API read for this request, while the request still runs exactly
+    that content. `None` when the caller sent a configuration, or code changed it since.
+
+    The fact lives on a private attribute, so nothing in a request body can set it.
+    """
+    server = getattr(request, "_server_revision", None)
+    data = getattr(request, "data", None)
+    if (
+        not isinstance(server, _ServerRevision)
+        or data is None
+        or data.parameters
+        or data.revision != server.content
+    ):
+        return None
+    return server
+
+
+def _caller_supplied_config(request: Any) -> bool:
+    """Whether the request runs a configuration of the caller (inline parameters or a
+    revision), not a saved revision the API read itself."""
+    data = getattr(request, "data", None)
+    if not data or not (data.revision or data.parameters):
+        return False
+    return _server_revision(request) is None
+
+
+def _names_exactly(*, references: Dict[str, Any], revision: WorkflowRevision) -> bool:
+    """Whether the request's execution references carry the ids of this revision, its
+    variant and its artifact, and no other. The service hashes the ids it receives, so an
+    id that did not come from the database must not get into the signed digest."""
+    own = revision_references(revision=revision, entity_type="workflow")
+
+    def _id(reference: Any) -> Optional[str]:
+        value = (
+            reference.get("id")
+            if isinstance(reference, dict)
+            else getattr(reference, "id", None)
+        )
+        return str(value).lower() if value is not None else None
+
+    named = [
+        family
+        for family in ("workflow", "application", "evaluator")
+        if any(references.get(f"{family}{level}") for level in _REFERENCE_LEVELS)
+    ]
+    return len(named) == 1 and all(
+        _id(references.get(f"{named[0]}{level}")) == _id(own.get(f"workflow{level}"))
+        for level in _REFERENCE_LEVELS
+    )
+
+
+async def _require_edit_workflows_for_agent_config(*, envelope: RunEnvelope) -> None:
+    """An agent run with the caller's own configuration is an edit: it needs `edit_workflows`.
+
+    The agent configuration sets the sandbox, the runner permissions, the tools and the
+    model connection. A caller who may only run a workflow runs a saved revision. The
+    check asks the run's own principal, not the current request's: a queued message of
+    one person can start inside the request that ends another person's turn.
+    """
+    await get_access_service().require(
+        envelope=envelope, action=Permission.EDIT_WORKFLOWS
+    )
 
 
 class WorkflowsService:
@@ -891,6 +1152,7 @@ class WorkflowsService:
             )
             is None
         ):
+            reject_no_place_for_own_drive(agent)
             own = await self.ensure_agent_drive(
                 project_id=project_id,
                 user_id=user_id,
@@ -982,7 +1244,7 @@ class WorkflowsService:
                     field=f"drives[{index}].slug",
                     value=drive.slug,
                     message=f"The drive '{drive.slug}' does not exist in this project.",
-                    next_step="Create the drive with POST /mounts/, then commit again.",
+                    next_step="Create the drive first, then commit again.",
                 )
             if not check_visibility:
                 continue
@@ -1091,40 +1353,41 @@ class WorkflowsService:
         if stored is not None:
             self._reject_static_id(stored.artifact_id)
 
-    def static_editable_paths(self, entity_id: Optional[UUID]) -> List[str]:
-        """The editable paths of the static workflow ``entity_id`` names (artifact, variant
-        or catalogue revision id). Empty for any other id."""
+    def static_editable_paths(self, entity_id: Optional[UUID]) -> Dict[str, MergeMode]:
+        """The editable paths, with their merge modes, of the static workflow ``entity_id``
+        names (artifact, variant or catalogue revision id). Empty for any other id."""
         if self.static_catalog is None or entity_id is None:
-            return []
+            return {}
         return self.static_catalog.editable_paths(id=entity_id)
 
     def _merge_static_revision(
         self,
         stored: WorkflowRevision,
     ) -> Optional[WorkflowRevision]:
-        """A stored revision of a static workflow, read as the code version with the stored
-        editable fields on top. None for a revision of any other workflow.
+        """A stored revision of a static workflow, read as the current code version with the
+        stored changes of its editable fields applied by merge mode. None for a revision of
+        any other workflow.
 
         Keyed on the artifact id, never on the revision slug: a stored revision has a random
         slug. The result keeps the reserved slug and the fixed ids, so every reader treats it
         as the static workflow; its ``id`` and ``version`` are the stored revision's.
         """
         artifact_id = stored.workflow_id or stored.artifact_id
-        paths = self.static_editable_paths(artifact_id)
-        if not paths:
+        editable = self.static_editable_paths(artifact_id)
+        if not editable:
             return None
         code = self.static_catalog.retrieve_revision(id=artifact_id)
         if code is None or code.data is None:
             return None
 
-        parameters = copy.deepcopy(code.data.parameters or {})
-        stored_parameters = (stored.data.parameters if stored.data else None) or {}
-        for path in paths:
-            # Catalogue paths start at `data`, and all of them sit under `parameters`.
-            segments = path.split(".")[1:]
-            value = _value_at(stored_parameters, segments)
-            if value is not _MISSING:
-                _set_at(parameters, segments, copy.deepcopy(value))
+        # Catalogue paths start at `data`, and all of them sit under `parameters`.
+        parameters = merge_stored(
+            code={"parameters": code.data.parameters or {}},
+            stored={
+                "parameters": (stored.data.parameters if stored.data else None) or {}
+            },
+            editable=editable,
+        )["parameters"]
 
         return code.model_copy(
             update={
@@ -1597,6 +1860,13 @@ class WorkflowsService:
         return None
 
     @staticmethod
+    def _service_audience(service_url: Optional[str]) -> Optional[str]:
+        """The audience confining a credential sent to ``service_url``."""
+        if WorkflowsService._is_platform_service_url(service_url):
+            return None
+        return SERVICE_CALLBACK_TOKEN_AUDIENCE
+
+    @staticmethod
     async def _open_service(
         *,
         url: str,
@@ -1891,8 +2161,13 @@ class WorkflowsService:
         if (slug and is_static_workflow_slug(slug)) or getattr(
             flags, "is_static", False
         ):
+            # A stored change to its editable fields has an author in the project.
+            author = getattr(revision, "author", None)
             return ResolvedTarget(
-                artifact_id=revision.artifact_id, revision_id=revision.id
+                artifact_id=revision.artifact_id,
+                revision_id=revision.id,
+                author=author,
+                is_static=author is None,
             )
         workflow = await self.fetch_workflow(
             project_id=project_id,
@@ -1902,6 +2177,7 @@ class WorkflowsService:
             artifact_id=revision.artifact_id,
             revision_id=revision.id,
             archived=workflow is None or workflow.deleted_at is not None,
+            author=revision.author,
         )
 
     async def is_agent_artifact(
@@ -1960,6 +2236,22 @@ class WorkflowsService:
                 homes.append(mount)
         return drives, homes
 
+    async def fetch_drives_used_by(
+        self,
+        *,
+        project_id: UUID,
+        slugs: List[str],
+        read_scope: AgentReadScope,
+    ) -> Dict[str, List[UUID]]:
+        """The ids of the agents in `read_scope` that use each drive, by slug. One read,
+        never cached."""
+
+        return await self.workflows_dao.fetch_drives_used_by(
+            project_id=project_id,
+            slugs=slugs,
+            read_scope=read_scope,
+        )
+
     async def fetch_agents_using_drives(
         self,
         *,
@@ -1977,6 +2269,22 @@ class WorkflowsService:
             artifact_id=artifact_id,
             slugs=slugs,
             read_scope=read_scope,
+        )
+
+    async def has_other_agents_using_drives(
+        self,
+        *,
+        project_id: UUID,
+        artifact_id: UUID,
+        slugs: List[str],
+    ) -> bool:
+        """True when any other agent of the project uses one of the drives, also a
+        private agent the caller cannot see. One read, never cached."""
+
+        return await self.workflows_dao.has_other_agents_using_drives(
+            project_id=project_id,
+            artifact_id=artifact_id,
+            slugs=slugs,
         )
 
     async def has_revision_with_drives(
@@ -2007,6 +2315,7 @@ class WorkflowsService:
         references: Any,
         resolved_revision: Optional[WorkflowRevision] = None,
         admitted_agent_id: Optional[UUID] = None,
+        session_id: Optional[str] = None,
     ) -> Optional[UUID]:
         """The `run_agent_id` claim of a run credential: the agent the API resolved
         itself (the revision it resolved, else the agent `RunAdmission.admit_request`
@@ -2050,7 +2359,8 @@ class WorkflowsService:
             principal=envelope.authority.principal,
             action=Permission.RUN_WORKFLOWS,
             resource=ResourceRef(kind=ResourceKind.AGENT, id=str(artifact_id)),
-            context=envelope.context,
+            # The same context as the run's admission in `session_id`.
+            context=await agent_check_context(envelope=envelope, session_id=session_id),
         )
         if not decision.allowed:
             return None
@@ -2403,11 +2713,11 @@ class WorkflowsService:
             )
 
         if workflow_revision and workflow_revision.data:
-            if not request.data:
-                request.data = WorkflowRequestData()
-            request.data.revision = {
-                "data": workflow_revision.data.model_dump(mode="json")
-            }
+            _embed_server_revision(
+                request=request,
+                revision=workflow_revision,
+                content={"data": workflow_revision.data.model_dump(mode="json")},
+            )
 
         self._write_back_resolved_references(
             request=request,
@@ -3285,6 +3595,37 @@ class WorkflowsService:
                 checks.append(check(refs))
         await asyncio.gather(*checks)
 
+    async def _reject_reserved_embed_names(
+        self,
+        *,
+        project_id: UUID,
+        stored: Dict[str, Any],
+        previous: Dict[str, Any],
+        editable: Dict[str, MergeMode],
+    ) -> None:
+        """Refuse a new project embed whose resolved name has the reserved prefix: the run
+        uses that name, not the reference. It resolves as the committing caller, through
+        the same visibility check as every other resolve, so the refusal never shows content
+        the caller may not read. An embed that does not resolve, or that names a workflow
+        the caller may not read, is not checked and is stored as sent."""
+        embeds = new_project_embeds(stored=stored, previous=previous, editable=editable)
+        if not embeds or self.embeds_service is None:
+            return
+        resolved = await asyncio.gather(
+            *(
+                self.embeds_service.resolve_configuration(
+                    project_id=project_id,
+                    configuration={"item": item},
+                    error_policy=ErrorPolicy.KEEP,
+                )
+                for _, item in embeds
+            )
+        )
+        for (path, _), (configuration, _) in zip(embeds, resolved):
+            check_project_item_key(
+                path=path, key=item_key(path.split(".")[-1], configuration["item"])
+            )
+
     def _ref_has_static_id(self, ref: Optional[Reference]) -> bool:
         return (
             ref is not None
@@ -4084,18 +4425,20 @@ class WorkflowsService:
     ) -> "CommitOutcome":
         """Commit a project's values of a static workflow's editable fields.
 
-        Only three steps are the static workflow's own: a delta may target only the
-        editable fields, the result is the code version with the commit's editable fields
-        on top, and the stored revision keeps only those fields (in rows created at the
-        project's first commit). The rest is the normal commit: the base check, the
-        enrichment and the checks of `_build_revision_commit` on the merged data, and the
-        no-change decision under the variant lock.
+        Only three steps are the static workflow's own: a delta may change only the
+        editable fields and only the project's own items, a full-data commit keeps only the
+        project-owned parts of what it sends and ignores the rest (a client that read the
+        builder before a release still saves), and the stored revision keeps only the
+        project's changes (in rows created at the project's first commit; see
+        `static_editable`).
+        The rest is the normal commit: the base check, the enrichment and the checks of
+        `_build_revision_commit` on the merged data, and the no-change decision under the
+        variant lock.
 
-        A full-data commit keeps the editable fields of what it sends and ignores the rest,
-        so a client that sends the whole configuration it read can still save. The revision
-        slug is always the server's: the catalogue slug is reserved.
+        The revision slug is always the server's: the catalogue slug is reserved.
         """
-        paths = self.static_editable_paths(code_revision.workflow_id)
+        editable = self.static_editable_paths(code_revision.workflow_id)
+        paths = list(editable)
         variant_ref = Reference(id=code_revision.workflow_variant_id)
         head = await self.fetch_workflow_revision(
             project_id=project_id,
@@ -4114,7 +4457,7 @@ class WorkflowsService:
         if workflow_revision_commit.delta is not None:
             try:
                 data, message, warnings = self._apply_delta(
-                    base=(
+                    base=mask_revision_data(
                         head.data.model_dump(mode="json", exclude_none=True)
                         if head and head.data
                         else {}
@@ -4135,8 +4478,44 @@ class WorkflowsService:
                 if workflow_revision_commit.data
                 else {}
             )
+        # A form sends back the masked header values it read, and a delta applies to the
+        # masked head; both keep the head's values, under the same addresses only.
+        data = restore_revision_data(
+            data,
+            priors=(
+                [head.data.model_dump(mode="json", exclude_none=True)]
+                if head and head.data
+                else []
+            ),
+        )
 
-        stored_data = _editable_fields(data, paths)
+        code_data = code_revision.data.model_dump(mode="json", exclude_none=True)
+        # The project's stored changes before this commit, read raw: the head is merged.
+        previous = (
+            await self.workflows_dao.fetch_revision(
+                project_id=project_id, revision_ref=Reference(id=head.id)
+            )
+            if has_stored_head
+            else None
+        )
+        previous_data = (
+            (previous.model_dump(mode="json", exclude_none=True).get("data") or {})
+            if previous is not None
+            else {}
+        )
+        stored_data = stored_changes(
+            code=code_data,
+            result=data,
+            previous=previous_data,
+            editable=editable,
+            full_data=workflow_revision_commit.delta is None,
+        )
+        await self._reject_reserved_embed_names(
+            project_id=project_id,
+            stored=stored_data,
+            previous=previous_data,
+            editable=editable,
+        )
         merged = self._merge_static_revision(
             code_revision.model_copy(
                 update={"data": WorkflowRevisionData(**stored_data)}
@@ -4160,8 +4539,12 @@ class WorkflowsService:
         # with. A commit that only repeats the code version stores nothing, so it does not
         # create the rows or pin the harness kind.
         if not has_stored_head and self._canonical_revision_record(
-            data=_editable_fields(
-                code_revision.data.model_dump(mode="json", exclude_none=True), paths
+            data=stored_changes(
+                code=code_data,
+                result=code_data,
+                previous={},
+                editable=editable,
+                full_data=True,
             ),
             flags=None,
         ) == self._canonical_revision_record(data=stored_data, flags=None):
@@ -4348,6 +4731,89 @@ class WorkflowsService:
             return [WorkflowsService._without_unset_fields(entry) for entry in node]
         return node
 
+    async def restore_masked_header_values(
+        self,
+        *,
+        project_id: UUID,
+        user_id: UUID,
+        data: Any,
+        artifact_id: Optional[UUID],
+        variant_id: Optional[UUID],
+        base_revision_id: Optional[UUID] = None,
+    ) -> Any:
+        """The commit's data with each masked header value replaced by the stored value.
+
+        Read routes return header values masked, and an edit form sends them back. The
+        stored value is looked up in the target variant's head, then in the revision the
+        change was built on, then in every revision of the workflow (a new variant forked
+        in the browser has no head yet). Only a value stored at the same place, under the
+        same addresses and with the same header name is used. A mask
+        that nothing resolves is refused (`MaskedHeaderValueError`). The simple edit paths
+        call this before their first write, so a refusal leaves nothing half saved.
+        """
+        if data is None:
+            return data
+        dumped = (
+            data
+            if isinstance(data, dict)
+            else data.model_dump(mode="json", exclude_none=True)
+        )
+        if not has_masked_revision_data(dumped):
+            return data
+        # Compared as a reader saw both, with the inferred `url`; it is not stored.
+        shown = _with_read_url(dumped)
+
+        priors: List[Any] = []
+        for ref in (
+            {"workflow_variant_ref": Reference(id=variant_id)} if variant_id else None,
+            (
+                {"workflow_revision_ref": Reference(id=base_revision_id)}
+                if base_revision_id
+                else None
+            ),
+        ):
+            if ref is None:
+                continue
+            prior = await self.fetch_workflow_revision(project_id=project_id, **ref)
+            if prior is not None and prior.data is not None:
+                if artifact_id is None or prior.workflow_id == artifact_id:
+                    priors.append(
+                        _with_read_url(
+                            prior.data.model_dump(mode="json", exclude_none=True)
+                        )
+                    )
+
+        try:
+            restored = restore_revision_data(shown, priors=priors)
+        except MaskedHeaderValueError:
+            if artifact_id is None:
+                raise
+            others = await self.workflows_dao.query_revisions(
+                project_id=project_id,
+                revision_query=RevisionQuery(),
+                artifact_refs=[Reference(id=artifact_id)],
+                read_scope=AgentReadScope(owner_user_id=user_id),
+            )
+            # One prior for all of them, so two different values behind the same mask
+            # are refused rather than picked by order.
+            restored = restore_revision_data(
+                shown,
+                priors=[
+                    *priors,
+                    [
+                        # The DAO returns `data` as it is stored, a dict.
+                        _with_read_url(revision.data)
+                        for revision in others
+                        if revision.data is not None
+                    ],
+                ],
+            )
+        if "url" not in dumped:
+            restored.pop("url", None)
+        return (
+            restored if isinstance(data, dict) else type(data).model_validate(restored)
+        )
+
     async def commit_workflow_revision(
         self,
         *,
@@ -4367,8 +4833,13 @@ class WorkflowsService:
         platform_meta: bool = False,
         #
         first_agent_owner_user_id: Optional[UUID] = None,
+        #
+        refuse_agent: bool = False,
     ) -> Optional[WorkflowRevision]:
-        """`first_agent_owner_user_id` is the owner the ownership rule gives the
+        """`refuse_agent` refuses a commit whose final data, after a delta, names the
+        agent: the evaluator saves pass it.
+
+        `first_agent_owner_user_id` is the owner the ownership rule gives the
         request. When it is set and the committed revision is an agent revision, an
         artifact that never had an agent revision before gets a project-visible
         access row owned by that user (multi-step creation)."""
@@ -4387,6 +4858,9 @@ class WorkflowsService:
                 workflow_revision_commit=workflow_revision_commit,
             )
             workflow_revision_commit = resolution.commit
+
+        if refuse_agent:
+            reject_agent_uri(workflow_revision_commit.data)
 
         _revision_commit = self._build_revision_commit(
             workflow_revision_commit=workflow_revision_commit,
@@ -4412,6 +4886,18 @@ class WorkflowsService:
 
             _revision_commit.artifact_id = variant.artifact_id
             self._reject_static_id(_revision_commit.artifact_id)
+
+        _revision_commit.data = await self.restore_masked_header_values(
+            project_id=project_id,
+            user_id=user_id,
+            data=_revision_commit.data,
+            artifact_id=_revision_commit.artifact_id,
+            variant_id=_revision_commit.variant_id,
+            base_revision_id=workflow_revision_commit.base_revision_id,
+        )
+        # The comparison runs on what is stored, so on the restored values, not the masks.
+        if no_change_check is not None:
+            no_change_check = self._no_change_check(candidate=_revision_commit)
 
         # No agent revision is stored without its drive keys; the first one creates the
         # agent's drive unless the configuration opts out through `home_drive`.
@@ -4563,7 +5049,13 @@ class WorkflowsService:
         # Here, and not only on the checked commit, because every writer (the builder's
         # tool, the commit endpoint, simple application and workflow create/edit) builds
         # its revision through this method.
-        _reject_unrunnable_agent(data)
+        _reject_unrunnable_agent(
+            data,
+            is_builder=is_builder_agent(
+                workflow_revision_commit.workflow_id
+                or workflow_revision_commit.artifact_id
+            ),
+        )
 
         _revision_slug = workflow_revision_commit.slug or uuid4().hex[-12:]
         return RevisionCommit(
@@ -4630,14 +5122,19 @@ class WorkflowsService:
             require_base=not preview,
         )
 
+        # The delta applies to the head as a reader sees it, with header values masked,
+        # and stored values are kept only under the same addresses.
         resolved, message, warnings = self._apply_delta(
-            base=base,
+            base=mask_revision_data(base),
             workflow_revision_commit=workflow_revision_commit,
             scope_policy=scope_policy,
             agent_context=agent_context,
         )
+        shown = mask_typed_revision_data(resolved)
+        resolved = restore_revision_data(resolved, priors=[base])
 
         return DeltaResolution(
+            shown_data=WorkflowRevisionData(**shown),
             commit=workflow_revision_commit.model_copy(
                 update={
                     "data": WorkflowRevisionData(**resolved),
@@ -4727,8 +5224,9 @@ class WorkflowsService:
             operations, warnings = normalize_operations(delta["operations"])
             delta = {**delta, "operations": operations}
 
-        # The scope is the caller's: only the agent's builder tool is confined to
-        # `parameters.agent` (read-config.md 11.2), so it passes AGENT_COMMIT_SCOPE.
+        # The scope is the caller's: an agent's tools are confined to `parameters.agent`
+        # (read-config.md 11.2), so they pass AGENT_COMMIT_SCOPE or
+        # OTHER_AGENT_COMMIT_SCOPE.
         result = apply_change_set(
             base,
             delta,
@@ -4875,6 +5373,77 @@ class WorkflowsService:
 
     # workflow services --------------------------------------------------------
 
+    async def _restore_inline_header_masks(
+        self,
+        *,
+        project_id: UUID,
+        request: WorkflowServiceRequest,
+        envelope: RunEnvelope,
+    ) -> None:
+        """Put the stored value in place of each masked header value of the inline
+        `parameters`, for a caller who may edit the workflow.
+
+        Reads return stored header values masked, so a client that runs a configuration
+        it read, changed or not, sends the masks back. The stored value comes only from
+        the revision that the request's references name in this project and that is on the
+        request (its address is the one the run goes to), under the rule of a save: the
+        same place, addresses, header name and mask (`restore_revision_data`). Any other
+        mask is refused (`MaskedHeaderValueError`, a 400), so a mask is never sent to a
+        server as a header value.
+        """
+        data = getattr(request, "data", None)
+        if not data:
+            return
+        revision = getattr(data, "revision", None)
+        if isinstance(revision, dict):
+            # A revision may come without the `data` level (`_get_revision_data`).
+            restore_revision_data(revision.get("data", revision), priors=[])
+        parameters = getattr(data, "parameters", None)
+        if not parameters or not has_masked_revision_data({"parameters": parameters}):
+            return
+
+        stored = await self._editable_revision_data_on_request(
+            project_id=project_id, request=request, envelope=envelope
+        )
+        data.parameters = restore_revision_data(
+            {**(stored or {}), "parameters": parameters},
+            priors=[stored] if stored else [],
+        )["parameters"]
+
+    async def _editable_revision_data_on_request(
+        self,
+        *,
+        project_id: UUID,
+        request: WorkflowServiceRequest,
+        envelope: RunEnvelope,
+    ) -> Optional[Dict[str, Any]]:
+        """The stored data of the revision the references name, when the request carries
+        that same data and the run's principal may edit the workflow. Else `None`."""
+        on_request = request.data.revision if request.data else None
+        if not isinstance(on_request, dict) or not request.references:
+            return None
+        # An own read: the revision on the request can also come from the caller.
+        revision = await self._ensure_request_revision(
+            project_id=project_id,
+            request=WorkflowServiceRequest(
+                references=dict(request.references), selector=request.selector
+            ),
+        )
+        if revision is None or revision.data is None or revision.workflow_id is None:
+            return None
+        if on_request.get("data") != revision.data.model_dump(mode="json"):
+            return None
+        decision = await get_access_service().decide(
+            authority=envelope.authority,
+            principal=envelope.authority.principal,
+            action=Permission.EDIT_WORKFLOWS,
+            resource=ResourceRef(kind=ResourceKind.AGENT, id=str(revision.workflow_id)),
+            context=envelope.context,
+        )
+        if not decision.allowed:
+            return None
+        return revision.data.model_dump(mode="json", exclude_none=True)
+
     async def _prepare_invoke(
         self,
         *,
@@ -4883,6 +5452,7 @@ class WorkflowsService:
         #
         request: WorkflowServiceRequest,
         envelope: RunEnvelope,
+        run_deadline_at: Optional[int] = None,
         admitted_agent_id: Optional[UUID] = None,
     ) -> tuple[str, Optional[str]]:
         """Shared invoke prelude for batch + detached: auth + ref-resolution + service URL.
@@ -4893,6 +5463,10 @@ class WorkflowsService:
         service_url case is left to the caller (batch returns a 400 body; detached raises).
         `admitted_agent_id` is the agent `RunAdmission.admit_request` resolved for this
         request, so the `run_agent_id` claim costs no second read of the references.
+        `run_deadline_at` is the run credential deadline of the caller when a run
+        credential starts this run as its child (`run_deadline_at_of_request`), so the
+        child's credential never expires after its parent's. `None` when the API starts
+        the run for a user, a trigger or a worker: the run gets its own deadline.
         """
         project = await get_project_by_id(
             project_id=str(project_id),
@@ -4902,13 +5476,70 @@ class WorkflowsService:
 
         request.meta = {**(request.meta or {}), "gateway_run_id": gateway_run_id}
 
+        caller_supplied_config = _caller_supplied_config(request)
+
         resolved_revision = await self._ensure_request_revision(
             project_id=project_id,
             request=request,
         )
+        await self._restore_inline_header_masks(
+            project_id=project_id,
+            request=request,
+            envelope=envelope,
+        )
 
         revision_data = self._get_revision_data(request=request)
         service_url = self._get_service_url(revision_data=revision_data)
+
+        if caller_supplied_config and is_agent_uri(
+            revision_data.uri if revision_data else None
+        ):
+            await _require_edit_workflows_for_agent_config(envelope=envelope)
+
+        is_platform_service = self._is_platform_service_url(service_url)
+        if (
+            not env.agenta.unsandboxed_code_allowed
+            and is_platform_service
+            and service_url
+            and revision_data is not None
+        ):
+            target_kind = _platform_sandbox_kind(service_url, revision_data.uri)
+            refusal = None
+            if target_kind == "agent":
+                parameters = (
+                    (request.data and request.data.parameters)
+                    or revision_data.parameters
+                    or {}
+                )
+                agent = parameters.get("agent")
+                template = agent if isinstance(agent, dict) else parameters
+                sandbox = template.get("sandbox")
+                kind = sandbox.get("kind") if isinstance(sandbox, dict) else None
+                provider = str(kind or env.runner.default_sandbox_provider).lower()
+                # The SDK resolves embeds after this check. Only ancestors of
+                # sandbox.kind can replace it (skill embeds are independent).
+                if any(
+                    _is_embed(value) for value in (parameters, agent, sandbox, kind)
+                ):
+                    refusal = "unresolved embed in agent sandbox configuration"
+                elif provider not in ("daytona", "inprocess"):
+                    refusal = (
+                        f"agent sandbox.kind={provider!r} "
+                        f"(AGENTA_RUNNER_DEFAULT_SANDBOX_PROVIDER={env.runner.default_sandbox_provider!r})"
+                    )
+            elif target_kind == "code":
+                runner = env.agenta.services.code.sandbox_runner
+                if runner.lower() != "daytona":
+                    refusal = f"AGENTA_SERVICES_CODE_SANDBOX_RUNNER={runner!r}"
+            elif target_kind == "unknown":
+                refusal = "neither the service URL nor the URI names a known workflow"
+
+            if refusal:
+                log.warning(
+                    "Invoke refused with AGENTA_UNSANDBOXED_CODE_ALLOWED=false: %s",
+                    refusal,
+                )
+                raise WorkflowSandboxRefused()
 
         # The grant lets the run's vault reads receive write-only secret values in
         # plaintext. It normally rides the credential `/access/permissions/check` re-mints,
@@ -4942,6 +5573,7 @@ class WorkflowsService:
             references=getattr(request, "references", None),
             resolved_revision=resolved_revision,
             admitted_agent_id=admitted_agent_id,
+            session_id=request.session_id,
         )
         if run_agent_id is not None:
             # Before the runner signs the run's drives.
@@ -4949,25 +5581,39 @@ class WorkflowsService:
                 project_id=project_id, envelope=envelope, artifact_id=run_agent_id
             )
 
+        run_configuration_digest = await self._finalize_saved_agent(
+            project_id=project_id,
+            request=request,
+            run_id=gateway_run_id,
+            is_platform_service=is_platform_service,
+            envelope=envelope,
+            acting_user_id=acting_user_id,
+        )
+
         secret_token = await sign_secret_token(
             user_id=str(acting_user_id),
             project_id=str(project_id),
             organization_id=str(project.organization_id),
-            gateway_run_id=gateway_run_id,
+            gateway_run_id=gateway_run_id if is_platform_service else None,
             grants=self._service_grants(service_url),
+            audience=self._service_audience(service_url),
             envelope=envelope,
             # The accounts of the revision's "user" items, for the run person: one read,
-            # and none for a revision without "user" items.
-            run_accounts=await sign_run_accounts(
-                envelope=envelope,
-                items=user_items_of_revision(revision_data),
-                artifact_id=(
-                    resolved_revision.workflow_id
-                    if resolved_revision is not None
-                    else _artifact_id_of_references(
-                        getattr(request, "references", None)
-                    )
-                ),
+            # and none for a revision without "user" items or a non-platform service URL.
+            run_accounts=(
+                await sign_run_accounts(
+                    envelope=envelope,
+                    items=user_items_of_revision(revision_data),
+                    artifact_id=(
+                        resolved_revision.workflow_id
+                        if resolved_revision is not None
+                        else _artifact_id_of_references(
+                            getattr(request, "references", None)
+                        )
+                    ),
+                )
+                if is_platform_service
+                else None
             ),
             run_agent_id=run_agent_id,
             # The session the run belongs to, when the run authority may run it.
@@ -4975,6 +5621,8 @@ class WorkflowsService:
                 envelope=envelope,
                 session_id=request.session_id,
             ),
+            run_deadline_at=run_deadline_at,
+            run_configuration_digest=run_configuration_digest,
         )
 
         credentials = f"Secret {secret_token}"
@@ -4986,6 +5634,109 @@ class WorkflowsService:
         )
 
         return credentials, service_url
+
+    async def _finalize_saved_agent(
+        self,
+        *,
+        project_id: UUID,
+        request: WorkflowServiceRequest,
+        run_id: str,
+        is_platform_service: bool,
+        envelope: RunEnvelope,
+        acting_user_id: UUID,
+    ) -> Optional[str]:
+        """Put a saved agent on the request as the service will run it, and return its
+        digest for the run credential. `None` when the request does not run an agent
+        revision this process read itself, runs one saved as an evaluator, or runs it with
+        its embeds unresolved: the service then asks for `edit_workflows`.
+
+        For a platform service the defaults and the embeds are filled here, because the
+        service computes the digest after both. A service at another URL gets the
+        revision as it is stored.
+        """
+        server = _server_revision(request)
+        if server is None or not is_agent_uri(server.revision.data.uri):
+            return None
+        # Saved as an evaluator, with `edit_evaluators` only.
+        if server.revision.flags and server.revision.flags.is_evaluator:
+            return None
+
+        data = WorkflowRevisionData(**copy.deepcopy(server.content["data"]))
+        if is_platform_service:
+            data = seed_empty_parameters_from_configuration(data)
+            if (request.flags or {}).get("resolve", True) and may_hold_embed(
+                data.parameters
+            ):
+                resolved = await self._resolve_agent_embeds(
+                    project_id=project_id,
+                    parameters=data.parameters,
+                    envelope=envelope,
+                    acting_user_id=acting_user_id,
+                )
+                if resolved is None:
+                    return None
+                data.parameters = resolved
+                # The configuration is final: the service must not resolve it again.
+                request.flags = {**(request.flags or {}), "resolve": False}
+        content = {"data": data.model_dump(mode="json")}
+        _embed_server_revision(
+            request=request, revision=server.revision, content=content
+        )
+
+        references = request.references or {}
+        if not _names_exactly(references=references, revision=server.revision):
+            return None
+        # With `flags.resolve` off the embeds stay raw, and the agent runs without the
+        # limits they hold. That is not the saved configuration.
+        if _holds_embed_to_resolve(data):
+            return None
+
+        return run_configuration_digest(
+            revision=content["data"],
+            parameters=data.parameters,
+            references=references,
+            run_id=run_id,
+        )
+
+    async def _resolve_agent_embeds(
+        self,
+        *,
+        project_id: UUID,
+        parameters: Any,
+        envelope: RunEnvelope,
+        acting_user_id: UUID,
+    ) -> Optional[Dict[str, Any]]:
+        """The parameters with their embeds resolved. `None` when they do not resolve:
+        the service then tries, and reports the refusal to the caller as before.
+
+        An embed resolves only for a principal who may read it. That is the run's
+        principal: a worker has no request, and a queued message can start inside
+        another person's request."""
+        if not self.embeds_service:
+            return None
+        token = set_request_access(
+            RequestAccess(
+                principal=envelope.authority.principal,
+                authority=envelope.authority,
+                credential_kind=RequestCredentialKind.RUN_CREDENTIAL,
+                acting_user_id=acting_user_id,
+                envelope=envelope,
+            )
+        )
+        try:
+            result = await self.resolve_workflow_revision(
+                project_id=project_id,
+                workflow_revision=WorkflowRevision(
+                    data=WorkflowRevisionData(parameters=parameters)
+                ),
+            )
+        except (EmbedError, ValueError) as error:
+            # A malformed embed raises a plain `ValueError`.
+            log.info("[WORKFLOWS] agent embeds not resolved: %s", error)
+            return None
+        finally:
+            reset_request_access(token)
+        return result[0].data.parameters if result else None
 
     async def _stamp_session_context(
         self,
@@ -5110,6 +5861,7 @@ class WorkflowsService:
         #
         timeout: float = 60.0,
         admitted_agent_id: Optional[UUID] = None,
+        run_deadline_at: Optional[int] = None,
         **kwargs,
     ) -> Union[
         WorkflowServiceBatchResponse,
@@ -5128,11 +5880,15 @@ class WorkflowsService:
                     ),
                 )
             )
+        caller_supplied_config = _caller_supplied_config(request)
+        caller_had_pinned_ref = has_pinned_revision_reference(request.references)
+
         credentials, service_url = await self._prepare_invoke(
             project_id=project_id,
             user_id=user_id,
             request=request,
             envelope=envelope,
+            run_deadline_at=run_deadline_at,
             admitted_agent_id=admitted_agent_id,
         )
 
@@ -5145,14 +5901,32 @@ class WorkflowsService:
                 )
             )
 
+        payload = request.model_dump(
+            mode="json",
+            exclude_none=True,
+        )
+        revision_data = self._get_revision_data(request=request)
+        if (
+            not caller_supplied_config
+            and caller_had_pinned_ref
+            and self._is_platform_service_url(service_url)
+            and revision_data is not None
+            and is_code_execution_uri(revision_data.uri)
+            and isinstance(payload.get("data"), dict)
+        ):
+            # Keep stored code evaluators by-reference on the wire so the services
+            # container fetches the pinned revision itself instead of treating the
+            # API-embedded revision as untrusted inline code. Only for the platform
+            # services: a service at another URL gets a callback credential that cannot
+            # read revisions, so it keeps the configuration inline.
+            payload["data"].pop("revision", None)
+            payload["data"].pop("parameters", None)
+
         try:
             _response, _body = await self._post_service_json(
                 url=f"{service_url}/invoke",
                 credentials=credentials,
-                payload=request.model_dump(
-                    mode="json",
-                    exclude_none=True,
-                ),
+                payload=payload,
                 timeout=timeout,
             )
         except EgressRefusedError as error:
@@ -5210,24 +5984,32 @@ class WorkflowsService:
             meta["control_command_id"] = str(control_command_id)
         request.meta = meta
 
-        credentials, service_url = await self._prepare_invoke(
-            project_id=project_id,
-            user_id=user_id,
-            request=request,
-            envelope=envelope,
-            admitted_agent_id=admitted_agent_id,
-        )
+        try:
+            credentials, service_url = await self._prepare_invoke(
+                project_id=project_id,
+                user_id=user_id,
+                request=request,
+                envelope=envelope,
+                run_deadline_at=envelope.context.parent_run_deadline_at,
+                admitted_agent_id=admitted_agent_id,
+            )
+        except RunCredentialDeadlineReached as error:
+            if envelope.context.parent_run_deadline_at is None:
+                raise
+            raise ParentRunExpired() from error
 
         if not service_url:
             raise WorkflowServiceUrlMissing()
 
+        payload = request.model_dump(
+            mode="json",
+            exclude_none=True,
+        )
+
         return await self._stream_service_started(
             url=f"{service_url}/invoke",
             credentials=credentials,
-            payload=request.model_dump(
-                mode="json",
-                exclude_none=True,
-            ),
+            payload=payload,
             run_id=run_id,
             strict_first_record=strict_start or bool(meta.get("control_command_id")),
         )
@@ -5350,6 +6132,16 @@ def _commit_owner(
     if workflow.access is not None and workflow.access.owner_user_id is not None:
         return None
     return first_agent_owner_user_id
+
+
+def _with_read_url(data: Dict[str, Any]) -> Dict[str, Any]:
+    """A stored revision's data with the `url` a read infers from its `uri`, so its header
+    values are bound to the address the reader saw (`_normalize_revision_for_read`)."""
+    if data.get("uri") and not data.get("url"):
+        path = infer_url_from_uri(data["uri"])
+        if path:
+            return {**data, "url": env.agenta.services_url.rstrip("/") + path}
+    return data
 
 
 def _build_simple_workflow_data(
@@ -5605,6 +6397,8 @@ class SimpleWorkflowsService:
 
         # Before any write: a refusal at the final commit would leave earlier writes behind.
         _reject_unrunnable_agent(simple_workflow_create.data)
+        # A new workflow has no stored value a header mask could stand for.
+        restore_data_header_values(simple_workflow_create, stored=None)
 
         # Drives are live state: checked before this call's first write, never on a replay
         # that writes nothing, so a drive archived after a completed create does not fail it.
@@ -5881,6 +6675,8 @@ class SimpleWorkflowsService:
         # Before the artifact exists: refusing only at the final commit would leave the
         # artifact, variant, and blank revision behind.
         _reject_unrunnable_agent(simple_workflow_create.data)
+        # A new workflow has no stored value a header mask could stand for.
+        restore_data_header_values(simple_workflow_create, stored=None)
         await self.workflows_service.reject_unusable_agent_drives(
             project_id=project_id,
             data=simple_workflow_create.data,
@@ -6051,23 +6847,32 @@ class SimpleWorkflowsService:
         return simple_workflow
 
     def compose_new_agent(
-        self, operations: Optional[List[Any]]
+        self,
+        operations: Optional[List[Any]],
+        *,
+        caller_agent: Optional[Dict[str, Any]] = None,
     ) -> tuple[dict, Optional[str], List[CommitWarning]]:
-        """The first data of a new agent: the "New agent" template with ``operations``
-        applied the way an agent's own commit applies them. Returns the data, the derived
-        message clauses and the engine's warnings. Writes nothing: `create_agent` saves
-        it, and the approval preview of `create_agent` shows it."""
-        data = new_agent_revision_data()
+        """The first data of a new agent: the "New agent" template with the creating
+        agent's model (``caller_agent`` is its ``parameters.agent``, see
+        ``with_caller_model``), then ``operations`` applied the way an agent's edit of another
+        agent applies them. Returns the data, the derived message clauses and the engine's
+        warnings. Writes nothing: `create_agent` saves it, and the approval preview of
+        `create_agent` shows it."""
+        if operations_set_model(operations):
+            caller_agent = None
+        data = with_caller_model(new_agent_revision_data(), caller_agent)
         if not operations:
             return data, None, []
-        return self.workflows_service._apply_delta(
+        data, message, warnings = self.workflows_service._apply_delta(
             base=data,
             workflow_revision_commit=WorkflowRevisionCommit(
                 delta={"operations": operations}
             ),
-            scope_policy=AGENT_COMMIT_SCOPE,
+            scope_policy=OTHER_AGENT_COMMIT_SCOPE,
             agent_context=True,
         )
+        # A new agent has no stored value a header mask could stand for.
+        return restore_revision_data(data, priors=[]), message, warnings
 
     async def create_agent(
         self,
@@ -6084,10 +6889,11 @@ class SimpleWorkflowsService:
         session_id: str,
         read_scope: AgentReadScope,
         first_agent_owner_user_id: Optional[UUID] = None,
+        caller_agent: Optional[Dict[str, Any]] = None,
     ) -> CreatedAgent:
         """A new agent from the "New agent" template, with an agent's operations applied.
 
-        The operations run in memory, under the agent's commit scope, BEFORE anything is
+        The operations run in memory, under the scope of another agent's edit, BEFORE anything is
         written, so one that fails creates nothing. The first saved revision then holds the
         template and the operations together, and ``message`` (plus the derived clauses) is
         its commit message. Returns the agent, that message, the engine's warnings and the
@@ -6105,7 +6911,9 @@ class SimpleWorkflowsService:
         template data. A retry across a deploy that changed the "New agent" template
         therefore finishes the same agent with the new template. This edge case is accepted.
         """
-        data, derived, warnings = self.compose_new_agent(operations)
+        data, derived, warnings = self.compose_new_agent(
+            operations, caller_agent=caller_agent
+        )
         if derived:
             message = f"{message}; {derived}"
 
@@ -6113,6 +6921,9 @@ class SimpleWorkflowsService:
         # the content commit, they would leave the artifact, variant and blank revision
         # behind, and the corrected call would make a second agent.
         revision_data = WorkflowRevisionData(**data)
+        # The first commit adds the agent's own drive; refused here, before the first
+        # write, so a corrected call does not make a second agent.
+        reject_no_place_for_own_drive(_agent_config(data) or {})
         self.workflows_service._reject_non_embeddable_workflow_embeds(revision_data)
         await self.workflows_service._reject_inconsistent_workflow_embeds(
             project_id=project_id, data=revision_data
@@ -6306,6 +7117,16 @@ class SimpleWorkflowsService:
                 # The commit below carries the stored data, so it is refused for the same
                 # reason. Refuse it here, before the artifact write.
                 _reject_unrunnable_agent(workflow_revision_data)
+
+            workflow_revision_data = (
+                await self.workflows_service.restore_masked_header_values(
+                    project_id=project_id,
+                    user_id=user_id,
+                    data=workflow_revision_data,
+                    artifact_id=workflow.id,
+                    variant_id=workflow_variant.id,
+                )
+            )
 
             await self.workflows_service.reject_unusable_agent_drives(
                 project_id=project_id,
@@ -6541,27 +7362,3 @@ _NO_CHANGE_WARNING = CommitWarning(
         "revision was created."
     ),
 )
-
-
-def _set_at(tree: Dict[str, Any], path: List[str], value: Any) -> None:
-    """Set ``value`` at ``path``, creating the objects on the way. A non-object on the way
-    is replaced by an object."""
-    node = tree
-    for key in path[:-1]:
-        child = node.get(key)
-        if not isinstance(child, dict):
-            child = {}
-            node[key] = child
-        node = child
-    node[path[-1]] = value
-
-
-def _editable_fields(data: Dict[str, Any], paths: List[str]) -> Dict[str, Any]:
-    """Only the fields of ``data`` at the dotted ``paths`` that it holds."""
-    kept: Dict[str, Any] = {}
-    for path in paths:
-        segments = path.split(".")
-        value = _value_at(data, segments)
-        if value is not _MISSING:
-            _set_at(kept, segments, copy.deepcopy(value))
-    return kept

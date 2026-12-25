@@ -1,8 +1,8 @@
 import type {SidebarConfig} from "@agenta/navigation"
 
-export type DayGroupKey = "today" | "yesterday" | "earlier"
+type DayGroupKey = "today" | "yesterday" | "earlier"
 
-export interface DayGroup<T> {
+interface DayGroup<T> {
     key: DayGroupKey
     rows: T[]
 }

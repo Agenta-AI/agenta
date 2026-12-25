@@ -23,6 +23,7 @@ from fastapi import HTTPException
 
 from oss.src.apis.fastapi.tools.router import ToolsRouter
 from oss.src.core.tools.dtos import ToolCall, ToolCallData, ToolCallFunction
+from oss.src.core.workflows.types import WorkflowDetachedStartNeverSent
 from oss.tests.pytest.utils.sharing import NoopRunAdmission
 
 
@@ -47,9 +48,11 @@ class FakeWorkflowsService:
         envelope,
         timeout=None,
         admitted_agent_id=None,
+        run_deadline_at=None,
     ):
         self.calls.append(
             {
+                "run_deadline_at": run_deadline_at,
                 "project_id": project_id,
                 "user_id": user_id,
                 "request": request,
@@ -195,6 +198,19 @@ async def test_workflow_error_status_maps_to_error_result():
     )
     assert response.call.status.code == "STATUS_CODE_ERROR"
     assert response.call.status.message == "no runnable service URL"
+
+
+async def test_invoke_refusal_surfaces_as_403():
+    workflows = FakeWorkflowsService(
+        raises=WorkflowDetachedStartNeverSent("Run refused.")
+    )
+    with pytest.raises(HTTPException) as caught:
+        await _router(workflows)._call_workflow_tool(
+            request=_request(),
+            body=_call("workflow.variant.wf", {}),
+        )
+    assert caught.value.status_code == 403
+    assert caught.value.detail == "Run refused."
 
 
 async def test_invoke_exception_surfaces_as_502():
@@ -398,3 +414,89 @@ async def test_child_run_into_private_agent_is_access_denied():
     assert error["code"] == "access_denied"
     assert error["retryable"] is False
     assert error["details"]["reason"] == "resource_denied"
+
+
+async def test_child_run_keeps_the_run_credential_deadline_of_its_parent():
+    workflows = FakeWorkflowsService(outputs={"summary": "ok"})
+    request = _request()
+    request.state.run_deadline_at = 1_800_043_200
+
+    await _router(workflows)._call_workflow_tool(
+        request=request,
+        body=_call("workflow.variant.summarize", {"text": "hello"}),
+    )
+
+    assert workflows.calls[0]["run_deadline_at"] == 1_800_043_200
+
+
+async def test_child_run_of_a_caller_without_a_deadline_starts_its_own():
+    # A browser session or an API key carries no run credential deadline.
+    workflows = FakeWorkflowsService(outputs={"summary": "ok"})
+
+    await _router(workflows)._call_workflow_tool(
+        request=_request(),
+        body=_call("workflow.variant.summarize", {"text": "hello"}),
+    )
+
+    assert workflows.calls[0]["run_deadline_at"] is None
+
+
+async def test_child_run_refused_at_the_deadline_answers_401_not_502():
+    from oss.src.utils.exceptions import UnauthorizedException
+
+    workflows = FakeWorkflowsService(
+        raises=UnauthorizedException(reason="expired_signature")
+    )
+
+    with pytest.raises(HTTPException) as caught:
+        await _router(workflows)._call_workflow_tool(
+            request=_request(),
+            body=_call("workflow.variant.summarize", {"text": "hello"}),
+        )
+
+    assert caught.value.status_code == 401
+    assert caught.value.detail["reason"] == "expired_signature"
+
+
+async def test_reserved_tool_route_passes_the_run_credential_deadline(monkeypatch):
+    """The route of a tool that starts a child run (`test_run`) hands the caller's
+    deadline to the handler."""
+    import oss.src.apis.fastapi.tools.router as router_module
+
+    seen = {}
+
+    async def _dispatch(**kwargs):
+        seen.update(kwargs)
+        raise router_module.PlatformToolHandlerError("stop here")
+
+    async def _no_refusal(**_kwargs):
+        return None
+
+    async def _arguments(_request, *, arguments, **_kwargs):
+        return arguments
+
+    class _Watch:
+        def __init__(self, _request):
+            pass
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(router_module, "dispatch_platform_tool_handler", _dispatch)
+    monkeypatch.setattr(router_module, "_deny_child_run", _no_refusal)
+    monkeypatch.setattr(router_module, "_checked_reserved_arguments", _arguments)
+    monkeypatch.setattr(router_module, "CallerDisconnectWatch", _Watch)
+    monkeypatch.setattr(router_module, "get_request_access", lambda: None)
+    monkeypatch.setattr(router_module, "_organization_id", lambda _request: None)
+    request = _request()
+    request.state.run_deadline_at = 1_800_043_200
+
+    with pytest.raises(HTTPException):
+        await _router(FakeWorkflowsService())._call_reserved_agenta_tool(
+            request=request,
+            body=_call("tools.agenta.test_run", {}),
+            call_ref="tools.agenta.test_run",
+        )
+
+    assert seen["call_ref"] == "tools.agenta.test_run"
+    assert seen["run_deadline_at"] == 1_800_043_200

@@ -1,4 +1,4 @@
-import {useCallback, useMemo, useState} from "react"
+import {useCallback, useMemo, useState, type ReactNode} from "react"
 
 import {
     agentLabel,
@@ -16,29 +16,32 @@ import {
 } from "@agenta/automation-ui"
 import {AgentChip} from "@agenta/entity-ui/agent"
 import {useT} from "@agenta/i18n"
+import agentPagesPageCatalog from "@agenta/i18n/catalogs/agentPages.page"
+import agentSidebarCatalog from "@agenta/i18n/catalogs/agentSidebar"
 import automationsScreensCatalog from "@agenta/i18n/catalogs/automations.screens"
-import {pageContentWidthClass} from "@agenta/ui/components/page-width"
 import {LoadError} from "@agenta/ui/components/presentational"
+import {PageToolbar} from "@agenta/ui/composed"
 import {useFilterMenuView} from "@agenta/ui/filter-menu"
-import {useMediaQuery} from "@agenta/ui/hooks"
 import {
+    LIST_COLUMN_WIDTH,
     ListTable,
-    ListTableToolbar,
+    ListTableNameCell,
     ListTableViewToggle,
     type ListTableColumn,
+    useListTableFits,
 } from "@agenta/ui/list-table"
-import {Button, PHONE_TOUCH_TARGET_CLASS} from "@agenta/ui/ui"
+import {Button} from "@agenta/ui/ui"
 import {Plus} from "@phosphor-icons/react"
 import {useRouter} from "next/router"
 
-import {PageTitle} from "@/components/PageTitle"
-import {ScreenScaffold} from "@/components/ScreenScaffold"
-
+import {AgentBuilderButton} from "../agent-pages/AgentBuilderButton"
+import {AskBuilder} from "../builder/AskBuilder"
+import type {BuilderSubject} from "../builder/pageContext"
+import {usePublishPickOptions} from "../builder/pickOptions"
 import {useBindProjectContext} from "../context/useBindProjectContext"
 import {FeatureOnboarding} from "../education/FeatureOnboarding"
 import {HowThisWorksButton} from "../education/HowThisWorksButton"
-import {AppShell} from "../nav/AppShell"
-import {NavDrawer} from "../nav/NavDrawer"
+import {PageLayout, type PageLayoutProps} from "../page-layout/PageLayout"
 
 import {AutomationActionsMenu} from "./AutomationActionsMenu"
 import {AutomationAgentStarters} from "./AutomationAgentStarters"
@@ -47,83 +50,94 @@ import {AutomationFilterMenu} from "./AutomationFilterMenu"
 import {AutomationKindMark} from "./AutomationKindMark"
 import {AutomationStatusMark} from "./AutomationStatusMark"
 
-/**
- * The four columns, shared by the header row and every body row so the two can never drift.
- *
- * Identity takes twice the share of the other three, which split the rest equally — status held
- * a fixed 118 before, so the gap after it grew while the others' did not and the three read as
- * unevenly spaced. The last column is the row's kebab, fixed at the button's own width so the
- * reading columns keep their proportions. The minima plus gaps sum to 572 — the width below
- * which the table scrolls sideways rather than crushing five columns into a phone.
- */
-/**
- * The page column, shared with the sessions page: same max width, same gutters, so a reader
- * moving between the two nav entries sees one page frame rather than two.
- */
-const PAGE_FRAME = `${pageContentWidthClass} lg:px-16`
+/** The column minima plus gaps set the width below which the table scrolls sideways. */
 
 type ScreenText = ReturnType<typeof useT<[typeof automationsScreensCatalog]>>
 
-const wideColumns = (t: ScreenText): ListTableColumn[] => [
+// One agent's page has no Agent column: every row runs that agent.
+const wideColumns = (t: ScreenText, oneAgent: boolean): ListTableColumn[] => [
     nameColumn(t),
-    {key: "status", label: t("automations.screens.columnStatus"), width: "minmax(100px,0.8fr)"},
-    {key: "runsWhen", label: t("automations.screens.columnRunsWhen"), width: "minmax(130px,1fr)"},
+    ...(oneAgent
+        ? []
+        : [
+              {
+                  key: "agent",
+                  label: t("automations.screens.columnAgent"),
+                  width: LIST_COLUMN_WIDTH.name,
+              },
+          ]),
+    {
+        key: "status",
+        label: t("automations.screens.columnStatus"),
+        width: LIST_COLUMN_WIDTH.secondary,
+    },
     lastRunColumn(t),
-    {key: "agent", label: t("automations.screens.columnAgent"), width: "minmax(120px,1fr)"},
     actionsColumn(t),
 ]
 // A phone keeps the name and whether it is doing anything; the kind tile already says schedule
 // or event, and status, cadence and agent wait on the detail screen.
 const narrowColumns = (t: ScreenText): ListTableColumn[] => [
     nameColumn(t),
-    lastRunColumn(t),
+    // "2d ago" fits; the run count under it truncates, so the name keeps the width.
+    lastRunColumn(t, "76px"),
     actionsColumn(t),
 ]
 const nameColumn = (t: ScreenText): ListTableColumn => ({
     key: "name",
     label: t("automations.screens.columnAutomation"),
-    width: "minmax(140px,2fr)",
+    width: LIST_COLUMN_WIDTH.primary,
 })
-const lastRunColumn = (t: ScreenText): ListTableColumn => ({
+const lastRunColumn = (t: ScreenText, width = "128px"): ListTableColumn => ({
     key: "lastRun",
     label: t("automations.screens.columnLastRun"),
-    width: "minmax(110px,0.9fr)",
+    width,
 })
 const actionsColumn = (t: ScreenText): ListTableColumn => ({
     key: "actions",
     label: t("automations.screens.columnActions"),
     srOnly: true,
-    width: "24px",
+    width: LIST_COLUMN_WIDTH.actions,
 })
 
-/** The sessions table's line, so the two nav entries slim down at the same width. */
-const WIDE_QUERY = "(min-width: 640px)"
-const WIDE_MIN_WIDTH = 680
+/** Narrower than this, the list keeps the name and the last run only. */
+const WIDE_MIN_WIDTH = 690
 const NARROW_MIN_WIDTH = 300
 
+const ASK_SUBJECT: BuilderSubject = {kind: "automations"}
+
+const stayOnList = () => undefined
+
+/** One agent's page opens an automation and New as views over the list, not as pages. */
+export interface AgentAutomationsPage {
+    openAutomation: (automation: Automation, openRuns?: boolean) => void
+    /** Absent until the agent's revision loads. */
+    newAutomation?: () => void
+    /** Puts the list inside the page's view stack. */
+    wrapBody: (body: ReactNode) => ReactNode
+    /** While a view is open: no head or toolbar, and the view fills the page. */
+    viewsOpen: boolean
+    screen?: PageLayoutProps["screen"]
+}
+
 /**
- * The automations list — where the nav's Automations entry lands.
- *
- * One table over both trigger endpoints: a reader sees a list of things that run an agent, not a
- * schedules tab beside a subscriptions tab. Every row answers the four questions in order — what
- * it is, whether it is working, when it runs, and which agent it runs — and the whole row opens
- * the detail screen, because there is nothing else on a row to click. The frame's card view
- * stacks the same four answers, switched from the toolbar as on skills.
- *
- * The shared `ListTable` rather than the `DataTable`: this table's column distribution is
- * `minmax()`/`fr`, its cells carry no vertical rules, and its rows pad 13/14 — none of which the
- * shared table's fixed `<colgroup>` layout and 8px cells can express without being overridden
- * everywhere.
+ * The shared `ListTable` rather than the `DataTable`: this table needs `minmax()`/`fr` columns,
+ * no vertical rules and 13/14 row padding, which the `DataTable` fixed `<colgroup>` cannot express.
  */
 export const AutomationListScreen = ({
     workspaceId,
     projectId,
+    agentId,
+    agentPage,
 }: {
     workspaceId: string
     projectId: string
+    /** One agent's Automations page: only its automations, and new ones run it. */
+    agentId?: string
+    agentPage?: AgentAutomationsPage
 }) => {
     useBindProjectContext(projectId)
     const t = useT(automationsScreensCatalog)
+    const tAgent = useT(agentSidebarCatalog, agentPagesPageCatalog)
     useAutomationText()
     const router = useRouter()
     const base = `/w/${workspaceId}/p/${projectId}`
@@ -131,7 +145,7 @@ export const AutomationListScreen = ({
     // Grouping and the view mode are how a reader chose to read the list; the filters are a
     // question they were asking at the time, so only the first two survive a reload.
     const [view, setView] = useFilterMenuView<AutomationListView>({
-        key: "agenta:automations:view",
+        key: agentId ? "agenta:agent-automations:view" : "agenta:automations:view",
         fallback: DEFAULT_AUTOMATION_LIST_VIEW,
         persist: ["group", "mode"],
     })
@@ -139,9 +153,11 @@ export const AutomationListScreen = ({
         (mode: AutomationListView["mode"]) => setView({...view, mode}),
         [setView, view],
     )
+    // The table's own width, not the window's: an open right pane narrows it too.
+    const {ref: tableRef, fits} = useListTableFits(WIDE_MIN_WIDTH)
+    const narrow = !fits
     // Group headings carry a chevron, so it has to do something: collapsed keys, not a flag per
     // group, because the groups themselves come and go as the view changes.
-    const narrow = !useMediaQuery(WIDE_QUERY)
     const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set())
     const toggleGroup = useCallback(
         (key: string) =>
@@ -153,7 +169,25 @@ export const AutomationListScreen = ({
         [],
     )
     // The rows label from the same names the search matched on, so the two can never disagree.
-    const {automations, isLoading, error, refetch, agentNames, agentsReady} = useAutomations(search)
+    const all = useAutomations(search)
+    const {error, refetch, agentNames, agentsReady} = all
+    // A binding still resolving has no agent yet, so one agent's list waits for it.
+    const isLoading = all.isLoading || (Boolean(agentId) && !agentsReady)
+    const automations = useMemo(
+        () =>
+            agentId
+                ? all.automations.filter((automation) => automation.agentId === agentId)
+                : all.automations,
+        [agentId, all.automations],
+    )
+    usePublishPickOptions(
+        useMemo(
+            () => automations.map((automation) => ({id: automation.id, name: automation.name})),
+            [automations],
+        ),
+        isLoading,
+        Boolean(error),
+    )
 
     // The menu's Agent row offers the same roster the rows label from, named the same way.
     const agents = useMemo(
@@ -194,7 +228,8 @@ export const AutomationListScreen = ({
 
         return (
             <ListTable
-                columns={narrow ? narrowColumns(t) : wideColumns(t)}
+                ref={tableRef}
+                columns={narrow ? narrowColumns(t) : wideColumns(t, Boolean(agentId))}
                 minWidth={narrow ? NARROW_MIN_WIDTH : WIDE_MIN_WIDTH}
                 view={view.mode}
                 // A card holds a status line, a cadence and an agent; narrower than this the
@@ -207,9 +242,14 @@ export const AutomationListScreen = ({
                     rows: group.automations,
                 }))}
                 rowKey={(automation) => automation.id}
-                onOpenRow={(automation) => void router.push(`${base}/automations/${automation.id}`)}
+                onOpenRow={(automation) =>
+                    agentPage
+                        ? agentPage.openAutomation(automation)
+                        : void router.push(`${base}/automations/${automation.id}`)
+                }
                 collapsedKeys={collapsed}
                 onToggleGroup={toggleGroup}
+                showGroupCount
                 empty={
                     // The project has automations; the search or the filters hid them.
                     <AutomationListNoMatch
@@ -232,7 +272,7 @@ export const AutomationListScreen = ({
                 renderCard={(automation) => (
                     <AutomationCardBody
                         automation={automation}
-                        agentName={agentName(automation)}
+                        agentName={agentId ? null : agentName(automation)}
                         base={base}
                     />
                 )}
@@ -244,30 +284,13 @@ export const AutomationListScreen = ({
 
                     return (
                         <>
-                            <span className="flex min-w-0 items-center gap-2">
-                                <AutomationKindMark kind={automation.kind} />
-                                <span
-                                    className="truncate text-[14px] text-foreground"
-                                    title={automation.name}
-                                >
-                                    {automation.name}
-                                </span>
-                            </span>
+                            <ListTableNameCell
+                                mark={<AutomationKindMark kind={automation.kind} size={32} />}
+                                title={automation.name}
+                                meta={runsWhen}
+                            />
 
-                            {narrow ? null : <AutomationStatusMark status={status} />}
-
-                            {narrow ? null : (
-                                <span
-                                    className="block truncate text-[13px] text-muted-foreground"
-                                    title={runsWhen}
-                                >
-                                    {runsWhen}
-                                </span>
-                            )}
-
-                            <AutomationLastRunCell automation={automation} />
-
-                            {narrow ? null : name ? (
+                            {narrow || agentId ? null : name ? (
                                 <span className="flex min-w-0 items-center gap-1.5">
                                     {/* The agent's own mark, not a generic robot — a column of
                                         identical icons identifies nothing. Same tile the agent
@@ -279,15 +302,19 @@ export const AutomationListScreen = ({
                                         glyph={13}
                                     />
                                     <span
-                                        className="truncate text-[13px] text-foreground"
+                                        className="truncate text-body-sm text-foreground"
                                         title={name}
                                     >
                                         {name}
                                     </span>
                                 </span>
                             ) : (
-                                <span className="text-[13px] text-muted-foreground">—</span>
+                                <span className="text-body-sm text-muted-foreground">—</span>
                             )}
+
+                            {narrow ? null : <AutomationStatusMark status={status} />}
+
+                            <AutomationLastRunCell automation={automation} />
 
                             {/* The menu's own clicks are not the row's: without this every menu
                                 press would also open the detail screen. */}
@@ -300,6 +327,13 @@ export const AutomationListScreen = ({
                                     automation={automation}
                                     base={base}
                                     surface="list"
+                                    // One agent's page keeps the list: a delete stays here.
+                                    onLeave={agentPage ? stayOnList : undefined}
+                                    onOpenRuns={
+                                        agentPage
+                                            ? () => agentPage.openAutomation(automation, true)
+                                            : undefined
+                                    }
                                 />
                             </span>
                         </>
@@ -311,84 +345,81 @@ export const AutomationListScreen = ({
 
     return (
         <>
-            <PageTitle title={t("automations.screens.pageTitle")} />
-            <AppShell workspaceId={workspaceId} projectId={projectId}>
-                <ScreenScaffold
-                    header={
-                        // The same frame the sessions bar uses, so the two pages line up at every
-                        // width: page column, 16px gutters on a phone, 64px and a deeper top
-                        // from `lg`.
-                        <div
-                            className={`box-border shrink-0 px-4 pb-3 pt-3 lg:pt-14 ${PAGE_FRAME}`}
-                        >
-                            <div className="flex min-w-0 items-center gap-2">
-                                <NavDrawer workspaceId={workspaceId} projectId={projectId} />
-                                <h1 className="m-0 min-w-0 flex-1 truncate text-[16px] font-semibold leading-[1.5] text-foreground sm:text-[24px] sm:leading-[1.3333333333333333]">
-                                    {t("automations.screens.pageTitle")}
-                                </h1>
-                                {/* Hidden on a phone, where the title needs the width. */}
-                                {projectEmpty ? null : (
-                                    <HowThisWorksButton
-                                        guide="automations"
-                                        className="max-sm:hidden"
-                                    />
-                                )}
-                                <Button
-                                    aria-label={t("automations.screens.newAutomation")}
-                                    // Square icon button on a phone, where the label is hidden.
-                                    className={`max-sm:size-8 max-sm:px-0 ${PHONE_TOUCH_TARGET_CLASS}`}
-                                    onClick={() => void router.push(`${base}/automations/new`)}
-                                >
-                                    <Plus />
-                                    {/* The label costs more than it earns at phone width: it
-                                        pushed the page's own title into an ellipsis. */}
-                                    <span className="hidden sm:inline">
-                                        {t("automations.screens.newAutomation")}
-                                    </span>
-                                </Button>
-                            </div>
-                        </div>
-                    }
-                >
-                    <div className={`min-w-0 px-4 pb-12 pt-3 ${PAGE_FRAME}`}>
-                        {projectEmpty ? (
-                            <FeatureOnboarding guideKey="automations" base={base}>
-                                <AutomationAgentStarters base={base} />
-                            </FeatureOnboarding>
-                        ) : (
-                            <>
-                                {/* Search belongs to the list, not to the page: it sits on the
-                                    table's own left edge so it reads as the control that narrows
-                                    what is below it. */}
-                                {/* One control beside the field, not three: sort and group are rows
-                                    inside it, so the bar stays a search bar. The view switch takes
-                                    the far edge, where it changes how the results are drawn rather
-                                    than which ones are. */}
-                                <ListTableToolbar
-                                    search={search}
-                                    onSearchChange={setSearch}
-                                    searchPlaceholder={t("automations.screens.searchPlaceholder")}
-                                    actions={
-                                        <>
-                                            <AutomationFilterMenu
-                                                view={view}
-                                                onChange={setView}
-                                                agents={agents}
-                                            />
-                                            <ListTableViewToggle
-                                                value={view.mode}
-                                                onChange={setMode}
-                                                className="ml-auto"
-                                            />
-                                        </>
-                                    }
+            <PageLayout
+                workspaceId={workspaceId}
+                projectId={projectId}
+                title={
+                    agentId
+                        ? tAgent("agentSidebar.automations")
+                        : t("automations.screens.pageTitle")
+                }
+                description={
+                    agentId
+                        ? tAgent("agentPages.page.automationsDescription")
+                        : t("automations.screens.pageDescription")
+                }
+                screen={agentPage?.screen}
+                fillBody={agentPage?.viewsOpen}
+                headClassName={agentPage?.viewsOpen ? "hidden" : undefined}
+                toolbar={
+                    projectEmpty || agentPage?.viewsOpen ? undefined : (
+                        <PageToolbar
+                            search={search}
+                            onSearchChange={setSearch}
+                            searchPlaceholder={t("automations.screens.searchPlaceholder")}
+                            actions={
+                                <AutomationFilterMenu
+                                    view={view}
+                                    onChange={setView}
+                                    agents={agentId ? undefined : agents}
                                 />
-                                {body}
-                            </>
+                            }
+                            end={<ListTableViewToggle value={view.mode} onChange={setMode} />}
+                        />
+                    )
+                }
+                actions={
+                    <>
+                        {/* Hidden on a phone, where the title needs the width. */}
+                        {projectEmpty ? null : (
+                            <HowThisWorksButton guide="automations" className="max-lg:hidden" />
                         )}
-                    </div>
-                </ScreenScaffold>
-            </AppShell>
+                        {agentId ? (
+                            <AgentBuilderButton />
+                        ) : (
+                            <AskBuilder
+                                subject={ASK_SUBJECT}
+                                workspaceId={workspaceId}
+                                projectId={projectId}
+                            />
+                        )}
+                        <Button
+                            onClick={() =>
+                                agentPage?.newAutomation
+                                    ? agentPage.newAutomation()
+                                    : void router.push({
+                                          pathname: `${base}/automations/new`,
+                                          query: agentId ? {agent: agentId} : undefined,
+                                      })
+                            }
+                        >
+                            <Plus />
+                            {t("automations.screens.newAutomation")}
+                        </Button>
+                    </>
+                }
+            >
+                {(agentPage?.wrapBody ?? ((node: ReactNode) => node))(
+                    projectEmpty ? (
+                        <FeatureOnboarding guideKey="automations" base={base}>
+                            {/* One agent's page has no agent to pick; New automation is in the title row. */}
+                            {agentId ? <></> : <AutomationAgentStarters base={base} />}
+                        </FeatureOnboarding>
+                    ) : (
+                        body
+                    ),
+                )}
+            </PageLayout>
         </>
     )
 }

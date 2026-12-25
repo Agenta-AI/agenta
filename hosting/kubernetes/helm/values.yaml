@@ -50,6 +50,11 @@
 # Agenta — License (https://agenta.ai/pricing)
 # ================================================================== #
 agenta:
+  # Picks the default database names (agenta_<license>_*). The api, services,
+  # runner and web-mobile images are the same public images for both values.
+  # With ee, the services ignore provider keys from the environment (llm.*) unless
+  # AGENTA_SERVICES_ENV_PROVIDER_KEYS_ENABLED is true.
+  # Changing it on an existing install points it at other, empty databases.
   license: oss
 
   # People may store their own accounts (custom secrets, Composio connections,
@@ -60,6 +65,53 @@ agenta:
   # cron, services and alembic containers.
   access:
     personalAccountsEnabled: true
+
+  # User code (code evaluators, agent commands, an agent's setup.sh) may run
+  # inside the services and runner containers: the `local` or `restricted` code
+  # runner (agenta.services.code.sandboxRunner) and the `local` runner provider
+  # (agentRunner.providers). That code can read those containers' environment
+  # and reach the cluster network. This is allowed by default, which suits an
+  # install where everyone who can create evaluators or agents is trusted.
+  #
+  # unsandboxedCodeAllowed: false makes the services container refuse to start
+  # with such a code runner, and the runner with such a provider, so user code
+  # runs only in Daytona. Rendered as AGENTA_UNSANDBOXED_CODE_ALLOWED when set;
+  # read by the API, services and runner containers.
+  # unsandboxedCodeAllowed: false
+  #
+  # sandboxRequired: true is the strict form for an install that must never run
+  # user code outside a sandbox (Agenta Cloud sets it). The chart then renders
+  # AGENTA_UNSANDBOXED_CODE_ALLOWED=false into every container and refuses
+  # unsandboxedCodeAllowed: true. It reaches only the containers this chart
+  # renders: a runner behind agentRunner.externalUrl needs the same variable
+  # set to false in its own environment.
+  sandboxRequired: false
+  # Sign-up and sign-in rate limits across the deployment, and the run credential
+  # deadline. The values below are the API's own defaults. They are commented out on
+  # purpose: the chart writes a key as an explicit env entry only when you set it, and
+  # an explicit entry wins over the same name loaded with api.envFrom.
+  #
+  # authTotalLimit:
+  #   enabled: true                      # AGENTA_AUTH_TOTAL_LIMIT_ENABLED
+  #   routeWindowSeconds: 60             # AGENTA_AUTH_TOTAL_ROUTE_WINDOW_SECONDS
+  #   discoverPerWindow: 60              # AGENTA_AUTH_TOTAL_DISCOVER_PER_WINDOW
+  #   codeRequestsPerWindow: 30          # AGENTA_AUTH_TOTAL_CODE_REQUESTS_PER_WINDOW
+  #   codeEntriesPerWindow: 60           # AGENTA_AUTH_TOTAL_CODE_ENTRIES_PER_WINDOW
+  #   signupWindowSeconds: 3600          # AGENTA_AUTH_TOTAL_SIGNUP_WINDOW_SECONDS
+  #   signupsEmailOtpPerWindow: 20       # AGENTA_AUTH_TOTAL_SIGNUPS_EMAIL_OTP_PER_WINDOW
+  #   signupsEmailPasswordPerWindow: 20  # AGENTA_AUTH_TOTAL_SIGNUPS_EMAIL_PASSWORD_PER_WINDOW
+  #   signupsSocialPerWindow: 20         # AGENTA_AUTH_TOTAL_SIGNUPS_SOCIAL_PER_WINDOW
+  #   signupsSsoPerWindow: 50            # AGENTA_AUTH_TOTAL_SIGNUPS_SSO_PER_WINDOW
+  #   signupsInvitationPerWindow: 30     # AGENTA_AUTH_TOTAL_SIGNUPS_INVITATION_PER_WINDOW
+  #   signupsAdminPerWindow: 1000        # AGENTA_AUTH_TOTAL_SIGNUPS_ADMIN_PER_WINDOW
+  #   signupsOpenPerDay: 200             # AGENTA_AUTH_TOTAL_SIGNUPS_OPEN_PER_DAY
+  #
+  # The API does not start if the deadline is shorter than the runner's total run time,
+  # which it reads from its own AGENTA_RUNNER_RUN_TOTAL_TIMEOUT_MS. If you change that
+  # variable on the runner, set the same value on the API with api.env, as a quoted string.
+  #
+  # runCredential:
+  #   deadlineSeconds: 43200             # AGENTA_RUN_CREDENTIAL_DEADLINE_SECONDS
 
   # ================================================================ #
   # Agenta — Core endpoints
@@ -76,9 +128,36 @@ agenta:
   # Agenta — Secrets (REPLACE in production!)
   # ================================================================ #
   authKey: "replace-me"
+  # The two keys of the API's private port, which serves the admin and maintenance
+  # routes (api.privatePort, default 8001). adminKey opens the admin routes (accounts,
+  # billing). It lives in its own Secret, and only the api Deployment reads it.
+  # maintenanceKey opens the routes of the scheduled jobs. Each needs at least 32
+  # characters and a value that no other key uses: openssl rand -hex 32
+  # With secrets.existingSecret, that Secret holds AGENTA_MAINTENANCE_KEY, and
+  # secrets.existingAdminKeySecret names a second Secret that holds AGENTA_ADMIN_KEY.
+  adminKey: "replace-me"
+  maintenanceKey: "replace-me"
   cryptKey: "replace-me"
   servicesInternalKey: "replace-me"
   runnerToken: "replace-me"
+
+# ================================================================== #
+# secrets — use a Secret that you create, not the chart-managed one.
+# Docs: https://docs.agenta.ai/self-host/deploy/deploy-to-kubernetes#secrets
+#
+# With `existingSecret` and the bundled SuperTokens core, `helm install` and
+# `helm upgrade` read that Secret from the cluster to check its
+# SUPERTOKENS_API_KEY. The identity that runs helm needs "get" on Secrets for
+# that. The chart also reads the other Secrets that hold a required key, and a
+# ConfigMap that holds a connection string. Set `lookupEnabled: false` when the
+# identity cannot read them, or when a tool such as Argo CD renders the chart
+# without access to the cluster: the chart then reads none of them, and the
+# SuperTokens core pod checks its key when it starts. The docs page above has
+# the details.
+# ================================================================== #
+# secrets:
+#   existingSecret: ""
+#   lookupEnabled: true
 
 # ================================================================== #
 # Agenta — Gateways
@@ -91,8 +170,6 @@ agenta:
 #   mcpGateway.enabled            -> AGENTA_MCP_GATEWAY_ENABLED
 #   mcpGateway.hostAllowlist      -> AGENTA_MCP_GATEWAY_HOST_ALLOWLIST
 #   gatewayEgress.insecureAllowed -> AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED
-#   gatewayEgress.insecureHttpAllowed
-#                                 -> AGENTA_GATEWAYS_INSECURE_HTTP_ALLOWED
 #   gatewayCredentials.ttlSeconds -> AGENTA_GATEWAYS_CREDENTIALS_TTL_SECONDS
 #
 # Docs: https://docs.agenta.ai/self-host/reference/configuration#agenta-gateways
@@ -118,35 +195,28 @@ mcpGateway:
   #   - 10.0.0.5
 
 # The LLM gateway does the same for model calls, keeping your provider key
-# out of the sandbox. OFF by default: turning it on changes how every model
-# call in the project is routed, and an upgrade should not make that change
-# for you. While it is off, a model call resolves the project's stored
-# provider key and injects it into the run, as before.
+# out of the sandbox. On by default. Off, a model call resolves the
+# project's stored provider key and injects it into the run.
 llmGateway:
-  enabled: false
+  enabled: true
 
-# Two guards on the gateway's outbound boundary. Both are left unset on
-# purpose, so the application's own defaults apply and a chart upgrade does
-# not change either one. Those defaults require https and refuse a private
-# or loopback address.
-#
-# Set insecureAllowed: true if an MCP server or a custom workflow URL in one
-# of your projects sits on a private network or answers over plain http.
-# Workflow URLs under AGENTA_SERVICES_URL are your own services and are not
-# affected. It lifts the https
-# requirement and the address check for every gateway target, at save time
-# and at call time. On a deployment where people you do not trust can create
-# MCP connections, leave it unset and name the one server you want reachable
-# in mcpGateway.hostAllowlist instead.
-#
-# Set insecureHttpAllowed: true if your own Agenta deployment is reached over
-# plain http at an address that is not loopback, such as an IP or a LAN name.
-# It lets a run's gateway credential travel there, which otherwise fails with
-# `gateway_insecure_endpoint`. This is the hop into Agenta, not the hop out
-# to an MCP server. Read by the services and runner containers only.
+# The guard on the gateway's outbound boundary, the hop out of Agenta to an
+# MCP server, a custom model provider or a custom workflow URL. Left unset on
+# purpose, so the application's own default (false) applies: the gateway
+# refuses plain http and private, loopback and link-local addresses. True
+# lifts the https requirement and the address check for every gateway target
+# at call time, and for an MCP server URL at save time. That lets any user who
+# can create a custom provider or an MCP connection make the API call an
+# address inside your network and read the answer. Set it to true only when
+# everyone who can create those connections is trusted, for example to use a
+# custom provider such as Ollama on a private address. To admit one server
+# only, name it in mcpGateway.hostAllowlist instead. The example values files
+# in hosting/kubernetes/oss and hosting/kubernetes/ee set it to false. The
+# connection test of a custom provider in Settings follows
+# agenta.insecureEgressAllowed instead. Workflow URLs under
+# AGENTA_SERVICES_URL are your own services and are not affected.
 # gatewayEgress:
 #   insecureAllowed: true
-#   insecureHttpAllowed: true
 
 # How long the sandbox-scoped gateway credential a run carries stays valid,
 # in seconds. Left unset on purpose so the application's own default (43200,
@@ -180,6 +250,22 @@ posthog:
   apiKey: "phc_hmVSxIjTW1REBHXgj2aw4HW9X6CXb6FzerBgP9XenC7"
 
 # ================================================================== #
+# telemetry: what this instance sends to Agenta.
+# See https://docs.agenta.ai/self-host/telemetry
+# ================================================================== #
+telemetry:
+  enabled: true
+  # production, development, ci or test. Empty lets the API detect it.
+  # Set test on an instance that only runs tests, so its events can be left out.
+  instanceKind: ""
+
+# ================================================================== #
+# releases: the update check that reads Agenta's public release list.
+# ================================================================== #
+releases:
+  updateCheckEnabled: true
+
+# ================================================================== #
 # postgresql (Bitnami subchart) — bundled deployment.
 #  - enabled: required for the subchart's Chart.yaml condition to fire
 #  - auth.username: lines up with what the chart-managed pgauth Secret
@@ -193,9 +279,21 @@ posthog:
 #  - global.postgresql.auth.{existingSecret,secretKeys}: tell Bitnami to
 #    read POSTGRES_PASSWORD from the chart-managed `<release>-pgauth`
 #    Secret instead of generating its own
+#  - image: pinned by digest. The subchart default is `bitnami/postgresql:latest`,
+#    and docker.io/bitnami keeps no versioned tags, so `latest` can move to a
+#    new Postgres major version on any pod restart. A new major version cannot
+#    start on the old data directory. This digest is the multi-arch `latest`
+#    of 2026-11-26, PostgreSQL 18.7.0, the major version that installs already
+#    run. Do not change the major version without a dump and restore.
+#    The digest has priority over `image.tag`. To use another tag or a mirror,
+#    set `image.digest` to your own digest or to "".
 # ================================================================== #
 postgresql:
   enabled: true
+  image:
+    registry: registry-1.docker.io
+    repository: bitnami/postgresql
+    digest: "sha256:17db3b66b9701262c495a5463605e75e8de1909c9c7e6c2b3cfe6b4c6958542a"
   auth:
     username: "agenta"
   primary:
@@ -392,13 +490,13 @@ redisDurable:
 # Chart defaults when a key is unset:
 #   strategy: Recreate on cron and redisVolatile, and on agentRunner when its
 #     providers include local; RollingUpdate with maxUnavailable 0, maxSurge 1
-#     on services, web, webMobile, workerStreams, workerQueues, supertokens,
+#     on services, webMobile, workerStreams, workerQueues, supertokens,
 #     api, and agentRunner with remote providers only.
 #   terminationGracePeriodSeconds: 300 on agentRunner, 120 on the two
-#     workers, 60 on services, web and webMobile. On api it is
+#     workers, 60 on services and webMobile. On api it is
 #     api.gunicorn.gracefulTimeout plus 30 (930 by default), so a long LLM
 #     gateway stream can finish; see "api.gunicorn" below.
-#   lifecycle: a preStop exec `sleep 10` on agentRunner, api, services, web and
+#   lifecycle: a preStop exec `sleep 10` on agentRunner, api, services and
 #     webMobile. Setting a key replaces its default.
 # Liveness probes on cron, workerStreams and workerQueues come from the heartbeat file.
 # See the `heartbeat` section near the top of this file for what each one proves. Setting
@@ -410,7 +508,7 @@ redisDurable:
 #         path: /healthz
 #         port: 8080
 #
-# The keys work on api, services, web, webMobile, cron, workerStreams,
+# The keys work on api, services, webMobile, cron, workerStreams,
 # workerQueues, agentRunner, supertokens, redisVolatile, redisDurable,
 # store.seaweedfs and alembic. `strategy` is for Deployments only.
 # ================================================================== #
@@ -444,6 +542,11 @@ redisDurable:
 # services:
 #   gunicorn:
 #     keepAlive: 620           # same meaning and default as api.gunicorn.keepAlive
+# alembic:
+#   activeDeadlineSeconds: 3600  # seconds the migration Job may run before Kubernetes
+#                                # stops it and the upgrade fails. A data migration on a
+#                                # database with tens of thousands of organizations can
+#                                # take ten minutes or more.
 
 # ================================================================== #
 # networkPolicy — lock the bundled data stores down to this release.
@@ -524,7 +627,7 @@ redisDurable:
 #     The class must already exist; create it yourself or with `extraObjects`.
 #     Give it to the workloads that run one pod and hold state, e.g. the
 #     bundled Redis instances, SuperTokens and SeaweedFS, so the scheduler
-#     evicts other pods before them. The key works on api, web, webMobile,
+#     evicts other pods before them. The key works on api, webMobile,
 #     services, agentRunner, supertokens, cron, workerStreams, workerQueues,
 #     redisVolatile, redisDurable, store.seaweedfs and alembic.
 #   * `spareCapacity` runs placeholder pods at priority -10 that only hold room.
@@ -564,6 +667,222 @@ redisDurable:
 # The chart creates the spare capacity PriorityClass, which is a cluster-wide
 # object, so the account that runs helm needs permission to create one.
 # ================================================================== #
+
+# ================================================================== #
+# secretAccess — the platform Secret keys each workload may read.
+#
+# The platform Secret is the chart's own Secret, or secrets.existingSecret.
+# Each workload gets only the keys on its list. A key that the chart would
+# add and that is not on the list is left out of that workload.
+# The Docker Compose files use the same lists:
+# tests/test_compose_secret_lists.py checks each Compose container against
+# its workload's list.
+#
+# A connection string follows its password key: a workload gets POSTGRES_URI,
+# POSTGRES_URI_CORE, POSTGRES_URI_TRACING and POSTGRES_URI_SUPERTOKENS only
+# when its list has POSTGRES_PASSWORD, REDIS_URI and REDIS_URI_VOLATILE only
+# when it has REDIS_VOLATILE_PASSWORD, and REDIS_URI_DURABLE only when it has
+# REDIS_DURABLE_PASSWORD. This holds also when the database or Redis has no
+# password, and for a URI you set yourself (postgresql.external.uriCore and
+# the others), which can hold the password as plain text.
+#
+# With enforce: true (the default) the render fails when:
+#   - <workload>.extraEnv reads a platform Secret key that is not on the list,
+#   - <workload>.envFrom pulls the whole platform Secret,
+#   - <workload>.env or extraEnv sets a connection string above and the list
+#     does not have its password key, or
+#   - agentRunner.providers.daytona.apiKeySecretRef points at a platform
+#     Secret key that is not on the runner's list.
+# The bundled database's own Secret (<release>-pgauth) holds the same
+# POSTGRES_PASSWORD, so a read of it counts as a read of that key.
+#
+# templates/required-inputs.yaml checks the required keys for each enabled
+# workload even when enforcement is off. Keep the runner token on both workers,
+# api, services and the runner. With Daytona enabled, set apiKeySecretRef and
+# list its key on agentRunner if it uses the platform Secret. Turnstile needs
+# both settings and the secret on api and webMobile. The bundled SuperTokens
+# core requires supertokens.apiKey or SUPERTOKENS_API_KEY in the existing Secret.
+# To give a workload one more key, add it to the list here, in your own
+# values file. A list you set replaces the default list as a whole, so copy
+# the default and add to it.
+#
+# enforce: false turns only the first group of render failures off, for one
+# release while you move keys from envFrom to lists. It does not widen the
+# lists: the chart still leaves out each key it would add and that is not on
+# the list, and the connection-string rule above still applies.
+#
+# "secrets.oauth" and "secrets.llmProviders" stand for all keys of those
+# legacy maps, except a map key named like a key the chart writes for another
+# purpose: secrets.oauth never stands for a platform or model provider key,
+# secrets.llmProviders never for a platform or sign-in key.
+#
+# Not under these lists: the bundled data stores (redis-volatile,
+# redis-durable, seaweedfs), which read only their own fixed keys, and the
+# durable Redis CA certificate volume (redisDurable.external.caCert).
+#
+# tests/test_secret_lists.py checks the rendered result against these lists.
+# ================================================================== #
+secretAccess:
+  enforce: true
+  keys:
+    # The API makes no model call with a key from its environment: services runs
+    # those calls. So the API list has no model provider key.
+    api:
+      - POSTGRES_PASSWORD
+      - REDIS_VOLATILE_PASSWORD
+      - REDIS_DURABLE_PASSWORD
+      - AGENTA_AUTH_KEY
+      - AGENTA_ADMIN_KEY
+      - AGENTA_MAINTENANCE_KEY
+      - AGENTA_CRYPT_KEY
+      - AGENTA_SERVICES_INTERNAL_KEY
+      - AGENTA_RUNNER_TOKEN
+      - SUPERTOKENS_API_KEY
+      - AGENTA_STORE_ACCESS_KEY
+      - AGENTA_STORE_SECRET_KEY
+      - AGENTA_STORE_SIGNING_KEY
+      - AGENTA_STORE_JWT_PRIVATE_KEY
+      - AGENTA_AI_SERVICES_API_KEY
+      - AGENTA_AI_SERVICES_REFINE_PROMPT_KEY
+      - SENDGRID_API_KEY
+      - SMTP_PASSWORD
+      - LOOPS_API_KEY
+      - COMPOSIO_API_KEY
+      - CLOUDFLARE_TURNSTILE_SECRET_KEY
+      - APPLE_OAUTH_CLIENT_ID
+      - APPLE_OAUTH_CLIENT_SECRET
+      - APPLE_KEY_ID
+      - APPLE_PRIVATE_KEY
+      - APPLE_TEAM_ID
+      - AZURE_AD_OAUTH_CLIENT_ID
+      - AZURE_AD_OAUTH_CLIENT_SECRET
+      - AZURE_AD_DIRECTORY_ID
+      - BITBUCKET_OAUTH_CLIENT_ID
+      - BITBUCKET_OAUTH_CLIENT_SECRET
+      - BOXY_SAML_OAUTH_CLIENT_ID
+      - BOXY_SAML_OAUTH_CLIENT_SECRET
+      - BOXY_SAML_URL
+      - DISCORD_OAUTH_CLIENT_ID
+      - DISCORD_OAUTH_CLIENT_SECRET
+      - FACEBOOK_OAUTH_CLIENT_ID
+      - FACEBOOK_OAUTH_CLIENT_SECRET
+      - GITHUB_OAUTH_CLIENT_ID
+      - GITHUB_OAUTH_CLIENT_SECRET
+      - GITLAB_BASE_URL
+      - GITLAB_OAUTH_CLIENT_ID
+      - GITLAB_OAUTH_CLIENT_SECRET
+      - GOOGLE_OAUTH_CLIENT_ID
+      - GOOGLE_OAUTH_CLIENT_SECRET
+      - GOOGLE_WORKSPACES_OAUTH_CLIENT_ID
+      - GOOGLE_WORKSPACES_OAUTH_CLIENT_SECRET
+      - GOOGLE_WORKSPACES_HD
+      - LINKEDIN_OAUTH_CLIENT_ID
+      - LINKEDIN_OAUTH_CLIENT_SECRET
+      - OKTA_OAUTH_CLIENT_ID
+      - OKTA_OAUTH_CLIENT_SECRET
+      - OKTA_DOMAIN
+      - TWITTER_OAUTH_CLIENT_ID
+      - TWITTER_OAUTH_CLIENT_SECRET
+      - secrets.oauth
+      - DAYTONA_API_KEY
+    # The workers check AGENTA_AUTH_KEY at start and use it to sign internal
+    # tokens. They decrypt stored secrets, read and write session files in the
+    # store, and send e-mail.
+    workerStreams: &workerKeys
+      - AGENTA_RUNNER_TOKEN
+      - POSTGRES_PASSWORD
+      - REDIS_VOLATILE_PASSWORD
+      - REDIS_DURABLE_PASSWORD
+      - AGENTA_AUTH_KEY
+      - AGENTA_CRYPT_KEY
+      - AGENTA_STORE_ACCESS_KEY
+      - AGENTA_STORE_SECRET_KEY
+      - AGENTA_STORE_SIGNING_KEY
+      - AGENTA_STORE_JWT_PRIVATE_KEY
+      - SENDGRID_API_KEY
+      - SMTP_PASSWORD
+    workerQueues: *workerKeys
+    # The scheduled jobs only call admin routes of the API.
+    cron:
+      - AGENTA_AUTH_KEY
+    # Data migrations re-encrypt stored secrets. An EE data migration
+    # (ee0000000007) holds the usage report's lock in the volatile Redis.
+    alembic:
+      - POSTGRES_PASSWORD
+      - REDIS_VOLATILE_PASSWORD
+      - AGENTA_CRYPT_KEY
+    # Services runs the model calls. With the OSS license (and with EE when
+    # AGENTA_SERVICES_ENV_PROVIDER_KEYS_ENABLED is true) it uses the model
+    # provider keys of llm.* and secrets.llmProviders from its environment,
+    # so they must stay on this list.
+    services:
+      - AGENTA_RUNNER_TOKEN
+      - AGENTA_SERVICES_INTERNAL_KEY
+      - DAYTONA_API_KEY
+      - ALEPHALPHA_API_KEY
+      - ANTHROPIC_API_KEY
+      - ANYSCALE_API_KEY
+      - COHERE_API_KEY
+      - DEEPINFRA_API_KEY
+      - GEMINI_API_KEY
+      - GROQ_API_KEY
+      - MINIMAX_API_KEY
+      - MISTRAL_API_KEY
+      - OPENAI_API_KEY
+      - OPENROUTER_API_KEY
+      - PERPLEXITYAI_API_KEY
+      - TOGETHERAI_API_KEY
+      - XAI_API_KEY
+      - secrets.llmProviders
+    # The web entrypoint only tests whether SENDGRID_API_KEY, COMPOSIO_API_KEY,
+    # CLOUDFLARE_TURNSTILE_SECRET_KEY and the sign-in provider secrets are set, to
+    # turn features on. It puts the sign-in client ids into the page. The chart
+    # gives the web app the sign-in keys of secrets.oauth. To give it a key of
+    # identity.*, read that key with webMobile.extraEnv.
+    webMobile:
+      - SENDGRID_API_KEY
+      - COMPOSIO_API_KEY
+      - CLOUDFLARE_TURNSTILE_SECRET_KEY
+      - APPLE_OAUTH_CLIENT_ID
+      - APPLE_OAUTH_CLIENT_SECRET
+      - APPLE_KEY_ID
+      - APPLE_PRIVATE_KEY
+      - APPLE_TEAM_ID
+      - AZURE_AD_OAUTH_CLIENT_ID
+      - AZURE_AD_OAUTH_CLIENT_SECRET
+      - AZURE_AD_DIRECTORY_ID
+      - BITBUCKET_OAUTH_CLIENT_ID
+      - BITBUCKET_OAUTH_CLIENT_SECRET
+      - BOXY_SAML_OAUTH_CLIENT_ID
+      - BOXY_SAML_OAUTH_CLIENT_SECRET
+      - BOXY_SAML_URL
+      - DISCORD_OAUTH_CLIENT_ID
+      - DISCORD_OAUTH_CLIENT_SECRET
+      - FACEBOOK_OAUTH_CLIENT_ID
+      - FACEBOOK_OAUTH_CLIENT_SECRET
+      - GITHUB_OAUTH_CLIENT_ID
+      - GITHUB_OAUTH_CLIENT_SECRET
+      - GITLAB_OAUTH_CLIENT_ID
+      - GITLAB_OAUTH_CLIENT_SECRET
+      - GOOGLE_OAUTH_CLIENT_ID
+      - GOOGLE_OAUTH_CLIENT_SECRET
+      - GOOGLE_WORKSPACES_OAUTH_CLIENT_ID
+      - GOOGLE_WORKSPACES_OAUTH_CLIENT_SECRET
+      - LINKEDIN_OAUTH_CLIENT_ID
+      - LINKEDIN_OAUTH_CLIENT_SECRET
+      - OKTA_OAUTH_CLIENT_ID
+      - OKTA_OAUTH_CLIENT_SECRET
+      - OKTA_DOMAIN
+      - TWITTER_OAUTH_CLIENT_ID
+      - TWITTER_OAUTH_CLIENT_SECRET
+      - secrets.oauth
+    # When agentRunner.providers.daytona.apiKeySecretRef points at a key of
+    # the platform Secret, add that key here.
+    agentRunner:
+      - AGENTA_RUNNER_TOKEN
+    supertokens:
+      - POSTGRES_PASSWORD
+      - SUPERTOKENS_API_KEY
 
 # ================================================================== #
 # workers — topology A (workers-sprawl); see docs/design/workers-sprawl/specs.md

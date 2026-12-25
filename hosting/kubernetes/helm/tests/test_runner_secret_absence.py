@@ -39,7 +39,13 @@ BASE_ARGS = [
     "--set",
     "agenta.authKey=test-auth-key",
     "--set",
+    "supertokens.apiKey=test-only-supertokens-core-key-0000",  # gitleaks:allow
+    "--set",
     "agenta.cryptKey=test-crypt-key",
+    "--set",
+    "agenta.adminKey=test-admin-key-0123456789abcdef0123",  # gitleaks:allow
+    "--set",
+    "agenta.maintenanceKey=test-maintenance-key-0123456789abcdef",  # gitleaks:allow
     "--set",
     "agenta.servicesInternalKey=test-services-internal-key",
     "--set",
@@ -89,6 +95,9 @@ REQUIRED = {
     # probe fail with connection refused and the pod never becomes ready, which is what
     # happened on a live GKE cluster. See runner_bind_address() below for the value check.
     "AGENTA_RUNNER_HOST",
+    # The in-cluster API address. A harness on the local sandbox calls the model gateway there;
+    # the public address may be `localhost`, which is the runner pod itself.
+    "AGENTA_API_INTERNAL_URL",
 }
 
 

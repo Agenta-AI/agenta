@@ -1,6 +1,5 @@
 ---
 title: Deploy on Railway
-slug: /self-host/guides/deploy-on-railway
 sidebar_label: Deploy on Railway
 description: 'Deploy Agenta on Railway using CLI scripts. Covers fresh deployments, upgrades, environment variables, and common troubleshooting.'
 ---
@@ -14,7 +13,7 @@ Railway is a managed platform that handles containers, databases, and networking
 The scripts create the following services inside one Railway project:
 
 - **Gateway** (Nginx) with a public domain that routes traffic by path
-- **Web** frontend (Next.js)
+- **Web app** (`web-mobile`, Next.js, served at `/m`)
 - **API** backend (FastAPI + Gunicorn)
 - **Services** backend (FastAPI + Gunicorn)
 - **runner** for agent workflows
@@ -26,7 +25,7 @@ The scripts create the following services inside one Railway project:
 - **Worker (queues)** for queue consumers such as evaluations, webhooks, events, interactions, and triggers
 - **Cron** for scheduled maintenance tasks
 
-All traffic enters through the gateway. The gateway routes `/` to web, `/api/` to the API, and `/services/` to the services backend.
+All traffic enters through the gateway. The gateway routes `/` and `/m` to the web app, `/api/` to the API, and `/services/` to the services backend.
 
 ## Prerequisites
 
@@ -46,19 +45,16 @@ export RAILWAY_PROJECT_NAME="agenta-oss"
 export RAILWAY_ENVIRONMENT_NAME="production"
 ```
 
-For production deployments, generate unique auth and encryption keys:
+Generate unique keys:
 
 ```bash
 export AGENTA_AUTH_KEY="$(openssl rand -hex 32)"
 export AGENTA_CRYPT_KEY="$(openssl rand -hex 32)"
 export AGENTA_SERVICES_INTERNAL_KEY="$(openssl rand -hex 32)"
+export AGENTA_RUNNER_TOKEN="$(openssl rand -hex 32)"
 ```
 
-Save these keys somewhere safe. You will need them again when upgrading.
-
-:::warning
-If you skip this step, the scripts use placeholder keys (`000...` and `111...`). This is acceptable for testing but not for production.
-:::
+Save these keys somewhere safe. You need the same values again when you upgrade. The scripts stop when one of them is unset, blank or `replace-me`.
 
 ## Step 2: Clone the Repository
 
@@ -84,7 +80,6 @@ Set the image tags you want to deploy. Use `latest` for the most recent stable r
 
 ```bash
 export AGENTA_API_IMAGE="ghcr.io/agenta-ai/agenta-api:latest"
-export AGENTA_WEB_IMAGE="ghcr.io/agenta-ai/agenta-web:latest"
 export AGENTA_WEB_MOBILE_IMAGE="ghcr.io/agenta-ai/agenta-web-mobile:latest"
 export AGENTA_SERVICES_IMAGE="ghcr.io/agenta-ai/agenta-services:latest"
 export AGENTA_RUNNER_IMAGE="ghcr.io/agenta-ai/agenta-runner:latest"
@@ -102,7 +97,6 @@ You can also pin to a specific version instead of `latest`:
 
 ```bash
 export AGENTA_API_IMAGE="ghcr.io/agenta-ai/agenta-api:v0.30.0"
-export AGENTA_WEB_IMAGE="ghcr.io/agenta-ai/agenta-web:v0.30.0"
 export AGENTA_WEB_MOBILE_IMAGE="ghcr.io/agenta-ai/agenta-web-mobile:v0.30.0"
 export AGENTA_SERVICES_IMAGE="ghcr.io/agenta-ai/agenta-services:v0.30.0"
 export AGENTA_RUNNER_IMAGE="ghcr.io/agenta-ai/agenta-runner:v0.30.0"
@@ -118,7 +112,7 @@ If you want to re-run health checks manually:
 ./hosting/railway/oss/scripts/smoke.sh
 ```
 
-The smoke script checks three endpoints through the gateway: `/w`, `/api/health`, and `/services/health`. It retries with backoff until all three respond with HTTP 200.
+The smoke script checks three endpoints through the gateway: `/m`, `/api/health`, and `/services/health`. It retries with backoff until all three respond with HTTP 200. It also follows a table of old desktop URLs and checks that each one lands on its `/m` page.
 
 ## Upgrading an Existing Deployment
 
@@ -129,15 +123,17 @@ export RAILWAY_PROJECT_NAME="agenta-oss"
 export RAILWAY_ENVIRONMENT_NAME="production"
 
 export AGENTA_API_IMAGE="ghcr.io/agenta-ai/agenta-api:latest"
-export AGENTA_WEB_IMAGE="ghcr.io/agenta-ai/agenta-web:latest"
 export AGENTA_WEB_MOBILE_IMAGE="ghcr.io/agenta-ai/agenta-web-mobile:latest"
 export AGENTA_SERVICES_IMAGE="ghcr.io/agenta-ai/agenta-services:latest"
 export AGENTA_RUNNER_IMAGE="ghcr.io/agenta-ai/agenta-runner:latest"
 
-./hosting/railway/oss/scripts/deploy-from-images.sh
+: "${AGENTA_AUTH_KEY:?}" "${AGENTA_CRYPT_KEY:?}" "${AGENTA_SERVICES_INTERNAL_KEY:?}" "${AGENTA_RUNNER_TOKEN:?}" &&
+  ./hosting/railway/oss/scripts/deploy-from-images.sh
 ```
 
 The script re-configures environment variables, runs any new migrations, and redeploys all services. If it stops with `Service 'web-mobile' is missing`, the environment was bootstrapped before the mobile app became standard. Re-run `./hosting/railway/oss/scripts/bootstrap.sh`, then the deploy script.
+
+Both scripts stop before any change when `AGENTA_AUTH_KEY`, `AGENTA_CRYPT_KEY`, `AGENTA_SERVICES_INTERNAL_KEY` or `AGENTA_RUNNER_TOKEN` is unset, blank or `replace-me`. Export the values your environment already uses. Keep `AGENTA_CRYPT_KEY` unchanged, or the stored secrets become unreadable.
 
 There is also a dedicated upgrade script for source-based deployments:
 
@@ -179,9 +175,13 @@ These environment variables control the deployment scripts. All have sensible de
 
 | Variable | Default | Description |
 |---|---|---|
-| `AGENTA_AUTH_KEY` | placeholder | Authentication key (set for production) |
-| `AGENTA_CRYPT_KEY` | placeholder | Encryption key (set for production) |
-| `AGENTA_SERVICES_INTERNAL_KEY` | placeholder | Proves the Services container is the platform runtime, so a run can read write-only secret values (set for production; no fallback to `AGENTA_AUTH_KEY`) |
+| `AGENTA_AUTH_KEY` | placeholder | Required authentication key (API refuses to start while unset or `replace-me`) |
+| `AGENTA_ADMIN_KEY` | created by `configure.sh` | Key of the API's admin routes. Set on the `api` service only. The script keeps the value the environment has; export it only to choose the value yourself |
+| `AGENTA_MAINTENANCE_KEY` | created by `configure.sh` | Key of the routes of the scheduled jobs. Set on the `api` service only, in the same way |
+| `AGENTA_CRYPT_KEY` | placeholder | Required encryption key for stored secrets (API refuses to start while unset or `replace-me`) |
+| `AGENTA_SERVICES_INTERNAL_KEY` | placeholder | Proves the Services container is the platform runtime, so a run can read write-only secret values (required; no fallback to `AGENTA_AUTH_KEY`) |
+
+The API needs `AGENTA_ADMIN_KEY` and `AGENTA_MAINTENANCE_KEY` to start, but on Railway they do not open a route yet: Railway starts the API with one port, without [the private port](/self-host/reference/configuration#the-private-port). Send `AGENTA_AUTH_KEY` to call the admin routes. The scheduled jobs send it too.
 
 ### Optional Integrations
 

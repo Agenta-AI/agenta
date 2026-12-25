@@ -2,5 +2,7 @@
     "title": "ビルダーにはこれが見えています",
     "remove": "コンテキストを削除",
     "add": "このページをコンテキストに追加",
-    "configuration": "設定"
+    "configuration": "設定",
+    "noAgent": "エージェントなし",
+    "session": "セッション：{{name}}"
 }

@@ -171,9 +171,7 @@ def test_access_service_requires_resource_policy():
         )
 
 
-@pytest.mark.parametrize("license", ["oss", "ee"])
-def test_every_root_passes_resource_policy(license, monkeypatch):
-    monkeypatch.setattr(access_entrypoint, "is_ee", lambda: license == "ee")
+def test_every_root_passes_resource_policy(monkeypatch):
     _reset_registries(monkeypatch)
 
     returned = access_entrypoint.bootstrap_access()
@@ -197,7 +195,11 @@ def test_each_process_registers_the_resource_policy(process):
             f"run_process_startup; run_process_startup({process!r})",
         ],
         cwd=API_DIR,
-        env=dict(os.environ),
+        # The API does not start without a SuperTokens core key.
+        env={
+            **os.environ,
+            "SUPERTOKENS_API_KEY": "test-only-core-key-00000000",  # gitleaks:allow
+        },
         capture_output=True,
         text=True,
         timeout=180,

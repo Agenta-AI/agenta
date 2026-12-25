@@ -1,14 +1,14 @@
 import {useT} from "@agenta/i18n"
 import builderPanelCatalog from "@agenta/i18n/catalogs/builder.panel"
+import {Button} from "@agenta/ui/ui"
 
 import {cn} from "@/lib/utils"
 
-import {ChatListFailed} from "./ChatListFailed"
 import {ChatRow} from "./ChatRow"
+import {ChatListFailed} from "./states/ChatListFailed"
 import type {BuilderChatRow} from "./useBuilderChatList"
 
-/** Rows under "Recent chats". */
-export const RECENT_CHATS = 3
+const RECENT_CHATS = 3
 
 /**
  * "Recent chats" under a new chat: the three newest chats about this agent, and "View all". No
@@ -27,36 +27,29 @@ export const RecentChats = ({
     onRetry: () => void
     onOpen: (sessionId: string) => void
     onViewAll: () => void
-    /** On a phone (M04): 44 px rows and a 44 px hit area on "View all". */
+    /** On a phone (M04): the rows sit 4 px in from the edge. */
     phone?: boolean
 }) => {
     const t = useT(builderPanelCatalog)
     const now = Date.now()
     if (!failed && rows.length === 0) return null
     return (
-        <div className="flex flex-col gap-px" data-testid="builder-recent-chats">
+        <div
+            // One-line rows are 4 px apart (ROW-04).
+            className="flex flex-col gap-1"
+            data-testid="builder-recent-chats"
+        >
             <div
                 className={cn(
-                    "flex items-center text-colorTextSecondary",
-                    // The 44 px hit area of "View all" reaches 14 px below the line: the gap
-                    // keeps it off the first row.
-                    phone ? "px-1 pb-3.5 text-[13px]" : "px-2 pb-1 text-[12px] leading-5",
+                    "flex items-center pb-1 text-meta text-muted-foreground",
+                    phone ? "px-1" : "px-2",
                 )}
             >
                 <span className="flex-1">{t("builder.panel.recentChats")}</span>
                 {failed ? null : (
-                    <button
-                        type="button"
-                        onClick={onViewAll}
-                        className={cn(
-                            "cursor-pointer border-0 bg-transparent font-medium text-colorText underline underline-offset-2",
-                            phone
-                                ? "relative p-0 text-[13px] after:absolute after:-inset-x-1 after:-inset-y-3.5 after:content-['']"
-                                : "-mr-1.5 rounded-[6px] px-1.5 py-0.5 text-[12px] leading-5 hover:bg-accent",
-                        )}
-                    >
+                    <Button variant="link" size="xs" onClick={onViewAll} className="-mr-2">
                         {t("builder.panel.viewAll")}
-                    </button>
+                    </Button>
                 )}
             </div>
             {failed ? (

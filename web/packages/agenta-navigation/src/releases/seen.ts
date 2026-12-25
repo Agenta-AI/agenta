@@ -1,10 +1,15 @@
-import {RELEASES, type Release} from "./index"
+import {RELEASES} from "./bundled"
+
+import type {Release} from "./index"
 
 // Seen ids are docs entry slugs, so an entry added later to a seen version still counts as new.
 const WHATS_NEW_SEEN_KEY = "agenta-whats-new-seen-entries"
 const WHATS_NEW_OPTED_OUT_KEY = "agenta-whats-new-opted-out"
 
-/** The pure core: given the release list and the stored seen ids, which releases are new? */
+/**
+ * The pure core: given the release list and the stored seen ids, which minor releases (patch
+ * number 0) are new? A patch or a security entry on a patch never opens the window by itself.
+ */
 export const computeUnseenReleases = ({
     releases,
     seenIds,
@@ -16,11 +21,14 @@ export const computeUnseenReleases = ({
     // First visit: everything that already shipped is the product, not news.
     if (seenIds === null) return []
     const seen = new Set(seenIds)
-    return releases.filter((release) => release.features.some((feature) => !seen.has(feature.id)))
+    return releases.filter(
+        (release) =>
+            release.id.endsWith(".0") && release.features.some((feature) => !seen.has(feature.id)),
+    )
 }
 
 // Storage can throw (private mode, blocked storage, quota); What's New then just stays quiet.
-const readStorage = (key: string): string | null => {
+export const readStorage = (key: string): string | null => {
     if (typeof window === "undefined") return null
     try {
         return window.localStorage.getItem(key)
@@ -29,7 +37,7 @@ const readStorage = (key: string): string | null => {
     }
 }
 
-const writeStorage = (key: string, value: string | null) => {
+export const writeStorage = (key: string, value: string | null) => {
     if (typeof window === "undefined") return
     try {
         if (value === null) window.localStorage.removeItem(key)

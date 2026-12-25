@@ -7,5 +7,7 @@ export {
     type SettingsSidebarTab,
 } from "./sidebar"
 export {fetchAllListApiKeys, createApiKey, deleteApiKey} from "./api/apiKeys"
-export {useApiKeys, type ApiKey, type ApiKeyRow, type UseApiKeysOptions} from "./useApiKeys"
+export {useApiKeys, type ApiKeyRow, type UseApiKeysOptions} from "./useApiKeys"
 export {apiKeysQueryAtomFamily, apiKeysQueryKey} from "./apiKeysQuery"
+export {useServiceAccounts} from "./useServiceAccounts"
+export {useServiceAccountKeys, type UseServiceAccountKeysOptions} from "./useServiceAccountKeys"

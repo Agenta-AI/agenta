@@ -908,6 +908,11 @@ describe("runWithKeepalive: races and failures", () => {
       /already running a turn/i,
       "the refusal says a turn is already running, so the client can keep the text",
     );
+    assert.equal(
+      (refused as { errorDetail?: { code?: string } }).errorDetail?.code,
+      "session_turn_in_use",
+      "the refusal carries the stable code, so it is never recorded as a generic `error`",
+    );
     assert.equal(env1.destroyed, 0, "the live turn keeps its warm environment");
     assert.equal(calls.acquire, 1, "no rival environment is acquired");
     assert.equal(

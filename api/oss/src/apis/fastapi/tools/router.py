@@ -27,8 +27,11 @@ from oss.src.core.access.dtos import RunEnvelope
 from oss.src.core.access.principals import child_envelope
 from oss.src.core.sharing.admission import CHILD_RUN_BOUNDARY, RunAdmission
 from oss.src.core.sharing.types import AdmissionDenied
-from oss.src.middlewares.auth import request_run_envelope
-from oss.src.utils.exceptions import intercept_exceptions
+from oss.src.middlewares.auth import (
+    request_run_envelope,
+    run_deadline_at_of_request,
+)
+from oss.src.utils.exceptions import UnauthorizedException, intercept_exceptions
 from oss.src.utils.logging import get_module_logger
 from oss.src.utils.caching import get_cache, invalidate_cache, set_cache
 
@@ -89,6 +92,10 @@ from oss.src.core.gateway.connections.exceptions import (
     AdapterError as ConnectionAdapterError,
 )
 from oss.src.core.gateway.connections.utils import decode_oauth_state
+from oss.src.core.workflows.types import (
+    WorkflowDetachedStartNeverSent,
+    WorkflowSandboxRefused,
+)
 from oss.src.core.workflows.service import WorkflowsService
 from oss.src.core.mounts.service import MountsService
 from oss.src.core.sessions.service import SessionsService
@@ -418,6 +425,44 @@ def _child_run_envelope(request: Request) -> Optional[RunEnvelope]:
     return child_envelope(parent=parent) if parent is not None else None
 
 
+class CallerDisconnectWatch:
+    """Whether the caller closed its request, for the session waits.
+
+    Starlette's `Request.is_disconnected()` reads `receive` inside an already cancelled
+    scope. Behind a `BaseHTTPMiddleware` (the auth middleware is one), that `receive`
+    always yields first, so the check never sees the disconnect. One background task
+    that awaits `receive` sees it as soon as the server reports it. The task starts on
+    the first check, so a call that never waits starts none, and `close()` stops it
+    when the call returns."""
+
+    def __init__(self, request: Any) -> None:
+        self._receive = getattr(request, "receive", None)
+        self._gone = asyncio.Event()
+        self._task: Optional[asyncio.Task] = None
+
+    async def __call__(self) -> bool:
+        if self._receive is None:
+            return False
+        if self._task is None:
+            self._task = asyncio.create_task(self._listen())
+            await asyncio.sleep(0)
+        return self._gone.is_set()
+
+    async def _listen(self) -> None:
+        try:
+            while True:
+                message = await self._receive()
+                if message.get("type") == "http.disconnect":
+                    self._gone.set()
+                    return
+        except Exception:  # noqa: BLE001 - an unreadable transport reads as connected
+            return
+
+    def close(self) -> None:
+        if self._task is not None and not self._task.done():
+            self._task.cancel()
+
+
 class ToolsRouter:
     def __init__(
         self,
@@ -449,6 +494,8 @@ class ToolsRouter:
         # wait_for_sessions, cancel_session). The composition sets it once the session
         # starts service exists.
         self.session_writes = session_writes
+        # `export_agent_package`. The composition sets it once the exporter exists.
+        self.agent_template_exporter = None
 
         self.router = APIRouter()
 
@@ -532,6 +579,7 @@ class ToolsRouter:
             self.callback_connection,
             methods=["GET"],
             operation_id="callback_tool_connection",
+            include_in_schema=False,
         )
         self.router.add_api_route(
             "/connections/{connection_id}",
@@ -1691,6 +1739,7 @@ class ToolsRouter:
             arguments=body.data.function.arguments,
             workflows_service=self.workflows_service,
         )
+        caller_watch = CallerDisconnectWatch(request)
         try:
             response = await dispatch_platform_tool_handler(
                 call_ref=call_ref,
@@ -1702,6 +1751,7 @@ class ToolsRouter:
                 tracing_service=self.tracing_service,
                 mounts_service=self.mounts_service,
                 envelope=envelope,
+                run_deadline_at=run_deadline_at_of_request(request),
                 run_admission=self.run_admission,
                 agent_owner_user_id=(
                     agent_owner_for_request(request)
@@ -1719,11 +1769,19 @@ class ToolsRouter:
                 sessions_service=self.sessions_service,
                 gate_reader=self.gate_reader,
                 session_writes=self.session_writes,
+                # A wait ends when the runner closes the request, so an abandoned wait
+                # never consumes a child update that it cannot return.
+                is_disconnected=caller_watch,
+                agent_template_exporter=self.agent_template_exporter,
             )
         except AdmissionDenied as refusal:
             return _admission_error_result(body=body, child=envelope, refusal=refusal)
+        except WorkflowSandboxRefused as e:
+            raise HTTPException(status_code=403, detail=e.message) from e
         except PlatformToolHandlerError as e:
             raise HTTPException(status_code=e.status_code, detail=e.message) from e
+        finally:
+            caller_watch.close()
 
         # The boundary reads only the generic result now. It used to reach into a
         # `TestRunResponse` by field name, so registering any second handler meant teaching
@@ -2108,7 +2166,12 @@ class ToolsRouter:
                     envelope=child,
                     timeout=limit_s,
                     admitted_agent_id=agent_artifact_id,
+                    # The child run ends with the run that called this tool, at the
+                    # latest.
+                    run_deadline_at=run_deadline_at_of_request(request),
                 )
+        except WorkflowDetachedStartNeverSent as e:
+            raise HTTPException(status_code=403, detail=e.message) from e
         except (httpx.TimeoutException, TimeoutError):
             # A tool result, not an HTTP error: the runner shows the model only the status code
             # of a non-2xx answer, and this message is what tells it the child was too slow.
@@ -2126,6 +2189,10 @@ class ToolsRouter:
                     retryable=False,
                 ),
             )
+        except UnauthorizedException:
+            # The calling run reached its run credential deadline: the child gets no
+            # credential, and the caller gets the same 401 as on any other route.
+            raise
         except Exception as e:
             log.error("Workflow tool invocation failed", exc_info=True)
             raise HTTPException(
@@ -2263,7 +2330,7 @@ def _oauth_card(
 
     accent = "#16a34a" if success else "#dc2626"
     agenta_favicon = (
-        f"{safe_agenta_url}/assets/favicon.ico" if safe_agenta_url else None
+        f"{safe_agenta_url}/m/assets/favicon.ico" if safe_agenta_url else None
     )
 
     # Logo row: Agenta <> Integration (or single checkmark/cross on error)

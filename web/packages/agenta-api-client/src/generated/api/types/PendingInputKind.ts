@@ -8,5 +8,6 @@
 export const PendingInputKind = {
     Message: "message",
     ChildUpdate: "child_update",
+    Wakeup: "wakeup",
 } as const;
 export type PendingInputKind = (typeof PendingInputKind)[keyof typeof PendingInputKind];

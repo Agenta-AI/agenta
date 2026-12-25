@@ -1,4 +1,5 @@
 {
     "openFailed": "Agent 已创建，但无法打开，请在“Agent”页面中找到它",
+    "builderOpenFailed": "无法打开构建器，请重试",
     "templateRetry": "无法加载此模板，请重试"
 }

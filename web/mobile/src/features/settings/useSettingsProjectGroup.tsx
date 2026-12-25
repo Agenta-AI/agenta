@@ -9,7 +9,7 @@ import {useOrganizationProjects} from "../nav/useOrganizationProjects"
 
 import {switchSettingsContext} from "./switchContext"
 
-export interface SettingsProjectGroup {
+interface SettingsProjectGroup {
     /** The project group's heading: the project name as the project switch. */
     projectSwitch?: ReactNode
     projectName?: string

@@ -5,12 +5,13 @@ import re
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from time import monotonic
-from typing import TYPE_CHECKING, Any, Dict, List, Optional
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Union
 from urllib.parse import urlparse
 from uuid import UUID, uuid4
 
 from agenta.sdk.agents.accounts import AccountSource, user_item_key
 
+from oss.src.core.secrets.headers import restore_data_header_values
 from oss.src.core.access.context import get_request_access
 from oss.src.core.access.permissions.types import Permission
 from oss.src.core.account_choices.claims import run_account
@@ -90,6 +91,12 @@ from oss.src.core.gateways.policy.dtos import (
     GatewayTarget,
 )
 from oss.src.core.gateways.policy.interfaces import SecretsResolverInterface
+from oss.src.core.gateways.secret_destinations import (
+    SecretDestination,
+    bound_destination,
+    check_secret_destinations,
+    kept_destinations,
+)
 from oss.src.core.gateways.policy.service import GatewayPolicyService
 from oss.src.core.gateways.policy.types import (
     PolicyDeniedError,
@@ -208,6 +215,43 @@ def _target_path(
 _FALLBACK_SLUG_BASE = "mcp-connection"
 
 
+def _secret_destinations(
+    endpoint: Union[MCPEndpoint, MCPEndpointCreate, MCPEndpointEdit],
+) -> List[SecretDestination]:
+    """The stored secrets a row sends, each with the address it goes to: the API key or
+    grant, and the OAuth app's client secret (sent to the token endpoint the address
+    leads to)."""
+    url = endpoint.data.route.base_url
+    oauth_config = endpoint.data.oauth_config
+    return [
+        (endpoint.secret_id, url),
+        (oauth_config.client_secret_id if oauth_config else None, url),
+    ]
+
+
+def _with_bindings(endpoint, bindings):
+    """The endpoint with the bindings the check returned, replacing any the caller sent."""
+    return endpoint.model_copy(
+        update={
+            "data": endpoint.data.model_copy(
+                update={"secret_bindings": bindings or None}
+            )
+        }
+    )
+
+
+def _api_key_ref(endpoint: MCPEndpoint) -> BoundSecretRef:
+    """The API key of a saved connection, sent to its address while its approver may."""
+    return BoundSecretRef(
+        secret_id=endpoint.secret_id,
+        destination=bound_destination(
+            secret_id=endpoint.secret_id,
+            url=endpoint.data.route.base_url,
+            bindings=endpoint.data.secret_bindings,
+        ),
+    )
+
+
 def derive_endpoint_slug(endpoint: MCPEndpointCreate) -> str:
     """The stable identity for a new connection, derived once at creation.
 
@@ -286,9 +330,20 @@ class MCPGatewayService:
         *,
         project_id: UUID,
         user_id: UUID,
+        scope: AuthScope,
+        can_view_secrets: bool,
         #
         endpoint: MCPEndpointCreate,
     ) -> Optional[MCPEndpoint]:
+        # A new row has no stored value a mask could stand for, so a mask is refused.
+        endpoint = restore_data_header_values(endpoint, stored=None)
+        bindings = await check_secret_destinations(
+            resolver=self.resolver,
+            scope=scope,
+            can_view_secrets=can_view_secrets,
+            wanted=_secret_destinations(endpoint),
+        )
+        endpoint = _with_bindings(endpoint, bindings)
         if not endpoint.slug:
             endpoint = endpoint.model_copy(
                 update={"slug": derive_endpoint_slug(endpoint)}
@@ -420,6 +475,8 @@ class MCPGatewayService:
         organization_id: UUID,
         project_id: UUID,
         user_id: UUID,
+        scope: AuthScope,
+        can_view_secrets: bool,
         #
         endpoint: MCPEndpointEdit,
     ) -> Optional[MCPEndpoint]:
@@ -433,6 +490,8 @@ class MCPGatewayService:
             current = await self.mcp_endpoints_dao.fetch_endpoint(
                 project_id=project_id, endpoint_id=endpoint.id
             )
+            # Reads mask `route.headers`; a form sends the masks back to keep the values.
+            endpoint = restore_data_header_values(endpoint, stored=current)
             # Only when the rendered prefix actually moves, and excluding itself, so
             # re-saving a connection is never a collision with the name it already has
             # (D12).
@@ -449,6 +508,22 @@ class MCPGatewayService:
                     current=current,
                     endpoint=endpoint,
                 )
+            # After the retirement, which drops an OAuth grant that a move leaves behind.
+            # Without the stored row, every pair counts as new.
+            bindings = await check_secret_destinations(
+                resolver=self.resolver,
+                scope=scope,
+                can_view_secrets=can_view_secrets,
+                wanted=_secret_destinations(endpoint),
+                kept=(
+                    kept_destinations(
+                        _secret_destinations(current), current.data.secret_bindings
+                    )
+                    if current is not None
+                    else ()
+                ),
+            )
+            endpoint = _with_bindings(endpoint, bindings)
             # Clears the binding itself when the connection leaves OAuth at its address.
             return await self.mcp_endpoints_dao.edit_endpoint(
                 project_id=project_id,
@@ -593,13 +668,37 @@ class MCPGatewayService:
         )
 
     async def probe_secret_value(
-        self, *, scope: AuthScope, secret_id: UUID
+        self,
+        *,
+        scope: AuthScope,
+        secret_id: UUID,
+        url: str,
+        can_view_secrets: bool,
     ) -> Optional[str]:
-        """The value of a project secret, for a probe that sends it as an API key.
+        """The value of a project secret, for a probe that sends it as an API key to `url`.
 
         Resolved the way an API-key endpoint's secret is, so the probe reads the same value
-        the relay will later put in the same place.
+        the relay will later put in the same place. Refused where an endpoint write would
+        be: `url` must be an address a connection already sends this secret to, or one
+        the caller may send it to.
         """
+        saved = await self.mcp_endpoints_dao.query_endpoints(
+            project_id=scope.project_id
+        )
+        await check_secret_destinations(
+            resolver=self.resolver,
+            scope=scope,
+            can_view_secrets=can_view_secrets,
+            wanted=[(secret_id, url)],
+            kept=[
+                kept
+                for row in saved
+                for kept in kept_destinations(
+                    _secret_destinations(row), row.data.secret_bindings
+                )
+            ],
+            verify_kept=True,
+        )
         secret = await self.resolver.resolve(
             scope=scope,
             ref=BoundSecretRef(secret_id=secret_id),
@@ -1300,10 +1399,10 @@ class MCPGatewayService:
             if endpoint.secret_id is None:
                 raise self._reconnect_required(endpoint=endpoint, path=path)
             try:
+                # one consent per server (out-of-scope.md). A grant the platform wrote
+                # has no binding; a secret a person bound here is checked like an API key.
                 secret = await self.resolver.resolve(
-                    scope=scope,
-                    ref=BoundSecretRef(secret_id=endpoint.secret_id),
-                    # one consent per server (out-of-scope.md)
+                    scope=scope, ref=_api_key_ref(endpoint)
                 )
             except SecretNotFoundError as e:
                 # The row names a grant the vault no longer holds. Reachable only if a
@@ -1328,8 +1427,7 @@ class MCPGatewayService:
                     ),
                 )
             secret = await self.resolver.resolve(
-                scope=scope,
-                ref=BoundSecretRef(secret_id=endpoint.secret_id),
+                scope=scope, ref=_api_key_ref(endpoint)
             )
             return MCPDirectAuth(secret=secret)
 
@@ -1421,7 +1519,7 @@ class MCPGatewayService:
         # returns the new tokens.
         return await self.resolver.resolve(
             scope=scope,
-            ref=sign_in_ref or BoundSecretRef(secret_id=endpoint.secret_id),  # type: ignore[arg-type]
+            ref=sign_in_ref or _api_key_ref(endpoint),
         )
 
     @staticmethod

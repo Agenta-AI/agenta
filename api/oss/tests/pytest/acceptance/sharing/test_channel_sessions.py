@@ -16,6 +16,7 @@ from oss.src.core.channels.adapters.agenta.capabilities import (
 )
 from oss.src.core.channels.identity import compose_external_user_key
 from oss.tests.pytest.acceptance.sharing.support import (
+    service_key,
     NOT_FOUND_BODY,
     core_rows,
     fetch_sharing,
@@ -163,7 +164,7 @@ def test_only_the_owner_binds_a_private_agent(sharing_cast):
     assert bound.json()["agent"]["flags"]["is_active"] is True
 
     # Made private after it was bound: the binding stays on.
-    shared = new_agent(alice, visibility="project")
+    shared = new_agent(alice, visibility="project", home_drive=False)
     bound = _bind(
         alice, sharing_cast, {"workflow_revision": {"id": shared["revision_id"]}}
     )
@@ -193,7 +194,7 @@ def test_flags_only_reactivation_of_a_private_agent(sharing_cast):
     bob = sharing_cast["bob"]
 
     # A project agent's binding: a flags-only edit turns it off and on again.
-    shared = new_agent(alice, visibility="project")
+    shared = new_agent(alice, visibility="project", home_drive=False)
     bound = _bind(
         alice, sharing_cast, {"workflow_revision": {"id": shared["revision_id"]}}
     )
@@ -249,7 +250,7 @@ def test_application_family_reference_is_resolved(sharing_cast):
 
 
 def test_a_private_agent_s_channel_chat_belongs_to_its_owner(sharing_cast):
-    """Alice binds her private agent to a channel (her API key and a channel run's
+    """Alice binds her private agent to a channel (a service key and a channel run's
     credential cannot). Someone in the
     channel writes to it: the turn runs as the binding, and the new chat is private to
     Alice. She reads it; Bob neither reads nor lists it."""
@@ -276,8 +277,11 @@ def test_a_private_agent_s_channel_chat_belongs_to_its_owner(sharing_cast):
         }
     }
 
-    # An API key acts for Alice, but only Alice as a person binds her private agent.
-    refused = sharing_cast.alice_key("POST", "/channels/agents/", json=binding)
+    # A service key does not act for Alice: her private agent reads as not found.
+    # (Her personal key acts as her, as her browser session does.)
+    refused = service_key(sharing_cast["dana"])(
+        "POST", "/channels/agents/", json=binding
+    )
     assert (refused.status_code, refused.json()) == (404, NOT_FOUND_BODY)
     # Neither does a channel run's credential (an installation acting for Alice).
     refused = sharing_cast.installation.caller(

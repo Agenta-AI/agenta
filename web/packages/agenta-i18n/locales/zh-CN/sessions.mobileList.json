@@ -36,7 +36,7 @@
     "running": "运行中",
     "searchSessions": "搜索会话",
     "sessions": "会话",
-    "showChildSessions": "显示由其他会话创建的会话",
+    "showChildSessions": "显示子会话",
     "status": "状态",
     "thisWeek": "本周",
     "today": "今天",
@@ -47,5 +47,6 @@
     "untitledSession": "未命名会话",
     "waiting": "等待中",
     "waitingCount": "等待中 {{count}}",
-    "yesterday": "昨天"
+    "yesterday": "昨天",
+    "pageDescription": "你与 Agent 的对话。打开一个即可从上次停下的地方继续。"
 }

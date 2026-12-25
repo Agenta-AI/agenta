@@ -28,6 +28,15 @@ def _skip_without_postgres():
 
 
 @pytest.fixture(autouse=True)
+def _allow_local_bridge_subprocesses(monkeypatch):
+    """This acceptance suite spawns local bridge HTTP subprocesses on
+    127.0.0.1:<ephemeral-port>; opt in to insecure egress for the harness."""
+    monkeypatch.setattr(
+        "oss.src.core.gateways.egress.env.gateway_egress.insecure_allowed", True
+    )
+
+
+@pytest.fixture(autouse=True)
 async def _fresh_engine_per_test():
     if engine_module._transactions_engine is not None:
         await engine_module._transactions_engine.close()

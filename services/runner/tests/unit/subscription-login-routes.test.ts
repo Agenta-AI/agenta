@@ -481,8 +481,11 @@ describe("POST /subscription-login/attempts", () => {
         headers: JSON_HEADERS,
         body: JSON.stringify(START_BODY),
       });
-      // Let the route reach the provider before failing it.
-      await new Promise((resolve) => setTimeout(resolve, 10));
+      // Wait until the route reaches the provider. Refusing earlier is a no-op and the
+      // request never ends.
+      while (provider.calls === 0) {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      }
       provider.refuse(new Error("device authorization endpoint said no"));
       const res = await pending;
       assert.equal(res.status, 502);

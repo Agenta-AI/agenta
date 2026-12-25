@@ -390,7 +390,7 @@ describe("useAgentConversation", () => {
         expect(getSessionTurnId(sessionId)).toBeUndefined()
     })
 
-    it("reports an already-answered gate on the dock, not on the transcript", async () => {
+    it("reports a gate with no saved row as lost on the dock, not on the transcript", async () => {
         // The other path into the same refusal. `sendToolOutput` had no handler at all, so a
         // replayed client-tool answer threw into nothing; the dock's `settle` awaits through
         // `Promise.allSettled` and puts the reason on its own card, which is where a reader is
@@ -414,11 +414,11 @@ describe("useAgentConversation", () => {
 
         await waitFor(() =>
             expect(result.current.approvals.errorText).toBe(
-                "This approval is no longer pending. Refresh and retry.",
+                "This approval was lost. Send a new message to continue.",
             ),
         )
         expect(result.current.approvals.answered).toBe(false)
-        // Re-armed, so the reader can act again after refreshing.
+        // Re-armed: the card stays until a new message supersedes the turn.
         expect(result.current.approvals.responding).toBe(false)
         expect(result.current.error).toBeUndefined()
         expect(result.current.turns.at(-1)?.status.showError).not.toBe(true)

@@ -100,7 +100,9 @@ export function planSlotKeys(plan: DaytonaSecretPlan): CredentialSlotKey[] {
 
 const PROHIBITED_BINDINGS = new Set([
   "AGENTA_API_KEY",
+  "AGENTA_ADMIN_KEY",
   "AGENTA_AUTH_KEY",
+  "AGENTA_MAINTENANCE_KEY",
   "AGENTA_RUNNER_TOKEN",
   "DAYTONA_API_KEY",
   "DAYTONA_API_URL",

@@ -9,6 +9,7 @@ import {BuilderHeader} from "../../../../mobile/src/features/builder/BuilderHead
 import {ChatHistoryList} from "../../../../mobile/src/features/builder/ChatHistoryList"
 import {ContextChip} from "../../../../mobile/src/features/builder/ContextChip"
 import {NewChatIntro} from "../../../../mobile/src/features/builder/NewChatIntro"
+import type {BuilderSubject} from "../../../../mobile/src/features/builder/pageContext"
 import {QuickActions} from "../../../../mobile/src/features/builder/QuickActions"
 import {RecentChats} from "../../../../mobile/src/features/builder/RecentChats"
 import {pageSessionIdAtom} from "../../../../mobile/src/features/chat/pageSessionId"
@@ -21,6 +22,7 @@ import {
 } from "../../../fixtures/builderLayout/builder-phone"
 
 const noop = () => undefined
+const SUBJECT: BuilderSubject = {kind: "agent", id: "story-agent", name: BUILDER_PANEL_AGENT}
 
 /**
  * The builder full screen on a phone, at 390 x 844: M04 new chat, M05 change card, M06 chat
@@ -42,7 +44,7 @@ const BuilderPhoneFrame = ({
     )
     const composer = (
         <div className="flex flex-col gap-2 rounded-xl p-3 ring-1 ring-inset ring-colorBorderSecondary">
-            <ContextChip projectId={projectId} agentName={BUILDER_PANEL_AGENT} phone />
+            <ContextChip projectId={projectId} subject={SUBJECT} />
             <span className="text-[15px] text-colorTextTertiary">
                 {t("builder.panel.placeholder")}
             </span>
@@ -63,7 +65,6 @@ const BuilderPhoneFrame = ({
                 onOpenChat={noop}
                 onOpenHistory={noop}
                 onNewChat={noop}
-                openInBuilderHref="#"
                 onClose={noop}
                 phone
                 backTitle="Session"
@@ -91,9 +92,9 @@ const BuilderPhoneFrame = ({
                 </div>
             ) : (
                 <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-3">
-                    <NewChatIntro agentName={BUILDER_PANEL_AGENT} />
+                    <NewChatIntro subject={SUBJECT} />
                     {composer}
-                    <QuickActions agentName={BUILDER_PANEL_AGENT} onPick={noop} phone />
+                    <QuickActions subject={SUBJECT} onPick={noop} phone />
                     <RecentChats
                         rows={BUILDER_CHATS}
                         failed={false}

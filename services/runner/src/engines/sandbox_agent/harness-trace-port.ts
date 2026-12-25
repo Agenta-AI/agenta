@@ -4,7 +4,9 @@ import { spanTurnId, type AgentRunRequest } from "../../protocol.ts";
 import {
   modelEnvironmentSecretValues,
   sandboxVisibleSecretValues,
+  storedMcpHeaderValues,
   type Redactor,
+  type SandboxVisibleSecretSource,
 } from "../../redaction.ts";
 import type { createSandboxAgentOtel } from "../../tracing/otel.ts";
 import { servedByCustomConnection } from "../../tracing/custom-connection.ts";
@@ -21,6 +23,26 @@ import type { SessionEnvironment } from "./runtime-contracts.ts";
 import type { RunOtlpTarget } from "./runtime-policy.ts";
 
 type TraceRun = ReturnType<typeof createSandboxAgentOtel>;
+
+/**
+ * The values Pi redacts from the spans it builds. Only secret values visible inside the sandbox
+ * cross this boundary. Approved public model configuration and the runner OTLP authorization
+ * never enter the control file. When a Daytona run hides its keys, the sandbox holds a
+ * placeholder for a stored MCP header value, so the value stays out of it.
+ */
+export function sandboxKnownValues(
+  request: AgentRunRequest,
+  env: SandboxVisibleSecretSource,
+  hidesKeys: boolean,
+): string[] {
+  const values = [
+    ...(request.sandboxCredentials ?? []).map((credential) => credential.value),
+    ...modelEnvironmentSecretValues(request.modelConnection?.environment),
+    ...sandboxVisibleSecretValues(env),
+    ...(hidesKeys ? [] : storedMcpHeaderValues(request)),
+  ];
+  return [...new Set(values.filter((value): value is string => !!value))];
+}
 
 export interface HarnessTraceFinish {
   pickedUpBatches: number;
@@ -156,22 +178,14 @@ function piTracePort(options: {
       ...(servedByCustomConnection(request.modelConnection)
         ? { customConnection: true }
         : {}),
-      // Only secret values visible inside the sandbox cross this boundary. Approved public
-      // model configuration and the runner OTLP authorization never enter the control file.
+      ...(env.model ? { selectedModel: env.model } : {}),
+      ...(env.modelSubstituted ? { modelSubstituted: true } : {}),
       redaction: {
-        knownValues: [
-          ...new Set(
-            [
-              ...(request.sandboxCredentials ?? []).map(
-                (credential) => credential.value,
-              ),
-              ...modelEnvironmentSecretValues(
-                request.modelConnection?.environment,
-              ),
-              ...sandboxVisibleSecretValues(env),
-            ].filter((value): value is string => !!value),
-          ),
-        ],
+        knownValues: sandboxKnownValues(
+          request,
+          env,
+          plan.credentials.daytonaSecretPlan !== undefined,
+        ),
       },
     };
     if (!(await traceExport.publishControl(control))) {

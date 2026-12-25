@@ -1,4 +1,3 @@
-import logging
 from os import getenv
 
 from fastapi import FastAPI, Request
@@ -10,15 +9,17 @@ import agenta as ag
 from agenta.sdk.utils.logging import (
     AGENTA_LOG_FORMAT,
     GOOGLE_CLOUD_PROJECT,
-    JsonFormatter,
     capture_warnings_as_json,
+    format_server_logs,
     get_module_logger,
 )
 from agenta.sdk.decorators.routing import (
     create_app,
     apply_invoke_prelude,
     admit_session_input,
+    forward_user_invoke,
     record_inband_approval_answers,
+    get_request_tracing_context,
     handle_invoke_success,
     handle_invoke_failure,
     handle_inspect_success,
@@ -27,13 +28,21 @@ from agenta.sdk.decorators.routing import (
 from agenta.sdk.decorators.running import invoke_workflow, inspect_workflow
 from agenta.sdk.models.workflows import WorkflowInvokeRequest, WorkflowInspectRequest
 from agenta.sdk.contexts.routing import RoutingContext, routing_context_manager
+from agenta.sdk.contexts.tracing import tracing_context_manager
 from agenta.sdk.engines.tracing.server import instrument_fastapi, setup_server_tracing
+from agenta.sdk.litellm.egress import require_litellm_egress_guard
+from agenta.sdk.engines.running.runners.registry import require_sandboxed_code_runner
+from agenta.sdk.litellm.literals import require_secret_references_restricted
 from agenta.sdk.litellm.mocks import MOCKS
+from agenta.sdk.middlewares.routing.forwarding import ForwardStreamErrorMiddleware
 from agenta.sdk.middlewares.running.vault import (
     drop_host_aws_credentials,
+    drop_host_alternate_provider_keys,
+    drop_host_azure_credentials,
     env_provider_keys_enabled,
     hold_env_provider_keys,
 )
+from oss.src import forward_user_runs_enabled
 from oss.src.managed import (
     builtin_auto_ai_critique_app,
     builtin_auto_contains_all_app,
@@ -69,16 +78,13 @@ ag.init()
 
 log = get_module_logger(__name__)
 
-# gunicorn and uvicorn log through their own stdlib handlers, outside structlog
+format_server_logs()
+
+# With AGENTA_UNSANDBOXED_CODE_ALLOWED turned off, evaluator code runs only in a sandbox. Fail
+# at start, not at the first evaluator call.
+require_sandboxed_code_runner()
+
 if AGENTA_LOG_FORMAT == "json":
-    for name in (
-        "gunicorn.error",
-        "gunicorn.access",
-        "uvicorn.error",
-        "uvicorn.access",
-    ):
-        for handler in logging.getLogger(name).handlers:
-            handler.setFormatter(JsonFormatter(GOOGLE_CLOUD_PROJECT))
     capture_warnings_as_json(GOOGLE_CLOUD_PROJECT)
 
 # A call that carries no provider key of its own must not pick one up from this process's
@@ -101,6 +107,28 @@ if _dropped_host_aws_credentials:
         "keys use them.",
         names=_dropped_host_aws_credentials,
     )
+
+_dropped_host_alternate_keys = drop_host_alternate_provider_keys()
+if _dropped_host_alternate_keys:
+    log.warning(
+        "Provider keys under other names in the services environment are not used.",
+        names=_dropped_host_alternate_keys,
+    )
+
+_dropped_host_azure_credentials = drop_host_azure_credentials()
+if _dropped_host_azure_credentials:
+    log.warning(
+        "Azure identity settings in the services environment are not used: Azure "
+        "calls run on the connection's own key.",
+        names=_dropped_host_azure_credentials,
+    )
+
+# Provider settings come from project data, so litellm must not read `os.environ/` or `oidc/`
+# names in them as references to this process's environment, files or identity tokens.
+require_secret_references_restricted()
+
+# litellm connects only to checked addresses and follows no redirect to another host.
+require_litellm_egress_guard()
 
 
 # ---------------------------------------------------------------------------
@@ -128,11 +156,15 @@ class MockMiddleware(BaseHTTPMiddleware):
 # /services — dispatch endpoints (invoke/inspect by URI)
 # ---------------------------------------------------------------------------
 
-services_app = create_app()
+services_app = create_app(forward_user_runs=forward_user_runs_enabled())
 
 
 @services_app.post("/invoke")
 async def services_invoke(req: Request, request: WorkflowInvokeRequest):
+    auth_state = getattr(req.state, "auth", None)
+    if isinstance(auth_state, dict) and auth_state.get("forward") is True:
+        return await forward_user_invoke(req, request)
+
     credentials = req.state.auth.get("credentials")
     apply_invoke_prelude(req, request)
     try:
@@ -140,7 +172,8 @@ async def services_invoke(req: Request, request: WorkflowInvokeRequest):
             admission_response = await admit_session_input(req, request, credentials)
             if admission_response is not None:
                 return admission_response
-        response = await invoke_workflow(request=request, credentials=credentials)
+        with tracing_context_manager(get_request_tracing_context(req)):
+            response = await invoke_workflow(request=request, credentials=credentials)
         return await handle_invoke_success(req, response)
     except Exception as exception:
         return await handle_invoke_failure(exception)
@@ -190,6 +223,9 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+if forward_user_runs_enabled():
+    app.add_middleware(ForwardStreamErrorMiddleware)
 
 
 @app.get("/health")

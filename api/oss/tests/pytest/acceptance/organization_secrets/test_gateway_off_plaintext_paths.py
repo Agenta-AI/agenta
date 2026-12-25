@@ -1,8 +1,8 @@
 """With the LLM gateway off, organization credentials reach no plaintext path (M5, P2).
 
-Runs only against a deployment with `AGENTA_LLM_GATEWAY_ENABLED=false` (the product
-default); on a deployment with the gateway on, it skips. The run's own credential (a
-Secret token with the `secret-resolve` grant) reads the vault in plaintext: it never sees
+Runs only against a deployment with `AGENTA_LLM_GATEWAY_ENABLED=false`; on a deployment
+with the gateway on, it skips. The run's own credential (a Secret token with the
+`secret-resolve` grant) reads the vault in plaintext: it never sees
 an organization row, so an agent naming an organization connection fails "connection not found" in
 the SDK, and the sandbox never receives the value.
 """

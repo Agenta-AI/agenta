@@ -14,9 +14,13 @@ from uuid import uuid4
 
 import pytest
 
-from oss.src.utils.common import is_ee
+from oss.tests.pytest.utils.plans import project_limit, skip_if_plan_offers
+from oss.tests.pytest.utils.membership_accounts import (
+    add_project_member,
+    create_project,
+)
 
-_OWNER_PLAN = "cloud_v0_pro" if is_ee() else None
+_OWNER_PLAN = "cloud_v0_pro"
 # Any trace id: the role check answers before the trace is looked up.
 _TRACE_ID = "0" * 31 + "1"
 
@@ -169,7 +173,6 @@ def test_admin_reads_trace_content(admin_api, team, method, path, body):
     assert resp.status_code == 200, (path, resp.status_code, resp.text)
 
 
-@pytest.mark.skipif(not is_ee(), reason="billing is EE")
 @pytest.mark.parametrize("method, path, body", _EE_DENIED_ROUTES)
 def test_member_cannot_change_billing(admin_api, team, method, path, body):
     # These 403 answers carry a gzip header over a plain body, so the body is not read.
@@ -178,7 +181,6 @@ def test_member_cannot_change_billing(admin_api, team, method, path, body):
     assert resp.status_code == 403, (path, resp.status_code)
 
 
-@pytest.mark.skipif(not is_ee(), reason="billing is EE")
 def test_admin_reads_credit_usage(admin_api, team):
     resp = _call(admin_api, team, "admin", "POST", "/wallets/usage/query", {})
     assert resp.status_code == 200, resp.text
@@ -192,7 +194,7 @@ def test_admin_reads_credit_usage(admin_api, team):
         ("POST", "/sessions/records/query", {"session_id": str(uuid4())}),
         ("POST", "/workflows/query", {}),
     ]
-    + ([("GET", "/wallets/summary", None)] if is_ee() else []),
+    + [("GET", "/wallets/summary", None)],
 )
 def test_member_keeps_what_a_run_needs(admin_api, team, method, path, body):
     resp = _call(admin_api, team, "member", method, path, body)
@@ -240,6 +242,7 @@ def test_member_cannot_invite_or_change_roles(admin_api, team):
 
 
 def test_roles_offered_without_rbac(admin_api, team):
+    skip_if_plan_offers(admin_api, plan=_OWNER_PLAN, flag="rbac")
     resp = admin_api(
         "GET",
         "/access/roles",
@@ -263,6 +266,7 @@ def test_roles_offered_without_rbac(admin_api, team):
 
 
 def test_invite_takes_the_floor_role_and_refuses_owner(admin_api, team):
+    skip_if_plan_offers(admin_api, plan=_OWNER_PLAN, flag="rbac")
     invite = f"/organizations/{team['organization_id']}/workspaces/{team['workspace_id']}/invite"
     for roles in (["owner"], ["viewer"]):
         refused = admin_api(
@@ -326,6 +330,8 @@ def test_admin_cannot_delete_a_project(admin_api, team):
 def test_member_creates_and_renames_a_project_but_cannot_delete_or_make_default(
     admin_api, team
 ):
+    # The member passes the permission check; a stack without a license key then refuses
+    # a second project, so the project to rename comes from the platform admin route.
     created = admin_api(
         "POST",
         "/projects/",
@@ -333,9 +339,17 @@ def test_member_creates_and_renames_a_project_but_cannot_delete_or_make_default(
         headers=team["headers"]["member"],
         json={"name": f"member-{uuid4().hex[:8]}"},
     )
-    assert created.status_code == 201, created.text
-    new_id = created.json()["project_id"]
-    assert created.json()["user_role"] == "member"
+    if project_limit(admin_api, plan=_OWNER_PLAN) == 1:
+        assert created.status_code == 403, created.text
+        assert created.json()["detail"]["code"] == "project_limit_reached"
+    else:
+        assert created.status_code == 201, created.text
+    new_id = create_project(
+        admin_api, organization_id=team["organization_id"], name="member"
+    )
+    add_project_member(
+        admin_api, project_id=new_id, user_id=team["user_ids"]["member"], role="member"
+    )
 
     # A key belongs to one project, so the member gets a key for the new project. The
     # accounts, with their projects, go when the fixture ends.
@@ -376,6 +390,8 @@ def test_member_creates_and_renames_a_project_but_cannot_delete_or_make_default(
         json={"name": f"member-{uuid4().hex[:8]}", "make_default": True},
     )
     assert created_default.status_code == 403, created_default.text
+    # The admin check runs before the project limit: this is the role's refusal.
+    assert isinstance(created_default.json()["detail"], str), created_default.text
 
 
 def test_a_stored_viewer_keeps_viewer_permissions(admin_api, team):

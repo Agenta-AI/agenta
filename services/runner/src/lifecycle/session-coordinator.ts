@@ -43,7 +43,7 @@ import {
 } from "../engines/sandbox_agent.ts";
 import type { MountCredentials } from "../engines/sandbox_agent/mount.ts";
 import { unsignableDrives, type RunDrive } from "../engines/sandbox_agent/run-drives.ts";
-import { SESSION_TURN_IN_USE_MESSAGE } from "../sessions/admission.ts";
+import { admissionRefusal } from "../sessions/admission.ts";
 import type { PlatformCredentialSource } from "../sessions/auth.ts";
 import {
   teardownDisposition,
@@ -105,6 +105,7 @@ import { formatPlan, type ReconcilePlan } from "./reconcile-plan.ts";
 import { normalizeRequestModel } from "../engines/sandbox_agent/model.ts";
 import { runCredential } from "../engines/sandbox_agent/runtime-policy.ts";
 import { TurnApprovalRows } from "../sessions/interactions.ts";
+import { loggableToolName } from "../responder.ts";
 
 export function klog(message: string): void {
   process.stderr.write(`[keepalive] ${message}\n`);
@@ -887,7 +888,7 @@ export async function runWithKeepalive(
 
     if (approvalToPark(env, result)) {
       klog(
-        `park-approval key=${key} tool=${env.parkedApproval?.toolName ?? "?"}`,
+        `park-approval key=${key} tool=${loggableToolName(env.parkedApproval?.toolName, env.parkedApproval?.args)}`,
       );
       env.parkedTurnId = request.turnId;
       if (!(await seat(config.approvalTtlMs, "awaiting_approval"))) {
@@ -944,7 +945,7 @@ export async function runWithKeepalive(
     };
     if (approvalToPark(env, result)) {
       klog(
-        `park-approval key=${key} tool=${env.parkedApproval?.toolName ?? "?"}`,
+        `park-approval key=${key} tool=${loggableToolName(env.parkedApproval?.toolName, env.parkedApproval?.args)}`,
       );
       env.parkedTurnId = request.turnId;
       if (
@@ -1485,7 +1486,7 @@ export async function runWithKeepalive(
         `${freshUserTail ? "decision-then-prompt" : "resume"} key=${key} ` +
           `gates=${parkedList.length} answered=${resumeDecisions.length} ` +
           `carried=${carriedForward.length} ` +
-          `approve=${approveCount} reject=${rejectCount} tool=${parked?.toolName ?? "?"}`,
+          `approve=${approveCount} reject=${rejectCount} tool=${loggableToolName(parked?.toolName, parked?.args)}`,
       );
       let result: AgentRunResult;
       try {
@@ -1561,7 +1562,9 @@ export async function runWithKeepalive(
     // `checkoutIdle` continuation and a freshly `reserve`d cold turn leave a busy entry;
     // `checkoutApproval` REMOVES its session, so an in-flight approval resume is never found here.
     klog(`refuse (busy) key=${key}; another turn owns this session`);
-    return { ok: false, error: SESSION_TURN_IN_USE_MESSAGE };
+    // Carry the stable code, so the refusal is never recorded as a generic `error`.
+    const refusal = admissionRefusal({ kind: "in_use" });
+    return { ok: false, error: refusal.message, errorDetail: refusal.detail };
   } else if (existing) {
     // `destroyed`: a dead entry left by a drain (`destroyAll`) or a teardown that has already
     // run. Nothing is in flight on it, so clearing the key and cold-starting is correct and

@@ -31,5 +31,17 @@
     "tableSettings": "表格设置",
     "toggleColumns": "切换列",
     "totalItems": "共 {{total}} 项",
-    "visibility": "可见性"
+    "visibility": "可见性",
+    "display": "显示",
+    "density": "密度",
+    "densityCompact": "紧凑",
+    "densityCompactHint": "图标和数字",
+    "densityComfortable": "宽松",
+    "densityComfortableHint": "徽章和分数条",
+    "columns": "列",
+    "hiddenCount_other": "已隐藏 {{count}} 列",
+    "rowHeightShort": "矮",
+    "rowHeightTall": "高",
+    "pixels": "{{size}} px",
+    "resetWidths": "重置列宽"
 }

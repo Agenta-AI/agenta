@@ -1,8 +1,14 @@
 {
+    "badAnswer": "良くない回答",
     "copied": "コピーしました",
     "copy": "コピー",
     "editAndRerun": "編集して再実行",
+    "goodAnswer": "良い回答",
     "rerunTurn": "このターンを再実行",
+    "saveFailed": "フィードバックを保存できませんでした。もう一度お試しください。",
+    "send": "送信",
+    "skip": "スキップ",
     "tryAgain": "もう一度試す",
-    "viewTrace": "トレースを表示"
+    "viewTrace": "トレースを表示",
+    "whyPrompt": "理由を教えてください（任意）"
 }

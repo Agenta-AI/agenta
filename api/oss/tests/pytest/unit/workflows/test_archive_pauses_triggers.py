@@ -65,9 +65,11 @@ async def test_resolve_request_target_reports_an_archived_agent():
     from datetime import datetime, timezone
 
     service, _ = _service()
-    artifact_id, revision_id = uuid4(), uuid4()
+    artifact_id, revision_id, author = uuid4(), uuid4(), uuid4()
     service._ensure_request_revision = AsyncMock(
-        return_value=SimpleNamespace(artifact_id=artifact_id, id=revision_id)
+        return_value=SimpleNamespace(
+            artifact_id=artifact_id, id=revision_id, author=author
+        )
     )
     service.fetch_workflow = AsyncMock(
         return_value=SimpleNamespace(deleted_at=datetime.now(timezone.utc))
@@ -77,6 +79,7 @@ async def test_resolve_request_target_reports_an_archived_agent():
     )
     assert target.artifact_id == artifact_id
     assert target.revision_id == revision_id
+    assert target.author == author
     assert target.archived is True
 
     service.fetch_workflow = AsyncMock(return_value=SimpleNamespace(deleted_at=None))

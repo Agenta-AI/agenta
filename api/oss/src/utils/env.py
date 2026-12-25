@@ -10,7 +10,11 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 _TRUTHY = {"true", "1", "t", "y", "yes", "on", "enable", "enabled"}
-_LICENSE = "ee" if os.getenv("AGENTA_LICENSE") == "ee" else "oss"
+# `AGENTA_LICENSE` only names the default database prefix, so an install keeps the
+# databases it was created with. It does not choose the code path or the plan.
+_DB_PREFIX_DEFAULT = (
+    "agenta_ee" if os.getenv("AGENTA_LICENSE") == "ee" else "agenta_oss"
+)
 MAC_ADDRESS = ":".join(f"{(getnode() >> ele) & 0xFF:02x}" for ele in range(40, -1, -8))
 
 
@@ -134,6 +138,28 @@ def _parse_bool_env(name: str, default: bool) -> bool:
     return value.lower() in _TRUTHY
 
 
+_FALSY = {"false", "0", "f", "n", "no", "off", "disable", "disabled"}
+
+
+def _parse_on_unless_false_env(name: str) -> bool:
+    """On unless the value is a false word: unset, empty or unknown keeps it on."""
+    return (os.getenv(name) or "").strip().lower() not in _FALSY
+
+
+def _parse_fail_closed_bool_env(name: str) -> bool:
+    """Off when unset, empty or a false word; on for a true word. Any other value
+    turns the setting on and warns once, naming the setting but not the value."""
+    value = (os.getenv(name) or "").strip().lower()
+    if not value or value in _FALSY:
+        return False
+    if value not in _TRUTHY:
+        warnings.warn(
+            f"{name} has a value that is not true or false. It is read as true.",
+            stacklevel=2,
+        )
+    return True
+
+
 # ---------------------------------------------------------------------------
 # agenta.access — access controls.
 # ---------------------------------------------------------------------------
@@ -184,8 +210,8 @@ class AccessConfig(BaseModel):
 
     # How many proxies in front of the API append to X-Forwarded-For. Set to N, the client IP
     # is the Nth entry from the right, so entries a client sends itself are ignored. Unset
-    # keeps the first entry, which a client can set. Read by the sign-in rate limit,
-    # Turnstile and the auth log.
+    # keeps the first entry, which a client can set. Read through oss/src/utils/client_ip.py
+    # by the sign-in limits, Turnstile, the auth logs and the access log.
     trusted_proxy_hops: int | None = _parse_optional_positive_int_env(
         "AGENTA_ACCESS_TRUSTED_PROXY_HOPS"
     )
@@ -193,6 +219,17 @@ class AccessConfig(BaseModel):
     trust_cloudflare_ip: bool = _parse_bool_env(
         "AGENTA_ACCESS_TRUST_CLOUDFLARE_IP", False
     )
+    # E-mail domains whose addresses must sign in with their organization's single
+    # sign-on. Google, GitHub, e-mail and password, and e-mail code sign-in refuse such
+    # an address. A request for a sign-in code or a password reset e-mail to such an
+    # address gets the normal answer, but no e-mail is sent, so the answer does not tell
+    # whether the account exists.
+    sso_required_domains: set = _comma_set("AGENTA_ACCESS_SSO_REQUIRED_DOMAINS")
+    # Refuse new accounts. Read only on Agenta cloud (`is_cloud()`); other installs
+    # ignore it. Existing users still sign in with every method. A new user still gets
+    # in when invited or through their organization's SSO, without a personal
+    # organization. A value that is not a true or false word turns it on.
+    signups_paused: bool = _parse_fail_closed_bool_env("AGENTA_ACCESS_SIGNUPS_PAUSED")
 
     default_plan: str | None = (
         os.getenv("AGENTA_ACCESS_DEFAULT_PLAN")
@@ -351,6 +388,78 @@ class ApiThrottlingConfig(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
 
+class CostLimitConfig(BaseModel):
+    """At most `user` requests by one user and `organization` requests by one
+    organization in each fixed window of `window_seconds`. 0 refuses every request."""
+
+    user: int = Field(ge=0)
+    organization: int = Field(ge=0)
+    window_seconds: int = Field(gt=0)
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+
+_HOUR_SECONDS = 3600
+_DAY_SECONDS = 86400
+
+# The defaults; `AGENTA_API_COST_LIMITS` overrides them.
+_COST_LIMIT_DEFAULTS: dict[str, CostLimitConfig] = {
+    "model_calls": CostLimitConfig(
+        user=1500, organization=6000, window_seconds=_HOUR_SECONDS
+    ),
+    "sandbox_turns": CostLimitConfig(
+        user=120, organization=600, window_seconds=_HOUR_SECONDS
+    ),
+    "ai_services": CostLimitConfig(
+        user=60, organization=300, window_seconds=_HOUR_SECONDS
+    ),
+    "evaluations": CostLimitConfig(
+        user=60, organization=300, window_seconds=_HOUR_SECONDS
+    ),
+    "emails": CostLimitConfig(user=50, organization=200, window_seconds=_DAY_SECONDS),
+    "uploads": CostLimitConfig(
+        user=1000, organization=5000, window_seconds=_HOUR_SECONDS
+    ),
+    "tools": CostLimitConfig(
+        user=3000, organization=15000, window_seconds=_HOUR_SECONDS
+    ),
+}
+
+
+def _parse_cost_limits_enabled() -> bool | None:
+    """None when unset or empty: the limits then follow Stripe billing (the cloud).
+    Off only for a clear "off" value; any other value, a typo included, turns them on."""
+    value = (os.getenv("AGENTA_API_COST_LIMITS_ENABLED") or "").strip().lower()
+    if not value:
+        return None
+    return value not in _FALSY
+
+
+def _parse_cost_limits() -> dict[str, CostLimitConfig]:
+    """The defaults, with the fields `AGENTA_API_COST_LIMITS` sets, for example
+    `{"model_calls": {"user": 3000}}`. An unknown group or a bad value stops the start."""
+    overrides = _load_json_env_dict("AGENTA_API_COST_LIMITS") or {}
+    unknown = sorted(set(overrides) - set(_COST_LIMIT_DEFAULTS))
+    if unknown:
+        raise ValueError(f"AGENTA_API_COST_LIMITS names unknown groups: {unknown}")
+    limits = dict(_COST_LIMIT_DEFAULTS)
+    for name, fields in overrides.items():
+        if not isinstance(fields, dict):
+            raise ValueError(f"AGENTA_API_COST_LIMITS.{name} must be a JSON object")
+        limits[name] = CostLimitConfig(**{**limits[name].model_dump(), **fields})
+    return limits
+
+
+class ApiCostLimitsConfig(BaseModel):
+    """Limits per user and per organization on routes that make the platform pay a
+    vendor. The groups and their routes: `oss/src/core/cost_limits/types.py`."""
+
+    enabled: bool | None = _parse_cost_limits_enabled()
+    limits: dict[str, CostLimitConfig] = _parse_cost_limits()
+
+    model_config = ConfigDict(extra="ignore")
+
+
 class ApiTracingConfig(BaseModel):
     """Bounds on span and trace list queries: `POST /spans/query`, `POST /traces/query`
     and the legacy `POST /tracing/spans/query`. With focus=trace, the limit counts traces.
@@ -374,10 +483,33 @@ class ApiTracingConfig(BaseModel):
 class ApiConfig(BaseModel):
     """Agenta API sub-namespace."""
 
+    # The interactive API docs pages (`/api/docs`, `/api/redoc`). Off, they answer like
+    # a path no route claims. `/api/openapi.json` is served either way.
+    docs_enabled: bool = _parse_bool_env("AGENTA_API_DOCS_ENABLED", True)
+
     caching: ApiCachingConfig = ApiCachingConfig()
+    cost_limits: ApiCostLimitsConfig = ApiCostLimitsConfig()
     skills_import: SkillsImportConfig = SkillsImportConfig()
     throttling: ApiThrottlingConfig = ApiThrottlingConfig()
     tracing: ApiTracingConfig = ApiTracingConfig()
+
+    # The private port: the second listener of the API process. It serves the admin
+    # and maintenance routes, and the load balancer never routes to it. The gunicorn
+    # command binds it; this value tells the API which local port is the private one.
+    private_port: int = int(os.getenv("AGENTA_API_PRIVATE_PORT") or "8001")
+    # For test stacks only (CI, previews, local development): also serve the private
+    # routes on the public port, with the same keys. The API refuses to start with
+    # this on unless the stack is marked for tests and has no live Stripe key.
+    test_stack_enabled: bool = (
+        os.getenv("AGENTA_TEST_STACK_ENABLED") or "false"
+    ).lower() in _TRUTHY
+    private_routes_on_public_port_enabled: bool = (
+        os.getenv("AGENTA_API_PRIVATE_ROUTES_ON_PUBLIC_PORT_ENABLED") or "false"
+    ).lower() in _TRUTHY
+
+    @property
+    def allow_private_routes_on_public_port(self) -> bool:
+        return self.test_stack_enabled and self.private_routes_on_public_port_enabled
 
     model_config = ConfigDict(extra="ignore")
 
@@ -427,6 +559,9 @@ class LoggingConfig(BaseModel):
         or os.getenv("AGENTA_LOG_OTLP_LEVEL")
         or "INFO"
     ).upper()
+
+    # One access line per API request: who called which route, with what credential.
+    access_enabled: bool = _parse_on_unless_false_env("AGENTA_LOGGING_ACCESS_ENABLED")
 
     # "text" (colored, the default) or "json" (one object per line)
     format: str = (os.getenv("AGENTA_LOG_FORMAT") or "text").strip().lower()
@@ -573,7 +708,7 @@ class WebhooksConfig(BaseModel):
         os.getenv("AGENTA_INSECURE_EGRESS_ALLOWED")
         or os.getenv("AGENTA_WEBHOOKS_ALLOW_INSECURE")
         or os.getenv("AGENTA_WEBHOOK_ALLOW_INSECURE")
-        or "true"
+        or "false"
     ).lower() in _TRUTHY
 
     model_config = ConfigDict(extra="ignore")
@@ -584,8 +719,8 @@ class WebhooksConfig(BaseModel):
         if self.allow_insecure and not _EGRESS_INSECURE_WARNED:
             _EGRESS_INSECURE_WARNED = True
             warnings.warn(
-                "AGENTA_INSECURE_EGRESS_ALLOWED is on (default): webhook/egress targets may "
-                "include http and private/loopback/metadata hosts. Set it to false to harden "
+                "AGENTA_INSECURE_EGRESS_ALLOWED is on: webhook/egress targets may include "
+                "http and private/loopback/metadata hosts. Unset it, or set it to false, on "
                 "a shared/multi-tenant deployment.",
                 stacklevel=2,
             )
@@ -861,11 +996,21 @@ class SessionsConfig(BaseModel):
 # ---------------------------------------------------------------------------
 
 
+# The public placeholder the example env files ship with.
+PLACEHOLDER_KEY = "replace-me"
+
+
+def is_unconfigured_key(value: Optional[str]) -> bool:
+    """Whether a key is unset, blank, or still the public placeholder."""
+    key = (value or "").strip()
+    return not key or key == PLACEHOLDER_KEY
+
+
 def _services_internal_key_from_environment() -> str | None:
     """Read the dedicated runtime proof without accepting public placeholders."""
     runtime_key = (os.getenv("AGENTA_SERVICES_INTERNAL_KEY") or "").strip()
 
-    if not runtime_key or runtime_key == "replace-me":
+    if is_unconfigured_key(runtime_key):
         return None
 
     return runtime_key
@@ -885,14 +1030,153 @@ class AuthCodeRateLimitConfig(BaseModel):
     window_seconds: int = (
         _parse_optional_positive_int_env("AGENTA_AUTH_CODE_WINDOW_SECONDS") or 600
     )
+    # Per client IP, codes entered, in a counter apart from the requests above.
+    consume_requests_per_window: int = (
+        _parse_optional_positive_int_env("AGENTA_AUTH_CODE_CONSUME_REQUESTS_PER_WINDOW")
+        or 30
+    )
+    # Per target e-mail, whatever the client IP. Requests count code creations; resends
+    # count code e-mails re-sent, apart from the requests. The device limits count the
+    # codes entered on, and the code e-mails re-sent for, one sign-in code device.
+    # When Redis does not answer, these limits refuse the request.
+    email_requests_per_window: int = (
+        _parse_optional_positive_int_env("AGENTA_AUTH_CODE_EMAIL_REQUESTS_PER_WINDOW")
+        or 5
+    )
+    email_requests_per_day: int = (
+        _parse_optional_positive_int_env("AGENTA_AUTH_CODE_EMAIL_REQUESTS_PER_DAY")
+        or 20
+    )
+    device_guesses_per_window: int = (
+        _parse_optional_positive_int_env("AGENTA_AUTH_CODE_DEVICE_GUESSES_PER_WINDOW")
+        or 5
+    )
+    device_resends_per_window: int = (
+        _parse_optional_positive_int_env("AGENTA_AUTH_CODE_DEVICE_RESENDS_PER_WINDOW")
+        or 3
+    )
+    email_resends_per_day: int = (
+        _parse_optional_positive_int_env("AGENTA_AUTH_CODE_EMAIL_RESENDS_PER_DAY") or 10
+    )
+    # Per client IP, discover requests, in a counter of their own.
+    discover_requests_per_window: int = (
+        _parse_optional_positive_int_env(
+            "AGENTA_AUTH_CODE_DISCOVER_REQUESTS_PER_WINDOW"
+        )
+        or 20
+    )
+
+    model_config = ConfigDict(extra="ignore")
+
+
+def _parse_auth_total_limit_enabled() -> bool:
+    """On unless the value is a false word. Any other value keeps the limits on and
+    warns once, naming the setting but not the value."""
+    name = "AGENTA_AUTH_TOTAL_LIMIT_ENABLED"
+    value = (os.getenv(name) or "").strip().lower()
+    if value in _FALSY:
+        return False
+    if value and value not in _TRUTHY:
+        warnings.warn(
+            f"{name} has a value that is not true or false. It is read as true.",
+            stacklevel=2,
+        )
+    return True
+
+
+class AuthTotalLimitConfig(BaseModel):
+    """Deployment-wide counters on the sign-in routes and on each way a new account is
+    made: one counter per route or sign-up path, over all client IPs and e-mail
+    addresses. When Redis does not answer, the request is refused.
+
+    A value of 0 refuses every request of that route or path.
+    """
+
+    enabled: bool = _parse_auth_total_limit_enabled()
+
+    # Routes, per window: the discover route, the code requests (new codes and
+    # resends together) and the codes entered.
+    route_window_seconds: int = (
+        _parse_optional_positive_int_env("AGENTA_AUTH_TOTAL_ROUTE_WINDOW_SECONDS") or 60
+    )
+    discover_per_window: int = _parse_non_negative_int_env(
+        "AGENTA_AUTH_TOTAL_DISCOVER_PER_WINDOW", 60
+    )
+    code_requests_per_window: int = _parse_non_negative_int_env(
+        "AGENTA_AUTH_TOTAL_CODE_REQUESTS_PER_WINDOW", 30
+    )
+    code_entries_per_window: int = _parse_non_negative_int_env(
+        "AGENTA_AUTH_TOTAL_CODE_ENTRIES_PER_WINDOW", 60
+    )
+
+    # New accounts, per window and sign-up path. Each social provider has its own
+    # counter with the social value. A new user with a pending invitation counts on
+    # the invitation path, whatever the sign-in method.
+    signup_window_seconds: int = (
+        _parse_optional_positive_int_env("AGENTA_AUTH_TOTAL_SIGNUP_WINDOW_SECONDS")
+        or 3600
+    )
+    signups_email_otp_per_window: int = _parse_non_negative_int_env(
+        "AGENTA_AUTH_TOTAL_SIGNUPS_EMAIL_OTP_PER_WINDOW", 20
+    )
+    signups_email_password_per_window: int = _parse_non_negative_int_env(
+        "AGENTA_AUTH_TOTAL_SIGNUPS_EMAIL_PASSWORD_PER_WINDOW", 20
+    )
+    signups_social_per_window: int = _parse_non_negative_int_env(
+        "AGENTA_AUTH_TOTAL_SIGNUPS_SOCIAL_PER_WINDOW", 20
+    )
+    signups_sso_per_window: int = _parse_non_negative_int_env(
+        "AGENTA_AUTH_TOTAL_SIGNUPS_SSO_PER_WINDOW", 50
+    )
+    signups_invitation_per_window: int = _parse_non_negative_int_env(
+        "AGENTA_AUTH_TOTAL_SIGNUPS_INVITATION_PER_WINDOW", 30
+    )
+    signups_admin_per_window: int = _parse_non_negative_int_env(
+        "AGENTA_AUTH_TOTAL_SIGNUPS_ADMIN_PER_WINDOW", 1000
+    )
+    # New accounts per day on the open paths together: e-mail code, e-mail and
+    # password, and social providers. Invitations, organization SSO and the admin
+    # route have only their own limits.
+    signups_open_per_day: int = _parse_non_negative_int_env(
+        "AGENTA_AUTH_TOTAL_SIGNUPS_OPEN_PER_DAY", 200
+    )
+
+    model_config = ConfigDict(extra="ignore")
+
+
+class ApiKeyRefusalLimitConfig(BaseModel):
+    """Limit on refused API keys, counted in Redis over all client addresses.
+
+    Each refused key counts once in three fixed windows: all refused keys, the refused
+    keys with one key prefix, and the refused keys for one project (the key's project
+    when known, else the project the request names). When a counter is above its limit,
+    a refused key gets 429 instead of 401. A valid key is never counted and never
+    refused by this limit. Above `total`, no new prefix or project counter is made, so
+    a client cannot fill Redis with counters.
+    """
+
+    enabled: bool = _parse_bool_env("AGENTA_API_KEY_REFUSAL_LIMIT_ENABLED", True)
+    window_seconds: int = (
+        _parse_optional_positive_int_env("AGENTA_API_KEY_REFUSAL_LIMIT_WINDOW_SECONDS")
+        or 600
+    )
+    per_prefix: int = (
+        _parse_optional_positive_int_env("AGENTA_API_KEY_REFUSAL_LIMIT_PER_PREFIX")
+        or 20
+    )
+    per_project: int = (
+        _parse_optional_positive_int_env("AGENTA_API_KEY_REFUSAL_LIMIT_PER_PROJECT")
+        or 200
+    )
+    total: int = (
+        _parse_optional_positive_int_env("AGENTA_API_KEY_REFUSAL_LIMIT_TOTAL") or 2000
+    )
 
     model_config = ConfigDict(extra="ignore")
 
 
 class AgentaConfig(BaseModel):
     """Agenta core configuration"""
-
-    license: str = _LICENSE
 
     web_url: str = os.getenv("AGENTA_WEB_URL") or "http://localhost"
     services_url: str = os.getenv("AGENTA_SERVICES_URL") or "http://localhost/services"
@@ -911,8 +1195,13 @@ class AgentaConfig(BaseModel):
     # reach it, but that comes from the Host header, which the caller sets.
     app_origins: list[str] = _load_csv_env_list("AGENTA_APP_ORIGINS")
 
-    auth_key: str = os.getenv("AGENTA_AUTH_KEY") or "replace-me"
-    crypt_key: str = os.getenv("AGENTA_CRYPT_KEY") or "replace-me"
+    auth_key: str = os.getenv("AGENTA_AUTH_KEY") or ""
+    crypt_key: str = os.getenv("AGENTA_CRYPT_KEY") or ""
+    # The two keys of the private port. The admin key opens the admin routes (accounts,
+    # billing). The maintenance key opens the routes that the scheduled jobs call.
+    # Neither opens the other class. Only the API holds them today.
+    admin_key: str = os.getenv("AGENTA_ADMIN_KEY") or ""
+    maintenance_key: str = os.getenv("AGENTA_MAINTENANCE_KEY") or ""
     # Shared secret that proves a caller IS the platform runtime (the workflow service),
     # as opposed to a browser or an ApiKey holder reaching the same public route. Only a
     # caller holding it can be issued a credential that reads write-only secret values.
@@ -920,12 +1209,27 @@ class AgentaConfig(BaseModel):
     # by configuring the same dedicated value on the API and platform services. NEVER
     # sent to the runner or into a sandbox.
     services_internal_key: str | None = _services_internal_key_from_environment()
+    # Lets the services container run evaluator code with the `local` or `restricted` runner
+    # and the runner enable the `local` provider: user code then runs inside a platform
+    # container with no sandbox. Allowed when unset, so an install without a sandbox vendor
+    # keeps working. Any value that is not a true value turns it off: those processes then
+    # refuse to start with such a runner or provider. Agenta cloud must turn it off: the API
+    # refuses to start there while it is allowed (`validate_unsandboxed_code_setting`).
+    # The same parsing as the services container and the runner: only a missing or exactly
+    # empty value takes the default, and the value is compared as it is, with no trimming
+    # (Python and JavaScript trim different characters). So spaces or any other typo turn
+    # it off in every reader.
+    unsandboxed_code_allowed: bool = (
+        os.getenv("AGENTA_UNSANDBOXED_CODE_ALLOWED") or "true"
+    ).lower() in {"true", "1", "yes", "on"}
 
     access: AccessConfig = AccessConfig()
     accounts: AccountsConfig = AccountsConfig()
     ai_services: AIServicesConfig = AIServicesConfig()
     api: ApiConfig = ApiConfig()
+    api_key_refusal_limit: ApiKeyRefusalLimitConfig = ApiKeyRefusalLimitConfig()
     auth_code_rate_limit: AuthCodeRateLimitConfig = AuthCodeRateLimitConfig()
+    auth_total_limit: AuthTotalLimitConfig = AuthTotalLimitConfig()
     billing: BillingConfig = BillingConfig()
     logging: LoggingConfig = LoggingConfig()
     otlp: OTLPConfig = OTLPConfig()
@@ -953,11 +1257,13 @@ class AlembicConfig(BaseModel):
         or "true"
     ).lower() in _TRUTHY
 
-    cfg_path_core: str = os.getenv("ALEMBIC_CFG_PATH_CORE") or (
-        f"/app/{_LICENSE}/databases/postgres/migrations/core/alembic.ini"
+    cfg_path_core: str = (
+        os.getenv("ALEMBIC_CFG_PATH_CORE")
+        or "/app/ee/databases/postgres/migrations/core/alembic.ini"
     )
-    cfg_path_tracing: str = os.getenv("ALEMBIC_CFG_PATH_TRACING") or (
-        f"/app/{_LICENSE}/databases/postgres/migrations/tracing/alembic.ini"
+    cfg_path_tracing: str = (
+        os.getenv("ALEMBIC_CFG_PATH_TRACING")
+        or "/app/ee/databases/postgres/migrations/tracing/alembic.ini"
     )
 
     model_config = ConfigDict(extra="ignore")
@@ -1112,6 +1418,12 @@ class CloudflareTurnstileConfig(BaseModel):
     allowed_hostnames_raw: str = (
         os.getenv("CLOUDFLARE_TURNSTILE_ALLOWED_HOSTNAMES") or ""
     )
+    # Turnstile `action` values the API accepts. Empty accepts any action.
+    allowed_actions: set = _comma_set("CLOUDFLARE_TURNSTILE_ALLOWED_ACTIONS")
+    # On, the bot check never turns itself off: missing keys refuse every check. Any
+    # value other than unset, empty or a false word (`_FALSY`) turns it on,
+    # so a typo cannot turn the requirement off.
+    required: bool = _parse_fail_closed_bool_env("CLOUDFLARE_TURNSTILE_REQUIRED")
 
     model_config = ConfigDict(extra="ignore")
 
@@ -1119,6 +1431,14 @@ class CloudflareTurnstileConfig(BaseModel):
     def enabled(self) -> bool:
         """Turnstile enabled if both site and secret keys are configured."""
         return bool(self.site_key and self.secret_key)
+
+    @property
+    def misconfigured(self) -> bool:
+        """Turnstile is required, or only one of its two keys is set, and it cannot
+        run. The bot check then refuses instead of turning itself off."""
+        if self.enabled:
+            return False
+        return self.required or bool(self.site_key or self.secret_key)
 
     @property
     def allowed_hostnames(self) -> set[str]:
@@ -1258,15 +1578,10 @@ class GatewayEgressConfig(BaseModel):
     """Whether the gateway's outbound boundary (`core/gateways/egress.py`) enforces.
 
     Separate from `AGENTA_INSECURE_EGRESS_ALLOWED`, which governs webhook delivery, OIDC
-    issuer probes and provider-endpoint checks and defaults to permissive so a zero-config
-    self-host works. The gateway cannot inherit that default: its targets are tenant data
+    issuer probes and provider-endpoint checks. The gateway does not inherit that switch: its
+    targets are tenant data
     and upstream-supplied URLs reached with a provider credential attached, so the range
     check and the https requirement are on unless an operator turns them off deliberately.
-
-    Also distinct from `AGENTA_GATEWAYS_INSECURE_HTTP_ALLOWED`, which is read only by the
-    SDK and the runner (`sdks/python/agenta/sdk/agents/connections/models.py`,
-    `services/runner/src/engines/sandbox_agent/run-plan.ts`) and governs the hop *into*
-    Agenta rather than egress out of it.
 
     Turning this on does not open every internal address by accident on a dev stack: the
     narrower escape hatches are `AGENTA_MCP_GATEWAY_HOST_ALLOWLIST` and the mock upstreams
@@ -1298,11 +1613,37 @@ class GatewayCredentialsConfig(BaseModel):
     43200 (12h) matches `MountsConfig.credentials_ttl_seconds`, and for the same reason: it
     has to sit above the runner's total run deadline, or the credential dies under a turn
     that was still allowed to be running.
+
+    The run credential deadline (`RunCredentialConfig`) ends it sooner: the credential is
+    signed from a run credential and never expires after that run's deadline.
     """
 
     ttl_seconds: int = Field(
         default_factory=lambda: (
             _parse_optional_positive_int_env("AGENTA_GATEWAYS_CREDENTIALS_TTL_SECONDS")
+            or 43200
+        )
+    )
+
+    model_config = ConfigDict(extra="ignore")
+
+
+class RunCredentialConfig(BaseModel):
+    """How long one run may keep renewing its credential: the run credential deadline.
+
+    A secret token lives 15 minutes and its holder renews it. The first token of a run
+    gets a run credential deadline, this many seconds after it is signed, and every
+    renewal and every credential made from it carries the same one. No token of the run
+    is valid after it, so a run cannot renew past it.
+
+    43200 (12h) sits above the runner's total run deadline
+    (`RunnerConfig.run_total_timeout_ms`, 11h). The API refuses to start when it does not
+    (`validate_run_credential_deadline`).
+    """
+
+    deadline_seconds: int = Field(
+        default_factory=lambda: (
+            _parse_optional_positive_int_env("AGENTA_RUN_CREDENTIAL_DEADLINE_SECONDS")
             or 43200
         )
     )
@@ -1316,15 +1657,15 @@ class LLMGatewayConfig(BaseModel):
     The product switch, not a security or mock escape hatch: with it off the API refuses
     every LLM gateway route and the agent SDK resolves a model the way it did before the
     gateway existed, by reading the project's vault key and injecting it into the sandbox.
-    Default off, because that legacy path is what every existing deployment runs today and
-    a routing change is not something an upgrade should make on an operator's behalf.
+    Default on, so a provider key stays out of the sandbox. `AGENTA_LLM_GATEWAY_ENABLED=false`
+    turns it off.
 
     The API is the authority. The SDK carries no matching flag of its own: it learns the
     plane is off from the refusal this flag produces (`llm_gateway_disabled`), so one
     deployment cannot end up with a runtime routing through a gateway the API has closed.
     """
 
-    enabled: bool = _parse_bool_env("AGENTA_LLM_GATEWAY_ENABLED", default=False)
+    enabled: bool = _parse_bool_env("AGENTA_LLM_GATEWAY_ENABLED", default=True)
 
     # The platform's own Vertex AI account, which the `builtin/agenta` endpoint serves its
     # models from. The endpoint exists only when the service-account document and the project
@@ -1621,6 +1962,19 @@ class IdentityConfig(BaseModel):
 
 
 # ---------------------------------------------------------------------------
+# license — the self-hosted license key. `AGENTA_LICENSE` is only the database prefix.
+# ---------------------------------------------------------------------------
+
+
+class LicenseConfig(BaseModel):
+    """License key set by the operator. It takes priority over a key added in the app."""
+
+    key: str | None = (os.getenv("AGENTA_LICENSE_KEY") or "").strip() or None
+
+    model_config = ConfigDict(extra="ignore")
+
+
+# ---------------------------------------------------------------------------
 # llm — provider API keys (top-level by vendor).
 # ---------------------------------------------------------------------------
 
@@ -1800,6 +2154,16 @@ class RunnerConfig(BaseModel):
     internal_url: Optional[str] = os.getenv("AGENTA_RUNNER_INTERNAL_URL") or None
     token: Optional[str] = os.getenv("AGENTA_RUNNER_TOKEN") or None
 
+    # The runner's total run deadline, read from the runner's own variable with the
+    # runner's default (`DEFAULT_TOTAL_DEADLINE_MS` in services/runner run-limits.ts; change
+    # both together). The API only compares it with the run credential deadline at startup.
+    run_total_timeout_ms: int = Field(
+        default_factory=lambda: (
+            _parse_optional_positive_int_env("AGENTA_RUNNER_RUN_TOTAL_TIMEOUT_MS")
+            or 39_600_000
+        )
+    )
+
     model_config = ConfigDict(extra="ignore")
 
     @model_validator(mode="after")
@@ -1861,8 +2225,8 @@ class StoreConfig(BaseModel):
     signing_key: str | None = os.getenv("AGENTA_STORE_SIGNING_KEY") or None
 
     # AssumeRoleWithWebIdentity issuer (SeaweedFS only): the in-network API URL the store's OIDC
-    # IAM uses to fetch our JWKS, and the RSA key signing the web-identity token. The key falls
-    # back to a baked-in local-dev key when unset (see core/store/webidentity.py).
+    # IAM uses to fetch our JWKS, and the RSA key signing the web-identity token. The API does
+    # not start the bundled store without this key (see utils/helpers.py).
     jwt_private_key: str | None = os.getenv("AGENTA_STORE_JWT_PRIVATE_KEY")
     jwt_issuer: str = os.getenv("AGENTA_STORE_JWT_ISSUER") or "http://api:8000"
 
@@ -1928,8 +2292,8 @@ class PostgresConfig(BaseModel):
 
     # Database-name resolution: explicit POSTGRES_URI_* wins; else compose from
     # POSTGRES_DB_PREFIX (e.g. an EE stack adopting an OSS database sets
-    # POSTGRES_DB_PREFIX=agenta_oss); else today's default, agenta_{license}.
-    db_prefix: str = os.getenv("POSTGRES_DB_PREFIX") or f"agenta_{_LICENSE}"
+    # POSTGRES_DB_PREFIX=agenta_oss); else agenta_{AGENTA_LICENSE}, agenta_oss when unset.
+    db_prefix: str = os.getenv("POSTGRES_DB_PREFIX") or _DB_PREFIX_DEFAULT
 
     user: str = os.getenv("POSTGRES_USER") or "username"
     password: str = os.getenv("POSTGRES_PASSWORD") or "password"
@@ -2016,10 +2380,7 @@ class PostgresConfig(BaseModel):
             b"|".join(
                 (
                     (os.getenv("AGENTA_AUTH_KEY") or "replace-me").encode(),
-                    (
-                        os.getenv("POSTGRES_URI_CORE")
-                        or f"postgresql+asyncpg://username:password@postgres:5432/agenta_{_LICENSE}_core"
-                    ).encode(),
+                    uri_core.encode(),
                 )
             ),
             digest_size=8,
@@ -2114,6 +2475,25 @@ class RedisConfig(BaseModel):
     def enabled(self) -> bool:
         """Redis enabled if URIs are configured"""
         return bool(self.uri_volatile or self.uri_durable)
+
+
+# ---------------------------------------------------------------------------
+# releases
+# ---------------------------------------------------------------------------
+
+
+class ReleasesConfig(BaseModel):
+    """The update check: the API downloads Agenta's public release feed and sends the
+    running version and the instance kind, nothing else. It does not follow
+    AGENTA_TELEMETRY_ENABLED."""
+
+    update_check_enabled: bool = _parse_bool_env("AGENTA_UPDATE_CHECK_ENABLED", True)
+    # Change it only to test a different feed. An empty value uses the default.
+    feed_url: str = (
+        os.getenv("AGENTA_RELEASE_FEED_URL") or "https://agenta.ai/releases.json"
+    )
+
+    model_config = ConfigDict(extra="ignore")
 
 
 # ---------------------------------------------------------------------------
@@ -2363,6 +2743,77 @@ class SuperTokensConfig(BaseModel):
 
 
 # ---------------------------------------------------------------------------
+# telemetry
+# ---------------------------------------------------------------------------
+
+_DEPLOYMENT_METHODS = ("compose", "helm", "railway", "kubernetes", "docker")
+
+DeploymentMethod = Literal["compose", "helm", "railway", "kubernetes", "docker"]
+
+
+def _detect_deployment_method() -> Optional[DeploymentMethod]:
+    """How the API runs, when AGENTA_DEPLOYMENT_METHOD does not say."""
+
+    if os.getenv("KUBERNETES_SERVICE_HOST"):
+        return "kubernetes"
+    if os.path.exists("/.dockerenv"):
+        return "docker"
+    return None
+
+
+def _parse_deployment_method() -> Optional[DeploymentMethod]:
+    value = (os.getenv("AGENTA_DEPLOYMENT_METHOD") or "").strip().lower()
+    if not value:
+        return _detect_deployment_method()
+    if value in _DEPLOYMENT_METHODS:
+        return value
+    warnings.warn(
+        f"AGENTA_DEPLOYMENT_METHOD={value!r} is not recognized; "
+        "expected one of compose, helm, railway, kubernetes, docker. "
+        "Reporting no deployment method.",
+        stacklevel=2,
+    )
+    return None
+
+
+_INSTANCE_KINDS = ("production", "development", "ci", "test")
+
+InstanceKind = Literal["production", "development", "ci", "test"]
+
+
+def _parse_instance_kind() -> Optional[InstanceKind]:
+    """AGENTA_TELEMETRY_INSTANCE_KIND, when set: Agenta's own test and QA stacks set
+    `test` so their events can be filtered out. Empty means the API detects it."""
+
+    value = (os.getenv("AGENTA_TELEMETRY_INSTANCE_KIND") or "").strip().lower()
+    if not value:
+        return None
+    if value in _INSTANCE_KINDS:
+        return value
+    warnings.warn(
+        f"AGENTA_TELEMETRY_INSTANCE_KIND={value!r} is not recognized; "
+        "expected one of production, development, ci, test. "
+        "Detecting the instance kind instead.",
+        stacklevel=2,
+    )
+    return None
+
+
+class TelemetryConfig(BaseModel):
+    """What a self-hosted instance sends to Agenta's PostHog project."""
+
+    enabled: bool = _parse_bool_env("AGENTA_TELEMETRY_ENABLED", default=True)
+    # Whether the operator set the switch, so the startup log can name the reason.
+    enabled_set: bool = bool((os.getenv("AGENTA_TELEMETRY_ENABLED") or "").strip())
+    deployment_method: Optional[DeploymentMethod] = _parse_deployment_method()
+    # Overrides the detected instance kind when set.
+    instance_kind: Optional[InstanceKind] = _parse_instance_kind()
+    ci: bool = bool(os.getenv("CI"))
+
+    model_config = ConfigDict(extra="ignore")
+
+
+# ---------------------------------------------------------------------------
 # Triggers
 # ---------------------------------------------------------------------------
 
@@ -2394,6 +2845,17 @@ class TriggersConfig(BaseModel):
             "AGENTA_TRIGGERS_ONE_TIME_SCHEDULES_MAX_PER_TICK"
         )
         or 2000
+    )
+
+    # The most scheduled wake-ups (`set_wakeup`: active, not deleted) for one target
+    # session, and for one project. A guard against runaway use, checked without a lock.
+    wakeups_max_per_session: int = (
+        _parse_optional_positive_int_env("AGENTA_TRIGGERS_WAKEUPS_MAX_PER_SESSION")
+        or 20
+    )
+    wakeups_max_per_project: int = (
+        _parse_optional_positive_int_env("AGENTA_TRIGGERS_WAKEUPS_MAX_PER_PROJECT")
+        or 500
     )
 
 
@@ -2493,6 +2955,7 @@ class EnvironSettings(BaseModel):
     gateway_credentials: GatewayCredentialsConfig = GatewayCredentialsConfig()
     gateway_egress: GatewayEgressConfig = GatewayEgressConfig()
     identity: IdentityConfig = IdentityConfig()
+    license: LicenseConfig = LicenseConfig()
     llm: LLMConfig = LLMConfig()
     llm_gateway: LLMGatewayConfig = LLMGatewayConfig()
     loops: LoopsConfig = LoopsConfig()
@@ -2502,6 +2965,8 @@ class EnvironSettings(BaseModel):
     postgres: PostgresConfig = PostgresConfig()
     posthog: PostHogConfig = PostHogConfig()
     redis: RedisConfig = RedisConfig()
+    releases: ReleasesConfig = ReleasesConfig()
+    run_credential: RunCredentialConfig = RunCredentialConfig()
     runner: RunnerConfig = RunnerConfig()
     sessions: SessionsRedisConfig = SessionsRedisConfig()
     smtp: SmtpConfig = SmtpConfig()
@@ -2510,6 +2975,7 @@ class EnvironSettings(BaseModel):
     store: StoreConfig = StoreConfig()
     stripe: StripeConfig = StripeConfig()
     supertokens: SuperTokensConfig = SuperTokensConfig()
+    telemetry: TelemetryConfig = TelemetryConfig()
     triggers: TriggersConfig = TriggersConfig()
     typesafe: TypeSafeConfig = TypeSafeConfig()
     wallets: WalletsConfig = WalletsConfig()

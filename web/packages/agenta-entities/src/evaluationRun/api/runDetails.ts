@@ -7,10 +7,15 @@
  * @packageDocumentation
  */
 
+import {getEvaluationsClient} from "@agenta/sdk/resources"
 import {getAgentaApiUrl, axios} from "@agenta/shared/api"
 import {z} from "zod"
 
-import {evaluationMetricsResponseSchema, type EvaluationMetric} from "../core"
+import {
+    evaluationMetricsResponseSchema,
+    evaluationResultsResponseSchema,
+    type EvaluationMetric,
+} from "../core"
 
 export const evaluationRunScenarioSchema = z.object({
     id: z.string(),
@@ -66,7 +71,11 @@ export async function queryEvaluationScenariosPage({
         {params: {project_id: projectId}},
     )
     const page = parseOrThrow(scenariosPageResponseSchema, response?.data, "scenarios")
-    return {scenarios: page.scenarios, nextCursor: page.windowing?.next ?? null}
+    // The route returns no windowing today. Scenarios are read in id order (UUID v7), so a full
+    // page continues after its last id; a short page is the last one.
+    const last = page.scenarios.at(-1)
+    const fallback = last && page.scenarios.length >= limit ? last.id : null
+    return {scenarios: page.scenarios, nextCursor: page.windowing?.next ?? fallback}
 }
 
 /**
@@ -89,4 +98,53 @@ export async function queryRunLevelMetrics({
         {params: {project_id: projectId}},
     )
     return parseOrThrow(evaluationMetricsResponseSchema, response?.data, "metrics").metrics
+}
+
+/**
+ * `POST /evaluations/metrics/query` for every per-test-case row of one run (`scenario_ids: true`),
+ * at most `limit` rows. The overview counts the test cases that passed from them.
+ */
+export async function queryRunScenarioMetrics({
+    projectId,
+    runId,
+    limit,
+}: {
+    projectId: string
+    runId: string
+    limit: number
+}): Promise<EvaluationMetric[]> {
+    const response = await getEvaluationsClient().queryMetrics(
+        {metrics: {run_ids: [runId], scenario_ids: true}, windowing: {limit}},
+        {queryParams: {project_id: projectId}},
+    )
+    return parseOrThrow(evaluationMetricsResponseSchema, response, "scenario metrics").metrics
+}
+
+/** One step of one test case whose result is `failure` or `errors`. */
+export interface FailedStep {
+    scenarioId: string
+    stepKey: string
+}
+
+/**
+ * `POST /evaluations/results/query` for the step results of one run whose status is `failure` or
+ * `errors`, at most `limit` rows. The stored step status tells whether a step failed; the trace
+ * errors metric does not, because it also counts errors that the application recovered from.
+ */
+export async function queryRunFailedSteps({
+    projectId,
+    runId,
+    limit,
+}: {
+    projectId: string
+    runId: string
+    limit: number
+}): Promise<FailedStep[]> {
+    const response = await getEvaluationsClient().queryResults(
+        {result: {run_ids: [runId], statuses: ["failure", "errors"]}, windowing: {limit}},
+        {queryParams: {project_id: projectId}},
+    )
+    return parseOrThrow(evaluationResultsResponseSchema, response, "failed results").results.map(
+        (result) => ({scenarioId: result.scenario_id, stepKey: result.step_key}),
+    )
 }

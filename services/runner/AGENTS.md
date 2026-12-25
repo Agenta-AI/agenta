@@ -25,7 +25,7 @@ pnpm run run:cli          # one JSON request on stdin -> one result on stdout
 pnpm test                 # vitest: all unit tests
 pnpm run test:watch       # vitest watch
 pnpm run test:coverage    # vitest + v8 coverage
-pnpm run typecheck        # tsc --noEmit (src + tests + vitest.config)
+pnpm run typecheck        # tsgo --noEmit (src + tests + vitest.config)
 ```
 
 ## Where code and tests go
@@ -69,7 +69,7 @@ fixtures in `sdks/python/oss/tests/pytest/unit/agents/golden/`. Both sides asser
 fixtures: Python in `test_wire_contract.py`, TypeScript in `tests/unit/wire-contract.test.ts`.
 If you add, rename, or remove a wire field, update the golden, then `protocol.ts` AND
 `wire.py` AND both contract tests, deliberately. The TS test has a compile-time key guard, so
-a drifted `protocol.ts` fails `tsc`.
+a drifted `protocol.ts` fails `tsgo`.
 
 ## Testing seams
 
@@ -100,5 +100,5 @@ the runner that asks for it deploys.
 
 ## Before committing
 
-There is no eslint here yet (deferred); `tsc --strict` + the repo-wide prettier hook are the
+There is no eslint here yet (deferred); `tsgo` (strict) + the repo-wide prettier hook are the
 floor. Run `pnpm test` and `pnpm run typecheck` before pushing.

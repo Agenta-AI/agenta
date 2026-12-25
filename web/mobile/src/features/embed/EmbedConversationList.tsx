@@ -1,4 +1,4 @@
-import {CaretRight, NotePencil} from "@phosphor-icons/react"
+import {CaretRight, Plus} from "@phosphor-icons/react"
 
 import type {EmbedConversation} from "./embedClient"
 
@@ -11,7 +11,7 @@ const formatStarted = (createdAt: string | null | undefined): string => {
 }
 
 const ROW =
-    "flex items-center gap-2 rounded-md border-0 bg-transparent px-3 py-2.5 text-left text-xs text-foreground hover:bg-accent"
+    "flex items-center gap-2 rounded-md border-0 bg-transparent px-3 py-2.5 text-left text-label text-foreground hover:bg-accent focus-ring"
 
 /** "New chat", then the visitor's conversations on this embed, newest first. Opening one reopens it. */
 export const EmbedConversationList = ({
@@ -34,7 +34,7 @@ export const EmbedConversationList = ({
             onClick={onNewChat}
             className={`${ROW} font-medium disabled:cursor-default disabled:opacity-50 disabled:hover:bg-transparent`}
         >
-            <NotePencil size={14} />
+            <Plus size={14} />
             <span className="grow">New chat</span>
         </button>
         {conversations.map((conversation) => {

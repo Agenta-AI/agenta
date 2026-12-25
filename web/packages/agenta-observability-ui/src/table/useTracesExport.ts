@@ -12,13 +12,13 @@ import {
     createTraceObject,
     DEFAULT_TRACE_EXPORT_HEADERS,
     PICKER_CANCELLED,
+    serializeTraceRows,
     useObservability,
 } from "@agenta/observability"
 import {projectIdAtom} from "@agenta/shared/state"
 import {message} from "@agenta/ui/app-message"
 import {isColumnGroupDef, type ColumnDefs} from "@agenta/ui/table"
 import {useAtomValue} from "jotai"
-import Papa from "papaparse"
 
 import type {TraceRow} from "../columns/getObservabilityColumns"
 
@@ -37,20 +37,6 @@ const flattenLeafTitles = <T>(columns: ColumnDefs<T>): string[] =>
             : typeof column.title === "string"
               ? [column.title]
               : [],
-    )
-
-/**
- * Evaluator columns are the one group whose leaves carry no title (the header cell is hidden
- * and the cell renders its own label), so `flattenLeafTitles` cannot see them. Their keys ARE
- * the evaluator slugs, which is what the annotation metrics are grouped by.
- */
-export const collectEvaluatorSlugs = <T>(columns: ColumnDefs<T>): string[] =>
-    columns.flatMap((column) =>
-        isColumnGroupDef(column)
-            ? String(column.key) === "evaluators"
-                ? column.children.map((child) => String(child.key))
-                : collectEvaluatorSlugs(column.children)
-            : [],
     )
 
 interface MetricValue {
@@ -139,6 +125,8 @@ export const makeEvaluatorMetricsEnrichment = <T extends {trace_id?: string; spa
 
 export interface UseTracesExportOptions {
     columns: ColumnDefs<TraceRow>
+    /** Each evaluator's metrics go in a column named by its slug. */
+    evaluatorSlugs: string[]
     canExportData?: boolean
     /** web/oss reads its current app; /m has none, so both supply their own. */
     resolveAppId?: () => string
@@ -147,6 +135,7 @@ export interface UseTracesExportOptions {
 
 export const useTracesExport = ({
     columns,
+    evaluatorSlugs,
     canExportData = true,
     resolveAppId,
     resolveFilename,
@@ -168,8 +157,8 @@ export const useTracesExport = ({
         const {params, hasAnnotationConditions, hasAnnotationOperator, isHasAnnotationSelected} =
             buildTraceQueryParams(filters, sort, traceTabs, undefined)
 
-        // Papa reads row[field] per header, and createTraceObject emits exactly the
-        // DEFAULT_TRACE_EXPORT_HEADERS keys. A header it cannot fill — the "Evaluators" group,
+        // The writer reads row[field] per header, and createTraceObject emits exactly the
+        // DEFAULT_TRACE_EXPORT_HEADERS keys. A header it cannot fill — the "Evaluators" summary,
         // or any evaluator column, whose metrics live in annotation atoms rather than on the
         // row — wrote an empty column. So headers come from what the mapper actually emits,
         // narrowed to the columns still visible, in the mapper's order.
@@ -181,7 +170,6 @@ export const useTracesExport = ({
 
         // Evaluator metrics are not on the span — they are annotations linked to it — so they
         // are fetched per batch below and appended under their slug.
-        const evaluatorSlugs = collectEvaluatorSlugs(columns)
         const csvHeaders = [...base, ...evaluatorSlugs]
 
         // Open the native file picker BEFORE starting the scan when the
@@ -260,13 +248,7 @@ export const useTracesExport = ({
                     // memory on Safari / Firefox — at this seam they look
                     // identical to the pipeline, so memory stays bounded by
                     // one batch on supported browsers.
-                    await writer.write(
-                        "\r\n" +
-                            Papa.unparse(
-                                {fields: csvHeaders, data: rows},
-                                {header: false, escapeFormulae: true},
-                            ),
-                    )
+                    await writer.write("\r\n" + serializeTraceRows(csvHeaders, rows))
                 },
                 signal: controller.signal,
                 // All pacing is done inside `fetchPage` based on the live
@@ -337,6 +319,7 @@ export const useTracesExport = ({
     }, [
         canExportData,
         columns,
+        evaluatorSlugs,
         filters,
         sort,
         traceTabs,

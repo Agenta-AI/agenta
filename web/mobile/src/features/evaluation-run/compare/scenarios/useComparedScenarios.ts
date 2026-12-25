@@ -12,7 +12,7 @@ import {loadScenarioPage} from "../../scenarios/useRunScenarios"
 /** The scenarios of one compared run that the table has loaded. */
 export interface ComparedRunScenarios {
     runId: string
-    /** 1 to 4: picks the run's color. */
+    /** 1 to 4: the run's place in `compareIds` (the base run is 0). */
     slot: number
     name: string
     rows: ScenarioRow[]

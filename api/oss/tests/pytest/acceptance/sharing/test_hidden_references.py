@@ -10,6 +10,8 @@ from uuid import uuid4
 
 import pytest
 
+from oss.tests.pytest.acceptance.sharing.support import service_key
+
 pytestmark = [
     pytest.mark.acceptance,
     pytest.mark.integration,
@@ -84,11 +86,16 @@ def _resolve_inline(caller, revision_id):
     )
 
 
-@pytest.mark.parametrize("who", ["bob", "bob_key", "alice_key"])
+@pytest.mark.parametrize("who", ["bob", "bob_key", "service_key"])
 def test_embedded_private_agent_reads_like_unknown(sharing_team, who):
     revision_id = _private_agent_revision(sharing_team["alice"])
     unknown_id = str(uuid4())
-    caller = sharing_team[who]
+    # A service key made by Alice still reads none of her private agents.
+    caller = (
+        service_key(sharing_team["alice"])
+        if who == "service_key"
+        else sharing_team[who]
+    )
 
     hidden = _resolve_inline(caller, revision_id)
     unknown = _resolve_inline(caller, unknown_id)

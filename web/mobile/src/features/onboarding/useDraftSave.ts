@@ -2,7 +2,7 @@ import {useCallback, useEffect, useRef} from "react"
 
 import {saveOnboardingDraft, type OnboardingDraft} from "./onboardingDraft"
 
-export const DRAFT_SAVE_DELAY_MS = 300
+const DRAFT_SAVE_DELAY_MS = 300
 
 /** Saves the draft once edits pause; `flush` writes a pending save at once. */
 export const useDraftSave = (draftKey: string, draft: OnboardingDraft) => {

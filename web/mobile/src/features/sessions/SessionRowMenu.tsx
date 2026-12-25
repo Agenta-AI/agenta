@@ -6,6 +6,7 @@ import {
     type MenuSelect,
     type SessionMenuEntry,
 } from "@agenta/sessions-ui"
+import {DotsIcon} from "@agenta/ui/icons"
 import {
     Button,
     DropdownMenu,
@@ -13,9 +14,7 @@ import {
     DropdownMenuItem,
     DropdownMenuSeparator,
     DropdownMenuTrigger,
-    PHONE_TOUCH_TARGET_CLASS,
 } from "@agenta/ui/ui"
-import {DotsThree} from "@phosphor-icons/react"
 
 /**
  * A session row's kebab — the shared verbs (rename, pin, archive, delete, and an automation
@@ -31,13 +30,16 @@ export const SessionRowMenu = ({
     onSelect,
     label,
     trigger,
+    align = "end",
 }: {
     entries: SessionMenuEntry[]
     onSelect: MenuSelect
     /** Names the session, so a screen reader hears which row's actions these are. */
     label: string
-    /** Replaces the row kebab (the builder chat header's "⋯"). Must forward a ref. */
+    /** Replaces the row kebab (the builder chat title). Must forward a ref. */
     trigger?: ReactNode
+    /** The menu edge that lines up with the trigger: `start` under a title on the left. */
+    align?: "start" | "end"
 }) => {
     const {handleSelect, handleCloseAutoFocus} = useDeferredMenuSelect(onSelect)
 
@@ -52,17 +54,17 @@ export const SessionRowMenu = ({
                         size="icon-xs"
                         variant="ghost"
                         aria-label={`Actions for ${label}`}
-                        className={`text-muted-foreground hover:bg-foreground/10 dark:hover:bg-foreground/15 ${PHONE_TOUCH_TARGET_CLASS}`}
+                        className={`text-muted-foreground`}
                     >
-                        {/* `size-3.5` as a CLASS, not a `size` prop: the button's own
-                        `[&_svg:not([class*='size-'])]:size-3` wins over the attribute, so the prop
-                        silently rendered 12px. Three dots also read smaller than a glyph that
-                        fills its box, so 14 is what matches by eye. */}
-                        <DotsThree aria-hidden className="size-3.5" weight="bold" />
+                        <DotsIcon aria-hidden />
                     </Button>
                 )}
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" onCloseAutoFocus={handleCloseAutoFocus}>
+            <DropdownMenuContent
+                align={align}
+                className="w-popover-sm"
+                onCloseAutoFocus={handleCloseAutoFocus}
+            >
                 {entries.map((entry, index) =>
                     isMenuDivider(entry) ? (
                         <DropdownMenuSeparator key={`divider-${index}`} />

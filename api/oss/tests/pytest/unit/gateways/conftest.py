@@ -104,7 +104,7 @@ def _resolve_without_the_pool(request, monkeypatch):
 def _llm_gateway_plane_on(monkeypatch):
     """Serve the LLM gateway plane for the suites in this directory.
 
-    `AGENTA_LLM_GATEWAY_ENABLED` defaults off, so every one of these tests would otherwise
+    `AGENTA_LLM_GATEWAY_ENABLED` can be turned off, so every one of these tests would otherwise
     be answered by the switch instead of by the code it is about. What the switch itself
     does — that it refuses, in which shape, on which surfaces, and that it leaves the MCP
     plane alone — is asserted in `test_gateways_plane_flags.py`, which sets both switches

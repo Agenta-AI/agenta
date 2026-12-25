@@ -1,10 +1,11 @@
 import {useCallback, useEffect, useRef, useState, type RefObject} from "react"
 
+import type {ComposerSurface, RichChatInputHandle} from "@agenta/editor/rich-chat-input"
 import {useT} from "@agenta/i18n"
 import chatVoiceInputButtonCatalog from "@agenta/i18n/catalogs/chat.voiceInputButton"
+import {dictationLanguageAtom} from "@agenta/shared/state"
 import {pushToTalkLabel} from "@agenta/shared/utils"
-import type {ComposerSurface, RichChatInputHandle} from "@agenta/ui/rich-chat-input"
-import {PHONE_TOUCH_TARGET_CLASS} from "@agenta/ui/ui"
+import {SimpleTooltip} from "@agenta/ui/composed"
 import {
     Button,
     DropdownMenu,
@@ -12,10 +13,9 @@ import {
     DropdownMenuRadioGroup,
     DropdownMenuRadioItem,
     DropdownMenuTrigger,
-    SimpleTooltip,
 } from "@agenta/ui/ui"
 import {CaretDown, Microphone, Stop, Waveform} from "@phosphor-icons/react"
-import {useAtom} from "jotai"
+import {useAtom, useAtomValue} from "jotai"
 import {atomWithStorage} from "jotai/utils"
 
 import {useHardwareKeyboard} from "../hooks/useHardwareKeyboard"
@@ -48,9 +48,9 @@ const voiceModeAtom = atomWithStorage<VoiceMode | null>("agenta:agent-chat:voice
  * audio clip, and the microphone every phone keyboard uses for dictation. */
 const modeIcon = (mode: VoiceMode, filled = false) =>
     mode === "audio" ? (
-        <Waveform size={16} weight={filled ? "fill" : "regular"} />
+        <Waveform size={16} weight={filled ? "fill" : undefined} />
     ) : (
-        <Microphone size={16} weight={filled ? "fill" : "regular"} />
+        <Microphone size={16} weight={filled ? "fill" : undefined} />
     )
 
 const VoiceInputButton = ({
@@ -86,7 +86,7 @@ const VoiceInputButton = ({
      * mode leads and explains itself in the menu — it never blocks recording (D6). */
     audioPerceivable: boolean | null
     disabled?: boolean
-    /** The composer's look: `canvas` draws the mic like the paperclip, a 24 px box. */
+    /** The composer's look: `canvas` draws the mic like the paperclip, a 28 px kit button. */
     surface?: ComposerSurface
 }) => {
     const t = useT(chatVoiceInputButtonCatalog)
@@ -103,7 +103,7 @@ const VoiceInputButton = ({
     // Dictation produces text, so it works against any model; a voice message needs one that can
     // hear. With no explicit choice, lead with whichever the model can actually use.
     const mode: VoiceMode = chosenMode ?? (audioPerceivable === false ? "transcribe" : "audio")
-    const transcribe = useVoiceInput()
+    const transcribe = useVoiceInput(useAtomValue(dictationLanguageAtom))
     const hasKeyboard = useHardwareKeyboard()
     if (stopRef) stopRef.current = transcribe.stop
 
@@ -199,7 +199,7 @@ const VoiceInputButton = ({
             m.key === "audio" && audioNotHeard ? (
                 <span className="flex flex-col">
                     <span>{modeLabel(m.key)}</span>
-                    <span className="text-xs text-colorTextTertiary">
+                    <span className="text-meta text-muted-foreground">
                         {t("chat.voiceInputButton.cannotListen")}
                     </span>
                 </span>
@@ -228,16 +228,15 @@ const VoiceInputButton = ({
     return (
         <div ref={rootRef} className="flex items-center">
             <SimpleTooltip title={title}>
-                {/* While dictating it stops: a danger Stop square, never mistaken for Send. */}
+                {/* While dictating it stops: a red Stop square, never mistaken for Send (ACT-03). */}
                 <Button
-                    variant={dictating ? "destructive" : "ghost"}
-                    size="icon"
-                    // A phone: 36 px drawn and a 44 px area (4 px reach), as the design canvas.
-                    className={`${
-                        surface === "canvas"
-                            ? `size-6 ${dictating ? "" : "text-colorTextTertiary"}`
-                            : ""
-                    } max-md:size-9 ${PHONE_TOUCH_TARGET_CLASS}`}
+                    variant={dictating ? "destructive-ghost" : "ghost"}
+                    // The canvas: the kit's 28 px control, as Send and the model button, the
+                    // same on every window (SIZE-01, SIZE-02).
+                    size={surface === "canvas" ? "icon-sm" : "icon"}
+                    className={
+                        surface === "canvas" && !dictating ? "text-muted-foreground" : undefined
+                    }
                     onClick={toggle}
                     // A second press while the prompt is open would only queue another request.
                     disabled={disabled || (!dictating && (audioPending || audioBlocked))}

@@ -18,6 +18,18 @@ const watch = vi.hoisted(() => ({
 
 vi.mock("next/dynamic", () => ({default: () => () => null}))
 vi.mock("@agenta/ui/ui", () => ({
+    Button: ({
+        children,
+        variant: _variant,
+        size: _size,
+        ...props
+    }: React.ButtonHTMLAttributes<HTMLButtonElement> & {variant?: string; size?: string}) => (
+        <button type="button" {...props}>
+            {children}
+        </button>
+    ),
+}))
+vi.mock("@agenta/ui/composed", () => ({
     SimpleTooltip: ({children}: {children: React.ReactNode}) => children,
 }))
 vi.mock("@agenta/shared/state", async () => {

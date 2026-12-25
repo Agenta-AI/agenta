@@ -20,6 +20,9 @@ import httpx
 from oss.src.core.shared.dtos import Status
 from oss.src.core.webhooks.delivery import (
     PreparedWebhookRequestError,
+    delivery_error,
+    format_webhook_response_body,
+    retry_exception,
     prepare_webhook_request,
     send_webhook_request,
 )
@@ -43,9 +46,10 @@ def _log_response(
     *,
     delivery_id: UUID,
     url: str,
+    body: Optional[str],
 ) -> None:
     status = response.status_code
-    body_preview = response.text[:500]
+    body_preview = body[:500] if body is not None else "<omitted: non-public address>"
 
     if 100 <= status < 200 or 200 <= status < 300:
         # log.debug(
@@ -134,10 +138,19 @@ async def deliver_webhook(
 
         response_info = WebhookDeliveryResponseInfo(
             status_code=response.status_code,
-            body=response.text[:2000],
+            body=format_webhook_response_body(
+                response,
+                resolved_ip=prepared.resolved_ip,
+                request_headers=prepared.request_headers,
+            ),
         )
 
-        _log_response(response, delivery_id=delivery_id, url=url)
+        _log_response(
+            response,
+            delivery_id=delivery_id,
+            url=url,
+            body=response_info.body,
+        )
 
         final_data = prepared.data.model_copy(update={"response": response_info})
 
@@ -200,11 +213,15 @@ async def deliver_webhook(
                     subscription_id=subscription_id,
                     event_id=event_id,
                     status=Status(code="0", message="failed"),
-                    data=prepared.data.model_copy(update={"error": f"Timeout: {e}"}),
+                    data=prepared.data.model_copy(
+                        update={
+                            "error": delivery_error(e, prepared, prefix="Timeout: ")
+                        }
+                    ),
                 ),
             )
 
-        raise
+        raise retry_exception(e, prepared) from None
 
     except httpx.HTTPStatusError:
         # Already handled above via raise_for_status — re-raise for TaskIQ
@@ -222,8 +239,10 @@ async def deliver_webhook(
                     subscription_id=subscription_id,
                     event_id=event_id,
                     status=Status(code="0", message="failed"),
-                    data=prepared.data.model_copy(update={"error": str(e)}),
+                    data=prepared.data.model_copy(
+                        update={"error": delivery_error(e, prepared)}
+                    ),
                 ),
             )
 
-        raise
+        raise retry_exception(e, prepared) from None

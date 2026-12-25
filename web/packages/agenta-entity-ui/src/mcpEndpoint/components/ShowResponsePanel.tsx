@@ -14,8 +14,11 @@ import {useState} from "react"
 
 import {PROBE_RESPONSE_BODY_LIMIT} from "@agenta/entities/mcpEndpoint"
 import {useT} from "@agenta/i18n"
+import commonCatalog from "@agenta/i18n/catalogs/common"
 import mcpConnectCatalog from "@agenta/i18n/catalogs/entityUi.mcpConnect"
-import {Button, cn, touchTargetExpansion} from "@agenta/ui/ui"
+import {CopyTooltip} from "@agenta/ui/composed"
+import {Button} from "@agenta/ui/ui"
+import {Copy} from "@phosphor-icons/react"
 
 export interface ShowResponsePanelProps {
     /** The status line, when the answer had one. */
@@ -24,17 +27,16 @@ export interface ShowResponsePanelProps {
 }
 
 export const ShowResponsePanel = ({statusLine, body}: ShowResponsePanelProps) => {
-    const t = useT(mcpConnectCatalog)
+    const t = useT(mcpConnectCatalog, commonCatalog)
     const [open, setOpen] = useState(false)
+    const text = [statusLine, body.slice(0, PROBE_RESPONSE_BODY_LIMIT)].filter(Boolean).join("\n")
 
     return (
-        <>
+        <div className="min-w-0">
             <Button
                 variant="link"
                 size="xs"
-                // 24px of chrome, 44px of hit area: the expansion is invisible, so the toggle
-                // keeps its place on the sentence's baseline.
-                className={cn("px-0 align-baseline text-xs", touchTargetExpansion(24))}
+                className="px-0 align-baseline text-meta"
                 aria-expanded={open}
                 onClick={() => setOpen((current) => !current)}
             >
@@ -43,16 +45,29 @@ export const ShowResponsePanel = ({statusLine, body}: ShowResponsePanelProps) =>
                     : t("entityUi.mcpConnect.showResponse")}
             </Button>
             {open ? (
-                <pre
-                    data-testid="mcp-probe-response"
-                    className="m-0 mt-2 max-h-40 overflow-auto whitespace-pre-wrap break-all rounded-control-sm bg-colorFillTertiary p-2 font-mono text-[11px] leading-normal text-colorTextSecondary"
-                >
-                    {[statusLine, body.slice(0, PROBE_RESPONSE_BODY_LIMIT)]
-                        .filter(Boolean)
-                        .join("\n")}
-                </pre>
+                <div className="mt-2 min-w-0 overflow-hidden rounded-control-sm border border-solid border-border">
+                    <div className="flex items-center justify-between border-0 border-b border-solid border-border bg-muted py-1 pl-2 pr-1 text-meta text-muted-foreground">
+                        {t("entityUi.mcpConnect.serverResponse")}
+                        <CopyTooltip
+                            copyText={text}
+                            title={t("common.copy")}
+                            successMessage={t("common.copiedToClipboard")}
+                        >
+                            <Button variant="ghost" size="xs">
+                                <Copy size={14} />
+                                {t("common.copy")}
+                            </Button>
+                        </CopyTooltip>
+                    </div>
+                    <pre
+                        data-testid="mcp-probe-response"
+                        className="m-0 max-h-40 overflow-auto whitespace-pre-wrap break-all bg-background p-2 font-mono text-code leading-normal text-foreground"
+                    >
+                        {text}
+                    </pre>
+                </div>
             ) : null}
-        </>
+        </div>
     )
 }
 

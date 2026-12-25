@@ -53,10 +53,6 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- $v := (default dict .Values.api).enabled -}}
 {{- if kindIs "invalid" $v }}true{{- else }}{{- $v -}}{{- end }}
 {{- end }}
-{{- define "agenta.web.enabled" -}}
-{{- $v := (default dict .Values.web).enabled -}}
-{{- if kindIs "invalid" $v }}true{{- else }}{{- $v -}}{{- end }}
-{{- end }}
 {{- define "agenta.services.enabled" -}}
 {{- $v := (default dict .Values.services).enabled -}}
 {{- if kindIs "invalid" $v }}true{{- else }}{{- $v -}}{{- end }}
@@ -132,7 +128,6 @@ app.kubernetes.io/instance: {{ .Release.Name }}
    Replicas (default 1).
    ================================================================ */}}
 {{- define "agenta.api.replicas" -}}{{ default 1 (default dict .Values.api).replicas }}{{- end }}
-{{- define "agenta.web.replicas" -}}{{ default 1 (default dict .Values.web).replicas }}{{- end }}
 {{- define "agenta.webMobile.replicas" -}}{{ default 1 (default dict .Values.webMobile).replicas }}{{- end }}
 {{- define "agenta.services.replicas" -}}{{ default 1 (default dict .Values.services).replicas }}{{- end }}
 {{- define "agenta.agentRunner.replicas" -}}{{ default 1 (default dict .Values.agentRunner).replicas }}{{- end }}
@@ -154,7 +149,10 @@ app.kubernetes.io/instance: {{ .Release.Name }}
    Ports (defaults).
    ================================================================ */}}
 {{- define "agenta.api.port" -}}{{ default 8000 (default dict .Values.api).port }}{{- end }}
-{{- define "agenta.web.port" -}}{{ default 3000 (default dict .Values.web).port }}{{- end }}
+{{- /* The private port: the api's second listener, for the admin and maintenance routes.
+       The Ingress never names it. One value feeds the gunicorn bind, the container port,
+       the api-private Service, the NetworkPolicy and AGENTA_API_PRIVATE_PORT. */ -}}
+{{- define "agenta.api.privatePort" -}}{{ default 8001 (default dict .Values.api).privatePort }}{{- end }}
 {{- define "agenta.webMobile.port" -}}{{ default 3000 (default dict .Values.webMobile).port }}{{- end }}
 {{- define "agenta.services.port" -}}{{ default 80 (default dict .Values.services).port }}{{- end }}
 {{- define "agenta.agentRunner.port" -}}{{ default 8765 (default dict .Values.agentRunner).port }}{{- end }}
@@ -210,7 +208,6 @@ app.kubernetes.io/instance: {{ .Release.Name }}
    Image pull policies (default IfNotPresent).
    ================================================================ */}}
 {{- define "agenta.api.pullPolicy" -}}{{ default "IfNotPresent" (default dict (default dict .Values.api).image).pullPolicy }}{{- end }}
-{{- define "agenta.web.pullPolicy" -}}{{ default "IfNotPresent" (default dict (default dict .Values.web).image).pullPolicy }}{{- end }}
 {{- define "agenta.webMobile.pullPolicy" -}}{{ default "IfNotPresent" (default dict (default dict .Values.webMobile).image).pullPolicy }}{{- end }}
 {{- define "agenta.services.pullPolicy" -}}{{ default "IfNotPresent" (default dict (default dict .Values.services).image).pullPolicy }}{{- end }}
 {{- define "agenta.agentRunner.pullPolicy" -}}{{ default "IfNotPresent" (default dict (default dict .Values.agentRunner).image).pullPolicy }}{{- end }}
@@ -239,6 +236,43 @@ app.kubernetes.io/instance: {{ .Release.Name }}
    ================================================================ */}}
 {{- define "agenta.values" -}}
 {{- include "agenta.deprecated" . -}}
+{{- end }}
+
+{{/* "true" when agenta.sandboxRequired is on, else empty. */}}
+{{- define "agenta.sandboxRequired" -}}
+{{- $agenta := default dict (include "agenta.values" . | fromYaml).agenta -}}
+{{- if eq (toString $agenta.sandboxRequired) "true" -}}true{{- end -}}
+{{- end -}}
+
+{{/* The value of AGENTA_UNSANDBOXED_CODE_ALLOWED: "false" when agenta.sandboxRequired is on,
+   else agenta.unsandboxedCodeAllowed when it is set, else empty (the code default then applies:
+   allowed). One definition for the common env and the runner, so every container reads the
+   same. */}}
+{{- define "agenta.unsandboxedCodeAllowed" -}}
+{{- $agenta := default dict (include "agenta.values" . | fromYaml).agenta -}}
+{{- if include "agenta.sandboxRequired" . -}}
+false
+{{- else if and (hasKey $agenta "unsandboxedCodeAllowed") (not (kindIs "invalid" $agenta.unsandboxedCodeAllowed)) -}}
+{{- if eq (toString $agenta.unsandboxedCodeAllowed) "true" -}}true{{- else -}}false{{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{/* The value of AGENTA_INSECURE_EGRESS_ALLOWED, or empty when no key sets it (the code
+   default then applies: the outbound address guard is on). The canonical
+   agenta.insecureEgressAllowed wins; the deprecated agenta.webhooks.allowInsecure and
+   agenta.services.hook.allowInsecure keys still work, so values files that predate the rename
+   keep working. One definition for the common env and the runner, so both read the same. */}}
+{{- define "agenta.insecureEgressAllowed" -}}
+{{- $agenta := default dict (include "agenta.values" . | fromYaml).agenta -}}
+{{- $webhooksCfg := default dict $agenta.webhooks -}}
+{{- $svcHook := default dict (default dict $agenta.services).hook -}}
+{{- if hasKey $agenta "insecureEgressAllowed" -}}
+{{- $agenta.insecureEgressAllowed | toString -}}
+{{- else if hasKey $webhooksCfg "allowInsecure" -}}
+{{- $webhooksCfg.allowInsecure | toString -}}
+{{- else if hasKey $svcHook "allowInsecure" -}}
+{{- $svcHook.allowInsecure | toString -}}
+{{- end -}}
 {{- end }}
 
 {{/* ================================================================
@@ -313,34 +347,12 @@ app.kubernetes.io/instance: {{ .Release.Name }}
    ================================================================ */}}
 {{- define "agenta.apiImageRepository" -}}
 {{- $img := default dict (default dict .Values.api).image -}}
-{{- if $img.repository -}}
-{{- $img.repository -}}
-{{- else if eq (include "agenta.edition" .) "ee" -}}
-ghcr.io/agenta-ai/internal-ee-agenta-api
-{{- else -}}
-ghcr.io/agenta-ai/agenta-api
-{{- end -}}
+{{- default "ghcr.io/agenta-ai/agenta-api" $img.repository -}}
 {{- end }}
 
 {{- define "agenta.apiImage" -}}
 {{- $img := default dict (default dict .Values.api).image -}}
 {{ include "agenta.apiImageRepository" . }}:{{ $img.tag | default .Chart.AppVersion }}
-{{- end }}
-
-{{- define "agenta.webImageRepository" -}}
-{{- $img := default dict (default dict .Values.web).image -}}
-{{- if $img.repository -}}
-{{- $img.repository -}}
-{{- else if eq (include "agenta.edition" .) "ee" -}}
-ghcr.io/agenta-ai/internal-ee-agenta-web
-{{- else -}}
-ghcr.io/agenta-ai/agenta-web
-{{- end -}}
-{{- end }}
-
-{{- define "agenta.webImage" -}}
-{{- $img := default dict (default dict .Values.web).image -}}
-{{ include "agenta.webImageRepository" . }}:{{ $img.tag | default .Chart.AppVersion }}
 {{- end }}
 
 {{- define "agenta.webMobileImageRepository" -}}
@@ -355,13 +367,7 @@ ghcr.io/agenta-ai/agenta-web
 
 {{- define "agenta.servicesImageRepository" -}}
 {{- $img := default dict (default dict .Values.services).image -}}
-{{- if $img.repository -}}
-{{- $img.repository -}}
-{{- else if eq (include "agenta.edition" .) "ee" -}}
-ghcr.io/agenta-ai/internal-ee-agenta-services
-{{- else -}}
-ghcr.io/agenta-ai/agenta-services
-{{- end -}}
+{{- default "ghcr.io/agenta-ai/agenta-services" $img.repository -}}
 {{- end }}
 
 {{- define "agenta.servicesImage" -}}
@@ -403,13 +409,6 @@ http://{{ include "agenta.agentRunner.serviceName" . }}:{{ include "agenta.agent
 {{- if $url }}
 - name: AGENTA_RUNNER_INTERNAL_URL
   value: {{ $url | quote }}
-{{- end }}
-{{- /* Services sends the shared runner protocol credential the runner verifies (interface.md
-       section 2). REQUIRED and always rendered — the runner rejects an un-tokened request with 401
-       and refuses to boot without the secret, so a Services pod without it could never call it.
-       Mirrors runner-deployment.yaml: an explicit auth.tokenSecretRef wins, else the platform Secret.
-       The platform Secret is `agenta.secretName`, so a `secrets.existingSecret` install reads the
-       operator's own Secret instead of a chart-managed one the chart never creates. */}}
 - name: AGENTA_RUNNER_TOKEN
   valueFrom:
     secretKeyRef:
@@ -420,6 +419,79 @@ http://{{ include "agenta.agentRunner.serviceName" . }}:{{ include "agenta.agent
       name: {{ include "agenta.secretName" . | quote }}
       key: AGENTA_RUNNER_TOKEN
       {{- end }}
+{{- end }}
+{{- end }}
+
+{{/* ================================================================
+   The runner's env entries that read a Secret. runner-deployment.yaml
+   passes them through agenta.secretAccess.filter.
+   ================================================================ */}}
+{{- define "agenta.daytonaEnabled" -}}
+{{- $providers := default dict (default dict .Values.agentRunner).providers -}}
+{{- $required := false -}}
+{{- range append (default list $providers.enabled) (default "local" $providers.default) -}}
+  {{- if has (lower (trim .)) (list "daytona" "inprocess") -}}
+    {{- $required = true -}}
+  {{- end -}}
+{{- end -}}
+{{- $required -}}
+{{- end }}
+
+{{- define "agenta.agentRunner.secretEnv" -}}
+{{- $runner := default dict .Values.agentRunner -}}
+{{- $daytona := default dict (default dict $runner.providers).daytona -}}
+{{- $auth := default dict $runner.auth -}}
+{{- if $daytona.apiKeySecretRef }}
+- name: AGENTA_RUNNER_DAYTONA_API_KEY
+  valueFrom:
+    secretKeyRef:
+      name: {{ $daytona.apiKeySecretRef.name | quote }}
+      key: {{ $daytona.apiKeySecretRef.key | quote }}
+      optional: {{ ne (include "agenta.daytonaEnabled" .) "true" }}
+{{- end }}
+{{- /* Shared runner protocol credential (interface.md section 2): the runner verifies it
+       and Services sends the same value (see agentRunner.servicesEnv). REQUIRED — the
+       runner refuses to boot without it, so it is never `optional`, and
+       secretAccess.keys.agentRunner must list AGENTA_RUNNER_TOKEN when it comes from the
+       platform Secret. An explicit `auth.tokenSecretRef` overrides the platform Secret for
+       operators who keep the runner credential in their own vault. Note this mounts a
+       SINGLE key, not the whole Secret: the runner's env must stay narrow, because a
+       local harness shares its container and can read /proc (tests/test_runner_secret_absence.py).
+       The fallback goes through `agenta.secretName`, not `agenta.fullname`, so a
+       `secrets.existingSecret` install reads the operator's own Secret. The chart does
+       not create its own Secret in that case, so a hardcoded name would never resolve
+       and the runner would crash-loop (tests/test_existing_secret.py). */}}
+- name: AGENTA_RUNNER_TOKEN
+  valueFrom:
+    secretKeyRef:
+      {{- if $auth.tokenSecretRef }}
+      name: {{ $auth.tokenSecretRef.name | quote }}
+      key: {{ $auth.tokenSecretRef.key | quote }}
+      {{- else }}
+      name: {{ include "agenta.secretName" . | quote }}
+      key: AGENTA_RUNNER_TOKEN
+      {{- end }}
+{{- end }}
+{{/* ================================================================
+   The SuperTokens core's env entries that read the platform Secret or
+   carry the database password. supertokens-deployment.yaml passes them
+   through agenta.secretAccess.filter.
+   ================================================================ */}}
+{{- define "agenta.supertokens.secretEnv" -}}
+{{- if contains "$(POSTGRES_PASSWORD)" (include "agenta.postgresUriSupertokens" .) }}
+- name: POSTGRES_PASSWORD
+  valueFrom:
+    secretKeyRef:
+      name: {{ include "agenta.secretName" . }}
+      key: POSTGRES_PASSWORD
+{{- end }}
+- name: POSTGRESQL_CONNECTION_URI
+  value: {{ include "agenta.postgresUriSupertokens" . | quote }}
+- name: API_KEYS
+  valueFrom:
+    secretKeyRef:
+      name: {{ include "agenta.secretName" . }}
+      key: SUPERTOKENS_API_KEY
 {{- end }}
 
 {{/* ================================================================
@@ -478,7 +550,10 @@ http://{{ include "agenta.agentRunner.serviceName" . }}:{{ include "agenta.agent
        runs the migrations before the app pods start, which is what an external database
        wants. See alembic-job.yaml. */ -}}
 {{- define "agenta.alembic.hookPhase" -}}{{ default "post" (default dict .Values.alembic).hookPhase }}{{- end }}
-{{- define "agenta.alembic.activeDeadlineSeconds" -}}{{ default 600 (default dict .Values.alembic).activeDeadlineSeconds }}{{- end }}
+{{- /* One hour. A data migration on a large instance takes minutes: adopting 41,006
+       organizations took 569 s of a 601 s run. Kubernetes stops the Job at the deadline
+       and the upgrade fails, so the default leaves room. */ -}}
+{{- define "agenta.alembic.activeDeadlineSeconds" -}}{{ default 3600 (default dict .Values.alembic).activeDeadlineSeconds }}{{- end }}
 {{- define "agenta.alembic.backoffLimit" -}}{{ default 3 (default dict .Values.alembic).backoffLimit }}{{- end }}
 {{- define "agenta.alembic.ttlSecondsAfterFinished" -}}{{ default 300 (default dict .Values.alembic).ttlSecondsAfterFinished }}{{- end }}
 
@@ -574,41 +649,6 @@ http://{{ include "agenta.agentRunner.serviceName" . }}:{{ include "agenta.agent
 {{/* ================================================================
    Edition-specific paths and database names
    ================================================================ */}}
-{{- define "agenta.webServerPath" -}}
-{{- if eq (include "agenta.edition" .) "ee" -}}
-./ee/server.js
-{{- else -}}
-./oss/server.js
-{{- end -}}
-{{- end }}
-
-{{- define "agenta.alembicRunnerModule" -}}
-{{- if eq (include "agenta.edition" .) "ee" -}}
-ee.databases.postgres.migrations.runner
-{{- else -}}
-oss.databases.postgres.migrations.runner
-{{- end -}}
-{{- end }}
-
-{{- define "agenta.alembicCfgPathCore" -}}
-{{- $a := default dict .Values.alembic -}}
-{{- if $a.cfgPathCore -}}{{- $a.cfgPathCore -}}
-{{- else if eq (include "agenta.edition" .) "ee" -}}
-/app/ee/databases/postgres/migrations/core/alembic.ini
-{{- else -}}
-/app/oss/databases/postgres/migrations/core/alembic.ini
-{{- end -}}
-{{- end }}
-
-{{- define "agenta.alembicCfgPathTracing" -}}
-{{- $a := default dict .Values.alembic -}}
-{{- if $a.cfgPathTracing -}}{{- $a.cfgPathTracing -}}
-{{- else if eq (include "agenta.edition" .) "ee" -}}
-/app/ee/databases/postgres/migrations/tracing/alembic.ini
-{{- else -}}
-/app/oss/databases/postgres/migrations/tracing/alembic.ini
-{{- end -}}
-{{- end }}
 
 {{- define "agenta.postgresDbCore" -}}
 {{- $pg := default dict .Values.postgresql -}}
@@ -1017,6 +1057,55 @@ failureThreshold: 3
 {{- end }}
 
 {{/* ================================================================
+   SMTP email delivery. Emitted only when smtp.host is set. The web pod
+   gets only agenta.smtpWebEnv: its entrypoint needs host, port and sender
+   to pick the sign-in form, never the login. The password comes from the
+   Secret (optional, so an existingSecret may omit it).
+   ================================================================ */}}
+{{- define "agenta.smtpWebEnv" -}}
+{{- $values := include "agenta.values" . | fromYaml -}}
+{{- $smtp := default dict $values.smtp -}}
+{{- if $smtp.host }}
+- name: SMTP_HOST
+  value: {{ $smtp.host | quote }}
+- name: SMTP_PORT
+  value: {{ $smtp.port | default 587 | quote }}
+- name: SMTP_FROM_EMAIL
+  value: {{ $smtp.fromEmail | default "" | quote }}
+{{- end }}
+{{- end }}
+
+{{- define "agenta.smtpEnv" -}}
+{{- $values := include "agenta.values" . | fromYaml -}}
+{{- $smtp := default dict $values.smtp -}}
+{{- if $smtp.host }}
+{{- include "agenta.smtpWebEnv" . }}
+{{- if $smtp.username }}
+- name: SMTP_USERNAME
+  value: {{ $smtp.username | quote }}
+{{- end }}
+- name: SMTP_PASSWORD
+  valueFrom:
+    secretKeyRef:
+      name: {{ include "agenta.secretName" . }}
+      key: SMTP_PASSWORD
+      optional: true
+{{- if hasKey $smtp "useTls" }}
+- name: SMTP_USE_TLS
+  value: {{ $smtp.useTls | quote }}
+{{- end }}
+{{- if hasKey $smtp "useSsl" }}
+- name: SMTP_USE_SSL
+  value: {{ $smtp.useSsl | quote }}
+{{- end }}
+{{- if $smtp.timeout }}
+- name: SMTP_TIMEOUT
+  value: {{ $smtp.timeout | quote }}
+{{- end }}
+{{- end }}
+{{- end }}
+
+{{/* ================================================================
    Shared web env vars (public-facing / derived flags)
    ================================================================ */}}
 {{- define "agenta.webOptionalEnv" -}}
@@ -1025,6 +1114,7 @@ failureThreshold: 3
 {{- $sendgrid := default dict $values.sendgrid -}}
 {{- $composio := default dict $values.composio -}}
 {{- $cf := default dict (default dict $values.cloudflare).turnstile -}}
+{{- $access := default dict (default dict $values.agenta).access -}}
 {{- $secrets := default dict .Values.secrets -}}
 {{- /* The web entrypoint turns AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS into the browser's
        NEXT_PUBLIC_AGENTA_ENABLED_SANDBOX_PROVIDERS. Without it the web falls back to "local",
@@ -1035,6 +1125,10 @@ failureThreshold: 3
   value: {{ join "," (default (list "local") $runnerProviders.enabled) | quote }}
 - name: AGENTA_RUNNER_DEFAULT_SANDBOX_PROVIDER
   value: {{ default "local" $runnerProviders.default | quote }}
+{{- if hasKey $access "emailDisabled" }}
+- name: AGENTA_ACCESS_EMAIL_DISABLED
+  value: {{ $access.emailDisabled | quote }}
+{{- end }}
 - name: POSTHOG_API_KEY
   value: {{ $posthog.apiKey | default "" | quote }}
 {{- /* The web entrypoint turns CRISP_WEBSITE_ID into the browser's NEXT_PUBLIC_CRISP_WEBSITE_ID.
@@ -1064,6 +1158,7 @@ failureThreshold: 3
 {{- end }}
 - name: SENDGRID_FROM_ADDRESS
   value: {{ $sendgrid.fromEmail | default $sendgrid.fromAddress | default "" | quote }}
+{{- include "agenta.smtpWebEnv" . }}
 {{- if $composio.apiKey }}
 - name: COMPOSIO_API_KEY
   valueFrom:
@@ -1080,7 +1175,6 @@ failureThreshold: 3
     secretKeyRef:
       name: {{ include "agenta.secretName" . }}
       key: CLOUDFLARE_TURNSTILE_SECRET_KEY
-      optional: true
 {{- end }}
 {{- /* The web container reads AGENTA_MCP_GATEWAY_ENABLED itself: entrypoint.sh normalizes it
      and writes NEXT_PUBLIC_AGENTA_MCP_GATEWAY_ENABLED into the runtime env, which is what
@@ -1092,27 +1186,6 @@ failureThreshold: 3
 {{- if hasKey $mcpGateway "enabled" }}
 - name: AGENTA_MCP_GATEWAY_ENABLED
   value: {{ $mcpGateway.enabled | quote }}
-{{- end }}
-{{- end }}
-
-{{/* ================================================================
-   AGENTA_GATEWAYS_INSECURE_HTTP_ALLOWED — whether a gateway credential
-   may cross a plain-http hop to a routable host.
-
-   Read by the agenta SDK inside the services container
-   (sdks/python/agenta/sdk/agents/connections/models.py) and by the
-   runner (services/runner/src/engines/sandbox_agent/run-plan.ts), and
-   by nothing in the API image. Those two legs re-validate the same
-   rule, so a value set on one but not the other admits a run and then
-   strands it inside the sandbox. Kept out of commonEnv for that
-   reason: commonEnv would put it on the API, workers, cron and
-   alembic, none of which read it, and still miss the runner.
-   ================================================================ */}}
-{{- define "agenta.gatewayInsecureHttpEnv" -}}
-{{- $gatewayEgress := default dict .Values.gatewayEgress -}}
-{{- if hasKey $gatewayEgress "insecureHttpAllowed" }}
-- name: AGENTA_GATEWAYS_INSECURE_HTTP_ALLOWED
-  value: {{ $gatewayEgress.insecureHttpAllowed | quote }}
 {{- end }}
 {{- end }}
 
@@ -1130,12 +1203,103 @@ failureThreshold: 3
 {{- end }}
 
 {{/* ================================================================
+   The part of commonEnv that the services workload reads. It does not
+   get the whole block: no admin or sign-in keys,
+   no database, Redis or store credentials, no crypt key, no OAuth or
+   email secrets. The LLM provider keys stay, from llm.* and from
+   secrets.llmProviders. A name added to commonEnv that services needs
+   must also be added here.
+   ================================================================ */}}
+{{- define "agenta.servicesCommonEnv" -}}
+{{- $allowed := list
+  "AGENTA_LICENSE"
+  "AGENTA_API_URL"
+  "AGENTA_API_INTERNAL_URL"
+  "AGENTA_INSECURE_EGRESS_ALLOWED"
+  "AGENTA_SERVICES_CODE_SANDBOX_RUNNER"
+  "AGENTA_UNSANDBOXED_CODE_ALLOWED"
+  "AGENTA_SERVICES_MIDDLEWARE_AUTH_ENABLED"
+  "AGENTA_SERVICES_MIDDLEWARE_CACHING_ENABLED"
+  "AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS"
+  "AGENTA_RUNNER_DEFAULT_SANDBOX_PROVIDER"
+  "DAYTONA_API_KEY"
+  "DAYTONA_API_URL"
+  "DAYTONA_SNAPSHOT"
+  "DAYTONA_TARGET"
+  "ALEPHALPHA_API_KEY"
+  "ANTHROPIC_API_KEY"
+  "ANYSCALE_API_KEY"
+  "COHERE_API_KEY"
+  "DEEPINFRA_API_KEY"
+  "GEMINI_API_KEY"
+  "GROQ_API_KEY"
+  "MINIMAX_API_KEY"
+  "MISTRAL_API_KEY"
+  "OPENAI_API_KEY"
+  "OPENROUTER_API_KEY"
+  "PERPLEXITYAI_API_KEY"
+  "TOGETHERAI_API_KEY"
+  "XAI_API_KEY"
+-}}
+{{- $allowed = concat $allowed (keys (default dict (default dict .Values.secrets).llmProviders)) -}}
+{{- $kept := list -}}
+{{- range (include "agenta.commonEnv" . | fromYamlArray) -}}
+{{- if has .name $allowed -}}
+{{- $kept = append $kept . -}}
+{{- end -}}
+{{- end -}}
+{{- if $kept -}}
+{{ toYaml $kept }}
+{{- end }}
+{{- end }}
+
+{{/* ================================================================
+   The Secret that holds AGENTA_ADMIN_KEY. It is a Secret of its own, so a
+   workload or a person that can read the shared Secret does not get the
+   admin key. Only the api Deployment references it.
+   ================================================================ */}}
+{{- define "agenta.adminKeySecretName" -}}
+{{- $secrets := default dict .Values.secrets -}}
+{{- if $secrets.existingSecret -}}
+{{- $secrets.existingAdminKeySecret -}}
+{{- else -}}
+{{- include "agenta.fullname" . }}-admin-key
+{{- end -}}
+{{- end }}
+
+{{/* ================================================================
+   The private port settings of the api container: the port number and
+   the two keys. Rendered into the api Deployment ONLY.
+   ================================================================ */}}
+{{- define "agenta.privatePortEnv" -}}
+- name: AGENTA_API_PRIVATE_PORT
+  value: {{ include "agenta.api.privatePort" . | quote }}
+{{- /* Set here, so that a ConfigMap or Secret loaded with api.envFrom cannot turn it
+       on: an explicit env entry wins over envFrom. agenta.validatePrivatePort refuses
+       the same name in api.env and api.extraEnv. */}}
+- name: AGENTA_API_PRIVATE_ROUTES_ON_PUBLIC_PORT_ENABLED
+  value: "false"
+- name: AGENTA_ADMIN_KEY
+  valueFrom:
+    secretKeyRef:
+      name: {{ include "agenta.adminKeySecretName" . }}
+      key: AGENTA_ADMIN_KEY
+- name: AGENTA_MAINTENANCE_KEY
+  valueFrom:
+    secretKeyRef:
+      name: {{ include "agenta.secretName" . }}
+      key: AGENTA_MAINTENANCE_KEY
+{{- end }}
+
+{{/* ================================================================
    Common environment variables shared by api, workers, cron, alembic.
    Inlines the legacy `backendOptionalEnv` block.
    ================================================================ */}}
 {{- define "agenta.commonEnv" -}}
 {{- $values := include "agenta.values" . | fromYaml -}}
 {{- $agenta := default dict $values.agenta -}}
+{{- $runCredential := default dict $agenta.runCredential -}}
+{{- $authTotalLimit := default dict $agenta.authTotalLimit -}}
 {{- $access := default dict $agenta.access -}}
 {{- $aiServices := default dict $agenta.aiServices -}}
 {{- $agentaApi := default dict $agenta.api -}}
@@ -1143,10 +1307,8 @@ failureThreshold: 3
 {{- $logging := default dict $agenta.logging -}}
 {{- $otlp := default dict $agenta.otlp -}}
 {{- $agentaServices := default dict $agenta.services -}}
-{{- $svcHook := default dict $agentaServices.hook -}}
 {{- $svcCode := default dict $agentaServices.code -}}
 {{- $svcMiddleware := default dict $agentaServices.middleware -}}
-{{- $webhooksCfg := default dict $agenta.webhooks -}}
 {{- $rv := default dict .Values.redisVolatile -}}
 {{- $rd := default dict .Values.redisDurable -}}
 {{- $posthog := default dict $values.posthog -}}
@@ -1162,11 +1324,16 @@ failureThreshold: 3
 {{- $supertokensCfg := default dict $values.supertokens -}}
 - name: AGENTA_LICENSE
   value: {{ include "agenta.edition" . | quote }}
+{{- $core := include "agenta.postgresUriCore" . }}
+{{- $tracing := include "agenta.postgresUriTracing" . }}
+{{- $supertokensUri := include "agenta.postgresUriSupertokens" . }}
+{{- if contains "$(POSTGRES_PASSWORD)" (cat $core $tracing $supertokensUri) }}
 - name: POSTGRES_PASSWORD
   valueFrom:
     secretKeyRef:
       name: {{ include "agenta.secretName" . }}
       key: POSTGRES_PASSWORD
+{{- end }}
 - name: AGENTA_AUTH_KEY
   valueFrom:
     secretKeyRef:
@@ -1222,10 +1389,12 @@ failureThreshold: 3
       name: {{ include "agenta.secretName" . }}
       key: AGENTA_STORE_SIGNING_KEY
 {{- end }}
-{{- if eq (include "agenta.seaweedfs.enabled" .) "true" }}
+{{- /* A signing key selects SeaweedFS as the store, in this chart or outside it. The API then
+       signs web-identity tokens and does not start without the JWT key. */}}
+{{- if or $store.signingKey (eq (include "agenta.seaweedfs.enabled" .) "true") }}
 - name: AGENTA_STORE_JWT_ISSUER
   value: {{ default (printf "http://%s-api:%v" (include "agenta.fullname" .) (include "agenta.api.port" .)) $store.jwtIssuer | quote }}
-{{- if $store.jwtPrivateKey }}
+{{- if or $store.jwtPrivateKey (and $store.signingKey (default dict .Values.secrets).existingSecret) }}
 - name: AGENTA_STORE_JWT_PRIVATE_KEY
   valueFrom:
     secretKeyRef:
@@ -1260,11 +1429,11 @@ failureThreshold: 3
   value: {{ $agenta.apiInternalUrl | quote }}
 {{- end }}
 - name: POSTGRES_URI_CORE
-  value: {{ include "agenta.postgresUriCore" . | quote }}
+  value: {{ $core | quote }}
 - name: POSTGRES_URI_TRACING
-  value: {{ include "agenta.postgresUriTracing" . | quote }}
+  value: {{ $tracing | quote }}
 - name: POSTGRES_URI_SUPERTOKENS
-  value: {{ include "agenta.postgresUriSupertokens" . | quote }}
+  value: {{ $supertokensUri | quote }}
 - name: REDIS_URI
   value: {{ include "agenta.redisVolatileUri" . | quote }}
 - name: REDIS_URI_VOLATILE
@@ -1278,15 +1447,30 @@ failureThreshold: 3
     secretKeyRef:
       name: {{ include "agenta.secretName" . }}
       key: SUPERTOKENS_API_KEY
+      {{- if and (eq (include "agenta.supertokens.enabled" .) "false") (not $supertokensCfg.apiKey) }}
       optional: true
+      {{- end }}
 - name: POSTHOG_API_KEY
   value: {{ $posthog.apiKey | default "" | quote }}
 {{- if $posthog.apiUrl }}
 - name: POSTHOG_API_URL
   value: {{ $posthog.apiUrl | quote }}
 {{- end }}
+{{- $telemetry := default dict .Values.telemetry }}
+{{- $releases := default dict .Values.releases }}
+- name: AGENTA_DEPLOYMENT_METHOD
+  value: "helm"
+- name: AGENTA_TELEMETRY_ENABLED
+  value: {{ ternary "true" "false" (ne $telemetry.enabled false) | quote }}
+{{- with $telemetry.instanceKind }}
+- name: AGENTA_TELEMETRY_INSTANCE_KIND
+  value: {{ . | quote }}
+{{- end }}
+- name: AGENTA_UPDATE_CHECK_ENABLED
+  value: {{ ternary "true" "false" (ne $releases.updateCheckEnabled false) | quote }}
 - name: SENDGRID_FROM_ADDRESS
   value: {{ $sendgrid.fromEmail | default $sendgrid.fromAddress | default "" | quote }}
+{{- include "agenta.smtpEnv" . }}
 - name: COMPOSIO_API_URL
   value: {{ $composio.apiUrl | default "" | quote }}
 - name: CLOUDFLARE_TURNSTILE_SITE_KEY
@@ -1298,6 +1482,62 @@ failureThreshold: 3
 {{- if hasKey $access "emailDisabled" }}
 - name: AGENTA_ACCESS_EMAIL_DISABLED
   value: {{ $access.emailDisabled | quote }}
+{{- end }}
+{{- if hasKey $runCredential "deadlineSeconds" }}
+- name: AGENTA_RUN_CREDENTIAL_DEADLINE_SECONDS
+  value: {{ $runCredential.deadlineSeconds | int64 | quote }}
+{{- end }}
+{{- if hasKey $authTotalLimit "enabled" }}
+- name: AGENTA_AUTH_TOTAL_LIMIT_ENABLED
+  value: {{ $authTotalLimit.enabled | quote }}
+{{- end }}
+{{- if hasKey $authTotalLimit "routeWindowSeconds" }}
+- name: AGENTA_AUTH_TOTAL_ROUTE_WINDOW_SECONDS
+  value: {{ $authTotalLimit.routeWindowSeconds | int64 | quote }}
+{{- end }}
+{{- if hasKey $authTotalLimit "discoverPerWindow" }}
+- name: AGENTA_AUTH_TOTAL_DISCOVER_PER_WINDOW
+  value: {{ $authTotalLimit.discoverPerWindow | int64 | quote }}
+{{- end }}
+{{- if hasKey $authTotalLimit "codeRequestsPerWindow" }}
+- name: AGENTA_AUTH_TOTAL_CODE_REQUESTS_PER_WINDOW
+  value: {{ $authTotalLimit.codeRequestsPerWindow | int64 | quote }}
+{{- end }}
+{{- if hasKey $authTotalLimit "codeEntriesPerWindow" }}
+- name: AGENTA_AUTH_TOTAL_CODE_ENTRIES_PER_WINDOW
+  value: {{ $authTotalLimit.codeEntriesPerWindow | int64 | quote }}
+{{- end }}
+{{- if hasKey $authTotalLimit "signupWindowSeconds" }}
+- name: AGENTA_AUTH_TOTAL_SIGNUP_WINDOW_SECONDS
+  value: {{ $authTotalLimit.signupWindowSeconds | int64 | quote }}
+{{- end }}
+{{- if hasKey $authTotalLimit "signupsEmailOtpPerWindow" }}
+- name: AGENTA_AUTH_TOTAL_SIGNUPS_EMAIL_OTP_PER_WINDOW
+  value: {{ $authTotalLimit.signupsEmailOtpPerWindow | int64 | quote }}
+{{- end }}
+{{- if hasKey $authTotalLimit "signupsEmailPasswordPerWindow" }}
+- name: AGENTA_AUTH_TOTAL_SIGNUPS_EMAIL_PASSWORD_PER_WINDOW
+  value: {{ $authTotalLimit.signupsEmailPasswordPerWindow | int64 | quote }}
+{{- end }}
+{{- if hasKey $authTotalLimit "signupsSocialPerWindow" }}
+- name: AGENTA_AUTH_TOTAL_SIGNUPS_SOCIAL_PER_WINDOW
+  value: {{ $authTotalLimit.signupsSocialPerWindow | int64 | quote }}
+{{- end }}
+{{- if hasKey $authTotalLimit "signupsSsoPerWindow" }}
+- name: AGENTA_AUTH_TOTAL_SIGNUPS_SSO_PER_WINDOW
+  value: {{ $authTotalLimit.signupsSsoPerWindow | int64 | quote }}
+{{- end }}
+{{- if hasKey $authTotalLimit "signupsInvitationPerWindow" }}
+- name: AGENTA_AUTH_TOTAL_SIGNUPS_INVITATION_PER_WINDOW
+  value: {{ $authTotalLimit.signupsInvitationPerWindow | int64 | quote }}
+{{- end }}
+{{- if hasKey $authTotalLimit "signupsAdminPerWindow" }}
+- name: AGENTA_AUTH_TOTAL_SIGNUPS_ADMIN_PER_WINDOW
+  value: {{ $authTotalLimit.signupsAdminPerWindow | int64 | quote }}
+{{- end }}
+{{- if hasKey $authTotalLimit "signupsOpenPerDay" }}
+- name: AGENTA_AUTH_TOTAL_SIGNUPS_OPEN_PER_DAY
+  value: {{ $authTotalLimit.signupsOpenPerDay | int64 | quote }}
 {{- end }}
 {{- if hasKey $access "personalAccountsEnabled" }}
 - name: AGENTA_ACCESS_PERSONAL_ACCOUNTS_ENABLED
@@ -1405,6 +1645,11 @@ failureThreshold: 3
 - name: AGENTA_API_CACHING_ENABLED
   value: {{ $apiCaching.enabled | quote }}
 {{- end }}
+{{- /* agenta.api.docsEnabled — interactive API docs pages */}}
+{{- if hasKey $agentaApi "docsEnabled" }}
+- name: AGENTA_API_DOCS_ENABLED
+  value: {{ $agentaApi.docsEnabled | quote }}
+{{- end }}
 {{- /* agenta.logging — log destination + levels */}}
 {{- if hasKey $logging "consoleEnabled" }}
 - name: AGENTA_LOGGING_CONSOLE_ENABLED
@@ -1439,25 +1684,26 @@ failureThreshold: 3
 - name: AGENTA_OTLP_MAX_BATCH_BYTES
   value: {{ $otlp.maxBatchBytes | quote }}
 {{- end }}
-{{- /* agenta.insecureEgressAllowed — SSRF guard override for webhooks/hooks/custom-provider egress.
-     Canonical key wins; falls back to the deprecated agenta.webhooks.allowInsecure /
-     agenta.services.hook.allowInsecure keys so values.yaml files predating the rename keep working. */}}
-{{- if hasKey $agenta "insecureEgressAllowed" }}
+{{- /* Whether user code may run outside a sandbox. See the agenta.unsandboxedCodeAllowed
+     helper above; the runner renders the same value, and agenta.validateUnsandboxedCode
+     refuses a per-component override. */}}
+{{- $unsandboxedCode := include "agenta.unsandboxedCodeAllowed" . }}
+{{- if $unsandboxedCode }}
+- name: AGENTA_UNSANDBOXED_CODE_ALLOWED
+  value: {{ $unsandboxedCode | quote }}
+{{- end }}
+{{- /* agenta.insecureEgressAllowed — the outbound address guard override. See
+     the agenta.insecureEgressAllowed helper above; the runner renders the same value. */}}
+{{- $insecureEgress := include "agenta.insecureEgressAllowed" . }}
+{{- if $insecureEgress }}
 - name: AGENTA_INSECURE_EGRESS_ALLOWED
-  value: {{ $agenta.insecureEgressAllowed | quote }}
-{{- else if hasKey $webhooksCfg "allowInsecure" }}
-- name: AGENTA_INSECURE_EGRESS_ALLOWED
-  value: {{ $webhooksCfg.allowInsecure | quote }}
-{{- else if hasKey $svcHook "allowInsecure" }}
-- name: AGENTA_INSECURE_EGRESS_ALLOWED
-  value: {{ $svcHook.allowInsecure | quote }}
+  value: {{ $insecureEgress | quote }}
 {{- end }}
 {{- /* Agenta gateways — the four switches api/oss/src/utils/env.py resolves. They belong in
      commonEnv because that is this chart's equivalent of the one env file compose hands to
      api, workers and cron: the settings object is a module-level singleton in the API image,
      so a worker or the cron container that resolved a different value than the API would be
-     the bug. AGENTA_GATEWAYS_INSECURE_HTTP_ALLOWED is deliberately NOT here — no API code
-     reads it, and it has its own helper below.
+     the bug.
      Until this block existed the documented keys were accepted and ignored: the schema's root
      is additionalProperties:true, so `mcpGateway: {enabled: false}` installed cleanly and
      changed nothing. */}}
@@ -1640,7 +1886,6 @@ failureThreshold: 3
     secretKeyRef:
       name: {{ include "agenta.secretName" . }}
       key: CLOUDFLARE_TURNSTILE_SECRET_KEY
-      optional: true
 {{- end }}
 {{- end }}
 
@@ -1749,17 +1994,11 @@ failureThreshold: 3
   key: api
   replicas: {{ include "agenta.api.replicas" . }}
   enabled: {{ include "agenta.api.enabled" . }}
-- component: web
-  key: web
-  replicas: {{ include "agenta.web.replicas" . }}
-  enabled: {{ include "agenta.web.enabled" . }}
 - component: web-mobile
   key: webMobile
   replicas: {{ include "agenta.webMobile.replicas" . }}
-  {{- /* Not web.enabled. web-mobile-deployment.yaml renders unconditionally, and
-         values.schema.json refuses webMobile.enabled: false, so the mobile app is
-         always deployed. Tying its budget to the desktop app left it with none
-         whenever someone turned the desktop app off. */}}
+  {{- /* web-mobile-deployment.yaml renders unconditionally, and values.schema.json
+         refuses webMobile.enabled: false, so the mobile app is always deployed. */}}
   enabled: true
 - component: services
   key: services
@@ -1847,4 +2086,242 @@ failureThreshold: 3
       {{- include "agenta.selectorLabels" $root | nindent 6 }}
       app.kubernetes.io/component: {{ .component }}
 {{- end }}
+{{- end }}
+
+{{/* ================================================================
+   Secret lists per workload (secretAccess in values.yaml).
+
+   Each workload names the keys of the platform Secret (agenta.secretName)
+   that it may read. Three helpers apply the lists:
+
+   * agenta.secretAccess.filter renders an env list that a chart helper
+     built and drops every entry that reads a platform Secret key which is
+     not on the workload's list. The chart's own helpers can stay shared,
+     and each workload still gets only its list.
+     It also drops a connection string whose password key is not on the
+     list: POSTGRES_URI_* and POSTGRESQL_CONNECTION_URI follow
+     POSTGRES_PASSWORD, REDIS_URI and
+     REDIS_URI_VOLATILE follow REDIS_VOLATILE_PASSWORD, REDIS_URI_DURABLE
+     follows REDIS_DURABLE_PASSWORD. An operator URI can hold the password
+     as plain text, so the rule does not look at the value.
+   * agenta.secretAccess.validate fails the render when the operator's
+     extraEnv reads a platform Secret key that is not on the list, when
+     envFrom pulls the whole platform Secret, or when env or extraEnv sets
+     a connection string whose password key is not on the list.
+   * agenta.secretAccess.validateRef fails the render when a chart setting
+     of the form ...SecretRef points at a platform Secret key that is not on
+     the list of a workload that reads it.
+   * required-inputs.yaml checks list membership and resolves required
+     references before Helm executes migration hooks.
+
+   The bundled database's own Secret (agenta.pgauthSecretName) holds the
+   same POSTGRES_PASSWORD, so every helper treats a read of it as a read of
+   that key. The admin key's own Secret (agenta.adminKeySecretName) counts as
+   AGENTA_ADMIN_KEY in the same way.
+
+   secretAccess.enforce: false turns the validate and validateRef failures
+   off. The filter and required input checks always apply.
+
+   tests/test_secret_lists.py renders the chart and compares each workload
+   with its exact expected list.
+   ================================================================ */}}
+{{- define "agenta.secretAccess.list" -}}
+{{- $values := include "agenta.values" .ctx | fromYaml -}}
+{{- $access := default dict $values.secretAccess -}}
+{{- $lists := default dict $access.keys -}}
+{{- if not (hasKey $lists .component) -}}
+{{- fail (printf "secretAccess.keys.%s is missing. Each workload needs a list of the platform Secret keys it may read." .component) -}}
+{{- end -}}
+{{- $names := list -}}
+{{- $secrets := default dict $values.secrets -}}
+{{- $chartKeys := include "agenta.secretAccess.chartKeys" . | fromJson -}}
+{{- $reserved := dict
+  "secrets.oauth" (concat $chartKeys.core $chartKeys.providers)
+  "secrets.llmProviders" (concat $chartKeys.core $chartKeys.identity)
+-}}
+{{- range $name := (default list (index $lists .component)) -}}
+{{- /* The legacy flat maps secrets.oauth and secrets.llmProviders have operator-chosen
+       key names, so a list names the map and gets its keys. A map key named like a key
+       the chart writes for another purpose does not count: secrets.oauth never stands
+       for a core or model provider key, secrets.llmProviders never for a core or
+       sign-in key (agenta.secretAccess.chartKeys). */ -}}
+{{- if hasKey $reserved $name -}}
+{{- range $key := keys (default dict (index $secrets (trimPrefix "secrets." $name))) -}}
+{{- if not (has $key (get $reserved $name)) -}}
+{{- $names = append $names $key -}}
+{{- end -}}
+{{- end -}}
+{{- else -}}
+{{- $names = append $names $name -}}
+{{- end -}}
+{{- end -}}
+{{- toJson $names -}}
+{{- end }}
+
+{{- /* The keys the chart itself writes to the platform Secret (templates/secrets.yaml),
+       by purpose: core (the platform's own credentials and service keys), providers
+       (model provider keys of llm.*) and identity (sign-in provider settings of
+       identity.*). tests/test_secret_lists.py probes every key secrets.yaml writes. */ -}}
+{{- define "agenta.secretAccess.chartKeys" -}}
+{{- dict
+  "core" (list
+    "AGENTA_AUTH_KEY" "AGENTA_ADMIN_KEY" "AGENTA_MAINTENANCE_KEY" "AGENTA_CRYPT_KEY"
+    "AGENTA_SERVICES_INTERNAL_KEY" "AGENTA_RUNNER_TOKEN"
+    "POSTGRES_PASSWORD" "REDIS_VOLATILE_PASSWORD" "REDIS_DURABLE_PASSWORD" "SUPERTOKENS_API_KEY"
+    "AGENTA_STORE_ACCESS_KEY" "AGENTA_STORE_SECRET_KEY" "AGENTA_STORE_SIGNING_KEY"
+    "AGENTA_STORE_JWT_PRIVATE_KEY" "AGENTA_AI_SERVICES_API_KEY"
+    "AGENTA_AI_SERVICES_REFINE_PROMPT_KEY" "SENDGRID_API_KEY" "SMTP_PASSWORD" "LOOPS_API_KEY"
+    "COMPOSIO_API_KEY" "CLOUDFLARE_TURNSTILE_SECRET_KEY" "DAYTONA_API_KEY"
+    "REDIS_DURABLE_CA_CERT")
+  "providers" (list
+    "ALEPHALPHA_API_KEY" "ANTHROPIC_API_KEY" "ANYSCALE_API_KEY" "COHERE_API_KEY"
+    "DEEPINFRA_API_KEY" "GEMINI_API_KEY" "GROQ_API_KEY" "MINIMAX_API_KEY" "MISTRAL_API_KEY"
+    "OPENAI_API_KEY" "OPENROUTER_API_KEY" "PERPLEXITYAI_API_KEY" "TOGETHERAI_API_KEY"
+    "XAI_API_KEY")
+  "identity" (list
+    "APPLE_OAUTH_CLIENT_ID" "APPLE_OAUTH_CLIENT_SECRET" "APPLE_KEY_ID" "APPLE_PRIVATE_KEY"
+    "APPLE_TEAM_ID" "AZURE_AD_OAUTH_CLIENT_ID" "AZURE_AD_OAUTH_CLIENT_SECRET"
+    "AZURE_AD_DIRECTORY_ID" "BITBUCKET_OAUTH_CLIENT_ID" "BITBUCKET_OAUTH_CLIENT_SECRET"
+    "BOXY_SAML_OAUTH_CLIENT_ID" "BOXY_SAML_OAUTH_CLIENT_SECRET" "BOXY_SAML_URL"
+    "DISCORD_OAUTH_CLIENT_ID" "DISCORD_OAUTH_CLIENT_SECRET" "FACEBOOK_OAUTH_CLIENT_ID"
+    "FACEBOOK_OAUTH_CLIENT_SECRET" "GITHUB_OAUTH_CLIENT_ID" "GITHUB_OAUTH_CLIENT_SECRET"
+    "GITLAB_BASE_URL" "GITLAB_OAUTH_CLIENT_ID" "GITLAB_OAUTH_CLIENT_SECRET"
+    "GOOGLE_OAUTH_CLIENT_ID" "GOOGLE_OAUTH_CLIENT_SECRET" "GOOGLE_WORKSPACES_OAUTH_CLIENT_ID"
+    "GOOGLE_WORKSPACES_OAUTH_CLIENT_SECRET" "GOOGLE_WORKSPACES_HD" "LINKEDIN_OAUTH_CLIENT_ID"
+    "LINKEDIN_OAUTH_CLIENT_SECRET" "OKTA_OAUTH_CLIENT_ID" "OKTA_OAUTH_CLIENT_SECRET"
+    "OKTA_DOMAIN" "TWITTER_OAUTH_CLIENT_ID" "TWITTER_OAUTH_CLIENT_SECRET")
+  | toJson -}}
+{{- end }}
+
+{{- /* Connection-string variable name -> the platform key of its password. */ -}}
+{{- define "agenta.secretAccess.uriPasswordKeys" -}}
+{{- dict
+  "POSTGRES_URI" "POSTGRES_PASSWORD"
+  "POSTGRES_URI_CORE" "POSTGRES_PASSWORD"
+  "POSTGRES_URI_TRACING" "POSTGRES_PASSWORD"
+  "POSTGRES_URI_SUPERTOKENS" "POSTGRES_PASSWORD"
+  "POSTGRESQL_CONNECTION_URI" "POSTGRES_PASSWORD"
+  "REDIS_URI" "REDIS_VOLATILE_PASSWORD"
+  "REDIS_URI_VOLATILE" "REDIS_VOLATILE_PASSWORD"
+  "REDIS_URI_DURABLE" "REDIS_DURABLE_PASSWORD"
+  | toJson -}}
+{{- end }}
+
+{{- /* The Secrets the lists cover: the platform Secret, the bundled database's own Secret
+       (agenta.pgauthSecretName), whose POSTGRES_PASSWORD is the same password, and the
+       Secret that holds AGENTA_ADMIN_KEY (agenta.adminKeySecretName). */ -}}
+{{- define "agenta.secretAccess.secretNames" -}}
+{{- $platform := include "agenta.secretName" . | toString -}}
+{{- $pgauth := include "agenta.pgauthSecretName" . | toString -}}
+{{- dict "platform" $platform "pgauth" (ternary "" $pgauth (eq $pgauth $platform)) "admin" (include "agenta.adminKeySecretName" . | toString) | toJson -}}
+{{- end }}
+
+{{- /* The platform key a Secret reference reads, or "" when the reference is to another
+       Secret. Input: ref (name and key) and secretNames (from agenta.secretAccess.secretNames). */ -}}
+{{- define "agenta.secretAccess.refKey" -}}
+{{- $refName := toString (default "" (get (default dict .ref) "name")) -}}
+{{- if and $refName (eq $refName .secretNames.platform) -}}
+{{- toString (get .ref "key") -}}
+{{- else if and $refName (eq $refName .secretNames.pgauth) -}}
+POSTGRES_PASSWORD
+{{- else if and $refName (eq $refName .secretNames.admin) -}}
+AGENTA_ADMIN_KEY
+{{- end -}}
+{{- end }}
+
+{{- define "agenta.secretAccess.filter" -}}
+{{- $secretNames := include "agenta.secretAccess.secretNames" .ctx | fromJson -}}
+{{- $allowed := include "agenta.secretAccess.list" . | fromJsonArray -}}
+{{- $uriPasswordKeys := include "agenta.secretAccess.uriPasswordKeys" . | fromJson -}}
+{{- $kept := list -}}
+{{- range $entry := (default list (.env | fromYamlArray)) -}}
+{{- $key := include "agenta.secretAccess.refKey" (dict "ref" (dig "valueFrom" "secretKeyRef" dict $entry) "secretNames" $secretNames) -}}
+{{- $name := toString (default "" $entry.name) -}}
+{{- if and $key (not (has $key $allowed)) -}}
+{{- /* dropped: platform key not on this workload's list */ -}}
+{{- else if and (hasKey $uriPasswordKeys $name) (not (has (get $uriPasswordKeys $name) $allowed)) -}}
+{{- /* dropped: connection string whose password key is not on this workload's list */ -}}
+{{- else -}}
+{{- $kept = append $kept $entry -}}
+{{- end -}}
+{{- end -}}
+{{- if $kept -}}
+{{ toYaml $kept }}
+{{- end -}}
+{{- end }}
+
+{{- define "agenta.secretAccess.validate" -}}
+{{- $values := include "agenta.values" .ctx | fromYaml -}}
+{{- $access := default dict $values.secretAccess -}}
+{{- if ne (toString $access.enforce) "false" -}}
+{{- $secretNames := include "agenta.secretAccess.secretNames" .ctx | fromJson -}}
+{{- $allowed := include "agenta.secretAccess.list" . | fromJsonArray -}}
+{{- $uriPasswordKeys := include "agenta.secretAccess.uriPasswordKeys" . | fromJson -}}
+{{- $names := keys (default dict (get (default dict (index $values .section)) "env")) -}}
+{{- range $entry := (default list .extraEnv) -}}
+{{- if kindIs "map" $entry -}}
+{{- $ref := dig "valueFrom" "secretKeyRef" dict $entry -}}
+{{- $key := include "agenta.secretAccess.refKey" (dict "ref" $ref "secretNames" $secretNames) -}}
+{{- if and $key (not (has $key $allowed)) -}}
+{{- fail (printf "%s.extraEnv reads %s from the Secret %s, but secretAccess.keys.%s does not list %s. Add the key to that list if this workload needs it." $.section (toString $ref.key) (toString $ref.name) $.component $key) -}}
+{{- end -}}
+{{- $names = append $names (toString (default "" $entry.name)) -}}
+{{- end -}}
+{{- end -}}
+{{- /* A connection string carries its password, so setting one is a read of that key. */ -}}
+{{- range $name := $names -}}
+{{- if and (hasKey $uriPasswordKeys $name) (not (has (get $uriPasswordKeys $name) $allowed)) -}}
+{{- fail (printf "%s sets %s, a connection string that carries %s, but secretAccess.keys.%s does not list %s. Add the key to that list if this workload needs it." $.section $name (get $uriPasswordKeys $name) $.component (get $uriPasswordKeys $name)) -}}
+{{- end -}}
+{{- end -}}
+{{- range $entry := (default list .envFrom) -}}
+{{- if kindIs "map" $entry -}}
+{{- $refName := toString (default "" (get (default dict $entry.secretRef) "name")) -}}
+{{- if and $refName (eq $refName $secretNames.platform) -}}
+{{- fail (printf "%s.envFrom pulls the whole platform Secret %s. Read single keys with %s.extraEnv and list them in secretAccess.keys.%s." $.section $refName $.section $.component) -}}
+{{- end -}}
+{{- if and $refName (eq $refName $secretNames.pgauth) (not (has "POSTGRES_PASSWORD" $allowed)) -}}
+{{- fail (printf "%s.envFrom pulls the Secret %s, which holds POSTGRES_PASSWORD, but secretAccess.keys.%s does not list POSTGRES_PASSWORD." $.section $refName $.component) -}}
+{{- end -}}
+{{- if and $refName (eq $refName $secretNames.admin) (not (has "AGENTA_ADMIN_KEY" $allowed)) -}}
+{{- fail (printf "%s.envFrom pulls the Secret %s, which holds AGENTA_ADMIN_KEY, but secretAccess.keys.%s does not list AGENTA_ADMIN_KEY." $.section $refName $.component) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end }}
+
+{{- /* Input: ctx, setting (the values path, for the message), ref (a dict with name and
+       key, or empty) and component (the workload whose container reads it). */ -}}
+{{- define "agenta.secretAccess.validateRef" -}}
+{{- $values := include "agenta.values" .ctx | fromYaml -}}
+{{- $access := default dict $values.secretAccess -}}
+{{- $ref := default dict .ref -}}
+{{- if and $ref (ne (toString $access.enforce) "false") -}}
+{{- $secretNames := include "agenta.secretAccess.secretNames" .ctx | fromJson -}}
+{{- $key := include "agenta.secretAccess.refKey" (dict "ref" $ref "secretNames" $secretNames) -}}
+{{- if $key -}}
+{{- $allowed := include "agenta.secretAccess.list" . | fromJsonArray -}}
+{{- if not (has $key $allowed) -}}
+{{- fail (printf "%s reads %s from the Secret %s, but secretAccess.keys.%s does not list %s. Add the key to that list if this workload needs it." .setting (toString $ref.key) (toString $ref.name) .component $key) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end }}
+
+{{/* ================================================================
+   A checksum of the whole rendered chart Secret, for the pod annotations
+   of the SuperTokens core and of the pods that call it. A change of the
+   core key (or of any other value in that Secret) changes the pod
+   templates, so helm upgrade restarts those pods with the new values. The
+   Secret also holds other random chart values, so the checksum does not
+   reveal the key. Empty with secrets.existingSecret: the chart does not
+   render that Secret, and the operator restarts the pods.
+   ================================================================ */}}
+{{- define "agenta.supertokensApiKeyChecksum" -}}
+{{- $values := include "agenta.values" . | fromYaml -}}
+{{- $secrets := default dict $values.secrets -}}
+{{- if not $secrets.existingSecret -}}
+{{- include (print .Template.BasePath "/secrets.yaml") . | sha256sum -}}
+{{- end -}}
 {{- end }}

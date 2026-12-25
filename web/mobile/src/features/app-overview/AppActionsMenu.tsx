@@ -2,6 +2,7 @@ import {useState} from "react"
 
 import type {Workflow} from "@agenta/entities/workflow"
 import {message} from "@agenta/ui/app-message"
+import {DotsIcon} from "@agenta/ui/icons"
 import {
     Button,
     DropdownMenu,
@@ -11,10 +12,11 @@ import {
     DropdownMenuTrigger,
 } from "@agenta/ui/ui"
 import {copyToClipboard} from "@agenta/ui/utils"
-import {Copy, DotsThreeVertical, PencilSimple, Trash} from "@phosphor-icons/react"
+import {Copy, PencilSimple, Trash} from "@phosphor-icons/react"
 import dynamic from "next/dynamic"
 
 import {useProjectPermission} from "../context/useProjectPermission"
+import {ConfirmModalDialog} from "../settings/ConfirmModalDialog"
 import {useConfirmModal} from "../settings/useConfirmModal"
 
 import {useAppArchive} from "./useAppArchive"
@@ -39,7 +41,8 @@ export const AppActionsMenu = ({
 }) => {
     const canEdit = useProjectPermission(projectId, "edit_workflows") && !evaluator
     const [renameOpen, setRenameOpen] = useState(false)
-    const {confirm, modal} = useConfirmModal()
+    const confirmDialog = useConfirmModal()
+    const {confirm} = confirmDialog
     const archive = useAppArchive({projectId, appId: app.id, base})
     const slug = app.slug ?? null
 
@@ -69,10 +72,10 @@ export const AppActionsMenu = ({
                         variant="ghost"
                         aria-label={evaluator ? "Evaluator actions" : "Prompt actions"}
                     >
-                        <DotsThreeVertical aria-hidden className="size-4" weight="bold" />
+                        <DotsIcon aria-hidden />
                     </Button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-[200px]">
+                <DropdownMenuContent align="end" className="w-60">
                     {canEdit ? (
                         <DropdownMenuItem onSelect={() => setRenameOpen(true)}>
                             <PencilSimple aria-hidden size={14} />
@@ -103,7 +106,7 @@ export const AppActionsMenu = ({
                     onClose={() => setRenameOpen(false)}
                 />
             ) : null}
-            {modal}
+            <ConfirmModalDialog dialog={confirmDialog} />
         </>
     )
 }

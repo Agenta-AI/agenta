@@ -9,9 +9,11 @@ from dataclasses import dataclass
 from typing import Any, AsyncIterator, Dict, List, Optional, Tuple
 from uuid import UUID
 
+from agenta.sdk.agents.connections import AmbiguousConnectionError
+
 from oss.src.core.access.permissions.types import Permission
 from oss.src.core.gateways.cleanup import run_shielded
-from oss.src.core.gateways.dtos import GatewayEndpointNamespace
+from oss.src.core.gateways.dtos import GatewayEndpointNamespace, GatewaySecretBindings
 from oss.src.core.gateways.llms.catalog import (
     AGENTA_PROVIDER,
     BUILTIN_LLM_PROVIDERS,
@@ -41,13 +43,23 @@ from oss.src.core.gateways.llms.interfaces import (
     LLMRelayResult,
     LLMUpstreamInterface,
 )
+from oss.src.core.gateways.llms.providers.passthrough.auth import bedrock_api_key
+from oss.src.core.gateways.llms.providers.passthrough.routing import (
+    bedrock_route_known,
+)
 from oss.src.core.gateways.llms.registrar import map_custom_provider_secret_to_endpoint
 from oss.src.core.gateways.llms.registry import LLMUpstreamRegistry, select_upstream
 from oss.src.core.secrets.enums import ORGANIZATION_GATEWAY_KINDS, SecretKind
+from oss.src.core.secrets.headers import (
+    restore_data_header_values,
+)
 from oss.src.core.gateways.llms.types import (
     LLM_GATEWAY_SERVED_DEPLOYMENT_KINDS,
     LLMCapabilityNotAllowedError,
     LLMAgentModelNotAvailableError,
+    LLMCustomProviderNotRegisteredError,
+    LLMAmbiguousConnectionError,
+    LLMConnectionNotRoutableError,
     LLMConnectionProviderRequiredError,
     LLMEndpointNotFoundError,
     LLMEndpointProviderMissingError,
@@ -70,8 +82,14 @@ from oss.src.core.gateways.policy.dtos import (
     SecretOwnerKind,
 )
 from oss.src.core.gateways.policy.interfaces import SecretsResolverInterface
+from oss.src.core.gateways.secret_destinations import (
+    bound_destination,
+    check_secret_destinations,
+    kept_destinations,
+)
 from oss.src.core.gateways.policy.service import GatewayPolicyService
 from oss.src.core.gateways.policy.types import (
+    SecretNotFoundError,
     CeilingExceededError,
     EntitlementDeniedError,
     PolicyDeniedError,
@@ -176,6 +194,8 @@ class _ResolvedLlmTarget:
     # An organization target carries the row it was built from (read from the project's
     # one cache entry), so the relay reads nothing more. In process only.
     resolved_secret: Optional[ResolvedSecret] = None
+    # A saved row's bindings (`GatewaySecretBinding`), checked when its secret is sent.
+    secret_bindings: Optional[GatewaySecretBindings] = None
     # The namespace whose model rules the target follows, when it differs from its own: an
     # organization `provider_key` follows `standard`, an organization `custom_provider`
     # follows `custom`.
@@ -205,7 +225,13 @@ class _ResolvedLlmTarget:
         # provider family — is not what the caller asked for.
         if self.secret_id is not None:
             return BoundSecretRef(
-                secret_id=self.secret_id, owner_kind=self.secret_owner_kind
+                secret_id=self.secret_id,
+                owner_kind=self.secret_owner_kind,
+                destination=bound_destination(
+                    secret_id=self.secret_id,
+                    url=self.route_data.base_url,
+                    bindings=self.secret_bindings,
+                ),
             )
         if self.namespace == GatewayEndpointNamespace.STANDARD:
             return ProviderKeyRef(provider_key=self.provider_key)
@@ -636,6 +662,29 @@ def _requested_max_output_tokens(value: Any) -> Optional[float]:
     return number if number > 0 else None
 
 
+def _person_fix(exc: Exception, code: str) -> Optional[Dict[str, str]]:
+    """`{code, message}` for a refusal that wrote its fix for the person, else None."""
+    fix = getattr(exc, "person_fix", None)
+    return {"code": code, "message": fix} if fix else None
+
+
+def _same_derived_address(current: LLMEndpoint, edit: LLMEndpointEdit) -> bool:
+    """Whether an edit keeps the fields that pick the host of a route without a base_url:
+    the provider, the region and the Vertex project. An omitted provider_key keeps the
+    stored one; every other route field is a full overwrite. A stored row with neither a
+    provider nor a base_url names no address, so nothing in it is kept."""
+    if edit.provider_key not in (None, current.provider_key):
+        return False
+    route, stored = edit.data.route, current.data.route
+    if route.base_url:
+        return True
+    if current.provider_key is None:
+        return False
+    return route.region == stored.region and (route.extras or {}).get(
+        "vertex_project"
+    ) == (stored.extras or {}).get("vertex_project")
+
+
 class LLMGatewayService:
     def __init__(
         self,
@@ -657,9 +706,26 @@ class LLMGatewayService:
         *,
         project_id: UUID,
         user_id: UUID,
+        scope: AuthScope,
+        can_view_secrets: bool,
         #
         endpoint: LLMEndpointCreate,
     ) -> Optional[LLMEndpoint]:
+        # A new row has no stored value a mask could stand for, so a mask is refused.
+        endpoint = restore_data_header_values(endpoint, stored=None)
+        bindings = await check_secret_destinations(
+            resolver=self.resolver,
+            scope=scope,
+            can_view_secrets=can_view_secrets,
+            wanted=[(endpoint.secret_id, endpoint.data.route.base_url)],
+        )
+        endpoint = endpoint.model_copy(
+            update={
+                "data": endpoint.data.model_copy(
+                    update={"secret_bindings": bindings or None}
+                )
+            }
+        )
         return await self.llm_endpoints_dao.create_endpoint(
             project_id=project_id, user_id=user_id, endpoint=endpoint
         )
@@ -680,9 +746,46 @@ class LLMGatewayService:
         *,
         project_id: UUID,
         user_id: UUID,
+        scope: AuthScope,
+        can_view_secrets: bool,
         #
         endpoint: LLMEndpointEdit,
     ) -> Optional[LLMEndpoint]:
+        current = await self.llm_endpoints_dao.fetch_endpoint(
+            project_id=project_id, endpoint_id=endpoint.id
+        )
+        if current is None:
+            return None
+        # Reads mask `route.headers`; a form sends the masks back to keep the values.
+        # With no `base_url`, the provider, the region and the Vertex project choose the
+        # host, so a kept value is bound to them too: a change of one refuses the masks.
+        same_address = _same_derived_address(current, endpoint)
+        endpoint = restore_data_header_values(
+            endpoint, stored=current if same_address else None
+        )
+        bindings = await check_secret_destinations(
+            resolver=self.resolver,
+            scope=scope,
+            can_view_secrets=can_view_secrets,
+            wanted=[(endpoint.secret_id, endpoint.data.route.base_url)],
+            kept=(
+                kept_destinations(
+                    [(current.secret_id, current.data.route.base_url)],
+                    current.data.secret_bindings,
+                )
+                if same_address
+                else []
+            ),
+        )
+        # Write the provider that was checked, not the one stored at write time.
+        endpoint = endpoint.model_copy(
+            update={
+                "provider_key": endpoint.provider_key or current.provider_key,
+                "data": endpoint.data.model_copy(
+                    update={"secret_bindings": bindings or None}
+                ),
+            }
+        )
         return await self.llm_endpoints_dao.edit_endpoint(
             project_id=project_id, user_id=user_id, endpoint=endpoint
         )
@@ -762,7 +865,15 @@ class LLMGatewayService:
             connection_namespace=connection_namespace,
             connection_scope=connection_scope,
         )
-        if target.deployment_kind == LLMDeploymentKind.BEDROCK:
+        if target.deployment_kind == LLMDeploymentKind.BEDROCK and (
+            # The upstream id, not the qualified key: a connection slug may itself
+            # contain "anthropic.claude".
+            "anthropic.claude" not in target.upstream_model(model)
+            or not bedrock_route_known(
+                base_url=target.route_data.base_url, region=target.route_data.region
+            )
+            or not bedrock_api_key(await self._agent_target_secret(scope, target))
+        ):
             raise LLMGatewayConnectionNotServedError()
         self._check_active(target=target)
         self._check_agent_model(target=target, model=model)
@@ -785,14 +896,12 @@ class LLMGatewayService:
                 protocol = LLMProtocol.GEMINI
             resolved_provider = "openai"
             deployment_kind = LLMDeploymentKind.CUSTOM
-        elif target.provider_key == "gemini":
-            # The same for a Gemini provider key: behind the gateway it is Google's
-            # OpenAI-compatible endpoint. A harness that drives Gemini natively (Pi's `google`
-            # provider speaks generateContent) has no gateway route to reach it on. The model
-            # loses its catalogue prefix, which Google's endpoint does not accept.
-            resolved_provider = "openai"
-            deployment_kind = LLMDeploymentKind.CUSTOM
-            model = model.removeprefix("gemini/")
+        elif deployment_kind == LLMDeploymentKind.BEDROCK:
+            # The gateway relays Claude to Bedrock's Anthropic Messages route. The endpoint
+            # row's provider is the OpenAI default the registrar gives a connection that
+            # states no protocol, which Claude Code refuses and which Pi would drive with the
+            # wrong client.
+            resolved_provider = "anthropic"
         elif (
             deployment_kind == LLMDeploymentKind.VERTEX
             and resolved_provider == "openai"
@@ -818,6 +927,14 @@ class LLMGatewayService:
                 else None
             ),
         )
+
+    async def _agent_target_secret(
+        self, scope: AuthScope, target: _ResolvedLlmTarget
+    ) -> Optional[ResolvedSecret]:
+        if target.resolved_secret is not None:
+            return target.resolved_secret
+        ref = target.secret_ref()
+        return await self.resolver.resolve(scope=scope, ref=ref) if ref else None
 
     async def _agent_connection_target(
         self,
@@ -854,8 +971,9 @@ class LLMGatewayService:
             namespace = None
             name = connection_slug
         elif provider_key:
-            namespace = GatewayEndpointNamespace.STANDARD
-            name = provider_key
+            namespace, name = await self._unnamed_connection_route(
+                scope=scope, provider_key=provider_key, model=model
+            )
         else:
             raise LLMConnectionProviderRequiredError()
 
@@ -868,16 +986,19 @@ class LLMGatewayService:
                 target = await self._resolve_target(
                     scope=scope, namespace=namespace, name=name
                 )
-        except LLMEndpointNotFoundError:
+        except LLMEndpointNotFoundError as exc:
             builtin_model = _retired_starter_credits_model(
                 namespace=namespace, name=name, model=model
             )
             # The endpoint row alone does not prove the connection is gone: a user's own
             # connection under this slug, or one whose registration failed, keeps failing
             # rather than moving to the platform's account.
-            if builtin_model is None or await self.resolver.has_connection(
-                scope=scope, slug=name
-            ):
+            in_vault = await self.resolver.has_connection(scope=scope, slug=name)
+            if builtin_model is None or in_vault:
+                # A provider the vault holds with no gateway record: saving it in Settings
+                # writes the record. A slug the vault does not hold keeps the plain miss.
+                if namespace == GatewayEndpointNamespace.CUSTOM and in_vault:
+                    raise LLMCustomProviderNotRegisteredError(name=name) from exc
                 raise
             log.info(
                 "[gateways] retired starter-credits model resolved to the built-in model",
@@ -892,6 +1013,41 @@ class LLMGatewayService:
             )
             model = builtin_model
         return target, model
+
+    async def _unnamed_connection_route(
+        self, *, scope: AuthScope, provider_key: str, model: str
+    ) -> Tuple[GatewayEndpointNamespace, str]:
+        """The route to the connection the direct route would choose for an agent that
+        names none (`unnamed_connection`), so the same account pays on both routes.
+
+        A chosen row with its own slug is pinned by it: a provider key as `standard/<slug>`,
+        a custom provider as its endpoint `custom/<slug>`. Any other row is reached through
+        `standard/<provider>` only when that route's scan reads the same row; otherwise no
+        route reaches it, and the resolve refuses rather than bill another account."""
+        try:
+            chosen = await self.resolver.unnamed_connection(
+                scope=scope, provider_key=provider_key, model=model
+            )
+        except AmbiguousConnectionError as error:
+            raise LLMAmbiguousConnectionError(
+                provider=error.provider, candidates=error.candidates
+            ) from None
+        if chosen is None:
+            return GatewayEndpointNamespace.STANDARD, provider_key
+        if chosen.slug and chosen.kind == SecretKind.CUSTOM_PROVIDER:
+            return GatewayEndpointNamespace.CUSTOM, chosen.slug
+        # A slug that is itself a provider name addresses that provider's scan instead.
+        if chosen.slug and standard_llm_endpoint(provider_key=chosen.slug) is None:
+            return GatewayEndpointNamespace.STANDARD, chosen.slug
+        try:
+            scanned = await self.resolver.resolve(
+                scope=scope, ref=ProviderKeyRef(provider_key=provider_key)
+            )
+        except SecretNotFoundError:
+            scanned = None
+        if scanned is not None and scanned.secret.id == chosen.id:
+            return GatewayEndpointNamespace.STANDARD, provider_key
+        raise LLMConnectionNotRoutableError(provider=provider_key, slug=chosen.slug)
 
     @staticmethod
     def _check_agent_model(*, target: _ResolvedLlmTarget, model: str) -> None:
@@ -915,9 +1071,13 @@ class LLMGatewayService:
         connection_slug: Optional[str],
         connection_namespace: Optional[GatewayEndpointNamespace] = None,
         connection_scope: SecretOwnerKind = SecretOwnerKind.PROJECT,
-    ) -> Tuple[Optional[Tuple[str, str]], Optional[LLMGatewayConnectionResolution]]:
-        """What an agent's model connection needs, as `(kind, reason)`, and the
-        resolution when it needs nothing.
+    ) -> Tuple[
+        Optional[Tuple[str, str, Optional[Dict[str, str]]]],
+        Optional[LLMGatewayConnectionResolution],
+    ]:
+        """What an agent's model connection needs, as `(kind, reason, detail)`, and the
+        resolution when it needs nothing. `detail` is `{code, message}` when the refusal
+        wrote its fix for the person, else None.
 
         The run's own resolve, so the check reads the connection exactly as the run does:
         the same target, the same active flag, the same model allowlist. One more rule the
@@ -932,12 +1092,24 @@ class LLMGatewayService:
                 connection_namespace=connection_namespace,
                 connection_scope=connection_scope,
             )
-        except (LLMEndpointNotFoundError, LLMNamedConnectionNotFoundError):
-            return ("model_key", "not_found"), None
+        except (LLMEndpointNotFoundError, LLMNamedConnectionNotFoundError) as exc:
+            return (
+                "model_key",
+                "not_found",
+                _person_fix(exc, "endpoint_not_found"),
+            ), None
         except GatewayEndpointInactiveError:
-            return ("model_key", "turned_off"), None
-        except LLMAgentModelNotAvailableError:
-            return ("model", "not_available"), None
+            return ("model_key", "turned_off", None), None
+        except LLMAgentModelNotAvailableError as exc:
+            return (
+                "model",
+                "not_available",
+                _person_fix(exc, "model_not_available"),
+            ), None
+        except (LLMAmbiguousConnectionError, LLMConnectionNotRoutableError):
+            # The agent must name a connection: none is chosen, or the chosen one has no
+            # route of its own.
+            return ("model_key", "not_chosen", None), None
         except GatewaysError:
             # A refusal that is not a missing item (a malformed or unserved connection):
             # the run reports it on its own.
@@ -949,7 +1121,7 @@ class LLMGatewayService:
             and provider_key
             not in await self.resolver.available_provider_keys(scope=scope)
         ):
-            return ("model_key", "not_chosen"), None
+            return ("model_key", "not_chosen", None), None
         return None, resolution
 
     # Data plane
@@ -1267,7 +1439,7 @@ class LLMGatewayService:
            (no read).
         4. A project `provider_key` connection with that slug (one read of the project's
            rows), pinned to it.
-        5. Else a custom miss, `custom/<slug>`, the message the operator already knows.
+        5. Else a custom miss, `custom/<slug>`.
 
         An organization connection is never reached from here: an agent names one with
         scope `organization`, which resolves in its own namespace.
@@ -1303,6 +1475,7 @@ class LLMGatewayService:
             settings=row.data.settings,
             endpoint_id=row.id,
             secret_id=row.secret_id,
+            secret_bindings=row.data.secret_bindings,
             is_active=row.flags.is_active,
         )
 
@@ -1559,7 +1732,8 @@ class LLMGatewayService:
         configured a ceiling; every other request still relays byte-for-byte (D34).
         """
         ceiling = target.settings.max_output_tokens
-        # The native Gemini door serves only the built-in endpoint, which sets no ceiling.
+        # No endpoint behind the native Gemini door sets a ceiling: the built-in one does not,
+        # and a Gemini provider key's generated endpoint has no settings.
         if ceiling is None or context.protocol == LLMProtocol.GEMINI:
             return body
 

@@ -14,6 +14,7 @@ import {
     type Visibility,
 } from "@agenta/entities/sharing"
 import {
+    builderAgentWorkflowIdAtom,
     retrievedWorkflowRevisionFamilyKey,
     retrievedWorkflowRevisionQueryAtomFamily,
 } from "@agenta/entities/workflow"
@@ -33,6 +34,7 @@ import {copyToClipboard} from "@agenta/ui/utils"
 import {useAtomValue, useSetAtom} from "jotai"
 import {useRouter} from "next/router"
 
+import {builderChatPath} from "../builder/builderChatHref"
 import {useCurrentProject} from "../context/useCurrentProject"
 
 import type {ShareDialogRequest} from "./shareDialogState"
@@ -100,14 +102,21 @@ export const SessionShareDialogBound = ({
         return [...byId.values()]
     }, [rosterQuery.data, membersQuery.data, me])
 
+    // Subscribed, so the Builder id loads while the dialog is open, even on a page that did not
+    // load it yet.
+    const builderWorkflowId = useAtomValue(builderAgentWorkflowIdAtom)
     const copyLink = useCallback(async () => {
-        const link = shareUrl(
-            `${router.basePath}${sessionRoutePath(`/w/${workspaceId}/p/${projectId}`, sessionId)}`,
-        )
+        const projectURL = `/w/${workspaceId}/p/${projectId}`
+        // A Builder chat links to its Builder page, as the chat's own header menu does.
+        const path =
+            agentId && agentId === builderWorkflowId
+                ? `${projectURL}${builderChatPath(sessionId)}`
+                : sessionRoutePath(projectURL, sessionId)
+        const link = shareUrl(`${router.basePath}${path}`)
         if (link && (await copyToClipboard(link))) return true
         message.error(tNow("chat.sessionShareDialog.copyLinkFailed"))
         return false
-    }, [projectId, router.basePath, sessionId, workspaceId])
+    }, [agentId, builderWorkflowId, projectId, router.basePath, sessionId, workspaceId])
 
     return (
         <SessionShareDialog
@@ -130,6 +139,10 @@ export const SessionShareDialogBound = ({
             }}
             people={people}
             members={membersQuery.data?.members ?? []}
+            onAddMembers={() => {
+                onClose()
+                void router.push(`/w/${workspaceId}/p/${projectId}/settings?tab=workspace`)
+            }}
             membersSearch={typed}
             onMembersSearch={setTyped}
             membersLoading={membersQuery.isPending}

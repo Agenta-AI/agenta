@@ -10,6 +10,7 @@ import {sessionHeaderKey, useSessionHeader} from "../chat/useSessionHeader"
 import {
     pageContextAtom,
     pagePartKey,
+    pickedPagePartAtom,
     resolvePagePart,
     type PagePart,
     type PageSessionState,
@@ -26,7 +27,9 @@ const notRemoved = (page: PagePart | null, removed: string | null) =>
 
 /** The page part of this moment, as the chip shows it. Subscribes to the page session's row. */
 export const usePagePart = (projectId: string) => {
-    const configuration = useAtomValue(pageContextAtom)
+    const pageConfiguration = useAtomValue(pageContextAtom)
+    const picked = useAtomValue(pickedPagePartAtom)
+    const configuration = pageConfiguration ?? picked
     const pageSessionId = useAtomValue(pageSessionIdAtom)
     // The same query the session header reads, so the chip adds no request. A new session with
     // no turn yet has no row, and so no page part.
@@ -70,7 +73,7 @@ export const readPagePart = (
         }
     }
     return notRemoved(
-        resolvePagePart(store.get(pageContextAtom), session),
+        resolvePagePart(store.get(pageContextAtom) ?? store.get(pickedPagePartAtom), session),
         store.get(removedPagePartAtom),
     )
 }

@@ -31,6 +31,7 @@ const skills = (list: unknown[]) =>
         openSkillItem: vi.fn(),
         removeItem: vi.fn(),
         closeEditor: vi.fn(),
+        readOnlySkill: () => false,
         skillStatusFor: () => undefined,
     })
 

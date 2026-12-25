@@ -18,10 +18,7 @@ export type CreditsUsageRange = (typeof CREDITS_USAGE_RANGES)[number]
 export type CreditsUsageGroup = "none" | "category" | "agent" | "user" | "session"
 
 /** A `t` that holds the usage catalog. */
-export type UsageT = (
-    key: CatalogKey<typeof walletUsageCatalog>,
-    values?: TranslationValues,
-) => string
+type UsageT = (key: CatalogKey<typeof walletUsageCatalog>, values?: TranslationValues) => string
 
 /**
  * The keys that stand for "nothing there" in a group. They name a series, so they stay these
@@ -87,7 +84,7 @@ export const rangeDays = (range: number, now = Date.now()): string[] =>
 
 const TOP = 4
 
-export interface CreditsUsageChart {
+interface CreditsUsageChart {
     days: string[]
     /** Credits per day, every group together. */
     total: number[]

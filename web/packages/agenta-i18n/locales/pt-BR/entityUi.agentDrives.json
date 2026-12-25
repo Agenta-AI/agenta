@@ -1,0 +1,20 @@
+{
+    "drives": "Volumes",
+    "attachTitle": "Anexar um volume",
+    "noDrives": "Nenhum volume anexado.",
+    "home": "Início",
+    "readOnly": "Somente leitura",
+    "readOnlyNote": "O agente pode abrir os arquivos.",
+    "readWrite": "Leitura e escrita",
+    "readWriteNote": "O agente também pode adicionar, alterar e excluir arquivos.",
+    "notAvailable": "Indisponível",
+    "limitReached": "Um agente pode ter até 8 volumes.",
+    "removeBody": "O volume permanece no projeto.",
+    "drive": "Volume",
+    "selectDrive": "Selecione um volume",
+    "createNewDrive": "Criar novo volume",
+    "access": "Acesso",
+    "attach": "Anexar",
+    "attachLeaveDescription": "Salvar suas alterações para anexar este volume ao agente ou descartá-las?",
+    "removedState": "Este volume não está mais no agente."
+}

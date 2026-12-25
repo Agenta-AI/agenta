@@ -56,15 +56,9 @@ const TraceDrawerMembers = dynamic(() => import("@/features/observability/TraceD
 registerTraceDrawerSlots()
 
 /**
- * Drawers any screen can open, mounted once for the whole app.
- *
- * The trace drawer is opened by an ATOM (`openTraceDrawerAtom`), so whoever renders it decides
- * where it works. It used to be mounted inside the Observability screen alone, which meant the
- * "View trace" action on a chat turn set the atom and nothing appeared — the drawer simply was not
- * on that page.
- *
- * The router seams move with it: they must be bound wherever the drawer can open, not only where
- * the traces table lives. The slots are registered here for the same reason.
+ * Drawers any screen can open, mounted once for the whole app. The trace drawer opens by an atom
+ * (`openTraceDrawerAtom`), so it must be mounted wherever that atom can be set. Its router seams
+ * and slots are bound here for the same reason.
  */
 export const GlobalDrawers = () => {
     const router = useRouter()

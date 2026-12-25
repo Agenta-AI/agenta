@@ -30,7 +30,6 @@ vi.mock("@agenta/ui/ui", () => {
     return {
         cn: (...classes: unknown[]) => classes.filter(Boolean).join(" "),
         Input: () => null,
-        PHONE_TOUCH_TARGET_CLASS: "",
         DropdownMenu: Pass,
         DropdownMenuContent: Pass,
         DropdownMenuTrigger: Pass,
@@ -73,6 +72,22 @@ describe("AgentActionsMenu", () => {
             "Copy Slug",
             "Archive agent",
         ])
+    })
+
+    it("onExport adds Export agent before Archive agent", () => {
+        expect(labels(html({onExport: noop}))).toEqual([
+            "Open configuration",
+            "Rename",
+            "Copy Slug",
+            "Export agent",
+            "Archive agent",
+        ])
+    })
+
+    it("An archived agent offers no Export agent", () => {
+        expect(labels(html({archived: true, onRestore: noop, onExport: noop}))).not.toContain(
+            "Export agent",
+        )
     })
 
     it("An archived agent with onRestore shows Restore instead of Archive agent and Rename", () => {

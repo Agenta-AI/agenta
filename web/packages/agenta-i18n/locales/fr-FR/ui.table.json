@@ -31,5 +31,19 @@
     "tableSettings": "Paramètres du tableau",
     "toggleColumns": "Afficher ou masquer les colonnes",
     "totalItems": "{{total}} éléments au total",
-    "visibility": "Visibilité"
+    "visibility": "Visibilité",
+    "display": "Affichage",
+    "density": "Densité",
+    "densityCompact": "Compacte",
+    "densityCompactHint": "icônes et nombres",
+    "densityComfortable": "Confortable",
+    "densityComfortableHint": "badges et barres de score",
+    "columns": "Colonnes",
+    "hiddenCount_one": "{{count}} masquée",
+    "hiddenCount_many": "{{count}} masquées",
+    "hiddenCount_other": "{{count}} masquées",
+    "rowHeightShort": "Basse",
+    "rowHeightTall": "Haute",
+    "pixels": "{{size}} px",
+    "resetWidths": "Réinitialiser la largeur des colonnes"
 }

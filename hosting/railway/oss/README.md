@@ -20,15 +20,14 @@ baseline.
 - Deploy quickly using existing public images for Agenta core services.
 - Keep deployment scriptable and repeatable.
 - Use a single public gateway domain with path routing:
-  - `/` -> web
-  - `/m`, `/m/*` -> web-mobile (no prefix strip: the app is built with basePath `/m`)
+  - `/` and `/m/*` -> web-mobile (no prefix strip: the app is built with basePath `/m`;
+    it redirects `/` to `/m` and old desktop URLs to their `/m` pages)
   - `/api/` -> api
   - `/services/` -> services
 
 ## Layout
 
 - `gateway/` - lightweight Nginx gateway image for Railway
-- `web/` - web wrapper image and runtime config
 - `api/` - api wrapper image with explicit gunicorn command
 - `services/` - services wrapper image with explicit gunicorn command
 - `runner/` - agent runner image
@@ -37,19 +36,27 @@ baseline.
 - `worker-queues/` - list-parameterized worker image for taskiq queue consumers (webhooks, triggers, interactions, evaluations)
 - `cron/` - cron service image
 - `alembic/` - migration runner image
+- `web-mobile/` - web app wrapper image
 - `images/` - prebuilt wrapper image sources (`gateway`, `redis`, `seaweedfs`) pushed to GHCR for preview environments
 - `scripts/bootstrap.sh` - create project, environment, and services
 - `scripts/configure.sh` - set variables and start commands
 - `scripts/deploy-gateway.sh` - deploy gateway image from local Dockerfile
 - `scripts/smoke.sh` - quick health checks
 - `scripts/upgrade.sh` - run full in-place upgrade flow
-- `scripts/build-and-push-images.sh` - build local `api/web/web-mobile/services/runner` images and push tags
+- `scripts/build-and-push-images.sh` - build local `api/web-mobile/services/runner` images and push them to the `agenta-preview-*` packages (tags `latest` and `v*` are refused)
 - `scripts/deploy-from-images.sh` - deploy Railway services from explicit image tags
 - `scripts/preview-clone-create.sh` - create or update a PR preview environment (issue #5650)
 - `scripts/preview-clone-destroy.sh` - delete a PR preview environment (plus `--stale-hours` sweep)
 - `template/` - the preview template environment as code (definition, converge tool, GraphQL client)
 
 ## PR preview environments (CI)
+
+Railway previews use one API port. The preview script leaves the test-stack settings
+off. To test private routes on an isolated preview, set both
+`AGENTA_TEST_STACK_ENABLED=true` and `AGENTA_API_PRIVATE_ROUTES_ON_PUBLIC_PORT_ENABLED=true`
+on the `api` service and redeploy it. The API refuses to start with public access
+enabled if the marker is missing or Stripe uses a live key. Keep both settings off
+in production.
 
 A PR preview is one Railway **environment** cloned from a pre-built template
 environment inside a single shared project (~15 API calls, under a minute per
@@ -68,8 +75,9 @@ change-management protocol.
 3. **Tests (workflow 44)** run against the ready preview. The finalizer deletes
    the complete environment after all dependent tests terminate, unless an
    unexpired manual review request still needs it. Failed tests remain failed.
-4. **Independent cleanup (workflow 45)** runs every five minutes, on workflow
-   completion and on PR close/draft conversion. It handles missed finalizers,
+4. **Independent cleanup (workflow 45)** runs every five minutes and on workflow
+   completion, always with code from main. A closed or draft PR is cleaned by the
+   next sweep. It handles missed finalizers,
    deadlines and cancellation, and verifies environment absence after deletion.
    Legacy previews and abandoned acceptance environments retain a six-hour fallback.
 
@@ -131,7 +139,7 @@ Other knobs:
 
 - `RAILWAY_PREVIEW_ENV_NAME` — override the per-PR environment name (test
   cycles use `pr-clone-*` names).
-- Auth is an **account** token exported as `RAILWAY_API_TOKEN` (never
+- Auth is an **account** or **workspace** token exported as `RAILWAY_API_TOKEN` (never
   `RAILWAY_TOKEN` — the Railway CLI treats that name as project-scoped).
 
 ### Evidence
@@ -175,9 +183,12 @@ do not survive Railway environment cloning.
   `linux/amd64`.
 - Tags are content-addressed, never `latest`: `images/compute-tag.sh <dir>`
   prints `content-<12 hex>` from a deterministic hash of the directory
-  content. Unchanged content maps to a tag that already exists in GHCR, so CI
-  skips the rebuild. Each run also aliases the content manifest with the run's
-  image tag (`pr-<number>-<sha>` or `manual-<sha>`). Railway's
+  content. A job with a read-only token runs the repository scripts and
+  passes on only the tags; the job that pushes checks each tag against a
+  fixed pattern and runs no repository script. Only a run of workflow 42
+  started by hand on `main` pushes the content tag. Every other run pushes
+  the wrapper images only under the run's image tag (`pr-<number>-<sha>` or
+  `manual-<sha>`). Each run prints the digest it pushed. Railway's
   `environmentPatchCommit` no-ops when a patched tag equals the template's,
   which is why unique, disjoint tags matter.
 - The template pins one content tag per wrapper service
@@ -214,12 +225,14 @@ content, kept in lockstep by `images/verify-wrappers.sh`).
 
 ### Security Note
 
-The scripts default to compose-like placeholder values for `AGENTA_AUTH_KEY`,
-`AGENTA_CRYPT_KEY`, `AGENTA_SERVICES_INTERNAL_KEY`, `AGENTA_RUNNER_TOKEN`, and
-`POSTGRES_PASSWORD`. This is acceptable for throwaway test projects, but not
-for persistent deployments. `AGENTA_SERVICES_INTERNAL_KEY` has no fallback to
-`AGENTA_AUTH_KEY`; API and Services must receive the same dedicated value.
-For persistent deployments, set a unique value for each credential:
+`configure.sh` (and `upgrade.sh`, which runs it) stops before any change when
+`AGENTA_AUTH_KEY`, `AGENTA_CRYPT_KEY`, `AGENTA_SERVICES_INTERNAL_KEY` or
+`AGENTA_RUNNER_TOKEN` is unset, blank or `replace-me`. For an existing
+environment, export the values it already uses. Keep `AGENTA_CRYPT_KEY`
+unchanged, or the stored secrets become unreadable.
+`AGENTA_SERVICES_INTERNAL_KEY` has no fallback to `AGENTA_AUTH_KEY`; API and
+Services must receive the same dedicated value. For a new environment, set a
+unique value for each credential:
 
 ```bash
 export AGENTA_AUTH_KEY="$(openssl rand -hex 32)"
@@ -228,6 +241,11 @@ export AGENTA_SERVICES_INTERNAL_KEY="$(openssl rand -hex 32)"
 export AGENTA_RUNNER_TOKEN="$(openssl rand -hex 32)"
 export POSTGRES_PASSWORD="$(openssl rand -hex 24)"
 ```
+
+`configure.sh` also sets `AGENTA_ADMIN_KEY` and `AGENTA_MAINTENANCE_KEY`, the keys of
+the API's admin and maintenance routes, on the `api` service only. It keeps the values
+the environment has and creates new ones for a fresh environment. Export them only
+when you want to choose the values yourself.
 
 `configure.sh` creates the bundled mount store credentials on a fresh Railway
 project and reuses them on later deployments. You can provide
@@ -250,15 +268,17 @@ export RAILWAY_ENVIRONMENT_NAME="staging"
 ./hosting/railway/oss/scripts/smoke.sh
 ```
 
-#### The mobile app (`/m`)
+#### The web app (`web-mobile`)
 
-`bootstrap.sh` creates a `web-mobile` service with every environment, and the
-gateway routes `/m` and `/m/*` to it. There is no flag for it. A phone on a
-desktop route is sent to `/m`, and a laptop can open `/m` directly.
+`bootstrap.sh` creates a `web-mobile` service with every environment. It is the
+only frontend: the gateway routes `/`, `/m` and every other path that `/api` and
+`/services` do not claim to it. `web-mobile` redirects `/` to `/m` and old desktop
+URLs to their `/m` pages.
 An environment bootstrapped before `web-mobile` became standard has no such
-service; re-run `bootstrap.sh` to add it. `configure.sh` and
-`deploy-from-images.sh` configure and deploy it whenever it exists.
-`ghcr.io/agenta-ai/agenta-web-mobile` must be readable by Railway.
+service; re-run `bootstrap.sh` to add it. `configure.sh` stops when it is
+missing. `deploy-from-images.sh` requires `AGENTA_WEB_MOBILE_IMAGE` and always
+deploys it. `upgrade.sh` redeploys it from the `latest` image; use `deploy-from-images.sh` to pin
+a tag. `ghcr.io/agenta-ai/agenta-web-mobile` must be readable by Railway.
 
 ### Upgrade Existing Deployment
 
@@ -371,7 +391,7 @@ The API image defaults to docker-compose hostnames for Redis (`redis-durable:638
 
 First deploys on Railway take longer because Docker layer caches are cold. Deploy now relies mostly on readiness polling in smoke checks instead of fixed sleeps, so slower starts are less likely to fail prematurely.
 
-For GitHub preview builds, CI uses shared BuildKit registry cache tags (`buildcache-shared`) plus PR-scoped tags (`buildcache-pr-<number>`). It also builds API, web, services, and runner images in parallel matrix jobs. This keeps repeated PR builds fast and also improves first builds on new PRs by reusing layers from previous runs. Manual workflow dispatches without a PR number use `manual-<sha>` image tags and skip deploy.
+GitHub preview builds use no registry build cache. Each build starts cold. CI builds the API, web, services, and runner images in parallel matrix jobs. Manual workflow dispatches without a PR number use `manual-<sha>` image tags and skip deploy.
 
 ### SDK source in preview builds
 
@@ -421,8 +441,11 @@ accounting) and stays around 15 calls per preview cycle.
 
 ## Notes
 
-- This fast-start flow keeps auth minimal (`AGENTA_LICENSE=oss`).
-- CI is wired for Railway preview environments via `.github/workflows/14-check-pr-preview.yml` (automatic PR preview entrypoint: build, deploy, tests, cleanup), `.github/workflows/42-railway-build.yml` (reusable/manual image build), `.github/workflows/44-railway-tests.yml` (reusable post-deploy tests), `.github/workflows/45-railway-cleanup.yml` (five-minute sweep, PR close/draft conversion, and workflow-completion reconciliation), `.github/workflows/46-railway-preview-comment.yml` (`/preview` comment entrypoint), `.github/workflows/47-railway-template-drift.yml` (daily template drift check), `.github/workflows/48-railway-clone-preview-test.yml` (opt-in real-provider acceptance harness), `.github/workflows/49-railway-lifecycle.yml` (reusable per-PR lifecycle controller for create/deploy/finish/sweep), and `.github/workflows/50-railway-lifecycle-checks.yml` (offline lifecycle regression tests). Workflows 41 and 43 were removed; setup and deploy are now folded into the lifecycle controller.
+- The API containers (api, workers, cron, alembic) do not set `AGENTA_LICENSE`. They get their
+  databases from `POSTGRES_URI_*`, which `configure.sh` sets. The web, web-mobile and services
+  containers keep `AGENTA_LICENSE=oss`: the web entrypoint uses it to pick the classic `/w`
+  build, and the services use it for the default of provider keys from the environment.
+- CI is wired for Railway preview environments via `.github/workflows/14-check-pr-preview.yml` (automatic PR preview entrypoint: build, deploy, tests, cleanup), `.github/workflows/42-railway-build.yml` (reusable/manual image build), `.github/workflows/44-railway-tests.yml` (reusable post-deploy tests), `.github/workflows/45-railway-cleanup.yml` (five-minute sweep and workflow-completion reconciliation, which also clean closed and draft PRs), `.github/workflows/46-railway-preview-comment.yml` (`/preview` comment entrypoint), `.github/workflows/47-railway-template-drift.yml` (daily template drift check), `.github/workflows/48-railway-clone-preview-test.yml` (opt-in real-provider acceptance harness), `.github/workflows/49-railway-lifecycle.yml` (reusable per-PR lifecycle controller for create/deploy/finish/sweep), and `.github/workflows/50-railway-lifecycle-checks.yml` (offline lifecycle regression tests). Workflows 41 and 43 were removed; setup and deploy are now folded into the lifecycle controller.
 - Postgres and Redis are provisioned as image-backed services with explicit volume mounts.
 - Redis now gets a `/data` volume during bootstrap for persistence.
 - `configure.sh` sets `RAILWAY_RUN_UID=0` and `RAILWAY_RUN_GID=0` on the Redis

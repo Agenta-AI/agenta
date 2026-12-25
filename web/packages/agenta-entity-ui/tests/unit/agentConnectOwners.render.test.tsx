@@ -91,7 +91,12 @@ const render = async (element: ReturnType<typeof createElement>, store = createS
 
 const catalogElement = () =>
     createElement(IntegrationCatalog, {
-        adding: {integrationRows: [], onAddIntegration, onAddPersonalIntegration},
+        adding: {
+            integrationRows: [],
+            onAddIntegration,
+            onAddAccount: vi.fn(),
+            onAddPersonalIntegration,
+        },
         onConnect,
     })
 
@@ -218,10 +223,11 @@ describe("Add integration: Connect, then attach", () => {
         await act(async () => created({slug: "mine", owner: "user"}))
         personal.connections = [{slug: "mine", integration_key: "gmail", flags: valid}]
         await render(catalogElement())
-        expect(onAddPersonalIntegration).toHaveBeenCalledWith({
-            provider: "composio",
-            integration: "gmail",
-        })
+        // No existing entry to name: the second argument is empty.
+        expect(onAddPersonalIntegration).toHaveBeenCalledWith(
+            {provider: "composio", integration: "gmail"},
+            undefined,
+        )
         expect(onAddIntegration).not.toHaveBeenCalled()
     })
 })
@@ -266,7 +272,7 @@ describe("the catalog with no agent (chat, playground, prompts)", () => {
 })
 
 describe("an app with several connections and no agent", () => {
-    it("opens to manage each connection, with no way to add", async () => {
+    it("lists each connection as its own row to manage, with no way to add", async () => {
         catalog.connections = [
             {
                 slug: "gmail-work",
@@ -284,11 +290,10 @@ describe("an app with several connections and no agent", () => {
             },
         ]
         await render(createElement(IntegrationCatalog, {onConnect}))
-        const row = document.querySelector<HTMLElement>('[role="button"][aria-label="Gmail"]')
-        expect(row).not.toBeNull()
-        await act(async () => row!.click())
+        // One row per connection, each with its own menu; no app row to open first.
         expect(document.body.textContent).toContain("Work")
         expect(document.body.textContent).toContain("Backup")
-        expect(document.body.textContent).not.toContain("Add Work")
+        expect(document.querySelectorAll('[aria-label="Connection actions"]')).toHaveLength(2)
+        expect(document.querySelector('[aria-label^="Add "]')).toBeNull()
     })
 })

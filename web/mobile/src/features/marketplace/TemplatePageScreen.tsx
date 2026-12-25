@@ -5,9 +5,9 @@ import {
 } from "@agenta/entities/workflow"
 import {useT} from "@agenta/i18n"
 import marketplaceCatalog from "@agenta/i18n/catalogs/marketplace.page"
-import {pageContentWidthClass} from "@agenta/ui/components/page-width"
 import {LoadError} from "@agenta/ui/components/presentational"
-import {LoadingButton} from "@agenta/ui/ui"
+import {LoadingButton} from "@agenta/ui/composed"
+import {pageContentWidthClass} from "@agenta/ui/layout"
 import {useAtomValue, useSetAtom} from "jotai"
 
 import {PageTitle} from "@/components/PageTitle"
@@ -17,7 +17,7 @@ import {useScrollFade} from "@/lib/useScrollFade"
 import {useNewAgentAction} from "../agents/useNewAgentAction"
 import {useBindProjectContext} from "../context/useBindProjectContext"
 import {AppShell} from "../nav/AppShell"
-import {NavDrawer} from "../nav/NavDrawer"
+import {PageBackBar} from "../page-layout/PageBackBar"
 
 import {TemplateNotFound} from "./states/TemplateNotFound"
 import {TemplatePageSkeleton} from "./states/TemplatePageSkeleton"
@@ -58,9 +58,10 @@ export const TemplatePageScreen = ({
                     onScroll={fade.onScroll}
                     scrollStyle={fade.style}
                     header={
-                        <div className="box-border flex shrink-0 items-center gap-2 px-4 pb-1 pt-3 lg:hidden">
-                            <NavDrawer workspaceId={workspaceId} projectId={projectId} />
-                        </div>
+                        <PageBackBar
+                            back={{label: t("marketplace.page.title"), href: marketplaceHref}}
+                            column={`box-border px-4 ${PAGE_FRAME}`}
+                        />
                     }
                     footer={
                         template ? (
@@ -76,7 +77,7 @@ export const TemplatePageScreen = ({
                         ) : undefined
                     }
                 >
-                    <div className={`min-w-0 px-4 pb-12 pt-3 lg:pt-14 ${PAGE_FRAME}`}>
+                    <div className={`min-w-0 px-4 pb-12 pt-6 lg:pt-14 ${PAGE_FRAME}`}>
                         {template ? (
                             <TemplatePage
                                 template={template}

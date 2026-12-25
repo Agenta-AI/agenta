@@ -8,6 +8,7 @@ from uuid import UUID, uuid4
 
 from sqlalchemy.exc import IntegrityError
 
+from oss.src.core.channels.redaction import ONE_TIME_DATA_KEYS
 from oss.src.core.channels.dtos import (
     channel_agent_references,
     ChannelAgent,
@@ -76,12 +77,14 @@ from oss.src.core.channels.types import (
     ChannelGrantRuleInvalid,
     ChannelInboxEnqueueFailed,
     ChannelLocatorIncomplete,
+    ChannelNotSupported,
     ChannelsError,
     ChannelSetupFieldInvalid,
     ChannelSpaceNotFound,
     ChannelThreadNotFound,
 )
 from oss.src.core.channels import people
+from oss.src.core.channels.adapters.bridge.adapter import validate_bridge_delivery_url
 from oss.src.core.channels.utils import (
     compose_external_key,
     evaluate_grant_effect,
@@ -207,6 +210,9 @@ class ChannelsService:
         capabilities = await adapter.fetch_capabilities(connection=None)
 
         _check_setup_field_patterns(capabilities=capabilities, connection=connection)
+
+        if connection.channel == "bridge":
+            validate_bridge_delivery_url(connection.data)
 
         # Only we can issue a bridge credential -- no platform does. When the
         # caller supplied none, mint one here rather than leaving the
@@ -438,6 +444,7 @@ class ChannelsService:
             project_id=project_id,
             user_id=user_id,
             connection=ChannelConnectionEdit(**edit),
+            reconnect=True,
         )
         if reconnected is None:
             raise ChannelConnectionNotFound(connection_id=existing_connection.id)
@@ -484,6 +491,9 @@ class ChannelsService:
 
         adapter = self.adapter_registry.get(connection.channel)
         capabilities = await adapter.fetch_capabilities(connection=None)
+
+        if connection.channel == "bridge":
+            validate_bridge_delivery_url(connection.data)
 
         discovered = await adapter.verify_connection(
             connection=connection,
@@ -760,9 +770,13 @@ class ChannelsService:
         user_id: UUID,
         #
         connection: ChannelConnectionEdit,
+        #
+        reconnect: bool = False,
     ) -> Optional[ChannelConnection]:
         """Rename, re-slug, rotate credentials. `channel`/`external_key`
-        never move -- rotation re-verifies but leaves the identity alone."""
+        never move -- rotation re-verifies but leaves the identity alone.
+        `reconnect` marks data this service composed for a new connect, which
+        carries newly minted one-time values."""
 
         existing = await self.channels_dao.fetch_connection(
             project_id=project_id,
@@ -771,7 +785,16 @@ class ChannelsService:
         if existing is None:
             return None
 
-        connection = _layer_connection_edit(existing=existing, edit=connection)
+        if existing.channel == "bridge":
+            stored = existing.data if isinstance(existing.data, dict) else {}
+            edited = connection.data if isinstance(connection.data, dict) else {}
+            # Resending the stored URL (a rename, a deactivation) is not a change.
+            if edited.get("delivery_url") != stored.get("delivery_url"):
+                validate_bridge_delivery_url(connection.data)
+
+        connection = _layer_connection_edit(
+            existing=existing, edit=connection, reconnect=reconnect
+        )
 
         rotated_credentials = bool(connection.credentials)
         if connection.credentials:
@@ -1751,8 +1774,11 @@ class ChannelsService:
         *,
         project_id: UUID,
         connection_id: UUID,
+        member_only: bool = False,
     ) -> List[ChannelSpaceCandidate]:
-        """Ask the adapter which places the app can see. Persists nothing."""
+        """Ask the adapter which places the app can see. Persists nothing.
+        `member_only` asks only for the places the bot is in, which skips
+        paging the whole workspace."""
 
         connection = await self.fetch_connection(
             project_id=project_id,
@@ -1762,7 +1788,14 @@ class ChannelsService:
             raise ChannelConnectionNotFound(connection_id=connection_id)
 
         adapter = self.adapter_registry.get(connection.channel)
-        candidates = await adapter.discover_spaces(connection=connection)
+        if member_only:
+            try:
+                candidates = await adapter.list_member_spaces(connection=connection)
+            except ChannelNotSupported:
+                # A platform that cannot list memberships (Telegram) lists what it sees.
+                candidates = await adapter.discover_spaces(connection=connection)
+        else:
+            candidates = await adapter.discover_spaces(connection=connection)
 
         configured = await self.channels_dao.query_spaces(
             project_id=project_id,
@@ -3116,6 +3149,8 @@ def _compose_connection_data(
         key: value for key, value in locator_input.items() if key not in key_fields
     }
 
+    # The credential reference is the server's to set, never the caller's.
+    extra.pop("credential_secret_id", None)
     data: Dict[str, Any] = {"connection_locator": connection_locator, **extra}
     if credential_secret_id is not None:
         data["credential_secret_id"] = str(credential_secret_id)
@@ -3430,14 +3465,34 @@ def _filter_thread_events(
     return kept
 
 
+def _with_stored_credential_reference(
+    data: Dict[str, Any], existing_data: Dict[str, Any]
+) -> Dict[str, Any]:
+    """`data` with the stored credential reference: only a credential rotation sets
+    it, never a caller's `data`."""
+    data.pop("credential_secret_id", None)
+    if existing_data.get("credential_secret_id"):
+        data["credential_secret_id"] = existing_data["credential_secret_id"]
+    return data
+
+
 def _layer_connection_edit(
-    *, existing: ChannelConnection, edit: ChannelConnectionEdit
+    *,
+    existing: ChannelConnection,
+    edit: ChannelConnectionEdit,
+    reconnect: bool = False,
 ) -> ChannelConnectionEdit:
     """The edit the DAO writes: the stored row with the sent fields laid over
     it. `data` merges key by key, so a rename keeps the credential reference
-    and the locator; `flags` merges field by field."""
+    and the locator; `flags` merges field by field. One-time keys are
+    taken only from a reconnect, never from a caller's edit."""
     sent = edit.model_dump(exclude_unset=True)
     existing_data = existing.data if isinstance(existing.data, dict) else {}
+    sent_data = {
+        key: value
+        for key, value in (edit.data or {}).items()
+        if reconnect or key not in ONE_TIME_DATA_KEYS
+    }
     merged = {
         "id": existing.id,
         "slug": existing.slug,
@@ -3445,7 +3500,9 @@ def _layer_connection_edit(
         "description": existing.description,
         "tags": existing.tags,
         "meta": existing.meta,
-        "data": {**existing_data, **(edit.data or {})}
+        "data": _with_stored_credential_reference(
+            {**existing_data, **sent_data}, existing_data
+        )
         if "data" in sent
         else dict(existing_data),
         "credentials": edit.credentials,

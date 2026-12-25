@@ -7,14 +7,17 @@ import type {
     SidebarSelection,
     SidebarSlotContext,
 } from "@agenta/navigation"
-import {SidebarLogo, SidebarToggleButton} from "@agenta/navigation-ui"
+import {SidebarToggleButton} from "@agenta/navigation-ui"
+import {useAtomValue} from "jotai"
 import {useRouter} from "next/router"
 
 import {useDeveloperViewEnabled} from "../developer/developerViewAccess"
 import {CreditsRemainingWidget} from "../wallet/CreditsRemainingWidget"
 
 import {DrawerProjectSwitcher} from "./DrawerProjectSwitcher"
+import {hiddenSidebarSectionsAtom} from "./sidebarSections"
 import {MOBILE_NAV_SCOPE_ID, useMobileBottomNavItems, useMobileNavItems} from "./useMobileNavItems"
+import {usePageArrangement, type SectionPage} from "./usePageArrangement"
 
 /**
  * Mobile's scope for the SHARED `SidebarShell` — the same header/sections/footer contract the
@@ -27,6 +30,9 @@ import {MOBILE_NAV_SCOPE_ID, useMobileBottomNavItems, useMobileNavItems} from ".
  */
 /** The Prompts developer row's key, as `developerNavItems` builds it (`developer-view-<id>`). */
 const PROMPTS_ROW_KEY = "developer-view-prompts"
+
+/** The Sessions page's link in "More", shown while the Sessions list is hidden. */
+const SESSIONS_PAGE_KEY = "mobile-sessions-page"
 
 /**
  * The row an app page belongs to. An app's overview and playground sit under `/apps/<id>`, which
@@ -71,13 +77,36 @@ const createMobileNavScope = (workspaceId: string, projectId: string): SidebarSc
     }
 
     const useSections = (): SidebarSection[] => {
-        const items = useMobileNavItems(projectURL)
+        const {pages, sessions, defaultHidden} = useMobileNavItems(projectURL)
+        // The Sessions page stays reachable from "More" while its list is hidden.
+        const sessionsLink = sessions.link
+        const sessionsTitle = sessions.title
+        const sessionsIcon = sessions.icon
+        const sectionPages = useMemo<SectionPage[]>(
+            () => [
+                {
+                    section: "sessions",
+                    page: {
+                        key: SESSIONS_PAGE_KEY,
+                        title: sessionsTitle,
+                        icon: sessionsIcon,
+                        link: sessionsLink,
+                    },
+                },
+            ],
+            [sessionsIcon, sessionsLink, sessionsTitle],
+        )
+        const {visible, arrange} = usePageArrangement(pages, defaultHidden, sectionPages)
         const bottomItems = useMobileBottomNavItems(projectURL)
+        const sessionsShown = !useAtomValue(hiddenSidebarSectionsAtom).includes("sessions")
 
         return useMemo(
             () => [
-                {key: "project", items},
-                // `vertical` mirrors the desktop rail: Help & Docs opens as a flyout, not inline.
+                {key: "pages", items: visible, arrange},
+                ...(sessionsShown
+                    ? [{key: "sessions", items: [sessions], dividerBefore: true}]
+                    : []),
+                // `vertical`: Help & Docs opens as a flyout, not inline.
                 {
                     key: "bottom",
                     items: bottomItems,
@@ -85,24 +114,30 @@ const createMobileNavScope = (workspaceId: string, projectId: string): SidebarSc
                     mode: "vertical",
                 },
             ],
-            [items, bottomItems],
+            [visible, arrange, sessions, sessionsShown, bottomItems],
         )
     }
 
-    // Docked at lg+, so it carries the desktop's collapse toggle; in the drawer `onDismiss`
-    // arrives and the same button becomes the sheet's close.
-    const Header = ({collapsed, onDismiss}: SidebarSlotContext) => (
-        <SidebarLogo collapsed={collapsed} toggle={<SidebarToggleButton onDismiss={onDismiss} />} />
-    )
+    // The project switcher heads the rail; in the drawer `onDismiss` turns the toggle into a close.
+    const Header = ({collapsed, onDismiss}: SidebarSlotContext) => {
+        const toggle = <SidebarToggleButton onDismiss={onDismiss} />
+        if (collapsed)
+            return <div className="flex h-12 shrink-0 items-center justify-center">{toggle}</div>
+        return (
+            <DrawerProjectSwitcher
+                workspaceId={workspaceId}
+                projectId={projectId}
+                side="bottom"
+                trailing={toggle}
+            />
+        )
+    }
 
-    // Forwarded, or the switcher keeps its expanded padding inside the 48px rail.
-    const AfterBottom = ({collapsed}: {collapsed: boolean}) => (
-        <DrawerProjectSwitcher
-            workspaceId={workspaceId}
-            projectId={projectId}
-            collapsed={collapsed}
-        />
-    )
+    // The icon rail has no room in its header, so the switcher waits at the bottom there.
+    const AfterBottom = ({collapsed}: {collapsed: boolean}) =>
+        collapsed ? (
+            <DrawerProjectSwitcher workspaceId={workspaceId} projectId={projectId} collapsed />
+        ) : null
 
     const Footer = ({collapsed}: SidebarSlotContext) => (
         <CreditsRemainingWidget

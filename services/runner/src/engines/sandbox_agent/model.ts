@@ -1,5 +1,6 @@
 import type { AgentRunRequest } from "../../protocol.ts";
 import { harnessKindOf } from "../../harness-kind.ts";
+import { piProviderId } from "./pi-model-config.ts";
 
 type Log = (message: string) => void;
 
@@ -119,6 +120,28 @@ export function pickModel(allowed: string[], wanted?: string): string | undefine
     allowed.find((id) => id !== wanted && stripContextHint(id) === wanted);
   if (match) return match;
   return pickTierAlias(allowed, wanted) ?? bareTierAliasForHinted(allowed, wanted);
+}
+
+/**
+ * Whether the harness runs a different model from the one the runner asked for: a tier alias
+ * for a concrete Claude id, another context variant, the harness default, or the same id on
+ * another provider. A spelling change alone is the same model: Pi's `google/x` for `gemini/x`,
+ * or a bare id under the provider prefix the harness names it with.
+ */
+export function modelSubstituted(wanted?: string, selected?: string): boolean {
+  if (!wanted || selected === wanted) return false;
+  if (!selected) return true;
+  const split = (id: string): [string | undefined, string] => {
+    const slash = id.indexOf("/");
+    return slash < 0 ? [undefined, id] : [id.slice(0, slash), id.slice(slash + 1)];
+  };
+  const [wantedProvider, wantedId] = split(wanted);
+  const [selectedProvider, selectedId] = split(selected);
+  if (wantedId !== selectedId) return true;
+  return (
+    wantedProvider !== undefined &&
+    piProviderId(wantedProvider) !== piProviderId(selectedProvider)
+  );
 }
 
 /**

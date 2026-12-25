@@ -2,7 +2,6 @@
 title: "App tools and triggers"
 sidebar_label: "App tools and triggers"
 description: "What an agent can connect to on a self-hosted deployment: which tools and triggers work out of the box, which need Composio, and why code tools are disabled."
-slug: /self-host/app-tools-and-triggers
 sidebar_position: 5
 ---
 
@@ -49,7 +48,7 @@ Pick the posture that matches your deployment.
 
 ### Posture 1: nobody untrusted can create MCP connections
 
-This is the posture the four Docker Compose env templates ship:
+This is the posture the two `.dev` Docker Compose env templates ship. The `.gh` templates and the Helm example values files ship posture 2. To use posture 1, set:
 
 ```bash
 AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED=true
@@ -65,8 +64,7 @@ version a `.gh` deployment refused the save with a `400` even with the line abov
 Recreate the api container so it reads the change:
 
 ```bash
-docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml \
-  --env-file hosting/docker-compose/oss/.env.oss.gh up -d api
+bash hosting/docker-compose/run.sh --oss --gh --env-file .env.oss.gh --no-tunnel --up api
 ```
 
 ### Posture 2: people you do not trust can create MCP connections
@@ -116,7 +114,7 @@ server's hostname in `AGENTA_MCP_GATEWAY_HOST_ALLOWLIST`. On 0.119.0 this check 
 **`gateway_insecure_endpoint`** during a run. Unrelated to the MCP server's address. It means your
 own Agenta deployment is reached over plain HTTP at a non-loopback address, so Agenta will not send
 the run its gateway credential. See
-[Reaching the gateway over plain HTTP](/self-host/configuration#agenta-gateways).
+[Reaching the gateway over plain HTTP](/self-host/reference/configuration#agenta-gateways).
 
 ## App tools and event triggers need Composio
 
@@ -142,11 +140,10 @@ COMPOSIO_API_KEY=your-composio-api-key
 Recreate the stack so the API picks it up:
 
 ```bash
-docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml \
-  --env-file hosting/docker-compose/oss/.env.oss.gh up -d
+bash hosting/docker-compose/run.sh --oss --gh --env-file .env.oss.gh --no-tunnel --up
 ```
 
-See [Configuration](/self-host/configuration#composio) for the full list of Composio variables.
+See [Configuration](/self-host/reference/configuration#composio) for the full list of Composio variables.
 
 ## Code tools are disabled
 

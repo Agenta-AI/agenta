@@ -12,6 +12,7 @@ from uuid import uuid4
 import pytest
 
 from oss.tests.pytest.acceptance.sharing.support import (
+    service_key,
     agent_access_row,
     mock_parameters,
 )
@@ -71,8 +72,8 @@ def test_simple_edit_to_an_agent_gives_the_person_ownership(sharing_cast):
     }
 
 
-def test_simple_edit_by_an_api_key_leaves_the_agent_ownerless(sharing_cast):
-    alice_key = sharing_cast.alice_key
+def test_simple_edit_by_a_service_key_leaves_the_agent_ownerless(sharing_cast):
+    alice_key = service_key(sharing_cast["dana"])
     workflow = _plain_workflow(alice_key)
 
     _edit_to_agent(alice_key, workflow["id"])

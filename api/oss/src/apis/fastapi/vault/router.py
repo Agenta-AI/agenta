@@ -419,8 +419,9 @@ class VaultRouter:
 
     @staticmethod
     async def _managed_organization(request: Request) -> Optional[UUID]:
-        """The request's organization when the caller may manage its connections: a
-        browser-session owner or admin (`decide_organization`), never project RBAC."""
+        """The request's organization when the caller may manage its connections: an
+        owner or admin acting as a person, in the app or with a personal key
+        (`decide_organization`), never project RBAC."""
         raw = getattr(request.state, "organization_id", None)
         if not raw:
             return None

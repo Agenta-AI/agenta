@@ -6,6 +6,7 @@ from fastapi import APIRouter, Body, Request, status, HTTPException, Depends
 from fastapi.encoders import jsonable_encoder
 from pydantic import ValidationError
 
+from oss.src.apis.fastapi.shared.headers import HeaderMaskingRoute
 from oss.src.utils.env import env
 from oss.src.utils.logging import get_module_logger
 from oss.src.utils.exceptions import intercept_exceptions, suppress_exceptions
@@ -23,7 +24,7 @@ from oss.src.core.embeds.exceptions import (
 )
 from oss.src.apis.fastapi.git.exceptions import handle_git_exceptions
 from oss.src.apis.fastapi.workflows.exceptions import handle_workflow_exceptions
-from oss.src.core.workflows.change_set import ChangeSetError
+from oss.src.core.workflows.change_set import ChangeSetError, segment_name
 from oss.src.core.workflows.service import (
     RevisionConflictError,
     WorkflowsService,
@@ -147,6 +148,19 @@ def _overlaps_sandbox_credentials(path: tuple[str, ...]) -> bool:
     return path[:common] == _SANDBOX_CREDENTIAL_PATH[:common]
 
 
+def _target_names(target: list) -> tuple[str, ...]:
+    """A delta target as names, by the change-set engine's own rule, so an item operation
+    on one credential counts as a change of the credentials. The names stop at a segment
+    that names nothing."""
+    names = []
+    for segment in target:
+        name = segment_name(segment)
+        if not isinstance(name, str):
+            break
+        names.append(name)
+    return tuple(names)
+
+
 def _changes_sandbox_credentials(value: Any, path: tuple[str, ...] = ()) -> bool:
     if hasattr(value, "model_dump"):
         value = value.model_dump(mode="json", exclude_none=True)
@@ -161,12 +175,8 @@ def _changes_sandbox_credentials(value: Any, path: tuple[str, ...] = ()) -> bool
             if _changes_sandbox_credentials(child, next_path):
                 return True
     elif isinstance(value, list):
-        if (
-            path[-1:] in (("target",), ("path",))
-            and value
-            and all(isinstance(item, str) for item in value)
-        ):
-            if _overlaps_sandbox_credentials(tuple(value)):
+        if path[-1:] in (("target",), ("path",)) and value:
+            if _overlaps_sandbox_credentials(_target_names(value)):
                 return True
         if path[-1:] == ("remove",):
             for item in value:
@@ -222,7 +232,7 @@ class WorkflowsRouter:
         # Set at wiring, after the gateway services it reads exist.
         self.requirements_service: Optional[AgentRequirementsService] = None
 
-        self.router = APIRouter()
+        self.router = APIRouter(route_class=HeaderMaskingRoute)
 
         # WORKFLOW CATALOG -----------------------------------------------------
 
@@ -2585,7 +2595,7 @@ class SimpleWorkflowsRouter:
     ):
         self.simple_workflows_service = simple_workflows_service
 
-        self.router = APIRouter()
+        self.router = APIRouter(route_class=HeaderMaskingRoute)
 
         self.router.add_api_route(
             "/",

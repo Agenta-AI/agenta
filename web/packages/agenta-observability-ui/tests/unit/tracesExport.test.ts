@@ -1,4 +1,3 @@
-import type {ColumnDefs} from "@agenta/ui/table"
 import {describe, expect, it, vi} from "vitest"
 
 const queryAllAnnotations = vi.fn()
@@ -8,53 +7,8 @@ vi.mock("@agenta/entities/annotation/dto", () => ({
         Object.fromEntries(annotations.map((a) => [a.slug, a.metrics])),
 }))
 
-const {collectEvaluatorSlugs, formatEvaluatorMetrics, makeEvaluatorMetricsEnrichment} =
+const {formatEvaluatorMetrics, makeEvaluatorMetricsEnrichment} =
     await import("../../src/table/useTracesExport")
-
-/**
- * Evaluator columns used to vanish from the CSV without a word: their metrics live on linked
- * annotations rather than on the span, and their leaf columns carry `title: null` (the header
- * cell is hidden, the cell draws its own label), so the title-based header selection could not
- * see them at all. Their KEYS are the evaluator slugs, which is the hook the export needs.
- */
-
-interface Row {
-    key: string
-    [k: string]: unknown
-}
-
-const columns = [
-    {title: "Name", key: "name", dataIndex: "name"},
-    {
-        title: "Evaluators",
-        key: "evaluators",
-        children: [
-            {title: null, key: "accuracy"},
-            {title: null, key: "toxicity"},
-        ],
-    },
-    {title: "Cost", key: "cost", dataIndex: "cost"},
-] as unknown as ColumnDefs<Row>
-
-describe("collectEvaluatorSlugs", () => {
-    it("finds title-less evaluator leaves by key", () => {
-        expect(collectEvaluatorSlugs(columns)).toEqual(["accuracy", "toxicity"])
-    })
-
-    it("returns nothing when the evaluators group is not present", () => {
-        const withoutEvaluators = columns.filter(
-            (column) => String((column as {key?: unknown}).key) !== "evaluators",
-        ) as ColumnDefs<Row>
-        expect(collectEvaluatorSlugs(withoutEvaluators)).toEqual([])
-    })
-
-    it("does not mistake another group's children for evaluators", () => {
-        const other = [
-            {title: "Usage", key: "usage", children: [{title: "Tokens", key: "tokens"}]},
-        ] as unknown as ColumnDefs<Row>
-        expect(collectEvaluatorSlugs(other)).toEqual([])
-    })
-})
 
 describe("formatEvaluatorMetrics", () => {
     it("reads booleans as their latest value and numbers as the average, like the cell", () => {

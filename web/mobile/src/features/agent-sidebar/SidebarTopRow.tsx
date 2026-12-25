@@ -1,11 +1,6 @@
-import {useContext, type ReactNode} from "react"
+import type {ReactNode} from "react"
 
-import {SidebarLayoutContext} from "@agenta/navigation-ui"
-
-const ROW =
-    "flex w-full shrink-0 items-center border-0 border-b border-solid border-[var(--ag-shell-line)]"
-
-/** The top row of a scope's sidebar: Back and the collapse toggle (the phone sheet: its close). */
+/** A scope sidebar's top row: Back and the collapse toggle; collapsed, the toggle sits above Back. */
 export const SidebarTopRow = ({
     collapsed,
     back,
@@ -15,16 +10,18 @@ export const SidebarTopRow = ({
     back: ReactNode
     toggle: ReactNode
 }) => {
-    const phone = useContext(SidebarLayoutContext) === "phone"
-    return (
-        <>
-            <div
-                className={`${ROW} ${phone ? "h-[52px]" : "h-12"} ${collapsed ? "justify-center" : phone ? "justify-between pl-1.5 pr-1" : "justify-between px-1.5"}`}
-            >
-                {collapsed ? toggle : back}
-                {!collapsed && toggle}
+    if (collapsed)
+        return (
+            <div className="flex w-full shrink-0 flex-col items-center justify-center gap-1 pb-1 pt-2">
+                {toggle}
+                {back}
             </div>
-            {collapsed && <div className={`${ROW} h-12 justify-center`}>{back}</div>}
-        </>
+        )
+    return (
+        // pr-2.5: the toggle's glyph ends on the right line, 16px from the edge.
+        <div className="flex h-12 w-full shrink-0 items-center justify-between gap-0.5 pl-2 pr-2.5">
+            {back}
+            {toggle}
+        </div>
     )
 }

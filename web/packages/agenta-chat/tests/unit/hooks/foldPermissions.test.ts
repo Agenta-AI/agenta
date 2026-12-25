@@ -11,20 +11,32 @@ import {describe, expect, it} from "vitest"
 import {foldPermissions} from "../../../src/hooks/useAlwaysAllowTool"
 
 const harnessConfig = () => ({harness: {permissions: {allow: [], ask: [], deny: []}}})
+const gates = (...toolNames: string[]) => toolNames.map((toolName) => ({toolName}))
+
+const agentaTools = (parameters: Record<string, unknown> | null) =>
+    (
+        (parameters?.tools as {type?: string; tools?: Record<string, string>}[]).find(
+            (tool) => tool.type === "agenta_tools",
+        ) ?? {}
+    ).tools
 
 describe("foldPermissions", () => {
     it("lands every harness tool in one config, not just the last", () => {
-        const {next, applied} = foldPermissions(harnessConfig(), ["bash", "Write", "Read"], true)
+        const {next, applied} = foldPermissions(
+            harnessConfig(),
+            gates("bash", "Write", "Read"),
+            true,
+        )
 
         // The rule list stores the canonical built-in name; `applied` keeps the gate name verbatim.
         expect(applied.map((entry) => entry.toolName)).toEqual(["bash", "Write", "Read"])
         expect(readHarnessAllowList(next)).toEqual(["Bash", "Write", "Read"])
     })
 
-    it("skips a tool that can never be auto-allowed, and keeps the rest", () => {
+    it("skips a tool that no field can allow, and keeps the rest", () => {
         const {next, applied} = foldPermissions(
             harnessConfig(),
-            ["bash", "commit_revision", "mcp__notion__search", "Write"],
+            gates("bash", "request_input", "mcp__notion__search", "Write"),
             true,
         )
 
@@ -33,21 +45,41 @@ describe("foldPermissions", () => {
     })
 
     it("collapses a repeated tool to one entry", () => {
-        const {next, applied} = foldPermissions(harnessConfig(), ["bash", "bash"], true)
+        const {next, applied} = foldPermissions(harnessConfig(), gates("bash", "bash"), true)
 
         expect(applied).toHaveLength(1)
         expect(readHarnessAllowList(next)).toEqual(["Bash"])
     })
 
+    it("collapses one Agenta tool named by two harnesses to one write", () => {
+        const config = {
+            harness: {permissions: {allow: []}},
+            tools: [{type: "agenta_tools", tools: {start_session: "ask", commit_revision: "ask"}}],
+        }
+        const {next, applied} = foldPermissions(
+            config,
+            gates("start_session", "mcp__agenta-tools__start_session", "commit_revision"),
+            true,
+        )
+
+        expect(applied.map((entry) => entry.toolName)).toEqual(["start_session", "commit_revision"])
+        expect(agentaTools(next)).toEqual({start_session: "allow", commit_revision: "allow"})
+        expect(readHarnessAllowList(next)).toEqual([])
+    })
+
     it("reverses the whole batch when allowed is false", () => {
-        const {next: granted} = foldPermissions(harnessConfig(), ["bash", "Write"], true)
-        const {next: revoked} = foldPermissions(granted, ["bash", "Write"], false)
+        const {next: granted} = foldPermissions(harnessConfig(), gates("bash", "Write"), true)
+        const {next: revoked} = foldPermissions(granted, gates("bash", "Write"), false)
 
         expect(readHarnessAllowList(revoked)).toEqual([])
     })
 
-    it("applies nothing when no name is grantable", () => {
-        const {applied} = foldPermissions(harnessConfig(), ["commit_revision", "test_run"], true)
+    it("applies nothing when no gate has a field", () => {
+        const {applied} = foldPermissions(
+            harnessConfig(),
+            gates("request_secret", "mcp__linear__create_issue"),
+            true,
+        )
 
         expect(applied).toEqual([])
     })

@@ -43,6 +43,8 @@ export interface SidebarSessionFilters {
     status: SidebarSessionStatusFilter
     activity: SidebarSessionActivityFilter
     type: SidebarSessionTypeFilter
+    /** Show sessions that an agent in another session started, under their parent. */
+    childSessions: boolean
 }
 
 export const DEFAULT_SIDEBAR_SESSION_FILTERS: SidebarSessionFilters = {
@@ -55,6 +57,8 @@ export const DEFAULT_SIDEBAR_SESSION_FILTERS: SidebarSessionFilters = {
     activity: "7d",
     // CHAT, not all: a schedule that runs hourly would bury the conversations you are having.
     type: "chat",
+    // On: the sessions an agent started sit under their parent. Off hides them, and dots the menu.
+    childSessions: true,
 }
 
 // Persisted, not in-memory: a hot module swap re-creates every atomFamily instance, so an
@@ -84,6 +88,18 @@ export const setSidebarSessionFilterDefaults = (
 ): void => {
     scopeDefaults.set(scopeId, overrides)
 }
+
+// How many sessions each agent heading of a scope shows. Registered by the host at module load.
+const agentHeadingLimits = new Map<string, number>()
+
+/** Limit each agent heading of a scope to its latest `limit` sessions. */
+export const setSidebarSessionAgentHeadingLimit = (scopeId: string, limit: number): void => {
+    agentHeadingLimits.set(scopeId, limit)
+}
+
+/** The scope's agent heading limit, if it has one. */
+export const sidebarSessionAgentHeadingLimit = (scopeId: string): number | undefined =>
+    agentHeadingLimits.get(scopeId)
 
 /** The defaults a scope resets to. */
 export const sidebarSessionFilterDefaults = (scopeId: string): SidebarSessionFilters => ({

@@ -49,12 +49,12 @@ import {useT} from "@agenta/i18n"
 import driveBrowserCatalog from "@agenta/i18n/catalogs/entityUi.driveBrowser"
 import driveExplorerCatalog from "@agenta/i18n/catalogs/entityUi.driveExplorer"
 import {projectIdAtom} from "@agenta/shared/state"
-import {InputAffix as Input} from "@agenta/ui/ui"
+import {InputAffix as Input} from "@agenta/ui/composed"
 import {MagnifyingGlass} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 import dynamic from "next/dynamic"
 
-import {DriveBreadcrumb, driveRootLabel} from "./DriveBreadcrumb"
+import {DriveBreadcrumb, type DriveCrumbs, driveRootLabel} from "./DriveBreadcrumb"
 import {DriveEditorSkeleton} from "./DriveEditorFrame"
 import {DriveExplorerSkeleton} from "./DriveExplorerSkeleton"
 import {DriveEmptyState, DriveErrorState} from "./DriveExplorerStates"
@@ -65,6 +65,7 @@ import {
     DriveHeaderMenuItems,
     type DriveHeaderProps,
     DrivePartialError,
+    DriveViewOptionItems,
 } from "./DriveHeader"
 import {
     type DriveItemWriteActions,
@@ -109,15 +110,6 @@ const noop = () => undefined
 const ROOT_NODE = {name: "", path: "", isFolder: true, children: []}
 
 /**
- * On a touch screen every header button is at least 44 x 44 px (the 48 px header row holds
- * them), so no hit area overlaps its neighbour; the icons keep their size.
- */
-const TOUCH_HEADER = "contents [&_button]:min-h-11 [&_button]:min-w-11"
-/** The same for the 36 px toolbar row: the row and the view switch grow to hold 44 px buttons. */
-const TOUCH_TOOLBAR =
-    "contents [&>div]:h-auto [&>div]:min-h-12 [&_[role=tablist]]:h-auto [&_button]:min-h-11 [&_button]:min-w-11"
-
-/**
  * The browsing body — loading/empty/error states + the two-pane search/tree/preview. Owns its
  * selection state; initialize with `initialPath` (callers remount per open, so mount-time init
  * is the reset).
@@ -144,6 +136,8 @@ export function DriveExplorer({
     closeVariant = "close",
     readOnly = false,
     touch = false,
+    crumbs,
+    browseEmpty = false,
 }: {
     drive: SessionDriveData
     /** Render this flat list instead of the mount's lazy-loaded tree — the local-file mode used to
@@ -178,11 +172,15 @@ export function DriveExplorer({
     initialShowTree?: boolean
     /** Remember the tree's shown/hidden state and width across opens under this key. */
     treePersistKey?: string
-    closeVariant?: "close" | "collapse"
+    closeVariant?: "close" | "collapse" | "panel"
     /** Open and download only: no upload, drop, paste, new item, rename, delete or edit (a phone). */
     readOnly?: boolean
-    /** A touch screen (a phone): the header and toolbar buttons get a 44 px hit area. */
+    /** A touch screen (a phone): the header and the toolbar share one row. */
     touch?: boolean
+    /** A drive page's own crumbs: its parent page, then the drive as the root. */
+    crumbs?: DriveCrumbs
+    /** An empty drive opens as an empty folder, so the first files can be added. */
+    browseEmpty?: boolean
 }) {
     const t = useT(driveExplorerCatalog, driveBrowserCatalog)
     const chrome = chromeProp ?? onClose != null
@@ -459,6 +457,9 @@ export function DriveExplorer({
     )
     // Row 2's slot for the editor's formatting bar.
     const [toolbarEl, setToolbarEl] = useState<HTMLDivElement | null>(null)
+    // Row 1's slot for row 2's controls: on a desktop the two rows are one bar.
+    const [headerToolsEl, setHeaderToolsEl] = useState<HTMLElement | null>(null)
+    const headerSlot = touch ? null : headerToolsEl
     const {save: saveDraft, discard: discardDraft} = editor
     const onSave = useCallback(() => void saveDraft(), [saveDraft])
 
@@ -604,10 +605,23 @@ export function DriveExplorer({
     const onCopyCurrentPath = selectedPath
         ? () => copyText(selectedPath, t("entityUi.driveExplorer.pathCopied"))
         : undefined
-    const copyLink = useContext(DriveLinkContext)
+    const links = useContext(DriveLinkContext)
     const onCopyCurrentLink =
-        copyLink && selectedPath != null
-            ? () => copyLink({path: selectedPath, isFolder: selectedIsFolder})
+        links && selectedPath != null
+            ? () => links.copyLink({path: selectedPath, isFolder: selectedIsFolder})
+            : undefined
+    const openInNewTab = links?.openInNewTab
+    const currentResolved =
+        openInNewTab && selectedPath != null ? drive.resolveMount(selectedPath) : null
+    const onOpenCurrentInNewTab =
+        openInNewTab && currentResolved && selectedPath != null
+            ? () =>
+                  openInNewTab({
+                      path: selectedPath,
+                      isFolder: selectedIsFolder,
+                      mount: currentResolved.mount,
+                      mountPath: currentResolved.path,
+                  })
             : undefined
     const onDownloadCurrent =
         selectedPath === "" || selectedPath == null
@@ -625,6 +639,7 @@ export function DriveExplorer({
         selectedPath,
         isFolder: selectedIsFolder,
         rootLabel,
+        crumbs,
         onNavigate: select,
         canGoBack,
         canGoForward,
@@ -654,25 +669,44 @@ export function DriveExplorer({
     // The preview's comment mode, keyed by the open file; the toolbar's Comment toggle shares it.
     const commentKey = selectedPath == null ? null : `${selectedMount?.id ?? ""}:${selectedPath}`
     let headerInToolbar = false
+    let filtersInToolbar = false
     // On a phone the one row spans the tree and the content, as row 1 does elsewhere.
     let phoneRow: ReactNode = null
     let body: ReactNode
-    if (drive.errored && drive.fileCount === 0) {
+    // A loaded root listing outranks the drive's count: the count can be slow, capped or failed.
+    const rootLoaded = Boolean(drive.mount) && !lazyTree.rootLoading
+    const rootHasEntries = rootLoaded && tree.length > 0
+    if (drive.errored && drive.fileCount === 0 && !rootHasEntries) {
         body = <DriveErrorState drive={drive} />
-    } else if (drive.isLoading || (drive.mount && lazyTree.rootLoading)) {
+    } else if ((drive.isLoading && !rootLoaded) || (drive.mount && lazyTree.rootLoading)) {
         // The right pane will be a FILE preview if we're opening onto a file, else the browse GRID.
         // Nothing is loaded yet, so the name is all we have to go on.
         const target = initialPath ?? persistedSelection
         const isFilePreview = target ? looksLikeFilePath(target) : false
+        // A phone's loaded view draws one row for rows 1 and 2; its skeleton draws that row too.
+        headerInToolbar = Boolean(touch && chrome && !onClose)
         body = (
             <DriveExplorerSkeleton
-                mode={isFilePreview ? "preview" : "grid"}
+                mode={isFilePreview ? "preview" : view}
                 showTree={treeVisible}
                 mirrored={mirrored}
+                withChrome={headerInToolbar}
+                phone={headerInToolbar}
             />
         )
-    } else if (drive.fileCount === 0 && !drive.otherDrives?.length) {
-        body = <DriveEmptyState scope={scope} />
+    } else if (
+        !drive.isLoading &&
+        drive.fileCount === 0 &&
+        !rootHasEntries &&
+        !drive.otherDrives?.length &&
+        !browseEmpty
+    ) {
+        // A failed lookup says nothing about the files, so it must not read as an empty drive.
+        body = drive.partialErrored ? (
+            <DriveErrorState drive={drive} />
+        ) : (
+            <DriveEmptyState scope={scope} />
+        )
     } else {
         // The folder's verbs — row 2's ⋯ and the blank-space right-click menu share them.
         const folderMenu: DriveFolderMenuProps | undefined =
@@ -688,6 +722,7 @@ export function DriveExplorer({
                           : undefined,
                       onCopyPath: onCopyCurrentPath,
                       onCopyLink: onCopyCurrentLink,
+                      onOpenInNewTab: onOpenCurrentInNewTab,
                       onDownloadAll: onDownloadCurrent,
                       downloadingAll,
                       readOnly,
@@ -709,6 +744,8 @@ export function DriveExplorer({
                               rootLabel={rootLabel}
                               isFile={!selectedIsFolder}
                               onNavigate={select}
+                              crumbs={crumbs}
+                              showParent={false}
                           />
                           <DrivePartialError {...headerProps} />
                       </>
@@ -716,6 +753,7 @@ export function DriveExplorer({
                   menu: <DriveHeaderMenuItems {...headerProps} />,
               }
             : undefined
+        filtersInToolbar = Boolean(chrome && selectedIsFolder && !phoneRowParts)
         // Row 2 follows the selection.
         const contentHeader = !chrome ? null : selectedIsFolder ? (
             <DriveToolbar
@@ -726,12 +764,16 @@ export function DriveExplorer({
                 setSort={setSort}
                 {...folderMenu}
                 phone={phoneRowParts}
+                headerSlot={headerSlot}
+                // A phone's ⋯ menu already lists the filters with row 1's controls.
+                filters={filtersInToolbar ? <DriveViewOptionItems {...headerProps} /> : undefined}
             />
         ) : editableMarkdown ? (
             <DriveToolbar
                 variant="markdown"
                 path={selectedPath ?? ""}
                 toolbarRef={setToolbarEl}
+                headerSlot={headerSlot}
                 mode={editorMode}
                 setMode={setEditorMode}
                 status={editor.status}
@@ -739,6 +781,7 @@ export function DriveExplorer({
                 actions={fileActions}
                 onCopyPath={onCopyCurrentPath}
                 onCopyLink={onCopyCurrentLink}
+                onOpenInNewTab={onOpenCurrentInNewTab}
                 onDownload={onDownloadCurrent}
             />
         ) : (
@@ -761,23 +804,21 @@ export function DriveExplorer({
                 previewKind={selectedKind === "html" && !htmlRunning ? undefined : selectedKind}
                 onCopyPath={onCopyCurrentPath}
                 onCopyLink={onCopyCurrentLink}
+                onOpenInNewTab={onOpenCurrentInNewTab}
                 onDownload={onDownloadCurrent}
                 readOnly={readOnly}
                 phone={phoneRowParts}
+                headerSlot={headerSlot}
             />
         )
 
         if (headerInToolbar) phoneRow = contentHeader
-        const shownContentHeader = headerInToolbar ? null : touch && contentHeader ? (
-            <div className={TOUCH_TOOLBAR}>{contentHeader}</div>
-        ) : (
-            contentHeader
-        )
+        const shownContentHeader = headerInToolbar ? null : contentHeader
 
         // The content column: the folder's children, an editor, or a preview.
         const contentPane =
             selectedPath == null ? (
-                <div className="flex h-full flex-1 items-center justify-center text-xs text-colorTextTertiary">
+                <div className="flex h-full flex-1 items-center justify-center text-body text-muted-foreground">
                     {t("entityUi.driveBrowser.selectFileToPreview")}
                 </div>
             ) : selectedIsFolder ? (
@@ -887,9 +928,7 @@ export function DriveExplorer({
                             onValueChange={setSearch}
                             placeholder={t("entityUi.driveBrowser.searchFiles")}
                             className="w-full"
-                            prefix={
-                                <MagnifyingGlass size={12} className="text-colorTextQuaternary" />
-                            }
+                            prefix={<MagnifyingGlass size={12} className="text-muted-foreground" />}
                         />
                     ) : null
                 }
@@ -952,9 +991,11 @@ export function DriveExplorer({
             {chrome ? (
                 <div ref={paneRef} className="relative flex h-full min-h-0 w-full flex-col">
                     {headerInToolbar ? null : (
-                        <div className={touch ? TOUCH_HEADER : "contents"}>
-                            <DriveHeader {...headerProps} />
-                        </div>
+                        <DriveHeader
+                            {...headerProps}
+                            toolsRef={touch ? undefined : setHeaderToolsEl}
+                            filtersInToolbar={filtersInToolbar}
+                        />
                     )}
                     <input
                         ref={uploadInputRef}

@@ -32,7 +32,13 @@ BASE_ARGS = [
     "--set",
     "agenta.authKey=test-auth-key",
     "--set",
+    "supertokens.apiKey=test-only-supertokens-core-key-0000",  # gitleaks:allow
+    "--set",
     "agenta.cryptKey=test-crypt-key",
+    "--set",
+    "agenta.adminKey=test-admin-key-0123456789abcdef0123",  # gitleaks:allow
+    "--set",
+    "agenta.maintenanceKey=test-maintenance-key-0123456789abcdef",  # gitleaks:allow
     "--set",
     "agenta.servicesInternalKey=test-services-internal-key",
     "--set",
@@ -98,12 +104,11 @@ API_ARGS = [
 
 # Every workload, as (values key, component label, takes a spec.strategy).
 # A Deployment takes one; the two StatefulSets and the migration Job do not.
-# The README and values.yaml both list these 13, so this table is the check
+# The README and values.yaml both list these 12, so this table is the check
 # that the list is true.
 WORKLOADS = (
     ("api", "api", True),
     ("services", "services", True),
-    ("web", "web", True),
     ("webMobile", "web-mobile", True),
     ("cron", "cron", True),
     ("workerStreams", "worker-streams", True),
@@ -135,7 +140,6 @@ DEFAULT_STRATEGIES = {
     "cron": {"type": "Recreate"},
     "redis-volatile": {"type": "Recreate"},
     "services": ROLLING_NO_GAP,
-    "web": ROLLING_NO_GAP,
     "web-mobile": ROLLING_NO_GAP,
     "worker-streams": ROLLING_NO_GAP,
     "worker-queues": ROLLING_NO_GAP,
@@ -147,7 +151,6 @@ DEFAULT_GRACE_PERIODS = {
     "worker-streams": 120,
     "worker-queues": 120,
     "services": 60,
-    "web": 60,
     "web-mobile": 60,
 }
 SLEEP_10 = {"preStop": {"exec": {"command": ["sleep", "10"]}}}
@@ -155,7 +158,6 @@ DEFAULT_LIFECYCLES = {
     "api": SLEEP_10,
     "runner": SLEEP_10,
     "services": SLEEP_10,
-    "web": SLEEP_10,
     "web-mobile": SLEEP_10,
 }
 
@@ -175,12 +177,12 @@ def assert_default_rollout_keys(workload: dict) -> None:
 
 
 def every_workload_reads_its_own_keys() -> None:
-    """Set the three keys on all 13 workloads at once, in one render.
+    """Set the three keys on all 12 workloads at once, in one render.
 
     Each workload gets a grace period of its own, so a workload that reads
     another one's value fails here instead of looking correct. A workload that
     reads no value at all fails too. Without this, dropping `lifecycle` from,
-    say, the web or the runner template would pass every other assertion in
+    say, the web-mobile or the runner template would pass every other assertion in
     this file.
     """
     args = list(ALL_WORKLOADS_ON)
@@ -264,6 +266,10 @@ def main() -> int:
     # Remote sandboxes only: with the local provider the chart refuses a rolling runner.
     override_docs = render(
         [
+            "--set",
+            "agentRunner.providers.daytona.apiKeySecretRef.name=external-daytona",
+            "--set",
+            "agentRunner.providers.daytona.apiKeySecretRef.key=api-key",
             "--set",
             "agentRunner.providers.enabled={daytona}",
             "--set",

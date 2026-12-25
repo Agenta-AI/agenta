@@ -1,0 +1,175 @@
+---
+// "Open building blocks": the light landing grid (control.css: .nsec, .nhd, .ngrid,
+// .nc, .ntx, .ncard), two by two, each cell with a small mock of the agent's parts.
+// Provider marks are the hero app's (hero-app/llmIcons.jsx, rendered on the server).
+import Badge from "../../Badge.astro";
+import Mark from "../Mark.astro";
+import { icon } from "./icons";
+import {
+  AnthropicIcon,
+  BedrockIcon,
+  GeminiIcon,
+  OpenAiIcon,
+  VertexIcon,
+} from "../../hero-app/llmIcons.jsx";
+
+interface Props {
+  stars: string;
+}
+const { stars } = Astro.props;
+
+const arrow = icon("arrow", 12);
+const check = icon("check", 11);
+const harnesses = [
+  { mark: "pi", label: "Pi", sub: "default, all providers", on: true },
+  { mark: "claude", label: "Claude Code", sub: "Claude models + Pro/Max" },
+  { mark: "chatgpt", label: "Codex", sub: "OpenAI models" },
+] as const;
+const providers = [
+  ["OpenAI", OpenAiIcon],
+  ["Anthropic", AnthropicIcon],
+  ["Gemini", GeminiIcon],
+  ["Bedrock", BedrockIcon],
+  ["Vertex", VertexIcon],
+] as const;
+const skills = ["order-review", "pdf-brief", "pr-checklist"];
+---
+
+<section class="nsec pm-blocks" data-screen-label="Open building blocks">
+  <header class="nhd">
+    <Badge>Open building blocks</Badge>
+    <h2>Switch harnesses, models, and skills without rebuilding</h2>
+    <p class="pp-sub">
+      Every agent is made of open parts and saved as one versioned JSON definition. Keep full
+      ownership as models and harnesses change.
+    </p>
+  </header>
+  <div class="ngrid">
+    <div class="nc">
+      <div class="ntx">
+        <b>Choose your harness: Claude Code, Codex, or Pi</b>
+        <p>
+          Pick the harness that fits the job and switch in one configuration change. Your
+          <code>AGENTS.md</code> instructions, skills, volumes, tools, and permissions move with the
+          agent.
+        </p>
+      </div>
+            <div class="pp-vis">
+        <div class="fg fg-card lift">
+          <div class="fg-h"><b>Harness</b></div>
+          <div class="fg-rows">
+            {
+              harnesses.map((h) => (
+                <div class="fg-row">
+                  <span class="fg-ic sq"><Mark name={h.mark} size={14} /></span>
+                  <div><b>{h.label}</b><span>{h.sub}</span></div>
+                  {"on" in h && h.on && <span class="fg-end pm-on" set:html={check} />}
+                </div>
+              ))
+            }
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="nc">
+      <div class="ntx">
+        <b>Your Claude or ChatGPT plan, or any model</b>
+        <p>
+          Run agents on your Claude Pro or Max plan, your ChatGPT subscription, 13+ API providers,
+          Bedrock, Vertex, OpenAI-compatible endpoints, or local Ollama models.
+        </p>
+      </div>
+            <div class="pp-vis">
+        <div class="fg pm-col">
+          <div class="fg-card lift">
+            <div class="fg-rows">
+              <div class="fg-row">
+                <span class="fg-ic sq"><Mark name="claude" size={14} /></span><b>Claude Pro/Max</b>
+                <span class="fg-end pm-on" set:html={check} />
+              </div>
+              <div class="fg-row"><span class="fg-ic sq"><Mark name="chatgpt" size={14} /></span><b>ChatGPT plan</b></div>
+              <div class="fg-row"><span class="fg-ic sq"><Mark name="ollama" size={14} /></span><b>Ollama / custom endpoint</b></div>
+            </div>
+          </div>
+          <div class="fg-reach">
+            <div class="fg-reach-g">
+              {providers.map(([name, Logo]) => <span class="fg-card pm-tile" title={name}><Logo /></span>)}
+              <span class="fg-card" aria-hidden="true"></span>
+              <span class="fg-card" aria-hidden="true"></span>
+            </div>
+            <span class="fg-pill ink">13+ API providers</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="nc">
+      <div class="ntx">
+        <b>Versioned skills and AGENTS.md</b>
+        <p>
+          Import <code>SKILL.md</code> folders from GitHub and share one skill across many agents.
+          Your <code>AGENTS.md</code> instructions and skills are versioned on every save, and you
+          can roll back any change.
+        </p>
+      </div>
+            <div class="pp-vis">
+        <div class="fg fg-tray pm-skl">
+          <div class="fg-tray-h">
+            <h3 class="pm-gh"><Mark name="github" size={14} />Imported from GitHub</h3>
+            <span class="fg-lbl">Used by 4 agents</span>
+          </div>
+          <div class="fg-card">
+            <div class="fg-row">
+              <span class="fg-ic sq" set:html={icon("instructions", 14)} />
+              <b><code>AGENTS.md</code></b>
+              <span class="fg-end pm-vers"><i class="fg-pill ink">v14</i><i class="fg-pill">v13</i><i class="fg-pill">v12</i></span>
+            </div>
+          </div>
+          <div class="fg-card">
+            <div class="fg-rows">
+              {skills.map((s) => <div class="fg-row"><span class="fg-ic sq" set:html={icon("skills", 14)} /><b>{s}</b></div>)}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="nc">
+      <div class="ntx">
+        <b>Schedules, triggers, JSON API, and MIT self-hosting</b>
+        <p>
+          Run agents on cron schedules or app events, invoke stored or inline JSON definitions over
+          HTTP with full version history, or self-host the MIT open-source stack ({stars} GitHub
+          stars, SOC 2 Type II on Cloud) via Docker Compose or Helm.
+        </p>
+        <span class="pm-links">
+          <a class="pm-more" href="/product/automations">See AI Automations <Fragment set:html={arrow} /></a>
+          <a class="pm-more" href="/product/self-host">See Self-host <Fragment set:html={arrow} /></a>
+        </span>
+      </div>
+            <div class="pp-vis">
+        <div class="fg fg-card lift">
+          <div class="fg-rows">
+            <div class="fg-row">
+              <span class="fg-ic sq" set:html={icon("schedules", 14)} />
+              <div><b>On a schedule</b><span>Mon 07:00 UTC</span></div>
+            </div>
+            <div class="fg-row">
+              <span class="fg-ic sq"><Mark name="hubspot" size={14} /></span>
+              <div><b>On an app event</b><span>HubSpot deal won</span></div>
+            </div>
+            <div class="fg-row">
+              <span class="fg-ic sq" set:html={icon("api", 14)} />
+              <div class="pm-http"><b>Over HTTP</b><code class="fg-code">POST /services/agent/v0/invoke</code></div>
+            </div>
+          </div>
+          <div class="fg-act pm-act2">
+            <span class="fg-lbl pm-dk"><Mark name="docker" size={14} />Docker Compose or Helm</span>
+            <span class="fg-pill">MIT</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>

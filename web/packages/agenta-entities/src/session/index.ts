@@ -62,6 +62,7 @@ export {
     projectScopedRequest,
     callFern,
     isAbortError,
+    isConflictError,
 } from "./api/client"
 export {
     sessionRecordSchema,
@@ -197,6 +198,7 @@ export {
     mountFileContentQueryFamily,
     mountFolderListingQueryFamily,
     mountFileExistsAtomFamily,
+    retryFailedMountDirsAtom,
     revalidateSessionMountsAtom,
     sessionMountsQueryKey,
     mountFilesQueryKey,

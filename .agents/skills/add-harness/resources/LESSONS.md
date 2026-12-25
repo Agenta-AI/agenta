@@ -30,7 +30,7 @@ procedure, this file holds the raw experience that justifies it.
   (`config.toml`, we render it) in the same `~/.codex`; Claude separates them. Never
   decide such a layout silently; table it file by file for Mahmoud.
 - 2026-07-24 · **Fresh-worktree deployment gotchas.** Web container restart-loops
-  until `chmod -R o+w web/ee/public web/oss/public` (it writes `__env.js` into the
+  until `chmod -R o+w web/mobile/public` (it writes `__env.js` into the
   mounted tree); check the ports another instance already holds before picking
   (8280 was taken, 8180 free); the `.env*` gitignore is allowlist-style, so keys in
   a worktree `.env` are safe from commits and the gitleaks hook.

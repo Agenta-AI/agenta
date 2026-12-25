@@ -450,6 +450,7 @@ passed. There are two commit routes over the same handler flow:
 | Route | Caller | Policy |
 |---|---|---|
 | handler `tools.agenta.commit_revision` (via `POST /tools/call`) | the `commit_revision` platform tool | `AGENT_COMMIT_SCOPE` |
+| handlers `tools.agenta.edit_agent_config` and `tools.agenta.create_agent` | an agent that edits another agent (the Builder) | `OTHER_AGENT_COMMIT_SCOPE`: `AGENT_COMMIT_SCOPE` with `drives` writable; `home_drive` and `has_session_drive` stay refused |
 | `POST /api/workflows/revisions/commit` | a human or SDK caller | none |
 | (not built) a run override, RFC Q6 | out of scope for v1 | `PARAMETERS_ONLY` |
 

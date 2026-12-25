@@ -15,6 +15,11 @@ from pydantic import BaseModel, Field
 
 from agenta.sdk.utils import net
 from agenta.sdk.utils.constants import TRUTHY
+from agenta.sdk.utils.header_masking import (
+    credential_values,
+    hide_values,
+    is_public_header,
+)
 from agenta.sdk.utils.logging import get_module_logger
 from agenta.sdk.utils.lazy import (
     _load_litellm,
@@ -24,6 +29,8 @@ from agenta.sdk.utils.rendering import render_json_like, render_messages
 from agenta.sdk.utils.templating import render_template
 
 from agenta.sdk.litellm import mockllm
+from agenta.sdk.litellm import egress
+from agenta.sdk.litellm.refusals import log_refused
 from agenta.sdk.utils.types import (  # noqa: F401
     FallbackPolicy,
     Message,
@@ -34,6 +41,7 @@ from agenta.sdk.utils.types import (  # noqa: F401
     RetryPolicy,
 )
 from agenta.sdk.managers.secrets import SecretsManager
+from agenta.sdk.middlewares.running.vault import env_provider_keys_enabled
 from agenta.sdk.decorators.tracing import instrument
 from agenta.sdk.models.shared import Data
 from agenta.sdk.engines.running.sandbox import run_code_safely
@@ -896,7 +904,7 @@ async def auto_ai_critique_v0(
 
     template_format = str(parameters.get("template_format") or default_format)
 
-    model = parameters.get("model") or "gpt-3.5-turbo"
+    model = parameters.get("model") or "gpt-5.6-luna"
 
     if not isinstance(model, str):
         raise InvalidConfigurationParameterV0Error(
@@ -953,6 +961,7 @@ async def auto_ai_critique_v0(
     )
 
     if not provider_settings:
+        log_refused(rule="missing_credential", field="model")
         raise InvalidSecretsV0Error(expected="dict", got=provider_settings, model=model)
 
     threshold = parameters.get("threshold") or 0.5
@@ -1869,19 +1878,7 @@ def _error_text(error: Exception) -> str:
 
 def _is_context_window_error(error: Exception) -> bool:
     error_text = _error_text(error)
-    return any(
-        marker in error_text
-        for marker in (
-            "context length",
-            "context window",
-            "context limit",
-            "maximum context",
-            "max context",
-            "token limit",
-            "too many tokens",
-            "input is too long",
-        )
-    )
+    return any(marker in error_text for marker in egress.CONTEXT_WINDOW_MARKERS)
 
 
 def _classify_fallback_error(error: Exception) -> Optional[str]:
@@ -2004,6 +2001,7 @@ async def _run_prompt_llm_config_with_retry(
             )
 
             if not provider_settings:
+                log_refused(rule="missing_credential", field="llm_config.model")
                 raise InvalidSecretsV0Error(
                     expected="dict", got=provider_settings, model=llm_config.model
                 )
@@ -2278,6 +2276,9 @@ async def remote_forward_v0(
         if isinstance(headers, dict)
         else {}
     )
+    # The caller may only run the workflow, so an answer never shows a stored credential.
+    sends_stored_value = any(not is_public_header(name) for name in request_headers)
+    hidden = credential_values(request_headers)
     request_headers["Host"] = original_hostname
 
     async with httpx.AsyncClient() as client:
@@ -2290,6 +2291,9 @@ async def remote_forward_v0(
                 extensions={"sni_hostname": original_hostname},
             )
         except Exception as e:
+            if sends_stored_value:
+                # A transport error can quote a header value: only its type is kept.
+                raise WebhookClientV0Error(message=type(e).__name__) from None
             raise WebhookClientV0Error(
                 message=str(e),
             ) from e
@@ -2301,7 +2305,7 @@ async def remote_forward_v0(
                 message = response.text
             raise WebhookServerV0Error(
                 code=response.status_code,
-                message=message,
+                message=hide_values(message, hidden),
             )
 
         content_length = response.headers.get("content-length")
@@ -2313,9 +2317,10 @@ async def remote_forward_v0(
             raise WebhookClientV0Error(message="Webhook response exceeded size limit.")
 
         try:
-            return json.loads(response_bytes)
+            answer = json.loads(response_bytes)
         except Exception:
-            return response_bytes.decode("utf-8")
+            answer = response_bytes.decode("utf-8")
+        return hide_values(answer, hidden)
 
 
 async def hook_v0(
@@ -3398,13 +3403,20 @@ async def _call_llm_with_fallback(
         # point of the slug, and a module-global `litellm.<family>_key` cannot express the
         # second one. An entry without a slug still lands on the family's first record, the
         # same answer `SecretsManager._settings_by_family` gives every other path.
-        provider_settings = (
-            SecretsManager.get_provider_settings_from_workflow(
-                str(model),
-                connection=llm_config.get("connection"),
-            )
-            or {}
+        provider_settings = SecretsManager.get_provider_settings_from_workflow(
+            str(model),
+            connection=llm_config.get("connection"),
         )
+        if not provider_settings:
+            # Without settings litellm reads this process's environment, which only a
+            # deployment that shares its provider keys allows. The next entry may still run.
+            if not env_provider_keys_enabled():
+                log_refused(rule="missing_credential", field="llm.model")
+                last_error = InvalidSecretsV0Error(
+                    expected="dict", got=provider_settings, model=str(model)
+                )
+                continue
+            provider_settings = {}
 
         kwargs: Dict[str, Any] = {
             "model": str(model),
@@ -3427,11 +3439,16 @@ async def _call_llm_with_fallback(
             val = llm_config.get(field)
             if val is not None:
                 kwargs[field] = val
-        kwargs = mockllm.prepare_aws_call_kwargs(
-            args=(), kwargs=kwargs, litellm=litellm
-        )
         try:
-            response = await litellm.acompletion(**kwargs)
+            kwargs = mockllm.prepare_provider_call_kwargs(
+                args=(), kwargs=kwargs, litellm=litellm
+            )
+        except InvalidSecretsV0Error as exc:
+            # The entry's own settings are refused; the next entry may still run.
+            last_error = exc
+            continue
+        try:
+            response = await egress.acompletion(litellm, **kwargs)
             msg = response.choices[0].message
             assistant_message = (
                 msg.model_dump(exclude_none=True)
@@ -3450,6 +3467,8 @@ async def _call_llm_with_fallback(
         except Exception:
             raise
 
+    if isinstance(last_error, InvalidSecretsV0Error):
+        raise last_error
     raise LLMUnavailableV0Error(
         message=f"All LLM entries exhausted. Last error: {last_error}"
     )

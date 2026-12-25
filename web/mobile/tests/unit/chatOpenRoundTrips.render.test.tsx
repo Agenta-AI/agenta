@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * Opening a chat adds no request (M3 gate, latency finding 4). The session fetch the screen
+ * Opening a chat adds no request. The session fetch the screen
  * already makes (`useSessionHeader`) carries the caller's sharing state (visibility, my role,
  * can_send, not_shareable_reason, owner active), so the open path makes no
  * `GET /sessions/{id}/sharing`, and the members query runs only when a name is needed (the

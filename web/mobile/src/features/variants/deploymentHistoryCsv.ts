@@ -1,11 +1,10 @@
 import type {AppDeploymentRow} from "@agenta/entities/environment"
+import {quoteCsvCell} from "@agenta/shared/utils"
 
 import {variantLabel} from "./deploymentVariantLabel"
 
-/** One CSV cell: quoted, and a leading = + - or @ made inert so a sheet does not run it. */
-const cell = (value: string | number | null | undefined): string => {
-    const text = value == null ? "" : String(value)
-    const safe = /^[=+\-@]/.test(text) ? `'${text}` : text
+const cell = (value: string): string => {
+    const safe = quoteCsvCell(value)
     return `"${safe.replaceAll('"', '""')}"`
 }
 

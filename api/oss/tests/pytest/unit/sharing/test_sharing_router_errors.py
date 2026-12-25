@@ -120,6 +120,9 @@ class _Workflows:
     ):
         return []
 
+    async def has_other_agents_using_drives(self, *, project_id, artifact_id, slugs):
+        return False
+
     async def resolve_agent_artifact_id(self, *, project_id, references):
         for reference in references or []:
             if reference.key == "workflow":
@@ -635,7 +638,11 @@ def test_routes_have_operation_ids_and_sharing_tag():
             "print_sharing_operations; print_sharing_operations()",
         ],
         cwd=API_DIR,
-        env=dict(os.environ),
+        # The API does not start without a SuperTokens core key.
+        env={
+            **os.environ,
+            "SUPERTOKENS_API_KEY": "test-only-core-key-00000000",  # gitleaks:allow
+        },
         capture_output=True,
         text=True,
         timeout=180,

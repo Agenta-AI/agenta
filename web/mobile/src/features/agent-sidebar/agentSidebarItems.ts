@@ -1,17 +1,25 @@
 import {createElement, type ReactElement, type ReactNode} from "react"
 
-import {formatNumber} from "@agenta/i18n"
 import type {SidebarConfig} from "@agenta/navigation"
 import type {SessionRowStatus} from "@agenta/sessions/row"
-import type {SessionRowTarget} from "@agenta/sessions-ui"
-import {Spinner} from "@agenta/ui/ui"
+import type {SessionTreeRow} from "@agenta/sessions/tree"
+import {
+    SESSION_TREE_GEOMETRY,
+    SessionTreeRowFrame,
+    type SessionRowTarget,
+    type SessionTree,
+} from "@agenta/sessions-ui"
 import {
     ArrowClockwiseIcon,
     BroadcastIcon,
+    ChartLineUpIcon,
+    ChatsIcon,
     LightningIcon,
+    PlusIcon,
     SlidersHorizontalIcon,
 } from "@phosphor-icons/react"
-import {ChartColumn} from "lucide-react"
+
+import {sessionStatusMark, withStatusMark, type SessionMark} from "../nav/sessionStatusMark"
 
 import {agentPageHref, isAgentPageView, type AgentPageView} from "./agentPages"
 import {dayGroupedRows} from "./dayGroups"
@@ -22,14 +30,82 @@ export interface AgentSidebarSession extends SessionRowTarget {
     /** ISO time of the last activity, for the day groups. */
     activityAt: string | null
     status: SessionRowStatus
-    isAutomation: boolean
+    /** The session that started this one; null for one a person started. */
+    parentId: string | null
+    /** A turn is in flight (`flags.is_running`): the line to its parent pulses. */
+    running: boolean
 }
 
-export type AgentSidebarText = (
+interface SidebarEntry {
+    session: AgentSidebarSession
+    row: SessionTreeRow<AgentSidebarSession> | null
+    /** The day the entry sorts under: a tree's newest activity, so a tree is never split. */
+    anchor: string | null
+}
+
+const newest = (a: string | null, b: string | null) =>
+    !a ? b : !b ? a : Date.parse(b) > Date.parse(a) ? b : a
+
+/**
+ * The newest activity under each session, also of children a collapsed row hides: hiding them
+ * must not move the tree to another day.
+ */
+const newestBelow = (sessions: readonly AgentSidebarSession[]) => {
+    const kids = new Map<string, AgentSidebarSession[]>()
+    for (const session of sessions) {
+        if (!session.parentId) continue
+        const list = kids.get(session.parentId)
+        if (list) list.push(session)
+        else kids.set(session.parentId, [session])
+    }
+    return (id: string): string | null => {
+        let at: string | null = null
+        const seen = new Set([id])
+        const stack = [...(kids.get(id) ?? [])]
+        while (stack.length > 0) {
+            const kid = stack.pop()!
+            // Bad data can make a cycle.
+            if (seen.has(kid.sessionId)) continue
+            seen.add(kid.sessionId)
+            at = newest(at, kid.activityAt)
+            stack.push(...(kids.get(kid.sessionId) ?? []))
+        }
+        return at
+    }
+}
+
+/** Tree rows with the newest activity of their tree, for the day groups. */
+const treeEntries = (
+    rows: readonly SessionTreeRow<AgentSidebarSession>[],
+    sessions: readonly AgentSidebarSession[],
+): SidebarEntry[] => {
+    const below = newestBelow(sessions)
+    const entries: SidebarEntry[] = []
+    let block: SidebarEntry[] = []
+    const close = () => {
+        const anchor = block.reduce<string | null>((at, entry) => newest(at, entry.anchor), null)
+        for (const entry of block) entry.anchor = anchor
+        entries.push(...block)
+        block = []
+    }
+    for (const row of rows) {
+        if (row.depth === 0 || row.detached) close()
+        const anchor = row.collapsed
+            ? newest(row.item.activityAt, below(row.id))
+            : row.item.activityAt
+        block.push({session: row.item, row, anchor})
+    }
+    close()
+    return entries
+}
+
+type AgentSidebarText = (
     key:
+        | "agentSidebar.newSession"
         | "agentSidebar.configuration"
         | "agentSidebar.channels"
         | "agentSidebar.analytics"
+        | "agentSidebar.automations"
         | "agentSidebar.sessions"
         | "agentSidebar.seeAllSessions"
         | "agentSidebar.today"
@@ -40,75 +116,57 @@ export type AgentSidebarText = (
         | "agentSidebar.loading"
         | "agentSidebar.loadError"
         | "agentSidebar.retry"
-        | "agentSidebar.noSessionsMatch",
+        | "agentSidebar.noSessionsMatch"
+        | "agentSidebar.pinned",
     values?: {count: number},
 ) => string
 
-export const AGENT_SIDEBAR_SESSIONS_KEY = "agent-sidebar-sessions"
+const markOf = (status: SessionRowStatus): SessionMark =>
+    status === "alive" ? "live" : status === "running" || status === "waiting" ? status : null
 
-export const agentSidebarSessionKey = (sessionId: string) => `agent-sidebar-session-${sessionId}`
+const AGENT_SIDEBAR_SESSIONS_KEY = "agent-sidebar-sessions"
+
+const AGENT_SIDEBAR_NEW_SESSION_KEY = "agent-sidebar-new-session"
+
+const agentSidebarSessionKey = (sessionId: string) => `agent-sidebar-session-${sessionId}`
 
 /** The row that marks an agent page as the current one. */
 const pageRowKey = (view: AgentPageView) =>
     view === "sessions" ? AGENT_SIDEBAR_SESSIONS_KEY : `agent-sidebar-${view}`
 
-/** The current row: the agent page on screen, else the open session. */
+/** The agent page on screen, else the open session; one the full list lacks yet is "New session". */
 export const agentSidebarSelectedKey = (
     query: Record<string, string | string[] | undefined>,
     agentId: string,
+    /** The unfiltered, loaded list's session ids; null when the list cannot tell. */
+    listed: ReadonlySet<string> | null,
 ): string | undefined => {
     if (query.agent_id === agentId && typeof query.view === "string")
         return isAgentPageView(query.view) ? pageRowKey(query.view) : undefined
-    return typeof query.session_id === "string"
-        ? agentSidebarSessionKey(query.session_id)
-        : undefined
-}
-
-export type SessionBulletState = "idle" | "live" | "waiting"
-
-const BULLET_STATE: Record<SessionBulletState, string> = {
-    idle: "border-colorTextTertiary",
-    live: "border-colorText bg-colorText",
-    // `--ag-run-status-warning`: the palette's bright amber in both themes.
-    waiting: "border-[var(--ag-run-status-warning)] bg-[var(--ag-run-status-warning)]",
+    if (typeof query.session_id !== "string") return undefined
+    if (query.agent === agentId && listed && !listed.has(query.session_id))
+        return AGENT_SIDEBAR_NEW_SESSION_KEY
+    return agentSidebarSessionKey(query.session_id)
 }
 
 /**
- * The ring in front of a session or chat row: 8 px with a 1.25 px rim, 2 px clear of its
- * neighbours, so the title starts where the design puts it. Filled while the session is live,
- * amber while it waits for the person. The main, agent and builder sidebars all draw it.
- */
-export const sessionBullet = (state: SessionBulletState) =>
-    createElement("span", {
-        "aria-hidden": true,
-        className: `mx-0.5 box-border block size-2 shrink-0 rounded-full border-[1.25px] border-solid ${BULLET_STATE[state]}`,
-    })
-
-/** The run state as the main sidebar draws it: a spinner while running, amber while waiting. */
-const sessionIcon = (session: AgentSidebarSession) => {
-    if (session.status === "running") return createElement(Spinner, {className: "size-3"})
-    const live = session.status === "waiting" || session.status === "alive"
-    if (session.isAutomation)
-        return createElement(LightningIcon, {
-            size: 12,
-            weight: live ? "fill" : "regular",
-            className:
-                session.status === "waiting" ? "text-[var(--ag-run-status-warning)]" : undefined,
-        })
-    return sessionBullet(session.status === "waiting" ? "waiting" : live ? "live" : "idle")
-}
-
-/**
- * The rows of one agent's sidebar (A01): Configuration, Channels, Analytics, then the heading
- * link "Sessions" with the count and its search and filter controls, the latest sessions grouped by day, and
- * "Show N older sessions" when the agent has more. `total` is null until the count loads.
- * "New session" is a button in the sidebar's header, not a row.
+ * The rows of one agent's sidebar: `pages` is New session, Configuration, Channels and Analytics;
+ * `sessions` is the "Sessions" row with its filter, the latest sessions grouped by day, and
+ * "Show N older sessions" when the agent has more and no more pages load. `total` is null until
+ * the count loads.
  */
 export const agentSidebarItems = ({
     projectURL,
     agentId,
+    newSessionHref,
+    onNewSession,
     sessions,
+    pinned = [],
+    pinnedFailed = false,
+    pinsLoading = false,
+    onRetryPinned,
     total,
+    onLoadMore,
     status = "ready",
     onRetry,
     t,
@@ -116,11 +174,24 @@ export const agentSidebarItems = ({
     wrapSessionRow,
     sessionsActions,
     filtered = false,
+    tree,
 }: {
     projectURL: string
     agentId: string
+    /** Where "New session" links; a plain click runs `onNewSession` in its place. */
+    newSessionHref: string
+    onNewSession: () => void
     sessions: AgentSidebarSession[]
+    /** This agent's pinned sessions: their own group above the day groups, not in the tree. */
+    pinned?: AgentSidebarSession[]
+    /** The pinned read failed: the Pinned group says so, with Retry. */
+    pinnedFailed?: boolean
+    /** The pinned read has not answered yet: the list cannot say no session matches. */
+    pinsLoading?: boolean
+    onRetryPinned?: () => void
     total: number | null
+    /** Loads the next page; set while more pages load, which fill the rail and follow the scroll. */
+    onLoadMore?: () => void
     /** The session list's state. A failed refresh keeps the sessions it had. */
     status?: "loading" | "error" | "ready"
     /** Reads the session list again after a failed first load. */
@@ -129,13 +200,19 @@ export const agentSidebarItems = ({
     /** The phone sheet: "Show older sessions" without the count, as the phone design writes it. */
     phone?: boolean
     /** The row menu and inline rename, as the main sidebar has them. */
-    wrapSessionRow?: (session: SessionRowTarget, node: ReactNode) => ReactElement
-    /** The controls at the right of the "Sessions" heading: search, then filter. */
+    wrapSessionRow?: (
+        session: SessionRowTarget,
+        node: ReactNode,
+        status?: ReactNode,
+    ) => ReactElement
+    /** The control at the right of the "Sessions" row: the filter. */
     sessionsActions?: ReactNode
     /** The filter menu narrows the list: an empty list says so, and the "older" row, which
      * opens the unfiltered Sessions page, is left out. */
     filtered?: boolean
-}): SidebarConfig[] => {
+    /** The session tree, when the filter shows child sessions: rows in tree order with guides. */
+    tree?: SessionTree<AgentSidebarSession>
+}): {pages: SidebarConfig[]; sessions: SidebarConfig} => {
     const sessionsHref = agentPageHref(projectURL, agentId, "sessions")
     const pageRow = (view: AgentPageView, title: string, icon: ReactNode): SidebarConfig => ({
         key: pageRowKey(view),
@@ -146,21 +223,65 @@ export const agentSidebarItems = ({
         prefetch: false,
     })
 
-    const rows = dayGroupedRows(sessions, {
-        activityAt: (session) => session.activityAt,
-        keyPrefix: "agent-sidebar-day",
-        label: (key) => t(`agentSidebar.${key}`),
-        toRow: (session) => ({
-            key: agentSidebarSessionKey(session.sessionId),
-            title: session.title,
-            tooltip: session.title,
-            icon: sessionIcon(session),
-            link: `${projectURL}/sessions/${session.sessionId}`,
-            prefetch: false,
-            wrapRow: wrapSessionRow ? (node) => wrapSessionRow(session, node) : undefined,
-        }),
+    const entries: SidebarEntry[] = tree
+        ? treeEntries(tree.rows, sessions)
+        : sessions.map((session) => ({session, row: null, anchor: session.activityAt}))
+    const toRow = ({session, row}: Pick<SidebarEntry, "session" | "row">): SidebarConfig => ({
+        key: agentSidebarSessionKey(session.sessionId),
+        title: session.title,
+        tooltip: session.title,
+        link: `${projectURL}/sessions/${session.sessionId}`,
+        prefetch: false,
+        // The state shows as a quiet mark on the right, as on the main sidebar.
+        wrapRow: (node: ReactNode) => {
+            const status = sessionStatusMark(markOf(session.status))
+            const inner = wrapSessionRow
+                ? wrapSessionRow(session, node, status)
+                : withStatusMark(node, status)
+            if (!row || !tree) return inner
+            return createElement(SessionTreeRowFrame, {
+                row,
+                geometry: SESSION_TREE_GEOMETRY.rail,
+                onToggle: tree.toggle,
+                // Clear of the status mark and the kebab that float over the row's right edge.
+                toggleClassName: wrapSessionRow ? "pointer-fine:mr-6" : undefined,
+                children: inner,
+            })
+        },
     })
-    if (sessions.length === 0 && status === "loading")
+    const pinnedHeading: SidebarConfig = {
+        key: "agent-sidebar-pinned",
+        title: t("agentSidebar.pinned"),
+        isGroupLabel: true,
+    }
+    const rows: SidebarConfig[] = [
+        ...(pinned.length
+            ? [pinnedHeading, ...pinned.map((session) => toRow({session, row: null}))]
+            : pinnedFailed
+              ? [
+                    pinnedHeading,
+                    {
+                        key: "agent-sidebar-pinned-error",
+                        title: t("agentSidebar.loadError"),
+                        disabled: true,
+                        isPlaceholder: true,
+                    },
+                    {
+                        key: "agent-sidebar-pinned-retry",
+                        title: t("agentSidebar.retry"),
+                        icon: createElement(ArrowClockwiseIcon, {size: 16}),
+                        onClick: () => onRetryPinned?.(),
+                    },
+                ]
+              : []),
+        ...dayGroupedRows(entries, {
+            activityAt: (entry) => entry.anchor,
+            keyPrefix: "agent-sidebar-day",
+            label: (key) => t(`agentSidebar.${key}`),
+            toRow,
+        }),
+    ]
+    if (sessions.length === 0 && pinned.length === 0 && status === "loading")
         rows.push({
             key: "agent-sidebar-sessions-loading",
             title: t("agentSidebar.loading"),
@@ -182,14 +303,21 @@ export const agentSidebarItems = ({
                 onClick: () => onRetry?.(),
             },
         )
-    if (sessions.length === 0 && status === "ready" && filtered)
+    if (
+        sessions.length === 0 &&
+        pinned.length === 0 &&
+        !pinsLoading &&
+        !pinnedFailed &&
+        status === "ready" &&
+        filtered
+    )
         rows.push({
             key: "agent-sidebar-sessions-none-match",
             title: t("agentSidebar.noSessionsMatch"),
             disabled: true,
             isPlaceholder: true,
         })
-    const older = total !== null && !filtered ? total - sessions.length : 0
+    const older = total !== null && !filtered && !onLoadMore ? total - sessions.length : 0
     if (older > 0)
         rows.push({
             key: "agent-sidebar-older",
@@ -199,35 +327,61 @@ export const agentSidebarItems = ({
             link: sessionsHref,
             matchLinks: [],
             prefetch: false,
-            // The phone row keeps its 44 px line box, so the text sits in the middle (M02).
-            rowClassName: `text-[13px] ${phone ? "leading-[44px] text-colorTextTertiary" : "text-colorTextSecondary"}`,
+            rowClassName: "text-label text-muted-foreground",
         })
 
-    return [
-        pageRow(
-            "configuration",
-            t("agentSidebar.configuration"),
-            createElement(SlidersHorizontalIcon, {size: 16}),
-        ),
-        pageRow("channels", t("agentSidebar.channels"), createElement(BroadcastIcon, {size: 16})),
-        // The canvas draws Analytics as a bar chart with axes (Lucide); Phosphor has none.
-        pageRow("analytics", t("agentSidebar.analytics"), createElement(ChartColumn, {size: 16})),
-        {
+    return {
+        pages: [
+            {
+                key: AGENT_SIDEBAR_NEW_SESSION_KEY,
+                title: t("agentSidebar.newSession"),
+                icon: createElement(PlusIcon, {size: 16}),
+                link: newSessionHref,
+                matchLinks: [],
+                prefetch: false,
+                // The shell skips modified clicks, so those still open the link in a new tab.
+                onClick: (event) => {
+                    event.preventDefault()
+                    onNewSession()
+                },
+            },
+            pageRow(
+                "configuration",
+                t("agentSidebar.configuration"),
+                createElement(SlidersHorizontalIcon, {size: 16}),
+            ),
+            pageRow(
+                "automations",
+                t("agentSidebar.automations"),
+                createElement(LightningIcon, {size: 16}),
+            ),
+            pageRow(
+                "channels",
+                t("agentSidebar.channels"),
+                createElement(BroadcastIcon, {size: 16}),
+            ),
+            pageRow(
+                "analytics",
+                t("agentSidebar.analytics"),
+                createElement(ChartLineUpIcon, {size: 16}),
+            ),
+        ],
+        sessions: {
             key: AGENT_SIDEBAR_SESSIONS_KEY,
             title: t("agentSidebar.sessions"),
             tooltip: t("agentSidebar.seeAllSessions"),
+            icon: createElement(ChatsIcon, {size: 16}),
             link: sessionsHref,
             matchLinks: [],
             prefetch: false,
             hideChildrenWhenCollapsed: true,
-            // Always open with no icon: the rail draws it as a small heading link, not a row.
+            // No caret: the filter is this group's control.
             alwaysOpen: true,
             scrollChildren: true,
-            // No number until the count loads; the phone sheet draws none.
-            suffix: total !== null && !phone ? formatNumber(total) : undefined,
-            // Search and filter, as on the main sidebar's Sessions row (the host builds them).
+            onReachEnd: onLoadMore,
+            fillHeight: true,
             groupAction: sessionsActions,
             submenu: rows,
         },
-    ]
+    }
 }

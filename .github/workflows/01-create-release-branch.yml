@@ -1,7 +1,29 @@
 name: 01 - create release branch
+
+# Bumps every version, pushes the branch release/vX.Y.Z and opens the release PR
+# against main.
+#
+# The run starts from main only. The source of the new release branch is main or an
+# existing release/vX.Y.Z branch, given as the input "source" or as client_payload.source
+# of the repository_dispatch event. The workflow checks every input against a fixed
+# pattern before it checks out any code.
+#
+# Two jobs:
+# 1. bump-version sets the new version in the version files with shell tools only (no
+#    package manager, no third-party code) and pushes the release branch with the
+#    built-in token.
+# 2. open-pr opens the PR with a token of the GitHub App "Agenta Agents", so the checks
+#    start on the PR. It checks out no code. It runs in the environment
+#    agenta-agents-ci, which accepts only main and holds the variable
+#    AGENTA_APP_CLIENT_ID and the secret AGENTA_APP_PRIVATE_KEY.
+#
+# The repository_dispatch event is accepted only from the App bot agenta-agents[bot].
+# If open-pr fails, use "Re-run failed jobs". A new run stops, because the release
+# branch exists already.
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
+# No job of this workflow reads or writes a GitHub Actions cache.
+cache-mode: none
 
 on:
   workflow_dispatch:
@@ -20,236 +42,440 @@ on:
         required: false
         default: ""
         type: string
-
-env:
-  UV_VERSION: "0.11.14"
+      source:
+        description: "Branch to start from: main, or release/vX.Y.Z for a hotfix that needs fixes not on main yet."
+        required: false
+        default: "main"
+        type: string
+  # The agents send this event with the App token. Payload: release-type (patch, minor,
+  # major; default patch), version (X.Y.Z, optional) and source (main or
+  # release/vX.Y.Z; default main).
+  repository_dispatch:
+    types: [create-release-branch]
 
 jobs:
   bump-version:
-    name: Bump version and create PR
+    name: Bump version and push the release branch
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      VERSION_FILES: >-
+        web/package.json
+        web/mobile/package.json
+        web/packages/agenta-api-client/package.json
+        clients/python/pyproject.toml
+        clients/python/uv.lock
+        sdks/python/pyproject.toml
+        sdks/python/uv.lock
+        api/pyproject.toml
+        api/uv.lock
+        services/pyproject.toml
+        services/uv.lock
+        hosting/kubernetes/helm/Chart.yaml
+      # The local packages: their entries in the uv.lock files carry the release version.
+      LOCAL_PACKAGES: agenta agenta-client api services
     outputs:
-      new_version: ${{ steps.bump_versions.outputs.NEW_VERSION }}
-      versions_match: ${{ steps.bump_versions.outputs.VERSIONS_MATCH }}
-      pr_number: ${{ steps.create-pr.outputs.pull-request-number }}
+      new_version: ${{ steps.bump.outputs.version }}
+      sha: ${{ steps.commit.outputs.sha }}
 
     steps:
+      # Runs first in every job that pushes or creates an App token, because a re-run of
+      # one job skips the jobs before it.
+      - name: Check the run
+        env:
+          ALLOWED_EVENTS: workflow_dispatch repository_dispatch
+          EVENT_NAME: ${{ github.event_name }}
+          ACTOR: ${{ github.actor }}
+          ACTOR_ID: ${{ github.actor_id }}
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+          REPOSITORY: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          refuse() {
+            echo "Refused: repository=$REPOSITORY actor=$ACTOR actor_id=$ACTOR_ID triggering_actor=$TRIGGERING_ACTOR event=$EVENT_NAME attempt=$RUN_ATTEMPT run=$RUN_ID"
+            exit 1
+          }
+          # Only the events of this workflow are accepted.
+          case " $ALLOWED_EVENTS " in *" $EVENT_NAME "*) ;; *) refuse ;; esac
+          # A manual start is accepted only from the account of the release owner.
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] \
+            && { [ "$ACTOR_ID" != "4510758" ] || [ "$ACTOR" != "mmabrouk" ] || [ "$TRIGGERING_ACTOR" != "mmabrouk" ]; }; then
+            refuse
+          fi
+          # A re-run keeps the actor of the first run, so it needs the release owner as the
+          # triggering account.
+          if [ "$RUN_ATTEMPT" != "1" ] && [ "$TRIGGERING_ACTOR" != "mmabrouk" ]; then
+            refuse
+          fi
+
+      # This step runs before any checkout. Inputs and payload values reach the shell
+      # only as environment variables.
+      - name: Check the run and its inputs
+        id: inputs
+        env:
+          RUN_REF: ${{ github.ref }}
+          EVENT_NAME: ${{ github.event_name }}
+          SENDER: ${{ github.event.sender.login }}
+          SOURCE: ${{ inputs.source || github.event.client_payload.source || 'main' }}
+          BUMP_TYPE: ${{ inputs.release-type || github.event.client_payload['release-type'] || 'patch' }}
+          EXACT_VERSION: ${{ inputs.version || github.event.client_payload.version }}
+        run: |
+          set -euo pipefail
+          if [ "$RUN_REF" != "refs/heads/main" ]; then
+            echo "Start this workflow from main. Give the source branch as the input 'source'."
+            exit 1
+          fi
+          if [ "$EVENT_NAME" = "repository_dispatch" ] && [ "$SENDER" != "agenta-agents[bot]" ]; then
+            echo "The repository_dispatch event is accepted only from agenta-agents[bot]."
+            exit 1
+          fi
+          if ! [[ "$SOURCE" =~ ^(main|release/v[0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+            echo "Invalid source. Use main or release/vX.Y.Z."
+            exit 1
+          fi
+          if ! [[ "$BUMP_TYPE" =~ ^(patch|minor|major)$ ]]; then
+            echo "Invalid release type. Use patch, minor or major."
+            exit 1
+          fi
+          if [ -n "$EXACT_VERSION" ] && ! [[ "$EXACT_VERSION" =~ ^(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*)){2}$ ]]; then
+            echo "Invalid version. Use X.Y.Z without a leading v or leading zeros."
+            exit 1
+          fi
+          {
+            echo "source=$SOURCE"
+            echo "release_type=$BUMP_TYPE"
+            echo "version=$EXACT_VERSION"
+          } >> "$GITHUB_OUTPUT"
+
       - name: Checkout repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
-          ref: ${{ github.ref }}
+          ref: refs/heads/${{ steps.inputs.outputs.source }}
           persist-credentials: false
 
-      - name: Install pnpm
-        uses: pnpm/action-setup@v4
-        with:
-          package_json_file: web/package.json
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 24
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: 3.13
-
-      - name: Install uv
-        run: |
-          python -m pip install "uv==${UV_VERSION}"
-
+      # The source branch can hold any content, so this job treats the checkout as
+      # untrusted data: it reads and writes only the version files, checks that each one
+      # is a tracked regular file with no symbolic link in its path, runs python3 in
+      # isolated mode (-I) so it imports nothing from the checkout, keeps temporary files
+      # in $RUNNER_TEMP, and runs git with hooks and fsmonitor off. No package manager
+      # and no third-party code runs.
+      #
+      # The version files: package.json of web, web/mobile and
+      # web/packages/agenta-api-client; pyproject.toml of clients/python, sdks/python, api
+      # and services, and in their uv.lock the entries of the local packages (agenta,
+      # agenta-client, api, services); hosting/kubernetes/helm/Chart.yaml (version, and
+      # appVersion with a leading v). The chart is packaged and published by the release
+      # workflow of the platform repository, not here.
       - name: Bump versions and compare
-        id: bump_versions
+        id: bump
         env:
-          EXACT_VERSION: ${{ inputs.version }}
+          EXACT_VERSION: ${{ steps.inputs.outputs.version }}
+          BUMP_TYPE: ${{ steps.inputs.outputs.release_type }}
         run: |
-          BUMP_TYPE=${{ inputs.release-type }}
-          if [ -n "$EXACT_VERSION" ]; then
-            if ! [[ "$EXACT_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-              echo "Invalid version '$EXACT_VERSION'. Use X.Y.Z, without a leading v."
+          set -euo pipefail
+          g() { git -c core.hooksPath=/dev/null -c core.fsmonitor=false "$@"; }
+          read -ra files <<< "$VERSION_FILES"
+
+          for file in "${files[@]}"; do
+            if [ "$(g ls-files -s -- "$file" | cut -d' ' -f1)" != "100644" ]; then
+              echo "$file is not a tracked regular file."
               exit 1
             fi
-            echo "Setting every version to $EXACT_VERSION"
-          else
-            echo "Bumping versions to $BUMP_TYPE"
+            path=$file
+            while [ "$path" != "." ]; do
+              if [ -L "$path" ]; then
+                echo "$path is a symbolic link."
+                exit 1
+              fi
+              path=$(dirname "$path")
+            done
+          done
+
+          # Prints one "<key> <version>" line for each version in the given files.
+          read_py='
+          import json, os, re, sys, tomllib
+          LOCAL = set(os.environ["LOCAL_PACKAGES"].split())
+          for path in sys.argv[1:]:
+              if path.endswith("package.json"):
+                  with open(path) as f:
+                      print(path, json.load(f)["version"])
+              elif path.endswith("pyproject.toml"):
+                  with open(path, "rb") as f:
+                      print(path, tomllib.load(f)["project"]["version"])
+              elif path.endswith("uv.lock"):
+                  with open(path, "rb") as f:
+                      packages = tomllib.load(f)["package"]
+                  with open(path[: -len("uv.lock")] + "pyproject.toml", "rb") as f:
+                      own = tomllib.load(f)["project"]["name"]
+                  # Every entry with a local name, as the writer below changes each of them.
+                  local = [p for p in packages if p["name"] in LOCAL]
+                  for p in local:
+                      print(path + ":" + p["name"], p["version"])
+                  # The entry of the project itself must be there.
+                  if own not in [p["name"] for p in local]:
+                      print(path + ":" + own, "none")
+              elif path.endswith("Chart.yaml"):
+                  with open(path) as f:
+                      text = f.read()
+                  version = re.search(r"^version: (\S+)$", text, re.M)
+                  app = re.search(r"^appVersion: \"v(\S+)\"$", text, re.M)
+                  print(path, version.group(1) if version else "none")
+                  print(path + ":appVersion", app.group(1) if app else "none")
+          '
+          # Fails unless every version in the version files equals $1.
+          check_all() {
+            local versions
+            versions=$(python3 -I -c "$read_py" "${files[@]}") || return 1
+            echo "$versions"
+            if [ "$(cut -d' ' -f2 <<< "$versions" | sort -u)" != "$1" ]; then
+              echo "The versions do not all equal $1."
+              return 1
+            fi
+          }
+
+          current=$(python3 -I -c "$read_py" web/package.json | cut -d' ' -f2)
+          if ! [[ "$current" =~ ^(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*)){2}$ ]]; then
+            echo "The current version '$current' is not X.Y.Z."
+            exit 1
+          fi
+          if ! check_all "$current"; then
+            echo "The versions of the packages do not match. Check them and update them by hand."
+            exit 1
           fi
 
-          # An exact version wins over the release type.
-          next_version() {
-            if [ -n "$EXACT_VERSION" ]; then echo "$EXACT_VERSION"; else npx semver "$1" -i "$BUMP_TYPE"; fi
-          }
-          set_python_version() {
-            if [ -n "$EXACT_VERSION" ]; then uv version "$EXACT_VERSION" --short; else uv version --bump "$BUMP_TYPE" --short; fi
-          }
-
-          npm install semver -g
-
-          echo "Bumping web"
-          cd web
-          current_version=$(node -p "require('./package.json').version")
-          new_version=$(next_version "$current_version")
-          npm pkg set version="$new_version"
-          WEB_VERSION=$new_version
-
-          echo "Bumping web/ee"
-          cd ee
-          current_version=$(node -p "require('./package.json').version")
-          new_version=$(next_version "$current_version")
-          npm pkg set version="$new_version"
-          EE_VERSION=$new_version
-          cd ..
-
-          echo "Bumping web/oss"
-          cd oss
-          current_version=$(node -p "require('./package.json').version")
-          new_version=$(next_version "$current_version")
-          npm pkg set version="$new_version"
-          OSS_VERSION=$new_version
-          cd ..
-
-          echo "Bumping web/mobile"
-          cd mobile
-          current_version=$(node -p "require('./package.json').version")
-          new_version=$(next_version "$current_version")
-          npm pkg set version="$new_version"
-          MOBILE_VERSION=$new_version
-          cd ..
-
-          echo "Bumping web/packages/agenta-api-client"
-          cd packages/agenta-api-client
-          current_version=$(node -p "require('./package.json').version")
-          new_version=$(next_version "$current_version")
-          npm pkg set version="$new_version"
-          TS_CLIENT_VERSION=$new_version
-          cd ../..
-
-          cd ..
-
-          echo "Bumping clients/python"
-          cd clients/python
-          PY_CLIENT_VERSION=$(set_python_version)
-          cd ../..
-
-          echo "Bumping sdks/python"
-          cd sdks/python
-          PY_SDK_VERSION=$(set_python_version)
-          cd ../..
-
-          echo "Bumping api"
-          cd api
-          API_VERSION=$(set_python_version)
-          cd ..
-
-          echo "Bumping services"
-          cd services
-          SERVICES_VERSION=$(set_python_version)
-          cd ..
-
-          echo "Bumping hosting/kubernetes/helm Chart.yaml"
-          CHART_FILE=hosting/kubernetes/helm/Chart.yaml
-          current_chart_version=$(awk '/^version:/ {print $2; exit}' "$CHART_FILE")
-          new_chart_version=$(next_version "$current_chart_version")
-          # version is the chart semver; appVersion tracks the app release tag (v-prefixed).
-          sed -i.bak -E "s/^version: .*/version: $new_chart_version/" "$CHART_FILE"
-          sed -i.bak -E "s/^appVersion: .*/appVersion: \"v$new_chart_version\"/" "$CHART_FILE"
-          rm -f "$CHART_FILE.bak"
-          HELM_VERSION=$new_chart_version
-          # NOTE: this only bumps the chart version on the release branch.
-          # The actual `helm package` / `helm push` happens in the platform
-          # repo's `41-release-to-public.yml` workflow, which fires off this
-          # same release branch alongside the PyPI/GHCR publishes. See the
-          # platform repo for that workflow; no chart-publish step lives in
-          # this application repo.
-
-          WEB_VERSION=$(echo "$WEB_VERSION" | tr -d '[:space:]')
-          EE_VERSION=$(echo "$EE_VERSION" | tr -d '[:space:]')
-          OSS_VERSION=$(echo "$OSS_VERSION" | tr -d '[:space:]')
-          MOBILE_VERSION=$(echo "$MOBILE_VERSION" | tr -d '[:space:]')
-          TS_CLIENT_VERSION=$(echo "$TS_CLIENT_VERSION" | tr -d '[:space:]')
-          PY_CLIENT_VERSION=$(echo "$PY_CLIENT_VERSION" | tr -d '[:space:]')
-          PY_SDK_VERSION=$(echo "$PY_SDK_VERSION" | tr -d '[:space:]')
-          API_VERSION=$(echo "$API_VERSION" | tr -d '[:space:]')
-          SERVICES_VERSION=$(echo "$SERVICES_VERSION" | tr -d '[:space:]')
-          HELM_VERSION=$(echo "$HELM_VERSION" | tr -d '[:space:]')
-
-          echo "WEB_VERSION='$WEB_VERSION'"
-          echo "EE_VERSION='$EE_VERSION'"
-          echo "OSS_VERSION='$OSS_VERSION'"
-          echo "MOBILE_VERSION='$MOBILE_VERSION'"
-          echo "TS_CLIENT_VERSION='$TS_CLIENT_VERSION'"
-          echo "PY_CLIENT_VERSION='$PY_CLIENT_VERSION'"
-          echo "PY_SDK_VERSION='$PY_SDK_VERSION'"
-          echo "API_VERSION='$API_VERSION'"
-          echo "SERVICES_VERSION='$SERVICES_VERSION'"
-          echo "HELM_VERSION='$HELM_VERSION'"
-
-          if [ "$EE_VERSION" = "$OSS_VERSION" ] && [ "$OSS_VERSION" = "$MOBILE_VERSION" ] && [ "$MOBILE_VERSION" = "$WEB_VERSION" ] && [ "$WEB_VERSION" = "$TS_CLIENT_VERSION" ] && [ "$TS_CLIENT_VERSION" = "$PY_CLIENT_VERSION" ] && [ "$PY_CLIENT_VERSION" = "$PY_SDK_VERSION" ] && [ "$PY_SDK_VERSION" = "$API_VERSION" ] && [ "$API_VERSION" = "$SERVICES_VERSION" ] && [ "$SERVICES_VERSION" = "$HELM_VERSION" ]; then
-              echo "VERSIONS_MATCH=true" >> $GITHUB_OUTPUT
-              echo "NEW_VERSION=$WEB_VERSION" >> $GITHUB_OUTPUT
+          if [ -n "$EXACT_VERSION" ]; then
+            NEW_VERSION=$EXACT_VERSION
           else
-              echo "VERSIONS_MATCH=false" >> $GITHUB_OUTPUT
+            IFS=. read -r major minor patch <<< "$current"
+            case "$BUMP_TYPE" in
+              patch) NEW_VERSION="$major.$minor.$((10#$patch + 1))" ;;
+              minor) NEW_VERSION="$major.$((10#$minor + 1)).0" ;;
+              major) NEW_VERSION="$((10#$major + 1)).0.0" ;;
+            esac
           fi
+          echo "Setting every version from $current to $NEW_VERSION"
+
+          # Each edit changes only the version line. sed -i and the temporary file in
+          # $RUNNER_TEMP never write through a symbolic link: the checks above refused them.
+          for file in "${files[@]}"; do
+            case "$file" in
+              *package.json)
+                sed -i -E "0,/^([[:space:]]*\"version\": \")[^\"]*(\")/s//\1$NEW_VERSION\2/" "$file" ;;
+              *pyproject.toml)
+                sed -i -E "0,/^version = \"[^\"]*\"/s//version = \"$NEW_VERSION\"/" "$file" ;;
+              *uv.lock)
+                tmp=$(mktemp "$RUNNER_TEMP/uv.lock.XXXXXX")
+                awk -v v="$NEW_VERSION" -v names="${LOCAL_PACKAGES// /|}" '
+                  prev ~ ("^name = \"(" names ")\"$") && /^version = "/ { $0 = "version = \"" v "\"" }
+                  { print; prev = $0 }
+                ' "$file" > "$tmp"
+                cat "$tmp" > "$file"
+                rm -f "$tmp" ;;
+              *Chart.yaml)
+                sed -i -E "s/^version: .*/version: $NEW_VERSION/; s/^appVersion: .*/appVersion: \"v$NEW_VERSION\"/" "$file" ;;
+            esac
+          done
+
+          # Read every version back, the uv.lock entries and appVersion included.
+          check_all "$NEW_VERSION"
+          g diff --stat
+          echo "version=$NEW_VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Refuse an existing release branch
-        if: steps.bump_versions.outputs.VERSIONS_MATCH == 'true'
         env:
-          NEW_VERSION: ${{ steps.bump_versions.outputs.NEW_VERSION }}
+          NEW_VERSION: ${{ steps.bump.outputs.version }}
           REPOSITORY: ${{ github.repository }}
         run: |
-          # create-pull-request would reset an open release branch to this commit.
+          # Refuse an existing release branch before creating the commit.
           # ls-remote exits 2 when the branch is absent. Any other failure stops the run.
           status=0
-          git ls-remote --exit-code --heads "https://github.com/$REPOSITORY.git" "release/v$NEW_VERSION" > /dev/null || status=$?
+          git -c core.hooksPath=/dev/null -c core.fsmonitor=false \
+            ls-remote --exit-code --heads "https://github.com/$REPOSITORY.git" "release/v$NEW_VERSION" > /dev/null || status=$?
           if [ "$status" -eq 0 ]; then
             echo "release/v$NEW_VERSION already exists. Pick another version."
             exit 1
           elif [ "$status" -ne 2 ]; then
-            echo "Could not check whether release/v$NEW_VERSION exists (git ls-remote exit $status)."
+            echo "Could not check whether release/v$NEW_VERSION exists (ls-remote exit code $status)."
             exit 1
           fi
 
-      - name: Create Pull Request
-        id: create-pr
-        if: steps.bump_versions.outputs.VERSIONS_MATCH == 'true'
-        uses: peter-evans/create-pull-request@v6
-        with:
-          commit-message: v${{ steps.bump_versions.outputs.NEW_VERSION }}
-          author: ${{ github.actor }} <${{ github.actor_id }}+${{ github.actor }}@users.noreply.github.com>
-          branch: release/v${{ steps.bump_versions.outputs.NEW_VERSION }}
-          # No base here on purpose. With a base other than the checked-out branch, the action
-          # moves only the version commit onto that base, and the new release branch would lose
-          # the fixes of a source release branch that are not on main yet.
-          delete-branch: true
-          title: "[release] v${{ steps.bump_versions.outputs.NEW_VERSION }}"
-          body: |
-            New version v${{ steps.bump_versions.outputs.NEW_VERSION }} in
-            - web
-              - web/oss
-              - web/ee
-              - web/mobile
-            - services
-            - api
-            - sdks
-              - sdks/python
-            - clients
-              - clients/python
-              - clients/typescript
-            - kubernetes
-              - kubernetes/helm
-
-      - name: Point the release PR at main
-        # Release PRs always target main, also when the run starts from a release branch.
-        if: steps.create-pr.outputs.pull-request-number != '' && github.ref_name != 'main'
+      - name: Commit the release branch
+        id: commit
+        # The branch starts from the checked-out source, so a release branch made from
+        # another release branch keeps the fixes that are not on main yet. Only the
+        # version files are staged, and the step checks the staged set.
         env:
+          NEW_VERSION: ${{ steps.bump.outputs.version }}
+          ACTOR: ${{ github.actor }}
+          ACTOR_ID: ${{ github.actor_id }}
+        run: |
+          set -euo pipefail
+          g() { git -c core.hooksPath=/dev/null -c core.fsmonitor=false "$@"; }
+          read -ra files <<< "$VERSION_FILES"
+          g config user.name "$ACTOR"
+          g config user.email "$ACTOR_ID+$ACTOR@users.noreply.github.com"
+          g switch -c "release/v$NEW_VERSION"
+          g add -- "${files[@]}"
+          if [ "$(g diff --cached --name-only | sort)" != "$(printf '%s\n' "${files[@]}" | sort)" ]; then
+            echo "The staged files are not exactly the version files."
+            exit 1
+          fi
+          if [ -n "$(g diff --cached --summary)" ] || [ -n "$(g diff --name-only)" ]; then
+            echo "The change is not only the version lines of the version files."
+            exit 1
+          fi
+          g commit -m "v$NEW_VERSION"
+          echo "sha=$(g rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Push the release branch
+        # Only this step gets the token. The empty lease requires the branch to be absent.
+        env:
+          NEW_VERSION: ${{ steps.bump.outputs.version }}
           GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ steps.create-pr.outputs.pull-request-number }}
           REPOSITORY: ${{ github.repository }}
         run: |
-          gh api -X PATCH "repos/$REPOSITORY/pulls/$PR_NUMBER" -f base=main > /dev/null
+          set -euo pipefail
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          echo "::add-mask::$auth"
+          g() { git -c core.hooksPath=/dev/null -c core.fsmonitor=false "$@"; }
+          ref="refs/heads/release/v$NEW_VERSION"
+          url="https://github.com/$REPOSITORY.git"
+          if ! g -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" \
+            push --force-with-lease="$ref:" "$url" "HEAD:$ref"; then
+            # GitHub may have accepted the push before the reply was lost. Only this
+            # job run knows the local commit. A retry of bump-version still refuses
+            # an existing branch before it creates a commit.
+            local_sha=$(g rev-parse HEAD)
+            remote_sha=$(g ls-remote --exit-code --heads "$url" "$ref" | cut -f1)
+            if [ -z "$local_sha" ] || [ "$remote_sha" != "$local_sha" ]; then
+              echo "Push failed. $ref does not point to $local_sha."
+              exit 1
+            fi
+            echo "Push reported a failure, but $ref already points to $local_sha."
+          fi
 
-      - name: Fail if versions don't match
-        if: steps.bump_versions.outputs.VERSIONS_MATCH != 'true'
+  open-pr:
+    name: Open the release PR as the App
+    needs: bump-version
+    runs-on: ubuntu-latest
+    environment: agenta-agents-ci
+    permissions: {}
+    steps:
+      # Runs first in every job that pushes or creates an App token, because a re-run of
+      # one job skips the jobs before it.
+      - name: Check the run
+        env:
+          ALLOWED_EVENTS: workflow_dispatch repository_dispatch
+          EVENT_NAME: ${{ github.event_name }}
+          ACTOR: ${{ github.actor }}
+          ACTOR_ID: ${{ github.actor_id }}
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+          REPOSITORY: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
         run: |
-          echo "Versions in the three folders do not match. Please check and update manually."
-          exit 1
+          set -euo pipefail
+          refuse() {
+            echo "Refused: repository=$REPOSITORY actor=$ACTOR actor_id=$ACTOR_ID triggering_actor=$TRIGGERING_ACTOR event=$EVENT_NAME attempt=$RUN_ATTEMPT run=$RUN_ID"
+            exit 1
+          }
+          # Only the events of this workflow are accepted.
+          case " $ALLOWED_EVENTS " in *" $EVENT_NAME "*) ;; *) refuse ;; esac
+          # A manual start is accepted only from the account of the release owner.
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] \
+            && { [ "$ACTOR_ID" != "4510758" ] || [ "$ACTOR" != "mmabrouk" ] || [ "$TRIGGERING_ACTOR" != "mmabrouk" ]; }; then
+            refuse
+          fi
+          # A re-run keeps the actor of the first run, so it needs the release owner as the
+          # triggering account.
+          if [ "$RUN_ATTEMPT" != "1" ] && [ "$TRIGGERING_ACTOR" != "mmabrouk" ]; then
+            refuse
+          fi
+
+      # This job checks out no code. It gets only the version and the commit hash from
+      # the first job and checks both before it creates the App token.
+      - name: Check the version and the commit
+        id: version
+        env:
+          NEW_VERSION: ${{ needs.bump-version.outputs.new_version }}
+          PUSHED_SHA: ${{ needs.bump-version.outputs.sha }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$NEW_VERSION" =~ ^(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*)){2}$ ]]; then
+            echo "Invalid version from the first job."
+            exit 1
+          fi
+          if ! [[ "$PUSHED_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "Invalid commit hash from the first job."
+            exit 1
+          fi
+          echo "version=$NEW_VERSION" >> "$GITHUB_OUTPUT"
+          echo "sha=$PUSHED_SHA" >> "$GITHUB_OUTPUT"
+
+      - name: Create an App token for this repository
+        id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.AGENTA_APP_CLIENT_ID }}
+          private-key: ${{ secrets.AGENTA_APP_PRIVATE_KEY }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: read
+          permission-pull-requests: write
+
+      - name: Open the release PR against main
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          REPOSITORY: ${{ github.repository }}
+          NEW_VERSION: ${{ steps.version.outputs.version }}
+          PUSHED_SHA: ${{ steps.version.outputs.sha }}
+        run: |
+          set -euo pipefail
+          head="release/v$NEW_VERSION"
+          base="main"
+          fields='"\(.number) \(.head.sha) \(.base.ref) \(.head.repo.full_name) \(.user.login) \(.user.type)"'
+          # Stops the job when a PR is not the App's PR at the pushed commit on the
+          # expected base. A PR that another account opened is left as it is.
+          check_pr() {
+            local number pr_sha pr_base pr_repo pr_user pr_type
+            read -r number pr_sha pr_base pr_repo pr_user pr_type <<< "$1"
+            if [ "$pr_user" != "agenta-agents[bot]" ] || [ "$pr_type" != "Bot" ]; then
+              echo "PR #$number was opened by $pr_user ($pr_type), not by agenta-agents[bot]. Check it by hand."
+              exit 1
+            fi
+            if [ "$pr_sha" != "$PUSHED_SHA" ] || [ "$pr_base" != "$base" ] || [ "$pr_repo" != "$REPOSITORY" ]; then
+              gh api -X PATCH "repos/$REPOSITORY/pulls/$number" -f state=closed > /dev/null
+              echo "PR #$number is at $pr_sha on $pr_base of $pr_repo, not at $PUSHED_SHA on $base of $REPOSITORY. Closed it."
+              exit 1
+            fi
+          }
+          # A re-run after a lost response finds the PR that the first try opened.
+          open=$(gh api "repos/$REPOSITORY/pulls?state=open&head=${REPOSITORY%%/*}:$head&base=$base" \
+            --jq ".[0] | select(.) | $fields")
+          if [ -n "$open" ]; then
+            check_pr "$open"
+            echo "PR #$(cut -d' ' -f1 <<< "$open") is already open at $PUSHED_SHA" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          # Open the PR only for the commit that the first job pushed.
+          branch_sha=$(gh api "repos/$REPOSITORY/git/ref/heads/$head" --jq .object.sha)
+          if [ "$branch_sha" != "$PUSHED_SHA" ]; then
+            echo "$head is at $branch_sha, not at the pushed commit $PUSHED_SHA."
+            exit 1
+          fi
+          body=$(printf '%s\n' \
+            "New version v$NEW_VERSION in" \
+            "- web" "  - web/mobile" \
+            "- services" \
+            "- api" \
+            "- sdks" "  - sdks/python" \
+            "- clients" "  - clients/python" "  - web/packages/agenta-api-client" \
+            "- kubernetes" "  - kubernetes/helm")
+          created=$(gh api "repos/$REPOSITORY/pulls" \
+            -f base="$base" -f head="$head" \
+            -f title="[release] v$NEW_VERSION" -f body="$body" --jq "$fields")
+          check_pr "$created"
+          number=$(cut -d' ' -f1 <<< "$created")
+          echo "Opened PR #$number at $PUSHED_SHA" >> "$GITHUB_STEP_SUMMARY"

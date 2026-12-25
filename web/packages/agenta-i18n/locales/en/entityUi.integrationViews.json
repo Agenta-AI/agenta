@@ -1,13 +1,17 @@
 {
     "accountsStay": "Each person's own account stays connected.",
     "appLoadError": "Couldn't load this app.",
-    "back": "Back",
-    "cancel": "Cancel",
     "connectLeaveDescription": "Save your changes to connect the app in this project, or discard them?",
     "connectionStays": "The connection stays in the project.",
-    "remove": "Remove",
     "removeFromAgent": "Remove from agent",
     "removeTitle": "Remove {{name}} from this agent?",
     "removedState": "This integration is no longer in the agent.",
-    "tryAgain": "Try again"
+    "tryAgain": "Try again",
+    "accountName": "Account name",
+    "accountNamePlaceholder": "e.g. {{name}}",
+    "accountNameViewHelp": "The model and the instructions use this name. Rename it here.",
+    "accountNameAddHelp": "The agent picks the account by this name.",
+    "accountNameExistingGets": "{{connection}} gets the name {{account}}.",
+    "accountNameInvalid": "Start with a-z or 0-9. Use up to 32 characters from a-z, 0-9, - and _.",
+    "accountNameTaken": "Another {{name}} account already uses this name."
 }

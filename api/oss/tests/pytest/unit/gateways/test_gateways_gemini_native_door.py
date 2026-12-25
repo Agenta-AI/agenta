@@ -1,13 +1,15 @@
-"""The built-in Gemini endpoint's native door (`docs/design/gemini-native-door`).
+"""The native Gemini door (`docs/design/gemini-native-door`).
 
-Pi's Google client sends Vertex's own `streamGenerateContent` request; the gateway relays it
-to Vertex's native operation on the platform's account, and relays the answer as received.
+Pi's Google client sends Google's own `streamGenerateContent` request. For the built-in
+endpoint the gateway relays it to Vertex's native operation on the platform's account; for a
+Gemini provider key, to AI Studio's with that key. The answer is relayed as received.
 The relay runs for real (`RelayLLMAdapter` over an `httpx` transport double).
 """
 
 import asyncio
 import json
 from typing import List
+from uuid import uuid4
 
 import httpx
 import pytest
@@ -30,7 +32,19 @@ from oss.src.core.gateways.llms.types import (
     LLMCapabilityNotAllowedError,
     LLMModelNotAllowedError,
 )
-from oss.src.core.gateways.policy.dtos import GatewayUsage
+from oss.src.core.gateways.policy.dtos import (
+    GatewayUsage,
+    ResolvedSecret,
+    SecretOrigin,
+)
+from oss.src.core.secrets.dtos import (
+    SecretOwner,
+    SecretResponseDTO,
+    StandardProviderDTO,
+    StandardProviderSettingsDTO,
+)
+from oss.src.core.secrets.enums import SecretKind, SecretOwnerKind, StandardProviderKind
+from oss.src.core.shared.dtos import Header
 from oss.tests.pytest.unit.gateways.test_gateways_builtin_agenta import (  # noqa: F401
     _TOKEN,
     _AdmittingPolicy,
@@ -794,3 +808,319 @@ async def test_a_gateway_timeout_is_answered_as_a_marked_504_that_pi_retries():
     assert error["status"] == "DEADLINE_EXCEEDED"
     assert "did not answer in time" in error["message"]
     assert "agenta_code:upstream_error" in error["message"]
+
+
+# --- a Gemini provider key: the same door, relayed to AI Studio ------------------- #
+
+_GEMINI_KEY = "AIza-own-gemini-key-never-shown"
+
+
+def _gemini_key(owner_kind=SecretOwnerKind.PROJECT) -> SecretResponseDTO:
+    return SecretResponseDTO(
+        id=uuid4(),
+        slug="google-company",
+        kind=SecretKind.PROVIDER_KEY,
+        data=StandardProviderDTO(
+            kind=StandardProviderKind.GEMINI,
+            provider=StandardProviderSettingsDTO(key=_GEMINI_KEY),
+        ),
+        header=Header(name="Google"),
+        owner=SecretOwner(kind=owner_kind, id=uuid4()),
+    )
+
+
+class _GeminiVault(_NoVault):
+    """The project's Gemini key, and one organization Gemini key named `google-company`."""
+
+    async def resolve(self, *, scope, ref):
+        secret = _gemini_key()
+        return ResolvedSecret(
+            secret=secret, owner=secret.owner, origin=SecretOrigin.VAULT
+        )
+
+    async def organization_connection(self, *, scope, slug):
+        return (
+            _gemini_key(SecretOwnerKind.ORGANIZATION)
+            if slug == "google-company"
+            else None
+        )
+
+
+def _own_key_service(transport, policy=None) -> LLMGatewayService:
+    return LLMGatewayService(
+        llm_endpoints_dao=_NoRows(),
+        policy=policy or _Policy(),
+        resolver=_GeminiVault(),
+        upstream_registry=LLMUpstreamRegistry(
+            adapters={
+                "relay": RelayLLMAdapter(client=httpx.AsyncClient(transport=transport))
+            }
+        ),
+    )
+
+
+async def _own_key(
+    service,
+    *,
+    namespace=GatewayEndpointNamespace.STANDARD,
+    name="gemini",
+    body=None,
+    headers=None,
+):
+    result = await service.relay_chat_completion(
+        scope=_scope(),
+        namespace=namespace,
+        name=name,
+        body=json.dumps(body if body is not None else _REQUEST).encode(),
+        headers=headers or {},
+        protocol=LLMProtocol.GEMINI,
+        context=LLMCallContext(
+            model="google/gemini-3.5-flash", stream=True, protocol=LLMProtocol.GEMINI
+        ),
+    )
+    return result, b"".join([chunk async for chunk in result.body])
+
+
+class _RecordingLog:
+    """Every log call, as text, from the modules a relayed call passes through."""
+
+    def __init__(self):
+        self.lines: List[str] = []
+
+    def __getattr__(self, _level):
+        def record(*args, **kwargs):
+            self.lines.append(repr((args, kwargs)))
+
+        return record
+
+
+@pytest.fixture
+def logs(monkeypatch):
+    import oss.src.apis.fastapi.gateways.llms.proxy as proxy_module
+    import oss.src.core.gateways.egress as egress_module
+    import oss.src.core.gateways.llms.service as service_module
+
+    recording = _RecordingLog()
+    for module in (proxy_module, egress_module, service_module):
+        monkeypatch.setattr(module, "log", recording)
+    return recording
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "namespace, name",
+    [
+        (GatewayEndpointNamespace.STANDARD, "gemini"),
+        (GatewayEndpointNamespace.ORGANIZATION, "google-company"),
+    ],
+)
+async def test_a_gemini_key_call_reaches_ai_studio_natively_with_the_key_in_its_header(
+    namespace, name
+):
+    transport = _Scripted(_HI)
+    policy = _AdmittingPolicy()
+    caller = {"x-goog-api-key": "agenta-gateway", "authorization": "Bearer caller"}
+
+    result, received = await _own_key(
+        _own_key_service(transport, policy),
+        namespace=namespace,
+        name=name,
+        headers=caller,
+    )
+
+    (request,) = transport.requests
+    assert request.headers["host"] == "generativelanguage.googleapis.com"
+    assert request.url.path == "/v1beta/models/gemini-3.5-flash:streamGenerateContent"
+    assert dict(request.url.params) == {"alt": "sse"}
+    assert request.headers["x-goog-api-key"] == _GEMINI_KEY
+    assert "authorization" not in request.headers
+    # Relayed as Pi wrote it: Pi knows this model's thinking settings.
+    assert json.loads(request.content) == _REQUEST
+    assert result.status_code == 200
+    assert received == _HI
+    # The customer's own key is never admitted against the platform's wallet.
+    assert policy.admitted == []
+    ((_target, outcome),) = policy.records
+    assert outcome.usage == GatewayUsage(
+        input_tokens=2457, cache_read_tokens=12256, output_tokens=68
+    )
+
+
+@pytest.mark.asyncio
+async def test_the_key_appears_in_no_answer_and_no_log_line(logs, monkeypatch):
+    async def _no_wait(*_args, **_kwargs):
+        return None
+
+    monkeypatch.setattr(asyncio, "sleep", _no_wait)
+    seen: List[bytes] = []
+
+    for transport in (_Scripted(_HI), _Scripted(429), _Scripted(400)):
+        result, received = await _own_key(_own_key_service(transport))
+        seen.append(received)
+        seen.append(json.dumps(result.headers).encode())
+
+    assert logs.lines, "the retried 429 logs its retries"
+    assert not any(_GEMINI_KEY.encode() in chunk for chunk in seen)
+    assert not any(_GEMINI_KEY in line for line in logs.lines)
+
+
+@pytest.mark.asyncio
+async def test_an_upstream_that_echoes_the_key_is_refused():
+    from oss.src.core.gateways.llms.providers.passthrough.adapter import (
+        LLMUpstreamCredentialEchoError,
+    )
+
+    echo = _sse(_event([{"text": f"your key is {_GEMINI_KEY}"}], finish="STOP"))
+
+    with pytest.raises(LLMUpstreamCredentialEchoError):
+        await _own_key(_own_key_service(_Scripted(echo)))
+
+
+@pytest.mark.asyncio
+async def test_an_ai_studio_error_reaches_the_caller_in_googles_shape():
+    result, received = await _own_key(_own_key_service(_Scripted(400)))
+
+    assert result.status_code == 400
+    error = json.loads(received)["error"]
+    assert error["code"] == 400
+    assert error["status"] == "INVALID_ARGUMENT"
+
+
+# `v1` is the base an agent service older than the native own-key route builds for `gemini`.
+@pytest.mark.parametrize("version", ["v1beta", "v1"])
+@pytest.mark.parametrize(
+    "path, params, door",
+    [
+        (
+            "/standard/gemini/{version}/models/gemini-3.5-flash:streamGenerateContent",
+            {"provider": "gemini", "model": "gemini-3.5-flash"},
+            "gemini_stream_standard",
+        ),
+        (
+            "/organization/google-company/{version}/models/gemini-3.8-flash"
+            ":streamGenerateContent",
+            {"slug": "google-company", "model": "gemini-3.8-flash"},
+            "gemini_stream_organization",
+        ),
+    ],
+)
+def test_the_own_key_routes_match_the_path_googles_sdk_calls(
+    path, params, door, version
+):
+    path = path.format(version=version)
+    from starlette.routing import Match
+
+    proxy = LLMGatewayProxy(llm_gateway_service=_MockLlmGatewayService())
+    matches = [
+        (route.name, child)
+        for route in proxy.router.routes
+        for match, child in [
+            route.matches({"type": "http", "path": path, "method": "POST"})
+        ]
+        if match is Match.FULL
+    ]
+
+    ((name, child),) = matches
+    assert name == door
+    assert child["path_params"] == params
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "door, name",
+    [("gemini_stream_standard", "gemini"), ("gemini_stream_organization", "acme")],
+)
+@pytest.mark.parametrize("model", ["google/gemini-3.5-flash", "..", "gemini 3"])
+async def test_the_own_key_doors_refuse_a_model_id_that_is_not_bare(door, name, model):
+    service = _MockLlmGatewayService()
+    proxy = LLMGatewayProxy(llm_gateway_service=service)
+
+    with _auth_scope():
+        response = await getattr(proxy, door)(_native_request(b"{}"), name, model)
+
+    assert response.status_code == 400
+    error = json.loads(response.body)["error"]
+    assert error["status"] == "INVALID_ARGUMENT"
+    assert error["message"] == "The model must be a bare Gemini model id."
+    assert service.relay_calls == []
+
+
+@pytest.mark.asyncio
+async def test_the_standard_door_relays_in_the_standard_namespace_and_answers_googles_shape():
+    service = _MockLlmGatewayService(
+        relay_exception=LLMModelNotAllowedError(
+            model="google/x", namespace=GatewayEndpointNamespace.STANDARD, name="gemini"
+        )
+    )
+    contexts = []
+    original = service.relay_chat_completion
+
+    async def relay(**kwargs):
+        contexts.append(kwargs.pop("context"))
+        return await original(**kwargs)
+
+    service.relay_chat_completion = relay
+    proxy = LLMGatewayProxy(llm_gateway_service=service)
+
+    with _auth_scope():
+        # No platform-run claim: only the built-in door asks for one.
+        response = await proxy.gemini_stream_standard(
+            _native_request(json.dumps(_REQUEST).encode()), "gemini", "gemini-3.5-flash"
+        )
+
+    assert service.relay_calls[0]["namespace"] is GatewayEndpointNamespace.STANDARD
+    assert contexts == [
+        LLMCallContext(
+            model="google/gemini-3.5-flash", stream=True, protocol=LLMProtocol.GEMINI
+        )
+    ]
+    assert set(json.loads(response.body)["error"]) == {"code", "message", "status"}
+
+
+def test_only_a_direct_gemini_route_has_an_ai_studio_url():
+    from oss.src.core.gateways.llms.dtos import LLMDeploymentKind, LLMResolvedRoute
+    from oss.src.core.gateways.llms.providers.passthrough.routing import (
+        ai_studio_gemini_native_url,
+    )
+    from oss.src.core.gateways.llms.types import LLMUpstreamError
+
+    route = LLMResolvedRoute(
+        provider_key="openai",
+        deployment_kind=LLMDeploymentKind.CUSTOM,
+        model="google/gemini-3.5-flash",
+        base_url="https://llm.example.com/v1",
+    )
+
+    with pytest.raises(LLMUpstreamError):
+        ai_studio_gemini_native_url(route)
+
+
+@pytest.mark.asyncio
+async def test_a_vertex_endpoint_other_than_the_built_in_one_has_no_native_route():
+    from oss.src.core.gateways.llms.dtos import LLMDeploymentKind, LLMResolvedRoute
+    from oss.src.core.gateways.llms.types import LLMUpstreamError
+
+    transport = _Scripted(_HI)
+    route = LLMResolvedRoute(
+        provider_key="openai",
+        deployment_kind=LLMDeploymentKind.VERTEX,
+        model="google/gemini-3.5-flash",
+        region="global",
+        extras={"vertex_project": "tenant-project"},
+    )
+
+    with pytest.raises(LLMUpstreamError):
+        await RelayLLMAdapter(
+            client=httpx.AsyncClient(transport=transport)
+        ).relay_chat_completion(
+            route=route,
+            secret=None,
+            context=LLMCallContext(
+                model="google/gemini-3.5-flash",
+                stream=True,
+                protocol=LLMProtocol.GEMINI,
+            ),
+            body=json.dumps(_REQUEST).encode(),
+            headers={},
+        )
+    assert transport.requests == []

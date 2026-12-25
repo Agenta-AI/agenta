@@ -23,7 +23,11 @@ from starlette.requests import Request
 import oss.src.middlewares.auth as auth_module
 from oss.src.apis.fastapi.access import router as access_router_module
 from oss.src.apis.fastapi.access.router import AccessRouter
-from oss.src.middlewares.auth import SECRET_RESOLVE_GRANT
+from oss.src.middlewares.auth import (
+    GATEWAY_TOKEN_AUDIENCE,
+    SECRET_RESOLVE_GRANT,
+    SERVICE_CALLBACK_TOKEN_AUDIENCE,
+)
 from oss.src.utils.env import env
 from oss.src.utils.context import (
     AuthContext,
@@ -72,17 +76,22 @@ def _exchange(monkeypatch):
         access_router_module, "_check_resource_access", _check_resource_access
     )
 
-    router = AccessRouter()
+    default_router = AccessRouter()
 
     async def run(
         action,
         resource_type="service",
         carried_grants=(),
+        carried_audience=None,
         runtime_key=None,
         scope_type=None,
         scope_id=None,
         without_grants=False,
         credential_kind="bearer_session",
+        workflows_service=None,
+        workflow_id=None,
+        item_keys=None,
+        session_id=None,
     ):
         """Run the exchange as a principal whose credential carries ``carried_grants``.
 
@@ -107,6 +116,7 @@ def _exchange(monkeypatch):
             }
         )
         request.state.token_grants = tuple(carried_grants)
+        request.state.token_audience = carried_audience
         request.state.run_envelope = envelope_for_claims(
             user_id=USER_ID, project_id=PROJECT_ID, organization_id=ORGANIZATION_ID
         )
@@ -129,6 +139,11 @@ def _exchange(monkeypatch):
                 ),
             )
         )
+        router = (
+            AccessRouter(workflows_service=workflows_service)
+            if workflows_service is not None
+            else default_router
+        )
         try:
             return await router.check_permissions(
                 request,
@@ -138,9 +153,9 @@ def _exchange(monkeypatch):
                 resource_type=resource_type,
                 resource_id=None,
                 without_grants=without_grants,
-                workflow_id=None,
-                item_keys=None,
-                session_id=None,
+                workflow_id=workflow_id,
+                item_keys=item_keys,
+                session_id=session_id,
             )
         finally:
             reset_auth_context(token)
@@ -156,7 +171,7 @@ def _claims(header_value: str) -> dict:
         jwt=header_value[len("Secret ") :],
         key=SECRET_KEY,
         algorithms=["HS256"],
-        options={"verify_exp": False},
+        options={"verify_exp": False, "verify_aud": False},
     )
 
 
@@ -483,3 +498,153 @@ async def test_exchange_denies_an_inactive_principal(exchange, monkeypatch):
 
     with pytest.raises(access_router_module.Deny):
         await run("run_service")
+
+
+@pytest.mark.asyncio
+async def test_service_callback_token_keeps_its_audience_through_the_exchange(exchange):
+    run, _ = exchange
+
+    body = _body(
+        await run(
+            "run_service",
+            resource_type="service",
+            carried_audience=SERVICE_CALLBACK_TOKEN_AUDIENCE,
+            credential_kind="run_credential",
+        )
+    )
+
+    assert body["effect"] == "allow"
+    claims = _claims(body["credentials"])
+    assert claims["aud"] == SERVICE_CALLBACK_TOKEN_AUDIENCE
+    assert "grants" not in claims
+    assert "run_accounts" not in claims
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("action", ["edit_evaluators", "edit_workflows"])
+async def test_service_callback_token_may_check_edit_permissions(exchange, action):
+    run, _ = exchange
+
+    body = _body(
+        await run(
+            action,
+            resource_type="service",
+            carried_audience=SERVICE_CALLBACK_TOKEN_AUDIENCE,
+            credential_kind="run_credential",
+        )
+    )
+
+    assert body["effect"] == "allow"
+    claims = _claims(body["credentials"])
+    assert claims["aud"] == SERVICE_CALLBACK_TOKEN_AUDIENCE
+    assert "grants" not in claims
+
+
+@pytest.mark.asyncio
+async def test_service_callback_token_never_receives_grants_even_with_runtime_key(
+    exchange,
+):
+    run, _ = exchange
+
+    body = _body(
+        await run(
+            "run_service",
+            resource_type="service",
+            carried_audience=SERVICE_CALLBACK_TOKEN_AUDIENCE,
+            runtime_key=RUNTIME_KEY,
+            credential_kind="run_credential",
+        )
+    )
+
+    claims = _claims(body["credentials"])
+    assert claims["aud"] == SERVICE_CALLBACK_TOKEN_AUDIENCE
+    assert "grants" not in claims
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("action", "resource_type"),
+    [
+        ("edit_organization", "service"),
+        ("view_secret", "service"),
+        ("run_service", "local_secrets"),
+        ("view_secret", "local_secrets"),
+    ],
+)
+async def test_service_callback_token_is_denied_for_other_actions_or_resources(
+    exchange, action, resource_type
+):
+    run, _ = exchange
+
+    with pytest.raises(access_router_module.Deny):
+        await run(
+            action,
+            resource_type=resource_type,
+            carried_audience=SERVICE_CALLBACK_TOKEN_AUDIENCE,
+            credential_kind="run_credential",
+        )
+
+
+@pytest.mark.asyncio
+async def test_gateway_audience_token_is_denied_at_the_access_exchange(exchange):
+    run, _ = exchange
+
+    with pytest.raises(access_router_module.Deny):
+        await run(
+            "run_service",
+            resource_type="service",
+            carried_audience=GATEWAY_TOKEN_AUDIENCE,
+            credential_kind="run_credential",
+        )
+
+
+@pytest.mark.asyncio
+async def test_exchange_response_shape_and_run_claims_unchanged_after_refactor(
+    exchange,
+    monkeypatch,
+):
+    run, _ = exchange
+    workflow_id = uuid4()
+    resolved_agent_id = uuid4()
+    secret_id = uuid4()
+
+    class _Workflows:
+        async def resolve_run_agent_id(self, **_kwargs):
+            return resolved_agent_id
+
+        async def ensure_static_agent_drive(self, **_kwargs):
+            return None
+
+    async def _accounts(*_args, **_kwargs):
+        return [{"item_key": "llm:openai", "secret_id": str(secret_id)}]
+
+    async def _session(*, envelope, session_id):
+        return session_id
+
+    monkeypatch.setattr(access_router_module, "exchange_run_accounts", _accounts)
+    monkeypatch.setattr(access_router_module, "bind_run_session", _session)
+
+    response = await run(
+        "run_service",
+        scope_type="project",
+        scope_id=PROJECT_ID,
+        runtime_key=RUNTIME_KEY,
+        credential_kind="api_key",
+        workflows_service=_Workflows(),
+        workflow_id=workflow_id,
+        item_keys=["llm:openai"],
+        session_id="sess-exchange-1",
+    )
+
+    assert response.status_code == 200
+    body = _body(response)
+    assert set(body.keys()) == {"effect", "credentials"}
+    assert body["effect"] == "allow"
+    claims = _claims(body["credentials"])
+    assert claims["grants"] == [SECRET_RESOLVE_GRANT]
+    assert claims["run_accounts"] == [
+        {"item_key": "llm:openai", "secret_id": str(secret_id)}
+    ]
+    assert claims["run_agent_id"] == str(resolved_agent_id)
+    assert claims["run_session_id"] == "sess-exchange-1"
+    assert isinstance(claims["run_deadline_at"], int)

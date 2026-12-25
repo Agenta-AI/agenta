@@ -115,6 +115,7 @@ def _dispatcher_with(interaction, records, dispatch_fn):
     interactions_service.fetch_interaction = AsyncMock(return_value=interaction)
     records_service = MagicMock()
     records_service.get_records = AsyncMock(return_value=records)
+    records_service.append_many = AsyncMock(return_value=[])
     return InteractionsDispatcher(
         run_admission=NoopRunAdmission(),
         workflows_service=MagicMock(),
@@ -1298,7 +1299,7 @@ async def test_resume_is_admitted_on_the_session_and_dispatches_the_admitted_req
         interactions_service=interactions_service,
         dispatch_fn=dispatch_fn,
     )
-    envelope = make_envelope()
+    envelope = interaction.run_envelope
     await dispatcher.respond_many(
         project_id=interaction.project_id,
         user_id=uuid4(),
@@ -1331,7 +1332,7 @@ async def test_respond_many_sends_the_session_turn_id_in_meta(session_turn_id):
         project_id=interaction.project_id,
         user_id=uuid4(),
         interaction_answers=[(interaction.id, {"value": 1})],
-        envelope=make_envelope(),
+        envelope=interaction.run_envelope,
         control_command_id=control_command_id,
         continuation_execution_id="resume-1",
         session_turn_id=session_turn_id,
@@ -1367,7 +1368,7 @@ async def test_refused_resume_raises_for_the_command_delivery_and_dispatches_not
             project_id=interaction.project_id,
             user_id=uuid4(),
             interaction_answers=[(interaction.id, {"value": 1})],
-            envelope=make_envelope(),
+            envelope=interaction.run_envelope,
         )
     dispatch_fn.assert_not_awaited()
 
@@ -1456,3 +1457,494 @@ async def test_respond_many_refuses_an_envelope_approved_with_a_run_credential()
 
     worker.interactions_service.fetch_interaction.assert_not_called()
     dispatch_fn.assert_not_called()
+
+
+def _client_tool_interaction(*, token, tool_call_id, tool, args, turn_id):
+    interaction = _make_interaction(
+        kind=SessionInteractionKind.client_tool,
+        request={"tool": tool, "tool_call_id": tool_call_id, "args": args},
+    )
+    return interaction.model_copy(update={"token": token, "turn_id": turn_id})
+
+
+def _saved(event):
+    return SessionRecord(**event.model_dump(exclude={"quarantined_at"}))
+
+
+def _tool_results(messages, tool_call_id):
+    return [
+        block
+        for message in messages
+        if isinstance(message.get("content"), list)
+        for block in message["content"]
+        if block.get("type") == "tool_result"
+        and block.get("toolCallId") == tool_call_id
+    ]
+
+
+async def _answer(interaction, records, answer):
+    """Answer one interaction; returns the resume messages and the records it saved."""
+    interactions_service = MagicMock()
+    interactions_service.fetch_interaction = AsyncMock(return_value=interaction)
+    records_service = MagicMock()
+    records_service.get_records = AsyncMock(return_value=records)
+    records_service.append_many = AsyncMock(return_value=[])
+    dispatch_fn = AsyncMock()
+    await InteractionsDispatcher(
+        run_admission=NoopRunAdmission(),
+        workflows_service=MagicMock(),
+        interactions_service=interactions_service,
+        records_service=records_service,
+        dispatch_fn=dispatch_fn,
+    ).respond(
+        project_id=interaction.project_id,
+        user_id=uuid4(),
+        interaction_id=interaction.id,
+        answer=answer,
+        approved_by=any_approval(),
+    )
+    saved = [
+        event
+        for call in records_service.append_many.await_args_list
+        for event in call.kwargs["events"]
+    ]
+    return dispatch_fn.await_args.kwargs["request"].data.inputs["messages"], saved
+
+
+async def test_a_client_tool_answer_survives_the_next_pause():
+    """The person answers a form, the resumed turn asks for a connection, and the
+    resume after that still carries the form answer, once."""
+    form = _client_tool_interaction(
+        token="tok-form",
+        tool_call_id="form-call",
+        tool="request_input",
+        args={"message": "Three choices"},
+        turn_id="turn-1",
+    )
+    project_id = form.project_id
+    turn_1 = [
+        _record(
+            project_id,
+            source="user",
+            rtype="message",
+            attributes={"text": "build me a changelog writer"},
+        ),
+        _record(
+            project_id,
+            rtype="tool_call",
+            attributes={
+                "id": "form-call",
+                "name": "request_input",
+                "input": {"message": "Three choices"},
+            },
+            index=1,
+        ),
+    ]
+    form_answer = {"outcome": "completed", "output": {"tone": "short"}}
+
+    messages, saved = await _answer(form, turn_1, form_answer)
+
+    assert len(_tool_results(messages, "form-call")) == 1
+    assert [(e.record_type, e.attributes, e.turn_id) for e in saved] == [
+        (
+            "tool_result",
+            {
+                "type": "tool_result",
+                "id": "form-call",
+                "output": {"tone": "short"},
+                "isError": False,
+            },
+            "turn-1",
+        )
+    ]
+    assert saved[0].timestamp is not None
+
+    # A redelivery of the same answer finds its record: the result is not added again,
+    # and nothing is saved again, so the answer keeps its place in the transcript.
+    redelivered, saved_again = await _answer(
+        form, [*turn_1, _saved(saved[0])], form_answer
+    )
+    assert len(_tool_results(redelivered, "form-call")) == 1
+    assert saved_again == []
+
+    connect = _client_tool_interaction(
+        token="tok-connect",
+        tool_call_id="connect-call",
+        tool="request_connection",
+        args={"integration": "github"},
+        turn_id="turn-2",
+    ).model_copy(update={"project_id": project_id})
+    turn_2 = [
+        _record(
+            project_id,
+            rtype="tool_call",
+            attributes={
+                "id": "connect-call",
+                "name": "request_connection",
+                "input": {"integration": "github"},
+            },
+            index=2,
+        ),
+    ]
+
+    messages, _ = await _answer(
+        connect,
+        [*turn_1, _saved(saved[0]), *turn_2],
+        {"outcome": "completed", "output": {"connected": True}},
+    )
+
+    form_results = _tool_results(messages, "form-call")
+    assert len(form_results) == 1
+    assert form_results[0]["output"] == {"tone": "short"}
+    assert form_results[0]["toolName"] == "request_input"
+    assert len(_tool_results(messages, "connect-call")) == 1
+
+
+async def test_an_approval_answer_saves_no_tool_result_record():
+    project_id = uuid4()
+    interaction = _make_interaction(kind=SessionInteractionKind.user_approval)
+    interaction = interaction.model_copy(update={"project_id": project_id})
+
+    _, saved = await _answer(
+        interaction, _approval_records(project_id), {"approved": True}
+    )
+
+    assert saved == []
+
+
+async def test_a_client_tool_error_answer_is_saved_as_an_error_result():
+    form = _client_tool_interaction(
+        token="tok-form",
+        tool_call_id="form-call",
+        tool="request_input",
+        args={},
+        turn_id="turn-1",
+    )
+    _, saved = await _answer(
+        form, [], {"outcome": "error", "error": "The form could not be shown"}
+    )
+
+    assert saved[0].attributes["output"] == "The form could not be shown"
+    assert saved[0].attributes["isError"] is True
+
+
+async def test_a_failed_answer_save_dispatches_nothing():
+    form = _client_tool_interaction(
+        token="tok-form",
+        tool_call_id="form-call",
+        tool="request_input",
+        args={},
+        turn_id="turn-1",
+    )
+    interactions_service = MagicMock()
+    interactions_service.fetch_interaction = AsyncMock(return_value=form)
+    records_service = MagicMock()
+    records_service.get_records = AsyncMock(return_value=[])
+    records_service.append_many = AsyncMock(side_effect=RuntimeError("db down"))
+    dispatch_fn = AsyncMock()
+    dispatcher = InteractionsDispatcher(
+        run_admission=NoopRunAdmission(),
+        workflows_service=MagicMock(),
+        interactions_service=interactions_service,
+        records_service=records_service,
+        dispatch_fn=dispatch_fn,
+    )
+
+    with pytest.raises(RuntimeError):
+        await dispatcher.respond_many(
+            project_id=form.project_id,
+            user_id=uuid4(),
+            interaction_answers=[(form.id, {"outcome": "completed", "output": {}})],
+            envelope=form.run_envelope,
+        )
+    dispatch_fn.assert_not_awaited()
+
+
+async def test_a_failed_records_read_saves_and_dispatches_nothing_for_a_client_tool():
+    form = _client_tool_interaction(
+        token="tok-form",
+        tool_call_id="form-call",
+        tool="request_input",
+        args={},
+        turn_id="turn-1",
+    )
+    interactions_service = MagicMock()
+    interactions_service.fetch_interaction = AsyncMock(return_value=form)
+    records_service = MagicMock()
+    records_service.get_records = AsyncMock(side_effect=RuntimeError("db down"))
+    records_service.append_many = AsyncMock(return_value=[])
+    dispatch_fn = AsyncMock()
+    dispatcher = InteractionsDispatcher(
+        run_admission=NoopRunAdmission(),
+        workflows_service=MagicMock(),
+        interactions_service=interactions_service,
+        records_service=records_service,
+        dispatch_fn=dispatch_fn,
+    )
+
+    with pytest.raises(RuntimeError):
+        await dispatcher.respond_many(
+            project_id=form.project_id,
+            user_id=uuid4(),
+            interaction_answers=[(form.id, {"outcome": "completed", "output": {}})],
+            envelope=form.run_envelope,
+        )
+    records_service.append_many.assert_not_awaited()
+    dispatch_fn.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("origin", ["schedule", "subscription"])
+async def test_a_resume_of_a_trigger_turn_is_admitted_only_for_the_revision_it_ran(
+    origin, monkeypatch
+):
+    """The resume of a trigger's turn runs with the trigger's authority. Admission
+    rejects a different, unresolved or unnamed revision before the invoke, and accepts
+    the revision the gated turn ran."""
+
+    from oss.src.core.sessions.interactions.dtos import (
+        SessionInteraction,
+        SessionInteractionData,
+        SessionInteractionStatus,
+    )
+    from oss.src.core.shared.dtos import Reference
+    from oss.src.core.sharing.admission import RunAdmission
+    from oss.src.core.sharing.types import AdmissionDenied
+    from oss.src.core.workflows.dtos import ResolvedTarget
+    from oss.tests.pytest.utils.principals import AllowingAccessService
+    from oss.tests.pytest.utils.sharing import register_sharing_service_for_tests
+
+    register_sharing_service_for_tests(monkeypatch)
+    ran = ResolvedTarget(artifact_id=uuid4(), revision_id=uuid4())
+    envelope = make_envelope(origin=origin)
+
+    async def resume(target, references):
+        interaction = SessionInteraction(
+            run_envelope=envelope,
+            id=uuid4(),
+            project_id=uuid4(),
+            session_id="sess-test-1",
+            token="tok-abc",
+            kind=SessionInteractionKind.user_input,
+            status=SessionInteractionStatus.pending,
+            data=SessionInteractionData(references=references),
+        )
+        interactions_service = MagicMock()
+        interactions_service.fetch_interaction = AsyncMock(return_value=interaction)
+        workflows_service = MagicMock()
+        workflows_service.resolve_request_target = AsyncMock(return_value=target)
+        workflows_service.invoke_workflow = AsyncMock(return_value=SimpleNamespace())
+        worker = InteractionsDispatcher(
+            run_admission=RunAdmission(
+                access_service=AllowingAccessService(),
+                workflows_service=workflows_service,
+            ),
+            workflows_service=workflows_service,
+            interactions_service=interactions_service,
+        )
+        try:
+            await worker.respond_many(
+                project_id=uuid4(),
+                user_id=uuid4(),
+                interaction_answers=[(interaction.id, {"approved": True})],
+                envelope=envelope,
+            )
+        except AdmissionDenied:
+            workflows_service.invoke_workflow.assert_not_awaited()
+            return False
+        workflows_service.invoke_workflow.assert_awaited_once()
+        return True
+
+    named = {
+        "workflow": Reference(slug="__ag__builder"),
+        "workflow_revision": Reference(id=ran.revision_id),
+    }
+    changed = ResolvedTarget(artifact_id=ran.artifact_id, revision_id=uuid4())
+    assert await resume(changed, named) is False
+    assert await resume(None, named) is False
+    assert await resume(ran, {"workflow": Reference(slug="__ag__builder")}) is False
+    assert await resume(ran, named) is True
+
+
+def _deny_edit_workflows(monkeypatch):
+    from types import SimpleNamespace
+
+    from oss.src.core.access.dtos import Decision, DecisionReason
+    from oss.src.core.access.permissions.types import Permission
+    from oss.src.core.access.types import AccessDenied
+    from oss.src.tasks.asyncio.sessions import interactions_dispatcher as module
+
+    async def _require(*, envelope, action, resource=None):
+        if action == Permission.EDIT_WORKFLOWS:
+            raise AccessDenied(
+                decision=Decision(
+                    allowed=False, reason=DecisionReason.MISSING_CAPABILITY
+                )
+            )
+
+    monkeypatch.setattr(
+        module, "get_access_service", lambda: SimpleNamespace(require=_require)
+    )
+    return module
+
+
+async def test_respond_resumes_by_the_pinned_revision_for_a_principal_who_cannot_edit(
+    monkeypatch,
+):
+    """A principal without edit_workflows resumes the exact revision the turn ran."""
+    from oss.src.core.shared.dtos import Reference
+
+    module = _deny_edit_workflows(monkeypatch)
+    revision_id = uuid4()
+    pinned = {
+        "workflow": Reference(slug="wf-1"),
+        "workflow_revision": Reference(id=revision_id),
+    }
+
+    async def _references(**_kwargs):
+        return pinned
+
+    monkeypatch.setattr(module, "resolve_interaction_references", _references)
+
+    project_id = uuid4()
+    interaction = _make_interaction(
+        kind=SessionInteractionKind.user_approval,
+        parameters=_EFFECTIVE_PARAMETERS,
+    )
+    dispatch_fn = AsyncMock()
+    dispatcher = _dispatcher_with(
+        interaction, _approval_records(project_id), dispatch_fn
+    )
+
+    await dispatcher.respond(
+        project_id=project_id,
+        user_id=uuid4(),
+        interaction_id=interaction.id,
+        answer={"approved": True},
+        approved_by=any_approval(),
+    )
+
+    request = dispatch_fn.await_args.kwargs["request"]
+    assert request.data.parameters is None
+    assert request.references["workflow_revision"].id == revision_id
+
+
+async def test_respond_settles_when_the_revision_is_not_recorded(monkeypatch):
+    """A resume needs the pinned revision of the turn. The refusal is final:
+    the turn's pending interactions are cancelled and no task retry repeats it."""
+    _deny_edit_workflows(monkeypatch)
+    project_id = uuid4()
+    interaction = _make_interaction(
+        kind=SessionInteractionKind.user_approval,
+        parameters=_EFFECTIVE_PARAMETERS,
+    ).model_copy(update={"turn_id": "turn-1"})
+    dispatch_fn = AsyncMock()
+    dispatcher = _dispatcher_with(
+        interaction, _approval_records(project_id), dispatch_fn
+    )
+    dispatcher.interactions_service.cancel_session_pending = AsyncMock(return_value=1)
+
+    await dispatcher.respond(
+        project_id=project_id,
+        user_id=uuid4(),
+        interaction_id=interaction.id,
+        answer={"approved": True},
+        approved_by=any_approval(),
+    )
+    dispatch_fn.assert_not_awaited()
+    dispatcher.interactions_service.cancel_session_pending.assert_awaited_once_with(
+        project_id=project_id,
+        session_id=interaction.session_id,
+        only_turn_id="turn-1",
+    )
+
+
+async def test_resume_refused_for_an_unrecorded_revision_carries_its_decision(
+    monkeypatch,
+):
+    """Command delivery turns the decision into the agent error; it must carry a reason."""
+    from oss.src.core.access.dtos import PrincipalKind
+    from oss.src.core.access.principals import access_denied_error
+    from oss.src.core.access.types import AccessDenied
+
+    _deny_edit_workflows(monkeypatch)
+    project_id = uuid4()
+    interaction = _make_interaction(
+        kind=SessionInteractionKind.user_approval,
+        parameters=_EFFECTIVE_PARAMETERS,
+    )
+    dispatch_fn = AsyncMock()
+    dispatcher = _dispatcher_with(
+        interaction, _approval_records(project_id), dispatch_fn
+    )
+    with pytest.raises(AccessDenied, match="cannot be resumed") as refused:
+        await dispatcher.respond_many(
+            project_id=project_id,
+            user_id=uuid4(),
+            interaction_answers=[(interaction.id, {"approved": True})],
+            envelope=interaction.run_envelope,
+        )
+    dispatch_fn.assert_not_awaited()
+    access_denied_error(
+        decision=refused.value.decision,
+        principal_kind=PrincipalKind.HUMAN,
+        project_id=project_id,
+    )
+
+
+def _two_person_turn():
+    """Two rows of one turn, each asked by its own person with its own configuration."""
+    from oss.src.core.shared.dtos import Reference
+
+    def _row(name):
+        row = _make_interaction(
+            kind=SessionInteractionKind.user_approval, parameters={"agent": name}
+        )
+        row.token = f"tok-{name}"
+        row.data.references = {"workflow": Reference(slug=name)}
+        return row
+
+    first, second = _row("first"), _row("second")
+    assert first.run_envelope.authority != second.run_envelope.authority
+    return first, second
+
+
+async def _resume_turn(rows, *, envelope):
+    by_id = {row.id: row for row in rows}
+
+    async def _fetch(*, project_id, interaction_id):
+        return by_id[interaction_id]
+
+    dispatch_fn = AsyncMock()
+    dispatcher = _dispatcher_with(rows[0], [], dispatch_fn)
+    dispatcher.interactions_service.fetch_interaction = _fetch
+    await dispatcher.respond_many(
+        project_id=uuid4(),
+        user_id=uuid4(),
+        interaction_answers=[(row.id, {"approved": True}) for row in rows],
+        envelope=envelope,
+    )
+    return dispatch_fn.await_args.kwargs
+
+
+@pytest.mark.parametrize("runs_as", ["first", "second"])
+async def test_resume_uses_the_configuration_of_the_person_it_runs_as(
+    _allowing_access_service, runs_as
+):
+    """The answered rows come in the order they were created, whoever the resume runs as."""
+    rows = _two_person_turn()
+    own = rows[0] if runs_as == "first" else rows[1]
+    sent = await _resume_turn(rows, envelope=own.run_envelope)
+    assert sent["envelope"].authority == own.run_envelope.authority
+    assert sent["request"].data.parameters == {"agent": runs_as}
+    assert sent["request"].references["workflow"].slug == runs_as
+
+
+async def test_resume_without_a_row_of_the_person_it_runs_as_is_refused(
+    _allowing_access_service,
+):
+    from oss.src.core.access.types import AccessDenied
+
+    with pytest.raises(AccessDenied) as refused:
+        await _resume_turn(_two_person_turn(), envelope=make_envelope())
+    assert refused.value.decision.reason is not None

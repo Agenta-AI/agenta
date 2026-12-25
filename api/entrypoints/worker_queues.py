@@ -142,15 +142,12 @@ from oss.src.tasks.taskiq.channels.inbox_worker import ChannelsInboxWorker
 from oss.src.tasks.taskiq.sessions.interactions_worker import InteractionsWorker
 from oss.src.tasks.taskiq.triggers.worker import TriggersWorker
 from oss.src.tasks.taskiq.webhooks.worker import WebhooksWorker
-from oss.src.utils.common import is_ee
 from oss.src.utils.env import env
 from oss.src.utils.helpers import validate_required_env_vars, warn_deprecated_env_vars
 from oss.src.utils.logging import get_module_logger
 from oss.src.utils.server_tracing import setup_server_tracing
 
-# Guard EE imports so an OSS build needn't import the ee.* package.
-if is_ee():
-    from ee.src.core.access.entitlements.service import bootstrap_entitlements_services
+from ee.src.core.access.entitlements.service import bootstrap_entitlements_services
 
 import agenta as ag
 
@@ -401,6 +398,8 @@ def _build_triggers_broker() -> tuple[AsyncBroker, int]:
             transactions_engine=transactions_engine,
             dispatch_fn=_dispatch_detached_run,
         ),
+        session_streams_dao=session_streams_dao,
+        session_inputs_dao=SessionInputsDAO(engine=transactions_engine),
     )
     TriggersWorker(
         broker=broker, dispatcher=triggers_dispatcher, triggers_dao=triggers_dao
@@ -653,6 +652,11 @@ def _build_evaluations_broker() -> tuple[AsyncBroker, int]:
         VariantDBE=WorkflowVariantDBE,
         RevisionDBE=WorkflowRevisionDBE,
     )
+    environments_dao = GitDAO(
+        ArtifactDBE=EnvironmentArtifactDBE,
+        VariantDBE=EnvironmentVariantDBE,
+        RevisionDBE=EnvironmentRevisionDBE,
+    )
     evaluations_dao = EvaluationsDAO()
 
     tracing_service = TracingService(tracing_dao=tracing_dao)
@@ -668,6 +672,14 @@ def _build_evaluations_broker() -> tuple[AsyncBroker, int]:
         watch_publisher=SessionsWatchPublisher(),
     )
     _install_mount_lookup(workflows_service)
+    environments_service = EnvironmentsService(environments_dao=environments_dao)
+    embeds_service = EmbedsService(
+        workflows_service=workflows_service,
+        environments_service=environments_service,
+    )
+    workflows_service.environments_service = environments_service
+    workflows_service.embeds_service = embeds_service
+    environments_service.embeds_service = embeds_service
     evaluators_service = EvaluatorsService(workflows_service=workflows_service)
     simple_evaluators_service = SimpleEvaluatorsService(
         evaluators_service=evaluators_service
@@ -761,8 +773,12 @@ async def main_async() -> int:
         warn_deprecated_env_vars()
         validate_required_env_vars()
 
-        if is_ee():
-            bootstrap_entitlements_services()
+        from ee.src.core.licenses.cloud import (  # noqa: PLC0415
+            validate_cloud_license,
+        )
+
+        validate_cloud_license()
+        bootstrap_entitlements_services()
 
         bootstrap_access()
 

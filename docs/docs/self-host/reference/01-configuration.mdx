@@ -2,7 +2,6 @@
 title: Configuration of Environment Variables
 sidebar_label: Configuring Environment
 description: Learn how to configure the environment variables to self-host Agenta through Docker Compose or Helm
-slug: /self-host/configuration
 sidebar_position: 1
 ---
 
@@ -19,35 +18,78 @@ For Helm deployments, set the `values.yaml` path instead of the env var. The
 chart maps every value to the same canonical env var internally.
 :::
 
+:::note Docker Compose passes listed names only
+No container loads your env file whole. Each one lists the names it reads in its `environment`, and
+Compose takes their values from the file you pass with `--env-file`. The names of the containers that
+run the API image (`api`, `worker-streams`, `worker-queues`, `cron` and `alembic`) are in
+`hosting/docker-compose/api-environment.yml`. The names of the web container are in
+`hosting/docker-compose/web-mobile-environment.yml`. A container gets a platform
+Secret key or a connection string only when the key is on its workload's list in the Helm chart's
+`secretAccess.keys`. Other settings of the API image, including other credentials, reach
+`api`, both workers and `alembic`. Docker Compose uses exported shell values before values from the env file.
+`run.sh` stops before startup if an exported value for a protected input such as `AGENTA_CRYPT_KEY`
+differs from the env file. To pass an unlisted variable, add it to the container's `environment`
+in an override file. For OSS with `--gh`, `run.sh` automatically loads
+`hosting/docker-compose/oss/docker-compose.gh.proxy.local.yml`.
+:::
+
 :::note Helm-only pre-existing Secret
 The Helm chart accepts a single Helm-only key, `secrets.existingSecret`, that
 points at a pre-created Kubernetes Secret. When set, the chart will not create
 or update the Secret object; it just wires `envFrom`/`secretKeyRef` references
 to the name you provide. Your Secret must contain the canonical env-var keys
-(`AGENTA_AUTH_KEY`, `AGENTA_CRYPT_KEY`, `AGENTA_SERVICES_INTERNAL_KEY`, `POSTGRES_PASSWORD`, and any optional
+(`AGENTA_AUTH_KEY`, `AGENTA_MAINTENANCE_KEY`, `AGENTA_CRYPT_KEY`, `AGENTA_SERVICES_INTERNAL_KEY`, `POSTGRES_PASSWORD`, and any optional
 keys such as `SUPERTOKENS_API_KEY`, `OPENAI_API_KEY`, OAuth client secrets,
-etc.). See [Deploy to Kubernetes Secrets](/self-host/guides/deploy-to-kubernetes#secrets).
-This key has no env-var or `env.py` equivalent.
+etc.). See [Deploy to Kubernetes Secrets](/self-host/deploy/deploy-to-kubernetes#secrets).
+This key has no env-var or `env.py` equivalent. `AGENTA_ADMIN_KEY` does not go into that Secret:
+`secrets.existingAdminKeySecret` names a second Secret that holds only that key, so that only the
+API reads it.
 :::
 
 ## Agenta core
 
 | Env var | env.py path | values.yaml path |
 |---|---|---|
-| `AGENTA_LICENSE` | `agenta.license` | `agenta.license` |
 | `AGENTA_WEB_URL` | `agenta.web_url` | `agenta.webUrl` |
 | `AGENTA_APP_ORIGINS` | `agenta.app_origins` | n/a |
 | `AGENTA_SERVICES_URL` | `agenta.services_url` | `agenta.servicesUrl` |
 | `AGENTA_API_URL` | `agenta.api_url` | `agenta.apiUrl` |
 | `AGENTA_API_INTERNAL_URL` | `agenta.api_internal_url` | `agenta.apiInternalUrl` |
 | `AGENTA_AUTH_KEY` | `agenta.auth_key` | `agenta.authKey` |
+| `AGENTA_ADMIN_KEY` | `agenta.admin_key` | `agenta.adminKey` |
+| `AGENTA_MAINTENANCE_KEY` | `agenta.maintenance_key` | `agenta.maintenanceKey` |
 | `AGENTA_CRYPT_KEY` | `agenta.crypt_key` | `agenta.cryptKey` |
 | `AGENTA_SERVICES_INTERNAL_KEY` | `agenta.services_internal_key` | `agenta.servicesInternalKey` |
 | `AGENTA_RUNNER_TOKEN` | n/a (read by the runner and its caller) | `agenta.runnerToken` |
 
+A new install does not set `AGENTA_LICENSE` for the API. The env file examples set
+`POSTGRES_DB_PREFIX` instead. See [postgres](#postgres).
+
+Existing installs that set AGENTA_LICENSE keep working; new installs do not need it.
+
+On such an install, the API reads `AGENTA_LICENSE` only for the default database names. Each of
+the three databases gets its name on its own: from its `POSTGRES_URI_*` variable, else from
+`POSTGRES_DB_PREFIX`, else from `AGENTA_LICENSE`. `ee` gives `agenta_ee_core`,
+`agenta_ee_tracing` and `agenta_ee_supertokens`. Any other value, or no value, gives `agenta_oss_*`.
+The web container still reads it to pick the classic web (`/w`) build, and the services container
+reads it for [provider keys from the environment](#llm-provider-api-keys). For this reason, the
+Enterprise env file examples and the Helm value `agenta.license` keep it. It does not decide the
+plan or the features: a [license key](#license) does.
+
+:::warning Do not change or remove `AGENTA_LICENSE` on an install that has data
+A database that has neither its `POSTGRES_URI_*` variable nor `POSTGRES_DB_PREFIX` set then opens
+another database name, which is empty, and the install looks as if its data is gone. To move to a paid plan, add a
+[license key](/self-host/reference/license-keys) instead.
+:::
+
 `AGENTA_AUTH_KEY`, `AGENTA_CRYPT_KEY`, `AGENTA_SERVICES_INTERNAL_KEY`, and `AGENTA_RUNNER_TOKEN`
-are required secrets: the examples ship them as `replace-me` and you must set a real value for
-each. See [Agent runner](#routing-and-authentication) for the runner token.
+are required secrets: the examples ship them as `replace-me` and you must set a distinct real value
+for each (for example with `openssl rand -hex 32`). The API and workers refuse to start while
+`AGENTA_AUTH_KEY` or `AGENTA_CRYPT_KEY` is unset, blank, or `replace-me`. See
+[Agent runner](#routing-and-authentication) for the runner token.
+
+`AGENTA_ADMIN_KEY` and `AGENTA_MAINTENANCE_KEY` are the two keys of the API's private port. They are
+required too. See [the private port](#the-private-port).
 
 `AGENTA_APP_ORIGINS` lists every other address your deployment's app answers on, comma separated.
 Set it only when there is more than one. A deployment reachable at a single address needs nothing
@@ -82,17 +124,17 @@ generate it the same way as the other keys:
 openssl rand -hex 32
 ```
 
-There is no fallback to `AGENTA_AUTH_KEY` — the API refuses to start (`AGENTA_SERVICES_INTERNAL_KEY
-is required and must not use the placeholder. ...`) while this is unset or still `replace-me`. It
-is never sent to the runner or into a sandbox.
+There is no fallback to `AGENTA_AUTH_KEY`. The API logs a warning at start while this is unset or
+still `replace-me`. The services container uses the key when `AGENTA_SERVICES_FORWARD_USER_RUNS` is
+`false`. It is never sent to the runner or into a sandbox.
 
 ## Agenta access
 
 The first four variables (allowed/blocked domains and emails, allowed owner
 emails) apply to both the open source and Enterprise editions. See
-[Restrict Sign-ups and Organization Creation](/self-host/guides/restrict-organization-creation)
+[Restrict Sign-ups and Organization Creation](/self-host/access-control/restrict-organization-creation)
 for how they behave. The plan and role variables are Enterprise-only; see
-[Dynamic Access Controls](/self-host/dynamic-access-controls).
+[Dynamic Access Controls](/self-host/access-control/dynamic-access-controls).
 
 | Env var | env.py path | values.yaml path |
 |---|---|---|
@@ -114,7 +156,7 @@ for how they behave. The plan and role variables are Enterprise-only; see
 The API limits sign-in code and sign-up requests per client IP, and sends the client IP to
 Turnstile. Set `AGENTA_ACCESS_TRUSTED_PROXY_HOPS` to the number of proxies in front of the API
 that append to `X-Forwarded-For`, so the API reads the IP those proxies saw and ignores entries a
-client adds itself. The bundled Traefik and nginx setups need `1`. When it is unset, the API
+client adds itself. When it is set, the access log uses the same rule for `client_ip`. The bundled Traefik and nginx setups need `1`. When it is unset, the API
 uses the first `X-Forwarded-For` entry, which a client can set. The API reads `CF-Connecting-IP`
 only when `AGENTA_ACCESS_TRUST_CLOUDFLARE_IP` is `true`. Turn it on only when Cloudflare proxies
 every request to the API.
@@ -125,6 +167,43 @@ them. Set it to `false` to turn this off. While it is `false`, the API refuses p
 writes and account choices, and a run leaves every `user` item out. During an upgrade, set it to
 `false` until every API pod, services pod and runner runs a release that supports personal accounts.
 On Kubernetes, set `agenta.access.personalAccountsEnabled`. The chart default is `true`, and the chart renders it into the API, worker, cron, services and alembic pods. To keep the old behavior during an upgrade, set it to `false`, and set it back to `true` once every pod runs the release.
+
+### Sign-up and sign-in rate limits
+
+These limits apply across all IP addresses and email addresses in the deployment.
+Set a request or sign-up count to `0` to block all requests or sign-ups in that group.
+On Kubernetes, the chart passes a setting to the API only when you set its `values.yaml` path. A setting that you load
+with `api.envFrom` keeps its value until you set that path.
+
+| Env var | env.py path | values.yaml path | Default | Description |
+|---|---|---|---|---|
+| `AGENTA_AUTH_TOTAL_LIMIT_ENABLED` | `agenta.auth_total_limit.enabled` | `agenta.authTotalLimit.enabled` | `true` | Enable sign-up and sign-in rate limits across the deployment. |
+| `AGENTA_AUTH_TOTAL_ROUTE_WINDOW_SECONDS` | `agenta.auth_total_limit.route_window_seconds` | `agenta.authTotalLimit.routeWindowSeconds` | `60` | Sign-in request window in seconds. |
+| `AGENTA_AUTH_TOTAL_DISCOVER_PER_WINDOW` | `agenta.auth_total_limit.discover_per_window` | `agenta.authTotalLimit.discoverPerWindow` | `60` | Maximum requests to look up sign-in methods per window. |
+| `AGENTA_AUTH_TOTAL_CODE_REQUESTS_PER_WINDOW` | `agenta.auth_total_limit.code_requests_per_window` | `agenta.authTotalLimit.codeRequestsPerWindow` | `30` | Maximum sign-in code requests per window, including resends. |
+| `AGENTA_AUTH_TOTAL_CODE_ENTRIES_PER_WINDOW` | `agenta.auth_total_limit.code_entries_per_window` | `agenta.authTotalLimit.codeEntriesPerWindow` | `60` | Maximum sign-in code submissions per window. |
+| `AGENTA_AUTH_TOTAL_SIGNUP_WINDOW_SECONDS` | `agenta.auth_total_limit.signup_window_seconds` | `agenta.authTotalLimit.signupWindowSeconds` | `3600` | Sign-up window in seconds. |
+| `AGENTA_AUTH_TOTAL_SIGNUPS_EMAIL_OTP_PER_WINDOW` | `agenta.auth_total_limit.signups_email_otp_per_window` | `agenta.authTotalLimit.signupsEmailOtpPerWindow` | `20` | Maximum sign-ups with an email code per window. |
+| `AGENTA_AUTH_TOTAL_SIGNUPS_EMAIL_PASSWORD_PER_WINDOW` | `agenta.auth_total_limit.signups_email_password_per_window` | `agenta.authTotalLimit.signupsEmailPasswordPerWindow` | `20` | Maximum sign-ups with an email and password per window. |
+| `AGENTA_AUTH_TOTAL_SIGNUPS_SOCIAL_PER_WINDOW` | `agenta.auth_total_limit.signups_social_per_window` | `agenta.authTotalLimit.signupsSocialPerWindow` | `20` | Maximum sign-ups per social provider per window. |
+| `AGENTA_AUTH_TOTAL_SIGNUPS_SSO_PER_WINDOW` | `agenta.auth_total_limit.signups_sso_per_window` | `agenta.authTotalLimit.signupsSsoPerWindow` | `50` | Maximum sign-ups through organization SSO per window. |
+| `AGENTA_AUTH_TOTAL_SIGNUPS_INVITATION_PER_WINDOW` | `agenta.auth_total_limit.signups_invitation_per_window` | `agenta.authTotalLimit.signupsInvitationPerWindow` | `30` | Maximum sign-ups with a pending invitation per window, regardless of sign-in method. |
+| `AGENTA_AUTH_TOTAL_SIGNUPS_ADMIN_PER_WINDOW` | `agenta.auth_total_limit.signups_admin_per_window` | `agenta.authTotalLimit.signupsAdminPerWindow` | `1000` | Maximum accounts that admins can create per window. |
+| `AGENTA_AUTH_TOTAL_SIGNUPS_OPEN_PER_DAY` | `agenta.auth_total_limit.signups_open_per_day` | `agenta.authTotalLimit.signupsOpenPerDay` | `200` | Maximum sign-ups per day across email codes, email and password, and all social providers combined. |
+
+### Run credential deadline
+
+| Env var | env.py path | values.yaml path | Default | Description |
+|---|---|---|---|---|
+| `AGENTA_RUN_CREDENTIAL_DEADLINE_SECONDS` | `run_credential.deadline_seconds` | `agenta.runCredential.deadlineSeconds` | `43200` (12 hours) | Seconds from when the API signs the first token of a run until the run credential expires. Renewal does not extend this deadline. |
+
+Set the deadline to at least the runner's total run time (`AGENTA_RUNNER_RUN_TOTAL_TIMEOUT_MS`, in milliseconds).
+If the deadline is shorter, the API does not start. The API reads the run time from its own environment, so when you
+change `AGENTA_RUNNER_RUN_TOTAL_TIMEOUT_MS` on the runner, set the same value on the API. On Kubernetes, set it in both
+`agentRunner.env` and `api.env`, as a quoted string such as `"39600000"`.
+
+The queue worker also signs run credentials. `agenta.runCredential.deadlineSeconds` reaches both the API and the worker.
+If you load the deadline with `envFrom` instead, load it in both `api.envFrom` and `workerQueues.envFrom`.
 
 ## Agenta AI services
 
@@ -147,10 +226,22 @@ On Kubernetes, set `agenta.access.personalAccountsEnabled`. The chart default is
 | Env var | env.py path | values.yaml path |
 |---|---|---|
 | `AGENTA_API_CACHING_ENABLED` | `agenta.api.caching.enabled` | `agenta.api.caching.enabled` |
+| `AGENTA_API_DOCS_ENABLED` | `agenta.api.docs_enabled` | `agenta.api.docsEnabled` |
+| `AGENTA_API_COST_LIMITS_ENABLED` | `agenta.api.cost_limits.enabled` | Not mapped; set it in the API's environment |
+| `AGENTA_API_COST_LIMITS` | `agenta.api.cost_limits.limits` | Not mapped; set it in the API's environment |
 | `AGENTA_API_THROTTLING_BOOKKEEPING_CAPACITY` | `agenta.api.throttling.bookkeeping_capacity` | Not mapped; set it in the API's environment |
 | `AGENTA_API_THROTTLING_BOOKKEEPING_RATE` | `agenta.api.throttling.bookkeeping_rate` | Not mapped; set it in the API's environment |
 | `AGENTA_API_TRACING_QUERY_DEFAULT_LIMIT` | `agenta.api.tracing.query_default_limit` | Not mapped; set it in the API's environment |
 | `AGENTA_API_TRACING_QUERY_MAX_LIMIT` | `agenta.api.tracing.query_max_limit` | Not mapped; set it in the API's environment |
+| `AGENTA_API_PRIVATE_PORT` | `agenta.api.private_port` | `api.privatePort` |
+| `AGENTA_TEST_STACK_ENABLED` | `agenta.api.test_stack_enabled` | Refused by the chart |
+| `AGENTA_API_PRIVATE_ROUTES_ON_PUBLIC_PORT_ENABLED` | `agenta.api.private_routes_on_public_port_enabled` | Refused by the chart |
+
+`AGENTA_API_DOCS_ENABLED` controls the interactive API docs pages that the API serves at
+`/api/docs` and `/api/redoc`. The default is `true`. Set it to `false` to turn the pages off.
+The API then answers these paths like any path that does not exist: `404` for `/api/docs`, and
+`401` for `/api/redoc` when the request has no credential. The API description at
+`/api/openapi.json` stays available in both cases.
 
 The two throttling variables apply to Enterprise Edition deployments, which throttle API requests
 per organization and plan. They size a separate budget for the agent runtime's own calls: the
@@ -160,6 +251,96 @@ minute per organization, and the default for both is `60000`. When an organizati
 more for these requests, the plan's larger budget applies. The routes that count as these calls are listed in `api/ee/src/middlewares/throttling.py`
 (`_BOOKKEEPING_ROUTES`). Every other request, including tool calls the model makes, spends the
 plan's budget.
+
+The two cost limit variables cap the actions that make the deployment pay a vendor. Each group of
+actions has one limit per user and one per organization, counted in a fixed window. A request above
+a limit gets `429` with a `Retry-After` header. The counters live in the durable Redis
+(`REDIS_URI_DURABLE`), which does not evict keys. When it cannot count, the request gets `503`.
+A request refused for its user does not count against its organization. The sandbox admission check is
+different: in both cases it answers `200` with `allowed: false`, and the runner refuses the turn with a message.
+
+`AGENTA_API_COST_LIMITS_ENABLED` turns the limits on or off. When it is unset or empty, the limits are on
+only where Stripe billing is on (`STRIPE_API_KEY` is set). A clear off value (`false`, `0`, `no`,
+`off`, `f`, `n`, `disable`, `disabled`) turns them off. Any other value turns them on.
+
+Each group counts requests. A request that acts on several items, such as several evaluation
+runs, counts once. Sandbox admission requests count even when the wallet or a concurrency limit later refuses the turn.
+
+`AGENTA_API_COST_LIMITS` is a JSON object that changes the values of one or more groups. Each group
+takes integer values for `user`, `organization` and `window_seconds`. A field you leave out keeps its default. A user or organization limit
+of `0` refuses every action of the group. The window must be positive. An unknown group or an invalid value stops the API at
+start. For example, `{"model_calls": {"user": 3000}}` allows each user 3000 built-in model calls an
+hour.
+
+| Group | What it counts | User | Organization | Window |
+|---|---|---|---|---|
+| `model_calls` | Calls to built-in models through the LLM gateway | 1500 | 6000 | 1 hour |
+| `sandbox_turns` | Sandbox admission requests on the platform's provider account | 120 | 600 | 1 hour |
+| `ai_services` | AI services such as refine prompt | 60 | 300 | 1 hour |
+| `evaluations` | Evaluation runs created, started, processed or reopened, and items added to evaluation queues | 60 | 300 | 1 hour |
+| `emails` | Invitations, invitation resends and password resets sent by a member. Invitations count against the organization they invite to. | 50 | 200 | 1 day |
+| `uploads` | Files uploaded to drives and session attachments | 1000 | 5000 | 1 hour |
+| `tools` | Tool calls, tool and trigger connections, trigger subscriptions and built-in MCP calls | 3000 | 15000 | 1 hour |
+
+The routes of each group are listed in `api/oss/src/core/cost_limits/types.py`
+(`COST_LIMIT_ROUTES`).
+
+The runner asks the API to admit every turn that runs a sandbox on the platform's provider
+account. The API serves this check while `AGENTA_WALLETS_ENABLED` or the cost limits are on.
+When the API answers with an error or does not answer, the runner does not start the turn. When
+the API does not serve the check, the runner starts the turn, unless `AGENTA_WALLETS_ENABLED` is
+on for the runner. The same applies to a turn that carries no platform credential: the runner cannot
+ask for it, so the turn does not count. Set `AGENTA_WALLETS_ENABLED` to the same value for the API and the runner.
+
+### The private port {#the-private-port}
+
+The API listens on two ports. The public port (`8000`) serves the product. The private port
+(`AGENTA_API_PRIVATE_PORT`, default `8001`) serves two classes of routes under `/admin/`:
+
+- **Admin routes**, which a platform operator calls: the
+  [Platform Administration API](/administration/access-control/platform-administration-api) and
+  the billing admin routes. `AGENTA_ADMIN_KEY` opens them.
+- **Maintenance routes**, which only the scheduled jobs call. `AGENTA_MAINTENANCE_KEY` opens them.
+
+A key opens only its own class. A request to the private port without a valid key gets
+`404 Not Found`, whatever the path, the method or the body. Send the key as
+`Authorization: Access <key>`.
+
+No proxy and no Ingress routes to the private port. In Kubernetes, use `kubectl port-forward` to
+the Service `<fullname>-api-private`; see
+[Deploy to Kubernetes](/self-host/deploy/deploy-to-kubernetes#the-private-port) for `<fullname>`. In Docker Compose
+the port is not published on the host. Call it from inside the `api` container, which has `curl`
+and holds both keys:
+
+```bash
+docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml --env-file hosting/docker-compose/oss/.env.oss.gh \
+  exec api sh -c 'curl -s -X POST -H "Authorization: Access $AGENTA_MAINTENANCE_KEY" http://localhost:8001/admin/telemetry/heartbeat'
+```
+
+The private port exists where the API starts with two `--bind` arguments: the Compose files that
+run released images, and the Helm chart. The development Compose files and Railway start the API
+with one port. The private port is only as safe as the places that hold its keys: keep
+`AGENTA_ADMIN_KEY` in the API and in your password manager, and nowhere else. In Docker Compose,
+and in a Kubernetes cluster without an enforced NetworkPolicy, every container on the internal
+network can connect to the private port, so there the keys are the only gate.
+
+The API refuses to start while `AGENTA_ADMIN_KEY` or `AGENTA_MAINTENANCE_KEY` is unset, blank,
+`replace-me` or shorter than 32 characters, and when one of them has the value of the other or of
+`AGENTA_AUTH_KEY`, `AGENTA_CRYPT_KEY`, `AGENTA_SERVICES_INTERNAL_KEY` or `AGENTA_RUNNER_TOKEN`.
+Create each value with `openssl rand -hex 32`.
+
+In this release the public port still serves the `/admin/` routes for a caller that sends
+`AGENTA_AUTH_KEY`, as before. The scheduled jobs use that path. A later release removes it.
+
+On an isolated test stack, set both `AGENTA_TEST_STACK_ENABLED=true` and
+`AGENTA_API_PRIVATE_ROUTES_ON_PUBLIC_PORT_ENABLED=true` to serve the private routes
+on the public port with the same keys. Both settings default to `false`. The marker
+alone does not change routing. The API refuses to start if you enable public access
+without the marker or with a live Stripe key.
+
+The development Compose files set both variables because the server listens only on
+port `8000`. They pin `AGENTA_API_PRIVATE_PORT` to `8001`. Helm rejects both variables
+in `api.env` and `api.extraEnv`. Keep both settings off on any public installation.
 
 The two tracing variables bound one page of a span or trace list query: `POST /api/spans/query`,
 `POST /api/traces/query` and the legacy `POST /api/tracing/spans/query`. A request with no
@@ -181,6 +362,43 @@ memory: agent run spans can be hundreds of KB each.
 | `AGENTA_LOGGING_FILE_PATH` | `agenta.logging.file_path` | `agenta.logging.filePath` |
 | `AGENTA_LOGGING_OTLP_ENABLED` | `agenta.logging.otlp_enabled` | `agenta.logging.otlpEnabled` |
 | `AGENTA_LOGGING_OTLP_LEVEL` | `agenta.logging.otlp_level` | `agenta.logging.otlpLevel` |
+| `AGENTA_LOGGING_ACCESS_ENABLED` | `agenta.logging.access_enabled` | _(not mapped)_ |
+
+`AGENTA_LOGGING_ACCESS_ENABLED` defaults to `true`. The API then writes one `[access]` line at
+`INFO` for each request, except `/health`. The line has:
+
+- the method, and the route template. When no route matches, such as for the SuperTokens
+  `/auth` routes, the line has the path without the query string instead.
+- the status and the duration.
+- the user, organization and project ids. The organization and project are set only when the
+  request got access to them. When a check after the session check refuses the request, the
+  line has the verified user and no organization or project.
+- for a channel route (such as an embed), the project and the connection
+  (`channel_connection_id`) that the request was verified against. A WhatsApp request can
+  carry messages for several connections. Its line names the last connection it verified,
+  and the inbox record of each message names its own project and connection. The hosted
+  Telegram bot checks one webhook secret for the whole deployment. Its line names the
+  project and connection bound to the chat in the update.
+- the credential kind (`session`, `api_key`, `service_key`, `run_credential`, `embed_visitor`,
+  `admin` or `none`) and the credential id (session handle, API key id, run id, or a hash
+  prefix of an accepted embed visitor key).
+- the client address (`client_ip`), the address of the direct peer (`peer_ip`), the
+  `X-Forwarded-For` header and the user agent.
+
+When `AGENTA_ACCESS_TRUSTED_PROXY_HOPS` is set, `client_ip` follows the same rule as the
+sign-in rate limit, with `AGENTA_ACCESS_TRUST_CLOUDFLARE_IP`. When it is unset, or the request
+has no forwarding header, `client_ip` is the direct peer. A `client_ip` that is not an IP
+address, or is a scoped IPv6 address, is written as `invalid`.
+
+When the auth middleware refuses a request, `refusal_reason` has one code: `invalid_credential`,
+`session_expired`, `session_unreadable`, `unknown_user`, `unknown_project`, `no_membership`,
+`no_access`, `policy_denied`, `forbidden`, `bad_request`, `auth_unavailable` or
+`internal_error`. The organization and project appear only after every check, the
+organization policy included, passed.
+
+Values that the client sends are escaped, so they cannot add a field or a line. Each word
+with an `@` in it becomes `[email]`. The line never has a credential value, a request body or
+a query string.
 
 ## Agenta OTLP
 
@@ -242,6 +460,80 @@ handler. The playground calls this route from a browser. Leave this off on any d
 people can reach.
 :::
 
+## User code outside a sandbox {#unsandboxed-code}
+
+| Env var | env.py path | values.yaml path |
+|---|---|---|
+| `AGENTA_UNSANDBOXED_CODE_ALLOWED` | `agenta.unsandboxed_code_allowed` | `agenta.unsandboxedCodeAllowed` |
+
+Agenta runs user code in three places: custom-code evaluators, the commands and file tools of an
+agent, and an agent's own `setup.sh`. Some settings run that code inside a platform container,
+with no sandbox:
+
+- the code runner `local` or `restricted` (`AGENTA_SERVICES_CODE_SANDBOX_RUNNER`) runs evaluator
+  code inside the services container;
+- the runner provider `local` (`AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS`) runs agent commands and
+  `setup.sh` inside the runner container.
+
+That code can read the container's environment and reach its network.
+`AGENTA_UNSANDBOXED_CODE_ALLOWED` decides whether Agenta accepts these settings. It does not
+cover prompt templates: the services container always renders them itself, in a restricted mode.
+
+**Default.** The setting is allowed when it is unset or exactly empty. A self-hosted install without a
+sandbox vendor works with the `local` defaults and needs no extra line. The values `true`, `1`,
+`yes` and `on` also allow it, in any letter case. Every other value turns it off, also a value
+with a space before or after it.
+
+**When to turn it off.** Set `AGENTA_UNSANDBOXED_CODE_ALLOWED=false` when people you do not fully
+trust can create evaluators or agents, for example on an install that several teams or customers
+share. Then:
+
+- the services container does not start when the code runner is `local` or `restricted`;
+- the runner does not start when `local` is in its enabled providers, and it refuses a run that
+  asks for such a provider;
+- the services container refuses an agent run that asks for such a provider;
+- the API refuses to start an agent or a code evaluator that would run outside a sandbox, before
+  it calls the services container.
+
+Only `daytona` (code runner) and `daytona` or `inprocess` (runner providers) count as
+sandboxed: the code runs in a Daytona sandbox. So configure Daytona before you turn the setting
+off: set `AGENTA_SERVICES_CODE_SANDBOX_RUNNER=daytona`,
+`AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS=daytona` and
+`AGENTA_RUNNER_DEFAULT_SANDBOX_PROVIDER=daytona`. The services container also needs
+`DAYTONA_API_KEY` and `DAYTONA_SNAPSHOT`, and the runner needs `AGENTA_RUNNER_DAYTONA_API_KEY`. See
+[Run agents in a cloud sandbox (Daytona)](/self-host/agents/daytona).
+
+Set the same value for the API, the services container and the runner. In Docker Compose, put
+the line in your env file and give that file to every `docker compose` command with
+`--env-file`: the API reads the file, and the Compose files pass the value from it to the
+services container and to the runner. Without `--env-file`, the services container and the
+runner do not get the value. The Helm chart renders the value into every container and refuses
+an `env` or `extraEnv` entry of this name on any component. A runner that you run outside the
+chart (`agentRunner.externalUrl`) needs the line in its own environment. On Railway, set the
+variable on the `api`, `worker-queues`, `services` and `runner` services. Set the three Daytona
+selectors above on `api`, `worker-queues` and `services`: the API and the worker read them to
+decide whether a run is sandboxed. The `runner` service needs only the two `AGENTA_RUNNER_*`
+selectors, and `web-mobile` needs only `AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS`, so that a new
+agent uses Daytona.
+
+**Helm.** `agenta.unsandboxedCodeAllowed: false` turns the setting off. `agenta.sandboxRequired:
+true` is the strict form: the chart sets the variable to `false` in every container and refuses
+`agenta.unsandboxedCodeAllowed: true`.
+
+**Agenta Cloud always refuses it.** Agenta Cloud runs user code only in Daytona. With a cloud
+license key, the API does not start unless the setting is `false`.
+
+The errors when the setting is off:
+
+| Process | Error |
+|---|---|
+| services | `AGENTA_SERVICES_CODE_SANDBOX_RUNNER is '<runner>', which does not run evaluator code in a sandbox. Set AGENTA_SERVICES_CODE_SANDBOX_RUNNER=daytona (with DAYTONA_API_KEY) to run it in a sandbox, or remove AGENTA_UNSANDBOXED_CODE_ALLOWED=false when everyone who can create evaluators is trusted.` |
+| services, when an agent run asks for such a provider | `This agent cannot run on this deployment. Ask your deployment operator to check the sandbox settings.` The services log has a warning that names the setting. |
+| runner, at start | `Sandbox provider 'local' runs agent commands inside the runner container with no sandbox, and AGENTA_UNSANDBOXED_CODE_ALLOWED is off. Set AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS=daytona and AGENTA_RUNNER_DEFAULT_SANDBOX_PROVIDER=daytona (with AGENTA_RUNNER_DAYTONA_API_KEY) to run them in a sandbox, or remove AGENTA_UNSANDBOXED_CODE_ALLOWED=false when everyone who can create or run agents is trusted.` |
+| API, when a run would execute outside a sandbox | `This cannot run on this deployment. Ask your deployment operator to check the sandbox settings.` The API log has a warning that names the setting that caused the refusal. |
+| runner, when a run asks for a provider that is not enabled | `Sandbox provider 'local' is not enabled on this deployment (enabled: <list>).` The runner log has a line with `event=unsandboxed_provider_refused` and the fix. |
+| runner, when the services container starts it for one run and such a provider is enabled | `This agent cannot run on this deployment. Ask your deployment operator to check the runner settings.` The runner log has a line with `event=unsandboxed_provider_refused` and the fix. |
+
 ## Agenta services
 
 | Env var | env.py path | values.yaml path |
@@ -250,9 +542,34 @@ people can reach.
 | `AGENTA_SERVICES_CODE_SANDBOX_TIMEOUT` | n/a (SDK-side) | n/a |
 | `AGENTA_SERVICES_CODE_SANDBOX_WAIT_TIMEOUT` | n/a (SDK-side) | n/a |
 | `AGENTA_SERVICES_ENV_PROVIDER_KEYS_ENABLED` | n/a (SDK-side) | `services.env.AGENTA_SERVICES_ENV_PROVIDER_KEYS_ENABLED` |
+| `AGENTA_SERVICES_FORWARD_USER_RUNS` | n/a (read by the services container) | `services.env.AGENTA_SERVICES_FORWARD_USER_RUNS` |
 | `AGENTA_SERVICES_MIDDLEWARE_AUTH_ENABLED` | n/a (SDK-side) | `agenta.services.middleware.authEnabled` |
 | `AGENTA_SERVICES_MIDDLEWARE_CACHING_ENABLED` | `agenta.services.middleware.caching_enabled` | `agenta.services.middleware.cachingEnabled` |
 | `AGENTA_SERVICES_PATH_PREFIX` | n/a (read by the services entrypoint) | `services.env.AGENTA_SERVICES_PATH_PREFIX` |
+
+The services container gets only the settings it reads: the settings in this section, the
+[provider keys](#llm-provider-api-keys), the Azure endpoint, API version and API type settings,
+the AWS settings, the Daytona settings, the runner locator, logging, tracing and redaction
+settings, and the outbound proxy settings. It does not get `AGENTA_AUTH_KEY`,
+`SUPERTOKENS_API_KEY`, `AGENTA_CRYPT_KEY`, the database, Redis and store settings, or the
+sign-in and email secrets. In Docker Compose, the `services` service lists these names in its
+`environment` and takes their values from your env file. It does not load the whole env file.
+To give the container another variable, add it to that list. In Helm, set the Azure settings
+and any other variable with `services.env` or `services.extraEnv`. On Railway, the services
+service gets the same settings, and the configure script removes the others.
+
+`AGENTA_SERVICES_FORWARD_USER_RUNS` controls how the services container handles a run that a user
+starts on the services address, with an API key or a browser session. With `true`, the default, it
+sends the run to the API route `POST /api/services/invoke/...`, and the API checks the user and
+starts the run. With `false`, it checks the user with the API and runs the request itself. The
+container reads the value once, at start, so recreate it after a change.
+
+With `true`, the API container must reach the address in `AGENTA_SERVICES_URL`. If it cannot, for
+example because the published port listens only on `127.0.0.1`, a firewall blocks the container, or
+the API does not trust the TLS certificate, user runs fail with `Services unavailable.` or
+`Services request timed out.`, and the API log has a line with
+`The API cannot reach AGENTA_SERVICES_URL`. Make the address reachable from the API container, or
+set `AGENTA_SERVICES_FORWARD_USER_RUNS=false`.
 
 `AGENTA_SERVICES_PATH_PREFIX` is the public path prefix the services backend strips from an inbound
 request. The default is `/services`. The backend strips it in a loop, so a request arrives correctly
@@ -264,10 +581,10 @@ configurable.
 `AGENTA_SERVICES_CODE_SANDBOX_RUNNER` selects how [custom-code evaluators](/1.0/evaluation/configure-evaluators/custom-evaluator) execute:
 
 - `daytona`: runs each evaluation in its own isolated Daytona sandbox. Use it when people you do not fully trust can write evaluator code. It requires the [daytona](#daytona-code-evaluator) credentials below.
-- `local` (default): runs the code in the services process with no sandbox restrictions. The code can do anything the services process can do. The deployment logs a warning while it is active.
-- `restricted`: runs the code in the services process (RestrictedPython) and limits which builtins and imports it can use. It is not an isolation boundary.
+- `local` (default): runs the code in the services process with no sandbox restrictions. The code can do anything the services process can do. The deployment logs a warning while it is active. Refused with `AGENTA_UNSANDBOXED_CODE_ALLOWED=false`.
+- `restricted`: runs the code in the services process (RestrictedPython) and limits which builtins and imports it can use. It is not an isolation boundary. Refused with `AGENTA_UNSANDBOXED_CODE_ALLOWED=false`.
 
-Use `local` or `restricted` only when everyone who can create evaluators is trusted. Agenta Cloud uses `daytona`.
+Use `local` or `restricted` only when everyone who can create evaluators is trusted. Agenta Cloud uses `daytona`. See [User code outside a sandbox](#unsandboxed-code).
 
 The legacy `AGENTA_SERVICES_SANDBOX_RUNNER` is still accepted as a fallback.
 
@@ -285,14 +602,14 @@ runner variable, its default, its Helm path, and the errors an invalid value pro
 The runner parses all of its `AGENTA_RUNNER_*` variables once before it starts listening. An
 invalid value fails startup with the error shown in [Startup validation](#startup-validation).
 
-For the model behind these settings, see [How agents run](/self-host/agent-execution/how-agents-run).
+For the model behind these settings, see [How agents run](/self-host/concepts/how-agents-run).
 The local subscription mount variables (`PI_CODING_AGENT_DIR` and `CLAUDE_CONFIG_DIR`) are covered
-by [Use your own subscription](/self-host/use-your-own-subscription).
+by [Use your own subscription](/self-host/agents/use-your-own-subscription).
 
 `AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS` and `AGENTA_RUNNER_DEFAULT_SANDBOX_PROVIDER` are read by
 both the runner and the Services API. Setting the enabled list to `daytona` only keeps agent code
 out of the runner container on a shared deployment. See
-[Sandbox isolation and security](/self-host/agent-execution/sandbox-isolation-and-security).
+[Sandbox isolation and security](/self-host/concepts/sandbox-isolation-and-security).
 
 The bundled Compose env examples group these variables under `Agenta - Agent runner` in the same
 order as the sections below, so the file and this page mirror each other.
@@ -453,7 +770,7 @@ Rules:
 
 The enabled list applies to the whole deployment, not to a user or a run. It decides what isolation
 a run can get; see
-[Sandbox isolation and security](/self-host/agent-execution/sandbox-isolation-and-security).
+[Sandbox isolation and security](/self-host/concepts/sandbox-isolation-and-security).
 
 ### Daytona
 
@@ -473,8 +790,8 @@ Read by the `runner` service. Required only when `daytona` is enabled.
 When neither `AGENTA_RUNNER_DAYTONA_SNAPSHOT` nor `AGENTA_RUNNER_DAYTONA_IMAGE` is set, the runner
 starts from its pinned default snapshot `agenta-agent-sandbox-v8`. The two variables are mutually
 exclusive. The autostop and autodelete values must be positive integers. See
-[Run agents in a cloud sandbox (Daytona)](/self-host/agent-execution/daytona) for the setup flow,
-and [Customize the agent runtime](/self-host/agent-execution/customize-the-agent-runtime) for the
+[Run agents in a cloud sandbox (Daytona)](/self-host/agents/daytona) for the setup flow,
+and [Customize the agent runtime](/self-host/agents/customize-the-agent-runtime) for the
 CPU, memory, and disk each sandbox gets.
 
 #### Hiding API keys from the sandbox
@@ -656,7 +973,7 @@ provider.
 
 | Variable | Role | Default | Secret | Helm |
 |---|---|---|---|---|
-| `AGENTA_RUNNER_RUN_TOTAL_TIMEOUT_MS` | Hard deadline for one run, measured from the first message | `2700000` (45 minutes) | no | `agentRunner.env.AGENTA_RUNNER_RUN_TOTAL_TIMEOUT_MS` |
+| `AGENTA_RUNNER_RUN_TOTAL_TIMEOUT_MS` | Hard deadline for one run, measured from the first message | `39600000` (11 hours) | no | `agentRunner.env.AGENTA_RUNNER_RUN_TOTAL_TIMEOUT_MS` |
 | `AGENTA_RUNNER_RUN_IDLE_TIMEOUT_MS` | Longest gap between two progress events before the run is abandoned | `1800000` (30 minutes) | no | `agentRunner.env.AGENTA_RUNNER_RUN_IDLE_TIMEOUT_MS` |
 | `AGENTA_RUNNER_RUN_TTFB_TIMEOUT_MS` | Longest wait for the first response after the run starts | `480000` (8 minutes) | no | `agentRunner.env.AGENTA_RUNNER_RUN_TTFB_TIMEOUT_MS` |
 | `AGENTA_RUNNER_TOOL_CALL_TIMEOUT_MS` | Longest a single tool call may take. Also the longest a shell command may run | `1800000` (30 minutes) | no | `agentRunner.env.AGENTA_RUNNER_TOOL_CALL_TIMEOUT_MS` |
@@ -700,7 +1017,7 @@ after it. An invalid value falls back to the default.
 
 The runner image ships a pinned Codex adapter. At startup, the runner copies it into the data
 directory that the harness daemon reads (`$XDG_DATA_HOME`, or `$HOME/.local/share`). A container
-started with a different `HOME`, as in [Use your own subscription](/self-host/use-your-own-subscription),
+started with a different `HOME`, as in [Use your own subscription](/self-host/agents/use-your-own-subscription),
 then uses the pinned adapter and does not download one on its first Codex run. The runner logs one
 line for what it did:
 
@@ -758,6 +1075,7 @@ The runner fails to start when configuration is invalid, before it listens. The 
 
 | Cause | Error |
 |---|---|
+| `local` enabled with `AGENTA_UNSANDBOXED_CODE_ALLOWED=false` | See [User code outside a sandbox](#unsandboxed-code). |
 | Token not set | `AGENTA_RUNNER_TOKEN is required. Generate a secret (e.g. \`openssl rand -hex 32\`) and set the SAME value on the runner and on the service that calls it.` |
 | Enabled list is set but empty | `AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS is set but empty; unset it for the default 'local', or list at least one provider.` |
 | Empty entry in the enabled list | `AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS has an empty entry in '<list>'.` |
@@ -844,7 +1162,7 @@ while the api has no value.
 
 ```bash
 docker compose exec api printenv AGENTA_RUNNER_INTERNAL_URL   # empty means this entry
-docker compose up -d --force-recreate api
+bash hosting/docker-compose/run.sh --oss --gh --env-file .env.oss.gh --no-tunnel --up --force-recreate api
 ```
 
 On a Compose file older than v0.115.3, add both lines to the `api` service's `environment` block,
@@ -864,7 +1182,7 @@ runner.
 **Cause:** The subscription mount is missing, or `PI_CODING_AGENT_DIR` / `CLAUDE_CONFIG_DIR` does
 not point at it.
 
-**Solution:** See [Use your own subscription](/self-host/use-your-own-subscription).
+**Solution:** See [Use your own subscription](/self-host/agents/use-your-own-subscription).
 
 #### A run fails with `The <harness> harness did not start within 2 minutes`
 
@@ -880,7 +1198,7 @@ again. To allow a longer startup, raise `AGENTA_RUNNER_ACP_INIT_TIMEOUT_MS`.
 **Cause:** Personal subscriptions are local-only.
 
 **Solution:** Run Daytona with a model API key. See
-[Sandbox isolation and security](/self-host/agent-execution/sandbox-isolation-and-security).
+[Sandbox isolation and security](/self-host/concepts/sandbox-isolation-and-security).
 
 #### The runner fails to start with a Daytona authentication error
 
@@ -894,7 +1212,7 @@ again. To allow a longer startup, raise `AGENTA_RUNNER_ACP_INIT_TIMEOUT_MS`.
 mount-degradation warning.
 
 **Solution:** Make the store publicly reachable. See
-[Run agents in a cloud sandbox (Daytona)](/self-host/agent-execution/daytona).
+[Run agents in a cloud sandbox (Daytona)](/self-host/agents/daytona).
 
 ## Store (durable object store) {#store-durable-object-store}
 
@@ -975,10 +1293,26 @@ The SeaweedFS-only settings (`SIGNING_KEY`, `JWT_ISSUER`, `JWT_PRIVATE_KEY`):
 - `AGENTA_STORE_JWT_ISSUER`: the in-network API URL SeaweedFS fetches the JWKS from (e.g.
   `http://api:8000`).
 - `AGENTA_STORE_JWT_PRIVATE_KEY`: a stable RSA private key (PKCS#8 PEM) the API signs the
-  web-identity token with. **Required in production:** every API replica must share one key, or
-  SeaweedFS's cached JWKS desyncs and token validation fails intermittently. Generate with
-  `openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048`. Local dev falls back to a
-  built-in key when unset.
+  web-identity token with. **Required with the bundled store:** the API does not start without
+  it. Every API replica must share one key, or SeaweedFS's cached JWKS desyncs and token
+  validation fails intermittently. Generate with
+  `openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048`.
+
+While `SIGNING_KEY` is set, the API and the workers refuse to start when it is still `replace-me`,
+when `ACCESS_KEY` or `SECRET_KEY` is unset or still `replace-me`, or when `JWT_PRIVATE_KEY` is unset.
+An unset `SIGNING_KEY` selects a remote S3 store, and the API starts. The start check does not read
+the content of `JWT_PRIVATE_KEY`: a value that is not a PEM key fails when the API signs the first
+store token.
+
+For docker-compose, `hosting/docker-compose/store-keys.sh <env-file>` generates the four store keys
+for your installation and writes them to the env file once. `run.sh` runs it on every start; it keeps
+values that are already set. The script acts only when `AGENTA_STORE_SIGNING_KEY` has a value in the
+env file. For new keys, set it to `replace-me`.
+
+With Helm and `secrets.existingSecret`, put `AGENTA_STORE_ACCESS_KEY`, `AGENTA_STORE_SECRET_KEY`,
+`AGENTA_STORE_SIGNING_KEY`, and `AGENTA_STORE_JWT_PRIVATE_KEY` in your Secret. Also set
+`store.signingKey` in the values file to any text that is not empty. It tells the chart to pass the
+signing key and the JWT key; the pods read the values from your Secret.
 
 The bundled store and the API must agree on `ACCESS_KEY` and `SECRET_KEY`; in the Helm chart and
 docker-compose this is wired automatically.
@@ -1036,8 +1370,9 @@ fixed in code, so raising a per-file cap above it stores files the runner cannot
 
 ## Agenta sessions
 
-Bounds what an agent can do with the session tools: starting child sessions, sending them
-messages, and turns that no person sent. A child session is a session that another session
+Bounds what an agent can do with the session tools: starting child sessions, sending messages
+to other sessions, and turns that no person sent. An agent can send a message to its child
+sessions and to any other session of the project that its person could run. A child session is a session that another session
 started with `start_session`. The session that a person started is level 0, its child is
 level 1, and the child of that child is level 2.
 
@@ -1048,9 +1383,9 @@ Read by the `api` service:
 | Env var | env.py path | What it bounds | Default |
 |---|---|---|---|
 | `AGENTA_SESSIONS_TURNS_WITHOUT_PERSON_LIMIT` | `agenta.sessions.turns_without_person_limit` | Turns in a row in one session that no person sent. At this count, a new message that no person sent waits in the queue and runs after the next turn that a person sends. | `20` |
-| `AGENTA_SESSIONS_CHILD_SESSIONS_LIMIT` | `agenta.sessions.child_sessions_limit` | Running child sessions of one session. At this count, `start_session` is refused, and so is a send that would start a turn in an idle child. | `5` |
+| `AGENTA_SESSIONS_CHILD_SESSIONS_LIMIT` | `agenta.sessions.child_sessions_limit` | Running child sessions of one session. At this count, `start_session` is refused, and so is a send that would start a turn in an idle session. | `5` |
 | `AGENTA_SESSIONS_CHILD_SESSION_DEPTH_LIMIT` | `agenta.sessions.child_session_depth_limit` | Deepest level of a child session. `start_session` is refused when the new child would be deeper. | `3` |
-| `AGENTA_SESSIONS_CHILD_QUEUED_MESSAGES_LIMIT` | `agenta.sessions.child_queued_messages_limit` | Queued messages from one session in one child session. A send that would queue one more is refused. | `3` |
+| `AGENTA_SESSIONS_CHILD_QUEUED_MESSAGES_LIMIT` | `agenta.sessions.child_queued_messages_limit` | Queued messages from one session in another session. A send that would queue one more is refused. | `3` |
 | `AGENTA_SESSIONS_STILL_RUNNING_UPDATE_MINUTES` | `agenta.sessions.still_running_update_minutes` | Minutes after a start or a send before the calling session gets a "still running" update, when the agent gives no `update_after_minutes`. Values above `360` are treated as `360`. | `30` |
 
 Each value must be a whole number greater than `0`. The API does not start with `0` or a
@@ -1073,23 +1408,34 @@ negative value.
 
 | Env var | env.py path | values.yaml path |
 |---|---|---|
-| `AGENTA_INSECURE_EGRESS_ALLOWED` | `agenta.webhooks.allow_insecure` (API); read directly by the SDK for workflow hooks and custom model provider endpoints | `agenta.insecureEgressAllowed` |
+| `AGENTA_INSECURE_EGRESS_ALLOWED` | `agenta.webhooks.allow_insecure` (API); read directly by the SDK for workflow hooks and for the base URL of a custom model provider the SDK calls itself | `agenta.insecureEgressAllowed` |
 
 :::note SSRF protection
-`AGENTA_INSECURE_EGRESS_ALLOWED` defaults to `true`, so outbound requests that Agenta
-itself makes to a tenant-configured endpoint (webhooks, workflow hooks, custom model
-provider URLs) are allowed even when they resolve to a private, loopback, or otherwise
-reserved IP address. The deployment logs a warning while this default is active.
+`AGENTA_INSECURE_EGRESS_ALLOWED` defaults to `false`. Outbound requests that Agenta
+itself makes to a tenant-configured endpoint are then refused when the URL uses plain HTTP
+or resolves to a private, loopback, link-local, shared (`100.64.0.0/10`), cloud metadata or
+otherwise reserved IP address. An IPv4-mapped IPv6 address, such as `::ffff:10.0.0.1`, is
+judged as the IPv4 address it carries. The guard applies to webhooks, workflow hooks, the
+check of a custom model provider URL when the API saves or tests it, organization single
+sign-on (OIDC) providers, and the MCP servers that an agent calls through the runner. Public HTTPS URLs are not affected.
 
-If you're running a shared or multi-tenant deployment, set it to `false`. Agenta then
-blocks any such request that resolves to a private, loopback, or reserved IP address,
-regardless of who configured the URL. Public URLs are never affected either way.
+The setting does not control the calls that the Agenta gateway makes to a custom model
+provider URL or to an MCP server connection. `AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED`
+controls those calls. See [Agenta gateways](#agenta-gateways).
 
-Every deployment configuration in this repo that produces a reachable, sign-ups-open
-instance — the docker-compose `.gh` env files and the Kubernetes `values.*.example.yaml`
-overlays — sets this to `false` already. Only the local dev docker-compose files
-(`.env.oss.dev`, `.env.ee.dev`, single developer, not exposed) keep the permissive
-default.
+To reach a private address on purpose, such as a webhook receiver or an MCP server on your
+own network, set `AGENTA_INSECURE_EGRESS_ALLOWED=true` (Helm: `agenta.insecureEgressAllowed:
+true`, which the chart also renders into the runner). Do this only on a deployment where you
+trust every user who can configure webhooks, workflow hooks or MCP servers. The deployment logs
+a warning while the guard is off. See
+[Upgrading past 0.133.8](/self-host/upgrade-and-migrate/upgrading#upgrading-outbound-address-guard).
+
+While the guard is off, a webhook delivery to a non-public address keeps only the HTTP
+status code. Agenta does not store, return or log the response body for it.
+
+The docker-compose `.gh` env files and the Kubernetes `values.*.example.yaml` overlays set
+this to `false`. Only the local dev docker-compose files (`.env.oss.dev`, `.env.ee.dev`,
+single developer, not exposed) set it to `true`.
 
 The old per-surface names (`AGENTA_WEBHOOKS_ALLOW_INSECURE`, `AGENTA_WEBHOOK_ALLOW_INSECURE`,
 `AGENTA_SERVICES_HOOK_ALLOW_INSECURE`, `AGENTA_CUSTOM_PROVIDER_ALLOW_INSECURE`) are
@@ -1101,7 +1447,7 @@ Saving a custom MCP server URL is checked under `AGENTA_GATEWAYS_INSECURE_EGRESS
 and `AGENTA_MCP_GATEWAY_HOST_ALLOWLIST` below, which are also what the relay enforces when
 it calls the server. In 0.119.0 only, that save-time check read
 `AGENTA_INSECURE_EGRESS_ALLOWED` instead. See
-[Use an MCP server on a private network or over plain HTTP](/self-host/app-tools-and-triggers#use-an-mcp-server-on-a-private-network-or-over-plain-http).
+[Use an MCP server on a private network or over plain HTTP](/self-host/agents/tools-and-triggers#use-an-mcp-server-on-a-private-network-or-over-plain-http).
 :::
 
 ## Agenta gateways
@@ -1112,34 +1458,50 @@ it calls the server. In 0.119.0 only, that save-time check read
 | `AGENTA_MCP_GATEWAY_ENABLED` | `mcp_gateway.enabled` (api; the web container reads the same name) | `mcpGateway.enabled` |
 | `AGENTA_MCP_GATEWAY_HOST_ALLOWLIST` | `mcp_gateway.host_allowlist` (api) | `mcpGateway.hostAllowlist` |
 | `AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED` | `gateway_egress.insecure_allowed` (api) | `gatewayEgress.insecureAllowed` |
-| `AGENTA_GATEWAYS_INSECURE_HTTP_ALLOWED` | n/a (read by the services and runner containers, not by the api) | `gatewayEgress.insecureHttpAllowed` |
 | `AGENTA_GATEWAYS_CREDENTIALS_TTL_SECONDS` | `gateway_credentials.ttl_seconds` (api) | `gatewayCredentials.ttlSeconds` |
 | `AGENTA_LLM_GATEWAY_VERTEX_SA_JSON_B64` | `llm_gateway.vertex_sa_json_b64` (api) | not rendered by the chart |
 | `AGENTA_LLM_GATEWAY_VERTEX_PROJECT` | `llm_gateway.vertex_project` (api) | not rendered by the chart |
 
-Two of these ship a value in the Docker Compose env templates that differs from the default
-the code applies when the variable is absent. An upgraded deployment keeps its existing env
-file, which has none of these lines, so it runs on the code defaults until you add them.
+One of these ships a value in the `.dev` Docker Compose env templates that differs from the
+default the code applies when the variable is absent.
 
 | Env var | Code default | `env.oss.dev.example` / `env.ee.dev.example` | `env.oss.gh.example` / `env.ee.gh.example` | Helm `values.yaml` |
 |---|---|---|---|---|
 | `AGENTA_MCP_GATEWAY_ENABLED` | `true` | `true` | `true` | `true` |
-| `AGENTA_LLM_GATEWAY_ENABLED` | `false` | `false` | `false` | `false` |
+| `AGENTA_LLM_GATEWAY_ENABLED` | `true` | `true` | `true` | `true` |
 | `AGENTA_MCP_GATEWAY_HOST_ALLOWLIST` | empty | commented out | commented out | empty |
-| `AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED` | `false` | `true` | `true` | unset |
-| `AGENTA_GATEWAYS_INSECURE_HTTP_ALLOWED` | `false` | `true` | `true` | unset |
+| `AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED` | `false` | `true` | `false` | unset |
 | `AGENTA_GATEWAYS_CREDENTIALS_TTL_SECONDS` | `43200` | unset | unset | unset |
 
-A Compose install and a Helm install differ here. The `.gh` templates open both guards, because
-you edit that file once at install time and it is yours from then on. The chart leaves both
-`gatewayEgress` keys commented out, so the code defaults apply and a `helm upgrade` that
-touches no values file cannot change either guard. Set them yourself if you need them.
+The `.dev` Compose templates open the egress guard, so a custom model provider or an MCP
+server on a private network works in local development. The `.gh` Compose templates set it to
+`false`. The Helm chart leaves it unset, so the code default applies and the gateway refuses
+private addresses and plain HTTP. The example values files in `hosting/kubernetes/oss` and
+`hosting/kubernetes/ee` set it to `false`.
+
+To use a custom provider on a private address with Helm, such as Ollama at
+`http://10.0.0.7:11434`, add this to your values file:
+
+```yaml
+gatewayEgress:
+  insecureAllowed: true
+agenta:
+  insecureEgressAllowed: true
+```
+
+The first setting opens the model calls. The second one lets you save the provider and test its
+connection. It also opens webhooks and the other outbound calls that `AGENTA_INSECURE_EGRESS_ALLOWED` covers.
+
+With the guard open, any user who can create a custom provider or an MCP connection can make
+the API call an address inside your network and read the answer. On a deployment where people
+you do not trust can create these connections, keep the guard on. Set
+`AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED=false` in the env file, or leave
+`gatewayEgress.insecureAllowed` unset in your Helm values, and name the servers you want
+reachable in `AGENTA_MCP_GATEWAY_HOST_ALLOWLIST` (`mcpGateway.hostAllowlist`).
 
 :::note Kubernetes / Helm
 The chart renders every gateway value in this table into the containers that read it. A key you
 leave unset renders no environment variable at all, so the application's own default applies.
-`gatewayEgress.insecureHttpAllowed` is rendered into the services and agent runner containers;
-the API does not read that setting.
 :::
 
 :::note Which gateways your deployment serves
@@ -1152,10 +1514,9 @@ route, the MCP settings tab disappears, and an agent dials its declared MCP serv
 the way it did before the gateway existed.
 
 The **LLM gateway** does the same for model calls, keeping your provider key out of the
-sandbox. It is **off** by default, because turning it on changes how every model call in the
-project is routed, and that is not a change an upgrade should make for you. While it is off,
-a model call resolves the project's stored provider key and injects it into the run, exactly
-as before. Set `AGENTA_LLM_GATEWAY_ENABLED=true` to route model calls through the gateway.
+sandbox. It is on by default. `AGENTA_LLM_GATEWAY_ENABLED=false` turns it off: a model call
+then resolves the project's stored provider key and injects it into the run. An env file that
+already says `false` keeps the gateway off until you change that line to `true` or remove it.
 
 Both are read by the API, which is the authority. The agent SDK carries no switch of its own:
 it asks the API and takes the older path when the API says that gateway is not serving. The
@@ -1192,22 +1553,27 @@ A workflow or evaluator whose URL is under `AGENTA_SERVICES_URL` runs on your de
 services and is called directly. Any other URL, such as a custom workflow you host yourself,
 is called through the same outbound guard as the MCP relay. `AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED`
 and `AGENTA_MCP_GATEWAY_HOST_ALLOWLIST` decide which of those URLs Agenta may call. The call
-does not follow redirects, and the credential sent with it cannot read write-only secret
-values.
+does not follow redirects. The credential sent with it works only for permission checks
+(`/access/permissions/check`) and trace export (`/otlp/v1/traces`). It cannot read secrets or
+call other API routes.
 
 If a custom workflow is on a private network or answers over plain HTTP, set
 `AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED=true`, or put its hostname in
 `AGENTA_MCP_GATEWAY_HOST_ALLOWLIST`. Otherwise the call fails with
-`Workflow service URL was refused: blocked target: ...`. The Docker Compose templates already
-set `AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED=true`; a Helm install must set
-`gatewayEgress.insecureAllowed` or `mcpGateway.hostAllowlist` itself.
+`Workflow service URL was refused: blocked target: ...`. Only the `.dev` Docker Compose
+templates set `AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED=true`. The `.gh` templates and the Helm
+example values files set it to `false`, so such an install must set
+`AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED` (`gatewayEgress.insecureAllowed`) or
+`AGENTA_MCP_GATEWAY_HOST_ALLOWLIST` (`mcpGateway.hostAllowlist`) itself.
 
 A revision keeps the URL it was saved with. If you changed `AGENTA_SERVICES_URL` after you
 created workflows, their saved URLs still point at the old address, and Agenta treats that
-address as a custom URL. Allow the old host as described above, or change the URL on
-those revisions to the current services URL. In Docker bridge networking,
-the API calls `localhost` as `host.docker.internal`, so put `host.docker.internal` in
-`AGENTA_MCP_GATEWAY_HOST_ALLOWLIST` for an old `localhost` URL.
+address as a custom URL. Change the URL on those revisions to the current services URL.
+Allowing the old host as described above lets the call through, but the workflow then gets the
+custom URL credential: it cannot read project secrets, resolve `@ag.embed` references, or call
+other API routes. In Docker bridge networking, the API calls `localhost` as
+`host.docker.internal`, so put `host.docker.internal` in `AGENTA_MCP_GATEWAY_HOST_ALLOWLIST` for
+an old `localhost` URL.
 
 The call does not follow redirects. Set the URL to the address that answers directly.
 :::
@@ -1231,9 +1597,10 @@ decides which MCP servers an agent can reach. That guard requires `https` and re
 address that resolves into a private, loopback, link-local, reserved, multicast or RFC 6598
 range. `AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED=true` turns both checks off.
 
-The code default is `false`. All four Docker Compose env templates ship `true`, because a
-self-hosted MCP server usually sits on the same network as the deployment or answers over
-plain HTTP. With the guard on, such a server fails at run time with one of:
+The code default is `false`. The two `.dev` Docker Compose env templates ship `true`, for
+local development. The two `.gh` templates and the Helm example values files ship `false`.
+With the guard on, an MCP server on a private network or over plain HTTP fails at run time
+with one of:
 
 ```text
 blocked target: Upstream URL must use https.
@@ -1256,31 +1623,20 @@ This setting and the allowlist also govern what the API accepts when someone sav
 server URL, so a URL that saves is one the relay is willing to call. The save-time check
 resolves no hostnames, so it refuses a literal private IP address but defers a hostname to
 the call-time check. See
-[Use an MCP server on a private network or over plain HTTP](/self-host/app-tools-and-triggers#use-an-mcp-server-on-a-private-network-or-over-plain-http).
+[Use an MCP server on a private network or over plain HTTP](/self-host/agents/tools-and-triggers#use-an-mcp-server-on-a-private-network-or-over-plain-http).
 :::
 
 :::note Reaching the gateway over plain HTTP
-An agent that reaches a model or an MCP server through an Agenta gateway authenticates to
-that gateway with a bearer credential. Agenta sends one only over HTTPS, or over plain HTTP
-to a loopback address, which never leaves the machine. `AGENTA_GATEWAYS_INSECURE_HTTP_ALLOWED`
-lifts that rule.
+An agent that reaches a model through the LLM gateway authenticates to that gateway with a
+bearer credential. Agenta sends one over HTTPS, over plain HTTP to a loopback address, or over
+plain HTTP to the deployment's own API address, `AGENTA_API_URL`. A deployment reached at an
+address such as `http://192.0.2.10:8680/api` or `http://agenta.internal/api` needs no setting.
 
-The code default is `false`. All four Docker Compose env templates ship `true`.
+Plain HTTP to any other host is refused, and the run fails with the error code
+`gateway_insecure_endpoint`. Serve the deployment over HTTPS.
 
-This matters if you reach your deployment at a plain-HTTP address that is not loopback, such
-as `http://192.0.2.10:8680` or `http://agenta.internal`. With the variable at `false`, Agenta
-refuses to send the credential, so every gateway-routed run fails with the error code
-`gateway_insecure_endpoint` and a message naming this variable.
-
-You have two ways to answer that. Put the deployment behind HTTPS, and the credential is
-encrypted in transit. Or set `AGENTA_GATEWAYS_INSECURE_HTTP_ALLOWED=true`, and the credential
-travels in clear text on whatever network sits between the sandbox and your deployment.
-
-Setting it to `true` changes exactly one answer. A provider's own API key is still never sent
-over plain HTTP to a non-loopback host, and a remote sandbox still requires an HTTPS endpoint
-with a public DNS name, because a cloud sandbox dials your deployment across the internet.
-The variable is read by the services and runner containers. The api container does not read
-it, so set it in the env file the services and runner containers load, and recreate those two.
+A provider's own API key is never sent over plain HTTP to a non-loopback host. A Daytona
+sandbox dials your deployment across the internet, so it needs an address it can reach.
 :::
 
 ## Channels
@@ -1335,16 +1691,45 @@ The `sessions` loop of `worker-streams` sends channel replies. Run it in exactly
 | Env var | env.py path | values.yaml path |
 |---|---|---|
 | `ALEMBIC_AUTO_MIGRATIONS` | `alembic.auto_migrations` | `alembic.autoMigrations` |
-| `ALEMBIC_CFG_PATH_CORE` | `alembic.cfg_path_core` | `alembic.cfgPathCore` |
-| `ALEMBIC_CFG_PATH_TRACING` | `alembic.cfg_path_tracing` | `alembic.cfgPathTracing` |
+| `ALEMBIC_CFG_PATH_CORE` | `alembic.cfg_path_core` | n/a |
+| `ALEMBIC_CFG_PATH_TRACING` | `alembic.cfg_path_tracing` | n/a |
+
+The migration job picks its migration chains itself and does not read `ALEMBIC_CFG_PATH_CORE` or
+`ALEMBIC_CFG_PATH_TRACING`.
 
 ## cloudflare
 
 | Env var | env.py path | values.yaml path |
 |---|---|---|
 | `CLOUDFLARE_TURNSTILE_ALLOWED_HOSTNAMES` | `cloudflare.turnstile.allowed_hostnames` | `cloudflare.turnstile.allowedHostnames` |
+| `CLOUDFLARE_TURNSTILE_REQUIRED` | `cloudflare.turnstile.required` | Not mapped; set it in the API's environment |
 | `CLOUDFLARE_TURNSTILE_SECRET_KEY` | `cloudflare.turnstile.secret_key` | `cloudflare.turnstile.secretKey` |
 | `CLOUDFLARE_TURNSTILE_SITE_KEY` | `cloudflare.turnstile.site_key` | `cloudflare.turnstile.siteKey` |
+
+The Turnstile bot check runs on these requests:
+
+- sign-up and sign-in with an email and a password
+- sign-up and sign-in with an OAuth or SSO provider
+- the request that sends a sign-in code by email
+
+It does not run when a user enters the code or asks for the code again.
+
+The check is off when neither key is set and `CLOUDFLARE_TURNSTILE_REQUIRED` is off. When both keys
+are set, each of these requests needs a valid Turnstile token. When only one of the two keys is set,
+the setup is incomplete and the API refuses these requests instead of skipping the check.
+
+Set `CLOUDFLARE_TURNSTILE_REQUIRED=true` to refuse them also when both keys are missing. The Helm
+chart has no dedicated values key for it. Set it through `api.env`:
+
+```yaml
+api:
+  env:
+    CLOUDFLARE_TURNSTILE_REQUIRED: "true"
+```
+
+The setting is off when it is unset or empty, or when its value is `false`, `0`, `no`, `n`, `off`,
+`f`, `disable` or `disabled`, in any letter case. Any other value turns it on. When both keys are
+set, the check runs whatever the value of this setting.
 
 ## composio
 
@@ -1421,6 +1806,35 @@ own `AGENTA_RUNNER_DAYTONA_SNAPSHOT`; see the [runner Daytona section](#daytona)
 | `TWITTER_OAUTH_CLIENT_ID` | `identity.twitter.client_id` | `identity.twitter.clientId` |
 | `TWITTER_OAUTH_CLIENT_SECRET` | `identity.twitter.client_secret` | `identity.twitter.clientSecret` |
 
+## license
+
+How to add a key, and what an instance gets without one, is on the
+[license keys page](/self-host/reference/license-keys).
+
+| Env var | env.py path | values.yaml path |
+|---|---|---|
+| `AGENTA_LICENSE_KEY` | `license.key` | n/a |
+
+A license key turns on the plan it names for every organization on a self-hosted instance. The
+key looks like `agenta_license_v1.<payload>.<signature>`. The instance checks it offline, with no
+network call. Every Agenta image reads license keys.
+
+An instance admin can also add a key in the app, under **Settings > License**. An instance admin
+is a user whose email is in `AGENTA_ACCESS_ALLOWED_OWNER_EMAILS`, or, when that list is unset, the
+owner of the oldest organization. A key in `AGENTA_LICENSE_KEY` takes priority over a key added in
+the app, and the License page then shows the key but does not let you change it.
+
+On a self-hosted instance, the plan of every organization comes from the key. With no valid key, or after the
+key expires, the instance runs on `self_hosted_community`, which has no enterprise features and
+allows 1 project per organization and 1 organization per instance. No data is deleted when a key
+expires. See [Limits by plan](/self-host/reference/license-keys#limits-by-plan). `AGENTA_ACCESS_DEFAULT_PLAN`, `AGENTA_ACCESS_PLANS` and
+`AGENTA_ACCESS_DEFAULT_PLAN_OVERLAY` cannot turn on enterprise features without a key.
+
+Do not confuse it with [`AGENTA_LICENSE`](#agenta-core), which picks the default database names.
+
+The Helm chart has no value for it. Set it on the `api`, `worker-queues` and `worker-streams`
+containers with `api.extraEnv`, `workerQueues.extraEnv` and `workerStreams.extraEnv`.
+
 ## llm (provider API keys)
 
 | Env var | env.py path | values.yaml path |
@@ -1442,8 +1856,8 @@ own `AGENTA_RUNNER_DAYTONA_SNAPSHOT`; see the [runner Daytona section](#daytona)
 
 A prompt or an evaluator runs on the provider keys saved in its project. The keys above, set on
 the services container, are used only when a project has no key of its own for that provider,
-and only when `AGENTA_SERVICES_ENV_PROVIDER_KEYS_ENABLED` allows it. It defaults to `true` in the
-OSS edition and to `false` in the EE edition. With it off, a project without a saved key gets the
+and only when `AGENTA_SERVICES_ENV_PROVIDER_KEYS_ENABLED` allows it. It defaults to `true` when
+`AGENTA_LICENSE` is `oss` or unset, and to `false` when it is `ee`. With it off, a project without a saved key gets the
 error "No API key found for model". A custom provider always uses its own key and never one of
 these.
 
@@ -1471,6 +1885,20 @@ read from the services environment.
 | `POSTGRES_URI_CORE` | `postgres.uri_core` | `postgres.uriCore` |
 | `POSTGRES_URI_SUPERTOKENS` | `postgres.uri_supertokens` | `postgres.uriSupertokens` |
 | `POSTGRES_URI_TRACING` | `postgres.uri_tracing` | `postgres.uriTracing` |
+| `POSTGRES_DB_PREFIX` | `postgres.db_prefix` | n/a |
+
+The API finds its three databases in this order:
+
+1. `POSTGRES_URI_CORE`, `POSTGRES_URI_TRACING` and `POSTGRES_URI_SUPERTOKENS`, when set.
+2. Else `<prefix>_core`, `<prefix>_tracing` and `<prefix>_supertokens`, where the prefix is
+   `POSTGRES_DB_PREFIX`.
+3. Else the prefix is `agenta_` followed by `AGENTA_LICENSE`: `agenta_oss` when it is unset or
+   `oss`, `agenta_ee` when it is `ee`.
+
+The env file examples for new installs set `POSTGRES_DB_PREFIX`. Do not change it on an install
+that has data: the install then opens other, empty databases. The Helm chart has no value for the
+prefix. It names the bundled databases from `agenta.license`, and `postgresql.databases.*` overrides
+them.
 
 ### Connection pool
 
@@ -1526,6 +1954,31 @@ The Helm chart has no values for these. Set them through each component's `extra
 | `REDIS_URI_DURABLE` | `redis.uri_durable` | `redis.uriDurable` |
 | `REDIS_URI_VOLATILE` | `redis.uri_volatile` | `redis.uriVolatile` |
 
+## releases
+
+What users see, and who sees it, is on the [update notices page](/self-host/upgrade-and-migrate/update-notices).
+
+| Env var | env.py path | values.yaml path |
+|---|---|---|
+| `AGENTA_UPDATE_CHECK_ENABLED` | `releases.update_check_enabled` | `releases.updateCheckEnabled` |
+| `AGENTA_RELEASE_FEED_URL` | `releases.feed_url` | Not mapped; set it in the API's environment |
+
+The update check is on by default. The API downloads the public release feed at
+`https://agenta.ai/releases.json` when someone uses Agenta, and keeps it for 12 hours (each API
+process keeps its own copy). The request sends the version the API runs and the kind of
+instance (`?version=v0.131.0&kind=production`) and no other data about your instance. The kind
+is `production` unless `AGENTA_TELEMETRY_INSTANCE_KIND` sets `development`, `ci` or `test`. Agenta uses the feed to
+show newer releases in "What's new", an "Update available" mark in the help menu, and a
+warning to organization owners and admins when a newer release fixes a security issue.
+
+Set `AGENTA_UPDATE_CHECK_ENABLED=false` to stop the download. Agenta then shows only the
+releases that shipped with the version you run. This setting does not follow
+`AGENTA_TELEMETRY_ENABLED`.
+
+`AGENTA_RELEASE_FEED_URL` is the address of the release feed. The default is
+`https://agenta.ai/releases.json`. An empty value uses the default. Change it only to test a
+different feed.
+
 ## smtp
 
 SMTP is preferred for email delivery. It is enabled only when host, port, and
@@ -1536,16 +1989,18 @@ For local Mailpit from an API container, use `SMTP_HOST=host.docker.internal`
 when Mailpit runs on the host, or `SMTP_HOST=mailpit` only when Mailpit is on
 the same Docker network.
 
+For setup steps, see [Set Up Email for Invitations](/self-host/access-control/set-up-email).
+
 | Env var | env.py path | values.yaml path |
 |---|---|---|
-| `SMTP_HOST` | `smtp.host` | _(not mapped)_ |
-| `SMTP_PORT` | `smtp.port` | _(not mapped)_ |
-| `SMTP_USERNAME` | `smtp.username` | _(not mapped)_ |
-| `SMTP_PASSWORD` | `smtp.password` | _(not mapped)_ |
-| `SMTP_FROM_EMAIL` | `smtp.from_email` | _(not mapped)_ |
-| `SMTP_USE_TLS` | `smtp.use_tls` | _(not mapped)_ |
-| `SMTP_USE_SSL` | `smtp.use_ssl` | _(not mapped)_ |
-| `SMTP_TIMEOUT` | `smtp.timeout` | _(not mapped)_ |
+| `SMTP_HOST` | `smtp.host` | `smtp.host` |
+| `SMTP_PORT` | `smtp.port` | `smtp.port` |
+| `SMTP_USERNAME` | `smtp.username` | `smtp.username` |
+| `SMTP_PASSWORD` | `smtp.password` | `smtp.password` |
+| `SMTP_FROM_EMAIL` | `smtp.from_email` | `smtp.fromEmail` |
+| `SMTP_USE_TLS` | `smtp.use_tls` | `smtp.useTls` |
+| `SMTP_USE_SSL` | `smtp.use_ssl` | `smtp.useSsl` |
+| `SMTP_TIMEOUT` | `smtp.timeout` | `smtp.timeout` |
 
 ## sendgrid
 
@@ -1564,6 +2019,14 @@ SendGrid is used only when SMTP is not fully configured.
 | `STRIPE_WEBHOOK_SECRET` | `stripe.webhook_secret` | `stripe.webhookSecret` |
 | `STRIPE_WEBHOOK_TARGET` | `stripe.webhook_target` | `stripe.webhookTarget` |
 
+With `STRIPE_API_KEY` set, the Stripe webhook route accepts only events signed with
+`STRIPE_WEBHOOK_SECRET`. While the secret is unset or blank, the route refuses every event and
+checkout does not start.
+
+Stripe is for Agenta cloud billing. Do not set `STRIPE_API_KEY` on a self-hosted instance: the API
+and the workers refuse to start when `STRIPE_API_KEY` is set and `AGENTA_LICENSE_KEY` is not a
+cloud license key.
+
 ## supertokens
 
 | Env var | env.py path | values.yaml path |
@@ -1576,6 +2039,29 @@ SendGrid is used only when SMTP is not fully configured.
 | `SUPERTOKENS_PASSWORD_REGEX` | `supertokens.password_regex` | `supertokens.passwordRegex` |
 | `SUPERTOKENS_TENANT` | `supertokens.tenant` | `supertokens.tenant` |
 | `SUPERTOKENS_URI_CORE` | `supertokens.uri_core` | `supertokens.uriCore` |
+
+The bundled SuperTokens core reads the key from `API_KEYS`, not from `SUPERTOKENS_API_KEY`. The Helm chart and the Compose files pass the `SUPERTOKENS_API_KEY` value to the core as `API_KEYS`. The Compose files require the key. The Helm chart requires `supertokens.apiKey` when it runs the bundled core and manages the Secret, and with `secrets.existingSecret` the bundled core does not start until the Secret holds `SUPERTOKENS_API_KEY`. The core needs at least 20 characters, with only letters, digits, `=` and `-`, and does not start with a shorter key. The API and the bundled core in the Helm chart do not start while the key is unset, empty or only whitespace.
+
+## telemetry
+
+What a self-hosted instance sends to Agenta, and what each setting stops, is on the
+[telemetry page](/self-host/reference/telemetry).
+
+| Env var | env.py path | values.yaml path |
+|---|---|---|
+| `AGENTA_TELEMETRY_ENABLED` | `telemetry.enabled` | `telemetry.enabled` |
+| `AGENTA_DEPLOYMENT_METHOD` | `telemetry.deployment_method` | _(set to `helm` by the chart)_ |
+| `AGENTA_TELEMETRY_INSTANCE_KIND` | `telemetry.instance_kind` | `telemetry.instanceKind` |
+
+`AGENTA_TELEMETRY_ENABLED` defaults to `true`. Set it to `false` to stop every event
+except the one-time install ping. `AGENTA_DEPLOYMENT_METHOD` is `compose`, `helm`,
+`railway`, `kubernetes` or `docker`. The Helm chart, the compose files and the Railway
+template set it for you. When it is unset, the API reports `kubernetes` if
+`KUBERNETES_SERVICE_HOST` is set, `docker` if `/.dockerenv` exists, and nothing otherwise.
+`AGENTA_TELEMETRY_INSTANCE_KIND` is `production`, `development`, `ci` or `test`. When it
+is unset, the API reports `ci` if `CI` is set, `development` if the web URL is
+`localhost` or a private address, and `production` otherwise. The install ping, the
+startup event, the heartbeat and every product event carry it as `instance_kind`.
 
 ## Deprecated environment variables
 
@@ -1624,7 +2110,7 @@ future major release.
 
 ## Removed environment variables
 
-Some variables were removed without a replacement. Agenta ignores them, and the behavior they used to switch is always on. For the list removed in 0.121.0 and what each one did, see [Upgrading to 0.121.0](/self-host/upgrading#upgrading-to-01210).
+Some variables were removed without a replacement. Agenta ignores them, and the behavior they used to switch is always on. For the list removed in 0.121.0 and what each one did, see [Upgrading to 0.121.0](/self-host/upgrade-and-migrate/upgrading#upgrading-to-01210).
 
 From 0.122.6 the images no longer include the New Relic agent. Agenta ignores `NEWRELIC_LICENSE_KEY`, `NEW_RELIC_LICENSE_KEY` and `NRIA_LICENSE_KEY`, and the Helm chart ignores `newrelic.licenseKey` and `observability.newRelic.licenseKey`. You can delete them.
 

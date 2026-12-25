@@ -86,9 +86,15 @@ def w() -> _World:
 
 
 @contextmanager
-def _channel_request(principal: PrincipalRef, *, creator, run_agent_id: Optional[UUID]):
+def _channel_request(
+    principal: PrincipalRef,
+    *,
+    creator,
+    run_agent_id: Optional[UUID],
+    run_session_id: Optional[str] = None,
+):
     """A request of a channel binding created by `creator`, whose run credential names
-    `run_agent_id`."""
+    `run_agent_id` and `run_session_id`."""
     from oss.src.core.access import context as access_context  # noqa: PLC0415
 
     with request_memo_scope():
@@ -103,6 +109,7 @@ def _channel_request(principal: PrincipalRef, *, creator, run_agent_id: Optional
             credential_kind=RequestCredentialKind.RUN_CREDENTIAL,
             acting_user_id=creator,
             run_agent_id=run_agent_id,
+            run_session_id=run_session_id,
         )
         token = access_context._request_access.set(access)
         try:
@@ -219,6 +226,81 @@ async def test_each_channel_condition_is_needed(w, case):
         )
 
 
+# -- a wake-up in the binding's own channel session (issue 8926) -------------------------
+
+
+_SCHEDULE = RunContext(origin=RunOrigin.SCHEDULE)
+
+
+class _Wakeup:
+    """Alice's private agent listing her private drive, her binding, and three
+    sessions: the binding's channel session, another binding's, and a plain one."""
+
+    def __init__(self, w: _World) -> None:
+        self.w = w
+        self.agent = w.agent(_private(w.alice))
+        self.drive = w.drive(_private(w.alice))
+        w.lists(self.agent, self.drive)
+        self.binding = PrincipalRef(kind=PrincipalKind.INSTALLATION, id=uuid4())
+        other_binding = uuid4()
+        self.own = w.world.add_session(
+            policy=_private(w.alice), channel_binding_id=self.binding.id
+        ).session_id
+        self.others = w.world.add_session(
+            policy=_private(w.alice), channel_binding_id=other_binding
+        ).session_id
+        self.plain = w.world.add_session(policy=_shared()).session_id
+
+    async def evaluate(self, session_id, *, principal=None, context=_SCHEDULE):
+        principal = principal or self.binding
+        with _channel_request(
+            principal,
+            creator=self.w.alice,
+            run_agent_id=self.agent,
+            run_session_id=session_id,
+        ):
+            return await self.w.evaluate(principal, self.drive, context=context)
+
+
+async def test_a_wakeup_in_its_own_channel_session_signs_the_owners_private_drive(w):
+    wakeup = _Wakeup(w)
+    assert await wakeup.evaluate(wakeup.own) is None
+
+
+@pytest.mark.parametrize("session", ["others", "plain", "none"])
+async def test_a_schedule_run_in_another_session_is_refused_the_private_drive(
+    w, session
+):
+    wakeup = _Wakeup(w)
+    session_id = None if session == "none" else getattr(wakeup, session)
+    assert await wakeup.evaluate(session_id) == DENIED
+
+
+@pytest.mark.parametrize("kind", [PrincipalKind.API_KEY, PrincipalKind.HUMAN])
+async def test_a_schedule_run_by_another_principal_is_refused_the_private_drive(
+    w, kind
+):
+    wakeup = _Wakeup(w)
+    principal = PrincipalRef(kind=kind, id=uuid4())
+    assert await wakeup.evaluate(wakeup.own, principal=principal) == DENIED
+
+
+@pytest.mark.parametrize(
+    "origin", [RunOrigin.WEB, RunOrigin.SUBSCRIPTION, RunOrigin.CHILD]
+)
+async def test_another_origin_in_the_own_channel_session_is_refused(w, origin):
+    wakeup = _Wakeup(w)
+    assert (
+        await wakeup.evaluate(wakeup.own, context=RunContext(origin=origin)) == DENIED
+    )
+
+
+async def test_the_channel_turn_still_signs_in_any_session(w):
+    wakeup = _Wakeup(w)
+    for session_id in (wakeup.own, wakeup.plain, None):
+        assert await wakeup.evaluate(session_id, context=_CHANNEL_TURN) is None
+
+
 # -- the home rule ------------------------------------------------------------------------
 
 
@@ -302,7 +384,7 @@ def test_the_fill_gives_no_drive_when_the_home_rule_refuses():
 # -- the visibility change ----------------------------------------------------------------
 
 
-async def _change(w, artifact_id, visibility, drives=(), homes=()):
+async def _change(w, artifact_id, visibility, drives=(), homes=(), used=False):
     access = RequestAccess(
         principal=_human(w.alice),
         authority=RunAuthority(
@@ -321,6 +403,7 @@ async def _change(w, artifact_id, visibility, drives=(), homes=()):
         visibility=visibility,
         drives=drives,
         home_drives=homes,
+        home_drive_used_by_others=used,
     )
 
 
@@ -365,7 +448,8 @@ async def test_making_private_keeps_a_legacy_own_home(w):
 async def test_a_row_written_during_the_change_is_read_under_the_lock(w):
     """The release 2 migration writes the own drive's row (a copy of the shared agent)
     between the decision and the write: the change to private decides again on that
-    row and refuses, instead of leaving a private agent with a shared own home."""
+    row and makes it private too, instead of leaving a private agent with a shared own
+    home."""
     agent = w.agent(_shared(w.alice))
     own = w.drive(None, agent_id=agent)
     key = (w.project_id, own.mount_id)
@@ -376,9 +460,48 @@ async def test_a_row_written_during_the_change_is_read_under_the_lock(w):
         )
 
     w.dao.before_agent_write = migrate
+    await _change(w, agent, Visibility.PRIVATE, drives=[own], homes=[own])
+    assert w.dao.agents[(w.project_id, agent)].visibility == Visibility.PRIVATE
+    assert w.dao.mounts[key].policy == _private(w.alice)
+
+
+async def test_making_private_makes_the_shared_own_home_private(w):
+    agent = w.agent(_shared(w.alice))
+    own = w.drive(_shared(w.alice), slug="quote-files", agent_id=agent)
+    other = w.drive(_shared(), slug="prices")
+    state = await _change(
+        w, agent, Visibility.PRIVATE, drives=[own, other], homes=[own]
+    )
+    assert state.policy == _private(w.alice)
+    assert state.drives_made_shared == []
+    assert w.dao.mounts[(w.project_id, own.mount_id)].policy == _private(w.alice)
+    assert w.dao.mounts[(w.project_id, other.mount_id)].policy == _shared()
+
+    own = w.dao.mounts[(w.project_id, own.mount_id)]
+    state = await _change(w, agent, Visibility.PROJECT, drives=[own, other])
+    assert state.drives_made_shared == ["quote-files"]
+    assert w.dao.mounts[(w.project_id, own.mount_id)].policy.visibility == (
+        Visibility.PROJECT
+    )
+
+
+async def test_making_private_refuses_an_own_home_other_agents_use(w):
+    agent = w.agent(_shared(w.alice))
+    own = w.drive(_shared(w.alice), slug="quote-files", agent_id=agent)
+    with pytest.raises(HomeDriveNotAllowed):
+        await _change(
+            w, agent, Visibility.PRIVATE, drives=[own], homes=[own], used=True
+        )
+    assert w.dao.agents[(w.project_id, agent)].visibility == Visibility.PROJECT
+    assert w.dao.mounts[(w.project_id, own.mount_id)].policy == _shared(w.alice)
+
+
+async def test_making_private_refuses_an_own_home_private_to_another_owner(w):
+    agent = w.agent(_shared(w.alice))
+    own = w.drive(_private(w.bob), slug="quote-files", agent_id=agent)
     with pytest.raises(HomeDriveNotAllowed):
         await _change(w, agent, Visibility.PRIVATE, drives=[own], homes=[own])
-    assert w.dao.agents[(w.project_id, agent)].visibility == Visibility.PROJECT
+    assert w.dao.mounts[(w.project_id, own.mount_id)].policy == _private(w.bob)
 
 
 async def test_sharing_writes_a_row_for_another_agents_legacy_drive(w):

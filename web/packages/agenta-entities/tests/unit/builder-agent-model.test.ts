@@ -33,7 +33,10 @@ vi.mock("../../src/workflow/state/agentModelCandidates", async (importOriginal) 
 })
 
 import type {Workflow} from "../../src/workflow/core"
-import {builderAgentRevisionIdQueryAtom} from "../../src/workflow/state/builderAgent"
+import {
+    builderAgentModelPendingAtomFamily,
+    builderAgentRevisionIdQueryAtom,
+} from "../../src/workflow/state/builderAgent"
 import {commitBuilderDefaultModel} from "../../src/workflow/state/builderAgentModel"
 
 const CANDIDATE = {
@@ -181,5 +184,58 @@ describe("the builder revision query", () => {
         await new Promise((resolve) => setTimeout(resolve, 20))
         expect(commitApi).toHaveBeenCalledTimes(1)
         unsubscribe()
+    })
+
+    // Staging: a new account's first builder message went out after the sources answered and
+    // before the commit landed, with no model, and the gateway refused it.
+    it("holds a run of the builder until the committed model is read", async () => {
+        store.set(candidatesState, {status: "loading", candidates: []})
+        retrieveApi.mockResolvedValue(builder("catalog-revision", {}))
+        let land: (value: unknown) => void = () => undefined
+        commitApi.mockReturnValue(new Promise((resolve) => (land = resolve)))
+        const unsubscribe = store.sub(builderAgentRevisionIdQueryAtom, () => undefined)
+        const pending = () => store.get(builderAgentModelPendingAtomFamily("catalog-revision"))
+        await waitFor(() => builderId() === "catalog-revision")
+        expect(pending()).toBe(true)
+
+        store.set(candidatesState, ready([CANDIDATE]))
+        await waitFor(() => commitApi.mock.calls.length === 1)
+        expect(pending()).toBe(true)
+
+        retrieveApi.mockResolvedValue(builder("stored-revision", {llm: {model: "picked"}}))
+        land({id: "stored-revision"})
+        await waitFor(() => builderId() === "stored-revision")
+        expect(pending()).toBe(false)
+        expect(store.get(builderAgentModelPendingAtomFamily("stored-revision"))).toBe(false)
+        unsubscribe()
+    })
+
+    it("does not hold a run when no model can be committed", async () => {
+        store.set(candidatesState, ready([]))
+        retrieveApi.mockResolvedValue(builder("catalog-revision", {}))
+        const unsubscribe = store.sub(builderAgentRevisionIdQueryAtom, () => undefined)
+        await waitFor(() => builderId() === "catalog-revision")
+        expect(store.get(builderAgentModelPendingAtomFamily("catalog-revision"))).toBe(false)
+        unsubscribe()
+    })
+
+    it("does not hold a run when the commit is refused", async () => {
+        store.set(candidatesState, ready([CANDIDATE]))
+        retrieveApi.mockResolvedValue(builder("catalog-revision", {}))
+        commitApi.mockRejectedValue(
+            Object.assign(new Error("forbidden"), {response: {status: 403}}),
+        )
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined)
+        const unsubscribe = store.sub(builderAgentRevisionIdQueryAtom, () => undefined)
+        await waitFor(() => commitApi.mock.calls.length === 1)
+        const pending = () => store.get(builderAgentModelPendingAtomFamily("catalog-revision"))
+        await waitFor(() => pending() === false)
+        warn.mockRestore()
+        unsubscribe()
+    })
+
+    it("never holds another agent's run", () => {
+        expect(store.get(builderAgentModelPendingAtomFamily("other-revision"))).toBe(false)
+        expect(store.get(builderAgentModelPendingAtomFamily(""))).toBe(false)
     })
 })

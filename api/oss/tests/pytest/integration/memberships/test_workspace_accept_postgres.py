@@ -773,7 +773,7 @@ async def bearer_world(monkeypatch, request):
     ]
 
     async def _session(request):
-        return _NS(get_user_id=lambda: f"st-{user.hex}")
+        return _NS(get_user_id=lambda: f"st-{user.hex}", get_handle=lambda: "handle")
 
     async def _supertokens_user(*, user_id):
         return _NS(emails=[email])
@@ -1003,6 +1003,7 @@ _APIKEY_COLD_REDIS = 4  # GET miss, lock SET, state SET, lock DEL (as today)
 
 @pytest.mark.parametrize("bearer_world", POLICIES, indirect=True)
 async def test_apikey_counts_are_unchanged(bearer_world):
+    from oss.src.core.access.api_keys import hashed_key_of_token
     from oss.src.services import api_key_service
 
     seeded, user = bearer_world
@@ -1021,7 +1022,8 @@ async def test_apikey_counts_are_unchanged(bearer_world):
     for state in ("cold", "warm"):
         if state == "cold":
             async for name in client.scan_iter(
-                match=f"cache:p:*:verify_apikey_token:*{raw_key}*"
+                # The key state is cached under the stored hash of the key.
+                match=f"cache:p:*:verify_api_key:*{hashed_key_of_token(raw_key)}*"
             ):
                 await client.delete(name)
         with (
@@ -1046,12 +1048,14 @@ async def test_delete_paths_keep_their_statement_counts():
     try:
         with count_statements(engine) as statements:
             await db_manager.admin_delete_organization(cross.extra_organization_ids[0])
-        assert len(statements) == 1, statements
+        # Lock organizations, then projects in a fresh snapshot. Delete keys with
+        # RETURNING for cache refusals before the organization cascade.
+        assert len(statements) == 4, statements
         # Step 2b: the project of another organization stays.
         assert await _project_exists(cross.project_ids[0])
         with count_statements(engine) as statements:
             await db_manager.delete_organization(str(seeded.organization_id))
-        assert len(statements) == 2, statements  # the read, then one delete
+        assert len(statements) == 5, statements  # includes the existence check
         assert not await _project_exists(seeded.project_ids[0])
     finally:
         await delete_seeded_organization(seeded)
@@ -1074,7 +1078,8 @@ async def test_batch_organization_delete_takes_its_own_projects_in_one_statement
             await db_manager.admin_delete_accounts_batch(
                 org_ids=[other], project_ids=[], user_ids=[]
             )
-        assert len(statements) == 1, statements
+        # Lock the organization, lock its projects, delete their keys, cascade.
+        assert len(statements) == 4, statements
         # Step 2b: a project of another organization in its workspace stays.
         assert await _project_exists(cross.project_ids[0])
         for project_id in own:

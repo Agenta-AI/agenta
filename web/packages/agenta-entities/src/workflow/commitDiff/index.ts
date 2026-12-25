@@ -6,7 +6,13 @@
  * plus an auto commit message. Consumed by the commit modal's changes summary.
  */
 export {readAgentConfig, PARAM_KEYS, stableStringify} from "./accessors"
-export {agentItemIdentity, type AgentItemKind} from "./identity"
+export {
+    agentItemIdentity,
+    gatewayConnectionItemKey,
+    parseGatewayConnectionItemKey,
+    type AgentItemKind,
+} from "./identity"
+export {hasUnnamedGatewayAccount} from "./gatewayAccounts"
 export {classifyAgentChanges} from "./classify"
 export {
     applyRevisionDelta,

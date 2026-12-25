@@ -5,6 +5,27 @@ import {createRoot, type Root} from "react-dom/client"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 
 vi.mock("@agenta/ui/ui", () => ({
+    Field: ({
+        label,
+        labelEnd,
+        tooltip,
+        error,
+        children,
+    }: {
+        label?: React.ReactNode
+        labelEnd?: React.ReactNode
+        tooltip?: React.ReactNode
+        error?: React.ReactNode
+        children?: React.ReactNode
+    }) => (
+        <div>
+            {label}
+            {labelEnd}
+            {tooltip}
+            {children}
+            {error}
+        </div>
+    ),
     Alert: ({message, description}: {message: string; description?: React.ReactNode}) => (
         <div role="alert">
             {message}
@@ -21,14 +42,35 @@ vi.mock("@agenta/ui/ui", () => ({
             </button>
         ),
     Input: (props: React.ComponentProps<"input">) => <input {...props} />,
-    InputAffix: (props: React.ComponentProps<"input">) => <input {...props} />,
     Textarea: (props: React.ComponentProps<"textarea">) => <textarea {...props} />,
-    PasswordInput: (props: React.ComponentProps<"input">) => <input {...props} />,
     Spinner: () => <span />,
-    Segmented: () => <div data-testid="mode-switch" />,
     Switch: (props: {"data-testid"?: string; "aria-label"?: string}) => (
         <button data-testid={props["data-testid"]} aria-label={props["aria-label"]} />
     ),
+}))
+vi.mock("@agenta/ui/composed", () => ({
+    ItemViewTitle: ({
+        title,
+        description,
+        status,
+        actions,
+    }: {
+        title: string
+        description?: React.ReactNode
+        status?: React.ReactNode
+        actions?: React.ReactNode
+    }) => (
+        <div>
+            <h2>{title}</h2>
+            {status}
+            {actions}
+            {description ? <div>{description}</div> : null}
+        </div>
+    ),
+    SimpleTooltip: ({children}: {children?: React.ReactNode}) => <>{children}</>,
+    InputAffix: (props: React.ComponentProps<"input">) => <input {...props} />,
+    PasswordInput: (props: React.ComponentProps<"input">) => <input {...props} />,
+    Segmented: () => <div data-testid="mode-switch" />,
 }))
 vi.mock("../../src/channels/icons", () => ({AgentaMark: () => null, platformLogo: () => null}))
 vi.mock("../../src/channels/qr", () => ({QrCode: () => null}))
@@ -303,13 +345,13 @@ describe("WhatsApp actions", () => {
 })
 
 describe("WhatsApp manage panel", () => {
-    const renderPanel = async (overrides = {}) =>
+    const renderPanel = async (overrides = {}, connection: ChannelConnection = CONNECTED) =>
         act(async () =>
             root.render(
                 <ChannelManagePanel
                     agentName="QA"
                     agentId="agent"
-                    connection={CONNECTED}
+                    connection={connection}
                     onConnectHere={async () => {}}
                     onDisconnect={async () => {}}
                     actions={{...NOOP_ACTIONS, ...overrides}}
@@ -330,6 +372,16 @@ describe("WhatsApp manage panel", () => {
         expect(container.textContent).not.toContain("Telegram")
         expect(byTestId("channels-behavior-group")).toBeNull()
         expect(readAudience).not.toHaveBeenCalled()
+    })
+
+    it("shows a masked verify token without a copy button, and says how to get a new one", async () => {
+        await renderPanel({}, {...CONNECTED, webhookVerifyToken: "****"})
+        const field = byTestId("channels-whatsapp-verify-token") as HTMLInputElement | null
+        expect(field?.value).toBe("****")
+        expect(field?.parentElement?.querySelector("button")).toBeNull()
+        expect(container.textContent).toContain("shown only once")
+        const url = byTestId("channels-whatsapp-webhook-url") as HTMLInputElement | null
+        expect(url?.parentElement?.querySelector("button")).not.toBeNull()
     })
 
     it("replaces the access token alone, keeping the stored app secret", async () => {

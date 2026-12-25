@@ -46,7 +46,7 @@ export interface TemplateApp {
     logo?: string
 }
 
-export const templateApp = (slug: string): TemplateApp => ({
+const templateApp = (slug: string): TemplateApp => ({
     slug,
     name: PROVIDERS[slug]?.label ?? slug,
     logo: PROVIDERS[slug]?.logo,
@@ -57,7 +57,7 @@ export const templateProviders = (template: AgentStarterTemplate): TemplateApp[]
     templateProviderSlugs(template).map(templateApp)
 
 /** The canonical categories first, then any the catalog adds, in first-seen order. */
-export const catalogCategories = (all: readonly AgentStarterTemplate[]): string[] => {
+const catalogCategories = (all: readonly AgentStarterTemplate[]): string[] => {
     const canonical = templateCategories(all)
     const extra = [...new Set(all.map((t) => t.category))].filter((c) => !canonical.includes(c))
     return [...canonical, ...extra]
@@ -72,7 +72,7 @@ export const categoryFromParam = (
     ALL_TEMPLATES_CATEGORY
 
 /** When a template runs, in words; empty for a manual-only template. */
-export const triggerText = (template: AgentStarterTemplate): string =>
+const triggerText = (template: AgentStarterTemplate): string =>
     template.triggerDescription || template.trigger
 
 /** One row of "How it works": when it runs, then one step per connection slot. */
@@ -134,7 +134,7 @@ export const templateTools = (template: AgentStarterTemplate): TemplateToolRow[]
     )
 
 /** A connection slot as the page lists it: "GitHub or GitLab", required or not. */
-export interface TemplateConnect {
+interface TemplateConnect {
     key: string
     /** Every option that fills the slot, primary first. */
     apps: TemplateApp[]
@@ -156,7 +156,7 @@ export const templateConnects = (template: AgentStarterTemplate): TemplateConnec
         }
     })
 
-export interface SetupStep {
+interface SetupStep {
     key: "use" | "connect" | "try"
     title: string
     text: string
@@ -243,7 +243,7 @@ export interface AppFacet {
     count: number
 }
 
-export interface MarketplaceView {
+interface MarketplaceView {
     templates: AgentStarterTemplate[]
     categories: FacetCount[]
     apps: AppFacet[]

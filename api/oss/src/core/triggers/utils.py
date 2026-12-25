@@ -6,13 +6,21 @@ Composio is the source of truth and the value is cached encrypted in Redis.
 """
 
 import json
+from copy import deepcopy
+from datetime import datetime, timezone
 from typing import Any, Dict, Optional
 from uuid import UUID
 from urllib.parse import urlsplit, urlunsplit
 
-from oss.src.core.triggers.dtos import TriggerSchedule
+from agenta.sdk.decorators.running import WorkflowServiceRequest
+
+from oss.src.core.sessions.inputs.dtos import PendingInputKind
+from oss.src.core.sharing.admission import EXPECTED_REVISION_FLAG
+from oss.src.core.triggers.dtos import TriggerSchedule, TriggerScheduleSessionInput
 from oss.src.core.triggers.interfaces import TriggersDAOInterface
 from oss.src.core.triggers.registry import TriggersGatewayRegistry
+from oss.src.core.git.types import RetrieveRefsInconsistent, RetrieveRefsInsufficient
+from oss.src.core.workflows.dtos import ResolvedTarget
 from oss.src.utils.caching import get_cache, set_cache
 from oss.src.utils.crypting import decrypt, encrypt
 from oss.src.utils.logging import get_module_logger
@@ -230,3 +238,152 @@ def log_hidden_schedule_purged(*, project_id: UUID, schedule: TriggerSchedule) -
         principal_kind=schedule.principal.kind.value if schedule.principal else None,
         principal_id=str(schedule.principal.id) if schedule.principal else None,
     )
+
+
+def schedule_is_wakeup(schedule: TriggerSchedule) -> bool:
+    """A wake-up schedule (`set_wakeup`). The SQL predicate is `_schedule_is_wakeup` in
+    the triggers DAO."""
+    session_input = schedule.data.session_input
+    return session_input is not None and session_input.kind == PendingInputKind.wakeup
+
+
+def _utc_minute(value: datetime) -> str:
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+
+
+def wakeup_prefix(
+    *, agent_name: Optional[str], set_at: datetime, sent_at: datetime
+) -> str:
+    """The first line of a wake-up message. Without a stored agent name it names no
+    agent, so it never shows an id."""
+    times = f"set at {_utc_minute(set_at)}, sent at {_utc_minute(sent_at)}"
+    if agent_name:
+        return f'[Scheduled wake-up from agent "{agent_name}", {times}]'
+    return f"[Scheduled wake-up, {times}]"
+
+
+def wakeup_content(
+    *,
+    session_input: TriggerScheduleSessionInput,
+    references: Optional[Dict[str, Any]],
+    set_at: datetime,
+    sent_at: datetime,
+) -> Dict[str, Any]:
+    """The request a wake-up sends into its target session: the stored request with
+    the target session's `references`, and the prefix line before the message text."""
+    content = deepcopy(session_input.content)
+    if references:
+        content["references"] = references
+    prefix = wakeup_prefix(
+        agent_name=session_input.set_by.agent_name, set_at=set_at, sent_at=sent_at
+    )
+    for message in content["data"]["inputs"]["messages"]:
+        message["content"] = f"{prefix}\n{message['content']}"
+    return content
+
+
+# A trigger runs as its owner (its principal), so a revision of its workflow that
+# another person committed runs only after the owner confirms it. The owner confirms
+# by saving the trigger or by starting it; a session schedule confirms the revision
+# its session runs when it is set. The confirmed revision is kept in `meta`.
+CONFIRMED_REVISION_KEY = "confirmed_revision_id"
+UNCONFIRMED_CHANGE_REASON = "unconfirmed_change"
+
+
+async def resolve_trigger_target(
+    workflows_service: Any,
+    *,
+    project_id: UUID,
+    references: Optional[Dict[str, Any]],
+    selector: Optional[Dict[str, Any]] = None,
+) -> Optional[ResolvedTarget]:
+    """The revision that a run with these references would run now, resolved as the
+    dispatcher resolves it. None when they resolve to nothing."""
+
+    if not references or workflows_service is None:
+        return None
+    request = WorkflowServiceRequest(references=references, selector=selector)
+    try:
+        return await workflows_service.resolve_request_target(
+            project_id=project_id, request=request
+        )
+    except (RetrieveRefsInconsistent, RetrieveRefsInsufficient):
+        return None
+
+
+def pin_revision(references: Dict[str, Any], revision_id: UUID) -> Dict[str, Any]:
+    """`references` that name `revision_id` in their own family, so the turn runs the
+    revision that was checked, or fails when the references no longer agree. Environment
+    references are dropped: they resolve again when the turn starts and take precedence
+    over the revision."""
+
+    family = next(
+        (
+            name
+            for name in ("workflow", "application", "evaluator")
+            if any(
+                references.get(key)
+                for key in (name, f"{name}_variant", f"{name}_revision")
+            )
+        ),
+        "workflow",
+    )
+    pinned = {
+        key: value
+        for key, value in references.items()
+        if not key.startswith("environment")
+    }
+    pinned[f"{family}_revision"] = {"id": str(revision_id)}
+    return pinned
+
+
+def expect_revision(content: Dict[str, Any], target: ResolvedTarget) -> Dict[str, Any]:
+    """`content` that runs only `target`, the revision the owner check passed. A stored
+    revision is pinned in the references. Every target, also platform code with no
+    stored change, is named in the request flag `EXPECTED_REVISION_FLAG`, which the
+    admission checks when the input is delivered."""
+
+    references = content["references"]
+    if not target.is_static:
+        references = pin_revision(references, target.revision_id)
+    flags = {**(content.get("flags") or {})}
+    flags[EXPECTED_REVISION_FLAG] = str(target.revision_id)
+    return {**content, "references": references, "flags": flags}
+
+
+def confirmed_revision_id(meta: Optional[Dict[str, Any]]) -> Optional[str]:
+    value = (meta or {}).get(CONFIRMED_REVISION_KEY)
+    return value if isinstance(value, str) else None
+
+
+def with_confirmed_revision(
+    meta: Optional[Dict[str, Any]], revision_id: Optional[UUID]
+) -> Optional[Dict[str, Any]]:
+    """`meta` with the confirmed revision set to `revision_id`, or removed when it is
+    None. A value that the client sent is never kept."""
+
+    rest = {k: v for k, v in dict(meta or {}).items() if k != CONFIRMED_REVISION_KEY}
+    if revision_id is not None:
+        rest[CONFIRMED_REVISION_KEY] = str(revision_id)
+    return rest or (None if meta is None else {})
+
+
+def needs_owner_confirmation(
+    *,
+    owner_id: Optional[UUID],
+    meta: Optional[Dict[str, Any]],
+    target: ResolvedTarget,
+) -> bool:
+    """True when the revision that would run was committed by someone other than the
+    trigger's owner and the owner has not confirmed it. `owner_id` is the user the
+    owner acts as (`AccessService.acting_user_id`), the id a commit by the owner
+    records as its author. Platform code (a static revision with no stored change)
+    never needs it."""
+
+    if target.is_static:
+        return False
+    if confirmed_revision_id(meta) == str(target.revision_id):
+        return False
+    return owner_id is None or target.author != owner_id

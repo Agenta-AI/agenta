@@ -1,0 +1,1025 @@
+/**
+ * Copyright (c) Meta Platforms, Inc. and affiliates.
+ *
+ * This source code is licensed under the MIT license found in the
+ * LICENSE file in the root directory of this source tree.
+ *
+ */
+
+.other h2 {
+    font-size: 18px;
+    color: var(--foreground);
+    margin-bottom: 7px;
+}
+
+.other a {
+    color: var(--muted-foreground);
+    text-decoration: underline;
+    font-size: 14px;
+}
+
+.other ul {
+    padding: 0;
+    margin: 0;
+    list-style-type: none;
+}
+
+.App {
+    font-family: sans-serif;
+    text-align: center;
+}
+
+/* No unscoped `h1` rule here. This file is imported app-wide (both apps' globals.css), so a bare
+   `h1 { color: #333 }` — Lexical playground boilerplate, alongside `.App` below — repainted EVERY
+   page title in the app a hardcoded grey that no theme could override. The editor styles its own
+   headings through `.editor-heading-h1` further down; app headings inherit, as they should. */
+
+.editor-container {
+    /* margin: 20px auto 20px auto; */
+    margin-left: 0px;
+    border-radius: 2px;
+    max-width: 100%;
+    color: var(--foreground);
+    position: relative;
+    line-height: 20px;
+    font-weight: 400;
+    text-align: left;
+    border-top-left-radius: 10px;
+    border-top-right-radius: 10px;
+}
+
+.editor-inner {
+    background: inherit;
+    position: relative;
+}
+
+.editor-input {
+    min-height: 150px;
+    resize: none;
+    /* font-size: 15px; */
+    /* Theme-aware caret: follows the text color so the cursor is visible
+       in both light and dark. Previously hardcoded to `#444` (dark grey)
+       which read as dark-on-dark in dark mode — invisible for the user.
+       Affects all `.editor-input` instances: chat-message editors, the
+       FormView leaf editors, the prompt template, etc. */
+    caret-color: var(--foreground);
+    position: relative;
+    tab-size: 1;
+    outline: 0;
+    /* padding: 15px 10px; */
+}
+
+.editor-placeholder {
+    color: var(--muted-foreground);
+    overflow: hidden;
+    position: absolute;
+    text-overflow: ellipsis;
+    top: 0px;
+    left: 0px;
+    user-select: none;
+    display: inline-block;
+    pointer-events: none;
+}
+
+.editor-text-bold {
+    font-weight: bold;
+}
+
+.editor-text-italic {
+    font-style: italic;
+}
+
+.editor-text-underline {
+    text-decoration: underline;
+}
+
+.editor-text-strikethrough {
+    text-decoration: line-through;
+}
+
+.editor-text-underlineStrikethrough {
+    text-decoration: underline line-through;
+}
+
+.editor-text-code {
+    background-color: var(--muted);
+    padding: 1px 0.25rem;
+    font-family: Menlo, Consolas, Monaco, monospace;
+    font-size: 94%;
+}
+
+.editor-link {
+    color: var(--link);
+    text-decoration: none;
+}
+
+.tree-view-output {
+    display: block;
+    background: var(--foreground);
+    color: var(--background);
+    padding: 5px;
+    font-size: 12px;
+    white-space: pre-wrap;
+    margin: 1px auto 10px auto;
+    max-height: 250px;
+    position: relative;
+    border-bottom-left-radius: 10px;
+    border-bottom-right-radius: 10px;
+    overflow: auto;
+    line-height: 14px;
+}
+
+.code-only .editor-code {
+    background-color: var(--muted);
+    font-family: Menlo, Consolas, Monaco, monospace;
+    display: block;
+    padding: 8px 8px 8px 52px;
+    line-height: 1.53;
+    font-size: 13px;
+    margin: 0;
+    margin-top: 8px;
+    margin-bottom: 8px;
+    tab-size: 2;
+    /* white-space: pre; */
+    overflow-x: auto;
+    position: relative;
+}
+
+/* Syntax colors come from the theme (code-* in theme.config.ts), in light and dark. */
+.editor-tokenComment,
+.editor-tokenPunctuation {
+    color: var(--muted-foreground);
+}
+
+.editor-tokenProperty,
+.editor-tokenAttr {
+    color: var(--code-property, currentColor);
+}
+
+.editor-tokenSelector {
+    color: var(--code-string, currentColor);
+}
+
+.editor-tokenOperator {
+    color: var(--code-keyword, currentColor);
+}
+
+.editor-tokenVariable {
+    color: var(--code-number, currentColor);
+}
+
+.editor-tokenFunction,
+.editor-tokenClassName {
+    color: var(--code-function, currentColor);
+}
+
+.editor-paragraph {
+    margin: 0;
+    margin-bottom: 8px;
+    position: relative;
+}
+
+.editor-paragraph:last-child {
+    margin-bottom: 0;
+}
+
+.editor-heading-h1,
+.editor-heading-h2,
+.editor-heading-h3,
+.editor-heading-h4,
+.editor-heading-h5,
+.editor-heading-h6 {
+    color: var(--foreground);
+    font-weight: 600;
+    margin: 0;
+    margin-top: 16px;
+    margin-bottom: 8px;
+    padding: 0;
+    line-height: 1.3;
+}
+
+.editor-heading-h1 {
+    font-size: 24px;
+}
+
+.editor-heading-h2 {
+    font-size: 20px;
+}
+
+.editor-heading-h3 {
+    font-size: 17px;
+}
+
+.editor-heading-h4 {
+    font-size: 15px;
+}
+
+.editor-heading-h5 {
+    font-size: 14px;
+}
+
+.editor-heading-h6 {
+    font-size: 13px;
+    color: var(--muted-foreground);
+}
+
+.editor-quote {
+    margin: 0;
+    margin-left: 20px;
+    font-size: 15px;
+    color: var(--muted-foreground);
+    border-left-color: var(--border-strong);
+    border-left-width: 4px;
+    border-left-style: solid;
+    padding-left: 16px;
+}
+
+.editor-list-ol {
+    padding: 0;
+    margin: 0;
+    margin-left: 16px;
+}
+
+.editor-list-ul {
+    padding: 0;
+    margin: 0;
+    margin-left: 0px;
+}
+
+.editor-list-item {
+    margin: 8px 20px 8px 20px;
+}
+
+.editor-list-item-checked,
+.editor-list-item-unchecked {
+    position: relative;
+    margin-left: 0.5em;
+    margin-right: 0.5em;
+    padding-left: 1.5em;
+    padding-right: 1.5em;
+    list-style-type: none;
+    outline: none;
+    display: block;
+    min-height: 1.5em;
+}
+.editor-list-item-checked > *,
+.editor-list-item-unchecked > * {
+    margin-left: 0.01em;
+}
+.editor-list-item-unchecked:before,
+.editor-list-item-checked:before {
+    content: "\200B";
+    width: 0.9em;
+    height: 0.9em;
+    top: 50%;
+    left: 0;
+    cursor: pointer;
+    display: block;
+    background-size: cover;
+    position: absolute;
+    transform: translateY(-50%);
+}
+.editor-list-item-checked {
+    text-decoration: line-through;
+}
+.editor-list-item-unchecked:focus:before,
+.editor-list-item-checked:focus:before {
+    outline: 2px solid var(--ring);
+    border-radius: 2px;
+}
+.editor-list-item-unchecked:before {
+    border: 1px solid var(--border-strong);
+    border-radius: 2px;
+}
+.editor-list-item-checked:before {
+    border: 1px solid var(--foreground);
+    border-radius: 2px;
+    background-color: var(--foreground);
+    background-repeat: no-repeat;
+}
+.editor-list-item-checked:after {
+    content: "";
+    cursor: pointer;
+    border-color: var(--background);
+    border-style: solid;
+    position: absolute;
+    display: block;
+    top: 45%;
+    width: 0.2em;
+    left: 0.35em;
+    height: 0.4em;
+    transform: translateY(-50%) rotate(45deg);
+    border-width: 0 0.1em 0.1em 0;
+}
+
+.editor-nested-list-item {
+    list-style-type: none;
+}
+
+pre::-webkit-scrollbar {
+    background: transparent;
+    width: 10px;
+}
+
+pre::-webkit-scrollbar-thumb {
+    background: var(--ag-scroll-thumb);
+}
+
+.debug-timetravel-panel {
+    overflow: hidden;
+    padding: 0 0 10px 0;
+    margin: auto;
+    display: flex;
+}
+
+.debug-timetravel-panel-slider {
+    padding: 0;
+    flex: 8;
+}
+
+.debug-timetravel-panel-button {
+    padding: 0;
+    border: 0;
+    background: none;
+    flex: 1;
+    color: var(--background);
+    font-size: 12px;
+}
+
+.debug-timetravel-panel-button:hover {
+    text-decoration: underline;
+}
+
+.debug-timetravel-button {
+    border: 0;
+    padding: 0;
+    font-size: 12px;
+    top: 10px;
+    right: 15px;
+    position: absolute;
+    background: none;
+    color: var(--background);
+}
+
+.debug-timetravel-button:hover {
+    text-decoration: underline;
+}
+
+.toolbar {
+    display: flex;
+    margin-bottom: 1px;
+    background: var(--background);
+    padding: 4px;
+    border-top-left-radius: 10px;
+    border-top-right-radius: 10px;
+    vertical-align: middle;
+}
+
+.toolbar button.toolbar-item {
+    border: 0;
+    display: flex;
+    background: none;
+    border-radius: 10px;
+    padding: 8px;
+    cursor: pointer;
+    vertical-align: middle;
+}
+
+.toolbar button.toolbar-item:disabled {
+    cursor: not-allowed;
+}
+
+.toolbar button.toolbar-item.spaced {
+    margin-right: 2px;
+}
+
+.toolbar button.toolbar-item i.format {
+    background-size: contain;
+    display: inline-block;
+    height: 18px;
+    width: 18px;
+    margin-top: 2px;
+    vertical-align: -0.25em;
+    display: flex;
+    opacity: 0.6;
+}
+
+.toolbar button.toolbar-item:disabled i.format {
+    opacity: 0.2;
+}
+
+.toolbar button.toolbar-item.active {
+    background-color: var(--selected);
+}
+
+.toolbar button.toolbar-item.active i {
+    opacity: 1;
+}
+
+.toolbar .toolbar-item:hover:not([disabled]) {
+    background-color: var(--accent);
+}
+
+.toolbar .divider {
+    width: 1px;
+    background-color: var(--border-muted);
+    margin: 0 4px;
+}
+
+.toolbar .toolbar-item .text {
+    display: flex;
+    line-height: 20px;
+    width: 200px;
+    vertical-align: middle;
+    font-size: 14px;
+    color: var(--muted-foreground);
+    text-overflow: ellipsis;
+    width: 70px;
+    overflow: hidden;
+    height: 20px;
+    text-align: left;
+}
+
+.toolbar .toolbar-item .icon {
+    display: flex;
+    width: 20px;
+    height: 20px;
+    user-select: none;
+    margin-right: 8px;
+    line-height: 16px;
+    background-size: contain;
+}
+
+.editor-tableScrollableWrapper {
+    overflow-x: auto;
+    margin: 0px 25px 30px 0px;
+}
+.editor-tableScrollableWrapper > .editor-table {
+    /* Remove the table's vertical margin and put it on the wrapper */
+    margin-top: 0;
+    margin-bottom: 0;
+}
+.editor-tableAlignmentCenter {
+    margin-left: auto;
+    margin-right: auto;
+}
+.editor-tableAlignmentRight {
+    margin-left: auto;
+}
+.editor-table {
+    border-collapse: collapse;
+    border-spacing: 0;
+    overflow-y: scroll;
+    overflow-x: scroll;
+    table-layout: fixed;
+    width: 100%;
+    margin-top: 25px;
+    margin-bottom: 30px;
+}
+.editor-tableScrollableWrapper.editor-tableFrozenRow {
+    /* position:sticky needs overflow:clip or visible
+       https://github.com/w3c/csswg-drafts/issues/865#issuecomment-350585274 */
+    overflow-x: clip;
+}
+.editor-tableFrozenRow tr:nth-of-type(1) > td {
+    overflow: clip;
+    background-color: var(--background);
+    position: sticky;
+    z-index: 2;
+    top: 44px;
+}
+.editor-tableFrozenRow tr:nth-of-type(1) > th {
+    overflow: clip;
+    background-color: var(--muted);
+    position: sticky;
+    z-index: 2;
+    top: 44px;
+}
+.editor-tableFrozenRow tr:nth-of-type(1) > th:after,
+.editor-tableFrozenRow tr:nth-of-type(1) > td:after {
+    content: "";
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    width: 100%;
+    border-bottom: 1px solid var(--border);
+}
+.editor-tableFrozenColumn tr > td:first-child {
+    background-color: var(--background);
+    position: sticky;
+    z-index: 2;
+    left: 0;
+}
+.editor-tableFrozenColumn tr > th:first-child {
+    background-color: var(--muted);
+    position: sticky;
+    z-index: 2;
+    left: 0;
+}
+.editor-tableFrozenColumn tr > :first-child::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    height: 100%;
+    border-right: 1px solid var(--border);
+}
+.editor-tableRowStriping tr:nth-child(even),
+.editor-tableFrozenColumn
+    .editor-table.editor-tableRowStriping
+    tr:nth-child(even)
+    > td:first-child {
+    background-color: var(--muted);
+}
+.editor-tableSelection *::selection {
+    background-color: transparent;
+}
+.editor-tableSelected {
+    outline: 2px solid var(--ring);
+}
+.editor-tableCell {
+    border: 1px solid var(--border-muted);
+    min-width: 75px;
+    vertical-align: top;
+    text-align: start;
+    padding: 6px 8px;
+    position: relative;
+    outline: none;
+    overflow: auto;
+}
+/*
+    A firefox workaround to allow scrolling of overflowing table cell
+    ref: https://bugzilla.mozilla.org/show_bug.cgi?id=1904159
+*/
+.editor-tableCell > * {
+    overflow: inherit;
+}
+.editor-tableCellResizer {
+    position: absolute;
+    right: -4px;
+    height: 100%;
+    width: 8px;
+    cursor: ew-resize;
+    z-index: 10;
+    top: 0;
+}
+.editor-tableCellHeader {
+    background-color: var(--muted);
+    text-align: start;
+}
+.editor-tableCellSelected {
+    caret-color: transparent;
+}
+.editor-tableCellSelected::after {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    top: 0;
+    background-color: highlight;
+    mix-blend-mode: multiply;
+    content: "";
+    pointer-events: none;
+}
+.editor-tableAddColumns {
+    position: absolute;
+    background-color: var(--secondary);
+    height: 100%;
+    animation: table-controls 0.2s ease;
+    border: 0;
+    cursor: pointer;
+}
+.editor-tableAddColumns:after {
+    /* background-image: url(../images/icons/plus.svg); */
+    background-size: contain;
+    background-position: center;
+    background-repeat: no-repeat;
+    display: block;
+    content: " ";
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0.4;
+}
+.editor-tableAddColumns:hover,
+.editor-tableAddRows:hover {
+    background-color: var(--accent);
+}
+.editor-tableAddRows {
+    position: absolute;
+    width: calc(100% - 25px);
+    background-color: var(--secondary);
+    animation: table-controls 0.2s ease;
+    border: 0;
+    cursor: pointer;
+}
+.editor-tableAddRows:after {
+    /* background-image: url(../images/icons/plus.svg); */
+    background-size: contain;
+    background-position: center;
+    background-repeat: no-repeat;
+    display: block;
+    content: " ";
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0.4;
+}
+@keyframes table-controls {
+    0% {
+        opacity: 0;
+    }
+    100% {
+        opacity: 1;
+    }
+}
+.editor-tableCellResizeRuler {
+    display: block;
+    position: absolute;
+    width: 1px;
+    background-color: var(--ring);
+    height: 100%;
+    top: 0;
+}
+.editor-tableCellActionButtonContainer {
+    display: block;
+    right: 5px;
+    top: 6px;
+    position: absolute;
+    z-index: 4;
+    width: 20px;
+    height: 20px;
+}
+.editor-tableCellActionButton {
+    background-color: var(--secondary);
+    display: block;
+    border: 0;
+    border-radius: 20px;
+    width: 20px;
+    height: 20px;
+    color: var(--foreground);
+    cursor: pointer;
+}
+.editor-tableCellActionButton:hover {
+    background-color: var(--accent);
+}
+.TableCellResizer__resizer {
+    position: absolute;
+    touch-action: none;
+}
+@media (pointer: coarse) {
+    .TableCellResizer__resizer {
+        background-color: var(--ring);
+        mix-blend-mode: color;
+    }
+}
+
+/* ------------------------------------------------------------------------- *
+ * Document look (skill editor): opt in with `md-doc` on an ancestor of `md-prose`.
+ * ------------------------------------------------------------------------- */
+.md-doc .md-prose .editor-input:not(.markdown-view) {
+    font-size: var(--text-body);
+    line-height: var(--text-body--line-height);
+}
+.md-doc .md-prose .editor-paragraph {
+    margin: 0 0 12px;
+    line-height: inherit;
+}
+/* A placeholder can hold a short example on several lines. */
+.md-doc .md-prose .editor-placeholder {
+    font-size: var(--text-body);
+    line-height: var(--text-body--line-height);
+    white-space: pre-line;
+}
+/* An empty document keeps a full line, so the caret is as tall as the text (not the 8px gap line). */
+.md-doc .md-prose .editor-input:not(.markdown-view) > .editor-paragraph:only-child:has(> br:only-child) {
+    line-height: inherit;
+}
+/* Headings stay below the page title: weight shows rank, not size. */
+.md-doc .md-prose .editor-heading-h1,
+.md-doc .md-prose .editor-heading-h2,
+.md-doc .md-prose .editor-heading-h3 {
+    color: var(--foreground);
+    font-weight: 600;
+    font-size: var(--text-body);
+    line-height: var(--text-body--line-height);
+    margin: 16px 0 8px;
+}
+.md-doc .md-prose .editor-heading-h1 {
+    font-size: var(--text-title);
+    margin-top: 0;
+}
+.md-doc .md-prose .editor-heading-h3 {
+    margin: 12px 0 4px;
+}
+.md-doc .md-prose .editor-list-ol,
+.md-doc .md-prose .editor-list-ul {
+    margin: 0 0 12px;
+}
+.md-doc .md-prose .editor-list-item {
+    margin: 4px 0;
+}
+.md-doc .md-prose .editor-quote {
+    margin: 0 0 12px;
+    padding: 0 0 0 12px;
+    border-left: 1px solid var(--border-strong);
+    border-radius: 0;
+    background: transparent;
+    color: var(--muted-foreground);
+    font-size: inherit;
+    font-style: normal;
+}
+.md-doc .md-prose .editor-text-code {
+    font-family: var(--font-mono);
+    font-size: var(--text-code);
+    padding: 1px 4px;
+    border-radius: var(--radius-sm);
+    background: var(--muted);
+    border: 0;
+}
+.md-doc .md-prose .editor-input:not(.markdown-view) .editor-code {
+    border: 0;
+    border-radius: var(--radius-lg);
+    background: var(--muted);
+    font-family: var(--font-mono);
+    font-size: var(--text-code);
+    line-height: var(--text-code--line-height);
+    margin: 0 0 12px;
+}
+.md-doc .md-prose .editor-link {
+    color: var(--link);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+/* Rows, not a grid: 36px rows split by quiet dividers, no header fill, no row hover. */
+.md-doc .md-prose .editor-table {
+    border-collapse: collapse;
+    border: 0;
+    margin: 0 0 12px;
+    font-size: var(--text-body-sm);
+    line-height: var(--text-body-sm--line-height);
+}
+.md-doc .md-prose .editor-tableCell {
+    border: 0;
+    border-bottom: 1px solid var(--border-muted);
+    padding: 8px 12px;
+    background: transparent;
+}
+.md-doc .md-prose tr:last-child > .editor-tableCell {
+    border-bottom: 0;
+}
+.md-doc .md-prose .editor-tableCellHeader {
+    background: transparent;
+    color: var(--muted-foreground);
+    font-weight: 500;
+}
+.md-doc .md-prose .editor-tableCell .editor-paragraph {
+    margin: 0;
+}
+
+/* ------------------------------------------------------------------------- *
+ * Document prose ("Option B — comfortable")
+ *
+ * Scoped to the Markdown document editors (Instructions / Skill) via the
+ * `md-prose` wrapper, so the shared editor theme used by the prompt and chat
+ * editors stays as-is. Uses antd semantic tokens (`--ant-color-*`) so it adapts
+ * to dark mode automatically; placed last so equal-specificity rules win over
+ * the `.dark` overrides above. Covers both the edit and read-only preview panes
+ * (both render through this Lexical editor).
+ * ------------------------------------------------------------------------- */
+.md-prose .editor-paragraph {
+    margin-bottom: 10px;
+    line-height: 1.6;
+}
+/* Blank lines in the markdown become empty paragraphs; render them as a small gap, not a full line. */
+.md-prose .editor-input:not(.markdown-view) > .editor-paragraph:has(> br:only-child) {
+    margin: 0;
+    line-height: 8px;
+}
+.md-prose .editor-heading-h1,
+.md-prose .editor-heading-h2,
+.md-prose .editor-heading-h3,
+.md-prose .editor-heading-h4,
+.md-prose .editor-heading-h5,
+.md-prose .editor-heading-h6 {
+    color: var(--foreground);
+    font-weight: 600;
+    line-height: 1.3;
+    margin-top: 18px;
+    margin-bottom: 6px;
+}
+.md-prose .editor-heading-h1 {
+    font-size: 20px;
+}
+.md-prose .editor-heading-h2 {
+    font-size: 16px;
+}
+.md-prose .editor-heading-h3 {
+    font-size: 14px;
+}
+.md-prose .editor-heading-h4,
+.md-prose .editor-heading-h5,
+.md-prose .editor-heading-h6 {
+    font-size: 13px;
+    color: var(--muted-foreground);
+}
+
+/* Lists — the shared theme gives ol/ul different left margins and 8px-tall items, so the
+   two list kinds indent inconsistently. Normalize both to one padding and tight items. */
+.md-prose .editor-list-ol,
+.md-prose .editor-list-ul {
+    margin: 8px 0;
+    padding-left: 22px;
+}
+.md-prose .editor-list-item {
+    margin: 3px 0;
+}
+.md-prose .editor-nested-list-item {
+    margin: 0;
+    list-style-type: none;
+}
+/* Per-depth markers for nested lists, matching the Lexical playground: ordered cycles
+   1 → A → a → I → i, unordered • → ◦ → ▪. Lexical DOM-nests indented items (the wrapper li
+   carries `editor-nested-list-item`, which is marker-less above), so descendant `ol ol` /
+   `ul ul` selectors pick the right style per level. Scoped to the rendered document view. */
+.md-prose .editor-input:not(.markdown-view) ol.editor-list-ol {
+    list-style-type: decimal;
+}
+.md-prose .editor-input:not(.markdown-view) ol.editor-list-ol ol.editor-list-ol {
+    list-style-type: upper-alpha;
+}
+.md-prose .editor-input:not(.markdown-view) ol.editor-list-ol ol.editor-list-ol ol.editor-list-ol {
+    list-style-type: lower-alpha;
+}
+.md-prose
+    .editor-input:not(.markdown-view)
+    ol.editor-list-ol
+    ol.editor-list-ol
+    ol.editor-list-ol
+    ol.editor-list-ol {
+    list-style-type: upper-roman;
+}
+.md-prose
+    .editor-input:not(.markdown-view)
+    ol.editor-list-ol
+    ol.editor-list-ol
+    ol.editor-list-ol
+    ol.editor-list-ol
+    ol.editor-list-ol {
+    list-style-type: lower-roman;
+}
+.md-prose .editor-input:not(.markdown-view) ul.editor-list-ul {
+    list-style-type: disc;
+}
+.md-prose .editor-input:not(.markdown-view) ul.editor-list-ul ul.editor-list-ul {
+    list-style-type: circle;
+}
+.md-prose .editor-input:not(.markdown-view) ul.editor-list-ul ul.editor-list-ul ul.editor-list-ul {
+    list-style-type: square;
+}
+.md-prose .editor-quote {
+    font-size: 13px;
+    font-style: italic;
+    color: var(--muted-foreground);
+    border-left: 1px solid var(--border-strong);
+    margin-left: 2px;
+    padding-left: 14px;
+}
+/* Inline code: text-code-sm on a translucent fill (KIT-07, TYPE-01). */
+.md-prose .editor-text-code {
+    background-color: var(--secondary);
+    border: 0;
+    border-radius: var(--radius-sm);
+    padding: 1px 4px;
+    font-family: var(--font-mono);
+    font-size: var(--text-code-sm);
+    font-weight: var(--text-code-sm--font-weight);
+}
+/* The shared `.editor-inner:not(.code-editor) .editor-code` rule (specificity 0-3-0) sets an 8px
+   padding + light fill and would beat a plain `.md-prose .editor-code` (0-2-0). Scope this to the
+   rendered input (`:not(.markdown-view)`, so source view is untouched) to reach 0-4-0 and win. */
+/* Hide the editor's built-in uppercase language label (globals.css renders it via
+   `::after content: attr(data-highlight-language)`, specificity 0-5-1) on document code blocks —
+   the CodeBlockLanguageMenu supplies an interactive picker in its place. Needs 0-6-1 to win. */
+.md-prose .editor-inner:not(.code-editor) .editor-input:not(.markdown-view) .editor-code::after {
+    content: none;
+}
+.md-prose .editor-input:not(.markdown-view) .editor-code {
+    display: block;
+    position: relative;
+    background-color: var(--muted);
+    border: 1px solid var(--border-muted);
+    border-radius: var(--radius-lg);
+    /* Extra top padding leaves room for the floating language picker pinned to the block's top. */
+    padding: 40px 12px 12px;
+    margin: 8px 0;
+    font-family: var(--font-mono);
+    font-size: var(--text-code);
+    line-height: var(--text-code--line-height);
+    white-space: pre-wrap;
+    tab-size: 2;
+    overflow-x: auto;
+}
+.md-prose .editor-link {
+    color: var(--link);
+    text-decoration: underline;
+}
+
+/* Read-only message editors (a revision's config, a run's prompt): size to the text, and show
+   the message as text, not as markdown source in a code face. */
+.agenta-rich-text-editor.disabled .editor-input {
+    min-height: 0;
+}
+.agenta-rich-text-editor.disabled .editor-input.markdown-view .editor-code {
+    font-family: inherit;
+    font-size: inherit;
+}
+
+/* ------------------------------------------------------------------------- *
+ * Panel scale (canvas F01 f3, F07): text-body-sm body, text-style headings, 16px inset
+ * (15px padding + the 1px editor border). Opt in with a `md-prose-panel` ancestor.
+ * A blank source line is an empty 8px paragraph; headings carry their own margins.
+ * ------------------------------------------------------------------------- */
+.md-prose-panel .md-prose .agenta-shared-editor {
+    padding: 15px;
+}
+.md-prose-panel .md-prose .editor-container {
+    color: var(--foreground);
+    font-size: var(--text-body-sm);
+    line-height: var(--text-body-sm--line-height);
+}
+.md-prose-panel .md-prose .editor-input:not(.markdown-view) .editor-paragraph {
+    margin: 0;
+    line-height: var(--text-body-sm--line-height);
+}
+/* Rank by weight first: H1 text-title, H2-H3 text-body at 600, H4-H6 the body line at 600 (as md-doc). */
+.md-prose-panel .md-prose .editor-input:not(.markdown-view) .editor-heading-h1,
+.md-prose-panel .md-prose .editor-input:not(.markdown-view) .editor-heading-h2,
+.md-prose-panel .md-prose .editor-input:not(.markdown-view) .editor-heading-h3,
+.md-prose-panel .md-prose .editor-input:not(.markdown-view) .editor-heading-h4,
+.md-prose-panel .md-prose .editor-input:not(.markdown-view) .editor-heading-h5,
+.md-prose-panel .md-prose .editor-input:not(.markdown-view) .editor-heading-h6 {
+    color: var(--foreground);
+    font-size: var(--text-body-sm);
+    font-weight: var(--text-subtitle--font-weight);
+    line-height: var(--text-body-sm--line-height);
+    margin: 16px 0 4px;
+}
+.md-prose-panel .md-prose .editor-input:not(.markdown-view) .editor-heading-h1 {
+    font-size: var(--text-title);
+    letter-spacing: var(--text-title--letter-spacing);
+    line-height: var(--text-title--line-height);
+}
+.md-prose-panel .md-prose .editor-input:not(.markdown-view) .editor-heading-h2,
+.md-prose-panel .md-prose .editor-input:not(.markdown-view) .editor-heading-h3 {
+    font-size: var(--text-body);
+    line-height: var(--text-body--line-height);
+}
+.md-prose-panel .md-prose .editor-input:not(.markdown-view) > :is(h1, h2, h3, h4, h5, h6):first-child {
+    margin-top: 0;
+}
+/* A blank line next to a heading adds no gap: the heading's own margins set it (SPACE-01). */
+.md-prose-panel
+    .md-prose
+    .editor-input:not(.markdown-view)
+    > :is(h1, h2, h3, h4, h5, h6)
+    + .editor-paragraph:has(> br:only-child),
+.md-prose-panel
+    .md-prose
+    .editor-input:not(.markdown-view)
+    > .editor-paragraph:has(> br:only-child):has(+ :is(h1, h2, h3, h4, h5, h6)) {
+    line-height: 0;
+}
+/* Bold leads in the panel stop at 600, the heaviest weight the text styles use. */
+.md-prose-panel .md-prose .editor-text-bold {
+    font-weight: 600;
+}
+.md-prose-panel .md-prose .editor-input:not(.markdown-view) .editor-list-ol,
+.md-prose-panel .md-prose .editor-input:not(.markdown-view) .editor-list-ul {
+    margin: 0;
+}
+.md-prose-panel .md-prose .editor-input:not(.markdown-view) .editor-list-item {
+    margin: 0;
+}
+.md-prose-panel .md-prose .editor-input:not(.markdown-view) .editor-quote {
+    margin-top: 0;
+    margin-bottom: 0;
+}
+/* The placeholder keeps its line breaks ("# My skill", a blank line, then the steps; F07 f13). */
+.md-prose-panel .md-prose .editor-placeholder {
+    white-space: pre-wrap;
+    font-size: var(--text-body-sm);
+    line-height: var(--text-body-sm--line-height);
+    color: var(--muted-foreground);
+}
+
+/* The import keeps each source line as its own paragraph: lines with no blank line between them
+   are one paragraph wrapped by hand, so they sit together. A blank line holds only a <br>. */
+.md-prose .editor-input:not(.markdown-view) > .editor-paragraph:has(+ .editor-paragraph > :not(br)) {
+    margin-bottom: 0;
+}

@@ -1,6 +1,6 @@
 import {useEffect, useRef, useState} from "react"
 
-import {TurnstileWidget} from "@agenta/auth-ui"
+import {AuthMessageText, TurnstileWidget} from "@agenta/auth-ui"
 import {useT} from "@agenta/i18n"
 import oidcCatalog from "@agenta/i18n/catalogs/auth.oidcCallback"
 import {Button} from "@agenta/ui/ui"
@@ -96,10 +96,14 @@ export const OidcCallbackScreen = () => {
             <AgentaLogo className="text-foreground h-6 w-auto" />
             {error ? (
                 <>
-                    <p className="text-destructive text-xs" role="alert">
-                        {"key" in error ? t(`auth.oidcCallback.${error.key}`) : error.text}
+                    <p className="text-destructive text-meta" role="alert">
+                        {"key" in error ? (
+                            t(`auth.oidcCallback.${error.key}`)
+                        ) : (
+                            <AuthMessageText text={error.text} />
+                        )}
                     </p>
-                    <Button asChild variant="link" size="sm" className="text-xs text-foreground">
+                    <Button asChild variant="link" size="sm" className="text-foreground">
                         <Link href="/auth">{t("auth.oidcCallback.backToSignIn")}</Link>
                     </Button>
                 </>

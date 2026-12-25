@@ -16,45 +16,49 @@ import driveBrowserCatalog from "@agenta/i18n/catalogs/entityUi.driveBrowser"
 import driveExplorerCatalog from "@agenta/i18n/catalogs/entityUi.driveExplorer"
 import {isCommentModeChord} from "@agenta/shared/previewPicker"
 import {getShortcut, isOnScreen, isOverlayOpen, shortcutText} from "@agenta/shared/utils"
-import {cn} from "@agenta/ui/styles"
+import {SimpleTooltip as Tooltip} from "@agenta/ui/composed"
+import {DotsIcon} from "@agenta/ui/icons"
 import {
     Button,
     DropdownMenu,
     DropdownMenuContent,
     DropdownMenuItem,
+    DropdownMenuLabel,
     DropdownMenuSeparator,
-    DropdownMenuShortcut,
     DropdownMenuTrigger,
-    PHONE_TOUCH_TARGET_CLASS,
-    SimpleTooltip as Tooltip,
+    Spinner,
     Tabs,
     TabsList,
     TabsTrigger,
 } from "@agenta/ui/ui"
 import {
+    ArrowSquareOut,
     CaretDown,
     ChatCircleText,
-    CircleNotch,
     Clock,
     Code,
-    DotsThree,
+    Copy,
     DownloadSimple,
+    GridFour,
     HardDrive,
-    Key,
     LinkSimple,
     ListBullets,
+    LockSimple,
     MarkdownLogo,
     PencilSimple,
     Play,
-    SquaresFour,
+    Plus,
     TextAa,
     TextAlignLeft,
     Trash,
 } from "@phosphor-icons/react"
-// The design's sort glyph: three rails with offset knobs (Phosphor's has two).
-import {SlidersHorizontal} from "lucide-react"
+import {createPortal} from "react-dom"
 
-import {type DriveFolderActions, driveFolderMenuEntries, PHONE_MENU_ROWS} from "./DriveFolderMenu"
+import {
+    type DriveFolderActions,
+    driveFolderMenuEntries,
+    driveFolderWriteEntries,
+} from "./DriveFolderMenu"
 import {ROW_ICON_BTN, ROW_ICON_BTN_ON} from "./DriveHeader"
 import {DriveInlineName} from "./DriveInlineName"
 import {SelectedMark} from "./DriveMenuMark"
@@ -62,29 +66,15 @@ import {useDriveSessionId} from "./driveSessionContext"
 import {isCommentableKind, usePreviewCommentMode} from "./previewCommentMode"
 
 /** Row 2's text buttons: the kit's ghost sm, muted until hover. */
-const ROW_TEXT_BTN =
-    "h-[26px] gap-1 rounded-[6px] px-2 text-[12px] leading-5 text-colorTextSecondary hover:text-colorText"
-/** `mr-1` leaves the last segment room for its tap area before the Sort button. */
-const PHONE_PILL = "mr-1 h-9 rounded-[6px] p-0.5"
-/**
- * Each segment is 34 x 32 px with its 1 px border, as drawn, and grows its own hit area to 44 x 44 px (one over the
- * whole list would take the taps): up and down, and out at the pill's outer edge only, so a tap
- * near the edge between Grid and List picks the segment under it. Insets count from inside the
- * border: 7 px reaches 6 px past the drawn edge, 11 px reaches 10 px.
- */
-const PHONE_PILL_TRIGGER =
-    "relative h-full rounded-[5px] px-[9px] py-0 after:absolute after:inset-x-0 after:-inset-y-[7px] first:after:-left-[11px] last:after:-right-[11px] after:content-['']"
-const PHONE_TEXT_BTN = `h-9 gap-1 rounded-[6px] px-2 text-[13px] leading-5 text-colorTextSecondary hover:text-colorText ${PHONE_TOUCH_TARGET_CLASS}`
+const ROW_TEXT_BTN = "px-2 text-muted-foreground hover:text-foreground"
 
 /**
- * A phone's one 52 px row: the crumb at the left, then the row's controls and its ⋯ menu.
- * The crumb parts and Retry keep a 44 px tap target, as row 1 gives them.
+ * A phone's one row, 40 px like the agent pane's phone tab row: the crumb at the left, then the
+ * row's controls and its ⋯ menu. The crumb's first icon sits on the 16 px line.
  */
 const PhoneRow = ({crumb, children}: {crumb: ReactNode; children: ReactNode}) => (
-    <div className="box-border flex h-[52px] shrink-0 items-center gap-1 border-0 border-b border-solid border-colorBorderSecondary pl-3 pr-1">
-        <div className="flex min-w-0 flex-1 items-center [&_button]:min-h-11 [&_button]:min-w-11">
-            {crumb}
-        </div>
+    <div className="box-border flex h-10 shrink-0 items-center gap-1 border-0 border-b border-solid border-border-muted pl-2.5 pr-2.5">
+        <div className="flex min-w-0 flex-1 items-center">{crumb}</div>
         {children}
     </div>
 )
@@ -111,6 +101,14 @@ const SORT_BY_LABELS: Record<DriveSortKey, BrowserKey> = {
     modified: "entityUi.driveBrowser.sortByModified",
     size: "entityUi.driveBrowser.sortBySize",
 }
+const VIEW_LABELS: Record<DriveViewMode, BrowserKey> = {
+    grid: "entityUi.driveBrowser.grid",
+    list: "entityUi.driveBrowser.list",
+}
+const VIEW_ICONS: Record<DriveViewMode, ReactNode> = {
+    grid: <GridFour />,
+    list: <ListBullets />,
+}
 const SORT_ICONS: Record<DriveSortKey, ReactNode> = {
     name: <TextAa />,
     modified: <Clock />,
@@ -128,31 +126,49 @@ interface ToolbarMode {
     onChange: (value: string) => void
 }
 
-/** An icon-only pill at the row's 26px control height (icons carry `size-3.5`, the trigger's default is 16px). */
-const IconPill = ({value, options, onChange, phone}: ToolbarMode & {phone?: boolean}) => {
+/** An icon-only pill at the row's control-sm height on every window (icons carry `size-3.5`). */
+const IconPill = ({value, options, onChange}: ToolbarMode) => {
     const t = useT(driveExplorerCatalog, driveBrowserCatalog)
     return (
         <Tabs value={value} onValueChange={onChange}>
             <TabsList
-                variant="pill"
+                variant="track"
                 aria-label={t("entityUi.driveBrowser.view")}
-                className={phone ? PHONE_PILL : "h-[26px] rounded-[6px] p-0.5"}
+                className="h-control-sm rounded-md p-0.5"
             >
                 {options.map((o) => (
-                    <TabsTrigger
-                        key={o.value}
-                        value={o.value}
-                        aria-label={o.label}
-                        title={o.label}
-                        className={
-                            phone ? PHONE_PILL_TRIGGER : "h-full rounded-[5px] px-[5px] py-0"
-                        }
-                    >
-                        {o.icon}
-                    </TabsTrigger>
+                    // A span holds the tooltip: its trigger's data-state would hide the tab's.
+                    <Tooltip key={o.value} title={o.label}>
+                        <span className="inline-flex h-full">
+                            <TabsTrigger
+                                value={o.value}
+                                aria-label={o.label}
+                                className="h-full rounded-sm px-1.5 py-0"
+                            >
+                                {o.icon}
+                            </TabsTrigger>
+                        </span>
+                    </Tooltip>
                 ))}
             </TabsList>
         </Tabs>
+    )
+}
+
+/** Row 2's menu trigger: ⋯, or + where the menu leads with New folder and New file. */
+const MoreTrigger = ({label, icon}: {label?: string; icon?: ReactNode}) => {
+    const t = useT(driveExplorerCatalog, driveBrowserCatalog)
+    return (
+        <DropdownMenuTrigger asChild>
+            <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={label ?? t("entityUi.driveBrowser.moreActions")}
+                className={ROW_ICON_BTN}
+            >
+                {icon ?? <DotsIcon />}
+            </Button>
+        </DropdownMenuTrigger>
     )
 }
 
@@ -175,59 +191,71 @@ export interface DriveFileActions {
     onDelete: () => void
 }
 
-type DriveToolbarProps =
-    | {
-          variant: "folder"
-          view: DriveViewMode
-          setView: (view: DriveViewMode) => void
-          sort: DriveSortKey
-          setSort: (sort: DriveSortKey) => void
-          actions?: DriveFolderActions
-          /** Absent at the root (nothing to copy). */
-          onCopyPath?: () => void
-          onCopyLink?: () => void
-          onDownloadAll?: () => void
-          downloadingAll?: boolean
-          /** Read only (a phone): no write entries in the ⋯ menu. */
-          readOnly?: boolean
-          phone?: DrivePhoneRow
-      }
-    | {
-          variant: "markdown"
-          path: string
-          /** Where the editor portals its formatting bar. */
-          toolbarRef: (el: HTMLDivElement | null) => void
-          mode: DriveEditorMode
-          setMode: (mode: DriveEditorMode) => void
-          status: DriveSaveStatus
-          onRetry: () => void
-          actions?: DriveFileActions
-          onCopyPath?: () => void
-          onCopyLink?: () => void
-          onDownload?: () => void
-      }
-    | {
-          variant: "other"
-          path: string
-          actions?: DriveFileActions
-          /** The draft state while the file is open in the code editor. */
-          draft?: {status: DriveSaveStatus; onRetry: () => void}
-          /** A muted line after the name. */
-          note?: string
-          /** An HTML app: the ⋯ menu switches between the app and its code. */
-          appView?: DriveAppView
-          /** Where a running app portals its controls (Refresh, errors), before the ⋯ menu. */
-          controlsRef?: (el: HTMLDivElement | null) => void
-          /** The kind the preview shows; a commentable one gets the Comment toggle in a conversation. */
-          previewKind?: DriveFileKind
-          onCopyPath?: () => void
-          onCopyLink?: () => void
-          onDownload?: () => void
-          /** Read only (a phone): no Rename or Delete in the ⋯ menu. */
-          readOnly?: boolean
-          /** A phone: the crumb, with the file at its end, stands in for the file name. */
-          phone?: DrivePhoneRow
-      }
+/** Row 1's tools slot: row 2's controls join row 1's line there (one bar), with no name or crumb. */
+interface DriveToolbarSlot {
+    headerSlot?: HTMLElement | null
+}
+
+type DriveToolbarProps = DriveToolbarSlot &
+    (
+        | {
+              variant: "folder"
+              view: DriveViewMode
+              setView: (view: DriveViewMode) => void
+              sort: DriveSortKey
+              setSort: (sort: DriveSortKey) => void
+              actions?: DriveFolderActions
+              /** Absent at the root (nothing to copy). */
+              onCopyPath?: () => void
+              onCopyLink?: () => void
+              onOpenInNewTab?: () => void
+              onDownloadAll?: () => void
+              downloadingAll?: boolean
+              /** Read only (a phone): no write entries in the ⋯ menu. */
+              readOnly?: boolean
+              phone?: DrivePhoneRow
+              /** The file filters, under the view and sort entries of the view menu. */
+              filters?: ReactNode
+          }
+        | {
+              variant: "markdown"
+              path: string
+              /** Where the editor portals its formatting bar. */
+              toolbarRef: (el: HTMLDivElement | null) => void
+              mode: DriveEditorMode
+              setMode: (mode: DriveEditorMode) => void
+              status: DriveSaveStatus
+              onRetry: () => void
+              actions?: DriveFileActions
+              onCopyPath?: () => void
+              onCopyLink?: () => void
+              onOpenInNewTab?: () => void
+              onDownload?: () => void
+          }
+        | {
+              variant: "other"
+              path: string
+              actions?: DriveFileActions
+              /** The draft state while the file is open in the code editor. */
+              draft?: {status: DriveSaveStatus; onRetry: () => void}
+              /** A muted line after the name. */
+              note?: string
+              /** An HTML app: the ⋯ menu switches between the app and its code. */
+              appView?: DriveAppView
+              /** Where a running app portals its controls (Refresh, errors), before the ⋯ menu. */
+              controlsRef?: (el: HTMLDivElement | null) => void
+              /** The kind the preview shows; a commentable one gets the Comment toggle in a conversation. */
+              previewKind?: DriveFileKind
+              onCopyPath?: () => void
+              onCopyLink?: () => void
+              onOpenInNewTab?: () => void
+              onDownload?: () => void
+              /** Read only (a phone): no Rename or Delete in the ⋯ menu. */
+              readOnly?: boolean
+              /** A phone: the crumb, with the file at its end, stands in for the file name. */
+              phone?: DrivePhoneRow
+          }
+    )
 
 /** Saving… / Saved as it happens; a failed write offers Retry; pending edits say nothing. */
 const DraftStatus = ({status, onRetry}: {status: DriveSaveStatus; onRetry: () => void}) => {
@@ -236,18 +264,18 @@ const DraftStatus = ({status, onRetry}: {status: DriveSaveStatus; onRetry: () =>
     if (status === "error")
         return (
             <>
-                <span className="text-xs text-colorError">
+                <span className="text-meta text-destructive">
                     {t("entityUi.driveBrowser.couldNotSave")}
                 </span>
                 <Button variant="ghost" size="sm" onClick={onRetry} className={ROW_TEXT_BTN}>
                     {t("entityUi.driveBrowser.retry")}
                 </Button>
-                <span className="mx-1 h-4 w-px bg-colorBorderSecondary" aria-hidden />
+                <span className="mx-1 h-4 w-px bg-border-muted" aria-hidden />
             </>
         )
     return (
-        <span className="flex items-center gap-1.5 pr-1 text-xs text-colorTextTertiary">
-            {status === "saving" ? <CircleNotch className="size-3 animate-spin" /> : null}
+        <span className="flex items-center gap-1.5 pr-1 text-meta text-muted-foreground">
+            {status === "saving" ? <Spinner aria-hidden className="size-3" /> : null}
             {status === "saving"
                 ? t("entityUi.driveBrowser.saving")
                 : t("entityUi.driveBrowser.saved")}
@@ -260,6 +288,7 @@ const FileActionsMenu = ({
     appView,
     onCopyPath,
     onCopyLink,
+    onOpenInNewTab,
     onDownload,
     readOnly,
     phoneMenu,
@@ -273,25 +302,20 @@ const FileActionsMenu = ({
     /** Read-side actions, offered on a read-only mount too. */
     onCopyPath?: () => void
     onCopyLink?: () => void
+    onOpenInNewTab?: () => void
     onDownload?: () => void
 }) => {
     const t = useT(driveExplorerCatalog, driveBrowserCatalog)
     return (
         <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-                <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={t("entityUi.driveBrowser.moreActions")}
-                    title={t("entityUi.driveBrowser.more")}
-                    className={cn(ROW_ICON_BTN, phoneMenu ? "size-11" : null)}
-                >
-                    <DotsThree size={14} weight="bold" />
-                </Button>
-            </DropdownMenuTrigger>
+            <Tooltip title={t("entityUi.driveBrowser.moreActions")}>
+                <span className="inline-flex">
+                    <MoreTrigger />
+                </span>
+            </Tooltip>
             <DropdownMenuContent
                 align="end"
-                className={cn("min-w-[180px]", PHONE_MENU_ROWS)}
+                className="min-w-45"
                 // New / Rename open a name field; the menu must not pull focus back to its trigger.
                 onCloseAutoFocus={(e) => e.preventDefault()}
             >
@@ -310,9 +334,9 @@ const FileActionsMenu = ({
                                 : t("entityUi.driveBrowser.viewCode")}
                         </DropdownMenuItem>
                         <DropdownMenuItem onSelect={appView.access.onOpen}>
-                            <Key />
+                            <LockSimple />
                             {t("entityUi.driveBrowser.fileAccess")}
-                            <span className="ml-auto pl-3 text-xs text-colorTextTertiary">
+                            <span className="ml-auto pl-3 text-meta text-muted-foreground">
                                 {appView.access.label}
                             </span>
                         </DropdownMenuItem>
@@ -324,13 +348,19 @@ const FileActionsMenu = ({
                     {t("entityUi.driveExplorer.download")}
                 </DropdownMenuItem>
                 <DropdownMenuItem disabled={!onCopyPath} onSelect={onCopyPath}>
-                    <LinkSimple />
+                    <Copy />
                     {t("entityUi.driveExplorer.copyPath")}
                 </DropdownMenuItem>
                 {onCopyLink ? (
                     <DropdownMenuItem onSelect={onCopyLink}>
                         <LinkSimple />
                         {t("entityUi.driveExplorer.copyLink")}
+                    </DropdownMenuItem>
+                ) : null}
+                {onOpenInNewTab ? (
+                    <DropdownMenuItem onSelect={onOpenInNewTab}>
+                        <ArrowSquareOut />
+                        {t("entityUi.driveExplorer.openInNewTab")}
                     </DropdownMenuItem>
                 ) : null}
                 {readOnly ? null : (
@@ -342,9 +372,9 @@ const FileActionsMenu = ({
                         </DropdownMenuItem>
                         <DropdownMenuSeparator />
                         <DropdownMenuItem
+                            variant="destructive"
                             disabled={!actions}
                             onSelect={actions?.onDelete}
-                            className="text-colorError focus:text-colorError"
                         >
                             <Trash />
                             {t("entityUi.driveExplorer.delete")}
@@ -401,15 +431,51 @@ const CommentToggle = () => {
                 onClick={() => setEnabled(!enabled)}
                 className={enabled ? ROW_ICON_BTN_ON : ROW_ICON_BTN}
             >
-                <ChatCircleText size={16} weight={enabled ? "fill" : "regular"} />
+                <ChatCircleText size={14} weight={enabled ? "fill" : undefined} />
             </Button>
         </Tooltip>
     )
 }
 
-/** The 36px row frame with the hairline the rail's search header shares. */
-const Row = ({children}: {children: ReactNode}) => (
-    <div className="flex h-9 shrink-0 items-center gap-1 border-0 border-b border-solid border-colorBorderSecondary px-2.5">
+/** A markdown file's view: rendered or plain text. */
+export const MarkdownModePill = ({
+    mode,
+    setMode,
+}: {
+    mode: DriveEditorMode
+    setMode: (mode: DriveEditorMode) => void
+}) => {
+    const t = useT(driveExplorerCatalog, driveBrowserCatalog)
+    return (
+        <IconPill
+            value={mode}
+            onChange={(v) => setMode(v as DriveEditorMode)}
+            options={[
+                {
+                    value: "rendered",
+                    label: t("entityUi.driveBrowser.markdown"),
+                    icon: <MarkdownLogo className="size-3.5" />,
+                },
+                {
+                    value: "source",
+                    label: t("entityUi.driveBrowser.plainText"),
+                    icon: <TextAlignLeft className="size-3.5" />,
+                },
+            ]}
+        />
+    )
+}
+
+/**
+ * The 36px row frame with the hairline the rail's search header shares. `lead` puts the first
+ * thing's visible edge on the pane's 16 px line: a bordered control, a ghost icon, or a name.
+ */
+const Row = ({children, lead = "edge"}: {children: ReactNode; lead?: "edge" | "icon" | "name"}) => (
+    <div
+        className={`flex h-9 shrink-0 items-center gap-1 border-0 border-b border-solid border-border-muted pr-2.5 ${
+            lead === "icon" ? "pl-2.25" : lead === "name" ? "pl-3" : "pl-4"
+        }`}
+    >
         {children}
     </div>
 )
@@ -426,47 +492,39 @@ export function DriveToolbar(props: DriveToolbarProps) {
             actions,
             onCopyPath,
             onCopyLink,
+            onOpenInNewTab,
             onDownloadAll,
             downloadingAll,
             readOnly,
             phone,
+            filters,
         } = props
         const controls = (
             <>
-                <IconPill
-                    phone={Boolean(phone)}
-                    value={view}
-                    onChange={(v) => setView(v as DriveViewMode)}
-                    options={[
-                        {
-                            value: "grid",
-                            label: t("entityUi.driveBrowser.grid"),
-                            icon: <SquaresFour className="size-3.5" />,
-                        },
-                        {
-                            value: "list",
-                            label: t("entityUi.driveBrowser.list"),
-                            icon: <ListBullets className="size-3.5" />,
-                        },
-                    ]}
-                />
+                {/* One menu for the layout, the order and the filters: the trigger shows the first two. */}
                 <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                         <Button
                             variant="ghost"
                             size="sm"
-                            aria-label={t("entityUi.driveBrowser.sort")}
-                            className={phone ? PHONE_TEXT_BTN : ROW_TEXT_BTN}
+                            aria-label={t("entityUi.driveBrowser.view")}
+                            className={ROW_TEXT_BTN}
                         >
-                            <SlidersHorizontal className="size-3.5" />
                             {t(SORT_LABELS[sort])}
-                            <CaretDown weight="bold" className="size-3 opacity-70" />
+                            <CaretDown data-icon="inline-end" className="ag-caret size-3.5" />
                         </Button>
                     </DropdownMenuTrigger>
-                    <DropdownMenuContent
-                        align="start"
-                        className={cn("min-w-[170px]", PHONE_MENU_ROWS)}
-                    >
+                    <DropdownMenuContent align="start" className="min-w-45">
+                        <DropdownMenuLabel>{t("entityUi.driveBrowser.view")}</DropdownMenuLabel>
+                        {(["grid", "list"] as const).map((key) => (
+                            <DropdownMenuItem key={key} onSelect={() => setView(key)}>
+                                {VIEW_ICONS[key]}
+                                {t(VIEW_LABELS[key])}
+                                <SelectedMark on={view === key} />
+                            </DropdownMenuItem>
+                        ))}
+                        <DropdownMenuSeparator />
+                        <DropdownMenuLabel>{t("entityUi.driveBrowser.sort")}</DropdownMenuLabel>
                         {(Object.keys(SORT_LABELS) as DriveSortKey[]).map((key) => (
                             <DropdownMenuItem key={key} onSelect={() => setSort(key)}>
                                 {SORT_ICONS[key]}
@@ -474,26 +532,30 @@ export function DriveToolbar(props: DriveToolbarProps) {
                                 <SelectedMark on={sort === key} />
                             </DropdownMenuItem>
                         ))}
+                        {filters ? (
+                            <>
+                                <DropdownMenuSeparator />
+                                <DropdownMenuLabel>
+                                    {t("entityUi.driveBrowser.filter")}
+                                </DropdownMenuLabel>
+                                {filters}
+                            </>
+                        ) : null}
                     </DropdownMenuContent>
                 </DropdownMenu>
             </>
         )
+        // A phone's one ⋯ menu: row 1's controls, then every folder entry.
         const more = (
             <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                    <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={t("entityUi.driveBrowser.moreActions")}
-                        title={t("entityUi.driveBrowser.more")}
-                        className={cn(ROW_ICON_BTN, phone ? "size-11" : "size-6 rounded-[6px]")}
-                    >
-                        <DotsThree size={14} weight="bold" />
-                    </Button>
-                </DropdownMenuTrigger>
+                <Tooltip title={t("entityUi.driveBrowser.moreActions")}>
+                    <span className="inline-flex">
+                        <MoreTrigger />
+                    </span>
+                </Tooltip>
                 <DropdownMenuContent
                     align="end"
-                    className={cn("min-w-[180px]", PHONE_MENU_ROWS)}
+                    className="min-w-45"
                     // New / Rename open a name field; the menu must not pull focus back to its trigger.
                     onCloseAutoFocus={(e) => e.preventDefault()}
                 >
@@ -508,6 +570,7 @@ export function DriveToolbar(props: DriveToolbarProps) {
                         actions,
                         onCopyPath,
                         onCopyLink,
+                        onOpenInNewTab,
                         onDownloadAll,
                         downloadingAll,
                         readOnly,
@@ -522,9 +585,6 @@ export function DriveToolbar(props: DriveToolbarProps) {
                             >
                                 {entry.icon}
                                 {entry.label}
-                                {entry.shortcut ? (
-                                    <DropdownMenuShortcut>{entry.shortcut}</DropdownMenuShortcut>
-                                ) : null}
                             </DropdownMenuItem>
                         ),
                     )}
@@ -538,11 +598,52 @@ export function DriveToolbar(props: DriveToolbarProps) {
                     {more}
                 </PhoneRow>
             )
+        // Elsewhere + creates; copy and download stay on the folder's right-click menu.
+        const create = readOnly ? null : (
+            <DropdownMenu>
+                <Tooltip title={t("entityUi.driveBrowser.new")}>
+                    <span className="inline-flex">
+                        <MoreTrigger
+                            label={t("entityUi.driveBrowser.new")}
+                            icon={<Plus size={14} />}
+                        />
+                    </span>
+                </Tooltip>
+                <DropdownMenuContent
+                    align="end"
+                    className="min-w-45"
+                    // New opens a name field; the menu must not pull focus back to its trigger.
+                    onCloseAutoFocus={(e) => e.preventDefault()}
+                >
+                    {driveFolderWriteEntries(actions).map((entry) =>
+                        entry === "separator" ? null : (
+                            <DropdownMenuItem
+                                key={entry.key}
+                                disabled={entry.disabled}
+                                onSelect={entry.onSelect}
+                            >
+                                {entry.icon}
+                                {entry.label}
+                            </DropdownMenuItem>
+                        ),
+                    )}
+                </DropdownMenuContent>
+            </DropdownMenu>
+        )
+        if (props.headerSlot)
+            return createPortal(
+                // Marked so the header keeps these whole and shrinks the path instead.
+                <span data-fixed-tools="" className="contents">
+                    {controls}
+                    {create}
+                </span>,
+                props.headerSlot,
+            )
         return (
             <Row>
                 {controls}
                 <span className="flex-1" />
-                {more}
+                {create}
             </Row>
         )
     }
@@ -558,11 +659,37 @@ export function DriveToolbar(props: DriveToolbarProps) {
             actions,
             onCopyPath,
             onCopyLink,
+            onOpenInNewTab,
             onDownload,
         } = props
         const rendered = mode === "rendered"
+        const fileTools = (
+            <>
+                <DraftStatus status={status} onRetry={onRetry} />
+                <MarkdownModePill mode={mode} setMode={setMode} />
+                <FileActionsMenu
+                    actions={actions}
+                    onCopyPath={onCopyPath}
+                    onCopyLink={onCopyLink}
+                    onOpenInNewTab={onOpenInNewTab}
+                    onDownload={onDownload}
+                />
+            </>
+        )
+        // On row 1's line the crumb names the file; Rename is in the ⋯ menu.
+        if (props.headerSlot)
+            return createPortal(
+                <>
+                    <div
+                        ref={toolbarRef}
+                        className={`flex min-w-0 flex-1 items-center ${rendered ? "" : "hidden"}`}
+                    />
+                    {fileTools}
+                </>,
+                props.headerSlot,
+            )
         return (
-            <Row>
+            <Row lead={rendered ? "icon" : "name"}>
                 {/* The portal slot stays mounted in source mode so its target never flips. */}
                 <div
                     ref={toolbarRef}
@@ -576,29 +703,7 @@ export function DriveToolbar(props: DriveToolbarProps) {
                     />
                 )}
                 <span className="flex-1" />
-                <DraftStatus status={status} onRetry={onRetry} />
-                <IconPill
-                    value={mode}
-                    onChange={(v) => setMode(v as DriveEditorMode)}
-                    options={[
-                        {
-                            value: "rendered",
-                            label: t("entityUi.driveBrowser.markdown"),
-                            icon: <MarkdownLogo className="size-3.5" />,
-                        },
-                        {
-                            value: "source",
-                            label: t("entityUi.driveBrowser.plainText"),
-                            icon: <TextAlignLeft className="size-3.5" />,
-                        },
-                    ]}
-                />
-                <FileActionsMenu
-                    actions={actions}
-                    onCopyPath={onCopyPath}
-                    onCopyLink={onCopyLink}
-                    onDownload={onDownload}
-                />
+                {fileTools}
             </Row>
         )
     }
@@ -613,6 +718,7 @@ export function DriveToolbar(props: DriveToolbarProps) {
         previewKind,
         onCopyPath,
         onCopyLink,
+        onOpenInNewTab,
         onDownload,
         readOnly,
         phone,
@@ -623,6 +729,7 @@ export function DriveToolbar(props: DriveToolbarProps) {
             appView={appView}
             onCopyPath={onCopyPath}
             onCopyLink={onCopyLink}
+            onOpenInNewTab={onOpenInNewTab}
             onDownload={onDownload}
             readOnly={readOnly}
             phoneMenu={phone?.menu}
@@ -641,15 +748,27 @@ export function DriveToolbar(props: DriveToolbarProps) {
                 {fileMenu}
             </PhoneRow>
         )
+    if (props.headerSlot)
+        return createPortal(
+            <>
+                {note ? (
+                    <span className="min-w-0 truncate text-meta text-muted-foreground">{note}</span>
+                ) : null}
+                {draft ? <DraftStatus {...draft} /> : null}
+                {fileControls}
+                {fileMenu}
+            </>,
+            props.headerSlot,
+        )
     return (
-        <Row>
+        <Row lead="name">
             <DriveInlineName
                 path={path}
                 validate={actions?.validateName}
                 onRename={actions?.renameTo}
             />
             {note ? (
-                <span className="truncate pl-1 text-xs text-colorTextTertiary">{note}</span>
+                <span className="truncate pl-1 text-meta text-muted-foreground">{note}</span>
             ) : null}
             <span className="flex-1" />
             {draft ? <DraftStatus {...draft} /> : null}

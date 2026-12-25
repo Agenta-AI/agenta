@@ -1,7 +1,8 @@
 import {useT} from "@agenta/i18n"
 import agentActivityCatalog from "@agenta/i18n/catalogs/home.agentActivity"
 import {timeAgo} from "@agenta/shared/utils"
-import {SimpleTooltip, SkeletonBlock} from "@agenta/ui/ui"
+import {SimpleTooltip} from "@agenta/ui/composed"
+import {SkeletonBlock} from "@agenta/ui/ui"
 
 import {useAgentLastSession} from "./useAgentActivity"
 
@@ -27,7 +28,7 @@ export const AgentActivity = ({agentId}: {agentId: string}) => {
 
     return (
         <SimpleTooltip title={label}>
-            <span className="text-xs text-colorText">
+            <span className="text-label text-foreground">
                 {activity ? timeAgo(Date.parse(activity)) : "—"}
             </span>
         </SimpleTooltip>

@@ -21,7 +21,9 @@ from oss.src.core.gateways.llms.dtos import (
     LLMModelFilter,
 )
 from oss.src.core.gateways.llms.types import (
+    LLMAgentModelNotAvailableError,
     LLMConnectionProviderRequiredError,
+    LLMCustomProviderNotRegisteredError,
     LLMEndpointNotFoundError,
     LLMEndpointProviderMissingError,
 )
@@ -93,7 +95,9 @@ class MockLLMGatewayService:
             raise self.resolve_raises
         return self.resolve_return
 
-    async def create_endpoint(self, *, project_id, user_id, endpoint):
+    async def create_endpoint(
+        self, *, project_id, user_id, scope, can_view_secrets, endpoint
+    ):
         self.calls.append("create_endpoint")
         return self.create_return
 
@@ -109,7 +113,9 @@ class MockLLMGatewayService:
         self.calls.append("fetch_endpoint")
         return self.fetch_return
 
-    async def edit_endpoint(self, *, project_id, user_id, endpoint):
+    async def edit_endpoint(
+        self, *, project_id, user_id, scope, can_view_secrets, endpoint
+    ):
         self.calls.append("edit_endpoint")
         return self.edit_return
 
@@ -474,7 +480,7 @@ def test_resolve_of_a_provider_less_endpoint_refuses_with_a_code(
 
 def test_resolve_of_a_missing_endpoint_refuses_with_a_code(client, service, allow):
     service.resolve_raises = LLMEndpointNotFoundError(
-        namespace=GatewayEndpointNamespace.CUSTOM, name="absent-gw"
+        namespace=GatewayEndpointNamespace.STANDARD, name="absent-gw"
     )
 
     response = client.post(
@@ -484,9 +490,50 @@ def test_resolve_of_a_missing_endpoint_refuses_with_a_code(client, service, allo
     assert response.status_code == 404
     envelope = _envelope_of(response)
     assert envelope["code"] == "endpoint_not_found"
-    assert envelope["message"] == "LLM endpoint not found: custom/absent-gw"
-    assert envelope["details"]["target"] == "custom/absent-gw"
+    assert envelope["message"] == "LLM endpoint not found: standard/absent-gw"
+    assert envelope["details"]["target"] == "standard/absent-gw"
+    assert "fix" not in envelope["details"]
     assert envelope["next_step"]
+
+
+def test_resolve_of_an_unregistered_custom_provider_says_to_save_it(
+    client, service, allow
+):
+    service.resolve_raises = LLMCustomProviderNotRegisteredError(name="vllm")
+
+    response = client.post(
+        "/resolve", json={"model": "llama3.3", "connection_slug": "vllm"}
+    )
+
+    assert response.status_code == 404
+    envelope = _envelope_of(response)
+    assert envelope["code"] == "endpoint_not_found"
+    assert envelope["message"] == "Open the provider vllm in Settings and save it once."
+    assert envelope["details"] == {
+        "target": "custom/vllm",
+        "fix": "Open the provider vllm in Settings and save it once.",
+    }
+
+
+def test_resolve_of_a_model_outside_a_custom_list_refuses_with_its_text(
+    client, service, allow
+):
+    service.resolve_raises = LLMAgentModelNotAvailableError(
+        model="llama3.3", namespace=GatewayEndpointNamespace.CUSTOM, name="ollama"
+    )
+
+    response = client.post(
+        "/resolve", json={"model": "llama3.3", "connection_slug": "ollama"}
+    )
+
+    assert response.status_code == 422
+    envelope = _envelope_of(response)
+    assert envelope["code"] == "model_not_available"
+    assert envelope["message"] == (
+        "The model llama3.3 is not in the model list of the provider ollama. "
+        "Open the provider in Settings and add the model."
+    )
+    assert envelope["details"]["fix"] == envelope["message"]
 
 
 def test_resolve_of_a_deactivated_endpoint_refuses_with_a_code(client, service, allow):
@@ -519,7 +566,7 @@ def test_edit_endpoint_carries_provider_key_to_the_service(client, service, allo
     service.edit_return = _endpoint(endpoint_id)
     captured = {}
 
-    async def _edit(*, project_id, user_id, endpoint):
+    async def _edit(*, project_id, user_id, scope, can_view_secrets, endpoint):
         captured["endpoint"] = endpoint
         return service.edit_return
 
@@ -549,7 +596,7 @@ def test_edit_endpoint_omitting_provider_key_says_nothing_about_it(
     service.edit_return = _endpoint(endpoint_id)
     captured = {}
 
-    async def _edit(*, project_id, user_id, endpoint):
+    async def _edit(*, project_id, user_id, scope, can_view_secrets, endpoint):
         captured["endpoint"] = endpoint
         return service.edit_return
 
@@ -564,16 +611,17 @@ def test_edit_endpoint_omitting_provider_key_says_nothing_about_it(
     assert captured["endpoint"].provider_key is None
 
 
-def test_resolve_of_a_bedrock_connection_answers_the_vault_fallback_code(
+def test_resolve_of_a_model_the_gateway_does_not_serve_answers_the_vault_fallback_code(
     client, service, allow
 ):
     """The envelope the agent SDK reads as "resolve from the vault": the same 403 and code
-    as an organization outside the rollout, so a Bedrock run takes the direct path."""
+    as an organization outside the rollout, so a model other than Claude on a Bedrock
+    connection takes the direct path."""
     service.resolve_raises = LLMGatewayConnectionNotServedError()
 
     response = client.post(
         "/resolve",
-        json={"model": "anthropic.claude-haiku-4-5", "connection_slug": "my-bedrock"},
+        json={"model": "openai.gpt-oss-20b", "connection_slug": "my-bedrock"},
     )
 
     assert response.status_code == 403
@@ -581,3 +629,40 @@ def test_resolve_of_a_bedrock_connection_answers_the_vault_fallback_code(
     assert envelope["code"] == "llm_gateway_disabled"
     # No switch turns it on, so the envelope names none.
     assert "flag" not in (envelope.get("details") or {})
+
+
+@pytest.mark.parametrize("can_view_secrets", [True, False])
+def test_endpoint_writes_say_whether_the_caller_may_view_secrets(
+    client, service, monkeypatch, can_view_secrets
+):
+    from oss.src.core.access.permissions.types import Permission
+
+    async def _access(*, user_uid, project_id, permission):
+        if permission == Permission.VIEW_SECRET:
+            return can_view_secrets
+        return True
+
+    monkeypatch.setattr(
+        "oss.src.apis.fastapi.gateways.llms.router.check_action_access", _access
+    )
+    seen = []
+
+    async def _create(*, project_id, user_id, scope, can_view_secrets, endpoint):
+        seen.append((scope, can_view_secrets))
+        return _endpoint(uuid4())
+
+    service.create_endpoint = _create
+
+    client.post(
+        "/endpoints/",
+        json={
+            "endpoint": {
+                "slug": "acme-openai",
+                "provider_key": "openai",
+                "deployment_kind": "direct",
+                "data": {"models": {"allowlist": ["gpt-4o"]}},
+            }
+        },
+    )
+
+    assert seen == [(FIXED_SCOPE, can_view_secrets)]

@@ -134,6 +134,7 @@ describe("run header and references", () => {
                     revisionId: refs.evaluator_revision.id,
                     slug: refs.evaluator.slug,
                     stepKey: step.key,
+                    origin: step.origin,
                 }
             }),
             queries: [],

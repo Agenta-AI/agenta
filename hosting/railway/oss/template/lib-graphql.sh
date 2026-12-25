@@ -19,8 +19,9 @@
 # (Hobby tier: 1000 requests/hour, shared with the preview workflows).
 #
 # Environment variables:
-#   RAILWAY_API_TOKEN     Account token. Auto-sourced from ~/.agenta-railway.env
-#                         (format: RAILWAY_API_TOKEN=...) when unset.
+#   RAILWAY_API_TOKEN     Account or workspace token. Auto-sourced from
+#                         ~/.agenta-railway.env (format: RAILWAY_API_TOKEN=...)
+#                         when unset.
 #   RW_TOKEN_FILE         Override the token file path.
 #   RW_GRAPHQL_URL        Endpoint (default: backboard.railway.com/graphql/v2).
 #   RW_GRAPHQL_TIMEOUT    Per-attempt total timeout in seconds (default: 60).
@@ -62,7 +63,7 @@ rw_require_token() {
     fi
     if [ -z "${RAILWAY_API_TOKEN:-}" ]; then
         printf "RAILWAY_API_TOKEN is not set and %s does not provide it.\n" "$token_file" >&2
-        printf "Create an ACCOUNT token at railway.com/account/tokens and store it as\n" >&2
+        printf "Create an account or workspace token at railway.com/account/tokens and store it as\n" >&2
         printf "  RAILWAY_API_TOKEN=... in %s (chmod 600), or export it (CI).\n" "$token_file" >&2
         printf "Do NOT name it RAILWAY_TOKEN: the CLI treats that name as project-scoped\n" >&2
         printf "and account-level calls fail Unauthorized.\n" >&2
@@ -186,14 +187,20 @@ rw_graphql() {
 }
 
 # rw_find_project_id <name>: resolve a project id by name. `projects` with no
-# arguments returns an EMPTY list for account tokens — the query must be
-# scoped with workspaceId, so iterate the token's workspaces from `me`. First
-# match wins (preview projects can carry duplicate names).
+# arguments returns an EMPTY list for account tokens, so the query must be
+# scoped with workspaceId. `apiToken { workspaces }` lists the workspaces the
+# token can reach for both account and workspace tokens. `me` is the fallback
+# for an account token when `apiToken` lists none; a workspace token cannot run
+# `me`. First match wins (preview projects can carry duplicate names).
 rw_find_project_id() {
     local name="$1" ws id
     local ws_ids
-    ws_ids="$(rw_graphql 'query { me { workspaces { id } } }' \
-        | jq -r '.data.me.workspaces[].id')" || return 1
+    ws_ids="$(rw_graphql 'query { apiToken { workspaces { id } } }' \
+        | jq -r '.data.apiToken.workspaces[]?.id')" || ws_ids=""
+    if [ -z "$ws_ids" ]; then
+        ws_ids="$(rw_graphql 'query { me { workspaces { id } } }' \
+            | jq -r '.data.me.workspaces[]?.id')" || return 1
+    fi
     for ws in $ws_ids; do
         id="$(rw_graphql \
             'query($w: String!) { projects(workspaceId: $w, first: 100) { edges { node { id name } } } }' \

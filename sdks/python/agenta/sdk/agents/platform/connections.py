@@ -149,6 +149,9 @@ _SNAKE_EXTRA_ENV_ALIASES: Dict[str, str] = {
     "vertex_ai_project": "GOOGLE_CLOUD_PROJECT",
     "vertex_ai_location": "GOOGLE_CLOUD_LOCATION",
     "vertex_ai_credentials": "GOOGLE_APPLICATION_CREDENTIALS",
+    "vertex_credentials": "GOOGLE_APPLICATION_CREDENTIALS",
+    "vertex_project": "GOOGLE_CLOUD_PROJECT",
+    "vertex_location": "GOOGLE_CLOUD_LOCATION",
 }
 
 _ALLOWED_EXTRA_ENV_KEYS: Set[str] = {
@@ -341,6 +344,8 @@ class _ConnectionCandidate:
     write_only_redacted: bool = False
     # True when the vault says Agenta manages this row rather than the user.
     managed: bool = False
+    # The vault record's id, so a caller that routes the chosen record can find it.
+    secret_id: Optional[str] = None
 
     def matches_provider(self, provider: Optional[str]) -> bool:
         return bool(
@@ -406,8 +411,13 @@ class _ConnectionCandidate:
 
         A user's own custom-provider record does. A record Agenta manages (the funded
         starter-credits connection) serves a public model at a public price, so it does not.
+        Neither does a Bedrock record: AWS bills its models at the Bedrock list price.
         """
-        return self.kind == "custom_provider" and not self.managed
+        return (
+            self.kind == "custom_provider"
+            and not self.managed
+            and self.deployment != "bedrock"
+        )
 
     def resolved_provider(self, model: ModelRef) -> str:
         if model.provider:
@@ -511,6 +521,7 @@ def _provider_key_candidate(secret: Dict[str, Any]) -> Optional[_ConnectionCandi
         models=_saved_models(data),
         harnesses=_saved_harnesses(data),
         write_only_redacted=_write_only_redacted(secret, bool(key)),
+        secret_id=_stripped(secret.get("id")),
     )
 
 
@@ -584,6 +595,7 @@ def _custom_provider_candidate(
             secret, bool(api_key) or bool(credential_extras(extras))
         ),
         managed=_managed(secret),
+        secret_id=_stripped(secret.get("id")),
     )
 
 
@@ -839,6 +851,15 @@ def _choose_default(
     )
 
 
+def unnamed_connection_id(*, secrets: Sequence[Any], model: ModelRef) -> Optional[str]:
+    """The id of the vault record a model runs on when its config names no connection.
+
+    The direct route's own rule (`_choose_default`), for a caller that routes the chosen
+    record itself: the LLM gateway's resolve. It raises what the direct route raises.
+    """
+    return _choose_default(_catalog(secrets), model).secret_id
+
+
 def _choose_named(
     candidates: Sequence[_ConnectionCandidate], model: ModelRef, slug: str
 ) -> _ConnectionCandidate:
@@ -1010,6 +1031,9 @@ def _resolve_from_secrets(
 
 LLM_GATEWAY_DISABLED_CODE = "llm_gateway_disabled"
 
+# The code the gateway's resolve refuses with when `unnamed_connection_id` cannot pick.
+AMBIGUOUS_CONNECTION_CODE = "ambiguous_connection"
+
 # Starlette answers a path it has no route for with exactly this body, and FastAPI keeps it.
 # It is therefore what an API built before the gateway existed sends for
 # `POST /gateways/llms/resolve`, and the only way to tell that case from the gateway itself
@@ -1069,7 +1093,11 @@ class VaultConnectionResolver:
                 agent_id=context.agent_id,
             )
         except GatewayCredentialsError as exc:
-            raise ConnectionResolutionError(str(exc)) from exc
+            raise ConnectionResolutionError(
+                str(exc),
+                status_code=exc.status_code,
+                failure_code=exc.failure_code,
+            ) from exc
 
     async def _resolve_organization_subscription(
         self,
@@ -1271,6 +1299,17 @@ class VaultConnectionResolver:
                     raise ConnectionAccessDeniedError.from_response(
                         status_code=response.status_code, body=body
                     )
+                if body["detail"].get("code") == AMBIGUOUS_CONNECTION_CODE:
+                    # The gateway applied the direct route's rule (`unnamed_connection_id`)
+                    # and it could not pick; the person reads the same error on both routes.
+                    details = body["detail"].get("details") or {}
+                    raise AmbiguousConnectionError(
+                        provider=str(details.get("provider") or ""),
+                        candidates=[
+                            str(candidate)
+                            for candidate in details.get("candidates") or []
+                        ],
+                    )
             refusal = GatewayConnectionRefusedError.from_response(
                 status_code=response.status_code,
                 body=body,
@@ -1348,7 +1387,9 @@ class VaultConnectionResolver:
             # The gateway names the namespace from the record kind (`gateway_target`):
             # `custom` is a custom-provider record, `standard` a provider key. The response
             # carries no management flag, so the Agenta-funded record is known by its slug.
-            custom_connection=(
+            # AWS bills a Bedrock model at the Bedrock list price.
+            custom_connection=deployment != "bedrock"
+            and (
                 resolved.get("custom_provider") is True
                 if namespace == "organization"
                 else namespace == "custom" and name != STARTER_CREDITS_SLUG

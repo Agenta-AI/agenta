@@ -15,8 +15,9 @@ import {
     type AnalyticsMetric,
     type AnalyticsWindow,
 } from "@agenta/observability/analytics"
-import {Segmented, cn} from "@agenta/ui/ui"
-import {CaretRight} from "@phosphor-icons/react"
+import {Segmented} from "@agenta/ui/composed"
+import {Button, cn} from "@agenta/ui/ui"
+import {CaretRight, WarningCircle} from "@phosphor-icons/react"
 
 import {SERIES_COLORS, analyticsColor} from "../colors"
 import {unitLabel} from "../labels"
@@ -43,8 +44,9 @@ interface RunRow {
     label: string
     runs: number
     failed: number
-    cost: number
-    tokens: number
+    /** Null when the split failed: unknown, not zero. */
+    cost: number | null
+    tokens: number | null
 }
 
 const RUN_COLUMNS = [
@@ -66,7 +68,7 @@ const rowValue = (row: RunRow, metric: AnalyticsMetric): number | null => {
         case "cost":
             return row.cost
         case "avgcost":
-            return row.runs ? row.cost / row.runs : null
+            return row.runs && row.cost !== null ? row.cost / row.runs : null
         default:
             return row.cost
     }
@@ -100,9 +102,7 @@ export const DrawerBreakdown = (props: DrawerBreakdownProps) => {
         <section className="rounded-xl bg-muted px-4 py-3">
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                    <span className="text-sm font-medium">
-                        {t("observabilityUi.analytics.breakdown")}
-                    </span>
+                    <span className="text-label">{t("observabilityUi.analytics.breakdown")}</span>
                     <Segmented
                         size="sm"
                         options={dimOptions}
@@ -140,6 +140,10 @@ const RunTable = ({
     const top = useMemo(() => order.slice(0, limit), [order, limit])
     const split = useAnalyticsSplit(dim, top, window, filters, true, focus)
     const totals = data.overview.totals
+    // Retry shows while the split failed. Failed or loading, its cost and tokens are unknown:
+    // zeros would hand the whole total to "Other". A settled 0 stays a number.
+    const splitFailed = Boolean(split.status.error)
+    const splitUnknown = splitFailed || split.status.pending
 
     const rows = useMemo<RunRow[]>(() => {
         const out: RunRow[] = top.map((key) => ({
@@ -147,8 +151,8 @@ const RunTable = ({
             label: dim === "agent" ? agentName(key) : key,
             runs: sum(runs[key] ?? []),
             failed: sum(failed[key] ?? []),
-            cost: sum(split.cost[key] ?? []),
-            tokens: sum(split.tokens[key] ?? []),
+            cost: splitUnknown ? null : sum(split.cost[key] ?? []),
+            tokens: splitUnknown ? null : sum(split.tokens[key] ?? []),
         }))
         const rest = {
             key: OTHER,
@@ -158,8 +162,10 @@ const RunTable = ({
                     : t("observabilityUi.analytics.unattributed"),
             runs: totals.runs - sum(out.map((r) => r.runs)),
             failed: totals.failed - sum(out.map((r) => r.failed)),
-            cost: Math.max(0, totals.cost - sum(out.map((r) => r.cost))),
-            tokens: Math.max(0, totals.tokens - sum(out.map((r) => r.tokens))),
+            cost: splitUnknown ? null : Math.max(0, totals.cost - sum(out.map((r) => r.cost ?? 0))),
+            tokens: splitUnknown
+                ? null
+                : Math.max(0, totals.tokens - sum(out.map((r) => r.tokens ?? 0))),
         }
         if (rest.runs > 0) out.push(rest)
         return out
@@ -169,6 +175,7 @@ const RunTable = ({
         order.length,
         runs,
         failed,
+        splitUnknown,
         split.cost,
         split.tokens,
         totals,
@@ -193,7 +200,7 @@ const RunTable = ({
 
     if (!rows.length) {
         return (
-            <div className="py-6 text-center text-sm text-muted-foreground">
+            <div className="py-6 text-center text-body text-muted-foreground">
                 {pending
                     ? t("observabilityUi.analytics.loading")
                     : t("observabilityUi.analytics.noRunsInWindow")}
@@ -205,7 +212,7 @@ const RunTable = ({
     return (
         <div className="-mx-1 overflow-x-auto">
             <div className="min-w-[480px] px-1">
-                <div className={cn(grid, "h-7 items-center text-[11px] text-muted-foreground")}>
+                <div className={cn(grid, "h-7 items-center text-caption text-muted-foreground")}>
                     <span>
                         {dim === "agent"
                             ? t("observabilityUi.analytics.colAgent")
@@ -229,7 +236,8 @@ const RunTable = ({
                 {sorted.map((row, i) => {
                     const drillable =
                         row.key !== OTHER && !(focus?.dim === dim && focus.key === row.key)
-                    const share = shareTotal ? (rowValue(row, shareKey) ?? 0) / shareTotal : 0
+                    const shareValue = rowValue(row, shareKey)
+                    const share = shareTotal ? (shareValue ?? 0) / shareTotal : 0
                     const rate = successRate(row.runs, row.failed)
                     return (
                         <button
@@ -241,13 +249,13 @@ const RunTable = ({
                             }
                             className={cn(
                                 grid,
-                                "h-10 w-full items-center border-0 border-t border-solid border-border bg-transparent px-0 text-left text-sm",
+                                "box-border h-row-single w-full items-center border-0 border-t border-solid border-border bg-transparent px-0 text-left text-label font-normal",
                                 drillable && "cursor-pointer hover:bg-accent",
                             )}
                         >
                             <span className="flex min-w-0 items-center gap-2">
                                 <span
-                                    className="size-2 shrink-0 rounded-full"
+                                    className="size-2 shrink-0 rounded-xs"
                                     style={{
                                         background:
                                             row.key === OTHER
@@ -269,14 +277,14 @@ const RunTable = ({
                                 {formatMetric("success", rate)}
                             </span>
                             <span className="text-right tabular-nums">
-                                {formatCompact(row.tokens)}
+                                {row.tokens === null ? "—" : formatCompact(row.tokens)}
                             </span>
                             <span className="text-right tabular-nums">{formatMoney(row.cost)}</span>
                             <span className="text-right tabular-nums">
-                                {formatMoney(row.runs ? row.cost / row.runs : null)}
+                                {formatMoney(rowValue(row, "avgcost"))}
                             </span>
                             <span className="text-right text-muted-foreground tabular-nums">
-                                {Math.round(share * 100)}%
+                                {shareValue === null ? "—" : `${Math.round(share * 100)}%`}
                             </span>
                             <span className="text-muted-foreground">
                                 {drillable ? <CaretRight size={12} /> : null}
@@ -285,11 +293,19 @@ const RunTable = ({
                     )
                 })}
             </div>
+            {splitFailed ? (
+                <div className="mt-2 flex items-center gap-2 text-muted-foreground">
+                    <WarningCircle size={14} />
+                    <Button variant="outline" size="xs" onClick={split.status.refetch}>
+                        {t("observabilityUi.analytics.retry")}
+                    </Button>
+                </div>
+            ) : null}
             {order.length > LIMIT ? (
                 <button
                     type="button"
                     onClick={() => setShowAll(!showAll)}
-                    className="mt-2 cursor-pointer border-0 bg-transparent p-0 text-xs text-muted-foreground hover:text-foreground"
+                    className="mt-2 cursor-pointer border-0 bg-transparent p-0 text-meta text-muted-foreground hover:text-foreground"
                 >
                     {showAll
                         ? t("observabilityUi.analytics.showTop", {count: LIMIT})
@@ -314,7 +330,7 @@ const ToolTable = ({data, tools, focus, filters, unit}: DrawerBreakdownProps) =>
 
     if (!rows.length) {
         return (
-            <div className="py-6 text-center text-sm text-muted-foreground">
+            <div className="py-6 text-center text-body text-muted-foreground">
                 {tools.status.pending
                     ? t("observabilityUi.analytics.loading")
                     : t("observabilityUi.analytics.noToolCallsInWindow")}
@@ -325,11 +341,11 @@ const ToolTable = ({data, tools, focus, filters, unit}: DrawerBreakdownProps) =>
     return (
         <div className="flex flex-col">
             {narrowed ? (
-                <span className="mb-1 text-[11px] text-muted-foreground">
+                <span className="mb-1 text-caption text-muted-foreground">
                     {t("observabilityUi.analytics.toolsNotNarrowed")}
                 </span>
             ) : null}
-            <div className={cn(grid, "h-7 items-center text-[11px] text-muted-foreground")}>
+            <div className={cn(grid, "h-7 items-center text-caption text-muted-foreground")}>
                 <span>{t("observabilityUi.analytics.colTool")}</span>
                 <span className="text-right text-foreground">
                     {t("observabilityUi.analytics.colCallsSorted")}
@@ -349,12 +365,12 @@ const ToolTable = ({data, tools, focus, filters, unit}: DrawerBreakdownProps) =>
                     key={row.key}
                     className={cn(
                         grid,
-                        "h-10 items-center border-0 border-t border-solid border-border text-sm",
+                        "box-border h-row-single items-center border-0 border-t border-solid border-border text-label font-normal",
                     )}
                 >
                     <span className="flex min-w-0 items-center gap-2">
                         <span
-                            className="size-2 shrink-0 rounded-full"
+                            className="size-2 shrink-0 rounded-xs"
                             style={{
                                 background: analyticsColor(SERIES_COLORS[i % SERIES_COLORS.length]),
                             }}

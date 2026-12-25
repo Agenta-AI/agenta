@@ -43,10 +43,6 @@ examples/**/docker.tar.gz
 examples/**/Dockerfile
 
 # web/
-web/src/ee/**
-web/src/pages/apps/index.tsx
-web/src/pages/auth/[[...path]].tsx
-web/src/pages/auth/[[...path]].tsx
 .nextjs_cache/
 
 # sdks/
@@ -54,13 +50,9 @@ sdks/python/tests/test_sdk_locally/config.toml
 sdks/python/agenta/client/fern
 sdks/python/agenta/templates/main.py
 sdks/python/agenta/templates/agenta.py
-web/ee/public/__env.js
-web/oss/public/__env.js
 
 web/tests/results
 web/tests/reports
-web/oss/tests/results
-web/ee/tests/results
 api/oss/tests/results/
 api/ee/tests/results/
 sdks/python/oss/tests/results/
@@ -115,7 +107,6 @@ clients/python/tests/results/
 !.agents/skills/update-public-surfaces/
 !.agents/skills/mobile-app-structure/
 !.agents/skills/mobile-shadcn-conventions/
-!.agents/skills/mobile-motion-patterns/
 !.agents/skills/design-interfaces/
 !.agents/skills/keep-docs-in-sync/
 !.agents/skills/naming-and-resources/
@@ -154,7 +145,6 @@ clients/python/tests/results/
 !.claude/skills/test-codebase
 !.claude/skills/mobile-app-structure
 !.claude/skills/mobile-shadcn-conventions
-!.claude/skills/mobile-motion-patterns
 !.claude/skills/gitbutler-stacks
 !.claude/skills/design-interfaces
 !.claude/skills/keep-docs-in-sync

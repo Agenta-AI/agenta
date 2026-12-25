@@ -15,7 +15,7 @@
             "oss",
             "ee"
           ],
-          "description": "Edition. Emitted as AGENTA_LICENSE."
+          "description": "Picks the default database names (agenta_<license>_*) and the classic web (/w) build. With ee, the services ignore provider keys from the environment unless AGENTA_SERVICES_ENV_PROVIDER_KEYS_ENABLED is true. The api, services and runner images are the same for both values. Emitted as AGENTA_LICENSE."
         },
         "webUrl": {
           "type": "string",
@@ -38,6 +38,16 @@
           "minLength": 1,
           "description": "Authorization key. Required: `helm install` fails while this is unset or still 'replace-me' (see agenta.validateRequiredSecrets), unless secrets.existingSecret is set. Emitted as AGENTA_AUTH_KEY via Secret."
         },
+        "adminKey": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Key of the admin routes on the API's private port. Required: `helm install` fails while this is unset or still 'replace-me', unless secrets.existingSecret is set (then secrets.existingAdminKeySecret holds it). Emitted as AGENTA_ADMIN_KEY via its own Secret, which only the api Deployment reads."
+        },
+        "maintenanceKey": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Key of the maintenance routes (the routes of the scheduled jobs) on the API's private port. Required: `helm install` fails while this is unset or still 'replace-me', unless secrets.existingSecret is set. Emitted as AGENTA_MAINTENANCE_KEY via Secret."
+        },
         "cryptKey": {
           "type": "string",
           "minLength": 1,
@@ -58,7 +68,111 @@
             "boolean",
             "string"
           ],
-          "description": "AGENTA_INSECURE_EGRESS_ALLOWED \u2014 default true (permissive, zero-config self-host); set false to harden a shared/multi-tenant deployment."
+          "description": "AGENTA_INSECURE_EGRESS_ALLOWED \u2014 unset by default, so the code default applies: the outbound address guard is on and refuses http and private, loopback, link-local and metadata addresses for webhooks, workflow hooks, custom provider checks and user MCP servers in the runner. Set true only on a trusted single-team deployment that must reach private addresses. Rendered into the API, services, workers, cron, alembic and runner containers."
+        },
+        "unsandboxedCodeAllowed": {
+          "type": "boolean",
+          "description": "AGENTA_UNSANDBOXED_CODE_ALLOWED \u2014 unset by default, so the code default applies: allowed. False: the services container refuses to start with the local or restricted code runner, and the runner refuses to start with the local provider, so user code runs only in a Daytona sandbox. True is refused with agenta.sandboxRequired. An env or extraEnv entry of this name on any component is refused; set it here. Read by the API, services and runner containers."
+        },
+        "sandboxRequired": {
+          "type": "boolean",
+          "description": "False by default. True makes the install strict: the chart renders AGENTA_UNSANDBOXED_CODE_ALLOWED=false into the API, services, workers, cron, alembic and runner containers and refuses agenta.unsandboxedCodeAllowed: true. The services container and the runner then refuse to start with a code runner or a provider that runs user code outside a sandbox. Agenta Cloud sets it."
+        },
+        "runCredential": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "deadlineSeconds": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 43200,
+              "description": "Seconds from the first token of a run until the run credential expires. Renewal does not extend the deadline. The API does not start if the deadline is shorter than the runner's total run time, which it reads from its own AGENTA_RUNNER_RUN_TOTAL_TIMEOUT_MS. AGENTA_RUN_CREDENTIAL_DEADLINE_SECONDS."
+            }
+          }
+        },
+        "authTotalLimit": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Sign-up and sign-in rate limits across the deployment.",
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "default": true,
+              "description": "Enable sign-up and sign-in rate limits across the deployment. AGENTA_AUTH_TOTAL_LIMIT_ENABLED."
+            },
+            "routeWindowSeconds": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 60,
+              "description": "Sign-in request window in seconds. AGENTA_AUTH_TOTAL_ROUTE_WINDOW_SECONDS."
+            },
+            "discoverPerWindow": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 60,
+              "description": "Maximum requests to look up sign-in methods per window. AGENTA_AUTH_TOTAL_DISCOVER_PER_WINDOW."
+            },
+            "codeRequestsPerWindow": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 30,
+              "description": "Maximum sign-in code requests per window, including resends. AGENTA_AUTH_TOTAL_CODE_REQUESTS_PER_WINDOW."
+            },
+            "codeEntriesPerWindow": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 60,
+              "description": "Maximum sign-in code submissions per window. AGENTA_AUTH_TOTAL_CODE_ENTRIES_PER_WINDOW."
+            },
+            "signupWindowSeconds": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 3600,
+              "description": "Sign-up window in seconds. AGENTA_AUTH_TOTAL_SIGNUP_WINDOW_SECONDS."
+            },
+            "signupsEmailOtpPerWindow": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 20,
+              "description": "Maximum sign-ups with an email code per window. AGENTA_AUTH_TOTAL_SIGNUPS_EMAIL_OTP_PER_WINDOW."
+            },
+            "signupsEmailPasswordPerWindow": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 20,
+              "description": "Maximum sign-ups with an email and password per window. AGENTA_AUTH_TOTAL_SIGNUPS_EMAIL_PASSWORD_PER_WINDOW."
+            },
+            "signupsSocialPerWindow": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 20,
+              "description": "Maximum sign-ups per social provider per window. AGENTA_AUTH_TOTAL_SIGNUPS_SOCIAL_PER_WINDOW."
+            },
+            "signupsSsoPerWindow": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 50,
+              "description": "Maximum sign-ups through organization SSO per window. AGENTA_AUTH_TOTAL_SIGNUPS_SSO_PER_WINDOW."
+            },
+            "signupsInvitationPerWindow": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 30,
+              "description": "Maximum sign-ups with a pending invitation per window, regardless of sign-in method. AGENTA_AUTH_TOTAL_SIGNUPS_INVITATION_PER_WINDOW."
+            },
+            "signupsAdminPerWindow": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 1000,
+              "description": "Maximum accounts that admins can create per window. AGENTA_AUTH_TOTAL_SIGNUPS_ADMIN_PER_WINDOW."
+            },
+            "signupsOpenPerDay": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 200,
+              "description": "Maximum sign-ups per day across email codes, email and password, and all social providers combined. AGENTA_AUTH_TOTAL_SIGNUPS_OPEN_PER_DAY."
+            }
+          }
         },
         "access": {
           "type": "object",
@@ -111,7 +225,7 @@
                 "boolean",
                 "string"
               ],
-              "description": "AGENTA_ACCESS_EMAIL_DISABLED \u2014 disable email/password auth."
+              "description": "AGENTA_ACCESS_EMAIL_DISABLED. Turns off email sign-in (password and one-time code) on the API and web pods."
             },
             "personalAccountsEnabled": {
               "type": [
@@ -186,6 +300,13 @@
                   "description": "AGENTA_API_CACHING_ENABLED."
                 }
               }
+            },
+            "docsEnabled": {
+              "type": [
+                "boolean",
+                "string"
+              ],
+              "description": "AGENTA_API_DOCS_ENABLED \u2014 default true. False turns off the interactive API docs pages (/api/docs, /api/redoc); /api/openapi.json stays served."
             }
           }
         },
@@ -370,14 +491,14 @@
     "supertokens": {
       "type": "object",
       "additionalProperties": true,
-      "description": "SuperTokens config consumed by api/web/services. Top-level `supertokens.enabled`, `image`, `port`, `resources`, `external` knobs control the bundled SuperTokens deployment (additionalProperties:true).",
+      "description": "SuperTokens config consumed by api/web. Top-level `supertokens.enabled`, `image`, `port`, `resources`, `external` knobs control the bundled SuperTokens deployment (additionalProperties:true).",
       "properties": {
         "enabled": {
           "type": "boolean"
         },
         "apiKey": {
           "type": "string",
-          "description": "SUPERTOKENS_API_KEY via Secret."
+          "description": "Shared key for the SuperTokens core. Stored in the Secret as SUPERTOKENS_API_KEY. The API and web pods read it under that name, and the bundled core reads the same Secret key as API_KEYS. Use one key of at least 20 characters with only letters, digits, '=' and '-' (for example `openssl rand -hex 32`). Required when the chart runs the bundled core (supertokens.enabled) and manages the Secret: the chart refuses to render while it is unset or 'replace-me'."
         },
         "env": {
           "type": "object",
@@ -455,6 +576,15 @@
         "existingSecret": {
           "type": "string",
           "description": "Name of a pre-created Secret to use instead of the chart-managed one. If using bundled PostgreSQL, also set global.postgresql.auth.existingSecret to the same name."
+        },
+        "lookupEnabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Read the Secrets that hold required keys, and a ConfigMap that holds a connection string, from the cluster during helm install and helm upgrade, and stop when a required value is missing or invalid. Set to false when the identity that runs helm cannot read them. Only these reads are turned off: the SuperTokens core still refuses a missing or invalid key when its pod starts."
+        },
+        "existingAdminKeySecret": {
+          "type": "string",
+          "description": "Name of a pre-created Secret that holds AGENTA_ADMIN_KEY. Required with secrets.existingSecret. Use a Secret of its own, so that a read of the shared Secret does not give the admin key."
         },
         "oauth": {
           "type": "object",
@@ -648,14 +778,14 @@
             "boolean",
             "string"
           ],
-          "description": "AGENTA_LLM_GATEWAY_ENABLED \u2014 default false. Off, a model call resolves the project's stored provider key and injects it into the run, the way it did before the gateway existed. True routes every model call in every project through the gateway."
+          "description": "AGENTA_LLM_GATEWAY_ENABLED \u2014 default true. True routes every model call in every project through the gateway. Off, a model call resolves the project's stored provider key and injects it into the run."
         }
       }
     },
     "mcpGateway": {
       "type": "object",
       "additionalProperties": false,
-      "description": "The MCP gateway plane: an agent reaches an MCP server through Agenta, so the server's credential stays on the deployment. Rendered into the API, services, workers, cron and alembic containers; `enabled` also goes to the web and web-mobile containers, which hide the MCP settings tab when it is off.",
+      "description": "The MCP gateway plane: an agent reaches an MCP server through Agenta, so the server's credential stays on the deployment. Rendered into the API, services, workers, cron and alembic containers; `enabled` also goes to the web-mobile container, which hides the MCP settings tab when it is off.",
       "properties": {
         "enabled": {
           "type": [
@@ -679,21 +809,14 @@
     "gatewayEgress": {
       "type": "object",
       "additionalProperties": false,
-      "description": "The two transport escape hatches around the gateways. They govern opposite directions and land in different containers, which is why they are separate keys.",
+      "description": "The transport escape hatch on the gateways' outbound boundary.",
       "properties": {
         "insecureAllowed": {
           "type": [
             "boolean",
             "string"
           ],
-          "description": "AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED \u2014 whether the gateway's outbound guard (egress OUT of Agenta, to an MCP server or a model provider) enforces its range and https checks. Chart default true, matching the compose self-host template, where an MCP server on a private network is the normal case. Distinct from agenta.insecureEgressAllowed, which governs webhooks and OIDC probes. Rendered into the API, services, workers, cron and alembic containers."
-        },
-        "insecureHttpAllowed": {
-          "type": [
-            "boolean",
-            "string"
-          ],
-          "description": "AGENTA_GATEWAYS_INSECURE_HTTP_ALLOWED \u2014 whether a gateway credential may cross a plain-http hop INTO Agenta from a routable host (https, and plain http to loopback, are always allowed). Chart default true, matching the compose self-host template: a deployment reached at an IP or a LAN name otherwise fails every gateway-routed run with `gateway_insecure_endpoint`. Read by the agenta SDK and the runner, so it is rendered into the services and runner containers only, never the API."
+          "description": "AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED \u2014 whether the gateway's outbound guard (egress OUT of Agenta, to an MCP server or a model provider) enforces its range and https checks. Unset in the chart, so the application's own default (false) applies. True lets any user who can create a custom provider or an MCP connection make the API call private addresses; set it only when those users are trusted. The oss and ee example values files set it to false. Distinct from agenta.insecureEgressAllowed, which governs webhooks and OIDC probes. Rendered into the API, services, workers, cron and alembic containers."
         }
       }
     },
@@ -956,14 +1079,14 @@
               "type": "array",
               "items": {
                 "type": "string",
-                "enum": ["local", "daytona", "inprocess"]
+                "pattern": "^(local|\\s*([Dd][Aa][Yy][Tt][Oo][Nn][Aa]|[Ii][Nn][Pp][Rr][Oo][Cc][Ee][Ss][Ss])\\s*)$"
               },
-              "description": "AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS as a list of lowercase provider ids; rendered comma-joined. Unset means [local]. Exact ids only: the runner lowercases and trims, so a variant such as Local would enable local past the chart's single-pod check."
+              "description": "AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS as a comma-joined list. Use exactly local for the single-pod check. Unset means [local]."
             },
             "default": {
               "type": "string",
-              "enum": ["local", "daytona", "inprocess"],
-              "description": "AGENTA_RUNNER_DEFAULT_SANDBOX_PROVIDER, a lowercase provider id; must be one of the enabled providers."
+              "pattern": "^(local|\\s*([Dd][Aa][Yy][Tt][Oo][Nn][Aa]|[Ii][Nn][Pp][Rr][Oo][Cc][Ee][Ss][Ss])\\s*)$",
+              "description": "AGENTA_RUNNER_DEFAULT_SANDBOX_PROVIDER, a provider id; must be one of the enabled providers."
             },
             "daytona": {
               "type": "object",
@@ -1086,6 +1209,45 @@
         }
       }
     },
+    "telemetry": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "AGENTA_TELEMETRY_ENABLED."
+        },
+        "instanceKind": {
+          "type": "string",
+          "enum": ["", "production", "development", "ci", "test"],
+          "description": "AGENTA_TELEMETRY_INSTANCE_KIND. Empty lets the API detect it."
+        }
+      }
+    },
+    "releases": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "updateCheckEnabled": {
+          "type": "boolean",
+          "description": "AGENTA_UPDATE_CHECK_ENABLED."
+        }
+      }
+    },
+    "smtp": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "host":      { "type": "string", "description": "SMTP_HOST. Setting it turns on SMTP email delivery." },
+        "port":      { "type": "integer", "minimum": 1, "maximum": 65535, "description": "SMTP_PORT. Defaults to 587." },
+        "username":  { "type": "string", "description": "SMTP_USERNAME." },
+        "password":  { "type": "string", "description": "SMTP_PASSWORD via Secret." },
+        "fromEmail": { "type": "string", "description": "SMTP_FROM_EMAIL. Sender address, required for delivery." },
+        "useTls":    { "type": "boolean", "description": "SMTP_USE_TLS (STARTTLS). API default true." },
+        "useSsl":    { "type": "boolean", "description": "SMTP_USE_SSL (implicit TLS, usually port 465). API default false." },
+        "timeout":   { "type": "integer", "minimum": 1, "description": "SMTP_TIMEOUT in seconds." }
+      }
+    },
     "sendgrid": {
       "type": "object",
       "additionalProperties": false,
@@ -1116,14 +1278,6 @@
           ],
           "description": "ALEMBIC_AUTO_MIGRATIONS."
         },
-        "cfgPathCore": {
-          "type": "string",
-          "description": "ALEMBIC_CFG_PATH_CORE."
-        },
-        "cfgPathTracing": {
-          "type": "string",
-          "description": "ALEMBIC_CFG_PATH_TRACING."
-        },
         "env": {
           "type": "object",
           "additionalProperties": {
@@ -1149,7 +1303,10 @@
           "description": "Helm hook phase for the migration Job. 'post' (default) renders post-install,post-upgrade and is required with the bundled PostgreSQL, which does not exist yet at pre-install time. 'pre' renders pre-install,pre-upgrade so the migrations finish before the app pods start; use it with an external database."
         },
         "activeDeadlineSeconds": {
-          "type": "integer"
+          "type": "integer",
+          "minimum": 1,
+          "default": 3600,
+          "description": "Seconds the migration Job may run before Kubernetes stops it and the install or upgrade fails. Default 3600. Raise it for a database with very many organizations."
         },
         "backoffLimit": {
           "type": "integer"
@@ -1224,7 +1381,8 @@
               "description": "Mobile web route. The mobile image is built with basePath /m, so keep path at /m unless you rebuild it; pathType is free to change (a managed ingress may need ImplementationSpecific)."
             },
             "web": {
-              "$ref": "#/$defs/ingressPath"
+              "$ref": "#/$defs/ingressPath",
+              "description": "Root route (default path /). It routes to the web-mobile service, which redirects / to /m and maps old desktop URLs. The key keeps its name from the retired desktop app so an existing pathType still applies."
             }
           }
         },
@@ -1356,9 +1514,6 @@
           }
         }
       ]
-    },
-    "web": {
-      "$ref": "#/$defs/component"
     },
     "webMobile": {
       "allOf": [
@@ -1530,9 +1685,62 @@
           "additionalProperties": true
         }
       }
+    },
+    "secretAccess": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The platform Secret keys each workload may read. See the secretAccess block in values.yaml.",
+      "properties": {
+        "enforce": {
+          "type": "boolean",
+          "description": "Default true. false turns off, for one release, the render failures for env, extraEnv, envFrom and agentRunner.providers.daytona.apiKeySecretRef. The lists and the required keys still apply."
+        },
+        "keys": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "One list per workload. A list you set replaces the default list.",
+          "properties": {
+            "api": {
+              "$ref": "#/$defs/secretAccessKeyList"
+            },
+            "services": {
+              "$ref": "#/$defs/secretAccessKeyList"
+            },
+            "workerStreams": {
+              "$ref": "#/$defs/secretAccessKeyList"
+            },
+            "workerQueues": {
+              "$ref": "#/$defs/secretAccessKeyList"
+            },
+            "cron": {
+              "$ref": "#/$defs/secretAccessKeyList"
+            },
+            "alembic": {
+              "$ref": "#/$defs/secretAccessKeyList"
+            },
+            "webMobile": {
+              "$ref": "#/$defs/secretAccessKeyList"
+            },
+            "agentRunner": {
+              "$ref": "#/$defs/secretAccessKeyList"
+            },
+            "supertokens": {
+              "$ref": "#/$defs/secretAccessKeyList"
+            }
+          }
+        }
+      }
     }
   },
   "$defs": {
+    "secretAccessKeyList": {
+      "type": ["array", "null"],
+      "description": "Platform Secret key names. \"secrets.oauth\" and \"secrets.llmProviders\" stand for all keys of those maps.",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
     "terminationGracePeriodSeconds": {
       "type": "integer",
       "minimum": 0,

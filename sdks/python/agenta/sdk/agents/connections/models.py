@@ -16,7 +16,7 @@ imports the ``.mcp`` / ``.skills`` / ``.tools`` subsystems), so keep it dependen
 from __future__ import annotations
 
 import os
-from typing import Any, Dict, List, Literal, Optional
+from typing import Any, Dict, List, Literal, Optional, Tuple
 from urllib.parse import urlparse
 from uuid import UUID
 
@@ -61,30 +61,43 @@ def _is_loopback(hostname: Optional[str]) -> bool:
     return (hostname or "").strip("[]").lower() in _LOOPBACK_HOSTNAMES
 
 
-# The deployment-level opt-in that lets gateway credentials cross a plain-http hop to a
-# ROUTABLE host. Default off: D37 keeps HTTPS, or a loopback hop with no remote to leak to,
-# as the rule for every bearer credential. It exists because a self-hosted deployment served
-# over plain http at an IP or a LAN name is otherwise unable to use a gateway-routed model at
-# all, and because the alternative operators reach for is widening the loopback set.
-#
-# Deliberately narrow: it applies ONLY to our own credentials into our own gateway, never to
-# a provider's secret (``opaque_http``), whose plaintext-hop rule is unchanged.
-INSECURE_HTTP_ENV_VAR = "AGENTA_GATEWAYS_INSECURE_HTTP_ALLOWED"
-
-_TRUTHY = frozenset({"true", "1", "t", "y", "yes", "on", "enable", "enabled"})
+_DEFAULT_PORTS = {"http": 80, "https": 443}
 
 
-def gateway_insecure_http_allowed() -> bool:
-    """Whether this deployment opted into plain-http gateway credentials.
+def _origin(url: Optional[str]) -> Optional[Tuple[str, str, Optional[int]]]:
+    """``(scheme, host, port)`` of ``url``, or None when it has no host or carries user info."""
+    parsed = urlparse(url or "")
+    if (
+        not parsed.hostname
+        or parsed.username is not None
+        or parsed.password is not None
+    ):
+        return None
+    scheme = parsed.scheme.lower()
+    try:
+        port = parsed.port or _DEFAULT_PORTS.get(scheme)
+    except ValueError:
+        return None
+    return scheme, parsed.hostname.lower(), port
 
-    Read at call time rather than cached at import: the value comes from a deployment's env
-    file, a container recreate is what changes it, and a test flips it per case.
+
+def _own_api_origin() -> Optional[Tuple[str, str, Optional[int]]]:
+    """The origin of this install's public API address, as the SDK composes gateway routes.
+
+    Read through ``parse_url``, as ``PlatformConnection.gateway_base_url`` reads it, so a
+    ``localhost`` address rewritten to ``host.docker.internal`` still matches. Read at call
+    time: a container recreate is what changes it, and a test sets it per case.
     """
-    return (os.getenv(INSECURE_HTTP_ENV_VAR) or "").strip().lower() in _TRUTHY
+    public = (os.getenv("AGENTA_API_URL") or "").strip()
+    if not public:
+        return None
+    from agenta.sdk.utils.helpers import parse_url
+
+    return _origin(parse_url(url=public))
 
 
 def is_effective_https_endpoint(
-    base_url: Optional[str], *, allow_insecure_http: bool = False
+    base_url: Optional[str], *, allow_own_api_http: bool = False
 ) -> bool:
     """Whether ``base_url`` may carry a bearer credential.
 
@@ -99,11 +112,11 @@ def is_effective_https_endpoint(
     # A plaintext hop to a loopback host has no remote to leak the value to.
     if scheme == "http" and _is_loopback(parsed.hostname):
         return True
-    # The caller's explicit opt-in (see ``INSECURE_HTTP_ENV_VAR``), default off. A separate
-    # branch rather than a relaxed condition above, so the two defaults it must not touch —
-    # https anywhere, plain http to loopback — stay readable as themselves.
-    if scheme == "http" and parsed.hostname and allow_insecure_http:
-        return True
+    # Our own credentials into our own gateway: the administrator chose this address for the
+    # whole install. Never applied to a provider's secret (``opaque_http``).
+    if scheme == "http" and allow_own_api_http:
+        own = _own_api_origin()
+        return own is not None and _origin(base_url) == own
     return False
 
 
@@ -458,12 +471,10 @@ class ResolvedConnection(BaseModel):
     protocol: Optional[str] = None
 
     def _require_effective_https(
-        self, subject: str, *, allow_insecure_http: bool = False
+        self, subject: str, *, allow_own_api_http: bool = False
     ) -> None:
         base_url = self.endpoint.base_url if self.endpoint else None
-        if is_effective_https_endpoint(
-            base_url, allow_insecure_http=allow_insecure_http
-        ):
+        if is_effective_https_endpoint(base_url, allow_own_api_http=allow_own_api_http):
             return
         raise ValueError(f"{subject} require an effective HTTPS endpoint")
 
@@ -484,13 +495,11 @@ class ResolvedConnection(BaseModel):
             )
         if any(item.usage == "opaque_http" for item in self.credentials):
             self._require_effective_https("opaque_http model credentials")
-        # Gateway credentials are still bearer credentials. Local development's normal API
-        # gateway is loopback HTTP (which _require_effective_https explicitly permits), but a
-        # remote plaintext route must never receive them unless the deployment says so.
+        # Gateway credentials are still bearer credentials. Plain http carries them only to
+        # loopback or to this install's own API address.
         if self.gateway_credentials is not None:
             self._require_effective_https(
-                "gateway credentials",
-                allow_insecure_http=gateway_insecure_http_allowed(),
+                "gateway credentials", allow_own_api_http=True
             )
         return self
 

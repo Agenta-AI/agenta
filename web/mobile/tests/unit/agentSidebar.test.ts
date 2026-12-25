@@ -1,10 +1,19 @@
 // @vitest-environment jsdom
+import type {SessionStream} from "@agenta/entities/session"
 import type {SidebarSessionFilters} from "@agenta/navigation"
+import {arrangeSessionTree} from "@agenta/sessions/tree"
 import {afterEach, describe, expect, it, vi} from "vitest"
 
 import {orderAgentsLikeMainSidebar} from "../../src/features/agent-sidebar/agentOrder"
-import {agentSessionsNarrowing} from "../../src/features/agent-sidebar/agentSessionsQuery"
-import {agentSidebarItems} from "../../src/features/agent-sidebar/agentSidebarItems"
+import {
+    agentSessionsNarrowing,
+    agentSessionsPinSplit,
+    matchesAgentSessionsNarrowing,
+} from "../../src/features/agent-sidebar/agentSessionsQuery"
+import {
+    agentSidebarItems,
+    agentSidebarSelectedKey,
+} from "../../src/features/agent-sidebar/agentSidebarItems"
 import {sidebarAfterRoute} from "../../src/features/agent-sidebar/agentSidebarRoute"
 import {groupByDay} from "../../src/features/agent-sidebar/dayGroups"
 import {
@@ -15,12 +24,14 @@ import {
     openAgentSidebar,
     parseSelectedSidebar,
     openMainSidebar,
+    setSelectedSidebar,
 } from "../../src/features/agent-sidebar/selectedSidebar"
 import {switchTarget} from "../../src/features/agent-sidebar/switchAgent"
 import {sidebarEnterFrom} from "../../src/features/nav/railScope"
 
 const SESSION = "/w/[workspace_id]/p/[project_id]/sessions/[session_id]"
 const AGENT = "/w/[workspace_id]/p/[project_id]/agents/[agent_id]"
+const BUILDER = "/w/[workspace_id]/p/[project_id]/builder/[[...chat]]"
 const shown = {kind: "agent", agentId: "a1", from: "main"} as const
 
 afterEach(() => window.sessionStorage.clear())
@@ -77,6 +88,35 @@ describe("the sidebar after a page change", () => {
     })
 })
 
+describe("the builder sidebar choice", () => {
+    const builder = {kind: "builder"} as const
+    const route = "/w/[workspace_id]/p/[project_id]/builder/[[...chat]]"
+
+    it("keeps the builder sidebar across reload and clears it on Back", () => {
+        setSelectedSidebar(builder)
+        expect(parseSelectedSidebar(window.sessionStorage.getItem(SELECTED_SIDEBAR_KEY))).toEqual(
+            builder,
+        )
+        openMainSidebar()
+        expect(parseSelectedSidebar(window.sessionStorage.getItem(SELECTED_SIDEBAR_KEY))).toEqual({
+            kind: "main",
+        })
+    })
+
+    it("keeps the chosen sidebar when opening another builder chat", () => {
+        expect(sidebarAfterRoute(builder, route, null)).toBeNull()
+        expect(sidebarAfterRoute(MAIN_SIDEBAR, route, null)).toBeNull()
+        expect(sidebarAfterRoute(shown, route, null)).toBeNull()
+    })
+
+    it.each(["/w/[workspace_id]/p/[project_id]", AGENT, SESSION])(
+        "returns to main when leaving Builder for %s",
+        (pathname) => {
+            expect(sidebarAfterRoute(builder, pathname, "a1")).toEqual({kind: "main"})
+        },
+    )
+})
+
 describe("sessions grouped by day", () => {
     const now = new Date(2026, 10, 19, 15, 0)
     const at = (day: number, hour: number) => new Date(2026, 10, day, hour).toISOString()
@@ -114,6 +154,26 @@ describe("the agent switcher's target", () => {
         ).toBe("/w/w1/p/p1/agents/a2?view=analytics")
     })
 
+    it("goes from the Builder's Analytics page to the picked agent's Analytics page", async () => {
+        expect(
+            await switchTarget({
+                ...base,
+                pathname: BUILDER,
+                query: {view: "analytics"},
+                latestSessionId: async () => "never",
+            }),
+        ).toBe("/w/w1/p/p1/agents/a2?view=analytics")
+        // A Builder chat is not the Analytics page: the pick opens the agent's latest session.
+        expect(
+            await switchTarget({
+                ...base,
+                pathname: BUILDER,
+                query: {chat: ["c1"]},
+                latestSessionId: async () => "s9",
+            }),
+        ).toBe("/w/w1/p/p1/sessions/s9")
+    })
+
     it("goes from a session to the picked agent's latest session, or to a new one", async () => {
         expect(
             await switchTarget({
@@ -140,12 +200,13 @@ describe("the agent sidebar's session rows", () => {
     const base = {
         projectURL: "/w/w1/p/p1",
         agentId: "a1",
+        newSessionHref: "/w/w1/p/p1/agents/a1",
+        onNewSession: () => undefined,
         sessions: [],
         total: null,
         t,
     }
-    const sessionsGroup = (items: ReturnType<typeof agentSidebarItems>) =>
-        items.find((item) => item.key === "agent-sidebar-sessions")!
+    const sessionsGroup = (items: ReturnType<typeof agentSidebarItems>) => items.sessions
 
     it("shows the error and a Retry row after a failed first load, and Retry reads again", () => {
         const onRetry = vi.fn()
@@ -158,22 +219,44 @@ describe("the agent sidebar's session rows", () => {
         expect(onRetry).toHaveBeenCalledOnce()
     })
 
-    it("draws Configuration, Channels, Analytics and the Sessions heading, with no New session row", () => {
+    it("lists New session first, then Configuration, Automations, Channels and Analytics, then Sessions", () => {
         const items = agentSidebarItems(base)
-        expect(items.map((item) => item.key)).toEqual([
+        expect(items.pages.map((item) => item.key)).toEqual([
+            "agent-sidebar-new-session",
             "agent-sidebar-configuration",
+            "agent-sidebar-automations",
             "agent-sidebar-channels",
             "agent-sidebar-analytics",
-            "agent-sidebar-sessions",
         ])
-        // No icon and always open: the rail draws it as a heading link.
-        const group = sessionsGroup(items)
-        expect(group.icon).toBeUndefined()
-        expect(group.alwaysOpen).toBe(true)
+        expect(items.sessions.key).toBe("agent-sidebar-sessions")
+        expect(items.sessions.alwaysOpen).toBe(true)
     })
 
-    it("links Sessions to the Sessions page and puts the host's search control on the heading", () => {
-        const sessionsActions = "search control"
+    it("starts a session in place on a plain New session click", () => {
+        const onNewSession = vi.fn()
+        const preventDefault = vi.fn()
+        const row = agentSidebarItems({...base, onNewSession}).pages[0]
+        expect(row.link).toBe("/w/w1/p/p1/agents/a1")
+        row.onClick!({preventDefault} as never)
+        expect(preventDefault).toHaveBeenCalledOnce()
+        expect(onNewSession).toHaveBeenCalledOnce()
+    })
+
+    it("selects New session for this agent's session that the list does not show yet", () => {
+        const query = {session_id: "s1", agent: "a1"}
+        expect(agentSidebarSelectedKey(query, "a1", new Set())).toBe("agent-sidebar-new-session")
+        expect(agentSidebarSelectedKey(query, "a1", new Set(["s1"]))).toBe(
+            "agent-sidebar-session-s1",
+        )
+        expect(agentSidebarSelectedKey({session_id: "s1"}, "a1", new Set())).toBe(
+            "agent-sidebar-session-s1",
+        )
+        // A filtered or loading list cannot say the session is new.
+        expect(agentSidebarSelectedKey(query, "a1", null)).toBe("agent-sidebar-session-s1")
+    })
+
+    it("links Sessions to the Sessions page and puts the host's filter control on it", () => {
+        const sessionsActions = "filter control"
         const group = sessionsGroup(agentSidebarItems({...base, sessionsActions}))
         expect(group.link).toBe("/w/w1/p/p1/agents/a1?view=sessions")
         expect(group.groupAction).toBe(sessionsActions)
@@ -190,7 +273,8 @@ describe("the agent sidebar's session rows", () => {
             title: "One",
             activityAt: new Date().toISOString(),
             status: "idle" as const,
-            isAutomation: false,
+            parentId: null,
+            running: false,
         }
         const narrowed = sessionsGroup(
             agentSidebarItems({...base, sessions: [session], total: 30, filtered: true}),
@@ -198,8 +282,7 @@ describe("the agent sidebar's session rows", () => {
         expect(narrowed.submenu!.some((row) => row.key === "agent-sidebar-older")).toBe(false)
     })
 
-    it("shows Sessions without a number until the count loads, then the older sessions row", () => {
-        expect(sessionsGroup(agentSidebarItems(base)).suffix).toBeUndefined()
+    it("shows Sessions without a number, and the older sessions row once the count loads", () => {
         const session = {
             sessionId: "s1",
             appId: "a1",
@@ -208,16 +291,156 @@ describe("the agent sidebar's session rows", () => {
             title: "One",
             activityAt: new Date().toISOString(),
             status: "idle" as const,
-            isAutomation: false,
+            parentId: null,
+            running: false,
         }
         const group = sessionsGroup(agentSidebarItems({...base, sessions: [session], total: 42}))
-        expect(group.suffix).toBe("42")
+        expect(group.suffix).toBeUndefined()
         expect(group.submenu!.at(-1)!.title).toBe("agentSidebar.showOlderSessions:41")
         // The phone sheet writes the row without the count.
         const phone = sessionsGroup(
             agentSidebarItems({...base, sessions: [session], total: 42, phone: true}),
         )
         expect(phone.submenu!.at(-1)!.title).toBe("agentSidebar.showOlderSessionsShort")
+    })
+
+    it("pages on scroll and to fill the rail while more pages load, with no older row", () => {
+        const session = {
+            sessionId: "s1",
+            appId: "a1",
+            name: "One",
+            archived: false,
+            title: "One",
+            activityAt: new Date().toISOString(),
+            status: "idle" as const,
+            parentId: null,
+            running: false,
+        }
+        const onLoadMore = vi.fn()
+        const group = sessionsGroup(
+            agentSidebarItems({...base, sessions: [session], total: 42, onLoadMore}),
+        )
+        expect(group.onReachEnd).toBe(onLoadMore)
+        expect(group.fillHeight).toBe(true)
+        expect(group.submenu!.some((row) => row.key === "agent-sidebar-older")).toBe(false)
+    })
+
+    it("shows the agent's pinned sessions under their own heading, above the day groups", () => {
+        const at = new Date().toISOString()
+        const row = (sessionId: string, title: string) => ({
+            sessionId,
+            appId: "a1",
+            name: title,
+            archived: false,
+            title,
+            activityAt: at,
+            status: "idle" as const,
+            parentId: null,
+            running: false,
+        })
+        const group = sessionsGroup(
+            agentSidebarItems({
+                ...base,
+                sessions: [row("s2", "Recent")],
+                pinned: [row("s1", "Pinned one")],
+                total: 1,
+            }),
+        )
+        expect(group.submenu!.map((item) => item.key)).toEqual([
+            "agent-sidebar-pinned",
+            "agent-sidebar-session-s1",
+            "agent-sidebar-day-today",
+            "agent-sidebar-session-s2",
+        ])
+        expect(group.submenu![0]).toMatchObject({title: "agentSidebar.pinned", isGroupLabel: true})
+    })
+
+    it("says in the Pinned group when the pinned sessions fail to load, with Retry", () => {
+        const onRetryPinned = vi.fn()
+        const group = sessionsGroup(
+            agentSidebarItems({...base, total: 0, pinnedFailed: true, onRetryPinned}),
+        )
+        expect(group.submenu!.map((item) => item.key)).toEqual([
+            "agent-sidebar-pinned",
+            "agent-sidebar-pinned-error",
+            "agent-sidebar-pinned-retry",
+        ])
+        group.submenu![2].onClick?.({} as never)
+        expect(onRetryPinned).toHaveBeenCalled()
+    })
+
+    it("does not say no session matches while a pinned session does", () => {
+        const pinned = [
+            {
+                sessionId: "s1",
+                appId: "a1",
+                name: "P",
+                archived: false,
+                title: "P",
+                activityAt: null,
+                status: "idle" as const,
+                parentId: null,
+                running: false,
+            },
+        ]
+        const group = sessionsGroup(agentSidebarItems({...base, pinned, total: 0, filtered: true}))
+        expect(
+            group.submenu!.some((item) => item.key === "agent-sidebar-sessions-none-match"),
+        ).toBe(false)
+    })
+
+    it("does not say no session matches while the pinned read loads or after it fails", () => {
+        const noneMatch = (extra: {pinsLoading?: boolean; pinnedFailed?: boolean}) =>
+            sessionsGroup(
+                agentSidebarItems({...base, total: 0, filtered: true, ...extra}),
+            ).submenu!.some((item) => item.key === "agent-sidebar-sessions-none-match")
+        expect(noneMatch({pinsLoading: true})).toBe(false)
+        expect(noneMatch({pinnedFailed: true})).toBe(false)
+        expect(noneMatch({})).toBe(true)
+    })
+})
+
+describe("the agent sidebar's session tree", () => {
+    const t = ((key: string) => key) as never
+    const day = (offset: number) => new Date(Date.now() - offset * 86_400_000).toISOString()
+    const session = (sessionId: string, activityAt: string, parentId: string | null = null) => ({
+        sessionId,
+        appId: "a1",
+        name: sessionId,
+        archived: false,
+        title: sessionId,
+        activityAt,
+        status: "idle" as const,
+        parentId,
+        running: false,
+    })
+    const sessions = [session("child", day(0), "parent"), session("parent", day(1))]
+    const headingOf = (collapsed: ReadonlySet<string>) => {
+        const rows = arrangeSessionTree(sessions, {
+            id: (row) => row.sessionId,
+            parentId: (row) => row.parentId,
+            collapsed,
+        })
+        const items = agentSidebarItems({
+            projectURL: "/w/w1/p/p1",
+            agentId: "a1",
+            newSessionHref: "/w/w1/p/p1/agents/a1",
+            onNewSession: () => undefined,
+            sessions,
+            total: null,
+            t,
+            tree: {rows, toggle: () => undefined},
+        })
+        return items.sessions.submenu!.map((row) => row.key)
+    }
+
+    it("keeps a tree under its newest child's day when the parent is collapsed", () => {
+        const open = headingOf(new Set())
+        expect(open[0]).toBe("agent-sidebar-day-today")
+        const collapsed = headingOf(new Set(["parent"]))
+        expect(collapsed[0]).toBe("agent-sidebar-day-today")
+        expect(collapsed).toContain("agent-sidebar-session-parent")
+        expect(collapsed).not.toContain("agent-sidebar-session-child")
     })
 })
 
@@ -297,6 +520,7 @@ describe("the agent sidebar's filters as server predicates", () => {
         status: "all",
         type: "all",
         activity: "all",
+        childSessions: true,
     }
     afterEach(() => vi.useRealTimers())
 
@@ -323,6 +547,14 @@ describe("the agent sidebar's filters as server predicates", () => {
         expect(agentSessionsNarrowing({...all, type: "chat"}, null)?.excludeOrigins).toEqual([
             "trigger",
         ])
+        // Child sessions stay out unless the filter shows them.
+        expect(
+            agentSessionsNarrowing({...all, childSessions: false}, null)?.excludeOrigins,
+        ).toEqual(["calling_session"])
+        expect(
+            agentSessionsNarrowing({...all, type: "chat", childSessions: false}, null)
+                ?.excludeOrigins,
+        ).toEqual(["trigger", "calling_session"])
         expect(agentSessionsNarrowing({...all, type: "automation"}, null)?.origins).toEqual([
             "trigger",
         ])
@@ -348,5 +580,123 @@ describe("the agent sidebar's filters as server predicates", () => {
         expect(
             agentSessionsNarrowing({...all, status: "waiting"}, ["s1", "s2"])?.sessionIds,
         ).toEqual(["s1", "s2"])
+    })
+})
+
+describe("the agent sidebar's pinned sessions as server predicates", () => {
+    const pinnedRead = (sessionIds: string[]) => ({
+        sessionIds,
+        includeArchived: true,
+        expand: ["trigger"],
+    })
+
+    it("reads the pins by id and leaves them out of the list", () => {
+        expect(agentSessionsPinSplit({}, ["p2", "p1"])).toEqual({
+            pinned: pinnedRead(["p1", "p2"]),
+            rest: {excludeSessionIds: ["p1", "p2"]},
+        })
+    })
+
+    it("changes nothing without pins", () => {
+        const narrowing = {flags: {is_running: true}}
+        expect(agentSessionsPinSplit(narrowing, [])).toEqual({pinned: null, rest: narrowing})
+    })
+
+    it("keeps every filter off the pins, and on the list", () => {
+        const narrowing = {
+            flags: {is_running: true},
+            origins: ["trigger" as const],
+            excludeOrigins: ["calling_session" as const],
+            activityFloor: "2026-09-01T00:00:00Z",
+        }
+        expect(agentSessionsPinSplit(narrowing, ["p1"])).toEqual({
+            pinned: pinnedRead(["p1"]),
+            rest: {...narrowing, excludeSessionIds: ["p1"]},
+        })
+    })
+
+    it("reads every pin under Waiting, and keeps Idle's exclusions on the list", () => {
+        expect(agentSessionsPinSplit({sessionIds: ["w1", "p1"]}, ["p1", "p2"]).pinned).toEqual(
+            pinnedRead(["p1", "p2"]),
+        )
+        expect(agentSessionsPinSplit({sessionIds: ["w1"]}, ["p1"]).pinned).toEqual(
+            pinnedRead(["p1"]),
+        )
+        const idle = agentSessionsPinSplit({excludeSessionIds: ["w1"]}, ["p1"])
+        expect(idle.pinned).toEqual(pinnedRead(["p1"]))
+        expect(idle.rest).toEqual({excludeSessionIds: ["w1", "p1"]})
+    })
+
+    it("reads the pins while the waiting list loads, and holds the list back", () => {
+        expect(agentSessionsPinSplit(null, ["p1"])).toEqual({
+            pinned: pinnedRead(["p1"]),
+            rest: null,
+        })
+        expect(agentSessionsPinSplit(null, [])).toEqual({pinned: null, rest: null})
+    })
+})
+
+describe("a row held on screen while the agent sidebar's list reloads", () => {
+    const all: SidebarSessionFilters = {
+        groupBy: "none",
+        agentIds: [],
+        status: "all",
+        type: "all",
+        activity: "all",
+        childSessions: true,
+    }
+    const row = (overrides: Partial<SessionStream> = {}): SessionStream =>
+        ({
+            session_id: "p",
+            created_at: "2026-09-01T00:00:00Z",
+            updated_at: "2026-09-01T00:00:00Z",
+            flags: {is_alive: false, is_running: false},
+            ...overrides,
+        }) as SessionStream
+    afterEach(() => vi.useRealTimers())
+
+    it("stays under Waiting only when it is waiting", () => {
+        // Waiting ids ["w"], pins ["p", "q"]: unpinning `p` must not show it under Waiting.
+        const waiting = agentSessionsNarrowing({...all, status: "waiting"}, ["w"])!
+        const rest = agentSessionsPinSplit(waiting, ["q"]).rest!
+        expect(matchesAgentSessionsNarrowing(row({session_id: "p"}), rest)).toBe(false)
+        expect(matchesAgentSessionsNarrowing(row({session_id: "w"}), rest)).toBe(true)
+    })
+
+    it("leaves Idle when it waits, and Running when it is not running", () => {
+        const idle = agentSessionsNarrowing({...all, status: "idle"}, ["p"])!
+        expect(matchesAgentSessionsNarrowing(row(), idle)).toBe(false)
+        expect(matchesAgentSessionsNarrowing(row({session_id: "x"}), idle)).toBe(true)
+        const running = agentSessionsNarrowing({...all, status: "running"}, null)!
+        expect(matchesAgentSessionsNarrowing(row(), running)).toBe(false)
+        expect(
+            matchesAgentSessionsNarrowing(
+                row({flags: {is_alive: true, is_running: true}}),
+                running,
+            ),
+        ).toBe(true)
+    })
+
+    it("follows Type and the sub-sessions switch", () => {
+        const chat = agentSessionsNarrowing({...all, type: "chat"}, null)!
+        expect(matchesAgentSessionsNarrowing(row({origin: "trigger"}), chat)).toBe(false)
+        expect(matchesAgentSessionsNarrowing(row(), chat)).toBe(true)
+        const automation = agentSessionsNarrowing({...all, type: "automation"}, null)!
+        expect(matchesAgentSessionsNarrowing(row(), automation)).toBe(false)
+        expect(matchesAgentSessionsNarrowing(row({origin: "trigger"}), automation)).toBe(true)
+        const noChildren = agentSessionsNarrowing({...all, childSessions: false}, null)!
+        expect(matchesAgentSessionsNarrowing(row({origin: "calling_session"}), noChildren)).toBe(
+            false,
+        )
+    })
+
+    it("follows the Last activity window", () => {
+        vi.useFakeTimers()
+        vi.setSystemTime(new Date("2026-09-10T12:00:00Z"))
+        const day = agentSessionsNarrowing({...all, activity: "24h"}, null)!
+        expect(matchesAgentSessionsNarrowing(row(), day)).toBe(false)
+        expect(matchesAgentSessionsNarrowing(row({updated_at: "2026-09-10T08:00:00Z"}), day)).toBe(
+            true,
+        )
     })
 })

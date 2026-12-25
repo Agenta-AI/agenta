@@ -1,7 +1,7 @@
 {
     "couldNotReachStore": "无法连接文件存储",
     "noStoreConfigured": "此部署可能未配置文件存储。",
-    "driveEmpty": "此云盘为空",
+    "driveEmpty": "此存储卷为空",
     "createdOnFirstRun": "在对话首次运行时创建。",
     "agentFilesLandHere": "Agent 在各个对话之间保留的文件会出现在这里。",
     "searching": "搜索中…",
@@ -15,12 +15,10 @@
     "copyFolderPath": "复制文件夹路径",
     "repositoryDetails": "仓库详情",
     "nothingHere": "这里什么都没有",
-    "dropFilesHint": "拖放文件即可上传，或使用“上传”。",
+    "dropFilesHint": "使用此存储卷的智能体可以打开这些文件。将文件拖放到此处即可上传。",
     "columnName": "名称",
-    "columnType": "类型",
     "columnSize": "大小",
     "columnModified": "修改时间",
-    "folder": "文件夹",
     "removeName": "移除 {{name}}",
     "uploadFailed": "上传失败",
     "uploaded": "已上传",
@@ -39,7 +37,6 @@
     "saving": "保存中…",
     "saved": "已保存",
     "moreActions": "更多操作",
-    "more": "更多",
     "viewApp": "查看应用",
     "viewCode": "查看代码",
     "fileAccess": "文件访问权限…",
@@ -68,5 +65,7 @@
     "uploadedName": "已上传 {{name}}",
     "uploadedFiles": "已上传 {{number}} 个文件",
     "showingHiddenFiles": "{{label}} · 正在显示隐藏文件",
-    "showingGitignoredFiles": "{{label}} · 正在显示被 git 忽略的文件"
+    "showingGitignoredFiles": "{{label}} · 正在显示被 git 忽略的文件",
+    "filter": "筛选",
+    "new": "新建"
 }

@@ -1,5 +1,5 @@
 import type {SimpleQueueTableRow} from "@agenta/entities/simpleQueue"
-import {ListTableToolbar} from "@agenta/ui/list-table"
+import {PageToolbar} from "@agenta/ui/composed"
 import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from "@agenta/ui/ui"
 
 import {QueueListTable} from "./QueueListTable"
@@ -56,7 +56,7 @@ export const QueueListContent = (props: QueueListContentProps) => {
 
     return (
         <>
-            <ListTableToolbar
+            <PageToolbar
                 search={props.search}
                 onSearchChange={props.onSearchChange}
                 searchPlaceholder="Search queues"
@@ -69,7 +69,7 @@ export const QueueListContent = (props: QueueListContentProps) => {
                             )
                         }
                     >
-                        <SelectTrigger size="sm" aria-label="Type" className="w-[140px]">
+                        <SelectTrigger size="sm" aria-label="Type" className="w-35">
                             <SelectValue />
                         </SelectTrigger>
                         <SelectContent>

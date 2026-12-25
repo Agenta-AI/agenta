@@ -9,6 +9,10 @@ Asserts:
 
 from uuid import uuid4
 
+from oss.tests.pytest.utils.sessions import session_headers
+
+from utils.plans import skip_unless_plan_offers
+
 
 def _create_account(admin_api, *, email, plan=None):
     account = {
@@ -107,6 +111,9 @@ def _provider_payload(slug):
 
 class TestOrganizationAccessAdmin:
     def test_viewer_denied_owner_allowed(self, admin_api):
+        skip_unless_plan_offers(
+            admin_api, plan="cloud_v0_business", flags=("domains", "sso")
+        )
         uid = uuid4().hex[:12]
         # Provider slugs allow only lowercase letters and hyphens.
         slug = "".join(chr(ord("a") + int(c, 16)) for c in uid)
@@ -137,9 +144,11 @@ class TestOrganizationAccessAdmin:
                 admin_api, project_id=project_id, user_id=viewer["user"]["id"]
             )
             viewer_headers = {"Authorization": f"ApiKey {viewer_key}"}
-            owner_headers = {
-                "Authorization": f"ApiKey {owner['api_keys']['key']}",
-            }
+            # Domain, SSO and organization settings writes refuse every API key: the
+            # owner signs in.
+            owner_headers = session_headers(
+                admin_api, user_id=owner["user"]["id"], email=owner_email
+            )
 
             viewer_create = admin_api(
                 "POST",

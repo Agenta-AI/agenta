@@ -12,7 +12,7 @@ from oss.src.core.gateways.llms.types import (
 
 def test_served_set_matches_the_passthrough_auth_table():
     # Every deployment kind is either served or deliberately not.
-    not_served = {LLMDeploymentKind.BEDROCK, LLMDeploymentKind.SAGEMAKER}
+    not_served = {LLMDeploymentKind.SAGEMAKER}
     assert LLM_GATEWAY_SERVED_DEPLOYMENT_KINDS | not_served == set(LLMDeploymentKind)
     assert not (LLM_GATEWAY_SERVED_DEPLOYMENT_KINDS & not_served)
     # Every served kind but the in-process mock authenticates through the table.

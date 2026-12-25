@@ -9,6 +9,10 @@
     "removeError": "メンバーを削除できませんでした",
     "removeTitle": "メンバーを削除",
     "removing": "削除しています…",
+    "resendAction": "再送信",
+    "resendConfirm": "{{name}} に新しい招待を送信しますか？",
+    "resendError": "招待を再送信できませんでした",
+    "resendTitle": "招待を再送信",
     "roleError": "ロールを変更できませんでした",
     "sendInvitation": "招待を送信",
     "sending": "送信しています…"

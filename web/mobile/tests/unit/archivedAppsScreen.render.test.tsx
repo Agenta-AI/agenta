@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import {act, createElement} from "react"
 
-import {activeUserIdAtom} from "@agenta/shared/state"
+import {activeUserIdAtom, navSimplifiedOverrideAtom} from "@agenta/shared/state"
 import {QueryClient, QueryClientProvider} from "@tanstack/react-query"
 import {createStore, Provider} from "jotai"
 import {createRoot, type Root} from "react-dom/client"
@@ -66,6 +66,8 @@ beforeEach(() => {
     root = createRoot(host)
     store = createStore()
     store.set(activeUserIdAtom, "user-1")
+    // Developer Mode off: it alone would turn every developer view on.
+    store.set(navSimplifiedOverrideAtom, true)
     api.queryWorkflows.mockReset()
     api.ensureAgentFlags.mockReset()
     window.matchMedia = ((query: string) => ({
@@ -83,9 +85,9 @@ afterEach(() => {
 })
 
 describe("archived apps route", () => {
-    it("Archived apps route shows not found without beta developer mode", async () => {
+    it("Archived apps route shows the Developer Mode screen while it is off", async () => {
         await mount()
-        expect(document.querySelector('[data-testid="not-found"]')).not.toBeNull()
+        expect(document.querySelector('[data-testid="developer-mode-required"]')).not.toBeNull()
         expect(host.textContent).not.toContain("Archived prompts")
         expect(api.queryWorkflows).not.toHaveBeenCalled()
     })

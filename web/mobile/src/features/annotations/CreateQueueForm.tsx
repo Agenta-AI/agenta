@@ -2,10 +2,10 @@ import {useEffect, useState, type FormEvent} from "react"
 
 import {useT} from "@agenta/i18n"
 import queueScreensCatalog from "@agenta/i18n/catalogs/annotation.queueScreens"
+import {LoadingButton} from "@agenta/ui/composed"
 import {
     Field,
     Input,
-    LoadingButton,
     Button,
     Select,
     SelectContent,
@@ -25,7 +25,7 @@ import {
 import {QueueEvaluatorField} from "./QueueEvaluatorField"
 
 const SectionTitle = ({children}: {children: string}) => (
-    <h3 className="m-0 text-sm font-semibold text-foreground">{children}</h3>
+    <h3 className="m-0 text-label text-foreground">{children}</h3>
 )
 
 /**

@@ -1,0 +1,6 @@
+{
+    "confirmTitle": "Voulez-vous vraiment supprimer les éléments suivants ?",
+    "cannotBeUndone": "Cette action est irréversible.",
+    "queueLabel": "File d’attente d’annotation",
+    "untitledQueue": "File d’attente sans titre"
+}

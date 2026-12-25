@@ -15,6 +15,7 @@ from uuid import uuid4
 import pytest
 
 from oss.tests.pytest.acceptance.sharing.support import (
+    service_key,
     NOT_FOUND_BODY,
     Caller,
     core_rows,
@@ -86,8 +87,8 @@ def test_browser_human_new_session_owned(sharing_cast, agents):
     assert (row["visibility"], row["owner_user_id"]) == ("private", alice.user_id)
 
 
-def test_api_key_new_session_ownerless(sharing_cast, agents):
-    key_run = exchanged_run_caller(sharing_cast.alice_key)
+def test_service_key_new_session_ownerless(sharing_cast, agents):
+    key_run = exchanged_run_caller(service_key(sharing_cast["dana"]))
     session_id = new_session_id()
 
     beat = heartbeat(

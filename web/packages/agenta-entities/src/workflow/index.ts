@@ -99,15 +99,19 @@ export {
 export {
     retrievedWorkflowRevisionQueryAtomFamily,
     retrievedWorkflowRevisionFamilyKey,
+    retrievedWorkflowRevisionQueryKey,
 } from "./state/retrievedRevision"
 export {
     BUILDER_AGENT_SLUG,
+    builderAgentModelPendingAtomFamily,
     builderAgentRevisionIdQueryAtom,
     builderAgentWorkflowIdAtom,
 } from "./state/builderAgent"
 export {
     AGENT_NEEDS_SETUP_CODE,
+    AGENT_NEEDS_SETUP_MESSAGE,
     canFixRequirement,
+    requirementFixMessage,
     isPersonalRequirement,
     modelRequirement,
     requirementAtPath,
@@ -166,6 +170,7 @@ export {
     type WorkflowRevisionsResponse,
     // URI utilities
     parseWorkflowKeyFromUri,
+    isAgentUri,
     buildWorkflowUri,
     generateSlug,
     // Workflow type utilities
@@ -506,6 +511,8 @@ export {
     applyAgentCreationPrefs,
     ensureEnabledSandbox,
     type AgentCreationPrefs,
+    DEFAULT_AGENT_TOOLS,
+    isDefaultAgentTool,
 } from "./state"
 
 // ============================================================================
@@ -523,6 +530,18 @@ export {
     /** @deprecated Use EvaluatorCatalogTemplatesResponse */
     validateAgentTemplate,
     scanAgentTemplateSource,
+    previewAgentTemplateExport,
+    exportAgentTemplate,
+    toAgentTemplateExportError,
+    AgentTemplateExportError,
+    type AgentTemplateExportArchive,
+    type AgentTemplateExportExcludedItem,
+    type AgentTemplateExportFileEntry,
+    type AgentTemplateExportMetadata,
+    type AgentTemplateExportPin,
+    type AgentTemplateExportPossibleSecret,
+    type AgentTemplateExportPreviewResult,
+    type AgentTemplateExportSelection,
     type AgentTemplateRepositoryScan,
     type AgentTemplateSource,
     type AgentTemplateSourcePin,
@@ -572,7 +591,6 @@ export {workflowSnapshotAdapter} from "./snapshotAdapter"
 export {
     ALL_TEMPLATES_CATEGORY,
     PROVIDERS,
-    SAVE_AS_TEMPLATE_MESSAGE,
     SHARE_TEMPLATE_IN_MARKETPLACE_MESSAGE,
     TEMPLATE_CATEGORY_ORDER,
     agentTemplateByKey,

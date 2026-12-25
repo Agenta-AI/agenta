@@ -8,14 +8,17 @@ from fastapi.responses import JSONResponse
 from oss.src.middlewares.auth import (
     run_agent_id_of_request,
     run_session_id_of_request,
+    runs_signed_configuration,
     SECRET_RESOLVE_GRANT,
+    SERVICE_CALLBACK_TOKEN_AUDIENCE,
+    request_audience,
     request_run_envelope,
+    run_deadline_at_of_request,
     sign_secret_token,
 )
-from oss.src.utils.env import env
+from oss.src.utils.env import env, is_unconfigured_key
 from oss.src.utils.logging import get_module_logger
 from oss.src.utils.context import get_auth_context, get_auth_scope
-from oss.src.utils.common import is_ee
 from oss.src.utils.exceptions import intercept_exceptions
 
 from oss.src.core.access.dtos import RequestCredentialKind, RunEnvelope
@@ -33,8 +36,7 @@ from oss.src.apis.fastapi.access.models import AccessRolesResponse
 if TYPE_CHECKING:
     from oss.src.core.workflows.service import WorkflowsService
 
-if is_ee():
-    from ee.src.core.access.entitlements.service import check_entitlements, Counter
+from ee.src.core.access.entitlements.service import check_entitlements, Counter
 
 
 log = get_module_logger(__name__)
@@ -90,13 +92,9 @@ async def _check_resource_access(
         allow_resource = True
 
     if resource_type == "local_secrets":
-        # EE meters local secret usage against the credits counter. OSS has no
-        # credits meter, so it just grants access to authorized callers.
-        if not is_ee():
-            return True
-
-        check, meter, _ = await check_entitlements(  # type: ignore
-            key=Counter.CREDITS_CONSUMED,  # type: ignore
+        # Local secret usage is metered against the credits counter.
+        check, meter, _ = await check_entitlements(
+            key=Counter.CREDITS_CONSUMED,
             delta=1,
         )
 
@@ -112,8 +110,6 @@ async def _check_resource_access(
 
 
 _RUNTIME_KEY_HEADER = "x-agenta-runtime-key"
-# The placeholder `env.py` falls back to when nothing is configured.
-_UNCONFIGURED_KEY = "replace-me"
 
 
 def _is_platform_runtime(request: Request) -> bool:
@@ -130,11 +126,10 @@ def _is_platform_runtime(request: Request) -> bool:
         return False
 
     expected = env.agenta.services_internal_key
-    # A deployment that configured nothing keeps the well-known placeholder, which anyone
-    # could send. Treat it as "no runtime configured" rather than as a secret: such a
+    # An unset, blank or placeholder key means "no runtime configured": such a
     # deployment issues no grant at all, which costs it only the ability to run against
     # write-only secrets — off by default — and never hands the ability to a stranger.
-    if not expected or expected == _UNCONFIGURED_KEY:
+    if is_unconfigured_key(expected):
         return False
 
     return compare_digest(presented.encode("utf-8"), expected.encode("utf-8"))
@@ -148,8 +143,12 @@ def _run_credential_grants(request: Request, *, action: Optional[str]) -> List[s
     starts a run), or the caller already holds the grant on a verified Secret token and
     is refreshing it (the runner, every few heartbeats). A session or ApiKey principal
     reaching this route directly gets neither, which is what keeps a member who may run a
-    service from reading write-only values by asking for a credential.
+    service from reading write-only values by asking for a credential. An audience-bound
+    credential never receives grants.
     """
+    if request_audience(request) is not None:
+        return []
+
     if action == "run_service" and _is_platform_runtime(request):
         return [SECRET_RESOLVE_GRANT]
 
@@ -158,6 +157,220 @@ def _run_credential_grants(request: Request, *, action: Optional[str]) -> List[s
         for grant in getattr(request.state, "token_grants", ()) or ()
         if grant == SECRET_RESOLVE_GRANT
     ]
+
+
+# What a service-callback credential may ask about: its run permission, and whether its
+# principal may edit evaluators (a service asks before it runs code sent in a request).
+# The answer mints a credential with the same audience and no grants.
+_SERVICE_CALLBACK_ACTIONS = frozenset(
+    {"run_service", "edit_evaluators", "edit_workflows"}
+)
+
+
+async def verify_permission_checks(
+    request: Request,
+    *,
+    action: Optional[str],
+    resource_type: Optional[str],
+    scope_type: Optional[str] = None,
+    scope_id: Optional[UUID] = None,
+    configuration_digest: Optional[str] = None,
+) -> None:
+    ctx = get_auth_context()
+    caller_audience = request_audience(request)
+
+    # No cache stores the answer: every exchange decides again (F4), so a deleted
+    # key or a removed member is refused on its next exchange. The credential is
+    # minted only after the three checks allow.
+    try:
+        if not action or not resource_type:
+            log.warn("Missing required parameters: action, resource_type")
+            raise Deny()
+
+        if caller_audience is not None:
+            if (
+                caller_audience != SERVICE_CALLBACK_TOKEN_AUDIENCE
+                or action not in _SERVICE_CALLBACK_ACTIONS
+                or resource_type != "service"
+            ):
+                log.warn("Audience-bound credential check denied")
+                raise Deny()
+
+        # CHECK PERMISSION 1/3: SCOPE
+        allow_scope = await _check_scope_access(
+            scope_type=scope_type,
+            scope_id=scope_id,
+        )
+        if not allow_scope:
+            log.warn("Scope access denied")
+            raise Deny()
+
+        # CHECK PERMISSION 2/3: ACTION, for the request's principal
+        access = get_request_access()
+        if access is None:
+            raise Deny()
+        permission = Permission(action)
+        # A service asks for `edit_workflows` before it runs a configuration from its
+        # request body. A saved revision the API signed into this credential is no edit:
+        # its caller needs the run permission only.
+        if (
+            permission == Permission.EDIT_WORKFLOWS
+            and resource_type == "service"
+            and access.credential_kind == RequestCredentialKind.RUN_CREDENTIAL
+            and runs_signed_configuration(request, digest=configuration_digest)
+        ):
+            permission = Permission.RUN_SERVICE
+        decision = await get_access_service().check_request(
+            access=access,
+            action=permission,
+            project_id=ctx.scope.project_id,
+        )
+        if not decision.allowed:
+            log.warn("Action access denied")
+            # The refusal says why (`not_member`, `principal_inactive`, ...).
+            raise Deny(
+                access_denied_error(
+                    decision=decision,
+                    principal_kind=access.principal.kind,
+                    project_id=ctx.scope.project_id,
+                ).model_dump(exclude_none=True)
+            )
+
+        # CHECK PERMISSION 3/3: RESOURCE
+        allow_resource = await _check_resource_access(
+            resource_type=resource_type,
+        )
+        if isinstance(allow_resource, bool):
+            if allow_resource is not True:
+                log.warn("Resource access denied")
+                raise Deny()
+        elif isinstance(allow_resource, int):
+            if allow_resource <= 0:
+                log.warn("Resource access denied")
+                raise Deny()
+        else:
+            log.warn("Resource access denied")
+            raise Deny()
+
+    except Deny:
+        raise
+    except Exception as exc:  # pylint: disable=broad-except
+        log.warn(exc)
+        raise Deny() from exc
+
+
+async def _resolve_run_agent_id(
+    request: Request,
+    *,
+    workflows_service: Optional["WorkflowsService"],
+    envelope: RunEnvelope,
+    workflow_id: Optional[UUID],
+) -> Optional[UUID]:
+    """The `run_agent_id` claim of the credential this exchange returns. A run
+    credential carries its own claim on, unchanged. A first mint (a turn the agent
+    service runs for an API key or a browser session) gets the agent the service
+    names, only after the API resolves it in the caller's project and the caller
+    may run it."""
+    access = get_request_access()
+    if (
+        access is not None
+        and access.credential_kind == RequestCredentialKind.RUN_CREDENTIAL
+    ):
+        return run_agent_id_of_request(request)
+    if workflow_id is None or workflows_service is None:
+        return None
+    run_agent_id = await workflows_service.resolve_run_agent_id(
+        project_id=envelope.authority.project_id,
+        envelope=envelope,
+        references={"workflow": {"id": str(workflow_id)}},
+    )
+    if run_agent_id is not None:
+        # A first mint starts a run: its static agent's drive exists before the
+        # runner signs the run's drives.
+        await workflows_service.ensure_static_agent_drive(
+            project_id=envelope.authority.project_id,
+            envelope=envelope,
+            artifact_id=run_agent_id,
+        )
+    return run_agent_id
+
+
+async def _resolve_run_session_id(
+    request: Request,
+    *,
+    envelope: RunEnvelope,
+    session_id: Optional[str],
+) -> Optional[str]:
+    """The `run_session_id` claim of the credential this exchange returns. A run
+    credential carries its own claim on, unchanged, and never takes the named
+    session. A first mint (a turn the agent service runs for an API key or a
+    browser session) names the turn's session only when `bind_run_session` allows
+    it."""
+    access = get_request_access()
+    if (
+        access is not None
+        and access.credential_kind == RequestCredentialKind.RUN_CREDENTIAL
+    ):
+        return run_session_id_of_request(request)
+    return await bind_run_session(envelope=envelope, session_id=session_id)
+
+
+async def mint_run_credential(
+    request: Request,
+    *,
+    grants: Optional[List[str]],
+    workflows_service: Optional["WorkflowsService"] = None,
+    workflow_id: Optional[UUID] = None,
+    item_keys: Optional[List[str]] = None,
+    session_id: Optional[str] = None,
+) -> str:
+    ctx = get_auth_context()
+    caller_audience = request_audience(request)
+    # The new credential copies the caller's run envelope and audience: same
+    # principal, same authority, same run, same confinement. It never upgrades
+    # a principal or widens an audience-bound token.
+    envelope = request_run_envelope(request)
+    if envelope is None:
+        raise Deny()
+
+    run_accounts = (
+        None
+        if caller_audience is not None
+        else await exchange_run_accounts(
+            request,
+            envelope=envelope,
+            workflow_id=workflow_id,
+            item_keys=item_keys,
+        )
+    )
+    run_agent_id = await _resolve_run_agent_id(
+        request,
+        workflows_service=workflows_service,
+        envelope=envelope,
+        workflow_id=workflow_id,
+    )
+    run_session_id = await _resolve_run_session_id(
+        request,
+        envelope=envelope,
+        session_id=session_id,
+    )
+    secret_token = await sign_secret_token(
+        run_accounts=run_accounts,
+        user_id=str(ctx.scope.user_id),
+        user_email=getattr(request.state, "user_email", None),
+        project_id=str(ctx.scope.project_id),
+        organization_id=str(ctx.scope.organization_id),
+        organization_name=getattr(request.state, "organization_name", None),
+        grants=grants or None,
+        audience=caller_audience,
+        envelope=envelope,
+        run_agent_id=run_agent_id,
+        run_session_id=run_session_id,
+        # A renewal keeps the deadline of the run credential it renews. Only a
+        # caller that is not a run credential starts a new deadline.
+        run_deadline_at=run_deadline_at_of_request(request),
+    )
+    return f"Secret {secret_token}"
 
 
 class AccessRouter:
@@ -186,51 +399,21 @@ class AccessRouter:
     async def _run_agent_id_of_exchange(
         self, request: Request, *, envelope: RunEnvelope, workflow_id: Optional[UUID]
     ) -> Optional[UUID]:
-        """The `run_agent_id` claim of the credential this exchange returns. A run
-        credential carries its own claim on, unchanged. A first mint (a turn the agent
-        service runs for an API key or a browser session) gets the agent the service
-        names, only after the API resolves it in the caller's project and the caller
-        may run it."""
-
-        access = get_request_access()
-        if (
-            access is not None
-            and access.credential_kind == RequestCredentialKind.RUN_CREDENTIAL
-        ):
-            return run_agent_id_of_request(request)
-        if workflow_id is None or self.workflows_service is None:
-            return None
-        run_agent_id = await self.workflows_service.resolve_run_agent_id(
-            project_id=envelope.authority.project_id,
+        return await _resolve_run_agent_id(
+            request,
+            workflows_service=self.workflows_service,
             envelope=envelope,
-            references={"workflow": {"id": str(workflow_id)}},
+            workflow_id=workflow_id,
         )
-        if run_agent_id is not None:
-            # A first mint starts a run: its static agent's drive exists before the
-            # runner signs the run's drives.
-            await self.workflows_service.ensure_static_agent_drive(
-                project_id=envelope.authority.project_id,
-                envelope=envelope,
-                artifact_id=run_agent_id,
-            )
-        return run_agent_id
 
     async def _run_session_id_of_exchange(
         self, request: Request, *, envelope: RunEnvelope, session_id: Optional[str]
     ) -> Optional[str]:
-        """The `run_session_id` claim of the credential this exchange returns. A run
-        credential carries its own claim on, unchanged, and never takes the named
-        session. A first mint (a turn the agent service runs for an API key or a
-        browser session) names the turn's session only when `bind_run_session` allows
-        it."""
-
-        access = get_request_access()
-        if (
-            access is not None
-            and access.credential_kind == RequestCredentialKind.RUN_CREDENTIAL
-        ):
-            return run_session_id_of_request(request)
-        return await bind_run_session(envelope=envelope, session_id=session_id)
+        return await _resolve_run_session_id(
+            request,
+            envelope=envelope,
+            session_id=session_id,
+        )
 
     @intercept_exceptions()
     async def fetch_roles(self) -> AccessRolesResponse:
@@ -263,6 +446,7 @@ class AccessRouter:
         workflow_id: Optional[UUID] = Query(None),
         item_keys: Optional[List[str]] = Query(None),
         session_id: Optional[str] = Query(None),
+        configuration_digest: Optional[str] = Query(None),
     ):
         """Evaluate a permission against the AUTHENTICATED scope.
 
@@ -275,69 +459,19 @@ class AccessRouter:
         `session_id` is the session of the turn the agent service starts. A first mint
         writes it as the `run_session_id` claim only when `bind_run_session` allows; a
         renewal ignores it and carries its own claim.
+
+        `configuration_digest` is the digest of the configuration the agent service is
+        about to run, sent with `action=edit_workflows`. When it equals the one in the
+        run credential, the run permission is enough.
         """
-        ctx = get_auth_context()
-        project_id = str(ctx.scope.project_id)
-        user_id = str(ctx.scope.user_id)
-
-        # No cache stores the answer: every exchange decides again (F4), so a deleted
-        # key or a removed member is refused on its next exchange. The credential is
-        # minted only after the three checks allow.
-        try:
-            if not action or not resource_type:
-                log.warn("Missing required parameters: action, resource_type")
-                raise Deny()
-
-            # CHECK PERMISSION 1/3: SCOPE
-            allow_scope = await _check_scope_access(
-                scope_type=scope_type,
-                scope_id=scope_id,
-            )
-            if not allow_scope:
-                log.warn("Scope access denied")
-                raise Deny()
-
-            # CHECK PERMISSION 2/3: ACTION, for the request's principal
-            access = get_request_access()
-            if access is None:
-                raise Deny()
-            decision = await get_access_service().check_request(
-                access=access,
-                action=Permission(action),
-                project_id=ctx.scope.project_id,
-            )
-            if not decision.allowed:
-                log.warn("Action access denied")
-                # The refusal says why (`not_member`, `principal_inactive`, ...).
-                raise Deny(
-                    access_denied_error(
-                        decision=decision,
-                        principal_kind=access.principal.kind,
-                        project_id=ctx.scope.project_id,
-                    ).model_dump(exclude_none=True)
-                )
-
-            # CHECK PERMISSION 3/3: RESOURCE
-            allow_resource = await _check_resource_access(
-                resource_type=resource_type,
-            )
-            if isinstance(allow_resource, bool):
-                if allow_resource is not True:
-                    log.warn("Resource access denied")
-                    raise Deny()
-            elif isinstance(allow_resource, int):
-                if allow_resource <= 0:
-                    log.warn("Resource access denied")
-                    raise Deny()
-            else:
-                log.warn("Resource access denied")
-                raise Deny()
-
-        except Deny:
-            raise
-        except Exception as exc:  # pylint: disable=broad-except
-            log.warn(exc)
-            raise Deny() from exc
+        await verify_permission_checks(
+            request,
+            action=action,
+            resource_type=resource_type,
+            scope_type=scope_type,
+            scope_id=scope_id,
+            configuration_digest=configuration_digest,
+        )
 
         # Always mint a fresh ephemeral Secret token (same scope, new expiry) so the
         # returned credential is uniformly short-lived and renewable — never echoing an
@@ -350,35 +484,18 @@ class AccessRouter:
         #
         # `without_grants` asks for the same credential with no grant at all. The code
         # evaluator sandbox runs user-written code, and this is the credential it holds.
+        caller_audience = request_audience(request)
         grants = (
             []
-            if without_grants is True
+            if (without_grants is True or caller_audience is not None)
             else _run_credential_grants(request, action=action)
         )
-        # The new credential copies the caller's run envelope: same principal, same
-        # authority, same run. It never upgrades a principal.
-        envelope = request_run_envelope(request)
-        if envelope is None:
-            raise Deny()
-        secret_token = await sign_secret_token(
-            run_accounts=await exchange_run_accounts(
-                request,
-                envelope=envelope,
-                workflow_id=workflow_id,
-                item_keys=item_keys,
-            ),
-            user_id=user_id,
-            user_email=getattr(request.state, "user_email", None),
-            project_id=project_id,
-            organization_id=str(ctx.scope.organization_id),
-            organization_name=getattr(request.state, "organization_name", None),
-            grants=grants or None,
-            envelope=envelope,
-            run_agent_id=await self._run_agent_id_of_exchange(
-                request, envelope=envelope, workflow_id=workflow_id
-            ),
-            run_session_id=await self._run_session_id_of_exchange(
-                request, envelope=envelope, session_id=session_id
-            ),
+        credentials = await mint_run_credential(
+            request,
+            grants=grants,
+            workflows_service=self.workflows_service,
+            workflow_id=workflow_id,
+            item_keys=item_keys,
+            session_id=session_id,
         )
-        return Allow(f"Secret {secret_token}")
+        return Allow(credentials)

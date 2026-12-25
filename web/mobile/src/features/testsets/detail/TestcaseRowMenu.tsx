@@ -1,5 +1,6 @@
 import {useRef, useState} from "react"
 
+import {DotsVerticalIcon} from "@agenta/ui/icons"
 import {
     Button,
     DropdownMenu,
@@ -8,7 +9,7 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from "@agenta/ui/ui"
-import {Copy, DotsThreeVertical, ListChecks, PencilSimple, Trash} from "@phosphor-icons/react"
+import {Copy, ListChecks, PencilSimple, Trash} from "@phosphor-icons/react"
 
 import {TestcaseQueuePicker} from "./TestcaseQueuePicker"
 
@@ -52,12 +53,12 @@ export const TestcaseRowMenu = ({
                         // The row opens the drawer on click; the menu must not.
                         onClick={(event) => event.stopPropagation()}
                     >
-                        <DotsThreeVertical aria-hidden className="size-3.5" weight="bold" />
+                        <DotsVerticalIcon aria-hidden />
                     </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent
                     align="end"
-                    className="w-[180px]"
+                    className="w-60"
                     onClick={(event) => event.stopPropagation()}
                     onCloseAutoFocus={(event) => {
                         if (!openingQueue.current) return

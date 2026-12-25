@@ -3,6 +3,7 @@ import {createStore} from "jotai"
 import {describe, expect, it, vi} from "vitest"
 
 import {
+    failPendingTaskAtom,
     pendingTasksAtom,
     sendPendingTaskAtom,
     stashPendingTaskAtom,
@@ -22,6 +23,22 @@ const task = {
 }
 
 describe("mobile Home task admission", () => {
+    it("marks a task given up on the checks wait, and a send attempt clears the mark", async () => {
+        const store = createStore()
+        store.set(stashPendingTaskAtom, {sessionId: "slow", task})
+        store.set(failPendingTaskAtom, "slow")
+        expect(store.get(pendingTasksAtom).slow).toEqual({
+            ...task,
+            delivery: "failed",
+            waitedOut: true,
+        })
+        const send = vi.fn().mockRejectedValueOnce(new Error("refused"))
+        await store.set(sendPendingTaskAtom, {sessionId: "slow", send, retry: true})
+        expect(send).toHaveBeenCalledWith({...task, delivery: "sending"})
+        // A send that failed waits for the person's retry; it is not sent again by itself.
+        expect(store.get(pendingTasksAtom).slow).toEqual({...task, delivery: "failed"})
+    })
+
     it("retains failed text/files and retries only explicitly, clearing on success", async () => {
         const store = createStore()
         store.set(stashPendingTaskAtom, {sessionId: "one", task})

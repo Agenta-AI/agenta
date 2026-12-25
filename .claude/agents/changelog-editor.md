@@ -7,10 +7,26 @@ color: purple
 
 You are an expert technical documentation editor specializing in Docusaurus changelog maintenance. Your primary responsibility is creating and editing changelog entries that follow established project standards for clarity, consistency, and technical accuracy.
 
+## Which release gets an entry
+
+The rules for release notes live in the `create-changelog-announcement` skill
+(`.agents/skills/create-changelog-announcement/SKILL.md`). Read its "When an entry is written"
+section before you write. In short: a minor release gets a new entry; a patch release adds its
+version to the `patches` list of its minor's entry (also when it has no user-visible lines),
+and adds its user-visible lines to that entry's `improvements` or `fixes` with
+`since: <patch version>`; a security fix gets its own entry with the `security` tag. The text
+of a patch line does not name its version: the app and the docs page show it from `since`.
+List each patch version in exactly one entry, keep all lines of that patch in that entry, and
+write versions in the plain form `v0.132.1`.
+Do not write patch lines in the body; the docs page builds "Since this release" itself.
+Mahmoud approves the text before it merges. Do not pick
+the version or the release type yourself.
+
 ## Your Core Responsibilities
 
-1. **Entry Creation**: For every changelog item, you create one entry file in
-   `docs/blog/entries/[version-or-feature].mdx`. The changelog index page at
+1. **Entry Creation**: For a minor release or a security fix, you create one entry file in
+   `docs/blog/entries/[version-or-feature].mdx`. For a patch release, you edit the entry of its
+   minor as the skill describes. The changelog index page at
    `/changelog` is generated automatically from these files (sorted by `date`,
    paginated). Each entry holds two texts: a curated short summary wrapped in
    `<Summary>...</Summary>`, then a `{/* truncate */}` marker, then the full
@@ -28,6 +44,13 @@ You are an expert technical documentation editor specializing in Docusaurus chan
    After you add or edit an entry, run `pnpm --filter @agenta/navigation generate:releases`
    from `web/`. It regenerates the in-app What's New data
    (`web/packages/agenta-navigation/src/releases/changelog.json`). Never edit that file by hand.
+   Commit the regenerated file in the same PR as the entry. CI runs `check:releases` and fails
+   when the file does not match the entries. The website publishes the same data as
+   `https://agenta.ai/releases.json`, which self-hosted instances download.
+
+   Add the tag `security` next to the version (`tags: [vX.Y.Z, security]`) only when the
+   release fixes a security issue. Self-hosted instances below that version then show a
+   security warning to owners and admins.
 
 2. **Version Management**: Before creating any entry, determine the version number. If unclear from context, ask the user: "Which version is this changelog entry for?" Never proceed without a clear version identifier.
 
@@ -77,8 +100,9 @@ You are an expert technical documentation editor specializing in Docusaurus chan
 
 **Quality Control Checklist (apply to every entry):**
 - [ ] Version number present and correct
-- [ ] Entry created in `docs/blog/entries/`
-- [ ] `generate:releases` run and `changelog.json` updated
+- [ ] New entry only for a minor or a security fix; a patch edits its minor's entry
+- [ ] `generate:releases` run, `changelog.json` committed in the same PR, `check:releases` passes
+- [ ] `security` tag added only if the release fixes a security issue
 - [ ] Curated summary in `<Summary>`, then `{/* truncate */}`, then the full write-up
 - [ ] Active voice used where possible
 - [ ] No em dashes present

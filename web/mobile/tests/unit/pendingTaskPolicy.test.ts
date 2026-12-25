@@ -117,6 +117,31 @@ describe("pendingTaskDecision", () => {
             ).toBe("hold")
         })
 
+        it("sends a task given up on the bound once the checks answer late", () => {
+            // A slow first load, not an outage: the message goes out by itself.
+            expect(
+                pendingTaskDecision(
+                    gate({waitedOut: true, modelKeyLoading: false, modelKeyWaitedMs: 0}),
+                ),
+            ).toBe("send")
+        })
+
+        it("never abandons a given-up task a second time while the checks still load", () => {
+            expect(
+                pendingTaskDecision(
+                    gate({
+                        waitedOut: true,
+                        modelKeyLoading: true,
+                        modelKeyWaitedMs: MODEL_KEY_WAIT_LIMIT_MS * 3,
+                    }),
+                ),
+            ).toBe("hold")
+        })
+
+        it("keeps a given-up task held when the answer is a missing model", () => {
+            expect(pendingTaskDecision(gate({waitedOut: true, modelBlocked: true}))).toBe("hold")
+        })
+
         it("waits out hydration before the vault bound can fire", () => {
             // Hydration is checked first: a slow transcript must not be read as a vault outage.
             expect(

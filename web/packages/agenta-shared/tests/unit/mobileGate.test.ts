@@ -42,15 +42,6 @@ const docHeaders = (ua: string, extra: Record<string, string> = {}) => ({
 })
 
 describe("isMobileDevice", () => {
-    it("leaves a token-bearing auth link on desktop", () => {
-        // mapDesktopToMobile returns a bare /m/auth, so a redirect would drop the token.
-        expect(
-            decideDesktopGate(
-                input({pathname: "/auth", search: "?token=abc123", headers: docHeaders(MOBILE_UA)}),
-            ),
-        ).toEqual({kind: "pass"})
-    })
-
     // axiosConfig's 403 handler sends the user to /auth?auth_error=… so they can complete
     // required SSO; mapDesktopToMobile returns a bare /m/auth and would drop the reason.
     it("leaves a policy auth_error link on desktop", () => {
@@ -65,12 +56,6 @@ describe("isMobileDevice", () => {
                 ),
             ).toEqual({kind: "pass"})
         }
-    })
-
-    it("still redirects a plain auth link with no token", () => {
-        expect(
-            decideDesktopGate(input({pathname: "/auth", headers: docHeaders(MOBILE_UA)})),
-        ).toEqual({kind: "redirect", location: "/m/auth"})
     })
 
     it("trusts sec-ch-ua-mobile ?1 over a desktop UA", () => {
@@ -125,7 +110,7 @@ describe("isDocumentNavigation", () => {
 describe("mapDesktopToMobile", () => {
     it("maps desktop auth to the mobile sign-in page", () => {
         expect(mapDesktopToMobile("/auth", "")).toBe("/m/auth")
-        expect(mapDesktopToMobile("/auth/reset-password", "")).toBe("/m/auth")
+        expect(mapDesktopToMobile("/auth/reset-password", "")).toBe("/m/auth/reset-password")
     })
     it("maps an observability session deep link to the mobile chat", () => {
         expect(mapDesktopToMobile("/w/ws1/p/pr1/observability", "?session=abc&span=s1")).toBe(
@@ -160,6 +145,56 @@ describe("mapDesktopToMobile", () => {
         expect(mapDesktopToMobile("/w", "")).toBe("/m/")
         expect(mapDesktopToMobile("/w/ws1", "")).toBe("/m/")
         expect(mapDesktopToMobile("/settings", "")).toBe("/m/")
+    })
+})
+
+describe("mapDesktopToMobile — legacy desktop URLs", () => {
+    const legacy = (path: string) => {
+        const url = new URL(path, "http://localhost")
+        return mapDesktopToMobile(url.pathname, url.search, {developerViews: true})
+    }
+    const cases: [string, string][] = [
+        // tracing.py builds this link for every SDK trace.
+        ["/w/ws1/p/pr1/observability?trace=t1", "/m/w/ws1/p/pr1/observability?trace=t1"],
+        [
+            "/w/ws1/p/pr1/observability?trace=t1&span=s1&x=1",
+            "/m/w/ws1/p/pr1/observability?trace=t1&span=s1",
+        ],
+        // evaluations/runs.py; no cookie is read, so a fresh browser lands on the run.
+        ["/w/ws1/p/pr1/evaluations/results/run1", "/m/w/ws1/p/pr1/evaluations/results/run1"],
+        // organization_service.py emails this link.
+        ["/w/org1/p/pr1/settings?tab=workspace", "/m/w/org1/p/pr1/settings?tab=workspace"],
+        ["/settings", "/m/"],
+        ["/workspaces/accept?token=t&organization_id=o1", "/m/auth?token=t&organization_id=o1"],
+        ["/workspaces/accept", "/m/invite"],
+        ["/post-signup", "/m/"],
+        ["/ws1/apps/app1", "/m/"],
+        ["/no/such/page?secret=s", "/m/"],
+        [
+            "/auth?token=t&email=a%40b.c&organization_id=o&workspace_id=w&project_id=p",
+            "/m/auth?token=t&email=a%40b.c&organization_id=o&workspace_id=w&project_id=p",
+        ],
+        ["/auth?auth_error=sso_required", "/m/auth?auth_error=sso_required"],
+        [
+            "/auth/reset-password?token=t&tenantId=public",
+            "/m/auth/reset-password?token=t&tenantId=public",
+        ],
+        [
+            "/auth/callback/sso:acme:okta?code=c&state=s",
+            "/m/auth/callback/sso:acme:okta?code=c&state=s",
+        ],
+        ["/auth/verify-email?x=1", "/m/auth?x=1"],
+    ]
+
+    it.each(cases)("maps %s → %s", (path, expected) => {
+        expect(legacy(path)).toBe(expected)
+    })
+
+    it("names no /m page for a path it sends to the root, so the proxy can log it", () => {
+        expect(mobileRouteFor("/no/such/page", "", {developerViews: true})).toBeNull()
+        expect(
+            mobileRouteFor("/w/ws1/p/pr1/evaluations/results/run1", "", {developerViews: true}),
+        ).toBe("/m/w/ws1/p/pr1/evaluations/results/run1")
     })
 })
 
@@ -198,7 +233,7 @@ describe("mobileRouteFor", () => {
         ["/w/ws1/p/pr1/apps/archived", "", null],
         ["/w/ws1/p/pr1/agents/archived", "", null],
         ["/settings", "", null],
-        ["/workspaces/accept", "", null],
+        ["/workspaces/accept", "", "/m/invite"],
         // A website template link opens that template's setup step on /m.
         ["/w", "?template=pr-reviewer", "/m/?template=pr-reviewer"],
         [
@@ -277,13 +312,6 @@ describe("decideDesktopGate — Classic mode vs the device gate", () => {
 
     it("still sends a phone to /m when Classic mode is off", () => {
         expect(decideDesktopGate(onPhone("0", {pathname: "/w/ws1/p/pr1/agents"}))).toEqual({
-            kind: "redirect",
-            location: "/m/w/ws1/p/pr1/agents",
-        })
-    })
-
-    it("still sends a phone to /m when the preference is unknown", () => {
-        expect(decideDesktopGate(onPhone(undefined, {pathname: "/w/ws1/p/pr1/agents"}))).toEqual({
             kind: "redirect",
             location: "/m/w/ws1/p/pr1/agents",
         })
@@ -452,24 +480,6 @@ describe("decideDesktopGate", () => {
             ),
         ).toEqual({kind: "pass"})
     })
-    it("hands a mobile-started callback to /m", () => {
-        const i = input({
-            pathname: "/auth/callback/google",
-            search: "?code=abc&state=xyz",
-            headers: docHeaders(MOBILE_UA),
-        })
-        i.cookie = (name) => (name === MOBILE_AUTH_CALLBACK_COOKIE ? "1" : undefined)
-        expect(decideDesktopGate(i)).toEqual({
-            kind: "redirect",
-            location: "/m/auth/callback/google?code=abc&state=xyz",
-        })
-    })
-
-    it("leaves an ordinary callback alone", () => {
-        const i = input({pathname: "/auth/callback/google", headers: docHeaders(MOBILE_UA)})
-        expect(decideDesktopGate(i)).toEqual({kind: "pass"})
-    })
-
     it("lets ?view=desktop win over the callback marker", () => {
         const i = input({
             pathname: "/auth/callback/google",
@@ -483,11 +493,6 @@ describe("decideDesktopGate", () => {
             clearCookie: MOBILE_OPTIN_COOKIE,
             location: "/auth/callback/google",
         })
-    })
-    it("redirects mobile devices on desktop /auth to the mobile sign-in", () => {
-        expect(
-            decideDesktopGate(input({pathname: "/auth", headers: docHeaders(MOBILE_UA)})),
-        ).toEqual({kind: "redirect", location: "/m/auth"})
     })
     it("honors the opt-out cookie", () => {
         const i = input({headers: docHeaders(MOBILE_UA)})
@@ -623,6 +628,11 @@ describe("decideDesktopGate — signed-out desktop visitor", () => {
 })
 
 describe("decideMobileGate", () => {
+    const cookiesOf =
+        (jar: Record<string, string>): GateInput["cookie"] =>
+        (name) =>
+            jar[name]
+
     it("lets a desktop browser stay on /m", () => {
         expect(
             decideMobileGate(
@@ -673,23 +683,15 @@ describe("decideMobileGate", () => {
         })
     })
 
-    it("bounces a Classic-mode-ON user out of /m, phone included", () => {
-        // The switch says "full desktop app", so it outranks the device heuristic here exactly
-        // as `wantsClassic` does on the desktop half.
-        const i = input({
-            pathname: "/w/ws1/p/pr1/sessions/abc",
-            headers: docHeaders(MOBILE_UA),
-        })
-        i.cookie = (name) => (name === CLASSIC_MODE_COOKIE ? "1" : undefined)
-        expect(decideMobileGate(i)).toEqual({
-            kind: "redirect",
-            location: "/w/ws1/p/pr1/observability?session=abc",
-        })
-
-        // And the desktop half must keep them there, or the two gates loop.
-        expect(decideDesktopGate({...i, pathname: "/w/ws1/p/pr1/observability"})).toEqual({
-            kind: "pass",
-        })
+    it("never sends a Classic-mode-ON user to the desktop, on any page or device", () => {
+        const classic = cookiesOf({[CLASSIC_MODE_COOKIE]: "1"})
+        for (const ua of [DESKTOP_UA, MOBILE_UA]) {
+            for (const pathname of ["/", "/w", "/w/ws1/p/pr1/sessions/abc", "/w/ws1/p/pr1/apps"]) {
+                expect(
+                    decideMobileGate(input({pathname, headers: docHeaders(ua), cookie: classic})),
+                ).toEqual({kind: "pass"})
+            }
+        }
     })
 
     it("keeps a Classic-mode-ON user on /m when they opted in", () => {
@@ -822,10 +824,8 @@ describe("invite links", () => {
         expect(decideMobileGate(input({pathname: "/invite", headers, cookie: classic}))).toEqual({
             kind: "pass",
         })
-        // A plain sign-in visit still follows the preference.
         expect(decideMobileGate(input({pathname: "/auth", headers, cookie: classic}))).toEqual({
-            kind: "redirect",
-            location: "/auth",
+            kind: "pass",
         })
     })
 })

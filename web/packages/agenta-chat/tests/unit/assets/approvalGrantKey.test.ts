@@ -6,8 +6,8 @@
  *  1. the card's name — `partToolName` off the tool part (ApprovalDock.tsx:61), built either live
  *     by the SDK egress (`_approval_tool_name`, stream.py:817-833) or on reload by
  *     `transcriptToMessages`;
- *  2. the grant key — `gateRulePattern` (toolPermission.ts:138) applied to that name VERBATIM,
- *     written into `harness.permissions.allow` by `withHarnessToolAllow`;
+ *  2. the grant key — `findGrantTarget` (toolPermission.ts) applied to that name VERBATIM for a
+ *     harness tool, written into `harness.permissions.allow` by `withGrantTargetAllowed`;
  *  3. the wire filter — `wire_author_permission_rules` (permission_rules.py:39) drops `mcp__`
  *     patterns on the way to the runner;
  *  4. the runner — `ruleMatches` compares the surviving pattern against `gate.toolName`
@@ -20,16 +20,18 @@
  *
  * The break this pins: replay used to name a gate from the durable `tool_call` row, which under an
  * MCP-routing harness is `mcp.agenta-tools.commit_revision`. That is a different string at every
- * link — a different label, a grant key the runner can never match, and (worse) a name that walks
- * straight past the platform-op guard that exists to keep `commit_revision` always gated.
+ * link — a different label, and a harness rule the runner can never match.
+ *
+ * An Agenta tool (`commit_revision`, `test_run`, `create_schedule`) has no harness rule at all: its
+ * own permission lives in the agent's `agenta_tools` entry, which outranks any rule at the runner.
  */
 import type {SessionRecord} from "@agenta/entities/session"
 import {
-    findGrantableHarnessTool,
-    gateRulePattern,
+    findGrantTarget,
+    grantTargetAllowed,
     readHarnessAllowList,
-    withHarnessToolAllow,
-} from "@agenta/entity-ui/drill-in"
+    withGrantTargetAllowed,
+} from "@agenta/entity-ui/tool-permission"
 import {describe, expect, it} from "vitest"
 
 import arabicPoetryRecords from "./__fixtures__/arabicPoetrySession.json"
@@ -113,25 +115,39 @@ describe("the card's tool name is the runner's gate name", () => {
             }
         })
 
-        it(`${golden.name}: no replayed gate can write a permission key at all`, () => {
-            // Every gate in these goldens is a platform op (commit_revision, test_run,
-            // create_schedule), and those must stay gated forever — `gateRulePattern` returns null,
-            // so the dock hides "always allow" and no key is written on either path.
-            for (const [toolCallId, part] of replayedGates(golden.records)) {
-                expect(gateRulePattern(partToolName(part as never)), toolCallId).toBeNull()
+        it(`${golden.name}: every replayed gate writes the agenta_tools entry, never a rule`, () => {
+            // Every gate in these goldens is an Agenta tool (commit_revision, test_run,
+            // create_schedule). With the op in the agent's entry, the grant writes that entry.
+            const gates = [...replayedGates(golden.records)].map(([toolCallId, part]) => ({
+                toolCallId,
+                toolName: partToolName(part as never),
+            }))
+            const config = {
+                agent: {
+                    harness: {permissions: {allow: []}},
+                    tools: [
+                        {
+                            type: "agenta_tools",
+                            tools: Object.fromEntries(gates.map((gate) => [gate.toolName, "ask"])),
+                        },
+                    ],
+                },
+            }
+            for (const {toolCallId, toolName} of gates) {
+                expect(findGrantTarget(config, {toolName}), toolCallId).toEqual({
+                    kind: "agentaToolsEntry",
+                    op: toolName,
+                })
             }
         })
     }
 
-    it("the pre-fix name would have escaped the platform-op guard", () => {
-        // Why the name above is load-bearing rather than cosmetic. The guard matches the bare
-        // platform-op name, and Codex's wrapper is `mcp.` — only Claude's `mcp__` form is rejected
-        // by shape — so the harness-wrapped name produced a rule for a tool that must never be
-        // auto-allowed, and one no gate can match (the runner keys `commit_revision`).
-        expect(gateRulePattern("commit_revision")).toBeNull()
-        const escaped = gateRulePattern("mcp.agenta-tools.commit_revision")
-        expect(escaped).toBe("mcp.agenta-tools.commit_revision")
-        expect(runnerRuleMatches(escaped!, "commit_revision")).toBe(false)
+    it("the wrapped name never becomes a rule that matches no gate", () => {
+        // Why the name above is load-bearing rather than cosmetic. A rule keyed on Codex's
+        // `mcp.agenta-tools.commit_revision` matches nothing: the runner keys `commit_revision`.
+        expect(runnerRuleMatches("mcp.agenta-tools.commit_revision", "commit_revision")).toBe(false)
+        const noEntry = {agent: {harness: {permissions: {allow: []}}, tools: []}}
+        expect(findGrantTarget(noEntry, {toolName: "mcp.agenta-tools.commit_revision"})).toBeNull()
     })
 })
 
@@ -154,13 +170,13 @@ describe("a granted key survives the wire and matches the gate it was granted fr
 
     for (const {cardName, gateToolName} of grantable) {
         it(`${cardName}: grant key reaches the runner and matches gate.toolName=${gateToolName}`, () => {
-            const info = findGrantableHarnessTool(config, cardName)
-            expect(info).not.toBeNull()
-            expect(info!.allowed).toBe(false)
+            const target = findGrantTarget(config, {toolName: cardName})
+            expect(target?.kind).toBe("harnessRule")
+            expect(grantTargetAllowed(config, target!)).toBe(false)
 
-            const granted = withHarnessToolAllow(config, info!.pattern, true)
+            const granted = withGrantTargetAllowed(config, target!, true)
             const stored = readHarnessAllowList(granted)
-            expect(stored).toEqual([info!.pattern])
+            expect(stored).toHaveLength(1)
 
             const [key] = stored
             expect(survivesWireFilter(key)).toBe(true)
@@ -172,9 +188,10 @@ describe("a granted key survives the wire and matches the gate it was granted fr
         // Claude's form is rejected at the card. Nothing else may reach the wire filter and be
         // silently discarded there — a key that vanishes between the config and the runner reads
         // as a granted permission that never takes effect.
-        expect(gateRulePattern("mcp__linear__create_issue")).toBeNull()
+        expect(findGrantTarget(config, {toolName: "mcp__linear__create_issue"})).toBeNull()
         for (const {cardName} of grantable) {
-            expect(survivesWireFilter(gateRulePattern(cardName)!)).toBe(true)
+            const target = findGrantTarget(config, {toolName: cardName})
+            expect(target?.kind === "harnessRule" && survivesWireFilter(target.pattern)).toBe(true)
         }
     })
 })

@@ -12,6 +12,14 @@
  */
 import {useCallback, useMemo} from "react"
 
+import type {
+    SubagentDetail,
+    WorkflowConfigPart,
+    WorkflowConfigPayload,
+    WorkflowReferenceBridge,
+    WorkflowReferenceCatalogEntry,
+    WorkflowReferenceType,
+} from "@agenta/editor/drill-in"
 import type {RunnablePort} from "@agenta/entities/shared"
 import {
     discardLocalServerDataAtom,
@@ -31,14 +39,6 @@ import {createT} from "@agenta/i18n"
 import workflowReferenceCatalog from "@agenta/i18n/catalogs/entityUi.workflowReference"
 import {projectIdAtom} from "@agenta/shared/state"
 import {KNOWN_ENVELOPE_SLOTS} from "@agenta/shared/utils"
-import type {
-    SubagentDetail,
-    WorkflowConfigPart,
-    WorkflowConfigPayload,
-    WorkflowReferenceBridge,
-    WorkflowReferenceCatalogEntry,
-    WorkflowReferenceType,
-} from "@agenta/ui/drill-in"
 import {atom, getDefaultStore, useAtomValue, useSetAtom, useStore} from "jotai"
 import {atomFamily} from "jotai-family"
 import {atomWithQuery} from "jotai-tanstack-query"
@@ -46,7 +46,12 @@ import {atomWithQuery} from "jotai-tanstack-query"
 import {describeSkill} from "../SchemaControls/agentTemplate/itemDescriptors"
 import {connectionFromConfig, modelIdFromConfig} from "../SchemaControls/connectionUtils"
 import {integrationPermissionSummary} from "../SchemaControls/integrationPolicy"
-import {buildIntegrationRows} from "../SchemaControls/toolUtils"
+import {
+    buildIntegrationRows,
+    distinctIntegrationRows,
+    integrationRowsOf,
+    type IntegrationRow,
+} from "../SchemaControls/toolUtils"
 
 // Map the molecule's canonical workflow type down to the four the reference picker badges.
 function toReferenceType(t: WorkflowType | null | undefined): WorkflowReferenceType | undefined {
@@ -109,7 +114,10 @@ function summarizeRevision(revision: Workflow): {
     const provider = llm ? connectionFromConfig(llm).provider : null
     const tools = Array.isArray(cfg.tools) ? (cfg.tools as unknown[]) : []
     // The same parser the config panel uses, so picker and panel cannot disagree.
-    const integrations = buildIntegrationRows(tools).map((row) => row.integration)
+    // Apps, not accounts: an agent with two Gmail accounts uses Gmail once.
+    const integrations = distinctIntegrationRows(buildIntegrationRows(tools)).map(
+        (row) => row.integration,
+    )
     return {model, provider, integrations}
 }
 
@@ -236,17 +244,28 @@ function countWords(text: string): number {
 }
 
 /** One subagent's configuration, read off its latest revision. */
+/**
+ * One line per app, with the permission the agent granted it in the same words its own row uses.
+ * The accounts of one app can grant different permissions: then the line names none.
+ */
+export function integrationSummaries(
+    rows: IntegrationRow[],
+): {key: string; permission: string | undefined}[] {
+    return distinctIntegrationRows(rows).map((row) => {
+        const labels = new Set(
+            integrationRowsOf(rows, row).flatMap((other) =>
+                other.entry ? [integrationPermissionSummary(other.entry.permissions).label] : [],
+            ),
+        )
+        return {key: row.integration, permission: labels.size === 1 ? [...labels][0] : undefined}
+    })
+}
+
 function subagentDetailOf(revision: Workflow): SubagentDetail {
     const cfg = agentConfigOf(revision)
     const summary = summarizeRevision(revision)
     const tools = cfg && Array.isArray(cfg.tools) ? (cfg.tools as unknown[]) : []
-    const integrations = buildIntegrationRows(tools).map((row) => ({
-        key: row.integration,
-        // The permission the agent granted this app, in the same words its own row uses.
-        permission: row.entry
-            ? integrationPermissionSummary(row.entry.permissions).label
-            : undefined,
-    }))
+    const integrations = integrationSummaries(buildIntegrationRows(tools))
     const skills = (cfg && Array.isArray(cfg.skills) ? (cfg.skills as unknown[]) : [])
         .map((skill) => describeSkill(skill).name)
         .filter(Boolean)

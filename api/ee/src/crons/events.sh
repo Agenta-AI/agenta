@@ -1,7 +1,12 @@
 #!/bin/sh
 set -eu
 
-AGENTA_AUTH_KEY="${AGENTA_AUTH_KEY:-replace-me}"
+_trimmed_auth_key=$(printf '%s' "${AGENTA_AUTH_KEY:-}" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+if [ -z "${_trimmed_auth_key}" ] || [ "${_trimmed_auth_key}" = "replace-me" ]; then
+    echo "❌ AGENTA_AUTH_KEY is required and must not use the placeholder ('replace-me'). Generate one with: openssl rand -hex 32" >&2
+    exit 1
+fi
+AGENTA_API_INTERNAL_URL="${AGENTA_API_INTERNAL_URL:-http://api:8000}"
 
 echo "--------------------------------------------------------"
 echo "[$(date)] events.sh running from cron"
@@ -14,7 +19,7 @@ RESPONSE=$(curl \
     -w "\nHTTP_STATUS:%{http_code}\n" \
     -X POST \
     -H "Authorization: Access ${AGENTA_AUTH_KEY}" \
-    "http://api:8000/admin/events/flush" 2>&1) || CURL_EXIT=$?
+    "${AGENTA_API_INTERNAL_URL%/}/admin/events/flush" 2>&1) || CURL_EXIT=$?
 
 if [ -n "${CURL_EXIT:-}" ]; then
     echo "❌ CURL failed with exit code: ${CURL_EXIT}"

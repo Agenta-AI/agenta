@@ -6,6 +6,7 @@
  */
 import {useCallback, useEffect, useMemo} from "react"
 
+import {useDrillInUI} from "@agenta/editor/drill-in"
 import {customSecretsAtom, type AgentConnectionNamespace} from "@agenta/entities/secret"
 import type {SchemaProperty} from "@agenta/entities/shared"
 import {
@@ -15,7 +16,6 @@ import {
 } from "@agenta/entities/workflow"
 import {useT} from "@agenta/i18n"
 import modelHarnessCatalog from "@agenta/i18n/catalogs/entityUi.modelHarness"
-import {useDrillInUI} from "@agenta/ui/drill-in"
 import {useAtomValue, useSetAtom} from "jotai"
 
 import {useHasFocusUnder, useIsPathVisible} from "../../../drawers/shared/FocusPathsContext"
@@ -43,6 +43,7 @@ import {
 
 import {useAdvancedParts} from "./advancedParts"
 import {effectiveHarnessValue, enumLabel} from "./agentTemplateUtils"
+import {PolicyGlyph} from "./PermissionGlyph"
 import {sandboxSummary} from "./sections/AdvancedPartRows"
 import {useAdvancedSectionBody} from "./sections/AdvancedSectionBody"
 import {modelSectionBody} from "./sections/ModelSectionBody"
@@ -328,6 +329,8 @@ export function useModelHarness({
                 value: option.value,
                 title: option.label,
                 help: option.help,
+                // The same glyph on a tile as the integration permission options (CONS-02).
+                icon: <PolicyGlyph value={option.value} size={14} />,
             })),
         [runnerPermissionSchema],
     )
@@ -416,14 +419,6 @@ export function useModelHarness({
         hasModelOrHarness,
         mcpSupported,
         modelSummary,
-        // The Configuration page's Model card (canvas A04): the readable name, the raw id and
-        // the harness it runs through.
-        // A label that only repeats the id (a model outside the catalog) is no name.
-        modelCard: {
-            name: modelName && modelName !== bareModel ? modelName : undefined,
-            id: bareModel,
-            harness: harnessName || undefined,
-        },
         modelHarnessBody,
         hasAdvanced,
         hasExecutionGroup,
@@ -433,6 +428,8 @@ export function useModelHarness({
         runnerPermissionLabel,
         advancedChangeBody,
         // The Advanced row's summary (canvas F01, M07: "Sandbox: Daytona").
-        sandboxSummary: sandboxSummary(advancedParts.sandbox),
+        sandboxSummary: advancedParts.sandboxShown
+            ? sandboxSummary(advancedParts.sandbox)
+            : undefined,
     }
 }

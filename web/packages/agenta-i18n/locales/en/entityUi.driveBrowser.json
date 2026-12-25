@@ -1,7 +1,7 @@
 {
     "couldNotReachStore": "Couldn't reach the file store",
     "noStoreConfigured": "This deployment may have no file store configured.",
-    "driveEmpty": "This drive is empty",
+    "driveEmpty": "This volume is empty",
     "createdOnFirstRun": "Created on the conversation's first run.",
     "agentFilesLandHere": "Files the agent keeps across conversations land here.",
     "searching": "Searching…",
@@ -14,13 +14,11 @@
     "dismiss": "Dismiss",
     "copyFolderPath": "Copy folder path",
     "repositoryDetails": "Repository details",
-    "nothingHere": "Nothing here",
-    "dropFilesHint": "Drop files to upload, or use Upload.",
+    "nothingHere": "No files in this folder",
+    "dropFilesHint": "Agents that use this volume can open these files. Drop files here to upload them.",
     "columnName": "Name",
-    "columnType": "Type",
     "columnSize": "Size",
     "columnModified": "Modified",
-    "folder": "Folder",
     "removeName": "Remove {{name}}",
     "uploadFailed": "Upload failed",
     "uploaded": "Uploaded",
@@ -40,7 +38,6 @@
     "saving": "Saving…",
     "saved": "Saved",
     "moreActions": "More actions",
-    "more": "More",
     "viewApp": "View app",
     "viewCode": "View code",
     "fileAccess": "File access…",
@@ -70,5 +67,7 @@
     "uploadedName": "Uploaded {{name}}",
     "uploadedFiles": "Uploaded {{number}} files",
     "showingHiddenFiles": "{{label}} · showing hidden files",
-    "showingGitignoredFiles": "{{label}} · showing git-ignored files"
+    "showingGitignoredFiles": "{{label}} · showing git-ignored files",
+    "filter": "Filter",
+    "new": "New"
 }

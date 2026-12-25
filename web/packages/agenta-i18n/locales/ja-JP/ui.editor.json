@@ -49,6 +49,7 @@
     "tableSize": "{{rows}} × {{columns}}",
     "textEditor": "テキストエディター",
     "textStyle": "テキストスタイル",
+    "formatting": "書式",
     "textType": "テキスト（{{type}}）",
     "errorCount_other": "{{count}} 件のエラー",
     "debugView": "デバッグビュー"

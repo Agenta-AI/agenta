@@ -10,6 +10,8 @@ on:
       - 'services/**'
       - 'clients/python/**'
       - 'hosting/kubernetes/helm/**'
+      - 'hosting/docker-compose/**'
+      - 'hosting/railway/**'
       - '.github/workflows/12-check-unit-tests.yml'
   workflow_dispatch:
     inputs:
@@ -54,7 +56,7 @@ jobs:
       - name: Find changed web files
         id: filter
         if: github.event_name == 'pull_request'
-        uses: dorny/paths-filter@v3
+        uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad # v3.0.4
         with:
           filters: |
             web:
@@ -74,7 +76,6 @@ jobs:
   web-unit-tests:
     # Runs the package vitest suites in parallel shards. Each shard still runs its packages one
     # at a time: running them together on one runner starved the CPU and caused timeouts.
-    # The old /w app (web/oss, web/ee) is not tested here.
     needs: detect-web-changes
     if: needs.detect-web-changes.outputs.web == 'true'
     name: run-web-unit-tests (${{ matrix.shard }})
@@ -101,10 +102,10 @@ jobs:
               --filter "./packages/**" --filter "!@agenta/entity-ui"
               run test:unit
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '24'
 
@@ -112,7 +113,7 @@ jobs:
         run: corepack enable
 
       - name: Cache pnpm store
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: |
             ~/.pnpm-store
@@ -133,7 +134,7 @@ jobs:
 
       - name: Upload test results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: web-unit-junit-${{ strategy.job-index }}
           path: |
@@ -148,19 +149,18 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       checks: write
-      pull-requests: write
       contents: read
     steps:
       - name: Download test results
         if: needs.web-unit-tests.result != 'skipped'
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           pattern: web-unit-junit-*
           path: results
 
       - name: Publish web unit test results
         if: needs.web-unit-tests.result != 'skipped'
-        uses: EnricoMi/publish-unit-test-result-action@v2
+        uses: EnricoMi/publish-unit-test-result-action@da5b7be67623cd59bbbd1a0ce4f022050a55605f # v2.26.0
         with:
           files: results/**/*.xml
           check_name: Application Web Unit Test Results
@@ -188,7 +188,7 @@ jobs:
     env:
       AGENTA_LICENSE: oss
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       - name: Skip when package selection excludes web
         if: github.event_name == 'workflow_dispatch' && !contains(fromJSON('["all","web-only"]'), inputs.packages)
@@ -196,7 +196,7 @@ jobs:
 
       - name: Set up Node.js
         if: github.event_name != 'workflow_dispatch' || contains(fromJSON('["all","web-only"]'), inputs.packages)
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '24'
 
@@ -206,7 +206,7 @@ jobs:
 
       - name: Cache pnpm store
         if: github.event_name != 'workflow_dispatch' || contains(fromJSON('["all","web-only"]'), inputs.packages)
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: |
             ~/.pnpm-store
@@ -243,7 +243,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
 
@@ -253,7 +253,7 @@ jobs:
 
       - name: Set up Node.js
         if: github.event_name != 'workflow_dispatch' || contains(fromJSON('["all","web-only"]'), inputs.packages)
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '24'
 
@@ -263,7 +263,7 @@ jobs:
 
       - name: Cache pnpm store
         if: github.event_name != 'workflow_dispatch' || contains(fromJSON('["all","web-only"]'), inputs.packages)
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: |
             ~/.pnpm-store
@@ -292,12 +292,9 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       checks: write
-      pull-requests: write
       contents: read
-    env:
-      AGENTA_LICENSE: oss
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       - name: Skip when package selection excludes SDK
         if: github.event_name == 'workflow_dispatch' && !contains(fromJSON('["all","sdk-only","api-only","services-only"]'), inputs.packages)
@@ -305,7 +302,7 @@ jobs:
 
       - name: Set up Python
         if: github.event_name != 'workflow_dispatch' || contains(fromJSON('["all","sdk-only","api-only","services-only"]'), inputs.packages)
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.13"
 
@@ -315,7 +312,7 @@ jobs:
 
       - name: Cache Python dependencies
         if: github.event_name != 'workflow_dispatch' || contains(fromJSON('["all","sdk-only","api-only","services-only"]'), inputs.packages)
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.cache/uv
           key: ${{ runner.os }}-application-sdk-unit-uv-${{ hashFiles('sdks/python/pyproject.toml', 'sdks/python/uv.lock') }}
@@ -335,9 +332,9 @@ jobs:
 
       - name: Publish SDK unit test results
         if: always() && (github.event_name != 'workflow_dispatch' || contains(fromJSON('["all","sdk-only","api-only","services-only"]'), inputs.packages))
-        uses: EnricoMi/publish-unit-test-result-action@v2
+        uses: EnricoMi/publish-unit-test-result-action@da5b7be67623cd59bbbd1a0ce4f022050a55605f # v2.26.0
         with:
-          files: sdks/python/oss/tests/results/junit.xml
+          files: sdks/python/ee/tests/results/junit.xml
           check_name: Application SDK Unit Test Results
           comment_mode: off
 
@@ -348,12 +345,9 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       checks: write
-      pull-requests: write
       contents: read
-    env:
-      AGENTA_LICENSE: oss
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       - name: Skip when package selection excludes API
         if: github.event_name == 'workflow_dispatch' && !contains(fromJSON('["all","api-only"]'), inputs.packages)
@@ -361,7 +355,7 @@ jobs:
 
       - name: Set up Python
         if: github.event_name != 'workflow_dispatch' || contains(fromJSON('["all","api-only"]'), inputs.packages)
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.13"
 
@@ -371,7 +365,7 @@ jobs:
 
       - name: Cache Python dependencies
         if: github.event_name != 'workflow_dispatch' || contains(fromJSON('["all","api-only"]'), inputs.packages)
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.cache/uv
           key: ${{ runner.os }}-application-api-unit-uv-${{ hashFiles('api/pyproject.toml', 'api/uv.lock', 'sdks/python/pyproject.toml', 'sdks/python/uv.lock') }}
@@ -392,93 +386,10 @@ jobs:
 
       - name: Publish API unit test results
         if: always() && (github.event_name != 'workflow_dispatch' || contains(fromJSON('["all","api-only"]'), inputs.packages))
-        uses: EnricoMi/publish-unit-test-result-action@v2
+        uses: EnricoMi/publish-unit-test-result-action@da5b7be67623cd59bbbd1a0ce4f022050a55605f # v2.26.0
         with:
-          files: api/oss/tests/results/junit.xml
-          check_name: Application API Unit Test Results
-          comment_mode: off
-
-  run-api-ee-unit-tests:
-    # The enterprise API suite (api/ee/tests/pytest/unit) ran nowhere until this job
-    # existed: every other job here pins AGENTA_LICENSE=oss, and api/run-tests.py's
-    # `_resolve_test_dirs` then resolves oss/tests/pytest only, so the whole ee tree was
-    # collected by no CI run at all.
-    #
-    # This job DOES duplicate run-api-unit-tests, deliberately, and the duplication is
-    # the point rather than an oversight. With AGENTA_LICENSE=ee, run-tests.py runs BOTH
-    # oss/tests/pytest/unit and ee/tests/pytest/unit in one process, so the ~4.8k OSS
-    # unit tests execute twice per PR: once here and once in run-api-unit-tests. Running
-    # only `ee/tests/pytest/unit` here would avoid that, and was rejected:
-    #
-    #   1. Defects in this codebase live in the seam between the two trees, and are
-    #      invisible unless both are imported together. The lifecycle-convention test
-    #      (oss/tests/pytest/unit/models/test_lifecycle_conventions.py) imports only the
-    #      OSS model modules, so it passed alone while the EE measurement tables broke
-    #      the convention; it failed the moment anything imported the EE models. An
-    #      ee-only job would not have caught that, and neither would the oss-only job.
-    #   2. run-api-unit-tests is still not redundant in the other direction: it is the
-    #      only run that proves the OSS suite passes under an OSS license, where
-    #      `_LICENSE` changes env defaults (database name prefix, feature gating) and EE
-    #      modules are never imported. That is what a self-hosted OSS install runs.
-    #
-    # Cost: one extra ubuntu-latest job of roughly the same duration as run-api-unit-tests
-    # per non-draft PR touching the paths above. Deemed worth it for a suite of this size
-    # that currently has no coverage at all.
-    if: |
-      github.event_name == 'workflow_dispatch' ||
-      !github.event.pull_request.draft
-    runs-on: ubuntu-latest
-    permissions:
-      checks: write
-      pull-requests: write
-      contents: read
-    env:
-      AGENTA_LICENSE: ee
-    steps:
-      - uses: actions/checkout@v6
-
-      - name: Skip when package selection excludes API
-        if: github.event_name == 'workflow_dispatch' && !contains(fromJSON('["all","api-only"]'), inputs.packages)
-        run: exit 0
-
-      - name: Set up Python
-        if: github.event_name != 'workflow_dispatch' || contains(fromJSON('["all","api-only"]'), inputs.packages)
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.13"
-
-      - name: Install uv
-        if: github.event_name != 'workflow_dispatch' || contains(fromJSON('["all","api-only"]'), inputs.packages)
-        run: python -m pip install "uv==${UV_VERSION}"
-
-      - name: Cache Python dependencies
-        if: github.event_name != 'workflow_dispatch' || contains(fromJSON('["all","api-only"]'), inputs.packages)
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/uv
-          key: ${{ runner.os }}-application-api-unit-uv-${{ hashFiles('api/pyproject.toml', 'api/uv.lock', 'sdks/python/pyproject.toml', 'sdks/python/uv.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-application-api-unit-uv-
-
-      - name: Install API dependencies
-        if: github.event_name != 'workflow_dispatch' || contains(fromJSON('["all","api-only"]'), inputs.packages)
-        working-directory: api
-        run: |
-          uv sync --locked --python 3.13
-          uv pip install --python .venv/bin/python --editable ../sdks/python/
-
-      - name: Run enterprise API unit tests
-        if: github.event_name != 'workflow_dispatch' || contains(fromJSON('["all","api-only"]'), inputs.packages)
-        working-directory: api
-        run: uv run --no-sync python run-tests.py --layer unit
-
-      - name: Publish enterprise API unit test results
-        if: always() && (github.event_name != 'workflow_dispatch' || contains(fromJSON('["all","api-only"]'), inputs.packages))
-        uses: EnricoMi/publish-unit-test-result-action@v2
-        with:
-          # AGENTA_LICENSE=ee makes run-tests.py write to ee/tests/results, not oss/.
           files: api/ee/tests/results/junit.xml
-          check_name: Application API Enterprise Unit Test Results
+          check_name: Application API Unit Test Results
           comment_mode: off
 
   run-api-ee-integration-tests:
@@ -499,7 +410,6 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       checks: write
-      pull-requests: write
       contents: read
     services:
       postgres:
@@ -530,6 +440,11 @@ jobs:
     env:
       AGENTA_LICENSE: ee
       AGENTA_WALLETS_ENABLED: "true"
+      # Throwaway key for a database that lives only inside this job. The migrations
+      # that re-encrypt stored secrets need it.
+      AGENTA_CRYPT_KEY: ci-integration-crypt-key
+      # The API does not start without a SuperTokens core key.
+      SUPERTOKENS_API_KEY: ci-integration-supertokens-core-key
       # Service container ports are published on the runner's localhost.
       POSTGRES_URI_CORE: postgresql+asyncpg://username:password@localhost:5432/agenta_ee_core
       POSTGRES_URI_TRACING: postgresql+asyncpg://username:password@localhost:5432/agenta_ee_tracing
@@ -537,7 +452,7 @@ jobs:
       REDIS_URI: redis://localhost:6379/0
       AGENTA_TESTS_REQUIRE_INFRA: "true"
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       - name: Skip when package selection excludes API
         if: github.event_name == 'workflow_dispatch' && !contains(fromJSON('["all","api-only"]'), inputs.packages)
@@ -545,7 +460,7 @@ jobs:
 
       - name: Set up Python
         if: github.event_name != 'workflow_dispatch' || contains(fromJSON('["all","api-only"]'), inputs.packages)
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.13"
 
@@ -555,7 +470,7 @@ jobs:
 
       - name: Cache Python dependencies
         if: github.event_name != 'workflow_dispatch' || contains(fromJSON('["all","api-only"]'), inputs.packages)
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.cache/uv
           key: ${{ runner.os }}-application-api-unit-uv-${{ hashFiles('api/pyproject.toml', 'api/uv.lock', 'sdks/python/pyproject.toml', 'sdks/python/uv.lock') }}
@@ -625,9 +540,9 @@ jobs:
           command.downgrade(alembic_cfg, 'ee0000000003')
           "
 
-      # Explicit directories rather than `--layer integration`: with AGENTA_LICENSE=ee
-      # that flag would also collect oss/tests/pytest/integration, whose suites want
-      # dependencies this job does not stand up. Those belong in their own job.
+      # Explicit directories rather than `--layer integration`: that flag would also
+      # collect oss/tests/pytest/integration, whose suites want dependencies this job
+      # does not stand up. Those belong in their own job.
       - name: Run enterprise wallet and measurement integration tests
         if: github.event_name != 'workflow_dispatch' || contains(fromJSON('["all","api-only"]'), inputs.packages)
         working-directory: api
@@ -671,7 +586,7 @@ jobs:
 
       - name: Publish enterprise API integration test results
         if: always() && (github.event_name != 'workflow_dispatch' || contains(fromJSON('["all","api-only"]'), inputs.packages))
-        uses: EnricoMi/publish-unit-test-result-action@v2
+        uses: EnricoMi/publish-unit-test-result-action@da5b7be67623cd59bbbd1a0ce4f022050a55605f # v2.26.0
         with:
           files: api/ee/tests/results/junit.xml
           check_name: Application API Enterprise Integration Test Results
@@ -694,7 +609,6 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       checks: write
-      pull-requests: write
       contents: read
     services:
       postgres:
@@ -720,16 +634,29 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     env:
-      AGENTA_LICENSE: oss
+      # Keeps the agenta_oss_* database names an open source install has; the API
+      # runs the same code path on every install.
+      POSTGRES_DB_PREFIX: agenta_oss
       AGENTA_API_URL: http://localhost:8000
       # Throwaway values for a stack that lives only inside this job.
       AGENTA_AUTH_KEY: ci-integration-auth-key
+      AGENTA_ADMIN_KEY: ci-integration-admin-key-for-this-job-only
+      AGENTA_MAINTENANCE_KEY: ci-integration-maintenance-key-for-this-job
+      AGENTA_CRYPT_KEY: ci-integration-crypt-key
       AGENTA_SERVICES_INTERNAL_KEY: ci-integration-services-internal-key
+      SUPERTOKENS_API_KEY: ci-integration-supertokens-core-key
       POSTGRES_URI_CORE: postgresql+asyncpg://username:password@localhost:5432/agenta_oss_core
       POSTGRES_URI_TRACING: postgresql+asyncpg://username:password@localhost:5432/agenta_oss_tracing
       REDIS_URI: redis://localhost:6379/0
+      # Send this stack's telemetry to the "Agenta Test Traffic" PostHog project, not to the
+      # built-in self-hosted project. The token is a public ingestion key. The off switch
+      # takes effect once the API reads AGENTA_TELEMETRY_ENABLED. The instance kind marks
+      # every event, update check and registration from this stack as test traffic.
+      POSTHOG_API_KEY: phc_rCKHKJj7ea3r5t7frogShC8MUsuFzSD6FFTJe7YniDV9
+      AGENTA_TELEMETRY_ENABLED: "false"
+      AGENTA_TELEMETRY_INSTANCE_KIND: test
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
 
@@ -739,7 +666,7 @@ jobs:
 
       - name: Set up Python
         if: github.event_name != 'workflow_dispatch' || contains(fromJSON('["all","api-only"]'), inputs.packages)
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.13"
 
@@ -749,7 +676,7 @@ jobs:
 
       - name: Cache Python dependencies
         if: github.event_name != 'workflow_dispatch' || contains(fromJSON('["all","api-only"]'), inputs.packages)
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.cache/uv
           key: ${{ runner.os }}-application-api-unit-uv-${{ hashFiles('api/pyproject.toml', 'api/uv.lock', 'sdks/python/pyproject.toml', 'sdks/python/uv.lock') }}
@@ -788,7 +715,7 @@ jobs:
       - name: Migrate the OSS databases to head
         if: github.event_name != 'workflow_dispatch' || contains(fromJSON('["all","api-only"]'), inputs.packages)
         working-directory: api
-        run: uv run --no-sync python -m oss.databases.postgres.migrations.runner
+        run: uv run --no-sync python -m ee.databases.postgres.migrations.runner
 
       - name: Start the API and the mock gateways
         if: github.event_name != 'workflow_dispatch' || contains(fromJSON('["all","api-only"]'), inputs.packages)
@@ -815,10 +742,13 @@ jobs:
             done
           done
 
+      # The open source integration directory only: `--layer integration` would also
+      # collect ee/tests/pytest/integration, which run-api-ee-integration-tests runs
+      # with the parked core_ee chain those suites need.
       - name: Run API integration tests
         if: github.event_name != 'workflow_dispatch' || contains(fromJSON('["all","api-only"]'), inputs.packages)
         working-directory: api
-        run: uv run --no-sync python run-tests.py --layer integration
+        run: uv run --no-sync python run-tests.py oss/tests/pytest/integration
 
       - name: Show the API log
         if: failure() && (github.event_name != 'workflow_dispatch' || contains(fromJSON('["all","api-only"]'), inputs.packages))
@@ -826,9 +756,9 @@ jobs:
 
       - name: Publish API integration test results
         if: always() && (github.event_name != 'workflow_dispatch' || contains(fromJSON('["all","api-only"]'), inputs.packages))
-        uses: EnricoMi/publish-unit-test-result-action@v2
+        uses: EnricoMi/publish-unit-test-result-action@da5b7be67623cd59bbbd1a0ce4f022050a55605f # v2.26.0
         with:
-          files: api/oss/tests/results/junit.xml
+          files: api/ee/tests/results/junit.xml
           check_name: Application API Integration Test Results
           comment_mode: off
 
@@ -839,12 +769,9 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       checks: write
-      pull-requests: write
       contents: read
-    env:
-      AGENTA_LICENSE: oss
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       - name: Skip when package selection excludes services
         if: github.event_name == 'workflow_dispatch' && !contains(fromJSON('["all","services-only"]'), inputs.packages)
@@ -864,7 +791,7 @@ jobs:
 
       - name: Set up Python
         if: (github.event_name != 'workflow_dispatch' || contains(fromJSON('["all","services-only"]'), inputs.packages)) && steps.services-unit-tests.outputs.has_tests == 'true'
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.13"
 
@@ -874,7 +801,7 @@ jobs:
 
       - name: Cache Python dependencies
         if: (github.event_name != 'workflow_dispatch' || contains(fromJSON('["all","services-only"]'), inputs.packages)) && steps.services-unit-tests.outputs.has_tests == 'true'
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.cache/uv
           key: ${{ runner.os }}-application-services-unit-uv-${{ hashFiles('services/pyproject.toml', 'services/uv.lock', 'sdks/python/pyproject.toml', 'sdks/python/uv.lock') }}
@@ -895,9 +822,9 @@ jobs:
 
       - name: Publish services unit test results
         if: always() && (github.event_name != 'workflow_dispatch' || contains(fromJSON('["all","services-only"]'), inputs.packages)) && steps.services-unit-tests.outputs.has_tests == 'true'
-        uses: EnricoMi/publish-unit-test-result-action@v2
+        uses: EnricoMi/publish-unit-test-result-action@da5b7be67623cd59bbbd1a0ce4f022050a55605f # v2.26.0
         with:
-          files: services/oss/tests/results/junit.xml
+          files: services/ee/tests/results/junit.xml
           check_name: Application services Unit Test Results
           comment_mode: off
 
@@ -914,12 +841,11 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       checks: write
-      pull-requests: write
       contents: read
     env:
       AGENTA_LICENSE: oss
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       - name: Skip when package selection excludes clients
         if: github.event_name == 'workflow_dispatch' && !contains(fromJSON('["all","clients-only"]'), inputs.packages)
@@ -927,7 +853,7 @@ jobs:
 
       - name: Set up Python
         if: github.event_name != 'workflow_dispatch' || contains(fromJSON('["all","clients-only"]'), inputs.packages)
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.13"
 
@@ -937,7 +863,7 @@ jobs:
 
       - name: Cache Python dependencies
         if: github.event_name != 'workflow_dispatch' || contains(fromJSON('["all","clients-only"]'), inputs.packages)
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.cache/uv
           key: ${{ runner.os }}-application-clients-unit-uv-${{ hashFiles('clients/python/pyproject.toml', 'clients/python/uv.lock') }}
@@ -956,7 +882,7 @@ jobs:
 
       - name: Publish client unit test results
         if: always() && (github.event_name != 'workflow_dispatch' || contains(fromJSON('["all","clients-only"]'), inputs.packages))
-        uses: EnricoMi/publish-unit-test-result-action@v2
+        uses: EnricoMi/publish-unit-test-result-action@da5b7be67623cd59bbbd1a0ce4f022050a55605f # v2.26.0
         with:
           files: clients/python/tests/results/junit.xml
           check_name: Application Client Unit Test Results
@@ -964,7 +890,7 @@ jobs:
 
   run-runner-tests:
     # The agent runner (services/runner) is a standalone Node/pnpm package, not part of the
-    # Python services suite above. It runs its own vitest unit tests plus a tsc typecheck gate.
+    # Python services suite above. It runs its own vitest unit tests plus a tsgo typecheck gate.
     # No "has_tests" guard on purpose: this suite is established, so a missing/empty suite must
     # FAIL the job (vitest exits non-zero on no test files), not silently skip it.
     if: |
@@ -973,12 +899,11 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       checks: write
-      pull-requests: write
       contents: read
     env:
       AGENTA_LICENSE: oss
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       - name: Skip when package selection excludes services
         if: github.event_name == 'workflow_dispatch' && !contains(fromJSON('["all","services-only"]'), inputs.packages)
@@ -986,7 +911,7 @@ jobs:
 
       - name: Set up Node.js
         if: github.event_name != 'workflow_dispatch' || contains(fromJSON('["all","services-only"]'), inputs.packages)
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '24'
 
@@ -996,7 +921,7 @@ jobs:
 
       - name: Cache pnpm store
         if: github.event_name != 'workflow_dispatch' || contains(fromJSON('["all","services-only"]'), inputs.packages)
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.pnpm-store
           key: ${{ runner.os }}-runner-pnpm-${{ hashFiles('services/runner/pnpm-lock.yaml') }}
@@ -1013,14 +938,14 @@ jobs:
         working-directory: services/runner
         run: pnpm install --frozen-lockfile
 
-      - name: Typecheck (tsc --noEmit, src + tests + config)
+      - name: Typecheck (tsgo --noEmit, src + tests + config)
         if: github.event_name != 'workflow_dispatch' || contains(fromJSON('["all","services-only"]'), inputs.packages)
         working-directory: services/runner
         run: pnpm run typecheck
 
       - name: Set up Python
         if: github.event_name != 'workflow_dispatch' || contains(fromJSON('["all","services-only"]'), inputs.packages)
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.13"
 
@@ -1061,7 +986,7 @@ jobs:
 
       - name: Publish agent runner unit test results
         if: always() && (github.event_name != 'workflow_dispatch' || contains(fromJSON('["all","services-only"]'), inputs.packages))
-        uses: EnricoMi/publish-unit-test-result-action@v2
+        uses: EnricoMi/publish-unit-test-result-action@da5b7be67623cd59bbbd1a0ce4f022050a55605f # v2.26.0
         with:
           files: services/runner/tests/results/junit-unit.xml
           check_name: Agent Runner Unit Test Results
@@ -1079,21 +1004,31 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       - name: Skip when package selection excludes services
         if: github.event_name == 'workflow_dispatch' && !contains(fromJSON('["all","services-only"]'), inputs.packages)
         run: exit 0
 
+      # Download Helm and check the archive against a pinned sha256. The value
+      # is the one that get.helm.sh and the v3.18.4 release notes publish.
       - name: Set up Helm
         if: github.event_name != 'workflow_dispatch' || contains(fromJSON('["all","services-only"]'), inputs.packages)
-        uses: azure/setup-helm@v4
-        with:
-          version: v3.18.4
+        env:
+          HELM_VERSION: v3.18.4
+          HELM_SHA256: f8180838c23d7c7d797b208861fecb591d9ce1690d8704ed1e4cb8e2add966c1
+        run: |
+          set -euo pipefail
+          archive="helm-${HELM_VERSION}-linux-amd64.tar.gz"
+          curl -fsSL -o "$RUNNER_TEMP/$archive" "https://get.helm.sh/$archive"
+          echo "${HELM_SHA256}  $RUNNER_TEMP/$archive" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/helm"
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP/helm" --strip-components=1 linux-amd64/helm
+          echo "$RUNNER_TEMP/helm" >> "$GITHUB_PATH"
 
       - name: Set up Python
         if: github.event_name != 'workflow_dispatch' || contains(fromJSON('["all","services-only"]'), inputs.packages)
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.13"
 
@@ -1156,12 +1091,11 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       checks: write
-      pull-requests: write
       contents: read
     env:
       AGENTA_LICENSE: oss
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       - name: Skip when package selection excludes services
         if: github.event_name == 'workflow_dispatch' && !contains(fromJSON('["all","services-only"]'), inputs.packages)
@@ -1169,7 +1103,7 @@ jobs:
 
       - name: Set up Node.js
         if: github.event_name != 'workflow_dispatch' || contains(fromJSON('["all","services-only"]'), inputs.packages)
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '24'
 
@@ -1179,7 +1113,7 @@ jobs:
 
       - name: Cache pnpm store
         if: github.event_name != 'workflow_dispatch' || contains(fromJSON('["all","services-only"]'), inputs.packages)
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.pnpm-store
           key: ${{ runner.os }}-runner-pnpm-${{ hashFiles('services/runner/pnpm-lock.yaml') }}
@@ -1203,7 +1137,7 @@ jobs:
 
       - name: Publish agent runner integration test results
         if: always() && (github.event_name != 'workflow_dispatch' || contains(fromJSON('["all","services-only"]'), inputs.packages))
-        uses: EnricoMi/publish-unit-test-result-action@v2
+        uses: EnricoMi/publish-unit-test-result-action@da5b7be67623cd59bbbd1a0ce4f022050a55605f # v2.26.0
         with:
           files: services/runner/tests/results/junit-integration.xml
           check_name: Agent Runner Integration Test Results
@@ -1216,12 +1150,11 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       checks: write
-      pull-requests: write
       contents: read
     env:
       AGENTA_LICENSE: oss
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       - name: Skip when package selection excludes services
         if: github.event_name == 'workflow_dispatch' && !contains(fromJSON('["all","services-only"]'), inputs.packages)
@@ -1229,7 +1162,7 @@ jobs:
 
       - name: Set up Node.js
         if: github.event_name != 'workflow_dispatch' || contains(fromJSON('["all","services-only"]'), inputs.packages)
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '24'
 
@@ -1239,7 +1172,7 @@ jobs:
 
       - name: Cache pnpm store
         if: github.event_name != 'workflow_dispatch' || contains(fromJSON('["all","services-only"]'), inputs.packages)
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.pnpm-store
           key: ${{ runner.os }}-runner-pnpm-${{ hashFiles('services/runner/pnpm-lock.yaml') }}
@@ -1263,7 +1196,7 @@ jobs:
 
       - name: Publish agent runner acceptance test results
         if: always() && (github.event_name != 'workflow_dispatch' || contains(fromJSON('["all","services-only"]'), inputs.packages))
-        uses: EnricoMi/publish-unit-test-result-action@v2
+        uses: EnricoMi/publish-unit-test-result-action@da5b7be67623cd59bbbd1a0ce4f022050a55605f # v2.26.0
         with:
           files: services/runner/tests/results/junit-acceptance.xml
           check_name: Agent Runner Acceptance Test Results

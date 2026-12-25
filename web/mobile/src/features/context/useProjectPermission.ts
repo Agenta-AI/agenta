@@ -27,7 +27,9 @@ export const useProjectPermissionState = (
         queryFn: () => checkProjectPermission(projectId, action),
         enabled: Boolean(projectId),
         staleTime: 30_000,
-        retry: false,
+        // As the package's atoms do: they share this cache entry, so one failed request must not
+        // settle it for them either.
+        retry: 1,
     })
 
     return {

@@ -4,7 +4,11 @@
  * Posts a single interaction to /sessions/interactions authenticated AS the invoke caller.
  * Idempotent on the server (unique constraint on project+session+token), so retries are safe.
  */
-import { fetchControlPlane } from "./control-plane-fetch.ts";
+import {
+  CONTROL_PLANE_BUDGET_MS,
+  fetchControlPlane,
+} from "./control-plane-fetch.ts";
+import { ingestRequestTimeoutMs, ingestRetryBudgetMs } from "./persist.ts";
 import { apiBase } from "../apiBase.ts";
 import type { StoredPermissionDecision } from "../permission-plan.ts";
 import { approvalKeyDigest, approvedCallKey } from "../responder.ts";
@@ -126,18 +130,17 @@ export function buildInteractionData(
   };
 }
 
-/** Attempts at most for one interaction; each is safe to repeat (the API dedupes on the token). */
-const INGEST_MAX_ATTEMPTS = 3;
-
 function log(msg: string): void {
   process.stderr.write(`[sessions/interactions] ${msg}\n`);
 }
 
 /**
- * POST one interaction to the ingest endpoint, asked again on a failure of any kind, within one
- * control-plane budget for all attempts together. The API deduplicates on the session and the
- * `token`, so a repeat after a lost answer creates nothing new. Never throws: swallows on final
- * failure after logging.
+ * POST one interaction to the ingest endpoint, asked again on a failure of any kind until the
+ * session records' retry budget is spent, so the row outlasts an API restart the same way the
+ * turn's records do. Without the row the person's answer finds nothing to answer. The paused run
+ * waits far longer than this budget, and the caller does not wait at all. The API deduplicates on
+ * the session and the `token`, so a repeat after a lost answer creates nothing new. Never throws:
+ * swallows on final failure after logging.
  */
 export async function createInteraction(
   sessionId: string,
@@ -154,7 +157,12 @@ export async function createInteraction(
       (signal) =>
         fetch(url, {
           method: "POST",
-          signal,
+          // A stalled request fails and is asked again, as a record's does, instead of using
+          // the whole budget in one attempt.
+          signal: AbortSignal.any([
+            signal,
+            AbortSignal.timeout(ingestRequestTimeoutMs()),
+          ]),
           headers: {
             "content-type": "application/json",
             authorization: auth(),
@@ -168,7 +176,11 @@ export async function createInteraction(
             flags: { delivered_in_band: true },
           }),
         }),
-      { retryFailures: true, maxAttempts: INGEST_MAX_ATTEMPTS },
+      {
+        retryFailures: true,
+        // Never below one control-plane call: a records budget of 0 means one attempt there.
+        budgetMs: Math.max(ingestRetryBudgetMs(), CONTROL_PLANE_BUDGET_MS),
+      },
     );
     if (res.ok) {
       log(`ingest OK session=${sessionId} token=${token} kind=${kind}`);

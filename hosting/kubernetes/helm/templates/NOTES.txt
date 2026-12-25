@@ -89,8 +89,7 @@ class + annotations and provide an equivalent path-rewrite mechanism.
 
 Agenta is accessible via Ingress:
 {{- if $ingress.host }}
-  Web UI:   http{{ if $ingress.tls }}s{{ end }}://{{ $ingress.host }}/
-  Mobile:   http{{ if $ingress.tls }}s{{ end }}://{{ $ingress.host }}/m
+  Web UI:   http{{ if $ingress.tls }}s{{ end }}://{{ $ingress.host }}/m
   API:      http{{ if $ingress.tls }}s{{ end }}://{{ $ingress.host }}/api/
   Services: http{{ if $ingress.tls }}s{{ end }}://{{ $ingress.host }}/services/
 {{- else }}
@@ -98,8 +97,7 @@ Agenta is accessible via Ingress:
     kubectl get ingress {{ include "agenta.fullname" . }} -n {{ .Release.Namespace }}
 
   Then access:
-    Web UI:   http://<INGRESS_IP>/
-    Mobile:   http://<INGRESS_IP>/m
+    Web UI:   http://<INGRESS_IP>/m
     API:      http://<INGRESS_IP>/api/
     Services: http://<INGRESS_IP>/services/
 {{- end }}
@@ -107,10 +105,7 @@ Agenta is accessible via Ingress:
 
 Agenta services are available via ClusterIP. Use port-forward to access them:
 
-  # Web UI
-  kubectl port-forward svc/{{ include "agenta.fullname" . }}-web {{ include "agenta.web.port" . }}:{{ include "agenta.web.port" . }} -n {{ .Release.Namespace }}
-
-  # Mobile UI
+  # Web UI, then open http://localhost:{{ include "agenta.webMobile.port" . }}/m
   kubectl port-forward svc/{{ include "agenta.fullname" . }}-web-mobile {{ include "agenta.webMobile.port" . }}:{{ include "agenta.webMobile.port" . }} -n {{ .Release.Namespace }}
 
   # API
@@ -134,13 +129,23 @@ Ensure it contains the following keys:
 
   Required:
     - AGENTA_AUTH_KEY
+    - AGENTA_MAINTENANCE_KEY
     - AGENTA_CRYPT_KEY
     - AGENTA_SERVICES_INTERNAL_KEY
     - AGENTA_RUNNER_TOKEN          # unless agentRunner.auth.tokenSecretRef is set
     - POSTGRES_PASSWORD
+{{- if eq (include "agenta.supertokens.enabled" .) "true" }}
+    - SUPERTOKENS_API_KEY          # with the bundled SuperTokens core
+                                   # (helm upgrade stops when the Secret lacks it)
+{{- end }}
+
+  The admin key comes from a second Secret: {{ $secrets.existingAdminKeySecret }}
+  Ensure it contains the key AGENTA_ADMIN_KEY, and no other workload reads it.
 
   Optional (only if you enabled the corresponding feature):
+{{- if ne (include "agenta.supertokens.enabled" .) "true" }}
     - SUPERTOKENS_API_KEY
+{{- end }}
     - REDIS_VOLATILE_PASSWORD       # if bundled redis has a password
     - REDIS_DURABLE_PASSWORD        # if bundled redis has a password
     - SENDGRID_API_KEY              # email
@@ -171,6 +176,8 @@ IMPORTANT: Required credentials must be set in your values file:
 
   agenta:
     authKey: "<your-auth-key>"
+    adminKey: "<your-admin-key>"
+    maintenanceKey: "<your-maintenance-key>"
     cryptKey: "<your-crypt-key>"
     servicesInternalKey: "<your-services-internal-key>"
     runnerToken: "<your-runner-token>"
@@ -181,4 +188,12 @@ Then install with:
 
   helm install agenta hosting/kubernetes/helm \
     -f hosting/kubernetes/oss/values.oss.example.yaml
+{{- end }}
+{{- $secretAccess := default dict $values.secretAccess }}
+{{- if eq (toString $secretAccess.enforce) "false" }}
+
+WARNING: secretAccess.enforce is false. The chart does not stop a render in which
+env, extraEnv, envFrom or the runner's Daytona key setting gives a workload a platform Secret key
+that is not on its list in secretAccess.keys. Move those keys to the lists and remove
+secretAccess.enforce. The switch is meant for one release.
 {{- end }}

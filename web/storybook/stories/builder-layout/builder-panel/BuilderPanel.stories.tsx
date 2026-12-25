@@ -8,6 +8,7 @@ import {BuilderHeader} from "../../../../mobile/src/features/builder/BuilderHead
 import {ChatHistoryList} from "../../../../mobile/src/features/builder/ChatHistoryList"
 import {ContextChip} from "../../../../mobile/src/features/builder/ContextChip"
 import {NewChatIntro} from "../../../../mobile/src/features/builder/NewChatIntro"
+import type {BuilderSubject} from "../../../../mobile/src/features/builder/pageContext"
 import {QuickActions} from "../../../../mobile/src/features/builder/QuickActions"
 import {RecentChats} from "../../../../mobile/src/features/builder/RecentChats"
 import {pageSessionIdAtom} from "../../../../mobile/src/features/chat/pageSessionId"
@@ -19,6 +20,7 @@ import {
 } from "../../../fixtures/builderLayout/builder-panel"
 
 const noop = () => undefined
+const SUBJECT: BuilderSubject = {kind: "agent", id: "story-agent", name: BUILDER_PANEL_AGENT}
 
 /**
  * The builder panel of S07, S08 and S09 at its 440 px width. The header, the new chat, the chip,
@@ -45,6 +47,7 @@ const BuilderPanelFrame = ({projectId, view}: {projectId: string; view: "new" | 
                 onOpenHistory={noop}
                 onNewChat={noop}
                 openInBuilderHref="#"
+                expand={{full: false, onToggle: noop}}
                 onClose={noop}
             />
             {view === "history" ? (
@@ -59,14 +62,14 @@ const BuilderPanelFrame = ({projectId, view}: {projectId: string; view: "new" | 
                 />
             ) : (
                 <div className="flex min-h-0 flex-1 flex-col justify-end gap-4 overflow-y-auto p-3">
-                    <NewChatIntro agentName={BUILDER_PANEL_AGENT} />
+                    <NewChatIntro subject={SUBJECT} />
                     <div className="flex flex-col gap-2 rounded-xl p-3 ring-1 ring-inset ring-colorBorderSecondary">
-                        <ContextChip projectId={projectId} agentName={BUILDER_PANEL_AGENT} />
+                        <ContextChip projectId={projectId} subject={SUBJECT} />
                         <span className="text-sm text-colorTextTertiary">
                             {t("builder.panel.placeholder")}
                         </span>
                     </div>
-                    <QuickActions agentName={BUILDER_PANEL_AGENT} onPick={noop} />
+                    <QuickActions subject={SUBJECT} onPick={noop} />
                     <RecentChats
                         rows={BUILDER_CHATS}
                         failed={false}

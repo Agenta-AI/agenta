@@ -4,7 +4,7 @@ import {revealConfigPaneAtom} from "@agenta/chat/state"
 import {agentWorkflowsListQueryStateAtom, type Workflow} from "@agenta/entities/workflow"
 import {useT} from "@agenta/i18n"
 import agentsOverview from "@agenta/i18n/catalogs/agents.overview"
-import {pageContentWidthClass} from "@agenta/ui/components/page-width"
+import {pageContentWidthClass} from "@agenta/ui/layout"
 import {useAtomValue, useSetAtom} from "jotai"
 
 import {PageTitle} from "@/components/PageTitle"
@@ -18,6 +18,7 @@ import {SessionAutomationDrawers} from "../sessions/SessionAutomationDrawers"
 import {useSessionRowMenu} from "../sessions/useSessionRowMenu"
 
 import {AgentChannelsCard} from "./AgentChannelsCard"
+import {useOpenAgentExport} from "./agentExportState"
 import {AgentOverviewBody} from "./AgentOverviewBody"
 import {AgentOverviewTitle} from "./AgentOverviewTitle"
 import {AgentNotFound} from "./states/AgentNotFound"
@@ -75,6 +76,7 @@ export const AgentOverviewScreen = ({
 
     const startBlank = useStartBlankSession(base)
     const openChat = useCallback(() => startBlank(agentId), [agentId, startBlank])
+    const openExport = useOpenAgentExport()
     // Edit opens this agent's playground with the configuration showing. `/m` has no `/playground`
     // route — a session IS the playground here — so it opens a BLANK one: the id is client-side
     // and nothing reaches the backend until a message lands, so reading the config costs no
@@ -121,6 +123,12 @@ export const AgentOverviewScreen = ({
                                     onOpenChat={openChat}
                                     onEditConfig={onEditConfig}
                                     onPublish={publish.openHub}
+                                    // An archived agent is not exported, as in the roster's menu.
+                                    onExport={
+                                        agent?.deleted_at
+                                            ? undefined
+                                            : () => openExport({agentId, name, base})
+                                    }
                                 />
                             </div>
                         </div>
@@ -129,11 +137,10 @@ export const AgentOverviewScreen = ({
                     {/* `min-h-0 flex-1` is load-bearing: the body IS the scroller. */}
                     <div
                         // The header's gutter less the 12px the body's scroller carries itself (see the body).
-                        className={`${pageContentWidthClass} flex min-h-0 flex-1 flex-col px-1 pb-4 pt-3 lg:px-[52px] lg:pb-6 lg:pt-2`}
+                        className={`${pageContentWidthClass} flex min-h-0 flex-1 flex-col px-1 pb-4 pt-3 lg:px-13 lg:pb-6 lg:pt-2`}
                     >
                         <AgentOverviewBody
                             agentId={agentId}
-                            agentName={name}
                             base={base}
                             agentNames={agentNames}
                             channels={

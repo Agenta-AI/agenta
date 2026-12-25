@@ -9,9 +9,11 @@ import json
 from enum import Enum
 from http.cookiejar import CookieJar
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+from uuid import UUID
 
 import httpx
 from agenta.sdk.agents.connections.credentials import CREDENTIAL_EXTRAS_KEYS
+from agenta.sdk.utils.header_masking import credential_values
 from pydantic import BaseModel, Field
 
 
@@ -75,7 +77,8 @@ NON_FORWARDABLE_REQUEST_HEADERS = frozenset(
         "cookie",
         "authorization",
         # The key Google's SDKs send. On the native Gemini door Pi sends a placeholder here;
-        # the gateway authenticates with `x-ag-credentials` and Vertex with the platform's own.
+        # the gateway authenticates with `x-ag-credentials`, and the upstream gets the
+        # endpoint's own credential.
         "x-goog-api-key",
     }
 )
@@ -142,7 +145,9 @@ def no_cookie_jar() -> CookieJar:
 # Header names whose value is a credential the gateway injected. `Authorization` and the
 # two vendor key headers; a custom endpoint's `extras` are configuration, not secrets, so
 # they are not scanned for.
-_INJECTED_CREDENTIAL_HEADERS = frozenset({"authorization", "x-api-key", "api-key"})
+_INJECTED_CREDENTIAL_HEADERS = frozenset(
+    {"authorization", "x-api-key", "api-key", "x-goog-api-key"}
+)
 
 # Below this length a value is too short to identify anything, and scanning for it would
 # refuse responses over a coincidence. Public because an organization credential must be
@@ -166,6 +171,12 @@ def injected_credential_values(headers: Mapping[str, str]) -> Tuple[bytes, ...]:
         if len(token) >= MIN_SCANNED_CREDENTIAL_LENGTH:
             values[token.encode()] = None
     return tuple(values)
+
+
+def stored_header_values(headers: Optional[Mapping[str, str]]) -> Tuple[bytes, ...]:
+    """The credentials in an endpoint's stored route headers that a relayed response must
+    not contain (see `credential_values`)."""
+    return tuple(text.encode() for text in credential_values(dict(headers or {})))
 
 
 def secret_credential_values(secret: Any) -> Tuple[bytes, ...]:
@@ -516,3 +527,22 @@ class GatewayEndpointSettings(BaseModel):
     """Shared endpoint settings."""
 
     timeout_seconds: Optional[float] = None
+
+
+class GatewaySecretBinding(BaseModel):
+    """Who approved sending one stored secret to an endpoint's address, and for which value.
+
+    The gateway sends the secret's current value there only while `binding_allows` holds:
+    the approver typed it, the address is the secret's saved one, or the secret is
+    readable and its value is the same as when the binding was saved. Set by the service on every create and edit, never by the caller. A
+    row saved before bindings existed has none, and keeps working as it did.
+    """
+
+    by: Optional[UUID] = None
+    # A keyed fingerprint of the credential value when it was approved
+    # (`value_fingerprint`). Never the value.
+    value_id: Optional[str] = None
+
+
+# One binding per secret id the row names.
+GatewaySecretBindings = Dict[UUID, GatewaySecretBinding]

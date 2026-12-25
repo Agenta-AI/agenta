@@ -109,6 +109,8 @@ export interface RunnerProvidersConfig {
   default: SandboxProviderId;
   /** `inprocess` is enabled only because `daytona` is: the operator neither listed it nor made it the default. */
   inprocessImplied: boolean;
+  /** `AGENTA_UNSANDBOXED_CODE_ALLOWED` (allowed when unset): a provider outside SANDBOXED_PROVIDER_IDS may run. */
+  unsandboxedCodeAllowed: boolean;
 }
 
 export interface RunnerDaytonaConfig {
@@ -222,6 +224,65 @@ export function assertRunnerToken(token: string | undefined): string {
 }
 
 /**
+ * Providers whose agent commands run in a sandbox. Every other provider, `local` today and any
+ * provider added later, runs them on the runner host, and is refused when the operator turned
+ * `AGENTA_UNSANDBOXED_CODE_ALLOWED` off.
+ */
+export const SANDBOXED_PROVIDER_IDS: readonly SandboxProviderId[] = ["daytona", "inprocess"];
+
+/** Whether a provider runs agent commands in a sandbox. The one rule the boot check, the plan gate and the provider build share. */
+export function isSandboxedProvider(id: string): boolean {
+  return (SANDBOXED_PROVIDER_IDS as readonly string[]).includes(id);
+}
+
+/**
+ * `AGENTA_UNSANDBOXED_CODE_ALLOWED`: allowed when unset or exactly empty, so an install without a
+ * sandbox vendor keeps working. Any other value that is not exactly a true value (in any letter
+ * case) turns it off. The value is not trimmed, so the API, the services container and this parser
+ * cannot disagree on what counts as blank.
+ */
+export function parseUnsandboxedCodeAllowed(raw: string | undefined): boolean {
+  if (raw === undefined || raw === "") return true;
+  const value = raw.toLowerCase();
+  return value === "true" || value === "1" || value === "yes" || value === "on";
+}
+
+/**
+ * The refusal for providers that would run agent commands on the runner host. Operator text: it
+ * names settings, so it goes to the runner's start error and log only, never into a run's error.
+ */
+export function unsandboxedProvidersMessage(ids: readonly string[]): string {
+  return (
+    `Sandbox provider '${ids.join(", ")}' runs agent commands inside the runner container with ` +
+    "no sandbox, and AGENTA_UNSANDBOXED_CODE_ALLOWED is off. Set " +
+    "AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS=daytona and " +
+    "AGENTA_RUNNER_DEFAULT_SANDBOX_PROVIDER=daytona (with AGENTA_RUNNER_DAYTONA_API_KEY) to run " +
+    "them in a sandbox, or remove AGENTA_UNSANDBOXED_CODE_ALLOWED=false when everyone who can " +
+    "create or run agents is trusted."
+  );
+}
+
+/**
+ * What a run's caller reads when the run is refused for that reason. A person who starts an agent
+ * may see it, so it names no setting. The operator text above goes to the runner log.
+ */
+export const UNSANDBOXED_RUN_REFUSED_MESSAGE =
+  "This agent cannot run on this deployment. Ask your deployment operator to check the runner settings.";
+
+/**
+ * Refuse to serve when an enabled provider would run agent commands on the runner host and the
+ * operator turned that off. Called once at boot, next to {@link assertRunnerToken}; the provider
+ * build applies the same rule per run, so a run that does not pass through the HTTP boot (the
+ * CLI) is refused too.
+ */
+export function assertProvidersSandboxed(providers: RunnerProvidersConfig): void {
+  if (providers.unsandboxedCodeAllowed) return;
+  const unsandboxed = providers.enabled.filter((id) => !isSandboxedProvider(id));
+  if (unsandboxed.length === 0) return;
+  throw new RunnerConfigError(unsandboxedProvidersMessage(unsandboxed));
+}
+
+/**
  * Parse the enabled-provider registry. Rules (interface.md section 2):
  *  - unset means exactly `local`;
  *  - an explicitly empty list is invalid;
@@ -315,7 +376,12 @@ function parseProviders(env: Env): RunnerProvidersConfig {
   );
   const inprocessImplied =
     enabled.includes("inprocess") && !configured.includes("inprocess") && defaultProvider !== "inprocess";
-  return { enabled, default: defaultProvider, inprocessImplied };
+  return {
+    enabled,
+    default: defaultProvider,
+    inprocessImplied,
+    unsandboxedCodeAllowed: parseUnsandboxedCodeAllowed(env.AGENTA_UNSANDBOXED_CODE_ALLOWED),
+  };
 }
 
 /** The refusal for a run that asks for a provider this deployment has not enabled. */

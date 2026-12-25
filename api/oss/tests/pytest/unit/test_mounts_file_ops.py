@@ -241,16 +241,21 @@ class FakeMountStorage:
             StoreObject(key=k, size=len(b[k]), etag=self.etag_of(b[k])) for k in page
         ], has_more
 
-    async def list_objects_shallow(self, *, bucket: str, prefix: str):
+    async def list_objects_shallow(
+        self, *, bucket: str, prefix: str, max_keys: Optional[int] = None
+    ):
         # One level under `prefix` (delimiter "/"): immediate files + immediate subdir prefixes.
         # Mirrors the real store: a trailing-slash key is a folder marker / common-prefix (a subdir),
         # INCLUDING the queried prefix's own marker (`key == prefix`), which the descent must not
-        # re-list (regression guard for the infinite-loop hang).
+        # re-list (regression guard for the infinite-loop hang). With `max_keys`, like the real
+        # store, the prefix's own marker is skipped and the level stops at that many entries.
         b = self._store.get(bucket, {})
         files: List[StoreObject] = []
         subdirs: set[str] = set()
-        for k, v in b.items():
+        for k, v in sorted(b.items()):
             if not k.startswith(prefix):
+                continue
+            if max_keys is not None and k == prefix:
                 continue
             rest = k[len(prefix) :]
             if "/" in rest:
@@ -261,6 +266,8 @@ class FakeMountStorage:
                 )  # an empty-folder marker at this level (may equal `prefix`)
             else:
                 files.append(StoreObject(key=k, size=len(v), etag=self.etag_of(v)))
+            if max_keys is not None and len(files) + len(subdirs) >= max_keys:
+                break
         return files, sorted(subdirs)
 
     async def get_object(self, *, bucket: str, key: str) -> bytes:
@@ -852,6 +859,24 @@ class TestMountFileOpsRoundtrip:
 
         assert listing.total_capped is True
         assert listing.total >= 5
+
+    async def test_count_stops_at_the_time_budget_with_a_floor(self, monkeypatch):
+        # A tree with thousands of folders costs one listing per folder; past the budget the count
+        # answers with what the root level holds, marked capped, instead of outlasting the client.
+        monkeypatch.setattr(mounts_service_module, "_COUNT_TIME_BUDGET_S", 0.0)
+        mount = _make_mount()
+        service, pid, mid = _make_service(mount)
+        for path in ["a.txt", "b.txt", "apps/x/index.html", "apps/y/index.html"]:
+            await service.write_file(
+                project_id=pid, mount_id=mid, path=path, content=b"x"
+            )
+
+        listing = await service.list_files(
+            project_id=pid, mount_id=mid, limit=0, git_aware=True
+        )
+
+        assert listing.total == 2
+        assert listing.total_capped is True
 
     async def test_raw_flat_listing_keeps_hidden_paths(self):
         # The hidden-file pruning is part of the CURATED view only — the raw contract still lists

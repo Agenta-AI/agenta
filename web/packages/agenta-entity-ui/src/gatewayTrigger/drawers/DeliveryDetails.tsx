@@ -2,23 +2,27 @@ import type {ReactNode} from "react"
 
 import {triggerApplicationArtifactId, type TriggerDelivery} from "@agenta/entities/gatewayTrigger"
 import {formatLocale, useT} from "@agenta/i18n"
+import commonCatalog from "@agenta/i18n/catalogs/common"
 import triggerDeliveriesCatalog from "@agenta/i18n/catalogs/entityUi.triggerDeliveries"
-import {CopyButton} from "@agenta/ui"
+import {CopyTooltip} from "@agenta/ui/composed"
 import {Badge, Button} from "@agenta/ui/ui"
+import {Copy} from "@phosphor-icons/react"
 
-export function deliveryStatusColor(type?: string | null): "green" | "red" | "blue" | "default" {
+export function deliveryStatusColor(
+    type?: string | null,
+): "success" | "destructive" | "info" | "default" {
     switch ((type ?? "").toLowerCase()) {
         case "success":
         case "delivered":
         case "ok":
-            return "green"
+            return "success"
         case "error":
         case "failed":
         case "failure":
-            return "red"
+            return "destructive"
         case "pending":
         case "running":
-            return "blue"
+            return "info"
         default:
             return "default"
     }
@@ -48,37 +52,37 @@ export function isStuckDelivery(
 
 function DetailRow({label, children}: {label: string; children: ReactNode}) {
     return (
-        <div className="grid grid-cols-[120px_minmax(0,1fr)] gap-4 border-0 border-b border-solid border-colorBorderSecondary py-3 last:border-b-0">
-            <span className="text-xs font-medium text-colorTextSecondary">{label}</span>
-            <div className="min-w-0 text-xs text-colorText">{children}</div>
+        <div className="grid grid-cols-[120px_minmax(0,1fr)] gap-4 border-0 border-b border-solid border-border-muted py-3 last:border-b-0">
+            <span className="text-label font-medium text-muted-foreground">{label}</span>
+            <div className="min-w-0 text-meta text-foreground">{children}</div>
         </div>
     )
 }
 
 function Identifier({value}: {value: string}) {
-    const t = useT(triggerDeliveriesCatalog)
+    const t = useT(triggerDeliveriesCatalog, commonCatalog)
     return (
         <span className="flex min-w-0 items-center gap-1">
             <span className="min-w-0 truncate font-mono">{value}</span>
-            <CopyButton
-                text={value}
-                icon
-                buttonText=""
-                variant="ghost"
-                size="icon-sm"
+            <CopyTooltip
+                copyText={value}
+                title={t("common.copy")}
                 successMessage={t("entityUi.triggerDeliveries.idCopied")}
-                stopPropagation
-            />
+            >
+                <Button variant="ghost" size="icon-sm" aria-label={t("common.copy")}>
+                    <Copy size={14} />
+                </Button>
+            </CopyTooltip>
         </span>
     )
 }
 
 function JsonValue({value}: {value: unknown}) {
-    if (value == null) return <span className="text-colorTextTertiary">-</span>
+    if (value == null) return <span className="text-muted-foreground">-</span>
     if (typeof value === "object" && Object.keys(value).length === 0)
-        return <span className="text-colorTextTertiary">-</span>
+        return <span className="text-muted-foreground">-</span>
     return (
-        <pre className="m-0 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded bg-colorFillQuaternary p-3 font-mono text-xs leading-snug">
+        <pre className="m-0 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded bg-secondary p-3 text-code-sm leading-snug">
             {JSON.stringify(value, null, 2)}
         </pre>
     )
@@ -106,7 +110,7 @@ export function DeliveryDetails({
     const applicationId = triggerApplicationArtifactId(delivery.data?.references)
 
     return (
-        <div className="flex flex-col rounded border border-solid border-colorBorderSecondary bg-colorBgContainer px-4">
+        <div className="flex flex-col rounded border border-solid border-border-muted bg-background px-4">
             <DetailRow label={t("entityUi.triggerDeliveries.deliveryId")}>
                 {deliveryId === "-" ? deliveryId : <Identifier value={deliveryId} />}
             </DetailRow>
@@ -123,10 +127,10 @@ export function DeliveryDetails({
                         {status}
                     </Badge>
                     {stuck ? (
-                        <Badge variant="red">{t("entityUi.triggerDeliveries.stuck")}</Badge>
+                        <Badge variant="destructive">{t("entityUi.triggerDeliveries.stuck")}</Badge>
                     ) : null}
                     {delivery.status?.message ? (
-                        <span className="text-colorTextSecondary">{delivery.status.message}</span>
+                        <span className="text-muted-foreground">{delivery.status.message}</span>
                     ) : null}
                 </span>
             </DetailRow>
@@ -138,11 +142,11 @@ export function DeliveryDetails({
             </DetailRow>
             <DetailRow label={t("entityUi.triggerDeliveries.error")}>
                 {delivery.data?.error ? (
-                    <span className="whitespace-pre-wrap break-words text-colorErrorText">
+                    <span className="whitespace-pre-wrap break-words text-destructive">
                         {delivery.data.error}
                     </span>
                 ) : (
-                    <span className="text-colorTextTertiary">-</span>
+                    <span className="text-muted-foreground">-</span>
                 )}
             </DetailRow>
             <DetailRow label={t("entityUi.triggerDeliveries.created")}>

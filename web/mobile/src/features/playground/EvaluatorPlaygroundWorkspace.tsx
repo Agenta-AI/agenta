@@ -11,6 +11,7 @@ import {useAtomValue} from "jotai"
 import {DrillInBridgeProvider} from "../chat/DrillInBridgeProvider"
 
 import {EvaluatorPlaygroundHeader} from "./EvaluatorPlaygroundHeader"
+import {EvaluatorRunsOutside} from "./EvaluatorRunsOutside"
 import {EvaluatorTypeTag} from "./EvaluatorTypeTag"
 import {LoadPresetAction} from "./LoadPresetAction"
 import {PlaygroundFocusDrawerHost} from "./PlaygroundFocusDrawerHost"
@@ -22,7 +23,8 @@ import {useSwitchRevision} from "./useSwitchRevision"
 
 /**
  * The loaded evaluator playground: the top bar, then the evaluator's config beside the runs. The
- * runs start at the first revision: the connected app, or the evaluator when it runs alone.
+ * runs start at the first revision: the connected app, or the evaluator when it runs alone. An
+ * evaluator that runs outside Agenta gets no config editor and no run controls.
  */
 export const EvaluatorPlaygroundWorkspace = ({
     workspaceId,
@@ -65,6 +67,12 @@ export const EvaluatorPlaygroundWorkspace = ({
             ? `${appName}${appData?.version != null ? ` v${appData.version}` : ""}`
             : null
     const evaluatorId = evaluator?.workflow_id ?? ""
+    const canRun = useAtomValue(workflowMolecule.selectors.canRun(evaluatorRevisionId))
+    // Made through the API with no URI and no URL: its code runs outside Agenta. `canRun` reads
+    // the URL from the `has_url` flag only, so a URL in the data counts too.
+    // A human evaluator has no code either, and keeps the usual page.
+    const runsOutside =
+        evaluator !== null && !canRun && !evaluator.data?.url && !evaluator.flags?.is_feedback
 
     return (
         <div data-playground className="flex h-full min-h-0 flex-col bg-background">
@@ -73,56 +81,60 @@ export const EvaluatorPlaygroundWorkspace = ({
                 projectId={projectId}
                 evaluatorName={evaluatorName}
                 typeTag={<EvaluatorTypeTag revisionId={evaluatorRevisionId} />}
-                runOn={runOn}
+                runOn={runsOutside ? null : runOn}
                 appLabel={appLabel}
                 onRunOnChange={onRunOnChange}
                 onConnectApp={onConnectApp}
                 onDisconnectApp={onDisconnectApp}
             />
-            <PlaygroundSplit
-                config={
-                    <DrillInBridgeProvider
-                        projectId={projectId}
-                        onWorkflowRevisionCommitted={onWorkflowRevisionCommitted}
-                    >
-                        <ChainTokenPathProvider entityId={evaluatorRevisionId}>
-                            <ConfigPanel
-                                revisionId={evaluatorRevisionId}
-                                viewMode={viewMode}
-                                onViewModeChange={setViewMode}
-                                switcher={
-                                    <RevisionSwitcher
-                                        appId={evaluatorId}
-                                        revisionId={evaluatorRevisionId}
-                                        onSwitch={(id) => switchTo(evaluatorRevisionId, id)}
-                                    />
-                                }
-                                actions={
-                                    <>
-                                        <LoadPresetAction revisionId={evaluatorRevisionId} />
-                                        <RevisionActions
-                                            evaluator
-                                            workspaceId={workspaceId}
-                                            projectId={projectId}
+            {runsOutside ? (
+                <EvaluatorRunsOutside revisionId={evaluatorRevisionId} />
+            ) : (
+                <PlaygroundSplit
+                    config={
+                        <DrillInBridgeProvider
+                            projectId={projectId}
+                            onWorkflowRevisionCommitted={onWorkflowRevisionCommitted}
+                        >
+                            <ChainTokenPathProvider entityId={evaluatorRevisionId}>
+                                <ConfigPanel
+                                    revisionId={evaluatorRevisionId}
+                                    viewMode={viewMode}
+                                    onViewModeChange={setViewMode}
+                                    switcher={
+                                        <RevisionSwitcher
                                             appId={evaluatorId}
                                             revisionId={evaluatorRevisionId}
-                                            readOnly={false}
-                                            onCommitted={onWorkflowRevisionCommitted}
+                                            onSwitch={(id) => switchTo(evaluatorRevisionId, id)}
                                         />
-                                    </>
-                                }
-                            />
-                        </ChainTokenPathProvider>
-                    </DrillInBridgeProvider>
-                }
-                runs={
-                    runOn === "app" && !appRevisionId ? (
-                        <SelectAppEmpty onSelect={onConnectApp} />
-                    ) : (
-                        <PlaygroundRunPane revisionId={primaryRevisionId} />
-                    )
-                }
-            />
+                                    }
+                                    actions={
+                                        <>
+                                            <LoadPresetAction revisionId={evaluatorRevisionId} />
+                                            <RevisionActions
+                                                evaluator
+                                                workspaceId={workspaceId}
+                                                projectId={projectId}
+                                                appId={evaluatorId}
+                                                revisionId={evaluatorRevisionId}
+                                                readOnly={false}
+                                                onCommitted={onWorkflowRevisionCommitted}
+                                            />
+                                        </>
+                                    }
+                                />
+                            </ChainTokenPathProvider>
+                        </DrillInBridgeProvider>
+                    }
+                    runs={
+                        runOn === "app" && !appRevisionId ? (
+                            <SelectAppEmpty onSelect={onConnectApp} />
+                        ) : (
+                            <PlaygroundRunPane revisionId={primaryRevisionId} />
+                        )
+                    }
+                />
+            )}
             <PlaygroundFocusDrawerHost />
         </div>
     )

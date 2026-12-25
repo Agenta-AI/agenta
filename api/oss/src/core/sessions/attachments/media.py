@@ -1,11 +1,11 @@
-from typing import Optional
+from io import BytesIO
+from zipfile import BadZipFile, ZipFile
 
 import puremagic
 from puremagic.main import PureError
 
 from oss.src.core.sessions.attachments.dtos import AttachmentKind, AttachmentMedia
 from oss.src.core.sessions.attachments.types import AttachmentInvalid
-
 
 _NATIVE_IMAGE_TYPES = {
     "image/gif",
@@ -43,9 +43,21 @@ _WEBM_VIDEO_CODECS = (
     b"V_VP9",
 )
 _CONTAINER_SCAN_BYTES = 1024 * 1024
+_ZIP_MEDIA_TYPE = "application/zip"
+_DOCX_MEDIA_TYPE = (
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+)
+# A DOCX central directory is a few KiB. Larger ones are not read, so a ZIP with
+# many entries cannot make ZipFile build a large entry list.
+_ZIP_MAX_DIRECTORY_BYTES = 1024 * 1024
+_ZIP_END_RECORD = b"PK\x05\x06"
+_ZIP64_END_LOCATOR = b"PK\x06\x07"
+_ZIP64_END_LOCATOR_SIZE = 20
+_ZIP_END_RECORD_SIZE = 22
+_ZIP_MAX_COMMENT_BYTES = 0xFFFF
 
 
-def _sniff(data: bytes) -> Optional[str]:
+def _sniff(data: bytes) -> str | None:
     """The only puremagic call; classification is policy, not a security boundary."""
     try:
         media_type = puremagic.from_string(data, mime=True)
@@ -71,13 +83,55 @@ def _is_m4a(*, data: bytes) -> bool:
     return any(brand in _M4A_BRANDS for brand in brands)
 
 
+def _canonical_zip_media_type(
+    *,
+    data: bytes,
+    inspected_media_type: str | None,
+) -> str | None:
+    if inspected_media_type not in {_ZIP_MEDIA_TYPE, _DOCX_MEDIA_TYPE}:
+        return inspected_media_type
+
+    search_from = max(0, len(data) - _ZIP_END_RECORD_SIZE - _ZIP_MAX_COMMENT_BYTES)
+    end_record = data.rfind(_ZIP_END_RECORD, search_from)
+    if end_record < 0 or end_record + _ZIP_END_RECORD_SIZE > len(data):
+        return inspected_media_type
+
+    # ZipFile reads a ZIP64 directory size from the record this locator points to.
+    # A DOCX upload is never ZIP64, so these archives are not read.
+    locator = end_record - _ZIP64_END_LOCATOR_SIZE
+    if locator >= 0 and data[locator : locator + 4] == _ZIP64_END_LOCATOR:
+        return _ZIP_MEDIA_TYPE
+
+    directory_size = int.from_bytes(
+        data[end_record + 12 : end_record + 16], byteorder="little"
+    )
+    if directory_size > _ZIP_MAX_DIRECTORY_BYTES:
+        return _ZIP_MEDIA_TYPE
+
+    try:
+        with ZipFile(BytesIO(data)) as archive:
+            names = set(archive.namelist())
+    except (BadZipFile, NotImplementedError, ValueError):
+        return inspected_media_type
+
+    if "[Content_Types].xml" in names and "word/document.xml" in names:
+        return _DOCX_MEDIA_TYPE
+
+    return _ZIP_MEDIA_TYPE
+
+
 def _canonical_container_media_type(
     *,
     data: bytes,
-    inspected_media_type: Optional[str],
-) -> Optional[str]:
+    inspected_media_type: str | None,
+) -> str | None:
     if _is_m4a(data=data):
         return "audio/mp4"
+
+    inspected_media_type = _canonical_zip_media_type(
+        data=data,
+        inspected_media_type=inspected_media_type,
+    )
 
     scan = data[:_CONTAINER_SCAN_BYTES]
     if scan.startswith(b"OggS"):
@@ -109,9 +163,7 @@ def _kind_for(*, media_type: str) -> AttachmentKind:
     return AttachmentKind.OTHER
 
 
-def classify(
-    *, data: bytes, declared_media_type: Optional[str] = None
-) -> AttachmentMedia:
+def classify(*, data: bytes, declared_media_type: str | None = None) -> AttachmentMedia:
     if not data:
         raise AttachmentInvalid()
 

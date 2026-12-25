@@ -1,5 +1,5 @@
 export const INVITE_JOINED_MESSAGE = "You joined a new workspace!"
-export const INVITE_ALREADY_JOINED_MESSAGE = "You already joined this workspace."
+const INVITE_ALREADY_JOINED_MESSAGE = "You already joined this workspace."
 
 const MESSAGE_BY_CODE: Record<string, string> = {
     INVITE_EMAIL_MISMATCH:

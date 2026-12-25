@@ -104,18 +104,22 @@ import {
   SUBSCRIPTION_LOGIN_PROVIDER,
 } from "./subscription-login-attempts.ts";
 import {
+  assertProvidersSandboxed,
   assertRunnerToken,
   loadRunnerConfig,
   replaceRunnerConfig,
   sandboxProviderTraits,
   runnerConfigSummary,
 } from "./config/runner-config.ts";
-import { applyDaytonaSdkEnv } from "./engines/sandbox_agent/daytona-provider.ts";
 import { seedPinnedAgentProcesses } from "./engines/sandbox_agent/adapter-seed.ts";
 import { flushPendingDaytonaSecretCleanups } from "./engines/sandbox_agent/daytona-secret-provider.ts";
 import { isEntrypoint } from "./entry.ts";
 import { insecureEgressAllowed } from "./tools/ssrf-guard.ts";
-import { admissionRefusal } from "./sessions/admission.ts";
+import {
+  admissionRefusal,
+  SESSION_TURN_IN_USE_CODE,
+} from "./sessions/admission.ts";
+import { claimTurnInFlight } from "./sessions/turn-inflight.ts";
 import {
   ACCESS_DENIED_ABORT_REASON,
   ACCESS_DENIED_CODE,
@@ -188,7 +192,7 @@ import {
   whenAborted,
   type KillSessionSandboxes,
 } from "./engines/sandbox_agent/kill-by-label.ts";
-import { endAbandonedTurn, noteTurnScope, runAdmittedTurn } from "./metering/turn-admission.ts";
+import { endAbandonedTurn, noteTurnScope, runOnSandboxProvider } from "./metering/turn-admission.ts";
 
 /** How long a shutdown waits for interrupted turns to write their terminal records. */
 const SHUTDOWN_TURN_END_BUDGET_MS = 10_000;
@@ -505,20 +509,10 @@ const keepaliveEngines: Record<KeepaliveProviderName, KeepaliveEngine> = {
   inprocess: makeKeepaliveEngine(inProcessDeps),
 };
 
-const runAgent: RunAgent = async (request, emit, signal, options) => {
-  const sandbox = resolveSandboxProviderId(request);
-  const traits = sandboxProviderTraits(sandbox);
-  // The result names the provider that ran, so the caller's trace shows it.
-  if (!traits.commandsInRemoteSandbox) {
-    return { ...(await dispatchRun(request, emit, signal, options)), sandbox };
-  }
-  // A turn that may run a sandbox on the platform's provider account starts only while the
-  // caller's wallet can spend and its organization runs fewer turns than its plan allows.
-  const result = await runAdmittedTurn(request, resolveTurnId(request), emit, () =>
+const runAgent: RunAgent = (request, emit, signal, options) =>
+  runOnSandboxProvider(request, () => resolveTurnId(request), emit, () =>
     dispatchRun(request, emit, signal, options),
   );
-  return { ...result, sandbox };
-};
 
 function logSandboxRouting(message: string): void {
   process.stderr.write(`${message}\n`);
@@ -638,15 +632,75 @@ async function runAndStream(
   request: AgentRunRequest,
   run: RunAgent,
 ): Promise<void> {
-  // scope the inferred api base to this request (AsyncLocalStorage), not a process
-  // global — a second concurrent request with a different base must not be pinned to the first.
-  const requestApiBase = apiBaseFromRequest(request);
-  if (requestApiBase) {
-    return runWithRequestApiBase(requestApiBase, () =>
-      runAndStreamWithApiBaseResolved(res, request, run),
-    );
+  // A second request for a turn this process is already serving is a duplicate dispatch, not a
+  // new turn. The platform admits it (admission is keyed by turn id), and every side effect it
+  // has afterwards lands on the LIVE turn, which shares its id: a persisted failure, a turn-end
+  // beat that releases the live turn's lock, and a replaced Stop handle. Bounce it here, before
+  // any of that. Durable continuations keep their own exactly-once boundary below.
+  const sessionId = request.sessionId?.trim();
+  const turnId = request.turnId?.trim();
+  let releaseTurn: (() => void) | undefined;
+  if (sessionId && turnId && request.controlCommandId === undefined) {
+    releaseTurn = claimTurnInFlight(sessionId, turnId);
+    if (!releaseTurn) {
+      refuseDuplicateTurn(res, sessionId, turnId);
+      return;
+    }
   }
-  return runAndStreamWithApiBaseResolved(res, request, run);
+  try {
+    // scope the inferred api base to this request (AsyncLocalStorage), not a process
+    // global — a second concurrent request with a different base must not be pinned to the first.
+    const requestApiBase = apiBaseFromRequest(request);
+    if (requestApiBase) {
+      return await runWithRequestApiBase(requestApiBase, () =>
+        runAndStreamWithApiBaseResolved(res, request, run),
+      );
+    }
+    return await runAndStreamWithApiBaseResolved(res, request, run);
+  } finally {
+    releaseTurn?.();
+  }
+}
+
+/**
+ * Answer a duplicate of a running turn: the same refusal a busy session gets at admission
+ * (`session_turn_in_use`), with no heartbeat, no registry change and nothing persisted, so the
+ * live turn is untouched.
+ */
+function refuseDuplicateTurn(
+  res: ServerResponse,
+  sessionId: string,
+  turnId: string,
+): void {
+  const refusal = admissionRefusal({ kind: "in_use" });
+  process.stderr.write(
+    `[sessions] duplicate turn REFUSED session=${sessionId} turn=${turnId}; ` +
+      "this runner is already serving that turn. No heartbeat, no persistence.\n",
+  );
+  res.writeHead(200, {
+    "content-type": "application/x-ndjson",
+    "cache-control": "no-cache",
+    "x-accel-buffering": "no",
+    connection: "keep-alive",
+  });
+  res.write(
+    JSON.stringify({
+      kind: "event",
+      event: { type: "error", message: refusal.message, code: refusal.code },
+    }) + "\n",
+  );
+  res.write(
+    JSON.stringify({
+      kind: "result",
+      result: {
+        ok: false,
+        error: refusal.message,
+        errorDetail: refusal.detail,
+        events: [],
+      },
+    }) + "\n",
+  );
+  res.end();
 }
 
 async function runAndStreamWithApiBaseResolved(
@@ -1266,7 +1320,11 @@ async function runAndStreamWithApiBaseResolved(
         if (!userStopped && !result.ok && persistError) {
           persistError(
             result.error ?? "Agent run failed.",
-            endedByShutdown ? "execution_lost" : undefined,
+            endedByShutdown
+              ? "execution_lost"
+              : result.errorDetail?.code === SESSION_TURN_IN_USE_CODE
+                ? SESSION_TURN_IN_USE_CODE
+                : undefined,
           );
         }
         persistTerminal(userStopped ? "cancelled" : undefined);
@@ -2168,6 +2226,14 @@ if (isEntrypoint(import.meta.url)) {
   // (provider defaults) must not depend on an auth secret. So it is asserted here, at the one
   // boundary that exposes the HTTP surface, and nowhere else.
   assertRunnerToken(runnerConfig.server.token);
+  try {
+    assertProvidersSandboxed(runnerConfig.providers);
+  } catch (error) {
+    process.stderr.write(
+      `[sandbox-agent] refusing to start: event=unsandboxed_provider_refused providers=${JSON.stringify(runnerConfig.providers.enabled.join(","))} setting=AGENTA_UNSANDBOXED_CODE_ALLOWED\n`,
+    );
+    throw error;
+  }
   if (runnerConfig.providers.enabled.includes(INPROCESS)) {
     const { assertInProcessEnvironment } = await import("./engines/inprocess/index.ts");
     runnerConfig = replaceRunnerConfig(
@@ -2179,9 +2245,6 @@ if (isEntrypoint(import.meta.url)) {
   process.stderr.write(
     `[sandbox-agent] ${runnerConfigSummary(runnerConfig)}\n`,
   );
-  if (runnerConfig.providers.enabled.includes("daytona")) {
-    applyDaytonaSdkEnv(runnerConfig.daytona);
-  }
   // ChatGPT logins no run used for a week leave the runner's state dir (the API keeps the login
   // of record); a login a session holds stays.
   startSubscriptionHomeSweeper(join(runnerStateDir(), "subscriptions"), (message) => process.stderr.write(`${message}\n`));

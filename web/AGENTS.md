@@ -2,13 +2,9 @@
 
 Scope: everything under `web/`. Active frontend work lives in two places: `web/mobile` (the
 app, served at `/m`; its own rules are in `web/mobile/AGENTS.md`) and `web/packages` (the
-shared `@agenta/*` packages). `web/oss` and `web/ee` are the abandoned desktop app: do not
-edit, run, or copy from them. The one exception is the theme source in
-`web/oss/src/styles/theme/` (see below). This file loads when you work in the frontend. The
+shared `@agenta/*` packages). The old desktop app (`web/oss`, `web/ee`, served at `/w`) is
+deleted; `/m` answers its old URLs with redirects. This file loads when you work in the frontend. The
 repo-wide root conventions live in `/AGENTS.md`.
-
-Exception (M3 sharing): `/w` sends `visibility: "project"` on new chats and agents. Do not add
-other `/w` edits.
 
 For deep `@agenta/*` package reference (package vs app placement, molecules, bridges, the
 EntityPicker, package unit tests), use the **`agenta-package-practices`** skill. It holds
@@ -27,12 +23,8 @@ the detail this file only summarizes.
   checks can pass while `/m` renders nothing; this has happened before.
 - A PR that changes what a user sees (a screen, a component, a label, a state) shows before
   and after screenshots in its body. The `write-pr-description` skill says how.
-- Theme colors have a single source of truth: `oss/src/styles/theme/palette.ts` (semantic
-  roles with `{light, dark}` values). This theme folder is the one part of `web/oss` still
-  in use. To change any color, edit `palette.ts`, run `pnpm generate:tailwind-tokens`, and
-  commit the regenerated files (`packages/agenta-ui/src/styles/theme-variables.css`,
-  `mobile/src/styles/theme.generated.css`, `oss/src/styles/theme/antd-overrides.generated.ts`).
-  Never hand-edit the generated files. See the "Styling" section below.
+- Theme and design changes: see `DESIGN.md`, "Working with the system", and the "Styling"
+  section below.
 - The Fern-generated `@agentaai/api-client` ships as a compiled `dist/` (entry
   `./dist/index.js`). `pnpm install` runs the package's `prepare` script which builds
   `dist/` automatically, so a fresh checkout works out of the box. If you regenerate the
@@ -58,7 +50,7 @@ References:
 
 Prerequisite: the consuming package must declare `"@agenta/sdk": "workspace:../agenta-sdk"`
 in its `package.json` `dependencies`. `@agenta/entities`, `@agenta/settings`, and
-`@agenta/skills` already do; any new package adopting Fern must add this dep first, otherwise `tsc --noEmit` fails on the
+`@agenta/skills` already do; any new package adopting Fern must add this dep first, otherwise `tsgo --noEmit` fails on the
 `@agenta/sdk` import at type-check time.
 
 ### Pattern
@@ -319,17 +311,15 @@ class (evaluators showing "default", SDK-created apps showing "--" or hex slugs)
 
 When adding or changing UI elements, implement appearance and interaction states for both light and dark themes, and verify both before considering the work complete.
 
-**Theme colors.** All theme-aware colors flow from one source of truth,
-`oss/src/styles/theme/palette.ts` — semantic roles (surface / text / border / fill /
-accent / semantic / scales / feature families), each a `{light, dark}` pair. The generator
-(`pnpm generate:tailwind-tokens`) turns it into `@agenta/ui`'s `theme-variables.css`, the
-mobile shadcn tokens (`mobile/scripts/generate-shadcn-tokens.ts` →
-`mobile/src/styles/theme.generated.css`), the antd dark overrides, and the `--ag-c-*`
-compatibility shim. In `web/mobile` and the `@agenta/ui/ui` kit, use the shadcn semantic
-tokens (`bg-background`, `text-muted-foreground`, `border-border`). Older package code uses
-antd-derived tokens (`bg-colorBgContainer`, `var(--ag-color*)`); match the file you are in.
-Never use raw hex or `--ag-c-*` literals. To change a color, edit `palette.ts` and
-regenerate — never hand-edit the generated files.
+**Theme and design rules.** `web/mobile` (and every package screen rendered at `/m`) takes its
+values from `packages/agenta-ui/src/foundation/design/theme.config.ts` and its rules from `rules.json` in the same
+folder; `DESIGN.md` (in `web/`) has the principles and the layout. Use the
+theme variable names (`bg-muted`, `text-label`, `border-border-muted`), never raw hex. Old
+antd-era names (`bg-colorBgContainer`, `var(--ag-color*)`) still resolve through `globals.css`;
+replace them when you touch the code. `packages/agenta-ui/src/foundation/styles/theme/palette.ts` feeds only legacy
+generated files: `@agenta/ui`'s `theme-variables.css`, the website demo frame's
+`theme.generated.css` (`pnpm generate:tailwind-tokens`; never hand-edit
+the output).
 
 Always prefer Tailwind utility classes over CSS-in-JS or separate CSS files.
 
@@ -423,8 +413,7 @@ the source of truth for this area. Load it when you:
 
 - Decide whether code belongs in the app layer (`web/mobile`) or a package.
 - Import from any `@agenta/*` package (always via subpath exports for tree-shaking).
-- Build a new modal (`Dialog` from `@agenta/ui/ui`; `EnhancedModal` from `@agenta/ui` for
-  antd-style call sites; never raw antd `Modal`).
+- Build a new modal (`Dialog` from `@agenta/ui/ui`; never raw antd `Modal`).
 - Use entity state (molecules), the loadable/runnable bridges, or the `EntityPicker`.
 - Write package unit tests (they live in `tests/unit/`, not `src/`).
 - Decide what to test or review tests: load the **`test-design`** skill (risk list, how to write each test, mutation check).

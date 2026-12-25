@@ -12,12 +12,12 @@ import {fetchSessionRecordsAtom, isSessionFresh} from "@agenta/entities/session"
 import {useT} from "@agenta/i18n"
 import chatMobileScreenCatalog from "@agenta/i18n/catalogs/chat.mobileScreen"
 import {projectIdAtom} from "@agenta/shared/state"
+import {Badge} from "@agenta/ui/ui"
 import {useAtom, useAtomValue, useSetAtom} from "jotai"
 
 import {ContentRail} from "@/components/ContentRail"
 import {ContentRailCapContext} from "@/components/contentRailCap"
 import {ScreenScaffold} from "@/components/ScreenScaffold"
-import {StatusTag} from "@/components/StatusTag"
 
 import {useBindProjectContext} from "../context/useBindProjectContext"
 import {pendingTasksAtom} from "../home/pendingTask"
@@ -58,7 +58,7 @@ import {watchAwarePollMs} from "./watchRelay"
  * Once the session's agent resolves (owning workflow → latest revision), the LIVE screen mounts:
  * the shared conversation engine with sending, streaming, and engine-routed approvals. Until it
  * resolves — or for a session with no turns (nothing to invoke) — the read-only replay below
- * keeps working exactly as before.
+ * renders.
  */
 export const ChatScreen = ({
     sessionId,
@@ -152,11 +152,9 @@ export const ChatScreen = ({
             live = false
         }
     }, [sessionId, pinnedRevisionId, hasAgent, refetchLatest, pinRevision])
-    // Switching sessions re-runs the agent query, and for the moment it is pending `entityId` is
-    // null and `resolving` is true. Blanking on that turned every switch into a teardown: the
-    // config pane unmounted, the chat became a spinner, and the workspace visibly rebuilt to
-    // change which transcript is on screen. Hold the last resolved revision across the gap so the
-    // frame stays put; the transcript itself is keyed by sessionId and swaps immediately.
+    // Switching sessions re-runs the agent query, and while it is pending `entityId` is null.
+    // Blanking on that would unmount the config pane and rebuild the workspace. Hold the last
+    // resolved revision across the gap; the transcript itself is keyed by sessionId and swaps.
     const lastEntityIdRef = useRef<string | null>(null)
     if (entityId) lastEntityIdRef.current = entityId
     // Held only across a pending switch: a session that failed to load must not borrow the last
@@ -178,7 +176,7 @@ export const ChatScreen = ({
     // This tab's run state knows of a send or an approval wait before liveness does.
     const runStatus = useAtomValue(sessionStatusAtomFamily(sessionId))
     const turnActive = running || runStatus === "running" || runStatus === "awaiting"
-    // An open view form with edits holds the move too; the header then offers "Update to vN".
+    // An open view form with edits holds the move too, until it is saved or closed.
     const viewFormDirty = useAtomValue(viewFormDirtyAtom)
     // Across a switch the bar still holds the last session's revision and agent, and an active
     // turn keeps the revision it started on, so neither may move this session's pin.
@@ -257,7 +255,6 @@ export const ChatScreen = ({
             linkAgentId={resolvedAgentId}
             autoUpdateRevision={autoUpdateRevision}
             agentHidden={agentHidden}
-            canSend={access.canSend}
             sessionId={sessionId}
             workspaceId={workspaceId}
             projectId={projectId}
@@ -272,7 +269,7 @@ export const ChatScreen = ({
     )
 }
 
-/** The original read-only replay (records poll + watch relay + detached approvals). */
+/** The read-only replay (records poll + watch relay + detached approvals). */
 const ReplayScreen = ({
     sessionId,
     projectId,
@@ -304,7 +301,7 @@ const ReplayScreen = ({
         sessionId,
         pollMs,
     )
-    // Live relay (M3): push-invalidate through the same tick body; while it is open the
+    // Live relay: push-invalidate through the same tick body; while it is open the
     // poll below is only a safety net.
     const watch = useSessionWatch({
         sessionId,
@@ -338,7 +335,6 @@ const ReplayScreen = ({
     )
     // Keyed on `turns` (new array per poll) so streamed growth also re-pins.
     const autoScroll = useTranscriptAutoScroll(turns, sessionId)
-    // A child update row names its child session and links it.
     const renderChildSession = useCallback(
         (update: ChildUpdate) => (
             <ChildSessionLink
@@ -385,7 +381,7 @@ const ReplayScreen = ({
                     {/* Why there is no composer. The session may still name an agent (the link
                         carries it) and only be missing a revision — don't claim it has none. */}
                     {readOnly ? null : (
-                        <p className="text-muted-foreground border-colorBorderSecondary m-0 shrink-0 border-x-0 border-t-0 border-b border-solid px-4 py-1.5 text-xs">
+                        <p className="text-muted-foreground border-border-muted m-0 shrink-0 border-x-0 border-t-0 border-b border-solid px-4 py-1.5 text-meta">
                             {agentId
                                 ? t("chat.mobileScreen.readOnlyNoRevision")
                                 : t("chat.mobileScreen.readOnlyNoAgent")}
@@ -394,9 +390,17 @@ const ReplayScreen = ({
                     {running ? (
                         <div className="border-border shrink-0 border-b px-4 py-2">
                             <ContentRail className="flex items-center justify-between">
-                                <StatusTag tone="running" dot>
+                                <Badge
+                                    variant="info"
+                                    icon={
+                                        <span
+                                            aria-hidden
+                                            className="size-1.5 rounded-round bg-current"
+                                        />
+                                    }
+                                >
                                     {t("chat.mobileScreen.running")}
-                                </StatusTag>
+                                </Badge>
                             </ContentRail>
                         </div>
                     ) : null}
@@ -433,7 +437,7 @@ const ReplayScreen = ({
     // The read-only replay is a conversation too: its approval card answers keys by the focus.
     // Its rails take the session column, as the live conversation's do.
     const rootedScaffold = (
-        <ContentRailCapContext.Provider value="max-w-[720px]">
+        <ContentRailCapContext.Provider value="max-w-content-md">
             <ConversationRoot>{scaffold}</ConversationRoot>
         </ContentRailCapContext.Provider>
     )

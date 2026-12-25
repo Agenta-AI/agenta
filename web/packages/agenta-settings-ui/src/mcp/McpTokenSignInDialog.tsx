@@ -3,6 +3,7 @@ import {useState} from "react"
 import {useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import settingsMcpCatalog from "@agenta/i18n/catalogs/settings.mcp"
+import {PasswordInput} from "@agenta/ui/composed"
 import {
     Button,
     Dialog,
@@ -11,7 +12,6 @@ import {
     DialogFooter,
     DialogHeader,
     DialogTitle,
-    PasswordInput,
 } from "@agenta/ui/ui"
 
 export interface McpTokenSignInDialogProps {
@@ -73,9 +73,7 @@ export const McpTokenSignInDialog = ({
                         void submit()
                     }}
                 >
-                    <span className="text-sm font-medium text-foreground">
-                        {t("settings.mcp.token")}
-                    </span>
+                    <span className="text-label text-foreground">{t("settings.mcp.token")}</span>
                     <PasswordInput
                         autoFocus
                         autoComplete="off"
@@ -83,7 +81,7 @@ export const McpTokenSignInDialog = ({
                         value={token}
                         onValueChange={setToken}
                     />
-                    {error ? <p className="m-0 text-sm text-colorError">{error}</p> : null}
+                    {error ? <p className="m-0 text-body text-destructive">{error}</p> : null}
                 </form>
                 <DialogFooter>
                     <Button variant="outline" onClick={close} disabled={saving}>

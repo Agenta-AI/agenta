@@ -1,6 +1,5 @@
 ---
 title: Enable the agent runner and durable store
-slug: /self-host/upgrades/runner-and-store
 sidebar_label: Enable runner and store
 ---
 
@@ -54,7 +53,7 @@ existing self-hosted Agenta deployment that predates the runner and store featur
    `AGENTA_STORE_ACCESS_KEY` and `AGENTA_STORE_SECRET_KEY` are set. The gh self-host
    compose does not bundle SeaweedFS; point `AGENTA_STORE_ENDPOINT_URL` at an external
    S3-compatible store or leave it empty for real AWS S3. For the full reference, see
-   [Store configuration](/self-host/configuration#store-durable-object-store).
+   [Store configuration](/self-host/reference/configuration#store-durable-object-store).
 
 ## Helm
 
@@ -90,9 +89,12 @@ existing self-hosted Agenta deployment that predates the runner and store featur
        -----END PRIVATE KEY-----
    ```
 
-   `jwtPrivateKey` is **required when the API runs more than one replica**. Every replica must
-   sign with the same key, or SeaweedFS's cached JWKS desyncs and STS fails intermittently.
+   `jwtPrivateKey` is **required with the bundled store**: the API and the workers do not start
+   without it. Every API replica must sign with the same key, or SeaweedFS's cached JWKS desyncs
+   and STS fails intermittently.
    Generate it with `openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048`.
+   With `secrets.existingSecret`, put it in your Secret as `AGENTA_STORE_JWT_PRIVATE_KEY`, and keep
+   `signingKey` in the values file set to any text that is not empty.
 
    To point at a remote S3-compatible store instead (AWS S3, MinIO), leave `signingKey`
    unset. Its absence selects the `GetFederationToken` path, so no `jwtPrivateKey` is needed.
@@ -109,7 +111,7 @@ existing self-hosted Agenta deployment that predates the runner and store featur
      secretKey: <secret-key>
    ```
 
-   For the full reference, see [Store configuration](/self-host/configuration#store-durable-object-store).
+   For the full reference, see [Store configuration](/self-host/reference/configuration#store-durable-object-store).
 
 ## What changes
 

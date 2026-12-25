@@ -1,6 +1,8 @@
-import type {AutomationKind} from "@agenta/automation-ui"
+import {AutomationPaneSkeleton, type AutomationKind} from "@agenta/automation-ui"
 import {defineView} from "@agenta/ui/view-stack"
 import dynamic from "next/dynamic"
+
+const AutomationViewLoading = () => <AutomationPaneSkeleton />
 
 export interface AutomationViewParams {
     automationId: string
@@ -15,16 +17,16 @@ export interface AutomationViewParams {
 }
 
 /**
- * One automation as a view (F05 f5): the name with its switch, "Runs" and "Settings". The switch
- * and "Save" in "Settings" write the automation at once (target "project"); no agent version is
- * saved. Leaving with unsaved settings asks first: the view registers its form with the stack.
- * The body draws its own footer (Delete, Discard, Save), so the chrome draws no action row.
+ * Save writes the automation at once (target "project"); no agent version is saved, and the view
+ * stays open after Save.
  */
 export const automationView = defineView<AutomationViewParams>({
     id: "automations.automation",
-    apply: "immediate",
-    actionRow: false,
-    Component: dynamic(() => import("./AutomationViewBody"), {ssr: false}),
+    apply: "on_save",
+    Component: dynamic(() => import("./AutomationViewBody"), {
+        ssr: false,
+        loading: AutomationViewLoading,
+    }),
 })
 
 export interface AutomationNewViewParams {
@@ -35,7 +37,6 @@ export interface AutomationNewViewParams {
     references: Record<string, {id?: string; slug?: string}>
 }
 
-/** "New automation" (F05 f3, f4): the form of the kind chosen in "Add automation". */
 export const automationNewView = defineView<AutomationNewViewParams>({
     id: "automations.new",
     apply: "on_save",

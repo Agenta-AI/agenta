@@ -191,6 +191,7 @@ from oss.src.core.sessions.turns.types import (
 )
 from oss.src.core.sessions.dtos import SessionExpansion
 from oss.src.core.sessions.service import SessionsService
+from oss.src.core.tracing.service import SimpleTracesService
 from oss.src.core.mounts.dtos import MountScope
 from oss.src.core.mounts.types import MountNotFound
 from oss.src.core.mounts.service import MountsService
@@ -258,6 +259,9 @@ from oss.src.apis.fastapi.sessions.models import (
     SessionTurnQueryRequest,
     SessionTurnResponse,
     SessionTurnsResponse,
+    # feedback
+    SessionFeedbackQueryRequest,
+    SessionFeedbackResponse,
     # root session-level ops
     SessionQueryRequest,
     SessionResponse,
@@ -3032,6 +3036,60 @@ class SessionTurnsRouter:
         return SessionTurnResponse(count=1 if turn else 0, turn=turn)
 
 
+class SessionFeedbackRouter:
+    """Feedback sub-router — /sessions/feedback/*
+
+    The caller's own chat feedback on a session, read with the session's view check,
+    so a role without `VIEW_SPANS` reads it too.
+    """
+
+    def __init__(self, *, simple_traces_service: SimpleTracesService) -> None:
+        self.simple_traces_service = simple_traces_service
+        self.router = APIRouter()
+
+        self.router.add_api_route(
+            "/feedback/query",
+            self.query_session_feedback,
+            methods=["POST"],
+            operation_id="query_session_feedback",
+            status_code=status.HTTP_200_OK,
+            response_model=SessionFeedbackResponse,
+            response_model_exclude_none=True,
+        )
+
+    @intercept_exceptions()
+    async def query_session_feedback(
+        self,
+        request: Request,
+        body: SessionFeedbackQueryRequest,
+    ) -> SessionFeedbackResponse:
+        project_id: UUID = request.state.project_id
+        user_id: UUID = request.state.user_id
+
+        prefetch_session(request, body.session_id)
+        if not await check_action_access(
+            user_uid=str(user_id),
+            project_id=str(project_id),
+            permission=Permission.VIEW_SESSIONS,
+        ):
+            raise FORBIDDEN_EXCEPTION
+
+        session_id = body.session_id
+        if not await allow_resource(
+            request,
+            action=Permission.VIEW_SESSIONS,
+            resource=session_resource(session_id),
+        ):
+            session_id = _unknown_session_id()
+
+        annotations = await self.simple_traces_service.query_session_feedback(
+            project_id=UUID(str(project_id)),
+            user_id=UUID(str(user_id)),
+            session_id=session_id,
+        )
+        return SessionFeedbackResponse(count=len(annotations), annotations=annotations)
+
+
 class SessionsRootRouter:
     """Root session-level operations — /sessions/query, /sessions/ (DELETE),
     /sessions/archive, /sessions/unarchive.
@@ -3914,6 +3972,7 @@ class SessionsRouter:
       sessions_router.attachments.router           → prefix /sessions
       sessions_router.mounts.router                → prefix /sessions
       sessions_router.turns.router                 → prefix /sessions/turns
+      sessions_router.feedback.router              → prefix /sessions
       sessions_router.root.router                  → no prefix (paths include /sessions/query, /sessions/, /sessions/archive, /sessions/unarchive)
       sessions_router.control.router               → no prefix (paths include /sessions/{session_id}/cancel and /sessions/control/…)
 
@@ -3935,6 +3994,7 @@ class SessionsRouter:
         sessions_service: SessionsService,
         commands_service: SessionCommandsService,
         run_admission: RunAdmission,
+        simple_traces_service: SimpleTracesService,
         inputs_service: Optional[SessionInputsService] = None,
     ) -> None:
         self.streams = SessionStreamsRouter(
@@ -3960,6 +4020,9 @@ class SessionsRouter:
             mounts_service=mounts_service,
         )
         self.turns = SessionTurnsRouter(turns_service=turns_service)
+        self.feedback = SessionFeedbackRouter(
+            simple_traces_service=simple_traces_service
+        )
         self.root = SessionsRootRouter(
             sessions_service=sessions_service,
             streams_service=streams_service,

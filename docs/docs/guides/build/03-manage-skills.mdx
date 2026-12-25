@@ -1,0 +1,105 @@
+---
+slug: /guides/manage-skills
+title: "Manage skills"
+sidebar_label: "Manage skills"
+description: "Create an Agenta skill or upload a skill folder or archive. Write a clear description so the agent knows when to use it."
+---
+
+```mdx-code-block
+import { Stream } from "@cloudflare/stream-react";
+```
+
+A skill is a short handbook the agent loads when it needs it. Add one by writing it in the `New skill` dialog or uploading an existing skill. To learn how agents load skills, see [Skills](/concepts/skills).
+
+## Open the New skill dialog
+
+1. In the **Configuration** column, find **Skills**.
+2. Click `Add skill`.
+
+The `New skill` form opens.
+
+<Stream controls autoplay muted loop src="136fbf96fa2b114c44c9adae663c2c69" height="400px" />
+
+## Write a skill in the New skill dialog
+
+To create a skill, fill in three fields:
+
+| Field | What to put in it |
+|---|---|
+| `Name` | Lowercase words joined by hyphens, such as `refund-request`. |
+| `Description` | When the agent should reach for this skill. See the next section. |
+| `SKILL.md` | The steps the agent follows. Imperative, numbered where order matters. |
+
+Here is a complete example:
+
+```markdown
+# Handling a refund request
+
+1. Look up the account in the billing app and read the plan and the start date.
+2. A refund is in scope when the request is within 30 days of the last charge and
+   the account has had no prior refund.
+3. Up to $200 you can decide. Above that, draft the reply and tell me it needs
+   Dana's sign-off before it goes out.
+4. Reply in the customer's own language. Lead with the decision, then the reason,
+   then the date the money lands.
+```
+
+Click `Create`. The skill joins the agent's `Skills` list.
+
+### Write the description
+
+The agent reads the description before it loads the skill. Describe situations it can recognize, not just the subject.
+
+A description that tells the agent when to use the skill:
+
+> Use when a customer asks for a refund, a credit, or to cancel mid-term. Covers the eligibility check, the amount you can approve without a manager, and how to word the reply.
+
+A description that names only the subject:
+
+> Our refund policy.
+
+The second description gives the agent no situation to match, so it may not load the skill.
+
+Keep the description to one or two sentences. It is sent on every turn, while the body loads only when the skill fires.
+
+## Upload a skill
+
+Drop a skill folder or archive on `Drag a skill folder, .zip, or .skill here`, or click `Browse files`. Agenta uses a shared skill format, so you can also upload skills written for other tools.
+
+The dialog fills itself in from what you dropped:
+
+- `Name` and `Description` come from the YAML frontmatter at the top of `SKILL.md`.
+- Everything after the frontmatter becomes the `SKILL.md` body.
+- Any files sitting beside `SKILL.md` come in as supporting files, keeping their relative paths.
+
+The `SKILL.md` body is plain text, so you can review it before you click `Create`.
+
+If you have the text but not the folder, paste a whole `SKILL.md`, frontmatter included, anywhere in the dialog. It fills the same fields.
+
+## Import skills from GitHub
+
+1. Open **Skills** in the sidebar and choose **Import from GitHub**.
+2. Paste the link to a public repository in **Repository link** and click **Find skills**. Agenta lists the skills it finds in the repository.
+3. Pick the skills you want, or click **Select all**, then click **Import**. The button shows how many skills you picked.
+
+If the repository has no skills that the project does not already have, Agenta tells you and asks for another repository link.
+
+From an agent, open **Add skills** in its Configuration, click **New skill**, then choose **Import from GitHub**. The new skill is saved to the project's skills and added to the agent.
+
+## Find and edit the project's skills
+
+**Skills** in the sidebar lists every skill in the project, grouped by where it comes from. Each row shows who created the skill, how many agents use it, and when it last changed. Click a skill to open its own page, where you edit its instructions and files.
+
+- **Check for updates** compares a skill imported from GitHub with its repository. **Update** brings in the new version. If you edit an imported skill and save it, it keeps your version and stops getting updates.
+- **Archive** removes a skill from every agent's use. To find an archived skill, open the filter and pick **Only archived**. You can open an archived skill but not edit it. **Restore** in its row menu brings it back with its full history, and then you can edit it again.
+
+## The two settings: Hide from prompt and Allow executable files
+
+| Toggle | Effect |
+|---|---|
+| `Hide from prompt` | The skill is not listed to the agent, so it never picks the skill on its own. It runs only when invoked by name. |
+| `Allow executable files` | Bundled files may be executed. The sandbox policy in **Advanced** must also allow execution. |
+
+## Next
+
+- [Write your agent's instructions](/guides/write-your-agents-instructions) covers the other place text goes, the one that is loaded every turn.

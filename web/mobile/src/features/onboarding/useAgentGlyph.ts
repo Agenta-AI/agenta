@@ -3,7 +3,7 @@ import {useEffect, useMemo, useState} from "react"
 import {loadAgentIconCatalog, type PhosphorCatalogEntry} from "@agenta/ui/agent-icon"
 
 /** Every catalog glyph's SVG markup by name; empty until the lazy catalog chunk answers. */
-export const useGlyphPaths = (): ReadonlyMap<string, string> => {
+const useGlyphPaths = (): ReadonlyMap<string, string> => {
     const [catalog, setCatalog] = useState<PhosphorCatalogEntry[] | null>(null)
     useEffect(() => {
         let live = true
