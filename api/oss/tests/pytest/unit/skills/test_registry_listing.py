@@ -4,6 +4,7 @@ from uuid import uuid4
 
 import pytest
 
+from oss.src.core.sharing.dtos import AgentReadScope
 from oss.src.core.skills.dtos import SkillRegistryQuery
 from oss.src.core.skills.service import SkillsService, _skill_payload
 from oss.src.core.workflows.dtos import (
@@ -81,6 +82,7 @@ async def test_registry_lists_db_skills_with_artifact_identity():
 
     registry = await service.list_registry_skills(
         project_id=uuid4(),
+        read_scope=AgentReadScope(owner_user_id=None),
         query=SkillRegistryQuery(search="pdf"),
     )
 
@@ -110,7 +112,9 @@ async def test_registry_builtin_block_holds_only_skill_entries():
         workflows_service=_StubWorkflowsService(revisions=[], workflows_by_id={})
     )
 
-    registry = await service.list_registry_skills(project_id=uuid4())
+    registry = await service.list_registry_skills(
+        project_id=uuid4(), read_scope=AgentReadScope(owner_user_id=None)
+    )
 
     slugs = {item.workflow_slug for item in registry.builtin}
     # the two skill entries, and none of the tool / agent-config statics
@@ -193,6 +197,7 @@ async def test_skill_usage_classifies_latest_and_pinned():
 
     usage = await service.get_skill_usage(
         project_id=uuid4(),
+        read_scope=AgentReadScope(owner_user_id=None),
         query=SkillUsageQuery(workflow_slug="pdf-tools"),
     )
 
@@ -206,3 +211,69 @@ async def test_skill_usage_classifies_latest_and_pinned():
     # the head query asked for agents, not skills
     stub = service.workflows_service
     assert stub.head_query_kwargs["workflow_revision_query"].flags.is_agent is True
+
+
+class _ScopedStubWorkflowsService(_StubWorkflowsService):
+    """Mirrors the DAO's agent read filter: a private agent is hidden unless the
+    scope's owner is the agent's owner."""
+
+    def __init__(self, *, private_owners, **kwargs):
+        super().__init__(**kwargs)
+        self._private_owners = private_owners  # artifact_id -> owner user id
+
+    async def query_workflow_head_revisions(self, *, read_scope, **kwargs):
+        heads = await super().query_workflow_head_revisions(
+            read_scope=read_scope, **kwargs
+        )
+        return [
+            h
+            for h in heads
+            if self._private_owners.get(h.artifact_id)
+            in (None, read_scope.owner_user_id)
+        ]
+
+
+@pytest.mark.asyncio
+async def test_skill_usage_counts_the_viewers_private_agent_but_not_others():
+    from oss.src.core.skills.dtos import SkillUsageQuery
+
+    me, someone_else = uuid4(), uuid4()
+    skill_id = uuid4()
+    skills = [_embed({"workflow": {"slug": "pdf-tools", "id": str(skill_id)}})]
+    mine = _agent_head(slug="my-agent", skills=skills)
+    theirs = _agent_head(slug="their-agent", skills=skills)
+    skill = Workflow(id=skill_id, slug="pdf-tools", name="pdf-tools")
+    skill_head = _head_revision(name="pdf-tools", description="d", files=0)
+    skill_head.artifact_id = skill_id
+    skill_head.artifact_slug = "pdf-tools"
+
+    class _Stub(_ScopedStubWorkflowsService):
+        async def query_workflow_head_revisions(self, **kwargs):
+            flags = kwargs["workflow_revision_query"].flags
+            self._revisions = [skill_head] if flags.is_skill else [mine, theirs]
+            return await super().query_workflow_head_revisions(**kwargs)
+
+    service = SkillsService(
+        workflows_service=_Stub(
+            revisions=[],
+            workflows_by_id={
+                skill_id: skill,
+                mine.artifact_id: Workflow(
+                    id=mine.artifact_id, slug="my-agent", name="my-agent"
+                ),
+            },
+            # Agents are private to their creator by default.
+            private_owners={mine.artifact_id: me, theirs.artifact_id: someone_else},
+        )
+    )
+    scope = AgentReadScope(owner_user_id=me)
+
+    usage = await service.get_skill_usage(
+        project_id=uuid4(),
+        read_scope=scope,
+        query=SkillUsageQuery(workflow_id=skill_id),
+    )
+    assert [u.agent_slug for u in usage] == ["my-agent"]
+
+    registry = await service.list_registry_skills(project_id=uuid4(), read_scope=scope)
+    assert registry.skills[0].used_by_count == 1
