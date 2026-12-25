@@ -837,9 +837,9 @@ secretAccess:
       - SENDGRID_API_KEY
       - SMTP_PASSWORD
     workerQueues: *workerKeys
-    # The scheduled jobs only call admin routes of the API.
+    # The scheduled jobs only call the maintenance routes on the API's private port.
     cron:
-      - AGENTA_AUTH_KEY
+      - AGENTA_MAINTENANCE_KEY
     # Data migrations re-encrypt stored secrets. An EE data migration
     # (ee0000000007) holds the usage report's lock in the volatile Redis.
     alembic:

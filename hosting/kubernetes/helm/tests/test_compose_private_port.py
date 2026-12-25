@@ -6,9 +6,11 @@
 
 The api serves its admin and maintenance routes on a second port, the private port.
 In Compose every container on the network can connect to that port, so the two keys
-are the only gate. This test pins that only the api container gets them:
+are the only gate. This test pins who gets them: the api gets both, cron gets the
+maintenance key, and no other container gets one:
 
 - the api names both keys as required, and binds the private port in the image stacks;
+- cron calls the private port with the maintenance key and does not get the old key;
 - every other container that loads the env file blanks both keys, and a container
   that does not load the env file never names them;
 - no stack publishes the private port or points a proxy label at it;
@@ -74,10 +76,32 @@ def test_api_requires_both_keys() -> None:
             assert env.get(key) == f"${{{key}:?{key} is required}}", (path, key)
 
 
+def test_cron_calls_the_private_port_with_the_maintenance_key() -> None:
+    base = environment(
+        services(COMPOSE_DIR / "api-environment.yml")[".cron-environment"]
+    )
+    assert base == {
+        "AGENTA_API_PRIVATE_URL": "http://api:${AGENTA_API_PRIVATE_PORT:-8001}",
+        "AGENTA_HEARTBEAT_FILE": "<from the shell>",
+        "AGENTA_MAINTENANCE_KEY": "<from the shell>",
+    }
+    for path in COMPOSE_FILES:
+        cron = services(path)["cron"]
+        assert cron["extends"] == {
+            "file": "../api-environment.yml",
+            "service": ".cron-environment",
+        }, path
+        env = environment(cron)
+        assert not {*KEYS, "AGENTA_AUTH_KEY"} & env.keys(), path
+        # The dev server serves the private routes on its only port.
+        url = "http://api:8000" if is_dev(path) else None
+        assert env.get("AGENTA_API_PRIVATE_URL") == url, path
+
+
 def test_no_other_container_gets_a_key() -> None:
     for path in COMPOSE_FILES:
         for name, service in services(path).items():
-            if name == "api":
+            if name in ("api", "cron"):
                 continue
             env = environment(service)
             base, parent_path = service.get("extends"), path

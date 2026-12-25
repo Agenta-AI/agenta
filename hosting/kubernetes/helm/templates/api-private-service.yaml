@@ -1,6 +1,6 @@
 {{- /* The Service of the api's private port, which serves the admin and maintenance
-       routes. The Ingress must never name it. An operator reaches it with
-       `kubectl port-forward`. The scheduled jobs still call the public port. */}}
+       routes. The Ingress must never name it. The cron pods call it for the scheduled
+       jobs. An operator reaches it with `kubectl port-forward`. */}}
 {{- if eq (include "agenta.api.enabled" .) "true" }}
 apiVersion: v1
 kind: Service

@@ -168,6 +168,8 @@ def main() -> int:
             "api.enabled=false",
             "--set",
             "services.enabled=false",
+            "--set",
+            "cron.enabled=false",
         ]
     )
     assert component(mobile_only_docs, "Deployment", "web-mobile")
