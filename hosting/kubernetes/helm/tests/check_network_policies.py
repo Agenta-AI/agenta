@@ -74,6 +74,7 @@ import json
 import subprocess
 import sys
 import traceback
+from collections.abc import Iterator
 
 TIMEOUT_SECONDS = 4
 OUTSIDE_POD = "outside"
@@ -376,8 +377,8 @@ def check_policies_exist(
             checks.fails(f"{component}: the release has no ingress policy{hint}")
 
 
-def admits(policy: dict, network: ipaddress.IPv4Network) -> bool:
-    """Whether an address rule of an egress policy opens any part of the network."""
+def address_rules(policy: dict) -> Iterator[tuple]:
+    """The range and the list of exceptions of each address rule of an egress policy."""
     for rule in policy["spec"]["egress"]:
         for block in (peer["ipBlock"] for peer in rule["to"] if "ipBlock" in peer):
             # Kubernetes accepts a range such as 34.1.2.3/24.
@@ -385,11 +386,17 @@ def admits(policy: dict, network: ipaddress.IPv4Network) -> bool:
                 ipaddress.ip_network(value, strict=False)
                 for value in (block["cidr"], *block.get("except", []))
             )
-            # Of two ranges that overlap, one contains the other.
-            shared = max(cidr, network, key=lambda part: part.prefixlen)
-            closed = ipaddress.collapse_addresses(closed)
-            if cidr.overlaps(network) and not any(map(shared.subnet_of, closed)):
-                return True
+            yield cidr, closed
+
+
+def admits(policy: dict, network: ipaddress.IPv4Network) -> bool:
+    """Whether an address rule of an egress policy opens any part of the network."""
+    for cidr, closed in address_rules(policy):
+        # Of two ranges that overlap, one contains the other.
+        shared = max(cidr, network, key=lambda part: part.prefixlen)
+        closed = ipaddress.collapse_addresses(closed)
+        if cidr.overlaps(network) and not any(map(shared.subnet_of, closed)):
+            return True
     return False
 
 
@@ -538,13 +545,18 @@ def check_egress(
             ),
         ):
             checks.refuses(source, name, host, port, "api", protocol)
-        # The policy may open a control plane with an internet address, but not one that is
-        # private, IPv6 or in a stated range, also not with a rule of the operator.
+        # The control plane must refuse when its address is not global, is IPv6, is in a
+        # stated range, is in an exception of any address rule, or when no rule admits it.
         address = ipaddress.ip_network(endpoint)
         if (
             not address.is_global
             or address.version == 6
             or any(address.overlaps(stated) for stated in extra_blocked)
+            or any(
+                address.overlaps(part)
+                for _, closed in address_rules(policy)
+                for part in closed
+            )
             or not admits(policy, address)
         ):
             checks.refuses(

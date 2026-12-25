@@ -726,6 +726,16 @@ def test_the_policy_adds_to_what_the_control_plane_check_expects() -> None:
             endpoint=endpoint,
             opened=(("runner", endpoint),),
         )
+    # A rule of the operator opens an address that the chart's rule leaves out.
+    check(
+        "egress",
+        1,
+        "FAILED    runner -> kubernetes endpoint: must refuse, and answers",
+        "1 failed, 0 unproven, 0 skipped",
+        endpoint="8.8.8.8",
+        opened=(("runner", "8.8.8.8"),),
+        rules=(address_rule("0.0.0.0/0"),),
+    )
     check(
         "egress",
         0,
