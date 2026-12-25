@@ -1,5 +1,6 @@
 import {useEffect, useState, type ReactNode} from "react"
 
+import {PaneBody, PaneShell, PaneViewHeader} from "@agenta/ui/pane"
 import {Button} from "@agenta/ui/ui"
 import {ArrowLeft, X} from "@phosphor-icons/react"
 
@@ -700,6 +701,36 @@ export const InlinePanel = ({
             </Button>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto p-4">{children}</div>
+    </div>
+)
+
+/** The agent pane around a view opened from its Channels tab, 440px wide. */
+export const AgentPaneHost = ({
+    back,
+    current,
+    onBack = () => undefined,
+    children,
+}: {
+    /** The place Back goes to: "Channels", or the view the open one came from. */
+    back: string
+    /** The open view's name; none when the path ends at `back`. */
+    current?: string
+    onBack?: () => void
+    children: ReactNode
+}) => (
+    <div
+        data-testid="agent-pane"
+        className="flex h-[640px] w-[440px] flex-col border border-solid border-border"
+    >
+        <PaneShell layout={{kind: "page"}}>
+            <PaneViewHeader
+                crumbs={[back, current]
+                    .filter((text) => text !== undefined)
+                    .map((text) => ({key: text, title: {kind: "text", text}}))}
+                onBack={onBack}
+            />
+            <PaneBody>{children}</PaneBody>
+        </PaneShell>
     </div>
 )
 

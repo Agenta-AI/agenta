@@ -195,6 +195,8 @@ export function triggerSectionQueries(
                             {
                                 key: integrationName.toLowerCase(),
                                 name: integrationName,
+                                // The catalog's logo URL form (Composio `meta.logo`).
+                                logo: `https://logos.composio.dev/api/${integrationName.toLowerCase()}`,
                                 categories: [],
                             },
                         ],

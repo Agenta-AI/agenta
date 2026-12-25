@@ -5,7 +5,6 @@ import type {Meta, StoryObj} from "@storybook/nextjs"
 
 import {ChannelManagePanel} from "./ChannelManagePanel"
 import {EMPTY_CONNECTIONS, platformLabel} from "./helpers"
-import {platformLogo} from "./icons"
 import {
     AGENT_ID,
     AGENT_NAME,
@@ -16,9 +15,9 @@ import {
     SLACK_SUPPORT_KEY,
     TELEGRAM_SETUP,
     WORKSPACE_NAME,
+    AgentPaneHost,
     createChannelStoryActions,
     discordHere,
-    InlinePanel,
     slackCustomHere,
     slackHere,
     slackRevoked,
@@ -66,7 +65,7 @@ const asConnections = (connection: ChannelConnection): ChannelConnections => ({
 const setup = {slack: SLACK_SETUP, telegram: TELEGRAM_SETUP, discord: DISCORD_SETUP}
 
 /**
- * The manage view inside the story panel, with the fake actions wired. The panel renders from
+ * The manage view inside the agent pane, with the fake actions wired. The panel renders from
  * the fixture, so every switch, picker and form changes what is on screen.
  */
 const ManageHost = ({
@@ -103,12 +102,7 @@ const ManageHost = ({
     const name = platformLabel(connection.platform)
 
     return (
-        <InlinePanel
-            title={name}
-            subtitle={AGENT_NAME}
-            icon={platformLogo(connection.platform, 18)}
-            onClose={() => undefined}
-        >
+        <AgentPaneHost back="Channels" current={name}>
             <ChannelManagePanel
                 connection={connection}
                 agentId={AGENT_ID}
@@ -137,7 +131,7 @@ const ManageHost = ({
                     The host opens {sentTo}. In the product the panel swaps to it in place.
                 </p>
             ) : null}
-        </InlinePanel>
+        </AgentPaneHost>
     )
 }
 

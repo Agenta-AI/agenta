@@ -5,6 +5,7 @@ import type {
     WorkflowReferenceBridge,
     WorkflowReferenceCatalogEntry,
 } from "@agenta/editor/drill-in"
+import type {ToolCatalogIntegrationDetails} from "@agenta/entities/gatewayTool"
 import type {Workflow} from "@agenta/entities/workflow"
 
 import type {StoryScope} from "../../.storybook/decorators/withAgentaData"
@@ -80,6 +81,27 @@ const CATALOG: Record<string, WorkflowReferenceCatalogEntry> = Object.fromEntrie
     ]),
 )
 
+/** The catalog detail of the subagent's two apps: their brand names and logos. */
+const GMAIL_DETAIL: ToolCatalogIntegrationDetails = {
+    key: "gmail",
+    name: "Gmail",
+    description: "Send, read and label email",
+    logo: "https://logos.composio.dev/api/gmail",
+    categories: ["Email"],
+    auth_schemes: ["oauth"],
+    actions_count: 0,
+}
+
+const HUBSPOT_DETAIL: ToolCatalogIntegrationDetails = {
+    key: "hubspot",
+    name: "HubSpot",
+    description: "Contacts, companies and deals",
+    logo: "https://logos.composio.dev/api/hubspot",
+    categories: ["CRM"],
+    auth_schemes: ["oauth"],
+    actions_count: 0,
+}
+
 export interface SubagentBridgeOptions {
     /** Slugs whose revision could not be read: the picker's last line says how many. */
     failedSlugs?: string[]
@@ -147,7 +169,24 @@ export function subagentQueries(scope: StoryScope): [readonly unknown[], unknown
                 schemas: {parameters: {type: "object", properties: {agent: AGENT_SCHEMA}}},
             },
         } as Partial<Workflow>)
-    return [...fixture.queries, ...variantNameCellQueries(scope, {revision})]
+    return [
+        ...fixture.queries,
+        // Each agent's artifact: the subagent row and view name the agent by its current name.
+        ...AGENTS.map((agent): [readonly unknown[], unknown] => [
+            ["workflows", "artifact", agent.id, scope.projectId],
+            {id: agent.id, slug: agent.slug, name: agent.name, flags: {is_agent: true}},
+        ]),
+        // The subagent's apps, as the integration catalog returns them.
+        [
+            ["tools", "catalog", "integrationDetail", "composio", "gmail"],
+            {integration: GMAIL_DETAIL},
+        ],
+        [
+            ["tools", "catalog", "integrationDetail", "composio", "hubspot"],
+            {integration: HUBSPOT_DETAIL},
+        ],
+        ...variantNameCellQueries(scope, {revision}),
+    ]
 }
 
 export const subagentRevisionId = (scope: StoryScope): string => workflowIds(scope).revisionId

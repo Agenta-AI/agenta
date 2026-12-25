@@ -1,7 +1,13 @@
 import {useEffect, useMemo, useState} from "react"
 
 import {type AppAccess, type FsRequest, type MockHtmlAppHostOptions} from "@agenta/entities/drive"
-import {KIT_CSS, RunView} from "@agenta/entity-ui/drive"
+import {
+    DriveToolbar,
+    KIT_CSS,
+    RunView,
+    accessLabel,
+    resolveHostKitTokens,
+} from "@agenta/entity-ui/drive"
 import type {Meta, StoryObj} from "@storybook/nextjs"
 
 import {
@@ -24,7 +30,9 @@ import {
  *
  * The app in the iframe runs on the real stub against the mock host. The driver buttons send what
  * the stub would (`host.handle(FsRequest)`, a nav href, a script error) so each state is one click
- * away. The controls portal into a toolbar row, as they do in the drive's file toolbar.
+ * away. The controls portal into the drive's real file toolbar (`DriveToolbar`, row 2), and the
+ * mock host hands the app the same kit tokens the real host does. Stories that only show a state
+ * seed it on mount and draw no driver row, so the capture is the Files pane content alone.
  */
 const meta = {
     title: "@agenta/entity-ui/Drive/HtmlApp/RunView",
@@ -41,6 +49,14 @@ const Frame = ({children}: {children: React.ReactNode}) => (
         {children}
     </div>
 )
+
+const FILE_ACTIONS = {
+    onRename: () => undefined,
+    renameTo: async () => true,
+    validateName: () => null,
+    onDuplicate: () => undefined,
+    onDelete: () => undefined,
+}
 
 let nextId = 1
 const req = (method: FsRequest["method"], path: string, body?: string, force?: boolean) =>
@@ -61,6 +77,8 @@ const RunStory = ({
     latencyMs,
     failWith,
     seedErrors,
+    afterMount,
+    driver = true,
 }: {
     files: Record<string, string>
     dir?: string
@@ -71,9 +89,25 @@ const RunStory = ({
     failWith?: MockHtmlAppHostOptions["failWith"]
     /** Run once after mount — the story opens already showing the state. */
     seedErrors?: (host: StoryHost) => void
+    /**
+     * Run once the frame is up, for a state that a driver button would raise: the story opens
+     * showing it, with no driver row. `waitForApp` waits for the app's first bridge call, so a
+     * message to the app reaches it.
+     */
+    afterMount?: {run: (host: StoryHost) => void; waitForApp?: boolean}
+    /** The driver buttons and their log under the frame; off for stories that only show a state. */
+    driver?: boolean
 }) => {
     const host = useMemo(() => {
-        const h = createStoryHost(files, {grant, dir, latencyMs, failWith})
+        // The real host sends the page's kit tokens in its hello; without them the stub clears
+        // the assembled tokens and the kit falls back to the browser's defaults.
+        const h = createStoryHost(files, {
+            grant,
+            dir,
+            latencyMs,
+            failWith,
+            tokens: resolveHostKitTokens(),
+        })
         seedErrors?.(h)
         return h
         // Fixtures are static per story.
@@ -84,6 +118,16 @@ const RunStory = ({
     const [slot, setSlot] = useState<HTMLDivElement | null>(null)
     // What `useChangedHint` does in the drive: the host's `changed` paths feed the pill.
     useEffect(() => host.onChanged?.(setChanged), [host])
+    useEffect(() => {
+        if (!afterMount) return
+        const timer = window.setInterval(() => {
+            if (afterMount.waitForApp && host.log.length === 0) return
+            window.clearInterval(timer)
+            afterMount.run(host)
+        }, 100)
+        return () => window.clearInterval(timer)
+        // Once per story mount.
+    }, [host])
 
     const run = async (action: DriverAction) => {
         const before = host.log.length
@@ -95,11 +139,17 @@ const RunStory = ({
     return (
         <div className="flex flex-col gap-3 text-xs">
             <Frame>
-                <div className="flex h-9 shrink-0 items-center gap-1 border-0 border-b border-solid border-colorBorderSecondary px-2.5 text-xs text-colorText">
-                    {entry}
-                    <span className="flex-1" />
-                    <div ref={setSlot} className="flex items-center gap-1" />
-                </div>
+                <DriveToolbar
+                    variant="other"
+                    path={`${dir}/${entry}`}
+                    actions={FILE_ACTIONS}
+                    appView={{
+                        code: false,
+                        onToggle: () => undefined,
+                        access: {label: accessLabel(grant), onOpen: () => undefined},
+                    }}
+                    controlsRef={setSlot}
+                />
                 <RunView
                     host={host}
                     dir={dir}
@@ -113,7 +163,7 @@ const RunStory = ({
                     controlsContainer={slot}
                 />
             </Frame>
-            {actions.length > 0 ? (
+            {driver && actions.length > 0 ? (
                 <div className="flex w-[760px] flex-wrap items-start gap-2">
                     {actions.map((a) => (
                         <button
@@ -142,6 +192,7 @@ export const RunningReadOnly: Story = {
         <RunStory
             files={BOARD_APP}
             grant="read"
+            driver={false}
             actions={[
                 {label: "Read board.json", run: (h) => h.handle(req("readJSON", "board.json"))},
                 {
@@ -159,6 +210,7 @@ export const RunningNoAccess: Story = {
         <RunStory
             files={BOARD_APP}
             grant="none"
+            driver={false}
             actions={[
                 {
                     label: "Read board.json (refused)",
@@ -194,6 +246,7 @@ export const ErrorStrip: Story = {
         <RunStory
             files={BROKEN_APP}
             grant="read"
+            driver={false}
             seedErrors={(h) => {
                 void h.handle(req("write", "notes.txt", "x"))
                 h.emitError({
@@ -285,6 +338,43 @@ export const NavigationBackStack: Story = {
                 {label: "App clicks ../notes.md (outside)", run: (h) => h.emitNav("../notes.md")},
                 {label: "App clicks #top (ignored)", run: (h) => h.emitNav("#top")},
             ]}
+        />
+    ),
+}
+
+/** The `changed` hint as the Files pane shows it: the agent wrote board.json under the running
+ * app, and the toolbar offers Reload. No driver row. */
+export const ChangedHintShown: Story = {
+    render: () => (
+        <RunStory
+            files={BOARD_APP}
+            grant="read"
+            driver={false}
+            afterMount={{
+                waitForApp: true,
+                run: (h) =>
+                    h.externalWrite(
+                        "board.json",
+                        JSON.stringify({
+                            columns: [{id: "new", title: "From the agent"}],
+                            cards: [{id: "n1", column: "new", title: "Fresh card"}],
+                        }),
+                    ),
+            }}
+        />
+    ),
+}
+
+/** The back stack as the Files pane shows it: the app opened `guide.html` inside its dir, and the
+ * toolbar shows "‹ back". No driver row. */
+export const NavigationBackShown: Story = {
+    render: () => (
+        <RunStory
+            files={SITE}
+            dir={SITE_DIR}
+            grant="read"
+            driver={false}
+            afterMount={{run: (h) => h.emitNav("guide.html")}}
         />
     ),
 }

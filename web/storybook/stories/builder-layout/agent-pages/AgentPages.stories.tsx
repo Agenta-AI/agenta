@@ -18,6 +18,25 @@ const Frame = ({children}: {children: React.ReactNode}) => (
     </div>
 )
 
+/**
+ * The Channels tab of the agent pane on a desktop: 440 px wide, the tab body padded by 16 px
+ * (`ChannelsTab`). The host gives API and Embed, so their rows follow the channels.
+ */
+const PaneFrame = ({children}: {children: React.ReactNode}) => (
+    <div
+        data-testid="agent-pane-story"
+        className="ag-panel-raised flex w-[440px] flex-col border border-solid border-border p-4"
+    >
+        {children}
+    </div>
+)
+
+/** What `useAgentPublishViews` hands the view: the API view and the embed views render function. */
+const publishViews = {
+    api: <div />,
+    embed: () => <div />,
+}
+
 const meta: Meta = {
     title: "BuilderLayout/A06 A07 Agent pages",
     parameters: {layout: "fullscreen"},
@@ -51,6 +70,38 @@ export const ChannelsNeedsAttention: Story = {
                 actions={NOOP_ACTIONS}
             />
         </Frame>
+    ),
+}
+
+/** A07 in the agent pane: Slack connected, with the API and Embed rows the host gives. */
+export const ChannelsConnectedPane: Story = {
+    render: () => (
+        <PaneFrame>
+            <AgentChannelsView
+                agentId={agentPagesAgentId}
+                agentName={agentPagesAgentName}
+                connections={channelsSlackConnected}
+                actions={NOOP_ACTIONS}
+                api={publishViews.api}
+                embed={publishViews.embed}
+            />
+        </PaneFrame>
+    ),
+}
+
+/** A07 in the agent pane: Slack lost its access, with the API and Embed rows. */
+export const ChannelsNeedsAttentionPane: Story = {
+    render: () => (
+        <PaneFrame>
+            <AgentChannelsView
+                agentId={agentPagesAgentId}
+                agentName={agentPagesAgentName}
+                connections={channelsSlackRevoked}
+                actions={NOOP_ACTIONS}
+                api={publishViews.api}
+                embed={publishViews.embed}
+            />
+        </PaneFrame>
     ),
 }
 

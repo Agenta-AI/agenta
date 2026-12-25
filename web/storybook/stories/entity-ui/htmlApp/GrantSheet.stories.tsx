@@ -1,4 +1,4 @@
-import {useState} from "react"
+import {useState, type ReactNode} from "react"
 
 import {type AppAccess} from "@agenta/entities/drive"
 import {AccessQuestion, GrantSheet} from "@agenta/entity-ui/drive"
@@ -20,120 +20,98 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
-const Reopen = ({onClick, outcome}: {onClick: () => void; outcome: string}) => (
-    <>
-        <button
-            type="button"
-            onClick={onClick}
-            className="cursor-pointer rounded border border-solid border-colorBorder bg-colorBgContainer px-2 py-1 text-xs text-colorText hover:bg-colorFillTertiary"
-        >
-            Open…
-        </button>
-        <span>
-            Outcome: <code className="text-colorText">{outcome}</code>
-        </span>
-    </>
-)
-
-const QuestionHarness = ({need}: {need: "read" | "write"}) => {
-    const [open, setOpen] = useState(true)
-    const [outcome, setOutcome] = useState("(no answer yet)")
+/**
+ * The right pane the Files view fills, as `env.sheetContainer()` hands it to the dialogs: the
+ * dialog is confined to it. No harness row: the capture shows only the pane and its dialog.
+ */
+const Pane = ({children}: {children: (pane: HTMLDivElement) => ReactNode}) => {
+    const [pane, setPane] = useState<HTMLDivElement | null>(null)
     return (
-        <div className="flex h-[200px] w-[480px] flex-col items-start gap-3 text-xs text-colorTextSecondary">
-            <Reopen onClick={() => setOpen(true)} outcome={outcome} />
-            <AccessQuestion
-                open={open}
-                appName="Retro board"
-                dir={APP_DIR}
-                need={need}
-                onAnswer={(allow) => {
-                    setOutcome(allow ? "allowed" : "refused (stored)")
-                    setOpen(false)
-                }}
-                onCancel={() => {
-                    setOutcome("cancelled → no access this run, nothing stored")
-                    setOpen(false)
-                }}
-            />
+        <div
+            ref={setPane}
+            data-testid="files-pane"
+            className="ag-panel-raised relative flex h-[640px] w-[440px] flex-col overflow-hidden border border-solid border-border"
+        >
+            {pane ? children(pane) : null}
         </div>
     )
 }
 
-const SettingHarness = ({
+const Question = ({need, container}: {need: "read" | "write"; container: HTMLElement}) => {
+    const [open, setOpen] = useState(true)
+    return (
+        <AccessQuestion
+            open={open}
+            appName="Retro board"
+            dir={APP_DIR}
+            need={need}
+            container={container}
+            onAnswer={() => setOpen(false)}
+            onCancel={() => setOpen(false)}
+        />
+    )
+}
+
+const Setting = ({
     current,
     canWrite,
     container,
 }: {
     current: AppAccess | null
     canWrite: boolean
-    container?: HTMLElement | null
+    container: HTMLElement
 }) => {
     const [open, setOpen] = useState(true)
-    const [outcome, setOutcome] = useState("(not saved)")
-    return (
-        <div className="flex h-[200px] w-[480px] flex-col items-start gap-3 text-xs text-colorTextSecondary">
-            <Reopen onClick={() => setOpen(true)} outcome={outcome} />
-            {open ? (
-                <GrantSheet
-                    open
-                    appName="Retro board"
-                    dir={APP_DIR}
-                    current={current}
-                    canWrite={canWrite}
-                    container={container}
-                    onCancel={() => setOpen(false)}
-                    onSave={(level) => {
-                        setOutcome(`saved ${level}`)
-                        setOpen(false)
-                    }}
-                />
-            ) : null}
-        </div>
-    )
+    return open ? (
+        <GrantSheet
+            open
+            appName="Retro board"
+            dir={APP_DIR}
+            current={current}
+            canWrite={canWrite}
+            container={container}
+            onCancel={() => setOpen(false)}
+            onSave={() => setOpen(false)}
+        />
+    ) : null
 }
 
 /** The app's first read: "Let Retro board read files in …?" */
 export const ReadQuestion: Story = {
-    render: () => <QuestionHarness need="read" />,
+    render: () => <Pane>{(pane) => <Question need="read" container={pane} />}</Pane>,
 }
 
 /** The app's first write: "Let Retro board change files in …?"; Allow gives read and write. */
 export const WriteQuestion: Story = {
-    render: () => <QuestionHarness need="write" />,
+    render: () => <Pane>{(pane) => <Question need="write" container={pane} />}</Pane>,
 }
 
 /** The ⋯ setting with read stored: Read, Read and write, None; read preselected. */
 export const SettingRead: Story = {
-    render: () => <SettingHarness current="read" canWrite />,
+    render: () => <Pane>{(pane) => <Setting current="read" canWrite container={pane} />}</Pane>,
 }
 
 /** Never answered: nothing preselected, Save waits for a choice. */
 export const SettingNotSet: Story = {
-    render: () => <SettingHarness current={null} canWrite />,
+    render: () => <Pane>{(pane) => <Setting current={null} canWrite container={pane} />}</Pane>,
 }
 
 /** Uploads disabled for this drive: only Read and None are offered. */
 export const SettingWriteHidden: Story = {
-    render: () => <SettingHarness current="read-write" canWrite={false} />,
+    render: () => (
+        <Pane>{(pane) => <Setting current="read-write" canWrite={false} container={pane} />}</Pane>
+    ),
 }
 
 /** Confined to a pane (the Files pane in the drive): only the pane is masked, the rest stays live. */
 export const ContainedInPane: Story = {
-    render: function Render() {
-        const [pane, setPane] = useState<HTMLDivElement | null>(null)
-        return (
-            <div className="flex h-[420px] w-[760px] gap-3 text-xs">
-                <textarea
-                    className="w-[300px] rounded border border-solid border-colorBorder bg-colorBgContainer p-2 text-colorText"
-                    defaultValue="The chat column stays usable while the dialog is open."
-                />
-                <div
-                    ref={setPane}
-                    className="relative flex-1 overflow-hidden rounded border border-solid border-colorBorderSecondary"
-                >
-                    {pane ? <SettingHarness current="read" canWrite container={pane} /> : null}
-                </div>
-            </div>
-        )
-    },
+    render: () => (
+        <div className="flex h-[640px] gap-3 text-xs">
+            <textarea
+                className="w-[300px] rounded border border-solid border-colorBorder bg-colorBgContainer p-2 text-colorText"
+                defaultValue="The chat column stays usable while the dialog is open."
+            />
+            <Pane>{(pane) => <Setting current="read" canWrite container={pane} />}</Pane>
+        </div>
+    ),
 }

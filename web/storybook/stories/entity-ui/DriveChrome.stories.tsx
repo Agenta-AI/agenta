@@ -76,12 +76,21 @@ export const Row1DrivePage: Story = {
     },
 }
 
-/** Row 1 on a folder, a file, the root, and a docked pane with the collapse control. */
+/**
+ * Row 1 on a folder, a file, the root, and a folder with a failed mount. On a folder the view
+ * options sit in row 2's View menu, so the folder rows pass `filtersInToolbar` as
+ * `DriveExplorer` does; the file row keeps them in row 1.
+ */
 export const Row1: Story = {
     render: () => (
         <div className="flex flex-col gap-4">
             <Frame>
-                <DriveHeader {...headerBase} selectedPath="agent-files/articles" isFolder />
+                <DriveHeader
+                    {...headerBase}
+                    selectedPath="agent-files/articles"
+                    isFolder
+                    filtersInToolbar
+                />
             </Frame>
             <Frame>
                 <DriveHeader
@@ -91,12 +100,9 @@ export const Row1: Story = {
                 />
             </Frame>
             <Frame>
-                <DriveHeader {...headerBase} selectedPath="" isFolder canGoBack={false} />
-            </Frame>
-            <Frame>
                 <DriveHeader
                     {...headerBase}
-                    selectedPath="research"
+                    selectedPath=""
                     isFolder
                     treeVisible={false}
                     onClose={noop}
@@ -107,6 +113,8 @@ export const Row1: Story = {
                     {...headerBase}
                     selectedPath="research"
                     isFolder
+                    treeVisible={false}
+                    filtersInToolbar
                     partialErrored
                     onRetry={noop}
                 />
@@ -218,18 +226,25 @@ const NODES: DriveTreeNode[] = [
     {name: "Dockerfile", path: "Dockerfile", isFolder: false, size: 412, children: []},
 ]
 
-/** The Finder tiles — every kind's type mark, a selected tile, a hidden file. */
+/** One file of each kind the folder list does not already hold. */
+const MORE_KINDS: DriveTreeNode[] = [
+    {name: "notes.txt", path: "notes.txt", isFolder: false, size: 1210, children: []},
+    {name: "standup.mp3", path: "standup.mp3", isFolder: false, size: 2411724, children: []},
+    {name: "demo.mp4", path: "demo.mp4", isFolder: false, size: 18874368, children: []},
+    {name: "pricing.xlsx", path: "pricing.xlsx", isFolder: false, size: 24576, children: []},
+    {name: "contract.docx", path: "contract.docx", isFolder: false, size: 36864, children: []},
+    {name: "launch.pptx", path: "launch.pptx", isFolder: false, size: 1048576, children: []},
+]
+
+const ALL_KINDS = [...NODES, ...MORE_KINDS]
+
+/** The Finder tiles — every kind's type mark, one selected tile, a hidden file. */
 export const Tiles: Story = {
     render: () => (
         <div className="grid w-[640px] grid-cols-5 gap-x-2 gap-y-1">
-            {NODES.map((n) =>
+            {ALL_KINDS.map((n) =>
                 n.isFolder ? (
-                    <FolderTile
-                        key={n.path}
-                        node={n}
-                        onOpen={noop}
-                        selected={n.name === "skills"}
-                    />
+                    <FolderTile key={n.path} node={n} onOpen={noop} />
                 ) : (
                     <FileTile
                         key={n.path}
@@ -270,7 +285,7 @@ export const TypeMarks: Story = {
         <div className="flex flex-col gap-4">
             {(["tile", "mini", "badge"] as const).map((size) => (
                 <div key={size} className="flex items-center gap-4">
-                    {NODES.filter((n) => !n.isFolder).map((n) => (
+                    {ALL_KINDS.filter((n) => !n.isFolder).map((n) => (
                         <DriveTypeMark key={n.path} path={n.path} size={size} />
                     ))}
                 </div>

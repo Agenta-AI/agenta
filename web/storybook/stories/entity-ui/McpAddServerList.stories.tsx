@@ -51,13 +51,15 @@ const OPTIONS: McpConnectionOption[] = [
     {slug: "sentry", name: "Sentry", host: "mcp.sentry.dev", status: "connected", added: false},
 ]
 
-// The width of the agent panel, where the list's view opens.
+// The width of the agent panel, where the list's view opens; pt-3 as the add view pads it.
 const Frame = (children: React.ReactNode) => (
-    <div className="flex h-[640px] w-[440px] flex-col bg-[var(--ag-colorBgContainer)]">
+    <div className="flex h-[640px] w-[440px] flex-col bg-[var(--ag-colorBgContainer)] pt-3">
         {children}
     </div>
 )
 
+// The handlers the app's MCP add view passes (`McpAddViewBody`): with them the rows draw their
+// "⋯" menu (Refresh, Delete, and Remove from agent on an added row), as in the panel.
 const args = {
     load: "ready" as const,
     retrying: false,
@@ -66,6 +68,7 @@ const args = {
     onAdd: noop,
     onReconnect: noop,
     onConnectServer: noop,
+    onRemoveFromAgent: noop,
 }
 
 /**

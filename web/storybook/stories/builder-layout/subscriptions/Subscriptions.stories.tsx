@@ -1,6 +1,5 @@
 import {useEffect} from "react"
 
-import {AgentPanelContext, type AgentPanelApi} from "@/features/agent-layout/agentPanelContext"
 import {SubscriptionSignInCard, subscriptionTokenView} from "@agenta/entity-ui/secretProvider"
 import {userAtom} from "@agenta/shared/state"
 import {
@@ -18,6 +17,8 @@ import {
     modelProvidersQueries,
 } from "../../../fixtures/builderLayout/model-picker"
 import {CHATGPT_ATTEMPT, SIGN_IN_NOW} from "../../../fixtures/builderLayout/subscriptions"
+
+import {AgentPanelContext, type AgentPanelApi} from "@/features/agent-layout/agentPanelContext"
 
 const panel: AgentPanelApi = {
     content: "configuration",
@@ -39,8 +40,11 @@ const chatgptFrame = (copied: boolean) =>
     defineView<Record<string, never>>({
         id: "story.subscriptionSignIn",
         apply: "immediate",
+        // As the real `subscriptionSignInView`: no Done; the card has Cancel.
+        actionRow: false,
         Component: () => {
             useViewTitle("ChatGPT")
+            // The real view body's padding (`SubscriptionSignInViewBody`) around the card.
             return (
                 <SubscriptionSignInCard
                     provider="chatgpt"

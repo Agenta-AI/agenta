@@ -1,6 +1,5 @@
 import {useEffect, useMemo} from "react"
 
-import {AgentPanelContext, type AgentPanelApi} from "@/features/agent-layout/agentPanelContext"
 import {AgentEditorContext} from "@agenta/entity-ui/drill-in"
 import {userAtom} from "@agenta/shared/state"
 import {useViewStack, ViewStackHost} from "@agenta/ui/view-stack"
@@ -16,6 +15,8 @@ import {
     VIEWER,
     type AccountFrame,
 } from "../../../fixtures/builderLayout/integrations"
+
+import {AgentPanelContext, type AgentPanelApi} from "@/features/agent-layout/agentPanelContext"
 
 const panel: AgentPanelApi = {
     content: "configuration",
@@ -111,6 +112,23 @@ export const RunsWithoutPersonChannel: Story = {
 export const RunsWithoutPersonApiKey: Story = {
     args: {revisionId: ""},
     parameters: {agenta: agenta({source: "user", ownAccounts: true, apiKeyAutomation: true})},
+}
+
+/**
+ * Zendesk's tool catalog did not load (no cache entry, so the catalog request fails as it does
+ * with no backend): the per-tool list gives way to the error line, and the search hides.
+ */
+export const ToolsFailed: Story = {
+    args: {revisionId: ""},
+    parameters: {
+        agenta: {
+            ...agenta({source: "user", ownAccounts: true}),
+            queries: (scope: StoryScope) =>
+                integrationAccountQueries(scope, {source: "user", ownAccounts: true}).filter(
+                    ([key]) => !(key[2] === "integrationCatalog" && key[5] === "zendesk"),
+                ),
+        },
+    },
 }
 
 /** Personal accounts off: no switch, only "Shared account". */

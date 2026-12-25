@@ -1,5 +1,3 @@
-import {useT} from "@agenta/i18n"
-import builderPageCatalog from "@agenta/i18n/catalogs/builder.page"
 import type {Meta, StoryObj} from "@storybook/nextjs"
 
 import {MoreIdeasDialog} from "../../../../mobile/src/features/builder-page/MoreIdeasDialog"
@@ -9,40 +7,34 @@ import {PageQuickActions} from "../../../../mobile/src/features/builder-page/Pag
 const noop = () => undefined
 
 /**
- * The middle of the builder page for a new chat (B01) and with "More ideas" open (B02). The
- * hero, the title, the quick actions and the ideas dialog are the page's own components; the
- * composer frame stands in for the production composer, which needs a live conversation.
+ * The middle of the builder page for a new chat (B01) and with "More ideas" open (B02): the
+ * conversation's empty state and what sits above the composer. The hero, the title, the quick
+ * actions and the ideas dialog are the page's own components, in the same
+ * `@container/builder-chat` wrapper `BuilderPageChat` gives them. The page header and the
+ * composer are left out: the header needs the page's routing and the composer a live
+ * conversation, and a drawn stand-in for either would not be the app.
  */
-const NewChatFrame = ({ideas, phone = false}: {ideas: boolean; phone?: boolean}) => {
-    const t = useT(builderPageCatalog)
-    return (
-        <div
-            data-testid="builder-page-story"
-            className={
-                phone
-                    ? "flex h-[844px] w-[390px] flex-col bg-background"
-                    : "flex h-[820px] w-[960px] flex-col bg-background"
-            }
-        >
-            <div className="flex h-12 shrink-0 items-center border-0 border-b border-solid border-colorBorderSecondary px-4 text-[15px] font-semibold">
-                {t("builder.page.newChat")}
-            </div>
-            <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-8 px-4">
-                <NewBuilderChat heroState="idle" />
-                {/* The quick actions sit above the composer, as in the app (B01). */}
-                <div className="flex w-full max-w-[680px] flex-col gap-2.5">
+const NewChatFrame = ({ideas, phone = false}: {ideas: boolean; phone?: boolean}) => (
+    <div
+        data-testid="builder-page-story"
+        className={
+            phone
+                ? "flex h-[844px] w-[390px] flex-col bg-background"
+                : "flex h-[820px] w-[960px] flex-col bg-background"
+        }
+    >
+        <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-8">
+            <NewBuilderChat heroState="idle" />
+            {/* Above the composer, as `BuilderPageChat` mounts it in a new chat (B01). */}
+            <div className="w-full max-w-[680px]">
+                <div className="@container/builder-chat px-3 pb-2">
                     <PageQuickActions onFill={noop} onPickAgent={noop} onMoreIdeas={noop} />
-                    <div className="flex h-24 flex-col rounded-xl p-3 ring-1 ring-inset ring-colorBorderSecondary">
-                        <span className="text-sm text-colorTextTertiary">
-                            {t("builder.page.placeholderNew")}
-                        </span>
-                    </div>
                 </div>
             </div>
-            <MoreIdeasDialog open={ideas} onOpenChange={noop} onPick={noop} container={null} />
         </div>
-    )
-}
+        <MoreIdeasDialog open={ideas} onOpenChange={noop} onPick={noop} container={null} />
+    </div>
+)
 
 const meta = {
     title: "BuilderLayout/builder-page/Builder page",
@@ -54,7 +46,7 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
-/** B01: a new chat with the hero, the line, the three actions, "More ideas" and the composer. */
+/** B01: a new chat with the hero, the line, the three actions and "More ideas". */
 export const NewChat: Story = {}
 
 /** B02: "More ideas" open on "All". */
