@@ -37,6 +37,8 @@ describe("toolPrefixFromName", () => {
 
     it("refuses a name with nothing usable in it rather than inventing one", () => {
         expect(toolPrefixFromName("   ")).toBeNull()
+        expect(toolPrefixFromName("!!!")).toBeNull()
+        expect(toolPrefixFromName("___")).toBeNull()
     })
 
     it("refuses the prefix the runner reserves for its own tools, either spelling", () => {

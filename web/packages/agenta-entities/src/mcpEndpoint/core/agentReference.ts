@@ -46,7 +46,7 @@ export function toolPrefixFromName(displayName: string): string | null {
     // would put the agent's tools under a name nothing else agrees with.
     const prefix = normalizeConnectionName(displayName).slice(0, MAX_TOOL_PREFIX_LENGTH)
 
-    if (!prefix) return null
+    if (!/[A-Za-z0-9]/.test(prefix)) return null
     if (RESERVED_TOOL_PREFIXES.has(prefix)) return null
     return prefix
 }

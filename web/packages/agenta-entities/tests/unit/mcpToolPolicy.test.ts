@@ -216,6 +216,14 @@ describe("a tool the filter hides", () => {
         expect(isToolHidden({tools: {mode: "all"}}, "search")).toBe(false)
     })
 
+    it("is hidden when the saved names are not a list", () => {
+        // A string is the quiet case: it has its own `includes`, which matches substrings.
+        for (const names of [{echo: true}, "echo_all", 1]) {
+            const policy = readMcpPolicy({policy: {tools: {mode: "include", names}}})
+            expect(isToolHidden(policy, "echo")).toBe(true)
+        }
+    })
+
     it("cannot be given a permission, because the API refuses one", () => {
         // Refused rather than written: the SDK rejects the whole policy, so writing it would
         // break every run of the agent instead of failing once at save.
