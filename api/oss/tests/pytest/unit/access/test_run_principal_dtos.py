@@ -311,3 +311,17 @@ def test_an_envelope_stored_before_the_field_reads_as_not_a_run_credential():
     envelope = envelope_from_json(data=stored)
     assert envelope.approved_by.is_run_credential is False
     assert envelope.approved_by.external_key == "slack:U1"
+
+
+def test_the_parent_run_signing_key_id_is_read_and_is_serialized_only_when_set():
+    envelope = make_envelope(run_id="t1")
+    assert (
+        "parent_run_signing_key_id" not in envelope_to_claims(envelope=envelope)["run"]
+    )
+
+    stored = envelope_to_json(envelope=envelope)
+    stored["run"]["parent_run_signing_key_id"] = "secret-token-1"
+    read = envelope_from_json(data=stored)
+
+    assert read.context.parent_run_signing_key_id == "secret-token-1"
+    assert envelope_to_json(envelope=read) == stored
