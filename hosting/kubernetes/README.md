@@ -57,6 +57,10 @@ Instead of the keys and the password you can pre-create one Secret and set
 `POSTGRES_PASSWORD`, and `SUPERTOKENS_API_KEY` with the bundled SuperTokens core. The
 admin key needs a second Secret that holds only `AGENTA_ADMIN_KEY`; name it in
 `secrets.existingAdminKeySecret`. Only the api reads it.
+
+Also set `agenta.secretTokenKey` (`AGENTA_SECRET_TOKEN_KEY` in your own Secret), the key for
+the internal tokens of agent runs. It is optional now, and a later version requires it.
+
 With the bundled PostgreSQL you must point the subchart at the same Secret:
 
 ```yaml

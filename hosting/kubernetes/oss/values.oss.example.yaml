@@ -26,6 +26,8 @@ agenta:
   # The two keys of the API's private port (admin routes, routes of the scheduled jobs).
   adminKey: "replace-me"
   maintenanceKey: "replace-me"
+  # Optional now, required in a later version. Key for the internal tokens of agent runs.
+  # secretTokenKey: "<openssl rand -hex 32>"
   cryptKey: "replace-me"
   servicesInternalKey: "replace-me"
   runnerToken: "replace-me"
