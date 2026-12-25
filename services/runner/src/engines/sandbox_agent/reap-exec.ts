@@ -11,6 +11,10 @@
  * | Claude Code | yes | gone inside 0.2 s |
  * | Codex | yes, in 48 ms | STILL RUNNING, until the park window closed at 60 s |
  *
+ * codex-acp 2.18.0 (Codex 0.180.0) kills the child itself on cancel, measured 2026-12-25, so there
+ * the reap finds nothing. It stays as the check that parking is safe. The text below describes
+ * the versions before it.
+ *
  * WHY CODEX DIFFERS, AND WHY THE FIX CANNOT LIVE IN THE BRIDGE. Pi and Claude run their shell
  * tool inside a process the ACP adapter owns, so the adapter holds the child's pid and kills it
  * when the run's `AbortSignal` fires. Codex does not: `@agentclientprotocol/codex-acp` is a thin

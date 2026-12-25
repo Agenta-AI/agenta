@@ -1,4 +1,5 @@
 import { harnessKindOf } from "../../harness-kind.ts";
+import { normalizeCodexToolCall } from "./codex-frames.ts";
 import { conciseError } from "./errors.ts";
 import type { SessionEnvironment } from "./runtime-contracts.ts";
 
@@ -23,8 +24,9 @@ function routeSessionEventToActiveTurn(
   try {
     remountLocalCwdAfterRuntimeEnotconn(event);
     const payload = event?.payload;
-    const update = payload?.params?.update ?? payload?.update;
+    let update = payload?.params?.update ?? payload?.update;
     if (!update) return;
+    if (plan.acpAgent === "codex") update = normalizeCodexToolCall(update);
     const turn = environment.currentTurn;
     // Claude's running cost total can land on the SSE stream after the prompt response settled
     // the turn's usage, or after the turn ended. The turn keeps what it reported; the reading
@@ -70,7 +72,11 @@ function routePermissionRequestToActiveTurn(
   try {
     const turn = environment.currentTurn;
     if (turn?.onPermissionRequest) {
-      turn.onPermissionRequest(req);
+      turn.onPermissionRequest(
+        plan.acpAgent === "codex"
+          ? { ...req, toolCall: normalizeCodexToolCall(req?.toolCall) }
+          : req,
+      );
       return;
     }
     logger(

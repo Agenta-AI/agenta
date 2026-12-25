@@ -3,9 +3,28 @@
   "_curation": {
     "harness": "codex",
     "note": "Hand-curated. `id` is the bare model id the Codex CLI accepts (model_selection = provider/id, under the openai family). Pricing and context_window are sourced from the OpenAI model pages and the litellm registry used for run-cost calculation. Ratings are relative 1-5, higher is better; `cost` is cost-efficiency (5 = cheapest). Maintained via the sync-model-catalog skill.",
-    "sources": "The model list bundled in Codex CLI 0.170.0 (codex-acp 2.8.0), checked 2026-11-20; developers.openai.com/api/docs/models and /pricing, checked 2026-11-20 (GPT-6.2 Sol and Astra, GPT-6.1 Sol and Terra); OpenAI's GPT-6 Sol and Luna launch (2026-09-22); litellm model registry (models.litellm.ai), checked 2026-09-07"
+    "sources": "The model list bundled in Codex CLI 0.180.0 (codex-acp 2.18.0), checked 2026-12-25; developers.openai.com/api/docs/models/gpt-6.3-astra, checked 2026-12-25; developers.openai.com/api/docs/models and /pricing, checked 2026-11-20 (GPT-6.2 Sol and Astra, GPT-6.1 Sol and Terra); OpenAI's GPT-6 Sol and Luna launch (2026-09-22); litellm model registry (models.litellm.ai), checked 2026-09-07"
   },
   "models": [
+    {
+      "id": "gpt-6.3-astra",
+      "provider": "openai",
+      "source": "curated",
+      "name": "GPT-6.3 Astra",
+      "pricing": {
+        "input_per_mtok": 8.0,
+        "output_per_mtok": 40.0,
+        "cache_read_per_mtok": 0.4,
+        "cache_write_per_mtok": 10.0,
+        "currency": "USD"
+      },
+      "context_window": 1050000,
+      "modalities": ["text", "image"],
+      "label": "GPT-6.3 Astra",
+      "tagline": "For the hardest projects",
+      "description": "OpenAI's flagship model for the hardest projects: complex coding, visual design, and research.",
+      "ratings": {"cost": 1, "intelligence": 5, "speed": 2}
+    },
     {
       "id": "gpt-6.2-sol",
       "provider": "openai",
@@ -40,8 +59,8 @@
       "context_window": 1050000,
       "modalities": ["text", "image"],
       "label": "GPT-6.2 Astra",
-      "tagline": "Most capable",
-      "description": "OpenAI's most capable model, for complex coding and professional work.",
+      "tagline": "Complex professional work",
+      "description": "A highly capable model for complex coding and professional work.",
       "ratings": {"cost": 1, "intelligence": 5, "speed": 2}
     },
     {

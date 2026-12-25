@@ -208,7 +208,7 @@ def test_trial_over_the_size_budget_never_touches_the_live_snapshot(monkeypatch)
 def test_adapter_pins_never_reinstall_the_native_clis():
     for agent, version in [
         ("pi", "0.0.29"),
-        ("codex", "2.8.0"),
+        ("codex", "2.18.0"),
         ("claude", "0.119.2"),
     ]:
         command = build_snapshot.pin_agent_process_command(agent, version)
@@ -220,7 +220,7 @@ def test_adapter_pins_never_reinstall_the_native_clis():
 
 def test_pruned_paths_are_removed_in_the_install_run():
     command = build_snapshot.pin_agent_process_command(
-        "codex", "2.8.0", prune=(build_snapshot.CODEX_VOICE_DIR,)
+        "codex", "2.18.0", prune=(build_snapshot.CODEX_VOICE_DIR,)
     )
     assert command.endswith(
         f"rm -rf /home/sandbox/.npm/_cacache {build_snapshot.CODEX_VOICE_DIR}"
