@@ -34,7 +34,6 @@ async def test_gateway_metadata_and_description_fallback_are_preserved(
     fake_http, connection
 ):
     capture = fake_http(
-        gateway,
         payload={
             "custom": [
                 {
@@ -71,7 +70,6 @@ async def test_gateway_metadata_and_description_fallback_are_preserved(
 
 async def test_gateway_specs_are_joined_by_call_ref_not_position(fake_http, connection):
     fake_http(
-        gateway,
         payload={
             "custom": [
                 {
@@ -120,7 +118,7 @@ async def test_transport_failure_is_logged_and_normalized(
         )(),
     )
     request = httpx.Request("POST", "https://api.x/api/tools/resolve")
-    fake_http(gateway, raises=httpx.ConnectError("offline", request=request))
+    fake_http(raises=httpx.ConnectError("offline", request=request))
     with pytest.raises(GatewayToolResolutionError) as caught:
         await _resolver(connection).resolve([_gateway()])
     assert isinstance(caught.value.__cause__, httpx.ConnectError)
@@ -141,13 +139,13 @@ async def test_transport_failure_is_logged_and_normalized(
 async def test_invalid_gateway_response_fails_fast(
     fake_http, connection, payload, message
 ):
-    fake_http(gateway, payload=payload)
+    fake_http(payload=payload)
     with pytest.raises(GatewayToolResolutionError, match=message):
         await _resolver(connection).resolve([_gateway()])
 
 
 async def test_http_status_failure_is_typed(fake_http, connection):
-    fake_http(gateway, status=400, text="bad request")
+    fake_http(status=400, text="bad request")
     with pytest.raises(GatewayToolResolutionError) as caught:
         await _resolver(connection).resolve([_gateway()])
     assert caught.value.status == 400
@@ -156,7 +154,6 @@ async def test_http_status_failure_is_typed(fake_http, connection):
 async def test_stale_action_404_surfaces_backend_detail(fake_http, connection):
     """F-019: the resolver body naming the dead action reaches the run error."""
     fake_http(
-        gateway,
         status=404,
         payload={"detail": "Action not found: composio/github/COMMIT_MULTIPLE_FILES"},
     )
@@ -176,7 +173,6 @@ async def test_stale_action_404_surfaces_backend_detail(fake_http, connection):
 async def test_non_json_error_body_falls_back_to_bounded_text(fake_http, connection):
     """A non-JSON 500 body still yields a non-empty detail without a secondary error."""
     fake_http(
-        gateway,
         status=500,
         payload={},  # no "detail" key -> fall through to text
         text="Internal Server Error: upstream boom",

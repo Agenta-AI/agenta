@@ -13,6 +13,7 @@ from types import SimpleNamespace
 import ast
 from pathlib import Path
 
+import httpx
 import pytest
 
 from agenta.sdk.agents.requirements import AgentNeedsSetupError
@@ -25,7 +26,6 @@ from agenta.sdk.agents.connections import (
     RuntimeAuthContext,
 )
 from agenta.sdk.agents.platform import connection as platform_connection
-from agenta.sdk.agents.platform import connections as platform_connections
 from agenta.sdk.agents.platform import resolve_connection
 from agenta.sdk.models.workflows import WorkflowServiceRequest, failure_code_of
 
@@ -121,7 +121,7 @@ async def test_service_resolves_a_gateway_route_with_no_provider_secret(monkeypa
                 }
             )
 
-    monkeypatch.setattr(platform_connections.httpx, "AsyncClient", _Client)
+    monkeypatch.setattr(httpx, "AsyncClient", _Client)
 
     resolved = await app.resolve_connection(
         model=ModelRef(provider="openai", model="gpt-5.5"),

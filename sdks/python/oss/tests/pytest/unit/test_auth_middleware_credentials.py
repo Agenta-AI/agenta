@@ -1402,7 +1402,7 @@ async def test_forward_user_invoke_forwards_each_credential_source_and_strips_he
     monkeypatch.setattr(
         routing_module,
         "_default_forward_client_factory",
-        lambda: forward_client,
+        lambda _url: forward_client,
     )
 
     app = create_app(forward_user_runs=True)
@@ -1555,7 +1555,7 @@ async def test_forward_request_headers_preserves_non_ascii_bytes_without_encodin
 
     req._receive = _receive
     response = await asyncio.wait_for(
-        forward_user_invoke(req, parsed, client_factory=lambda: forward_client),
+        forward_user_invoke(req, parsed, client_factory=lambda _url: forward_client),
         timeout=5.0,
     )
     await asyncio.wait_for(response(req.scope, _receive, _send), timeout=5.0)
@@ -1694,7 +1694,7 @@ async def test_no_double_forwarding_between_outer_and_inner_services_apps(
     monkeypatch.setattr(
         routing_module,
         "_default_forward_client_factory",
-        lambda: _CapturingForwardClient(handler=_api_hop),
+        lambda _url: _CapturingForwardClient(handler=_api_hop),
     )
 
     with offline_workflow_runtime(monkeypatch):
@@ -1806,7 +1806,7 @@ async def test_forward_user_invoke_maps_pre_header_transport_errors_and_closes_c
             forward_user_invoke(
                 req,
                 WorkflowInvokeRequest(),
-                client_factory=lambda: forward_client,
+                client_factory=lambda _url: forward_client,
             ),
             timeout=5.0,
         )
@@ -1859,7 +1859,7 @@ async def test_forward_user_invoke_closes_upstream_on_disconnect_before_headers(
 
     task = asyncio.create_task(
         forward_user_invoke(
-            req, WorkflowInvokeRequest(), client_factory=lambda: forward_client
+            req, WorkflowInvokeRequest(), client_factory=lambda _url: forward_client
         )
     )
     await asyncio.wait_for(send_started.wait(), timeout=1.0)
@@ -1929,7 +1929,7 @@ async def test_forward_user_invoke_closes_upstream_on_stalled_mid_stream_disconn
 
     response = await asyncio.wait_for(
         forward_user_invoke(
-            req, WorkflowInvokeRequest(), client_factory=lambda: forward_client
+            req, WorkflowInvokeRequest(), client_factory=lambda _url: forward_client
         ),
         timeout=1.0,
     )
@@ -2000,7 +2000,7 @@ async def test_forward_user_invoke_propagates_stream_error_without_clean_final_f
 
     response = await asyncio.wait_for(
         forward_user_invoke(
-            req, WorkflowInvokeRequest(), client_factory=lambda: forward_client
+            req, WorkflowInvokeRequest(), client_factory=lambda _url: forward_client
         ),
         timeout=2.0,
     )
@@ -2070,7 +2070,7 @@ async def test_forward_user_invoke_propagates_broken_gzip_body_and_closes_upstre
 
     response = await asyncio.wait_for(
         forward_user_invoke(
-            req, WorkflowInvokeRequest(), client_factory=lambda: forward_client
+            req, WorkflowInvokeRequest(), client_factory=lambda _url: forward_client
         ),
         timeout=2.0,
     )
@@ -2156,7 +2156,7 @@ async def test_forward_user_invoke_closes_upstream_when_response_start_fails_or_
 
     response = await asyncio.wait_for(
         forward_user_invoke(
-            req, WorkflowInvokeRequest(), client_factory=lambda: forward_client
+            req, WorkflowInvokeRequest(), client_factory=lambda _url: forward_client
         ),
         timeout=2.0,
     )
@@ -2218,7 +2218,7 @@ async def test_forward_user_invoke_closes_upstream_on_external_cancellation_and_
 
     task1 = asyncio.create_task(
         forward_user_invoke(
-            req1, WorkflowInvokeRequest(), client_factory=lambda: client_before
+            req1, WorkflowInvokeRequest(), client_factory=lambda _url: client_before
         )
     )
     await asyncio.wait_for(send_started.wait(), timeout=1.0)
@@ -2280,7 +2280,7 @@ async def test_forward_user_invoke_closes_upstream_on_external_cancellation_and_
 
     response = await asyncio.wait_for(
         forward_user_invoke(
-            req2, WorkflowInvokeRequest(), client_factory=lambda: client_during
+            req2, WorkflowInvokeRequest(), client_factory=lambda _url: client_during
         ),
         timeout=1.0,
     )
@@ -2354,7 +2354,7 @@ async def test_forward_user_invoke_closes_upstream_on_external_cancellation_and_
 
     response3 = await asyncio.wait_for(
         forward_user_invoke(
-            req3, WorkflowInvokeRequest(), client_factory=lambda: client_mid
+            req3, WorkflowInvokeRequest(), client_factory=lambda _url: client_mid
         ),
         timeout=1.0,
     )
@@ -2441,7 +2441,7 @@ async def test_forward_user_invoke_closes_streaming_response_returned_while_hand
         forward_user_invoke(
             req,
             WorkflowInvokeRequest(),
-            client_factory=lambda: forward_client,
+            client_factory=lambda _url: forward_client,
         )
     )
     await asyncio.wait_for(send_started.wait(), timeout=1.0)
@@ -2500,7 +2500,7 @@ async def test_forwarded_stream_error_drops_synthetic_final_frame_through_create
     monkeypatch.setattr(
         routing_module,
         "_default_forward_client_factory",
-        lambda: forward_client,
+        lambda _url: forward_client,
     )
 
     app = create_app(forward_user_runs=True)
@@ -2586,7 +2586,7 @@ async def test_forwarded_clean_stream_ends_with_single_final_frame_and_switch_of
     monkeypatch.setattr(
         routing_module,
         "_default_forward_client_factory",
-        lambda: forward_client,
+        lambda _url: forward_client,
     )
 
     app = create_app(forward_user_runs=True)

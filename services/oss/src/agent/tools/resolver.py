@@ -4,8 +4,6 @@ from __future__ import annotations
 
 from typing import Any, List, Optional, Sequence
 
-import httpx
-
 from agenta.sdk.agents.mcp import (
     HeaderCredentialBinding,
     MCPGatewayConnection,
@@ -16,6 +14,7 @@ from agenta.sdk.agents.mcp import (
 from agenta.sdk.agents.platform import resolve_mcp, resolve_tools
 from agenta.sdk.agents.platform.connection import PlatformConnection
 from agenta.sdk.agents.tools.interfaces import ToolSecretProvider
+from agenta.sdk.utils.http_clients import async_api_http_client
 
 __all__ = ["resolve_tools", "resolve_mcp_servers"]
 
@@ -62,7 +61,7 @@ async def resolve_mcp_servers(
         for spec in tool_specs
         if getattr(spec, "kind", None) == "callback" and getattr(spec, "call_ref", None)
     ]
-    async with httpx.AsyncClient(timeout=connection.timeout) as client:
+    async with async_api_http_client(api_base, timeout=connection.timeout) as client:
         response = await client.post(
             f"{api_base}/gateways/mcps/credentials/agenta",
             json={"tools": tools},

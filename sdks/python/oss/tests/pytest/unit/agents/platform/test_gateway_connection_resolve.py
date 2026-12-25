@@ -14,7 +14,6 @@ from __future__ import annotations
 import pytest
 
 from agenta.sdk.agents.platform import AgentaGatewayToolResolver, PlatformConnection
-from agenta.sdk.agents.platform import gateway
 from agenta.sdk.agents.tools import (
     GatewayConnectionToolConfig,
     GatewayToolConfig,
@@ -81,7 +80,6 @@ def _resolver(connection: PlatformConnection) -> AgentaGatewayToolResolver:
 
 async def test_one_entry_produces_two_specs_and_one_policy(fake_http, connection):
     capture = fake_http(
-        gateway,
         payload={"gateway_connections": [_slice("github", _GITHUB_CATALOG)]},
     )
 
@@ -156,7 +154,6 @@ async def test_one_entry_produces_two_specs_and_one_policy(fake_http, connection
 
 async def test_two_integrations_share_one_pair_of_specs(fake_http, connection):
     capture = fake_http(
-        gateway,
         payload={
             "gateway_connections": [
                 _slice("github", [{"key": "GET_ISSUE", "read_only": True}]),
@@ -198,7 +195,6 @@ async def test_search_tools_names_the_connected_integrations(fake_http, connecti
     long context, so the list belongs in both.
     """
     fake_http(
-        gateway,
         payload={
             "gateway_connections": [
                 _slice("slack", [{"key": "SEND_MESSAGE", "read_only": False}]),
@@ -254,7 +250,6 @@ def test_derived_specs_change_only_for_an_agent_with_accounts():
 async def test_agent_wide_mode_reaches_the_compiler(fake_http, connection):
     """``inherit`` resolves against the agent-wide mode, not against a fixed default."""
     fake_http(
-        gateway,
         payload={
             "gateway_connections": [
                 _slice("github", [{"key": "GET_ISSUE", "read_only": True}])
@@ -273,7 +268,6 @@ async def test_agent_wide_mode_reaches_the_compiler(fake_http, connection):
 async def test_authored_deny_survives_a_read_only_hint(fake_http, connection):
     """Catalog metadata never loosens an authored decision (the security half of C26)."""
     fake_http(
-        gateway,
         payload={"gateway_connections": [_slice("github", _GITHUB_CATALOG)]},
     )
 
@@ -293,7 +287,6 @@ async def test_stale_key_becomes_a_warning_and_no_executable_entry(
 ):
     """The SDK half of C19: a configured key the catalog dropped is reported, never run."""
     fake_http(
-        gateway,
         payload={
             "gateway_connections": [
                 _slice("github", [{"key": "GET_ISSUE", "read_only": True}])
@@ -315,7 +308,6 @@ async def test_stale_keys_reach_the_resolved_tool_set_as_warnings(
     fake_http, connection
 ):
     fake_http(
-        gateway,
         payload={
             "gateway_connections": [
                 _slice("github", [{"key": "GET_ISSUE", "read_only": True}])
@@ -346,7 +338,7 @@ async def test_missing_integration_in_the_response_fails_the_run(fake_http, conn
     Failing loudly is the point: dropping it silently turns a configured integration into an
     unconfigured one, which the runner then denies with no explanation.
     """
-    fake_http(gateway, payload={"gateway_connections": []})
+    fake_http(payload={"gateway_connections": []})
 
     with pytest.raises(GatewayToolResolutionError, match="did not return integration"):
         await _resolver(connection).resolve_connections(
@@ -360,7 +352,7 @@ async def test_non_concrete_toolkit_version_fails_the_run(
 ):
     response_slice = _slice("github", _GITHUB_CATALOG)
     response_slice["toolkit_version"] = toolkit_version
-    fake_http(gateway, payload={"gateway_connections": [response_slice]})
+    fake_http(payload={"gateway_connections": [response_slice]})
 
     with pytest.raises(
         GatewayToolResolutionError, match="did not return a concrete toolkit version"
@@ -382,7 +374,6 @@ async def test_a_malformed_catalog_entry_fails_as_the_resolver_error(
     typed contract every other error on this path honors.
     """
     fake_http(
-        gateway,
         payload={
             "gateway_connections": [
                 {"integration": "github", "tools": [{"not": "a tool"}]}
@@ -398,7 +389,7 @@ async def test_a_malformed_catalog_entry_fails_as_the_resolver_error(
 
 async def test_backend_error_fails_the_run(fake_http, connection):
     """No 404 drop rule here: a connection entry has no single dead action to drop."""
-    fake_http(gateway, status=404, payload={"detail": "Connection not found"})
+    fake_http(status=404, payload={"detail": "Connection not found"})
 
     with pytest.raises(GatewayToolResolutionError, match="Connection not found"):
         await _resolver(connection).resolve_connections(
@@ -409,7 +400,7 @@ async def test_backend_error_fails_the_run(fake_http, connection):
 async def test_unsupported_provider_is_refused_before_the_request(
     fake_http, connection
 ):
-    capture = fake_http(gateway, payload={"gateway_connections": []})
+    capture = fake_http(payload={"gateway_connections": []})
     entry = _connection_config()
     # Only `composio` parses today, so reach past validation to prove the guard is real.
     entry = entry.model_copy(
@@ -427,7 +418,6 @@ async def test_unsupported_provider_is_refused_before_the_request(
 async def test_no_connection_entry_gets_neither_derived_tool(fake_http, connection):
     """G6: the two runtime tools exist only for an agent that configured a connection."""
     fake_http(
-        gateway,
         payload={
             "custom": [
                 {
@@ -463,7 +453,6 @@ async def test_legacy_and_connection_entries_both_resolve(fake_http, connection)
     ``gateway_connections``, and the resolver reads each from its own arm.
     """
     fake_http(
-        gateway,
         payload={
             "custom": [
                 {
@@ -524,7 +513,6 @@ async def test_a_user_entry_carries_its_account_source_and_is_left_out_when_unav
         }
     )
     capture = fake_http(
-        gateway,
         payload={
             "gateway_connections": [_slice("github", _GITHUB_CATALOG)],
             "unavailable_connections": [
@@ -549,7 +537,6 @@ async def test_a_user_entry_carries_its_account_source_and_is_left_out_when_unav
     assert list(resolution.gateway_policy.integrations) == ["github"]
 
     fake_http(
-        gateway,
         payload={"gateway_connections": [_slice("gmail", _GITHUB_CATALOG)]},
     )
     resolution = await _resolver(connection).resolve_connections(

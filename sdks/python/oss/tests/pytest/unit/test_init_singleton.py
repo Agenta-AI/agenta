@@ -10,6 +10,7 @@ have a trailing ``/api`` PATH segment stripped — the scheme/host/port
 """
 
 import agenta as ag
+import httpx
 import pytest
 from agenta.sdk.engines.tracing import Tracing
 from agenta.sdk.utils.init import AgentaSingleton
@@ -219,6 +220,8 @@ def test_resolve_scopes_uses_query_free_api_url(reset_singleton, monkeypatch):
             }
 
     class FakeClient:
+        timeout = httpx.Timeout(60)
+
         def __init__(self, *args, **kwargs):
             # AgentaApi/AsyncAgentaApi also construct an httpx.Client during
             # init(); accept and ignore their arguments.
@@ -267,6 +270,8 @@ def test_trailing_slash_before_query_does_not_produce_double_slash(
             }
 
     class FakeClient:
+        timeout = httpx.Timeout(60)
+
         def __init__(self, *args, **kwargs):
             pass
 
