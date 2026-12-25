@@ -86,22 +86,8 @@ spec:
               value: {{ include "agenta.apiUrlEffective" . | quote }}
             {{- /* The in-cluster API address. A harness on the local sandbox runs in this pod and
                    calls the model gateway there: the public address may be `localhost`, which
-                   is this pod. Defaults to the API Service, as for the cron deployment. */}}
-            {{- $agentaVals := include "agenta.values" . | fromYaml -}}
-            {{- $runnerApiInternalUrl := (default dict $agentaVals.agenta).apiInternalUrl -}}
-            {{- $runnerApiInternalUrlSet := hasKey (default dict $runner.env) "AGENTA_API_INTERNAL_URL" -}}
-            {{- range $runner.extraEnv -}}
-              {{- if eq .name "AGENTA_API_INTERNAL_URL" -}}
-                {{- $runnerApiInternalUrlSet = true -}}
-              {{- end -}}
-            {{- end -}}
-            {{- if $runnerApiInternalUrl }}
-            - name: AGENTA_API_INTERNAL_URL
-              value: {{ $runnerApiInternalUrl | quote }}
-            {{- else if not $runnerApiInternalUrlSet }}
-            - name: AGENTA_API_INTERNAL_URL
-              value: {{ printf "http://%s-api:%s" (include "agenta.fullname" .) (include "agenta.api.port" .) | quote }}
-            {{- end }}
+                   is this pod. */}}
+            {{- include "agenta.secretAccess.filter" (dict "ctx" . "component" "agentRunner" "env" (include "agenta.apiInternalUrlEnv" .)) | nindent 12 }}
             {{- /* The runner binds 127.0.0.1 by default, which is right for a laptop and wrong
                    in a pod: kubelet reaches the container over the pod IP, so every probe on
                    :<port>/health got connection refused and the pod never became ready.

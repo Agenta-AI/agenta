@@ -31,7 +31,7 @@
         },
         "apiInternalUrl": {
           "type": "string",
-          "description": "Internal API URL (in-cluster). Emitted as AGENTA_API_INTERNAL_URL."
+          "description": "API URL for calls inside the cluster. Emitted as AGENTA_API_INTERNAL_URL. Unset, it is the API Service that the chart creates, http://<fullname>-api:<api port>. The services pod gets no default when the operator sets the address of the runner or the API address of the runner pod, or when the chart's runner is off."
         },
         "authKey": {
           "type": "string",

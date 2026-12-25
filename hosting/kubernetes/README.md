@@ -372,7 +372,7 @@ gateway relay paths:
 
 A model can send nothing for minutes while it thinks. The api waits up to 600 seconds
 between two parts of an answer. A run on the local sandbox calls the api inside the
-cluster (`AGENTA_API_INTERNAL_URL`, which defaults to `http://<fullname>-api:<port>`), so
+cluster (`AGENTA_API_INTERNAL_URL`, which defaults to `http://<fullname>-api:<api port>`), so
 it does not pass the ingress. A Daytona run calls the public `agenta.apiUrl`, so it does.
 Raise the response timeout on the relay paths to 1820 seconds with the same ingress
 annotation or load balancer setting as above. ingress-nginx cuts a response after 60
@@ -605,6 +605,31 @@ required once you enable it. The advertised `store.endpointUrl` must use HTTPS;
 configure TLS with `ingress.tls` or controller-specific annotations. Compose
 does the same thing with `AGENTA_STORE_TRAEFIK_ENABLE` and
 `AGENTA_STORE_DOMAIN`.
+
+## The API address inside the cluster
+
+Services, the web app, the cron jobs and the runner call the api at its Service,
+`http://<fullname>-api:<api port>`. The chart sets this address as `AGENTA_API_INTERNAL_URL`.
+`agenta.apiInternalUrl` replaces it on every pod.
+
+The chart leaves the default out in these cases, and the pod then calls the public
+`agenta.apiUrl`:
+
+- on every pod, when `api.enabled` is `false`;
+- on services, when the chart's runner is off or you set the runner's address yourself
+  (`agentRunner.externalUrl`, or `AGENTA_RUNNER_INTERNAL_URL` in `services.env` or
+  `services.extraEnv`). Services sends its api address to the runner, and a runner
+  outside the cluster cannot open a Service name;
+- on services, when you set `AGENTA_API_INTERNAL_URL` for the runner pod in
+  `agentRunner.env` or `agentRunner.extraEnv`.
+
+To keep one pod on the public address, set the variable in that pod's `env`:
+
+```yaml
+services:
+  env:
+    AGENTA_API_INTERNAL_URL: "https://agenta.example.com/api"   # same as agenta.apiUrl
+```
 
 ## Extra environment variables
 
