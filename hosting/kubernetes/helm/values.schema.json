@@ -1628,8 +1628,7 @@
               "type": "array",
               "description": "More IPv4 ranges that the internet rule refuses, for example a pod range or a control plane on internet addresses. IPv6 ranges are refused: the rule covers IPv4 only, and the cluster rejects a policy that mixes them.",
               "items": {
-                "type": "string",
-                "pattern": "^((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\\.){3}(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])/([1-9]|[12][0-9]|3[0-2])$"
+                "$ref": "#/$defs/networkPolicyIpv4Cidr"
               }
             }
           }
@@ -2239,14 +2238,42 @@
               },
               "values": {
                 "type": "array",
+                "description": "A blank value is refused: with NotIn it would match almost every pod. For a label that exists, use the operator Exists.",
                 "items": {
-                  "type": "string"
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9]([A-Za-z0-9_.-]*[A-Za-z0-9])?$"
                 }
               }
             }
           }
         }
       }
+    },
+    "networkPolicyIpv4Cidr": {
+      "type": "string",
+      "description": "An IPv4 range in plain notation, with a prefix from 1 to 32.",
+      "pattern": "^((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\\.){3}(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])/([1-9]|[12][0-9]|3[0-2])$"
+    },
+    "networkPolicyCidr": {
+      "type": "string",
+      "description": "An address range. Kubernetes reads every range with the prefix /0 as every address, so /0 is accepted only in 0.0.0.0/0 and ::/0. An IPv4 address inside an IPv6 address, such as ::ffff:10.0.0.0/96, is refused, because it can be read as every IPv4 address. Write the IPv4 range instead.",
+      "anyOf": [
+        {
+          "enum": [
+            "0.0.0.0/0",
+            "::/0"
+          ]
+        },
+        {
+          "$ref": "#/$defs/networkPolicyIpv4Cidr"
+        },
+        {
+          "pattern": "^[0-9a-fA-F]*:[0-9a-fA-F:]*/[1-9][0-9]{0,2}$",
+          "not": {
+            "pattern": "^[0:]*:[fF]{4}:"
+          }
+        }
+      ]
     },
     "networkPolicyPeer": {
       "type": "object",
@@ -2268,14 +2295,12 @@
           ],
           "properties": {
             "cidr": {
-              "type": "string",
-              "description": "An address range. Kubernetes reads every range with the prefix /0 as every address, so /0 is accepted only in 0.0.0.0/0 and ::/0.",
-              "pattern": "^(0\\.0\\.0\\.0/0|::/0|.+/0*[1-9][0-9]*)$"
+              "$ref": "#/$defs/networkPolicyCidr"
             },
             "except": {
               "type": "array",
               "items": {
-                "type": "string"
+                "$ref": "#/$defs/networkPolicyCidr"
               }
             }
           }

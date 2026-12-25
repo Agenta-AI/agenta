@@ -308,28 +308,25 @@ def test_custom_ports_land_in_both_kinds_of_policy() -> None:
 
 def test_a_port_without_a_number_stops_the_render() -> None:
     """Kubernetes reads `port: null` as every port."""
-    components = {
-        "redis-volatile": lambda port: {"redisVolatile": {"port": port}},
-        "redis-durable": lambda port: {"redisDurable": {"port": port}},
-        "seaweedfs": lambda port: {"store": {"seaweedfs": {"port": port}}},
-        "supertokens": lambda port: {"supertokens": {"port": port}},
-        "runner": lambda port: {"agentRunner": {"port": port}},
-        "services": lambda port: {"services": {"port": port}},
-        "api": lambda port: {"api": {"port": port}},
-        "web-mobile": lambda port: {"webMobile": {"port": port}},
+    values = {
+        "redisVolatile.port": lambda port: {"redisVolatile": {"port": port}},
+        "redisDurable.port": lambda port: {"redisDurable": {"port": port}},
+        "store.seaweedfs.port": lambda port: {"store": {"seaweedfs": {"port": port}}},
+        "supertokens.port": lambda port: {"supertokens": {"port": port}},
+        "agentRunner.port": lambda port: {"agentRunner": {"port": port}},
+        "services.port": lambda port: {"services": {"port": port}},
+        "api.port": lambda port: {"api": {"port": port}},
+        "webMobile.port": lambda port: {"webMobile": {"port": port}},
     }
-    assert components.keys() == CALLERS.keys()
-    for name, values in components.items():
-        error = refusal(merge(egress_on(), values(" ")))
-        assert f"the port of {name} is empty or not such a number" in error, error
+    assert len(values) == len(CALLERS)
+    for name, with_port in values.items():
+        error = refusal(merge(egress_on(), with_port(" ")))
+        assert f"{name} is empty or not such a number" in error, error
     for port in ("~", "http", "0", "65536"):
         error = refusal(
             merge({"networkPolicy": {"enabled": True}}, {"agentRunner": {"port": port}})
         )
-        assert "the port of runner is empty or not such a number" in error, (
-            port,
-            error,
-        )
+        assert "agentRunner.port is empty or not such a number" in error, (port, error)
     # Without the policies the value is not this check's concern.
     render({"agentRunner": {"port": " "}})
 
@@ -509,6 +506,37 @@ def test_schema_refuses_rules_that_open_more_than_they_say() -> None:
         {"ipBlock": {"cidr": cidr}}
         for cidr in ("10.0.0.0/0", "10.0.0.0/00", "fd00::/0")
     ]
+    # The prefix ends before the IPv4 address, so these are every IPv4 address too.
+    embedded_ipv4 = [
+        {"ipBlock": {"cidr": cidr}}
+        for cidr in (
+            "::ffff:10.0.0.0/96",
+            "0:0:0:0:0:FFFF:a00:0/96",
+            "64:ff9b::10.0.0.0/96",
+        )
+    ]
+    # Clusters and network plugins do not agree on how to read these.
+    loose_notation = [
+        {"ipBlock": {"cidr": cidr}}
+        for cidr in ("010.0.0.0/8", "10.0.0.0/08", "10/8", "10.0.0.0", " 10.0.0.0/8")
+    ]
+    # A network plugin can skip an exception that it cannot read, and the block is then wider.
+    loose_exceptions = [
+        {"ipBlock": {"cidr": "0.0.0.0/0", "except": [cidr]}}
+        for cidr in ("::ffff:10.0.0.0/104", "010.0.0.0/8", " ")
+    ]
+    # NotIn with a blank value matches every pod that has the label with a value, and every
+    # pod without the label.
+    blank_values = [
+        {
+            "podSelector": {
+                "matchExpressions": [
+                    {"key": "app", "operator": "NotIn", "values": [value]}
+                ]
+            }
+        }
+        for value in ("", " ")
+    ]
     bad_rules = {
         "missing to": {"ports": port},
         "null to": {"to": None, "ports": port},
@@ -519,6 +547,9 @@ def test_schema_refuses_rules_that_open_more_than_they_say() -> None:
         "empty labels": {"to": [empty_labels], "ports": port},
         "empty expressions": {"to": [empty_expressions], "ports": port},
         "private range with /0": {"to": zero_prefixes[:1], "ports": port},
+        "IPv4 inside IPv6": {"to": embedded_ipv4[:1], "ports": port},
+        "exception in IPv6 notation": {"to": loose_exceptions[:1], "ports": port},
+        "blank expression value": {"to": blank_values[:1], "ports": port},
         "missing ports": {"to": to},
         "empty ports": {"to": to, "ports": []},
         "empty port entry": {"to": to, "ports": [{}]},
@@ -549,6 +580,10 @@ def test_schema_refuses_rules_that_open_more_than_they_say() -> None:
         empty_labels,
         empty_expressions,
         *zero_prefixes,
+        *embedded_ipv4,
+        *loose_notation,
+        *loose_exceptions,
+        *blank_values,
     ):
         for key in ("ingressControllerFrom", "extraIngressFrom"):
             error = refusal({"networkPolicy": {"enabled": True, key: [bad_peer]}})
@@ -570,7 +605,7 @@ def test_schema_accepts_wide_rules_that_say_so() -> None:
     assert every_pod in rendered["seaweedfs"]["ingress"][0]["from"]
     ranges = [
         {"ipBlock": {"cidr": cidr}}
-        for cidr in ("0.0.0.0/0", "::/0", "10.0.0.0/8", "10.20.0.15/32", "fd00::/10")
+        for cidr in ("0.0.0.0/0", "::/0", "10.0.0.0/8", "10.20.0.15/32", "fd00::/8")
     ]
     rendered = policies(
         render({"networkPolicy": {"enabled": True, "ingressControllerFrom": ranges}})
