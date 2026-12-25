@@ -53,6 +53,7 @@ def _request(path="/projects/", headers=None) -> Request:
 def cache(monkeypatch):
     fake = FakeCache().install(monkeypatch, auth, memberships_module, api_keys_module)
     monkeypatch.setattr(auth, "_SECRET_KEY", SECRET_KEY)
+    monkeypatch.setattr(auth, "_SECRET_TOKEN_KEY", SECRET_KEY)
     return fake
 
 

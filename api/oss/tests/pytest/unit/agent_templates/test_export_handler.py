@@ -109,6 +109,7 @@ async def test_dispatch_hands_the_exporter_to_the_handler(monkeypatch):
         mounts_service="mounts",
         agent_read_scope="scope",
         agent_template_exporter=exporter,
+        run_deadline=None,
     )
 
     assert seen["agent_template_exporter"] is exporter

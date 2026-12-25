@@ -20,7 +20,6 @@ from uuid import uuid4
 import pytest
 import requests
 
-from oss.src.core.access.dtos import RunOrigin
 from oss.tests.pytest.utils.postgres import require_core_uri, resolve_tracing_uri
 from utils.constants import BASE_TIMEOUT
 
@@ -510,24 +509,6 @@ def poll(fetch: Callable[[], Any], *, timeout=30.0, delay=0.5):
 # -- run credentials -------------------------------------------------------------------
 
 
-def run_caller(cast, label, *, origin=RunOrigin.WEB) -> Caller:
-    """A caller with the person's run credential (`Secret`, origin `web` unless
-    named), the credential the runner holds for a turn the person started."""
-
-    from oss.tests.pytest.utils.sharing import human_run_credential
-
-    person = cast.people[label]
-    return person.bearer.with_credentials(
-        human_run_credential(
-            user_id=person.user_id,
-            project_id=cast.project_id,
-            organization_id=cast.organization_id,
-            workspace_id=cast.workspace_id,
-            origin=origin,
-        )
-    )
-
-
 def exchanged_run_caller(caller) -> Caller:
     """A caller with the run credential the exchange mints for `caller`'s credential
     (`GET /access/permissions/check`, as the services and the runner get theirs)."""
@@ -539,3 +520,10 @@ def exchanged_run_caller(caller) -> Caller:
     )
     assert response.status_code == 200, response.text
     return caller.with_credentials(response.json()["credentials"])
+
+
+def run_caller(cast, label) -> Caller:
+    """A caller with the person's run credential (`Secret`, origin `web`), the
+    credential the runner holds for a turn the person started."""
+
+    return exchanged_run_caller(cast[label])

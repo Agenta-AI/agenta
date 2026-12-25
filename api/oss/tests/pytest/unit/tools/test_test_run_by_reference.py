@@ -87,6 +87,7 @@ async def _test_run(
         workflows_service=service,
         tracing_service=FakeTracingService(),
         envelope=make_envelope(),
+        run_deadline=None,
     )
     (call,) = http.calls
     return call["json"], sign.await_args.kwargs["run_configuration_digest"]
