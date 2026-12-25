@@ -293,6 +293,8 @@ jobs:
         layer: ${{ fromJson(needs.prepare.outputs.layers_json) }}
     env:
       AGENTA_API_URL: ${{ needs.prepare.outputs.agenta_api_url }}
+      AGENTA_ADMIN_KEY: ${{ secrets.AGENTA_TEST_OSS_ADMIN_KEY }}
+      # Some tests sign a run credential with this key.
       AGENTA_AUTH_KEY: ${{ secrets.AGENTA_TEST_OSS_AUTH_KEY }}
       AGENTA_TEST_REQUIRE_MOUNT_STORAGE: "true"
       # This job tests a deployed Railway stack over HTTP and has no route to its Postgres.
@@ -393,7 +395,7 @@ jobs:
         layer: ${{ fromJson(needs.prepare.outputs.layers_json) }}
     env:
       AGENTA_API_URL: ${{ needs.prepare.outputs.agenta_api_url }}
-      AGENTA_AUTH_KEY: ${{ secrets.AGENTA_TEST_OSS_AUTH_KEY }}
+      AGENTA_ADMIN_KEY: ${{ secrets.AGENTA_TEST_OSS_ADMIN_KEY }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -480,7 +482,7 @@ jobs:
     env:
       AGENTA_API_URL: ${{ needs.prepare.outputs.agenta_api_url }}
       AGENTA_SERVICES_URL: ${{ needs.prepare.outputs.agenta_services_url }}
-      AGENTA_AUTH_KEY: ${{ secrets.AGENTA_TEST_OSS_AUTH_KEY }}
+      AGENTA_ADMIN_KEY: ${{ secrets.AGENTA_TEST_OSS_ADMIN_KEY }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
