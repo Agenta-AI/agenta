@@ -72,7 +72,12 @@ import {
   prepareDaytonaPiAssets,
 } from "./daytona.ts";
 import { applyCodexMode, resolveCodexMode } from "./codex-mode.ts";
-import { classifyRunError, conciseError, type RunErrorCode } from "./errors.ts";
+import {
+  classifyRunError,
+  conciseError,
+  withPublicCode,
+  type RunErrorCode,
+} from "./errors.ts";
 import { startSubscriptionPublisher } from "./subscription-login/publisher.ts";
 import { holdSubscriptionHome } from "./subscription-login/retention.ts";
 import { recoverSubscriptionAuthFailure } from "./subscription-recovery.ts";
@@ -1808,6 +1813,13 @@ async function acquireEnvironmentOnce(
         ? codexConfigPinnedModel(plan.workspace.harnessFiles)
         : undefined;
     if (pinnedCodexModel) {
+      if (wantedModel && wantedModel !== pinnedCodexModel) {
+        const message = `This run requested model '${wantedModel}', but Codex config.toml selects '${pinnedCodexModel}'.`;
+        if (strictModel) {
+          throw withPublicCode(new Error(message), "model_unavailable");
+        }
+        logger(`[codex] ${message} Using the configured model.`);
+      }
       environment.model = pinnedCodexModel;
       logger(
         `[codex] model pinned by config, skipping model change: ${pinnedCodexModel}`,
