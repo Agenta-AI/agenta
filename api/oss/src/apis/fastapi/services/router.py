@@ -1,7 +1,7 @@
 import asyncio
 import json
 from collections.abc import Callable, Mapping, Sequence
-from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 from uuid import UUID
 
 import httpx
@@ -19,14 +19,17 @@ from oss.src.core.access.context import get_request_access
 from oss.src.core.access.dtos import RequestCredentialKind
 from oss.src.core.gateways.cleanup import run_shielded
 from oss.src.core.gateways.dtos import no_cookie_jar
+from oss.src.core.workflows.service import (
+    WorkflowsService,
+    log_services_unreachable,
+    service_dial_mounts,
+    service_dial_url,
+)
 from oss.src.middlewares.auth import SECRET_RESOLVE_GRANT
 from oss.src.middlewares.prefix import ORIGINAL_RAW_PATH_SCOPE_KEY
 from oss.src.utils.env import env
 from oss.src.utils.helpers import parse_url
 from oss.src.utils.logging import get_module_logger
-
-if TYPE_CHECKING:
-    from oss.src.core.workflows.service import WorkflowsService
 
 log = get_module_logger(__name__)
 
@@ -137,7 +140,7 @@ def resolve_services_target_url(
             return None
 
     base = parse_url(env.agenta.services_url).rstrip("/")
-    return f"{base}/{canonical}"
+    return service_dial_url(f"{base}/{canonical}")
 
 
 def runs_inline_agent_config(services_path: str, raw_body: bytes) -> bool:
@@ -253,11 +256,12 @@ def build_services_request(
     )
 
 
-def _default_client_factory() -> httpx.AsyncClient:
+def _default_client_factory(target_url: str) -> httpx.AsyncClient:
     return httpx.AsyncClient(
         timeout=httpx.Timeout(connect=30.0, read=None, write=30.0, pool=30.0),
         follow_redirects=False,
         cookies=no_cookie_jar(),
+        mounts=service_dial_mounts(target_url),
     )
 
 
@@ -393,15 +397,6 @@ def _has_secret_credential_header(headers: Headers | httpx.Headers) -> bool:
     return False
 
 
-def _log_unreachable(request: httpx.Request, exc: Exception) -> None:
-    log.warning(
-        "[services] The API cannot reach AGENTA_SERVICES_URL",
-        host=request.url.host,
-        port=request.url.port,
-        error=type(exc).__name__,
-    )
-
-
 async def _require_services_invoke_target(
     request: Request,
     services_path: str,
@@ -434,8 +429,8 @@ class ServicesRouter:
     def __init__(
         self,
         *,
-        workflows_service: Optional["WorkflowsService"] = None,
-        client_factory: Optional[Callable[[], httpx.AsyncClient]] = None,
+        workflows_service: Optional[WorkflowsService] = None,
+        client_factory: Optional[Callable[[str], httpx.AsyncClient]] = None,
     ) -> None:
         self.workflows_service = workflows_service
         self._client_factory = client_factory or _default_client_factory
@@ -487,7 +482,7 @@ class ServicesRouter:
             session_id=session_id,
         )
 
-        client = self._client_factory()
+        client = self._client_factory(target_url)
         handed_off = False
         upstream_response: Optional[httpx.Response] = None
         send_task: Optional[asyncio.Task[httpx.Response]] = None
@@ -514,13 +509,13 @@ class ServicesRouter:
                 upstream_response = send_task.result()
             except httpx.TimeoutException as exc:
                 if isinstance(exc, httpx.ConnectTimeout):
-                    _log_unreachable(upstream_request, exc)
+                    log_services_unreachable(upstream_request.url, exc)
                 raise HTTPException(
                     status_code=504,
                     detail="Services request timed out.",
                 ) from exc
             except httpx.NetworkError as exc:
-                _log_unreachable(upstream_request, exc)
+                log_services_unreachable(upstream_request.url, exc)
                 raise HTTPException(
                     status_code=503,
                     detail="Services unavailable.",

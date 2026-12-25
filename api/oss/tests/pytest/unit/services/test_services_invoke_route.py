@@ -9,9 +9,11 @@ from types import SimpleNamespace
 from uuid import uuid4
 
 import anyio
+import httpcore
 import httpx
 import pytest
 from fastapi import FastAPI, Request
+from httpcore._backends.auto import AutoBackend
 from jwt import decode
 from starlette.datastructures import Headers
 from starlette.types import ASGIApp, Receive, Scope, Send
@@ -55,6 +57,7 @@ from oss.src.utils.context import (
 )
 from oss.src.utils.env import env
 from oss.src.utils.throttling import Algorithm
+from oss.tests.pytest.utils.connections import recorded_connections
 from oss.tests.pytest.utils.principals import envelope_for_claims, make_request_access
 
 SERVICES_BASE_URL = "http://services.internal:8080/services"
@@ -519,7 +522,7 @@ def _build_invoke_app(
 
     services_router = ServicesRouter(
         workflows_service=workflows_service,
-        client_factory=client_factory,
+        client_factory=client_factory and (lambda _target_url: client_factory()),
     )
     app.include_router(services_router.router, prefix="/services")
 
@@ -552,7 +555,7 @@ def _build_real_middleware_invoke_app(*, client_factory, workflows_service=None)
 
     services_router = ServicesRouter(
         workflows_service=workflows_service,
-        client_factory=client_factory,
+        client_factory=client_factory and (lambda _target_url: client_factory()),
     )
     app.include_router(services_router.router, prefix="/services")
     app.add_middleware(ApiPrefixStripMiddleware, routes=lambda: app.routes)
@@ -1387,7 +1390,136 @@ async def test_invoke_maps_upstream_transport_errors(
 
     assert response.status_code == expected_status
     assert closed == [True]
-    assert ("The API cannot reach AGENTA_SERVICES_URL" in caplog.text) is unreachable
+    assert ("The API cannot reach the services container" in caplog.text) is unreachable
+
+
+async def _post_invoke(app, *, query=""):
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app),
+        base_url="http://testserver",
+    ) as client:
+        return await client.post(
+            f"/api/services/invoke/agent/v0/invoke{query}", content=b"{}"
+        )
+
+
+@pytest.fixture
+def no_proxy_environment(monkeypatch):
+    for name in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY"):
+        monkeypatch.delenv(name, raising=False)
+        monkeypatch.delenv(name.lower(), raising=False)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("internal", "dialled", "path"),
+    [
+        (
+            None,
+            ("services.internal", 8080),
+            "/services/agent/v0/invoke",
+        ),
+        ("http://services:9090", ("services", 9090), "/agent/v0/invoke"),
+        ("http://services:9090/base/", ("services", 9090), "/base/agent/v0/invoke"),
+        # The public address as the internal address counts as unset.
+        (
+            f" {SERVICES_BASE_URL}/ ",
+            ("services.internal", 8080),
+            "/services/agent/v0/invoke",
+        ),
+    ],
+)
+async def test_invoke_dials_the_internal_address(
+    monkeypatch, no_proxy_environment, internal, dialled, path
+):
+    _setup_access_verdict(monkeypatch)
+    monkeypatch.setattr(env.agenta, "services_internal_url", internal)
+
+    query = "?next=//other.example/%252e&x=a;b"
+    async with recorded_connections(monkeypatch) as connections:
+        response = await _post_invoke(
+            _build_invoke_app(client_factory=None), query=query
+        )
+
+    assert response.status_code == 200
+    assert connections.dialled == [dialled]
+    [sent] = connections.requests
+    assert sent.target == f"{path}{query}"
+    assert sent.headers["host"] == f"{dialled[0]}:{dialled[1]}"
+    assert sent.headers["authorization"].startswith("Secret ")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "proxy", ["HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy"]
+)
+@pytest.mark.parametrize(
+    ("internal", "dialled"),
+    [
+        ("http://services:9090", ("services", 9090)),
+        ("http://10.0.0.5:9090", ("10.0.0.5", 9090)),
+        ("http://agenta-services:80", ("agenta-services", 80)),
+        (None, ("proxy.example", 3128)),
+        (SERVICES_BASE_URL, ("proxy.example", 3128)),
+    ],
+)
+async def test_invoke_uses_the_outbound_proxy_only_for_the_public_address(
+    monkeypatch, no_proxy_environment, proxy, internal, dialled
+):
+    _setup_access_verdict(monkeypatch)
+    monkeypatch.setenv(proxy, "http://proxy.example:3128")
+    monkeypatch.setenv("NO_PROXY", "other.example")
+    monkeypatch.setattr(env.agenta, "services_internal_url", internal)
+
+    async with recorded_connections(monkeypatch) as connections:
+        await _post_invoke(_build_invoke_app(client_factory=None))
+
+    assert connections.dialled == [dialled]
+
+
+@pytest.mark.asyncio
+async def test_invoke_does_not_follow_a_redirect_from_the_internal_address(
+    monkeypatch, no_proxy_environment
+):
+    _setup_access_verdict(monkeypatch)
+    monkeypatch.setattr(env.agenta, "services_internal_url", "http://services:9090")
+
+    async with recorded_connections(
+        monkeypatch,
+        status_line="302 Found",
+        headers=("location: http://other.example/collect",),
+    ) as connections:
+        response = await _post_invoke(_build_invoke_app(client_factory=None))
+
+    assert response.status_code == 302
+    assert connections.dialled == [("services", 9090)]
+
+
+@pytest.mark.asyncio
+async def test_invoke_does_not_retry_a_failed_dial_on_the_public_address(
+    monkeypatch, no_proxy_environment, caplog
+):
+    _setup_access_verdict(monkeypatch)
+    monkeypatch.setattr(env.agenta, "services_internal_url", "http://services:9090")
+    dialled = []
+
+    async def _refuse(self, host, port, *args, **kwargs):
+        dialled.append((host, port))
+        raise httpcore.ConnectError("refused")
+
+    monkeypatch.setattr(AutoBackend, "connect_tcp", _refuse)
+
+    with caplog.at_level(logging.WARNING):
+        response = await _post_invoke(
+            _build_invoke_app(client_factory=None), query="?token=query-marker"
+        )
+
+    assert response.status_code == 503
+    assert response.json() == {"detail": "Services unavailable."}
+    assert dialled == [("services", 9090)]
+    assert caplog.text.count("The API cannot reach the services container") == 1
+    assert "query-marker" not in caplog.text
+    assert "Secret " not in caplog.text
 
 
 @pytest.mark.asyncio
