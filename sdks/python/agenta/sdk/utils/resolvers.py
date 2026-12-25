@@ -5,7 +5,8 @@ so that API-side code can import them without pulling in the full
 ``agenta`` package initialisation chain (which eagerly loads LiteLLM).
 """
 
-from typing import Any, Dict
+from collections.abc import Callable
+from typing import Any, Dict, Optional
 
 from agenta.sdk.utils.lazy import _load_jsonpath
 from agenta.sdk.utils.logging import get_module_logger
@@ -140,6 +141,7 @@ def resolve_target_fields(
     template: Any,
     context: Dict[str, Any],
     *,
+    is_selector: Optional[Callable[[str], bool]] = None,
     _depth: int = 0,
 ) -> Any:
     """Resolve a template into a target by resolving its selector leaves.
@@ -153,13 +155,24 @@ def resolve_target_fields(
         return None
     if isinstance(template, dict):
         return {
-            k: resolve_target_fields(v, context, _depth=_depth + 1)
+            k: resolve_target_fields(
+                v, context, is_selector=is_selector, _depth=_depth + 1
+            )
             for k, v in template.items()
         }
     if isinstance(template, list):
         return [
-            resolve_target_fields(item, context, _depth=_depth + 1) for item in template
+            resolve_target_fields(
+                item, context, is_selector=is_selector, _depth=_depth + 1
+            )
+            for item in template
         ]
+    if (
+        isinstance(template, str)
+        and is_selector is not None
+        and not is_selector(template)
+    ):
+        return template
     try:
         return resolve_json_selector(template, context)
     except Exception:

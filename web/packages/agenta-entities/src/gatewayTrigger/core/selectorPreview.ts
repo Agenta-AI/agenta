@@ -8,6 +8,15 @@
  * `undefined` rather than throwing. The backend remains the source of truth.
  */
 
+/** Whether stored trigger text refers to the dispatcher context. */
+export function isTriggerSelector(text: string): boolean {
+    if (text.startsWith("/")) {
+        const root = text.slice(1).split("/", 1)[0]
+        return root === "event" || root === "subscription" || root === "scope"
+    }
+    return text === "$" || text.startsWith("$.") || text.startsWith("$[")
+}
+
 /** Render a resolved value for display. */
 export function previewValue(value: unknown): string {
     if (typeof value === "string") return value
