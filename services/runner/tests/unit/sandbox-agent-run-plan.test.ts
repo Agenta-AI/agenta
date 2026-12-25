@@ -442,9 +442,9 @@ describe("buildRunPlan", () => {
     assert.equal(result.plan.tools.useToolRelay, false);
   });
 
-  it("turns builtin gating on under the default allow_reads mode", () => {
-    // allow_reads is the shipped default permission mode, and it can gate a builtin, so the
-    // fast path above is the blanket-allow case only.
+  it("turns builtin gating on under the allow_reads mode", () => {
+    // allow_reads is what an omitted policy means (new agents start on allow), and it can gate a
+    // builtin, so the fast path above is the blanket-allow case only.
     const result = buildRunPlan(
       {
         harness: "pi_core",
