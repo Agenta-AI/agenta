@@ -196,6 +196,24 @@ async def test_binary_files_are_marked_after_the_scan_reads_them():
 
 
 @pytest.mark.asyncio
+async def test_binary_file_types_are_marked_without_using_the_read_budget():
+    world = await build_world()
+    body = b"\x00" + b"x" * (MIB - 1)
+    images = [f"images/{index}.PNG" for index in range(9)]
+    for name in images:
+        world.put(name, body)
+    world.put("templates/agent-1.0.0.zip", body)
+
+    result = await _preview(world)
+
+    files = {e.path: e for e in result.contents.agent_files}
+    for name in [*images, "templates/agent-1.0.0.zip"]:
+        assert files[name].is_selectable is False
+        assert files[name].reason == "Binary or non-UTF-8 file."
+    assert result.is_scan_incomplete is False
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize(
     "denied, kind",
     [
