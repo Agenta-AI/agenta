@@ -75,6 +75,7 @@ class FakeCluster:
         deleting: tuple = (),
         other_release: tuple = (),
         rules: tuple = (),
+        internet_rule: bool = True,
         blocked: tuple = ("10.0.0.0/8", "100.64.0.0/10", "8.8.8.0/24", "34.1.2.3/24"),
     ) -> None:
         self.mode = mode
@@ -86,6 +87,7 @@ class FakeCluster:
         self.deleting = deleting
         self.other_release = other_release
         self.rules = rules
+        self.internet_rule = internet_rule
         self.endpoint = endpoint
         self.api_services = api_services
         self.broken_probe = broken_probe
@@ -150,6 +152,7 @@ class FakeCluster:
     ) -> dict:
         blocked = self.blocked if blocked is None else blocked
         internet = {"ipBlock": {"cidr": "0.0.0.0/0", "except": [*blocked]}}
+        egress = [{"to": [internet]}] if self.internet_rule else []
         return {
             "kind": "NetworkPolicy",
             "metadata": self.metadata(
@@ -157,7 +160,7 @@ class FakeCluster:
             ),
             "spec": {
                 "policyTypes": [direction],
-                "egress": [{"to": [internet]}, *self.rules],
+                "egress": [*egress, *self.rules],
             },
         }
 
@@ -742,6 +745,18 @@ def test_the_policy_adds_to_what_the_control_plane_check_expects() -> None:
         "RECORDED  runner -> kubernetes endpoint (not blocked): answers",
         endpoint="9.9.9.9",
         opened=(("runner", "9.9.9.9"),),
+    )
+
+
+def test_a_control_plane_that_no_rule_admits_must_refuse() -> None:
+    check(
+        "egress",
+        1,
+        "FAILED    runner -> kubernetes endpoint: must refuse, and answers",
+        "1 failed, 0 unproven, 0 skipped",
+        endpoint="9.9.9.9",
+        opened=(("runner", "9.9.9.9"),),
+        internet_rule=False,
     )
 
 
