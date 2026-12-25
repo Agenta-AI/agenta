@@ -820,7 +820,12 @@ agenta.unsandboxedCodeAllowed or agenta.sandboxRequired.
 {{- if $runnerSetting -}}
 {{- fail (printf "\n\nCONFIGURATION ERROR: networkPolicy.egress.enabled does not support a runner outside this release, and %s. Such a runner needs the public api address in each run request, so the services pods must call the api through the Ingress, and the egress policy can block that route. Remove networkPolicy.egress.enabled, or use the runner of this chart.\n" $runnerSetting) -}}
 {{- end -}}
-{{- if not (include "agenta.services.hasApiInternalUrl" .) -}}
+{{- range $services.extraEnv -}}
+{{- if and (eq .name "AGENTA_API_INTERNAL_URL") .valueFrom -}}
+{{- fail "\n\nCONFIGURATION ERROR: networkPolicy.egress.enabled needs a literal AGENTA_API_INTERNAL_URL for the services pods, and services.extraEnv reads it with valueFrom. The chart cannot check that value, and an empty one sends the calls through the Ingress. Set a literal value, for example with agenta.apiInternalUrl, and remove the valueFrom entry.\n" -}}
+{{- end -}}
+{{- end -}}
+{{- if ne (include "agenta.services.hasApiInternalUrl" .) "true" -}}
 {{- fail (printf "\n\nCONFIGURATION ERROR: networkPolicy.egress.enabled needs an internal api address for the services pods (AGENTA_API_INTERNAL_URL). Without it they call the api through the Ingress, and the egress policy can block that route. Set agenta.apiInternalUrl, for example to http://%s-api:%s.\n" (include "agenta.fullname" .) (include "agenta.api.port" .)) -}}
 {{- end -}}
 {{- end -}}

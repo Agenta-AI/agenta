@@ -69,24 +69,12 @@ CALLERS = {
     "web-mobile": (3000, ["test-connection"]),
 }
 STORES = ["redis-volatile", "redis-durable", "seaweedfs"]
-ALWAYS_CLOSED = [*STORES, "supertokens", "runner"]
+# The targets whose port the Ingress serves. Every other row is closed by the parent switch.
+SERVED = ["services", "api", "web-mobile"]
+ALWAYS_CLOSED = [target for target in CALLERS if target not in SERVED]
 CONTROLLER = {
     "namespaceSelector": {"matchLabels": {"kubernetes.io/metadata.name": "traefik"}},
     "podSelector": {"matchLabels": {"app.kubernetes.io/name": "traefik"}},
-}
-PRIVATE_RULE = {
-    "ports": [{"port": 8001, "protocol": "TCP"}],
-    "from": [
-        {
-            "podSelector": {
-                "matchLabels": {
-                    "app.kubernetes.io/name": "agenta",
-                    "app.kubernetes.io/instance": RELEASE,
-                    "app.kubernetes.io/component": "cron",
-                }
-            }
-        }
-    ],
 }
 DNS_RULE = {
     "to": [
@@ -156,17 +144,6 @@ def policies(docs: list[dict]) -> dict[str, dict]:
     }
 
 
-def peer(component: str) -> dict:
-    return {
-        "podSelector": {
-            "matchLabels": {
-                "app.kubernetes.io/instance": RELEASE,
-                "app.kubernetes.io/component": component,
-            }
-        }
-    }
-
-
 def ingress_rule(target: str, *more: dict) -> dict:
     port, callers = CALLERS[target]
     return {
@@ -183,6 +160,13 @@ def selector(component: str) -> dict:
             "app.kubernetes.io/component": component,
         }
     }
+
+
+def peer(component: str) -> dict:
+    return {"podSelector": selector(component)}
+
+
+PRIVATE_RULE = {"ports": [{"port": 8001, "protocol": "TCP"}], "from": [peer("cron")]}
 
 
 def pod_labels(docs: list[dict]) -> dict[str, dict]:
@@ -400,8 +384,14 @@ def test_egress_values() -> None:
 def test_blocked_ranges_are_valid_exceptions() -> None:
     """The cluster refuses a policy whose `except` has a range that is not strictly
     inside the block."""
-    everything = ipaddress.ip_network("0.0.0.0/0")
-    for cidr in [*guard_ranges(), "168.63.129.16/32"]:
+    rendered = policies(render(egress_on()))
+    block = next(
+        rule["to"][0]["ipBlock"]
+        for rule in rendered["runner-egress"]["egress"]
+        if "ipBlock" in rule["to"][0]
+    )
+    everything = ipaddress.ip_network(block["cidr"])
+    for cidr in block["except"]:
         network = ipaddress.ip_network(cidr)
         assert network != everything and network.subnet_of(everything), cidr
 
@@ -456,17 +446,45 @@ def test_the_api_address_of_the_services_pod_counts_where_the_pod_reads_it() -> 
     ):
         assert "services-egress" in policies(render({**switch, "services": services}))
     # An empty entry of the pod replaces the chart's own.
-    error = refusal(merge(egress_on(), {"services": {"env": {name: ""}}}))
-    assert "needs an internal api address for the services pods" in error
+    for services in (
+        {"env": {name: ""}},
+        {"env": {name: " "}},
+        {"extraEnv": [{"name": name, "value": ""}]},
+    ):
+        error = refusal(merge(egress_on(), {"services": services}))
+        assert "needs an internal api address for the services pods" in error
+    # The render cannot see the value of a reference, and it can be empty.
+    entry = {
+        "name": name,
+        "valueFrom": {"configMapKeyRef": {"name": "addresses", "key": "api"}},
+    }
+    for values in (switch, egress_on()):
+        error = refusal(
+            merge(copy.deepcopy(values), {"services": {"extraEnv": [entry]}})
+        )
+        assert "services.extraEnv reads it with valueFrom" in error
+        assert "Set a literal value" in error
+    # Without the egress switch the entry is allowed, as before.
+    render({"services": {"extraEnv": [entry]}})
 
 
 def test_schema_refuses_rules_that_open_more_than_they_say() -> None:
     port = [{"port": 53, "protocol": "UDP"}]
+    to = [{"ipBlock": {"cidr": "10.20.0.15/32"}}]
+    null_labels = {"namespaceSelector": {"matchLabels": None}}
+    misspelled = {"podSelector": {"matchLabel": {"app": "store"}}}
     bad_rules = {
         "missing to": {"ports": port},
         "null to": {"to": None, "ports": port},
         "empty to": {"to": [], "ports": port},
         "empty peer": {"to": [{}], "ports": port},
+        "null labels": {"to": [null_labels], "ports": port},
+        "misspelled selector key": {"to": [misspelled], "ports": port},
+        "missing ports": {"to": to},
+        "empty ports": {"to": to, "ports": []},
+        "empty port entry": {"to": to, "ports": [{}]},
+        "null port": {"to": to, "ports": [{"port": None, "protocol": "TCP"}]},
+        "misspelled port key": {"to": to, "ports": [{"port": 1, "endport": 2}]},
     }
     for case, rule in bad_rules.items():
         for egress in (
@@ -483,12 +501,31 @@ def test_schema_refuses_rules_that_open_more_than_they_say() -> None:
         assert "values don't meet the specifications" in error, (cidr, error)
         assert "extraBlockedCidrs" in error, (cidr, error)
 
-    for bad_peer in ({}, {"podSelector": None}, {"selector": {}}):
-        error = refusal(
-            {"networkPolicy": {"enabled": True, "ingressControllerFrom": [bad_peer]}}
-        )
-        assert "values don't meet the specifications" in error, (bad_peer, error)
-        assert "ingressControllerFrom" in error, (bad_peer, error)
+    for bad_peer in (
+        {},
+        {"podSelector": None},
+        {"selector": {}},
+        null_labels,
+        misspelled,
+    ):
+        for key in ("ingressControllerFrom", "extraIngressFrom"):
+            error = refusal({"networkPolicy": {"enabled": True, key: [bad_peer]}})
+            assert "values don't meet the specifications" in error, (bad_peer, error)
+            assert key in error, (bad_peer, error)
+
+
+def test_schema_accepts_wide_rules_that_say_so() -> None:
+    everything = {
+        "to": [{"namespaceSelector": {}}],
+        "ports": [{"port": 1, "endPort": 65535, "protocol": "TCP"}],
+    }
+    rendered = policies(render(egress_on(extraRules={"runner": [everything]})))
+    assert everything in rendered["runner-egress"]["egress"]
+    every_pod = {"podSelector": {}}
+    rendered = policies(
+        render({"networkPolicy": {"enabled": True, "extraIngressFrom": [every_pod]}})
+    )
+    assert every_pod in rendered["seaweedfs"]["ingress"][0]["from"]
 
 
 def test_services_pod_waits_for_no_store() -> None:

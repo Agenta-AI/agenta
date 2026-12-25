@@ -2331,10 +2331,14 @@ AGENTA_ADMIN_KEY
 
    agenta.networkPolicy.callers is the table of who connects to whom
    inside the release, and the only copy of it: per target the
-   component, the port and the components that call it. The ingress
-   policies admit the callers of a target. The egress policies allow the
+   component, the port and the components that call it. Every row gets an
+   ingress policy that admits its callers. The egress policies allow the
    targets that name the services pods or the runner pods as a caller. A
    target that the chart does not deploy has no row.
+
+   `sources` names the networkPolicy value whose entries the row admits
+   next to its callers. A row with `sources: ingressControllerFrom` is a
+   port that the Ingress serves: it stays open until that value is set.
 
    A change that adds a call between two pods adds the caller here.
    ================================================================ */}}
@@ -2345,18 +2349,21 @@ redis-volatile:
   port: {{ include "agenta.redisVolatile.port" . }}
   {{- /* alembic: two migrations take a lock. */}}
   callers: [api, worker-queues, worker-streams, alembic]
+  sources: extraIngressFrom
 {{- end }}
 {{- if eq (include "agenta.redisDurable.enabled" .) "true" }}
 redis-durable:
   component: redis-durable
   port: {{ include "agenta.redisDurable.port" . }}
   callers: [api, worker-queues, worker-streams]
+  sources: extraIngressFrom
 {{- end }}
 {{- if eq (include "agenta.seaweedfs.enabled" .) "true" }}
 seaweedfs:
   component: seaweedfs
   port: {{ include "agenta.seaweedfs.port" . }}
   callers: [api, worker-queues, worker-streams, runner]
+  sources: extraIngressFrom
 {{- end }}
 {{- if eq (include "agenta.supertokens.enabled" .) "true" }}
 supertokens:
@@ -2375,6 +2382,7 @@ services:
   component: services
   port: {{ include "agenta.services.port" . }}
   callers: [api, worker-queues, worker-streams]
+  sources: ingressControllerFrom
 {{- end }}
 {{- if eq (include "agenta.api.enabled" .) "true" }}
 api:
@@ -2382,6 +2390,7 @@ api:
   port: {{ include "agenta.api.port" . }}
   {{- /* seaweedfs: it reads the signing keys of the store tokens. */}}
   callers: [services, runner, cron, web-mobile, seaweedfs, test-connection]
+  sources: ingressControllerFrom
 api-private:
   component: api
   port: {{ include "agenta.api.privatePort" . }}
@@ -2391,6 +2400,7 @@ web-mobile:
   component: web-mobile
   port: {{ include "agenta.webMobile.port" . }}
   callers: [test-connection]
+  sources: ingressControllerFrom
 {{- end }}
 
 {{- /* A NetworkPolicy peer for the pods of one component. A podSelector with no
@@ -2399,7 +2409,7 @@ web-mobile:
 {{- define "agenta.networkPolicy.peer" -}}
 - podSelector:
     matchLabels:
-      app.kubernetes.io/instance: {{ .root.Release.Name }}
+      {{- include "agenta.selectorLabels" .root | nindent 6 }}
       app.kubernetes.io/component: {{ .component }}
 {{- end }}
 
@@ -2422,11 +2432,12 @@ web-mobile:
       protocol: TCP
 {{- end }}
 
-{{- /* The ranges that the internet rule of the egress policies leaves out: the IPv4 list
+{{- /* The ranges that the internet rule of the egress policies always leaves out
+       (networkPolicy.egress.extraBlockedCidrs adds to them): the IPv4 list
        of services/runner/src/tools/ssrf-guard-ranges.generated.json, which the runner's
        outbound address guard uses, and a platform address on Azure. A chart cannot read a
        file outside its directory, so tests/test_network_policy.py compares the two lists. */ -}}
-{{- define "agenta.networkPolicy.blockedCidrs" -}}
+{{- define "agenta.networkPolicy.defaultBlockedCidrs" -}}
 - 0.0.0.0/8
 - 10.0.0.0/8
 - 100.64.0.0/10
@@ -2443,8 +2454,9 @@ web-mobile:
 - 168.63.129.16/32
 {{- end }}
 
-{{- /* "true" when the services pod gets an internal API address, else empty. An entry in
-       services.env or services.extraEnv comes after the chart's own and wins. */ -}}
+{{- /* "true" when the services pod gets an internal API address, else "false". An entry in
+       services.env or services.extraEnv comes after the chart's own and wins. Only a literal
+       value counts: the render cannot see what a valueFrom entry resolves to. */ -}}
 {{- define "agenta.services.hasApiInternalUrl" -}}
 {{- $values := include "agenta.values" . | fromYaml -}}
 {{- $services := default dict $values.services -}}
@@ -2454,8 +2466,8 @@ web-mobile:
 {{- end -}}
 {{- range $services.extraEnv -}}
 {{- if eq .name "AGENTA_API_INTERNAL_URL" -}}
-{{- $url = or .value .valueFrom -}}
+{{- $url = .value -}}
 {{- end -}}
 {{- end -}}
-{{- if $url -}}true{{- end -}}
+{{- if trim (default "" $url | toString) -}}true{{- else -}}false{{- end -}}
 {{- end }}

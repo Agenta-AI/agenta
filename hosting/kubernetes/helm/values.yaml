@@ -550,8 +550,8 @@ redisDurable:
 
 # ================================================================== #
 # networkPolicy: which connections the pods accept and open.
-# Off by default. When on, each pod accepts connections only from the pods
-# of this release that call it. The three ports that the Ingress serves
+# Off by default. When on, each pod that other pods of this release call
+# accepts connections only from those pods. The three ports that the Ingress serves
 # (api, services, web-mobile) stay open until ingressControllerFrom is set.
 # egress.enabled also limits what the services pods and the runner pods may
 # open. The bundled PostgreSQL is not covered; the Bitnami subchart owns its
@@ -562,7 +562,7 @@ redisDurable:
 #   enabled: false
 #   extraIngressFrom:            # more sources for the bundled stores only
 #     - ipBlock:
-#         cidr: 130.211.0.0/22   # Google Cloud health checkers
+#         cidr: 130.211.0.0/22   # Google Cloud load balancers and their health checks
 #     - ipBlock:
 #         cidr: 35.191.0.0/16
 #   ingressControllerFrom:       # where the Ingress controller or load balancer connects

@@ -1575,10 +1575,9 @@
         },
         "extraIngressFrom": {
           "type": "array",
-          "description": "More `from:` entries for the policies of the bundled data stores only (the volatile Redis, the durable Redis, SeaweedFS), in the shape the NetworkPolicy spec uses (podSelector, namespaceSelector, ipBlock). Use it for a pod of your own that uses a store, or for the Google Cloud load balancer health checker on 130.211.0.0/22 and 35.191.0.0/16 when a store is published through an Ingress.",
+          "description": "More `from:` entries for the policies of the bundled data stores only (the volatile Redis, the durable Redis, SeaweedFS), in the shape the NetworkPolicy spec uses (podSelector, namespaceSelector, ipBlock). Use it for a pod of your own that uses a store, or for the Google Cloud load balancers and their health checks on 130.211.0.0/22 and 35.191.0.0/16 when a store is published through an Ingress.",
           "items": {
-            "type": "object",
-            "additionalProperties": true
+            "$ref": "#/$defs/networkPolicyPeer"
           }
         },
         "ingressControllerFrom": {
@@ -2204,6 +2203,49 @@
       "type": "string",
       "description": "Name of an existing PriorityClass for this workload's pods. Unset leaves the cluster default, usually priority 0."
     },
+    "networkPolicySelector": {
+      "type": "object",
+      "description": "A Kubernetes label selector. An explicit {} selects everything. A null matchLabels would do the same, so it is refused.",
+      "additionalProperties": false,
+      "properties": {
+        "matchLabels": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "matchExpressions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "key",
+              "operator"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "key": {
+                "type": "string"
+              },
+              "operator": {
+                "enum": [
+                  "In",
+                  "NotIn",
+                  "Exists",
+                  "DoesNotExist"
+                ]
+              },
+              "values": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "networkPolicyPeer": {
       "type": "object",
       "description": "One NetworkPolicy peer. It names at least one selector or an ipBlock, because Kubernetes gives an empty peer no meaning.",
@@ -2211,12 +2253,10 @@
       "additionalProperties": false,
       "properties": {
         "podSelector": {
-          "type": "object",
-          "additionalProperties": true
+          "$ref": "#/$defs/networkPolicySelector"
         },
         "namespaceSelector": {
-          "type": "object",
-          "additionalProperties": true
+          "$ref": "#/$defs/networkPolicySelector"
         },
         "ipBlock": {
           "type": "object",
@@ -2240,9 +2280,10 @@
     },
     "networkPolicyEgressRule": {
       "type": "object",
-      "description": "One complete NetworkPolicy egress rule. `to` is required: Kubernetes reads a missing or empty `to` as every address.",
+      "description": "One complete NetworkPolicy egress rule. `to` and `ports` are required: Kubernetes reads a missing or empty `to` as every address, and missing or empty `ports` as every port. To open every port of a protocol, write port: 1 and endPort: 65535.",
       "required": [
-        "to"
+        "to",
+        "ports"
       ],
       "additionalProperties": false,
       "properties": {
@@ -2255,9 +2296,34 @@
         },
         "ports": {
           "type": "array",
+          "minItems": 1,
           "items": {
             "type": "object",
-            "additionalProperties": true
+            "required": [
+              "port"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "port": {
+                "type": [
+                  "integer",
+                  "string"
+                ],
+                "description": "A port number, or the name of a container port."
+              },
+              "endPort": {
+                "type": "integer",
+                "description": "The last port of a range that starts at port."
+              },
+              "protocol": {
+                "enum": [
+                  "TCP",
+                  "UDP",
+                  "SCTP"
+                ],
+                "description": "Default TCP."
+              }
+            }
           }
         }
       }

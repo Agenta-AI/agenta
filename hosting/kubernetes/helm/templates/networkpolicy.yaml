@@ -2,12 +2,13 @@
    NetworkPolicies for the pods of the release.
 
    Off by default (`networkPolicy.enabled: false`), because a cluster whose
-   CNI does not implement NetworkPolicy ignores these objects, and a cluster
+   network plugin does not implement NetworkPolicy ignores these objects, and a cluster
    that does implement it may already be governed by policies the operator
    owns.
 
    The table in agenta.networkPolicy.callers (_helpers.tpl) says who calls
-   whom. Every policy here reads it.
+   whom. Every policy here comes from it: a new row gets a policy with no
+   change in this file.
 
    Ingress, with `networkPolicy.enabled`. Selecting a pod turns off its
    default allow-everything, so the allow rules are also the deny for every
@@ -38,43 +39,38 @@
 {{- $values := include "agenta.values" . | fromYaml -}}
 {{- $networkPolicy := default dict $values.networkPolicy -}}
 {{- if $networkPolicy.enabled }}
-{{- $callers := include "agenta.networkPolicy.callers" . | fromYaml -}}
+{{- $table := include "agenta.networkPolicy.callers" . | fromYaml -}}
 {{- $controller := default list $networkPolicy.ingressControllerFrom -}}
-{{- $targets := list "redis-volatile" "redis-durable" "seaweedfs" "runner" "supertokens" -}}
-{{- if $controller -}}
-{{- $targets = concat $targets (list "services" "web-mobile") -}}
-{{- end -}}
-{{- range $target := $targets }}
-{{- with get $callers $target }}
+{{- /* The api has two rows and one policy, below. */ -}}
+{{- range $target := omit $table "api" "api-private" }}
+{{- $sources := default "" $target.sources }}
+{{- $more := default list (get $networkPolicy $sources) }}
+{{- if or (ne $sources "ingressControllerFrom") $more }}
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: {{ include "agenta.fullname" $ }}-{{ .component }}
+  name: {{ include "agenta.fullname" $ }}-{{ $target.component }}
   labels:
     {{- include "agenta.labels" $ | nindent 4 }}
-    app.kubernetes.io/component: {{ .component }}
+    app.kubernetes.io/component: {{ $target.component }}
 spec:
   podSelector:
     matchLabels:
       {{- include "agenta.selectorLabels" $ | nindent 6 }}
-      app.kubernetes.io/component: {{ .component }}
+      app.kubernetes.io/component: {{ $target.component }}
   policyTypes:
     - Ingress
   ingress:
     - ports:
-        - port: {{ .port }}
+        - port: {{ $target.port }}
           protocol: TCP
       from:
-        {{- range .callers }}
+        {{- range $target.callers }}
         {{- include "agenta.networkPolicy.peer" (dict "root" $ "component" .) | nindent 8 }}
         {{- end }}
-        {{- if has $target (list "redis-volatile" "redis-durable" "seaweedfs") }}
-        {{- with $networkPolicy.extraIngressFrom }}
+        {{- with $more }}
         {{- toYaml . | nindent 8 }}
-        {{- end }}
-        {{- else if has $target (list "services" "web-mobile") }}
-        {{- toYaml $controller | nindent 8 }}
         {{- end }}
 {{- end }}
 {{- end }}
@@ -84,8 +80,8 @@ spec:
        the pod network, so this policy does not block an operator; the right to
        port-forward is the gate there. */}}
 {{- if eq (include "agenta.api.enabled" .) "true" }}
-{{- $public := get $callers "api" }}
-{{- $private := get $callers "api-private" }}
+{{- $public := get $table "api" }}
+{{- $private := get $table "api-private" }}
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -117,10 +113,7 @@ spec:
           protocol: TCP
       from:
         {{- range $private.callers }}
-        - podSelector:
-            matchLabels:
-              {{- include "agenta.selectorLabels" $ | nindent 14 }}
-              app.kubernetes.io/component: {{ . }}
+        {{- include "agenta.networkPolicy.peer" (dict "root" $ "component" .) | nindent 8 }}
         {{- end }}
 {{- end }}
 {{- $egress := default dict $networkPolicy.egress }}
@@ -129,9 +122,9 @@ spec:
 {{- if hasKey $egress "dnsRules" }}
 {{- $dnsRules = $egress.dnsRules }}
 {{- end }}
-{{- $blocked := concat (include "agenta.networkPolicy.blockedCidrs" . | fromYamlArray) (default list $egress.extraBlockedCidrs) }}
+{{- $blocked := concat (include "agenta.networkPolicy.defaultBlockedCidrs" . | fromYamlArray) (default list $egress.extraBlockedCidrs) }}
 {{- range $source := list "services" "runner" }}
-{{- if hasKey $callers $source }}
+{{- if hasKey $table $source }}
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -148,7 +141,7 @@ spec:
   policyTypes:
     - Egress
   egress:
-    {{- range $target := $callers }}
+    {{- range $target := $table }}
     {{- if has $source $target.callers }}
     - to:
         {{- include "agenta.networkPolicy.peer" (dict "root" $ "component" $target.component) | nindent 8 }}
