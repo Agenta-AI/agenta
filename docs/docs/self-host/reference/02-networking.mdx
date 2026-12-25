@@ -86,6 +86,7 @@ API Container:
 ├── → postgres:5432 (Database operations)
 ├── → redis-volatile:6379, redis-durable:6381 (queues, streams, caching)
 ├── → supertokens:3567 (Authentication)
+├── → services:8080 (starts runs, delivers approval answers and queued messages, via AGENTA_SERVICES_INTERNAL_URL)
 ├── → runner:8765 (Stop and kill via AGENTA_RUNNER_INTERNAL_URL)
 └── → worker pool (Task delegation via queues/streams)
 
@@ -102,8 +103,24 @@ Worker Pool:
 ├── → redis-volatile:6379, redis-durable:6381 (task and event consumption)
 ├── → postgres:5432 (Data access)
 ├── → api:8000 (coordination and shared backend logic)
+├── → services:8080 (triggers and evaluations, via AGENTA_SERVICES_INTERNAL_URL)
 └── → external webhook destinations (worker-queues, webhooks loop)
 ```
+
+### Who uses which address
+
+The API, the services container and the runner each have an internal address for the other containers of
+the install. The API and the services container also have a public address, for callers outside it.
+
+| Caller | Calls | Docker Compose | Helm |
+|--------|-------|----------------|------|
+| Browser, SDK client | API | `AGENTA_API_URL` | `agenta.apiUrl` |
+| Browser, SDK client | Services container | `AGENTA_SERVICES_URL` | `agenta.servicesUrl` |
+| API, workers | Services container | `AGENTA_SERVICES_INTERNAL_URL`, default `http://services:8080` | `agenta.servicesInternalUrl`, default the services Service |
+| Services container, web server | API | `AGENTA_API_INTERNAL_URL`, default `http://api:8000` | `agenta.apiInternalUrl`. When it is unset, `agenta.apiUrl` |
+| Runner, cron | API | `AGENTA_API_INTERNAL_URL`, default `http://api:8000` | `agenta.apiInternalUrl`, default the API Service |
+| API, services container | Runner | `AGENTA_RUNNER_INTERNAL_URL`, default `http://runner:8765` | Set from `agentRunner.*` |
+| Daytona sandbox | API | `AGENTA_API_URL` | `agenta.apiUrl` |
 
 ## Network Environment Variables
 
@@ -119,6 +136,7 @@ These variables control how external users access Agenta:
 | `AGENTA_API_URL` | API endpoint | `http://localhost/api` | External API URL |
 | `AGENTA_WEB_URL` | Frontend URL | `http://localhost` | External frontend URL |
 | `AGENTA_SERVICES_URL` | Services URL | `http://localhost/services` | External services URL template |
+| `AGENTA_SERVICES_INTERNAL_URL` | Internal services URL between the API, the workers and the services container | `http://services:8080` | Internal services URL |
 | `AGENTA_API_INTERNAL_URL` | Internal API URL between services and backend | `http://api:8000/api` | Internal API URL |
 | `DOCKER_NETWORK_MODE` | Docker network mode hint for runtime URL logic | `bridge` | Should be `bridge` for compose-based deployments |
 
@@ -301,6 +319,110 @@ kubectl -n agenta get ingress agenta -o jsonpath='{.metadata.annotations}'
 
 **Daytona.** Daytona runs pass every proxy in front of your public address: your ingress, load balancer or reverse proxy. Set the read timeout on each of them.
 
+## Private networks and access gateways {#private-networks-and-access-gateways}
+
+This section applies when your containers cannot open the public address of the install. Examples:
+
+- The public name resolves only on devices that joined Tailscale, NetBird or another overlay network.
+- An access gateway, such as Cloudflare Access, asks every caller to sign in.
+- Only your company's DNS server knows the public name.
+
+Browsers use the public address. The containers call each other at their internal addresses, so they
+do not need to resolve or open the public address.
+
+### Settings to check
+
+**Docker Compose.** The defaults are the internal addresses. Leave `AGENTA_SERVICES_INTERNAL_URL`,
+`AGENTA_API_INTERNAL_URL` and `AGENTA_RUNNER_INTERNAL_URL` unset in your env file. Test the call from
+the API to the services container:
+
+```bash
+docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml \
+  --env-file hosting/docker-compose/oss/.env.oss.gh \
+  exec api curl -sS -o /dev/null -w '%{http_code}\n' http://services:8080/health
+```
+
+The answer is `200`.
+
+**Helm.** The API and the workers call the services Service by default. The services container and
+the web server call the API at `agenta.apiUrl` until you set `agenta.apiInternalUrl`. For release
+`agenta`, set:
+
+```yaml
+agenta:
+  apiInternalUrl: "http://agenta-api:8000"
+```
+
+Check two conditions before you set it:
+
+- If the services pod has an outbound proxy (`HTTP_PROXY`), add the API host, `agenta-api` in this
+  example, to its `NO_PROXY`. Otherwise the calls to the API go to the proxy.
+- If the runner is outside the cluster, do not set it. The runner would receive an address that it
+  cannot open.
+
+Test the call from the API to the services container (release `agenta`, namespace `agenta`):
+
+```bash
+kubectl -n agenta exec deploy/agenta-api -- \
+  curl -sS -o /dev/null -w '%{http_code}\n' http://agenta-services:80/health
+```
+
+The answer is `200`.
+
+### Checklist per network type
+
+| Network | Public URLs (`AGENTA_WEB_URL`, `AGENTA_API_URL`, `AGENTA_SERVICES_URL`) | Containers |
+|---------|------------|------------|
+| Tailscale | The name that your devices open, for example `https://agenta.<tailnet>.ts.net` | Do not need to join the tailnet |
+| NetBird | The name or the address of the peer that runs Agenta | Do not need to join the network |
+| Cloudflare Access | The protected host name | Do not need a service token to call each other |
+| Internal DNS | The internal host name | Do not need your DNS server to call each other |
+
+### What still needs a public address
+
+An internal address works only between containers of the same install. These callers are outside it:
+
+- A Daytona sandbox calls the API and the file store.
+- A runner on another machine calls the API.
+- Composio, Slack and other providers send webhooks to the API.
+
+If the API is reachable only on a private network, run agents with the `local` sandbox provider on
+the bundled runner. Webhooks from these providers do not arrive. To use Daytona or inbound webhooks,
+publish the API routes that they call through a tunnel or a gateway rule.
+
+### Versions up to 0.133.9
+
+These versions have no `AGENTA_SERVICES_INTERNAL_URL`. The API and the workers call the public
+services address, so the public name must lead to your proxy from inside the network. The proxy must
+listen there on the port of the public URL (443 for `https`), and the API image must trust its certificate.
+
+**Docker Compose.** Give the proxy container a network alias equal to the public host name. For the
+SSL Compose file, create `hosting/docker-compose/oss/docker-compose.gh.ssl.alias.local.yml`:
+
+```yaml
+services:
+    traefik:
+        networks:
+            agenta-gh-ssl-network:
+                aliases:
+                    - agenta.example.com
+```
+
+`run.sh --oss --gh --ssl` loads this file automatically. If you call `docker compose` directly, add
+it with a second `-f`.
+
+**Kubernetes.** Add a rewrite rule to the CoreDNS configuration of the cluster. This example sends
+the name to a Traefik Service in the namespace `traefik`:
+
+```text
+rewrite name agenta.example.com traefik.traefik.svc.cluster.local
+```
+
+You can also map the name to the address of the ingress controller with `hostAliases` in the pod
+spec. The chart has no value for `hostAliases`, so patch the rendered API and worker Deployments, for example with a Helm post-renderer.
+
+Remove the alias or the rewrite rule after you upgrade, if nothing else uses it.
+
 ## Troubleshooting Network Issues
 
 ### Connection Testing
@@ -367,4 +489,5 @@ Each row starts with the text a failed agent run shows, or with the symptom when
 | `deployment 'bedrock' is not supported by harness 'pi_core' in v1; use a direct or OpenAI-compatible custom connection` | A Pi agent uses a Bedrock connection while the LLM gateway is off. | Turn the LLM gateway on (`AGENTA_LLM_GATEWAY_ENABLED=true`). |
 | `The model must be a bare Gemini model id.` | The Gemini model id has a path or a prefix. | Use the model id only, such as `gemini-3.8-flash`. |
 | `Agenta's included models aren't enabled for your organization. Use your own provider key, or contact us.` | The agent uses a built-in model while the LLM gateway is off. | Turn the LLM gateway on, or pick a model on your own provider key. |
+| `Services unavailable.` or `Services request timed out.` | The API cannot open a connection to the services container. The API log has a line with `The API cannot reach the services container.` and the host and port. | Set `AGENTA_SERVICES_INTERNAL_URL` (Helm: `agenta.servicesInternalUrl`) to an address that the API container can open, and allow the connection in your network policies. See [Private networks and access gateways](#private-networks-and-access-gateways). |
 | A streamed answer stops after 30 or 60 seconds. | A proxy between the sandbox and the API has a short read timeout. | Set the read timeout on `/api/gateways/` to 1820 seconds. See [condition 3](#3-nothing-cuts-a-long-model-call). |

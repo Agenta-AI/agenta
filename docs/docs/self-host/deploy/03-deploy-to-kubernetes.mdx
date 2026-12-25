@@ -181,6 +181,7 @@ Configuration is done through Helm values. Defaults live in `hosting/kubernetes/
 | `agenta.webUrl` | Public web URL | derived from `ingress.host` |
 | `agenta.apiUrl` | Public API URL | derived from `ingress.host`, plus `/api` |
 | `agenta.servicesUrl` | Public services URL | derived from `ingress.host`, plus `/services` |
+| `agenta.servicesInternalUrl` | Services address inside the cluster. The API and the workers call the services pods here. Set it to the value of `agenta.servicesUrl` to use the public address instead | `http://<fullname>-services:<services port>`, or unset when `services.enabled` is `false` |
 | `agenta.apiInternalUrl` | API address inside the cluster. The runner calls the LLM gateway here for a run on the local sandbox | `http://<fullname>-api:8000` for the runner |
 | `global.imagePullSecrets` | Image pull secrets (Bitnami subchart convention) | `[]` |
 
@@ -944,6 +945,7 @@ kubectl -n agenta logs -l app.kubernetes.io/component=api --prefix
 Common causes:
 - Public URLs incorrect: check `agenta.webUrl`, `agenta.apiUrl`, and `agenta.servicesUrl`
 - Redis not ready: check Redis pod status
+- `The API cannot reach the services container.` in the API log: a NetworkPolicy blocks the API and worker pods, or `agenta.servicesInternalUrl` has a wrong value. See [Allow the API and the workers to reach the services pods](/self-host/deploy/kubernetes-production#allow-api-to-services)
 
 ### The API URL must include `/api`
 

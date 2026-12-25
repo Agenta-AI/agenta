@@ -305,6 +305,41 @@ postgresql:
 `<release>-postgresql-client: "true"`, which the Agenta workloads do not carry. The `extraIngress`
 entry above lets them back in.
 
+## Allow the API and the workers to reach the services pods {#allow-api-to-services}
+
+This applies when you have your own network policies. The API, `worker-streams` and `worker-queues`
+pods open connections to the services pods inside the cluster. The chart renders no policy for
+this path.
+
+If your policies deny connections by default, add this rule (release `agenta`, namespace `agenta`):
+
+```yaml
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-api-to-services
+  namespace: agenta
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/instance: agenta
+      app.kubernetes.io/component: services
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/instance: agenta
+            matchExpressions:
+              - key: app.kubernetes.io/component
+                operator: In
+                values: [api, worker-streams, worker-queues]
+      ports:
+        - port: http
+```
+
+If you also deny outgoing connections, allow the same path in the egress policy of the three callers.
+
 ## Secret keys per workload
 
 The chart reads credentials from one Kubernetes Secret, the platform Secret. That is the Secret the
