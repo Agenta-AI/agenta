@@ -5,10 +5,31 @@ test that changes an organization signs in as the person, the way the web app do
 """
 
 import secrets
-from typing import Dict, Tuple
+
+import pytest
 
 _PASSWORD = f"pw-{secrets.token_urlsafe(18)}"
-_SESSIONS: Dict[Tuple[str, str], dict] = {}
+_SESSIONS: dict[tuple[str, str], dict] = {}
+_PASSWORD_SIGN_IN: bool | None = None
+
+
+def _skip_without_password_sign_in(admin_api) -> None:
+    """A deployment with another email method (`email:otp`) has no `/auth/signin`."""
+    global _PASSWORD_SIGN_IN
+    if _PASSWORD_SIGN_IN is None:
+        response = admin_api(
+            "POST",
+            "/auth/signin",
+            headers={
+                "Authorization": None,
+                "rid": "emailpassword",
+                "st-auth-mode": "header",
+            },
+            json={"formFields": []},
+        )
+        _PASSWORD_SIGN_IN = response.status_code != 404
+    if not _PASSWORD_SIGN_IN:
+        pytest.skip("this deployment has no password sign-in")
 
 
 def session_headers(admin_api, *, user_id: str, email: str) -> dict:
@@ -18,6 +39,7 @@ def session_headers(admin_api, *, user_id: str, email: str) -> dict:
     cache_key = (str(user_id), email)
     if cache_key in _SESSIONS:
         return _SESSIONS[cache_key]
+    _skip_without_password_sign_in(admin_api)
 
     response = admin_api(
         "POST",
