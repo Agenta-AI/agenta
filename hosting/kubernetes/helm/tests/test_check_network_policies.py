@@ -35,6 +35,7 @@ ALLOWED = {
     ("runner", IPS["seaweedfs"], 8333),
     ("services", IPS["api"], 8000),
     ("services", IPS["runner"], 8765),
+    ("web-mobile", IPS["web-mobile"], 3000),
 }
 METADATA = "169.254.169.254"
 API_SELECTOR = "app.kubernetes.io/instance=agenta,app.kubernetes.io/component=api"
@@ -55,6 +56,7 @@ class FakeCluster:
         public_status: str = "200",
         closed: bool = True,
         delete_fails: bool = False,
+        egress_of: tuple = ("services", "runner"),
     ) -> None:
         self.mode = mode
         self.opened = opened
@@ -66,6 +68,7 @@ class FakeCluster:
         self.public_status = public_status
         self.closed = closed
         self.delete_fails = delete_fails
+        self.egress_of = egress_of
 
     def items(self, kind: str, *args: str) -> list[dict]:
         if kind == "networkpolicies":
@@ -74,7 +77,7 @@ class FakeCluster:
                 self.policy(component, direction)
                 for direction in directions
                 for component in ("api", "services", "runner")
-                if (component, direction) != ("api", "Egress")
+                if (direction == "Ingress" or component in self.egress_of)
                 and (self.closed or (component, direction) != ("services", "Ingress"))
             ]
         if kind == "pods":
@@ -241,6 +244,19 @@ def test_an_unproven_check_exits_3() -> None:
     check("egress", 3, "0 failed, 2 unproven, 0 skipped", dead=(METADATA,))
 
 
+def test_a_target_that_is_down_is_unproven() -> None:
+    """The public address answers through another replica, so it proves nothing here."""
+    for target, count in (("web-mobile", 2), ("redis-volatile", 3), ("services", 2)):
+        check(
+            "ingress",
+            3,
+            f"UNPROVEN  outside -> {target}: no answer, but",
+            "OK        outside -> https://agenta.example.com/m/__env.js: answers",
+            f"0 failed, {count} unproven, 0 skipped",
+            dead=(IPS[target],),
+        )
+
+
 def test_a_failure_wins_over_an_unproven_check() -> None:
     check(
         "egress",
@@ -275,6 +291,15 @@ def test_an_unexpected_error_exits_2_and_keeps_the_counts() -> None:
         "1 failed, 0 unproven, 0 skipped",
         opened=(("services", IPS["redis-volatile"]),),
         endpoint="not-an-address",
+    )
+
+
+def test_a_missing_egress_policy_exits_2() -> None:
+    check(
+        "egress",
+        2,
+        "CANNOT RUN: unexpected error",
+        egress_of=("services", "api"),
     )
 
 

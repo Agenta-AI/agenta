@@ -36,6 +36,7 @@ Exit codes:
      address makes its check fail too, although the policy works as written.
   2  the script could not run, or could not finish
   3  no check failed, but at least one is unproven
+  120  the reader of the output went away, for example with `| head`; the same as 2
 """
 
 from __future__ import annotations
@@ -153,7 +154,7 @@ class Checks:
     def is_open(self, source: str, host: str, port: int, protocol: str) -> bool:
         program = (
             ("node", "-e", NODE_PROBE, "--")
-            if source == "runner"
+            if source in ("runner", "web-mobile")
             else ("python", "-c", PYTHON_PROBE)
         )
         answer = self.exec(
@@ -179,13 +180,13 @@ class Checks:
         name: str,
         host: str,
         port: int,
-        control: str | None,
+        control: str,
         protocol: str = "tcp",
     ) -> None:
         if self.is_open(source, host, port, protocol):
             self.failed += 1
             self.line("FAILED", f"{source} -> {name}: must refuse, and answers")
-        elif control and not self.is_open(control, host, port, protocol):
+        elif not self.is_open(control, host, port, protocol):
             self.unproven += 1
             self.line(
                 "UNPROVEN",
@@ -324,7 +325,7 @@ def blocks(policy: dict, address: str) -> bool:
 
 def check_ingress(checks: Checks, closed: bool, postgresql: bool) -> None:
     """The checks for networkPolicy.enabled. Both modes run them."""
-    # name -> (component, port name, pod that the policy admits or None)
+    # name -> (component, port name, pod that no policy keeps from the target)
     targets = {
         "redis-volatile": ("redis-volatile", "redis", "api"),
         "redis-durable": ("redis-durable", "redis", "api"),
@@ -334,9 +335,10 @@ def check_ingress(checks: Checks, closed: bool, postgresql: bool) -> None:
         "api private port": ("api", "private", "cron"),
         "api public port": ("api", "http", "cron"),
         "services": ("services", "http", "api"),
-        # No long-running pod of the release calls the web pods. The request through the
-        # public address below shows that they answer.
-        "web-mobile": ("web-mobile", "http", None),
+        # No long-running pod of the release calls the web pods, so the control is the pod
+        # itself. A connection to its own address does not leave the pod. The request
+        # through the public address below can reach another replica.
+        "web-mobile": ("web-mobile", "http", "web-mobile"),
     }
     if postgresql:
         targets["postgresql"] = ("primary", "tcp-postgresql", "api")
@@ -354,13 +356,19 @@ def check_ingress(checks: Checks, closed: bool, postgresql: bool) -> None:
             checks.skipped += 1
             checks.line("SKIPPED", f"{name}: the release has no ready pod of it")
 
-    stores = ["redis-volatile", "redis-durable", "postgresql"]
+    refused_to_both = ["redis-volatile", "redis-durable", "postgresql"]
     served = ["services", "web-mobile"]
     refused = {
-        "runner": [*stores, "supertokens", "api private port"]
+        "runner": [*refused_to_both, "supertokens", "api private port"]
         + (served if closed else []),
-        "services": [*stores, "seaweedfs", "supertokens", "api private port"],
-        OUTSIDE_POD: [*stores, "seaweedfs", "supertokens", "runner", "api private port"]
+        "services": [*refused_to_both, "seaweedfs", "supertokens", "api private port"],
+        OUTSIDE_POD: [
+            *refused_to_both,
+            "seaweedfs",
+            "supertokens",
+            "runner",
+            "api private port",
+        ]
         + (["api public port", *served] if closed else []),
     }
     for source, names in refused.items():
@@ -451,7 +459,7 @@ def check_egress(
         # expect. They do not include a rule of the operator in extraRules or dnsRules: when
         # one covers this address, the check fails although the policy works as written.
         egress = policy_of(policies, source, "Egress")
-        if egress and blocks(egress, endpoint):
+        if blocks(egress, endpoint):
             checks.refuses(
                 source, "kubernetes endpoint", endpoint, endpoint_port, "api"
             )
@@ -564,6 +572,7 @@ if __name__ == "__main__":
     try:
         code = main()
     except OSError:
-        # The reader of the output went away, so nobody has the counts.
+        # The reader of the output went away, so nobody has the counts. Python can still end
+        # with 120, when it cannot write the rest of the output at its exit.
         code = 2
     raise SystemExit(code)
