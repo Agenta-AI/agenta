@@ -188,6 +188,64 @@ def _format_with_template(
     return render_template(template=content, mode=format, context=kwargs)
 
 
+def _put_empty_container(
+    empty_containers: Dict[str, Any], key: str, value: Union[list, dict]
+) -> None:
+    # Two different empty containers at one path keep the empty object, so the
+    # result does not depend on the order of the keys in the document.
+    if key not in empty_containers or isinstance(value, dict):
+        empty_containers[key] = value
+
+
+def _flatten_json_parts(
+    json_obj: Union[list, dict],
+) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+    """Flatten *json_obj* like `_flatten_json`, but return the empty dicts and
+    lists apart from the other values, so a caller can rename keys before the
+    two are merged."""
+
+    output = {}
+    empty_containers = {}
+
+    def flatten(obj: Union[list, dict], path: str = "") -> None:
+        if isinstance(obj, dict):
+            for key, value in obj.items():
+                new_key = f"{path}.{key}" if path else key
+                if isinstance(value, (dict, list)):
+                    if value:
+                        flatten(value, new_key)
+                    else:
+                        _put_empty_container(empty_containers, new_key, value)
+                else:
+                    output[new_key] = value
+
+        elif isinstance(obj, list):
+            for index, value in enumerate(obj):
+                new_key = f"{path}.{index}" if path else str(index)
+                if isinstance(value, (dict, list)):
+                    if value:
+                        flatten(value, new_key)
+                    else:
+                        _put_empty_container(empty_containers, new_key, value)
+                else:
+                    output[new_key] = value
+
+    flatten(json_obj)
+    return output, empty_containers
+
+
+def _merge_empty_containers(
+    values: Dict[str, Any], empty_containers: Dict[str, Any]
+) -> Dict[str, Any]:
+    # Empty dicts and lists are kept as values so the field is compared. They
+    # only fill paths that no other value uses, so a dotted key such as "a.b"
+    # is never overwritten by an empty container at the same path.
+    merged = dict(values)
+    for key, value in empty_containers.items():
+        merged.setdefault(key, value)
+    return merged
+
+
 def _flatten_json(json_obj: Union[list, dict]) -> Dict[str, Any]:
     """
     This function takes a (nested) JSON object and flattens it into a single-level dictionary where each key represents the path to the value in the original JSON structure. This is done recursively, ensuring that the full hierarchical context is preserved in the keys.
@@ -199,27 +257,7 @@ def _flatten_json(json_obj: Union[list, dict]) -> Dict[str, Any]:
         Dict[str, Any]: The flattened JSON object as a dictionary, with keys representing the paths to the values in the original structure.
     """
 
-    output = {}
-
-    def flatten(obj: Union[list, dict], path: str = "") -> None:
-        if isinstance(obj, dict):
-            for key, value in obj.items():
-                new_key = f"{path}.{key}" if path else key
-                if isinstance(value, (dict, list)):
-                    flatten(value, new_key)
-                else:
-                    output[new_key] = value
-
-        elif isinstance(obj, list):
-            for index, value in enumerate(obj):
-                new_key = f"{path}.{index}" if path else str(index)
-                if isinstance(value, (dict, list)):
-                    flatten(value, new_key)
-                else:
-                    output[new_key] = value
-
-    flatten(json_obj)
-    return output
+    return _merge_empty_containers(*_flatten_json_parts(json_obj))
 
 
 def _compare_jsons(
@@ -244,6 +282,25 @@ def _compare_jsons(
             return d
         return {k.lower(): v for k, v in d.items()}
 
+    def normalize_empty_container_keys(
+        d: Dict[str, Any], case_insensitive: bool
+    ) -> Dict[str, Any]:
+        if not case_insensitive:
+            return d
+        normalized: Dict[str, Any] = {}
+        for k, v in d.items():
+            _put_empty_container(normalized, k.lower(), v)
+        return normalized
+
+    def flatten(json_obj: Union[list, dict], case_insensitive: bool) -> Dict[str, Any]:
+        # Keys are normalized before the empty containers are merged in, so
+        # {"A": 1, "a": []} keeps the scalar under "a" as it did before.
+        values, empty_containers = _flatten_json_parts(json_obj)
+        return _merge_empty_containers(
+            normalize_keys(values, case_insensitive),
+            normalize_empty_container_keys(empty_containers, case_insensitive),
+        )
+
     def diff(ground_truth: Any, app_output: Any, compare_schema_only: bool) -> float:
         gt_key, gt_value = next(iter(ground_truth.items()))
         ao_key, ao_value = next(iter(app_output.items()))
@@ -254,9 +311,6 @@ def _compare_jsons(
             )
         return 1.0 if (gt_key == ao_key and gt_value == ao_value) else 0.0
 
-    flattened_ground_truth = _flatten_json(ground_truth)
-    flattened_app_output = _flatten_json(app_output)
-
     # Normalize keys before building the comparison key set - not after.
     # keys was previously built from the raw (possibly mixed-case) dicts and
     # then looked up against lowercased copies, so any uppercase/camelCase
@@ -264,10 +318,8 @@ def _compare_jsons(
     # was meant to tolerate exactly that (Name vs name). See issue #7149.
     case_insensitive_keys = settings_values.get("case_insensitive_keys", False)
     compare_schema_only = settings_values.get("compare_schema_only", False)
-    flattened_ground_truth = normalize_keys(
-        flattened_ground_truth, case_insensitive_keys
-    )
-    flattened_app_output = normalize_keys(flattened_app_output, case_insensitive_keys)
+    flattened_ground_truth = flatten(ground_truth, case_insensitive_keys)
+    flattened_app_output = flatten(app_output, case_insensitive_keys)
 
     keys = set(flattened_ground_truth.keys())
     if settings_values.get("predict_keys", False):
