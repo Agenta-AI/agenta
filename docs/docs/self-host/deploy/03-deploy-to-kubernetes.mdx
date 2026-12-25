@@ -220,6 +220,7 @@ runner pod and also set `agenta.apiInternalUrl`, set the same value, or the publ
 | `agenta.authKey` | Authorization key (**required**) | `""` |
 | `agenta.adminKey` | Key of the admin routes on the [private port](#the-private-port) (**required**) | `""` |
 | `agenta.maintenanceKey` | Key of the routes of the scheduled jobs on the private port (**required**) | `""` |
+| `agenta.secretTokenKey` | Key for the internal tokens of agent runs. Only the API and the two workers get it. Optional now, required in a later version. Use at least 32 characters and a value that no other key has | `""` |
 | `agenta.cryptKey` | Encryption key (**required**) | `""` |
 | `agenta.servicesInternalKey` | Shared secret proving the Services pod is the platform runtime, so a run can read write-only secret values (**required**) | `""` |
 | `agenta.runnerToken` | Shared secret between the agent runner and its caller (**required**) | `""` |
@@ -229,6 +230,8 @@ runner pod and also set `agenta.apiInternalUrl`, set the same value, or the publ
 | `llm.<provider>` | LLM provider API keys (`openai`, `anthropic`, `gemini`, …) — injected into pods as `<PROVIDER>_API_KEY` env vars | unset |
 
 To use an existing Kubernetes Secret instead of having the chart create one, set `secrets.existingSecret` to the name of your Secret. It must contain `AGENTA_AUTH_KEY`, `AGENTA_MAINTENANCE_KEY`, `AGENTA_CRYPT_KEY`, `AGENTA_SERVICES_INTERNAL_KEY`, `AGENTA_RUNNER_TOKEN`, and `POSTGRES_PASSWORD`, and `SUPERTOKENS_API_KEY` when you use the bundled SuperTokens core. `AGENTA_ADMIN_KEY` goes into a second Secret, named by `secrets.existingAdminKeySecret`, so that only the API reads it.
+
+Also add `AGENTA_SECRET_TOKEN_KEY` to the Secret that `secrets.existingSecret` names. This version works without it, and a later version requires it. The chart cannot see when you add the key, so restart the API and the two workers after you add or change it.
 
 If you use `secrets.existingSecret` or `secrets.existingAdminKeySecret`, restart the pods that read a key after you rotate it, because the chart cannot read the contents of the Secret. The API pods read both keys. The cron pod reads `AGENTA_MAINTENANCE_KEY`: until it restarts, the API refuses the scheduled jobs.
 

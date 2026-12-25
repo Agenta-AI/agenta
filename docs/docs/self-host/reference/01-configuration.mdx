@@ -59,6 +59,7 @@ API reads it.
 | `AGENTA_AUTH_KEY` | `agenta.auth_key` | `agenta.authKey` |
 | `AGENTA_ADMIN_KEY` | `agenta.admin_key` | `agenta.adminKey` |
 | `AGENTA_MAINTENANCE_KEY` | `agenta.maintenance_key` | `agenta.maintenanceKey` |
+| `AGENTA_SECRET_TOKEN_KEY` | `agenta.secret_token_key` | `agenta.secretTokenKey` |
 | `AGENTA_CRYPT_KEY` | `agenta.crypt_key` | `agenta.cryptKey` |
 | `AGENTA_SERVICES_INTERNAL_KEY` | `agenta.services_internal_key` | `agenta.servicesInternalKey` |
 | `AGENTA_RUNNER_TOKEN` | n/a (read by the runner and its caller) | `agenta.runnerToken` |
@@ -91,6 +92,13 @@ for each (for example with `openssl rand -hex 32`). The API and workers refuse t
 
 `AGENTA_ADMIN_KEY` and `AGENTA_MAINTENANCE_KEY` are the two keys of the API's private port. They are
 required too. See [the private port](#the-private-port).
+
+`AGENTA_SECRET_TOKEN_KEY` is the key for the short-lived internal tokens that agent runs use to
+call the API. It is optional in this version, and a later version requires it. Set it now: then runs
+in progress continue when you upgrade to that version. Create it with `openssl rand -hex 32`. Only
+the API and the two workers get it. They refuse to start when the value is `replace-me`, starts or
+ends with white space, has fewer than 32 characters, or is the value of another Agenta key. The key
+does not open the admin routes.
 
 `AGENTA_APP_ORIGINS` lists every other address your deployment's app answers on, comma separated.
 Set it only when there is more than one. A deployment reachable at a single address needs nothing

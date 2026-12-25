@@ -15,6 +15,26 @@ Agenta follows semantic versioning with new releases every week. Stay updated by
 The multi-organization release flips OSS from invite-only to open signup. If your instance is reachable beyond a trusted network, set `AGENTA_ACCESS_ALLOWED_OWNER_EMAILS` (and optionally `AGENTA_ACCESS_ALLOWED_DOMAINS`) before upgrading. See [Migrate to Multi-Organization OSS](/self-host/upgrade-and-migrate/multi-org-migration).
 :::
 
+## Upgrading past 0.133.9: set the secret token key {#upgrading-secret-token-key}
+
+Agent runs call the API with short-lived internal tokens. Today `AGENTA_AUTH_KEY` signs them. A later version signs them with a key of their own, `AGENTA_SECRET_TOKEN_KEY`.
+
+This release accepts tokens signed with the new key and still signs with `AGENTA_AUTH_KEY`. The new key is optional: an install without it keeps working. Set it now. The next release then finds the key on every container, and runs in progress continue during that upgrade.
+
+1. Create a value:
+
+   ```bash
+   openssl rand -hex 32  # AGENTA_SECRET_TOKEN_KEY
+   ```
+
+   Do not use the value of another key. The API and the workers refuse to start with a reused value, or with fewer than 32 characters.
+2. Give it to the API and the two workers:
+   - **Docker Compose:** add `AGENTA_SECRET_TOKEN_KEY` to your env file, use the Compose files of this release and recreate the containers.
+   - **Helm:** set `agenta.secretTokenKey` and upgrade the release. With `secrets.existingSecret`, add the key `AGENTA_SECRET_TOKEN_KEY` to that Secret and restart the API and the two workers. If you set `secretAccess.keys.api`, `secretAccess.keys.workerStreams` or `secretAccess.keys.workerQueues` yourself, add the name to each of these lists.
+   - **Railway:** `configure.sh` creates the key and keeps it on later runs.
+
+Keep `AGENTA_AUTH_KEY`. It is still required.
+
 ## Upgrading past 0.133.9: the API calls the services container inside the network {#upgrading-services-internal-url}
 
 From this release, the API and the workers call the services container at `AGENTA_SERVICES_INTERNAL_URL` (Helm: `agenta.servicesInternalUrl`). Before, they called the public address in `AGENTA_SERVICES_URL`. The Compose files, the Helm chart and the Railway scripts set the new address for you. Browsers and SDK clients still use `AGENTA_SERVICES_URL`.
