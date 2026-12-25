@@ -15,6 +15,7 @@
     "itemContent": "内容",
     "itemEvent": "イベント",
     "itemName": "名前",
+    "itemVolume": "ボリューム",
     "needsApproval": "承認が必要です",
     "redirect": "方向を変える",
     "seeWhatChanges": "変更される内容を見る（{{count}}）",
