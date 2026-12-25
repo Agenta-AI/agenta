@@ -291,6 +291,10 @@ def test_invite_takes_the_floor_role_and_refuses_owner(admin_api, team):
             json=[{"email": email}],
         )
         assert invited.status_code == 200, invited.text
+        # With an email provider the API sends the link by email and answers
+        # `true`; only without one does the answer carry the link.
+        if not isinstance(invited.json(), dict):
+            pytest.skip("this deployment sends the invitation link by email")
         token = parse_qs(urlparse(invited.json()["url"]).query)["token"][0]
         accepted = admin_api(
             "POST",
