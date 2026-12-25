@@ -135,23 +135,16 @@ def api_http_client(
     url: str,
     *,
     timeout: Any = _NOT_GIVEN,
-    cookies: Any = _NOT_GIVEN,
-    headers: Any = _NOT_GIVEN,
     follow_redirects: bool = _NOT_GIVEN,
 ) -> httpx.Client:
     """An ``httpx`` client for ``url``, an address of the Agenta API. It connects directly when
     ``url`` is on the internal API address.
 
-    The options are those of ``httpx.Client`` with the same name. An option that configures the
-    connection, such as ``verify`` or ``limits``, has no parameter here: it would not reach an
-    address on a default port, which has a transport of its own.
+    ``timeout`` and ``follow_redirects`` are those of ``httpx.Client``. An option that
+    configures the connection, such as ``verify`` or ``limits``, has no parameter here: it would
+    not reach an address on a default port, which has a transport of its own.
     """
-    options = _given(
-        timeout=timeout,
-        cookies=cookies,
-        headers=headers,
-        follow_redirects=follow_redirects,
-    )
+    options = _given(timeout=timeout, follow_redirects=follow_redirects)
     direct = (
         _direct(url, default_port_transport=_DefaultPortTransport)
         if _is_internal_api_url(url)
@@ -165,15 +158,11 @@ def async_api_http_client(
     *,
     timeout: Any = _NOT_GIVEN,
     cookies: Any = _NOT_GIVEN,
-    headers: Any = _NOT_GIVEN,
     follow_redirects: bool = _NOT_GIVEN,
 ) -> httpx.AsyncClient:
-    """The async form of :func:`api_http_client`, with the same options."""
+    """The async form of :func:`api_http_client`, which also takes ``cookies``."""
     options = _given(
-        timeout=timeout,
-        cookies=cookies,
-        headers=headers,
-        follow_redirects=follow_redirects,
+        timeout=timeout, cookies=cookies, follow_redirects=follow_redirects
     )
     direct = (
         _direct(url, default_port_transport=_AsyncDefaultPortTransport)
@@ -186,20 +175,12 @@ def async_api_http_client(
 def async_runner_http_client(
     *urls: Optional[str],
     timeout: Any = _NOT_GIVEN,
-    cookies: Any = _NOT_GIVEN,
-    headers: Any = _NOT_GIVEN,
-    follow_redirects: bool = _NOT_GIVEN,
 ) -> httpx.AsyncClient:
     """An ``httpx`` client that connects directly to the runner. ``urls`` are the addresses it
     may dial: the runner's configured URL, and the address of one runner pod when there is one.
-    The options are those of :func:`api_http_client`.
+    ``timeout`` is that of ``httpx.AsyncClient``.
     """
-    options = _given(
-        timeout=timeout,
-        cookies=cookies,
-        headers=headers,
-        follow_redirects=follow_redirects,
-    )
+    options = _given(timeout=timeout)
     direct = _direct(*urls, default_port_transport=_AsyncDefaultPortTransport)
     return httpx.AsyncClient(**direct, **options)
 

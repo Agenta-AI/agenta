@@ -203,54 +203,60 @@ def test_with_a_default_port_the_client_checks_certificates(
     assert len(_ssl_context(transport._direct).get_ca_certs()) == 1
 
 
-@pytest.mark.parametrize(
-    "option",
-    [
-        "cert",
-        "event_hooks",
-        "http1",
-        "http2",
-        "limits",
-        "mounts",
-        "proxy",
-        "transport",
-        "trust_env",
-        "verify",
-    ],
+# The options of each client, with a value that is not the default.
+_OPTIONS = {
+    api_http_client: {"timeout": None, "follow_redirects": True},
+    async_api_http_client: {
+        "timeout": None,
+        "cookies": {"a": "b"},
+        "follow_redirects": True,
+    },
+    async_runner_http_client: {"timeout": None},
+}
+
+
+_HTTPX_OPTIONS = (
+    "cert",
+    "cookies",
+    "event_hooks",
+    "follow_redirects",
+    "headers",
+    "http1",
+    "http2",
+    "limits",
+    "mounts",
+    "proxy",
+    "transport",
+    "trust_env",
+    "verify",
 )
+
+
 @pytest.mark.parametrize(
-    "make_client", [api_http_client, async_api_http_client, async_runner_http_client]
+    ("make_client", "option"),
+    [
+        (make_client, option)
+        for make_client, accepted in _OPTIONS.items()
+        for option in _HTTPX_OPTIONS
+        if option not in accepted
+    ],
 )
 def test_another_option_is_refused(make_client, option):
     with pytest.raises(TypeError, match=option):
         make_client(INTERNAL, **{option: None})
 
 
-@pytest.mark.parametrize(
-    ("make_client", "default"),
-    [
-        (api_http_client, httpx.Client),
-        (async_api_http_client, httpx.AsyncClient),
-        (async_runner_http_client, httpx.AsyncClient),
-    ],
-)
-def test_an_option_reaches_the_client_and_the_others_keep_their_default(
-    make_client, default
-):
-    given = make_client(
-        INTERNAL,
-        timeout=None,
-        cookies={"a": "b"},
-        headers={"x-a": "b"},
-        follow_redirects=True,
-    )
-    assert given.timeout == httpx.Timeout(None)
-    assert (given.cookies["a"], given.headers["x-a"]) == ("b", "b")
-    assert given.follow_redirects
+@pytest.mark.parametrize("make_client", _OPTIONS)
+def test_an_option_reaches_the_client_and_the_others_keep_their_default(make_client):
+    options = _OPTIONS[make_client]
+    given, client = make_client(INTERNAL, **options), make_client(INTERNAL)
+    default = httpx.Client() if make_client is api_http_client else httpx.AsyncClient()
 
-    client, default = make_client(INTERNAL), default()
+    assert given.timeout == httpx.Timeout(None)
+    assert dict(given.cookies) == options.get("cookies", {})
+    assert given.follow_redirects is options.get("follow_redirects", False)
+
     assert client.timeout == default.timeout
-    assert client.headers == default.headers
     assert not client.cookies
     assert client.follow_redirects == default.follow_redirects
 
@@ -298,6 +304,22 @@ def test_the_trace_exporter_follows_no_redirect_from_the_internal_address(monkey
 
     assert sent["allow_redirects"] is False
     assert sent["proxies"] == {"http://api": ""}
+
+
+def test_a_redirect_of_the_internal_collector_reaches_no_other_server(monkeypatch):
+    from agenta.sdk.engines.tracing.exporters import OTLPExporter
+
+    with _RecordingServer() as collector, _RecordingServer() as other:
+        monkeypatch.setenv("AGENTA_API_INTERNAL_URL", collector.url)
+        collector.redirects["/otlp/v1/traces"] = f"{other.url}/otlp/v1/traces"
+        endpoint = f"{collector.url}/otlp/v1/traces"
+        session = OTLPExporter(endpoint=endpoint)._client._transport._session
+
+        response = session.request("POST", endpoint, data=b"trace")
+
+        assert response.status_code == 308
+        assert collector.seen == ["/otlp/v1/traces"]
+        assert other.seen == []
 
 
 def test_the_trace_exporter_changes_nothing_for_a_public_collector(monkeypatch):
@@ -514,7 +536,7 @@ def _plain_http_uses(tree: ast.Module):
                 yield scope, node.lineno
                 return
             # The package as an attribute of another module.
-            if not set(attribute.split(".")).isdisjoint(_HTTP_MODULES):
+            if any(f".{http}." in f".{attribute}." for http in _HTTP_MODULES):
                 yield scope, node.lineno
                 return
         for field, value in ast.iter_fields(node):
@@ -594,6 +616,8 @@ _IMPORTS = "import httpx\nimport requests\n"
         "vault.httpx.AsyncClient()",
         "agenta.sdk.middlewares.running.vault.requests.post('http://api:8000')",
         "library = vault.httpx",
+        "vault.urllib.request.urlopen('http://api:8000')",
+        "vault.http.client.HTTPConnection('api')",
         "import requests.sessions",
         "from httpx import AsyncClient",
         "from httpx import *",
