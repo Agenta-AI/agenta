@@ -1,11 +1,11 @@
 import asyncio
-import time
 from datetime import datetime, timedelta, timezone
 from typing import Dict, List, Literal, Optional, Tuple
 from uuid import UUID
 
 from agenta.sdk.agents.fold import fold
 from redis.asyncio import Redis
+from redis.exceptions import RedisError
 
 from oss.src.core.channels.dtos import (
     ChannelCapabilities,
@@ -49,6 +49,7 @@ from oss.src.core.sessions.records.service import RecordsService
 from oss.src.core.sessions.interactions.service import SessionInteractionsService
 from oss.src.core.sessions.turns.service import SessionTurnsService
 from oss.src.tasks.asyncio.sessions.streaming import deserialize_turn_event
+from oss.src.dbs.redis.sessions.locks import redis_time_ms
 from oss.src.tasks.asyncio.shared.consumer import StreamConsumer
 from oss.src.core.channels.types import (
     ChannelCredentialRevoked,
@@ -1504,10 +1505,22 @@ class ChannelsOutboxStreamWorker(StreamConsumer):
         if not batch:
             return batch
 
+        try:
+            now_ms = await redis_time_ms(self.redis)
+        except RedisError:
+            log.warning(
+                "[SESSIONS-OUTBOX] Redis clock unavailable; leaving turn events pending",
+                exc_info=True,
+            )
+            return []
+
+        # Stream ids use Redis time. The outbox has one age-based retry
+        # bound, including messages over the base consumer's delivery count.
+        cutoff_ms = now_ms - self.max_redelivery_age_seconds * 1000
         fresh: List[Tuple[bytes, Dict[bytes, bytes]]] = []
         stale: List[Tuple[bytes, Dict[bytes, bytes]]] = []
         for msg_id, data in batch:
-            if self._past_retry_window(msg_id):
+            if _entry_time_ms(msg_id) < cutoff_ms:
                 stale.append((msg_id, data))
             else:
                 fresh.append((msg_id, data))
@@ -1525,26 +1538,6 @@ class ChannelsOutboxStreamWorker(StreamConsumer):
             await self.ack_and_delete([msg_id for msg_id, _ in stale])
 
         return fresh
-
-    def _past_retry_window(self, msg_id: bytes) -> bool:
-        """The one retry bound for this consumer: an entry is retried (every
-        `reclaim_min_idle_ms` or so) until it is `max_redelivery_age_seconds`
-        old, then dropped. A delivery count would turn a short platform
-        outage into a lost reply after a couple of minutes."""
-
-        age_ms = time.time() * 1000 - _entry_time_ms(msg_id)
-        return age_ms > self.max_redelivery_age_seconds * 1000
-
-    def is_permanent_failure(
-        self,
-        msg_id: bytes,
-        data: Dict[bytes, bytes],
-    ) -> bool:
-        # The base consumer asks this only for an entry that has used up
-        # `max_deliveries`, and drops it on True. Here the delivery count is
-        # not the bound, the entry's age is: past `max_deliveries` an entry
-        # keeps being retried until it leaves the retry window.
-        return self._past_retry_window(msg_id)
 
     def describe_message(self, data: Dict[bytes, bytes]) -> Optional[str]:
         try:
