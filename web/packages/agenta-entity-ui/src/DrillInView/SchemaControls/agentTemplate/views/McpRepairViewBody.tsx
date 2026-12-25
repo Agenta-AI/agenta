@@ -147,10 +147,12 @@ const McpRepairViewBody = ({params, target, nav}: ViewProps<McpRepairViewParams>
             ? t("entityUi.mcpViews.selectConnectionFirst")
             : unsaved
               ? t("entityUi.mcpViews.saveConnectionFirst")
-              : // An expired sign-in keeps its permissions: their view signs in again.
-                requirement && requirement.kind !== "mcp_sign_in"
-                ? (needsSetupReasonText(requirement.reason) ?? needsSetupLabel())
-                : undefined
+              : reserved
+                ? t("entityUi.mcpViews.prefixReserved")
+                : // An expired sign-in keeps its permissions: their view signs in again.
+                  requirement && requirement.kind !== "mcp_sign_in"
+                  ? (needsSetupReasonText(requirement.reason) ?? needsSetupLabel())
+                  : undefined
 
     return (
         <PaneBody>
@@ -176,7 +178,7 @@ const McpRepairViewBody = ({params, target, nav}: ViewProps<McpRepairViewParams>
                         }}
                         disabled={writer.readOnly}
                     >
-                        <SelectTrigger>
+                        <SelectTrigger aria-invalid={(gone && !legacy) || undefined}>
                             <SelectValue
                                 placeholder={
                                     gone && !legacy

@@ -60,7 +60,7 @@ export function SkillUsedBy({agents}: {agents: SkillUsageRef[]}) {
                 onOpenAutoFocus={(event) => byHover.current && event.preventDefault()}
                 onCloseAutoFocus={(event) => byHover.current && event.preventDefault()}
             >
-                <ListGroup variant="flat" aria-label={t("skills.editor.agentsUsing")}>
+                <ListGroup variant="flat" label={{children: t("skills.editor.agentsUsing")}}>
                     {agents.map((agent) => (
                         <ListRow
                             key={agent.id}

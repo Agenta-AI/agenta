@@ -61,6 +61,37 @@
     --y: translateY(0);
 }
 
+/* On a page the footer's line crosses the whole page, past the 760px column. */
+[data-pane-page] [data-slot="pane-footer"] {
+    position: relative;
+    border-top-color: transparent;
+}
+
+[data-pane-page] [data-slot="pane-footer"]::before {
+    content: "";
+    position: absolute;
+    top: -1px;
+    left: 50%;
+    width: 100cqw;
+    height: 1px;
+    background: var(--border-muted);
+    transform: translateX(-50%);
+    pointer-events: none;
+}
+
+/* Loading shapes in the pane breathe together, a little faster and lighter than elsewhere. */
+@keyframes ag-pane-skeleton {
+    50% {
+        opacity: 0.6;
+    }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    [data-pane] [data-slot^="skeleton"].animate-pulse {
+        animation: ag-pane-skeleton 1.2s var(--ease-in-out) infinite;
+    }
+}
+
 /* Reduced motion keeps opacity only: a spinner of the pane, or of its dialogs, breathes in place. */
 @media (prefers-reduced-motion: reduce) {
     :is([data-pane], .ag-pane) .animate-spin {

@@ -2,12 +2,17 @@ import {useT} from "@agenta/i18n"
 import automationsPanelCatalog from "@agenta/i18n/catalogs/automations.panel"
 import automationsScreensCatalog from "@agenta/i18n/catalogs/automations.screens"
 import paneCatalog from "@agenta/i18n/catalogs/ui.pane"
-import {EmptyRow, ListGroup, ListRowSkeleton, type GroupLabelProps} from "@agenta/ui/composed"
+import {
+    EmptyRow,
+    type GroupLabelProps,
+    ListGroup,
+    ListRowSkeleton,
+    LoadErrorRow,
+} from "@agenta/ui/composed"
 import type {PaneLoad} from "@agenta/ui/pane"
 import {LockSimple} from "@phosphor-icons/react"
 
 import type {Automation} from "../automationModel"
-import {LoadErrorRow} from "../LoadErrorRow"
 
 import {AutomationRow, type AutomationRowHost} from "./AutomationRow"
 
@@ -56,38 +61,38 @@ export const AutomationGroup = ({
 }) => {
     const t = useT(automationsPanelCatalog, automationsScreensCatalog)
     const head = labelAbove ? {"aria-label": label.children} : {label}
-    switch (load.kind) {
-        case "loading":
-            return (
-                <div role="status" aria-busy aria-label={t("automations.panel.loading")}>
-                    <ListGroup lines={2} {...head}>
-                        <ListRowSkeleton lines={2} />
-                        <ListRowSkeleton lines={2} index={1} />
-                    </ListGroup>
-                </div>
-            )
-        case "error":
-        case "no-access":
-            return (
-                <ListGroup {...head}>
-                    <AutomationFailedRow
-                        text={failedText ?? t("automations.screens.loadFailed")}
-                        loads={[load]}
-                    />
-                </ListGroup>
-            )
-        case "ready":
-            // With no rows the group draws nothing, once its last one has folded.
-            return (
-                <ListGroup lines={2} foldKey={foldKey} {...head}>
-                    {load.value.map((automation, index) => (
-                        <AutomationRow
-                            key={automation.id || index}
-                            automation={automation}
-                            host={host}
-                        />
-                    ))}
-                </ListGroup>
-            )
-    }
+    const failed = failedLoad(load)
+    if (failed)
+        return (
+            <ListGroup {...head}>
+                <AutomationFailedRow
+                    text={failedText ?? t("automations.screens.loadFailed")}
+                    loads={[failed]}
+                />
+            </ListGroup>
+        )
+    // One group while it loads and when it is ready, so the rows fade in over the skeleton. With no
+    // rows it draws nothing, once its last one has folded.
+    return (
+        <ListGroup lines={2} foldKey={load.kind === "ready" ? foldKey : "loading"} {...head}>
+            {load.kind === "ready"
+                ? load.value.map((automation, index) => (
+                      <AutomationRow
+                          key={automation.id || index}
+                          automation={automation}
+                          host={host}
+                      />
+                  ))
+                : [
+                      <ListRowSkeleton key="first" lines={2} />,
+                      <ListRowSkeleton key="second" lines={2} index={1} />,
+                      <div
+                          key="status"
+                          role="status"
+                          aria-busy
+                          aria-label={t("automations.panel.loading")}
+                      />,
+                  ]}
+        </ListGroup>
+    )
 }

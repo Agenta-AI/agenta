@@ -1,7 +1,6 @@
 {
     "agent": "Agent",
     "agentHelper": "The agent this automation runs.",
-    "agentSearch": "Search agents by name or what they do",
     "runsWhen": "Runs when",
     "kindSchedule": "On a schedule",
     "kindScheduleShort": "Schedule",
@@ -53,10 +52,10 @@
     "took": "took {{duration}}",
     "newAutomation": "New automation",
     "saveFailed": "Could not save your changes",
-    "errPickAgent": "Pick the agent this automation runs",
-    "errChooseWhen": "Choose when this automation runs",
-    "errChooseEvent": "Choose the event this automation runs on",
-    "errAgentLoadFailed": "Could not load this agent.",
+    "errPickAgent": "Pick the agent this automation runs.",
+    "errChooseWhen": "Choose when this automation runs.",
+    "errChooseEvent": "Choose the event this automation runs on.",
+    "errAgentLoadFailed": "Could not load this agent",
     "createFailed": "Could not create this automation",
     "createFailedReconnect": "Could not create this automation. Reconnect the app and try again.",
     "createdOn": "Automation created. It's on and will run at its next time.",
@@ -82,7 +81,7 @@
     "choosesWhen": "Choose when it runs",
     "runsAsYou": "Runs as you when saved",
     "loadingAgent": "Loading the agent…",
-    "errFilters": "Fill in the filters of this event",
+    "errFilters": "Fill in the filters of this event.",
     "loadLastRunFailed": "Could not load the last run",
     "loadMoreRunsFailed": "Could not load more runs",
     "reconnectApp": "Reconnect {{app}}",
@@ -95,5 +94,7 @@
     "changesSaved": "Changes saved",
     "helperSchedule": "Runs at these times, in UTC.",
     "fromLastEvent": "From the last event",
-    "noEventReceived": "No event received yet"
+    "noEventReceived": "No event received yet",
+    "events": "Events",
+    "searchEvents": "Search events"
 }

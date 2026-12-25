@@ -40,7 +40,7 @@
     "structuredOutputSchema": "構造化出力スキーマ",
     "save": "保存",
     "defineJsonSchema": "構造化出力の JSON スキーマを定義します。モデルはこのスキーマに準拠したレスポンスを返します。",
-    "configCouldNotLoad": "エージェントの設定を読み込めませんでした。",
+    "configCouldNotLoad": "エージェントの設定を読み込めませんでした",
     "valueLabel": "値",
     "objectWithProperties_other": "{{count}} 個のプロパティを持つオブジェクト（クリックして展開）",
     "arrayWithItems_other": "{{count}} 件の項目を持つ配列（クリックして展開）",

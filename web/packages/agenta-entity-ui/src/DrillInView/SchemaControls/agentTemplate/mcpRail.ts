@@ -90,6 +90,19 @@ export const withMcpAccountSource = (
 export const mcpsOf = (agent: Record<string, unknown>): unknown[] =>
     Array.isArray(agent.mcps) ? (agent.mcps as unknown[]) : []
 
+/** `mcp.example.com/docs` of an entry saved with its own URL. The query can hold a token. */
+export const mcpItemAddress = (item: Record<string, unknown>): string | undefined => {
+    const {connection} = item
+    if (!connection || typeof connection !== "object" || !("url" in connection)) return undefined
+    if (typeof connection.url !== "string") return undefined
+    try {
+        const {host, pathname} = new URL(connection.url)
+        return `${host}${pathname}`.replace(/\/$/, "")
+    } catch {
+        return undefined
+    }
+}
+
 /** The project's `custom` servers: the namespace an agent's connection reference names. */
 export const customMcpEndpoints = (endpoints: MCPEndpoint[] | undefined): MCPEndpoint[] =>
     (endpoints ?? []).filter((endpoint) => (endpoint.namespace ?? "custom") === "custom")

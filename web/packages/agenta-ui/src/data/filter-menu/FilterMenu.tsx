@@ -8,10 +8,12 @@ import {useMediaQuery} from "../../foundation/hooks/useMediaQuery"
 import {Popover, PopoverContent} from "../../primitives/popover"
 import {BottomSheet} from "../../shell/phone/BottomSheet"
 
+import {FilterMenuFlatPanel} from "./FilterMenuFlatPanel"
 import {DRILLDOWN_QUERY, FilterMenuPanel} from "./FilterMenuPanel"
 import {FilterMenuTrigger} from "./FilterMenuTrigger"
 import {
     isFilterMenuNarrowed,
+    isFilterMenuToggle,
     type FilterMenuItem,
     type FilterMenuPlacementProps,
     type FilterMenuTriggerProps,
@@ -24,6 +26,8 @@ export interface FilterMenuProps extends FilterMenuTriggerProps, FilterMenuPlace
      * section-specific code path anywhere in here.
      */
     sections: FilterMenuItem[]
+    /** Every option in one menu, with no search and no submenu. Sections of options only. */
+    flat?: boolean
     /** The search field filters rows AND their options by label. Defaults on. */
     searchable?: boolean
     searchPlaceholder?: string
@@ -50,6 +54,7 @@ export interface FilterMenuProps extends FilterMenuTriggerProps, FilterMenuPlace
  */
 export const FilterMenu = ({
     sections,
+    flat = false,
     searchable,
     searchPlaceholder,
     defaultSearch,
@@ -99,7 +104,15 @@ export const FilterMenu = ({
             onClick={compact ? () => setOpen(true) : undefined}
         />
     )
-    const panel = (
+    const panel = flat ? (
+        <FilterMenuFlatPanel
+            sections={sections.filter((item) => !isFilterMenuToggle(item))}
+            onReset={onReset}
+            resetDisabled={resetDisabled}
+            fluid={compact}
+            className={className}
+        />
+    ) : (
         <FilterMenuPanel
             sections={sections}
             // A phone sheet holds a few rows: a search field there is one more thing to tap past.

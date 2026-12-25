@@ -43,7 +43,7 @@ const CardBody = ({automation, host, logo}: AutomationRowProps & {logo?: string 
                 <AutomationMark kind={automation.kind} logo={logo} />
                 {/* A press in the menu must not open the card. */}
                 <span
-                    className="flex shrink-0 items-center gap-1.5"
+                    className="flex shrink-0 items-center opacity-0 transition-opacity duration-[var(--duration-fast)] group-focus-within:opacity-100 group-hover:opacity-100 has-[[aria-expanded=true]]:opacity-100 pointer-coarse:opacity-100 motion-reduce:transition-none"
                     onClick={(event) => event.stopPropagation()}
                     onKeyDown={(event) => event.stopPropagation()}
                 >

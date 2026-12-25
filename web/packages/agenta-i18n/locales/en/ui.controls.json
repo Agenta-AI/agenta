@@ -41,5 +41,6 @@
     "searchLabel": "Search {{label}}",
     "required": "Required",
     "optional": "Optional",
-    "learnMore": "Learn more"
+    "learnMore": "Learn more",
+    "reset": "Reset"
 }

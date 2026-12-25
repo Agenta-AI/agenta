@@ -7,6 +7,7 @@ import {Eye, EyeSlash} from "@phosphor-icons/react"
 import {cn} from "../../foundation/utils/cn"
 import {Button} from "../../primitives/button"
 import {Textarea, type TextareaProps} from "../../primitives/input"
+import {InputGroup} from "../../primitives/input-group"
 
 import {PASSWORD_MANAGER_OPT_OUT} from "./password-manager-opt-out"
 
@@ -47,19 +48,23 @@ export function SecretField({
         onChange(event.clipboardData.getData("text").trim())
     }
 
+    // The eye stands beside the text, not over it: a long value scrolls, and its padding with it.
     return (
-        <div className="ph-no-capture relative flex">
+        <InputGroup className="ph-no-capture min-h-control in-data-[part-size=phone]:min-h-11">
             <Textarea
                 ref={fieldRef}
                 {...PASSWORD_MANAGER_OPT_OUT}
                 {...field}
+                data-slot="input-group-control"
                 data-masked={!shown || undefined}
+                variant="ghost"
                 rows={1}
                 wrap={singleLine ? "off" : undefined}
                 className={cn(
-                    "min-h-control flex-1 resize-none py-1.5 pr-9",
+                    // The group fades as one when it is off.
+                    "min-h-0 flex-1 resize-none border-0 py-1 disabled:bg-transparent disabled:opacity-100 dark:disabled:bg-transparent",
                     singleLine
-                        ? "h-control overflow-y-hidden [field-sizing:fixed] [scrollbar-width:none]"
+                        ? "overflow-y-hidden [field-sizing:fixed] [scrollbar-width:none]"
                         : "max-h-24 [field-sizing:content]",
                     shown ? "font-mono text-code-sm" : "[-webkit-text-security:disc]",
                 )}
@@ -87,10 +92,10 @@ export function SecretField({
                 aria-pressed={shown}
                 disabled={disabled}
                 onClick={() => setShown((prev) => !prev)}
-                className="absolute right-1.5 top-1.5 text-muted-foreground"
+                className="my-0.75 mr-1 shrink-0 self-start text-muted-foreground disabled:opacity-100 in-data-[part-size=phone]:my-2.25"
             >
                 {shown ? <EyeSlash /> : <Eye />}
             </Button>
-        </div>
+        </InputGroup>
     )
 }

@@ -9,9 +9,9 @@ import {TriggerConnectDialog} from "@agenta/entity-ui/gatewayTrigger"
 import {useT} from "@agenta/i18n"
 import automationsEditorCatalog from "@agenta/i18n/catalogs/automations.editor"
 import triggerConnectCatalog from "@agenta/i18n/catalogs/entityUi.triggerConnect"
-import {IconTile, ItemHero, SearchInput} from "@agenta/ui/composed"
+import {GroupLabel, IconTile, ItemHero, PART} from "@agenta/ui/composed"
 import {PaneBody} from "@agenta/ui/pane"
-import {Button, SkeletonBlock} from "@agenta/ui/ui"
+import {Button, cn, SkeletonBlock} from "@agenta/ui/ui"
 import {useViewTitle, type ViewProps} from "@agenta/ui/view-stack"
 import {Plus} from "@phosphor-icons/react"
 
@@ -39,7 +39,6 @@ const TriggerAppViewBody = ({
             connection.integration_key === integration.key && isConnectionActive(connection),
     )
     const account = accounts.find(({id}) => id === (added ?? connectionId)) ?? accounts[0]
-    const placeholder = t("automations.editor.searchAppEvents", {app: integration.name})
 
     return (
         <PaneBody>
@@ -65,30 +64,37 @@ const TriggerAppViewBody = ({
                     )
                 }
             />
-            <SearchInput
-                value={search}
-                onValueChange={setSearch}
-                placeholder={placeholder}
-                aria-label={placeholder}
-            />
-            <EventList
-                integrationKey={integration.key}
-                appLabel={integration.name}
-                search={search}
-                blockedReason={
-                    account || isLoading
-                        ? undefined
-                        : t("entityUi.triggerConnect.connectFirst", {name: integration.name})
-                }
-                onPick={({key}) => {
-                    if (!account?.id) return
-                    nav.finish({
-                        connectionId: account.id,
-                        eventKey: key,
-                        triggerConfig: undefined,
-                    })
-                }}
-            />
+            <div className={cn("flex min-w-0 flex-col", PART.labelGap)}>
+                {/* The label is not the list's own, so the search keeps its focus with no match. */}
+                <GroupLabel
+                    search={{
+                        value: search,
+                        onChange: setSearch,
+                        placeholder: t("automations.editor.searchEvents"),
+                    }}
+                >
+                    {t("automations.editor.events")}
+                </GroupLabel>
+                <EventList
+                    integrationKey={integration.key}
+                    appLabel={integration.name}
+                    place={{kind: "view", onClearSearch: () => setSearch("")}}
+                    search={search}
+                    blockedReason={
+                        account || isLoading
+                            ? undefined
+                            : t("entityUi.triggerConnect.connectFirst", {name: integration.name})
+                    }
+                    onPick={({key}) => {
+                        if (!account?.id) return
+                        nav.finish({
+                            connectionId: account.id,
+                            eventKey: key,
+                            triggerConfig: undefined,
+                        })
+                    }}
+                />
+            </div>
             {connecting ? (
                 <TriggerConnectDialog
                     integration={{

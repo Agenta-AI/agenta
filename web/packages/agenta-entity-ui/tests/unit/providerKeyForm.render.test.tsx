@@ -281,16 +281,20 @@ describe("the answers", () => {
         await render("openai")
         await paste(field("Paste your OpenAI API key"), "sk-good")
         const refresh = deferredProbe()
+        // The press takes the focus out of the key field first.
+        await blur(field("Paste your OpenAI API key"))
         await click(button("Update"))
 
         expect(text()).toContain("Updating the list…")
         expect(text()).toContain("gpt-5.5")
+        expect(text()).toContain("Harnesses")
         expect(text()).toContain("The key works")
         expect(text()).not.toContain("Checking the key")
         expect(canSave()).toBe(true)
 
         await refresh.resolve(null)
         expect(text()).toContain("The saved list stays.")
+        await blur(field("Paste your OpenAI API key"))
         expect(text()).toContain("gpt-5.5")
         expect(canSave()).toBe(true)
     })

@@ -9,6 +9,7 @@ import {cn} from "@agenta/ui/styles"
 
 /** One bordered markdown box: the formatting tools in a band, then the text. */
 export function SkillMarkdownFrame({
+    "aria-label": ariaLabel,
     value,
     onChange,
     placeholder,
@@ -16,6 +17,7 @@ export function SkillMarkdownFrame({
     invalid = false,
     fill = false,
 }: {
+    "aria-label": string
     value: string
     onChange: (next: string) => void
     placeholder: string
@@ -48,6 +50,7 @@ export function SkillMarkdownFrame({
                 )}
             >
                 <MarkdownEditor
+                    aria-label={ariaLabel}
                     value={value}
                     onChange={onChange}
                     placeholder={placeholder}

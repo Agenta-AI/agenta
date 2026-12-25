@@ -9,6 +9,7 @@ import {
     WarningCircleIcon,
 } from "@phosphor-icons/react"
 
+import {useIsCompactWindow, useIsTouch} from "../../foundation/hooks/useWindowMatch"
 import {cn} from "../../foundation/utils/cn"
 import {DotsIcon} from "../../icons/dots-icons"
 import {Button} from "../../primitives/button"
@@ -25,7 +26,7 @@ import {RowMenuItems, type RowMenuItem} from "../controls/row-menu"
 import {RowBadgeView, type RowBadge} from "../feedback/row-badge"
 import {SimpleTooltip} from "../feedback/simple-tooltip"
 
-import {useListLines} from "./list-group"
+import {useListLines, useMenusAtRest} from "./list-group"
 import {PART} from "./part-metrics"
 
 export type ListRowEnd =
@@ -64,8 +65,6 @@ export interface ListRowAction {
     onSelect: () => void
     busy?: boolean
     disabledReason?: string
-    /** Show it at rest too. */
-    always?: boolean
 }
 
 /** What the whole row does: a view opens (a caret), or the row picks something (no caret). */
@@ -292,16 +291,21 @@ export function ListRow({
 }
 
 /**
- * The place of a bin or a ···: it always takes its width, and what it holds shows on hover and
- * focus, on touch, at the phone size, while it works and while its menu is open.
+ * The place of a bin or a ···: it always takes its width. What it holds shows at rest on a touch
+ * host (a coarse pointer or a phone window) and where the list says so (`atRest`). Else it shows on
+ * hover and focus, while it works and while its menu is open. A narrow pane has the phone's sizes
+ * only, so its size says nothing here.
  */
-function RowSlot({always = false, children}: {always?: boolean; children: ReactNode}) {
+function RowSlot({atRest = false, children}: {atRest?: boolean; children: ReactNode}) {
+    const touch = useIsTouch()
+    const phone = useIsCompactWindow()
+    const shown = atRest || touch || phone
     return (
         <span
             className={cn(
                 "relative z-1 inline-flex shrink-0",
-                !always &&
-                    "opacity-0 transition-opacity duration-[var(--duration-fast)] group-hover/row:opacity-100 group-focus-within/row:opacity-100 has-[[aria-busy=true]]:opacity-100 has-[[aria-expanded=true]]:opacity-100 pointer-coarse:opacity-100 in-data-[part-size=phone]:opacity-100 motion-reduce:transition-none",
+                !shown &&
+                    "opacity-0 transition-opacity duration-[var(--duration-fast)] group-hover/row:opacity-100 group-focus-within/row:opacity-100 has-[[aria-busy=true]]:opacity-100 has-[[aria-expanded=true]]:opacity-100 motion-reduce:transition-none",
             )}
         >
             {children}
@@ -312,8 +316,9 @@ function RowSlot({always = false, children}: {always?: boolean; children: ReactN
 function RowMenu({label, items, disabledReason}: NonNullable<ListRowProps["menu"]>) {
     const t = useT(uiControlsCatalog)
     const [open, setOpen] = useState(false)
+    const atRest = useMenusAtRest()
     return (
-        <RowSlot>
+        <RowSlot atRest={atRest}>
             <DropdownMenu open={open} onOpenChange={setOpen}>
                 <SimpleTooltip
                     title={t("ui.controls.moreActions")}
@@ -342,7 +347,7 @@ function RowMenu({label, items, disabledReason}: NonNullable<ListRowProps["menu"
 
 function RowAction({action}: {action: ListRowAction}) {
     return (
-        <RowSlot always={action.always}>
+        <RowSlot>
             <LoadingButton
                 variant="ghost"
                 size="icon-compact"

@@ -38,5 +38,6 @@
     "missingClientSecret": "Pick a client secret",
     "keyExpected": "It expects {{format}}.",
     "urlPlaceholder": "Paste the server URL",
-    "noProjectSecretsHint": "Create one to send with this server."
+    "noProjectSecretsHint": "Create one to send with this server.",
+    "secretsUnavailable": "Could not load secrets."
 }

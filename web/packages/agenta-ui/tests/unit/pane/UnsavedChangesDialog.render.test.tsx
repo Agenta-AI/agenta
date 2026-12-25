@@ -20,6 +20,10 @@ const ask = (question: Partial<LeaveQuestion> = {}, saving = false) => {
     return onAnswer
 }
 const button = (name: string) => screen.queryByRole("button", {name}) as HTMLButtonElement | null
+/** What a screen reader reads as the dialog's description. */
+const described = () =>
+    document.getElementById(screen.getByRole("alertdialog").getAttribute("aria-describedby") ?? "")
+        ?.textContent
 
 describe("UnsavedChangesDialog", () => {
     it("has three answers and no ×; Escape keeps editing", () => {
@@ -46,21 +50,51 @@ describe("UnsavedChangesDialog", () => {
         expect(document.activeElement).toBe(button("Keep editing"))
     })
 
-    it("an invalid form: Save is off and the dialog says why", () => {
-        ask({problem: {kind: "invalid", reason: "Add a client ID"}})
+    it("an invalid form: Save is off, the reason is the description, and it opens centred", () => {
+        ask({
+            description: "Zendesk has changes.",
+            problem: {kind: "invalid", reason: "Add a client ID"},
+        })
+        // Its place is the positioner's: an own offset put the first open at the top edge.
+        expect(screen.getByRole("alertdialog").style.cssText).not.toMatch(/margin|align/)
         expect(button("Save changes")?.disabled).toBe(true)
-        const why = screen.getByText("Add a client ID")
-        // Amber: a value must change. Red is for a save that failed.
-        expect(why.closest("[data-tone]")?.getAttribute("data-tone")).toBe("warning")
+        expect(described()).toBe("Add a client ID")
+        expect(screen.queryByText("Zendesk has changes.")).toBeNull()
     })
 
-    it("a failed save shows its line and Save works again", () => {
-        const onAnswer = ask({problem: {kind: "save-failed"}})
-        expect(screen.getByRole("alert").textContent).toBe(
-            "Could not save your changes. Save them again, or discard them.",
+    it("a failed save is a banner under the description, and Save works again", () => {
+        const onAnswer = ask({
+            description: "Zendesk has changes.",
+            problem: {kind: "save-failed"},
+        })
+        expect(screen.getByRole("alert").textContent).toBe("Could not save your changes.")
+        expect(described()).toBe("Zendesk has changes.")
+        expect(screen.getByRole("alertdialog").textContent).toMatch(
+            /Zendesk has changes\..*Could not save your changes\..*Keep editing/,
         )
         fireEvent.click(button("Save changes")!)
         expect(onAnswer).toHaveBeenCalledWith("save")
+    })
+
+    // The dialog is 200px with its 40px banner, in a pane with 16px of space around it.
+    it.each([
+        {pane: 600, margin: "-48px", case: "the top edge stays"},
+        {pane: 252, margin: "-20px", case: "a short pane gives only the room it has"},
+        {pane: 200, margin: "", case: "a full pane gives none"},
+    ])("a failed save in a pane of $pane px: $case", ({pane, margin}) => {
+        const height = vi
+            .spyOn(HTMLElement.prototype, "offsetHeight", "get")
+            .mockImplementation(function (this: HTMLElement) {
+                return this.dataset.slot === "alert-dialog-content" ? 200 : 40
+            })
+        const room = vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(pane)
+        try {
+            ask({problem: {kind: "save-failed"}})
+            expect(screen.getByRole("alertdialog").style.marginBottom).toBe(margin)
+        } finally {
+            height.mockRestore()
+            room.mockRestore()
+        }
     })
 
     it("a view that cannot save from here offers only Discard", () => {

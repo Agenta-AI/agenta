@@ -9,6 +9,7 @@ import {
 import {useT} from "@agenta/i18n"
 import agentLayoutPanelCatalog from "@agenta/i18n/catalogs/agentLayout.panel"
 import agentSidebarCatalog from "@agenta/i18n/catalogs/agentSidebar"
+import automationsEditorCatalog from "@agenta/i18n/catalogs/automations.editor"
 import builderPageCatalog from "@agenta/i18n/catalogs/builder.page"
 import schemaControlsCatalog from "@agenta/i18n/catalogs/entityUi.schemaControls"
 import {sessionRowVm} from "@agenta/sessions/row"
@@ -24,6 +25,7 @@ import {useConfigurationRevision} from "../agent-pages/useConfigurationRevision"
 import {ConfigPane} from "../chat/ConfigPane"
 import {useTriggerTestRun} from "../chat/useTriggerTestRun"
 
+import {useBuilderPane} from "./builderPaneContext"
 import {ConfigSectionScreen} from "./ConfigSectionScreen"
 import {followAction} from "./followBuilder"
 import type {PaneTabRequest} from "./nextSteps"
@@ -93,9 +95,14 @@ export const AgentPane = ({
         agentLayoutPanelCatalog,
         agentSidebarCatalog,
         schemaControlsCatalog,
+        automationsEditorCatalog,
     )
     const [tab, setTab] = useState<PaneTab>("agent")
-    const {revisionId, pin, failed, retry} = useConfigurationRevision(agentId)
+    const {revisionId, pin, failed, retry, retrying} = useConfigurationRevision(agentId)
+    const reportRevision = useBuilderPane()?.onRevisionHeld
+    useEffect(() => {
+        if (revisionId) reportRevision?.(revisionId)
+    }, [reportRevision, revisionId])
     const sessionPick = usePaneSessionPick(projectId, agentId)
     // An automation's "Run now" starts a new session of this agent, as from the panel.
     useTriggerTestRun({entityId: revisionId, agentId, base: `/w/${workspaceId}/p/${projectId}`})
@@ -212,28 +219,30 @@ export const AgentPane = ({
         [changedSections, markLabel, onSectionOpened],
     )
 
-    const needsRevision = tab === "agent" || tab === "automations"
     let body
-    if (needsRevision && failed)
+    if ((tab === "agent" || tab === "automations") && failed)
         body = (
             <PaneLoadFailed
-                text={t("entityUi.schemaControls.configCouldNotLoad")}
+                text={
+                    tab === "automations"
+                        ? t("automations.editor.errAgentLoadFailed")
+                        : t("entityUi.schemaControls.configCouldNotLoad")
+                }
                 onRetry={retry}
+                retrying={retrying}
             />
         )
-    else if (needsRevision && !revisionId)
-        body = (
+    else if (tab === "agent")
+        body = revisionId ? (
+            <SectionMarksContext.Provider value={sectionMarks}>
+                <ConfigPane entityId={revisionId} />
+            </SectionMarksContext.Provider>
+        ) : (
             <PaneBody>
                 <AgentConfigSkeleton />
             </PaneBody>
         )
-    else if (tab === "agent" && revisionId)
-        body = (
-            <SectionMarksContext.Provider value={sectionMarks}>
-                <ConfigPane entityId={revisionId} />
-            </SectionMarksContext.Provider>
-        )
-    else if (tab === "automations" && revisionId)
+    else if (tab === "automations")
         body = (
             <AutomationsTab
                 revisionId={revisionId}

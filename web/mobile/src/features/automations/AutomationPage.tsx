@@ -47,7 +47,7 @@ export const AutomationPage = ({
                 headClassName="max-lg:hidden"
                 actions={actions}
                 fillBody
-                paneToasts
+                holdsPane
             >
                 {/* The view's own inset sits on the page column's line. */}
                 <div className="-mx-3 flex min-h-0 flex-1 flex-col">

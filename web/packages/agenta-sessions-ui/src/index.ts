@@ -76,6 +76,7 @@ export {
     type SessionActionWords,
     type SessionMenuAccess,
     type SessionLocalCache,
+    type SessionLinkResult,
     type UseSessionActionsOptions,
 } from "./useSessionActions"
 export {

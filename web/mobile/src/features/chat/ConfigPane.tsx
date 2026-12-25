@@ -16,7 +16,7 @@ export const ConfigPane = ({
     const readOnly = useContext(AgentEditorContext)?.readOnly ?? false
     const sections = <AgentBuildPanel revisionId={entityId} disabled={readOnly} />
     return page ? (
-        <div className="@container/pane-view flex min-w-0 flex-col p-3">{sections}</div>
+        <div className="@container/pane-view flex min-w-0 flex-1 flex-col p-3">{sections}</div>
     ) : (
         <PaneBody>{sections}</PaneBody>
     )

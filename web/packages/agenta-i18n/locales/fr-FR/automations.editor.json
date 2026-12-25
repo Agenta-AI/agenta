@@ -1,7 +1,6 @@
 {
     "agent": "Agent",
     "agentHelper": "L’agent que cette automatisation exécute.",
-    "agentSearch": "Rechercher des agents par nom ou par fonction",
     "runsWhen": "S’exécute quand",
     "kindSchedule": "Selon une planification",
     "kindScheduleShort": "Planification",
@@ -54,10 +53,10 @@
     "took": "a pris {{duration}}",
     "newAutomation": "Nouvelle automatisation",
     "saveFailed": "Impossible d’enregistrer cette automatisation",
-    "errPickAgent": "Choisissez l’agent que cette automatisation exécute",
-    "errChooseWhen": "Choisissez quand cette automatisation s’exécute",
-    "errChooseEvent": "Choisissez l’événement qui déclenche cette automatisation",
-    "errAgentLoadFailed": "Impossible de charger cet agent.",
+    "errPickAgent": "Choisissez l’agent que cette automatisation exécute.",
+    "errChooseWhen": "Choisissez quand cette automatisation s’exécute.",
+    "errChooseEvent": "Choisissez l’événement qui déclenche cette automatisation.",
+    "errAgentLoadFailed": "Impossible de charger cet agent",
     "createFailed": "Impossible de créer cette automatisation",
     "createFailedReconnect": "Impossible de créer cette automatisation. Reconnectez l’app et réessayez.",
     "createdOn": "Automatisation créée : elle est activée et s’exécutera à sa prochaine échéance",
@@ -83,7 +82,7 @@
     "choosesWhen": "Choisissez quand elle s’exécute",
     "runsAsYou": "S’exécutera en votre nom une fois enregistrée",
     "loadingAgent": "Chargement de l’agent…",
-    "errFilters": "Remplissez les filtres de cet événement",
+    "errFilters": "Remplissez les filtres de cet événement.",
     "loadLastRunFailed": "Impossible de charger la dernière exécution",
     "loadMoreRunsFailed": "Impossible de charger plus d’exécutions",
     "reconnectApp": "Reconnecter {{app}}",
@@ -96,5 +95,7 @@
     "changesSaved": "Modifications enregistrées",
     "helperSchedule": "S’exécute à ces heures, en UTC.",
     "fromLastEvent": "D’après le dernier événement",
-    "noEventReceived": "Aucun événement reçu pour l’instant"
+    "noEventReceived": "Aucun événement reçu pour l’instant",
+    "events": "Événements",
+    "searchEvents": "Rechercher des événements"
 }

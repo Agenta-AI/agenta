@@ -1,7 +1,6 @@
 {
     "agent": "Agent",
     "agentHelper": "此自动化运行的 Agent。",
-    "agentSearch": "按名称或用途搜索 Agent",
     "runsWhen": "运行时机",
     "kindSchedule": "按定时任务",
     "kindScheduleShort": "定时任务",
@@ -52,10 +51,10 @@
     "took": "耗时 {{duration}}",
     "newAutomation": "新建自动化",
     "saveFailed": "无法保存这个自动化",
-    "errPickAgent": "请选择这个自动化要运行的 Agent",
-    "errChooseWhen": "请选择这个自动化的运行时机",
-    "errChooseEvent": "请选择触发这个自动化的事件",
-    "errAgentLoadFailed": "无法加载这个 Agent。",
+    "errPickAgent": "请选择这个自动化要运行的 Agent。",
+    "errChooseWhen": "请选择这个自动化的运行时机。",
+    "errChooseEvent": "请选择触发这个自动化的事件。",
+    "errAgentLoadFailed": "无法加载这个 Agent",
     "createFailed": "无法创建这个自动化",
     "createFailedReconnect": "无法创建这个自动化。请重新连接应用后重试。",
     "createdOn": "自动化已创建：已开启，将在下一次预定时间运行",
@@ -81,7 +80,7 @@
     "choosesWhen": "选择运行时间",
     "runsAsYou": "保存后将以你的身份运行",
     "loadingAgent": "正在加载智能体…",
-    "errFilters": "请填写此事件的筛选条件",
+    "errFilters": "请填写此事件的筛选条件。",
     "loadLastRunFailed": "无法加载上次运行",
     "loadMoreRunsFailed": "无法加载更多运行",
     "reconnectApp": "重新连接 {{app}}",
@@ -94,5 +93,7 @@
     "changesSaved": "更改已保存",
     "helperSchedule": "在这些时间运行（UTC）。",
     "fromLastEvent": "来自上一个事件",
-    "noEventReceived": "尚未收到事件"
+    "noEventReceived": "尚未收到事件",
+    "events": "事件",
+    "searchEvents": "搜索事件"
 }

@@ -42,7 +42,8 @@ const saveIsOff = (form: ViewForm | null) =>
     !form || form.blocked !== null || (!form.dirty && !form.saveWhenClean)
 
 export interface PaneViewChromeProps {
-    crumbs: readonly PaneCrumb[]
+    /** Null: no header, for a view that is the root of its tab. */
+    crumbs: readonly PaneCrumb[] | null
     header: ViewHeader | null
     /** Absent: nothing is above this view (the first view of a dialog). */
     onBack?: () => void
@@ -88,13 +89,15 @@ export function PaneViewChrome({
     const start = <span ref={footerStartRef} data-footer-start="" className="contents" />
     return (
         <div data-slot="pane-view" className="flex h-full min-h-0 min-w-0 flex-col">
-            <PaneViewHeader
-                crumbs={crumbs}
-                onBack={onBack}
-                actions={[...(header?.actions ?? []), ...close]}
-                menu={header?.menu}
-                menuDisabledReason={header?.menuDisabledReason}
-            />
+            {crumbs ? (
+                <PaneViewHeader
+                    crumbs={crumbs}
+                    onBack={onBack}
+                    actions={[...(header?.actions ?? []), ...close]}
+                    menu={header?.menu}
+                    menuDisabledReason={header?.menuDisabledReason}
+                />
+            ) : null}
             <PaneFooterSlotContext.Provider value={slot}>
                 <div className="flex min-h-0 flex-1 flex-col">{children}</div>
             </PaneFooterSlotContext.Provider>

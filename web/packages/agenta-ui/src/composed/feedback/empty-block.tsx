@@ -1,5 +1,6 @@
 import type {ReactNode} from "react"
 
+import {usePassesFocusOut} from "../../foundation/hooks/usePassesFocusOut"
 import {
     Empty,
     EmptyContent,
@@ -30,8 +31,9 @@ export interface EmptyBlockProps {
 
 /** An empty view: a 40px Mark, a title, one line and at most one button. */
 export function EmptyBlock({icon, title, description, action}: EmptyBlockProps) {
+    const ref = usePassesFocusOut<HTMLDivElement>()
     return (
-        <Empty className="gap-3 py-10">
+        <Empty ref={ref} className="gap-3 py-10">
             <EmptyHeader className="max-w-70">
                 <EmptyMedia variant="icon" className="mb-1">
                     {icon}

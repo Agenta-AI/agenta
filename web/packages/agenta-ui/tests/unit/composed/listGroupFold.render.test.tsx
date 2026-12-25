@@ -50,6 +50,18 @@ describe("ListGroup foldKey", () => {
         ])
     })
 
+    it("rows that take the place of their loading shape fade in; a search does not", () => {
+        const fades = (host: HTMLElement) => host.querySelector(".ag-pane-swap") !== null
+        const {container, rerender} = render(<Group rows={["shape"]} query="loading" />)
+        expect(fades(container)).toBe(false)
+        rerender(<Group rows={["a"]} query="" />)
+        expect(fades(container)).toBe(true)
+        cleanup()
+        const search = render(<Group rows={["a"]} />)
+        search.rerender(<Group rows={["b"]} query="x" />)
+        expect(fades(search.container)).toBe(false)
+    })
+
     it("the whole group folds with its first and its last row, and draws nothing between", () => {
         const {container, rerender} = render(<Group rows={[]} />)
         expect(container.childElementCount).toBe(0)

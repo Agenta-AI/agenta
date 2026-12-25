@@ -1,13 +1,6 @@
-import {useRef, useState} from "react"
+import {useState} from "react"
 
-import {
-    applySkillUpload,
-    readSkillUploadFromDataTransfer,
-    readSkillUploadFromFileList,
-    type SkillUpload,
-    type SkillUploadMode,
-    type SkippedFile,
-} from "@agenta/entity-ui/drill-in"
+import {applySkillUpload, type SkillUploadMode, type SkippedFile} from "@agenta/entity-ui/drill-in"
 import {useT} from "@agenta/i18n"
 import skillsEditorCatalog from "@agenta/i18n/catalogs/skills.editor"
 import {ChoiceSwitch, DropZone, type DropZoneState} from "@agenta/ui/composed"
@@ -15,12 +8,7 @@ import {PaneBody} from "@agenta/ui/pane"
 import {useViewForm, useViewHeader, useViewStep} from "@agenta/ui/view-stack"
 
 import {fromSkillDraft, toSkillDraft, type SkillDraft} from "./skillDraft"
-
-type UploadRead =
-    | {kind: "idle"}
-    | {kind: "reading"; name: string}
-    | {kind: "ready"; name: string; upload: SkillUpload}
-    | {kind: "failed"; reason: string}
+import {startSkillUpload, useSkillUploadRead} from "./useSkillUploadRead"
 
 const NO_HEADER = {}
 
@@ -38,20 +26,8 @@ export function SkillUploadStep({
     onClose: () => void
 }) {
     const t = useT(skillsEditorCatalog)
-    const [read, setRead] = useState<UploadRead>({kind: "idle"})
+    const {read, start} = useSkillUploadRead()
     const [mode, setMode] = useState<SkillUploadMode>("add")
-    // Only the last pick counts.
-    const run = useRef(0)
-
-    const start = async (name: string, pick: () => Promise<SkillUpload>) => {
-        const id = ++run.current
-        setRead({kind: "reading", name})
-        const next = await pick().then(
-            (upload): UploadRead => ({kind: "ready", name, upload}),
-            (): UploadRead => ({kind: "failed", reason: t("skills.editor.readUploadFailed")}),
-        )
-        if (id === run.current) setRead(next)
-    }
     /** What the upload makes of the skill, or why it cannot be used in this mode. */
     const outcome =
         read.kind === "ready" ? applySkillUpload(fromSkillDraft(draft), read.upload, mode) : null
@@ -82,38 +58,34 @@ export function SkillUploadStep({
     let state: DropZoneState
     switch (read.kind) {
         case "idle":
-            state = {kind: "idle"}
+            state = {
+                kind: "idle",
+                title: t("skills.editor.uploadDrop"),
+                text: t("skills.editor.uploadOr"),
+            }
             break
         case "reading":
-            state = {kind: "busy", text: t("skills.editor.readingUpload")}
+            state = {kind: "busy", title: t("skills.editor.readingUpload")}
             break
         case "failed":
-            state = {kind: "error", text: read.reason}
+            state = {kind: "error", title: read.reason}
             break
         case "ready": {
-            const count = read.upload.skill.files.length + (read.upload.hasSkillMd ? 1 : 0)
+            const count = read.upload.skill.files.length + (read.upload.candidates.length ? 1 : 0)
             state = problem
-                ? {kind: "error", text: problem}
-                : {kind: "ready", text: t("skills.editor.filesRead", {count, name: read.name})}
+                ? {kind: "error", title: t("skills.editor.readUploadFailed"), text: problem}
+                : {kind: "ready", title: read.name, text: t("skills.editor.filesRead", {count})}
         }
     }
     return (
         <PaneBody>
             <DropZone
                 state={state}
-                title={t("skills.editor.uploadDrop")}
-                hint={read.kind === "idle" ? t("skills.editor.uploadOr") : undefined}
                 overLabel={t("skills.editor.uploadDropOver")}
                 browseLabel={t("skills.editor.browseFiles")}
                 multiple
-                onFiles={(files) =>
-                    void start(files[0]?.name ?? "", () => readSkillUploadFromFileList(files))
-                }
-                onTransfer={(transfer) =>
-                    void start(transfer.files[0]?.name ?? "", () =>
-                        readSkillUploadFromDataTransfer(transfer),
-                    )
-                }
+                onFiles={(files) => void start(startSkillUpload(files))}
+                onTransfer={(transfer) => void start(startSkillUpload(transfer))}
             />
             <ChoiceSwitch
                 aria-label={t("skills.editor.uploadMode")}

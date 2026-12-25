@@ -19,11 +19,18 @@ const openersOf = (active: Element | null): HTMLElement[] => {
     let next = active
     while (next instanceof HTMLElement && next !== document.body && !openers.includes(next)) {
         openers.push(next)
-        const overlay = next.closest("[role=menu], [role=dialog]")
+        const overlay = next.closest("[role=menu], [role=listbox], [role=dialog]")
         next = overlay?.id ? document.querySelector(`[aria-controls="${overlay.id}"]`) : null
     }
     return openers
 }
+
+/** The dialog that has the focus: a row of a closing list or sheet opened it. */
+export const dialogWithFocus = (): Element | null =>
+    document.activeElement?.closest("[role=dialog], [role=alertdialog]") ?? null
+
+/** The openers of an overlay that closed after its row had opened this dialog. */
+const inherited = new WeakMap<EventTarget, HTMLElement[]>()
 
 /**
  * Gives the focus back to what had it when the dialog opened. Radix returns it to the dialog's own
@@ -34,7 +41,7 @@ export function useOpenerFocus({onOpenAutoFocus, onCloseAutoFocus, onFocusLost}:
     const capture = useCallback(() => {
         const openers = openersOf(document.activeElement)
         // Between a menu that closes and its button nothing has the focus: keep what was found.
-        if (openers.length) opener.current = openers
+        if (openers.length) opener.current = [...new Set([...openers, ...opener.current])]
     }, [])
     const handlers = {
         // Again here: a menu that opened the dialog has given the focus back by now.
@@ -48,9 +55,17 @@ export function useOpenerFocus({onOpenAutoFocus, onCloseAutoFocus, onFocusLost}:
         onCloseAutoFocus: useCallback(
             (event: Event) => {
                 onCloseAutoFocus?.(event)
-                const back = opener.current.find((node) => node.isConnected)
+                const own = event.target ? (inherited.get(event.target) ?? []) : []
+                const openers = [...opener.current, ...own]
                 opener.current = []
                 if (event.defaultPrevented) return
+                const next = dialogWithFocus()
+                if (next && !openers.some((node) => next.contains(node))) {
+                    inherited.set(next, openers)
+                    event.preventDefault()
+                    return
+                }
+                const back = openers.find((node) => node.isConnected)
                 if (!back) {
                     const active = document.activeElement
                     if (!active || active === document.body) onFocusLost?.()

@@ -1,7 +1,6 @@
 {
     "agent": "Agente",
     "agentHelper": "El agente que ejecuta esta automatización.",
-    "agentSearch": "Busca agentes por nombre o por lo que hacen",
     "runsWhen": "Se ejecuta cuando",
     "kindSchedule": "Con una programación",
     "kindScheduleShort": "Programación",
@@ -54,10 +53,10 @@
     "took": "tardó {{duration}}",
     "newAutomation": "Nueva automatización",
     "saveFailed": "No se pudo guardar esta automatización",
-    "errPickAgent": "Elige el agente que ejecuta esta automatización",
-    "errChooseWhen": "Elige cuándo se ejecuta esta automatización",
-    "errChooseEvent": "Elige el evento con el que se ejecuta esta automatización",
-    "errAgentLoadFailed": "No se pudo cargar este agente.",
+    "errPickAgent": "Elige el agente que ejecuta esta automatización.",
+    "errChooseWhen": "Elige cuándo se ejecuta esta automatización.",
+    "errChooseEvent": "Elige el evento con el que se ejecuta esta automatización.",
+    "errAgentLoadFailed": "No se pudo cargar este agente",
     "createFailed": "No se pudo crear esta automatización",
     "createFailedReconnect": "No se pudo crear esta automatización. Vuelve a conectar la app e inténtalo de nuevo.",
     "createdOn": "Automatización creada: está activada y se ejecutará la próxima vez que toque",
@@ -83,7 +82,7 @@
     "choosesWhen": "Elige cuándo se ejecuta",
     "runsAsYou": "Se ejecutará como tú al guardar",
     "loadingAgent": "Cargando el agente…",
-    "errFilters": "Completa los filtros de este evento",
+    "errFilters": "Completa los filtros de este evento.",
     "loadLastRunFailed": "No se pudo cargar la última ejecución",
     "loadMoreRunsFailed": "No se pudieron cargar más ejecuciones",
     "reconnectApp": "Volver a conectar {{app}}",
@@ -96,5 +95,7 @@
     "changesSaved": "Cambios guardados",
     "helperSchedule": "Se ejecuta a estas horas, en UTC.",
     "fromLastEvent": "Del último evento",
-    "noEventReceived": "Aún no se ha recibido ningún evento"
+    "noEventReceived": "Aún no se ha recibido ningún evento",
+    "events": "Eventos",
+    "searchEvents": "Buscar eventos"
 }

@@ -38,7 +38,8 @@ export interface SidebarConfig {
     disabled?: boolean
     dataTour?: string
     isDynamic?: boolean
-    isLoading?: boolean
+    /** The loading shape of a whole list; "more": of the next rows of a list that shows. */
+    isLoading?: boolean | "more"
     isPlaceholder?: boolean
     /** A heading over the items below it, not a row: no icon, no hover, no click target.
      * A heading that also carries `onClick` is collapsible and draws a caret. */

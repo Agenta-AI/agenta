@@ -13,7 +13,12 @@ import {defineView} from "@agenta/ui/view-stack"
 
 import {lazyView} from "../../DrillInView/SchemaControls/agentTemplate/views/lazyView"
 
-import {ProviderCatalogSkeleton} from "./ProviderCatalogSkeleton"
+import {ProviderAddLoading} from "./ProviderCatalogSkeleton"
+import {
+    BuiltinModelsLoading,
+    ProviderConnectionLoading,
+    ProviderListLoading,
+} from "./providerSkeletons"
 import type {ProviderRequest} from "./useProviderRequest"
 
 export interface ProviderListViewParams {
@@ -38,28 +43,31 @@ export const providerListView = defineView<ProviderListViewParams>({
     id: "project.modelProviders",
     apply: "immediate",
     actionRow: false,
-    Component: lazyView(() => import("./ProviderListViewBody")),
+    Component: lazyView(() => import("./ProviderListViewBody"), createElement(ProviderListLoading)),
 })
 
 export const providerAddView = defineView<ProviderAddViewParams>({
     id: "project.modelProviders.add",
     apply: "immediate",
     actionRow: false,
-    Component: lazyView(
-        () => import("./ProviderAddViewBody"),
-        createElement(ProviderCatalogSkeleton),
-    ),
+    Component: lazyView(() => import("./ProviderAddViewBody"), createElement(ProviderAddLoading)),
 })
 
 export const providerConnectionView = defineView<ProviderConnectionViewParams>({
     id: "project.modelProviders.connection",
     apply: "on_save",
-    Component: lazyView(() => import("./ProviderConnectionViewBody")),
+    Component: lazyView(
+        () => import("./ProviderConnectionViewBody"),
+        ({params}) => createElement(ProviderConnectionLoading, params),
+    ),
 })
 
 export const builtinModelsView = defineView<BuiltinModelsViewParams>({
     id: "project.modelProviders.builtin",
     apply: "immediate",
     actionRow: false,
-    Component: lazyView(() => import("./BuiltinModelsViewBody")),
+    Component: lazyView(
+        () => import("./BuiltinModelsViewBody"),
+        createElement(BuiltinModelsLoading),
+    ),
 })

@@ -40,6 +40,8 @@ export interface KeyCheck {
      * null when the check was skipped, dropped or could not start.
      */
     check: (request: KeyCheckRequest, options?: {force?: boolean}) => Promise<KeyCheckState | null>
+    /** The last check was of this request: it runs, it was answered, or the person stopped it. */
+    covers: (request: KeyCheckRequest) => boolean
     /** Stop: drops the running check, and the same request is not checked again by itself. */
     stop: () => void
     /** An edit of a credential field: drops the running check and the last answer. */
@@ -90,6 +92,11 @@ export function useKeyCheck(): KeyCheck {
         )
     }, [cancel, setState])
 
+    const covers = useCallback((request: KeyCheckRequest) => {
+        const current = stateRef.current
+        return current.phase !== "idle" && current.signature === signatureOf(request)
+    }, [])
+
     const check = useCallback(
         async (
             request: KeyCheckRequest,
@@ -97,9 +104,9 @@ export function useKeyCheck(): KeyCheck {
         ): Promise<KeyCheckState | null> => {
             if (!projectId) return null
             const signature = signatureOf(request)
-            const current = stateRef.current
-            if (!force && current.phase !== "idle" && current.signature === signature) {
-                return current.phase === "checking" && running.current?.signature === signature
+            if (!force && covers(request)) {
+                return stateRef.current.phase === "checking" &&
+                    running.current?.signature === signature
                     ? running.current.answer
                     : null
             }
@@ -112,7 +119,7 @@ export function useKeyCheck(): KeyCheck {
             running.current = {signature, answer}
             return answer
         },
-        [projectId, setState],
+        [covers, projectId, setState],
     )
 
     async function run(
@@ -154,5 +161,5 @@ export function useKeyCheck(): KeyCheck {
         [],
     )
 
-    return {state, check, stop, drop, ready: !!projectId}
+    return {state, check, covers, stop, drop, ready: !!projectId}
 }

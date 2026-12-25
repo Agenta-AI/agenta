@@ -8,6 +8,7 @@ import {timeAgo} from "@agenta/shared/utils"
 /** A real event that an app trigger got, to run the agent with. */
 export interface SampledEvent {
     id: string
+    /** Its message, else the event's name. */
     label: string
     /** "2m ago". */
     time: string
@@ -27,13 +28,13 @@ const keyOf = (delivery: TriggerDelivery) => delivery.id ?? delivery.event_id
 const timeOf = (delivery: TriggerDelivery): number => Date.parse(delivery.created_at ?? "") || 0
 
 const toSample = (delivery: TriggerDelivery, label: string): SampledEvent => {
-    const payload = payloadOf(delivery)
     const at = timeOf(delivery)
     return {
         id: keyOf(delivery),
-        label: getScheduleMessagePreview(payload).trim() || label,
+        // Only the message: the rest of the delivery starts with the event's key.
+        label: getScheduleMessagePreview(delivery.data?.inputs).trim() || label,
         time: at ? timeAgo(at) : "",
-        payload,
+        payload: payloadOf(delivery),
     }
 }
 

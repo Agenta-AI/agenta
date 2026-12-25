@@ -36,7 +36,10 @@ export type EntryMap<T> = Record<number, T>
 /** The longest path: repair a server, its permissions, reconnect, new secret. */
 export const MAX_DEPTH = 4
 
-interface PendingQuestion extends LeaveQuestion {
+/** The view that is asked about, by key: the words come from what it reports now. */
+interface PendingQuestion {
+    key: number
+    saveFailed: boolean
     resolve: (answer: LeaveAnswer) => void
 }
 
@@ -88,7 +91,7 @@ export const useViewStackNav = () => {
     const [titles, setTitles] = useState<EntryMap<string | null>>({})
     const [headers, setHeaders] = useState<EntryMap<ViewHeader>>({})
     const [saving, setSaving] = useState(false)
-    const [question, setQuestion] = useState<PendingQuestion | null>(null)
+    const [pending, setPending] = useState<PendingQuestion | null>(null)
     // Each view that asks gets a dialog of its own, so the focus starts on "Keep editing" again.
     const [asking, setAsking] = useState(0)
     // Which way the last navigation went: the view that shows enters from that side.
@@ -148,31 +151,43 @@ export const useViewStackNav = () => {
     )
 
     const ask = useCallback(
-        (key: number, form: ViewForm, saveFailed: boolean) =>
+        (key: number, saveFailed: boolean) =>
             new Promise<LeaveAnswer>((resolve) => {
-                const name = titlesRef.current[key]
-                const problem: LeaveProblem | undefined = saveFailed
-                    ? {kind: "save-failed"}
-                    : form.blocked === null
-                      ? undefined
-                      : {kind: "invalid", reason: form.blocked}
-                setQuestion({
-                    title: form.leaveTitle,
-                    description:
-                        form.leaveDescription ??
-                        (name ? t("ui.viewStack.leaveLoses", {name}) : undefined),
-                    saveLabel: form.saveLabel,
-                    offer: form.leaveCanSave === false ? "discard-only" : "save",
-                    problem,
+                setPending({
+                    key,
+                    saveFailed,
                     resolve: (answer) => {
                         // The dialog stays while its Save runs.
-                        if (answer !== "save") setQuestion(null)
+                        if (answer !== "save") setPending(null)
                         resolve(answer)
                     },
                 })
             }),
-        [t],
+        [],
     )
+
+    const leaveQuestion = (
+        {saveFailed, resolve}: PendingQuestion,
+        form: ViewForm | undefined,
+        name: string | null | undefined,
+    ): LeaveQuestion & Pick<PendingQuestion, "resolve"> => {
+        // While its Save runs the form may block itself; the question stays as it was asked.
+        const blocked = saving ? null : (form?.blocked ?? null)
+        const problem: LeaveProblem | undefined = saveFailed
+            ? {kind: "save-failed"}
+            : blocked === null
+              ? undefined
+              : {kind: "invalid", reason: blocked}
+        return {
+            title: form?.leaveTitle,
+            description:
+                form?.leaveDescription ?? (name ? t("ui.viewStack.leaveLoses", {name}) : undefined),
+            saveLabel: form?.saveLabel,
+            offer: form?.leaveCanSave === false ? "discard-only" : "save",
+            problem,
+            resolve,
+        }
+    }
 
     /** Set the whole stack. Forms and titles of views that leave go with them. */
     const setStack = useCallback(
@@ -208,10 +223,9 @@ export const useViewStackNav = () => {
             setAsking(key)
             let saveFailed = false
             for (;;) {
-                const form = formsRef.current[key]
                 // Defensive: the navigation lock keeps the view in place while the dialog asks.
-                if (!form) return true
-                const answer = await ask(key, form, saveFailed)
+                if (!formsRef.current[key]) return true
+                const answer = await ask(key, saveFailed)
                 if (answer === "keep") return false
                 if (answer === "discard") return true
                 const result = await runSave(key)
@@ -219,7 +233,7 @@ export const useViewStackNav = () => {
                     saveFailed = true
                     continue
                 }
-                setQuestion(null)
+                setPending(null)
                 // A step of the form worked: the person stays on it, as with "Keep editing".
                 return result === true
             }
@@ -426,6 +440,7 @@ export const useViewStackNav = () => {
     }, [back])
 
     const top = entries.at(-1)
+    const question = pending && leaveQuestion(pending, forms[pending.key], titles[pending.key])
     const dirty = saving || entries.some((entry) => hasUnsavedEdits(entry, forms))
     const depth = entries.length
     const title = (top && titles[top.key]) || null

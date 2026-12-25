@@ -86,6 +86,14 @@ describe("serverErrorMessage", () => {
         expect(serverErrorMessage({response: {data: "<html>502</html>"}})).toBeNull()
         expect(serverErrorMessage({body: "<html>502</html>"})).toBeNull()
     })
+
+    it("hides a 500, a fault nobody wrote a sentence for, and keeps a refusal from another service", () => {
+        const body = {detail: 'relation "secrets" does not exist'}
+        expect(serverErrorMessage({statusCode: 500, body})).toBeNull()
+        expect(serverErrorMessage({response: {status: 500, data: body}})).toBeNull()
+        const offline = {detail: "The runner is offline."}
+        expect(serverErrorMessage({statusCode: 503, body: offline})).toBe("The runner is offline.")
+    })
 })
 
 describe("extractApiErrorMessage — Error instances", () => {

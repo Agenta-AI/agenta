@@ -155,6 +155,7 @@ const SessionListBody = ({
         ),
         list.isPending,
         list.isError,
+        list.isFetching,
         () => void list.refetch(),
     )
 

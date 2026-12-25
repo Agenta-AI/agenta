@@ -40,7 +40,7 @@
     "structuredOutputSchema": "Schema für strukturierte Ausgabe",
     "save": "Speichern",
     "defineJsonSchema": "Definieren Sie das JSON-Schema für die strukturierte Ausgabe. Das Modell gibt Antworten zurück, die diesem Schema entsprechen.",
-    "configCouldNotLoad": "Die Agent-Konfiguration konnte nicht geladen werden.",
+    "configCouldNotLoad": "Die Agent-Konfiguration konnte nicht geladen werden",
     "valueLabel": "Wert",
     "objectWithProperties_one": "Objekt mit {{count}} Eigenschaft (zum Erweitern klicken)",
     "objectWithProperties_other": "Objekt mit {{count}} Eigenschaften (zum Erweitern klicken)",

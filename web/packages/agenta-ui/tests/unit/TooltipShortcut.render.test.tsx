@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import {cleanup, render, screen} from "@testing-library/react"
-import {afterEach, describe, expect, it} from "vitest"
+import {cleanup, fireEvent, render, screen} from "@testing-library/react"
+import {afterEach, describe, expect, it, vi} from "vitest"
 
 import {Kbd} from "../../src/primitives/kbd"
 import {
@@ -53,6 +53,27 @@ describe("Tooltip shortcut", () => {
             </TooltipProvider>,
         )
         expect(document.querySelector('[data-slot="tooltip-shortcut"]')).toBeNull()
+    })
+
+    it("Escape closes it and still reaches what is under it", () => {
+        const escaped = vi.fn()
+        render(
+            <div onKeyDown={(event) => escaped(event.defaultPrevented)}>
+                <TooltipProvider>
+                    <Tooltip defaultOpen>
+                        <TooltipTrigger asChild>
+                            <button type="button">go</button>
+                        </TooltipTrigger>
+                        <TooltipContent>Close</TooltipContent>
+                    </Tooltip>
+                </TooltipProvider>
+            </div>,
+        )
+        const shown = () => document.querySelector('[data-slot="tooltip-content"]')
+        expect(shown()).not.toBeNull()
+        fireEvent.keyDown(screen.getByText("go"), {key: "Escape"})
+        expect(shown()).toBeNull()
+        expect(escaped).toHaveBeenCalledExactlyOnceWith(false)
     })
 
     it("ShortcutKeys prints Kbd caps", () => {

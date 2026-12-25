@@ -405,18 +405,14 @@ export {
 export {
     applySkillUpload,
     mergePastedSkill,
-    readSkillUploadFromDataTransfer,
-    readSkillUploadFromFileList,
     readTextFiles,
-    scanSkillFromDataTransfer,
-    scanSkillFromFileList,
+    readUploadedSkill,
 } from "./SchemaControls/skillUpload"
 export type {
     ParsedSkill,
     SkillScanCandidate,
     SkillUpload,
     SkillUploadMode,
-    SkillUploadScan,
     SkippedFile,
 } from "./SchemaControls/skillUpload"
 export {

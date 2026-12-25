@@ -27,7 +27,20 @@ export function PaneRoot({segments, children}: PaneRootProps) {
     const [slot, setSlot] = useState<HTMLElement | null>(null)
     return (
         <div className="flex h-full min-h-0 min-w-0 flex-col">
-            {header ? <PaneViewHeader {...header} /> : segments}
+            {header ? (
+                // Outside the view in the tree, so its Escape is handled here.
+                <div
+                    className="contents"
+                    onKeyDown={(event) => {
+                        if (header.onBack && isFreeEscape(event))
+                            leaveAfterContent(event, header.onBack)
+                    }}
+                >
+                    <PaneViewHeader {...header} />
+                </div>
+            ) : (
+                segments
+            )}
             <InnerViewContext.Provider value={setHeader}>
                 <PaneFooterSlotContext.Provider value={slot}>
                     <div data-view-body="" className="flex min-h-0 min-w-0 flex-1 flex-col">

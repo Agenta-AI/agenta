@@ -4,7 +4,7 @@ import {CircleNotchIcon} from "@phosphor-icons/react"
 
 import {cn} from "../../foundation/utils/cn"
 import {Button, inferIconSize, type ButtonProps} from "../../primitives/button"
-import {SimpleTooltip} from "../feedback/simple-tooltip"
+import {SteadyTooltip} from "../feedback/simple-tooltip"
 
 /**
  * A Button with a busy state that keeps its idle width, colours and name: the spinner sits over
@@ -62,5 +62,5 @@ export function LoadingButton({
             ) : null}
         </Button>
     )
-    return <SimpleTooltip title={disabledReason ?? tooltip}>{button}</SimpleTooltip>
+    return <SteadyTooltip title={disabledReason ?? tooltip}>{button}</SteadyTooltip>
 }

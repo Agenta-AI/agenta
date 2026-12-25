@@ -15,7 +15,7 @@ export const ChatUnreachable = ({
 }) => {
     const t = useT(chatMobileScreenCatalog)
     return (
-        <div className="m-auto">
+        <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
             <ErrorBlock
                 title={title ?? t("chat.mobileScreen.unreachableTitle")}
                 description={t("chat.mobileScreen.unreachableDescription")}

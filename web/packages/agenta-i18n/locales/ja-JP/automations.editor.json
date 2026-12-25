@@ -1,7 +1,6 @@
 {
     "agent": "エージェント",
     "agentHelper": "この自動化が実行するエージェントです。",
-    "agentSearch": "名前や役割でエージェントを検索",
     "runsWhen": "実行のタイミング",
     "kindSchedule": "スケジュールで",
     "kindScheduleShort": "スケジュール",
@@ -52,10 +51,10 @@
     "took": "所要時間 {{duration}}",
     "newAutomation": "新しい自動化",
     "saveFailed": "この自動化を保存できませんでした",
-    "errPickAgent": "この自動化が実行するエージェントを選択してください",
-    "errChooseWhen": "この自動化を実行するタイミングを選択してください",
-    "errChooseEvent": "この自動化を実行するイベントを選択してください",
-    "errAgentLoadFailed": "このエージェントを読み込めませんでした。",
+    "errPickAgent": "この自動化が実行するエージェントを選択してください。",
+    "errChooseWhen": "この自動化を実行するタイミングを選択してください。",
+    "errChooseEvent": "この自動化を実行するイベントを選択してください。",
+    "errAgentLoadFailed": "このエージェントを読み込めませんでした",
     "createFailed": "この自動化を作成できませんでした",
     "createFailedReconnect": "この自動化を作成できませんでした。アプリを再接続して、もう一度お試しください。",
     "createdOn": "自動化を作成しました。オンになっており、次の予定時刻に実行されます",
@@ -81,7 +80,7 @@
     "choosesWhen": "実行タイミングを選択",
     "runsAsYou": "保存するとあなたとして実行されます",
     "loadingAgent": "エージェントを読み込み中…",
-    "errFilters": "このイベントのフィルターを入力してください",
+    "errFilters": "このイベントのフィルターを入力してください。",
     "loadLastRunFailed": "前回の実行を読み込めませんでした",
     "loadMoreRunsFailed": "実行をさらに読み込めませんでした",
     "reconnectApp": "{{app}} を再接続",
@@ -94,5 +93,7 @@
     "changesSaved": "変更を保存しました",
     "helperSchedule": "この時刻に実行されます（UTC）。",
     "fromLastEvent": "直近のイベントから",
-    "noEventReceived": "イベントはまだ届いていません"
+    "noEventReceived": "イベントはまだ届いていません",
+    "events": "イベント",
+    "searchEvents": "イベントを検索"
 }

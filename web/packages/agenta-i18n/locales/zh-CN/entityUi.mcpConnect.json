@@ -58,5 +58,7 @@
     "tryAnotherName": "请尝试其他名称。",
     "reachable": "可访问",
     "copied": "已复制",
-    "hideResponse": "隐藏响应"
+    "hideResponse": "隐藏响应",
+    "connectMcpServer": "连接 MCP 服务器",
+    "reconnectName": "重新连接 {{name}}"
 }

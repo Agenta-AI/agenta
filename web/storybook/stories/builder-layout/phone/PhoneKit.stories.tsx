@@ -1,9 +1,9 @@
 import {useEffect, useState, type ReactNode} from "react"
 
 import {NavMenu, SidebarLayoutContext, type NavItem} from "@agenta/navigation-ui"
-import {BottomSheetMenu, PhonePrimaryAction, PhoneScreenHeader} from "@agenta/ui/phone"
+import {PanePinnedAction, PaneShell} from "@agenta/ui/pane"
+import {BottomSheetMenu, PhoneScreenHeader} from "@agenta/ui/phone"
 import {Button, Sheet, SheetContent, SheetTitle} from "@agenta/ui/ui"
-import {PaneShell} from "@agenta/ui/pane"
 import {
     defineView,
     useViewForm,
@@ -125,9 +125,9 @@ const ListScreen = () => (
                     <CaretRight size={14} className="shrink-0 text-colorTextTertiary" />
                 </button>
             ))}
-            <PhonePrimaryAction icon={<Plus size={14} />} onClick={() => {}}>
-                Add integration
-            </PhonePrimaryAction>
+        </div>
+        <div data-part-size="phone">
+            <PanePinnedAction icon={<Plus />} label="Add integration" onSelect={() => {}} />
         </div>
     </Phone>
 )

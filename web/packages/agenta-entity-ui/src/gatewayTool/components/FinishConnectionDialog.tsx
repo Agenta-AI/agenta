@@ -19,7 +19,7 @@ export const FinishConnectionDialog = ({
     name: string
     /** An API-key connection: no sign-in to reopen, so it can only be deleted and reconnected. */
     apiKey: boolean
-    /** Starts the provider's sign-in; resolves once its window is open. */
+    /** Starts the provider's sign-in and tells its own failure; ends once the window is open, or gone. */
     onAuthorize: () => Promise<void>
     /** Absent for someone who may not delete the connection. */
     onDelete?: () => void
@@ -29,13 +29,20 @@ export const FinishConnectionDialog = ({
     const [authorizing, setAuthorizing] = useState(false)
     const authorize = async () => {
         setAuthorizing(true)
-        await onAuthorize()
-        onClose()
+        try {
+            await onAuthorize()
+            onClose()
+        } catch {
+            setAuthorizing(false)
+        }
+    }
+    const close = () => {
+        if (!authorizing) onClose()
     }
     return (
         <PaneDialog
             open
-            onClose={onClose}
+            onClose={close}
             title={t("entityUi.toolConnections.finishConnecting", {name})}
             description={t(
                 apiKey
@@ -48,6 +55,7 @@ export const FinishConnectionDialog = ({
                         <Button
                             variant="ghost"
                             className="mr-auto text-destructive hover:text-destructive"
+                            disabled={authorizing}
                             onClick={() => {
                                 onClose()
                                 onDelete()
@@ -56,7 +64,7 @@ export const FinishConnectionDialog = ({
                             {t("entityUi.toolConnections.delete")}
                         </Button>
                     ) : null}
-                    <Button variant="ghost" onClick={onClose}>
+                    <Button variant="ghost" disabled={authorizing} onClick={close}>
                         {t("common.cancel")}
                     </Button>
                     {apiKey ? null : (

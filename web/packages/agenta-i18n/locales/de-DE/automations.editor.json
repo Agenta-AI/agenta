@@ -1,7 +1,6 @@
 {
     "agent": "Agent",
     "agentHelper": "Der Agent, den diese Automatisierung ausführt.",
-    "agentSearch": "Agents nach Name oder Aufgabe suchen",
     "runsWhen": "Wird ausgeführt, wenn",
     "kindSchedule": "Nach Zeitplan",
     "kindScheduleShort": "Zeitplan",
@@ -53,10 +52,10 @@
     "took": "dauerte {{duration}}",
     "newAutomation": "Neue Automatisierung",
     "saveFailed": "Diese Automatisierung konnte nicht gespeichert werden",
-    "errPickAgent": "Wählen Sie den Agent, den diese Automatisierung ausführt",
-    "errChooseWhen": "Legen Sie fest, wann diese Automatisierung läuft",
-    "errChooseEvent": "Wählen Sie das Ereignis, bei dem diese Automatisierung läuft",
-    "errAgentLoadFailed": "Dieser Agent konnte nicht geladen werden.",
+    "errPickAgent": "Wählen Sie den Agent, den diese Automatisierung ausführt.",
+    "errChooseWhen": "Legen Sie fest, wann diese Automatisierung läuft.",
+    "errChooseEvent": "Wählen Sie das Ereignis, bei dem diese Automatisierung läuft.",
+    "errAgentLoadFailed": "Dieser Agent konnte nicht geladen werden",
     "createFailed": "Diese Automatisierung konnte nicht erstellt werden",
     "createFailedReconnect": "Diese Automatisierung konnte nicht erstellt werden. Verbinden Sie die App erneut und versuchen Sie es noch einmal.",
     "createdOn": "Automatisierung erstellt – sie ist eingeschaltet und läuft zum nächsten Zeitpunkt",
@@ -82,7 +81,7 @@
     "choosesWhen": "Wähle, wann sie läuft",
     "runsAsYou": "Läuft nach dem Speichern als du",
     "loadingAgent": "Agent wird geladen…",
-    "errFilters": "Fülle die Filter dieses Ereignisses aus",
+    "errFilters": "Füllen Sie die Filter dieses Ereignisses aus.",
     "loadLastRunFailed": "Die letzte Ausführung konnte nicht geladen werden",
     "loadMoreRunsFailed": "Weitere Ausführungen konnten nicht geladen werden",
     "reconnectApp": "{{app}} neu verbinden",
@@ -95,5 +94,7 @@
     "changesSaved": "Änderungen gespeichert",
     "helperSchedule": "Läuft zu diesen Zeiten, in UTC.",
     "fromLastEvent": "Aus dem letzten Ereignis",
-    "noEventReceived": "Noch kein Ereignis empfangen"
+    "noEventReceived": "Noch kein Ereignis empfangen",
+    "events": "Ereignisse",
+    "searchEvents": "Ereignisse suchen"
 }

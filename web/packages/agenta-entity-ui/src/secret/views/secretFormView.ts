@@ -1,8 +1,12 @@
+import {createElement} from "react"
+
 import {toEnvVarName} from "@agenta/shared/utils"
 import {defineView} from "@agenta/ui/view-stack"
 
 import {lazyView} from "../../DrillInView/SchemaControls/agentTemplate/views/lazyView"
 import type {SavedSecret} from "../SecretForm"
+
+import {SecretFormLoading} from "./SecretFormLoading"
 
 export interface SecretFormViewParams {
     /** The name the form opens with; the slug follows it. */
@@ -31,5 +35,5 @@ export const secretFormView = defineView<SecretFormViewParams, SavedSecret>({
     id: "secret.form",
     apply: "on_save",
     keepsParents: true,
-    Component: lazyView(() => import("./SecretFormViewBody")),
+    Component: lazyView(() => import("./SecretFormViewBody"), createElement(SecretFormLoading)),
 })

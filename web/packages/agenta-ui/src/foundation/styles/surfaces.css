@@ -852,17 +852,6 @@
     }
 }
 
-/* Loading shapes in the pane breathe together, a little faster and lighter than elsewhere. */
-@keyframes ag-pane-skeleton {
-    50% {
-        opacity: 0.6;
-    }
-}
-
-[data-pane] :is([data-slot="skeleton-block"], [data-slot="skeleton-avatar"]) {
-    animation: ag-pane-skeleton 1.2s var(--ease-in-out) infinite;
-}
-
 /* A pane dialog on a phone is a bottom sheet (`PaneDialog`, `ViewDialogHost`). */
 [data-pane-sheet][data-state="open"] {
     animation: ag-menu-sheet-in var(--duration-base) var(--ease-out);

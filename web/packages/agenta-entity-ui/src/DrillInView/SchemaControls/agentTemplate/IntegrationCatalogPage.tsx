@@ -15,6 +15,7 @@ import {
     Banner,
     EmptyBlock,
     IconTile,
+    LoadErrorRow,
     RowMenuItems,
     ScopeChip,
     SimpleTooltip,
@@ -96,7 +97,6 @@ export function IntegrationCatalogPage({
     })
     const own = useConnectionVerbs({canManage: true, onAsk: confirmConnectionAction})
     const [detail, setDetail] = useState<Detail | null>(null)
-    const [retrying, setRetrying] = useState(false)
 
     const showsUser = Boolean(yours) && owner !== "project"
     const personal = showsUser ? catalog.personal : []
@@ -149,11 +149,8 @@ export function IntegrationCatalogPage({
                     actions={[
                         {
                             label: t("common.retry"),
-                            busy: retrying,
-                            onSelect: () => {
-                                setRetrying(true)
-                                void catalog.refetch().finally(() => setRetrying(false))
-                            },
+                            busy: catalog.retrying,
+                            onSelect: catalog.retry,
                         },
                     ]}
                 >
@@ -225,10 +222,18 @@ export function IntegrationCatalogPage({
                     )}
                     <ScrollSentinel
                         onVisible={catalog.requestMore}
-                        hasMore={catalog.hasNextPage}
+                        hasMore={catalog.hasNextPage && !catalog.pageFailed}
                         isFetching={catalog.isFetchingNextPage}
                     />
-                    {catalog.isFetchingNextPage ? <CatalogRowSkeleton count={2} /> : null}
+                    {catalog.pageFailed ? (
+                        <LoadErrorRow
+                            text={t("entityUi.integrationDrawer.moreAppsUnavailable")}
+                            onRetry={catalog.retry}
+                            retrying={catalog.retrying}
+                        />
+                    ) : catalog.isFetchingNextPage ? (
+                        <CatalogRowSkeleton count={2} />
+                    ) : null}
                 </div>
             ) : null}
             {detail ? (

@@ -127,6 +127,7 @@ export {
 
 export {
     workflowAgentTemplateOverlayAtomFamily,
+    workflowBuildKitOverlayAtomFamily,
     workflowBuildKitUiStateAtomFamily,
     agentaToolsAccessAtom,
     workflowBuildKitScopeAtomFamily,

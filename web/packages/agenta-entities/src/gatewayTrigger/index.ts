@@ -115,6 +115,7 @@ export {
 } from "./core/eventMessageTemplate"
 export {eventFieldsFromSchema, selectorLabel} from "./core/eventFields"
 export type {EventField} from "./core/eventFields"
+export {eventName, eventWords} from "./core/eventNames"
 export {addsEventText, includesEvent, renderMessagePreview} from "./core/eventPreview"
 export {latestDeliveryEvent} from "./core/latestDeliveryEvent"
 export {previewValue, resolveSelectorPreview} from "./core/selectorPreview"

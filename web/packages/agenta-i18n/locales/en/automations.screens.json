@@ -37,5 +37,9 @@
     "deletedBody": "Its past runs stay in your history.",
     "deletedCloseTab": "Its past runs stay in your history. Close this tab to go back.",
     "deleteAutomation": "Delete automation",
-    "loadingOne": "Loading the automation"
+    "loadingOne": "Loading the automation",
+    "leaveNewTitle": "Leave the automation draft?",
+    "leaveNewMessage": "The trigger and the first step are not saved.",
+    "needsInstruction": "{{name}} needs an instruction to run.",
+    "needsAgent": "{{name}} needs an agent to run."
 }

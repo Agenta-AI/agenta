@@ -928,8 +928,8 @@ sources disagree.
 
 | State | Name | Board | Size | Component | Props or state | Coverage |
 |---|---|---|---|---|---|---|
-| R-c3-056 | Phone · Skills screen | config_sm_4 | compact window | SkillsSection (phone screen) + PhonePrimaryAction | layout.kind='phone'; no trash; built-in row badge 'Built-in'; pinned 'Add skill' | CF-3014 CF-3031 |
-| R-c3-057 | Phone · Skills screen, empty | config_sm_4 | compact window | SkillsSection (phone screen) > EmptyRow + PhonePrimaryAction | layout.kind='phone'; skills=[] | CF-3013 |
+| R-c3-056 | Phone · Skills screen | config_sm_4 | compact window | SkillsSection (phone screen) + PanePinnedAction | layout.kind='phone'; no trash; built-in row badge 'Built-in'; pinned 'Add skill' | CF-3014 CF-3031 |
+| R-c3-057 | Phone · Skills screen, empty | config_sm_4 | compact window | SkillsSection (phone screen) > EmptyRow + PanePinnedAction | layout.kind='phone'; skills=[] | CF-3013 |
 | R-c3-070 | Phone · skill view, read-only | config_sm_5 | compact window | SkillViewBody > SkillEditor | layout.kind='phone', readOnly; no hero, no footer; bar actions Files + Download | CF-3062 CF-3089 CF-3134 CF-3141 CF-3153 CF-3157 CF-3070 |
 | R-c3-071 | Phone · Download skill | config_sm_5 | compact window | PaneViewHeader (phone) > SkillActionsMenu | layout.kind='phone', actions=[download] -> one direct icon button 'Download skill' | CF-3076 |
 | R-c4-012 | Add skills · phone | config_sm_5 | compact window | AddSkillsBody > SearchInput + ListGroup + ListRow | layout.kind='phone'; 'New skill' button under the search; row actions always shown (hover: none) | CF-3543 |
@@ -1087,10 +1087,10 @@ sources disagree.
 
 | State | Name | Board | Size | Component | Props or state | Coverage |
 |---|---|---|---|---|---|---|
-| R-c5-044 | Phone · editor list | automations_sm_1 | compact window | AutomationsTab > AutomationList (automation-ui) | layout.kind "phone", canEdit true; AutomationRow right = switch; PhonePrimaryAction "Add automation" | CF-4009 CF-4137 CF-4138 CF-4139 CF-4140 CF-4144 CF-4145 CF-4146 CF-4147 CF-4149 CF-4151 CF-4152 CF-4154 |
-| R-c5-045 | Phone · viewer | automations_sm_1 | compact window | AutomationsTab > AutomationList | layout.kind "phone", canEdit false; right = badge Paused or none; no PhonePrimaryAction | CF-4150 CF-4153 |
-| R-c5-046 | Phone · empty | automations_sm_1 | compact window | AutomationsTab > AutomationList > EmptyBlock | layout.kind "phone", both loads ready, 0 rows; PhonePrimaryAction per Spec | CF-4141 CF-4519 |
-| R-c5-047 | Phone · loading | automations_sm_1 | compact window | AutomationListSkeleton | layout.kind "phone", both loads loading; PhonePrimaryAction stays for an editor | CF-4142 |
+| R-c5-044 | Phone · editor list | automations_sm_1 | compact window | AutomationsTab > AutomationList (automation-ui) | layout.kind "phone", canEdit true; AutomationRow right = switch; PanePinnedAction "Add automation" | CF-4009 CF-4137 CF-4138 CF-4139 CF-4140 CF-4144 CF-4145 CF-4146 CF-4147 CF-4149 CF-4151 CF-4152 CF-4154 |
+| R-c5-045 | Phone · viewer | automations_sm_1 | compact window | AutomationsTab > AutomationList | layout.kind "phone", canEdit false; right = badge Paused or none; no PanePinnedAction | CF-4150 CF-4153 |
+| R-c5-046 | Phone · empty | automations_sm_1 | compact window | AutomationsTab > AutomationList > EmptyBlock | layout.kind "phone", both loads ready, 0 rows; PanePinnedAction per Spec | CF-4141 CF-4519 |
+| R-c5-047 | Phone · loading | automations_sm_1 | compact window | AutomationListSkeleton | layout.kind "phone", both loads loading; PanePinnedAction stays for an editor | CF-4142 |
 | R-c5-048 | Phone · load error | automations_sm_1 | compact window | AutomationsTab > AutomationList > ErrorBlock (row) | layout.kind "phone", schedules ready, subscriptions error | CF-4143 |
 | R-c5-049 | Phone, switch toast | automations_sm_1 | compact window | AutomationsTab > PaneToaster | useAutomationToggle success toast; row switch already off | CF-4148 |
 | R-c5-079 | Phone · Runs when sheet | automations_sm_1 | compact window | AutomationRunsWhenField > PickerOverlay (bottom sheet) | layout.kind "phone", kind schedule, open; footer Done and Cancel | CF-4231 CF-4242 CF-4243 |
@@ -1112,8 +1112,8 @@ sources disagree.
 |---|---|---|---|---|---|---|
 | R-c5-001 | Playground · Automations tab (editor) | config_automations_1 | pane | AutomationsTab > AutomationList | Playground host, canEdit true, both loads ready | CF-4001 CF-4006 CF-4008 CF-4010 CF-4005 CF-4016 CF-4017 CF-4035 CF-4038 CF-4040 CF-4042 CF-4049 CF-4050 CF-4051 CF-4053 CF-4055 CF-4061 CF-4064 CF-4074 CF-4080 |
 | R-c5-002 | Builder · agent tab on Automations | config_automations_1 | pane | AutomationsTab > AutomationList | Builder host (AgentPane), canEdit true, both loads ready | CF-4002 |
-| R-c5-003 | Builder · revision still loading | config_automations_1 | pane | AgentPane > AutomationListSkeleton | Builder host, revisionId null, revision query pending | CF-4003 CF-4041 |
-| R-c5-004 | Builder · revision failed to load | config_automations_1 | pane | AgentPane > Banner | tone destructive, "Could not load this agent.", onRetry = revision refetch | CF-4004 |
+| R-c5-003 | Builder · revision still loading | config_automations_1 | pane | AgentPane > AutomationsTab > AutomationGroup | Builder host, revisionId null, revision query pending | CF-4003 CF-4041 |
+| R-c5-004 | Builder · revision failed to load | config_automations_1 | pane | AgentPane > PaneLoadFailed > ErrorBlock | "Could not load this agent", Retry busy while it reads | CF-4004 |
 | R-c5-005 | Read-only · viewer | config_automations_1 | pane | AutomationsTab > AutomationList | canEdit false; rows have no onOpen; row menu = Run history only; no "+" | CF-4007 CF-4018 CF-4044 CF-4048 |
 
 ### Automations · Automations list, desktop
@@ -1300,7 +1300,7 @@ sources disagree.
 | R-c5-125 | Catalog · loading, no match | config_automations_12 | pane | TriggerCatalogViewBody > EmptyBlock | search with no match | CF-4392 CF-4393 |
 | R-c5-126 | Catalog · choose an event | config_automations_12 | pane | TriggerAppViewBody | connected app, events ready | CF-4396 CF-4397 CF-4399 CF-9523 CF-4409 |
 | R-c5-127 | Catalog · app not connected | config_automations_12 | pane | TriggerAppViewBody | app not connected: rows disabled, tooltip; Connect in the hero | CF-4398 |
-| R-c5-128 | Catalog · events empty or no match | config_automations_12 | pane | TriggerAppViewBody > EmptyBlock | search with no match \| app with 0 events | CF-9522 |
+| R-c5-128 | Catalog · events empty or no match | config_automations_12 | pane | TriggerAppViewBody > EventList > EmptyBlock | search with no match \| app with 0 events | CF-9522 |
 | R-c5-129 | Connect dialog | config_automations_12 | pane | TriggerConnectDialog | idle, 2 auth modes | CF-4400 |
 | R-c5-130 | Connect dialog · name missing | config_automations_12 | pane | TriggerConnectDialog | name missing: field error | CF-4401 |
 | R-c5-131 | Connect dialog · connecting | config_automations_12 | pane | TriggerConnectDialog | connecting: LoadingButton, Cancel disabled | CF-4402 CF-4403 |
@@ -1341,7 +1341,7 @@ sources disagree.
 |---|---|---|---|---|---|---|
 | R-c5-149 | Builder · automation tab | config_automations_15 | pane | AutomationTabContent > AutomationViewBody | Builder automation tab, stack root (no PaneViewHeader): ··· in ItemHero | CF-4470 CF-4472 CF-4473 CF-4478 |
 | R-c5-150 | Builder · automation tab loading | config_automations_15 | pane | AutomationTabContent > AutomationViewSkeleton | root, loading; PaneTab status "loading" | CF-4471 |
-| R-c5-151 | Builder · automation tab failed | config_automations_15 | pane | AutomationTabContent > Banner | root, load error, Retry | CF-4474 |
+| R-c5-151 | Builder · automation tab failed | config_automations_15 | pane | AutomationTabContent > AutomationViewBody > ErrorBlock | root, load error, Retry | CF-4474 |
 | R-c5-152 | Builder · automation deleted | config_automations_15 | pane | AutomationTabContent > EmptyBlock | root, missing (404), no action | CF-4475 |
 
 ### Automations · Agent Automations page
@@ -1353,7 +1353,7 @@ sources disagree.
 | R-c5-155 | Agent page · loading | config_automations_15 | pane | AgentAutomationsScreen > AutomationsTab > AutomationList | layout.kind "page", loading or roster loading | CF-4481 |
 | R-c5-156 | Agent page · error | config_automations_15 | pane | AgentAutomationsScreen > AutomationsTab > AutomationList > Banner | error; Retry | CF-4482 |
 | R-c5-157 | Agent page · first run | config_automations_15 | pane | AgentAutomationsScreen > AutomationsTab > AutomationList > EmptyBlock | 0 automations, no search, agentId set; + New automation | CF-4483 |
-| R-c5-158 | Agent page · filter menu | config_automations_15 | pane | AutomationFilterMenu | open at the default; group "type" | CF-4488 |
+| R-c5-158 | Agent page · filter menu | config_automations_15 | pane | AutomationFilterMenu > FilterMenu flat | open at the default; group "type" | CF-4488 |
 | R-c5-159 | Agent page · no match | config_automations_15 | pane | AutomationNoMatch | term set \| filters hide all | CF-4490 CF-4491 |
 | R-c5-160 | Agent page · cards | config_automations_15 | pane | AgentAutomationsScreen > AutomationsTab > AutomationList > AutomationCard | view.mode "cards" | CF-4497 CF-4509 |
 | R-c5-161 | Agent page · row menu | config_automations_16 | pane | AutomationRowMenu | kind event, active, page host | CF-4502 CF-4503 CF-4506 CF-4507 CF-4510 CF-4505 |

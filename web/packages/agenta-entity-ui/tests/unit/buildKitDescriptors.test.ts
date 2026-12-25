@@ -36,12 +36,6 @@ describe("describeBuildKitPlatformTool", () => {
         expect(descriptor.name).toBe(name)
         expect(descriptor.description).not.toMatch(/drive/i)
     })
-
-    it("carries no internal type tag and renders the name as prose", () => {
-        const descriptor = describeBuildKitPlatformTool("query_spans")
-        expect(descriptor.tags).toEqual([])
-        expect(descriptor.monoName).toBe(false)
-    })
 })
 
 describe("describeBuildKitEmbed", () => {

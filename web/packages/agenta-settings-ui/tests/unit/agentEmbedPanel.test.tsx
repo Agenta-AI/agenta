@@ -127,7 +127,8 @@ import {
     embedAssistantPrompt,
 } from "../../src/publish/embedApi"
 
-const SCOPE = {queryParams: {project_id: "proj-1"}}
+// Each call is sent once: a write must not run again, and a read has its query's retry.
+const SCOPE = {queryParams: {project_id: "proj-1"}, maxRetries: 0}
 
 const embedRow = (id: string, extra: Record<string, unknown> = {}) => ({
     id,

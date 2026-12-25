@@ -12,6 +12,7 @@ import {
     type SessionActionFailure,
     type SessionActionTarget,
     type SessionActionWords,
+    type SessionLinkResult,
     type SessionMenuEntry,
 } from "@agenta/sessions-ui"
 import {usePaneToast} from "@agenta/ui/pane"
@@ -101,12 +102,24 @@ export const BuilderChatTitle = ({
         },
         [showFailure, t],
     )
+    const onLinkResult = useCallback(
+        (result: SessionLinkResult) => {
+            switch (result) {
+                case "copied":
+                    return void toast.show({kind: "success", text: t("builder.page.linkCopied")})
+                case "failed":
+                    return void toast.show({kind: "error", text: t("builder.page.copyFailed")})
+                case "no-link":
+                    return void toast.show({kind: "info", text: t("builder.page.noLink")})
+            }
+        },
+        [t, toast],
+    )
     const words = useMemo<SessionActionWords>(
         () => ({
             deleteTitle: t("builder.page.deleteTitle"),
             deleteBody: (name) =>
                 name ? t("builder.page.deleteBody", {name}) : t("builder.page.deleteUnnamed"),
-            noLink: t("builder.page.noLink"),
         }),
         [t],
     )
@@ -115,6 +128,7 @@ export const BuilderChatTitle = ({
         onRemoved,
         currentUserId: userId,
         onFailed,
+        onLinkResult,
         words,
     })
     const target = useMemo<SessionActionTarget>(

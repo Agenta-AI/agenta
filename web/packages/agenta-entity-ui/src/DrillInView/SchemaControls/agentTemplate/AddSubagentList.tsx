@@ -147,7 +147,6 @@ export function AddSubagentList({options, load, onAdd, onRemove}: AddSubagentLis
                                       name: option.name,
                                   }),
                                   icon: <Plus />,
-                                  always: phone,
                                   onSelect: addThis,
                               },
                           ]

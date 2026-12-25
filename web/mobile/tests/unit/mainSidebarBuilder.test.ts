@@ -53,7 +53,7 @@ describe("the builder in the main sidebar", () => {
 
     it("starts a new builder chat by its link alone, without changing the sidebar", () => {
         const add = mobileSessionsEntity.groupAddLink?.(builderGroup, P)
-        expect(add).toMatchObject({link: `${P}/builder`, label: "New session"})
+        expect(add).toMatchObject({link: `${P}/builder`, label: "New chat"})
         expect(add?.onClick).toBeUndefined()
     })
 

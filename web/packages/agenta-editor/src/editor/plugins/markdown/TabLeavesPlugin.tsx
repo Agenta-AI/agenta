@@ -12,23 +12,25 @@ import {
     BLUR_COMMAND,
     CLICK_COMMAND,
     COMMAND_PRIORITY_CRITICAL,
+    COMMAND_PRIORITY_LOW,
+    INDENT_CONTENT_COMMAND,
     KEY_DOWN_COMMAND,
     KEY_ESCAPE_COMMAND,
     KEY_TAB_COMMAND,
     mergeRegister,
+    OUTDENT_CONTENT_COMMAND,
     type LexicalNode,
 } from "lexical"
 
 const usesTab = (node: LexicalNode) =>
     $isListItemNode(node) || $isCodeNode(node) || $isTableCellNode(node)
 
-/** Tab has a use of its own at the caret: it nests, indents or goes to the next cell. */
-const $tabHasUse = () => {
+/** What gives Tab a use of its own at the caret: it nests, indents or goes to the next cell. */
+const $tabUse = (): LexicalNode | null => {
     const selection = $getSelection()
-    return (
-        $isRangeSelection(selection) &&
-        $findMatchingParent(selection.anchor.getNode(), usesTab) !== null
-    )
+    return $isRangeSelection(selection)
+        ? $findMatchingParent(selection.anchor.getNode(), usesTab)
+        : null
 }
 
 /**
@@ -53,17 +55,29 @@ export function TabLeavesPlugin() {
             editor.registerCommand(
                 KEY_ESCAPE_COMMAND,
                 (event) => {
-                    if (released || !$tabHasUse()) return hold()
+                    if (released || !$tabUse()) return hold()
                     released = true
                     event.preventDefault()
                     return true
                 },
                 COMMAND_PRIORITY_CRITICAL,
             ),
+            // The default handler drops the focus. The host's Escape can ask a question first, and the
+            // focus then comes back here.
+            editor.registerCommand(KEY_ESCAPE_COMMAND, () => true, COMMAND_PRIORITY_LOW),
             editor.registerCommand(
                 KEY_TAB_COMMAND,
                 // Taken with no preventDefault: the browser moves the focus.
-                () => released || !$tabHasUse(),
+                (event) => {
+                    const use = released ? null : $tabUse()
+                    if (!$isListItemNode(use)) return use === null
+                    // The default handler types a tab when the caret is inside the item's text.
+                    event.preventDefault()
+                    return editor.dispatchCommand(
+                        event.shiftKey ? OUTDENT_CONTENT_COMMAND : INDENT_CONTENT_COMMAND,
+                        undefined,
+                    )
+                },
                 COMMAND_PRIORITY_CRITICAL,
             ),
             editor.registerCommand(CLICK_COMMAND, hold, COMMAND_PRIORITY_CRITICAL),

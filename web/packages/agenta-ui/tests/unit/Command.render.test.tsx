@@ -43,6 +43,23 @@ const Palette = ({onSelect}: {onSelect?: (value: string) => void}) => (
 )
 
 describe("Command", () => {
+    it("leaves Enter on a button in the list to that button", () => {
+        const onSelect = vi.fn()
+        render(
+            <Command>
+                <CommandList>
+                    <button type="button">Retry</button>
+                    <CommandItem value="create" onSelect={onSelect}>
+                        Create new secret
+                    </CommandItem>
+                </CommandList>
+            </Command>,
+        )
+        // False when a handler prevented the key, and the button then gets no click.
+        expect(fireEvent.keyDown(screen.getByText("Retry"), {key: "Enter"})).toBe(true)
+        expect(onSelect).not.toHaveBeenCalled()
+    })
+
     it("renders the parts with their slots and the group heading", () => {
         render(<Palette />)
         expect(document.querySelector('[data-slot="command"]')).not.toBeNull()

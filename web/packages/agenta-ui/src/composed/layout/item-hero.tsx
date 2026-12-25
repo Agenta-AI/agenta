@@ -11,7 +11,7 @@ export type ItemHeroEditable = Omit<
 > & {
     value: string
     onChange: (next: string) => void
-    /** Marks the field and shows under the title, in the place of the meta line. */
+    /** Marks the field and shows under the hero; the meta line stays. */
     error?: string
     /** One click that fixes the error ("Use weekly-report"), at the end of its line. */
     errorAction?: {label: string; onSelect: () => void}
@@ -61,7 +61,7 @@ export function ItemHero({mark, title, editable, meta, status, actions, classNam
                     aria-invalid={error ? true : input["aria-invalid"]}
                     aria-describedby={error ? errorId : input["aria-describedby"]}
                     className={cn(
-                        "-mx-1 box-border h-6 min-w-0 max-w-full truncate rounded-sm border border-solid bg-transparent px-1 py-0 font-[inherit] text-title font-semibold text-foreground [field-sizing:content]",
+                        "-mx-1 box-border h-6 min-w-0 max-w-[calc(100%+0.5rem)] truncate rounded-sm border border-solid bg-transparent px-1 py-0 font-[inherit] text-title font-semibold text-foreground [field-sizing:content]",
                         "transition-colors duration-[var(--duration-fast)] motion-reduce:transition-none",
                         "placeholder:font-medium placeholder:text-muted-foreground focus-ring-field disabled:opacity-60",
                         error ? "border-destructive" : "border-transparent",
@@ -80,7 +80,7 @@ export function ItemHero({mark, title, editable, meta, status, actions, classNam
             </h2>
         )
     }
-    return (
+    const hero = (
         <div data-slot="item-hero" className={cn("flex min-w-0 items-center gap-3", className)}>
             <span aria-hidden className="flex shrink-0">
                 {mark}
@@ -90,26 +90,34 @@ export function ItemHero({mark, title, editable, meta, status, actions, classNam
                     {name}
                     {status}
                 </div>
-                {error ? (
-                    <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-2 text-meta">
-                        <span id={errorId} className="text-destructive">
-                            {error}
-                        </span>
-                        {editable?.errorAction ? (
-                            <button
-                                type="button"
-                                onClick={editable.errorAction.onSelect}
-                                className="min-w-0 cursor-pointer truncate rounded-sm border-0 bg-transparent p-0 font-[inherit] text-meta text-foreground underline underline-offset-2 focus-ring"
-                            >
-                                {editable.errorAction.label}
-                            </button>
-                        ) : null}
-                    </div>
-                ) : meta ? (
+                {meta ? (
                     <div className="min-w-0 text-meta text-muted-foreground">{meta}</div>
                 ) : null}
             </div>
             {actions ? <span className="flex shrink-0 items-center gap-1.5">{actions}</span> : null}
+        </div>
+    )
+    if (!editable) return hero
+    return (
+        // One root with and without an error, so the field keeps the focus.
+        <div className="flex min-w-0 flex-col gap-1">
+            {hero}
+            {error ? (
+                <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-2 text-meta">
+                    <span id={errorId} className="text-destructive">
+                        {error}
+                    </span>
+                    {editable.errorAction ? (
+                        <button
+                            type="button"
+                            onClick={editable.errorAction.onSelect}
+                            className="min-w-0 cursor-pointer truncate rounded-sm border-0 bg-transparent p-0 font-[inherit] text-meta text-foreground underline underline-offset-2 focus-ring"
+                        >
+                            {editable.errorAction.label}
+                        </button>
+                    ) : null}
+                </div>
+            ) : null}
         </div>
     )
 }

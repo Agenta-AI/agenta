@@ -48,9 +48,9 @@ describe("describeTool (built-in tools)", () => {
     })
 
     it("still describes a function tool by its function name", () => {
-        const descriptor = describeTool({type: "function", function: {name: "get_weather"}})
-        expect(descriptor.name).toBe("get_weather")
-        expect(descriptor.typeLabel).toBe("definition")
+        expect(describeTool({type: "function", function: {name: "get_weather"}}).name).toBe(
+            "get_weather",
+        )
     })
 })
 
@@ -104,10 +104,9 @@ describe("skillCommandName", () => {
 })
 
 describe("describeSkill", () => {
-    it("names an inline skill by its kebab name as written, in the sans font", () => {
+    it("names an inline skill by its kebab name as written", () => {
         const d = describeSkill({name: "laptop-replacement-policy", body: "..."})
         expect(d.name).toBe("laptop-replacement-policy")
-        expect(d.monoName).toBe(false)
         expect(d.tags).toEqual([])
     })
 

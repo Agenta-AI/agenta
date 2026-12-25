@@ -3,10 +3,11 @@ import type {ReactNode} from "react"
 import {useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import {LoadingButton} from "@agenta/ui/composed"
-import {BottomSheet, PHONE_BUTTON_CLASS, useIsPhone} from "@agenta/ui/phone"
-import {Button, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle} from "@agenta/ui/ui"
+import {PaneBody, PaneDialogFrame, PaneFooter, PaneViewHeader} from "@agenta/ui/pane"
+import {Button} from "@agenta/ui/ui"
+import {XIcon} from "@phosphor-icons/react"
 
-/** A short form in a dialog, or a bottom sheet on a phone. It stays open while it saves. */
+/** A short form in a dialog, as the view dialogs look, or a bottom sheet on a phone. */
 export const FormDialog = ({
     open,
     title,
@@ -30,49 +31,33 @@ export const FormDialog = ({
     children: ReactNode
 }) => {
     const t = useT(commonCatalog)
-    const phone = useIsPhone()
-    const onOpenChange = (next: boolean) => {
-        if (!next && !saving) onClose()
-    }
-    const save = (
-        <LoadingButton
-            className={phone ? PHONE_BUTTON_CLASS : undefined}
-            loading={saving}
-            disabled={!canSave && !saving}
-            onClick={onSave}
-        >
-            {saveLabel}
-        </LoadingButton>
-    )
-
-    if (phone) {
-        return (
-            <BottomSheet
-                open={open}
-                onOpenChange={onOpenChange}
-                title={title}
-                showTitle
-                actions={save}
-                onCloseAutoFocus={onClosed}
-            >
-                <div className="px-4">{children}</div>
-            </BottomSheet>
-        )
+    // It stays while it saves.
+    const close = () => {
+        if (!saving) onClose()
     }
     return (
-        <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent showCloseButton={false} onCloseAutoFocus={onClosed}>
-                <DialogHeader>
-                    <DialogTitle>{title}</DialogTitle>
-                </DialogHeader>
-                {children}
-                <DialogFooter>
-                    <Button variant="ghost" disabled={saving} onClick={onClose}>
-                        {t("common.cancel")}
-                    </Button>
-                    {save}
-                </DialogFooter>
-            </DialogContent>
-        </Dialog>
+        <PaneDialogFrame open={open} title={title} onClose={close} onClosed={onClosed}>
+            <PaneViewHeader
+                crumbs={[{key: "form", title: {kind: "text", text: title}}]}
+                actions={[
+                    {
+                        key: "close",
+                        label: t("common.close"),
+                        icon: <XIcon aria-hidden />,
+                        display: "icon",
+                        onSelect: close,
+                    },
+                ]}
+            />
+            <PaneBody>{children}</PaneBody>
+            <PaneFooter>
+                <Button variant="ghost" disabled={saving} onClick={close}>
+                    {t("common.cancel")}
+                </Button>
+                <LoadingButton loading={saving} disabled={!canSave && !saving} onClick={onSave}>
+                    {saveLabel}
+                </LoadingButton>
+            </PaneFooter>
+        </PaneDialogFrame>
     )
 }

@@ -1,5 +1,4 @@
 {
-    "couldNotSave": "Diese {{provider}}-Verbindung konnte nicht gespeichert werden.",
     "replaceKey": "Schlüssel ersetzen",
     "replaceField": "{{field}} ersetzen",
     "savedValueKeep": "Gespeicherter Wert. Lassen Sie das Feld leer, um ihn zu behalten.",

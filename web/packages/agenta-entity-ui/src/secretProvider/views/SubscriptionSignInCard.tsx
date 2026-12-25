@@ -1,6 +1,7 @@
 /** The ChatGPT sign-in, drawn from its state; a story draws each one without a running sign-in. */
 import {subscriptionProviderFamily, subscriptionProviderName} from "@agenta/entities/secret"
 import {useT} from "@agenta/i18n"
+import commonCatalog from "@agenta/i18n/catalogs/common"
 import subscriptionSignInCatalog from "@agenta/i18n/catalogs/entityUi.subscriptionSignIn"
 import subscriptionViewsCatalog from "@agenta/i18n/catalogs/entityUi.subscriptionViews"
 import {Banner, ItemHero} from "@agenta/ui/composed"
@@ -45,7 +46,7 @@ export const SubscriptionSignInCard = ({
     onCancel,
     onConnect,
 }: SubscriptionSignInCardProps) => {
-    const t = useT(subscriptionSignInCatalog, subscriptionViewsCatalog)
+    const t = useT(subscriptionSignInCatalog, commonCatalog)
     const product = subscriptionProviderName(provider)
     const connected = state.phase === "connected"
     return (
@@ -71,7 +72,14 @@ export const SubscriptionSignInCard = ({
                     {t("entityUi.subscriptionSignIn.lostTrack", {name: product})}
                 </Banner>
             ) : null}
-            {error ? <Banner tone="destructive">{error}</Banner> : null}
+            {error ? (
+                <Banner
+                    tone="destructive"
+                    actions={[{label: t("common.retry"), onSelect: onConnect}]}
+                >
+                    {error}
+                </Banner>
+            ) : null}
             <SignInStep state={state} name={name} onCopy={onCopy} onConnect={onConnect} />
             {state.phase === "waiting" ? (
                 <PaneFooter>

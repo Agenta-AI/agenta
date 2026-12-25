@@ -30,16 +30,8 @@ export function PaneFooter({notice, hint, start, children}: PaneFooterProps) {
         <div
             ref={ref}
             data-slot="pane-footer"
-            className={cn(
-                "shrink-0 bg-background pb-[env(safe-area-inset-bottom,0px)]",
-                PANE.line,
-                // On a page the line is the column's.
-                "in-data-pane-page:border-t-0",
-            )}
+            className={cn("shrink-0 bg-background pb-[env(safe-area-inset-bottom,0px)]", PANE.line)}
         >
-            <div className={cn("hidden box-border px-3 in-data-pane-page:block", PANE.column)}>
-                <div className={PANE.line} />
-            </div>
             {notice ? (
                 <div className={cn("box-border px-3 pt-2.5", PANE.column)}>{notice}</div>
             ) : null}

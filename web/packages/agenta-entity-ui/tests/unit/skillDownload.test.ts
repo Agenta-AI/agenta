@@ -6,7 +6,7 @@ import {
     buildSkillDownload,
     composeSkillMarkdown,
 } from "../../src/DrillInView/SchemaControls/skillDownload"
-import {scanSkillFiles} from "../../src/DrillInView/SchemaControls/skillUpload"
+import {readSkillUpload} from "../../src/DrillInView/SchemaControls/skillUpload"
 
 const unzipText = (content: string | Uint8Array): Record<string, string> => {
     if (typeof content === "string") throw new Error("expected zip bytes")
@@ -97,7 +97,7 @@ describe("buildSkillDownload", () => {
         const raw = Object.entries(unzipSync(download!.content as Uint8Array)).map(
             ([path, bytes]) => ({path, bytes}),
         )
-        expect(scanSkillFiles(raw)).toEqual({
+        expect(readSkillUpload(raw)).toMatchObject({
             candidates: [
                 {
                     dir: "pdf-tools",
@@ -115,7 +115,6 @@ describe("buildSkillDownload", () => {
                 },
             ],
             skipped: [],
-            fileCount: 3,
         })
     })
 

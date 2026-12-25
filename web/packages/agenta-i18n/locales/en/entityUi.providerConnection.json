@@ -1,5 +1,4 @@
 {
-    "couldNotSave": "Could not save this {{provider}} connection.",
     "replaceKey": "Replace key",
     "replaceField": "Replace {{field}}",
     "savedValueKeep": "Saved value. Leave blank to keep it.",

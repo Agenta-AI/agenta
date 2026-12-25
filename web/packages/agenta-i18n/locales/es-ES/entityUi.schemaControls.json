@@ -40,7 +40,7 @@
     "structuredOutputSchema": "Esquema de salida estructurada",
     "save": "Guardar",
     "defineJsonSchema": "Define el esquema JSON de la salida estructurada. El modelo devolverá respuestas que se ajusten a este esquema.",
-    "configCouldNotLoad": "No se pudo cargar la configuración del agente.",
+    "configCouldNotLoad": "No se pudo cargar la configuración del agente",
     "valueLabel": "Valor",
     "objectWithProperties_one": "Objeto con {{count}} propiedad (haz clic para expandir)",
     "objectWithProperties_other": "Objeto con {{count}} propiedades (haz clic para expandir)",

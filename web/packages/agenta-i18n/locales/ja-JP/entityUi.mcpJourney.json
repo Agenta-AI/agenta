@@ -38,5 +38,6 @@
     "missingClientSecret": "クライアントシークレットを選んでください",
     "keyExpected": "{{format}} が必要です。",
     "urlPlaceholder": "サーバー URL を貼り付け",
-    "noProjectSecretsHint": "このサーバーに送るシークレットを作成します。"
+    "noProjectSecretsHint": "このサーバーに送るシークレットを作成します。",
+    "secretsUnavailable": "シークレットを読み込めませんでした。"
 }

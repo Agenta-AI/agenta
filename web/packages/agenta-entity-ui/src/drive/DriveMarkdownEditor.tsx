@@ -90,6 +90,7 @@ export function DriveMarkdownEditor({
             >
                 <QuoteSelectionLayer rootRef={quoteRootRef} sessionId={quoteSessionId} />
                 <MarkdownEditor
+                    aria-label={displayPath ?? path}
                     value={value}
                     onChange={onChange}
                     view={mode}

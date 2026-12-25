@@ -370,7 +370,7 @@ describe("Attach a secret: the attach", () => {
         await choose(secretSelect(), "my-github-token")
         await change(envField(), "GITHUB_TOKEN")
         await click(saveButton("Attach"))
-        await findByText("Could not attach the secret.")
+        await findByText("Could not save your changes.")
         expect(fx.commits).toEqual([])
     })
 

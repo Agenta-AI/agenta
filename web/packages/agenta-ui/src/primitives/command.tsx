@@ -99,7 +99,7 @@ function CommandInput({
     // Nova's field: a low, filled input group sitting in the panel's own gutter.
     return (
         <div data-slot="command-input-wrapper" className="p-1 pb-0">
-            <div className="flex h-8 items-center gap-2 rounded-control bg-secondary pl-2 pr-3 ring-1 ring-inset ring-border transition-[box-shadow] focus-ring-field">
+            <div className="flex h-8 in-data-[part-size=phone]:h-11 items-center gap-2 rounded-control bg-secondary pl-2 pr-3 ring-1 ring-inset ring-border transition-[box-shadow] focus-ring-field">
                 {loading ? (
                     <CircleNotchIcon className="size-4 shrink-0 animate-spin opacity-50" />
                 ) : (
@@ -121,11 +121,18 @@ function CommandInput({
 function CommandList({
     className,
     children,
+    onKeyDown,
     ...props
 }: React.ComponentProps<typeof CommandPrimitive.List>) {
     return (
         <CommandPrimitive.List
             data-slot="command-list"
+            onKeyDown={(event) => {
+                onKeyDown?.(event)
+                // cmdk turns every Enter into a pick of the marked row, also on Retry in the list.
+                if (event.key === "Enter" && (event.target as Element).closest("button, a"))
+                    event.stopPropagation()
+            }}
             className={cn(
                 "max-h-72 scroll-py-1 overflow-y-auto overflow-x-hidden outline-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
                 className,
@@ -184,6 +191,7 @@ function CommandItem({
             data-slot="command-item"
             className={cn(
                 MENU_ITEM,
+                "in-data-[part-size=phone]:min-h-11",
                 // cmdk marks rows with data-selected / data-disabled="true", not Radix's attributes.
                 "group/command-item not-in-[.ag-glide-list]:data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground",
                 "data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50",

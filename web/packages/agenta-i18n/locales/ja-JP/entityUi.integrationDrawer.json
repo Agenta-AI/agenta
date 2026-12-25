@@ -41,5 +41,7 @@
     "pickAnotherCategory": "別のカテゴリを選んでください。",
     "noCategoriesMatch": "「{{query}}」に一致するカテゴリはありません",
     "oldFormat": "旧形式",
-    "searchCategories": "カテゴリを検索"
+    "searchCategories": "カテゴリを検索",
+    "connectionsUnavailable": "接続を読み込めませんでした。",
+    "moreAppsUnavailable": "他のアプリを読み込めませんでした。"
 }

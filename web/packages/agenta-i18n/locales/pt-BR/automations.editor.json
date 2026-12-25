@@ -1,7 +1,6 @@
 {
     "agent": "Agente",
     "agentHelper": "O agente que esta automação executa.",
-    "agentSearch": "Pesquise agentes pelo nome ou pelo que fazem",
     "runsWhen": "Executa quando",
     "kindSchedule": "Em um agendamento",
     "kindScheduleShort": "Agendamento",
@@ -54,10 +53,10 @@
     "took": "levou {{duration}}",
     "newAutomation": "Nova automação",
     "saveFailed": "Não foi possível salvar esta automação",
-    "errPickAgent": "Escolha o agente que esta automação executa",
-    "errChooseWhen": "Escolha quando esta automação é executada",
-    "errChooseEvent": "Escolha o evento em que esta automação é executada",
-    "errAgentLoadFailed": "Não foi possível carregar este agente.",
+    "errPickAgent": "Escolha o agente que esta automação executa.",
+    "errChooseWhen": "Escolha quando esta automação é executada.",
+    "errChooseEvent": "Escolha o evento em que esta automação é executada.",
+    "errAgentLoadFailed": "Não foi possível carregar este agente",
     "createFailed": "Não foi possível criar esta automação",
     "createFailedReconnect": "Não foi possível criar esta automação. Reconecte o app e tente novamente.",
     "createdOn": "Automação criada: está ativada e será executada no próximo horário",
@@ -83,7 +82,7 @@
     "choosesWhen": "Escolha quando executar",
     "runsAsYou": "Será executada como você ao salvar",
     "loadingAgent": "Carregando o agente…",
-    "errFilters": "Preencha os filtros deste evento",
+    "errFilters": "Preencha os filtros deste evento.",
     "loadLastRunFailed": "Não foi possível carregar a última execução",
     "loadMoreRunsFailed": "Não foi possível carregar mais execuções",
     "reconnectApp": "Reconectar {{app}}",
@@ -96,5 +95,7 @@
     "changesSaved": "Alterações salvas",
     "helperSchedule": "É executada nestes horários, em UTC.",
     "fromLastEvent": "Do último evento",
-    "noEventReceived": "Nenhum evento recebido ainda"
+    "noEventReceived": "Nenhum evento recebido ainda",
+    "events": "Eventos",
+    "searchEvents": "Pesquisar eventos"
 }

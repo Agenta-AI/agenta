@@ -63,7 +63,7 @@ afterEach(() => {
     post.mockRestore()
 })
 
-const SaveStatus = () => <PaneSaveIndicator status={useConfigSaveStatus(REVISION)} />
+const SaveStatus = () => <PaneSaveIndicator status={useConfigSaveStatus([REVISION])} />
 
 describe("the save status of a configuration", () => {
     it("shows a failed save, and its retry saves and clears it", async () => {

@@ -1,9 +1,10 @@
-import {useEffect, useLayoutEffect, useRef, useState} from "react"
+import {useEffect, useLayoutEffect, useRef, useState, type ReactElement} from "react"
 
 import {useT} from "@agenta/i18n"
 import paneCatalog from "@agenta/i18n/catalogs/ui.pane"
 import {CaretDownIcon} from "@phosphor-icons/react"
 
+import {SimpleTooltip} from "../../composed/feedback/simple-tooltip"
 import {cn} from "../../foundation/utils/cn"
 import {DotsIcon} from "../../icons/dots-icons"
 import {
@@ -115,7 +116,9 @@ export function PaneBreadcrumb({crumbs}: {crumbs: readonly PaneCrumb[]}) {
 }
 
 const Separator = () => (
-    <BreadcrumbSeparator className="mx-0.5 shrink-0 text-muted-foreground">/</BreadcrumbSeparator>
+    <BreadcrumbSeparator className="mx-0.5 h-auto shrink-0 text-muted-foreground">
+        /
+    </BreadcrumbSeparator>
 )
 
 function CrumbItem({crumb, first, current}: {crumb: PaneCrumb; first: boolean; current: boolean}) {
@@ -148,43 +151,49 @@ function CrumbTitle({crumb, current}: {crumb: PaneCrumb; current: boolean}) {
             return <>{title.node}</>
         case "menu":
             return (
-                <DropdownMenu>
-                    <DropdownMenuTrigger
-                        aria-label={title.label}
-                        aria-current={current ? "page" : undefined}
-                        className={cn(
-                            CRUMB_BUTTON,
-                            "flex max-w-full items-center gap-1",
-                            current && "text-foreground",
-                        )}
-                    >
-                        <span title={title.text} className="min-w-0 truncate">
-                            {title.text}
-                        </span>
-                        <CaretDownIcon aria-hidden className="ag-caret size-3 shrink-0" />
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="start" className="max-h-90">
-                        {title.children}
-                    </DropdownMenuContent>
-                </DropdownMenu>
+                <FullName text={title.text}>
+                    {/* The span keeps the tooltip's trigger and the menu's trigger apart. */}
+                    <span className="inline-flex max-w-full min-w-0">
+                        <DropdownMenu>
+                            <DropdownMenuTrigger
+                                aria-label={title.label}
+                                aria-current={current ? "page" : undefined}
+                                className={cn(
+                                    CRUMB_BUTTON,
+                                    "flex max-w-full items-center gap-1",
+                                    current && "text-foreground",
+                                )}
+                            >
+                                <span className="min-w-0 truncate">{title.text}</span>
+                                <CaretDownIcon aria-hidden className="ag-caret size-3 shrink-0" />
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="start" className="max-h-90">
+                                {title.children}
+                            </DropdownMenuContent>
+                        </DropdownMenu>
+                    </span>
+                </FullName>
             )
         case "text":
-            return onSelect && !current ? (
-                <button
-                    type="button"
-                    onClick={onSelect}
-                    title={title.text}
-                    className={CRUMB_BUTTON}
-                >
-                    {title.text}
-                </button>
-            ) : (
-                <BreadcrumbPage
-                    title={title.text}
-                    className="min-w-0 truncate px-1 text-label font-medium text-foreground"
-                >
-                    {title.text}
-                </BreadcrumbPage>
+            return (
+                <FullName text={title.text}>
+                    {onSelect && !current ? (
+                        <button type="button" onClick={onSelect} className={CRUMB_BUTTON}>
+                            {title.text}
+                        </button>
+                    ) : (
+                        <BreadcrumbPage className="h-auto min-w-0 truncate px-1 py-0.5 text-label font-medium text-foreground">
+                            {title.text}
+                        </BreadcrumbPage>
+                    )}
+                </FullName>
             )
     }
 }
+
+/** The whole name of a level that is cut. */
+const FullName = ({text, children}: {text: string; children: ReactElement}) => (
+    <SimpleTooltip title={text} side="bottom" onlyWhenCut>
+        {children}
+    </SimpleTooltip>
+)

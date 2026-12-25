@@ -128,5 +128,7 @@
     "deleteUnnamed": "Delete this chat? You cannot undo this.",
     "noLink": "This chat has no link yet.",
     "chatName": "Chat name",
-    "chatActions": "Chat actions"
+    "chatActions": "Chat actions",
+    "linkCopied": "Share link copied.",
+    "copyFailed": "Could not copy the link."
 }

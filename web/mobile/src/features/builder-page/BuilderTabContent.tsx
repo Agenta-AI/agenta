@@ -10,6 +10,7 @@ import type {PageViewStackGuardApi} from "../agent-pages/PageViewStackGuard"
 
 import {AgentTabContent} from "./AgentTabContent"
 import {AutomationTabContent} from "./AutomationTabContent"
+import type {AutomationTabState} from "./AutomationTabRoot"
 import {BuilderConfigurationTabContent} from "./BuilderConfigurationTabContent"
 import type {BuilderTab} from "./builderTabs"
 import {FilesTabContent} from "./FilesTabContent"
@@ -42,6 +43,7 @@ export const BuilderTabContent = ({
     onSessionRequestDone,
     tabRequest,
     onTabRequestDone,
+    onAutomationState,
 }: {
     tab: BuilderTab
     /** The builders latest save of this tabs agent in this visit (the pane follows it). */
@@ -64,6 +66,8 @@ export const BuilderTabContent = ({
     /** A pane tab the agent tab shows (a next steps row). */
     tabRequest: PaneTabRequest | null
     onTabRequestDone: () => void
+    /** The automation tab knows its name, or still loads it. */
+    onAutomationState: (state: AutomationTabState) => void
 }) => {
     const t = useT(builderPageCatalog)
     if (tab.kind === "agent")
@@ -88,10 +92,10 @@ export const BuilderTabContent = ({
         return (
             <AutomationTabContent
                 automationId={tab.id}
-                name={tab.name}
                 guardRef={guardRef}
                 workspaceId={workspaceId}
                 projectId={projectId}
+                onState={onAutomationState}
             />
         )
     if (tab.kind === "files") return <FilesTabContent builderSessionId={builderSessionId} />

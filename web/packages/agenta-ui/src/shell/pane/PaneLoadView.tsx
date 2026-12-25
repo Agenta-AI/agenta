@@ -1,4 +1,4 @@
-import {useState, type ReactNode} from "react"
+import type {ReactNode} from "react"
 
 import {useT} from "@agenta/i18n"
 import paneCatalog from "@agenta/i18n/catalogs/ui.pane"
@@ -6,6 +6,7 @@ import {LockSimpleIcon} from "@phosphor-icons/react"
 
 import {EmptyBlock} from "../../composed/feedback/empty-block"
 import {ErrorBlock} from "../../composed/feedback/error-block"
+import {useSwapsIn} from "../../foundation/hooks/useSwapsIn"
 import {cn} from "../../foundation/utils/cn"
 
 import {PANE} from "./pane-metrics"
@@ -25,9 +26,7 @@ export interface PaneLoadViewProps<T> {
 /** A view's content for each state of its load; loaded content fades in over the skeleton's place. */
 export function PaneLoadView<T>({load, label, skeleton, fill, children}: PaneLoadViewProps<T>) {
     const t = useT(paneCatalog)
-    // Data that was there on the first paint does not fade.
-    const [waited, setWaited] = useState(load.kind !== "ready")
-    if (load.kind !== "ready" && !waited) setWaited(true)
+    const swapsIn = useSwapsIn(load.kind !== "ready")
     const box = cn("flex min-w-0 flex-1 flex-col", fill && "min-h-0", PANE.stack)
     switch (load.kind) {
         case "loading":
@@ -54,6 +53,6 @@ export function PaneLoadView<T>({load, label, skeleton, fill, children}: PaneLoa
                 />
             )
         case "ready":
-            return <div className={cn(box, waited && "ag-pane-swap")}>{children(load.value)}</div>
+            return <div className={cn(box, swapsIn && "ag-pane-swap")}>{children(load.value)}</div>
     }
 }

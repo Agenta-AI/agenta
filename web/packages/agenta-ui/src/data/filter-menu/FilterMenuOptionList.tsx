@@ -15,6 +15,7 @@ import type {FilterMenuOption} from "./types"
  * search input, and a menu's typeahead steals the letters that input needs.
  */
 export const FilterMenuOptionList = ({
+    label,
     options,
     selected,
     emptyText: emptyTextProp,
@@ -23,6 +24,8 @@ export const FilterMenuOptionList = ({
     onDismiss,
     className,
 }: {
+    /** Names the list, where several stand in one menu. */
+    label?: string
     options: FilterMenuOption[]
     /** Every currently-checked value; a single-select row passes one. */
     selected: string[]
@@ -77,6 +80,7 @@ export const FilterMenuOptionList = ({
     return (
         <div
             role="listbox"
+            aria-label={label}
             aria-orientation="vertical"
             className={cn("flex flex-col", className)}
             onKeyDown={(event) => {

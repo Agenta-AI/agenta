@@ -222,6 +222,7 @@ const CatalogGroup = ({
 }) => {
     const t = useT(settingsProvidersCatalog)
     const children = rows.map((row) => {
+        const connect = t("settings.providers.connectName", {name: row.name})
         const mark = <ProviderMark kind={row.kind} />
         if (row.state !== "offered")
             return (
@@ -250,12 +251,17 @@ const CatalogGroup = ({
                 key={row.key}
                 mark={mark}
                 title={row.name}
-                tooltip={row.meta}
+                tooltip={
+                    <>
+                        {connect}
+                        {row.meta ? <span className="block">{row.meta}</span> : null}
+                    </>
+                }
                 onPick={row.onSelect}
                 actions={[
                     {
                         key: "connect",
-                        label: t("settings.providers.connectName", {name: row.name}),
+                        label: connect,
                         icon: <Plus aria-hidden />,
                         onSelect: row.onSelect,
                     },

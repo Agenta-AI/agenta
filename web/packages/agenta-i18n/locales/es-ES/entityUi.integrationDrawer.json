@@ -41,5 +41,7 @@
     "pickAnotherCategory": "Elige otra categoría.",
     "noCategoriesMatch": "Ninguna categoría coincide con «{{query}}»",
     "oldFormat": "Formato antiguo",
-    "searchCategories": "Buscar categorías"
+    "searchCategories": "Buscar categorías",
+    "connectionsUnavailable": "No se pudieron cargar las conexiones.",
+    "moreAppsUnavailable": "No se pudieron cargar más apps."
 }

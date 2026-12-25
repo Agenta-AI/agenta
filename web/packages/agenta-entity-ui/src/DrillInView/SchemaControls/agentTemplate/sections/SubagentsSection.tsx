@@ -17,6 +17,7 @@ import {SubagentMark} from "../SubagentMark"
 import {subagentItemRef} from "../subagentReference"
 import {useSubagentRemoval} from "../useSubagentRemoval"
 
+import {LoadingNames, LoadingRow} from "./loadingRows"
 import type {SectionResult} from "./types"
 
 const tNow = createT(commonCatalog, agentTemplateCatalog, subagentViewsCatalog)
@@ -61,7 +62,14 @@ export const subagentsSection = ({
             tNow("common.none")
         ) : (
             <ResolvedSubagents bridge={workflowReference} tools={items}>
-                {(factsOf) => items.map((item) => factsOf(item).name).join(", ")}
+                {(factsOf) => {
+                    const facts = items.map(factsOf)
+                    return facts.some(({nameLoading}) => nameLoading) ? (
+                        <LoadingNames />
+                    ) : (
+                        facts.map(({name}) => name).join(", ")
+                    )
+                }}
             </ResolvedSubagents>
         ),
         add:
@@ -78,6 +86,7 @@ export const subagentsSection = ({
                   <SubagentRow
                       key={keys[position]}
                       entry={entry}
+                      position={position}
                       tools={items}
                       workflowReference={workflowReference}
                       disabled={disabled}
@@ -108,6 +117,7 @@ const subagentKeys = (entries: SubagentEntry[]): string[] => {
 
 const SubagentRow = ({
     entry: {item, index},
+    position,
     tools,
     workflowReference,
     disabled,
@@ -115,18 +125,20 @@ const SubagentRow = ({
     toolStatusFor,
 }: Pick<SubagentsSectionParams, "workflowReference" | "openSubagent" | "toolStatusFor"> & {
     entry: SubagentEntry
+    position: number
     /** Every subagent of the agent: the set the rows look up together. */
     tools: unknown[]
     disabled: boolean
 }) => {
-    const t = useT(configItemsCatalog, subagentViewsCatalog)
+    const t = useT(commonCatalog, configItemsCatalog, subagentViewsCatalog)
     const onPhone = usePhoneSections() !== null
     const removeSubagent = useSubagentRemoval("")
     const ref = subagentItemRef(item, tools)
     return (
         <ResolvedSubagents bridge={workflowReference} tools={tools}>
             {(factsOf) => {
-                const {name, icon, notAnAgent} = factsOf(item)
+                const {name, icon, notAnAgent, nameLoading} = factsOf(item)
+                if (nameLoading) return <LoadingRow index={position} label={t("common.loading")} />
                 const badge: RowBadge | undefined = notAnAgent
                     ? {
                           kind: "status",

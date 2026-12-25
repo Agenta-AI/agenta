@@ -32,7 +32,6 @@ const SecretFormViewBody = ({params, nav}: ViewProps<SecretFormViewParams, Saved
             }
         },
         leaveDescription: t("entityUi.secretViews.formLeaveDescription"),
-        saveErrorText: t("entityUi.secretForm.saveFailed"),
     })
 
     return (

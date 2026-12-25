@@ -1,6 +1,6 @@
 import {useCallback} from "react"
 
-import {getScheduleMessagePreview} from "@agenta/entities/gatewayTrigger"
+import {eventName, getScheduleMessagePreview} from "@agenta/entities/gatewayTrigger"
 import {createT} from "@agenta/i18n"
 import automationsPanelCatalog from "@agenta/i18n/catalogs/automations.panel"
 import {simulatedAgentRunAtomFamily} from "@agenta/shared/state"
@@ -30,7 +30,7 @@ export const eventRunText = (
     label: string,
     eventKey: string | null,
     payload: Record<string, unknown>,
-): string => runText(`Triggered by ${label}${eventKey ? ` · ${eventKey}` : ""}`, payload)
+): string => runText(`Triggered by ${label}${eventKey ? ` · ${eventName(eventKey)}` : ""}`, payload)
 
 /** Sends a run to the open playground of this agent: its first turn in a new session. */
 export const usePlaygroundRun = (revisionId: string | null): ((text: string) => void) => {

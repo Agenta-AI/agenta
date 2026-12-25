@@ -21,13 +21,14 @@ import {useProviderRequest} from "./useProviderRequest"
 import {useSubscriptionOwner} from "./useSubscriptionOwner"
 
 const SubscriptionTokenViewBody = ({params, nav}: ViewProps<SubscriptionViewParams>) => {
+    const t = useT(subscriptionSignInCatalog)
     const {owner, picker} = useSubscriptionOwner()
     const request = useProviderRequest(params.request)
     return (
         <SavedConnectionGate
             connectionId={params.connectionId}
             connections={owner.connections}
-            hasForm
+            saveLabel={t("entityUi.subscriptionSignIn.connect")}
             onBack={() => void nav.back()}
         >
             {(saved) => (

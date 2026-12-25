@@ -42,7 +42,7 @@ export const NewAgentIdeas = ({
     const t = useT(builderPageCatalog)
     const ideas = useMemo(() => newAgentIdeas(storedPersonaCategory(userId)), [userId])
     return (
-        <ActionChipRow onMoreIdeas={onMoreIdeas} data-testid="builder-page-new-agent-ideas">
+        <ActionChipRow long onMoreIdeas={onMoreIdeas} data-testid="builder-page-new-agent-ideas">
             {ideas.map((idea) => (
                 <ActionChip key={idea} onClick={() => onFill(t(idea))}>
                     {t(idea)}

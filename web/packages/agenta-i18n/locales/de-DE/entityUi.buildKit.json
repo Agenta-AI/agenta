@@ -49,8 +49,6 @@
     "requestSecretDescription": "Fordert Sie auf, benötigte Zugangsdaten einzurichten, ohne sie je in den Chat einzufügen.",
     "buildAnAgentName": "Leitfaden zum Erstellen von Agents",
     "buildAnAgentDescription": "Anleitung von Agenta zum Einrichten und Konfigurieren eines Agents.",
-    "playgroundToolType": "Playground-Werkzeug",
-    "playgroundOnlyTool": "Werkzeug nur für den Playground",
     "playgroundOnlyToolByAgenta": "Von Agenta bereitgestelltes Werkzeug nur für den Playground.",
     "playgroundTool": "Playground-Werkzeug",
     "presetAllowAll": "Alle zulassen",

@@ -129,5 +129,7 @@
     "deleteUnnamed": "Excluir este chat? Não é possível desfazer.",
     "noLink": "Este chat ainda não tem link.",
     "chatName": "Nome do chat",
-    "chatActions": "Ações do chat"
+    "chatActions": "Ações do chat",
+    "linkCopied": "Link de compartilhamento copiado.",
+    "copyFailed": "Não foi possível copiar o link."
 }

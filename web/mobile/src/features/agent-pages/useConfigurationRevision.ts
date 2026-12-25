@@ -14,7 +14,7 @@ import {useAtomValue} from "jotai"
 export const useConfigurationRevision = (agentId: string) => {
     const query = useAtomValue(workflowLatestRevisionQueryAtomFamily(agentId))
     const [pinned, setPinned] = useState<string | null>(null)
-    const [failed, setFailed] = useState(false)
+    const [read, setRead] = useState<"first" | "failed" | "retrying">("first")
     const refetch = useRef(query.refetch)
     useEffect(() => {
         refetch.current = query.refetch
@@ -23,17 +23,16 @@ export const useConfigurationRevision = (agentId: string) => {
     /** Asks for the latest revision and holds it, unless one is held already. */
     const open = useCallback(() => {
         let alive = true
-        setFailed(false)
         refetch.current().then(
             (result) => {
                 if (!alive) return
                 // A failed request keeps the cached data; only a confirmed answer is held.
                 const id = result.isError ? null : (result.data?.id ?? null)
                 if (id) setPinned((held) => held ?? id)
-                else setFailed(true)
+                else setRead("failed")
             },
             () => {
-                if (alive) setFailed(true)
+                if (alive) setRead("failed")
             },
         )
         return () => {
@@ -53,7 +52,11 @@ export const useConfigurationRevision = (agentId: string) => {
         revisionId: pinned,
         pin: setPinned,
         // The lookup settled with no revision: it failed, or found none.
-        failed: !pinned && failed,
-        retry: () => void open(),
+        failed: !pinned && read !== "first",
+        retrying: read === "retrying",
+        retry: () => {
+            setRead("retrying")
+            open()
+        },
     }
 }

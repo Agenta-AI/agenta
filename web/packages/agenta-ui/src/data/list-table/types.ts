@@ -142,6 +142,8 @@ export interface ListTableBaseProps<Row> {
      * and only its own width says how many cards fit.
      */
     cardMinWidth?: number
+    /** A card is a soft fill, or an outline on the page surface. Default: "fill". */
+    cardLook?: "fill" | "outline"
     /**
      * Drawn at a group heading's right edge, in both views — a per-group action ("Update 2
      * skills"). A sibling of the collapse button, never inside it.

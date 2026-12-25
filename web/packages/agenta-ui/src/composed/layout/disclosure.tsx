@@ -44,7 +44,7 @@ export function Disclosure({
                     <CollapseCaret open={open} />
                     <span className="truncate">{label}</span>
                 </button>
-                {badge ? <RowBadgeView badge={badge} /> : null}
+                {badge ? <RowBadgeView badge={badge} roomy /> : null}
             </div>
             <div id={panelId}>
                 <HeightCollapse open={open} lazy fade contentClassName="pt-1">

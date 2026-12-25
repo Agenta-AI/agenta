@@ -148,6 +148,32 @@ const saveRuns = () =>
 const dialog = () => screen.queryByTestId("unsaved-changes-dialog")
 const answer = (label: string) => fireEvent.click(screen.getByRole("button", {name: label}))
 
+describe("a view that is the root of its tab", () => {
+    it("has no header, and Escape stays free; a child names it, and goes back to it", async () => {
+        renderInPane(
+            <ViewStackHost rootView>
+                <Root />
+            </ViewStackHost>,
+        )
+        fireEvent.click(screen.getByText("open skill"))
+        await screen.findByLabelText("field skill")
+        expect(screen.queryByRole("navigation", {hidden: true})).toBeNull()
+        // True: nothing prevented it, so the pane around it can use it.
+        expect(fireEvent.keyDown(openView()!, {key: "Escape"})).toBe(true)
+        expect(stackRef?.depth).toBe(1)
+
+        fireEvent.click(screen.getByText("open picker"))
+        await here("picker")
+        fireEvent.keyDown(openView()!, {key: "Escape"})
+        await waitFor(() => expect(stackRef?.depth).toBe(1))
+        fireEvent.click(screen.getByText("open picker"))
+        await here("picker")
+        fireEvent.click(crumb("skill"))
+        await waitFor(() => expect(stackRef?.depth).toBe(1))
+        expect(screen.queryByRole("navigation", {hidden: true})).toBeNull()
+    })
+})
+
 describe("ViewStackHost", () => {
     it("opens a view at depth 1 with its target and keeps the root mounted", async () => {
         seen.length = 0
@@ -279,7 +305,7 @@ describe("ViewStackHost", () => {
         await screen.findByTestId("unsaved-changes-dialog")
         answer("Save changes")
         // The failure shows in the dialog, which asks again; the view keeps its edits.
-        await screen.findByRole("alert")
+        await within(dialog()!).findByRole("alert")
         expect(dialog()).toBeTruthy()
         expect((screen.getByLabelText("field skill") as HTMLInputElement).value).toBe("edited")
 
@@ -316,7 +342,7 @@ describe("ViewStackHost", () => {
         fireEvent.click(crumb("Agent"))
         await screen.findByTestId("unsaved-changes-dialog")
         answer("Save changes")
-        await screen.findByRole("alert")
+        await within(dialog()!).findByRole("alert")
         answer("Keep editing")
         await waitFor(() => expect(dialog()).toBeNull())
         expect(screen.getByText("picker picker")).toBeTruthy()
@@ -781,6 +807,38 @@ describe("ViewStackHost", () => {
             await here("connection")
             expect(stackRef?.depth).toBe(1)
         })
+    })
+
+    it("the leave question follows the view: a check that ends turns Save on", async () => {
+        let endCheck: () => void = () => undefined
+        const checkView = defineView<Record<string, never>>({
+            id: "test.check",
+            apply: "on_save",
+            Component: () => {
+                const [checking, setChecking] = useState(true)
+                endCheck = () => setChecking(false)
+                useViewTitle("key")
+                useViewForm({
+                    dirty: true,
+                    blocked: checking ? "Wait for the key check to save." : null,
+                    leaveDescription: "leave key",
+                    save: async () => true,
+                })
+                return null
+            },
+        })
+        renderHost()
+        act(() => void stackRef!.open(checkView, {}, AGENT))
+        await here("key")
+        act(() => void stackRef!.closeAll())
+        const question = within(await screen.findByRole("alertdialog"))
+        const save = () => question.getByRole<HTMLButtonElement>("button", {name: "Save changes"})
+        question.getByText("Wait for the key check to save.")
+        expect(save().disabled).toBe(true)
+        act(() => endCheck())
+        await waitFor(() => expect(save().disabled).toBe(false))
+        expect(question.queryByText("Wait for the key check to save.")).toBeNull()
+        question.getByText("leave key")
     })
 
     it("Escape at the root calls onEscapeAtRoot; with a clean view it goes back", async () => {

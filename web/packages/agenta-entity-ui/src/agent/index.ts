@@ -18,7 +18,6 @@ export {
     AgentPickerPanel,
     type AgentPickerPanelProps,
     type AgentPickerProps,
-    type AgentPickerDensity,
     type AgentPickerTriggerVariant,
 } from "./AgentPicker"
 export {NextTriggersSection, type NextTriggersSectionProps} from "./NextTriggersSection"

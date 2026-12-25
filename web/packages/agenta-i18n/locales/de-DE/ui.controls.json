@@ -41,5 +41,6 @@
     "searchLabel": "{{label}} durchsuchen",
     "required": "Erforderlich",
     "optional": "Optional",
-    "learnMore": "Mehr erfahren"
+    "learnMore": "Mehr erfahren",
+    "reset": "Zurücksetzen"
 }

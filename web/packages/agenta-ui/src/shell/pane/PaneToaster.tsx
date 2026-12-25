@@ -9,6 +9,7 @@ import {
     type ReactNode,
 } from "react"
 
+import {CircleNotchIcon} from "@phosphor-icons/react"
 import {toast} from "sonner"
 
 import {buttonVariants} from "../../primitives/button"
@@ -88,11 +89,15 @@ export interface PaneToastInput {
     action?: {label: string; onSelect: () => void}
     /** It stays until it is dismissed or replaced (a save that did not work). */
     pinned?: boolean
+    /** The action runs: a spinner takes the icon's place, and the action is off. */
+    busy?: boolean
 }
 
 export interface PaneToast {
     show: (input: PaneToastInput) => string
     dismiss: (id: string) => void
+    /** False once it left, also when the person closed it. */
+    isShown: (id: string) => boolean
 }
 
 let lastToast = 0
@@ -127,7 +132,7 @@ export const usePaneToast = (subject?: string): PaneToast => {
     }, [owner])
     return useMemo<PaneToast>(
         () => ({
-            show: ({id = `pane-toast-${++lastToast}`, kind, text, ...input}) => {
+            show: ({id = `pane-toast-${++lastToast}`, kind, text, busy, ...input}) => {
                 const pinned = input.pinned && !owner?.gone
                 const action = owner?.gone ? undefined : input.action
                 if (pinned) owner?.pinned.add(id)
@@ -139,13 +144,17 @@ export const usePaneToast = (subject?: string): PaneToast => {
                     onAutoClose: () => forget(id, shown),
                     toasterId,
                     duration: pinned ? Infinity : TOAST_MS,
+                    // Sonner keeps what a later call leaves out, so both states name these. Its own
+                    // "loading" toast has no close button.
+                    icon: busy ? <CircleNotchIcon className="animate-spin" /> : undefined,
+                    classNames: {actionButton: busy ? "pointer-events-none opacity-50" : ""},
                     action: action
                         ? {
                               label: action.label,
                               onClick: (event) => {
                                   // Else Sonner also removes the same toast that a failed Retry shows.
                                   if (pinned) event.preventDefault()
-                                  action.onSelect()
+                                  if (!busy) action.onSelect()
                               },
                           }
                         : undefined,
@@ -153,6 +162,7 @@ export const usePaneToast = (subject?: string): PaneToast => {
                 return id
             },
             dismiss: hide,
+            isShown: (id) => onScreen.has(id),
         }),
         [toasterId, owner],
     )

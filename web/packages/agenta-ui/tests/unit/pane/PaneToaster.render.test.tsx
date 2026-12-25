@@ -8,8 +8,10 @@ import {
     PaneFrame,
     PaneShell,
     PaneToaster,
+    PaneSaveToast,
     PaneToastProvider,
     usePaneToast,
+    type PaneSaveStatus,
 } from "../../../src/shell/pane"
 
 afterEach(cleanup)
@@ -121,6 +123,32 @@ describe("usePaneToast", () => {
         fireEvent.click(screen.getByText("again"))
         await new Promise((resolve) => setTimeout(resolve, 600))
         expect(screen.getAllByText("Could not save")).toHaveLength(1)
+    })
+
+    it("a failed save keeps its toast and × during the retry, and stays closed once closed", async () => {
+        const failed: PaneSaveStatus = {
+            kind: "failed",
+            reason: "Could not save",
+            onRetry: () => undefined,
+        }
+        const page = (status: PaneSaveStatus) => (
+            <PaneShell layout={{kind: "page"}}>
+                <PaneSaveToast status={status} />
+            </PaneShell>
+        )
+        const {rerender} = render(page(failed))
+        await screen.findByText("Could not save")
+        rerender(page({kind: "saving"}))
+        await waitFor(() => expect(document.querySelector(".animate-spin")).toBeTruthy())
+        const close = document.querySelector("[data-close-button]")
+        expect(close).toBeTruthy()
+
+        rerender(page(failed))
+        fireEvent.click(close!)
+        await waitFor(() => expect(screen.queryByText("Could not save")).toBeNull())
+        rerender(page({kind: "saving"}))
+        await new Promise((resolve) => setTimeout(resolve, 100))
+        expect(screen.queryByText("Could not save")).toBeNull()
     })
 
     it("the header beside an open pane shows its toasts in the pane, and a page in the page", async () => {

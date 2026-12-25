@@ -16,11 +16,10 @@ import {SheetHandle, useSheetDrag} from "../../primitives/menu-sheet"
 import {usePaneLayout} from "./layoutContext"
 import {isNarrowPane} from "./paneMode"
 
-export interface PaneDialogProblem {
-    /** "warning": a value must change first. "destructive": an action failed. */
-    tone: "warning" | "destructive"
-    text: string
-}
+/** `gap-2` of the dialog, over the failure. */
+const FAILURE_GAP = 8
+/** `p-4` of the pane around the dialog, above and below. */
+const PANE_SPACE = 32
 
 /** A question of the pane; `PaneConfirmDialog` when it has one action. Centred in the pane, or a bottom sheet on a phone. */
 export function PaneDialog({
@@ -28,9 +27,9 @@ export function PaneDialog({
     onClose,
     title,
     description,
-    problem,
+    failure,
+    children,
     footer,
-    closable = false,
     testId,
 }: {
     open: boolean
@@ -38,12 +37,12 @@ export function PaneDialog({
     onClose: () => void
     title: string
     description?: ReactNode
-    /** A banner under the description. The dialog keeps its top edge: only the buttons move. */
-    problem?: PaneDialogProblem
+    /** Why the action failed, in a banner. It moves the buttons down; the top edge stays. */
+    failure?: string
+    /** What stays under the description and the failure (a warning). */
+    children?: ReactNode
     /** Buttons in reading order; the primary last. A sheet shows the primary first. */
     footer: ReactNode
-    /** A × that closes it, for a question whose Cancel does the same. A sheet has its handle. */
-    closable?: boolean
     testId?: string
 }) {
     const layout = usePaneLayout()
@@ -51,7 +50,7 @@ export function PaneDialog({
     // Three buttons do not fit on one line in a narrow pane either.
     const stacked = phone || isNarrowPane(layout)
     const scope = useDialogScope()
-    // The editor drops the focus on Escape: it goes to the open view, so the next Escape works.
+    // What had the focus can be gone: it goes to the open view, so the next Escape works.
     const focusView = () => {
         const views = scope?.querySelectorAll<HTMLElement>("[data-view-top]") ?? []
         for (const node of [...[...views].reverse(), scope]) {
@@ -61,22 +60,18 @@ export function PaneDialog({
     }
     const sheetRef = useRef<HTMLDivElement>(null)
     const noScrim = useRef<HTMLDivElement>(null)
-    const top = useRef(0)
+    const failed = useRef<HTMLDivElement>(null)
+    // Centred without the banner's height, so an open dialog does not move up; in a short pane it
+    // moves only as far as it must to stay inside.
     useLayoutEffect(() => {
         const node = sheetRef.current
-        if (!node || phone) return
-        if (problem) {
-            node.style.alignSelf = "flex-start"
-            node.style.marginTop = `${top.current}px`
-            return
-        }
-        node.style.alignSelf = node.style.marginTop = ""
-        const box = node.parentElement
-        if (box)
-            top.current = Math.max(
-                0,
-                node.offsetTop - parseFloat(getComputedStyle(box).paddingTop || "0"),
-            )
+        if (!node) return
+        node.style.marginBottom = ""
+        if (!failed.current || !node.parentElement || phone) return
+        const added = failed.current.offsetHeight + FAILURE_GAP
+        const room = node.parentElement.clientHeight - PANE_SPACE - node.offsetHeight
+        const below = Math.min(added, room)
+        if (below > 0) node.style.marginBottom = `-${below}px`
     })
     useSheetDrag(open && phone, sheetRef, noScrim, onClose)
     return (
@@ -85,7 +80,7 @@ export function PaneDialog({
                 ref={sheetRef}
                 data-testid={testId}
                 onOutsideClick={onClose}
-                showCloseButton={closable && !phone}
+                showCloseButton={false}
                 onFocusLost={focusView}
                 data-pane-sheet={phone ? "" : undefined}
                 // Radix names its own description only when the prop is absent.
@@ -96,17 +91,27 @@ export function PaneDialog({
                 )}
             >
                 {phone ? <SheetHandle /> : null}
-                <AlertDialogHeader className={closable && !phone ? "pr-8" : undefined}>
+                <AlertDialogHeader>
                     <AlertDialogTitle>{title}</AlertDialogTitle>
-                    {typeof description === "string" ? (
-                        <AlertDialogDescription>{description}</AlertDialogDescription>
-                    ) : description ? (
-                        <AlertDialogDescription asChild>
-                            <div className="flex flex-col gap-2">{description}</div>
-                        </AlertDialogDescription>
+                    {description ? (
+                        // Live: the reason why the action is off can take its place.
+                        <div aria-live="assertive">
+                            {typeof description === "string" ? (
+                                <AlertDialogDescription>{description}</AlertDialogDescription>
+                            ) : (
+                                <AlertDialogDescription asChild>
+                                    <div className="flex flex-col gap-2">{description}</div>
+                                </AlertDialogDescription>
+                            )}
+                        </div>
                     ) : null}
                 </AlertDialogHeader>
-                {problem ? <Banner tone={problem.tone}>{problem.text}</Banner> : null}
+                {failure ? (
+                    <div ref={failed}>
+                        <Banner tone="destructive">{failure}</Banner>
+                    </div>
+                ) : null}
+                {children}
                 <AlertDialogFooter
                     className={cn(
                         phone && "bg-transparent border-0 mb-0 pb-0",

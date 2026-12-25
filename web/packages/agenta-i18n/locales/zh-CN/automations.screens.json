@@ -37,5 +37,9 @@
     "deletedBody": "其过往运行仍保留在历史记录中。",
     "deletedCloseTab": "其过往运行仍保留在历史记录中。关闭此标签页以返回。",
     "deleteAutomation": "删除自动化",
-    "loadingOne": "正在加载自动化"
+    "loadingOne": "正在加载自动化",
+    "leaveNewTitle": "要离开自动化草稿吗？",
+    "leaveNewMessage": "触发器和第一个步骤尚未保存。",
+    "needsInstruction": "{{name}} 需要指令才能运行。",
+    "needsAgent": "{{name}} 需要 Agent 才能运行。"
 }

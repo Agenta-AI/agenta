@@ -4,7 +4,7 @@ import {useEffect, useMemo} from "react"
 import {
     buildKitDefaultPermission,
     migrateBuildKitStateAtom,
-    workflowAgentTemplateOverlayAtomFamily,
+    workflowBuildKitOverlayAtomFamily,
     workflowBuildKitScopeAtomFamily,
     workflowBuildKitUiStateAtomFamily,
     type BuildKitUiState,
@@ -103,7 +103,7 @@ export const withBuildKitTool = (
 
 export function useBuildKit(revisionId: string | null) {
     const id = revisionId ?? ""
-    const overlay = useAtomValue(useMemo(() => workflowAgentTemplateOverlayAtomFamily(id), [id]))
+    const overlay = useAtomValue(useMemo(() => workflowBuildKitOverlayAtomFamily(id), [id]))
     const [state, onChange] = useAtom(useMemo(() => workflowBuildKitUiStateAtomFamily(id), [id]))
     const scope = useAtomValue(useMemo(() => workflowBuildKitScopeAtomFamily(id), [id]))
     const migrate = useSetAtom(migrateBuildKitStateAtom)

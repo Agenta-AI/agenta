@@ -24,6 +24,7 @@ import {SkillCreateWays} from "./SkillCreateWays"
 import {SkillGithubImport} from "./SkillGithubImport"
 import {SkillHero} from "./SkillHero"
 import {SkillPaneEditor} from "./SkillPaneEditor"
+import {SkippedFilesBanner} from "./SkippedFilesBanner"
 import {useGithubImport, type ImportedSkill} from "./useGithubImport"
 import {useSkillCreateFlow, type CreatedSkill} from "./useSkillCreateFlow"
 import {useSkillPaste} from "./useSkillPaste"
@@ -149,6 +150,7 @@ export function AgentSkillCreateBody({
     })
 
     const error = flow.error ? <Banner tone="destructive">{flow.error}</Banner> : null
+    const skipped = <SkippedFilesBanner files={flow.skipped} />
     let body: ReactNode
     switch (step) {
         case "choose":
@@ -157,7 +159,7 @@ export function AgentSkillCreateBody({
                     <SkillCreateWays
                         onCreateWithAi={createWithAi ? onCreateWithAi : undefined}
                         onWrite={() => flow.write()}
-                        onUpload={flow.upload}
+                        onUpload={(pending) => void flow.upload(pending)}
                         onImport={() => flow.setStep("import")}
                         read={flow.read}
                     />
@@ -169,16 +171,19 @@ export function AgentSkillCreateBody({
                 <SkillPaneEditor
                     draft={draft}
                     onChange={setDraft}
-                    busyReason={flow.busy ? t("skills.editor.creating") : undefined}
                     showMissing={flow.attempted}
-                    notices={error}
+                    notices={
+                        <>
+                            {error}
+                            {skipped}
+                        </>
+                    }
                     hero={
                         <>
                             <SkillHero
                                 name={draft.name}
                                 edit={{
                                     onChange: (name) => setDraft({...draft, name}),
-                                    disabled: flow.busy,
                                     autoFocus: !draft.name,
                                     showMissing: flow.attempted,
                                 }}
@@ -200,6 +205,7 @@ export function AgentSkillCreateBody({
             body = (
                 <PaneBody>
                     {error}
+                    {skipped}
                     <SkillCandidateList
                         label={t("skills.editor.skillsInUpload")}
                         candidates={flow.uploadCandidates}

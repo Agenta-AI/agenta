@@ -131,9 +131,6 @@ const SecretAttachViewBody = ({params, target, nav}: ViewProps<SecretAttachViewP
             return SAVE_RESULT[outcome]
         },
         saveLabel: form.submitLabel,
-        saveErrorText: params.envVar
-            ? t("entityUi.secretForm.saveFailed")
-            : t("entityUi.secretAttachment.couldNotAttach"),
         actionRow: locked || removed ? false : undefined,
     })
 

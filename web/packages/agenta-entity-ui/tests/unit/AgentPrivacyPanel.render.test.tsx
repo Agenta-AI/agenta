@@ -93,7 +93,76 @@ const choice = (label: string) =>
 const dialog = () => document.querySelector('[role="alertdialog"]')
 const text = () => document.body.textContent ?? ""
 
+const bob = {user_id: "u-bob", email: "bob@acme.com", name: "Bob Weber"}
+const members = {
+    list: [bob],
+    search: "",
+    onSearch: () => undefined,
+    status: "ready" as const,
+    onRetry: () => undefined,
+}
+const press = async (button: HTMLElement | undefined) => {
+    act(() => button?.focus())
+    await click(button)
+}
+const transferToBob = async () => {
+    await press(byText("Transfer ownership", "button"))
+    await click(document.querySelector("input"))
+    await click(await findByText("", '[role="option"]'))
+    await press(byText("Transfer", "button"))
+    await click(dialog()?.querySelector("[data-slot=alert-dialog-footer] button:last-child"))
+}
+/** After the timers of a closed dialog, which move the focus too. */
+const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 60)))
+
+describe("the focus after a control leaves", () => {
+    it("Take ownership: the owner's own button", async () => {
+        const free = {policy: {visibility: "project", owner_user_id: null}} as const
+        const onTakeOwnership = vi.fn(async (): Promise<SharingWriteResult> => {
+            render(ready())
+            return "ok"
+        })
+        render(ready({...free, my_role: "viewer", can_take_ownership: true}), {onTakeOwnership})
+        await press(byText("Take ownership"))
+        await settle()
+        expect(document.activeElement?.textContent).toBe("Transfer ownership")
+    })
+
+    it("Retry of the load: who can see the agent", async () => {
+        render({kind: "error", title: "Could not load access", onRetry: () => render(ready())})
+        await press(byText("Retry", "button"))
+        await settle()
+        expect(document.activeElement?.getAttribute("role")).toBe("radio")
+    })
+
+    it("a refused transfer: Transfer again", async () => {
+        render(ready(), {members, onTransfer: async () => "invalid_grantee"})
+        await transferToBob()
+        await settle()
+        expect(dialog()).toBeNull()
+        expect(document.activeElement).toBe(byText("Transfer", "button"))
+    })
+
+    it("a finished transfer: the owner's section", async () => {
+        const onTransfer = async (): Promise<SharingWriteResult> => {
+            render(ready({my_role: "viewer"}), {owner: bob})
+            return "ok"
+        }
+        render(ready(), {members, onTransfer})
+        await transferToBob()
+        await settle()
+        expect(document.activeElement?.textContent).toMatch(/^Owner.*Bob Weber/)
+    })
+})
+
 describe("AgentPrivacyPanel", () => {
+    it("starts the toast with a capital letter when the agent has no name yet", async () => {
+        render(ready(), {agentName: ""})
+        await click(choice("Only me"))
+        await click(byText("Make private"))
+        await findByText("Your agent is now private.")
+    })
+
     it("lets only the owner change who sees the agent and transfer it", () => {
         render(ready())
         expect(choice("Only me")?.disabled).toBe(false)
@@ -163,25 +232,8 @@ describe("AgentPrivacyPanel", () => {
     })
 
     it("a refused new owner stays in the picker with the reason, and a new transfer clears it", async () => {
-        const bob = {user_id: "u-bob", email: "bob@acme.com", name: "Bob Weber"}
-        const members = {
-            list: [bob],
-            search: "",
-            onSearch: () => undefined,
-            status: "ready" as const,
-            onRetry: () => undefined,
-        }
         const onTransfer = vi.fn(async (): Promise<SharingWriteResult> => "invalid_grantee")
         render(ready(), {members, onTransfer})
-        const transferToBob = async () => {
-            await click(byText("Transfer ownership", "button"))
-            await click(document.querySelector("input"))
-            await click(await findByText("", '[role="option"]'))
-            await click(byText("Transfer", "button"))
-            await click(
-                dialog()?.querySelector("[data-slot=alert-dialog-footer] button:last-child"),
-            )
-        }
         await transferToBob()
         await findByText("", '[role="alert"]')
         expect(text()).toContain("Bob Weber is no longer a member")

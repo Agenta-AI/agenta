@@ -153,7 +153,7 @@ export const TriggerConnectDialog = ({
 
     return (
         <Dialog open onOpenChange={(open) => (open || connecting ? undefined : onClose())}>
-            <DialogContent className="max-w-120">
+            <DialogContent className="max-w-120" showCloseButton={false}>
                 <DialogHeader>
                     <DialogTitle>
                         {t("entityUi.triggerConnect.connectTo", {name: appName})}
@@ -165,26 +165,21 @@ export const TriggerConnectDialog = ({
                     </DialogDescription>
                 </DialogHeader>
                 <div className="flex flex-col gap-4">
-                    {state === "failed" ? (
-                        <Banner tone="destructive">
-                            {t("entityUi.triggerConnect.connectFailed", {name: appName})}
-                        </Banner>
-                    ) : null}
                     <Field
                         label={t("entityUi.triggerConnect.name")}
-                        tooltip={t("entityUi.triggerConnect.nameTip")}
-                        required
                         error={
                             state === "name-missing"
                                 ? t("entityUi.triggerConnect.nameMissing")
                                 : undefined
                         }
+                        reserveError
                     >
                         <Input
                             placeholder={t("entityUi.triggerConnect.namePlaceholder", {
                                 name: appName,
                             })}
                             value={name}
+                            aria-required
                             disabled={connecting}
                             onChange={(event) => {
                                 setTyped(event.target.value)
@@ -214,6 +209,11 @@ export const TriggerConnectDialog = ({
                                 </SelectContent>
                             </Select>
                         </Field>
+                    ) : null}
+                    {state === "failed" ? (
+                        <Banner tone="destructive">
+                            {t("entityUi.triggerConnect.connectFailed", {name: appName})}
+                        </Banner>
                     ) : null}
                 </div>
                 <DialogFooter>

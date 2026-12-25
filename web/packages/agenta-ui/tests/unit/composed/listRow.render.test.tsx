@@ -3,8 +3,15 @@ import {cleanup, fireEvent, render, screen} from "@testing-library/react"
 import {afterEach, describe, expect, it, vi} from "vitest"
 
 import {ListGroup, ListRow} from "../../../src/composed"
+import {COMPACT_WINDOW_QUERY, TOUCH_QUERY} from "../../../src/foundation/hooks/useWindowMatch"
+import type {PaneLayout} from "../../../src/shell/pane"
+import {renderInPane} from "../pane/paneTestUtils"
 
-afterEach(cleanup)
+afterEach(() => {
+    cleanup()
+    vi.unstubAllGlobals()
+    document.head.querySelector("style[data-test]")?.remove()
+})
 
 describe("ListRow", () => {
     it("opens from the whole row, and its own controls do not open it", () => {
@@ -60,5 +67,46 @@ describe("ListRow", () => {
     it("a busy row names what runs", () => {
         render(<ListRow title="Zendesk" end={{kind: "busy", label: "Connecting"}} />)
         expect(screen.getByRole("status", {name: "Connecting"})).toBeTruthy()
+    })
+
+    describe("its actions at rest", () => {
+        const opacityAtRest = (layout: PaneLayout, matching: string[]) => {
+            vi.stubGlobal("matchMedia", (query: string) => ({
+                matches: matching.includes(query),
+                addEventListener: () => undefined,
+                removeEventListener: () => undefined,
+            }))
+            // As Tailwind writes them: a rule that follows the pane's size fails here.
+            const style = document.createElement("style")
+            style.dataset.test = ""
+            style.textContent = `.opacity-0 {opacity: 0}
+                [data-part-size=phone] .in-data-\\[part-size\\=phone\\]\\:opacity-100 {opacity: 1}`
+            document.head.append(style)
+            renderInPane(
+                <ListRow
+                    title="Zendesk"
+                    actions={[{key: "remove", label: "Remove", icon: null, onSelect: vi.fn()}]}
+                    menu={{
+                        label: "Actions",
+                        items: [{key: "run", label: "Run", onSelect: vi.fn()}],
+                    }}
+                />,
+                layout,
+            )
+            return ["Remove", "Actions"].map((name) => {
+                let node: HTMLElement | null = screen.getByRole("button", {name})
+                while (node && getComputedStyle(node).opacity !== "0") node = node.parentElement
+                return node ? "hidden" : "shown"
+            })
+        }
+
+        it.each<[string, PaneLayout, string[], string]>([
+            ["a wide docked pane", {kind: "docked", size: "regular"}, [], "hidden"],
+            ["a 320px docked pane", {kind: "docked", size: "narrow"}, [], "hidden"],
+            ["a phone window", {kind: "phone"}, [COMPACT_WINDOW_QUERY], "shown"],
+            ["a tablet", {kind: "docked", size: "regular"}, [TOUCH_QUERY], "shown"],
+        ])("%s", (_, layout, matching, expected) => {
+            expect(opacityAtRest(layout, matching)).toEqual([expected, expected])
+        })
     })
 })

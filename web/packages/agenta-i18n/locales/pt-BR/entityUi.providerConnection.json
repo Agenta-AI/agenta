@@ -1,5 +1,4 @@
 {
-    "couldNotSave": "Não foi possível salvar esta conexão do {{provider}}.",
     "replaceKey": "Substituir chave",
     "replaceField": "Substituir {{field}}",
     "savedValueKeep": "Valor salvo. Deixe em branco para mantê-lo.",

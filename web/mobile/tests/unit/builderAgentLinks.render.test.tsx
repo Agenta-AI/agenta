@@ -7,6 +7,7 @@
  */
 import {type ReactNode} from "react"
 
+import {projectIdAtom} from "@agenta/shared/state"
 import {act, cleanup, fireEvent, render, screen} from "@testing-library/react"
 import {createStore, Provider} from "jotai"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
@@ -104,6 +105,7 @@ import {
     builderTabsStorageKey,
     type BuilderTabsState,
 } from "@/features/builder-page/builderTabs"
+import {OpenAgentContext} from "@/features/builder-page/openAgent"
 import {AssistantMarkdown} from "@/features/chat/AssistantMarkdown"
 
 import {WithQueryClient} from "../support/queryClient"
@@ -120,8 +122,10 @@ beforeEach(() => {
     page.phone = false
     page.reply = ""
     router.replace.mockClear()
+    router.push.mockClear()
     window.localStorage.clear()
     store = createStore()
+    store.set(projectIdAtom, PROJECT)
     vi.stubGlobal("matchMedia", () => ({
         matches: page.phone,
         addEventListener: () => undefined,
@@ -288,7 +292,26 @@ describe("a spelling that harden rewrites to an agent path", () => {
 })
 
 describe("an agent link outside the builder page", () => {
-    it("stays a new-tab link", async () => {
+    it("in the Ask pane's chat, opens the agent the way that chat opens agents", async () => {
+        const openAgent = vi.fn()
+        await act(async () => {
+            render(
+                <Provider store={store}>
+                    <OpenAgentContext.Provider value={openAgent}>
+                        <AssistantMarkdown
+                            streaming={false}
+                            text={`See [Support bot](${agentUrl(PROJECT, AGENT)}).`}
+                        />
+                    </OpenAgentContext.Provider>
+                </Provider>,
+            )
+        })
+        expect(await click(link("Support bot"))).toBe(true)
+        expect(openAgent).toHaveBeenCalledWith({id: AGENT, name: ""})
+        expect(router.push).not.toHaveBeenCalled()
+    })
+
+    it("goes to the agent's page", async () => {
         await act(async () => {
             render(
                 <Provider store={store}>
@@ -299,8 +322,7 @@ describe("an agent link outside the builder page", () => {
                 </Provider>,
             )
         })
-        const anchor = link("Support bot")
-        expect(anchor.getAttribute("target")).toBe("_blank")
-        expect(await click(anchor)).toBe(false)
+        expect(await click(link("Support bot"))).toBe(true)
+        expect(router.push).toHaveBeenCalledWith(`/w/${WS}/p/${PROJECT}/agents/${AGENT}`)
     })
 })

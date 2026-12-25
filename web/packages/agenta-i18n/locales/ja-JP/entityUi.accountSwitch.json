@@ -10,5 +10,6 @@
     "noAccountYet": "アカウントはまだありません。",
     "connectApp": "{{name}}を接続",
     "noSharedAccountYet": "共有アカウントはまだありません。",
-    "notInProject": "プロジェクトにありません"
+    "notInProject": "プロジェクトにありません",
+    "accountsUnavailable": "アカウントを読み込めませんでした。"
 }

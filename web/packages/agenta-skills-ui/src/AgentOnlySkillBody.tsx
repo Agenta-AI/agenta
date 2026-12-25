@@ -16,10 +16,10 @@ import {mergeSkillDraft, toSkillDraft, type SkillDraft} from "./skillDraft"
 import {SkillHero} from "./SkillHero"
 import {SkillPaneEditor} from "./SkillPaneEditor"
 import {SkillUploadStep} from "./SkillUploadStep"
+import {SkippedFilesBanner} from "./SkippedFilesBanner"
 import {useSkillMenu} from "./useSkillMenu"
 import {useSkillPaste} from "./useSkillPaste"
 import {useSkillProblem} from "./useSkillProblem"
-import {useSkippedFilesText} from "./useSkippedFilesText"
 
 type PublishState =
     | {kind: "idle"}
@@ -84,7 +84,6 @@ function Editor({
     const t = useT(skillsEditorCatalog, commonCatalog)
     const toast = usePaneToast()
     const phone = useIsPanePhone()
-    const skippedText = useSkippedFilesText()
     const [publish, setPublish] = useState<PublishState>({kind: "idle"})
     const publishing = publish.kind === "publishing"
     const canEdit = access === "edit"
@@ -176,7 +175,7 @@ function Editor({
                     {canEdit && hasBadFilePath(draft.files) ? (
                         <Banner tone="destructive">{t("skills.editor.badPath")}</Banner>
                     ) : null}
-                    {skipped.length ? <Banner tone="warning">{skippedText(skipped)}</Banner> : null}
+                    <SkippedFilesBanner files={skipped} />
                 </>
             }
             // A phone shows the skill to read only: its name is in the bar.

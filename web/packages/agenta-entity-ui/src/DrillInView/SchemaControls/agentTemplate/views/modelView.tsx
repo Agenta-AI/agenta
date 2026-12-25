@@ -18,6 +18,8 @@ export const modelView = defineView<ModelViewParams>({
             <PaneBody mode="fill">
                 <ModelPickerList
                     state={{kind: "loading"}}
+                    // The view brings its own list, so a search typed here would be lost.
+                    disabled
                     onChange={() => undefined}
                     onManageProviders={() =>
                         void nav.push?.(providerListView, {}, {kind: "project"})

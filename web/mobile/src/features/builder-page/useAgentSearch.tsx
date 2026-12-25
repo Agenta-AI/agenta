@@ -26,8 +26,8 @@ export const useAgentSearch = (
         list = {
             kind: "error",
             text: t("builder.page.agentsFailed"),
-            retryLabel: t("builder.page.retry"),
             onRetry: () => void invalidateWorkflowsListCache(),
+            retrying: Boolean(query.isFetching),
         }
     else
         list = {
@@ -52,7 +52,7 @@ export const useAgentSearch = (
     return {
         title: t("builder.page.pickAgent"),
         placeholder: t("entityUi.agentPicker.searchAgents"),
-        heading: t("builder.page.homeAgents"),
+        heading: t("builder.page.pickAgent"),
         emptyText: t("entityUi.agentPicker.noAgentsYet"),
         noMatchText: (search) => t("entityUi.agentPicker.noAgentsMatch", {query: search}),
         list,

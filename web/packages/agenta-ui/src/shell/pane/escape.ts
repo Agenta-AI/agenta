@@ -22,3 +22,17 @@ export const leaveAfterContent = (event: KeyboardEvent<HTMLElement>, leave: () =
         if (!native.defaultPrevented) leave()
     })
 }
+
+/** Gives an Escape to the open view in `content`, as if the focus were in it. False: no view took it. */
+export const escapeInView = (content: HTMLElement | null): boolean => {
+    const views = content?.querySelectorAll<HTMLElement>("[data-view-top], [data-pane-view]") ?? []
+    // The content of a tab that is not shown stays mounted. jsdom has no `checkVisibility`.
+    const shown = [...views].findLast((view) => view.checkVisibility?.() ?? true)
+    const escape = new window.KeyboardEvent("keydown", {
+        key: "Escape",
+        bubbles: true,
+        cancelable: true,
+    })
+    shown?.dispatchEvent(escape)
+    return escape.defaultPrevented || waiting.has(escape)
+}

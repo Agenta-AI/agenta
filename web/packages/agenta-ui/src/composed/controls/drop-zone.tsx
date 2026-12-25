@@ -1,26 +1,23 @@
 import {useId, useRef, useState, type DragEvent, type ReactNode} from "react"
 
-import {CheckCircleIcon, UploadSimpleIcon, WarningCircleIcon} from "@phosphor-icons/react"
+import {FileIcon, UploadSimpleIcon, WarningCircleIcon} from "@phosphor-icons/react"
 
 import {cn} from "../../foundation/utils/cn"
 import {Button} from "../../primitives/button"
 import {Spinner} from "../../primitives/spinner"
 
+/** `title`, and a second line under it: what to do, what was read, or why not. */
 export type DropZoneState =
-    | {kind: "idle"}
-    /** `text` names what is read ("Reading triage.zip"). */
-    | {kind: "busy"; text: string}
-    | {kind: "ready"; text: string}
-    | {kind: "error"; text: string}
+    | {kind: "idle"; title: string; text: string}
+    | {kind: "busy"; title: string}
+    | {kind: "ready"; title: string; text: string}
+    | {kind: "error"; title: string; text?: string}
 
 export interface DropZoneProps {
     state: DropZoneState
     onFiles: (files: File[]) => void
     /** Takes a drop in place of `onFiles`: only the transfer can read a dropped folder. */
     onTransfer?: (transfer: DataTransfer) => void
-    /** The idle line ("Drop a .zip or a SKILL.md"). */
-    title: string
-    hint?: string
     /** The line while files are over it ("Drop to upload"). */
     overLabel: string
     browseLabel: string
@@ -70,13 +67,11 @@ export function useFileDrop(onTransfer: (transfer: DataTransfer) => void, enable
     }
 }
 
-/** A dashed box for files. Every state has one size, so the form around it does not move. */
+/** A box for files. Every state has the same lines, so the form around it does not move. */
 export function DropZone({
     state,
     onFiles,
     onTransfer,
-    title,
-    hint,
     overLabel,
     browseLabel,
     accept,
@@ -87,16 +82,19 @@ export function DropZone({
     const lineId = useId()
     const off = disabled || state.kind === "busy"
     const {over, handlers} = useFileDrop(onTransfer ?? filesOf(onFiles), !off)
-    const line = over ? overLabel : state.kind === "idle" ? title : state.text
+    const settled = state.kind === "ready" || state.kind === "error"
     return (
         <div
             data-slot="drop-zone"
             data-state={over ? "over" : state.kind}
             aria-busy={state.kind === "busy" || undefined}
             className={cn(
-                "box-border flex min-h-36 min-w-0 flex-col items-center justify-center gap-2 rounded-lg border border-dashed px-4 py-5 text-center transition-colors duration-[var(--duration-fast)] motion-reduce:transition-none",
-                over ? "border-ring bg-muted" : "border-border-strong",
-                state.kind === "error" && !over && "border-destructive",
+                "box-border flex min-h-36 min-w-0 flex-col items-center justify-center gap-2 rounded-lg border px-4 py-5 text-center transition-colors duration-[var(--duration-fast)] motion-reduce:transition-none",
+                over
+                    ? "border-dashed border-ring bg-muted"
+                    : settled
+                      ? "border-solid border-border"
+                      : "border-dashed border-border-strong",
                 disabled && "opacity-50",
             )}
             {...handlers}
@@ -107,19 +105,26 @@ export function DropZone({
             <span
                 id={lineId}
                 role={state.kind === "error" ? "alert" : "status"}
-                className={cn(
-                    "max-w-full break-words text-label",
-                    state.kind === "error" && !over ? "text-destructive" : "text-foreground",
-                )}
+                className="flex max-w-full flex-col gap-1 break-words"
             >
-                {line}
+                <span className="text-label text-foreground">{over ? overLabel : state.title}</span>
+                <span
+                    className={cn(
+                        "min-h-4 text-meta",
+                        state.kind === "error" ? "text-destructive" : "text-muted-foreground",
+                        over && "invisible",
+                    )}
+                >
+                    {"text" in state ? state.text : null}
+                </span>
             </span>
-            {hint ? <span className="text-meta text-muted-foreground">{hint}</span> : null}
             <Button
                 variant="outline"
                 size="sm"
                 disabled={off}
                 aria-describedby={lineId}
+                // Hidden in place while files are over the box, which keeps its size.
+                className={over ? "invisible" : undefined}
                 onClick={() => inputRef.current?.click()}
             >
                 {browseLabel}
@@ -148,9 +153,9 @@ function StateIcon({kind}: {kind: DropZoneState["kind"]}) {
         case "busy":
             return <Spinner role="presentation" />
         case "ready":
-            return <CheckCircleIcon className="text-success" />
+            return <FileIcon className="text-muted-foreground" />
         case "error":
-            return <WarningCircleIcon className="text-destructive" />
+            return <WarningCircleIcon className="text-muted-foreground" />
     }
 }
 

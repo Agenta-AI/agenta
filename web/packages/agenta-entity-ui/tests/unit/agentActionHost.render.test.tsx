@@ -26,6 +26,12 @@ import {useAgentActions} from "../../src/agent/useAgentActions"
 
 import {byText, change, click, findByText, keyDown, waitFor} from "./domHelpers"
 
+globalThis.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+}
+
 const agent = {id: "wf-1", name: "Support triage"}
 const Menu = () => {
     const {rename, remove} = useAgentActions()

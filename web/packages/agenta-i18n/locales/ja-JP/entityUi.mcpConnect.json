@@ -58,5 +58,7 @@
     "tryAnotherName": "別の名前を試してください。",
     "reachable": "到達可能",
     "copied": "コピーしました",
-    "hideResponse": "レスポンスを非表示"
+    "hideResponse": "レスポンスを非表示",
+    "connectMcpServer": "MCP サーバーを接続",
+    "reconnectName": "{{name}} を再接続"
 }

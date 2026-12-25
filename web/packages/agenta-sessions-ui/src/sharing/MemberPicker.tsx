@@ -44,7 +44,7 @@ export interface MemberPickerProps {
     excludeUserIds?: readonly string[]
     /** Listed with "Has access" and not pickable. */
     accessUserIds?: readonly string[]
-    /** Chips shown in the error color (a 422 `invalid_grantee`). */
+    /** People the server refused (a 422 `invalid_grantee`): the field gets the error border. */
     invalidUserIds?: readonly string[]
     loading?: boolean
     error?: boolean
@@ -87,6 +87,8 @@ export const MemberPicker = ({
     const inputRef = useRef<HTMLInputElement | null>(null)
     const listRef = useRef<HTMLDivElement | null>(null)
     const [open, setOpen] = useState(false)
+    // Closed for real: else it would open by itself once it is on again.
+    if (open && disabled) setOpen(false)
     const [active, setActive] = useState(0)
 
     const selectedIds = useMemo(() => new Set(selected.map((p) => p.user_id)), [selected])
@@ -155,7 +157,7 @@ export const MemberPicker = ({
     const noMatch = !loading && !error && options.length === 0 && Boolean(query)
 
     return (
-        <Popover open={open && !disabled} onOpenChange={setOpen} modal={false}>
+        <Popover open={open} onOpenChange={setOpen} modal={false}>
             <PopoverAnchor asChild>
                 <div
                     ref={fieldRef}
@@ -180,10 +182,7 @@ export const MemberPicker = ({
                             <span
                                 key={person.user_id}
                                 data-invalid={invalid || undefined}
-                                className={cn(
-                                    "inline-flex items-center gap-1 rounded-sm bg-secondary py-0.5 pl-0.5 pr-1.5 text-label",
-                                    invalid && "bg-destructive/10 text-destructive",
-                                )}
+                                className="inline-flex items-center gap-1 rounded-sm bg-secondary py-0.5 pl-0.5 pr-1.5 text-label"
                             >
                                 <PersonAvatar person={person} />
                                 {personName(person)}

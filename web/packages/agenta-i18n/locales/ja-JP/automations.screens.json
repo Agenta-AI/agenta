@@ -37,5 +37,9 @@
     "deletedBody": "過去の実行は履歴に残ります。",
     "deletedCloseTab": "過去の実行は履歴に残ります。このタブを閉じて戻ってください。",
     "deleteAutomation": "自動化を削除",
-    "loadingOne": "自動化を読み込み中"
+    "loadingOne": "自動化を読み込み中",
+    "leaveNewTitle": "自動化の下書きを閉じますか？",
+    "leaveNewMessage": "トリガーと最初のステップは保存されていません。",
+    "needsInstruction": "{{name}} を実行するには指示が必要です。",
+    "needsAgent": "{{name}} を実行するにはエージェントが必要です。"
 }

@@ -50,6 +50,7 @@ const InstructionsViewBody = ({target}: ViewProps<InstructionsViewParams>) => {
                     // `md-prose-panel` sets the panel's text scale (editor-theme.css).
                     <div className="md-prose-panel flex min-h-0 flex-1 flex-col">
                         <MarkdownEditor
+                            aria-label={t("entityUi.instructionsView.title")}
                             value={text}
                             onChange={(next) => setEdit({base, text: next})}
                             disabled={writer.readOnly}

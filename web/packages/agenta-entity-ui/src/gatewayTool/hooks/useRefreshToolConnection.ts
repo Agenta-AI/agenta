@@ -15,6 +15,17 @@ import {openToolAuthPopup} from "../utils/openToolAuthPopup"
 
 const TOAST_ID = "connection-refresh"
 
+/** The answer, or null once the person closed the blank window that waits for it. */
+const answerWhileOpen = <T>(popup: Window, answer: Promise<T>): Promise<T | null> => {
+    let poll: ReturnType<typeof setInterval>
+    const closed = new Promise<null>((resolve) => {
+        poll = setInterval(() => {
+            if (popup.closed) resolve(null)
+        }, 250)
+    })
+    return Promise.race([answer, closed]).finally(() => clearInterval(poll))
+}
+
 /**
  * Refreshes a connection: re-runs its provider sign-in when it needs one, else re-validates it.
  * Shared by the Settings integrations list and the agent's catalog.
@@ -42,7 +53,9 @@ export function useRefreshToolConnection() {
                 ? window.open("", "tools_oauth", consentPopupFeatures(window))
                 : null
             try {
-                const result = await handleRefresh(connectionId)
+                const answer = handleRefresh(connectionId)
+                const result = popup ? await answerWhileOpen(popup, answer) : await answer
+                if (!result) return
                 const redirectUrl = result.connection?.data?.redirect_url
                 if (typeof redirectUrl !== "string" || !redirectUrl) {
                     popup?.close()

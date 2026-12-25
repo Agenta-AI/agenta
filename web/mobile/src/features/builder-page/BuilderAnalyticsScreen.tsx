@@ -76,6 +76,8 @@ export const BuilderAnalyticsScreen = ({
             projectId={projectId}
             title={t("agentSidebar.analytics")}
             scope={selectedSidebar.kind === "builder" ? scope : undefined}
+            // The error is centred in the page.
+            fillBody={!builderWorkflowId && !loading}
         >
             {body}
         </PageLayout>

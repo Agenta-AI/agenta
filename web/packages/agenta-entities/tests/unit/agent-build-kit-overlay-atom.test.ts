@@ -22,6 +22,7 @@ import type {Workflow} from "../../src/workflow/core"
 import {
     agentBuildKitOverlayAtom,
     workflowAgentTemplateOverlayAtomFamily,
+    workflowBuildKitOverlayAtomFamily,
     workflowLocalServerDataAtomFamily,
 } from "../../src/workflow/state/store"
 
@@ -157,7 +158,7 @@ describe("workflowAgentTemplateOverlayAtomFamily", () => {
         expect(overlay).toEqual(SLUG_OVERLAY)
     })
 
-    it("returns null for a reader who may not edit workflows", () => {
+    it("runs without the kit for a reader who may not edit workflows, but still shows it", () => {
         const {store, queryClient} = makeStore({canEditWorkflows: false})
         seedCommittedRevision(queryClient, {
             id: "rev-agent-viewer",
@@ -166,9 +167,10 @@ describe("workflowAgentTemplateOverlayAtomFamily", () => {
             data: {uri: "agenta:builtin:agent:v0"},
         })
 
-        const overlay = store.get(workflowAgentTemplateOverlayAtomFamily("rev-agent-viewer"))
-
-        expect(overlay).toBeNull()
+        expect(store.get(workflowAgentTemplateOverlayAtomFamily("rev-agent-viewer"))).toBeNull()
+        expect(store.get(workflowBuildKitOverlayAtomFamily("rev-agent-viewer"))).toEqual(
+            SLUG_OVERLAY,
+        )
     })
 
     it("returns null for a non-agent entity", () => {

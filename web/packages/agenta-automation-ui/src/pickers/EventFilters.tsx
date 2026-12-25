@@ -5,11 +5,9 @@ import {SchemaForm, type SchemaFormHandle} from "@agenta/entity-ui/gatewayTool"
 import {useSchemaFormInstance} from "@agenta/entity-ui/gatewayTrigger"
 import {useT} from "@agenta/i18n"
 import automationsEditorCatalog from "@agenta/i18n/catalogs/automations.editor"
-import {FieldSkeleton, ListGroup, LoadingButton} from "@agenta/ui/composed"
+import {FieldSkeleton, ListGroup, LoadErrorRow, LoadingButton} from "@agenta/ui/composed"
 import {Button} from "@agenta/ui/ui"
 import {ArrowLeft} from "@phosphor-icons/react"
-
-import {LoadErrorRow} from "../LoadErrorRow"
 
 import {eventLabel} from "./connectedApps"
 import {liveConfigSchema, requiredGaps, type EventConfig} from "./eventConfig"
@@ -33,7 +31,7 @@ export const EventFilters = ({
     onDone: (config: EventConfig | undefined) => void
 }) => {
     const t = useT(automationsEditorCatalog)
-    const {event, isLoading, error, refetch} = useTriggerEvent(integrationKey, eventKey)
+    const {event, isLoading, failed, retrying, refetch} = useTriggerEvent(integrationKey, eventKey)
     const schema = useMemo(() => liveConfigSchema(event?.trigger_config), [event?.trigger_config])
     // The host owns the form's state: the one way to prefill it and to read it back checked.
     const [form] = useSchemaFormInstance()
@@ -49,7 +47,7 @@ export const EventFilters = ({
         setComplete(requiredGaps(schema, filled).length === 0)
     }, [form, schema, values])
 
-    const loading = !event && isLoading
+    const loading = !event && isLoading && !failed
     const done = async () => {
         setChecking(true)
         try {
@@ -88,11 +86,12 @@ export const EventFilters = ({
                         <FieldSkeleton />
                         <FieldSkeleton />
                     </>
-                ) : error && !event ? (
+                ) : failed && !event ? (
                     <ListGroup aria-label={t("automations.editor.event")}>
                         <LoadErrorRow
                             text={t("automations.editor.loadEventsFailed")}
                             onRetry={() => void refetch()}
+                            retrying={retrying}
                         />
                     </ListGroup>
                 ) : schema ? (

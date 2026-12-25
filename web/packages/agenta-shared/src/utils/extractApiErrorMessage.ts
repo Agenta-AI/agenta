@@ -1,3 +1,5 @@
+import {errorStatus} from "./errorStatus"
+
 function isRecord(value: unknown): value is Record<string, unknown> {
     return typeof value === "object" && value !== null && !Array.isArray(value)
 }
@@ -52,12 +54,8 @@ export function preserveResponseStatus(error: unknown, message?: string): ErrorW
     return err
 }
 
-/**
- * The server's own sentence for a failed call (Axios `response.data`, Fern `body`), else null.
- * Only a JSON body is read: an HTML error page and the client's own text ("Request failed with
- * status code 400") are not sentences to show a person.
- */
-export function serverErrorMessage(error: unknown): string | null {
+/** The message in the JSON body of a failed call (Axios `response.data`, Fern `body`), else null. */
+function messageOfBody(error: unknown): string | null {
     if (!isRecord(error)) return null
     const {response, body} = error
     for (const payload of [isRecord(response) ? response.data : undefined, body]) {
@@ -66,6 +64,15 @@ export function serverErrorMessage(error: unknown): string | null {
         if (message) return message
     }
     return null
+}
+
+/**
+ * The server's own sentence for a failed call, else null. An HTML error page, the client's own text
+ * ("Request failed with status code 400") and the detail of a 500, a fault that nobody wrote a
+ * sentence for, are not for a person.
+ */
+export function serverErrorMessage(error: unknown): string | null {
+    return errorStatus(error) === 500 ? null : messageOfBody(error)
 }
 
 /**
@@ -80,8 +87,8 @@ export function extractApiErrorMessage(error: unknown): string {
         if (responseMessage) return responseMessage
     }
 
-    const serverMessage = serverErrorMessage(error)
-    if (serverMessage) return serverMessage
+    const bodyMessage = messageOfBody(error)
+    if (bodyMessage) return bodyMessage
 
     const directMessage = extractMessageFromPayload(error)
     if (directMessage) return directMessage

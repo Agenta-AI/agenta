@@ -12,13 +12,11 @@ import {
     IconTile,
     ListGroup,
     ListRow,
-    PART,
     type GroupLabelAction,
     type GroupLabelProps,
 } from "@agenta/ui/composed"
-import {PaneFooter} from "@agenta/ui/pane"
+import {PanePinnedAction} from "@agenta/ui/pane"
 import {cn} from "@agenta/ui/styles"
-import {Button, DropdownMenu, DropdownMenuContent, DropdownMenuTrigger} from "@agenta/ui/ui"
 import {viewEnterClass, type ViewDirection} from "@agenta/ui/view-stack"
 import {PlusIcon, SlidersHorizontalIcon} from "@phosphor-icons/react"
 
@@ -162,38 +160,18 @@ const PhoneSections = ({
     )
 }
 
-const PHONE_ADD_CLASS = cn("gap-2", PART.touch)
-
 /** The section's "+" as the one button at the foot of its phone screen. */
 const PhoneAdd = ({add, notice}: {add: SectionAdd; notice?: ReactNode}) => {
-    const disabled = Boolean(add.disabledReason)
-    const label = (
-        <>
-            <PlusIcon aria-hidden />
-            {add.label}
-        </>
-    )
-    return (
-        <PaneFooter
-            notice={
-                notice ??
-                (add.disabledReason ? (
-                    <span className="text-meta text-muted-foreground">{add.disabledReason}</span>
-                ) : undefined)
-            }
-        >
-            {add.kind === "action" ? (
-                <Button disabled={disabled} onClick={add.onSelect} className={PHONE_ADD_CLASS}>
-                    {label}
-                </Button>
-            ) : (
-                <DropdownMenu>
-                    <DropdownMenuTrigger asChild disabled={disabled}>
-                        <Button className={PHONE_ADD_CLASS}>{label}</Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="center">{add.children}</DropdownMenuContent>
-                </DropdownMenu>
-            )}
-        </PaneFooter>
-    )
+    const shared = {
+        icon: <PlusIcon aria-hidden />,
+        label: add.label,
+        disabledReason: add.disabledReason,
+        notice,
+    }
+    switch (add.kind) {
+        case "action":
+            return <PanePinnedAction {...shared} onSelect={add.onSelect} />
+        case "menu":
+            return <PanePinnedAction {...shared} menu={add.children} />
+    }
 }

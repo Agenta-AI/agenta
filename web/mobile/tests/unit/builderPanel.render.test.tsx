@@ -61,6 +61,9 @@ vi.mock("@/features/chat/LiveConversation", async () => {
         },
     }
 })
+vi.mock("@/features/builder/states/BuilderComposerLoading", () => ({
+    BuilderComposerLoading: () => null,
+}))
 const live = vi.hoisted(() => ({running: [] as string[]}))
 const nav = vi.hoisted(() => ({push: vi.fn(async () => true)}))
 vi.mock("next/router", () => ({default: {push: nav.push}}))

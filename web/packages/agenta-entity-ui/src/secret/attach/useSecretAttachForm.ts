@@ -358,8 +358,7 @@ export const useSecretAttachForm = ({
             onAttached?.({credential, revisionId: result.revisionId})
             return "attached"
         } catch (cause) {
-            const reason =
-                credentialsErrorText(cause) ?? t("entityUi.secretAttachment.couldNotAttach")
+            const reason = credentialsErrorText(cause) ?? t("entityUi.accounts.notSaved")
             setFailure({kind: "attach", reason, saved})
             return "failed"
         }

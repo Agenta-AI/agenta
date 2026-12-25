@@ -5,7 +5,7 @@ import {useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import sharingCatalog from "@agenta/i18n/catalogs/entityUi.sharing"
 import {MemberPicker, personName, type SharingPerson} from "@agenta/sessions-ui/sharing"
-import {Banner, LoadingButton} from "@agenta/ui/composed"
+import {Banner} from "@agenta/ui/composed"
 import {PaneConfirmDialog, isFreeEscape} from "@agenta/ui/pane"
 import {Button} from "@agenta/ui/ui"
 
@@ -44,11 +44,11 @@ export const AgentTransferForm = ({
 }: AgentTransferFormProps) => {
     const t = useT(sharingCatalog, commonCatalog)
     const titleId = useId()
+    const reasonId = useId()
     const [target, setTarget] = useState<SharingPerson | null>(null)
     const [confirming, setConfirming] = useState(false)
     const name = personName(target)
     const invalid = target !== null && target.user_id === invalidTargetId
-    const invalidText = t("entityUi.sharing.transferInvalid", {name})
     const rootRef = useRef<HTMLDivElement>(null)
     useEffect(() => {
         rootRef.current?.querySelector("input")?.focus()
@@ -87,23 +87,26 @@ export const AgentTransferForm = ({
                 placeholder={t("entityUi.sharing.transferPickerPlaceholder")}
             />
             {invalid ? (
-                <p role="alert" className="m-0 text-meta text-destructive">
-                    {invalidText}
+                <p id={reasonId} role="alert" className="m-0 text-meta text-destructive">
+                    {t("entityUi.sharing.transferInvalid", {name})}
                 </p>
             ) : null}
             <div className="flex justify-end gap-2 in-data-[part-size=phone]:*:flex-1">
                 <Button size="sm" variant="ghost" disabled={saving} onClick={onCancel}>
                     {t("common.cancel")}
                 </Button>
-                <LoadingButton
+                {/* Off but focusable, and one element throughout (a tooltip would replace it): the
+                closed question gives the focus back to it. The line above says why it is off. */}
+                <Button
                     size="sm"
                     disabled={!target || saving}
-                    // Off but focusable: the closed question gives the focus back to it.
-                    disabledReason={invalid ? invalidText : undefined}
-                    onClick={() => setConfirming(true)}
+                    aria-disabled={invalid || undefined}
+                    aria-describedby={invalid ? reasonId : undefined}
+                    className={invalid ? "opacity-50" : undefined}
+                    onClick={() => (invalid ? undefined : setConfirming(true))}
                 >
                     {t("entityUi.sharing.transferShort")}
-                </LoadingButton>
+                </Button>
             </div>
             <PaneConfirmDialog
                 open={confirming && target !== null}

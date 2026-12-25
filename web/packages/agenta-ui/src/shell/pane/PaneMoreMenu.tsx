@@ -33,11 +33,10 @@ export function PaneMoreMenu({
 }) {
     const t = useT(paneCatalog)
     const [open, setOpen] = useState(false)
+    // Closed for real: else it would open by itself once it is on again.
+    if (open && disabledReason) setOpen(false)
     return (
-        <DropdownMenu
-            open={open && !disabledReason}
-            onOpenChange={(next) => setOpen(next && !disabledReason)}
-        >
+        <DropdownMenu open={open} onOpenChange={(next) => setOpen(next && !disabledReason)}>
             <span className="inline-flex shrink-0">
                 <DropdownMenuTrigger asChild>
                     <PaneIconButton

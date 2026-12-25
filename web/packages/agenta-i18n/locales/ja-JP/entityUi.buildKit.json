@@ -49,8 +49,6 @@
     "requestSecretDescription": "エージェントが必要とする認証情報の設定を求めます。チャットに貼り付けることはありません。",
     "buildAnAgentName": "エージェント構築ガイド",
     "buildAnAgentDescription": "エージェントのセットアップと設定に関する Agenta の手順です。",
-    "playgroundToolType": "プレイグラウンドのツール",
-    "playgroundOnlyTool": "プレイグラウンド専用のツール",
     "playgroundOnlyToolByAgenta": "Agenta が提供するプレイグラウンド専用のツールです。",
     "playgroundTool": "プレイグラウンドのツール",
     "presetAllowAll": "すべて許可",

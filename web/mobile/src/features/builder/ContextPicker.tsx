@@ -41,8 +41,8 @@ export const ContextPicker = ({
         rows = {
             kind: "error",
             text: t(copy.failed),
-            retryLabel: t("builder.panel.retry"),
             onRetry: offered.retry,
+            retrying: offered.retrying,
         }
     else
         rows = {

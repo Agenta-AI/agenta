@@ -77,6 +77,17 @@ describe("ToolPermissionBody", () => {
         expect(permissionOf("List issues")).toBeTruthy()
     })
 
+    it("turns the search off for a reader of the agent's own tools, not while the kit is off", async () => {
+        await render({ownTools: true, disabled: true})
+        expect(search().disabled).toBe(true)
+
+        await render({ownTools: true, toolsDisabled: true})
+        expect(search().disabled).toBe(false)
+
+        await render({disabled: true})
+        expect(search().disabled).toBe(false)
+    })
+
     it("keeps a saved rule whose tool the source no longer lists, with the source's own label", async () => {
         await render({staleLabel: "Not listed by the server"})
         expect(permissionOf("Gone")).toBeTruthy()

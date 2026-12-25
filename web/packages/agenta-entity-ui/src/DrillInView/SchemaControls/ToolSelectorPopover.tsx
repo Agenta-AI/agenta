@@ -837,6 +837,8 @@ export const ToolSelectorPopover = memo(function ToolSelectorPopover({
         setRightSearch("")
         setActivePane(null)
     }, [])
+    // Closed for real: else it would open by itself once it is on again.
+    if (open && disabled) resetAndClose()
 
     const handleCreateInline = useCallback(() => {
         onAddTool(buildInlineFunctionTool(existingToolCount), {source: "custom"})
@@ -1079,7 +1081,7 @@ export const ToolSelectorPopover = memo(function ToolSelectorPopover({
 
     return (
         <Popover
-            open={!disabled && open}
+            open={open}
             onOpenChange={(nextOpen) => {
                 if (disabled) return
                 if (!nextOpen) {
@@ -1090,7 +1092,7 @@ export const ToolSelectorPopover = memo(function ToolSelectorPopover({
             }}
         >
             {/* `disabled` is not forwarded here: `trigger` can be any node, and Radix would
-                merge the attribute onto a non-form element. Opening is gated by `open`. */}
+                merge the attribute onto a non-form element. Opening is gated in `onOpenChange`. */}
             <PopoverTrigger asChild>
                 {trigger ?? (
                     <Button variant="outline" size="sm" disabled={disabled}>

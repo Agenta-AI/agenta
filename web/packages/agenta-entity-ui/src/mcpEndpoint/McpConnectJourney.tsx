@@ -31,12 +31,13 @@ import {
     type McpJourneyState,
     type McpReconnectTarget,
 } from "@agenta/entities/mcpEndpoint"
-import {customNamedSecretsAtom} from "@agenta/entities/secret"
+import {customNamedSecretsAtom, vaultSecretsQueryAtom} from "@agenta/entities/secret"
 import {createT, richText, useT, type CatalogKey} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import connectFormCatalog from "@agenta/i18n/catalogs/entityUi.connectForm"
 import mcpConnectCatalog from "@agenta/i18n/catalogs/entityUi.mcpConnect"
 import mcpJourneyCatalog from "@agenta/i18n/catalogs/entityUi.mcpJourney"
+import {firstReadFailed} from "@agenta/shared/utils"
 import {
     Banner,
     EmptyBlock,
@@ -44,6 +45,7 @@ import {
     InputAffix,
     ListGroup,
     ListGroupSkeleton,
+    LoadErrorRow,
     ListRow,
 } from "@agenta/ui/composed"
 import {usePaneToast} from "@agenta/ui/pane"
@@ -195,6 +197,8 @@ export interface McpConnectScreens {
     busy: boolean
     /** The credential is stored and only the refresh is left: leaving would lose it. */
     sealed: boolean
+    /** A key is checked, or `sealed`: a wait of ours, with no window of the provider. */
+    settingUp: boolean
     /** The screen's action ("Connect", "Try again"), run inside the press; settles with its step. */
     confirm: () => Promise<void>
     canConfirm: boolean
@@ -238,6 +242,7 @@ export function useMcpConnectScreens({
     const t = useT(mcpJourneyCatalog, mcpConnectCatalog, commonCatalog)
     const {state} = journey
     const namedSecrets = useAtomValue(customNamedSecretsAtom)
+    const vault = useAtomValue(vaultSecretsQueryAtom)
     const {show: showToast} = usePaneToast()
 
     /**
@@ -640,18 +645,27 @@ export function useMcpConnectScreens({
         onChange: (slug: string) => void
         use: "key" | "oauth_client"
         canCreate: boolean
-    }) => (
-        <SecretSelect
-            value={props.value}
-            onChange={props.onChange}
-            secrets={namedSecrets}
-            disabled={busy}
-            invalid={props.use === "key" && failedKey}
-            aria-describedby={props.use === "key" && failedKey ? KEY_PROBLEM_ID : undefined}
-            canCreate={props.canCreate}
-            onCreate={createSecret && (() => createSecret(props.use))}
-        />
-    )
+    }) =>
+        firstReadFailed(vault) ? (
+            <ListGroup aria-label={t("entityUi.mcpJourney.projectSecret")}>
+                <LoadErrorRow
+                    text={t("entityUi.mcpJourney.secretsUnavailable")}
+                    onRetry={() => void vault.refetch()}
+                    retrying={vault.isFetching}
+                />
+            </ListGroup>
+        ) : (
+            <SecretSelect
+                value={props.value}
+                onChange={props.onChange}
+                secrets={namedSecrets}
+                disabled={busy}
+                invalid={props.use === "key" && failedKey}
+                aria-describedby={props.use === "key" && failedKey ? KEY_PROBLEM_ID : undefined}
+                canCreate={props.canCreate}
+                onCreate={createSecret && (() => createSecret(props.use))}
+            />
+        )
 
     const body = (
         <div className="flex flex-1 flex-col gap-4" data-testid="mcp-connect-journey">
@@ -934,6 +948,7 @@ export function useMcpConnectScreens({
         screen,
         busy,
         sealed,
+        settingUp,
         confirm,
         canConfirm: confirmReady,
         confirmBlockedReason,

@@ -17,7 +17,7 @@ import uiControlsCatalog from "@agenta/i18n/catalogs/ui.controls"
 import {ErrorBlock, SimpleTooltip} from "@agenta/ui/composed"
 import {useFilterMenuView} from "@agenta/ui/filter-menu"
 import {ListTableViewToggle} from "@agenta/ui/list-table"
-import {PaneBody, PanePage, PaneToastProvider} from "@agenta/ui/pane"
+import {PaneBody, PanePage, PaneRoot, PaneToastProvider} from "@agenta/ui/pane"
 import {useIsPhone} from "@agenta/ui/phone"
 import {Button} from "@agenta/ui/ui"
 import {Plus} from "@phosphor-icons/react"
@@ -64,7 +64,7 @@ const AutomationsPage = ({workspaceId, projectId, agentId}: AgentAutomationsScre
         uiControlsCatalog,
     )
     const phone = useIsPhone()
-    const {revisionId, pin, failed, retry} = useConfigurationRevision(agentId)
+    const {revisionId, pin, failed, retry, retrying} = useConfigurationRevision(agentId)
     const {load, references} = useAgentAutomations(revisionId)
     const editAccess = useProjectPermissionState(projectId, "edit_workflows")
     const [viewsOpen, setViewsOpen] = useState(false)
@@ -151,7 +151,7 @@ const AutomationsPage = ({workspaceId, projectId, agentId}: AgentAutomationsScre
                     )}
                 </>
             }
-            paneToasts
+            holdsPane
             screen={screen}
             // A phone pins the add button under the list.
             fillBody={viewsOpen || phone}
@@ -164,9 +164,7 @@ const AutomationsPage = ({workspaceId, projectId, agentId}: AgentAutomationsScre
                         ? "flex min-h-0 flex-1 flex-col"
                         : phone
                           ? `${PAGE_GUTTERS_BLEED} flex min-h-0 flex-1 flex-col`
-                          : viewsOpen
-                            ? "-mx-3 flex min-h-0 flex-1 flex-col"
-                            : "-mx-3"
+                          : "-mx-3 flex min-h-0 flex-1 flex-col"
                 }
             >
                 <PanePage phone={phone} features={PANE_FEATURES.agentPage}>
@@ -187,16 +185,20 @@ const AutomationsPage = ({workspaceId, projectId, agentId}: AgentAutomationsScre
                                         <ErrorBlock
                                             title={t("automations.screens.loadFailed")}
                                             onRetry={retry}
+                                            retrying={retrying}
                                         />
                                     </PaneBody>
                                 ) : (
-                                    <AutomationsTab
-                                        revisionId={revisionId}
-                                        workspaceId={workspaceId}
-                                        projectId={projectId}
-                                        runNow={runNow}
-                                        page={page}
-                                    />
+                                    // It holds the place of the add button at a phone's foot.
+                                    <PaneRoot>
+                                        <AutomationsTab
+                                            revisionId={revisionId}
+                                            workspaceId={workspaceId}
+                                            projectId={projectId}
+                                            runNow={runNow}
+                                            page={page}
+                                        />
+                                    </PaneRoot>
                                 )}
                             </>
                         )}

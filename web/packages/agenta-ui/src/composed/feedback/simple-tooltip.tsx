@@ -8,12 +8,19 @@ import {
     TooltipTrigger,
 } from "../../primitives/tooltip"
 
+/** A `truncate` text of the trigger does not fit. */
+const isCut = (el: HTMLElement) =>
+    [el, ...el.querySelectorAll<HTMLElement>(".truncate")].some(
+        (each) => each.matches(".truncate") && each.scrollWidth > each.clientWidth,
+    )
+
 /**
  * A label stays shut while its own menu or popover is open, or the menu of the group it sits in
  * (`data-menu-open`, a menu that opens on hover), and on focus a script moved there after a
  * pointer click (a menu returning focus, a panel focusing its first control).
  */
-const shouldOpen = (el: HTMLElement) => {
+const shouldOpen = (el: HTMLElement, onlyWhenCut: boolean) => {
+    if (onlyWhenCut && !isCut(el)) return false
     if (el.matches('[aria-expanded="true"]') || el.querySelector('[aria-expanded="true"]')) {
         return false
     }
@@ -30,6 +37,8 @@ export interface SimpleTooltipProps {
     side?: React.ComponentProps<typeof TooltipContent>["side"]
     /** Keyboard shortcut printed after `title` as `Kbd` caps, e.g. `["⌘", "K"]`. */
     shortcut?: TooltipShortcut
+    /** Repeats a text of the child: it opens only while that text is cut. */
+    onlyWhenCut?: boolean
     className?: string
     /** Must accept a forwarded ref (the trigger renders asChild). */
     children: React.ReactElement
@@ -55,24 +64,45 @@ export interface SimpleTooltipProps {
  *   (`dispatchSetState ← setRef ← … ← safelyDetachRef ← commitDeletionEffectsOnFiber`).
  *   Unresolved — do not assume the un-nesting above closed it.
  */
-export function SimpleTooltip({title, side, shortcut, className, children}: SimpleTooltipProps) {
+export function SimpleTooltip(props: SimpleTooltipProps) {
+    return hasText(props.title) ? <SteadyTooltip {...props} /> : props.children
+}
+
+const hasText = (title: React.ReactNode) => title != null && title !== ""
+
+/**
+ * A SimpleTooltip whose title comes and goes: the child is in the same place with or without one,
+ * so it stays the same DOM node and keeps the focus.
+ */
+export function SteadyTooltip({
+    title,
+    side,
+    shortcut,
+    onlyWhenCut = false,
+    className,
+    children,
+}: SimpleTooltipProps) {
     const triggerRef = React.useRef<HTMLButtonElement>(null)
     const [open, setOpen] = React.useState(false)
-    const handleOpenChange = React.useCallback((next: boolean) => {
-        const el = triggerRef.current
-        if (next && el && !shouldOpen(el)) return
-        setOpen(next)
-    }, [])
-    if (title == null || title === "") return children
+    const handleOpenChange = React.useCallback(
+        (next: boolean) => {
+            const el = triggerRef.current
+            if (next && el && !shouldOpen(el, onlyWhenCut)) return
+            setOpen(next)
+        },
+        [onlyWhenCut],
+    )
     return (
         <TooltipProvider delayDuration={300}>
             <Tooltip open={open} onOpenChange={handleOpenChange}>
                 <TooltipTrigger ref={triggerRef} asChild>
                     {children}
                 </TooltipTrigger>
-                <TooltipContent side={side} shortcut={shortcut} className={className}>
-                    {title}
-                </TooltipContent>
+                {hasText(title) ? (
+                    <TooltipContent side={side} shortcut={shortcut} className={className}>
+                        {title}
+                    </TooltipContent>
+                ) : null}
             </Tooltip>
         </TooltipProvider>
     )

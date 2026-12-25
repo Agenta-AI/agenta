@@ -33,7 +33,7 @@ const ReadOnlyEditor = ({
 export const lazyView = <P, R = void>(
     load: () => Promise<{default: ComponentType<ViewProps<P, R>>}>,
     /** A function when a control of the loading shape already works. */
-    loading: ReactNode | ((props: ViewProps<P, R>) => ReactNode) = null,
+    loading: ReactNode | ((props: ViewProps<P, R>) => ReactNode),
 ): ComponentType<ViewProps<P, R>> => {
     const Body = lazyPaneContent<ViewProps<P, R>>({
         load: () => load().then((module) => module.default),

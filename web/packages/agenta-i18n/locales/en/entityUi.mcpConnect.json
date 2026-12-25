@@ -59,5 +59,7 @@
     "tryAnotherName": "Try another name.",
     "reachable": "Reachable",
     "copied": "Copied",
-    "hideResponse": "Hide response"
+    "hideResponse": "Hide response",
+    "connectMcpServer": "Connect MCP server",
+    "reconnectName": "Reconnect {{name}}"
 }

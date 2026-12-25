@@ -36,6 +36,7 @@ import {cn} from "@/lib/utils"
 import {useProjectPermission} from "../context/useProjectPermission"
 
 import {useIsBuilderChat} from "./builderChat"
+import {COMPOSER_INSET} from "./composerInset"
 import {ownsShortcutAt} from "./conversationFocus"
 import {useConversationRole} from "./conversationRole"
 import {useManageModelProviders} from "./useManageModelProviders"
@@ -215,14 +216,7 @@ export const Composer = ({
     }, [])
 
     return (
-        <div
-            className={cn(
-                // 8px from a phone's edges (the board); 16px each side on wider screens, as the transcript.
-                "bg-background shrink-0 px-2 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] md:px-4 md:pb-4",
-                pageNewChat && "md:pb-6 md:pt-0",
-                className,
-            )}
-        >
+        <div className={cn(COMPOSER_INSET, pageNewChat && "md:pb-6 md:pt-0", className)}>
             <ContentRail>
                 {/* Rounded as the shell, so the drop layer keeps its corners. */}
                 <div ref={dropHostRef} className="relative rounded-lg">

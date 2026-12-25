@@ -1,4 +1,5 @@
 import {idleReadyAtom, projectIdAtom} from "@agenta/shared/state"
+import {firstReadFailed} from "@agenta/shared/utils"
 import {useAtomValue} from "jotai"
 import {atomWithQuery} from "jotai-tanstack-query"
 
@@ -26,7 +27,9 @@ export const useToolConnectionsQuery = () => {
         connections: query.data?.connections ?? [],
         count: query.data?.count ?? 0,
         isLoading: query.isPending,
-        error: query.error,
+        /** The first read failed, and stays failed while Retry runs. */
+        failed: firstReadFailed(query),
+        retrying: query.isFetching,
         refetch: query.refetch,
     }
 }

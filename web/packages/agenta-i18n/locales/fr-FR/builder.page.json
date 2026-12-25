@@ -129,5 +129,7 @@
     "deleteUnnamed": "Supprimer ce chat ? Cette action est irréversible.",
     "noLink": "Ce chat n’a pas encore de lien.",
     "chatName": "Nom du chat",
-    "chatActions": "Actions du chat"
+    "chatActions": "Actions du chat",
+    "linkCopied": "Lien de partage copié.",
+    "copyFailed": "Impossible de copier le lien."
 }

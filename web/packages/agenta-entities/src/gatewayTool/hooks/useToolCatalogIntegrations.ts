@@ -1,10 +1,11 @@
-import {useCallback, useEffect, useMemo, useRef, useState} from "react"
+import {useMemo} from "react"
 
 import {catalogPersister} from "@agenta/shared/api/persist"
 import type {QueryKey, QueryPersister} from "@tanstack/react-query"
 import {atom, useAtomValue, useSetAtom} from "jotai"
 import {atomWithInfiniteQuery} from "jotai-tanstack-query"
 
+import {useCatalogPages} from "../../shared/useCatalogPages"
 import {fetchToolIntegrations} from "../api"
 import {dedupeBy} from "../core"
 import type {
@@ -17,7 +18,6 @@ type CatalogIntegrationItem = ToolCatalogIntegration | ToolCatalogIntegrationDet
 
 const DEFAULT_PROVIDER = "composio"
 const CHUNK_SIZE = 10
-const PREFETCH = 2
 
 // Server-side search atom — set by the drawer, drives the query
 export const toolIntegrationsSearchAtom = atom("")
@@ -70,10 +70,6 @@ export const toolCatalogIntegrationsInfiniteAtom =
         }
     })
 
-/** Pages to hold after a sentinel hit; counted from what is loaded, so a warm cache still grows. */
-export const nextCatalogTarget = (target: number, loaded: number) =>
-    Math.max(target, loaded) + PREFETCH
-
 export const useToolCatalogIntegrations = () => {
     const query = useAtomValue(toolCatalogIntegrationsInfiniteAtom)
     const setSearch = useSetAtom(toolIntegrationsSearchAtom)
@@ -94,46 +90,14 @@ export const useToolCatalogIntegrations = () => {
         return pages.length > 0 ? (pages[0].total ?? 0) : 0
     }, [query.data?.pages])
 
-    // --- Prefetch logic ---
-    // targetPages = minimum number of pages we want loaded.
-    // Starts at 1 + PREFETCH (initial load + prefetch buffer).
-    // Each sentinel hit adds PREFETCH more (replenish the buffer).
-    const [targetPages, setTargetPages] = useState(1 + PREFETCH)
-    const loadedPages = query.data?.pages?.length ?? 0
-
-    // Reset target when query resets (search change clears pages)
-    const prevLoadedRef = useRef(loadedPages)
-    useEffect(() => {
-        if (loadedPages === 0 && prevLoadedRef.current > 0) {
-            setTargetPages(1 + PREFETCH)
-        }
-        prevLoadedRef.current = loadedPages
-    }, [loadedPages])
-
-    // Sentinel callback — user scrolled to the prefetch point, request PREFETCH more pages
-    const requestMore = useCallback(() => {
-        setTargetPages((t) => nextCatalogTarget(t, loadedPages))
-    }, [loadedPages])
-
-    // Keep fetching until loaded >= target
-    useEffect(() => {
-        if (loadedPages < targetPages && query.hasNextPage && !query.isFetchingNextPage) {
-            query.fetchNextPage()
-        }
-    }, [loadedPages, targetPages, query.hasNextPage, query.isFetchingNextPage, query.fetchNextPage])
+    const pages = useCatalogPages(query, CHUNK_SIZE)
 
     return {
+        ...pages,
         integrations,
         total,
-        prefetchThreshold: PREFETCH * CHUNK_SIZE,
-        isLoading: query.isPending,
         isFetching: query.isFetching,
-        isFetchingNextPage: query.isFetchingNextPage,
-        hasNextPage: query.hasNextPage ?? false,
-        error: query.error,
-        requestMore,
         setSearch,
         setCategory,
-        refetch: query.refetch,
     }
 }

@@ -220,6 +220,7 @@ export function ConnectFormFields({form}: {form: ConnectFormState}) {
             <Field
                 label={t("entityUi.connectForm.name")}
                 error={form.nameMissing ? t("entityUi.connectForm.required") : null}
+                reserveError
             >
                 <Input
                     autoFocus

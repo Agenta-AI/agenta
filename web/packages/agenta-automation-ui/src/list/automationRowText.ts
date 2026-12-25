@@ -1,9 +1,9 @@
-import {describeSchedule, nextCronRuns} from "@agenta/entities/gatewayTrigger"
+import {describeSchedule, eventName, nextCronRuns} from "@agenta/entities/gatewayTrigger"
 import {scheduleTextNow} from "@agenta/entity-ui/gatewayTrigger"
 import {createT} from "@agenta/i18n"
 import automationsPanelCatalog from "@agenta/i18n/catalogs/automations.panel"
 
-import {eventName, type Automation} from "../automationModel"
+import type {Automation} from "../automationModel"
 
 const tNow = createT(automationsPanelCatalog)
 

@@ -22,7 +22,7 @@ export interface SubagentFacts {
     icon: AgentIconSelection | null
     /** The catalog says the workflow is not an agent. False while it does not answer. */
     notAnAgent: boolean
-    /** The name can still change: a row shows the saved one, a title waits. */
+    /** The name can still change, so nothing shows it yet. */
     nameLoading: boolean
 }
 

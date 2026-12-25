@@ -41,6 +41,7 @@ code, so a change of mind is one edit.
 | Marks on the Playground tabs | None | A mark on each tab | the tab list of the Playground host |
 | Narrow window | The pane floats over the page with a scrim | The pane stays docked at 320px | `paneMode` |
 | Unsaved dialog | Keep editing, Discard, Save changes. Skill create has Discard only | ×, Discard, Save changes | `UnsavedChangesDialog` |
+| Error inside a dialog | A destructive banner at the top of the dialog body, under the title and description. The top edge stays, the buttons move down. The reason why Save is off is not an error: it takes the description's place | R-frame-036: plain text in the description's place | `PaneDialog`, prop `failure` |
 | Sizes | Bar 44, view header 44, tab 28, row 36 and 48, footer 52, 1px borders | Bar 48, tab 30, row 40 and 52, 0.5px borders | `pane-metrics.ts`, `part-metrics.ts` |
 | Breadcrumb | Back button and "/" | Chevrons, no back button | `PaneViewHeader` |
 | Caret on a row that opens | Always | On hover only | `ListRow` |
@@ -49,6 +50,11 @@ code, so a change of mind is one edit.
 | Built-in skill row | Tag "Agenta" | A lock | `SkillsSection` |
 | A view that did not load | A centred block: Mark, title with no final period, one button (the brief names it Retry) | R-c5-056, R-c5-139: a red banner line with a period | `ErrorBlock` |
 | Agent Automations page | Silent. The brief and R-wide-006 win for the frame: one 760px column, a ghost "+ New", the pane's list | R-c5-153 to R-c5-162: a solid "New automation"; their search, Filter menu, cards and last run are kept | `AutomationList`, prop `page` |
+| × on dialogs | Silent. A pane confirm dialog has none. A form dialog (secret, volume, rename agent, provider, MCP server) has one, so all forms look the same | R-c3-144: a volume form with no × | `PaneConfirmDialog`, `PaneDialogFrame` |
+| Scope choices on a phone | Silent. The brief wins: stacked | R-c6-161: side by side | `ScopeSwitch` |
+| A page of the app catalog that did not load | Silent. The brief wins: the list stops and shows one line with Retry | R-c2-083: the list stops and says nothing | `useCatalogPages` |
+| Integration accounts that did not load | Silent. The brief wins: one line with Retry | R-c2-033: a skeleton that stays | `IntegrationAccountBlock` |
+| Read-only agent with no integrations or MCP servers | Silent. The empty section stays | R-c2-007 and R-c2-121 disagree | `IntegrationsSection`, `AgentMcpSection` |
 
 ### Decisions made while mapping
 

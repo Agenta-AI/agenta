@@ -10,6 +10,7 @@ import {
     SkillEditor,
     SkillNameTitle,
     SkillGithubImport,
+    SkippedFilesBanner,
     useGithubImport,
     useSkillCreateFlow,
     type CreatedSkill,
@@ -17,6 +18,7 @@ import {
 } from "@agenta/skills-ui"
 import {IconTile, LoadingButton} from "@agenta/ui/composed"
 import {usePaneToast} from "@agenta/ui/pane"
+import {cn} from "@agenta/ui/styles"
 import {Alert, Button} from "@agenta/ui/ui"
 import {GithubLogo} from "@phosphor-icons/react"
 import {useAtom} from "jotai"
@@ -131,7 +133,7 @@ export const SkillCreateScreen = ({
         if (start === "write") write()
         else if (start === "import") setStep("import")
         else if (start === "upload" && pendingUpload) {
-            upload(pendingUpload.scan, pendingUpload.name)
+            void upload(pendingUpload)
             setPendingUpload(null)
         } else if (start === "upload") {
             // The picked files do not survive a reload: drop the stale `start`.
@@ -167,6 +169,7 @@ export const SkillCreateScreen = ({
                 filesToggleSlot={filesSlot}
                 notices={
                     <>
+                        <SkippedFilesBanner files={flow.skipped} />
                         {flow.duplicate?.workflow_slug ? (
                             <Alert
                                 type="warning"
@@ -194,7 +197,9 @@ export const SkillCreateScreen = ({
         const {picked, importing} = github
         body = (
             <div className="flex flex-col gap-4">
-                <SkillGithubImport flow={github} />
+                <div className={importing ? "opacity-50" : undefined}>
+                    <SkillGithubImport flow={github} />
+                </div>
                 {github.scan.kind === "found" && github.scan.found.candidates.length ? (
                     <PageStepFooter>
                         <LoadingButton
@@ -216,7 +221,11 @@ export const SkillCreateScreen = ({
             <div className="flex flex-col gap-6">
                 {stepHeading(t("skills.page.uploadTitle"), t("skills.page.uploadHint"))}
                 <div className="flex flex-col gap-3">
-                    <div className="flex flex-col gap-4" inert={flow.busy}>
+                    <SkippedFilesBanner files={flow.skipped} />
+                    <div
+                        className={cn("flex flex-col gap-4", flow.busy && "opacity-50")}
+                        inert={flow.busy}
+                    >
                         <SkillCandidateList
                             label={t("skills.editor.skillsInUpload")}
                             candidates={flow.uploadCandidates}
@@ -244,7 +253,7 @@ export const SkillCreateScreen = ({
         body = (
             <SkillCreateWays
                 onWrite={() => write()}
-                onUpload={upload}
+                onUpload={(pending) => void upload(pending)}
                 onImport={() => setStep("import")}
                 read={flow.read}
             />

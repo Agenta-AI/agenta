@@ -12,10 +12,17 @@ import {runNowText} from "./runNowText"
 
 const tNow = createT(automationsScreensCatalog)
 
+/** The reason on the button of the automation that is open. */
 const RUN_NOW_BLOCKED_TEXT = {
     agent: "automations.screens.blockedAgent",
     instruction: "automations.screens.blockedInstruction",
     dirty: "automations.screens.blockedDirty",
+} as const
+
+/** The same in a toast, which names the row that asked. */
+const RUN_NOW_BLOCKED_TOAST = {
+    agent: "automations.screens.needsAgent",
+    instruction: "automations.screens.needsInstruction",
 } as const
 
 type RunNowBlockedReason = keyof typeof RUN_NOW_BLOCKED_TEXT
@@ -56,10 +63,12 @@ export const useStartAutomationRun = (base: string) => {
     const start = useCallback(
         async (automation: Automation) => {
             if (inFlight.current) return
-            const blocked = blockedReasonOf(automation)
             // A menu row has no place for a reason; a button reads it before the press.
-            if (blocked !== null || !automation.agentId) {
-                toast.show({kind: "error", text: tNow(RUN_NOW_BLOCKED_TEXT[blocked ?? "agent"])})
+            const {agentId, name} = automation
+            const blocked = blockedReasonOf(automation)
+            if (blocked !== null || !agentId) {
+                const reason = blocked === "instruction" ? "instruction" : "agent"
+                toast.show({kind: "error", text: tNow(RUN_NOW_BLOCKED_TOAST[reason], {name})})
                 return
             }
             inFlight.current = true
@@ -67,7 +76,7 @@ export const useStartAutomationRun = (base: string) => {
             try {
                 const text = await runNowText(automation)
                 // No text: the events could not be read, or the pills came to nothing.
-                if (text) await startTask(automation.agentId, text)
+                if (text) await startTask(agentId, text)
             } finally {
                 inFlight.current = false
                 setStarting(false)

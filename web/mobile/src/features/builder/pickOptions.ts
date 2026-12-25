@@ -13,6 +13,7 @@ export const pickOptionsAtom = atom<{
     options: PickOption[]
     loading: boolean
     failed: boolean
+    retrying: boolean
     /** Reads the page's list again. */
     retry: () => void
 } | null>(null)
@@ -22,6 +23,7 @@ export const usePublishPickOptions = (
     options: readonly PickOption[],
     loading: boolean,
     failed: boolean,
+    retrying: boolean,
     retry: () => void,
 ) => {
     const retryRef = useRef(retry)
@@ -30,9 +32,15 @@ export const usePublishPickOptions = (
     })
     const setOptions = useSetAtom(pickOptionsAtom)
     // Keyed by the value: a page rebuilds the array on every render.
-    const key = JSON.stringify([loading, failed, options.map((option) => [option.id, option.name])])
+    const key = JSON.stringify([
+        loading,
+        failed,
+        retrying,
+        options.map((option) => [option.id, option.name]),
+    ])
     useEffect(() => {
-        const [nextLoading, nextFailed, pairs] = JSON.parse(key) as [
+        const [nextLoading, nextFailed, nextRetrying, pairs] = JSON.parse(key) as [
+            boolean,
             boolean,
             boolean,
             [string, string][],
@@ -41,6 +49,7 @@ export const usePublishPickOptions = (
             options: pairs.map(([id, name]) => ({id, name})),
             loading: nextLoading,
             failed: nextFailed,
+            retrying: nextRetrying,
             retry: () => retryRef.current(),
         }
         setOptions(value)

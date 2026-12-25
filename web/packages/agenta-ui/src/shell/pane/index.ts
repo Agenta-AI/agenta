@@ -23,11 +23,13 @@ export {usePaneAnnounce, type PaneAnnounce} from "./PaneAnnouncer"
 export {PaneBar, type PaneAddMenu, type PaneBarProps} from "./PaneBar"
 export {paneTabId} from "./PaneTabButton"
 export {PaneSaveIndicator, PaneSaveToast} from "./PaneSaveIndicator"
+export {PaneMoreMenu} from "./PaneMoreMenu"
 export {PaneIconButton, type PaneIconButtonProps} from "./PaneIconButton"
 export {PaneSegments, type PaneSegment, type PaneSegmentsProps} from "./PaneSegments"
 export {PaneViewHeader, type PaneViewHeaderProps} from "./PaneViewHeader"
 export {PaneBody, type PaneBodyProps} from "./PaneBody"
 export {PaneFooter, PaneFooterSlotContext, type PaneFooterProps} from "./PaneFooter"
+export {PanePinnedAction, type PanePinnedActionProps} from "./PanePinnedAction"
 export {PaneInnerView, PaneRoot, type PaneInnerViewProps, type PaneRootProps} from "./PaneRoot"
 export {PaneLoadView, type PaneLoadViewProps} from "./PaneLoadView"
 export {lazyPaneContent, type LazyPaneContentOptions} from "./lazyPaneContent"
@@ -39,6 +41,7 @@ export {
     type UnsavedChangesDialogProps,
 } from "./UnsavedChangesDialog"
 export {PaneDialog} from "./PaneDialog"
+export {PaneDialogFrame, type PaneDialogFrameProps} from "./PaneDialogFrame"
 export {PaneConfirmDialog, type PaneConfirmDialogProps} from "./PaneConfirmDialog"
 export {
     PaneSearchList,
@@ -50,10 +53,12 @@ export {
     type SearchMenuRow,
 } from "./PaneSearchMenu"
 export {
+    PaneToastContext,
     PaneToaster,
     PaneToastProvider,
     usePaneFoot,
     usePaneToast,
+    usePaneToastPlace,
     type PaneToast,
     type PaneToastInput,
 } from "./PaneToaster"

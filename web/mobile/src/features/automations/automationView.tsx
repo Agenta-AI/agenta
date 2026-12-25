@@ -30,6 +30,7 @@ export interface AutomationViewParams extends AutomationAddress {
 /** Save writes the automation, not a version of the agent. The view stays open after Save. */
 export const automationView = defineView<AutomationViewParams>({
     id: "automations.automation",
+    tab: "automations",
     apply: "on_save",
     Component: lazyPaneContent({
         load: () => import("./AutomationViewBody").then((m) => m.default),
@@ -60,6 +61,7 @@ export interface AutomationNewViewParams {
 
 export const automationNewView = defineView<AutomationNewViewParams>({
     id: "automations.new",
+    tab: "automations",
     apply: "on_save",
     Component: lazyPaneContent({
         load: () => import("./AutomationNewViewBody").then((m) => m.default),
@@ -80,6 +82,7 @@ export interface AutomationRunHistoryViewParams extends AutomationAddress {
 /** It writes nothing, so it has no footer. */
 export const automationRunHistoryView = defineView<AutomationRunHistoryViewParams>({
     id: "automations.runHistory",
+    tab: "automations",
     apply: "immediate",
     actionRow: false,
     Component: lazyPaneContent({
@@ -104,6 +107,7 @@ export interface AutomationRunViewParams {
 
 export const automationRunView = defineView<AutomationRunViewParams>({
     id: "automations.run",
+    tab: "automations",
     apply: "immediate",
     actionRow: false,
     Component: lazyPaneContent({

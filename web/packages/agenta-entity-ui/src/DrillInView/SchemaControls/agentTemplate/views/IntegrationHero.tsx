@@ -57,10 +57,10 @@ export function IntegrationHero({
     const t = useT(integrationViewsCatalog, integrationDrawerCatalog, commonCatalog)
     const phone = useIsPanePhone()
     const {integration} = useToolIntegrationDetail(target.integration)
-    const {connections, isLoading, error} = useToolConnectionsQuery()
+    const {connections, isLoading, failed} = useToolConnectionsQuery()
     const connection = findTargetConnection(connections, target, connectionSlug)
     // A read that failed says nothing about the connection.
-    const missing = Boolean(connectionSlug) && !isLoading && !error && !connection
+    const missing = Boolean(connectionSlug) && !isLoading && !failed && !connection
 
     const problem: IntegrationProblem = oldFormat
         ? "old_format"

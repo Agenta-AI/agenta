@@ -17,6 +17,7 @@ import {
     closeBuilderTab,
     followBuilderResult,
     followBuilderResults,
+    nameBuilderTab,
     openBuilderTab,
     parseTabParam,
     builderTabsAtomFamily,
@@ -151,7 +152,7 @@ export const useBuilderTabs = ({
                     revisionId: last.revisionId,
                 })
         },
-        [commit, linkedAgentId, sessionId],
+        [commit, linkedAgentId, sessionId, store, tabsAtom],
     )
 
     /** The first message of a new chat: its chip's agent opens a tab; the address names the chat. */
@@ -177,6 +178,10 @@ export const useBuilderTabs = ({
         ),
         activate: useCallback(
             (key: string) => commit((current) => activateBuilderTab(current, key)),
+            [commit],
+        ),
+        rename: useCallback(
+            (key: string, name: string) => commit((current) => nameBuilderTab(current, key, name)),
             [commit],
         ),
         clearChangedSection: useCallback(

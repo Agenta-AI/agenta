@@ -1,5 +1,4 @@
 {
-    "couldNotSave": "Impossible d’enregistrer cette connexion {{provider}}.",
     "replaceKey": "Remplacer la clé",
     "replaceField": "Remplacer {{field}}",
     "savedValueKeep": "Valeur enregistrée. Laissez vide pour la conserver.",

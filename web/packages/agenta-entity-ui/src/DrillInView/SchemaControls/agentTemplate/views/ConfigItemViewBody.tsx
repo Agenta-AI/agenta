@@ -59,7 +59,7 @@ const ConfigItemViewBody = ({params, target, nav}: ViewProps<ConfigItemViewParam
         return key ? t(key) : readable(field.name)
     }
     const missing = fields.find(isFieldMissing)
-    const {name, typeLabel} = describeTool(saved ?? tool)
+    const {name, icon} = describeTool(saved ?? tool)
     useViewTitle(name)
     useViewForm({
         dirty,
@@ -94,15 +94,7 @@ const ConfigItemViewBody = ({params, target, nav}: ViewProps<ConfigItemViewParam
     return (
         <PaneBody>
             {writer.readOnly ? <ReadOnlyAgentBanner /> : null}
-            <ItemHero
-                mark={
-                    <IconTile size={40}>
-                        <WrenchIcon />
-                    </IconTile>
-                }
-                title={name}
-                meta={typeLabel}
-            />
+            <ItemHero mark={<IconTile size={40}>{icon}</IconTile>} title={name} />
             {fields.map((field) => {
                 if (field.kind === "fixed") return null
                 const label = labelOf(field)

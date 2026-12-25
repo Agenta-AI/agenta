@@ -39,7 +39,7 @@ export const DEFAULT_CRON = "0 9 * * 1,2,3,4,5"
  *
  * An event automation is called by its event ("New Zendesk ticket"), as the catalog names it:
  * that is the one fact that tells it from its neighbours. Until the event's catalog entry has
- * loaded, and for a schedule, the generated "Weekdays at 09:00 UTC — Agent" name stands.
+ * loaded, and for a schedule, the generated "Weekdays at 09:00 UTC · Agent" name stands.
  */
 export function defaultAutomationName({
     typed,

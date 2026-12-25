@@ -145,20 +145,14 @@ describe("describeTool on a canonical gateway object", () => {
         connection: "c",
     })
 
-    it("humanizes the action into a prose (non-mono) name", () => {
+    it("humanizes the action into a readable name", () => {
         expect(descriptor.name.toLowerCase()).toBe("open dm")
         expect(descriptor.name).not.toBe("OPEN_DM")
-        expect(descriptor.monoName).toBe(false)
     })
 
-    it("tags the integration and labels it third-party, not built-in", () => {
+    it("tags the integration, not built-in", () => {
         expect(descriptor.tags).toContain("slack")
         expect(descriptor.tags).not.toContain("built-in")
-        expect(descriptor.typeLabel).toBe("third-party")
-    })
-
-    it("uses the connected-app subtitle", () => {
-        expect(descriptor.subtitle.startsWith("Connected app tool")).toBe(true)
     })
 })
 

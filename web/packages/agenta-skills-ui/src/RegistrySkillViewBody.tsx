@@ -64,12 +64,12 @@ import {SkillPaneEditor} from "./SkillPaneEditor"
 import {skillTitle} from "./skillTitle"
 import {SkillUploadStep} from "./SkillUploadStep"
 import {SkillUsedBy} from "./SkillUsedBy"
+import {SkippedFilesBanner} from "./SkippedFilesBanner"
 import type {SkillListItem} from "./types"
 import {useRegistrySkill} from "./useRegistrySkill"
 import {useSkillMenu} from "./useSkillMenu"
 import {useSkillPaste} from "./useSkillPaste"
 import {useSkillProblem} from "./useSkillProblem"
-import {useSkippedFilesText} from "./useSkippedFilesText"
 
 const NO_HEADER = {}
 const NOTHING_TO_SAVE: ViewForm = {
@@ -288,7 +288,6 @@ function ProjectSkillFields({
     const t = useT(skillsEditorCatalog, commonCatalog)
     const toast = usePaneToast()
     const phone = useIsPanePhone()
-    const skippedText = useSkippedFilesText()
     const archived = Boolean(skill.archived)
     const readOnly = hostReadOnly || archived
     // Read only shows the saved skill, never a draft typed before the view turned read only.
@@ -422,9 +421,7 @@ function ProjectSkillFields({
                         {!readOnly && hasBadFilePath(draft.files) ? (
                             <Banner tone="destructive">{t("skills.editor.badPath")}</Banner>
                         ) : null}
-                        {skipped.length ? (
-                            <Banner tone="warning">{skippedText(skipped)}</Banner>
-                        ) : null}
+                        <SkippedFilesBanner files={skipped} />
                     </>
                 }
                 hero={

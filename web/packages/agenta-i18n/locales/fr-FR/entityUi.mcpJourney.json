@@ -38,5 +38,6 @@
     "missingClientSecret": "Choisissez un secret client",
     "keyExpected": "Il attend {{format}}.",
     "urlPlaceholder": "Collez l’URL du serveur",
-    "noProjectSecretsHint": "Créez-en un à envoyer avec ce serveur."
+    "noProjectSecretsHint": "Créez-en un à envoyer avec ce serveur.",
+    "secretsUnavailable": "Impossible de charger les secrets."
 }

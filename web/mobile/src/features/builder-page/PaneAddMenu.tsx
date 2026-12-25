@@ -1,4 +1,4 @@
-import {useState} from "react"
+import {useState, type KeyboardEvent} from "react"
 
 import {useT} from "@agenta/i18n"
 import agentLayoutHeaderCatalog from "@agenta/i18n/catalogs/agentLayout.header"
@@ -17,6 +17,16 @@ const ROW = cn(
     MENU_ITEM,
     "focus-ring-inset border-0 bg-transparent text-left text-foreground [font-family:inherit] hover:bg-accent",
 )
+
+/** The arrow keys, Home and End move between the rows. */
+const moveInMenu = (event: KeyboardEvent<HTMLElement>) => {
+    const rows = [...event.currentTarget.querySelectorAll<HTMLElement>("[role=menuitem]")]
+    const at = rows.findIndex((row) => row === document.activeElement)
+    const to = {ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: -1}[event.key]
+    if (to === undefined) return
+    event.preventDefault()
+    rows.at(to % rows.length)?.focus()
+}
 
 const AgentList = ({
     close,
@@ -59,8 +69,22 @@ export const PaneAddMenu = ({
         },
     ] as const
     return (
-        <div className="flex min-w-40 flex-col p-1">
-            <button type="button" className={ROW} onClick={() => setView("agents")}>
+        <div
+            role="menu"
+            aria-label={t("builder.page.openItem")}
+            className="flex min-w-40 flex-col p-1"
+            onKeyDown={moveInMenu}
+        >
+            <button
+                type="button"
+                role="menuitem"
+                aria-haspopup="dialog"
+                className={ROW}
+                onClick={() => setView("agents")}
+                onKeyDown={(event) => {
+                    if (event.key === "ArrowRight") setView("agents")
+                }}
+            >
                 {TAB_KIND_ICONS.agent}
                 <span className="min-w-0 flex-1 truncate">{t("builder.page.homeAgents")}</span>
                 <CaretRight aria-hidden className="text-muted-foreground" />
@@ -69,6 +93,8 @@ export const PaneAddMenu = ({
                 <button
                     key={row.key}
                     type="button"
+                    role="menuitem"
+                    tabIndex={-1}
                     className={ROW}
                     onClick={() => {
                         close()

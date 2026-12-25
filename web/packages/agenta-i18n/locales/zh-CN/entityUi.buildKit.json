@@ -49,8 +49,6 @@
     "requestSecretDescription": "提示你设置 Agent 所需的凭据，绝不会在对话中粘贴。",
     "buildAnAgentName": "构建 Agent 指南",
     "buildAnAgentDescription": "Agenta 关于设置和配置 Agent 的说明。",
-    "playgroundToolType": "调试台工具",
-    "playgroundOnlyTool": "仅限调试台的工具",
     "playgroundOnlyToolByAgenta": "由 Agenta 提供的仅限调试台的工具。",
     "playgroundTool": "调试台工具",
     "presetAllowAll": "全部允许",

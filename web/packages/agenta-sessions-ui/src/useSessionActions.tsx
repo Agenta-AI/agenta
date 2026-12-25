@@ -100,16 +100,31 @@ const defaultFailure = ({verb}: SessionActionFailure) => {
     }
 }
 
+/** How a "Copy share link" ended. */
+export type SessionLinkResult = "copied" | "failed" | "no-link"
+
+const defaultLinkResult = (result: SessionLinkResult) => {
+    switch (result) {
+        case "copied":
+            return message.success(tNow("sessions.rows.linkCopied"))
+        case "failed":
+            return message.error(tNow("sessions.rows.copyFailed"))
+        case "no-link":
+            return message.error(tNow("sessions.rows.noLink"))
+    }
+}
+
 /** Words for a host whose rows are not called sessions (the Builder's chats). */
 export interface SessionActionWords {
     deleteTitle: string
     deleteBody: (name: string | null) => string
-    noLink: string
 }
 
 export interface UseSessionActionsOptions {
     /** Shows a failed verb the host's way; the default is a plain error message. */
     onFailed?: (failure: SessionActionFailure) => void
+    /** Says how a "Copy share link" ended the host's way; the default is a plain message. */
+    onLinkResult?: (result: SessionLinkResult) => void
     words?: SessionActionWords
     /** Omit on a surface with no local tab cache — every action then goes straight to the server. */
     localCache?: SessionLocalCache
@@ -148,6 +163,7 @@ export const useSessionActions = ({
     currentUserId,
     onShare,
     onFailed = defaultFailure,
+    onLinkResult = defaultLinkResult,
     words,
 }: UseSessionActionsOptions = {}) => {
     const queryClient = useQueryClient()
@@ -274,15 +290,10 @@ export const useSessionActions = ({
     const copyShareLink = useCallback(
         async (target: SessionActionTarget) => {
             const link = shareUrl(sharePathFor?.(target) ?? "")
-            if (!link) {
-                if (words) message.info(words.noLink)
-                else message.error(tNow("sessions.rows.noLink"))
-                return
-            }
-            if (await copyToClipboard(link)) message.success(tNow("sessions.rows.linkCopied"))
-            else message.error(tNow("sessions.rows.copyFailed"))
+            if (!link) return void onLinkResult("no-link")
+            onLinkResult((await copyToClipboard(link)) ? "copied" : "failed")
         },
-        [sharePathFor, words],
+        [onLinkResult, sharePathFor],
     )
 
     const pinnedSet = useMemo(() => new Set(pinnedIds), [pinnedIds])

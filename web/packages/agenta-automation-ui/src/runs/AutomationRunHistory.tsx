@@ -12,6 +12,7 @@ import {
     ListGroupSkeleton,
     ListRow,
     ListRowSkeleton,
+    LoadErrorRow,
 } from "@agenta/ui/composed"
 import {useFilterMenuView} from "@agenta/ui/filter-menu"
 import {SkeletonBlock} from "@agenta/ui/ui"
@@ -21,7 +22,6 @@ import type {Automation} from "../automationModel"
 import {AutomationRunFilterMenu} from "../AutomationRunFilterMenu"
 import type {RunNowControl} from "../AutomationRunsSection"
 import {AutomationRunStatusBadge} from "../AutomationRunStatusBadge"
-import {LoadErrorRow} from "../LoadErrorRow"
 import {
     DEFAULT_RUN_LIST_VIEW,
     deriveRunList,

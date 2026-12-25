@@ -20,6 +20,8 @@ export interface ViewStackHostProps {
     onEscapeAtRoot?: () => void
     /** A host with its own way out (a dialog): draws × in the header, and no back on its first view. */
     onClose?: () => void
+    /** The first view is the root of its tab: it has no header, and Escape and Back do not leave it. */
+    rootView?: boolean
     /** The root. It stays mounted while views are open. */
     children: ReactNode
 }
@@ -34,6 +36,7 @@ export function ViewStackHost({
     resolveSection,
     onEscapeAtRoot,
     onClose,
+    rootView = false,
     children,
 }: ViewStackHostProps) {
     const phone = useIsPanePhone()
@@ -62,13 +65,14 @@ export function ViewStackHost({
 
     const top = entries.at(-1)
     const step = top ? steps[top.key] : undefined
+    const atRootView = rootView && entries.length === 1 && !step
     // On a phone each open view is a level of the browser back, guarded like the back arrow.
-    useSystemBack(phone ? entries.length : 0, "view", goBack)
+    useSystemBack(phone ? Math.max(0, entries.length - (rootView ? 1 : 0)) : 0, "view", goBack)
     useReportOpenViewItem(entries, titles)
 
     const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
         if (!isFreeEscape(event)) return
-        if (!top) {
+        if (!top || atRootView) {
             if (!onEscapeAtRoot) return
             event.preventDefault()
             onEscapeAtRoot()
@@ -132,7 +136,7 @@ export function ViewStackHost({
                 </div>
                 {top ? (
                     <PaneViewChrome
-                        crumbs={crumbs}
+                        crumbs={atRootView ? null : crumbs}
                         header={headers[top.key] ?? null}
                         onBack={
                             onClose && entries.length === 1 && !step

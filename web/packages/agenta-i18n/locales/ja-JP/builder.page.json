@@ -127,5 +127,7 @@
     "deleteUnnamed": "このチャットを削除しますか？この操作は元に戻せません。",
     "noLink": "このチャットにはまだリンクがありません。",
     "chatName": "チャット名",
-    "chatActions": "チャットの操作"
+    "chatActions": "チャットの操作",
+    "linkCopied": "共有リンクをコピーしました。",
+    "copyFailed": "リンクをコピーできませんでした。"
 }

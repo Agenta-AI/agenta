@@ -128,5 +128,7 @@
     "deleteUnnamed": "Diesen Chat löschen? Das lässt sich nicht rückgängig machen.",
     "noLink": "Dieser Chat hat noch keinen Link.",
     "chatName": "Name des Chats",
-    "chatActions": "Chat-Aktionen"
+    "chatActions": "Chat-Aktionen",
+    "linkCopied": "Freigabelink kopiert.",
+    "copyFailed": "Der Link konnte nicht kopiert werden."
 }

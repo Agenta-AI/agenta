@@ -59,7 +59,7 @@ vi.mock("@agenta/entities/workflow", async (original) => {
             },
         },
         agentaToolsAccessAtom: atom(() => ({isError: false, data: fx.toolsAccess})),
-        workflowAgentTemplateOverlayAtomFamily: () => overlay,
+        workflowBuildKitOverlayAtomFamily: () => overlay,
     }
 })
 import {

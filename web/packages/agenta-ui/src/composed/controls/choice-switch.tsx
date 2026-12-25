@@ -158,8 +158,11 @@ export function ChoiceSwitch<Value extends string>({
                             if (!selected && !off(choice)) onChange(choice.value)
                         }}
                         className={cn(
-                            "flex min-w-0 flex-1 cursor-pointer flex-col gap-0.5 rounded-md border-0 px-2.5 py-2 font-[inherit] outline-none transition-colors duration-[var(--duration-fast)]",
-                            centered ? "items-center text-center" : "items-start text-left",
+                            "flex flex-1 cursor-pointer flex-col gap-0.5 rounded-md border-0 px-2.5 py-2 font-[inherit] outline-none transition-colors duration-[var(--duration-fast)]",
+                            // Equal shares, but never less than the words of a label-only choice.
+                            centered
+                                ? "min-w-fit items-center text-center"
+                                : "min-w-0 items-start text-left",
                             "focus-ring",
                             "disabled:cursor-not-allowed",
                             // While saving, the track carries the 60%.

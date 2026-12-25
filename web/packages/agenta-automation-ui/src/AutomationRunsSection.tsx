@@ -7,18 +7,18 @@ import automationsEditorCatalog from "@agenta/i18n/catalogs/automations.editor"
 import automationsPanelCatalog from "@agenta/i18n/catalogs/automations.panel"
 import automationsScreensCatalog from "@agenta/i18n/catalogs/automations.screens"
 import {
+    type GroupLabelAction,
     IconTile,
     ListGroup,
     ListRow,
     ListRowSkeleton,
-    type GroupLabelAction,
+    LoadErrorRow,
 } from "@agenta/ui/composed"
 import {CalendarBlank, ClockCounterClockwise, Play} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
 import type {Automation} from "./automationModel"
 import {AutomationRunStatusBadge} from "./AutomationRunStatusBadge"
-import {LoadErrorRow} from "./LoadErrorRow"
 import {runWhenLabel} from "./runModel"
 import type {useRecentAutomationRuns} from "./useAutomationRuns"
 import {useMinuteTick} from "./useMinuteTick"

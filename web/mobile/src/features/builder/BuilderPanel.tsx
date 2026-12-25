@@ -1,10 +1,13 @@
 import {memo} from "react"
 
+import {useT} from "@agenta/i18n"
+import builderPanelCatalog from "@agenta/i18n/catalogs/builder.panel"
 import {userAtom} from "@agenta/shared/state"
 import {useAtomValue} from "jotai"
 
 import {BuilderChat} from "./BuilderChat"
 import {subjectKey, type BuilderSubject} from "./pageContext"
+import {BuilderComposerLoading} from "./states/BuilderComposerLoading"
 import {BuilderPanelLoading} from "./states/BuilderPanelLoading"
 
 export interface BuilderPanelProps {
@@ -28,6 +31,7 @@ export interface BuilderPanelProps {
  * session of the same agent must render nothing in the builder but the context chip.
  */
 export const BuilderPanel = memo(function BuilderPanel(props: BuilderPanelProps) {
+    const t = useT(builderPanelCatalog)
     // The chat link is per user: read it only once the user is known.
     const userId = useAtomValue(userAtom)?.id
     // Per user, project and subject: a list subject ("skills") has the same key in every project.
@@ -38,6 +42,10 @@ export const BuilderPanel = memo(function BuilderPanel(props: BuilderPanelProps)
             {...props}
         />
     ) : (
-        <BuilderPanelLoading phone={props.phone} onClose={props.onClose} />
+        <BuilderPanelLoading
+            phone={props.phone}
+            onClose={props.onClose}
+            composer={<BuilderComposerLoading placeholder={t("builder.panel.placeholder")} />}
+        />
     )
 })

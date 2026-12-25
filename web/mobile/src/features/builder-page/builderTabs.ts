@@ -123,6 +123,18 @@ const capTabs = (tabs: BuilderTab[], active: string | null): BuilderTab[] => {
 const withName = (tab: BuilderTab, name: string): BuilderTab =>
     name && name !== tab.name ? {...tab, name} : tab
 
+/** The name of an open tab, once its content knows it. An empty name keeps the last one. */
+export const nameBuilderTab = (
+    state: BuilderTabsState,
+    key: string,
+    name: string,
+): BuilderTabsState => {
+    const tabs = state.tabs.map((held) =>
+        builderTabKey(held) === key ? withName(held, name) : held,
+    )
+    return tabs.some((held, index) => held !== state.tabs[index]) ? {...state, tabs} : state
+}
+
 /**
  * The person opens a tab (a chip, "+", a link): it opens or comes forward and is active. It
  * leaves the closed-tab memory, so the builder may mark it again.

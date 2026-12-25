@@ -2,6 +2,7 @@ import type {TriggerDelivery} from "@agenta/entities/gatewayTrigger"
 import {useT} from "@agenta/i18n"
 import automationsPanelCatalog from "@agenta/i18n/catalogs/automations.panel"
 import {GroupLabel, ItemHero} from "@agenta/ui/composed"
+import {PaneMoreMenu, type PaneMenuItem} from "@agenta/ui/pane"
 
 import {AutomationAgentField} from "./AutomationAgentField"
 import {AutomationFacts} from "./AutomationFacts"
@@ -28,6 +29,7 @@ export const AutomationDetailBody = ({
     onOpenHistory,
     onConnectApp,
     runsWhenError,
+    menu,
 }: {
     open: OpenAutomation
     editor: AutomationEditor
@@ -39,19 +41,22 @@ export const AutomationDetailBody = ({
     /** Opens the catalog, for an app that is not connected yet. */
     onConnectApp: () => void
     runsWhenError?: string
+    /** The ··· at the end of the hero, for a view with no header of its own. */
+    menu?: readonly PaneMenuItem[]
 }) => {
     const t = useT(automationsPanelCatalog)
     const title = useAutomationTitle({name: automation.name, onRename: editor.rename})
     const recent = useRecentAutomationRuns(automation)
     return (
         <>
+            <AutomationFailureBanner automation={automation} lastRun={recent.runs[0]} />
             <ItemHero
                 mark={<AutomationMark kind={automation.kind} size={40} />}
                 title={automation.name}
                 editable={title}
                 meta={<AutomationFacts agent={agent} />}
+                actions={menu ? <PaneMoreMenu items={menu} /> : undefined}
             />
-            <AutomationFailureBanner automation={automation} lastRun={recent.runs[0]} />
             <AutomationOnRow
                 active={automation.isActive}
                 onChange={(next) => editor.setActive(automation, next)}

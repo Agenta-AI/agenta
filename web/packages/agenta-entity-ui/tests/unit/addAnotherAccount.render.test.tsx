@@ -8,7 +8,8 @@ import {act, createElement} from "react"
 import {createRoot} from "react-dom/client"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 
-const {connections} = vi.hoisted(() => ({
+const {read, connections} = vi.hoisted(() => ({
+    read: {failed: false, retrying: false, refetch: vi.fn()},
     connections: [
         {
             slug: "gmail-main-7mx",
@@ -40,7 +41,11 @@ vi.mock("@agenta/entities/gatewayTool", async (importOriginal) => ({
         requestMore: () => undefined,
         setCategory: () => undefined,
     }),
-    useToolConnectionsQuery: () => ({connections}),
+    useToolConnectionsQuery: () => ({
+        connections: read.failed ? [] : connections,
+        isLoading: read.failed,
+        ...read,
+    }),
     useToolCatalogCategories: () => ({categories: [], isLoading: false}),
     useToolIntegrationDetail: () => ({integration: {name: "Gmail", categories: []}}),
 }))
@@ -109,7 +114,18 @@ afterEach(async () => {
     await act(async () => root.unmount())
     host.remove()
     document.body.innerHTML = ""
+    read.failed = false
     vi.unstubAllGlobals()
+})
+
+describe("the project's connections did not load", () => {
+    it("says so with Retry, and names no app of the agent as missing", async () => {
+        read.failed = true
+        await mount([workEntry()])
+        expect(document.body.textContent).toContain("Could not load connections.")
+        await click(button("Retry"))
+        expect(read.refetch).toHaveBeenCalledOnce()
+    })
 })
 
 describe("Add as another account", () => {

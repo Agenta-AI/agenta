@@ -37,5 +37,9 @@
     "deletedBody": "Ses exécutions passées restent dans votre historique.",
     "deletedCloseTab": "Ses exécutions passées restent dans votre historique. Fermez cet onglet pour revenir.",
     "deleteAutomation": "Supprimer l’automatisation",
-    "loadingOne": "Chargement de l’automatisation"
+    "loadingOne": "Chargement de l’automatisation",
+    "leaveNewTitle": "Quitter le brouillon de l’automatisation ?",
+    "leaveNewMessage": "Le déclencheur et la première étape ne sont pas enregistrés.",
+    "needsInstruction": "{{name}} a besoin d’une instruction pour s’exécuter.",
+    "needsAgent": "{{name}} a besoin d’un agent pour s’exécuter."
 }

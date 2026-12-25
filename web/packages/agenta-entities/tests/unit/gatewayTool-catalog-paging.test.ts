@@ -1,9 +1,7 @@
 import {describe, expect, it} from "vitest"
 
-import {
-    catalogQueryFilters,
-    nextCatalogTarget,
-} from "../../src/gatewayTool/hooks/useToolCatalogIntegrations"
+import {catalogQueryFilters} from "../../src/gatewayTool/hooks/useToolCatalogIntegrations"
+import {nextCatalogTarget} from "../../src/shared/useCatalogPages"
 
 describe("tool catalog paging", () => {
     it("asks for pages beyond a warm cache when the sentinel is reached again", () => {

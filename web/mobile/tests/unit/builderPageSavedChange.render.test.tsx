@@ -6,6 +6,7 @@
  */
 import type {ReactNode} from "react"
 
+import {agentAutoCommitStatusAtomFamily} from "@agenta/playground/agent-auto-commit"
 import {act, cleanup, fireEvent, render, screen, waitFor, within} from "@testing-library/react"
 import {createStore, Provider} from "jotai"
 import {afterEach, beforeEach, expect, it, vi} from "vitest"
@@ -98,8 +99,8 @@ vi.mock("@/features/chat/DrillInBridgeProvider", () => ({
 vi.mock("@/features/chat/useTriggerTestRun", () => ({useTriggerTestRun: () => undefined}))
 vi.mock("@/features/agent-layout/AgentChannelPresence", () => ({default: () => null}))
 vi.mock("@/features/agent-pages/useConfigurationRevision", () => ({
-    useConfigurationRevision: () => ({
-        revisionId: "rev-7",
+    useConfigurationRevision: (agentId: string) => ({
+        revisionId: `${agentId}-rev`,
         pin: vi.fn(),
         failed: false,
         retry: vi.fn(),
@@ -120,8 +121,6 @@ vi.mock("@/features/builder-page/BuilderPageChat", async () => {
     return {BuilderPageChat: () => <SavedAgentChanges parts={[]} finished latest />}
 })
 
-import {WithQueryClient} from "../support/queryClient"
-
 import {PANE_FEATURES} from "@/features/agent-layout/paneFeatures"
 import {
     BUILDER_LAYOUT_KEY,
@@ -130,6 +129,8 @@ import {
 } from "@/features/builder-page/builderLayout"
 import {BuilderPage} from "@/features/builder-page/BuilderPage"
 import {builderTabsAtomFamily, builderTabsStorageKey} from "@/features/builder-page/builderTabs"
+
+import {WithQueryClient} from "../support/queryClient"
 
 beforeEach(() => {
     window.localStorage.clear()
@@ -198,4 +199,25 @@ it.each([true, false])("features %s: the full page and following the builder", a
     expect(pane.dataset.mode).toBe(on ? "page" : "docked")
     expect(Boolean(screen.queryByRole("button", {name: "Exit full screen"}))).toBe(on)
     expect(Boolean(screen.queryByRole("button", {name: /follow/i}))).toBe(on)
+})
+
+it("a failed save of an agent tab keeps its toast with Retry, also in the background", async () => {
+    const {store} = await openPage({hidden: false})
+    const status = agentAutoCommitStatusAtomFamily("billing-rev")
+    act(() => store.set(status, "error"))
+    const failed = () => screen.queryByText("Could not save your changes.")
+    await waitFor(() => expect(failed()).toBeTruthy())
+    expect(screen.getByRole("button", {name: "Retry"})).toBeTruthy()
+
+    // "Review" shows another agent's tab: the edit of the first one is still not saved.
+    await act(async () => void fireEvent.click(screen.getByRole("button", {name: "Review"})))
+    await waitFor(() => expect(screen.getByTestId("history")).toBeTruthy())
+    expect(failed()).toBeTruthy()
+
+    // Retry runs: the toast stays, and a second press does nothing.
+    act(() => store.set(status, "saving"))
+    expect(failed()).toBeTruthy()
+
+    act(() => store.set(status, "idle"))
+    await waitFor(() => expect(failed()).toBeNull())
 })

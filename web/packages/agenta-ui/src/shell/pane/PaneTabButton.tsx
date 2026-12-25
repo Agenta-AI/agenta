@@ -62,7 +62,7 @@ export function PaneTabButton<Id extends string>({
             onClick={onActivate}
             onKeyDown={onKeyDown}
             className={cn(
-                "group/tab focus-ring-inset relative box-border flex min-w-0 max-w-50 shrink-0 cursor-pointer items-center gap-1.5 rounded-md outline-none transition-colors duration-[var(--duration-fast)] motion-reduce:transition-none",
+                "group/tab focus-ring-inset relative box-border flex max-w-full min-w-0 shrink-0 cursor-pointer items-center gap-1.5 rounded-md outline-none transition-colors duration-[var(--duration-fast)] motion-reduce:transition-none",
                 PANE.tab,
                 (close || dirty) && "pr-7",
                 // No hover on touch: the dot and the × stand side by side.
@@ -97,7 +97,8 @@ export function PaneTabButton<Id extends string>({
                 </SimpleTooltip>
             )}
             {tab.badge ? (
-                <Badge variant="info" className="min-w-0">
+                // Cut before the name, and only in a tab as wide as the whole strip.
+                <Badge variant="info" className="min-w-12 shrink-999">
                     <span className="truncate">{tab.badge}</span>
                 </Badge>
             ) : null}
@@ -140,7 +141,10 @@ export function PaneTabButton<Id extends string>({
                                     close()
                                 }}
                                 className={cn(
-                                    "col-start-1 row-start-1 focus-visible:opacity-100 group-hover/tab:opacity-100",
+                                    // No 40px hit area: it would cover a short label.
+                                    "col-start-1 row-start-1 after:hidden focus-visible:opacity-100 group-hover/tab:opacity-100",
+                                    // Beside the icon a click opens the tab, so the button is no larger.
+                                    !active && "[@media(hover:hover)]:size-4",
                                     dirty
                                         ? "opacity-0 [@media(hover:none)]:col-start-2 [@media(hover:none)]:opacity-100"
                                         : active

@@ -1,16 +1,16 @@
-import {useCallback, useEffect, useMemo, useRef, useState} from "react"
+import {useMemo} from "react"
 
 import {catalogPersister} from "@agenta/shared/api/persist"
 import type {QueryKey, QueryPersister} from "@tanstack/react-query"
 import {atom, useAtomValue, useSetAtom} from "jotai"
 import {atomWithInfiniteQuery} from "jotai-tanstack-query"
 
+import {useCatalogPages} from "../../shared/useCatalogPages"
 import {fetchTriggerIntegrations} from "../api"
 import type {TriggerCatalogIntegration, TriggerCatalogIntegrationsResponse} from "../core/types"
 
 const DEFAULT_PROVIDER = "composio"
 const CHUNK_SIZE = 30
-const PREFETCH = 2
 
 // Server-side search atom — set by the drawer, drives the query.
 export const triggerIntegrationsSearchAtom = atom("")
@@ -54,49 +54,7 @@ export const useTriggerCatalogIntegrations = () => {
         return pages.length > 0 ? (pages[0].total ?? 0) : 0
     }, [query.data?.pages])
 
-    const [targetPages, setTargetPages] = useState(1 + PREFETCH)
-    const loadedPages = query.data?.pages?.length ?? 0
+    const pages = useCatalogPages(query, CHUNK_SIZE)
 
-    const prevLoadedRef = useRef(loadedPages)
-    useEffect(() => {
-        if (loadedPages === 0 && prevLoadedRef.current > 0) {
-            setTargetPages(1 + PREFETCH)
-        }
-        prevLoadedRef.current = loadedPages
-    }, [loadedPages])
-
-    const requestMore = useCallback(() => {
-        setTargetPages((t) => t + PREFETCH)
-    }, [])
-
-    useEffect(() => {
-        if (
-            loadedPages < targetPages &&
-            query.hasNextPage &&
-            !query.isFetchingNextPage &&
-            !query.isError
-        ) {
-            query.fetchNextPage()
-        }
-    }, [
-        loadedPages,
-        targetPages,
-        query.hasNextPage,
-        query.isFetchingNextPage,
-        query.isError,
-        query.fetchNextPage,
-    ])
-
-    return {
-        integrations,
-        total,
-        prefetchThreshold: PREFETCH * CHUNK_SIZE,
-        isLoading: query.isPending,
-        isFetchingNextPage: query.isFetchingNextPage,
-        hasNextPage: query.hasNextPage ?? false,
-        error: query.error,
-        refetch: query.refetch,
-        requestMore,
-        setSearch,
-    }
+    return {...pages, integrations, total, setSearch}
 }

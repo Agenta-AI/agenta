@@ -41,5 +41,7 @@
     "pickAnotherCategory": "请选择其他分类。",
     "noCategoriesMatch": "没有与“{{query}}”匹配的分类",
     "oldFormat": "旧格式",
-    "searchCategories": "搜索分类"
+    "searchCategories": "搜索分类",
+    "connectionsUnavailable": "无法加载连接。",
+    "moreAppsUnavailable": "无法加载更多应用。"
 }

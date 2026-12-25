@@ -13,6 +13,7 @@ import {
     type ItemAccount,
 } from "@agenta/entities/accountChoice"
 import {workflowMolecule} from "@agenta/entities/workflow"
+import {firstReadFailed} from "@agenta/shared/utils"
 import {useAtomValue} from "jotai"
 
 /** Where an item's drawer is: the saved revision on screen and the agent template it edits. */
@@ -29,8 +30,10 @@ export interface ItemAccountState {
     workflowId: string
     account: ItemAccount | undefined
     loading: boolean
-    /** The read failed. The line is left out: a person sees no technical error. */
+    /** The read failed, and stays failed while Retry runs. */
     failed: boolean
+    retrying: boolean
+    refetch: () => void
 }
 
 /** The agent of an item's view: the one the context names, else the revision's. */
@@ -52,6 +55,8 @@ export const useItemAccount = (context: ItemAccountContext, itemKey: string): It
         workflowId,
         account: query.data?.find((item) => item.item_key === itemKey),
         loading: Boolean(key) && query.isPending,
-        failed: query.isError,
+        failed: query.isError || firstReadFailed(query),
+        retrying: query.isFetching,
+        refetch: () => void query.refetch(),
     }
 }

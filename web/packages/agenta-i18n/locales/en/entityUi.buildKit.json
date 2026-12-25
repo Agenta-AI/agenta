@@ -49,8 +49,6 @@
     "requestSecretDescription": "Prompts you to set up a credential the agent needs, never pasted in chat.",
     "buildAnAgentName": "Guide to building agents",
     "buildAnAgentDescription": "Agenta's instructions for setting up and configuring an agent.",
-    "playgroundToolType": "playground tool",
-    "playgroundOnlyTool": "Playground-only tool",
     "playgroundOnlyToolByAgenta": "Playground-only tool provided by Agenta.",
     "playgroundTool": "Playground tool",
     "presetAllowAll": "Allow all",

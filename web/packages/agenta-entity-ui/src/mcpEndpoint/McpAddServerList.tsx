@@ -218,7 +218,7 @@ export function McpAddServerList({
                 </Button>
             </div>
             {groups.map((group) => (
-                <ListGroup key={group.key} label={{children: group.label}}>
+                <ListGroup key={group.key} label={{children: group.label}} menusAtRest>
                     {group.rows.map(row)}
                 </ListGroup>
             ))}

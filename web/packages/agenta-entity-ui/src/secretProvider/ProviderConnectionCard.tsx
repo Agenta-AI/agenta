@@ -274,7 +274,6 @@ const ProviderConnectionCard = ({
     const [listed, setListed] = useState<ProbeProviderResponse | null>(null)
     const runCheck = (
         values: CredentialValues,
-        force: boolean,
         mode: "key" | "refresh" = unchangedFromStored(values) ? "refresh" : "key",
     ) => {
         const request = requestFor(values)
@@ -282,7 +281,7 @@ const ProviderConnectionCard = ({
         setCheckMode(mode)
         setRefusal(null)
         if (mode === "key") setListed(null)
-        void keyCheck.check(request, {force}).then((answer) => {
+        void keyCheck.check(request, {force: true}).then((answer) => {
             if (answer?.phase === "done" && answer.result.discovery.status === "fetched")
                 setListed(answer.result)
         })
@@ -297,7 +296,9 @@ const ProviderConnectionCard = ({
         if (!readyToCheck(values)) return
         // A saved connection with nothing edited refreshes when it opens and on "Update" only.
         if (unchangedFromStored(values)) return
-        runCheck(values, pasted)
+        // A blur with the credential of the last check, as a press on "Update" gives, is no new check.
+        if (!pasted && keyCheck.covers(requestFor(values))) return
+        runCheck(values)
     }
 
     // The refresh belongs to this mounted card. An unmount (React's StrictMode replay, a view that
@@ -315,7 +316,7 @@ const ProviderConnectionCard = ({
         if (!connection || !keyCheck.ready || refreshedFor.current === connection.id) return
         if (!connection.hasStoredCredential && !readyToCheck(storedCredential)) return
         refreshedFor.current = connection.id
-        runCheck(storedCredential, true)
+        runCheck(storedCredential)
         // Once per opened connection; the request reads the form as it opened.
     }, [connection, keyCheck.ready])
 
@@ -653,7 +654,7 @@ const ProviderConnectionCard = ({
                     sentenceTitle={sentenceTitle}
                     takesBaseUrl={takesBaseUrl}
                     keyTyped={Boolean((credential.apiKey ?? "").trim())}
-                    onCheckAgain={() => runCheck(credential, true)}
+                    onCheckAgain={() => runCheck(credential)}
                     textId={statusId}
                 />
             </div>
@@ -682,7 +683,7 @@ const ProviderConnectionCard = ({
                         setCheckedModels([...effectiveChecked.filter((model) => model !== id), id])
                     }}
                     status={listStatus}
-                    onRefresh={() => runCheck(credential, true, "refresh")}
+                    onRefresh={() => runCheck(credential, "refresh")}
                 />
             </HeightCollapse>
 

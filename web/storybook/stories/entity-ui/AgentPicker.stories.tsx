@@ -25,7 +25,7 @@ const meta = {
             description: {
                 component:
                     "Searchable agent selector: a Popover (not a Select — a select's typeahead " +
-                    "competes with the search field), two densities, an optional create row.",
+                    "competes with the search field), an optional create row.",
             },
         },
         agenta: {queries: agentPickerQueries},
@@ -38,12 +38,8 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
-/** The automations screen's field: full width, description under each name. */
-export const Relaxed: Story = {
-    args: {
-        density: "relaxed",
-        searchPlaceholder: "Search agents by name or what they do",
-    },
+/** The automations screen's field: full width. */
+export const Field: Story = {
     parameters: {
         agenta: {
             queries: agentPickerQueries,
@@ -52,11 +48,10 @@ export const Relaxed: Story = {
     },
 }
 
-/** A toolbar or composer: the name alone, on a pill that hugs it. */
+/** A toolbar or composer: a pill that hugs the name. */
 export const CompactPill: Story = {
     args: {
         trigger: "pill",
-        density: "compact",
     },
     parameters: {
         agenta: {
@@ -70,15 +65,12 @@ export const CompactPill: Story = {
 export const WithCreateRow: Story = {
     args: {
         trigger: "pill",
-        density: "compact",
         onCreateAgent: () => undefined,
     },
 }
 
 /** Nothing bound yet — the trigger reads as a placeholder, not as a broken value. */
-export const Unbound: Story = {
-    args: {density: "relaxed"},
-}
+export const Unbound: Story = {}
 
 /** Read-only: the bound agent keeps its glyph and its name, and the panel never opens. */
 export const ReadOnly: Story = {
@@ -93,7 +85,6 @@ export const ReadOnly: Story = {
 
 /** A project with no agents. The panel says so rather than opening on an empty box. */
 export const NoAgents: Story = {
-    args: {density: "relaxed"},
     parameters: {
         agenta: {queries: (scope) => agentPickerQueries(scope, {empty: true})},
     },

@@ -4,13 +4,7 @@ import {useEffect, useState} from "react"
 import {cleanup, fireEvent, render, screen, waitFor} from "@testing-library/react"
 import {afterEach, describe, expect, it, vi} from "vitest"
 
-import {
-    BottomSheet,
-    BottomSheetMenu,
-    PhonePrimaryAction,
-    PhoneScreenHeader,
-    useIsPhone,
-} from "../../src/shell/phone"
+import {BottomSheet, BottomSheetMenu, PhoneScreenHeader, useIsPhone} from "../../src/shell/phone"
 import {
     defineView,
     useViewForm,
@@ -229,29 +223,6 @@ describe("BottomSheetMenu", () => {
         fireEvent.keyDown(screen.getByRole("menu"), {key: "Escape"})
         expect(onPick).not.toHaveBeenCalled()
         expect(screen.getByText("closed")).toBeTruthy()
-    })
-})
-
-describe("PhonePrimaryAction", () => {
-    it("is a full-width 44 px button that runs its action", () => {
-        const onClick = vi.fn()
-        render(<PhonePrimaryAction onClick={onClick}>Add integration</PhonePrimaryAction>)
-        const button = screen.getByRole("button", {name: "Add integration"})
-        expect(button.className).toContain("h-control-lg")
-        expect(button.className).toContain("w-full")
-        fireEvent.click(button)
-        expect(onClick).toHaveBeenCalledOnce()
-    })
-
-    it("takes no tap while it loads", () => {
-        const onClick = vi.fn()
-        render(
-            <PhonePrimaryAction onClick={onClick} loading>
-                Add integration
-            </PhonePrimaryAction>,
-        )
-        const button = screen.getByRole("button", {name: /Add integration/})
-        expect((button as HTMLButtonElement).disabled).toBe(true)
     })
 })
 

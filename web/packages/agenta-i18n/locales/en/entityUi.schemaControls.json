@@ -40,7 +40,7 @@
     "structuredOutputSchema": "Structured Output Schema",
     "save": "Save",
     "defineJsonSchema": "Define the JSON schema for the structured output. The model will return responses that conform to this schema.",
-    "configCouldNotLoad": "Could not load the configuration.",
+    "configCouldNotLoad": "Could not load the configuration",
     "valueLabel": "Value",
     "objectWithProperties_one": "Object with {{count}} properties (click to expand)",
     "objectWithProperties_other": "Object with {{count}} properties (click to expand)",

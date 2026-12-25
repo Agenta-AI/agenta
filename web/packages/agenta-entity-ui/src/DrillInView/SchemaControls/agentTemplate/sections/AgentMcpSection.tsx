@@ -1,6 +1,10 @@
 import {HardDrivesIcon} from "@phosphor-icons/react"
 
-import {McpServersSectionBody, type McpServersSectionBodyProps} from "../McpServersSectionBody"
+import {
+    McpServerNames,
+    McpServersSectionBody,
+    type McpServersSectionBodyProps,
+} from "../McpServersSectionBody"
 
 import type {AgentTemplateT, SectionResult} from "./types"
 
@@ -39,7 +43,7 @@ export const agentMcpSection = ({
         key: "mcp",
         icon: <HardDrivesIcon />,
         title: fieldTitle("mcps", t("entityUi.agentTemplate.mcpServers")),
-        phoneSummary: mcpServers.flatMap(nameOf).join(", ") || undefined,
+        phoneSummary: mcpServers.length ? <McpServerNames items={mcpServers} /> : undefined,
         add: onAdd && {
             kind: "action",
             label: t("entityUi.agentTemplate.addMcpServer"),
@@ -58,8 +62,3 @@ export const agentMcpSection = ({
         ),
     }
 }
-
-const nameOf = (item: unknown): string[] =>
-    item && typeof item === "object" && "name" in item && typeof item.name === "string" && item.name
-        ? [item.name]
-        : []

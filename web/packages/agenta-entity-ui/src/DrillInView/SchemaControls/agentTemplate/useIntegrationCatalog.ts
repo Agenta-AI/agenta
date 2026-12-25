@@ -31,7 +31,8 @@ export function useIntegrationCatalog({
     const needle = query.trim()
     const setSearch = useSetAtom(toolIntegrationsSearchAtom)
     const {setCategory, ...catalog} = useToolCatalogIntegrations()
-    const {connections, isLoading: connectionsLoading} = useToolConnectionsQuery()
+    const project = useToolConnectionsQuery()
+    const {connections} = project
     const {connections: personalConnections} = usePersonalToolConnections()
 
     useEffect(() => {
@@ -105,7 +106,13 @@ export function useIntegrationCatalog({
     return {
         connections,
         personalConnections,
-        connectionsLoading,
+        connectionsLoading: project.isLoading && !project.failed,
+        /** The project's connections did not load. */
+        connectionsRead: {
+            failed: project.failed,
+            retrying: project.retrying,
+            retry: () => void project.refetch(),
+        },
         /** The project's connections and the person's own, after the filters. */
         connected,
         personal,
@@ -113,13 +120,16 @@ export function useIntegrationCatalog({
         apps,
         /** Null while the shown rows are only a part of what the server counts. */
         appsTotal: narrowed || catalog.isLoading ? null : (catalog.total ?? apps.length),
-        loading: catalog.isLoading && empty,
+        loading: catalog.isLoading && !catalog.failed,
         /** A failed read says so and offers Retry, never "no apps match" (STATE-03). */
-        failed: Boolean(catalog.error) && empty,
+        failed: catalog.failed && empty,
+        /** The apps end early: the next page did not load. */
+        pageFailed: catalog.failed && !empty,
+        retrying: catalog.retrying,
+        retry: () => void catalog.retry(),
         fetching: catalog.isFetching,
         hasNextPage: catalog.hasNextPage,
         isFetchingNextPage: catalog.isFetchingNextPage,
-        refetch: catalog.refetch,
         requestMore: catalog.requestMore,
     }
 }

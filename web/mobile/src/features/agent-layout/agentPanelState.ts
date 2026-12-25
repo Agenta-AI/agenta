@@ -1,9 +1,14 @@
 import {clampPaneWidth, PANE_DEFAULT_WIDTH} from "@agenta/ui/pane"
+import type {ViewRequest} from "@agenta/ui/view-stack"
 import {atom} from "jotai"
 import {atomFamily, atomWithStorage} from "jotai/utils"
 
 export type PanelContent = "files" | "configuration" | "builder"
 export type ConfigTab = "agent" | "automations" | "channels" | "access"
+
+/** The Configuration tab a view belongs to: its path starts there, and Back shows it. */
+export const viewTab = ({view}: ViewRequest): Extract<ConfigTab, "agent" | "automations"> =>
+    view.tab === "automations" ? "automations" : "agent"
 
 /** Stored per user and project. Open views and the full page are never stored. */
 interface AgentPanelState {

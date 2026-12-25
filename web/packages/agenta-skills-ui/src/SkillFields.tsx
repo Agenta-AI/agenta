@@ -91,6 +91,7 @@ export function SkillFields({draft, onChange, readOnly, showMissing, size, box}:
                     )}
                 >
                     <SkillMarkdownFrame
+                        aria-label={t("skills.editor.instructions")}
                         fill={fill}
                         value={draft.body}
                         onChange={(body) => onChange({body})}

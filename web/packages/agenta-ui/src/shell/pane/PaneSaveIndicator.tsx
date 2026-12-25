@@ -19,27 +19,31 @@ const TOAST_ID = "pane-save"
 function usePaneSaveToast(status: PaneSaveStatus): void {
     const t = useT(commonCatalog)
     // Another item's bar has its own status: this one's toast leaves with it.
-    const {show, dismiss} = usePaneToast(TOAST_ID)
+    const {show, dismiss, isShown} = usePaneToast(TOAST_ID)
     const reason = status.kind === "failed" ? status.reason : null
     const retry = useRef<(() => void) | null>(null)
-    retry.current = status.kind === "failed" ? status.onRetry : null
+    if (status.kind === "failed") retry.current = status.onRetry
     const retryLabel = t("common.retry")
-    const pinned = useRef(false)
+    const pinned = useRef<string | null>(null)
     useEffect(() => {
-        if (reason !== null) {
-            pinned.current = true
-            show({
-                id: TOAST_ID,
-                kind: "error",
-                text: reason,
-                action: {label: retryLabel, onSelect: () => retry.current?.()},
-                pinned: true,
-            })
-        } else if (status.kind === "saved" && pinned.current) {
-            pinned.current = false
+        if (reason !== null) pinned.current = reason
+        if (pinned.current === null) return
+        if (status.kind === "saved") {
+            pinned.current = null
             dismiss(TOAST_ID)
+            return
         }
-    }, [reason, status.kind, retryLabel, show, dismiss])
+        // Closed by the person: the save that runs now does not bring it back.
+        if (status.kind === "saving" && !isShown(TOAST_ID)) return
+        show({
+            id: TOAST_ID,
+            kind: "error",
+            text: pinned.current,
+            action: {label: retryLabel, onSelect: () => retry.current?.()},
+            pinned: true,
+            busy: status.kind === "saving",
+        })
+    }, [reason, status.kind, retryLabel, show, dismiss, isShown])
 }
 
 /** The toast alone, for a page with no pane bar. */

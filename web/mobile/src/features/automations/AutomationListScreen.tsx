@@ -89,6 +89,7 @@ const AutomationsPage = ({workspaceId, projectId}: AutomationListScreenProps) =>
         ),
         isLoading,
         failed,
+        retrying,
         refetch,
     )
 
@@ -199,7 +200,7 @@ const AutomationsPage = ({workspaceId, projectId}: AutomationListScreenProps) =>
             projectId={projectId}
             title={t("automations.screens.pageTitle")}
             description={t("automations.screens.pageDescription")}
-            paneToasts
+            holdsPane
             toolbar={
                 projectEmpty ? undefined : (
                     <PageToolbar

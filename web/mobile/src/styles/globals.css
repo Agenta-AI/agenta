@@ -162,7 +162,6 @@
     --animate-overlay-out: overlay-out var(--duration-fast) var(--ease-in-out);
     --animate-dialog-in: dialog-in var(--duration-base) var(--ease-out);
     --animate-dialog-out: dialog-out var(--duration-fast) var(--ease-in-out);
-    --animate-popover-in: popover-in var(--duration-fast) var(--ease-out);
     --animate-sheet-in-right: sheet-in-right var(--duration-slow) var(--ease-out);
     --animate-sheet-out-right: sheet-out-right var(--duration-base) var(--ease-in-out);
     --animate-sheet-in-left: sheet-in-left var(--duration-slow) var(--ease-out);
@@ -371,17 +370,7 @@
         transform: scale(0.98);
     }
 }
-/* A list that opens from its trigger: a fade and 4px. */
-@keyframes popover-in {
-    from {
-        opacity: 0;
-        transform: translateY(var(--ag-popover-from, -4px));
-    }
-}
 @media (prefers-reduced-motion: reduce) {
-    [data-slot="select-content"][data-state] {
-        --ag-popover-from: 0;
-    }
     [data-slot="dialog-content"][data-state="open"],
     [data-slot="alert-dialog-content"][data-state="open"] {
         animation-name: overlay-in;

@@ -5,7 +5,7 @@ import {
     ALWAYS_ALLOW_AGENTA_TOOLS,
     agentaToolsAccessAtom,
     readAgentaTools,
-    workflowAgentTemplateOverlayAtomFamily,
+    workflowBuildKitOverlayAtomFamily,
     workflowBuildKitUiStateAtomFamily,
     writeAgentaTools,
     type AgentaToolsMap,
@@ -105,7 +105,7 @@ type AgentaToolsLoad =
 export function useAgentaTools(config: Record<string, unknown>, revisionId: string | null) {
     const accessQuery = useAtomValue(agentaToolsAccessAtom)
     const overlay = useAtomValue(
-        useMemo(() => workflowAgentTemplateOverlayAtomFamily(revisionId ?? ""), [revisionId]),
+        useMemo(() => workflowBuildKitOverlayAtomFamily(revisionId ?? ""), [revisionId]),
     )
     const buildKit = useAtomValue(
         useMemo(() => workflowBuildKitUiStateAtomFamily(revisionId ?? ""), [revisionId]),

@@ -7,11 +7,18 @@
  * - `subscriptionTokenView`: the pasted token (Claude). "Connect" stores the token.
  * - `mountedSubscriptionView`: a login the deployment mounts: which of its models the picker offers.
  */
+import {createElement} from "react"
+
 import {subscriptionConnectMethod, type ProviderConnection} from "@agenta/entities/secret"
 import {defineView, type ViewDef} from "@agenta/ui/view-stack"
 
 import {lazyView} from "../../DrillInView/SchemaControls/agentTemplate/views/lazyView"
 
+import {
+    MountedSubscriptionLoading,
+    SubscriptionSignInLoading,
+    SubscriptionTokenLoading,
+} from "./providerSkeletons"
 import type {ProviderRequest} from "./useProviderRequest"
 
 export interface SubscriptionViewParams {
@@ -32,20 +39,29 @@ export const subscriptionSignInView = defineView<SubscriptionViewParams>({
     id: "project.modelProviders.subscriptionSignIn",
     apply: "immediate",
     actionRow: false,
-    Component: lazyView(() => import("./SubscriptionSignInViewBody")),
+    Component: lazyView(
+        () => import("./SubscriptionSignInViewBody"),
+        ({params}) => createElement(SubscriptionSignInLoading, params),
+    ),
 })
 
 export const subscriptionTokenView = defineView<SubscriptionViewParams>({
     id: "project.modelProviders.subscriptionToken",
     apply: "on_save",
-    Component: lazyView(() => import("./SubscriptionTokenViewBody")),
+    Component: lazyView(
+        () => import("./SubscriptionTokenViewBody"),
+        ({params}) => createElement(SubscriptionTokenLoading, params),
+    ),
 })
 
 export const mountedSubscriptionView = defineView<MountedSubscriptionViewParams>({
     id: "project.modelProviders.mountedSubscription",
     apply: "immediate",
     actionRow: false,
-    Component: lazyView(() => import("./MountedSubscriptionViewBody")),
+    Component: lazyView(
+        () => import("./MountedSubscriptionViewBody"),
+        createElement(MountedSubscriptionLoading),
+    ),
 })
 
 /** The view that signs in a subscription product: a pasted token, else the device sign-in. */

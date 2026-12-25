@@ -53,6 +53,7 @@ import {QuickActions} from "./QuickActions"
 import {RecentChats} from "./RecentChats"
 import {sentContextDivider} from "./SentContextDivider"
 import {BuilderChatLoading} from "./states/BuilderChatLoading"
+import {BuilderComposerLoading} from "./states/BuilderComposerLoading"
 import {keepChatBesideAgent, swapToAgent} from "./swapToAgent"
 import {builderChatLinkVersionAtom, useBuilderChatList} from "./useBuilderChatList"
 
@@ -285,7 +286,12 @@ export const BuilderChat = ({
                 retrying={builder.isFetching}
             />
         )
-    else if (!builderRevisionId || !builderSessionId) body = <BuilderChatLoading />
+    else if (!builderRevisionId || !builderSessionId)
+        body = (
+            <BuilderChatLoading
+                composer={<BuilderComposerLoading placeholder={t("builder.panel.placeholder")} />}
+            />
+        )
     else
         body = (
             // The builder chat's own drive: its file cards never read the page session's drive.

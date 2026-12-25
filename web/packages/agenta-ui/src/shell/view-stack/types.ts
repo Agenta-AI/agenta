@@ -29,6 +29,8 @@ export interface ViewDef<P, R = void> {
      * (`ViewStackHost.resolveSection`) draws it as the crumb after the root.
      */
     section?: string
+    /** The root tab this view belongs to ("automations"), for a host that opens it from outside. */
+    tab?: string
     /** A phone shows this view to read only: it gets `readOnly`, and there is no footer. */
     readOnlyOnPhone?: boolean
     /** False: no footer, for a view whose body has its own primary action. */

@@ -104,6 +104,8 @@ const CommandPalette = ({
             shouldFilter={false}
             // Opens at once: it is used many times an hour (MICRO-04). The width is the dialog's.
             instant
+            // Hung from the top, so a shorter list does not move the field.
+            className="mt-[min(18vh,10rem)] self-start"
         >
             <CommandInput
                 value={query}

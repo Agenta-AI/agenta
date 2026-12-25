@@ -159,19 +159,31 @@ const RowFrame = ({
         return paused ? {kind: "badge", badge: paused} : undefined
     })()
 
-    const meta = facts
+    const runs = facts
         ? [
               runsWhenLabel(automation),
               facts.agentName ? t("automations.editor.runsAgent", {agent: facts.agentName}) : null,
-              facts.lastRun === "meta" && lastRun.kind !== "loading"
-                  ? lastRun.kind === "ran"
-                      ? t("automations.panel.lastRunAgo", {time: lastRun.when})
-                      : t("automations.panel.neverRan")
-                  : null,
           ]
               .filter(Boolean)
               .join(" · ")
         : text.meta
+    // On a narrow row the cadence is cut first, so the last run can always be read.
+    const meta =
+        facts?.lastRun === "meta" && lastRun.kind !== "loading" ? (
+            <span className="flex min-w-0">
+                <span className="truncate" title={runs}>
+                    {runs}
+                </span>
+                <span className="shrink-0 whitespace-pre">
+                    {" · "}
+                    {lastRun.kind === "ran"
+                        ? t("automations.panel.lastRunAgo", {time: lastRun.when})
+                        : t("automations.panel.neverRan")}
+                </span>
+            </span>
+        ) : (
+            runs
+        )
 
     const row = {
         mark: <AutomationMark kind={automation.kind} logo={logo} />,

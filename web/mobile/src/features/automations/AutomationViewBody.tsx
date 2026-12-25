@@ -13,7 +13,7 @@ import {useT} from "@agenta/i18n"
 import automationsEditorCatalog from "@agenta/i18n/catalogs/automations.editor"
 import automationsScreensCatalog from "@agenta/i18n/catalogs/automations.screens"
 import {EmptyBlock} from "@agenta/ui/composed"
-import {PaneBody, PaneLoadView, usePaneToast} from "@agenta/ui/pane"
+import {PaneBody, PaneLoadView, usePaneToast, type PaneMenuItem} from "@agenta/ui/pane"
 import {
     useViewForm,
     useViewHeader,
@@ -50,19 +50,19 @@ const AutomationViewBody = ({params, target, nav}: ViewProps<AutomationViewParam
             ? null
             : automation?.name || t("automations.screens.detailFallbackTitle"),
     )
-    useViewHeader({
-        menu: automation
-            ? [
-                  {
-                      key: "delete",
-                      label: t("automations.screens.deleteAutomation"),
-                      icon: <Trash aria-hidden />,
-                      tone: "destructive",
-                      onSelect: () => setDeleting(true),
-                  },
-              ]
-            : [],
-    })
+    const menu: PaneMenuItem[] = automation
+        ? [
+              {
+                  key: "delete",
+                  label: t("automations.screens.deleteAutomation"),
+                  icon: <Trash aria-hidden />,
+                  tone: "destructive",
+                  onSelect: () => setDeleting(true),
+              },
+          ]
+        : []
+    // As the root of a tab the view has no header: the menu is in its hero.
+    useViewHeader({menu: place === "tab" ? [] : menu})
     useViewForm({
         dirty,
         blocked: editor.waiting ? t("automations.editor.loadingAgent") : null,
@@ -125,6 +125,7 @@ const AutomationViewBody = ({params, target, nav}: ViewProps<AutomationViewParam
                             }}
                             onOpenRun={openRun}
                             onOpenHistory={openHistory}
+                            menu={place === "tab" ? menu : undefined}
                             onConnectApp={() =>
                                 void nav.push?.(triggerCatalogView, {}, target, editor.setEvent)
                             }
@@ -134,7 +135,7 @@ const AutomationViewBody = ({params, target, nav}: ViewProps<AutomationViewParam
                         />
                     ) : (
                         <EmptyBlock
-                            icon={<Lightning />}
+                            icon={place === "tab" ? <Trash /> : <Lightning />}
                             title={t("automations.screens.deletedTitle")}
                             description={
                                 place === "tab"

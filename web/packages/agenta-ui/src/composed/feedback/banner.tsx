@@ -49,18 +49,20 @@ export function Banner({tone, icon, children, actions, details}: BannerProps) {
             role={tone === "destructive" ? "alert" : "status"}
             className={cn("flex min-w-0 flex-col rounded-lg py-2 pl-2.5 pr-2", look.box)}
         >
-            <div className="flex min-w-0 flex-wrap items-start gap-x-2 gap-y-1">
-                <span
-                    aria-hidden
-                    className={cn("flex h-5 shrink-0 items-center [&_svg]:size-4", look.icon)}
-                >
-                    {icon ?? look.glyph}
-                </span>
-                <div className="min-w-0 flex-1 basis-40 text-label font-normal leading-5 text-foreground">
-                    {children}
+            <div className="flex min-w-0 flex-wrap items-start gap-x-2 gap-y-1 in-data-[part-size=phone]:items-center">
+                <div className="flex min-w-0 flex-1 basis-46 items-start gap-2">
+                    <span
+                        aria-hidden
+                        className={cn("flex h-5 shrink-0 items-center [&_svg]:size-4", look.icon)}
+                    >
+                        {icon ?? look.glyph}
+                    </span>
+                    <div className="min-w-0 flex-1 text-label font-normal leading-5 text-foreground">
+                        {children}
+                    </div>
                 </div>
                 {actions ? (
-                    <span className="-my-0.5 ml-auto flex shrink-0 items-center gap-1">
+                    <span className="-my-0.5 ml-auto flex shrink-0 items-center gap-1 in-data-[part-size=phone]:-my-2">
                         {actions.map((action) => (
                             <LoadingButton
                                 key={action.label}

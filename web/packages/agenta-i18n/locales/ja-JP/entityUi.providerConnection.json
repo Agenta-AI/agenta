@@ -1,5 +1,4 @@
 {
-    "couldNotSave": "この {{provider}} 接続を保存できませんでした。",
     "replaceKey": "キーを置き換える",
     "replaceField": "{{field}} を置き換える",
     "savedValueKeep": "保存済みの値です。空欄のままにすると保持されます。",

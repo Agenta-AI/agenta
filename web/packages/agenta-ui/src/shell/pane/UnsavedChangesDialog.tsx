@@ -6,7 +6,7 @@ import viewStackCatalog from "@agenta/i18n/catalogs/ui.viewStack"
 import {LoadingButton} from "../../composed/controls/loading-button"
 import {Button} from "../../primitives/button"
 
-import {PaneDialog, type PaneDialogProblem} from "./PaneDialog"
+import {PaneDialog} from "./PaneDialog"
 
 export type LeaveAnswer = "keep" | "discard" | "save"
 
@@ -43,22 +43,14 @@ export function UnsavedChangesDialog({question, saving, onAnswer}: UnsavedChange
         if (question && !saving) onAnswer(next)
     }
     const problem = shown?.problem
-    const dialogProblem = (of: LeaveProblem): PaneDialogProblem => {
-        switch (of.kind) {
-            case "invalid":
-                return {tone: "warning", text: of.reason}
-            case "save-failed":
-                return {tone: "destructive", text: t("ui.viewStack.leaveSaveFailed")}
-        }
-    }
     return (
         <PaneDialog
             open={question !== null}
             onClose={() => answer("keep")}
             testId="unsaved-changes-dialog"
             title={shown?.title ?? t("ui.viewStack.unsavedChanges")}
-            description={shown?.description}
-            problem={problem && dialogProblem(problem)}
+            description={problem?.kind === "invalid" ? problem.reason : shown?.description}
+            failure={problem?.kind === "save-failed" ? t("ui.viewStack.saveFailed") : undefined}
             footer={
                 <>
                     <Button variant="ghost" disabled={saving} onClick={() => answer("keep")}>

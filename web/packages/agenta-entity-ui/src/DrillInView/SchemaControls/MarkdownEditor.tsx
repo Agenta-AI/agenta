@@ -51,6 +51,8 @@ const isTextFile = (file: File) =>
 type MarkdownView = "source" | "rendered"
 
 export interface MarkdownEditorProps {
+    /** What the text is ("Instructions"): the name of the field, and of the read-only text. */
+    "aria-label": string
     value: string
     onChange: (next: string) => void
     placeholder?: string
@@ -191,6 +193,7 @@ function FocusStartOnMount({
 }
 
 export function MarkdownEditor({
+    "aria-label": ariaLabel,
     value,
     onChange,
     placeholder,
@@ -321,7 +324,7 @@ export function MarkdownEditor({
             <div
                 ref={scrollRef}
                 data-in-form={inForm ? "" : undefined}
-                tabIndex={0}
+                {...(disabled ? {tabIndex: 0, role: "region", "aria-label": ariaLabel} : {})}
                 className="md-prose min-h-0 flex-1 overflow-y-auto"
                 onMouseDown={focusOnBlankClick}
             >
@@ -335,7 +338,12 @@ export function MarkdownEditor({
                     handleChange={handleChange}
                     disabled={disabled}
                     placeholder={placeholder}
-                    editorProps={{codeOnly: false, enableTokens: false, noProvider: true}}
+                    editorProps={{
+                        codeOnly: false,
+                        enableTokens: false,
+                        noProvider: true,
+                        ariaLabel,
+                    }}
                     syncWithInitialValueChanges
                 />
             </div>

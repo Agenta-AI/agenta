@@ -19,7 +19,7 @@ import {DropdownMenuItem} from "@agenta/ui/ui"
 import {FileCodeIcon, FileIcon, FilePlusIcon, UploadSimpleIcon} from "@phosphor-icons/react"
 
 import {baseOf, dirOf, isMarkdownPath} from "./skillDraft"
-import {useSkippedFilesText, type LeftOutFile} from "./useSkippedFilesText"
+import {SkippedFilesBanner, type LeftOutFile} from "./SkippedFilesBanner"
 
 /** The skill's own file: always first, never renamed or removed. */
 const SKILL_MD = "SKILL.md"
@@ -83,7 +83,6 @@ export const SkillFilesPanel = memo(function SkillFilesPanel({
     onFiles,
 }: SkillFilesPanelProps) {
     const t = useT(skillsEditorCatalog)
-    const skippedText = useSkippedFilesText()
     const phone = useIsPanePhone()
     const touch = useWindowMatch(COARSE_POINTER_QUERY)
     const [edit, setEdit] = useState<FileTreeEdit | null>(null)
@@ -182,13 +181,12 @@ export const SkillFilesPanel = memo(function SkillFilesPanel({
 
     return (
         <div className="flex min-w-0 flex-col gap-3">
-            {notice ? (
+            {notice?.kind === "skipped" ? <SkippedFilesBanner files={notice.files} /> : null}
+            {notice?.kind === "clash" ? (
                 <Banner tone="warning">
-                    {notice.kind === "skipped"
-                        ? skippedText(notice.files)
-                        : notice.dir
-                          ? t("skills.editor.folderHasFile", notice)
-                          : t("skills.editor.topLevelHasFile", {name: notice.name})}
+                    {notice.dir
+                        ? t("skills.editor.folderHasFile", notice)
+                        : t("skills.editor.topLevelHasFile", {name: notice.name})}
                 </Banner>
             ) : null}
             <div className="flex min-w-0 flex-col gap-1">

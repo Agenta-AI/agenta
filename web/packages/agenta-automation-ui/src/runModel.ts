@@ -1,4 +1,5 @@
 import {
+    eventWords,
     RECENT_TRIGGER_DELIVERIES_LIMIT,
     type TriggerDelivery,
 } from "@agenta/entities/gatewayTrigger"
@@ -157,21 +158,10 @@ export function runDayGroups(deliveries: TriggerDelivery[], now = Date.now()): R
 export function runLabel(delivery: TriggerDelivery): string {
     if (delivery.data?.is_test) return tNow("automations.model.runTest")
     if (delivery.schedule_id) return tNow("automations.model.runScheduled")
-    const event = readableEventKey(delivery.data?.event_key ?? "")
-    return event || tNow("automations.model.runDefault")
-}
-
-/** "GITHUB_STAR_ADDED_EVENT" → "Github star added". The trailing "EVENT" adds nothing. */
-export function readableEventKey(eventKey: string): string {
-    const words = eventKey
-        .trim()
-        .split(/[_\s./-]+/)
-        .filter(Boolean)
-        .map((part) => part.toLowerCase())
-    if (words.length > 1 && words[words.length - 1] === "event") words.pop()
-    if (!words.length) return ""
-    const sentence = words.join(" ")
-    return sentence.charAt(0).toUpperCase() + sentence.slice(1)
+    const event = eventWords(delivery.data?.event_key)
+    return event
+        ? [event.app, event.words].filter(Boolean).join(" ")
+        : tNow("automations.model.runDefault")
 }
 
 /** Why the dispatcher skipped a run: it does so only when the agent needs setup. Else null. */

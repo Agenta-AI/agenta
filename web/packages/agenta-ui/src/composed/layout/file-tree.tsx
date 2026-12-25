@@ -6,7 +6,9 @@ import {
     useState,
     type DragEvent,
     type KeyboardEvent,
+    type MouseEvent,
     type ReactNode,
+    type RefObject,
 } from "react"
 
 import {
@@ -199,21 +201,37 @@ export function FileTree({
               }
             : undefined
 
-    const endEdit = (path: string) => {
-        editing?.onEdit(null)
-        // After the field is gone, its row is there to take the focus.
-        requestAnimationFrame(() => rowNode(path)?.focus())
+    // After the field is gone, its row is there to take the focus.
+    const endEdit = (path: string | null) =>
+        requestAnimationFrame(() => rowNode(path ?? selected)?.focus())
+    // A press elsewhere in the tree must not blur the open field first: the rows would move from
+    // under the pointer, and the click would be lost. The field ends in the click.
+    const leaveField = useRef<(() => void) | null>(null)
+    // A click can end one field and open the same one again: that one starts new.
+    const [fieldCount, setFieldCount] = useState(0)
+    const outsideField = (event: MouseEvent) =>
+        edit !== null &&
+        event.target instanceof Element &&
+        !event.target.closest("[data-tree-field]")
+    const leaveForClick = (event: MouseEvent) => {
+        if (!outsideField(event)) return
+        leaveField.current?.()
+        setFieldCount((count) => count + 1)
+        // The press did not move the focus, so the click does.
+        if (event.target instanceof Element)
+            event.target.closest<HTMLElement>("[data-tree-path]")?.focus()
     }
 
     const field = (depth: number, initial: string, current: FileTreeEdit) =>
         editing ? (
             <NameField
-                key="edit"
+                key={`${fieldCount}:${current.kind}:${current.kind === "rename" ? current.path : current.folder}`}
+                leaveRef={leaveField}
                 depth={depth}
                 initial={initial}
                 edit={current}
                 editing={editing}
-                onCancel={() => endEdit(current.kind === "rename" ? current.path : selected)}
+                onEnd={endEdit}
             />
         ) : null
 
@@ -225,6 +243,8 @@ export function FileTree({
             aria-label={ariaLabel}
             onKeyDown={onKeyDown}
             onDragEnd={() => setDrag(null)}
+            onMouseDownCapture={(event) => outsideField(event) && event.preventDefault()}
+            onClickCapture={leaveForClick}
             {...dropOn("")}
             className={cn(
                 "flex min-w-0 flex-col gap-0.5 rounded-md",
@@ -393,13 +413,17 @@ function NameField({
     initial,
     edit,
     editing,
-    onCancel,
+    leaveRef,
+    onEnd,
 }: {
     depth: number
     initial: string
     edit: FileTreeEdit
     editing: FileTreeEditing
-    onCancel: () => void
+    /** Ends the field for a click elsewhere in the tree. */
+    leaveRef: RefObject<(() => void) | null>
+    /** A key ended it: the row at this path takes the focus, or the open file's. */
+    onEnd: (path: string | null) => void
 }) {
     const [value, setValue] = useState(initial)
     const [error, setError] = useState<string | null>(null)
@@ -424,20 +448,42 @@ function NameField({
     const cancel = () => {
         if (done.current) return
         done.current = true
-        onCancel()
+        editing.onEdit(null)
     }
-    const submit = () => {
-        if (done.current) return
+    /** The path that was sent; null when the field ends as it began, or stays with its error. */
+    const submit = (): string | null => {
+        if (done.current) return null
         const path = value.trim()
-        if (!path || path === initial) return cancel()
+        if (!path || path === initial) {
+            cancel()
+            return null
+        }
         const problem = editing.check(path, edit)
-        if (problem) return setError(problem)
+        if (problem) {
+            setError(problem)
+            return null
+        }
         done.current = true
         editing.onSubmit(path, edit)
+        return path
     }
+    useEffect(() => {
+        leaveRef.current = () => {
+            submit()
+            // A path with a problem goes too: the click opens something else.
+            cancel()
+        }
+        return () => {
+            leaveRef.current = null
+        }
+    })
 
     return (
-        <div className="flex min-w-0 flex-col" style={{paddingLeft: 26 + depth * INDENT}}>
+        <div
+            data-tree-field=""
+            className="flex min-w-0 flex-col"
+            style={{paddingLeft: 26 + depth * INDENT}}
+        >
             <input
                 ref={inputRef}
                 value={value}
@@ -451,15 +497,16 @@ function NameField({
                     setValue(event.target.value)
                     setError(null)
                 }}
-                onBlur={submit}
+                onBlur={() => submit()}
                 onKeyDown={(event) => {
                     if (event.nativeEvent.isComposing) return
                     if (event.key !== "Enter" && event.key !== "Escape") return
                     // An Escape that reaches the pane would close the view.
                     event.preventDefault()
                     event.stopPropagation()
-                    if (event.key === "Enter") submit()
-                    else cancel()
+                    const sent = event.key === "Enter" ? submit() : null
+                    if (event.key === "Escape") cancel()
+                    if (done.current) onEnd(sent ?? (edit.kind === "rename" ? edit.path : null))
                 }}
                 className={cn(
                     "box-border w-full min-w-0 rounded-md border border-solid bg-transparent px-2 py-0 font-[inherit] text-label text-foreground placeholder:text-muted-foreground focus-ring-field",

@@ -39,7 +39,7 @@ vi.mock("@agenta/entities/workflow", async (original) => {
             ...actual.workflowMolecule,
             selectors: {...actual.workflowMolecule.selectors, serverConfiguration: () => committed},
         },
-        workflowAgentTemplateOverlayAtomFamily: () => overlay,
+        workflowBuildKitOverlayAtomFamily: () => overlay,
         harnessCapabilitiesAtomFamily: () => capabilities,
         harnessCatalogFailedAtom: atom(false),
     }

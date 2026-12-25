@@ -9,17 +9,19 @@ const catalog = vi.hoisted(() => ({
     form: [{setFieldsValue: () => undefined, getFieldsValue: () => catalog.defaults}],
     defaults: {} as Record<string, unknown>,
     event: null as {name: string; trigger_config: unknown} | null,
-    error: null as Error | null,
+    failed: false,
     refetch: vi.fn(),
     validate: (() => Promise.resolve({repo: "agenta"})) as () => Promise<Record<string, unknown>>,
 }))
 
-vi.mock("@agenta/entities/gatewayTrigger", () => ({
+vi.mock("@agenta/entities/gatewayTrigger", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@agenta/entities/gatewayTrigger")>()),
     normalizeRepoFilters: (_schema: unknown, values: Record<string, unknown>) => values,
     useTriggerEvent: () => ({
         event: catalog.event,
         isLoading: false,
-        error: catalog.error,
+        failed: catalog.failed,
+        retrying: false,
         refetch: catalog.refetch,
     }),
 }))
@@ -41,7 +43,7 @@ const NEEDS_REPO = {
 beforeEach(() => {
     catalog.defaults = {}
     catalog.event = NEEDS_REPO
-    catalog.error = null
+    catalog.failed = false
     catalog.refetch.mockReset()
     catalog.validate = () => Promise.resolve({repo: "agenta"})
 })
@@ -89,7 +91,7 @@ describe("the filters of an event", () => {
 
     it("cannot be done when the event did not load, and load again from Retry", () => {
         catalog.event = null
-        catalog.error = new Error("502")
+        catalog.failed = true
         show()
         expect(done().disabled).toBe(true)
         fireEvent.click(screen.getByRole("button", {name: "Retry"}))

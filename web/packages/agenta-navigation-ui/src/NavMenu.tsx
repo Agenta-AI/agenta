@@ -417,15 +417,17 @@ const SectionHeading = ({
 /** Row widths for the loading list, varied so it reads as titles rather than a block. */
 const LOADING_WIDTHS = ["w-[72%]", "w-[58%]", "w-[80%]", "w-[46%]", "w-[66%]", "w-[54%]"]
 
-/** A group's loading state, shaped like the list it stands in for: a caption, then rows. */
-const LoadingRows = () => {
+/** A list's loading state, in its own shape: a caption and rows, or two rows under what it has. */
+const LoadingRows = ({more = false}: {more?: boolean}) => {
     const t = useT(commonCatalog)
     return (
         <div className={`${ROW_LIST} shrink-0`} aria-busy="true" aria-label={t("common.loading")}>
-            <div className="flex h-6 items-center pl-4 pr-3 pt-2">
-                <SkeletonBlock active className="h-2.5 w-24 rounded-xs" />
-            </div>
-            {LOADING_WIDTHS.map((width) => (
+            {more ? null : (
+                <div className="flex h-6 items-center pl-4 pr-3 pt-2">
+                    <SkeletonBlock active className="h-2.5 w-24 rounded-xs" />
+                </div>
+            )}
+            {(more ? LOADING_WIDTHS.slice(0, 2) : LOADING_WIDTHS).map((width) => (
                 <div key={width} className={`${ROW_BASE} pointer-events-none`}>
                     <SkeletonBlock active className={`h-3 rounded-xs ${width}`} />
                 </div>
@@ -445,7 +447,7 @@ const LeafRow = memo(function LeafRow({
     topLevel: boolean
     onItemSelect?: NavMenuProps["onItemSelect"]
 }) {
-    if (item.isLoading) return <LoadingRows />
+    if (item.isLoading) return <LoadingRows more={item.isLoading === "more"} />
     if (item.isPlaceholder) return <PlaceholderRow item={item} />
     const onClick = rowClickHandler(item, onItemSelect)
     // A controlled scope (Settings) gives its items `onItemSelect` and no `link`, so the row

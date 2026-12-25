@@ -1,3 +1,5 @@
+import type {ReactNode} from "react"
+
 import {useT} from "@agenta/i18n"
 import builderPanelCatalog from "@agenta/i18n/catalogs/builder.panel"
 import {PaneViewHeader} from "@agenta/ui/pane"
@@ -9,10 +11,12 @@ import {BuilderChatLoading} from "./BuilderChatLoading"
 export const BuilderPanelLoading = ({
     phone,
     onClose,
+    composer,
 }: {
     /** The chat covers the screen: its header has the way back. */
     phone?: boolean
     onClose: () => void
+    composer?: ReactNode
 }) => {
     const t = useT(builderPanelCatalog)
     return (
@@ -32,7 +36,7 @@ export const BuilderPanelLoading = ({
                 ]}
             />
             <div className="min-h-0 flex-1">
-                <BuilderChatLoading />
+                <BuilderChatLoading composer={composer} />
             </div>
         </div>
     )

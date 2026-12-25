@@ -60,11 +60,18 @@ const McpConnectViewBody = ({params, nav}: ViewProps<McpConnectViewParams>) => {
                   void push(secretFormView, seed, {kind: "project"}, ({slug}) => onSaved(slug))
             : undefined,
     })
-    useViewTitle(reconnect ? t("entityUi.mcpConnect.reconnect") : t("entityUi.mcpJourney.connect"))
+    const title = params.standalone
+        ? reconnect
+            ? t("entityUi.mcpConnect.reconnectName", {name: reconnect.name})
+            : t("entityUi.mcpConnect.connectMcpServer")
+        : reconnect
+          ? t("entityUi.mcpConnect.reconnect")
+          : t("entityUi.mcpJourney.connect")
+    useViewTitle(title)
 
     const done = connected !== null || journey.state.status === "connected"
-    const {sealed} = screens
-    // A save that waits until the stored credential has become a connection.
+    const {sealed, settingUp} = screens
+    // A save that waits until the key is checked and its credential has become a connection.
     const [held, setHeld] = useState<{release: () => void} | null>(null)
     // The address the view opened with: empty, or a reconnect's saved one.
     const [openingUrl] = useState(journey.state.url)
@@ -85,7 +92,7 @@ const McpConnectViewBody = ({params, nav}: ViewProps<McpConnectViewParams>) => {
         cancel: screens.cancelWait ?? undefined,
         save: async () => {
             // The provider's window needs the press itself, so the person stays here.
-            if (!sealed) {
+            if (!settingUp) {
                 if (screens.confirmOpensWindow) {
                     if (hasUserActivation()) void screens.confirm()
                 } else await screens.confirm()
@@ -96,16 +103,16 @@ const McpConnectViewBody = ({params, nav}: ViewProps<McpConnectViewParams>) => {
         },
     })
     useEffect(() => {
-        if (!held || sealed) return
+        if (!held || settingUp) return
         held.release()
         setHeld(null)
-    }, [held, sealed])
+    }, [held, settingUp])
     useEffect(() => () => held?.release(), [held])
-    // A sign-in that ends in the provider's window has no save of its own yet.
+    // What starts after the press (the check of a key, the end of a sign-in) has no save of its own.
     const {save, back, cancel} = nav
     useEffect(() => {
-        if (sealed) void save()
-    }, [sealed, save])
+        if (settingUp) void save()
+    }, [settingUp, save])
 
     // Connected: leave, tell the opener, and check again the setup that the sign-in may have fixed.
     const latest = useRef({onConnected: params.onConnected, back, cancel})

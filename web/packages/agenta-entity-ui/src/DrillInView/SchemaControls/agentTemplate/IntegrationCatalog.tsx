@@ -19,6 +19,7 @@ import {
     ListGroupSkeleton,
     ListRow,
     ListRowSkeleton,
+    LoadErrorRow,
     SearchInput,
 } from "@agenta/ui/composed"
 import {ScrollSentinel} from "@agenta/ui/layout"
@@ -75,7 +76,6 @@ export function IntegrationCatalog({adding, onConnect}: IntegrationCatalogProps)
     const catalog = useIntegrationCatalog({query, category})
     const canManage = !useAtomValue(projectPermissionDeniedAtomFamily("edit_tools"))
     const {verbs, dialog} = useConnectionVerbs({canManage})
-    const [retrying, setRetrying] = useState(false)
 
     const {connections, personalConnections, connected, apps} = catalog
     const rowsByApp = useMemo(() => {
@@ -136,7 +136,8 @@ export function IntegrationCatalog({adding, onConnect}: IntegrationCatalogProps)
     const shownApps = new Set(connected.map((e) => groupKey(e.provider, e.integrationKey)))
     const filtering = query.trim() !== "" || category !== null
     // Until the connections load, only a skeleton shows: these rows would name an app by its slug.
-    const connectionsPending = catalog.connectionsLoading
+    const {connectionsRead} = catalog
+    const connectionsPending = catalog.connectionsLoading || connectionsRead.failed
     const personalApps = (connectionsPending ? [] : [...rowsByApp]).flatMap(([key, rows]) => {
         const [first] = rows
         const has = rows.some((row) => row.entry?.accountSource === "user")
@@ -181,10 +182,6 @@ export function IntegrationCatalog({adding, onConnect}: IntegrationCatalogProps)
         !catalog.failed &&
         !catalog.hasNextPage &&
         onAgent.length + others.length + apps.length === 0
-    const retry = () => {
-        setRetrying(true)
-        void catalog.refetch().finally(() => setRetrying(false))
-    }
 
     return (
         <PaneBody>
@@ -197,12 +194,25 @@ export function IntegrationCatalog({adding, onConnect}: IntegrationCatalogProps)
             />
             <CategorySelect value={category} onChange={setCategory} />
             {onAgent.length > 0 ? (
-                <ListGroup label={{children: t("entityUi.integrationDrawer.onThisAgent")}}>
+                <ListGroup
+                    label={{children: t("entityUi.integrationDrawer.onThisAgent")}}
+                    menusAtRest
+                >
                     {onAgent}
                 </ListGroup>
             ) : null}
-            {others.length > 0 ? (
-                <ListGroup label={{children: t("entityUi.integrationDrawer.connected")}}>
+            {others.length > 0 || connectionsRead.failed ? (
+                <ListGroup
+                    label={{children: t("entityUi.integrationDrawer.connected")}}
+                    menusAtRest
+                >
+                    {connectionsRead.failed ? (
+                        <LoadErrorRow
+                            text={t("entityUi.integrationDrawer.connectionsUnavailable")}
+                            onRetry={connectionsRead.retry}
+                            retrying={connectionsRead.retrying}
+                        />
+                    ) : null}
                     {others}
                 </ListGroup>
             ) : connectionsPending && !filtering ? (
@@ -234,13 +244,19 @@ export function IntegrationCatalog({adding, onConnect}: IntegrationCatalogProps)
                     <GroupLabel>{t("entityUi.integrationDrawer.allApps")}</GroupLabel>
                     <Banner
                         tone="warning"
-                        actions={[{label: t("common.retry"), onSelect: retry, busy: retrying}]}
+                        actions={[
+                            {
+                                label: t("common.retry"),
+                                onSelect: catalog.retry,
+                                busy: catalog.retrying,
+                            },
+                        ]}
                     >
                         {t("entityUi.integrationDrawer.appsUnavailable")}
                     </Banner>
                 </div>
             ) : null}
-            {apps.length > 0 ? (
+            {apps.length > 0 || catalog.pageFailed ? (
                 <ListGroup label={{children: t("entityUi.integrationDrawer.allApps")}}>
                     {apps.map((app) => (
                         <ListRow
@@ -258,14 +274,20 @@ export function IntegrationCatalog({adding, onConnect}: IntegrationCatalogProps)
                             ]}
                         />
                     ))}
-                    {catalog.isFetchingNextPage
-                        ? [0, 1].map((index) => <ListRowSkeleton key={index} index={index} mark />)
-                        : null}
+                    {catalog.pageFailed ? (
+                        <LoadErrorRow
+                            text={t("entityUi.integrationDrawer.moreAppsUnavailable")}
+                            onRetry={catalog.retry}
+                            retrying={catalog.retrying}
+                        />
+                    ) : catalog.isFetchingNextPage ? (
+                        [0, 1].map((index) => <ListRowSkeleton key={index} index={index} mark />)
+                    ) : null}
                 </ListGroup>
             ) : null}
             <ScrollSentinel
                 onVisible={catalog.requestMore}
-                hasMore={catalog.hasNextPage}
+                hasMore={catalog.hasNextPage && !catalog.pageFailed}
                 isFetching={catalog.isFetchingNextPage}
             />
             {dialog}

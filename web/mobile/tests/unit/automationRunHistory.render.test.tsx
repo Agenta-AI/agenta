@@ -139,6 +139,20 @@ describe("the run history", () => {
         expect(screen.getByRole("button", {name: "Retry"}).getAttribute("aria-busy")).toBe("true")
     })
 
+    it("keeps the focus in the view when Retry gives its place to the runs", () => {
+        const inView = () => (
+            <div tabIndex={-1} data-view-top="" data-testid="view">
+                {element()}
+            </div>
+        )
+        pages.failed = true
+        const {rerender} = render(inView())
+        screen.getByRole("button", {name: "Retry"}).focus()
+        Object.assign(pages, {failed: false, deliveries: [run(1)]})
+        rerender(inView())
+        expect(document.activeElement).toBe(screen.getByTestId("view"))
+    })
+
     it("runs from the empty history, unless something blocks it", () => {
         const onRun = vi.fn()
         const {rerender} = render(element(undefined, onRun))

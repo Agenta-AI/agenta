@@ -37,5 +37,9 @@
     "deletedBody": "Frühere Ausführungen bleiben im Verlauf.",
     "deletedCloseTab": "Frühere Ausführungen bleiben im Verlauf. Schließe diesen Tab, um zurückzugehen.",
     "deleteAutomation": "Automatisierung löschen",
-    "loadingOne": "Automatisierung wird geladen"
+    "loadingOne": "Automatisierung wird geladen",
+    "leaveNewTitle": "Automatisierungsentwurf verlassen?",
+    "leaveNewMessage": "Der Auslöser und der erste Schritt sind nicht gespeichert.",
+    "needsInstruction": "{{name}} benötigt zum Ausführen eine Anweisung.",
+    "needsAgent": "{{name}} benötigt zum Ausführen einen Agent."
 }

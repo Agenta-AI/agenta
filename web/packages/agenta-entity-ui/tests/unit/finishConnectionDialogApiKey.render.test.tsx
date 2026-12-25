@@ -1,7 +1,4 @@
-/**
- * Finishing a pending connection: OAuth reopens its sign-in, but an API-key connection has no
- * sign-in window, so "Authorize" and the sign-in copy do not belong to it.
- */
+/** Finishing a pending connection: what it offers, and that it stays while its action runs. */
 import {act, createElement} from "react"
 
 import {createRoot, type Root} from "react-dom/client"
@@ -19,18 +16,20 @@ afterEach(() => {
     document.body.innerHTML = ""
 })
 
-const dialog = (apiKey: boolean) => {
+const dialog = (
+    apiKey: boolean,
+    onAuthorize: () => Promise<void> = async () => undefined,
+    onClose = vi.fn(),
+) => {
     root = createRoot(document.body.appendChild(document.createElement("div")))
     act(() =>
         root!.render(
             createElement(FinishConnectionDialog, {
-                open: true,
                 name: "Tavily",
-                logo: null,
                 apiKey,
-                onAuthorize: vi.fn(async () => undefined),
+                onAuthorize,
                 onDelete: vi.fn(),
-                onClose: vi.fn(),
+                onClose,
             }),
         ),
     )
@@ -48,5 +47,45 @@ describe("FinishConnectionDialog", () => {
         expect(buttons.some((label) => label?.includes("Authorize"))).toBe(false)
         expect(text).not.toContain("sign-in")
         expect(text).toContain("API key")
+    })
+
+    describe("while Authorize runs", () => {
+        const press = (label: string) =>
+            act(async () =>
+                Array.from(document.querySelectorAll("button"))
+                    .find((button) => button.textContent?.includes(label))!
+                    .click(),
+            )
+        const escape = () =>
+            act(async () => {
+                document.activeElement!.dispatchEvent(
+                    new KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true}),
+                )
+            })
+        const running = async () => {
+            const work = Promise.withResolvers<void>()
+            const onClose = vi.fn()
+            dialog(false, () => work.promise, onClose)
+            await press("Authorize")
+            return {work, onClose}
+        }
+
+        it("Escape, Cancel and Delete do nothing, and it closes once the window is open", async () => {
+            const {work, onClose} = await running()
+            await escape()
+            await press("Cancel")
+            await press("Delete")
+            expect(onClose).not.toHaveBeenCalled()
+            await act(async () => work.resolve())
+            expect(onClose).toHaveBeenCalledOnce()
+        })
+
+        it("an action that rejects gives the dialog back", async () => {
+            const {work, onClose} = await running()
+            await act(async () => work.reject(new Error("no answer")))
+            expect(onClose).not.toHaveBeenCalled()
+            await escape()
+            expect(onClose).toHaveBeenCalledOnce()
+        })
     })
 })

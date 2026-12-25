@@ -12,7 +12,6 @@ import {
 } from "@agenta/entities/secret"
 import {invalidateAgentRequirements} from "@agenta/entities/workflow"
 import {useT} from "@agenta/i18n"
-import providerConnectionCatalog from "@agenta/i18n/catalogs/entityUi.providerConnection"
 import providerListCatalog from "@agenta/i18n/catalogs/entityUi.providerList"
 import {PaneBody} from "@agenta/ui/pane"
 import {
@@ -34,6 +33,7 @@ import {SavedConnectionGate} from "./SavedConnectionGate"
 import {useProviderRequest} from "./useProviderRequest"
 
 const ProviderConnectionViewBody = ({params, nav}: ViewProps<ProviderConnectionViewParams>) => {
+    const t = useT(providerListCatalog)
     const [owner] = useProviderOwners()
     const request = useProviderRequest(params.request)
     const own = useMemo(
@@ -48,7 +48,7 @@ const ProviderConnectionViewBody = ({params, nav}: ViewProps<ProviderConnectionV
         <SavedConnectionGate
             connectionId={params.connectionId}
             connections={own}
-            hasForm
+            saveLabel={t("entityUi.providerList.saveConnection")}
             onBack={() => void nav.back()}
         >
             {(connection) => (
@@ -77,7 +77,7 @@ const ConnectionForm = ({
     organization: OrganizationConnectionScope | undefined
     onStored: () => void
 }) => {
-    const t = useT(providerListCatalog, providerConnectionCatalog)
+    const t = useT(providerListCatalog)
     const ownerChoiceFor = useContext(ProviderOwnerChoiceContext)
     const refreshVault = useSetAtom(refreshVaultSecretsAtom)
     const store = useStore()
@@ -98,7 +98,6 @@ const ConnectionForm = ({
         dirty: card?.dirty ?? false,
         blocked: card?.blocked ?? null,
         saveLabel: t("entityUi.providerList.saveConnection"),
-        saveErrorText: t("entityUi.providerConnection.couldNotSave", {provider: title}),
         actionRow: organization?.readOnly ? false : undefined,
         save: async () => {
             const result = card ? await card.submit() : false

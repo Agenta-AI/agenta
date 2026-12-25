@@ -10,5 +10,6 @@
     "noAccountYet": "Noch kein Konto.",
     "connectApp": "{{name}} verbinden",
     "noSharedAccountYet": "Noch kein gemeinsames Konto.",
-    "notInProject": "Nicht im Projekt"
+    "notInProject": "Nicht im Projekt",
+    "accountsUnavailable": "Konten konnten nicht geladen werden."
 }

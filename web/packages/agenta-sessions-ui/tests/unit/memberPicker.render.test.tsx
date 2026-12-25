@@ -11,11 +11,12 @@ const MEMBERS = [
     {user_id: "u2", email: "jo@example.com", name: "Jo Lee"},
 ]
 
-const Transfer = () => {
+const Transfer = ({disabled = false}: {disabled?: boolean}) => {
     const [picked, setPicked] = useState<SharingPerson[]>([])
     return (
         <MemberPicker
             mode="single"
+            disabled={disabled}
             members={MEMBERS}
             search=""
             onSearch={() => undefined}
@@ -57,6 +58,15 @@ const press = (key: string) =>
 const highlighted = () => document.querySelector("[role=option][aria-selected=true]")?.textContent
 
 describe("MemberPicker by keyboard", () => {
+    it("a list that closed because the picker went off stays closed when it is on again", async () => {
+        host.querySelector("input")?.focus()
+        await press("ArrowDown")
+        expect(highlighted()).toContain("Alex Kim")
+        await act(async () => root.render(<Transfer disabled />))
+        await act(async () => root.render(<Transfer />))
+        expect(highlighted()).toBeUndefined()
+    })
+
     it("opens on its first member, and keeps the focus through a pick and a removal", async () => {
         host.querySelector("input")?.focus()
         await press("ArrowDown")

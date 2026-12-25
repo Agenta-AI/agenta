@@ -56,6 +56,7 @@ export const AutomationRunsWhenField = ({
         setOpen(false)
     }
 
+    const unset = !isSchedule && !(automation.connectionId && automation.eventKey)
     const helper = isSchedule
         ? t("automations.editor.helperSchedule")
         : t("automations.editor.helperEvent")
@@ -96,6 +97,9 @@ export const AutomationRunsWhenField = ({
                         className={cn(
                             selectTriggerVariants({size: "compact"}),
                             "group/trigger in-data-[part-size=phone]:h-11",
+                            // The border and the line under it say the error; the value stays readable.
+                            "aria-[invalid=true]:text-foreground",
+                            unset && "aria-[invalid=true]:text-muted-foreground",
                         )}
                     >
                         <span className="flex min-w-0 flex-1 items-center gap-2 text-left">
@@ -105,9 +109,9 @@ export const AutomationRunsWhenField = ({
                             <span className="min-w-0 truncate">
                                 {isSchedule
                                     ? schedule.summary
-                                    : automation.connectionId && automation.eventKey
-                                      ? runsWhenLabel(automation)
-                                      : t("automations.editor.choosesWhen")}
+                                    : unset
+                                      ? t("automations.editor.choosesWhen")
+                                      : runsWhenLabel(automation)}
                             </span>
                         </span>
                         <CaretDownIcon

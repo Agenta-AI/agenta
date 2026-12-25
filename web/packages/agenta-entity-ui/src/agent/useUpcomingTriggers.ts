@@ -2,6 +2,7 @@ import {useCallback, useMemo} from "react"
 
 import {
     describeCron,
+    eventName,
     nextCronRuns,
     triggerBoundAgentId,
     useTriggerSchedules,
@@ -139,26 +140,23 @@ export const useUpcomingTriggers = ({agentId, agentNames}: UseUpcomingTriggersAr
                     isInScope(subscription.data?.references),
             )
             .map((subscription, index): UpcomingTrigger => {
-                const eventKey = subscription.data?.event_key ?? ""
+                const event = eventName(subscription.data?.event_key)
                 const agent = describeAgent(subscription.data?.references)
                 return {
                     id: subscription.id ?? `subscription-${index}`,
                     kind: "event",
-                    name:
-                        subscription.name ||
-                        eventKey ||
-                        tNow("entityUi.agentIntro.eventAutomation"),
+                    name: subscription.name || event || tNow("entityUi.agentIntro.eventAutomation"),
                     subtitle: agentId
                         ? subscription.name
-                            ? eventKey
+                            ? event
                             : ""
-                        : eventKey && subscription.name
-                          ? `${agent} · ${eventKey}`
+                        : event && subscription.name
+                          ? `${agent} · ${event}`
                           : agent,
                     detail: tNow("entityUi.agentIntro.onEvent"),
                     at: null,
-                    tooltip: eventKey
-                        ? tNow("entityUi.agentIntro.firesOn", {eventKey})
+                    tooltip: event
+                        ? tNow("entityUi.agentIntro.firesOn", {eventKey: event})
                         : tNow("entityUi.agentIntro.firesWhenEventArrives"),
                 }
             })

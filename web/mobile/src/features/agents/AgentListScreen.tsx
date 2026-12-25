@@ -99,6 +99,7 @@ export const AgentListScreen = ({
         ),
         query.isPending,
         query.isError,
+        Boolean(query.isFetching),
         () => void invalidateWorkflowsListCache(),
     )
 

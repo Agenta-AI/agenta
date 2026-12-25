@@ -1,5 +1,3 @@
-import {useMemo} from "react"
-
 import {CHAT_PROSE} from "@agenta/chat/assets"
 import ChatMarkdown from "@agenta/chat/markdown"
 import {useTranscriptHost} from "@agenta/chat/transcript"
@@ -7,7 +5,7 @@ import {chatFileResolver, chatReplyFileResolver} from "@agenta/entity-ui/drive"
 import {CheckIcon, CopyIcon} from "@phosphor-icons/react"
 import type {IconMap} from "streamdown"
 
-import {useBuilderPane} from "../builder-page/builderPaneContext"
+import {useAgentLinks} from "../builder-page/useAgentLinks"
 
 import {useEntityMentionLinks} from "./entity-mentions/useEntityMentionLinks"
 
@@ -21,20 +19,11 @@ export const markdownIcons: Partial<IconMap> = {CopyIcon, CheckIcon}
  * scope so the renderer's resolver context keeps a stable identity across streamed tokens. */
 export const useDriveLinkResolver = () => chatFileResolver
 
-/** On the builder page, a chat link to an agent of its project opens the agent in the pane. */
-const useBuilderPaneLinks = <T extends object>(resolver: T) => {
-    const pane = useBuilderPane()
-    return useMemo(
-        () => (pane ? {...resolver, openLink: pane.openLink} : resolver),
-        [pane, resolver],
-    )
-}
-
 /** The same links, image previews under the paragraph, and chips for linked entity pages. */
-const useReplyFileResolver = () => useEntityMentionLinks(useBuilderPaneLinks(chatReplyFileResolver))
+const useReplyFileResolver = () => useEntityMentionLinks(useAgentLinks(chatReplyFileResolver))
 
 /** A user turn's links, as in a reply. */
-const useUserLinkResolver = () => useBuilderPaneLinks(chatFileResolver)
+const useUserLinkResolver = () => useAgentLinks(chatFileResolver)
 
 /** An agent reply as it arrives: each delta shows at once, with no typewriter reveal. */
 export const AssistantMarkdown = ({streaming, text}: {streaming: boolean; text: string}) => (

@@ -101,6 +101,7 @@ export {
     workflowIsDirtyAtomFamily,
     workflowIsEphemeralAtomFamily,
     workflowAgentTemplateOverlayAtomFamily,
+    workflowBuildKitOverlayAtomFamily,
     workflowBuildKitUiStateAtomFamily,
     agentaToolsAccessAtom,
     workflowBuildKitScopeAtomFamily,

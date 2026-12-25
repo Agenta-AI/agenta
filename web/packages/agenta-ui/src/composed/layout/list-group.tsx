@@ -1,6 +1,7 @@
 import {createContext, useContext, useId, useLayoutEffect, useRef, type ReactNode} from "react"
 
 import {useScrollFadeEdges} from "../../foundation/hooks/useScrollFadeEdges"
+import {useSwapsIn} from "../../foundation/hooks/useSwapsIn"
 import {cn} from "../../foundation/utils/cn"
 import {MenuGlide} from "../../primitives/menu-glide"
 
@@ -14,15 +15,24 @@ export type ListLines = 1 | 2 | "phone-2"
 const ListLinesContext = createContext<ListLines>(1)
 export const useListLines = () => useContext(ListLinesContext)
 
+/** The list shows the ··· of its rows at rest. */
+const MenusAtRestContext = createContext(false)
+export const useMenusAtRest = () => useContext(MenusAtRestContext)
+
 interface ListGroupBaseProps {
     /** "flat": no border, 2px between rows (history, search results). */
     variant?: "bordered" | "flat"
     lines?: ListLines
+    /** The ··· of its rows shows at rest, not on hover (a list of things to manage). */
+    menusAtRest?: boolean
     /** Sets `data-config-section`, for a section crumb and the builder's marks. */
     section?: string
     /** Caps the group at 320px; its rows scroll inside, with a fade at an edge that hides rows. */
     capped?: boolean
-    /** Rows that come or go fold while this stays the same; a new value swaps them. Absent: no motion. */
+    /**
+     * Rows that come or go fold while this stays the same; a new value swaps them. "loading": the
+     * rows are a loading shape, and what takes their place fades in. Absent: no motion.
+     */
     foldKey?: string
     children: ReactNode
 }
@@ -74,10 +84,11 @@ function FoldRowBox({
 /** A label over a list of rows; one hover fill glides between the rows that open or pick. */
 export function ListGroup({foldKey, children, ...props}: ListGroupProps) {
     const {rows, group} = useFoldRows(foldKey === undefined ? null : children, foldKey)
+    const swapsIn = useSwapsIn(foldKey === "loading")
     if (foldKey === undefined) return <ListGroupBox {...props}>{children}</ListGroupBox>
     if (rows.length === 0) return null
     return (
-        <ListGroupBox {...props} phase={group}>
+        <ListGroupBox {...props} phase={group} swapsIn={swapsIn}>
             {rows.map(({key, node, phase}) => (
                 <FoldRowBox
                     key={key}
@@ -96,11 +107,13 @@ function ListGroupBox({
     "aria-label": ariaLabel,
     variant = "bordered",
     lines = 1,
+    menusAtRest = false,
     section,
     capped = false,
     phase,
+    swapsIn = false,
     children,
-}: ListGroupProps & {phase?: FoldPhase}) {
+}: ListGroupProps & {phase?: FoldPhase; swapsIn?: boolean}) {
     const labelId = useId()
     const scroller = useRef<HTMLDivElement>(null)
     useScrollFadeEdges(scroller, {enabled: capped})
@@ -120,6 +133,7 @@ function ListGroupBox({
                 data-variant={variant}
                 className={cn(
                     "flex min-w-0 flex-col",
+                    swapsIn && "ag-pane-swap",
                     capped && "ag-scroll-fade max-h-80 !overflow-y-auto [&>*]:shrink-0",
                     variant === "flat"
                         ? "gap-0.5"
@@ -135,7 +149,9 @@ function ListGroupBox({
                 )}
             >
                 <MenuGlide hover rest={false} />
-                <ListLinesContext.Provider value={lines}>{children}</ListLinesContext.Provider>
+                <MenusAtRestContext.Provider value={menusAtRest}>
+                    <ListLinesContext.Provider value={lines}>{children}</ListLinesContext.Provider>
+                </MenusAtRestContext.Provider>
             </div>
         </section>
     )

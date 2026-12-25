@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
-import {cleanup, fireEvent, render, screen} from "@testing-library/react"
+import {useState} from "react"
+
+import {cleanup, fireEvent, render, screen, waitFor} from "@testing-library/react"
 import {afterEach, describe, expect, it, vi} from "vitest"
 
-import {FileTree, type FileTreeEditing} from "../../../src/composed"
+import {FileTree, type FileTreeEdit, type FileTreeEditing} from "../../../src/composed"
 
 afterEach(cleanup)
 
@@ -39,6 +41,28 @@ const renderTree = (editing?: FileTreeEditing, onOpen = vi.fn()) => {
         />,
     )
     return onOpen
+}
+/** A tree whose caller adds the new file, with the name field open at the top. */
+const EditingTree = () => {
+    const [files, setFiles] = useState(FILES)
+    const [edit, setEdit] = useState<FileTreeEdit | null>({kind: "new", folder: ""})
+    const editing = editingOf({
+        edit,
+        onEdit: setEdit,
+        onSubmit: (path) => {
+            setEdit(null)
+            setFiles((current) => [...current, {path}])
+        },
+    })
+    return (
+        <FileTree
+            files={files}
+            selected="SKILL.md"
+            onOpen={vi.fn()}
+            aria-label="Files"
+            editing={editing}
+        />
+    )
 }
 const paths = () =>
     screen.getAllByRole("treeitem").map((row) => (row as HTMLElement).dataset.treePath)
@@ -93,6 +117,28 @@ describe("FileTree", () => {
         cleanup()
         renderTree()
         expect(screen.queryByRole("button", {name: "Remove notes.md"})).toBeNull()
+    })
+
+    it("a click in the tree ends the open field and still does its own work", () => {
+        render(<EditingTree />)
+        const add = () => screen.getByRole("button", {name: "New file in scripts"})
+        const field = () => screen.queryByLabelText<HTMLInputElement>("File name")
+        // The press must not blur the field: the rows would move from under the pointer.
+        expect(fireEvent.mouseDown(add())).toBe(false)
+        fireEvent.click(add())
+        expect(field()?.value).toBe("scripts/")
+        // The same folder again: a new field, that still ends.
+        fireEvent.click(add())
+        fireEvent.keyDown(field()!, {key: "Escape"})
+        expect(field()).toBeNull()
+    })
+
+    it("a new file takes the focus after Enter", async () => {
+        render(<EditingTree />)
+        const field = screen.getByLabelText("File name")
+        fireEvent.change(field, {target: {value: "docs.md"}})
+        fireEvent.keyDown(field, {key: "Enter"})
+        await waitFor(() => expect(focused()).toBe("docs.md"))
     })
 
     it("a name that does not pass keeps the field with its error", () => {

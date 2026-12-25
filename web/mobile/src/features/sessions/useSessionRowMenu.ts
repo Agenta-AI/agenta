@@ -21,10 +21,10 @@ import {userAtom} from "@agenta/shared/state"
 import {atom, useAtomValue, useSetAtom} from "jotai"
 import {useRouter} from "next/router"
 
+import {sharingCopy} from "@/lib/sharingCopy"
+
 import {shareDialogRequestAtom} from "../chat/shareDialogState"
 import {useLeaveSession} from "../chat/useLeaveSession"
-
-import {sharingCopy} from "@/lib/sharingCopy"
 
 const targetFor = (vm: SessionRowVm) => ({
     sessionId: vm.id,

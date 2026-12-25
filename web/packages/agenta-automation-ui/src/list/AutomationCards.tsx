@@ -23,6 +23,7 @@ export const AutomationCards = ({
             view="grid"
             // Narrower than this a card's cadence wraps.
             cardMinWidth={300}
+            cardLook="outline"
             loading={loading}
             groups={groups.map(({key, label, automations}) => ({key, label, rows: automations}))}
             rowKey={(automation) => automation.id}

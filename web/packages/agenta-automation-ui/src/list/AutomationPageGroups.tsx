@@ -119,7 +119,7 @@ export const AutomationPageGroups = ({
     const foldKey = JSON.stringify([term, view])
 
     return (
-        <div ref={ref} className={cn("flex min-w-0 flex-col", PART.labelGap)}>
+        <div ref={ref} className={cn("flex min-w-0 flex-col", cards ? "gap-4" : PART.labelGap)}>
             {/* One label for the first group in every state, so the search keeps its focus. */}
             <GroupLabel
                 {...(first?.label ?? {children: t("automations.panel.automations")})}

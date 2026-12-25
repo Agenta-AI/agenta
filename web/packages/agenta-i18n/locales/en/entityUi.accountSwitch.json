@@ -10,5 +10,6 @@
     "noAccountYet": "No account yet.",
     "connectApp": "Connect {{name}}",
     "noSharedAccountYet": "No shared account yet.",
-    "notInProject": "Not in project"
+    "notInProject": "Not in project",
+    "accountsUnavailable": "Could not load accounts."
 }

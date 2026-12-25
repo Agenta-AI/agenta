@@ -18,6 +18,11 @@ const endpoints = [
     },
 ]
 
+const query: {data: typeof endpoints | undefined; isPending: boolean} = {
+    data: endpoints,
+    isPending: false,
+}
+
 vi.mock("@agenta/entities/mcpEndpoint", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@agenta/entities/mcpEndpoint")>()),
     mcpEndpointsQueryAtom: {},
@@ -29,10 +34,13 @@ vi.mock("../../src/DrillInView/SchemaControls/agentTemplate/useAgentRequirements
 
 vi.mock("jotai", async (importOriginal) => ({
     ...(await importOriginal<typeof import("jotai")>()),
-    useAtomValue: () => ({data: endpoints}),
+    useAtomValue: () => query,
 }))
 
-import {McpServersSectionBody} from "../../src/DrillInView/SchemaControls/agentTemplate/McpServersSectionBody"
+import {
+    McpServerNames,
+    McpServersSectionBody,
+} from "../../src/DrillInView/SchemaControls/agentTemplate/McpServersSectionBody"
 
 beforeAll(() => {
     ;(globalThis as {IS_REACT_ACT_ENVIRONMENT?: boolean}).IS_REACT_ACT_ENVIRONMENT = true
@@ -41,6 +49,8 @@ beforeAll(() => {
 let container: HTMLDivElement
 let root: Root
 beforeEach(() => {
+    query.data = endpoints
+    query.isPending = false
     container = document.createElement("div")
     document.body.appendChild(container)
     root = createRoot(container)
@@ -55,7 +65,50 @@ const saved = {
     connection: {type: "gateway", namespace: "custom", slug: "audit2-mock"},
 }
 
+const renderRows = (items: unknown[]) =>
+    act(() =>
+        root.render(
+            createElement(McpServersSectionBody, {
+                items,
+                disabled: false,
+                openRepair: vi.fn(),
+                openServer: vi.fn(),
+                removeServer: vi.fn(),
+                removeServerAt: vi.fn(),
+                statusFor: () => undefined,
+            }),
+        ),
+    )
+
 describe("McpServersSectionBody row names", () => {
+    it("shows no saved prefix while the connections load, in the rows and the phone line", () => {
+        query.data = undefined
+        query.isPending = true
+        renderRows([saved])
+        expect(container.querySelector("[role=status]")).toBeTruthy()
+        expect(container.textContent).not.toContain("audit2")
+        act(() => root.render(createElement(McpServerNames, {items: [saved]})))
+        expect(container.textContent).toBe("")
+
+        query.data = endpoints
+        query.isPending = false
+        act(() => root.render(createElement(McpServerNames, {items: [saved, saved]})))
+        expect(container.textContent).toBe("audit2-mock, audit2-mock")
+    })
+
+    it("shows the address of a server saved with a URL, without its query", () => {
+        renderRows([
+            {
+                name: "docs",
+                connection: {type: "http", url: "https://mcp.example.com/docs/?token=abc"},
+            },
+            saved,
+        ])
+        expect(container.textContent).toContain("mcp.example.com/docs")
+        expect(container.textContent).not.toContain("token")
+        expect(container.textContent).not.toContain("mcp.example.test")
+    })
+
     it("shows the connection's name and opens the saved item", () => {
         const openServer = vi.fn()
         const openRepair = vi.fn()

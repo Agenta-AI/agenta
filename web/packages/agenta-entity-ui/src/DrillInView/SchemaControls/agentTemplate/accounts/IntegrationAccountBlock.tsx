@@ -12,7 +12,7 @@ import {useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import accountsCatalog from "@agenta/i18n/catalogs/entityUi.accounts"
 import accountSwitchCatalog from "@agenta/i18n/catalogs/entityUi.accountSwitch"
-import {ListGroup, ListRow, ScopeSwitch} from "@agenta/ui/composed"
+import {ListGroup, ListRow, LoadErrorRow, ScopeSwitch} from "@agenta/ui/composed"
 import {usePaneToast} from "@agenta/ui/pane"
 import {Field, SkeletonBlock} from "@agenta/ui/ui"
 import {UserIcon, UsersThreeIcon} from "@phosphor-icons/react"
@@ -65,8 +65,7 @@ export function IntegrationAccountBlock({
     const t = useT(accountSwitchCatalog, accountsCatalog)
     const {integration} = useToolIntegrationDetail(target.integration)
     const name = integration?.name || target.integration
-    const {connections, isLoading, error} = useToolConnectionsQuery()
-    const unread = isLoading || (Boolean(error) && connections.length === 0)
+    const {connections, isLoading, failed, retrying, refetch} = useToolConnectionsQuery()
     const access = useAtomValue(personalAccountsAccessAtom)
     const perPerson = entry.accountSource === USER_ACCOUNT_SOURCE
 
@@ -133,7 +132,14 @@ export function IntegrationAccountBlock({
                         />
                     ) : null}
                 </>
-            ) : unread ? (
+            ) : failed ? (
+                <FailedAccount
+                    label={t("entityUi.accountSwitch.sharedAccount")}
+                    help={t("entityUi.accountSwitch.sharedAccountNote")}
+                    onRetry={() => void refetch()}
+                    retrying={retrying}
+                />
+            ) : isLoading ? (
                 <PendingAccount
                     label={t("entityUi.accountSwitch.sharedAccount")}
                     help={t("entityUi.accountSwitch.sharedAccountNote")}
@@ -174,12 +180,38 @@ export function IntegrationAccountBlock({
     )
 }
 
-/** The account select while the accounts load, or when they did not load. */
+/** The account select while the accounts load. */
 const PendingAccount = ({label, help}: {label: string; help: string}) => (
     <Field label={label} tooltip={help}>
         <SkeletonBlock shape="soft" className="h-control in-data-[part-size=phone]:h-11" />
     </Field>
 )
+
+/** In the place of the account select when the accounts did not load. */
+function FailedAccount({
+    label,
+    help,
+    onRetry,
+    retrying,
+}: {
+    label: string
+    help: string
+    onRetry: () => void
+    retrying: boolean
+}) {
+    const t = useT(accountSwitchCatalog)
+    return (
+        <Field label={label} tooltip={help}>
+            <ListGroup aria-label={label}>
+                <LoadErrorRow
+                    text={t("entityUi.accountSwitch.accountsUnavailable")}
+                    onRetry={onRetry}
+                    retrying={retrying}
+                />
+            </ListGroup>
+        </Field>
+    )
+}
 
 /** In the place of the account select while there is no account to pick. */
 function MissingAccount({
@@ -197,18 +229,20 @@ function MissingAccount({
 }) {
     const t = useT(accountSwitchCatalog)
     return (
-        <ListGroup label={{children: label, help}}>
-            <ListRow
-                title={text}
-                end={
-                    onConnect && {
-                        kind: "action",
-                        label: t("entityUi.accountSwitch.connectApp", {name: appName}),
-                        onSelect: onConnect,
+        <Field label={label} tooltip={help}>
+            <ListGroup aria-label={label}>
+                <ListRow
+                    title={text}
+                    end={
+                        onConnect && {
+                            kind: "action",
+                            label: t("entityUi.accountSwitch.connectApp", {name: appName}),
+                            onSelect: onConnect,
+                        }
                     }
-                }
-            />
-        </ListGroup>
+                />
+            </ListGroup>
+        </Field>
     )
 }
 
@@ -227,14 +261,25 @@ function YourAccount({
     const t = useT(accountSwitchCatalog, accountsCatalog, commonCatalog)
     const toast = usePaneToast()
     const itemKey = userItemKey("app_connection", target.integration)
-    const {workflowId, account, loading, failed} = useItemAccount(context, itemKey)
-    const {connections: personal} = usePersonalToolConnections()
+    const {workflowId, account, ...accountRead} = useItemAccount(context, itemKey)
+    const {connections: personal, ...ownRead} = usePersonalToolConnections()
     const choice = useAccountChoice(workflowId, itemKey)
     const yours = useMemo(() => personalConnectionsFor(personal, target), [personal, target])
     const label = t("entityUi.accountSwitch.yourAccount")
     const help = t("entityUi.accountSwitch.yourAccountNote", {name})
 
-    if (personal === null || loading || failed) return <PendingAccount label={label} help={help} />
+    const failedReads = [ownRead, accountRead].filter((read) => read.failed)
+    if (failedReads.length > 0)
+        return (
+            <FailedAccount
+                label={label}
+                help={help}
+                onRetry={() => failedReads.forEach((read) => void read.refetch())}
+                retrying={failedReads.some((read) => read.retrying)}
+            />
+        )
+    if (personal === null || accountRead.loading)
+        return <PendingAccount label={label} help={help} />
     if (yours.length === 0)
         return (
             <MissingAccount

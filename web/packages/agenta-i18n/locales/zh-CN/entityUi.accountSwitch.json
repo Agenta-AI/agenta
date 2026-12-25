@@ -10,5 +10,6 @@
     "noAccountYet": "还没有账号。",
     "connectApp": "连接 {{name}}",
     "noSharedAccountYet": "还没有共享账号。",
-    "notInProject": "不在项目中"
+    "notInProject": "不在项目中",
+    "accountsUnavailable": "无法加载账户。"
 }

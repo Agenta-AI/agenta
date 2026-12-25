@@ -45,7 +45,7 @@ export const AgentChannelsScreen = ({
                 actions={<AgentBuilderButton />}
                 headClassName={fill ? "hidden" : undefined}
                 fillBody={fill}
-                paneToasts
+                holdsPane
             >
                 {/* The pane's 12px inset sits on the page column's line; phone rows run edge to edge. */}
                 <div

@@ -12,14 +12,14 @@ import {createStore, Provider} from "jotai"
 import {afterEach, beforeEach, expect, it, vi} from "vitest"
 
 const catalog = vi.hoisted(() => ({requestMore: vi.fn(), hasNextPage: true}))
-vi.mock("@agenta/entities/gatewayTrigger", async () => {
-    const {atom} = await import("jotai")
+vi.mock("@agenta/entities/gatewayTrigger", async (importOriginal) => {
     return {
-        triggerEventsSearchAtom: atom(""),
+        ...(await importOriginal<typeof import("@agenta/entities/gatewayTrigger")>()),
         useTriggerCatalogEvents: () => ({
             events: [{key: "STAR_ADDED", name: "Star added"}],
             isLoading: false,
-            error: null,
+            failed: false,
+            retrying: false,
             isFetchingNextPage: false,
             ...catalog,
         }),
@@ -73,7 +73,13 @@ const list = (search: string) => {
     store.set(triggerEventsSearchAtom, search)
     render(
         <Provider store={store}>
-            <EventList integrationKey="github" appLabel="GitHub" search={search} onPick={vi.fn()} />
+            <EventList
+                integrationKey="github"
+                appLabel="GitHub"
+                place={{kind: "picker"}}
+                search={search}
+                onPick={vi.fn()}
+            />
         </Provider>,
     )
 }

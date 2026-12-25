@@ -1,4 +1,4 @@
-import {isConnectionValid, type TriggerConnection} from "@agenta/entities/gatewayTrigger"
+import {eventName, isConnectionValid, type TriggerConnection} from "@agenta/entities/gatewayTrigger"
 
 /** One app chip of the event picker: the connection a pick binds to, plus what to call it. */
 export interface ConnectedApp {
@@ -56,8 +56,8 @@ export function humanizeIntegrationKey(key: string): string {
     return key.replace(/[_-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase())
 }
 
-/** Catalog event names end in a redundant "Trigger" — this list is already the trigger list. */
-export function eventLabel(name?: string | null, key?: string): string {
+/** The catalog's name of an event without its last word "Trigger"; its key in words until that loads. */
+export function eventLabel(name: string | null | undefined, key: string): string {
     const cleaned = (name ?? "").replace(/\s+trigger$/i, "").trim()
-    return cleaned || name?.trim() || key || ""
+    return cleaned || name?.trim() || eventName(key)
 }

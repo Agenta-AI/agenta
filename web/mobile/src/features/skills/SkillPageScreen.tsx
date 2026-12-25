@@ -3,7 +3,7 @@ import {useCallback, useMemo, useState} from "react"
 import {createT, formatList, useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import skillsPageCatalog from "@agenta/i18n/catalogs/skills.page"
-import {extractApiErrorMessage, timeAgo} from "@agenta/shared/utils"
+import {serverErrorMessage, timeAgo} from "@agenta/shared/utils"
 import {
     commitSkillRevision,
     fetchBuiltinSkill,
@@ -204,7 +204,7 @@ export const SkillPageScreen = ({
             setAttempted(false)
             message.success(tNow("skills.page.saved"))
         } catch (err) {
-            message.error(extractApiErrorMessage(err) || tNow("skills.page.saveFailed"))
+            message.error(serverErrorMessage(err) ?? tNow("skills.page.saveFailed"))
         } finally {
             setSaving(false)
         }

@@ -1,6 +1,7 @@
 import * as React from "react"
 
 import * as TooltipPrimitive from "@radix-ui/react-tooltip"
+import {flushSync} from "react-dom"
 
 import {cn} from "../foundation/utils/cn"
 
@@ -53,6 +54,23 @@ function TooltipTrigger(props: React.ComponentProps<typeof TooltipPrimitive.Trig
     return <TooltipPrimitive.Trigger data-slot="tooltip-trigger" {...props} />
 }
 
+/**
+ * Escape closes an open tooltip and still does its own work (a view goes back, a dialog closes).
+ * Radix takes the key on the document, so the tooltip has to be gone before it gets there.
+ */
+function EscapePassesThrough() {
+    React.useEffect(() => {
+        const close = (event: KeyboardEvent) => {
+            // Radix's own event: every open tooltip closes on it.
+            if (event.key === "Escape")
+                flushSync(() => document.dispatchEvent(new CustomEvent("tooltip.open")))
+        }
+        window.addEventListener("keydown", close, {capture: true})
+        return () => window.removeEventListener("keydown", close, {capture: true})
+    }, [])
+    return null
+}
+
 function TooltipContent({
     className,
     sideOffset = 4,
@@ -89,6 +107,7 @@ function TooltipContent({
                 )}
                 {...props}
             >
+                <EscapePassesThrough />
                 {children}
                 <TooltipShortcutKeys shortcut={shortcut} />
                 {/* Same fill as bg; Radix renders it as an SVG triangle. */}

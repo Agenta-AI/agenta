@@ -16,7 +16,7 @@ import {
     type McpConnectViewParams,
 } from "../../src/DrillInView/SchemaControls/agentTemplate/views/mcpConnectView"
 
-import {byText, click, findByText, waitFor} from "./domHelpers"
+import {byText, click, findByText, isOff, waitFor} from "./domHelpers"
 
 const {useMcpConnectJourney} = vi.hoisted(() => ({useMcpConnectJourney: vi.fn()}))
 
@@ -212,6 +212,16 @@ describe("Connect server, who can use it", () => {
 
 describe("a credential that is stored and not yet a connection", () => {
     const back = () => document.querySelector<HTMLElement>('button[aria-label="Back to Agent"]')
+
+    it("holds Cancel while a key is checked, and gives it back when the server refuses", async () => {
+        stubJourney(journeyState("naming"))
+        await openWith({})
+        await findByText("", '[data-testid="mcp-connect-journey"]')
+        await act(async () => move({...journeyState("verifying"), authMode: "api_key"}))
+        await waitFor(() => expect(isOff(byText("Cancel"))).toBe(true))
+        await act(async () => move({...journeyState("verify_failed"), authMode: "api_key"}))
+        await waitFor(() => expect(isOff(byText("Cancel"))).toBe(false))
+    })
 
     it("lets nobody leave, then hands the connection over and leaves", async () => {
         stubJourney(journeyState("naming"))

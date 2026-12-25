@@ -236,24 +236,13 @@ export function mergePastedSkill(
     return next
 }
 
-// ---------------------------------------------------------------------------
-// Upload that starts a new skill: one candidate per SKILL.md
-// ---------------------------------------------------------------------------
-
+/** One skill of an upload: a SKILL.md and the files under its folder. */
 export interface SkillScanCandidate {
     /** Unique per candidate, even when two loose SKILL.md files share a folder. Key rows by it. */
     key: string
     /** SKILL.md's directory, "" at the upload root. Doubles as the row label. */
     dir: string
     skill: ParsedSkill
-}
-
-export interface SkillUploadScan {
-    /** One entry per SKILL.md found; empty = nothing importable (the invalid state). */
-    candidates: SkillScanCandidate[]
-    skipped: SkippedFile[]
-    /** Total files considered, for the "N files parsed" tag. */
-    fileCount: number
 }
 
 /** Mirror of the SDK's per-file content cap (SkillFile.content max_length). */
@@ -284,14 +273,12 @@ function splitTextFiles(raw: RawFile[]): {
     return {files, usable, skipped}
 }
 
-/** One candidate per SKILL.md in the upload; binary and oversized files are skipped with a reason. */
-export function scanSkillFiles(raw: RawFile[]): SkillUploadScan {
-    const {files, usable, skipped} = splitTextFiles(raw)
-
+/** One candidate per SKILL.md in the upload. */
+function skillCandidates(files: RawFile[], usable: RawFile[]): SkillScanCandidate[] {
     const skillFiles = usable.filter((f) => SKILL_MD.test(f.path))
     // Every SKILL.md, skipped ones too, fences its folder off from the parent skill.
     const allSkillFiles = files.filter((f) => SKILL_MD.test(f.path))
-    const candidates: SkillScanCandidate[] = skillFiles.map((skillFile, index) => {
+    return skillFiles.map((skillFile, index) => {
         const dir = skillFile.path.replace(/SKILL\.md$/i, "").replace(/\/$/, "")
         const prefix = dir ? `${dir}/` : ""
         // Another SKILL.md in the same folder (two loose files) is its own candidate.
@@ -310,18 +297,6 @@ export function scanSkillFiles(raw: RawFile[]): SkillUploadScan {
         )
         return {key: `${index}:${skillFile.path}`, dir, skill: buildSkillFromFiles(scope)}
     })
-
-    return {candidates, skipped, fileCount: files.length}
-}
-
-/** Top-level: a selected FileList → the multi-candidate scan. */
-export async function scanSkillFromFileList(list: FileList | File[]): Promise<SkillUploadScan> {
-    return scanSkillFiles(expandArchives(await filesToRaw(list)))
-}
-
-/** Top-level: a drop's DataTransfer → the multi-candidate scan. */
-export async function scanSkillFromDataTransfer(dt: DataTransfer): Promise<SkillUploadScan> {
-    return scanSkillFiles(expandArchives(await readDataTransfer(dt)))
 }
 
 /** Loose files picked or dropped into the Files list, as text; an archive is not opened. */
@@ -333,17 +308,18 @@ export async function readTextFiles(
 }
 
 // ---------------------------------------------------------------------------
-// Upload into an open skill: "Add to this skill" or "Replace the whole skill"
+// An upload read: the skills in it for a new skill, or one skill to add to or to replace
 // ---------------------------------------------------------------------------
 
-/** An upload read for the skill view: the text files as a skill, and the files left out. */
+/** An upload as read: its skills, its text files as one skill, and the files left out. */
 export interface SkillUpload {
-    /** The upload held a SKILL.md (as text). */
-    hasSkillMd: boolean
+    /** One per SKILL.md (as text); empty: it holds no skill. */
+    candidates: SkillScanCandidate[]
     /** It held more than one, so it is more than one skill. */
     manySkills?: boolean
     /** A path two uploaded files share: one would silently replace the other. */
     duplicatePath?: string
+    /** Every text file of the upload as one skill, for an upload into an open skill. */
     skill: ParsedSkill
     /** Files that are not text, or too large, with the reason. */
     skipped: SkippedFile[]
@@ -355,8 +331,8 @@ export function readSkillUpload(raw: RawFile[], repeatedPath?: string): SkillUpl
     const skill = buildSkillFromFiles(usable)
     const paths = skill.files.map((file) => file.path)
     return {
-        hasSkillMd: usable.some((f) => SKILL_MD.test(f.path)),
-        // A skipped SKILL.md still marks a second skill, as in `scanSkillFiles`.
+        candidates: skillCandidates(files, usable),
+        // A skipped SKILL.md still marks a second skill, as for the candidates.
         manySkills: files.filter((f) => SKILL_MD.test(f.path)).length > 1,
         duplicatePath: repeatedPath ?? paths.find((path, i) => paths.indexOf(path) !== i),
         skill,
@@ -364,15 +340,9 @@ export function readSkillUpload(raw: RawFile[], repeatedPath?: string): SkillUpl
     }
 }
 
-/** Top-level: a selected FileList → an upload for the skill view. */
-export async function readSkillUploadFromFileList(list: FileList | File[]): Promise<SkillUpload> {
-    const raw = await filesToRaw(list)
-    return readSkillUpload(expandArchives(raw), repeatedArchivePath(raw))
-}
-
-/** Top-level: a drop's DataTransfer → an upload for the skill view. */
-export async function readSkillUploadFromDataTransfer(dt: DataTransfer): Promise<SkillUpload> {
-    const raw = await readDataTransfer(dt)
+/** Reads files picked, or a drop (folders too). Called inside the drop event: a transfer empties after it. */
+export async function readUploadedSkill(source: File[] | DataTransfer): Promise<SkillUpload> {
+    const raw = await (Array.isArray(source) ? filesToRaw(source) : readDataTransfer(source))
     return readSkillUpload(expandArchives(raw), repeatedArchivePath(raw))
 }
 
@@ -403,7 +373,7 @@ export function applySkillUpload(
         else delete next.files
         return {skill: next}
     }
-    if (!upload.hasSkillMd) return {error: "noSkillMd"}
+    if (!upload.candidates.length) return {error: "noSkillMd"}
     // Replace takes one skill; the files of a second one would land in this one.
     if (upload.manySkills) return {error: "manySkills"}
     const next: Record<string, unknown> = {...skill, body: parsed.body}

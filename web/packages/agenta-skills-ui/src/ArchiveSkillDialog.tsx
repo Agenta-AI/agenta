@@ -25,20 +25,15 @@ export function ArchiveSkillDialog({
             open={open}
             onOpenChange={onOpenChange}
             title={t("skills.editor.archiveTitle", {name})}
-            description={
-                <>
-                    <span>{t("skills.editor.archiveBody")}</span>
-                    {usedBy ? (
-                        <Banner tone="warning">
-                            {t("skills.editor.archiveUsed", {count: usedBy})}
-                        </Banner>
-                    ) : null}
-                </>
-            }
+            description={t("skills.editor.archiveBody")}
             confirmLabel={t("skills.editor.archiveSkill")}
             tone="destructive"
             errorText={t("skills.editor.archiveFailed")}
             onConfirm={onArchive}
-        />
+        >
+            {usedBy ? (
+                <Banner tone="warning">{t("skills.editor.archiveUsed", {count: usedBy})}</Banner>
+            ) : null}
+        </PaneConfirmDialog>
     )
 }

@@ -22,6 +22,8 @@ export interface AgentSharingWritesOptions {
     agentId: string
     /** The name as the texts say it, never empty. */
     agentName: string
+    /** False: the texts say "your agent", which can start one. */
+    named: boolean
     onSetVisibility: (visibility: Visibility) => Promise<SharingWriteResult>
     onTransfer: (userId: string) => Promise<SharingWriteResult>
     onTakeOwnership: () => Promise<SharingWriteResult>
@@ -30,10 +32,13 @@ export interface AgentSharingWritesOptions {
     onSaved: (write: AgentSharingWrite) => void
 }
 
+const startUpper = (text: string) => text.charAt(0).toLocaleUpperCase() + text.slice(1)
+
 /** Sends the writes, and says how each one ended: a toast, a notice, or an invalid new owner. */
 export const useAgentSharingWrites = ({
     agentId,
     agentName,
+    named,
     onSetVisibility,
     onTransfer,
     onTakeOwnership,
@@ -82,7 +87,10 @@ export const useAgentSharingWrites = ({
         switch (result) {
             case "ok":
                 setNotice(null)
-                toast.show({kind: "success", text: savedText(write)})
+                toast.show({
+                    kind: "success",
+                    text: named ? savedText(write) : startUpper(savedText(write)),
+                })
                 onSaved(write)
                 return
             case "conflict":

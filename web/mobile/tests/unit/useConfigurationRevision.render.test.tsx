@@ -30,7 +30,7 @@ vi.mock("@agenta/entities/workflow", async () => {
 
 const {useConfigurationRevision} = await import("@/features/agent-pages/useConfigurationRevision")
 
-let seen: {revisionId: string | null; pin: (id: string) => void; failed: boolean}
+let seen: ReturnType<typeof useConfigurationRevision>
 const Probe = () => {
     seen = useConfigurationRevision("support")
     return null
@@ -86,6 +86,14 @@ describe("useConfigurationRevision", () => {
         await act(async () => resolve({data: {id: "rev-4"}, isError: true}))
         expect(seen.revisionId).toBeNull()
         expect(seen.failed).toBe(true)
+    })
+
+    it("keeps the error on screen while Retry reads again", async () => {
+        await answer(null)
+        act(() => seen.retry())
+        expect(seen).toMatchObject({failed: true, retrying: true})
+        await answer("rev-6")
+        expect(seen).toMatchObject({failed: false, revisionId: "rev-6"})
     })
 
     it("fails when the agent has no revision", async () => {

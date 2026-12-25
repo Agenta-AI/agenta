@@ -178,6 +178,8 @@ export const AutomationFilterMenu = ({
     return (
         <FilterMenu
             sections={sections}
+            // A project's list of agents is too long for one menu.
+            flat={!agents}
             align="start"
             size="default"
             {...(iconOnly ? {label: null, variant: "ghost" as const} : {})}

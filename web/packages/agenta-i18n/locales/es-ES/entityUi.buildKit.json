@@ -49,8 +49,6 @@
     "requestSecretDescription": "Te pide que configures una credencial que el agente necesita, sin pegarla nunca en el chat.",
     "buildAnAgentName": "Guía para crear agentes",
     "buildAnAgentDescription": "Instrucciones de Agenta para configurar un agente.",
-    "playgroundToolType": "herramienta del playground",
-    "playgroundOnlyTool": "Herramienta solo del playground",
     "playgroundOnlyToolByAgenta": "Herramienta solo del playground proporcionada por Agenta.",
     "playgroundTool": "Herramienta del playground",
     "presetAllowAll": "Permitir todo",

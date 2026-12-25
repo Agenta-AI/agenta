@@ -24,3 +24,5 @@ export {
 } from "./skillDraft"
 export {useRegistrySkill} from "./useRegistrySkill"
 export {SkillCreateWays} from "./SkillCreateWays"
+export {SkippedFilesBanner} from "./SkippedFilesBanner"
+export type {PendingSkillUpload} from "./useSkillUploadRead"

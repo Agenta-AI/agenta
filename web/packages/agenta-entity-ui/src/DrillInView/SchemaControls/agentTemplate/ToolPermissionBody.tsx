@@ -155,6 +155,7 @@ export function ToolPermissionBody({
                     staleLabel={staleLabel ?? t("entityUi.permissionDrawer.notInCatalog")}
                     ownTools={ownTools}
                     disabled={off || toolsDisabled}
+                    searchDisabled={ownTools && disabled}
                 />
             )}
             {children}
@@ -221,12 +222,13 @@ function DefaultPermissionSelect({
 
 function ToolGroups({
     catalog,
+    searchDisabled,
     ...row
 }: {
     catalog: Extract<ToolCatalog, {kind: "loading" | "ready"}>
 } & Required<
     Pick<ToolPermissionBodyProps, "valueOf" | "onChangeTool" | "optionsOf" | "staleLabel">
-> & {ownTools: boolean; disabled: boolean}) {
+> & {ownTools: boolean; disabled: boolean; searchDisabled?: boolean}) {
     const t = useT(permissionDrawerCatalog)
     const phone = useIsPanePhone()
     const lines = useToolRowLines(row.ownTools)
@@ -252,6 +254,7 @@ function ToolGroups({
         placeholder: count
             ? t("entityUi.permissionDrawer.searchToolCount", {count})
             : t("entityUi.permissionDrawer.searchTools"),
+        disabled: searchDisabled,
     }
     // A phone has no room for it next to the label.
     const searchRow = phone ? (
@@ -260,6 +263,7 @@ function ToolGroups({
             onValueChange={setQuery}
             placeholder={search.placeholder}
             aria-label={search.placeholder}
+            disabled={searchDisabled}
         />
     ) : null
 

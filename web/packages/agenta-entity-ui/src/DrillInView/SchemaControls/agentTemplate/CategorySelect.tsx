@@ -35,6 +35,8 @@ export function CategorySelect({
             title={title}
             placeholder={t("entityUi.integrationDrawer.searchCategories")}
             noMatchText={(query) => t("entityUi.integrationDrawer.noCategoriesMatch", {query})}
+            noMatchHint={t("entityUi.integrationDrawer.tryAnotherName")}
+            matchTrigger
             list={{
                 kind: "ready",
                 groups: [

@@ -29,9 +29,7 @@ export const AutomationAgentField = ({
                 invalid={Boolean(error)}
                 onChange={(next) => onSelectAgent?.(next)}
                 disabled={!onSelectAgent}
-                density="relaxed"
                 fallbackName={agentName}
-                searchPlaceholder={t("automations.editor.agentSearch")}
             />
         </AutomationField>
     )

@@ -119,12 +119,17 @@ function RecentEvents({
                         <>
                             <DropdownMenuSeparator />
                             <DropdownMenuItem
+                                aria-busy={recent.retrying || undefined}
                                 onSelect={(event) => {
                                     event.preventDefault()
-                                    recent.onRetry()
+                                    if (!recent.retrying) recent.onRetry()
                                 }}
                             >
-                                <ArrowClockwise aria-hidden />
+                                {recent.retrying ? (
+                                    <CircleNotch aria-hidden className="animate-spin" />
+                                ) : (
+                                    <ArrowClockwise aria-hidden />
+                                )}
                                 {t("common.retry")}
                             </DropdownMenuItem>
                         </>

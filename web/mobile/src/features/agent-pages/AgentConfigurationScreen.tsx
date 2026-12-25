@@ -59,7 +59,7 @@ export const AgentConfigurationScreen = ({
     useBindProjectContext(projectId)
     const router = useRouter()
     const phone = useIsPhone()
-    const {revisionId, pin, failed, retry} = useConfigurationRevision(agentId)
+    const {revisionId, pin, failed, retry, retrying} = useConfigurationRevision(agentId)
     const base = `/w/${workspaceId}/p/${projectId}`
     // "Create with AI" writes in the Builder's composer.
     const prefill = useAtomValue(composerPrefillRequestAtom)
@@ -68,7 +68,7 @@ export const AgentConfigurationScreen = ({
         if (prefill) openBuilder?.(true)
     }, [prefill, openBuilder])
     const agentName = useAtomValue(agentDisplayNameAtomFamily(agentId))
-    const saveStatus = useConfigSaveStatus(revisionId)
+    const saveStatus = useConfigSaveStatus([revisionId])
     // An automation's "Test run" starts a new session of this agent, as from the panel.
     useTriggerTestRun({entityId: revisionId, agentId, base})
     // The builder reads the open tab and the item an open view shows.
@@ -98,6 +98,7 @@ export const AgentConfigurationScreen = ({
             <ErrorBlock
                 title={tControls("entityUi.schemaControls.configCouldNotLoad")}
                 onRetry={retry}
+                retrying={retrying}
             />
         ) : !revisionId ? (
             <AgentConfigSectionsSkeleton />
@@ -141,7 +142,7 @@ export const AgentConfigurationScreen = ({
             <ViewRequestContext.Provider value={requestView}>
                 <PaneSaveToast status={saveStatus} />
                 <PageLayout
-                    paneToasts
+                    holdsPane
                     workspaceId={workspaceId}
                     projectId={projectId}
                     width="md"
@@ -172,6 +173,8 @@ export const AgentConfigurationScreen = ({
                                 actions={
                                     <Segmented
                                         aria-label={configuration}
+                                        // The touch size of the pane's own switch.
+                                        className={phone ? "h-11" : undefined}
                                         value={tab}
                                         onChange={(next) => {
                                             if (isConfigurationTab(next)) openTab(next)
@@ -191,9 +194,7 @@ export const AgentConfigurationScreen = ({
                         className={
                             screen
                                 ? "flex min-h-0 flex-1 flex-col"
-                                : fill
-                                  ? "-mx-3 flex min-h-0 flex-1 flex-col"
-                                  : "-mx-3"
+                                : "-mx-3 flex min-h-0 flex-1 flex-col"
                         }
                         aria-busy={tab !== "access" && !revisionId && !failed}
                     >

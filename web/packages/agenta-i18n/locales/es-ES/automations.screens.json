@@ -37,5 +37,9 @@
     "deletedBody": "Sus ejecuciones anteriores permanecen en tu historial.",
     "deletedCloseTab": "Sus ejecuciones anteriores permanecen en tu historial. Cierra esta pestaña para volver.",
     "deleteAutomation": "Eliminar automatización",
-    "loadingOne": "Cargando la automatización"
+    "loadingOne": "Cargando la automatización",
+    "leaveNewTitle": "¿Salir del borrador de la automatización?",
+    "leaveNewMessage": "El activador y el primer paso no se han guardado.",
+    "needsInstruction": "{{name}} necesita una instrucción para ejecutarse.",
+    "needsAgent": "{{name}} necesita un agente para ejecutarse."
 }

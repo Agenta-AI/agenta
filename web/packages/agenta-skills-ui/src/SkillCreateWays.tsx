@@ -1,17 +1,12 @@
 import {useRef} from "react"
 
-import {
-    scanSkillFromDataTransfer,
-    scanSkillFromFileList,
-    type SkillUploadScan,
-} from "@agenta/entity-ui/drill-in"
 import {useT} from "@agenta/i18n"
 import skillsAgentCatalog from "@agenta/i18n/catalogs/skills.agent"
 import {BuilderIcon} from "@agenta/ui/agent-icon"
 import {IconTile, ListGroup, ListRow, useFileDrop} from "@agenta/ui/composed"
 import {GithubLogoIcon, PencilSimpleIcon, UploadSimpleIcon} from "@phosphor-icons/react"
 
-import type {SkillUploadRead} from "./useSkillCreateFlow"
+import {startSkillUpload, type PendingSkillUpload, type SkillUploadRead} from "./useSkillUploadRead"
 
 const IDLE: SkillUploadRead = {kind: "idle"}
 
@@ -26,8 +21,7 @@ export function SkillCreateWays({
     /** Absent: the host has no Builder chat to open. */
     onCreateWithAi?: () => void
     onWrite: () => void
-    /** `name` says what is read ("triage.zip"). */
-    onUpload: (scan: Promise<SkillUploadScan>, name: string) => void
+    onUpload: (pending: PendingSkillUpload) => void
     onImport: () => void
     /** What the Upload row does now; the other ways stay on. */
     read?: SkillUploadRead
@@ -36,7 +30,7 @@ export function SkillCreateWays({
     const fileInput = useRef<HTMLInputElement>(null)
     const reading = read.kind === "reading"
     const {over, handlers} = useFileDrop(
-        (transfer) => onUpload(scanSkillFromDataTransfer(transfer), transfer.files[0]?.name ?? ""),
+        (transfer) => onUpload(startSkillUpload(transfer)),
         !reading,
     )
     return (
@@ -112,7 +106,7 @@ export function SkillCreateWays({
                     // A copy: clearing the input empties its live list.
                     const files = Array.from(event.target.files ?? [])
                     event.target.value = ""
-                    if (files.length) onUpload(scanSkillFromFileList(files), files[0].name)
+                    if (files.length) onUpload(startSkillUpload(files))
                 }}
             />
         </div>

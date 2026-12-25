@@ -120,7 +120,7 @@ export const createBuilderSidebarScope = (
                     key: "builder-chats-loading",
                     title: t("builder.page.chatsLoading"),
                     disabled: true,
-                    isLoading: true,
+                    isLoading: chats.loadingMore ? "more" : true,
                 })
             else if (chats.rows.length === 0)
                 states.push({

@@ -9,21 +9,28 @@ import {
 } from "@agenta/entities/mcpEndpoint"
 import {requirementForItem, type AgentRequirementItem} from "@agenta/entities/workflow"
 import {useT} from "@agenta/i18n"
+import commonCatalog from "@agenta/i18n/catalogs/common"
 import configItemsCatalog from "@agenta/i18n/catalogs/entityUi.configItems"
 import integrationViewsCatalog from "@agenta/i18n/catalogs/entityUi.integrationViews"
 import itemDescriptorsCatalog from "@agenta/i18n/catalogs/entityUi.itemDescriptors"
 import {McpServerMark} from "@agenta/ui/agent-icon"
 import {EmptyRow, ListRow} from "@agenta/ui/composed"
 import {useIsPanePhone} from "@agenta/ui/pane"
-import {SkeletonBlock} from "@agenta/ui/ui"
 import type {ConfigItemRef} from "@agenta/ui/view-stack"
 import {HardDrivesIcon} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
 import {removeAction} from "./IntegrationRows"
-import {customMcpEndpoints, findMcpIndex, mcpItemNeedsRepair, mcpItemRef} from "./mcpRail"
+import {
+    customMcpEndpoints,
+    findMcpIndex,
+    mcpItemAddress,
+    mcpItemNeedsRepair,
+    mcpItemRef,
+} from "./mcpRail"
 import {withRequirement} from "./needsSetup"
-import {statusEnd, type ItemRowStatus} from "./statusBadge"
+import {LoadingNames, loadingRows} from "./sections/loadingRows"
+import {statusBadge, statusEnd, type ItemRowStatus} from "./statusBadge"
 import {useAgentRequirements} from "./useAgentRequirements"
 import type {McpRepairViewParams} from "./views/mcpRepairView"
 import {RemoveFromAgentDialog} from "./views/RemoveFromAgentDialog"
@@ -40,6 +47,25 @@ export interface McpServersSectionBodyProps {
     removeServerAt: (index: number) => void
     /** The draft and validation marks. The needs-setup check comes on top of them here. */
     statusFor: (item: unknown, index: number) => ItemRowStatus | undefined
+}
+
+/** An entry's connection, found by its own slug: a rename must keep the connection. */
+const serverOf = (item: unknown, endpoints: MCPEndpoint[], fallback: string) => {
+    const record: Record<string, unknown> = item && typeof item === "object" ? {...item} : {}
+    const slug = readMcpConnectionSlug(record)
+    const endpoint = slug ? findCustomMcpEndpoint(endpoints, slug) : undefined
+    const saved = typeof record.name === "string" ? record.name : ""
+    return {record, slug, endpoint, name: endpoint?.name || saved || slug || fallback}
+}
+
+/** The servers' names in one line, for the section list of a phone. */
+export function McpServerNames({items}: {items: unknown[]}) {
+    const t = useT(itemDescriptorsCatalog)
+    const query = useAtomValue(mcpEndpointsQueryAtom)
+    if (query.isPending) return <LoadingNames />
+    const endpoints = customMcpEndpoints(query.data)
+    const fallback = t("entityUi.itemDescriptors.mcpServer")
+    return <>{items.map((item) => serverOf(item, endpoints, fallback).name).join(", ")}</>
 }
 
 interface ServerRow {
@@ -60,7 +86,12 @@ export function McpServersSectionBody({
     removeServerAt,
     statusFor,
 }: McpServersSectionBodyProps) {
-    const t = useT(configItemsCatalog, integrationViewsCatalog, itemDescriptorsCatalog)
+    const t = useT(
+        commonCatalog,
+        configItemsCatalog,
+        integrationViewsCatalog,
+        itemDescriptorsCatalog,
+    )
     const phone = useIsPanePhone()
     const [removing, setRemoving] = useState<{row: ServerRow; name: string} | null>(null)
     const query = useAtomValue(mcpEndpointsQueryAtom)
@@ -76,6 +107,7 @@ export function McpServersSectionBody({
                 {t("entityUi.configItems.noMcpServersYet")}
             </EmptyRow>
         )
+    if (query.isPending) return <>{loadingRows(items.length, t("common.loading"))}</>
 
     const open = ({ref, record, endpoint, requirement, index}: ServerRow) => {
         // The head of the server view signs in again; every other problem needs the form.
@@ -88,16 +120,17 @@ export function McpServersSectionBody({
     return (
         <>
             {items.map((item, index) => {
-                const record: Record<string, unknown> =
-                    item && typeof item === "object" ? {...item} : {}
-                const address = mcpItemRef(item, items)
-                const slug = readMcpConnectionSlug(record)
+                const {record, slug, endpoint, name} = serverOf(
+                    item,
+                    endpoints,
+                    t("entityUi.itemDescriptors.mcpServer"),
+                )
+                const ref = mcpItemRef(item, items)
                 const row: ServerRow = {
                     index,
                     record,
-                    ref: address && findMcpIndex(items, address) >= 0 ? address : null,
-                    // Its own slug, never one from its name: a rename must keep the connection.
-                    endpoint: slug ? findCustomMcpEndpoint(endpoints, slug) : undefined,
+                    ref: ref && findMcpIndex(items, ref) >= 0 ? ref : null,
+                    endpoint,
                     requirement: requirements
                         ? requirementForItem(requirements, {
                               kinds: ["mcp_server", "mcp_sign_in"],
@@ -105,28 +138,20 @@ export function McpServersSectionBody({
                           })
                         : undefined,
                 }
-                const prefix = typeof record.name === "string" ? record.name : ""
-                const name =
-                    row.endpoint?.name ||
-                    (query.isPending && prefix ? `${prefix}_` : prefix) ||
-                    slug ||
-                    t("entityUi.itemDescriptors.mcpServer")
-                const status = withRequirement(statusFor(item, index), row.requirement)
+                const found = withRequirement(statusFor(item, index), row.requirement)
+                // A phone has no tooltip, so the badge gives the reason itself.
+                const status = phone && found?.reason ? {...found, label: found.reason} : found
+                const address = mcpItemAddress(record)
                 return (
                     <ListRow
                         key={index}
-                        mark={
-                            query.isPending ? (
-                                <SkeletonBlock shape="mark" className="size-6" />
-                            ) : (
-                                <McpServerMark size={24} />
-                            )
-                        }
+                        mark={<McpServerMark size={24} />}
                         title={name}
-                        // A phone has no tooltip, so the badge gives the reason itself.
-                        end={statusEnd(
-                            phone && status?.reason ? {...status, label: status.reason} : status,
-                        )}
+                        end={
+                            address
+                                ? {kind: "value", text: address, badge: statusBadge(status)}
+                                : statusEnd(status)
+                        }
                         actions={
                             disabled || phone
                                 ? undefined

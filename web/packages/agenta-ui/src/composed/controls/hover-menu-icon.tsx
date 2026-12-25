@@ -75,10 +75,11 @@ export const HoverMenuIcon = ({
     }
     useEffect(() => clearTimer, [])
 
+    // Set at once, so the icon's tooltip, which opens in the same event, stays shut.
+    const keepTooltipShut = () => groupRef.current?.setAttribute("data-menu-open", "true")
     const show = () => {
         clearTimer()
-        // Set at once, so the icon's tooltip, which opens in the same event, stays shut.
-        groupRef.current?.setAttribute("data-menu-open", "true")
+        keepTooltipShut()
         setOpen(true)
     }
     const hoverOpen = (event: PointerEvent) => {
@@ -100,6 +101,7 @@ export const HoverMenuIcon = ({
         // After this focus event: the menu that mounts in it would take it for a focus outside
         // and close at once.
         clearTimer()
+        keepTooltipShut()
         timer.current = setTimeout(show, 0)
     }
     const notePointer = (event: PointerEvent) => {

@@ -4,12 +4,18 @@ import {useTriggerConnectionsQuery, type TriggerSubscription} from "@agenta/enti
 import {PickerChip} from "@agenta/entity-ui/gatewayTrigger"
 import {useT} from "@agenta/i18n"
 import automationsEditorCatalog from "@agenta/i18n/catalogs/automations.editor"
-import {EmptyBlock, ListGroup, ListRow, ListRowSkeleton, SearchInput} from "@agenta/ui/composed"
+import {
+    EmptyBlock,
+    ListGroup,
+    ListRow,
+    ListRowSkeleton,
+    LoadErrorRow,
+    SearchInput,
+} from "@agenta/ui/composed"
 import {SkeletonBlock} from "@agenta/ui/ui"
 import {MagnifyingGlass, Plugs, Plus} from "@phosphor-icons/react"
 
 import type {Automation} from "../automationModel"
-import {LoadErrorRow} from "../LoadErrorRow"
 
 import {AppIcon} from "./AppIcon"
 import type {EventConfig} from "./eventConfig"
@@ -103,6 +109,7 @@ export const EventPickerPanel = ({
                         <LoadErrorRow
                             text={t("automations.editor.loadAppsFailed")}
                             onRetry={load.onRetry}
+                            retrying={load.retrying}
                         />
                     </ListGroup>
                 ) : app ? (
@@ -137,6 +144,7 @@ export const EventPickerPanel = ({
                             <EventList
                                 integrationKey={app.integrationKey}
                                 appLabel={app.label}
+                                place={{kind: "picker"}}
                                 search={search}
                                 selectedKey={
                                     app.integrationKey === boundApp

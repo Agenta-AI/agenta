@@ -24,6 +24,8 @@ import {
 } from "./pageFrame"
 
 const SCREEN_FILL = "flex min-h-0 min-w-0 flex-1 flex-col"
+/** As tall as the page, or as its content. */
+const PAGE_GROW = "flex shrink-0 grow flex-col"
 
 export interface PageLayoutProps {
     workspaceId: string
@@ -63,8 +65,11 @@ export interface PageLayoutProps {
     screen?: {header?: ReactNode}
     /** The body fills the page and scrolls itself: an open view pins its header and footer. */
     fillBody?: boolean
-    /** The page holds a pane's content: the pane's toasts show at its foot (`PaneToastProvider`). */
-    paneToasts?: boolean
+    /**
+     * The page holds a pane's content (under a `PaneToastProvider`): the pane's toasts show at its
+     * foot, and the body is a column at least as tall as the page, so an empty view is centred.
+     */
+    holdsPane?: boolean
     children: ReactNode
 }
 
@@ -95,7 +100,7 @@ export const PageLayout = ({
     scrollClassName,
     screen,
     fillBody = false,
-    paneToasts = false,
+    holdsPane = false,
     children,
 }: PageLayoutProps) => {
     const expanded = useIsExpandedWindow()
@@ -155,7 +160,7 @@ export const PageLayout = ({
                     scrollStyle={scrollStyle}
                     scrollClassName={scrollClassName}
                     fill={Boolean(screen) || fillBody}
-                    scrollOverlay={paneToasts ? <PaneToaster /> : undefined}
+                    scrollOverlay={holdsPane ? <PaneToaster /> : undefined}
                 >
                     {/* The same elements in every mode, so the body keeps its state. */}
                     <div
@@ -164,7 +169,9 @@ export const PageLayout = ({
                                 ? SCREEN_FILL
                                 : fillBody
                                   ? `${PAGE_GUTTERS} ${SCREEN_FILL}`
-                                  : PAGE_GUTTERS
+                                  : holdsPane
+                                    ? `${PAGE_GUTTERS} ${PAGE_GROW}`
+                                    : PAGE_GUTTERS
                         }
                     >
                         <div
@@ -173,7 +180,7 @@ export const PageLayout = ({
                                     ? SCREEN_FILL
                                     : fillBody
                                       ? `${pageColumn(width)} ${PAGE_BODY_FILL} ${toolbar ? "pt-1" : "pt-6"}`
-                                      : `${pageColumn(width)} ${toolbar ? PAGE_BODY_UNDER_TOOLBAR : PAGE_BODY}`
+                                      : `${pageColumn(width)} ${toolbar ? PAGE_BODY_UNDER_TOOLBAR : PAGE_BODY}${holdsPane ? ` ${PAGE_GROW}` : ""}`
                             }
                         >
                             {children}

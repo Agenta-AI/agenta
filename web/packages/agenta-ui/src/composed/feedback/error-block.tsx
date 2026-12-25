@@ -2,6 +2,7 @@ import {useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import {WarningCircleIcon} from "@phosphor-icons/react"
 
+import {usePassesFocusOut} from "../../foundation/hooks/usePassesFocusOut"
 import {
     Empty,
     EmptyContent,
@@ -24,10 +25,11 @@ export interface ErrorBlockProps {
 /** A view of the pane that did not load. It takes the place of the content. */
 export function ErrorBlock({title, description, onRetry, retrying}: ErrorBlockProps) {
     const t = useT(commonCatalog)
+    const ref = usePassesFocusOut<HTMLDivElement>()
     return (
-        <Empty role="alert" className="gap-3 py-10">
+        <Empty ref={ref} role="alert" className="gap-3 py-10">
             <EmptyHeader className="max-w-70">
-                <EmptyMedia variant="icon" className="mb-1 bg-destructive/10 text-destructive">
+                <EmptyMedia variant="icon" className="mb-1">
                     <WarningCircleIcon />
                 </EmptyMedia>
                 <EmptyTitle className="text-label font-medium">{title}</EmptyTitle>

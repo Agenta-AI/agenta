@@ -18,11 +18,14 @@ vi.mock("@agenta/entities/mcpEndpoint", async (importOriginal) => ({
 
 vi.mock("@agenta/shared/api", () => ({getAgentaApiUrl: () => "https://api.example.test"}))
 
-const SECRETS = [{id: "sec-1", slug: "axiom_token", name: "axiom_token"}]
+const {SECRETS, vault} = vi.hoisted(() => {
+    const SECRETS = [{id: "sec-1", slug: "axiom_token", name: "axiom_token"}]
+    return {SECRETS, vault: {current: SECRETS as unknown}}
+})
 
 vi.mock("jotai", async (importOriginal) => ({
     ...(await importOriginal<typeof import("jotai")>()),
-    useAtomValue: () => SECRETS,
+    useAtomValue: () => vault.current,
     useSetAtom: () => async () => undefined,
 }))
 
@@ -163,6 +166,7 @@ afterEach(async () => {
     await act(async () => root.unmount())
     host.remove()
     document.body.innerHTML = ""
+    vault.current = SECRETS
     vi.unstubAllGlobals()
 })
 
@@ -222,6 +226,21 @@ describe("an address the check refused", () => {
         await press(document.querySelector('[aria-label="Show response"]'))
         expect(text()).toContain("no such page")
         expect(document.querySelector('[aria-label="Hide response"]')).not.toBeNull()
+    })
+})
+
+describe("the project's secrets did not load", () => {
+    it("says so with Retry in the place of the secret select", async () => {
+        const refetch = vi.fn()
+        // One stub answers every read here: an empty list whose query failed.
+        vault.current = Object.assign([], {data: undefined, errorUpdateCount: 1, refetch})
+        await open(
+            state({status: "naming", url: "https://a.test", name: "Axiom", probe: KEY_PROBE}),
+        )
+        expect(text()).toContain("Could not load secrets.")
+        expect(text()).not.toContain("Select a project secret")
+        await press(button("Retry"))
+        expect(refetch).toHaveBeenCalledOnce()
     })
 })
 

@@ -1,10 +1,9 @@
 {
     "addAppTrigger": "Add an app trigger",
     "searchIntegrations": "Search integrations…",
-    "popupBlocked": "Popup blocked. Redirecting in this tab.",
+    "popupBlocked": "Popup blocked. Opening sign-in in this tab.",
     "connectTo": "Connect to {{name}}",
     "name": "Name",
-    "nameTip": "Display name for this connection",
     "namePlaceholder": "e.g. My {{name}} Account",
     "authMethod": "Auth method",
     "apiKey": "API Key",
@@ -19,5 +18,6 @@
     "nameMissing": "Give this connection a name.",
     "signInHint": "Connect opens the {{name}} sign-in in a new window.",
     "signInOpen": "Finish the {{name}} sign-in in the window that opened.",
-    "connectFailed": "Could not connect {{name}}. Try again."
+    "connectFailed": "Could not connect to {{name}}.",
+    "tryAnotherName": "Try another name."
 }

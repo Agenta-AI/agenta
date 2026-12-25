@@ -1,7 +1,8 @@
-import {useContext, useState, type ReactNode} from "react"
+import {useContext, useRef, useState, type KeyboardEvent, type ReactNode} from "react"
 
 import {DialogScope, useDialogScope} from "../../primitives/dialog-scope"
 
+import {escapeInView, isFreeEscape} from "./escape"
 import {PaneFeaturesProvider, type PaneFeatures} from "./features"
 import {PaneLayoutProvider, usePaneLayout} from "./layoutContext"
 import {PaneAnnouncer} from "./PaneAnnouncer"
@@ -32,6 +33,11 @@ export function PaneShell({layout: layoutProp, features, bar, children}: PaneShe
     const toasts = layoutProp || !framed ? own : framed
     const [root, setRoot] = useState<HTMLDivElement | null>(null)
     const scope = useDialogScope()
+    const content = useRef<HTMLDivElement>(null)
+    // The bar is outside the open view, but Escape there still goes back before it closes the pane.
+    const leaveViewFirst = (event: KeyboardEvent<HTMLElement>) => {
+        if (isFreeEscape(event) && escapeInView(content.current)) event.preventDefault()
+    }
     return (
         <PaneFeaturesProvider features={features}>
             <PaneLayoutProvider layout={layout}>
@@ -43,9 +49,13 @@ export function PaneShell({layout: layoutProp, features, bar, children}: PaneShe
                         className="relative flex h-full min-h-0 w-full min-w-0 flex-col bg-background"
                     >
                         <PaneAnnouncer>
-                            {bar}
+                            {bar ? (
+                                <div className="contents" onKeyDown={leaveViewFirst}>
+                                    {bar}
+                                </div>
+                            ) : null}
                             <DialogScope container={scope ?? root}>
-                                <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+                                <div ref={content} className="flex min-h-0 min-w-0 flex-1 flex-col">
                                     {children}
                                 </div>
                             </DialogScope>

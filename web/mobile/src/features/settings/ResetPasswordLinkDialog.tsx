@@ -4,7 +4,7 @@ import type {WorkspaceMember} from "@agenta/entities/organization"
 import {useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import settingsResetPasswordLinkDialogCatalog from "@agenta/i18n/catalogs/settings.resetPasswordLinkDialog"
-import {extractApiErrorMessage} from "@agenta/shared/utils"
+import {serverErrorMessage} from "@agenta/shared/utils"
 import {
     Button,
     Dialog,
@@ -72,7 +72,8 @@ export const ResetPasswordLinkDialog = ({
                 else setLink(value)
             })
             .catch((cause: unknown) => {
-                if (sequence.current === run) setError(extractApiErrorMessage(cause))
+                if (sequence.current === run)
+                    setError(serverErrorMessage(cause) ?? t("common.thatDidNotWork"))
             })
             .finally(() => {
                 if (sequence.current === run) setLoading(false)

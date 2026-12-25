@@ -41,5 +41,7 @@
     "pickAnotherCategory": "Pick another category.",
     "noCategoriesMatch": "No categories match “{{query}}”",
     "oldFormat": "Old format",
-    "searchCategories": "Search categories"
+    "searchCategories": "Search categories",
+    "connectionsUnavailable": "Could not load connections.",
+    "moreAppsUnavailable": "Could not load more apps."
 }

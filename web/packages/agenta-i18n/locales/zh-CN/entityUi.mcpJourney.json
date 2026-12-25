@@ -38,5 +38,6 @@
     "missingClientSecret": "选择客户端密钥",
     "keyExpected": "它需要 {{format}}。",
     "urlPlaceholder": "粘贴服务器 URL",
-    "noProjectSecretsHint": "创建一个以便随此服务器发送。"
+    "noProjectSecretsHint": "创建一个以便随此服务器发送。",
+    "secretsUnavailable": "无法加载密钥。"
 }

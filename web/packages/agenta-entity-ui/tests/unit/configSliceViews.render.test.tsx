@@ -454,7 +454,7 @@ describe("Integration view", () => {
 
     it.each([
         ["load", {isLoading: true}],
-        ["did not load", {error: new Error("x")}],
+        ["did not load", {failed: true}],
     ])("does not call the account gone while the accounts %s", async (_, project) => {
         accounts.project = project
         writer.agent = {tools: [github]}
@@ -462,6 +462,16 @@ describe("Integration view", () => {
         await findByText("Shared account")
         expect(document.body.textContent).not.toContain("Not in project")
         expect(document.body.textContent).not.toContain("No shared account yet.")
+    })
+
+    it("offers Retry when the accounts did not load", async () => {
+        const refetch = vi.fn()
+        accounts.project = {failed: true, refetch}
+        writer.agent = {tools: [github]}
+        await openGithub()
+        await findByText("Could not load accounts.")
+        await click(byText("Retry"))
+        expect(refetch).toHaveBeenCalledOnce()
     })
 })
 

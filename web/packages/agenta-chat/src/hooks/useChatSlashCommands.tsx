@@ -270,10 +270,7 @@ export function useChatSlashCommands({
                     (descriptor.name === token || descriptor.name === skillDisplayName(token)
                         ? undefined
                         : descriptor.name),
-                tail:
-                    typeof descriptor.tags[0] === "string"
-                        ? descriptor.tags[0]
-                        : descriptor.tags[0]?.label,
+                tail: descriptor.tags[0],
                 icon:
                     prefix === "skill" ? (
                         <Compass size={14} />

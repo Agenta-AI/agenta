@@ -54,6 +54,7 @@ export function SkillFileView({
             >
                 {isMarkdownPath(file.path) ? (
                     <SkillMarkdownFrame
+                        aria-label={file.path}
                         value={file.content}
                         onChange={onContent}
                         placeholder={placeholder}

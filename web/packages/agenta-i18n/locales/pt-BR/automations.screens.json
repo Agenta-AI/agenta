@@ -37,5 +37,9 @@
     "deletedBody": "As execuções anteriores permanecem no histórico.",
     "deletedCloseTab": "As execuções anteriores permanecem no histórico. Feche esta aba para voltar.",
     "deleteAutomation": "Excluir automação",
-    "loadingOne": "Carregando a automação"
+    "loadingOne": "Carregando a automação",
+    "leaveNewTitle": "Sair do rascunho da automação?",
+    "leaveNewMessage": "O gatilho e a primeira etapa não foram salvos.",
+    "needsInstruction": "{{name}} precisa de uma instrução para ser executada.",
+    "needsAgent": "{{name}} precisa de um agente para ser executada."
 }

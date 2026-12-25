@@ -3,24 +3,18 @@ import {useCallback, useEffect, useRef, useState, type MutableRefObject} from "r
 import {useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 
-import {COMPACT_WINDOW_QUERY, useWindowMatch} from "../../foundation/hooks/useWindowMatch"
-import {cn} from "../../foundation/utils/cn"
-import {Dialog, DialogContent, DialogTitle} from "../../primitives/dialog"
-import {PaneShell, type PaneLayout} from "../pane"
+import {PaneDialogFrame, type PaneDialogFrameProps} from "../pane"
 
 import {useViewStack} from "./context"
 import {viewRequest} from "./eraseView"
 import type {ViewRequest, ViewStack} from "./types"
 import {ViewStackHost} from "./ViewStackHost"
 
-const PAGE: PaneLayout = {kind: "page"}
-const PHONE: PaneLayout = {kind: "phone"}
-
 export interface ViewDialogHostProps<P> {
     request: ViewRequest<P>
     /** The stack is empty: the caller drops the request. */
     onClosed: () => void
-    maxWidth?: "content-sm" | "content-md"
+    maxWidth?: PaneDialogFrameProps["maxWidth"]
     /** Receives the stack, so a later request opens in it. */
     stackRef?: MutableRefObject<ViewStack | null>
 }
@@ -29,22 +23,29 @@ export interface ViewDialogHostProps<P> {
 export function ViewDialogHost<P>({
     request,
     onClosed,
-    maxWidth = "content-sm",
+    maxWidth,
     stackRef: outerStackRef,
 }: ViewDialogHostProps<P>) {
     const t = useT(commonCatalog)
     const [open, setOpen] = useState(true)
     // The dialog has the name of the view it shows.
     const [title, setTitle] = useState<string | null>(null)
-    const phone = useWindowMatch(COMPACT_WINDOW_QUERY)
     const ownStackRef = useRef<ViewStack | null>(null)
     const stackRef = outerStackRef ?? ownStackRef
     const close = useCallback(() => {
         void stackRef.current?.closeAll()
     }, [stackRef])
     const finish = useCallback(() => setOpen(false), [])
-    const body = (
-        <PaneShell layout={phone ? PHONE : PAGE}>
+    return (
+        <PaneDialogFrame
+            open={open}
+            title={title ?? t("common.dialog")}
+            maxWidth={maxWidth}
+            onClose={close}
+            // Back one level, and out from the first one.
+            onEscape={() => void stackRef.current?.back()}
+            onClosed={onClosed}
+        >
             <ViewStackHost onClose={close}>
                 <OpenOnMount
                     request={viewRequest(request.view, request.params, request.target)}
@@ -53,46 +54,7 @@ export function ViewDialogHost<P>({
                     onTitle={setTitle}
                 />
             </ViewStackHost>
-        </PaneShell>
-    )
-    return (
-        <Dialog
-            open={open}
-            onOpenChange={(next) => {
-                if (!next) close()
-            }}
-        >
-            {/* One dialog at every width, so crossing 640px keeps the views and their edits. */}
-            <DialogContent
-                showCloseButton={false}
-                data-pane-sheet={phone ? "" : undefined}
-                className={cn(
-                    "flex w-full flex-col gap-0 overflow-hidden p-0",
-                    phone
-                        ? "max-h-[85dvh] max-w-none rounded-b-none rounded-t-xl"
-                        : [
-                              "max-h-[min(760px,calc(100dvh-2rem))]",
-                              maxWidth === "content-md" ? "max-w-content-md" : "max-w-content-sm",
-                          ],
-                )}
-                aria-describedby={undefined}
-                // A field that focused itself keeps the focus.
-                onOpenAutoFocus={(event) => {
-                    const node = event.currentTarget
-                    if (node instanceof HTMLElement && node.contains(document.activeElement))
-                        event.preventDefault()
-                }}
-                onCloseAutoFocus={() => onClosed()}
-                // Escape is the stack's: back one level, and out from the first one.
-                onEscapeKeyDown={(event) => {
-                    event.preventDefault()
-                    void stackRef.current?.back()
-                }}
-            >
-                <DialogTitle className="sr-only">{title ?? t("common.dialog")}</DialogTitle>
-                {body}
-            </DialogContent>
-        </Dialog>
+        </PaneDialogFrame>
     )
 }
 

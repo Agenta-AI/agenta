@@ -7,6 +7,7 @@ import {render} from "@testing-library/react"
 import {beforeEach, describe, expect, it, vi} from "vitest"
 
 const stack = vi.hoisted(() => ({depth: 0, open: vi.fn()}))
+const read = vi.hoisted(() => ({automations: [] as unknown[], isLoading: false}))
 const list = vi.hoisted(() => ({props: null as null | {onOpenRuns: (row: {id: string}) => void}}))
 vi.mock("@agenta/automation-ui", () => ({
     AutomationList: (props: typeof list.props) => {
@@ -14,6 +15,7 @@ vi.mock("@agenta/automation-ui", () => ({
         return null
     },
     useAgentAutomations: () => ({load: {}, references: {}}),
+    useAutomations: () => ({...read}),
 }))
 vi.mock("@agenta/ui/pane", () => ({PaneBody: ({children}: {children: unknown}) => children}))
 vi.mock("@agenta/ui/view-stack", () => ({useViewStack: () => ({...stack})}))
@@ -31,6 +33,7 @@ import {AutomationTabRoot} from "@/features/builder-page/AutomationTabRoot"
 beforeEach(() => {
     stack.depth = 0
     stack.open.mockClear()
+    Object.assign(read, {automations: [], isLoading: false})
 })
 
 describe("the Automations tab", () => {
@@ -47,14 +50,39 @@ describe("the Automations tab", () => {
 
 describe("a builder tab of an automation", () => {
     it("opens it at once, and again when the view is left", () => {
-        const tab = <AutomationTabRoot automationId="auto-1" workspaceId="w1" projectId="p1" />
-        const {rerender} = render(tab)
+        const tab = (onState = vi.fn()) => (
+            <AutomationTabRoot
+                automationId="auto-1"
+                workspaceId="w1"
+                projectId="p1"
+                onState={onState}
+            />
+        )
+        const {rerender} = render(tab())
         expect(stack.open).toHaveBeenCalledTimes(1)
         stack.depth = 1
-        rerender(<AutomationTabRoot automationId="auto-1" workspaceId="w1" projectId="p1" />)
+        rerender(tab())
         expect(stack.open).toHaveBeenCalledTimes(1)
         stack.depth = 0
-        rerender(<AutomationTabRoot automationId="auto-1" workspaceId="w1" projectId="p1" />)
+        rerender(tab())
         expect(stack.open).toHaveBeenCalledTimes(2)
+    })
+
+    it("says that it loads, then the automation's name", () => {
+        const onState = vi.fn()
+        const tab = () => (
+            <AutomationTabRoot
+                automationId="auto-1"
+                workspaceId="w1"
+                projectId="p1"
+                onState={onState}
+            />
+        )
+        read.isLoading = true
+        const {rerender} = render(tab())
+        expect(onState).toHaveBeenLastCalledWith({name: "", loading: true})
+        Object.assign(read, {isLoading: false, automations: [{id: "auto-1", name: "Digest"}]})
+        rerender(tab())
+        expect(onState).toHaveBeenLastCalledWith({name: "Digest", loading: false})
     })
 })

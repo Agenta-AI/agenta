@@ -33,14 +33,14 @@ const open = async (markdown: string, word: string, tabLeaves = true) => {
         __lexicalEditor: LexicalEditor
     }
     field.focus()
-    const putCaret = () =>
+    const putCaret = (offset?: number) =>
         act(async () =>
             field.__lexicalEditor.update(
                 () =>
                     $getRoot()
                         .getAllTextNodes()
                         .find((node) => node.getTextContent().includes(word))
-                        ?.selectEnd(),
+                        ?.select(offset, offset),
                 {discrete: true},
             ),
         )
@@ -56,7 +56,7 @@ const open = async (markdown: string, word: string, tabLeaves = true) => {
         await act(async () => void field.dispatchEvent(event))
         return event.defaultPrevented
     }
-    return {field, press}
+    return {field, press, putCaret}
 }
 
 describe("Tab in a document whose host lets it leave", () => {
@@ -81,6 +81,23 @@ describe("Tab in a document whose host lets it leave", () => {
         expect(await press("Shift", true)).toBe(false)
         expect(await press("Tab", true)).toBe(false)
         expect(field.textContent).toBe(text)
+    })
+
+    it("nests a list item with the caret inside its text, and types no tab", async () => {
+        const {field, press, putCaret} = await open(LIST, "two")
+        await putCaret(1)
+        expect(await press("Tab")).toBe(true)
+        expect(field.textContent).toBe("onetwo")
+        expect(field.querySelector("li li")?.textContent).toBe("two")
+        await putCaret(1)
+        expect(await press("Tab", true)).toBe(true)
+        expect(field.querySelector("li li")).toBeNull()
+    })
+
+    it("an Escape for the view leaves the focus in the text, to come back to after a question", async () => {
+        const {field, press} = await open("hello", "hello")
+        expect(await press("Escape")).toBe(false)
+        expect(document.activeElement).toBe(field)
     })
 
     it("a second Escape is the view's, and typing takes Tab back", async () => {

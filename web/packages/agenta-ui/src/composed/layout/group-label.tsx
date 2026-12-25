@@ -44,6 +44,7 @@ export interface GroupLabelSearch {
     onChange: (next: string) => void
     placeholder: string
     loading?: boolean
+    disabled?: boolean
 }
 
 export interface GroupLabelProps {
@@ -88,21 +89,19 @@ export function GroupLabel({
                 {children}
             </Heading>
             {text === "loading" ? <SkeletonBlock className="h-3 w-20" /> : null}
-            {badge ? <RowBadgeView badge={badge} /> : null}
+            {badge ? <RowBadgeView badge={badge} roomy /> : null}
             {help ? <FieldHelp label={children}>{help}</FieldHelp> : null}
             {text === "hidden" ? null : <span className="min-w-2 flex-1" />}
             {search ? (
                 <SearchInput
                     size="compact-search"
-                    className={cn(
-                        "min-w-0",
-                        text === "hidden" ? "flex-1" : "w-40 in-data-[part-size=phone]:w-48",
-                    )}
+                    className={cn("min-w-0", text === "hidden" ? "flex-1" : "w-48")}
                     value={search.value}
                     onValueChange={search.onChange}
                     placeholder={search.placeholder}
                     aria-label={search.placeholder}
                     loading={search.loading}
+                    disabled={search.disabled}
                 />
             ) : null}
             {action ? <LabelAction action={action} /> : null}

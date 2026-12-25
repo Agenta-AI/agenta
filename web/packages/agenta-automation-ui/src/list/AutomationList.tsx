@@ -5,8 +5,9 @@ import automationsPanelCatalog from "@agenta/i18n/catalogs/automations.panel"
 import automationsScreensCatalog from "@agenta/i18n/catalogs/automations.screens"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import {Banner, EmptyBlock, GroupLabel, ListGroup, type GroupLabelAction} from "@agenta/ui/composed"
-import {useIsPanePhone, type PaneLoad} from "@agenta/ui/pane"
-import {PhonePrimaryAction} from "@agenta/ui/phone"
+import {useSwapsIn} from "@agenta/ui/hooks"
+import {PanePinnedAction, useIsPanePhone, type PaneLoad} from "@agenta/ui/pane"
+import {cn} from "@agenta/ui/ui"
 import {Lightning, Plus} from "@phosphor-icons/react"
 
 import {AutomationDeleteDialog} from "../AutomationDeleteDialog"
@@ -67,6 +68,9 @@ export const AutomationList = ({load, onAdd, page, ...row}: AutomationListProps)
     const eventsShown = useRef(false)
     if (events.kind === "ready" && events.value.length) eventsShown.current = true
 
+    // Its groups are other components than the skeleton, so they fade in together.
+    const eventsSwapIn = useSwapsIn(events.kind === "loading")
+
     const nothing = isEmpty(schedules) && isEmpty(events)
 
     const groups = page ? (
@@ -91,7 +95,14 @@ export const AutomationList = ({load, onAdd, page, ...row}: AutomationListProps)
                     host={host}
                 />
             ) : events.value.length || eventsShown.current ? (
-                <EventGroups automations={events.value} host={host} label={eventsLabel} />
+                <div
+                    className={cn(
+                        "flex min-w-0 flex-col gap-4 empty:hidden",
+                        eventsSwapIn && "ag-pane-swap",
+                    )}
+                >
+                    <EventGroups automations={events.value} host={host} label={eventsLabel} />
+                </div>
             ) : null}
         </>
     )
@@ -150,13 +161,11 @@ export const AutomationList = ({load, onAdd, page, ...row}: AutomationListProps)
                 </div>
             )}
             {phone && host.canEdit ? (
-                <PhonePrimaryAction
-                    className="-mx-3 -mb-3"
+                <PanePinnedAction
                     icon={<Plus aria-hidden />}
-                    onClick={() => onAdd("schedule")}
-                >
-                    {t("automations.panel.addAutomation")}
-                </PhonePrimaryAction>
+                    label={t("automations.panel.addAutomation")}
+                    onSelect={() => onAdd("schedule")}
+                />
             ) : null}
             <AutomationDeleteDialog automation={deleting} onClose={() => setDeleting(null)} />
         </>

@@ -5,32 +5,26 @@ import {vaultSecretsQueryAtom, type ProviderConnection} from "@agenta/entities/s
 import {useT} from "@agenta/i18n"
 import providerListCatalog from "@agenta/i18n/catalogs/entityUi.providerList"
 import {firstReadFailed} from "@agenta/shared/utils"
-import {FieldSkeleton, ListGroupSkeleton} from "@agenta/ui/composed"
 import {PaneBody, PaneLoadView, type PaneLoad} from "@agenta/ui/pane"
-import {useViewForm} from "@agenta/ui/view-stack"
 import {Cpu} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
 import {RemovedItemState} from "../../DrillInView/SchemaControls/agentTemplate/views/RemovedItemState"
 
-/** Nothing to save: takes Cancel and Save off a view that has a form. */
-const NoActionRow = () => {
-    useViewForm({dirty: false, blocked: null, save: async () => true, actionRow: false})
-    return null
-}
+import {ConnectionFormSkeleton, PendingForm} from "./providerSkeletons"
 
 export const SavedConnectionGate = ({
     connectionId,
     connections,
-    hasForm = false,
+    saveLabel,
     onBack,
     children,
 }: {
     /** The saved connection the view names. Absent: the view makes a new one. */
     connectionId: string | undefined
     connections: readonly ProviderConnection[]
-    /** The view saves with a form (`apply: "on_save"`). */
-    hasForm?: boolean
+    /** The Save of a view with a form (`apply: "on_save"`). */
+    saveLabel?: string
     onBack: () => void
     children: (connection: ProviderConnection | null) => ReactNode
 }) => {
@@ -44,7 +38,7 @@ export const SavedConnectionGate = ({
     if (!loading && !failed)
         return (
             <>
-                {hasForm ? <NoActionRow /> : null}
+                {saveLabel ? <PendingForm actionRow={false} /> : null}
                 <RemovedItemState
                     icon={<Cpu aria-hidden />}
                     message={t("entityUi.providerList.connectionRemoved")}
@@ -62,16 +56,11 @@ export const SavedConnectionGate = ({
           }
     return (
         <PaneBody>
+            {saveLabel ? <PendingForm saveLabel={saveLabel} /> : null}
             <PaneLoadView
                 load={load}
                 label={t("entityUi.providerList.connectionLoading")}
-                skeleton={
-                    <>
-                        <FieldSkeleton />
-                        <FieldSkeleton />
-                        <ListGroupSkeleton label rows={3} />
-                    </>
-                }
+                skeleton={<ConnectionFormSkeleton saved />}
             >
                 {() => null}
             </PaneLoadView>

@@ -1,18 +1,16 @@
 import {useT} from "@agenta/i18n"
 import skillsEditorCatalog from "@agenta/i18n/catalogs/skills.editor"
 import {Banner, EmptyBlock, InputAffix, ListGroupSkeleton, LoadingButton} from "@agenta/ui/composed"
-import {cn} from "@agenta/ui/styles"
 import {Field} from "@agenta/ui/ui"
 import {CompassIcon, GithubLogoIcon, ShieldCheckIcon} from "@phosphor-icons/react"
 
 import {SkillCandidateList} from "./SkillCandidateList"
+import {SkippedFilesBanner} from "./SkippedFilesBanner"
 import type {GithubImport} from "./useGithubImport"
-import {useSkippedFilesText} from "./useSkippedFilesText"
 
 /** The GitHub step without its Import button: the host draws that in its own footer. */
 export function SkillGithubImport({flow}: {flow: GithubImport}) {
     const t = useT(skillsEditorCatalog)
-    const skippedText = useSkippedFilesText()
     const {scan, picked, importing} = flow
     const found = scan.kind === "found" ? scan.found : null
     const scanning = scan.kind === "scanning"
@@ -23,10 +21,7 @@ export function SkillGithubImport({flow}: {flow: GithubImport}) {
           )
         : []
     return (
-        <div
-            className={cn("flex min-w-0 flex-col gap-4", importing && "opacity-50")}
-            inert={importing}
-        >
+        <div className="flex min-w-0 flex-col gap-4" inert={importing}>
             <form
                 className="flex flex-col gap-2"
                 onSubmit={(event) => {
@@ -67,7 +62,7 @@ export function SkillGithubImport({flow}: {flow: GithubImport}) {
                     description={t("skills.editor.noNewHint")}
                 />
             ) : null}
-            {leftOut.length ? <Banner tone="warning">{skippedText(leftOut)}</Banner> : null}
+            <SkippedFilesBanner files={leftOut} />
             {found ? (
                 <SkillCandidateList
                     label={t("skills.editor.newSkills")}

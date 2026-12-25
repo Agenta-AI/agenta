@@ -18,6 +18,8 @@ export interface PaneConfirmDialogProps {
     /** Resolve false, or reject, to keep the dialog open with `errorText`. */
     onConfirm: () => boolean | void | Promise<boolean | void>
     errorText?: string
+    /** What stays under the description and the error (a warning). */
+    children?: ReactNode
 }
 
 /** One question with one action. The action is busy in place while it runs. */
@@ -30,6 +32,7 @@ export function PaneConfirmDialog({
     tone = "default",
     onConfirm,
     errorText,
+    children,
 }: PaneConfirmDialogProps) {
     const t = useT(commonCatalog)
     const [state, setState] = useState<"idle" | "busy" | "failed">("idle")
@@ -51,14 +54,9 @@ export function PaneConfirmDialog({
         <PaneDialog
             open={open}
             onClose={close}
-            closable
             title={title}
             description={description}
-            problem={
-                state === "failed"
-                    ? {tone: "destructive", text: errorText ?? t("common.thatDidNotWork")}
-                    : undefined
-            }
+            failure={state === "failed" ? (errorText ?? t("common.thatDidNotWork")) : undefined}
             footer={
                 <>
                     <Button variant="ghost" disabled={busy} onClick={close}>
@@ -73,6 +71,8 @@ export function PaneConfirmDialog({
                     </LoadingButton>
                 </>
             }
-        />
+        >
+            {children}
+        </PaneDialog>
     )
 }

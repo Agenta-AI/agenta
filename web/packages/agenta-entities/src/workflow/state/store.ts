@@ -1541,7 +1541,8 @@ export const agentaToolsAccessAtom = atomWithQuery<Record<string, "read" | "writ
     }
 })
 
-export const workflowAgentTemplateOverlayAtomFamily = atomFamily((revisionId: string) =>
+/** The build kit the playground has for this agent. A reader sees it too; no run may use it. */
+export const workflowBuildKitOverlayAtomFamily = atomFamily((revisionId: string) =>
     atom<AgentTemplate | null>((get) => {
         const revisionData = get(workflowQueryAtomFamily(revisionId)).data ?? null
         const baseEntity = get(workflowBaseEntityAtomFamily(revisionId))
@@ -1549,10 +1550,6 @@ export const workflowAgentTemplateOverlayAtomFamily = atomFamily((revisionId: st
         const targetUri = revisionData?.data?.uri ?? baseEntity?.data?.uri
         const isAgent = explicitIsAgent ?? isAgentUri(targetUri)
         if (!isAgent || !get(sessionAtom)) return null
-        // The build kit adds tools and runner permissions to the run, which makes it an edit.
-        // A reader who may not edit workflows gets no build kit, so a run of a saved revision
-        // goes by reference and is not refused.
-        if (!get(projectPermissionAtomFamily("edit_workflows"))) return null
 
         const slugQuery = get(agentBuildKitOverlayAtom)
         if (isAgentTemplateOverlay(slugQuery.data)) {
@@ -1575,6 +1572,18 @@ export const workflowAgentTemplateOverlayAtomFamily = atomFamily((revisionId: st
               }
             : null
     }),
+)
+
+/**
+ * The build kit a run adds. It brings tools and runner permissions, which makes the run an edit, so
+ * a reader who may not edit workflows runs the saved revision by reference, without it.
+ */
+export const workflowAgentTemplateOverlayAtomFamily = atomFamily((revisionId: string) =>
+    atom<AgentTemplate | null>((get) =>
+        get(projectPermissionAtomFamily("edit_workflows"))
+            ? get(workflowBuildKitOverlayAtomFamily(revisionId))
+            : null,
+    ),
 )
 
 export type {BuildKitUiState} from "../buildKitPolicy"

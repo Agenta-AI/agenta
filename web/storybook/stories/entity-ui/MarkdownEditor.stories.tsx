@@ -17,7 +17,7 @@ const meta = {
     title: "@agenta/entity-ui/DrillIn/MarkdownEditor",
     component: MarkdownEditor,
     parameters: {layout: "padded"},
-    args: {value: SAMPLE, onChange: () => undefined, view: "rendered"},
+    args: {"aria-label": "AGENTS.md", value: SAMPLE, onChange: () => undefined, view: "rendered"},
 } satisfies Meta<typeof MarkdownEditor>
 
 export default meta
@@ -28,6 +28,7 @@ const Live = ({width, disabled}: {width: number; disabled?: boolean}) => {
     return (
         <div className="flex h-96 flex-col" style={{width}}>
             <MarkdownEditor
+                aria-label="AGENTS.md"
                 value={value}
                 onChange={setValue}
                 view="rendered"

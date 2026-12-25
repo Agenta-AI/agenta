@@ -23,12 +23,7 @@ import {
     usePaneMode,
     type PaneTab,
 } from "@agenta/ui/pane"
-import {
-    restartSystemBack,
-    useSystemBack,
-    ViewRequestContext,
-    type ViewRequest,
-} from "@agenta/ui/view-stack"
+import {restartSystemBack, useSystemBack, ViewRequestContext} from "@agenta/ui/view-stack"
 import {useAtom, useAtomValue, useStore, type ExtractAtomValue} from "jotai"
 import {useRouter} from "next/router"
 
@@ -38,13 +33,14 @@ import {useBuilderSplitMenu} from "../builder/useBuilderSplitMenu"
 import {useDriveUrlSync} from "../chat/useDriveUrlSync"
 import {viewFormDirtyAtom} from "../chat/viewFormDirty"
 
-import {AgentPanelContext, type AgentPanelApi, type PanelViewRequest} from "./agentPanelContext"
+import {AgentPanelContext, type AgentPanelApi} from "./agentPanelContext"
 import {
     agentPanelStateAtomFamily,
     nextPanelContent,
     nextPanelTab,
     PANEL_CONTENTS,
     panelStateKey,
+    type ConfigTab,
     type PanelContent,
 } from "./agentPanelState"
 import {LazyConfigurationContent} from "./LazyConfigurationContent"
@@ -52,6 +48,7 @@ import {useConfirmLeave} from "./LeaveGuardProvider"
 import {PANE_FEATURES} from "./paneFeatures"
 import {PanelPhoneHeader} from "./PanelPhoneHeader"
 import {useConfigSaveStatus} from "./useConfigSaveStatus"
+import {usePanelViewRequest} from "./usePanelViewRequest"
 
 /** The session column beside a docked panel: the agent's name, the session and the icons. */
 const SESSION_COLUMN_MIN = 360
@@ -306,23 +303,16 @@ const AgentLayout = ({
     ])
 
     // A chat card opens its view in the Configuration content.
-    const [viewRequest, setViewRequest] = useState<PanelViewRequest | null>(null)
-    const takeViewRequest = useCallback(() => setViewRequest(null), [])
-    const requestView = useCallback(
-        async (request: ViewRequest) => {
-            if (content !== "configuration") {
-                if (!(await confirmLeave("swap"))) return false
-                setContent("configuration")
-            }
-            return new Promise<boolean>((resolve) =>
-                setViewRequest((waiting) => {
-                    // The newer request wins; the one before it did not open.
-                    waiting?.resolve(false)
-                    return {request, resolve}
-                }),
-            )
-        },
-        [content, confirmLeave, setContent],
+    const showConfiguration = useCallback(async () => {
+        if (content === "configuration") return true
+        if (!(await confirmLeave("swap"))) return false
+        setContent("configuration")
+        return true
+    }, [content, confirmLeave, setContent])
+    const selectTab = useCallback((configTab: ConfigTab) => setState({configTab}), [setState])
+    const {viewRequest, takeViewRequest, requestView} = usePanelViewRequest(
+        showConfiguration,
+        selectTab,
     )
 
     // "Create with AI" writes its prompt in the Builder chat.
@@ -345,7 +335,7 @@ const AgentLayout = ({
             toggle,
             close,
             configTab: state.configTab,
-            setConfigTab: (configTab) => setState({configTab}),
+            setConfigTab: selectTab,
             phone,
             viewRequest,
             takeViewRequest,
@@ -356,7 +346,7 @@ const AgentLayout = ({
             toggle,
             close,
             state.configTab,
-            setState,
+            selectTab,
             phone,
             viewRequest,
             takeViewRequest,
@@ -380,7 +370,7 @@ const AgentLayout = ({
     const shown = content ?? lastContent
 
     const formDirty = useAtomValue(viewFormDirtyAtom)
-    const saveStatus = useConfigSaveStatus(canConfigure ? revisionId : null)
+    const saveStatus = useConfigSaveStatus([canConfigure ? revisionId : null])
     const label = (tab: PanelContent) => t(`agentLayout.header.${tab}`)
     const closedTabs = PANEL_CONTENTS.filter((tab) => available[tab] && !tabs.includes(tab))
     const bar = (

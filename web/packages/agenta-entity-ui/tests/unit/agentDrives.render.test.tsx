@@ -451,6 +451,27 @@ describe("Attach a volume", () => {
         )
     })
 
+    it("the new volume form takes the focus from the closing list, and gives it back to the field", async () => {
+        await openAttach({})
+        await act(async () => (driveSelect() as HTMLElement).focus())
+        await keyDown(driveSelect(), "ArrowDown")
+        await click(
+            [...document.querySelectorAll('[role="option"]')].find(
+                (node) => node.textContent === "Create new volume",
+            ),
+        )
+        const name = await findByText("", '[role="dialog"] input')
+        // The closed list gives its focus back a moment later.
+        await act(async () => new Promise((resolve) => setTimeout(resolve, 50)))
+        expect(document.activeElement).toBe(name)
+        await click(
+            [...document.querySelectorAll('[role="dialog"] button')].find(
+                (node) => node.textContent === "Cancel",
+            ),
+        )
+        await waitFor(() => expect(document.activeElement).toBe(driveSelect()))
+    })
+
     describe("for a configuration without a drives list", () => {
         const pickResearch = async () => {
             await openAttach({})

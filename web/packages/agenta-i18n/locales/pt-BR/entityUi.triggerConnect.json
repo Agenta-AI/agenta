@@ -1,10 +1,9 @@
 {
     "addAppTrigger": "Adicionar um gatilho de app",
     "searchIntegrations": "Pesquisar integrações…",
-    "popupBlocked": "Pop-up bloqueado. Redirecionando nesta aba.",
+    "popupBlocked": "Pop-up bloqueado. Abrindo o login nesta aba.",
     "connectTo": "Conectar ao {{name}}",
     "name": "Nome",
-    "nameTip": "Nome de exibição desta conexão",
     "namePlaceholder": "ex.: Minha conta do {{name}}",
     "authMethod": "Método de autenticação",
     "apiKey": "Chave de API",
@@ -19,5 +18,6 @@
     "nameMissing": "Dê um nome a esta conexão.",
     "signInHint": "Conectar abre o login de {{name}} em uma nova janela.",
     "signInOpen": "Conclua o login de {{name}} na janela que foi aberta.",
-    "connectFailed": "Não foi possível conectar {{name}}. Tente novamente."
+    "connectFailed": "Não foi possível conectar ao {{name}}.",
+    "tryAnotherName": "Tente outro nome."
 }

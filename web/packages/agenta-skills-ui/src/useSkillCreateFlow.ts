@@ -1,6 +1,6 @@
 import {useCallback, useMemo, useRef, useState} from "react"
 
-import type {SkillScanCandidate, SkillUploadScan} from "@agenta/entity-ui/drill-in"
+import type {SkillScanCandidate, SkippedFile} from "@agenta/entity-ui/drill-in"
 import {useT} from "@agenta/i18n"
 import skillsEditorCatalog from "@agenta/i18n/catalogs/skills.editor"
 import {createSkillWorkflow, skillContentSchema} from "@agenta/skills"
@@ -19,6 +19,7 @@ import {
     toSkillDraft,
     type SkillDraft,
 } from "./skillDraft"
+import {useSkillUploadRead, type PendingSkillUpload} from "./useSkillUploadRead"
 
 export type SkillCreateStep = "choose" | "write" | "upload" | "import"
 
@@ -29,17 +30,8 @@ export interface CreatedSkill {
     description?: string
 }
 
-/** The upload picked on the choice step. */
-export type SkillUploadRead =
-    | {kind: "idle"}
-    | {kind: "reading"; name: string}
-    | {kind: "failed"; reason: string}
-
 /** How a write ended. "invalid": the form or the registry says what is wrong; a retry cannot help. */
 export type SkillWriteResult = "done" | "invalid" | "failed"
-
-/** An upload candidate with its own key: two SKILL.md files can share a folder. */
-type KeyedCandidate = SkillScanCandidate & {key: string}
 
 /** After a failed create, the focus goes to the name when the name is the problem. */
 const focusName = () =>
@@ -67,28 +59,32 @@ export function useSkillCreateFlow({
     const [step, showStep] = useState<SkillCreateStep>("choose")
     const [draft, setDraft] = useState<SkillDraft>(EMPTY_SKILL_DRAFT)
     const [attempted, setAttempted] = useState(false)
-    const [read, setRead] = useState<SkillUploadRead>({kind: "idle"})
+    const {read, start, clear, fail} = useSkillUploadRead()
+    /** What the upload left out, for the step that it opened. */
+    const [skipped, setSkipped] = useState<SkippedFile[]>([])
     const [busy, setBusy] = useState(false)
     // Set once a create succeeds: the form stays locked until its host navigates away.
     const [done, setDone] = useState(false)
     /** Why the last write did not land. */
     const [error, setError] = useState<string | null>(null)
-    const [candidates, setCandidates] = useState<KeyedCandidate[]>([])
+    const [candidates, setCandidates] = useState<SkillScanCandidate[]>([])
     const [picked, setPicked] = useState<Set<string>>(new Set())
     const registry = useAtomValue(skillsResolveDataAtom)
-    // Bumped on every step change, so a scan that ends after the user moved on is ignored.
-    const run = useRef(0)
     // Upload picks already created by an earlier, partly failed import.
     const createdSoFar = useRef<CreatedSkill[]>([])
 
-    const go = useCallback((next: SkillCreateStep) => {
-        run.current += 1
-        setRead({kind: "idle"})
-        setBusy(false)
-        setDone(false)
-        setError(null)
-        showStep(next)
-    }, [])
+    const go = useCallback(
+        (next: SkillCreateStep) => {
+            // An upload still being read is dropped: the person moved on.
+            clear()
+            setSkipped([])
+            setBusy(false)
+            setDone(false)
+            setError(null)
+            showStep(next)
+        },
+        [clear],
+    )
     const reset = useCallback(() => {
         createdSoFar.current = []
         setDraft(EMPTY_SKILL_DRAFT)
@@ -107,36 +103,24 @@ export function useSkillCreateFlow({
     )
 
     const upload = useCallback(
-        (pending: Promise<SkillUploadScan>, name: string) => {
-            const id = ++run.current
-            setRead({kind: "reading", name})
-            pending.then(
-                (result) => {
-                    if (id !== run.current) return
-                    const [first] = result.candidates
-                    if (!first) {
-                        setRead({kind: "failed", reason: t("skills.editor.noSkillMd")})
-                        return
-                    }
-                    if (result.candidates.length === 1) {
-                        write(toSkillDraft({...first.skill}))
-                        return
-                    }
-                    createdSoFar.current = []
-                    setCandidates(
-                        result.candidates.map((c, index) => ({...c, key: `${index}:${c.dir}`})),
-                    )
-                    // None picked, as on the GitHub step.
-                    setPicked(new Set())
-                    go("upload")
-                },
-                () => {
-                    if (id === run.current)
-                        setRead({kind: "failed", reason: t("skills.editor.readUploadFailed")})
-                },
-            )
+        async (pending: PendingSkillUpload) => {
+            const result = await start(pending)
+            if (!result) return
+            const [first, ...others] = result.candidates
+            if (!first) {
+                fail(t("skills.editor.noSkillMd"))
+                return
+            }
+            if (others.length) {
+                createdSoFar.current = []
+                setCandidates(result.candidates)
+                // None picked, as on the GitHub step.
+                setPicked(new Set())
+                go("upload")
+            } else write(toSkillDraft({...first.skill}))
+            setSkipped(result.skipped)
         },
-        [go, t, write],
+        [fail, go, start, t, write],
     )
 
     const createOne = useCallback(
@@ -192,7 +176,7 @@ export function useSkillCreateFlow({
         if (!chosen.length) return "invalid"
         setBusy(true)
         setError(null)
-        const failed: KeyedCandidate[] = []
+        const failed: SkillScanCandidate[] = []
         const added: CreatedSkill[] = []
         for (const candidate of chosen) {
             try {
@@ -248,6 +232,7 @@ export function useSkillCreateFlow({
         setDraft,
         attempted,
         read,
+        skipped,
         busy: busy || done,
         error,
         reset,

@@ -1,4 +1,4 @@
-import {useEffect, useMemo, useState} from "react"
+import {useMemo, useState} from "react"
 
 import type {
     DisclosedConnection,
@@ -117,14 +117,11 @@ export const SessionShareDialog = ({
 
     const isOwner = sharing?.my_role === "owner"
     const ready = Boolean(sharing) && !loading && !loadError
-    // Confirmations close when the state is unknown or no longer the owner's.
+    // Confirmations close when the dialog does, and when the state is unknown or no longer the
+    // owner's. Closed for real: else they would come back by themselves later.
     const writable = open && ready && isOwner
-    // A confirmation left pending when the dialog closes does not come back on its own later.
-    useEffect(() => {
-        if (open) return
-        setWidening(null)
-        setStopOpen(false)
-    }, [open])
+    if (!writable && widening) setWidening(null)
+    if (!writable && stopOpen) setStopOpen(false)
     const ownerId = sharing?.policy.owner_user_id ?? null
     const grants = sharing?.grants ?? []
     const visibility = sharing?.policy.visibility ?? "private"
@@ -527,7 +524,7 @@ export const SessionShareDialog = ({
             </SharingSurface>
 
             <AlertDialog
-                open={writable && widening !== null}
+                open={widening !== null}
                 onOpenChange={(next) => {
                     if (!next && !saving) setWidening(null)
                 }}
@@ -558,10 +555,7 @@ export const SessionShareDialog = ({
                 </AlertDialogContent>
             </AlertDialog>
 
-            <AlertDialog
-                open={writable && stopOpen}
-                onOpenChange={(next) => !saving && setStopOpen(next)}
-            >
+            <AlertDialog open={stopOpen} onOpenChange={(next) => !saving && setStopOpen(next)}>
                 <AlertDialogContent>
                     <AlertDialogHeader>
                         <AlertDialogTitle>{copy.stopTitle}</AlertDialogTitle>

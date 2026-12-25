@@ -1,4 +1,4 @@
-import {useRef, useState, type ReactNode} from "react"
+import {useEffect, useRef, useState, type ReactNode} from "react"
 
 import {useToolIntegrationDetail} from "@agenta/entities/gatewayTool"
 import type {
@@ -26,6 +26,7 @@ import {
     ListRow,
     ListRowSkeleton,
     ScopeSwitch,
+    type GroupLabelAction,
 } from "@agenta/ui/composed"
 import {HeightCollapse} from "@agenta/ui/layout"
 import {PaneConfirmDialog, PaneLoadView, type PaneLoad} from "@agenta/ui/pane"
@@ -86,6 +87,41 @@ const ownershipOf = (state: AgentSharingState, owner: SharingPerson | null): Own
     return state.my_role === "owner" ? {kind: "mine", ownerId} : {kind: "someone-else", ownerName}
 }
 
+/**
+ * A write or a retry can remove the control that had the focus: then the owner's section, or the
+ * choice of who sees the agent, takes it. Else it would fall on the page or on the pane's frame.
+ */
+const useFocusStays = (ready: boolean) => {
+    const root = useRef<HTMLDivElement>(null)
+    const ownerRef = useRef<HTMLDivElement>(null)
+    const last = useRef<{node: Element; owner: boolean} | null>(null)
+    useEffect(() => {
+        const box = root.current
+        // A listener of the element: React also passes on what happens in an open dialog.
+        const note = ({target}: FocusEvent) => {
+            if (target instanceof Element)
+                last.current = {node: target, owner: Boolean(ownerRef.current?.contains(target))}
+        }
+        box?.addEventListener("focusin", note)
+        return () => box?.removeEventListener("focusin", note)
+    }, [])
+    useEffect(() => {
+        if (!ready || !last.current || last.current.node.isConnected) return
+        const {owner} = last.current
+        last.current = null
+        // The person has gone on to something else.
+        if (!document.activeElement?.contains(root.current)) return
+        const section = owner ? ownerRef.current : null
+        const next =
+            section?.querySelector<HTMLElement>("button:not(:disabled)") ??
+            (section?.hasChildNodes() ? section : null) ??
+            root.current?.querySelector<HTMLElement>("[role=radio][aria-checked=true]:enabled") ??
+            root.current
+        next?.focus({preventScroll: true})
+    })
+    return {root, ownerRef}
+}
+
 /** Who can see the agent and who owns it; each change applies at once, after its question. */
 export const AgentPrivacyPanel = ({
     agentId,
@@ -107,10 +143,11 @@ export const AgentPrivacyPanel = ({
     const [confirm, setConfirm] = useState<Visibility | null>(null)
     // `turn` counts the openings, so each one starts with an empty form.
     const [transfer, setTransfer] = useState({open: false, turn: 0})
-    const ownerGroup = useRef<HTMLDivElement>(null)
+    const {root, ownerRef} = useFocusStays(load.kind === "ready")
     const writes = useAgentSharingWrites({
         agentId,
         agentName,
+        named: Boolean(givenName),
         onSetVisibility,
         onTransfer,
         onTakeOwnership,
@@ -137,15 +174,10 @@ export const AgentPrivacyPanel = ({
     const closeTransfer = () => {
         setTransfer((prev) => ({...prev, open: false}))
         // The action comes back with the closed step, and takes the focus that the step had.
-        requestAnimationFrame(() => ownerGroup.current?.querySelector("button")?.focus())
+        requestAnimationFrame(() =>
+            ownerRef.current?.querySelector<HTMLElement>("[data-slot=group-label] button")?.focus(),
+        )
     }
-    const busy = writes.saving ? t("common.saving") : undefined
-    const takeOwnership = {
-        kind: "text",
-        label: t("entityUi.sharing.takeOwnership"),
-        busy: writes.saving === "take",
-        onSelect: () => void writes.run({kind: "take"}),
-    } as const
 
     const ownerRow = (person: SharingPerson | null, you: boolean): ReactNode =>
         person ? (
@@ -166,131 +198,151 @@ export const AgentPrivacyPanel = ({
             <ListRowSkeleton />
         )
 
-    const ownerSection = (who: Ownership): ReactNode => {
-        const label = t("entityUi.sharing.ownerSection")
+    // One group for every kind, so its button and the focus on it stay when the ownership changes.
+    const ownerGroup = (who: Ownership): {action?: GroupLabelAction; row: ReactNode} | null => {
         switch (who.kind) {
             case "mine":
-                return (
-                    <div>
-                        <div ref={ownerGroup}>
-                            <ListGroup
-                                label={{
-                                    children: label,
-                                    action: transfer.open
-                                        ? undefined
-                                        : {
-                                              kind: "text",
-                                              label: t("entityUi.sharing.transferButton"),
-                                              disabledReason: busy,
-                                              onSelect: () => {
-                                                  writes.clearInvalidTarget()
-                                                  setTransfer(({turn}) => ({
-                                                      open: true,
-                                                      turn: turn + 1,
-                                                  }))
-                                              },
-                                          },
-                                }}
-                            >
-                                {ownerRow(owner, true)}
-                            </ListGroup>
-                        </div>
-                        <HeightCollapse open={transfer.open} fade>
-                            {transfer.turn > 0 ? (
-                                <AgentTransferForm
-                                    key={transfer.turn}
-                                    agentName={agentName}
-                                    isPrivate={sharing?.state.policy.visibility === "private"}
-                                    ownerUserId={who.ownerId}
-                                    members={members}
-                                    invalidTargetId={writes.invalidTargetId}
-                                    saving={writes.saving === "transfer"}
-                                    onTransfer={(target) => writes.run({kind: "transfer", target})}
-                                    onCancel={closeTransfer}
-                                />
-                            ) : null}
-                        </HeightCollapse>
-                    </div>
-                )
+                return {
+                    action: transfer.open
+                        ? undefined
+                        : {
+                              kind: "text",
+                              label: t("entityUi.sharing.transferButton"),
+                              busy: writes.saving === "take",
+                              disabledReason:
+                                  writes.saving && writes.saving !== "take"
+                                      ? t("common.saving")
+                                      : undefined,
+                              onSelect: () => {
+                                  writes.clearInvalidTarget()
+                                  setTransfer(({turn}) => ({open: true, turn: turn + 1}))
+                              },
+                          },
+                    row: ownerRow(owner, true),
+                }
             case "someone-else":
-                return owner ? (
-                    <ListGroup label={{children: label}}>{ownerRow(owner, false)}</ListGroup>
-                ) : null
+                return owner ? {row: ownerRow(owner, false)} : null
             case "none":
             case "left":
-                return who.canTake ? (
-                    <ListGroup label={{children: label, action: takeOwnership}}>
-                        <ListRow
-                            mark={
-                                <IconTile>
-                                    <UserIcon />
-                                </IconTile>
-                            }
-                            title={t("entityUi.sharing.noOwnerRow")}
-                        />
-                    </ListGroup>
-                ) : null
+                return who.canTake
+                    ? {
+                          action: {
+                              kind: "text",
+                              label: t("entityUi.sharing.takeOwnership"),
+                              busy: writes.saving === "take",
+                              onSelect: () => void writes.run({kind: "take"}),
+                          },
+                          row: (
+                              <ListRow
+                                  mark={
+                                      <IconTile>
+                                          <UserIcon />
+                                      </IconTile>
+                                  }
+                                  title={t("entityUi.sharing.noOwnerRow")}
+                              />
+                          ),
+                      }
+                    : null
         }
+    }
+    const ownerSection = (who: Ownership): ReactNode => {
+        const group = ownerGroup(who)
+        return (
+            <div ref={ownerRef} tabIndex={-1} className="outline-none empty:hidden">
+                {group ? (
+                    <ListGroup
+                        label={{
+                            children: t("entityUi.sharing.ownerSection"),
+                            action: group.action,
+                        }}
+                    >
+                        {group.row}
+                    </ListGroup>
+                ) : null}
+                {who.kind === "mine" ? (
+                    <HeightCollapse open={transfer.open} fade>
+                        {transfer.turn > 0 ? (
+                            <AgentTransferForm
+                                key={transfer.turn}
+                                agentName={agentName}
+                                isPrivate={sharing?.state.policy.visibility === "private"}
+                                ownerUserId={who.ownerId}
+                                members={members}
+                                invalidTargetId={writes.invalidTargetId}
+                                saving={writes.saving === "transfer"}
+                                onTransfer={(target) => writes.run({kind: "transfer", target})}
+                                onCancel={closeTransfer}
+                            />
+                        ) : null}
+                    </HeightCollapse>
+                ) : null}
+            </div>
+        )
     }
 
     return (
         <>
-            <PaneLoadView
-                load={load}
-                label={t("entityUi.sharing.loading")}
-                skeleton={<AgentPrivacySkeleton />}
-            >
-                {({state}) => {
-                    const who = ownershipOf(state, owner)
-                    return (
-                        <>
-                            {writes.notice ? (
-                                <Banner tone="warning">
-                                    {writes.notice === "conflict"
-                                        ? t("entityUi.sharing.conflict")
-                                        : t("entityUi.sharing.ownerActive", {
-                                              owner: ownerNameOf(state, owner),
-                                          })}
-                                </Banner>
-                            ) : null}
-                            {channelsOff.length > 0 ? (
-                                <Banner
-                                    tone="warning"
-                                    actions={
-                                        onOpenChannels
-                                            ? [
-                                                  {
-                                                      label: t("entityUi.sharing.openChannels"),
-                                                      onSelect: onOpenChannels,
-                                                  },
-                                              ]
-                                            : undefined
-                                    }
-                                >
-                                    {t("entityUi.sharing.channelsOff", {
-                                        platforms: joinNames(channelsOff),
-                                    })}
-                                </Banner>
-                            ) : null}
-                            <OwnershipBanner ownership={who} />
-                            <ScopeSwitch<AgentScope>
-                                label={t("entityUi.sharing.whoSection")}
-                                levels={["me", "project"]}
-                                value={SCOPE_OF[state.policy.visibility]}
-                                notes={{
-                                    project: projectName
-                                        ? t("entityUi.sharing.noteProject", {project: projectName})
-                                        : t("entityUi.sharing.noteProjectUnnamed"),
-                                }}
-                                disabled={who.kind !== "mine"}
-                                saving={writes.saving === "visibility"}
-                                onChange={(next) => setConfirm(VISIBILITY_OF[next])}
-                            />
-                            {ownerSection(who)}
-                        </>
-                    )
-                }}
-            </PaneLoadView>
+            <div ref={root} tabIndex={-1} className="flex min-w-0 flex-1 flex-col outline-none">
+                <PaneLoadView
+                    load={load}
+                    label={t("entityUi.sharing.loading")}
+                    skeleton={<AgentPrivacySkeleton />}
+                >
+                    {({state}) => {
+                        const who = ownershipOf(state, owner)
+                        return (
+                            <>
+                                {writes.notice ? (
+                                    <Banner tone="warning">
+                                        {writes.notice === "conflict"
+                                            ? t("entityUi.sharing.conflict")
+                                            : t("entityUi.sharing.ownerActive", {
+                                                  owner: ownerNameOf(state, owner),
+                                              })}
+                                    </Banner>
+                                ) : null}
+                                {channelsOff.length > 0 ? (
+                                    <Banner
+                                        tone="warning"
+                                        actions={
+                                            onOpenChannels
+                                                ? [
+                                                      {
+                                                          label: t("entityUi.sharing.openChannels"),
+                                                          onSelect: onOpenChannels,
+                                                      },
+                                                  ]
+                                                : undefined
+                                        }
+                                    >
+                                        {t("entityUi.sharing.channelsOff", {
+                                            platforms: joinNames(channelsOff),
+                                        })}
+                                    </Banner>
+                                ) : null}
+                                <OwnershipBanner ownership={who} />
+                                <ScopeSwitch<AgentScope>
+                                    label={t("entityUi.sharing.whoSection")}
+                                    levels={["me", "project"]}
+                                    value={SCOPE_OF[state.policy.visibility]}
+                                    notes={{
+                                        project: projectName
+                                            ? t("entityUi.sharing.noteProject", {
+                                                  project: projectName,
+                                              })
+                                            : t("entityUi.sharing.noteProjectUnnamed"),
+                                    }}
+                                    disabled={who.kind !== "mine"}
+                                    saving={writes.saving === "visibility"}
+                                    onChange={(next) => setConfirm(VISIBILITY_OF[next])}
+                                />
+                                {ownerSection(who)}
+                            </>
+                        )
+                    }}
+                </PaneLoadView>
+            </div>
             <PaneConfirmDialog
                 open={confirm === "private"}
                 onOpenChange={() => setConfirm(null)}

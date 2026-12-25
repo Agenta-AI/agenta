@@ -127,5 +127,7 @@
     "deleteUnnamed": "删除此对话？此操作无法撤销。",
     "noLink": "此对话还没有链接。",
     "chatName": "对话名称",
-    "chatActions": "聊天操作"
+    "chatActions": "聊天操作",
+    "linkCopied": "共享链接已复制。",
+    "copyFailed": "无法复制链接。"
 }

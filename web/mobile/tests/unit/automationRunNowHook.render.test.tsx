@@ -66,13 +66,13 @@ describe("Run now of a list row", () => {
         expect(startTask).toHaveBeenCalledTimes(1)
     })
 
-    it("tells the reason in a toast", async () => {
+    it("names the row and the reason in a toast", async () => {
         const {result} = renderHook(() => useStartAutomationRun("/w/ws/p/pr"))
-        await act(() => result.current.start(automation({agentId: null})))
+        await act(() => result.current.start(automation({agentId: null, name: "Weekday digest"})))
         expect(startTask).not.toHaveBeenCalled()
         expect(toast.show).toHaveBeenCalledWith({
             kind: "error",
-            text: "Pick the agent this automation runs first",
+            text: "Weekday digest needs an agent to run.",
         })
     })
 })

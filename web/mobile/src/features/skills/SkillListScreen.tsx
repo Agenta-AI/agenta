@@ -1,7 +1,6 @@
 import {useCallback, useEffect, useMemo, useState} from "react"
 
 import {useActorNames} from "@agenta/entities/shared/user"
-import type {SkillUploadScan} from "@agenta/entity-ui/drill-in"
 import {formatList, useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import skillsListCatalog from "@agenta/i18n/catalogs/skills.list"
@@ -14,7 +13,7 @@ import {
     skillsSearchAtom,
     skillsShowArchivedAtom,
 } from "@agenta/skills/state"
-import {buildRegistrySections, SkillCreateWays} from "@agenta/skills-ui"
+import {buildRegistrySections, SkillCreateWays, type PendingSkillUpload} from "@agenta/skills-ui"
 import {LoadError} from "@agenta/ui/components/presentational"
 import {LoadingButton, PageToolbar} from "@agenta/ui/composed"
 import {useFilterMenuView} from "@agenta/ui/filter-menu"
@@ -137,6 +136,7 @@ export const SkillListScreen = ({
         useMemo(() => rows.map((row) => ({id: row.id, name: row.title})), [rows]),
         query.isPending,
         query.isError,
+        query.isFetching,
         () => void invalidateSkillsListCache(),
     )
     // The group headings are text, so the groups are cut again when the language changes.
@@ -222,8 +222,8 @@ export const SkillListScreen = ({
         [base, router],
     )
     const onUpload = useCallback(
-        (scan: Promise<SkillUploadScan>, name: string) => {
-            setPendingUpload({scan, name})
+        (pending: PendingSkillUpload) => {
+            setPendingUpload(pending)
             void router.push(skillCreateHref(base, "upload"))
         },
         [base, router, setPendingUpload],

@@ -68,6 +68,8 @@ export interface FieldProps extends VariantProps<typeof fieldLabelVariants> {
     description?: React.ReactNode
     /** Error / help line under the control, in `colorError`. */
     error?: React.ReactNode
+    /** Keeps the place of a one-line error, so the fields below do not move when it shows. */
+    reserveError?: boolean
     /**
      * Marks the field invalid without a message: reddens the label, pairing with the control's own
      * `aria-invalid` border. For "this is missing" states where a text error would just be noise.
@@ -97,6 +99,7 @@ function Field({
     counter,
     description,
     error,
+    reserveError = false,
     invalid = false,
     direction = "vertical",
     gap = "xs",
@@ -234,7 +237,12 @@ function Field({
         <div
             data-slot="field"
             data-disabled={disabled || undefined}
-            className={cn("flex flex-col", GAP_CLASS[gap], className)}
+            className={cn(
+                "flex flex-col",
+                GAP_CLASS[gap],
+                reserveError && "min-h-18 in-data-[part-size=phone]:min-h-21",
+                className,
+            )}
         >
             {header}
             {control}

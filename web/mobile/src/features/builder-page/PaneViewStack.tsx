@@ -14,20 +14,24 @@ import {ReportPaneView} from "./ReportPaneView"
  */
 export const PaneViewStack = ({
     rootTitle,
+    rootView,
     projectId,
     guardRef,
     children,
 }: {
-    rootTitle: string
+    /** Absent with `rootView`: the path starts at that view. */
+    rootTitle?: string
+    /** See `ViewStackHost`: the tab has no list under its first view. */
+    rootView?: boolean
     projectId: string
     guardRef: MutableRefObject<PageViewStackGuardApi | null>
     children: ReactNode
 }) => (
     <DrillInBridgeProvider projectId={projectId}>
-        <ViewStackHost rootTitle={rootTitle}>
+        <ViewStackHost rootTitle={rootTitle} rootView={rootView}>
             <StackGuards />
             <PageViewStackGuard guardRef={guardRef} />
-            <ReportPaneView />
+            <ReportPaneView rootViews={rootView ? 1 : 0} />
             {children}
         </ViewStackHost>
     </DrillInBridgeProvider>

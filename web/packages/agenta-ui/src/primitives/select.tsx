@@ -8,6 +8,7 @@ import {cn} from "../foundation/utils/cn"
 
 import {MenuGlide} from "./menu-glide"
 import {MENU_ITEM, MENU_SURFACE} from "./menu-item"
+import {dialogWithFocus} from "./use-opener-focus"
 
 /**
  * Select — a Radix + cva primitive in @agenta/ui, following shadcn's source conventions (no
@@ -123,6 +124,7 @@ function SelectContent({
     children,
     position = "popper",
     container,
+    onCloseAutoFocus,
     ...props
 }: React.ComponentProps<typeof SelectPrimitive.Content> & {
     /** Portal target. Defaults to document.body; pass an element to render inline. */
@@ -141,10 +143,8 @@ function SelectContent({
                     // (else the panel renders 8px wider than the trigger / antd dropdown).
                     "relative z-50 max-h-96 min-w-[8rem] overflow-hidden p-1",
                     MENU_SURFACE,
-                    // Opens from the trigger: a fade, a 6 px settle and a soft focus (MOTION-01). Above
-                    // the trigger it settles downward.
-                    "origin-[var(--radix-select-content-transform-origin)] data-[state=open]:animate-popover-in",
-                    "data-[side=top]:[--ag-popover-from:4px]",
+                    // The same open and close as a popover and a menu (surfaces.css).
+                    "ag-overlay-motion",
                     // Pin the panel to the trigger width (antd matches dropdown to trigger). With
                     // box-border the border-box equals the trigger width; the p-1 padding stays inside.
                     position === "popper" &&
@@ -152,6 +152,11 @@ function SelectContent({
                     className,
                 )}
                 {...props}
+                // The field gets the focus back, unless the picked row opened a dialog.
+                onCloseAutoFocus={(event) => {
+                    onCloseAutoFocus?.(event)
+                    if (dialogWithFocus()) event.preventDefault()
+                }}
             >
                 <SelectScrollUpButton />
                 <SelectPrimitive.Viewport

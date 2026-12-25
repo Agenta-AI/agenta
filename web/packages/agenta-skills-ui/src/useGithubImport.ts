@@ -12,7 +12,7 @@ import {
 import {invalidateSkillsListCache} from "@agenta/skills/state"
 
 import type {SkillCandidate, UnavailableSkill} from "./SkillCandidateList"
-import type {LeftOutFile} from "./useSkippedFilesText"
+import type {LeftOutFile} from "./SkippedFilesBanner"
 
 export interface ImportedSkill {
     workflowSlug?: string

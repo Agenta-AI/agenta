@@ -292,7 +292,11 @@ export default function McpServersSection({
         (reconnect: MCPEndpoint | null = null) =>
             void openView(
                 mcpConnectView,
-                {reconnect: mcpReconnectTarget(reconnect), onConnected: () => void refresh()},
+                {
+                    reconnect: mcpReconnectTarget(reconnect),
+                    standalone: true,
+                    onConnected: () => void refresh(),
+                },
                 {kind: "project"},
             ),
         [openView, refresh],

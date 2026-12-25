@@ -568,6 +568,8 @@ const OpenChannelView = ({
                 <SheetContent
                     side="right"
                     aria-describedby={undefined}
+                    // The sheet is outside the page, so it names the phone sizes for its parts.
+                    data-part-size="phone"
                     className="inset-0 w-full max-w-none rounded-none bg-background pt-[env(safe-area-inset-top)] shadow-none sm:max-w-none"
                     data-testid="agent-channels-open-view-phone"
                 >

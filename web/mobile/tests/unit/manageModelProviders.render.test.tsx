@@ -64,7 +64,12 @@ describe("Manage model providers", () => {
         const wrapper = ({children}: {children: ReactNode}) => (
             <Provider store={store}>
                 <BuilderPaneContext.Provider
-                    value={{openModelProviders, openLink: () => null, onViewOpen: () => {}}}
+                    value={{
+                        openModelProviders,
+                        openAgent: () => {},
+                        onViewOpen: () => {},
+                        onRevisionHeld: () => {},
+                    }}
                 >
                     <BuilderChatContext.Provider value>{children}</BuilderChatContext.Provider>
                 </BuilderPaneContext.Provider>

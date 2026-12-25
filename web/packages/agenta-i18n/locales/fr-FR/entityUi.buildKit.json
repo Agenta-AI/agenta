@@ -49,8 +49,6 @@
     "requestSecretDescription": "Vous invite à configurer un identifiant dont l’agent a besoin, sans jamais le coller dans le chat.",
     "buildAnAgentName": "Guide de création d’agents",
     "buildAnAgentDescription": "Instructions d’Agenta pour mettre en place et configurer un agent.",
-    "playgroundToolType": "outil du playground",
-    "playgroundOnlyTool": "Outil réservé au playground",
     "playgroundOnlyToolByAgenta": "Outil réservé au playground fourni par Agenta.",
     "playgroundTool": "Outil du playground",
     "presetAllowAll": "Tout autoriser",

@@ -14,7 +14,7 @@ import commonCatalog from "@agenta/i18n/catalogs/common"
 import providerListCatalog from "@agenta/i18n/catalogs/entityUi.providerList"
 import settingsProvidersCatalog from "@agenta/i18n/catalogs/settings.providers"
 import {firstReadFailed} from "@agenta/shared/utils"
-import {Banner, EmptyBlock, ListGroup, ListGroupSkeleton, ListRow} from "@agenta/ui/composed"
+import {Banner, EmptyBlock, ListGroup, ListRow} from "@agenta/ui/composed"
 import {PaneBody, PaneFooter, useIsPanePhone} from "@agenta/ui/pane"
 import {Button} from "@agenta/ui/ui"
 import {Cpu, Plus} from "@phosphor-icons/react"
@@ -24,6 +24,8 @@ import {harnessMetaFor} from "../../DrillInView/SchemaControls/harnessMeta"
 import {credentialSummaryText} from "../providerCardText"
 import {ProviderMark} from "../ProviderMark"
 import {useMountedSubscriptions} from "../useMountedSubscriptions"
+
+import {ProviderListSkeleton} from "./providerSkeletons"
 
 export interface ProviderListBodyProps {
     onAdd: () => void
@@ -75,11 +77,7 @@ export const ProviderListBody = ({
     return (
         <PaneBody>
             {vault.isPending && !readFailed ? (
-                <>
-                    <ListGroupSkeleton label rows={1} />
-                    <ListGroupSkeleton label rows={2} />
-                    <ListGroupSkeleton label rows={2} lines={2} />
-                </>
+                <ProviderListSkeleton />
             ) : empty ? (
                 <EmptyBlock
                     icon={<Cpu aria-hidden />}
