@@ -1,11 +1,13 @@
 """Which requests skip the outbound proxy of the environment, and which keep it."""
 
 import ast
+import ssl
 from collections import Counter
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
 
+import certifi
 import httpx
 import pytest
 import requests
@@ -61,7 +63,10 @@ def _assert_api_call_is(direct: bool, url: str) -> None:
     [
         ("http://api:8000", "http://api:8000/access/permissions/check"),
         ("http://api:8000/api", "http://api:8000/api/secrets/"),
-        ("http://agenta-api:80", "http://agenta-api:80/api/otlp/v1/traces"),
+        (
+            "http://agenta-api:80",
+            "http://agenta-api:80/api/otlp/v1/traces",  # gitleaks:allow
+        ),
         ("http://agenta-api", "http://agenta-api/api/otlp/v1/traces"),
         ("http://10.0.0.7:8000/", "http://10.0.0.7:8000/secrets/"),
         ("http://[fd00::1]:8000", "http://[fd00::1]:8000/secrets/"),
@@ -87,6 +92,7 @@ def test_a_public_address_on_the_same_host_name_keeps_the_proxy(monkeypatch):
     monkeypatch.setenv("AGENTA_API_URL", "http://agenta.local/api")
     _assert_api_call_is(True, "http://agenta.local:8000/secrets/")
     _assert_api_call_is(False, "http://agenta.local/api/secrets/")
+    _assert_api_call_is(False, "https://agenta.local:8000/secrets/")
 
 
 @pytest.mark.parametrize(
@@ -109,6 +115,19 @@ def test_without_a_separate_internal_address_the_call_keeps_the_proxy(
     _assert_api_call_is(False, f"{PUBLIC}/secrets/")
 
 
+@pytest.mark.parametrize(
+    ("internal", "public"),
+    [
+        ("https://agenta.example.com./api", PUBLIC),
+        (PUBLIC, "https://agenta.example.com./api"),
+    ],
+)
+def test_a_trailing_dot_does_not_make_a_separate_address(monkeypatch, internal, public):
+    monkeypatch.setenv("AGENTA_API_INTERNAL_URL", internal)
+    monkeypatch.setenv("AGENTA_API_URL", public)
+    _assert_api_call_is(False, f"{internal}/secrets/")
+
+
 def test_another_destination_keeps_the_proxy_and_the_operators_no_proxy(monkeypatch):
     monkeypatch.setenv("NO_PROXY", "mirror.test")
     monkeypatch.setenv("no_proxy", "mirror.test")
@@ -121,19 +140,26 @@ def test_another_destination_keeps_the_proxy_and_the_operators_no_proxy(monkeypa
     assert client.trust_env
 
 
-class _CaptureProxy:
-    """A proxy that answers each request itself and records its target."""
+class _RecordingServer:
+    """A proxy or a collector that answers each request itself and records its target."""
 
     def __enter__(self):
         self.seen = seen = []
+        self.redirects = redirects = {}
 
         class _Handler(BaseHTTPRequestHandler):
             def do_GET(self) -> None:
+                self.rfile.read(int(self.headers.get("content-length") or 0))
                 seen.append(self.path)
-                self.send_response(200)
+                location = redirects.get(self.path)
+                self.send_response(308 if location else 200)
+                if location:
+                    self.send_header("location", location)
                 self.send_header("content-length", "2")
                 self.end_headers()
                 self.wfile.write(b"ok")
+
+            do_POST = do_GET
 
             def log_message(self, *_args) -> None:
                 return None
@@ -149,6 +175,56 @@ class _CaptureProxy:
         self._server.server_close()
 
 
+def _ssl_context(transport) -> ssl.SSLContext:
+    return transport._pool._ssl_context
+
+
+def _checks_certificates(transport) -> bool:
+    context = _ssl_context(transport)
+    return context.verify_mode == ssl.CERT_REQUIRED and context.check_hostname
+
+
+@pytest.mark.parametrize("make_client", [api_http_client, async_api_http_client])
+def test_with_a_default_port_the_client_checks_certificates(
+    monkeypatch, tmp_path, make_client
+):
+    internal = "https://api.internal"
+    monkeypatch.setenv("AGENTA_API_INTERNAL_URL", internal)
+    end = "-----END CERTIFICATE-----"
+    authority = tmp_path / "authority.pem"
+    authority.write_text(Path(certifi.where()).read_text().split(end)[0] + end)
+    monkeypatch.setenv("SSL_CERT_FILE", str(authority))
+
+    transport = make_client(internal)._transport_for_url(httpx.URL(internal))
+
+    assert isinstance(transport, (_DefaultPortTransport, _AsyncDefaultPortTransport))
+    assert _checks_certificates(transport._direct)
+    # Only the authority of the operator's file is trusted.
+    assert len(_ssl_context(transport._direct).get_ca_certs()) == 1
+
+
+@pytest.mark.parametrize(
+    "option",
+    [
+        "cert",
+        "http1",
+        "http2",
+        "limits",
+        "mounts",
+        "proxy",
+        "transport",
+        "trust_env",
+        "verify",
+    ],
+)
+@pytest.mark.parametrize(
+    "make_client", [api_http_client, async_api_http_client, async_runner_http_client]
+)
+def test_a_connection_option_is_refused(make_client, option):
+    with pytest.raises(TypeError, match=option):
+        make_client(INTERNAL, **{option: None})
+
+
 @pytest.mark.parametrize("internal", ["http://api", "http://api:80"])
 async def test_with_a_default_port_a_redirect_to_another_port_keeps_the_proxy(
     monkeypatch, internal
@@ -157,24 +233,30 @@ async def test_with_a_default_port_a_redirect_to_another_port_keeps_the_proxy(
     redirect = httpx.MockTransport(
         lambda _request: httpx.Response(302, headers={"location": "http://api:9000/x"})
     )
-    with _CaptureProxy() as proxy:
+    with _RecordingServer() as proxy:
         for name in ("http_proxy", "https_proxy", "all_proxy"):
             monkeypatch.setenv(name, proxy.url)
             monkeypatch.setenv(name.upper(), proxy.url)
 
         with api_http_client(internal, follow_redirects=True) as client:
-            client._transport_for_url(httpx.URL(internal))._direct = redirect
+            transport = client._transport_for_url(httpx.URL(internal))
+            transport._direct = redirect
             response = client.get(f"{internal}/secrets/")
             assert (response.text, len(response.history)) == ("ok", 1)
+        assert _checks_certificates(transport._plain._transport)
+        assert transport._plain.is_closed
         async with async_api_http_client(internal, follow_redirects=True) as client:
-            client._transport_for_url(httpx.URL(internal))._direct = redirect
+            transport = client._transport_for_url(httpx.URL(internal))
+            transport._direct = redirect
             response = await client.get(f"{internal}/secrets/")
             assert (response.text, len(response.history)) == ("ok", 1)
+        assert _checks_certificates(transport._plain._transport)
+        assert transport._plain.is_closed
 
         assert proxy.seen == ["http://api:9000/x"] * 2
 
 
-def test_the_trace_exporter_follows_no_redirect(monkeypatch):
+def test_the_trace_exporter_follows_no_redirect_from_the_internal_address(monkeypatch):
     from agenta.sdk.engines.tracing.exporters import OTLPExporter
 
     sent = {}
@@ -186,6 +268,29 @@ def test_the_trace_exporter_follows_no_redirect(monkeypatch):
 
     assert sent["allow_redirects"] is False
     assert sent["proxies"] == {"http://api": ""}
+
+
+def test_the_trace_exporter_changes_nothing_for_a_public_collector(monkeypatch):
+    """The exporter follows a redirect or not, as the OpenTelemetry client asks."""
+    from agenta.sdk.engines.tracing.exporters import OTLPExporter
+
+    for name in ("http_proxy", "https_proxy", "all_proxy"):
+        monkeypatch.delenv(name)
+        monkeypatch.delenv(name.upper())
+
+    with _RecordingServer() as collector:
+        collector.redirects["/v1/traces"] = "/canonical/v1/traces"
+        endpoint = f"{collector.url}/v1/traces"
+        session = OTLPExporter(endpoint=endpoint)._client._transport._session
+
+        response = session.request("POST", endpoint, data=b"trace")
+        assert (response.status_code, response.text) == (200, "ok")
+        response = session.request(
+            "POST", endpoint, data=b"trace", allow_redirects=False
+        )
+        assert response.status_code == 308
+
+    assert collector.seen == ["/v1/traces", "/canonical/v1/traces", "/v1/traces"]
 
 
 def test_the_runner_and_the_address_of_one_runner_pod_are_direct():
@@ -230,8 +335,9 @@ def test_the_generated_clients_are_direct_and_keep_their_own_settings(monkeypatc
 #
 # The check reads every module of the SDK and of services, and the two API modules that call the
 # runner. It finds each import and each use by name of the packages in `_HTTP_MODULES` and of the
-# classes in `_CLIENT_CLASSES`. It does not see a client that another library makes, a name that
-# is built at run time, or a client that a caller passes in.
+# classes in `_CLIENT_CLASSES`. It does not see a client that another library makes, a name or an
+# import that is built at run time, a client that a caller passes in, a WebSocket package, or the
+# OTLP exporters for logs and metrics.
 # ---------------------------------------------------------------------------
 
 REPO = Path(__file__).resolve().parents[6]
@@ -259,8 +365,8 @@ ALLOWED_PLAIN_CLIENTS = {
     (f"{SDK}/utils/http_clients.py", "async_runner_http_client"): 1,
     # The trace exporter, which passes `requests_proxies_for_api` to each request.
     (f"{SDK}/engines/tracing/exporters.py", "<module>"): 1,
-    # The address checks around litellm, which patch these classes and make no client.
-    (f"{SDK}/litellm/egress.py", "<module>"): 2,
+    # The address checks around litellm, which name these classes and make no client.
+    (f"{SDK}/litellm/egress.py", "<module>"): 11,
     # The webhook of a tenant.
     (f"{SDK}/engines/running/handlers.py", "auto_webhook_test_v0"): 1,
     (f"{SDK}/engines/running/handlers.py", "remote_forward_v0"): 1,
@@ -276,6 +382,7 @@ ALLOWED_PLAIN_CLIENTS = {
 _HTTP_MODULES = (
     "aiohttp",
     "http.client",
+    "httpcore",
     "httpx",
     "requests",
     "urllib.request",
@@ -328,6 +435,8 @@ def _is_plain_import(node) -> bool:
     return any(
         _is_http_module(module)
         or _is_http_module(f"{module}.{alias.name}")
+        # The package itself, imported from a module that has it.
+        or alias.name in _HTTP_MODULES
         or (alias.name in _CLIENT_CLASSES and alias.asname)
         for alias in node.names
     )
@@ -444,6 +553,10 @@ _IMPORTS = "import httpx\nimport requests\n"
         "requests.sessions.Session()",
         "requests.api.post('http://api:8000')",
         "import httpx as h",
+        "import urllib as u",
+        "import httpcore",
+        "from agenta.sdk.middlewares.running.vault import httpx",
+        "from .vault import httpx as h",
         "import requests.sessions",
         "from httpx import AsyncClient",
         "from httpx import *",
@@ -475,6 +588,7 @@ def test_the_source_check_sees_a_plain_client(source):
         "import httpx",
         "from urllib.parse import urlsplit",
         "from http.cookiejar import CookieJar",
+        "from .requests import x",
         "httpx.Timeout(3.0)",
         "try: pass\nexcept (httpx.HTTPError, httpx.InvalidURL): pass",
         "def f(client: httpx.AsyncClient) -> httpx.Response: pass",

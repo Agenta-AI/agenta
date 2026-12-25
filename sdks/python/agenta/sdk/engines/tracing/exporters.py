@@ -110,9 +110,10 @@ class OTLPExporter(OTLPSpanExporter):
             if credentials:
                 headers = {**(headers or {}), "Authorization": credentials}
 
-            # `requests_proxies_for_api` needs a call that follows no redirect.
-            kwargs["allow_redirects"] = False
-            kwargs["proxies"] = requests_proxies_for_api(url)
+            proxies = requests_proxies_for_api(url)
+            if proxies is not None:
+                # `requests_proxies_for_api` needs a call that follows no redirect.
+                kwargs.update(proxies=proxies, allow_redirects=False)
             return request(method, url, *args, headers=headers, **kwargs)
 
         session.request = request_with_credentials

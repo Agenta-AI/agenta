@@ -40,7 +40,14 @@ def _is_internal_api_url(url: str) -> bool:
 def _same_api_address(one: str, other: str) -> bool:
     """Whether two URLs name one API. The public address ends in ``/api`` and an internal one
     may leave it out, so a trailing ``/api`` does not count."""
-    if url_origin(one) != url_origin(other):
+    origins = [url_origin(url) for url in (one, other)]
+    if None in origins:
+        return False
+    # `example.com.` with the trailing dot is the same host as `example.com`.
+    first, second = [
+        (scheme, host.removesuffix("."), port) for scheme, host, port in origins
+    ]
+    if first != second:
         return False
     paths = [urlsplit(strip_trailing_api_segment(url)).path for url in (one, other)]
     return paths[0] == paths[1]
@@ -91,6 +98,33 @@ class _AsyncDefaultPortTransport(httpx.AsyncBaseTransport):
             await self._plain.aclose()
 
 
+# Options of an ``httpx`` client that configure its own transport.
+_CONNECTION_OPTIONS = frozenset(
+    {
+        "cert",
+        "http1",
+        "http2",
+        "limits",
+        "mounts",
+        "proxy",
+        "transport",
+        "trust_env",
+        "verify",
+    }
+)
+
+
+def _refuse_connection_options(options: Dict[str, Any]) -> None:
+    """These options do not reach the transport of an address on a default port, so the clients
+    accept them for no address."""
+    refused = sorted(_CONNECTION_OPTIONS & options.keys())
+    if refused:
+        raise TypeError(
+            f"The clients for internal addresses do not accept {', '.join(refused)}: "
+            "these connection options are the same for every address."
+        )
+
+
 def _direct(*urls: Optional[str], default_port_transport: Any) -> Dict[str, Any]:
     """The client options that skip the proxy for the origins of ``urls``."""
     mounts: Dict[str, Any] = {}
@@ -116,7 +150,12 @@ def _direct(*urls: Optional[str], default_port_transport: Any) -> Dict[str, Any]
 
 def api_http_client(url: str, **options: Any) -> httpx.Client:
     """An ``httpx`` client for ``url``, an address of the Agenta API. It connects directly when
-    ``url`` is on the internal API address. ``options`` go to ``httpx.Client``."""
+    ``url`` is on the internal API address.
+
+    ``options`` go to ``httpx.Client``, for example ``timeout``, ``cookies``, ``headers`` and
+    ``follow_redirects``. A connection option (``_CONNECTION_OPTIONS``) raises ``TypeError``.
+    """
+    _refuse_connection_options(options)
     direct = (
         _direct(url, default_port_transport=_DefaultPortTransport)
         if _is_internal_api_url(url)
@@ -126,7 +165,8 @@ def api_http_client(url: str, **options: Any) -> httpx.Client:
 
 
 def async_api_http_client(url: str, **options: Any) -> httpx.AsyncClient:
-    """The async form of :func:`api_http_client`."""
+    """The async form of :func:`api_http_client`, with the same ``options``."""
+    _refuse_connection_options(options)
     direct = (
         _direct(url, default_port_transport=_AsyncDefaultPortTransport)
         if _is_internal_api_url(url)
@@ -138,7 +178,9 @@ def async_api_http_client(url: str, **options: Any) -> httpx.AsyncClient:
 def async_runner_http_client(*urls: Optional[str], **options: Any) -> httpx.AsyncClient:
     """An ``httpx`` client that connects directly to the runner. ``urls`` are the addresses it
     may dial: the runner's configured URL, and the address of one runner pod when there is one.
+    ``options`` are those of :func:`api_http_client`.
     """
+    _refuse_connection_options(options)
     direct = _direct(*urls, default_port_transport=_AsyncDefaultPortTransport)
     return httpx.AsyncClient(**direct, **options)
 

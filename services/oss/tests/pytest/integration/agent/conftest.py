@@ -3,7 +3,8 @@
 These tests wire the real resolver code against a mocked HTTP boundary (no live backend, no
 respx/pytest-httpx dependency). ``install_http`` patches the two ``PlatformConnection`` helpers
 (``_derive_base_url`` / ``_derive_authorization`` in the SDK platform connection module) plus
-``httpx.AsyncClient`` for the whole process, and returns a ``capture`` dict the test can assert the outgoing request against.
+``httpx.AsyncClient`` for the whole process, and returns a ``capture`` dict the test can
+assert the outgoing request against.
 """
 
 from __future__ import annotations
