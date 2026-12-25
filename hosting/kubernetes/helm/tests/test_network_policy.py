@@ -306,6 +306,34 @@ def test_custom_ports_land_in_both_kinds_of_policy() -> None:
     } in rendered["services-egress"]["egress"]
 
 
+def test_a_port_without_a_number_stops_the_render() -> None:
+    """Kubernetes reads `port: null` as every port."""
+    components = {
+        "redis-volatile": lambda port: {"redisVolatile": {"port": port}},
+        "redis-durable": lambda port: {"redisDurable": {"port": port}},
+        "seaweedfs": lambda port: {"store": {"seaweedfs": {"port": port}}},
+        "supertokens": lambda port: {"supertokens": {"port": port}},
+        "runner": lambda port: {"agentRunner": {"port": port}},
+        "services": lambda port: {"services": {"port": port}},
+        "api": lambda port: {"api": {"port": port}},
+        "web-mobile": lambda port: {"webMobile": {"port": port}},
+    }
+    assert components.keys() == CALLERS.keys()
+    for name, values in components.items():
+        error = refusal(merge(egress_on(), values(" ")))
+        assert f"the port of {name} is empty or not such a number" in error, error
+    for port in ("~", "http", "0", "65536"):
+        error = refusal(
+            merge({"networkPolicy": {"enabled": True}}, {"agentRunner": {"port": port}})
+        )
+        assert "the port of runner is empty or not such a number" in error, (
+            port,
+            error,
+        )
+    # Without the policies the value is not this check's concern.
+    render({"agentRunner": {"port": " "}})
+
+
 def guard_ranges() -> list[str]:
     return json.loads(GUARD_RANGES.read_text())["ipv4"]
 
@@ -473,6 +501,14 @@ def test_schema_refuses_rules_that_open_more_than_they_say() -> None:
     to = [{"ipBlock": {"cidr": "10.20.0.15/32"}}]
     null_labels = {"namespaceSelector": {"matchLabels": None}}
     misspelled = {"podSelector": {"matchLabel": {"app": "store"}}}
+    # An empty selector {} says "all". These two would say it by accident.
+    empty_labels = {"podSelector": {"matchLabels": {}}}
+    empty_expressions = {"namespaceSelector": {"matchExpressions": []}}
+    # Only the prefix counts, so these ranges are every address.
+    zero_prefixes = [
+        {"ipBlock": {"cidr": cidr}}
+        for cidr in ("10.0.0.0/0", "10.0.0.0/00", "fd00::/0")
+    ]
     bad_rules = {
         "missing to": {"ports": port},
         "null to": {"to": None, "ports": port},
@@ -480,6 +516,9 @@ def test_schema_refuses_rules_that_open_more_than_they_say() -> None:
         "empty peer": {"to": [{}], "ports": port},
         "null labels": {"to": [null_labels], "ports": port},
         "misspelled selector key": {"to": [misspelled], "ports": port},
+        "empty labels": {"to": [empty_labels], "ports": port},
+        "empty expressions": {"to": [empty_expressions], "ports": port},
+        "private range with /0": {"to": zero_prefixes[:1], "ports": port},
         "missing ports": {"to": to},
         "empty ports": {"to": to, "ports": []},
         "empty port entry": {"to": to, "ports": [{}]},
@@ -507,6 +546,9 @@ def test_schema_refuses_rules_that_open_more_than_they_say() -> None:
         {"selector": {}},
         null_labels,
         misspelled,
+        empty_labels,
+        empty_expressions,
+        *zero_prefixes,
     ):
         for key in ("ingressControllerFrom", "extraIngressFrom"):
             error = refusal({"networkPolicy": {"enabled": True, key: [bad_peer]}})
@@ -526,6 +568,14 @@ def test_schema_accepts_wide_rules_that_say_so() -> None:
         render({"networkPolicy": {"enabled": True, "extraIngressFrom": [every_pod]}})
     )
     assert every_pod in rendered["seaweedfs"]["ingress"][0]["from"]
+    ranges = [
+        {"ipBlock": {"cidr": cidr}}
+        for cidr in ("0.0.0.0/0", "::/0", "10.0.0.0/8", "10.20.0.15/32", "fd00::/10")
+    ]
+    rendered = policies(
+        render({"networkPolicy": {"enabled": True, "ingressControllerFrom": ranges}})
+    )
+    assert rendered["services"]["ingress"][0]["from"][-len(ranges) :] == ranges
 
 
 def test_services_pod_waits_for_no_store() -> None:

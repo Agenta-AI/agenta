@@ -2205,17 +2205,19 @@
     },
     "networkPolicySelector": {
       "type": "object",
-      "description": "A Kubernetes label selector. An explicit {} selects everything. A null matchLabels would do the same, so it is refused.",
+      "description": "A Kubernetes label selector. An empty selector {} selects everything and is the only way to say so. A null or empty matchLabels and an empty matchExpressions would do the same, so they are refused.",
       "additionalProperties": false,
       "properties": {
         "matchLabels": {
           "type": "object",
+          "minProperties": 1,
           "additionalProperties": {
             "type": "string"
           }
         },
         "matchExpressions": {
           "type": "array",
+          "minItems": 1,
           "items": {
             "type": "object",
             "required": [
@@ -2266,7 +2268,9 @@
           ],
           "properties": {
             "cidr": {
-              "type": "string"
+              "type": "string",
+              "description": "An address range. Kubernetes reads every range with the prefix /0 as every address, so /0 is accepted only in 0.0.0.0/0 and ::/0.",
+              "pattern": "^(0\\.0\\.0\\.0/0|::/0|.+/0*[1-9][0-9]*)$"
             },
             "except": {
               "type": "array",

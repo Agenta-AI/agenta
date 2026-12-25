@@ -801,6 +801,9 @@ agenta.unsandboxedCodeAllowed or agenta.sandboxRequired.
    request, so the services pod cannot have an internal one. Without an
    internal api address, the services pod calls the api through the
    release's own Ingress, and the policy can block that route.
+
+   Kubernetes reads a policy port without a value as every port. A blank
+   port value of a component becomes such a port, so it stops the render.
    ================================================================ */}}
 {{- define "agenta.validateNetworkPolicy" -}}
 {{- $values := include "agenta.values" . | fromYaml -}}
@@ -832,5 +835,13 @@ agenta.unsandboxedCodeAllowed or agenta.sandboxRequired.
 {{- end -}}
 {{- if and $networkPolicy.ingressControllerFrom (not $networkPolicy.enabled) -}}
 {{- fail "\n\nCONFIGURATION ERROR: networkPolicy.ingressControllerFrom needs networkPolicy.enabled: true. Set both, or remove networkPolicy.ingressControllerFrom.\n" -}}
+{{- end -}}
+{{- if $networkPolicy.enabled -}}
+{{- range $name, $target := include "agenta.networkPolicy.callers" . | fromYaml -}}
+{{- $port := $target.port | toString -}}
+{{- if or (not (regexMatch "^[1-9][0-9]{0,4}$" $port)) (gt (int $port) 65535) -}}
+{{- fail (printf "\n\nCONFIGURATION ERROR: networkPolicy.enabled needs a port number from 1 to 65535 for each pod that a policy covers, and the port of %s is empty or not such a number. Correct the port value of that component, or remove it to use the default.\n" $name) -}}
+{{- end -}}
+{{- end -}}
 {{- end -}}
 {{- end }}
