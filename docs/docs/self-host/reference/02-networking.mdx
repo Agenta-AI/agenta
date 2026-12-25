@@ -119,7 +119,7 @@ These variables control how external users access Agenta:
 | `AGENTA_API_URL` | API endpoint | `http://localhost/api` | External API URL |
 | `AGENTA_WEB_URL` | Frontend URL | `http://localhost` | External frontend URL |
 | `AGENTA_SERVICES_URL` | Services URL | `http://localhost/services` | External services URL template |
-| `AGENTA_API_INTERNAL_URL` | Internal API URL between services and backend | `http://api:8000/api` | Internal API URL |
+| `AGENTA_API_INTERNAL_URL` | API address for calls inside the deployment | `http://api:8000` | Services connects to this address directly and never through `HTTP_PROXY`, `HTTPS_PROXY` or `ALL_PROXY`. If you set it to the same value as `AGENTA_API_URL`, services calls the public address |
 | `DOCKER_NETWORK_MODE` | Docker network mode hint for runtime URL logic | `bridge` | Should be `bridge` for compose-based deployments |
 
 ### Internal Service Communication
@@ -135,7 +135,7 @@ These variables configure how containers communicate internally. Use `REDIS_URI`
 | `REDIS_URI_VOLATILE` | Redis for caches/channels | `redis://redis-volatile:6379/0` | Falls back to `REDIS_URI` |
 | `REDIS_URI_DURABLE` | Redis for queues/streams | `redis://redis-durable:6381/0` | Falls back to `REDIS_URI` |
 | `SUPERTOKENS_CONNECTION_URI` | Auth service | `http://supertokens:3567` | SuperTokens service URL |
-| `AGENTA_RUNNER_INTERNAL_URL` | Runner URL | `http://runner:8765` | Points the Services API (runs) and the platform API (Stop, kill) at the agent runner; default in compose, generated from `agentRunner.*` in Helm |
+| `AGENTA_RUNNER_INTERNAL_URL` | Runner URL | `http://runner:8765` | Points the Services API (runs) and the platform API (Stop, kill) at the agent runner; default in compose, generated from `agentRunner.*` in Helm. Services, the API and the workers connect to the runner directly and never through `HTTP_PROXY`, `HTTPS_PROXY` or `ALL_PROXY` |
 
 :::note Daytona sandboxes and the store tunnel
 Compose deployments using Daytona remote sandboxes require the `with-tunnel` compose profile, which starts an ngrok tunnel (it needs an `NGROK_AUTHTOKEN`). The remote sandbox mounts durable storage over the public internet, so the store endpoint must be reachable. Railway and Kubernetes deployments expose the store endpoint publicly and do not need ngrok.
@@ -236,7 +236,7 @@ docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml \
 
 The answer is `200`.
 
-**Helm.** The runner calls `agenta.apiInternalUrl`. When it is unset, the chart sets `http://<fullname>-api:8000` (`http://agenta-api:8000` for release `agenta`). Test it from the runner pod (release `agenta`, namespace `agenta`):
+**Helm.** The runner calls `agenta.apiInternalUrl`. When it is unset, the chart sets `http://<fullname>-api:<api port>` (`http://agenta-api:8000` for release `agenta`). With `api.enabled: false`, the runner calls `agenta.apiUrl`. Test it from the runner pod (release `agenta`, namespace `agenta`):
 
 ```bash
 kubectl -n agenta exec deploy/agenta-runner -- \
