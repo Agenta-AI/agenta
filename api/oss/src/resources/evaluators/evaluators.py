@@ -453,7 +453,7 @@ evaluators = [
                 "x-ag-ui-advanced": True,
             },
         },
-        "description": "Compares configured fields in expected JSON against LLM output. Each field becomes a separate metric (0 or 1), with an aggregate_score showing the percentage of matching fields. Useful for entity extraction validation.",
+        "description": "Compares configured fields in expected JSON against LLM output. Each field becomes a separate metric (0 or 1), with an aggregate_score showing the percentage of matching fields. A field that is missing from the expected JSON is not scored. Useful for entity extraction validation.",
         "requires_testcase": "always",
         "requires_trace": "always",
         "oss": True,
