@@ -1,53 +1,33 @@
 /**
  * Per-session mount isolation for the LOCAL sandbox provider: the runner's decision about it.
  *
- * ============================================================================================
- * WHY A SCRIPT REPLACES THE DAEMON BINARY
- * ============================================================================================
+ * On the local provider every session's drives are geesefs-mounted in the runner's own mount
+ * namespace, and everything a session runs is a descendant of the runner. So a session's shell can
+ * reach every other session's drives. The fix is to start those programs inside a private mount
+ * namespace that shows them only their own.
  *
- * On the local provider every session's drive is geesefs-mounted under ONE shared root, in the
- * runner's own mount namespace, and the harness runs as an ordinary descendant of the daemon. So
- * a session's shell can reach every other session's drive. The fix is to start the daemon inside
- * a private mount namespace that shows it only its own drive.
+ * `scripts/session-mount-namespace.sh` builds that namespace and then `exec`s the program in place,
+ * so the PID and the process group stay the same. This module holds the DECISION and the variable
+ * names; the script holds the mechanism. The sandbox-agent library builds the daemon's argv itself
+ * and offers no hook to prepend a command, so for the daemon the script takes the place of the
+ * binary.
  *
- * That has to happen in the daemon's own process, before it starts, and the sandbox-agent library
- * builds the daemon's argv itself: there is no hook to prepend `unshare` or any other command to
- * it. The one thing the runner does control is WHICH executable the library spawns. So the runner
- * points it at `scripts/session-mount-namespace.sh`, a static shell script that builds the
- * namespace from environment variables and then `exec`s the real daemon in place. `exec` keeps
- * the PID and the process group, so the library's group-kill teardown is unaffected.
+ * EVERY local run goes through the script, isolated or not. The runner holds CAP_SYS_ADMIN so that
+ * it can build namespaces, and the script strips it: an agent that inherited it could unmount the
+ * cover it is confined by.
  *
- * This module holds only the DECISION and the variable names. The script holds the mechanism, and
- * its header explains the namespace it builds and what it deliberately leaves shared.
- *
- * ============================================================================================
- * WHY EVERY LOCAL RUN GOES THROUGH THE SCRIPT, EVEN WITH NOTHING TO ISOLATE
- * ============================================================================================
- *
- * The runner holds CAP_SYS_ADMIN so that it CAN build the namespace, and it holds it for every
- * local session, not only the ones with a drive. An agent that inherited it could unmount the
- * cover it is confined by, so the script strips every capability before it becomes the daemon.
- * That step is unconditional, which is why a run with no durable mount still gets a plan — one
- * whose isolation flag is off. Only a Daytona run, whose daemon this runner does not spawn, and a
- * deployment whose image predates the script, are left alone entirely.
- *
- * ============================================================================================
- * WHY EVERY REFUSAL FAILS CLOSED TO "NO ISOLATION"
- * ============================================================================================
- *
- * A wrong isolation plan is worse than none: covering the shared root and then binding the wrong
- * path back would hand the session an empty or foreign cwd, which reads to a user as lost work.
- * So each precondition below refuses the whole plan and spawns the daemon exactly as before,
- * rather than isolating on a guess. The script itself fails open the same way for the conditions
- * only it can see (no `unshare`, a host that forbids unprivileged user namespaces).
+ * A host that cannot create a namespace runs the session without one and says so, unless
+ * `AGENTA_RUNNER_MOUNT_ISOLATION=required`. That choice is made here, from a probe. Once the script
+ * is asked to isolate it either does or refuses to start, so "isolated" in the log is always true.
  */
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { dirname, isAbsolute, join } from "node:path";
+import { dirname, join } from "node:path";
 
 import { PKG_ROOT } from "./daemon.ts";
+import { LOCAL_DURABLE_MOUNT_ROOT } from "./run-plan.ts";
 
-/** Absolute path of the REAL sandbox-agent daemon the script execs once the namespace is up. */
+/** Absolute path of the program the script execs: the sandbox-agent daemon, or a shell. */
 export const SESSION_DAEMON_BINARY_ENV_VAR = "AGENTA_SESSION_DAEMON_BINARY";
 /** `"1"` turns isolation on. Any other value makes the script exec the daemon unchanged. */
 export const SESSION_MOUNT_ISOLATION_ENV_VAR = "AGENTA_SESSION_MOUNT_ISOLATION";
@@ -66,13 +46,8 @@ export const SESSION_MOUNT_NAMESPACE_SCRIPT = join(
 
 /**
  * The shared root that this session's durable cwd hangs off: the cwd with its last two segments
- * (`<project_id>/<mount_id>`) removed.
- *
- * DERIVED, not imported from the durable-mount-root constant, on purpose. The root differs by
- * provider (`/var/lib/agenta/mounts` locally, `/home/sandbox/agenta/mounts` on Daytona) and an
- * optional per-deployment storage namespace can sit between them. Deriving it from the path the
- * runner actually mounted keeps the covered root and the kept path provably consistent; a
- * constant would silently cover the wrong directory the moment either shape changed.
+ * (`<project_id>/<mount_id>`) removed. Derived, because an optional per-deployment storage
+ * namespace can sit between the durable root and those segments.
  */
 export function sharedMountRootOf(durableCwd: string): string {
   return dirname(dirname(durableCwd));
@@ -81,11 +56,15 @@ export function sharedMountRootOf(durableCwd: string): string {
 export interface SessionMountNamespaceInput {
   /** The resolved sandbox-agent daemon binary, or undefined when resolution found none. */
   daemonBinary: string | undefined;
-  /** The COMMITTED durable cwd mountpoint. Undefined when no local mount landed. */
-  mountedCwd: string | undefined;
-  /** The COMMITTED agent mountpoint, when this run has one. */
-  agentMountedPath: string | undefined;
-  isDaytona: boolean;
+  /** The run's drives are mounted on this host, next to its daemon (the `local` provider). */
+  driveOnRunner: boolean;
+  /**
+   * The working folder. Under the durable root for a session with its own folder, mounted or not
+   * (a failed mount leaves a plain folder there); a scratch folder in /tmp otherwise.
+   */
+  cwd: string;
+  /** Where the run's drives are mounted. A drive that failed to mount is not in the list. */
+  drivePaths: readonly string[];
   isolationPolicy?: "auto" | "required";
   /** Overridable for tests; defaults to the script shipped with the package. */
   scriptPath?: string;
@@ -96,22 +75,15 @@ export interface SessionMountNamespaceInput {
 }
 
 export interface SessionMountNamespacePlan {
-  /** What the sandbox provider must spawn INSTEAD of the daemon binary. */
+  /** What the caller must spawn INSTEAD of the program. */
   binaryPath: string;
-  /** Daemon environment entries the script reads. */
+  /** Environment entries the script reads. */
   env: Record<string, string>;
-  /**
-   * The script was given a root to cover and paths to keep, so the daemon will see only its own
-   * drive. False means the script will only strip capabilities.
-   */
+  /** The program sees only its own drives. False means the script only strips capabilities. */
   isolates: boolean;
   /**
-   * Why this run is not isolated, ready to log. Present exactly when `isolates` is false.
-   *
-   * The runner has to be the one that says this. The script's own fail-open warning goes to the
-   * daemon's stderr, which the sandbox-agent library does not surface, so on a host that cannot
-   * isolate the downgrade was invisible in the runner log — found in live verification, and the
-   * exact silent downgrade the script's warning exists to prevent.
+   * Why this run is not isolated, ready to log. Present exactly when `isolates` is false. The
+   * runner has to say it: the daemon's stderr is not surfaced by the sandbox-agent library.
    */
   isolationSkipped?: string;
 }
@@ -123,8 +95,7 @@ const hasWhitespace = (path: string): boolean => /\s/.test(path);
  * Can this process create a private mount namespace at all?
  *
  * Measured, not inferred. The two routes are the same two the script takes: CAP_SYS_ADMIN
- * directly (which the published image's entrypoint supplies as an ambient capability, and the dev
- * image has as root), or a user namespace that grants it. Guessing from the uid would be wrong in
+ * directly (which the images' entrypoint supplies as an ambient capability), or a user namespace that grants it. Guessing from the uid would be wrong in
  * both directions — a non-root process CAN hold the capability here, and a root process in a
  * container without `cap_add: SYS_ADMIN` cannot.
  *
@@ -170,63 +141,50 @@ export function resetMountNamespaceProbe(): void {
 }
 
 /**
- * Isolation arguments for this run, or a REASON string when there is nothing to isolate or
- * isolating would be wrong.
+ * What this run's namespace covers and keeps, or a REASON string when it cannot be built.
  *
- * Every refusal here means "strip capabilities but leave the mount view alone". A wrong isolation
- * plan is worse than none: covering the shared root and then binding the wrong path back would
- * hand the session an empty or foreign cwd, which reads to a user as lost work.
+ * Covering the shared root and then binding the wrong path back would hand the session an empty or
+ * foreign working folder, which reads to a user as lost work. So a path that does not have the
+ * expected shape refuses the whole plan.
  */
 function planIsolation(
   input: SessionMountNamespaceInput,
 ): { root: string; keepPaths: string[] } | string {
-  // No committed durable cwd means an ephemeral scratch directory: not under the shared root, not
-  // shared with anyone, and nothing to bind back once the root is covered.
-  const mountedCwd = input.mountedCwd;
-  if (!mountedCwd) return "this run has no durable mount to confine";
-  if (!isAbsolute(mountedCwd)) {
-    return `the durable cwd '${mountedCwd}' is not an absolute path`;
-  }
-
-  const keepPaths = [mountedCwd];
-  if (input.agentMountedPath) keepPaths.push(input.agentMountedPath);
-
-  const root = sharedMountRootOf(mountedCwd);
+  // A scratch folder is outside the root and needs no bind; the run must still not see the drives
+  // under the root, so the root is covered all the same.
+  const durable = input.cwd.startsWith(`${LOCAL_DURABLE_MOUNT_ROOT}/`);
+  const root = durable
+    ? sharedMountRootOf(input.cwd)
+    : `${LOCAL_DURABLE_MOUNT_ROOT}/mounts`;
+  const keepPaths = [...(durable ? [input.cwd] : []), ...input.drivePaths];
   // The script separates the keep list on whitespace, so a path containing a space would be read
-  // as two paths and bind something the session does not own. Refuse rather than mis-bind.
-  if (keepPaths.some(hasWhitespace) || hasWhitespace(root)) {
+  // as two paths and bind something the session does not own.
+  if ([root, ...keepPaths].some(hasWhitespace)) {
     return "a mounted path contains whitespace, which the script would read as two paths";
   }
-  // Never cover `/`, and never cover a root the cwd does not actually live under: either would
-  // tmpfs over paths this session needs and leave the harness looking at an empty filesystem.
-  if (root === "/" || !mountedCwd.startsWith(`${root}/`)) {
-    return `the shared root derived from '${mountedCwd}' is not a directory this session lives under`;
+  // The durable root also holds the runner's own state, which is not this module's to cover.
+  if (!root.startsWith(`${LOCAL_DURABLE_MOUNT_ROOT}/`)) {
+    return `the shared root derived from '${input.cwd}' is not below ${LOCAL_DURABLE_MOUNT_ROOT}`;
   }
   if (!(input.canIsolate ?? canCreateMountNamespace)()) {
     return (
       `this runner cannot create a mount namespace on this host, so every session's drive ` +
       `under ${root} stays visible to this session's agent, which can read, modify and delete ` +
-      `drives it does not own. The published image grants the capability from its entrypoint; a ` +
-      `container started under an operator uid cannot be granted it, and unprivileged user ` +
-      `namespaces are refused here (on Ubuntu 23.10+ see kernel.apparmor_restrict_unprivileged_userns)`
+      `drives it does not own. Its container does not have the SYS_ADMIN capability, or sets ` +
+      `no-new-privileges, and unprivileged user namespaces are refused here (on Ubuntu 23.10+ see kernel.apparmor_restrict_unprivileged_userns)`
     );
   }
-
   return { root, keepPaths };
 }
 
 /**
- * Decide how this run's daemon should be started.
- *
- * Returns `null` to mean "change nothing": spawn the daemon exactly as the runner did before this
- * mechanism existed.
+ * Decide how this run's programs are started. Returns `null` when this runner starts none: the
+ * harness or its commands run in a remote sandbox.
  */
 export function planSessionMountNamespace(
   input: SessionMountNamespaceInput,
 ): SessionMountNamespacePlan | null {
-  // A Daytona session already owns its whole sandbox, so there is no sibling drive to hide from it
-  // and no local daemon process for this runner to wrap.
-  if (input.isDaytona) return null;
+  if (!input.driveOnRunner) return null;
   // The local provider resolves the daemon binary itself and reports a clear error when it cannot;
   // pre-empting that here would replace a precise message with a confusing one about a script.
   if (!input.daemonBinary) return null;
@@ -238,39 +196,35 @@ export function planSessionMountNamespace(
     throw new Error("Local session privilege-drop script is missing");
   }
 
-  const isolation = planIsolation(input);
-  const isolates = typeof isolation !== "string";
   const policy =
     input.isolationPolicy ??
-    process.env.AGENTA_RUNNER_MOUNT_ISOLATION ??
-    "auto";
+    (process.env.AGENTA_RUNNER_MOUNT_ISOLATION || "auto");
   if (policy !== "auto" && policy !== "required") {
     throw new Error("AGENTA_RUNNER_MOUNT_ISOLATION must be auto or required");
   }
-  if (policy === "required" && !isolates) {
-    throw new Error(`Required local mount isolation unavailable: ${isolation}`);
+  const isolation = planIsolation(input);
+  if (typeof isolation === "string") {
+    if (policy === "required") {
+      throw new Error(`Required local mount isolation unavailable: ${isolation}`);
+    }
+    return {
+      binaryPath: scriptPath,
+      isolates: false,
+      isolationSkipped: isolation,
+      env: {
+        [SESSION_DAEMON_BINARY_ENV_VAR]: input.daemonBinary,
+        [SESSION_MOUNT_ISOLATION_ENV_VAR]: "0",
+      },
+    };
   }
-
   return {
     binaryPath: scriptPath,
-    isolates,
-    ...(isolates ? {} : { isolationSkipped: isolation as string }),
+    isolates: true,
     env: {
-      ...(policy === "required"
-        ? { AGENTA_RUNNER_MOUNT_ISOLATION: policy }
-        : {}),
       [SESSION_DAEMON_BINARY_ENV_VAR]: input.daemonBinary,
-      [SESSION_MOUNT_ISOLATION_ENV_VAR]: isolates ? "1" : "0",
-      ...(isolates
-        ? {
-            [SESSION_MOUNT_ROOT_ENV_VAR]: (
-              isolation as { root: string; keepPaths: string[] }
-            ).root,
-            [SESSION_MOUNT_KEEP_PATHS_ENV_VAR]: (
-              isolation as { root: string; keepPaths: string[] }
-            ).keepPaths.join(" "),
-          }
-        : {}),
+      [SESSION_MOUNT_ISOLATION_ENV_VAR]: "1",
+      [SESSION_MOUNT_ROOT_ENV_VAR]: isolation.root,
+      [SESSION_MOUNT_KEEP_PATHS_ENV_VAR]: isolation.keepPaths.join(" "),
     },
   };
 }
