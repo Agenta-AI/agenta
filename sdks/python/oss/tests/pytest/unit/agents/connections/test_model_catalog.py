@@ -146,8 +146,8 @@ def test_gemini_3_7_flash_is_published_with_its_display_name():
     assert entry["provider"] == "gemini"
     assert entry["source"] == "pi_generated"
     assert entry["context_window"] == 1048576
-    assert entry["pricing"]["input_per_mtok"] == 0.75
-    assert entry["pricing"]["output_per_mtok"] == 3.75
+    assert entry["pricing"]["input_per_mtok"] == 1.5
+    assert entry["pricing"]["output_per_mtok"] == 7.5
 
 
 def test_gemini_3_6_flash_is_published_with_its_display_name():

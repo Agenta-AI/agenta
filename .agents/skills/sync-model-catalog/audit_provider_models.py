@@ -85,7 +85,7 @@ TIERS: Dict[str, List[tuple]] = {
         ("balanced", r"^gemini-[\d.]+-flash(-preview)?$"),
         ("largest", r"^gemini-[\d.]+-(pro|argon|carbon)(-preview)?$"),
         ("large", r"^gemini-[\d.]+-neon$"),
-        ("everyday", r"^gemini-[\d.]+-hydrogen$"),
+        ("everyday", r"^gemini-([\d.]+-hydrogen|helium)$"),
         ("small", r"^gemini-[\d.]+-flash-lite(-preview)?$"),
     ],
 }
@@ -467,7 +467,7 @@ def append_to_list(source: str, variable: str, key: str, ids: List[str]) -> str:
 
 def render_overlay_entry(model_id: str, entry: Dict[str, Any]) -> str:
     fields = []
-    for name in ("label", "description"):
+    for name in ("label", "tagline", "description"):
         if name in entry:
             fields.append(
                 f'      "{name}": {json.dumps(entry[name], ensure_ascii=False)}'
