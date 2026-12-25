@@ -119,7 +119,7 @@ These variables control how external users access Agenta:
 | `AGENTA_API_URL` | API endpoint | `http://localhost/api` | External API URL |
 | `AGENTA_WEB_URL` | Frontend URL | `http://localhost` | External frontend URL |
 | `AGENTA_SERVICES_URL` | Services URL | `http://localhost/services` | External services URL template |
-| `AGENTA_API_INTERNAL_URL` | API address for calls inside the deployment | `http://api:8000` | Services connects to this address directly and never through `HTTP_PROXY`, `HTTPS_PROXY` or `ALL_PROXY`. If you set it to the same value as `AGENTA_API_URL`, services calls the public address |
+| `AGENTA_API_INTERNAL_URL` | API address for calls inside the deployment | `http://api:8000` | Services connects to this address directly and never through `HTTP_PROXY`, `HTTPS_PROXY` or `ALL_PROXY`. To make services call the public address, set it to the same value as `AGENTA_API_URL` for the `services` container only: in Docker Compose, in the `environment` of `services` in an override file; in Helm, in `services.env`. The Compose env file and `agenta.apiInternalUrl` also change it for the runner and the web app |
 | `DOCKER_NETWORK_MODE` | Docker network mode hint for runtime URL logic | `bridge` | Should be `bridge` for compose-based deployments |
 
 ### Internal Service Communication
