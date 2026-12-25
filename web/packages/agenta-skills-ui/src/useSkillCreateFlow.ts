@@ -54,9 +54,13 @@ const focusName = () =>
 /** The state of a new skill: the step, the draft, an upload's picks, and the writes. */
 export function useSkillCreateFlow({
     projectId,
+    onAdded,
     onCreated,
 }: {
     projectId: string
+    /** Each skill as soon as it is made, also when others of the same upload fail. */
+    onAdded?: (skills: CreatedSkill[]) => void
+    /** Every picked skill is made. */
     onCreated: (created: CreatedSkill[]) => void
 }) {
     const t = useT(skillsEditorCatalog)
@@ -169,16 +173,18 @@ export function useSkillCreateFlow({
             const created = await createOne(content.data)
             // Stays busy: editing is locked while the host navigates away.
             setDone(true)
+            onAdded?.([created])
             onCreated([created])
             invalidateSkillsListCache()
             return "done"
         } catch (err) {
             const reason = refusalOf(err)
-            setError(reason ?? t("skills.editor.createFailed"))
+            // The host shows any other failure as a toast with Retry.
+            setError(reason)
             setBusy(false)
             return reason ? "invalid" : "failed"
         }
-    }, [createOne, draft, onCreated, t])
+    }, [createOne, draft, onAdded, onCreated, t])
 
     /** Creates every picked skill; the ones that fail stay on the step, still picked. */
     const importUploads = useCallback(async (): Promise<SkillWriteResult> => {
@@ -187,16 +193,19 @@ export function useSkillCreateFlow({
         setBusy(true)
         setError(null)
         const failed: KeyedCandidate[] = []
+        const added: CreatedSkill[] = []
         for (const candidate of chosen) {
             try {
-                createdSoFar.current.push(
-                    await createOne(toSkillContent(toSkillDraft({...candidate.skill}))),
-                )
+                added.push(await createOne(toSkillContent(toSkillDraft({...candidate.skill}))))
             } catch {
                 failed.push(candidate)
             }
         }
-        if (failed.length < chosen.length) invalidateSkillsListCache()
+        createdSoFar.current.push(...added)
+        if (added.length) {
+            invalidateSkillsListCache()
+            onAdded?.(added)
+        }
         setBusy(false)
         if (failed.length) {
             setError(t("skills.editor.notAdded", {count: failed.length}))
@@ -209,7 +218,7 @@ export function useSkillCreateFlow({
         setDone(true)
         onCreated(created)
         return "done"
-    }, [candidates, createOne, onCreated, picked, t])
+    }, [candidates, createOne, onAdded, onCreated, picked, t])
 
     const uploadCandidates = useMemo<SkillCandidate[]>(
         () =>

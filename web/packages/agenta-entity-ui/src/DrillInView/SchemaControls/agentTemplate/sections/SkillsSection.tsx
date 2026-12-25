@@ -79,7 +79,7 @@ function SkillRows({
                 {t("skills.agent.emptySection")}
             </EmptyRow>
         )
-    const builtIn: RowBadge = {kind: "status", tone: "default", label: "Agenta"}
+    const builtIn: RowBadge = {kind: "status", tone: "default", label: t("skills.agent.byAgenta")}
     return skills.map((skill, index) => {
         const {name, description} = describeSkill(skill)
         const badge = isStaticSkill(skill) ? builtIn : statusBadge(skillStatusFor?.(skill, index))

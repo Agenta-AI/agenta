@@ -61,7 +61,14 @@ interface CatalogRow {
     state: "connected" | "needs-sign-in" | "offered"
 }
 
-export const ProviderCatalogBody = ({open}: {open: OpenProviderView}) => {
+export const ProviderCatalogBody = ({
+    open,
+    promptsOnly = false,
+}: {
+    open: OpenProviderView
+    /** Prompts run on API keys only: no subscription and no model of Agenta. */
+    promptsOnly?: boolean
+}) => {
     const t = useT(
         providerListCatalog,
         providerDrawerCatalog,
@@ -73,8 +80,8 @@ export const ProviderCatalogBody = ({open}: {open: OpenProviderView}) => {
     const vault = useAtomValue(vaultSecretsQueryAtom)
     const builtinEndpoints = useAtomValue(builtinModelEndpointsQueryAtom).data
     const list = useMemo(
-        () => buildModelProviderList({connections, builtinEndpoints}),
-        [connections, builtinEndpoints],
+        () => buildModelProviderList({connections, builtinEndpoints, promptsOnly}),
+        [connections, builtinEndpoints, promptsOnly],
     )
     const failed = vault.isError && !connections.length
     const term = query.trim()
@@ -143,13 +150,16 @@ export const ProviderCatalogBody = ({open}: {open: OpenProviderView}) => {
         })
         return [
             {label: t("common.connected"), rows: connected},
-            {label: t("settings.providers.subscriptions"), rows: subscriptions},
+            {
+                label: t("settings.providers.subscriptions"),
+                rows: promptsOnly ? [] : subscriptions,
+            },
             {label: t("entityUi.providerList.apiKeys"), rows: MODEL_PROVIDERS.map(offer)},
             {label: t("settings.providers.cloudPlatforms"), rows: CLOUD_PLATFORMS.map(offer)},
         ]
             .map((group) => ({...group, rows: group.rows.filter(matches)}))
             .filter((group) => group.rows.length)
-    }, [connections, list, open, term, t])
+    }, [connections, list, open, promptsOnly, term, t])
 
     if (vault.isPending) return <ProviderCatalogSkeleton />
 

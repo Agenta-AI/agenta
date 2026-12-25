@@ -16,7 +16,8 @@ const TOAST_ID = "pane-save"
 /** A failed save shows one toast with Retry, which stays until a save works. */
 export function usePaneSaveToast(status: PaneSaveStatus): void {
     const t = useT(commonCatalog)
-    const {show, dismiss} = usePaneToast()
+    // Another item's bar has its own status: this one's toast leaves with it.
+    const {show, dismiss} = usePaneToast(TOAST_ID)
     const reason = status.kind === "failed" ? status.reason : null
     const retry = useRef<(() => void) | null>(null)
     retry.current = status.kind === "failed" ? status.onRetry : null
@@ -37,13 +38,6 @@ export function usePaneSaveToast(status: PaneSaveStatus): void {
             dismiss(TOAST_ID)
         }
     }, [reason, status.kind, retryLabel, show, dismiss])
-    // Another item's bar has its own status: this one's toast leaves with it.
-    useEffect(
-        () => () => {
-            if (pinned.current) dismiss(TOAST_ID)
-        },
-        [dismiss],
-    )
 }
 
 /** Saving, or "Not saved" as a button that tries again, with the toast. At rest it draws nothing. */

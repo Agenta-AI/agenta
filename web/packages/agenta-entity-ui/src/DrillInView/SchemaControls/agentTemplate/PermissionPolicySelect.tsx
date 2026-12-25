@@ -2,7 +2,7 @@ import {Fragment} from "react"
 
 import {useT} from "@agenta/i18n"
 import permissionDrawerCatalog from "@agenta/i18n/catalogs/entityUi.permissionDrawer"
-import {SimpleTooltip} from "@agenta/ui/composed"
+import {PART, SimpleTooltip} from "@agenta/ui/composed"
 import {
     cn,
     Select,
@@ -37,6 +37,7 @@ export interface PermissionPolicySelectProps {
     variant?: "field" | "row" | "group"
     tone?: "default" | "destructive"
     "aria-label"?: string
+    "aria-describedby"?: string
 }
 
 /** What the agent may do on its own: one word per choice, its help in a tooltip. */
@@ -49,6 +50,7 @@ export function PermissionPolicySelect({
     variant = "field",
     tone = "default",
     "aria-label": ariaLabel,
+    "aria-describedby": describedBy,
 }: PermissionPolicySelectProps) {
     const t = useT(permissionDrawerCatalog)
     const row = variant === "row"
@@ -59,12 +61,15 @@ export function PermissionPolicySelect({
                 variant={variant === "field" ? "default" : "ghost"}
                 size={row ? "sm" : "default"}
                 className={cn(
-                    variant === "group" &&
-                        "min-h-row-single w-full rounded-lg px-2 text-label font-medium in-data-[part-size=phone]:min-h-11",
+                    variant === "group" && [
+                        "min-h-row-single w-full rounded-lg px-2 text-label font-medium",
+                        PART.touch,
+                    ],
                     row &&
-                        "h-7 w-auto gap-2 px-2 font-medium focus-ring hover:bg-accent disabled:bg-transparent",
+                        "h-control-sm w-auto gap-2 px-2 font-medium focus-ring hover:bg-accent disabled:bg-transparent",
                     tone === "destructive" && "text-destructive [&_.ag-caret]:text-destructive",
                 )}
+                aria-describedby={describedBy}
                 aria-label={
                     ariaLabel ?? (id ? undefined : t("entityUi.permissionDrawer.permissionPolicy"))
                 }

@@ -18,16 +18,7 @@ export {
     usePaneFeatures,
     type PaneFeatures,
 } from "./features"
-export {
-    clampPaneWidth,
-    PANE_DEFAULT_WIDTH,
-    PANE_FLOAT_BELOW,
-    PANE_MAX_WIDTH,
-    PANE_MIN_WIDTH,
-    PANE_NARROW_BELOW,
-    paneMode,
-    type PaneModeInput,
-} from "./paneMode"
+export {clampPaneWidth, PANE_DEFAULT_WIDTH, paneMode, type PaneModeInput} from "./paneMode"
 export {PaneLayoutProvider, useIsPanePhone, usePaneLayout, usePaneMode} from "./layoutContext"
 export {PaneFrame, type PaneFrameProps} from "./PaneFrame"
 export {isFreeEscape} from "./escape"
@@ -44,7 +35,7 @@ export {PaneBody, type PaneBodyProps} from "./PaneBody"
 export {PaneFooter, PaneFooterSlotContext, type PaneFooterProps} from "./PaneFooter"
 export {PaneInnerView, PaneRoot, type PaneInnerViewProps, type PaneRootProps} from "./PaneRoot"
 export {PaneLoadView, type PaneLoadViewProps} from "./PaneLoadView"
-export {lazyPaneContent, PaneErrorBoundary, type LazyPaneContentOptions} from "./lazyPaneContent"
+export {lazyPaneContent, type LazyPaneContentOptions} from "./lazyPaneContent"
 export {
     UnsavedChangesDialog,
     type LeaveAnswer,

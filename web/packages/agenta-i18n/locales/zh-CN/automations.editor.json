@@ -55,7 +55,7 @@
     "errPickAgent": "请选择这个自动化要运行的 Agent",
     "errChooseWhen": "请选择这个自动化的运行时机",
     "errChooseEvent": "请选择触发这个自动化的事件",
-    "errAgentLoadFailed": "无法加载这个 Agent。请刷新页面后重试。",
+    "errAgentLoadFailed": "无法加载这个 Agent。",
     "createFailed": "无法创建这个自动化",
     "createFailedReconnect": "无法创建这个自动化。请重新连接应用后重试。",
     "createdOn": "自动化已创建：已开启，将在下一次预定时间运行",

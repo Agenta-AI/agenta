@@ -20,6 +20,5 @@
     "projectDrives": "Project volumes",
     "noDrivesYet": "No volumes yet",
     "askAdmin": "Ask a project admin to create one.",
-    "homeUnknown": "Could not load the agent's volumes. Try again later.",
-    "couldNotAttach": "Could not attach the volume."
+    "homeUnknown": "Could not load the agent's volumes. Try again later."
 }

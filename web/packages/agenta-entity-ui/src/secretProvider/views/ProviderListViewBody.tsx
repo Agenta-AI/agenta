@@ -25,7 +25,7 @@ import {
 import {mountedSubscriptionView, subscriptionViewOf} from "./subscriptionViews"
 
 /** The list as a view: its rows open their views one level down. */
-const ProviderListViewBody = ({target, nav}: ViewProps<ProviderListViewParams>) => {
+const ProviderListViewBody = ({params, target, nav}: ViewProps<ProviderListViewParams>) => {
     const t = useT(providerDrawerCatalog, providerListCatalog)
     useViewTitle(t("entityUi.providerDrawer.modelProviders"))
     // Leaving Model providers without a save: a model picker's follow-up for this stack is stale.
@@ -41,7 +41,7 @@ const ProviderListViewBody = ({target, nav}: ViewProps<ProviderListViewParams>) 
     // At depth 2 there is no level left, so a row's view takes the list's place.
     const openChild = <P,>(view: ViewDef<P>, params: P) =>
         void (nav.push ?? nav.replace)(view, params, target)
-    const add = () => openChild(providerAddView, {})
+    const add = () => openChild(providerAddView, {runs: params.runs})
     const phone = useIsPanePhone()
     // A phone pins the button at the bottom.
     useViewHeader({
@@ -59,6 +59,7 @@ const ProviderListViewBody = ({target, nav}: ViewProps<ProviderListViewParams>) 
     })
     return (
         <ProviderListBody
+            promptsOnly={params.runs === "prompts"}
             onAdd={add}
             onOpenMounted={(pairKey) => openChild(mountedSubscriptionView, {pairKey})}
             onOpenBuiltin={() => openChild(builtinModelsView, {})}

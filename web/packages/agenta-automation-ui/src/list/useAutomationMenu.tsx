@@ -16,7 +16,7 @@ import type {Automation} from "../automationModel"
 import {automationMenu, type AutomationMenuAction} from "./automationMenu"
 import type {AutomationRowHost} from "./AutomationRow"
 
-/** An automation's ··· menu, in a list or on a card. Not saved yet: every row is off. */
+/** An automation's ··· menu, in a list or on a card. An app trigger that is not saved yet has every row off. */
 export const useAutomationMenu = (
     automation: Automation,
     host: AutomationRowHost,

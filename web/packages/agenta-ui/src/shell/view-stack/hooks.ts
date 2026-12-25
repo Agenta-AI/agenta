@@ -1,4 +1,4 @@
-import {useContext, useEffect, useRef, type ReactNode} from "react"
+import {useContext, useEffect, useLayoutEffect, useRef, type ReactNode} from "react"
 
 import {createPortal} from "react-dom"
 
@@ -20,7 +20,8 @@ export const useViewForm = (form: ViewForm): void => {
     // The functions are read when they run; only the data decides when the form is sent again.
     const {save: _save, cancel, ...data} = form
     const signature = JSON.stringify([data, Boolean(cancel)])
-    useEffect(() => {
+    // In the commit: a form that got its child's result says so before the leave question reads it.
+    useLayoutEffect(() => {
         const {save: _, cancel: hasCancel, ...rest} = latest.current
         setForm({
             ...rest,

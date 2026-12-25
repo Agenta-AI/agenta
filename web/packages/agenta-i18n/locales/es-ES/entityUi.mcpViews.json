@@ -21,5 +21,6 @@
     "permissions": "Permisos",
     "setPermissions": "Definir permisos",
     "fixIntro": "Estos servidores necesitan atención antes de que el agente pueda usarlos.",
-    "connecting": "Conectando…"
+    "connecting": "Conectando…",
+    "saveConnectionFirst": "Guarda primero la conexión"
 }

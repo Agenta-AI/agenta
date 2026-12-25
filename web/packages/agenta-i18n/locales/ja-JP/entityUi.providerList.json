@@ -14,5 +14,10 @@
     "emptyDescription": "プロバイダーを追加すると、エージェントがそのモデルを使えます。",
     "noBuiltinModels": "現在モデルはありません。",
     "noMatchTitle": "「{{query}}」に一致するプロバイダーはありません",
-    "noMatchDescription": "別の名前をお試しください。"
+    "noMatchDescription": "別の名前をお試しください。",
+    "connectionRemoved": "この接続はもうありません。",
+    "connectionLoading": "接続を読み込み中",
+    "organization": "組織",
+    "agentsOnly": "エージェントのみ",
+    "organizationAgentsOnly": "組織の接続はエージェントでのみ使用できます。ここでは、このプロジェクトの接続を使用してください。"
 }

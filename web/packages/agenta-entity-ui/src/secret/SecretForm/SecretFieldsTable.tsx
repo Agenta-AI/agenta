@@ -15,11 +15,9 @@ import {
 import {BracketsCurly, Plus, Trash} from "@phosphor-icons/react"
 
 import {
-    coerceToType,
-    primitiveTypeOf,
+    isNumberMissing,
     PRIMITIVE_TYPES,
-    textToValue,
-    valueToText,
+    retypeRow,
     type KvRow,
     type PrimitiveType,
 } from "./primitives"
@@ -43,11 +41,10 @@ const ValueCell = ({
 }: {
     row: KvRow
     label: string
-    onChange: (value: KvRow["value"]) => void
+    onChange: (text: string) => void
 }) => {
     const t = useT(secretFormCatalog)
-    const type = primitiveTypeOf(row.value)
-    switch (type) {
+    switch (row.type) {
         case "null":
             return (
                 <span className="flex h-full items-center px-2.5 font-mono text-field-md text-muted-foreground">
@@ -56,10 +53,7 @@ const ValueCell = ({
             )
         case "boolean":
             return (
-                <Select
-                    value={String(row.value)}
-                    onValueChange={(next) => onChange(textToValue(next, "boolean"))}
-                >
+                <Select value={row.text} onValueChange={onChange}>
                     <SelectTrigger className={FIELD} aria-label={label}>
                         <SelectValue />
                     </SelectTrigger>
@@ -76,11 +70,12 @@ const ValueCell = ({
                     className={FIELD}
                     aria-label={label}
                     placeholder={t("entityUi.secretForm.valuePlaceholder")}
-                    type={type === "number" ? "number" : "text"}
+                    inputMode={row.type === "number" ? "decimal" : undefined}
+                    aria-invalid={(row.text !== "" && isNumberMissing(row)) || undefined}
                     autoComplete="off"
                     spellCheck={false}
-                    value={valueToText(row.value)}
-                    onChange={(event) => onChange(textToValue(event.target.value, type))}
+                    value={row.text}
+                    onChange={(event) => onChange(event.target.value)}
                 />
             )
     }
@@ -166,17 +161,15 @@ export const SecretFieldsTable = ({
                                     <ValueCell
                                         row={row}
                                         label={valueLabel(row, index)}
-                                        onChange={(value) => updateRow(index, {value})}
+                                        onChange={(text) => updateRow(index, {text})}
                                     />
                                 </div>
                                 <div className={CELL}>
                                     <Select
-                                        value={primitiveTypeOf(row.value)}
+                                        value={row.type}
                                         onValueChange={(next) => {
                                             if (isPrimitiveType(next))
-                                                updateRow(index, {
-                                                    value: coerceToType(row.value, next),
-                                                })
+                                                updateRow(index, retypeRow(row, next))
                                         }}
                                     >
                                         <SelectTrigger

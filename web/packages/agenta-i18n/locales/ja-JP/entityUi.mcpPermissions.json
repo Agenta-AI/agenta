@@ -8,8 +8,9 @@
     "notAnswering": "サーバーが応答しませんでした。",
     "refused": "サーバーの応答 {{status}}：{{message}}",
     "noToolsYetBody": "このサーバーはツールを提供していません。",
-    "toolInheritHelp": "サーバーの設定を使用",
     "signInExpired": "サインインの期限切れ",
     "notSignedIn": "未サインイン",
-    "unreachable": "到達不能"
+    "unreachable": "到達不能",
+    "inheritValue": "継承 ({{value}})",
+    "rulesMakeOthersAsk": "1 つのツールにルールがあると、ほかのすべてのツールは確認を求めます。"
 }

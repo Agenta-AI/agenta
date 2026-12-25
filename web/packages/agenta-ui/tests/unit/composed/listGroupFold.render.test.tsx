@@ -62,4 +62,37 @@ describe("ListGroup foldKey", () => {
         settle()
         expect(container.childElementCount).toBe(0)
     })
+
+    it("a row that leaves gives its focus to the next row, the one before, then the pane", () => {
+        const Pane = ({rows}: {rows: string[]}) => (
+            <div data-pane="">
+                <ListGroup label={{children: "Added"}} foldKey="">
+                    {rows.map((row) => (
+                        <p key={row}>
+                            <button>{row}</button>
+                        </p>
+                    ))}
+                </ListGroup>
+                <button>after</button>
+            </div>
+        )
+        const {container, rerender} = render(<Pane rows={["a", "b", "c"]} />)
+        const focused = () => document.activeElement?.textContent
+        const rows = [...container.querySelectorAll("button")]
+        rows[1].focus()
+        rerender(<Pane rows={["a", "c"]} />)
+        expect(focused()).toBe("c")
+        settle()
+        rerender(<Pane rows={["a"]} />)
+        expect(focused()).toBe("a")
+        settle()
+        rerender(<Pane rows={[]} />)
+        expect(focused()).toBe("after")
+    })
+
+    it("a row that leaves without the focus moves nothing", () => {
+        const {rerender} = render(<Group rows={["a", "b"]} />)
+        rerender(<Group rows={["b"]} />)
+        expect(document.activeElement).toBe(document.body)
+    })
 })

@@ -25,5 +25,6 @@
     "gateChecking": "保存するにはキーの確認が終わるまでお待ちください。",
     "gateKeyMustWork": "保存する前にキーが有効である必要があります。",
     "gateModel": "モデルを 1 つ以上選択してください。",
-    "apiKeyPlaceholder": "{{provider}} API キー"
+    "apiKeyPlaceholder": "{{provider}} API キー",
+    "gateNotChecked": "API キーはまだ確認されていません。"
 }

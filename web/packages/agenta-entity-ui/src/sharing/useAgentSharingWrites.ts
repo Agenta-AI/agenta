@@ -19,6 +19,7 @@ export type AgentSharingWrite =
 export type AgentSharingNotice = "conflict" | "owner_active"
 
 export interface AgentSharingWritesOptions {
+    agentId: string
     /** The name as the texts say it, never empty. */
     agentName: string
     onSetVisibility: (visibility: Visibility) => Promise<SharingWriteResult>
@@ -31,6 +32,7 @@ export interface AgentSharingWritesOptions {
 
 /** Sends the writes, and says how each one ended: a toast, a notice, or an invalid new owner. */
 export const useAgentSharingWrites = ({
+    agentId,
     agentName,
     onSetVisibility,
     onTransfer,
@@ -39,7 +41,7 @@ export const useAgentSharingWrites = ({
     onSaved,
 }: AgentSharingWritesOptions) => {
     const t = useT(sharingCatalog, commonCatalog)
-    const toast = usePaneToast()
+    const toast = usePaneToast(agentId)
     const [notice, setNotice] = useState<AgentSharingNotice | null>(null)
     const [saving, setSaving] = useState<AgentSharingWrite["kind"] | null>(null)
     const [invalidTargetId, setInvalidTargetId] = useState<string | null>(null)
@@ -76,6 +78,7 @@ export const useAgentSharingWrites = ({
         setSaving(write.kind)
         const result = await send(write).catch((): SharingWriteResult => "failed")
         setSaving(null)
+        const text = t("entityUi.sharing.saveFailed")
         switch (result) {
             case "ok":
                 setNotice(null)
@@ -92,19 +95,25 @@ export const useAgentSharingWrites = ({
                     setInvalidTargetId(write.target.user_id)
                     return
                 }
-                break
+                toast.show({id: FAILED_TOAST, kind: "error", text})
+                return
+            // The same change is refused again, so there is no Retry.
             case "not_shareable":
+                toast.show({id: FAILED_TOAST, kind: "error", text})
+                return
             case "failed":
-                break
+                toast.show({
+                    id: FAILED_TOAST,
+                    kind: "error",
+                    text,
+                    action: {label: t("common.retry"), onSelect: () => void run(write)},
+                    pinned: true,
+                })
         }
-        toast.show({
-            id: FAILED_TOAST,
-            kind: "error",
-            text: t("entityUi.sharing.saveFailed"),
-            action: {label: t("common.retry"), onSelect: () => void run(write)},
-            pinned: true,
-        })
     }
 
-    return {notice, saving, invalidTargetId, run}
+    /** A new transfer: the refused person may have joined the project since. */
+    const clearInvalidTarget = () => setInvalidTargetId(null)
+
+    return {notice, saving, invalidTargetId, clearInvalidTarget, run}
 }

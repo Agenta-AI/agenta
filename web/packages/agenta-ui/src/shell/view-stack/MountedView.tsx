@@ -3,8 +3,8 @@ import {useEffect, useMemo, useRef} from "react"
 import {cn} from "../../foundation/utils/cn"
 
 import {ViewEntryContext, ViewFooterStartContext, type ViewEntryApi} from "./context"
-import type {ViewDepth, ViewNav, ViewPush} from "./types"
-import {MAX_DEPTH, type EntryMap, type ViewEntry, type ViewStackNav} from "./useViewStackNav"
+import type {ViewNav, ViewPush} from "./types"
+import type {EntryMap, ViewEntry, ViewStackNav} from "./useViewStackNav"
 import {viewEnterClass, type ViewDirection} from "./ViewStep"
 
 const withEntry = <T,>(prev: EntryMap<T>, key: number, value: T | null) => {
@@ -21,7 +21,7 @@ export const MountedView = ({
     isTop,
     direction,
     saving,
-    depth,
+    canPush,
     readOnly,
     footerStart,
     actions,
@@ -30,7 +30,7 @@ export const MountedView = ({
     isTop: boolean
     direction: ViewDirection
     saving: boolean
-    depth: ViewDepth
+    canPush: boolean
     readOnly: boolean
     footerStart: HTMLElement | null
     actions: ViewStackNav["view"]
@@ -54,15 +54,14 @@ export const MountedView = ({
         const pushChild: ViewPush = (view, params, target, onResult) =>
             push(key, view, params, target, onResult)
         return {
-            depth,
-            push: depth < MAX_DEPTH ? pushChild : null,
+            push: canPush ? pushChild : null,
             replace: (view, params, target) => replace(key, view, params, target),
             back,
             cancel,
             finish: (result) => finish(key, result),
             save: () => save(key),
         }
-    }, [depth, key, push, replace, back, cancel, finish, save])
+    }, [canPush, key, push, replace, back, cancel, finish, save])
     const Component = entry.view.Component
     const ref = useRef<HTMLDivElement>(null)
     const openedOnTop = useRef(isTop)

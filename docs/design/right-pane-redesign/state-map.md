@@ -144,7 +144,7 @@ sources disagree.
 | R-kit-031 | Busy, error, locked rows | kit_1 | - | ListRow | end={kind:"busy"}; end={kind:"error",action}; end={kind:"locked",reason} | - |
 | R-kit-032 | Switch, badge, meta | kit_1 | - | ListRow | end={kind:"switch",badge?}; end={kind:"value"} | - |
 | R-kit-033 | Empty group, add hover | kit_1 | - | ListGroup | label.action={kind:"add"} :hover; children=<EmptyRow> (no button, brief) | - |
-| R-kit-034 | Drag to reorder | kit_1 | - | ListRow | drag="lifted" and drag="target" with onReorder handle | - |
+| R-kit-034 | Drag to reorder | kit_1 | - | not built | no area uses row reorder | - |
 | R-kit-035 | Flat list | kit_1 | - | ListGroup | variant="flat"; ListRow end={kind:"value"} | - |
 
 ### Buttons and fields
@@ -485,16 +485,16 @@ sources disagree.
 
 | State | Name | Board | Size | Component | Props or state | Coverage |
 |---|---|---|---|---|---|---|
-| R-c2-001 | Agent tab · Integrations group (Playground) | config_integrations_1 | pane | IntegrationsSection > ListGroup, ListRow | rows=integrationRows; right={kind:none} or a Needs setup badge; onAdd set | CF-2075 CF-2078 CF-2080 CF-2081 CF-2085 CF-2087 CF-2088 CF-2089 CF-2094 CF-2097 CF-2161 |
-| R-c2-002 | Integration rows · rolled-up status | config_integrations_1 | pane | IntegrationsSection > ListRow | right={kind:badge} from rollupRowStatus: New, Edited, Incomplete, Unresolved; badge tooltip; hover action=remove | CF-2090 CF-2091 CF-2092 CF-2093 |
-| R-c2-003 | Integration rows · needs-setup reasons | config_integrations_1 | pane | IntegrationsSection > ListRow | right=badge Needs setup; tooltip=needsSetupReasonText(reason); no tooltip for an unknown reason | CF-2095 |
-| R-c2-004 | Integration rows · hover, focus, loading name, no bridge | config_integrations_1 | pane | IntegrationsSection > ListRow | action=remove on hover and focus; title=humanized slug while the detail loads; disabled with a tooltip when onOpen is absent | CF-2096 CF-2098 CF-2106 |
+| R-c2-001 | Agent tab · Integrations group (Playground) | config_integrations_1 | pane | integrationsSection > ListGroup, ListRow | rows=integrationRows; right={kind:none} or a Needs setup badge; onAdd set | CF-2075 CF-2078 CF-2080 CF-2081 CF-2085 CF-2087 CF-2088 CF-2089 CF-2094 CF-2097 CF-2161 |
+| R-c2-002 | Integration rows · rolled-up status | config_integrations_1 | pane | integrationsSection > ListRow | right={kind:badge} from rollupRowStatus: New, Edited, Incomplete, Unresolved; badge tooltip; hover action=remove | CF-2090 CF-2091 CF-2092 CF-2093 |
+| R-c2-003 | Integration rows · needs-setup reasons | config_integrations_1 | pane | integrationsSection > ListRow | right=badge Needs setup; tooltip=needsSetupReasonText(reason); no tooltip for an unknown reason | CF-2095 |
+| R-c2-004 | Integration rows · hover, focus, loading name, no bridge | config_integrations_1 | pane | integrationsSection > ListRow | action=remove on hover and focus; title=humanized slug while the detail loads; disabled with a tooltip when onOpen is absent | CF-2096 CF-2098 CF-2106 |
 | R-c2-005 | Remove integration · confirm | config_integrations_1 | pane | RemoveFromAgentDialog | open, name, body=connectionStays | CF-2127 CF-2262 |
-| R-c2-006 | Integrations · empty | config_integrations_1 | pane | IntegrationsSection > EmptyRow | integrationRows=[]; icon=plugs; docsHref; no button | CF-2079 CF-2083 |
-| R-c2-007 | Agent tab · read-only integrations | config_integrations_1 | pane | IntegrationsSection | disabled: no onAdd, no remove; rows=[] returns no section | CF-2084 CF-2123 |
-| R-c2-008 | Integration rows · edited or invalid | config_integrations_1 | pane | IntegrationsSection > ListRow | right=badge Edited (info) or Invalid (destructive, tooltip=problem) | CF-2082 |
+| R-c2-006 | Integrations · empty | config_integrations_1 | pane | integrationsSection > EmptyRow | integrationRows=[]; icon=plugs; docsHref; no button | CF-2079 CF-2083 |
+| R-c2-007 | Agent tab · read-only integrations | config_integrations_1 | pane | integrationsSection | disabled: no onAdd, no remove; rows=[] returns no section | CF-2084 CF-2123 |
+| R-c2-008 | Integration rows · edited or invalid | config_integrations_1 | pane | integrationsSection > ListRow | right=badge Edited (info) or Invalid (destructive, tooltip=problem) | CF-2082 |
 | R-c2-009 | Agent tab without integrations (no tools bridge) | config_integrations_1 | pane | integrationsSection, agentMcpSection | openAddIntegration absent and count 0, or hasMcp=false: returns false | CF-2073 CF-2074 CF-2336 |
-| R-c2-010 | Agent tab · names while loading | config_integrations_1 | pane | IntegrationsSection > ListRow | useToolIntegrationDetail loading: title=humanized slug, same row height | CF-2076 CF-2077 CF-2104 CF-2105 CF-2107 CF-2337 |
+| R-c2-010 | Agent tab · names while loading | config_integrations_1 | pane | integrationsSection > ListRow | useToolIntegrationDetail loading: title=humanized slug, same row height | CF-2076 CF-2077 CF-2104 CF-2105 CF-2107 CF-2337 |
 
 ### Integrations · Integration view
 
@@ -527,9 +527,9 @@ sources disagree.
 |---|---|---|---|---|---|---|
 | R-c2-040 | Default permission · menu open | config_integrations_3 | pane | DefaultPermissionSelect | open; options=INTEGRATION_PRESETS, custom disabled after a separator; tooltip=help | CF-2166 CF-2168 CF-2170 CF-2197 CF-2198 CF-2199 |
 | R-c2-041 | Default permission · custom | config_integrations_4 | pane | DefaultPermissionSelect | value=custom; overrideCount=3 | CF-2169 |
-| R-c2-042 | Per-tool select · open | config_integrations_4 | pane | ToolPermissionSelect | open; options=allow, ask, deny, inherit; aria-label with the tool name | CF-2193 CF-2200 CF-2201 |
-| R-c2-043 | Tool rows · stale, locked, deny, truncation | config_integrations_4 | pane | ToolPermissionRow | tool.stale (staleLabel badge); lockedReason (lock in place of the caret); permission=deny; long text truncated | CF-2185 CF-2186 CF-2188 CF-2190 |
-| R-c2-044 | Tool groups · many tools | config_integrations_4 | pane | ToolPermissionBody > ToolGroup | catalog.status=ready, 37 tools: every row, no page size, no fold | CF-2179 CF-2180 CF-2181 CF-2183 |
+| R-c2-042 | Per-tool select · open | config_integrations_4 | pane | PermissionPolicySelect | open; options=allow, ask, deny, inherit; aria-label with the tool name | CF-2193 CF-2200 CF-2201 |
+| R-c2-043 | Tool rows · stale, locked, deny, truncation | config_integrations_4 | pane | ToolPermissionRow; HiddenToolRules | tool.stale (staleLabel badge); permission=deny; long text truncated. No locked row: a tool that the server's filter hides is not listed, and a rule that it still has shows in HiddenToolRules with Remove | CF-2185 CF-2186 CF-2188 CF-2190 |
+| R-c2-044 | Tool groups · many tools | config_integrations_4 | pane | ToolPermissionBody > ToolGroups | catalog.status=ready, 37 tools: every row, no page size, no fold | CF-2179 CF-2180 CF-2181 CF-2183 |
 | R-c2-045 | Permission body · tools loading | config_integrations_4 | pane | ToolPermissionBody > ToolPermissionSkeleton | catalog.status=loading; presets.pending | CF-2167 CF-2174 CF-2359 CF-2360 |
 | R-c2-046 | Tool search · no match | config_integrations_4 | pane | ToolPermissionBody | query with no match: EmptyBlock with Clear search; match in one group: EmptyRow in the other | CF-2171 CF-2177 CF-2182 |
 | R-c2-047 | Tool list · failed or empty | config_integrations_4 | pane | ToolPermissionBody | catalog.status=error: Banner warning with Retry, no search; ready and empty: EmptyBlock wrench | CF-2172 CF-2175 CF-2176 |
@@ -539,7 +539,7 @@ sources disagree.
 
 | State | Name | Board | Size | Component | Props or state | Coverage |
 |---|---|---|---|---|---|---|
-| R-c2-050 | Permission select · trigger sizes | config_integrations_5 | pane | DefaultPermissionSelect, ToolPermissionSelect | rest and disabled, each value | CF-2194 CF-2196 CF-2202 |
+| R-c2-050 | Permission select · trigger sizes | config_integrations_5 | pane | DefaultPermissionSelect, PermissionPolicySelect | rest and disabled, each value | CF-2194 CF-2196 CF-2202 |
 
 ### Integrations · Expandable description
 
@@ -561,7 +561,7 @@ sources disagree.
 |---|---|---|---|---|---|---|
 | R-c2-080 | Add integration · catalog | config_integrations_5 | pane | IntegrationAddViewBody > IntegrationCatalog | target=agent_draft; adding set; groups On this agent, Connected, All apps | CF-2234 CF-2236 CF-2238 CF-2240 CF-2241 CF-2243 CF-2244 CF-2246 CF-2247 CF-2248 CF-2249 CF-2263 CF-2264 CF-2269 CF-2270 CF-2271 CF-2272 CF-2273 CF-2274 CF-2275 CF-2286 CF-2287 CF-2288 |
 | R-c2-081 | Browse integrations (chat, playground) | config_integrations_5 | pane | IntegrationAddViewBody > IntegrationCatalog | target=project: adding absent, title Browse integrations; also a read-only agent | CF-2235 CF-2237 CF-2268 CF-2285 |
-| R-c2-082 | Add integration · loading | config_integrations_6 | pane | IntegrationCatalogSkeleton | chunk loading, or catalogLoading and connectionsLoading (each group on its own) | CF-2233 CF-2242 CF-2250 |
+| R-c2-082 | Add integration · loading | config_integrations_6 | pane | ListGroupSkeleton | chunk loading, or catalogLoading and connectionsLoading (each group on its own) | CF-2233 CF-2242 CF-2250 |
 | R-c2-083 | Add integration · next page loading | config_integrations_6 | pane | IntegrationCatalog | isFetchingNextPage: 2 skeleton rows at the end of All apps | CF-2251 CF-2537 |
 | R-c2-084 | Add integration · app list failed | config_integrations_6 | pane | IntegrationCatalog > Banner | catalogError and integrations=[]; Retry busy while refetching | CF-2252 CF-2253 CF-2254 |
 | R-c2-085 | Add integration · no apps match | config_integrations_6 | pane | IntegrationCatalog > EmptyBlock | query set, no rows; action=Clear search; searching: spinner in the field | CF-2239 CF-2255 CF-2256 CF-2258 |
@@ -572,14 +572,14 @@ sources disagree.
 | State | Name | Board | Size | Component | Props or state | Coverage |
 |---|---|---|---|---|---|---|
 | R-c2-090 | Catalog rows · added, old format, attention | config_integrations_6 | pane | IntegrationCatalog > ConnectionRow | state=added, old format, inactive, pending (caret, opens FinishConnectionDialog) or addable | CF-2245 CF-2276 CF-2277 CF-2278 CF-2279 CF-2280 |
-| R-c2-091 | Catalog row · add as another account | config_integrations_6 | pane | ConnectionRow > AddAccountForm | addsAccount, accountDraft set; problem=taken in the second copy | CF-2160 CF-2265 CF-2266 CF-2267 CF-2281 CF-2282 CF-2283 CF-2284 |
+| R-c2-091 | Catalog row · add as another account | config_integrations_6 | pane | ConnectionRow > NameAccountForm | addsAccount, accountDraft set; problem=taken in the second copy | CF-2160 CF-2265 CF-2266 CF-2267 CF-2281 CF-2282 CF-2283 CF-2284 |
 
 ### Integrations · Connection actions
 
 | State | Name | Board | Size | Component | Props or state | Coverage |
 |---|---|---|---|---|---|---|
-| R-c2-095 | Connection actions · menu | config_integrations_6 | pane | ConnectionRowMenu | open; onRefresh, onRevoke, onRemoveFromAgent, onDelete | CF-2289 CF-2290 CF-2294 |
-| R-c2-096 | Connection actions · member, not on agent | config_integrations_6 | pane | ConnectionRowMenu | canManageProject=false: onRefresh, plus onRemoveFromAgent only when added | CF-2291 CF-2292 CF-2293 |
+| R-c2-095 | Connection actions · menu | config_integrations_6 | pane | ListRow menu (useConnectionVerbs) | open; onRefresh, onRevoke, onRemoveFromAgent, onDelete | CF-2289 CF-2290 CF-2294 |
+| R-c2-096 | Connection actions · member, not on agent | config_integrations_6 | pane | ListRow menu (useConnectionVerbs) | canManageProject=false: onRefresh, plus onRemoveFromAgent only when added | CF-2291 CF-2292 CF-2293 |
 | R-c2-097 | Refresh · done | config_integrations_7 | pane | IntegrationCatalog + PaneToaster | useRefreshToolConnection success toast | CF-2295 CF-2296 |
 | R-c2-098 | Refresh · failed or blocked | config_integrations_7 | pane | IntegrationCatalog + PaneToaster | refresh failed: error toast with Retry; popup refused: warning toast | CF-2297 CF-2298 |
 | R-c2-099 | Revoke connection · confirm | config_integrations_7 | pane | ConnectionActionDialog | action=revoke; state=idle | CF-2299 CF-2303 |
@@ -600,7 +600,7 @@ sources disagree.
 
 | State | Name | Board | Size | Component | Props or state | Coverage |
 |---|---|---|---|---|---|---|
-| R-c2-110 | Connect app · loading | config_integrations_8 | pane | IntegrationConnectSkeleton | integration detail loading; askOwner; Connect disabled | CF-2318 |
+| R-c2-110 | Connect app · loading | config_integrations_8 | pane | FieldSkeleton | integration detail loading; askOwner; Connect disabled | CF-2318 |
 | R-c2-111 | Connect app · form | config_integrations_8 | pane | IntegrationConnectViewBody > ConnectFormFields | owners=[user, project]; authSchemes has both; valid | CF-2316 CF-2317 CF-2320 CF-2321 CF-2322 CF-2324 CF-2325 CF-2327 CF-2331 |
 | R-c2-112 | Connect app · name missing | config_integrations_8 | pane | IntegrationConnectViewBody > ConnectFormFields | name empty: valid=false, invalidReason; field error after submit | CF-2323 |
 | R-c2-113 | Connect app · waiting for sign-in | config_integrations_8 | pane | IntegrationConnectViewBody | form.phase=waiting: fields disabled, footer status text, Connect busy | CF-2259 CF-2260 CF-2261 CF-2328 CF-2329 CF-2334 |
@@ -613,8 +613,8 @@ sources disagree.
 
 | State | Name | Board | Size | Component | Props or state | Coverage |
 |---|---|---|---|---|---|---|
-| R-c2-037 | Owner switch · to Only me, you have no Zendesk account | config_integrations_9 | pane | IntegrationAccountBlock > MissingAccountRow | side=me; my accounts=[]; action=Connect {app} (owners=[user]) | CF-2137 CF-2138 CF-2381 |
-| R-c2-038 | Owner switch · to Project, the project has no Zendesk account | config_integrations_9 | pane | IntegrationAccountBlock > MissingAccountRow | side=project; shared=[]; action=Connect {app} (owners=[project]) | CF-2136 CF-2145 CF-2147 |
+| R-c2-037 | Owner switch · to Only me, you have no Zendesk account | config_integrations_9 | pane | IntegrationAccountBlock > ListRow | side=me; my accounts=[]; action=Connect {app} (owners=[user]) | CF-2137 CF-2138 CF-2381 |
+| R-c2-038 | Owner switch · to Project, the project has no Zendesk account | config_integrations_9 | pane | IntegrationAccountBlock > ListRow | side=project; shared=[]; action=Connect {app} (owners=[project]) | CF-2136 CF-2145 CF-2147 |
 | R-c2-039 | Owner switch · back to Project, Support inbox is still picked | config_integrations_9 | pane | IntegrationAccountBlock | side me then project: the last project slug comes back from the kept pick | CF-2136 CF-2145 CF-2147 |
 
 ### MCP servers · Section rows
@@ -648,7 +648,7 @@ sources disagree.
 | R-c2-145 | MCP account · signed in | config_mcp_servers_2 | pane | McpAccountBlock > ListRow | source=user; user_sign_in.is_ready; action=Sign out (busy while pending) | CF-2378 CF-2382 |
 | R-c2-146 | MCP account · not signed in, personal off | config_mcp_servers_2 | pane | McpAccountBlock > ScopeSwitch, EmptyRow | user_sign_in=null: Sign in; offerPersonal=false: Only me disabled with a tooltip | CF-2379 CF-2383 |
 | R-c2-147 | MCP account · sign-in expired | config_mcp_servers_2 | pane | McpAccountBlock > ListRow | user_sign_in.is_ready=false: meta Expired, action Sign in | CF-2384 |
-| R-c2-148 | MCP account · token server | config_mcp_servers_2 | pane | McpAccountBlock > McpTokenField | auth_mode=api_key: idle, saving, rejected | CF-2385 CF-2386 CF-2387 |
+| R-c2-148 | MCP account · token server | config_mcp_servers_2 | pane | McpAccountBlock > YourToken | auth_mode=api_key: idle, saving, rejected | CF-2385 CF-2386 CF-2387 |
 | R-c2-149 | MCP account · read-only or hidden | config_mcp_servers_3 | pane | McpAccountBlock | disabled: no sign-in row; auth_mode=none and source=agent: returns null | CF-2377 CF-2380 CF-2388 |
 
 ### MCP servers · Add MCP server view
@@ -656,10 +656,10 @@ sources disagree.
 | State | Name | Board | Size | Component | Props or state | Coverage |
 |---|---|---|---|---|---|---|
 | R-c2-150 | Add MCP server · list | config_mcp_servers_3 | pane | McpAddViewBody > McpAddServerList | options in 3 groups; ConnectionRow right=add, reconnect or menu | CF-2390 CF-2392 CF-2396 CF-2397 CF-2398 CF-2399 CF-2402 CF-2408 |
-| R-c2-151 | Add MCP server · row menu | config_mcp_servers_3 | pane | ConnectionRowMenu | open on an added row; onRevoke absent | CF-2401 CF-2403 |
+| R-c2-151 | Add MCP server · row menu | config_mcp_servers_3 | pane | ListRow menu (useConnectionVerbs) | open on an added row; onRevoke absent | CF-2401 CF-2403 |
 | R-c2-152 | Add MCP server · adding | config_mcp_servers_3 | pane | McpAddServerList | addingSlug set: rows, search and Connect disabled; spinner in that row | CF-2400 |
 | R-c2-153 | Add MCP server · empty project | config_mcp_servers_3 | pane | McpAddServerList > EmptyBlock | options=[] and not loading; action=Connect (primary) | CF-2391 |
-| R-c2-154 | Add MCP server · loading | config_mcp_servers_3 | pane | McpAddServerListSkeleton | loading; real search and Connect; 3 rows | CF-2389 CF-2393 |
+| R-c2-154 | Add MCP server · loading | config_mcp_servers_3 | pane | ListGroupSkeleton | loading; real search and Connect; 3 rows | CF-2389 CF-2393 |
 | R-c2-155 | Add MCP server · failed | config_mcp_servers_3 | pane | McpAddServerList > ErrorBlock | error=true; On this agent rows from the agent config; search disabled | CF-2394 |
 | R-c2-156 | Add MCP server · no match | config_mcp_servers_3 | pane | McpAddServerList > EmptyBlock | query with no match; Clear search | CF-2395 |
 | R-c2-157 | Delete MCP connection · busy and failed | config_mcp_servers_3 | pane | ConnectionActionDialog | action=delete (MCP endpoint); state=busy or failed | CF-2405 CF-2406 CF-2407 |
@@ -668,22 +668,22 @@ sources disagree.
 
 | State | Name | Board | Size | Component | Props or state | Coverage |
 |---|---|---|---|---|---|---|
-| R-c2-160 | Connect MCP · server URL | config_mcp_servers_3 | pane | McpConnectViewBody > UrlStep | status=url_entry; owners=[user, project]; confirmBlockedReason in the footer | CF-2409 CF-2410 CF-2411 CF-2435 CF-9620 |
-| R-c2-161 | Connect MCP · checking URL | config_mcp_servers_4 | pane | McpConnectViewBody > ProbeSkeleton | status=checking_url | CF-2412 |
-| R-c2-162 | Connect MCP · unreachable | config_mcp_servers_4 | pane | McpConnectViewBody > ResponseBanner | status=check_failed; cause=unreachable; response open | CF-2413 CF-2416 |
-| R-c2-163 | Connect MCP · not MCP, old SSE | config_mcp_servers_4 | pane | McpConnectViewBody > ResponseBanner | cause=not_an_mcp_server or unsupported_transport; response closed | CF-2414 CF-2415 |
-| R-c2-164 | Connect MCP · OAuth detected | config_mcp_servers_4 | pane | McpConnectViewBody > ProbeResultRow, AuthModeSelector, Disclosure | status=naming; path=oauth; detected=oauth; advanced closed | CF-2417 CF-2419 CF-2432 CF-9019 CF-9022 CF-9023 CF-9024 |
+| R-c2-160 | Connect MCP · server URL | config_mcp_servers_3 | pane | McpConnectViewBody > useMcpConnectScreens | status=url_entry; owners=[user, project]; confirmBlockedReason in the footer | CF-2409 CF-2410 CF-2411 CF-2435 CF-9620 |
+| R-c2-161 | Connect MCP · checking URL | config_mcp_servers_4 | pane | McpConnectViewBody > ListGroupSkeleton | status=checking_url | CF-2412 |
+| R-c2-162 | Connect MCP · unreachable | config_mcp_servers_4 | pane | McpConnectViewBody > Banner details | status=check_failed; cause=unreachable; response open | CF-2413 CF-2416 |
+| R-c2-163 | Connect MCP · not MCP, old SSE | config_mcp_servers_4 | pane | McpConnectViewBody > Banner details | cause=not_an_mcp_server or unsupported_transport; response closed | CF-2414 CF-2415 |
+| R-c2-164 | Connect MCP · OAuth detected | config_mcp_servers_4 | pane | McpConnectViewBody > ListRow, AuthModeSelector, Disclosure | status=naming; path=oauth; detected=oauth; advanced closed | CF-2417 CF-2419 CF-2432 CF-9019 CF-9022 CF-9023 CF-9024 |
 | R-c2-165 | Connect MCP · OAuth advanced open | config_mcp_servers_4 | pane | OAuthAdvancedFields | open; clientId set; redirectUri; scopesOffered; copied state | CF-2420 CF-2539 CF-9027 CF-9028 CF-9029 CF-9030 CF-9031 |
 | R-c2-166 | Connect MCP · own OAuth app needed | config_mcp_servers_4 | pane | OAuthAdvancedFields | needsOwnApp=true: required OAuth app block, no Advanced without scopes | CF-2427 CF-9025 CF-9026 |
 | R-c2-167 | Connect MCP · OAuth unavailable, away hint | config_mcp_servers_4 | pane | AuthModeSelector | oauthSelectable=false; or value differs from detected: one hint line | CF-9020 CF-9021 |
 | R-c2-168 | Connect MCP · legacy transport warning | config_mcp_servers_4 | pane | McpConnectViewBody > Banner | probe.legacy_transport_suspected; tone=warning | CF-2418 |
 | R-c2-169 | Reconnect MCP · OAuth settings loading or unreadable | config_mcp_servers_4 | pane | McpConnectViewBody > OAuthAdvancedFields, Banner | reconnect; savedOauthConfig=loading or failed (Retry) | CF-2421 CF-9032 CF-9041 |
-| R-c2-170 | Connect MCP · waiting for consent | config_mcp_servers_4 | pane | McpConnectViewBody > WaitingBlock | status=awaiting_consent; onOpenAgain | CF-2422 CF-2425 |
-| R-c2-171 | Connect MCP · setting up | config_mcp_servers_5 | pane | McpConnectViewBody > WaitingBlock | status=saving: sealed, no action, Cancel disabled, Connect busy | CF-2423 CF-2436 CF-9619 |
+| R-c2-170 | Connect MCP · waiting for consent | config_mcp_servers_4 | pane | McpConnectViewBody > useMcpConnectScreens | status=awaiting_consent; onOpenAgain | CF-2422 CF-2425 |
+| R-c2-171 | Connect MCP · setting up | config_mcp_servers_5 | pane | McpConnectViewBody > useMcpConnectScreens | status=saving: sealed, no action, Cancel disabled, Connect busy | CF-2423 CF-2436 CF-9619 |
 | R-c2-172 | Connect MCP · consent refused or create failed | config_mcp_servers_5 | pane | McpConnectViewBody > Banner | status=consent_cancelled, consent_failed, scopes_failed or create_failed; confirmLabel=Try again | CF-2424 CF-2430 |
-| R-c2-173 | Connect MCP · API key | config_mcp_servers_5 | pane | CredentialBindingFields, ProjectSecretSelect | path=api_key; binding={header, Authorization, Bearer} | CF-2426 CF-9033 CF-9034 CF-9036 CF-9039 CF-9040 CF-9042 |
-| R-c2-174 | Connect MCP · project secret menu | config_mcp_servers_5 | pane | ProjectSecretSelect | open; secrets listed or empty block; last row=Create secret | CF-2431 |
-| R-c2-175 | Connect MCP · key rejected | config_mcp_servers_5 | pane | CredentialBindingFields, ProjectSecretSelect, Banner | status=verify_failed: invalid fields, one banner | CF-2428 CF-9035 |
+| R-c2-173 | Connect MCP · API key | config_mcp_servers_5 | pane | CredentialBindingFields, SecretSelect | path=api_key; binding={header, Authorization, Bearer} | CF-2426 CF-9033 CF-9034 CF-9036 CF-9039 CF-9040 CF-9042 |
+| R-c2-174 | Connect MCP · project secret menu | config_mcp_servers_5 | pane | SecretSelect | open; secrets listed or empty block; last row=Create secret | CF-2431 |
+| R-c2-175 | Connect MCP · key rejected | config_mcp_servers_5 | pane | CredentialBindingFields, SecretSelect, Banner | status=verify_failed: invalid fields, one banner | CF-2428 CF-9035 |
 | R-c2-176 | Connect MCP · prefix and binding variants | config_mcp_servers_5 | pane | CredentialBindingFields | prefix=custom; kind=query; url with {secret} and kind is not url | CF-9037 CF-9038 |
 | R-c2-177 | Connect MCP · Basic credentials | config_mcp_servers_5 | pane | BasicCredentialHelper | binding.prefix=Basic; username with a colon | CF-9043 CF-9044 CF-9045 |
 | R-c2-178 | Connect MCP · no auth refused | config_mcp_servers_5 | pane | McpConnectViewBody > Banner | path=none; status=verify_failed | CF-2429 |
@@ -713,7 +713,7 @@ sources disagree.
 |---|---|---|---|---|---|---|
 | R-c3-030 | Item view · MCP server repair | config_mcp_servers_7 | pane | McpRepairViewBody | entry with a connection; dirty: Save on | CF-2481 CF-2482 CF-2491 CF-2492 CF-2493 CF-2498 CF-2499 |
 | R-c3-037 | MCP item form · no connection picked | config_mcp_servers_7 | pane | McpRepairViewBody | no connection selected; Set permissions disabled with a tooltip | CF-2494 CF-2500 |
-| R-c3-038 | MCP item form · no connections in the project | config_mcp_servers_7 | pane | McpRepairViewBody > ConnectionSelect | open; endpoints=[]; last row=Connect | CF-2496 |
+| R-c3-038 | MCP item form · no connections in the project | config_mcp_servers_7 | pane | McpRepairViewBody > Select | open; endpoints=[]; last row=Connect | CF-2496 |
 | R-c3-039 | MCP item form · connection gone or needs setup | config_mcp_servers_7 | pane | McpRepairViewBody | selected slug not found (field error); or requirement: row badge Needs setup | CF-2495 CF-2497 |
 | R-c3-040 | MCP item form · legacy server and reserved prefix | config_mcp_servers_7 | pane | McpRepairViewBody > Banner | isLegacyMcpItem; or prefix=RESERVED_TOOL_PREFIX (field error) | CF-2501 CF-2502 |
 | R-c3-041 | MCP item form · read-only | config_mcp_servers_7 | pane | McpRepairViewBody | readOnly: every control disabled | CF-2505 |
@@ -724,7 +724,7 @@ sources disagree.
 
 | State | Name | Board | Size | Component | Props or state | Coverage |
 |---|---|---|---|---|---|---|
-| R-c2-011 | Phone · Integrations section screen | config_sm_3 | compact window | IntegrationsSection > ListRow (phone section screen) | layout.kind=phone; phoneAction=Add integration; the same rows, reason or status as badge | CF-2086 CF-2099 CF-2100 CF-2101 CF-2102 CF-2103 |
+| R-c2-011 | Phone · Integrations section screen | config_sm_3 | compact window | integrationsSection > ListRow (phone section screen) | layout.kind=phone; phoneAction=Add integration; the same rows, reason or status as badge | CF-2086 CF-2099 CF-2100 CF-2101 CF-2102 CF-2103 |
 | R-c2-012 | Phone · remove integration sheet | config_sm_3 | compact window | RemoveFromAgentDialog | layout.kind=phone: bottom sheet; body=accountsStay (accountSource=user) | CF-2126 |
 | R-c2-028 | Phone · integration view, read-only | config_sm_3 | compact window | IntegrationViewBody | writer.readOnly, layout.kind=phone; no hero (title is in the phone header) | CF-2124 CF-2191 CF-2210 |
 
@@ -738,7 +738,7 @@ sources disagree.
 
 | State | Name | Board | Size | Component | Props or state | Coverage |
 |---|---|---|---|---|---|---|
-| R-c2-180 | Connect MCP · narrow pane | config_sm_4 | narrow pane | McpConnectViewBody > UrlStep | layout.size=narrow | - |
+| R-c2-180 | Connect MCP · narrow pane | config_sm_4 | narrow pane | McpConnectViewBody > useMcpConnectScreens | layout.size=narrow | - |
 
 ## Skills
 
@@ -1694,7 +1694,7 @@ sources disagree.
 
 | State | Name | Board | Size | Component | Props or state | Coverage |
 |---|---|---|---|---|---|---|
-| R-c4-094 | Settings tab · root | builder_settings_1 | pane | SettingsTabRoot > ListGroup, ListRow | provider count and state; value or badge at the right | CF-3800 CF-3801 CF-3805 CF-6043 R-c4-096 CF-3810 CF-3811 CF-3812 CF-3841 |
+| R-c4-094 | Settings tab · root | builder_settings_1 | pane | SettingsTabRoot > ListGroup, ListRow | Mark and title only; no value or badge | CF-3800 CF-3801 CF-3805 CF-6043 R-c4-096 CF-3810 CF-3811 CF-3812 CF-3841 |
 | R-c4-095 | Settings tab · row hover and focus | builder_settings_1 | pane | SettingsTabRoot > ListRow | hover, focus | CF-3802 CF-3803 CF-3804 |
 | R-c4-097 | Settings tab · opened by a request | builder_settings_1 | pane | SettingsTabContent > ViewStackHost | request=providers or add provider; opens that view | CF-3806 CF-3807 CF-3808 CF-3809 |
 

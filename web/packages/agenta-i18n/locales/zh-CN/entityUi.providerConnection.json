@@ -25,5 +25,6 @@
     "gateChecking": "密钥检查完成后即可保存。",
     "gateKeyMustWork": "密钥可用后才能保存。",
     "gateModel": "至少勾选一个模型。",
-    "apiKeyPlaceholder": "{{provider}} API 密钥"
+    "apiKeyPlaceholder": "{{provider}} API 密钥",
+    "gateNotChecked": "API 密钥尚未检查。"
 }

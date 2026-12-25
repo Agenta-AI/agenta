@@ -24,13 +24,15 @@ vi.mock("@agenta/sessions/state", () => ({
 vi.mock("@agenta/shared/state", () => ({projectIdAtom: atom("project-1")}))
 vi.mock("@agenta/ui/app-message", () => ({
     message: {error: vi.fn(), success: vi.fn()},
-    modal: {confirm: vi.fn()},
 }))
 vi.mock("@agenta/ui/utils", () => ({copyToClipboard: vi.fn(async () => true)}))
 vi.mock("@tanstack/react-query", () => ({
     useQueryClient: () => ({invalidateQueries: vi.fn(), setQueriesData: vi.fn()}),
 }))
 
+import {deleteSessionRemote} from "@agenta/entities/session"
+
+import {SessionDeleteHost} from "../../src/SessionDeleteHost"
 import {sessionMenuAccess, useSessionActions} from "../../src/useSessionActions"
 
 let container: HTMLDivElement
@@ -106,6 +108,28 @@ describe("session verbs by owner", () => {
         const target = {sessionId: "session-1", appId: "agent-1", ownerUserId: ME}
         act(() => actions.onMenuClick(target)({key: "share"}))
         expect(onShare).toHaveBeenCalledWith(target)
+    })
+
+    it("asks before a delete, and keeps Cancel off while it runs", async () => {
+        let finish: (ok: boolean) => void = () => undefined
+        vi.mocked(deleteSessionRemote).mockReturnValue(
+            new Promise<boolean>((resolve) => (finish = resolve)),
+        )
+        const actions = readActions()
+        const dialogRoot = createRoot(document.createElement("div"))
+        act(() => dialogRoot.render(createElement(SessionDeleteHost)))
+        act(() => actions.onMenuClick({sessionId: "session-1", appId: null})({key: "delete"}))
+        const button = (label: string) =>
+            [...document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button')].find(
+                (item) => item.textContent === label,
+            )
+        expect(deleteSessionRemote).not.toHaveBeenCalled()
+        await act(async () => button("Delete")?.click())
+        expect(deleteSessionRemote).toHaveBeenCalledOnce()
+        expect(button("Cancel")?.disabled).toBe(true)
+        await act(async () => finish(true))
+        expect(document.querySelector('[role="alertdialog"]')).toBeNull()
+        act(() => dialogRoot.unmount())
     })
 
     it("tells the owner from everyone else", () => {

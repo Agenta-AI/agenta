@@ -1,5 +1,5 @@
 /** Whose sign-in an MCP server runs under: each person's own, or the project's. */
-import {useId, useState} from "react"
+import {useEffect, useId, useRef, useState} from "react"
 
 import {USER_ACCOUNT_SOURCE, type AccountSource} from "@agenta/entities/accountChoice"
 import {usePersonalMcpSignIn, type MCPEndpoint} from "@agenta/entities/mcpEndpoint"
@@ -34,6 +34,8 @@ export interface McpAccountBlockProps {
     disabled?: boolean
     /** The server just refused the viewer's own sign-in, which still reads as ready. */
     signInRefused?: boolean
+    /** The viewer's own sign-in changed. */
+    onSignedIn?: () => void
 }
 
 export function McpAccountBlock({
@@ -43,6 +45,7 @@ export function McpAccountBlock({
     context,
     disabled = false,
     signInRefused = false,
+    onSignedIn,
 }: McpAccountBlockProps) {
     const t = useT(mcpAccountCatalog)
     const access = useAtomValue(personalAccountsAccessAtom)
@@ -83,14 +86,34 @@ export function McpAccountBlock({
             {perPerson ? <NoPersonBanner context={context} /> : null}
             {/* No sign-in for a viewer who may not edit, or who can hold no own sign-in. */}
             {perPerson && !disabled && endpoint && endpoint.user_sign_in !== undefined ? (
-                endpoint.auth_mode === "api_key" && !endpoint.user_sign_in?.is_ready ? (
-                    <YourToken endpoint={endpoint} />
+                endpoint.auth_mode === "api_key" &&
+                (!endpoint.user_sign_in?.is_ready || signInRefused) ? (
+                    <YourToken endpoint={endpoint} onSignedIn={onSignedIn} />
                 ) : (
-                    <YourSignIn endpoint={endpoint} name={name} refused={signInRefused} />
+                    <YourSignIn
+                        endpoint={endpoint}
+                        name={name}
+                        refused={signInRefused}
+                        onSignedIn={onSignedIn}
+                    />
                 )
             ) : null}
         </>
     )
+}
+
+/** The viewer's sign-in, which says when an attempt has worked. */
+function useSignIn(onSignedIn: (() => void) | undefined) {
+    const signIn = usePersonalMcpSignIn()
+    const {pendingId, error} = signIn
+    const wasPending = useRef(false)
+    const latest = useRef(onSignedIn)
+    latest.current = onSignedIn
+    useEffect(() => {
+        if (wasPending.current && pendingId === null && error === null) latest.current?.()
+        wasPending.current = pendingId !== null
+    }, [pendingId, error])
+    return signIn
 }
 
 /** The viewer's own sign-in: signed in, expired, or not yet. */
@@ -98,13 +121,15 @@ function YourSignIn({
     endpoint,
     name,
     refused,
+    onSignedIn,
 }: {
     endpoint: MCPEndpoint
     name: string
     refused: boolean
+    onSignedIn?: () => void
 }) {
     const t = useT(mcpAccountCatalog, commonCatalog)
-    const {pendingId, error, signIn, signOut} = usePersonalMcpSignIn()
+    const {pendingId, error, signIn, signOut} = useSignIn(onSignedIn)
     const own = endpoint.user_sign_in
     const ready = own?.is_ready === true && !refused
     const action = {
@@ -151,10 +176,10 @@ function YourSignIn({
 }
 
 /** The viewer's own token, for a server that takes one. */
-function YourToken({endpoint}: {endpoint: MCPEndpoint}) {
+function YourToken({endpoint, onSignedIn}: {endpoint: MCPEndpoint; onSignedIn?: () => void}) {
     const t = useT(mcpAccountCatalog, commonCatalog)
     const id = useId()
-    const {pendingId, error, signInWithToken} = usePersonalMcpSignIn()
+    const {pendingId, error, signInWithToken} = useSignIn(onSignedIn)
     const [token, setToken] = useState("")
     const label = t("entityUi.mcpAccount.yourToken")
     const value = token.trim()

@@ -19,10 +19,8 @@ import {
 } from "@agenta/sessions-ui/sharing"
 import {
     Banner,
-    FieldSkeleton,
     IconTile,
     ListGroup,
-    ListGroupSkeleton,
     ListRow,
     ListRowSkeleton,
     ScopeSwitch,
@@ -31,6 +29,7 @@ import {HeightCollapse} from "@agenta/ui/layout"
 import {PaneConfirmDialog, PaneLoadView, type PaneLoad} from "@agenta/ui/pane"
 import {UserIcon} from "@phosphor-icons/react"
 
+import {AgentPrivacySkeleton} from "./AgentPrivacySkeleton"
 import {AgentTransferForm, type MemberSearch} from "./AgentTransferForm"
 import {useAgentSharingWrites} from "./useAgentSharingWrites"
 
@@ -45,6 +44,7 @@ export interface AgentSharing {
 }
 
 export interface AgentPrivacyProps {
+    agentId: string
     agentName: string
     projectName: string
     load: PaneLoad<AgentSharing>
@@ -69,17 +69,22 @@ type Ownership =
     | {kind: "none"; canTake: boolean}
     | {kind: "left"; ownerName: string; canTake: boolean}
 
+/** The owner as the texts name them: an owner who is not in the roster keeps their id. */
+const ownerNameOf = (state: AgentSharingState, owner: SharingPerson | null): string =>
+    personName(owner) || state.policy.owner_user_id || ""
+
 const ownershipOf = (state: AgentSharingState, owner: SharingPerson | null): Ownership => {
     const ownerId = state.policy.owner_user_id
     const canTake = state.can_take_ownership
     if (!ownerId) return {kind: "none", canTake}
-    const ownerName = personName(owner) || ownerId
+    const ownerName = ownerNameOf(state, owner)
     if (!state.owner_is_active) return {kind: "left", ownerName, canTake}
     return state.my_role === "owner" ? {kind: "mine", ownerId} : {kind: "someone-else", ownerName}
 }
 
 /** Who can see the agent and who owns it; each change applies at once, after its question. */
 export const AgentPrivacyPanel = ({
+    agentId,
     load,
     agentName: givenName,
     projectName,
@@ -100,6 +105,7 @@ export const AgentPrivacyPanel = ({
     const [transfer, setTransfer] = useState({open: false, turn: 0})
     const ownerGroup = useRef<HTMLDivElement>(null)
     const writes = useAgentSharingWrites({
+        agentId,
         agentName,
         onSetVisibility,
         onTransfer,
@@ -172,11 +178,13 @@ export const AgentPrivacyPanel = ({
                                               kind: "text",
                                               label: t("entityUi.sharing.transferButton"),
                                               disabledReason: busy,
-                                              onSelect: () =>
+                                              onSelect: () => {
+                                                  writes.clearInvalidTarget()
                                                   setTransfer(({turn}) => ({
                                                       open: true,
                                                       turn: turn + 1,
-                                                  })),
+                                                  }))
+                                              },
                                           },
                                 }}
                             >
@@ -226,12 +234,7 @@ export const AgentPrivacyPanel = ({
             <PaneLoadView
                 load={load}
                 label={t("entityUi.sharing.loading")}
-                skeleton={
-                    <>
-                        <FieldSkeleton control="scope" />
-                        <ListGroupSkeleton rows={1} label />
-                    </>
-                }
+                skeleton={<AgentPrivacySkeleton />}
             >
                 {({state}) => {
                     const who = ownershipOf(state, owner)
@@ -242,7 +245,7 @@ export const AgentPrivacyPanel = ({
                                     {writes.notice === "conflict"
                                         ? t("entityUi.sharing.conflict")
                                         : t("entityUi.sharing.ownerActive", {
-                                              owner: personName(owner),
+                                              owner: ownerNameOf(state, owner),
                                           })}
                                 </Banner>
                             ) : null}

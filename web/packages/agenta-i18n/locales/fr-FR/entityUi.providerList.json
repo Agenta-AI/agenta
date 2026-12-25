@@ -14,5 +14,10 @@
     "emptyDescription": "Ajoutez un fournisseur pour que vos agents utilisent ses modèles.",
     "noBuiltinModels": "Aucun modèle pour le moment.",
     "noMatchTitle": "Aucun fournisseur ne correspond à « {{query}} »",
-    "noMatchDescription": "Essayez un autre nom."
+    "noMatchDescription": "Essayez un autre nom.",
+    "connectionRemoved": "Cette connexion n’existe plus.",
+    "connectionLoading": "Chargement de la connexion",
+    "organization": "Organisation",
+    "agentsOnly": "Agents uniquement",
+    "organizationAgentsOnly": "Les connexions de l’organisation fonctionnent uniquement dans les agents. Ici, utilisez une connexion de ce projet."
 }

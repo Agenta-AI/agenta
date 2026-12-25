@@ -8,6 +8,7 @@ import {
     isOrganizationConnection,
     providerTitleForKind,
     refreshVaultSecretsAtom,
+    type ProviderConnection,
 } from "@agenta/entities/secret"
 import {invalidateAgentRequirements} from "@agenta/entities/workflow"
 import {useT} from "@agenta/i18n"
@@ -22,18 +23,18 @@ import {
 } from "@agenta/ui/view-stack"
 import {useSetAtom, useStore} from "jotai"
 
+import type {OrganizationConnectionScope} from "../OrganizationProjectsSection"
 import ProviderConnectionCard, {type ProviderCardSaveState} from "../ProviderConnectionCard"
 import {providerDisplayTitle} from "../providerFieldText"
 
 import {ProviderOwnerChoiceContext, useProviderOwners} from "./providerOwners"
 import {providerSaveFollowUpAtom} from "./providerSaveFollowUp"
 import type {ProviderConnectionViewParams} from "./providerViews"
+import {SavedConnectionGate} from "./SavedConnectionGate"
 import {useProviderRequest} from "./useProviderRequest"
 
-const ProviderConnectionViewBody = ({params}: ViewProps<ProviderConnectionViewParams>) => {
-    const t = useT(providerListCatalog, providerConnectionCatalog)
+const ProviderConnectionViewBody = ({params, nav}: ViewProps<ProviderConnectionViewParams>) => {
     const [owner] = useProviderOwners()
-    const organization = owner.kind === "organization" ? owner.organization : undefined
     const request = useProviderRequest(params.request)
     const own = useMemo(
         () =>
@@ -42,14 +43,46 @@ const ProviderConnectionViewBody = ({params}: ViewProps<ProviderConnectionViewPa
                 : owner.connections.filter((candidate) => !isOrganizationConnection(candidate)),
         [owner],
     )
-    const connection = params.connectionId
-        ? (own.find((candidate) => candidate.id === params.connectionId) ?? null)
-        : null
+    useViewTitle(providerDisplayTitle(params.kind, providerTitleForKind(params.kind)))
+    return (
+        <SavedConnectionGate
+            connectionId={params.connectionId}
+            connections={own}
+            hasForm
+            onBack={() => void nav.back()}
+        >
+            {(connection) => (
+                <ConnectionForm
+                    kind={params.kind}
+                    connection={connection}
+                    connections={own}
+                    organization={owner.kind === "organization" ? owner.organization : undefined}
+                    onStored={request.saved}
+                />
+            )}
+        </SavedConnectionGate>
+    )
+}
+
+const ConnectionForm = ({
+    kind,
+    connection,
+    connections,
+    organization,
+    onStored,
+}: {
+    kind: string
+    connection: ProviderConnection | null
+    connections: ProviderConnection[]
+    organization: OrganizationConnectionScope | undefined
+    onStored: () => void
+}) => {
+    const t = useT(providerListCatalog, providerConnectionCatalog)
     const ownerChoiceFor = useContext(ProviderOwnerChoiceContext)
     const refreshVault = useSetAtom(refreshVaultSecretsAtom)
     const store = useStore()
     const stackOpen = useOptionalViewStack()?.open
-    const title = providerDisplayTitle(params.kind, providerTitleForKind(params.kind))
+    const title = providerDisplayTitle(kind, providerTitleForKind(kind))
     useViewTitle(connection?.name ?? title)
 
     const [card, setCard] = useState<ProviderCardSaveState | null>(null)
@@ -71,7 +104,7 @@ const ProviderConnectionViewBody = ({params}: ViewProps<ProviderConnectionViewPa
         save: async () => {
             const result = card ? await card.submit() : false
             if (result !== true) return result
-            request.saved()
+            onStored()
             // A project save does not refresh the vault by itself; the list and the picker
             // read it.
             await refreshVault()
@@ -89,12 +122,12 @@ const ProviderConnectionViewBody = ({params}: ViewProps<ProviderConnectionViewPa
     return (
         <PaneBody>
             <ProviderConnectionCard
-                key={connection?.id ?? params.kind}
-                kind={params.kind}
+                key={connection?.id ?? kind}
+                kind={kind}
                 connection={connection}
-                connections={own}
+                connections={connections}
                 organization={organization}
-                ownerChoice={connection ? undefined : (ownerChoiceFor?.(params.kind) ?? undefined)}
+                ownerChoice={connection ? undefined : (ownerChoiceFor?.(kind) ?? undefined)}
                 onSaveStateChange={setCard}
                 onSaved={onSaved}
             />

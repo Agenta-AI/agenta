@@ -20,6 +20,5 @@
     "projectDrives": "Volúmenes del proyecto",
     "noDrivesYet": "Aún no hay volúmenes",
     "askAdmin": "Pide a un administrador del proyecto que cree uno.",
-    "homeUnknown": "No se pudieron cargar los volúmenes del agente. Inténtalo más tarde.",
-    "couldNotAttach": "No se pudo adjuntar el volumen."
+    "homeUnknown": "No se pudieron cargar los volúmenes del agente. Inténtalo más tarde."
 }

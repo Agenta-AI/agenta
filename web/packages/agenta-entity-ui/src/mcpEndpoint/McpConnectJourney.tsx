@@ -34,6 +34,7 @@ import {
 import {customNamedSecretsAtom} from "@agenta/entities/secret"
 import {createT, richText, useT, type CatalogKey} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
+import connectFormCatalog from "@agenta/i18n/catalogs/entityUi.connectForm"
 import mcpConnectCatalog from "@agenta/i18n/catalogs/entityUi.mcpConnect"
 import mcpJourneyCatalog from "@agenta/i18n/catalogs/entityUi.mcpJourney"
 import {
@@ -45,6 +46,7 @@ import {
     ListGroupSkeleton,
     ListRow,
 } from "@agenta/ui/composed"
+import {usePaneToast} from "@agenta/ui/pane"
 import {
     Button,
     Field,
@@ -73,7 +75,7 @@ import {
 } from "./components"
 
 // The helpers below run during render; they read the language when called.
-const tNow = createT(mcpJourneyCatalog)
+const tNow = createT(mcpJourneyCatalog, connectFormCatalog)
 type JourneyKey = CatalogKey<typeof mcpJourneyCatalog>
 
 /** How long the address field waits after the last keystroke before it checks the address. */
@@ -221,8 +223,8 @@ export interface McpConnectScreensInput {
     reconnect?: McpReconnectTarget | null
     /** The "Who can use it" field, above the address. */
     ownerField?: ReactNode
-    /** Opens the "New secret" form; it hands back the slug it saved. */
-    onCreateSecret: (seed: {name: string; value?: string}, onSaved: (slug: string) => void) => void
+    /** Opens the "New secret" form; it hands back the slug it saved. Absent where none can open. */
+    onCreateSecret?: (seed: {name: string; value?: string}, onSaved: (slug: string) => void) => void
 }
 
 /** The six screens and their action, given a journey. */
@@ -237,6 +239,7 @@ export function useMcpConnectScreens({
     const t = useT(mcpJourneyCatalog, mcpConnectCatalog, commonCatalog)
     const {state} = journey
     const namedSecrets = useAtomValue(customNamedSecretsAtom)
+    const {show: showToast} = usePaneToast()
 
     /**
      * Where the key goes, as the person set it, or null while they have changed nothing.
@@ -291,18 +294,20 @@ export function useMcpConnectScreens({
         setOauthClient({clientSecretId: id})
         setCreatedClientSecretSlug(null)
     }, [createdClientSecretSlug, namedSecrets, setOauthClient])
-    const createSecret = (use: "key" | "oauth_client", value?: string) =>
-        onCreateSecret(
-            {
-                name: mcpSecretName({
-                    serverName: state.name,
-                    headerName: use === "key" ? (binding.name ?? undefined) : undefined,
-                    use,
-                }),
-                value,
-            },
-            use === "key" ? setSecretSlug : setCreatedClientSecretSlug,
-        )
+    const createSecret =
+        onCreateSecret &&
+        ((use: "key" | "oauth_client", value?: string) =>
+            onCreateSecret(
+                {
+                    name: mcpSecretName({
+                        serverName: state.name,
+                        headerName: use === "key" ? (binding.name ?? undefined) : undefined,
+                        use,
+                    }),
+                    value,
+                },
+                use === "key" ? setSecretSlug : setCreatedClientSecretSlug,
+            ))
 
     /**
      * Whether someone has asked for the provider's window on this attempt.
@@ -379,10 +384,11 @@ export function useMcpConnectScreens({
             // A window reused from an earlier attempt can already be on the provider's
             // origin, and reading a cross-origin document throws.
         }
+        if (!popup) showToast({kind: "info", text: tNow("entityUi.connectForm.popupBlocked")})
         consentPopupRef.current = popup
         consentSteps.current = {discovery: false, scopes: false}
         setConsentRequested(true)
-    }, [journey.popupName, state.name])
+    }, [journey.popupName, state.name, showToast])
 
     // The consent popup reports back through the journey's watch, which outlives this
     // component's render; unmounting with the popup still open has to release it.
@@ -638,7 +644,7 @@ export function useMcpConnectScreens({
             invalid={props.use === "key" && failedKey}
             aria-describedby={props.use === "key" && failedKey ? KEY_PROBLEM_ID : undefined}
             canCreate={props.canCreate}
-            onCreate={() => createSecret(props.use)}
+            onCreate={createSecret && (() => createSecret(props.use))}
         />
     )
 
@@ -839,7 +845,7 @@ export function useMcpConnectScreens({
                             invalid={failedKey}
                             aria-describedby={failedKey ? KEY_PROBLEM_ID : undefined}
                         />
-                        {binding.prefix === "Basic" ? (
+                        {binding.prefix === "Basic" && createSecret ? (
                             <BasicCredentialHelper
                                 disabled={busy}
                                 onCreateSecret={(value) => createSecret("key", value)}
@@ -1002,7 +1008,7 @@ const SecretSelect = ({
     invalid?: boolean
     disabled?: boolean
     canCreate: boolean
-    onCreate: () => void
+    onCreate?: () => void
     /** From `Field`, which points its label at it. */
     id?: string
     "aria-describedby"?: string
@@ -1012,7 +1018,7 @@ const SecretSelect = ({
     return (
         <Select
             value={value}
-            onValueChange={(next) => (next === CREATE_SECRET ? onCreate() : onChange(next))}
+            onValueChange={(next) => (next === CREATE_SECRET ? onCreate?.() : onChange(next))}
         >
             <SelectTrigger
                 id={id}
@@ -1028,7 +1034,7 @@ const SecretSelect = ({
                     <EmptyBlock
                         icon={<KeyIcon />}
                         title={t("entityUi.mcpJourney.noProjectSecrets")}
-                        description={t("entityUi.mcpJourney.noProjectSecretsHint")}
+                        description={onCreate && t("entityUi.mcpJourney.noProjectSecretsHint")}
                     />
                 ) : (
                     options.map(({slug, name}) => (
@@ -1037,13 +1043,17 @@ const SecretSelect = ({
                         </SelectItem>
                     ))
                 )}
-                <SelectSeparator />
-                <SelectItem value={CREATE_SECRET} disabled={!canCreate}>
-                    <span className="flex items-center gap-2">
-                        <PlusIcon aria-hidden />
-                        {t("entityUi.mcpJourney.createSecret")}
-                    </span>
-                </SelectItem>
+                {onCreate ? (
+                    <>
+                        <SelectSeparator />
+                        <SelectItem value={CREATE_SECRET} disabled={!canCreate}>
+                            <span className="flex items-center gap-2">
+                                <PlusIcon aria-hidden />
+                                {t("entityUi.mcpJourney.createSecret")}
+                            </span>
+                        </SelectItem>
+                    </>
+                ) : null}
             </SelectContent>
         </Select>
     )

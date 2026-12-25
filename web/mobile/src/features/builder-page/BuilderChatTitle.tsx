@@ -56,7 +56,7 @@ export const BuilderChatTitle = ({
     userId: string | null
 }) => {
     const t = useT(sessionsRowsCatalog, builderPageCatalog)
-    const toast = usePaneToast()
+    const toast = usePaneToast(sessionId)
     const router = useRouter()
     const sharePathFor = useCallback(
         ({sessionId: id}: SessionActionTarget) =>

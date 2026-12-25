@@ -12,5 +12,6 @@
     "onThisAgent": "このエージェント",
     "addedName": "{{name}} を追加しました。",
     "addingName": "{{name}} を追加しています…",
-    "noneLoaded": "エージェントを読み込めませんでした。"
+    "noneLoaded": "エージェントを読み込めませんでした。",
+    "addFailed": "{{name}} を追加できませんでした。"
 }

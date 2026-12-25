@@ -8,8 +8,9 @@
     "notAnswering": "Le serveur n’a pas répondu.",
     "refused": "Le serveur a répondu {{status}} : {{message}}",
     "noToolsYetBody": "Ce serveur ne propose aucun outil.",
-    "toolInheritHelp": "Utiliser le réglage du serveur",
     "signInExpired": "Connexion expirée",
     "notSignedIn": "Non connecté",
-    "unreachable": "Injoignable"
+    "unreachable": "Injoignable",
+    "inheritValue": "Hériter ({{value}})",
+    "rulesMakeOthersAsk": "Dès qu’un outil a une règle, tous les autres demandent."
 }

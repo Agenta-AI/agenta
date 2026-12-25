@@ -59,12 +59,8 @@ export const PaneAddMenu = ({
         },
     ] as const
     return (
-        <div
-            role="menu"
-            aria-label={t("builder.page.openItem")}
-            className="flex min-w-40 flex-col p-1"
-        >
-            <button type="button" role="menuitem" className={ROW} onClick={() => setView("agents")}>
+        <div className="flex min-w-40 flex-col p-1">
+            <button type="button" className={ROW} onClick={() => setView("agents")}>
                 {TAB_KIND_ICONS.agent}
                 <span className="min-w-0 flex-1 truncate">{t("builder.page.homeAgents")}</span>
                 <CaretRight aria-hidden className="text-muted-foreground" />
@@ -73,7 +69,6 @@ export const PaneAddMenu = ({
                 <button
                     key={row.key}
                     type="button"
-                    role="menuitem"
                     className={ROW}
                     onClick={() => {
                         close()

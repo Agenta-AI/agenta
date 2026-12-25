@@ -129,13 +129,12 @@ export {
 export type {McpGatewayConnectionRef} from "./agentReference"
 export {
     effectiveToolPermission,
+    isMcpPermission,
     isPerTool,
     isToolHidden,
     readMcpPolicy,
     resolvedNewToolPermission,
-    setNewToolPermission,
     setToolPermission,
-    staleToolPermissions,
     toolPermissions,
 } from "./toolPolicy"
 export type {McpPermission, McpServerPolicy, McpToolFilterPolicy} from "./toolPolicy"
@@ -144,7 +143,6 @@ export {
     fromGatewayPermissions,
     isAskWritesPolicy,
     isAskWritesShape,
-    MCP_SUPPORTS_INHERIT,
     toGatewayPermissions,
 } from "./policyAdapter"
 export type {GatewayConnectionPermissions} from "./policyAdapter"

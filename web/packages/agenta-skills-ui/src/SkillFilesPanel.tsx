@@ -1,4 +1,4 @@
-import {memo, useEffect, useId, useMemo, useRef, useState} from "react"
+import {memo, useId, useMemo, useRef, useState} from "react"
 
 import {filePathProblem, readTextFiles, type FilePathProblem} from "@agenta/entity-ui/drill-in"
 import {useT} from "@agenta/i18n"
@@ -13,7 +13,7 @@ import {
     type FileTreeFile,
 } from "@agenta/ui/composed"
 import {COARSE_POINTER_QUERY, useWindowMatch} from "@agenta/ui/hooks"
-import {useIsPanePhone, usePaneFeatures, usePaneToast} from "@agenta/ui/pane"
+import {useIsPanePhone} from "@agenta/ui/pane"
 import {DropdownMenuItem, Switch} from "@agenta/ui/ui"
 import {FileCodeIcon, FilePlusIcon, UploadSimpleIcon} from "@phosphor-icons/react"
 
@@ -63,8 +63,9 @@ export interface SkillFilesPanelProps {
     /** The open file; null is SKILL.md. */
     openPath: string | null
     onOpen: (path: string | null) => void
-    /** A file moved or went away: `to` is its new path, or null. */
-    onMoved: (from: string, to: string | null) => void
+    onMove: (from: string, to: string) => void
+    /** Removes a file, with Undo. */
+    onRemove: (path: string) => void
     /** Applies a change to the latest files, so a stale list never overwrites a newer one. */
     onFiles: (update: (files: SkillFile[]) => SkillFile[]) => void
     onAllowExecutable: (allow: boolean) => void
@@ -77,14 +78,13 @@ export const SkillFilesPanel = memo(function SkillFilesPanel({
     readOnly,
     openPath,
     onOpen,
-    onMoved,
+    onMove,
+    onRemove,
     onFiles,
     onAllowExecutable,
 }: SkillFilesPanelProps) {
     const t = useT(skillsEditorCatalog)
     const skippedText = useSkippedFilesText()
-    const toast = usePaneToast()
-    const {undoRemove} = usePaneFeatures()
     const phone = useIsPanePhone()
     const touch = useWindowMatch(COARSE_POINTER_QUERY)
     const [edit, setEdit] = useState<FileTreeEdit | null>(null)
@@ -92,15 +92,6 @@ export const SkillFilesPanel = memo(function SkillFilesPanel({
     const pickerRef = useRef<HTMLInputElement>(null)
     const switchId = useId()
     const hintId = useId()
-
-    // Undo writes into this skill's draft, so it goes with the panel.
-    const undoToast = useRef<string | null>(null)
-    useEffect(
-        () => () => {
-            if (undoToast.current) toast.dismiss(undoToast.current)
-        },
-        [toast],
-    )
 
     const treeFiles = useMemo<FileTreeFile[]>(
         () => [
@@ -132,34 +123,9 @@ export const SkillFilesPanel = memo(function SkillFilesPanel({
             ])
         setNotice(left.length ? {kind: "skipped", files: left} : null)
     }
-    const removeFile = (path: string) => {
-        const index = files.findIndex((file) => file.path === path)
-        const removed = files[index]
-        if (!removed) return
-        setNotice(null)
-        onFiles((current) => current.filter((file) => file.path !== path))
-        onMoved(path, null)
-        if (!undoRemove) return
-        undoToast.current = toast.show({
-            kind: "success",
-            text: t("skills.editor.removed", {name: baseOf(path)}),
-            action: {
-                label: t("skills.editor.undo"),
-                onSelect: () =>
-                    onFiles((current) =>
-                        current.some((file) => file.path === path)
-                            ? current
-                            : [...current.slice(0, index), removed, ...current.slice(index)],
-                    ),
-            },
-        })
-    }
     const moveFile = (from: string, to: string) => {
         setNotice(null)
-        onFiles((current) =>
-            current.map((file) => (file.path === from ? {...file, path: to} : file)),
-        )
-        onMoved(from, to)
+        onMove(from, to)
     }
     const submit = (path: string, done: FileTreeEdit) => {
         setEdit(null)
@@ -192,7 +158,10 @@ export const SkillFilesPanel = memo(function SkillFilesPanel({
                               return problem ? t(PATH_PROBLEM_KEY[problem]) : null
                           },
                           onSubmit: submit,
-                          onRemove: removeFile,
+                          onRemove: (path) => {
+                              setNotice(null)
+                              onRemove(path)
+                          },
                           onMove: (path, folder) => {
                               const name = baseOf(path)
                               const to = folder ? `${folder}/${name}` : name

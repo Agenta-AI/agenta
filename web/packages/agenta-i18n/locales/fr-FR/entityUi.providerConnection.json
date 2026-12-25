@@ -27,5 +27,6 @@
     "gateChecking": "Attendez la fin de la vérification pour enregistrer.",
     "gateKeyMustWork": "La clé doit fonctionner avant l’enregistrement.",
     "gateModel": "Cochez au moins un modèle.",
-    "apiKeyPlaceholder": "Clé API {{provider}}"
+    "apiKeyPlaceholder": "Clé API {{provider}}",
+    "gateNotChecked": "La clé API n’est pas encore vérifiée."
 }

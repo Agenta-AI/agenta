@@ -17,6 +17,22 @@ export interface ItemRowStatus {
     action?: string
 }
 
+const TONE_ORDER: Record<ItemRowStatusTone, number> = {invalid: 0, incomplete: 1, edited: 2, new: 3}
+
+/** The worst of several statuses, and how many share its tone. */
+export const worstStatus = (
+    statuses: readonly (ItemRowStatus | undefined)[],
+): {status: ItemRowStatus; count: number} | null => {
+    let worst: {status: ItemRowStatus; count: number} | null = null
+    for (const status of statuses) {
+        if (!status) continue
+        const order: number = worst ? TONE_ORDER[status.tone] - TONE_ORDER[worst.status.tone] : -1
+        if (order < 0) worst = {status, count: 1}
+        else if (worst && order === 0) worst = {status: worst.status, count: worst.count + 1}
+    }
+    return worst
+}
+
 const TONE = {
     new: "success",
     edited: "info",

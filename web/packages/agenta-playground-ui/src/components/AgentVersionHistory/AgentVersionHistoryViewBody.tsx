@@ -43,8 +43,8 @@ const REVERT_TOAST = "agent-version-revert"
 const AgentVersionHistoryViewBody = ({params, nav}: ViewProps<AgentVersionHistoryParams>) => {
     const t = useT(versionCatalog, commonCatalog)
     const phone = useIsPanePhone()
-    const toast = usePaneToast()
     const {workflowId} = params
+    const toast = usePaneToast(workflowId)
 
     // Reading the query atom is what fetches; the list atom resolves the refs it primes.
     const query = useAtomValue(workflowRevisionsByWorkflowQueryAtomFamily(workflowId))
@@ -198,8 +198,10 @@ const AgentVersionHistoryViewBody = ({params, nav}: ViewProps<AgentVersionHistor
                                 }
                                 onPick={() => {
                                     setPicked(row.id)
-                                    // The first version has nothing to compare with.
-                                    if (position < versions.length - 1) setShowsChanges(true)
+                                    // The first version has nothing to compare with; on a phone
+                                    // its screen still holds Revert.
+                                    if (phone || position < versions.length - 1)
+                                        setShowsChanges(true)
                                 }}
                             />
                         ))}
@@ -228,6 +230,7 @@ const AgentVersionHistoryViewBody = ({params, nav}: ViewProps<AgentVersionHistor
         ) : (
             <LoadingButton
                 loading={reverting}
+                aria-label={reverting ? t("playground.versionHistory.reverting") : undefined}
                 disabled={!selected || changesLoading || matchesLatest}
                 onClick={() => setAsking(true)}
             >

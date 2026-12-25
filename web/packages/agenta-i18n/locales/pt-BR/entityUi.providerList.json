@@ -14,5 +14,10 @@
     "emptyDescription": "Adicione um provedor para que seus agentes usem os modelos dele.",
     "noBuiltinModels": "Nenhum modelo no momento.",
     "noMatchTitle": "Nenhum provedor corresponde a “{{query}}”",
-    "noMatchDescription": "Tente outro nome."
+    "noMatchDescription": "Tente outro nome.",
+    "connectionRemoved": "Esta conexão não existe mais.",
+    "connectionLoading": "Carregando conexão",
+    "organization": "Organização",
+    "agentsOnly": "Somente agentes",
+    "organizationAgentsOnly": "As conexões da organização funcionam apenas em agentes. Aqui, use uma conexão deste projeto."
 }

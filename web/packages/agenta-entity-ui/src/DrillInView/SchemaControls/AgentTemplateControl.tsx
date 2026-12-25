@@ -13,6 +13,7 @@ import {
     useToolActionAvailability,
     useToolIntegrationDetail,
 } from "@agenta/entities/gatewayTool"
+import {readMcpConnectionSlug} from "@agenta/entities/mcpEndpoint"
 import type {SchemaProperty} from "@agenta/entities/shared"
 import {
     agentRequirementsAtomFamily,
@@ -26,6 +27,7 @@ import {
     stableStringify,
 } from "@agenta/entities/workflow/commitDiff"
 import {getActiveLanguage, useT, type CatalogKey} from "@agenta/i18n"
+import agentDrivesCatalog from "@agenta/i18n/catalogs/entityUi.agentDrives"
 import agentTemplateCatalog from "@agenta/i18n/catalogs/entityUi.agentTemplate"
 import integrationViewsCatalog from "@agenta/i18n/catalogs/entityUi.integrationViews"
 import {draftConfigChangeSignalAtom, openAgentConfigSectionAtom} from "@agenta/shared/state"
@@ -61,8 +63,9 @@ import {
 } from "./agentTemplate/itemDescriptors"
 import {isIncomplete, type ListItemKind} from "./agentTemplate/itemIssues"
 import {removeMcpByRef} from "./agentTemplate/mcpRail"
-import {needsSetupStatus} from "./agentTemplate/needsSetup"
+import {withRequirement} from "./agentTemplate/needsSetup"
 import {modelNeedsSetupMessage, needsSetupLabel} from "./agentTemplate/needsSetupText"
+import {usePhoneSections} from "./agentTemplate/phoneSections"
 import {useAgentSectionChanges} from "./agentTemplate/sectionChanges"
 import {advancedSection} from "./agentTemplate/sections/AdvancedSection"
 import {agentMcpSection} from "./agentTemplate/sections/AgentMcpSection"
@@ -80,8 +83,8 @@ import {
     type ConfigSectionKey,
     type SectionResult,
 } from "./agentTemplate/sections/types"
-import type {ItemRowStatus} from "./agentTemplate/statusBadge"
-import {selectSubagentTools} from "./agentTemplate/toolSelection"
+import {statusBadge, worstStatus, type ItemRowStatus} from "./agentTemplate/statusBadge"
+import {selectPlainTools, selectSubagentTools} from "./agentTemplate/toolSelection"
 import {AgentEditorContext, type AgentEditor} from "./agentTemplate/useAgentConfigWriter"
 import {useAgentTools} from "./agentTemplate/useAgentTools"
 import {useModelHarness} from "./agentTemplate/useModelHarness"
@@ -103,6 +106,7 @@ import {subagentView} from "./agentTemplate/views/subagentView"
 import {modelIdFromConfig} from "./connectionUtils"
 import {useSectionMarks} from "./sectionMarks"
 import {
+    integrationRowIndices,
     integrationRowLabel,
     parseGatewayEntry,
     type GatewayEntry,
@@ -344,7 +348,7 @@ export const AgentTemplateControl = memo(function AgentTemplateControl({
                   integration: ref.integration,
               })
             : undefined
-        return req ? needsSetupStatus(req) : status
+        return withRequirement(status, req)
     }
 
     const useHeadVersions = skillsBridge?.useHeadVersions ?? useNoHeadVersions
@@ -370,6 +374,56 @@ export const AgentTemplateControl = memo(function AgentTemplateControl({
                   tooltip: t("entityUi.agentTemplate.updateAvailableTip"),
               }
             : undefined
+    }
+
+    // ── The rows of a list section, as its one row on a phone ─────────────────
+    const tDrives = useT(agentDrivesCatalog)
+    const onPhone = usePhoneSections() !== null
+    const rowStatusesOf = (key: ConfigSectionKey): (ItemRowStatus | undefined)[] => {
+        switch (key) {
+            case "tools":
+                return [
+                    ...integrationRows.flatMap(integrationRowIndices),
+                    ...selectPlainTools(tools, integrationRows),
+                ].map((index) => toolStatusFor(tools[index], index))
+            case "subagents":
+                return subagentTools.map(({item, index}) => toolStatusFor(item, index))
+            case "mcp":
+                return mcpServers.map((item, index) =>
+                    withRequirement(
+                        statusOf("mcp", item, index),
+                        requirementForItem(requirements ?? [], {
+                            kinds: ["mcp_server", "mcp_sign_in"],
+                            slug: readMcpConnectionSlug(asObj(item) ?? {}),
+                        }),
+                    ),
+                )
+            case "skills":
+                return skills.map((item, index) =>
+                    isStaticSkill(item) ? undefined : skillStatusFor(item, index),
+                )
+            case "secrets":
+                return bindings.map((binding) =>
+                    withRequirement(
+                        undefined,
+                        requirementForItem(requirements ?? [], {
+                            kinds: ["secret"],
+                            slug: binding.secret.slug,
+                        }),
+                    ),
+                )
+            case "drives":
+                return drives.rows.map((row) =>
+                    row.missing
+                        ? {tone: "invalid", label: tDrives("entityUi.agentDrives.notAvailable")}
+                        : undefined,
+                )
+            case "model-harness":
+            case "instructions":
+            case "permissions":
+            case "advanced":
+                return []
+        }
     }
 
     // ── Section badges: one each, the most urgent first ───────────────────────
@@ -398,6 +452,8 @@ export const AgentTemplateControl = memo(function AgentTemplateControl({
                 label: t("entityUi.agentTemplate.invalid"),
                 tooltip: t("entityUi.agentTemplate.integrationMissingName"),
             }
+        const rows = onPhone ? worstStatus(rowStatusesOf(key))?.status : undefined
+        if (rows?.tone === "invalid" || rows?.tone === "incomplete") return statusBadge(rows)
         if (draft.keys.has(key)) {
             // Changed from another pane (the chat's "Always allow"), until it is saved.
             if (signal?.revisionId === revisionId && signal?.sectionKeys.includes(key))
@@ -418,6 +474,7 @@ export const AgentTemplateControl = memo(function AgentTemplateControl({
                     tooltip: t(tip),
                 }
         }
+        if (rows) return statusBadge(rows)
         const mark = marks.badgeOf(key)
         if (mark || !changes.agent?.keys.has(key)) return mark
         const {version} = changes.agent
@@ -427,6 +484,19 @@ export const AgentTemplateControl = memo(function AgentTemplateControl({
             label: t("entityUi.agentTemplate.updatedByAgent"),
             tooltip: version ? t("entityUi.agentTemplate.updatedByAgentIn", {version}) : undefined,
         }
+    }
+
+    const badges: Record<ConfigSectionKey, RowBadge | undefined> = {
+        "model-harness": badgeOf("model-harness"),
+        instructions: badgeOf("instructions"),
+        tools: badgeOf("tools"),
+        mcp: badgeOf("mcp"),
+        skills: badgeOf("skills"),
+        secrets: badgeOf("secrets"),
+        subagents: badgeOf("subagents"),
+        drives: badgeOf("drives"),
+        permissions: badgeOf("permissions"),
+        advanced: badgeOf("advanced"),
     }
 
     // ── Remove an integration ─────────────────────────────────────────────────
@@ -459,14 +529,14 @@ export const AgentTemplateControl = memo(function AgentTemplateControl({
             t,
             mh,
             config,
-            badge: badgeOf("model-harness"),
+            badge: badges["model-harness"],
             openModel: openModelRow,
         }),
         instructions: instructionsSection({
             hasInstructions: Boolean(fields?.instructions),
             title: fieldTitle("instructions", t("entityUi.agentTemplate.instructions")),
             agentsMd: agentsMdOf(config),
-            badge: badgeOf("instructions"),
+            badge: badges.instructions,
             openInstruction: () => open(instructionsView, {file: "AGENTS.md" as const}),
         }),
         tools: integrationsSection({
@@ -535,6 +605,7 @@ export const AgentTemplateControl = memo(function AgentTemplateControl({
                 revisionId,
                 drives,
                 disabled,
+                onPhone,
                 openAttach: (slug?: string) => open(driveAttachView, {slug}),
                 removeDrive: (slug: string) => onChange(removeAgentDrive(configRef.current, slug)),
             }),
@@ -542,7 +613,7 @@ export const AgentTemplateControl = memo(function AgentTemplateControl({
         advanced: advancedSection({
             t,
             mh,
-            badge: badgeOf("advanced"),
+            badge: badges.advanced,
             sandboxChanged: draft.sandboxChanged,
             openAdvanced: () => open(advancedView, {}),
         }),
@@ -551,7 +622,7 @@ export const AgentTemplateControl = memo(function AgentTemplateControl({
         const section = results[key]
         // A container with a scope (the builder) shows only the sections it lists.
         if (!section || (scope && !scope.sections.has(key))) return []
-        return [{...section, badge: badgeOf(key)}]
+        return [{...section, badge: badges[key]}]
     })
 
     return (

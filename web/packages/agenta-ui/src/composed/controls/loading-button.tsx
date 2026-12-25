@@ -4,6 +4,7 @@ import {CircleNotchIcon} from "@phosphor-icons/react"
 
 import {cn} from "../../foundation/utils/cn"
 import {Button, inferIconSize, type ButtonProps} from "../../primitives/button"
+import {SimpleTooltip} from "../feedback/simple-tooltip"
 
 /**
  * A Button with a busy state that keeps its idle width, colours and name: the spinner sits over
@@ -11,17 +12,23 @@ import {Button, inferIconSize, type ButtonProps} from "../../primitives/button"
  */
 export interface LoadingButtonProps extends Omit<ButtonProps, "asChild"> {
     loading?: boolean
+    /** Off, and why: the button stays in the Tab order and its tooltip says this. */
+    disabledReason?: string
+    /** The tooltip while the button is on. */
+    tooltip?: string
 }
 
 export function LoadingButton({
     loading = false,
+    disabledReason,
+    tooltip,
     onClick,
     className,
     children,
     ...props
 }: LoadingButtonProps) {
     const handleClick = (event: React.MouseEvent<HTMLButtonElement>) => {
-        if (loading) {
+        if (loading || disabledReason) {
             event.preventDefault()
             event.stopPropagation()
             return
@@ -29,13 +36,17 @@ export function LoadingButton({
         onClick?.(event)
     }
 
-    return (
+    const button = (
         <Button
             data-slot="loading-button"
             aria-busy={loading || undefined}
-            aria-disabled={loading || undefined}
+            aria-disabled={loading || Boolean(disabledReason) || undefined}
             onClick={handleClick}
-            className={cn(loading && "pointer-events-none relative", className)}
+            className={cn(
+                loading && "pointer-events-none relative",
+                disabledReason && "opacity-50",
+                className,
+            )}
             {...props}
             size={props.size ?? (loading ? inferIconSize(children) : undefined)}
         >
@@ -51,4 +62,5 @@ export function LoadingButton({
             ) : null}
         </Button>
     )
+    return <SimpleTooltip title={disabledReason ?? tooltip}>{button}</SimpleTooltip>
 }

@@ -103,7 +103,9 @@ const PhoneSections = ({
     phoneSections: PhoneSectionsApi
 }) => {
     const t = useT(agentTemplateCatalog)
-    const shown = sections.find((s) => s.key === phoneSections.shownKey && !s.onOpen)
+    const shown = sections.find(
+        (s) => s.key === phoneSections.shownKey && !s.onOpen && s.content !== null,
+    )
     const shownKey = shown?.key ?? null
     const [last, setLast] = useState<{key: string | null; dir: ViewDirection | null}>({
         key: shownKey,
@@ -144,7 +146,13 @@ const PhoneSections = ({
                             title={s.title}
                             meta={s.phoneSummary}
                             end={s.badge ? {kind: "badge", badge: s.badge} : undefined}
-                            onOpen={s.onOpen ?? (() => phoneSections.show(s.key, s.title))}
+                            // Null content has no screen to show (a read-only section, empty).
+                            onOpen={
+                                s.onOpen ??
+                                (s.content === null
+                                    ? undefined
+                                    : () => phoneSections.show(s.key, s.title))
+                            }
                         />
                     </div>
                 ))}

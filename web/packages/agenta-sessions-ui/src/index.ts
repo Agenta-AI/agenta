@@ -67,6 +67,7 @@ export {
     type SessionTabRailProps,
 } from "./SessionTabRail"
 export {withSessionShortcutKeys, withShortcutKey} from "./menuShortcut"
+export {SessionDeleteHost} from "./SessionDeleteHost"
 export {
     useSessionActions,
     sessionMenuAccess,

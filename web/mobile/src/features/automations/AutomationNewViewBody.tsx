@@ -9,6 +9,12 @@ import {useAtomValue} from "jotai"
 
 import type {AutomationNewViewParams} from "./automationView"
 
+const BLOCKED = {
+    ready: null,
+    loading: "automations.editor.loadingAgent",
+    failed: "automations.editor.errAgentLoadFailed",
+} as const
+
 const AutomationNewViewBody = ({
     params: {kind, agent, event, onCreated},
     target,
@@ -30,10 +36,11 @@ const AutomationNewViewBody = ({
         // Without a resolved agent the person picks one, and the binding follows that pick.
         defaultReferences: agent.kind === "bound" && boundId ? agent.references : undefined,
     })
+    const blocked = BLOCKED[state.agentRead]
     useViewForm({
         dirty: state.dirty,
         saveWhenClean: true,
-        blocked: state.agentLoading ? t("automations.editor.loadingAgent") : null,
+        blocked: blocked && t(blocked),
         save: async () => {
             const result = await state.create()
             switch (result.kind) {

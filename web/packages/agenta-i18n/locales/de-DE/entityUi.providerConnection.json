@@ -26,5 +26,6 @@
     "gateChecking": "Warten Sie zum Speichern auf die Schlüsselprüfung.",
     "gateKeyMustWork": "Der Schlüssel muss vor dem Speichern funktionieren.",
     "gateModel": "Wählen Sie mindestens ein Modell aus.",
-    "apiKeyPlaceholder": "{{provider}}-API-Schlüssel"
+    "apiKeyPlaceholder": "{{provider}}-API-Schlüssel",
+    "gateNotChecked": "Der API-Schlüssel ist noch nicht geprüft."
 }

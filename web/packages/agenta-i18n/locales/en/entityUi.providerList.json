@@ -14,5 +14,10 @@
     "emptyDescription": "Add a provider so your agents can run its models.",
     "noBuiltinModels": "No models right now.",
     "noMatchTitle": "No providers match “{{query}}”",
-    "noMatchDescription": "Try another name."
+    "noMatchDescription": "Try another name.",
+    "connectionRemoved": "This connection is no longer here.",
+    "connectionLoading": "Loading connection",
+    "organization": "Organization",
+    "agentsOnly": "Agents only",
+    "organizationAgentsOnly": "Organization connections work in agents only. Here, use a connection of this project."
 }

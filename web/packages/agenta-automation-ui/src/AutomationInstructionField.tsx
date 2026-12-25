@@ -61,7 +61,6 @@ export const AutomationInstructionField = ({
     includeEvent,
     onChangeIncludeEvent,
     automation,
-    error,
 }: {
     agentId: string | null
     inputsFields: unknown
@@ -72,10 +71,8 @@ export const AutomationInstructionField = ({
     eventKey: string | null
     includeEvent: boolean
     onChangeIncludeEvent: (next: boolean) => void
-    /** The saved automation whose deliveries fill the preview; null on the create screen. */
+    /** The saved automation whose deliveries fill the preview; null on a new automation. */
     automation: Automation | null
-    /** Why the automation cannot be created yet; the create screen's only use. */
-    error?: string
 }) => {
     const t = useT(automationsEditorCatalog, triggerScheduleCatalog, triggerSharedCatalog)
     const isEvent = kind === "event"
@@ -103,10 +100,8 @@ export const AutomationInstructionField = ({
         )
     }, [isChat, ports])
 
-    // The field is never locked. Before an agent is picked — or before its revision lands — the
-    // message is typed under the completion key, and the migration below rewrites it into the
-    // agent's real shape the moment that shape is known. A locked field was the earlier answer,
-    // and it read as broken: nothing on the screen said WHY it would not take input.
+    // The field is never locked: until the agent's revision lands the message is typed under the
+    // completion key, and the effect below moves it once the shape is known.
     const resolving = Boolean(agentId) && !revision && latest.isPending
 
     // The revision can land after a message was typed, or an automation can have been saved under
@@ -168,7 +163,6 @@ export const AutomationInstructionField = ({
                 includeEvent={includeEvent}
                 onChangeIncludeEvent={onChangeIncludeEvent}
                 automation={automation}
-                error={error}
             />
         )
     }
@@ -177,7 +171,6 @@ export const AutomationInstructionField = ({
         <AutomationField
             label={t("automations.editor.instruction")}
             helper={t("entityUi.triggerSchedule.sentEveryRun")}
-            error={error}
         >
             <MessageComposer
                 inputsText={inputsText}
@@ -200,7 +193,6 @@ function EventInstruction({
     includeEvent,
     onChangeIncludeEvent,
     automation,
-    error,
 }: {
     inputsText: string
     /** Whether the dispatcher adds the event to the stored inputs; see `addsEventText`. */
@@ -213,7 +205,6 @@ function EventInstruction({
     includeEvent: boolean
     onChangeIncludeEvent: (next: boolean) => void
     automation: Automation | null
-    error?: string
 }) {
     const t = useT(automationsEditorCatalog, triggerScheduleCatalog, triggerSharedCatalog)
     // The catalog is keyed by integration, which the automation knows only through its connection.
@@ -245,7 +236,6 @@ function EventInstruction({
         <AutomationField
             label={t("automations.editor.instruction")}
             helper={t("entityUi.triggerShared.sentEachEvent")}
-            error={error}
         >
             <div className="flex flex-col gap-2">
                 <EventMessageComposer

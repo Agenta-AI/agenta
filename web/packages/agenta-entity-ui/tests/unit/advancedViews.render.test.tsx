@@ -18,7 +18,7 @@ const {writer, fx} = vi.hoisted(() => ({
         readOnly: false,
         update: null as unknown as (
             next: (agent: Record<string, unknown>) => Record<string, unknown>,
-        ) => void,
+        ) => boolean,
     },
     fx: {
         committed: null as Record<string, unknown> | null,
@@ -139,6 +139,7 @@ beforeEach(() => {
     writer.readOnly = false
     writer.update = vi.fn((next) => {
         writer.agent = next(writer.agent)
+        return true
     })
     Object.assign(fx, {
         committed: null,

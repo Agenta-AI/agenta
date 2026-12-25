@@ -52,6 +52,22 @@ import {useSkillUpdates, useSkillUpdateStatus} from "./useSkillUpdates"
 
 const tNow = createT(skillsPageCatalog)
 
+const SkillLoadFailed = ({onRetry}: {onRetry: () => void}) => {
+    const t = useT(skillsPageCatalog)
+    return (
+        <Alert
+            type="error"
+            showIcon
+            message={t("skills.page.loadFailed")}
+            action={
+                <Button size="sm" variant="outline" onClick={onRetry}>
+                    {t("skills.page.tryAgain")}
+                </Button>
+            }
+        />
+    )
+}
+
 /** One skill on its own page: the name, the meta line, the editor and the Files pane. */
 export const SkillPageScreen = ({
     workspaceId,
@@ -304,21 +320,14 @@ export const SkillPageScreen = ({
         body = query.isPending ? (
             <SkillPageSkeleton />
         ) : query.isError ? (
-            <Alert
-                type="error"
-                showIcon
-                message={t("skills.page.loadFailed")}
-                action={
-                    <Button size="sm" variant="outline" onClick={() => void query.refetch()}>
-                        {t("skills.page.tryAgain")}
-                    </Button>
-                }
-            />
+            <SkillLoadFailed onRetry={() => void query.refetch()} />
         ) : (
             notFound
         )
     } else if (builtin && builtinContent.isPending) {
         body = <SkillPageSkeleton />
+    } else if (builtin && builtinContent.isError) {
+        body = <SkillLoadFailed onRetry={() => void builtinContent.refetch()} />
     } else if (builtin) {
         body = (
             <SkillEditor
@@ -337,18 +346,7 @@ export const SkillPageScreen = ({
     } else if (revisions.isSuccess && !head) {
         body = notFound
     } else if (revisions.isError) {
-        body = (
-            <Alert
-                type="error"
-                showIcon
-                message={t("skills.page.loadFailed")}
-                action={
-                    <Button size="sm" variant="outline" onClick={() => void revisions.refetch()}>
-                        {t("skills.page.tryAgain")}
-                    </Button>
-                }
-            />
-        )
+        body = <SkillLoadFailed onRetry={() => void revisions.refetch()} />
     } else if (!baseline) {
         body = <SkillPageSkeleton />
     } else {

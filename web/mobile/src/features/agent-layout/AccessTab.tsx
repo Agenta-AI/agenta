@@ -1,7 +1,7 @@
+import {AgentPrivacySkeleton} from "@agenta/entity-ui/sharing"
 import {useT} from "@agenta/i18n"
 import sharingCatalog from "@agenta/i18n/catalogs/entityUi.sharing"
-import {FieldSkeleton, ListGroupSkeleton} from "@agenta/ui/composed"
-import {PaneBody, lazyPaneContent} from "@agenta/ui/pane"
+import {PaneBody, PaneLoadView, lazyPaneContent} from "@agenta/ui/pane"
 
 import type {AccessTabProps} from "./AccessTabBody"
 
@@ -9,15 +9,13 @@ const AccessTabLoading = () => {
     const t = useT(sharingCatalog)
     return (
         <PaneBody>
-            <div
-                role="status"
-                aria-busy
-                aria-label={t("entityUi.sharing.loading")}
-                className="flex flex-col gap-4"
+            <PaneLoadView
+                load={{kind: "loading"}}
+                label={t("entityUi.sharing.loading")}
+                skeleton={<AgentPrivacySkeleton />}
             >
-                <FieldSkeleton control="scope" />
-                <ListGroupSkeleton rows={1} label />
-            </div>
+                {() => null}
+            </PaneLoadView>
         </PaneBody>
     )
 }

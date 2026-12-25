@@ -8,7 +8,7 @@ import {usePaneFeatures, usePaneToast} from "@agenta/ui/pane"
 import {describeSkill, isEmbedRefSkill, staticEmbedSlug} from "./itemDescriptors"
 import {useAgentConfigWriter} from "./useAgentConfigWriter"
 
-interface RemovedSkill {
+interface SkillAt {
     index: number
     entry: unknown
 }
@@ -27,20 +27,25 @@ const identityOf = (entry: unknown): string | null => {
     return typeof skill.name === "string" && skill.name ? `agent:${skill.name}` : null
 }
 
+/** Where `entry` is now: at `index`, or moved since it was read. -1 when no entry is the same. */
+export const indexOfEntry = (skills: readonly unknown[], {index, entry}: SkillAt): number => {
+    const key = stableStringify(entry)
+    const same = (each: unknown) => stableStringify(each) === key
+    return same(skills[index]) ? index : skills.findIndex(same)
+}
+
 /** Without `entry`, which is at `index` or moved since the row was drawn. Null when it is gone. */
 export const takeSkill = (
     skills: unknown[],
-    {index, entry}: RemovedSkill,
-): {skills: unknown[]; removed: RemovedSkill} | null => {
-    const key = stableStringify(entry)
-    const same = (each: unknown) => stableStringify(each) === key
-    const at = same(skills[index]) ? index : skills.findIndex(same)
+    {index, entry}: SkillAt,
+): {skills: unknown[]; removed: SkillAt} | null => {
+    const at = indexOfEntry(skills, {index, entry})
     if (at === -1) return null
     return {skills: skills.filter((_, i) => i !== at), removed: {index: at, entry: skills[at]}}
 }
 
 /** The whole entry back at its place; nothing when the same skill is on the agent again. */
-export const restoreSkill = (skills: unknown[], {index, entry}: RemovedSkill): unknown[] => {
+export const restoreSkill = (skills: unknown[], {index, entry}: SkillAt): unknown[] => {
     const identity = identityOf(entry)
     if (identity && skills.some((each) => identityOf(each) === identity)) return skills
     return [...skills.slice(0, index), entry, ...skills.slice(index)]
@@ -57,7 +62,7 @@ export const useSkillRemoval = (revisionId: string) => {
     updateRef.current = update
     return useCallback(
         (index: number, entry: unknown) => {
-            const done: {removed?: RemovedSkill} = {}
+            const done: {removed?: SkillAt} = {}
             updateRef.current((agent) => {
                 const taken = takeSkill(skillsOf(agent), {index, entry})
                 if (!taken) return agent

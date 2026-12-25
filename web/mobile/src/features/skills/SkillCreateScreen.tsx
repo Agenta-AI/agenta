@@ -109,6 +109,18 @@ export const SkillCreateScreen = ({
     )
     leaveRef.current = leave
 
+    const create = async () => {
+        if ((await flow.create()) !== "failed") return
+        toast.show({
+            kind: "error",
+            text: t("skills.editor.createFailed"),
+            action: {label: t("common.retry"), onSelect: () => void latestCreate.current()},
+        })
+    }
+    // Retry creates the skill as it is then.
+    const latestCreate = useRef(create)
+    latestCreate.current = create
+
     // `?start=` opens on one way in, once the router has the query.
     const {write, setStep, upload} = flow
     const started = useRef(false)
@@ -296,7 +308,7 @@ export const SkillCreateScreen = ({
                             >
                                 {t("skills.page.cancel")}
                             </Button>
-                            <LoadingButton onClick={() => void flow.create()} loading={flow.busy}>
+                            <LoadingButton onClick={() => void create()} loading={flow.busy}>
                                 {t("skills.page.createSkill")}
                             </LoadingButton>
                             <div ref={setFilesSlot} className="flex empty:hidden" />

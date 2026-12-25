@@ -55,12 +55,17 @@ const McpConnectViewBody = ({params, nav}: ViewProps<McpConnectViewParams>) => {
             permitted.length > 1 ? (
                 <OwnerScopeField value={owner} owners={permitted} onChange={setOwner} />
             ) : null,
-        onCreateSecret: (seed, onSaved) =>
-            void push?.(secretFormView, seed, {kind: "project"}, ({slug}) => onSaved(slug)),
+        onCreateSecret: push
+            ? (seed, onSaved) =>
+                  void push(secretFormView, seed, {kind: "project"}, ({slug}) => onSaved(slug))
+            : undefined,
     })
     useViewTitle(reconnect ? t("entityUi.mcpConnect.reconnect") : t("entityUi.mcpJourney.connect"))
 
     const done = connected !== null || journey.state.status === "connected"
+    const {sealed} = screens
+    // A save that waits until the stored credential has become a connection.
+    const [held, setHeld] = useState<{release: () => void} | null>(null)
     // The address the view opened with: empty, or a reconnect's saved one.
     const [openingUrl] = useState(journey.state.url)
     useViewForm({
@@ -68,6 +73,7 @@ const McpConnectViewBody = ({params, nav}: ViewProps<McpConnectViewParams>) => {
         // pending connection (see below).
         dirty:
             !done &&
+            !sealed &&
             (journey.state.url.trim() !== openingUrl.trim() || chosenOwner !== initialOwner),
         saveWhenClean: true,
         leaveDescription: t("entityUi.mcpViews.connectLeaveDescription"),
@@ -81,22 +87,42 @@ const McpConnectViewBody = ({params, nav}: ViewProps<McpConnectViewParams>) => {
         save: async () => {
             // The provider's window needs the press itself: from the leave dialog (after awaits)
             // the browser would refuse it, so the person stays on the step.
-            if (screens.confirmOpensWindow) {
-                if (hasUserActivation()) void screens.confirm()
-            } else await screens.confirm()
+            if (!sealed) {
+                if (screens.confirmOpensWindow) {
+                    if (hasUserActivation()) void screens.confirm()
+                } else await screens.confirm()
+            }
+            // The stack lets nobody leave while a save runs, so this one ends with the connection.
+            await new Promise<void>((resolve) => setHeld({release: resolve}))
             return "stay"
         },
     })
+    useEffect(() => {
+        if (!held || sealed) return
+        held.release()
+        setHeld(null)
+    }, [held, sealed])
+    useEffect(() => () => held?.release(), [held])
+    // A sign-in that ends in the provider's window has no save of its own yet.
+    const {save, back, cancel} = nav
+    useEffect(() => {
+        if (sealed) void save()
+    }, [sealed, save])
 
     // Connected: leave, tell the opener (it may open the server's view), and check the agents'
     // setup again, which the sign-in may have fixed.
-    const latest = useRef({onConnected: params.onConnected, leave: nav.cancel})
-    latest.current = {onConnected: params.onConnected, leave: nav.cancel}
+    const latest = useRef({onConnected: params.onConnected, back, cancel})
+    latest.current = {onConnected: params.onConnected, back, cancel}
     useEffect(() => {
         if (!connected) return
         void invalidateAgentRequirements()
-        latest.current.leave()
-        latest.current.onConnected?.(connected)
+        void (async () => {
+            const {onConnected, ...leave} = latest.current
+            // `back` waits for the save above. Refused while the leave dialog asks: `cancel` then
+            // leaves once that is answered.
+            if (!(await leave.back())) leave.cancel()
+            onConnected?.(connected)
+        })()
     }, [connected])
 
     // Leaving before the end drops the pending connection and closes the provider's window.
@@ -105,11 +131,12 @@ const McpConnectViewBody = ({params, nav}: ViewProps<McpConnectViewParams>) => {
         screens.abandon()
         params.onLeft?.()
     }
-    const doneRef = useRef(done)
-    doneRef.current = done
+    // A stored credential is a connection, also when the person leaves before it is listed.
+    const keptRef = useRef(done || sealed)
+    keptRef.current = done || sealed
     useEffect(
         () => () => {
-            if (!doneRef.current) giveUp.current()
+            if (!keptRef.current) giveUp.current()
         },
         [],
     )

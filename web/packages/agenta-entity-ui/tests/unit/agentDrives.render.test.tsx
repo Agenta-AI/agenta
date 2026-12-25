@@ -21,7 +21,7 @@ const {writer, fx} = vi.hoisted(() => ({
         readOnly: false,
         update: null as unknown as (
             next: (agent: Record<string, unknown>) => Record<string, unknown>,
-        ) => void,
+        ) => boolean,
     },
     fx: {
         projectMounts: [] as Record<string, unknown>[],
@@ -184,6 +184,7 @@ beforeEach(() => {
     writer.readOnly = false
     writer.update = vi.fn((next) => {
         writer.agent = next(writer.agent)
+        return true
     })
     fx.linked = [
         {slug: "docs-qa-files", access: "read-write", mount: home},
@@ -212,9 +213,19 @@ describe("Drives section rows", () => {
     const renderBody = async (drives: AgentDriveRows) => {
         const openAttach = vi.fn()
         const removeDrive = vi.fn()
-        const section = drivesSection({revisionId: "rev-1", drives, openAttach, removeDrive})
+        const section = drivesSection({
+            revisionId: "rev-1",
+            drives,
+            openAttach,
+            removeDrive,
+            onPhone: false,
+        })
         if (!section) throw new Error("no section")
-        await mount(<ListGroup aria-label="Volumes" foldKey={section.foldKey}>{section.content}</ListGroup>)
+        await mount(
+            <ListGroup aria-label="Volumes" foldKey={section.foldKey}>
+                {section.content}
+            </ListGroup>,
+        )
         return {openAttach, removeDrive}
     }
 
@@ -287,14 +298,20 @@ describe("Drives section rows", () => {
             name: `d${i}`,
             missing: false,
         }))
-        const section = drivesSection({
-            revisionId: "rev-1",
-            drives: rows(eight),
-            openAttach: vi.fn(),
-            removeDrive: vi.fn(),
-        })
-        if (!section) throw new Error("no section")
-        expect(section.add?.disabledReason).toBe("An agent can have up to 8 volumes.")
+        const add = (onPhone: boolean) => {
+            const section = drivesSection({
+                revisionId: "rev-1",
+                drives: rows(eight),
+                openAttach: vi.fn(),
+                removeDrive: vi.fn(),
+                onPhone,
+            })
+            if (!section) throw new Error("no section")
+            return section.add
+        }
+        expect(add(false)?.disabledReason).toBe("An agent can have up to 8 volumes.")
+        // A phone hides its button.
+        expect(add(true)).toBeUndefined()
     })
 })
 

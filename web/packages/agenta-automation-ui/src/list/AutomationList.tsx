@@ -1,10 +1,12 @@
-import {useState, type ReactNode} from "react"
+import {useRef, useState, type ReactNode} from "react"
 
 import {useT} from "@agenta/i18n"
 import automationsPanelCatalog from "@agenta/i18n/catalogs/automations.panel"
 import automationsScreensCatalog from "@agenta/i18n/catalogs/automations.screens"
+import paneCatalog from "@agenta/i18n/catalogs/ui.pane"
 import {
     EmptyBlock,
+    EmptyRow,
     GroupLabel,
     ListGroup,
     ListRowSkeleton,
@@ -13,7 +15,7 @@ import {
 } from "@agenta/ui/composed"
 import {useIsPanePhone, type PaneLoad} from "@agenta/ui/pane"
 import {PhonePrimaryAction} from "@agenta/ui/phone"
-import {Lightning, Plus} from "@phosphor-icons/react"
+import {Lightning, LockSimple, Plus} from "@phosphor-icons/react"
 
 import {AutomationDeleteDialog} from "../AutomationDeleteDialog"
 import type {Automation, AutomationKind} from "../automationModel"
@@ -62,23 +64,17 @@ export const AutomationList = ({load, onAdd, ...row}: AutomationListProps) => {
     const eventsLabel = {children: t("automations.panel.appTriggers"), action: add("event")}
     const schedulesFailed = failed(schedules)
     const eventsFailed = failed(events)
+    // The apps are read only with app triggers; the group stays, so its last row can fold.
+    const eventsShown = useRef(false)
+    if (events.kind === "ready" && events.value.length) eventsShown.current = true
 
     return (
         <>
-            {isEmpty(schedules) && isEmpty(events) ? (
-                <div className="flex min-w-0 flex-col" data-automations-empty="">
-                    <GroupLabel {...all} />
-                    <EmptyBlock
-                        icon={<Lightning />}
-                        title={t("automations.panel.noAutomations")}
-                        description={t("automations.panel.automationsHint")}
-                    />
-                </div>
-            ) : schedulesFailed && eventsFailed ? (
+            {schedulesFailed && eventsFailed ? (
                 <ListGroup label={all}>
-                    <LoadErrorRow
+                    <FailedRow
                         text={t("automations.screens.loadFailed")}
-                        onRetry={retryOf(schedulesFailed, eventsFailed)}
+                        loads={[schedulesFailed, eventsFailed]}
                     />
                 </ListGroup>
             ) : (
@@ -106,7 +102,7 @@ export const AutomationList = ({load, onAdd, ...row}: AutomationListProps) => {
                         failedText={t("automations.panel.loadTriggersFailed")}
                     >
                         {(automations) =>
-                            automations.length ? (
+                            automations.length || eventsShown.current ? (
                                 <EventGroups
                                     automations={automations}
                                     host={host}
@@ -117,6 +113,16 @@ export const AutomationList = ({load, onAdd, ...row}: AutomationListProps) => {
                     </KindGroup>
                 </>
             )}
+            {isEmpty(schedules) && isEmpty(events) ? (
+                <div className="flex min-w-0 flex-col" data-automations-empty="">
+                    <GroupLabel {...all} />
+                    <EmptyBlock
+                        icon={<Lightning />}
+                        title={t("automations.panel.noAutomations")}
+                        description={t("automations.panel.automationsHint")}
+                    />
+                </div>
+            ) : null}
             {phone && host.canEdit ? (
                 <PhonePrimaryAction
                     className="-mx-3 -mb-3"
@@ -134,9 +140,15 @@ export const AutomationList = ({load, onAdd, ...row}: AutomationListProps) => {
 type KindLabel = Pick<GroupLabelProps, "children" | "action">
 type FailedLoad = Exclude<ReturnType<typeof failed>, null>
 
-const retryOf = (...loads: FailedLoad[]) => {
+/** Why rows are not there: a read that failed, with Retry, or no access to any of them. */
+const FailedRow = ({text, loads}: {text: string; loads: FailedLoad[]}) => {
+    const t = useT(paneCatalog)
     const retries = loads.flatMap((load) => (load.kind === "error" ? [load.onRetry] : []))
-    return retries.length ? () => retries.forEach((retry) => retry()) : undefined
+    return retries.length ? (
+        <LoadErrorRow text={text} onRetry={() => retries.forEach((retry) => retry())} />
+    ) : (
+        <EmptyRow icon={<LockSimple />}>{t("ui.pane.noAccess")}</EmptyRow>
+    )
 }
 
 const KindGroup = ({
@@ -165,7 +177,7 @@ const KindGroup = ({
         case "no-access":
             return (
                 <ListGroup label={label}>
-                    <LoadErrorRow text={failedText} onRetry={retryOf(load)} />
+                    <FailedRow text={failedText} loads={[load]} />
                 </ListGroup>
             )
         case "ready":
@@ -174,7 +186,7 @@ const KindGroup = ({
     }
 }
 
-/** Mounted only with app triggers: it reads the integrations catalog. */
+/** Its own component: it reads the integrations catalog. */
 const EventGroups = ({
     automations,
     host,

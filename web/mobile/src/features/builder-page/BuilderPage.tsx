@@ -655,6 +655,8 @@ const BuilderPageBody = ({
                         floatTopClass="top-11"
                         label={t("builder.page.openItems")}
                         onClose={hidePane}
+                        // Its own button hides this pane; Escape does not.
+                        escapeClosesDocked={false}
                         returnFocusIds={[OPEN_PANE_ID]}
                         page={chatColumn}
                     >

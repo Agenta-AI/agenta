@@ -168,7 +168,7 @@ export const useAutomationCreate = ({
     // that shape with nothing behind it — same fields, same labels, no fetch.
     const preview = useMemo<Automation>(() => {
         // Kind-aware, because the event panel prefills its filters off `raw.data.trigger_config`:
-        // a schedule-shaped stand-in would drop them every time the overlay reopens.
+        // a schedule-shaped stand-in would drop them every time the picker opens.
         const raw: TriggerSchedule | TriggerSubscription =
             draft.kind === "schedule"
                 ? {
@@ -209,9 +209,16 @@ export const useAutomationCreate = ({
     const eventName = boundEventName(event)
     const filtersMissing = lacksFilters(event, draft.triggerConfig)
 
-    // What is still missing, by field, so the screen can point at each one rather than at the
-    // button. Both fields can be missing at once; a reader who sees only the first fixes it and
-    // is then told about the second, which is the form equivalent of being sent back twice.
+    // The instruction is stored under the key the agent reads, which only its latest revision
+    // says. Created before that, it lands under "message" and a chat agent runs with no message.
+    const agentRead: "ready" | "loading" | "failed" =
+        !draft.agentId || latestRevision.data
+            ? "ready"
+            : latestRevision.isPending
+              ? "loading"
+              : "failed"
+
+    // By field, so the form marks all of them at once.
     const missing = useMemo(
         () => ({
             agent: !draft.agentId,
@@ -225,37 +232,20 @@ export const useAutomationCreate = ({
                       : filtersMissing
                         ? ("filters" as const)
                         : null,
-            // The instruction is stored under the key the agent reads, which only its latest
-            // revision says. Created before that, it lands under "message" and a chat agent
-            // runs with no message.
-            instruction:
-                !draft.agentId || latestRevision.data
-                    ? null
-                    : latestRevision.isPending
-                      ? ("loading" as const)
-                      : ("failed" as const),
         }),
-        [
-            draft.agentId,
-            draft.connectionId,
-            draft.cron,
-            draft.eventKey,
-            draft.kind,
-            filtersMissing,
-            latestRevision.data,
-            latestRevision.isPending,
-        ],
+        [draft.agentId, draft.connectionId, draft.cron, draft.eventKey, draft.kind, filtersMissing],
     )
-    const blocked = missing.agent || missing.runsWhen !== null || missing.instruction !== null
+    const blocked = missing.agent || missing.runsWhen !== null || agentRead !== "ready"
 
-    // The errors show only once the reader has tried to create: a form that opens with two
-    // red fields is telling them off for not having filled in what they have not reached yet.
-    // Once they have tried, the marks stay live — they clear field by field as each is fixed.
+    // An empty field turns red only after a press on Create; then each one clears as it is fixed.
     const [attempted, setAttempted] = useState(false)
     // The app's provider refused the event, most often because its connection is not active.
     const [appRefused, setAppRefused] = useState(false)
-    const errors = useMemo<{agent?: string; runsWhen?: string; instruction?: string}>(() => {
+    const errors = useMemo<{agent?: string; runsWhen?: string}>(() => {
         if (appRefused) return {runsWhen: t("automations.editor.createFailedReconnect")}
+        // The catalog hands on an event without its filters: that shows at once.
+        if (missing.runsWhen === "filters" && !attempted)
+            return {runsWhen: t("automations.editor.errFilters")}
         if (!attempted) return {}
         return {
             agent: missing.agent ? t("automations.editor.errPickAgent") : undefined,
@@ -267,10 +257,6 @@ export const useAutomationCreate = ({
                       : missing.runsWhen === "filters"
                         ? t("automations.editor.errFilters")
                         : undefined,
-            instruction:
-                missing.instruction === "failed"
-                    ? t("automations.editor.errAgentLoadFailed")
-                    : undefined,
         }
     }, [appRefused, attempted, missing, t])
 
@@ -350,8 +336,9 @@ export const useAutomationCreate = ({
                 t("automations.editor.untitledAutomation"),
             ),
         blocked,
-        /** The agent still loads: where the instruction goes is not known yet. */
-        agentLoading: missing.instruction === "loading",
+        /** Until it is ready, where the instruction goes is not known. */
+        agentRead,
+        retryAgent: () => void latestRevision.refetch(),
         errors,
         setName,
         setAgent,

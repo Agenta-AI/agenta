@@ -54,13 +54,15 @@ export interface AgentConfigWriter {
     schema: SchemaProperty | null
     /** The revision the writes land on: the container's current one, else the view's target. */
     revisionId: string
+    /** The revision's configuration is there; until then `agent` is empty and nothing is written. */
+    loaded: boolean
     /** No edit right: the view shows the saved configuration and writes nothing. */
     readOnly: boolean
     /**
-     * Replace the agent configuration. `next` gets the latest configuration at write time. Nothing
-     * is written while the revision's configuration has not loaded.
+     * Replace the agent configuration. `next` gets the latest configuration at write time. Answers
+     * whether it was written: a view's save returns it, so a lost write never closes the view.
      */
-    update: (next: (agent: Config) => Config) => void
+    update: (next: (agent: Config) => Config) => boolean
 }
 
 export const useAgentConfigWriter = (targetRevisionId: string): AgentConfigWriter => {
@@ -69,13 +71,10 @@ export const useAgentConfigWriter = (targetRevisionId: string): AgentConfigWrite
     const revisionId = editor?.revisionId ?? targetRevisionId
     const readOnly = editor?.readOnly ?? false
     const configurationAtom = workflowMolecule.selectors.configuration(revisionId)
-    const agent = agentOf(
-        useAtomValue(
-            readOnly
-                ? workflowMolecule.selectors.serverConfiguration(revisionId)
-                : configurationAtom,
-        ),
+    const shown = useAtomValue(
+        readOnly ? workflowMolecule.selectors.serverConfiguration(revisionId) : configurationAtom,
     )
+    const agent = agentOf(shown)
     const schemaAtom = useMemo(
         () => moleculeSchemaAtPath({id: revisionId, path: ["agent"]}),
         [revisionId],
@@ -91,13 +90,14 @@ export const useAgentConfigWriter = (targetRevisionId: string): AgentConfigWrite
                 workflowMolecule.selectors.configuration(current),
             ) as Config | null
             // A write over a configuration that has not loaded would replace it with an empty one.
-            if (readOnly || !parameters) return
+            if (readOnly || !parameters) return false
             store.set(workflowMolecule.actions.updateConfiguration, current, {
                 ...parameters,
                 agent: next(agentOf(parameters)),
             })
+            return true
         },
         [store, editor, revisionId, readOnly],
     )
-    return {agent, schema, revisionId, readOnly, update}
+    return {agent, schema, revisionId, loaded: Boolean(shown), readOnly, update}
 }

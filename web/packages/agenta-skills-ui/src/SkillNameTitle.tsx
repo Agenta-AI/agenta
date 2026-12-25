@@ -4,7 +4,7 @@ import {useT} from "@agenta/i18n"
 import skillsEditorCatalog from "@agenta/i18n/catalogs/skills.editor"
 import {cn} from "@agenta/ui/styles"
 
-import {skillNameProblem} from "./skillDraft"
+import {draftSkillName} from "./skillDraft"
 
 /** The skill's name as the page heading, edited in place; read-only, a plain heading. */
 export const SkillNameTitle = forwardRef<
@@ -25,7 +25,7 @@ export const SkillNameTitle = forwardRef<
     if (readOnly)
         return <h1 className="m-0 min-w-0 truncate text-heading text-foreground">{value}</h1>
     // Typed text with no letter or number cannot become a name: say so at once.
-    const badChars = skillNameProblem(value) === "invalid"
+    const badChars = Boolean(value.trim()) && !draftSkillName({name: value})
     const message = badChars ? t("skills.editor.nameInvalid") : invalid ? error : undefined
     const showError = Boolean(message)
     const marked = Boolean(invalid || badChars)

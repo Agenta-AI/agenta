@@ -5,6 +5,7 @@
  */
 import {act, createElement} from "react"
 
+import {PaneLayoutProvider, type PaneLayout} from "@agenta/ui/pane"
 import {ViewStackHost, useViewStack, type ViewDef, type ViewTarget} from "@agenta/ui/view-stack"
 import {QueryClient, QueryClientProvider} from "@tanstack/react-query"
 import {createStore, Provider} from "jotai"
@@ -19,10 +20,20 @@ import {
     withMcpAccountSource,
 } from "../../src/DrillInView/SchemaControls/agentTemplate/mcpRail"
 import {mcpAddView} from "../../src/DrillInView/SchemaControls/agentTemplate/views/mcpAddView"
+import {mcpRepairView} from "../../src/DrillInView/SchemaControls/agentTemplate/views/mcpRepairView"
 import {mcpServerView} from "../../src/DrillInView/SchemaControls/agentTemplate/views/mcpServerView"
 
-import {byText, click, currentCrumb, findByText, findCurrentCrumb, waitFor} from "./domHelpers"
+import {
+    byText,
+    click,
+    currentCrumb,
+    findByText,
+    findCurrentCrumb,
+    keyDown,
+    waitFor,
+} from "./domHelpers"
 
+Element.prototype.scrollIntoView ??= () => undefined
 globalThis.ResizeObserver ??= class {
     observe() {}
     unobserve() {}
@@ -46,7 +57,7 @@ const {writer, listeners, endpoints, access, toolReads, deletes} = vi.hoisted(()
         readOnly: false,
         update: null as unknown as (
             next: (agent: Record<string, unknown>) => Record<string, unknown>,
-        ) => void,
+        ) => boolean,
     },
 }))
 
@@ -169,14 +180,16 @@ const Opener = <P,>({view, params}: {view: ViewDef<P>; params: P}) => {
 let root: Root
 let host: HTMLDivElement
 
-const openIn = async <P,>(view: ViewDef<P>, params: P) => {
+const openIn = async <P,>(view: ViewDef<P>, params: P, layout: PaneLayout = {kind: "page"}) => {
     await act(async () =>
         root.render(
             <QueryClientProvider client={new QueryClient()}>
                 <Provider store={createStore()}>
-                    <ViewStackHost rootTitle="Agent">
-                        {createElement(Opener<P>, {view, params})}
-                    </ViewStackHost>
+                    <PaneLayoutProvider layout={layout}>
+                        <ViewStackHost rootTitle="Agent">
+                            {createElement(Opener<P>, {view, params})}
+                        </ViewStackHost>
+                    </PaneLayoutProvider>
                 </Provider>
             </QueryClientProvider>,
         ),
@@ -194,6 +207,21 @@ const pickFromMenu = async (trigger: Element | null | undefined, label: string) 
     await click(await findByText(label, "[role='menuitem'], [role='menuitem'] *"))
 }
 
+/** Picks a value of a select, as the keyboard opens it. */
+const choose = async (trigger: Element | null, label: string) => {
+    if (!trigger) throw new Error("no select")
+    await keyDown(trigger, "ArrowDown")
+    await click(
+        [...document.querySelectorAll('[role="option"]')].find(
+            (option) => option.textContent === label,
+        ),
+    )
+}
+const permissionOf = (tool: string) =>
+    document.querySelector(`[aria-label="Permission for ${tool}"]`)
+const defaultPermission = () => document.querySelector('[role="combobox"]:not([aria-label])')
+const OTHERS_ASK = "Once one tool has a rule, all other tools ask."
+
 const mcps = () => (writer.agent.mcps as Record<string, unknown>[]) ?? []
 const linear = buildMcpAgentItem({slug: "linear", name: "linear"})
 const docs = buildMcpAgentItem({slug: "docs-search", name: "docs-search"})
@@ -202,6 +230,7 @@ const docs = buildMcpAgentItem({slug: "docs-search", name: "docs-search"})
 beforeAll(async () => {
     await import("../../src/DrillInView/SchemaControls/agentTemplate/views/McpAddViewBody")
     await import("../../src/DrillInView/SchemaControls/agentTemplate/views/McpServerViewBody")
+    await import("../../src/DrillInView/SchemaControls/agentTemplate/views/McpRepairViewBody")
 }, 300_000)
 
 beforeEach(() => {
@@ -218,6 +247,7 @@ beforeEach(() => {
     writer.update = vi.fn((next) => {
         writer.agent = next(writer.agent)
         listeners.forEach((listener) => listener())
+        return true
     })
 })
 
@@ -423,16 +453,34 @@ describe("MCP server view", () => {
         expect(byText("Reconnect")).toBeUndefined()
     })
 
-    it("reads Inherit, never Allow, for a tool with no rule on a server that allows all", async () => {
+    it("says Always ask, and Inherit (Ask), for a saved allow whose rules have no floor", async () => {
         const item = {
             ...linear,
-            policy: {permission: "allow", tool_permissions: {list_issues: "ask"}},
+            policy: {permission: "allow", tool_permissions: {list_issues: "deny"}},
         }
         writer.agent = {mcps: [item]}
         await openIn(mcpServerView, {item: mcpItemRef(item, [item])!})
         await findByText("Create issue")
-        const value = document.querySelector('[aria-label="Permission for Create issue"]')
-        expect(value?.textContent).toBe("Inherit")
+        expect(permissionOf("Create issue")?.textContent).toBe("Inherit (Ask)")
+        expect(defaultPermission()?.textContent).toBe("Always ask")
+        expect(byText(OTHERS_ASK)).toBeTruthy()
+    })
+
+    it("shows the new default with the first rule, and the old one when that rule goes", async () => {
+        await openIn(mcpServerView, {item: mcpItemRef(linear, [linear])!})
+        await findByText("Create issue")
+        expect(defaultPermission()?.textContent).toBe("Follow agent policy")
+        expect(permissionOf("Create issue")?.textContent).toBe("Inherit")
+
+        await choose(permissionOf("Create issue"), "Deny")
+        expect(defaultPermission()?.textContent).toBe("Always ask")
+        expect(byText(OTHERS_ASK)).toBeTruthy()
+        expect(permissionOf("List issues")?.textContent).toBe("Inherit (Ask)")
+
+        await choose(permissionOf("Create issue"), "Inherit (Ask)")
+        expect(defaultPermission()?.textContent).toBe("Follow agent policy")
+        expect(byText(OTHERS_ASK)).toBeUndefined()
+        expect(mcps()).toEqual([linear])
     })
 
     it("leaves out a tool the filter hides, and removes the rule it still holds", async () => {
@@ -458,6 +506,58 @@ describe("MCP server view", () => {
         writer.agent = {mcps: [docs]}
         await openIn(mcpServerView, {item: mcpItemRef(linear, [linear])!})
         await findByText("This MCP server is no longer in the agent.")
+    })
+})
+
+describe("MCP server repair view", () => {
+    // Saved with an address of its own, before connections; the project has one of that name.
+    const legacy = {name: "linear", connection: {type: "http", url: "https://old.example.com"}}
+    const connectionSelect = () => document.querySelector('[role="combobox"]')
+
+    it("moves a legacy entry onto the connection of the same name, and keeps its policy", async () => {
+        writer.agent = {mcps: [legacy]}
+        await openIn(mcpRepairView, {index: 0})
+        await findByText("Pick a connection to keep using this server.")
+        // The select shows that connection already, so there is nothing to pick.
+        expect(connectionSelect()?.textContent).toBe("linear")
+        // A builder save writes the policy while the form is open.
+        writer.agent = {mcps: [{...legacy, policy: {permission: "ask"}}]}
+        await waitFor(() => expect(byText("Save")?.closest("button")?.disabled).toBe(false))
+        await click(byText("Save"))
+        await waitFor(() =>
+            expect(mcps()).toEqual([
+                {
+                    name: "linear",
+                    connection: {type: "gateway", namespace: "custom", slug: "linear"},
+                    policy: {permission: "ask"},
+                },
+            ]),
+        )
+    })
+
+    it("sets permissions only for the connection that is saved", async () => {
+        writer.agent = {mcps: [linear]}
+        await openIn(mcpRepairView, {item: mcpItemRef(linear, [linear])!})
+        const permissions = async () =>
+            (await findByText("Set permissions")).closest("button") as HTMLButtonElement
+        expect((await permissions()).disabled).toBe(false)
+        await choose(connectionSelect(), "docs-search")
+        expect((await permissions()).disabled).toBe(true)
+    })
+
+    it("removes an entry with no key on a phone, by its place", async () => {
+        writer.agent = {mcps: [docs, legacy]}
+        await openIn(mcpRepairView, {index: 1}, {kind: "phone"})
+        await findByText("Pick a connection to keep using this server.")
+        await pickFromMenu(document.querySelector("[aria-haspopup=menu]"), "Remove from agent")
+        await click(
+            await findByText(
+                "Remove",
+                "[role='alertdialog'] button, [role='alertdialog'] button *",
+            ),
+        )
+        await waitFor(() => expect(mcps()).toEqual([docs]))
+        expect(byText("Set permissions")).toBeUndefined()
     })
 })
 

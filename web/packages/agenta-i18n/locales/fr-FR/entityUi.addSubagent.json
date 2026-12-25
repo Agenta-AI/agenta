@@ -14,5 +14,6 @@
     "onThisAgent": "Sur cet agent",
     "addedName": "{{name}} ajouté.",
     "addingName": "Ajout de {{name}}…",
-    "noneLoaded": "Impossible de charger les agents."
+    "noneLoaded": "Impossible de charger les agents.",
+    "addFailed": "Impossible d’ajouter {{name}}."
 }

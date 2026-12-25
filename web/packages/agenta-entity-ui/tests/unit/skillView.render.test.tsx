@@ -64,16 +64,16 @@ const Opener = ({skillKey}: {skillKey: string}) => {
 let root: Root
 let host: HTMLDivElement
 
+const tree = (skillKey: string, bridge: Partial<SkillsBridge>) => (
+    <DrillInUIProvider components={{skills: bridge as SkillsBridge}}>
+        <ViewStackHost rootTitle="Agent">
+            <Opener skillKey={skillKey} />
+        </ViewStackHost>
+    </DrillInUIProvider>
+)
+
 const openSkill = async (skillKey: string, bridge: Partial<SkillsBridge>) => {
-    await act(async () =>
-        root.render(
-            <DrillInUIProvider components={{skills: bridge as SkillsBridge}}>
-                <ViewStackHost rootTitle="Agent">
-                    <Opener skillKey={skillKey} />
-                </ViewStackHost>
-            </DrillInUIProvider>,
-        ),
-    )
+    await act(async () => root.render(tree(skillKey, bridge)))
     await click(byText("open"))
 }
 
@@ -102,7 +102,7 @@ describe("skill addresses", () => {
     it("is the name, the embed slug, or the place of a skill that has none or shares it", () => {
         const skills = [TRIAGE, EMBED, {description: "no name"}, TRIAGE]
         const keys = skills.map((_, index) => skillItemRef(skills, index).key)
-        expect(keys).toEqual(["ticket-triage", "ticket-triage-4k2p", "#2", "#3"])
+        expect(keys).toEqual(["#0", "ticket-triage-4k2p", "#2", "#3"])
         expect(keys.map((key) => skillIndexOf(skills, key))).toEqual([0, 1, 2, 3])
         expect(skillIndexOf(skills, "#9")).toBe(-1)
     })
@@ -148,6 +148,53 @@ describe("skill view", () => {
             {name: "plain-writing", description: "d", body: "b"},
             next,
         ])
+    })
+
+    // Builder saves reorder the list while a view is open; Save must not land on another skill.
+    describe.each([
+        ["no name", {description: "Mine", body: "x"}, {description: "Neighbour", body: "y"}],
+        ["a shared name", {name: "twin", body: "x"}, {name: "twin", body: "y"}],
+    ])("a skill with %s, open while a neighbour leaves", (_label, mine, neighbour) => {
+        const first = {name: "plain-writing", description: "d", body: "b"}
+        let save: (next: Record<string, unknown>) => boolean
+        const AgentOnlySkillBody: SkillsBridge["AgentOnlySkillBody"] = ({entry, onReplace}) => {
+            save = onReplace
+            return createElement("span", null, `body:${String(entry.body)}`)
+        }
+        const bridge = {AgentOnlySkillBody}
+        const builderSaves = async (skills: unknown[]) => {
+            writer.agent = {skills}
+            await act(async () => root.render(tree("#1", bridge)))
+        }
+
+        it("is followed to its new place", async () => {
+            writer.agent = {skills: [first, mine, neighbour]}
+            await openSkill("#1", bridge)
+            await findByText("body:x")
+            await builderSaves([mine, neighbour])
+            await findByText("body:x")
+            await act(async () => void save({...mine, body: "saved"}))
+            expect(writer.agent.skills).toEqual([{...mine, body: "saved"}, neighbour])
+        })
+
+        it("once removed, writes nothing and shows the removed state", async () => {
+            writer.agent = {skills: [first, mine, neighbour]}
+            await openSkill("#1", bridge)
+            await findByText("body:x")
+            const left = [first, neighbour]
+            // The write can come before the view has drawn the new list.
+            writer.agent = {skills: left}
+            await act(async () => expect(save({...mine, body: "saved"})).toBe(false))
+            expect(writer.agent.skills).toBe(left)
+            await builderSaves(left)
+            await findByText("This skill is no longer in the agent.")
+        })
+    })
+
+    it("a reference with no slug shows the removed state", async () => {
+        writer.agent = {skills: [{"@ag.embed": {"@ag.references": {workflow: {}}}}]}
+        await openSkill("#0", {RegistrySkillBody})
+        await findByText("This skill is no longer in the agent.")
     })
 
     it("shows the registry body once the skill is a reference, still at its old address", async () => {

@@ -40,6 +40,12 @@ describe("toolFields", () => {
         ])
     })
 
+    it("accepts a setting saved as null", () => {
+        const fields = toolFields({type: "web_search", max: null})
+        expect(fields.map(({name, kind}) => [name, kind])[0]).toEqual(["max", "number"])
+        expect(fields.some(isFieldMissing)).toBe(false)
+    })
+
     it("takes the permission out when it follows the agent", () => {
         const tool = {type: "web_search", permission: "ask"}
         expect(withToolField(tool, ["permission"], undefined)).toEqual({type: "web_search"})

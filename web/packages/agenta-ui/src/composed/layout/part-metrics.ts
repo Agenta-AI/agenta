@@ -9,4 +9,6 @@ export const PART = {
     labelGap: "gap-1",
     /** 28px, 44px on a phone or in a narrow pane. */
     treeRow: "min-h-row-dense in-data-[part-size=phone]:min-h-11",
+    /** 44px on a phone or in a narrow pane, for a kit control in a body. */
+    touch: "in-data-[part-size=phone]:min-h-11",
 } as const

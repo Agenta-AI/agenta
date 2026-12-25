@@ -20,6 +20,5 @@
     "projectDrives": "项目存储卷",
     "noDrivesYet": "还没有存储卷",
     "askAdmin": "请让项目管理员创建一个。",
-    "homeUnknown": "无法加载 Agent 的存储卷。请稍后重试。",
-    "couldNotAttach": "无法附加该存储卷。"
+    "homeUnknown": "无法加载 Agent 的存储卷。请稍后重试。"
 }

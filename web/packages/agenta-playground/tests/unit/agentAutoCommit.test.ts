@@ -17,8 +17,18 @@
  * callback with `@agenta/entities`, and these tests drive that callback directly — which is
  * exactly what a drawer, a slash command, or the agent itself does in the app.
  */
+import {workflowMolecule} from "@agenta/entities/workflow"
+import {agentSelfCommitSignalAtom, projectIdAtom} from "@agenta/shared/state"
 import {getDefaultStore, type PrimitiveAtom} from "jotai"
 import {describe, expect, it, beforeEach, afterEach, vi} from "vitest"
+
+import {
+    __resetAgentAutoCommit,
+    agentAutoCommitScheduledAtomFamily,
+    agentAutoCommitStatusAtomFamily,
+    flushAgentAutoCommitAtom,
+    registerAgentAutoCommitHandler,
+} from "../../src/state/execution/agentAutoCommit"
 
 /** Captured at registration so a test can fire a draft write the way the entities layer does. */
 const hoisted = vi.hoisted(() => ({
@@ -84,16 +94,6 @@ vi.mock("@agenta/entities/workflow", async (importOriginal) => {
         ),
     }
 })
-
-import {workflowMolecule} from "@agenta/entities/workflow"
-import {agentSelfCommitSignalAtom, projectIdAtom} from "@agenta/shared/state"
-
-import {
-    __resetAgentAutoCommit,
-    agentAutoCommitScheduledAtomFamily,
-    agentAutoCommitStatusAtomFamily,
-    flushAgentAutoCommitAtom,
-} from "../../src/state/execution/agentAutoCommit"
 
 const DEBOUNCE = 1500
 const RETRY = 3000
@@ -387,6 +387,27 @@ describe("failure", () => {
         await store.set(flushAgentAutoCommitAtom, {revisionId: id})
         expect(commitCalls).toHaveLength(1)
         expect(store.get(agentAutoCommitStatusAtomFamily(id))).toBe("error")
+    })
+})
+
+describe("a throw while saving", () => {
+    it("answers false and shows the error, so nobody waits on 'saving'", async () => {
+        const id = seed(nextId())
+        duringCommit = () => {
+            throw new Error("boom")
+        }
+        await expect(store.set(flushAgentAutoCommitAtom, {revisionId: id})).resolves.toBe(false)
+        expect(store.get(agentAutoCommitStatusAtomFamily(id))).toBe("error")
+    })
+
+    it("keeps a saved version saved when a host's follow-up throws", async () => {
+        const id = seed(nextId())
+        const unregister = registerAgentAutoCommitHandler("throws", () => {
+            throw new Error("boom")
+        })
+        await expect(store.set(flushAgentAutoCommitAtom, {revisionId: id})).resolves.toBe(true)
+        expect(store.get(agentAutoCommitStatusAtomFamily(id))).toBe("idle")
+        unregister()
     })
 })
 

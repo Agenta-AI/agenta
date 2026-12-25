@@ -26,7 +26,6 @@ vi.mock("@agenta/sessions/state", () => ({
 vi.mock("@agenta/shared/state", () => ({projectIdAtom: atom("project-1")}))
 vi.mock("@agenta/ui/app-message", () => ({
     message: {error: vi.fn(), success: vi.fn()},
-    modal: {confirm: vi.fn()},
 }))
 vi.mock("@agenta/ui/utils", () => ({copyToClipboard: vi.fn(async () => true)}))
 vi.mock("@tanstack/react-query", () => ({

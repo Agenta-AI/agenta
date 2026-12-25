@@ -8,8 +8,9 @@
     "notAnswering": "El servidor no respondió.",
     "refused": "El servidor respondió {{status}}: {{message}}",
     "noToolsYetBody": "Este servidor no ofrece ninguna herramienta.",
-    "toolInheritHelp": "Usar el ajuste del servidor",
     "signInExpired": "Sesión caducada",
     "notSignedIn": "Sin sesión iniciada",
-    "unreachable": "No accesible"
+    "unreachable": "No accesible",
+    "inheritValue": "Heredar ({{value}})",
+    "rulesMakeOthersAsk": "Cuando una herramienta tiene una regla, todas las demás preguntan."
 }

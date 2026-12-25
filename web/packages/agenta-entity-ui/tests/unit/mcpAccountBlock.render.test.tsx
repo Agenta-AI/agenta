@@ -53,7 +53,13 @@ const render = async ({
     server = endpoint(),
     source = "user",
     disabled = false,
-}: {server?: MCPEndpoint; source?: "user" | "agent"; disabled?: boolean} = {}) => {
+    signInRefused = false,
+}: {
+    server?: MCPEndpoint
+    source?: "user" | "agent"
+    disabled?: boolean
+    signInRefused?: boolean
+} = {}) => {
     onChange = vi.fn()
     await act(async () => {
         root.render(
@@ -63,6 +69,7 @@ const render = async ({
                 onChange,
                 context: {revisionId: "rev-1", agent: {}},
                 disabled,
+                signInRefused,
             }),
         )
     })
@@ -161,6 +168,15 @@ describe("your sign-in", () => {
         await render({server: endpoint({user_sign_in: {is_ready: false}})})
         expect(text()).toContain("Expired")
         expect(text()).toContain("Sign in")
+    })
+
+    it("asks for a new token when the server refuses the saved one", async () => {
+        const server = endpoint({auth_mode: "api_key", user_sign_in: {is_ready: true}})
+        await render({server})
+        expect(text()).toContain("Sign out")
+        await render({server, signInRefused: true})
+        expect(document.querySelector('[placeholder="Your token"]')).toBeTruthy()
+        expect(text()).not.toContain("Sign in")
     })
 
     it("asks nothing of a reader who may not edit the agent", async () => {

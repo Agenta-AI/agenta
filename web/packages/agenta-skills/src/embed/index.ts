@@ -7,9 +7,7 @@
  *   the head ("latest"); a REVISION ref (`workflow_revision: {slug, version}`) pins.
  * - A SIBLING `name` (and `description`) must ride next to `@ag.embed`: `staticEmbedName`
  *   reads `skill.name` first, and without it every row renders the raw slug.
- * - List mutations are INDEX-BASED via entity-ui's `itemListOps` (append / replace-at-index
- *   / remove-at-index), driven by the host — this module only produces/reads entries and
- *   never touches the list, preserving the carry-by-reference guarantee.
+ * - This module only produces and reads entries; entity-ui's skill views write the list.
  */
 
 export type SkillEmbedMode = "latest" | "pinned"
@@ -28,7 +26,7 @@ export interface SkillEmbedTarget {
     version?: string
 }
 
-export interface SkillEmbedEntry {
+export interface SkillEmbedEntry extends Record<string, unknown> {
     "@ag.embed": {
         "@ag.references": Record<string, Record<string, unknown>>
         /** REQUIRED for skills: without it the resolver inlines the whole revision.data

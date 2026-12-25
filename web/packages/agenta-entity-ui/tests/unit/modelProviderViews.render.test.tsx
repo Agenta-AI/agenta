@@ -11,7 +11,10 @@ import {createRoot, type Root} from "react-dom/client"
 import {afterEach, beforeAll, beforeEach, describe, expect, it, vi} from "vitest"
 
 import {providerSaveFollowUpAtom} from "../../src/secretProvider/views/providerSaveFollowUp"
-import {providerListView} from "../../src/secretProvider/views/providerViews"
+import {
+    providerConnectionView,
+    providerListView,
+} from "../../src/secretProvider/views/providerViews"
 
 import {
     byText,
@@ -29,6 +32,8 @@ const fixture = vi.hoisted(() => ({
     saved: [] as string[],
     failSave: false,
     refreshed: 0,
+    organization: [] as Record<string, unknown>[],
+    vaultPending: false,
     afterSave: (() => undefined) as (id?: string) => void,
 }))
 
@@ -37,11 +42,12 @@ vi.mock("@agenta/entities/secret", async (importOriginal) => {
     return {
         ...(await importOriginal<typeof import("@agenta/entities/secret")>()),
         providerConnectionsAtom: atom(() => fixture.connections),
+        organizationProviderConnectionsAtom: atom(() => fixture.organization),
         refreshVaultSecretsAtom: atom(null, async () => {
             fixture.refreshed += 1
         }),
         vaultSecretsQueryAtom: atom(() => ({
-            isPending: false,
+            isPending: fixture.vaultPending,
             isError: false,
             refetch: () => undefined,
         })),
@@ -114,6 +120,25 @@ const Opener = () => {
             <button onClick={() => void stack.open(providerListView, {}, {kind: "project"})}>
                 open
             </button>
+            <button
+                onClick={() =>
+                    void stack.open(providerListView, {runs: "prompts"}, {kind: "project"})
+                }
+            >
+                open for prompts
+            </button>
+            {/* What Settings does when it opens on one connection. */}
+            <button
+                onClick={() =>
+                    void stack.open(
+                        providerConnectionView,
+                        {kind: "openai", connectionId: "gone"},
+                        {kind: "project"},
+                    )
+                }
+            >
+                open connection
+            </button>
             {/* What a model picker in this stack does before it opens Model providers. */}
             <button onClick={() => setFollowUp({host: stack.open, run: fixture.afterSave})}>
                 arm
@@ -124,7 +149,7 @@ const Opener = () => {
 
 let root: Root
 let host: HTMLDivElement
-const openList = async () => {
+const mountStack = async () => {
     await act(async () =>
         root.render(
             <QueryClientProvider client={new QueryClient()}>
@@ -136,6 +161,9 @@ const openList = async () => {
             </QueryClientProvider>,
         ),
     )
+}
+const openList = async () => {
+    await mountStack()
     await click(byText("open"))
     await findCurrentCrumb("Model providers")
 }
@@ -183,6 +211,8 @@ beforeEach(() => {
     root = createRoot(host)
     fixture.saved = []
     fixture.failSave = false
+    fixture.vaultPending = false
+    fixture.organization = []
     fixture.refreshed = 0
     fixture.connections = [
         connection("ChatGPT", {
@@ -328,5 +358,40 @@ describe("Model providers list", {timeout: 30_000}, () => {
         expect(byText("Save")).toBeUndefined()
         await click(crumb("Model providers"))
         await waitFor(() => expect(currentCrumb("Model providers")).toBeTruthy())
+    })
+})
+
+describe("a saved connection's form", {timeout: 30_000}, () => {
+    it("never shows an empty form in its place: a skeleton first, then that it is gone", async () => {
+        fixture.vaultPending = true
+        await mountStack()
+        await click(byText("open connection"))
+        await findByText("", '[role="status"][aria-label="Loading connection"]')
+        expect(document.querySelector('input[aria-label="key openai"]')).toBeNull()
+
+        fixture.vaultPending = false
+        await mountStack()
+        await click(byText("open connection"))
+        await findByText("This connection is no longer here.")
+        expect(document.querySelector('input[aria-label="key openai"]')).toBeNull()
+        expect(byText("Save connection")).toBeUndefined()
+    })
+})
+
+describe("Model providers for prompts", {timeout: 30_000}, () => {
+    it("lists API keys only, and the organization's as agents only", async () => {
+        fixture.organization = [connection("Org key", {scope: "organization"})]
+        await mountStack()
+        await click(byText("open for prompts"))
+        await findCurrentCrumb("Model providers")
+        const row = (name: string) => byText(name, "[data-row-press]")
+        expect(row("OpenAI")).toBeTruthy()
+        for (const name of ["ChatGPT", "Claude", "Agenta"]) expect(row(name)).toBeUndefined()
+        expect(document.body.textContent).toContain("Org keyAgents only")
+        expect(row("Org key")).toBeUndefined()
+
+        await openAdd()
+        for (const name of ["ChatGPT", "Claude", "Agenta"]) expect(row(name)).toBeUndefined()
+        expect(row("OpenAI-compatible endpoint")).toBeTruthy()
     })
 })

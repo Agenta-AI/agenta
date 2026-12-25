@@ -27,5 +27,6 @@
     "noSkills": "Nenhuma habilidade ainda",
     "noSkillsHint": "Crie uma habilidade. Ela é adicionada a este agente e ao registro de habilidades.",
     "noMatch": "Nenhuma habilidade corresponde à sua pesquisa",
-    "noMatchHint": "Tente outro nome."
+    "noMatchHint": "Tente outro nome.",
+    "byAgenta": "Agenta"
 }

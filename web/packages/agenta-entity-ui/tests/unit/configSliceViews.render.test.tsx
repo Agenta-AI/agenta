@@ -22,7 +22,9 @@ import {afterEach, beforeAll, beforeEach, describe, expect, it, vi} from "vitest
 import {
     integrationItemRef,
     removeIntegrationByRef,
+    toolItemRef,
 } from "../../src/DrillInView/SchemaControls/agentTemplate/configItemRef"
+import {configItemView} from "../../src/DrillInView/SchemaControls/agentTemplate/views/configItemView"
 import {instructionsView} from "../../src/DrillInView/SchemaControls/agentTemplate/views/instructionsView"
 import {integrationConnectView} from "../../src/DrillInView/SchemaControls/agentTemplate/views/integrationConnectView"
 import {integrationView} from "../../src/DrillInView/SchemaControls/agentTemplate/views/integrationView"
@@ -56,7 +58,7 @@ const detailAtom = (key: string) => {
     return detailAtoms.get(key)!
 }
 
-const {writer, created} = vi.hoisted(() => ({
+const {writer, created, models} = vi.hoisted(() => ({
     writer: {
         agent: {} as Record<string, unknown>,
         schema: null,
@@ -64,8 +66,11 @@ const {writer, created} = vi.hoisted(() => ({
         readOnly: false,
         update: null as unknown as (
             next: (agent: Record<string, unknown>) => Record<string, unknown>,
-        ) => void,
+        ) => boolean,
+        loaded: true,
     },
+    /** What the model list offers: one model, unless a test signs everything out. */
+    models: {groups: [] as unknown[], connections: [] as unknown[]},
     created: {calls: [] as unknown[]},
 }))
 
@@ -90,20 +95,7 @@ vi.mock("../../src/DrillInView/SchemaControls/MarkdownEditor", () => ({
 // The candidates come from the vault and the harness catalog; one model stands in for them.
 vi.mock("../../src/DrillInView/SchemaControls/agentTemplate/useModelPicker", () => ({
     useModelPicker: () => ({
-        groups: [
-            {
-                key: "anthropic",
-                label: "Anthropic",
-                options: [
-                    {
-                        label: "Claude Opus 5.5",
-                        value: "claude-opus-5-5",
-                        metadata: {harness: "claude", mode: "agenta", provider: "anthropic"},
-                    },
-                ],
-            },
-        ],
-        connections: [],
+        ...models,
         picked: {modelId: null, key: null},
         status: "ready",
         retry: () => undefined,
@@ -207,8 +199,24 @@ beforeEach(() => {
     root = createRoot(host)
     writer.agent = {instructions: {agents_md: "# Role"}, llm: {model: "claude-sonnet-5-5"}}
     writer.readOnly = false
+    writer.loaded = true
+    models.connections = []
+    models.groups = [
+        {
+            key: "anthropic",
+            label: "Anthropic",
+            options: [
+                {
+                    label: "Claude Opus 5.5",
+                    value: "claude-opus-5-5",
+                    metadata: {harness: "claude", mode: "agenta", provider: "anthropic"},
+                },
+            ],
+        },
+    ]
     writer.update = vi.fn((next) => {
         writer.agent = next(writer.agent)
+        return true
     })
     created.calls = []
 })
@@ -240,7 +248,61 @@ describe("Instructions view", () => {
     })
 })
 
+describe("a configuration that is not loaded", () => {
+    it("shows no editor, so an empty file can never be saved", async () => {
+        writer.agent = {}
+        writer.loaded = false
+        await openIn(instructionsView, {file: "AGENTS.md"}, AGENT)
+        expect(await findByText("", '[aria-label="Loading instructions"]')).toBeTruthy()
+        expect(document.querySelector("textarea")).toBeNull()
+    })
+
+    it("a save that writes nothing keeps the view and the edits", async () => {
+        writer.update = vi.fn(() => false)
+        await openIn(instructionsView, {file: "AGENTS.md"}, AGENT)
+        await change(await findByText("", "textarea"), "changed")
+        await click(byText("Save"))
+        expect(writer.update).toHaveBeenCalledTimes(1)
+        expect(document.querySelector("textarea")?.value).toBe("changed")
+    })
+})
+
+describe("Tool view", () => {
+    const search = {type: "web_search", max: null, size: "low"}
+    const openTool = (tool: unknown) => openIn(configItemView, {item: toolItemRef(tool, 0)}, AGENT)
+
+    it("saves a tool with a null setting, and keeps a change made elsewhere", async () => {
+        writer.agent = {tools: [search]}
+        await openTool(search)
+        await change(await findByText("", 'input:not([type="number"])'), "high")
+        // The builder changes another setting of the same tool meanwhile.
+        writer.agent = {tools: [{...search, live: true}]}
+        await click(byText("Save"))
+        expect(tools()).toEqual([{...search, live: true, size: "high"}])
+        await waitFor(() => expect(document.querySelector("input")).toBeNull())
+    })
+
+    it("a renamed function never reads as removed", async () => {
+        const fn = {type: "function", function: {name: "weather"}}
+        writer.agent = {tools: [fn]}
+        await openTool(fn)
+        await change(await findByText("", "input"), "forecast")
+        await click(byText("Save"))
+        expect(tools()).toMatchObject([{function: {name: "forecast"}}])
+        expect(document.body.textContent).not.toContain("no longer")
+    })
+})
+
 describe("Model view", () => {
+    it("signed out only: Sign in, and every provider to connect", async () => {
+        models.groups = [{key: "sub-1", label: "Claude", options: [], disabled: true}]
+        models.connections = [{id: "sub-1", name: "Claude", kind: "claude", type: "subscription"}]
+        await openIn(modelView, {}, AGENT)
+        expect(await findByText("Sign in")).toBeTruthy()
+        expect(await findByText("Connect")).toBeTruthy()
+        expect(await findByText("OpenAI")).toBeTruthy()
+    })
+
     it("a pick changes the configuration at once; the view has no Save and no Done", async () => {
         await openIn(modelView, {}, AGENT)
         expect(byText("Save")).toBeUndefined()

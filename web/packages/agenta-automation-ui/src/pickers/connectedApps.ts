@@ -1,6 +1,6 @@
 import {isConnectionValid, type TriggerConnection} from "@agenta/entities/gatewayTrigger"
 
-/** One row of the app rail: the connection a pick binds to, plus what to call it. */
+/** One app chip of the event picker: the connection a pick binds to, plus what to call it. */
 export interface ConnectedApp {
     connectionId: string
     integrationKey: string
@@ -10,7 +10,7 @@ export interface ConnectedApp {
 /**
  * The workspace's connections as apps — one row per integration.
  *
- * Two connections to the same app are two accounts, not two apps, so the rail shows the
+ * Two connections to the same app are two accounts, not two apps, so the picker shows the
  * integration once; a valid connection wins over a broken one, since the pick binds to it.
  */
 export function connectedApps(
@@ -42,7 +42,7 @@ export function connectedApps(
  * What to call the app.
  *
  * The integration, not the connection: a connection is named for the account it authorises
- * ("gmail-main"), and a rail of app names has no business showing account slugs. The catalog's
+ * ("gmail-main"), and the picker names apps, not accounts. The catalog's
  * display name wins when it has loaded; the key made readable stands in until then.
  */
 export function appLabel(connection: TriggerConnection, catalogName?: string | null): string {

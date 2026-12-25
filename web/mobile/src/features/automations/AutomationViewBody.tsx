@@ -42,7 +42,6 @@ const AutomationViewBody = ({params, target, nav}: ViewProps<AutomationViewParam
     const runNow = useAutomationRunNow(automation, `/w/${workspaceId}/p/${projectId}`, {dirty})
     const personNotice = useRunPersonNotice(automation, editor.draft.agentId, dirty)
     const [deleting, setDeleting] = useState(false)
-    const [saveRefused, setSaveRefused] = useState(false)
     const filtersMissing = editor.filtersMissing
     useReportOpenAutomation(automationId)
 
@@ -69,19 +68,16 @@ const AutomationViewBody = ({params, target, nav}: ViewProps<AutomationViewParam
         blocked: editor.waiting ? t("automations.editor.loadingAgent") : null,
         closeOnSave: false,
         save: async () => {
-            if (filtersMissing) {
-                // The field says which part is missing.
-                setSaveRefused(true)
-                return "stay"
-            }
+            // The field says which part is missing.
+            if (filtersMissing) return "stay"
             const saved = await editor.save()
             if (saved) toast.show({kind: "success", text: t("automations.editor.changesSaved")})
             return saved
         },
         saveErrorText: t("automations.editor.saveFailed"),
         leaveDescription: t("automations.screens.leaveMessage"),
-        // Nothing to save without an automation.
-        ...(automation ? {} : {actionRow: false}),
+        // The footer waits with the skeleton, so nothing moves on load; a view with no automation has none.
+        ...(automation || load.kind === "loading" ? {} : {actionRow: false}),
     })
 
     const openHistory = useCallback(
@@ -133,9 +129,7 @@ const AutomationViewBody = ({params, target, nav}: ViewProps<AutomationViewParam
                                 void nav.push?.(triggerCatalogView, {}, target, editor.setEvent)
                             }
                             runsWhenError={
-                                saveRefused && filtersMissing
-                                    ? t("automations.editor.errFilters")
-                                    : undefined
+                                filtersMissing ? t("automations.editor.errFilters") : undefined
                             }
                         />
                     ) : (

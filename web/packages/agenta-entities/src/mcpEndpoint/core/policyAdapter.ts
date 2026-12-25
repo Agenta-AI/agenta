@@ -15,6 +15,9 @@
  *   tools the table does not name. That is what the shipped drawer already labels
  *   "Follow agent policy".
  *
+ * An inherit default BESIDE a per-tool table is the one combination MCP cannot say: declaring a
+ * table raises the floor to `ask`, so such a default reads back as `ask`, deliberately.
+ *
  * The one thing `default` here is NOT is "the whole-server permission". It is the value a tool
  * with no entry of its own ends up with, because that is what the drawer reads it as and what
  * every rollup in `integrationPolicy.ts` computes from. Those are the same value only while no
@@ -52,21 +55,6 @@ export interface GatewayConnectionPermissions {
     default: GatewayPermission
     tools: Record<string, GatewayPermission>
 }
-
-/**
- * Whether the drawer may offer "follows agent policy", at the server level and per tool.
- *
- * True, because absence expresses it at both levels. It stays a named constant rather than a fact
- * scattered through the drawer: the day the SDK's MCP `Permission` union gains a literal `inherit`,
- * the constant and the two branches below are the whole change.
- *
- * One combination it does not promise: an inherit default BESIDE a declared per-tool table. MCP has
- * no way to say "let the ladder decide for tools this table does not name" once a table exists, and
- * the product does not mean to. Declaring a table raises the floor to `ask` so a human sees a tool
- * nobody has looked at, which is what the drawer's own "Set permissions per tool" already writes.
- * Writing an inherit default against a declared table therefore reads back as `ask`, deliberately.
- */
-export const MCP_SUPPORTS_INHERIT = true
 
 /**
  * Whether a value the drawer hands back is one this policy can save.

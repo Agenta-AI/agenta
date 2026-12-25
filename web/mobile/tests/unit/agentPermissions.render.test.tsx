@@ -2,7 +2,11 @@
 import {act, useState} from "react"
 
 import type {SchemaProperty} from "@agenta/entities/shared"
-import {preloadAgentTemplateControl, SchemaPropertyRenderer} from "@agenta/entity-ui/drill-in"
+import {
+    PhoneSectionsContext,
+    preloadAgentTemplateControl,
+    SchemaPropertyRenderer,
+} from "@agenta/entity-ui/drill-in"
 import {openAgentConfigSectionAtom} from "@agenta/shared/state"
 import {QueryClientProvider} from "@tanstack/react-query"
 import {createStore, Provider} from "jotai"
@@ -56,6 +60,7 @@ const schema: SchemaProperty = {
                 },
             },
         },
+        tools: {type: "array"},
         sandbox: {
             type: "object",
             properties: {
@@ -76,9 +81,9 @@ let host: HTMLDivElement
 let store: ReturnType<typeof createStore>
 const writes = vi.fn()
 
-async function mount(disabled = false) {
+async function mount(disabled = false, config: unknown = saved, phone = false) {
     function ConfigField() {
-        const [value, setValue] = useState<unknown>(saved)
+        const [value, setValue] = useState<unknown>(config)
         return (
             <SchemaPropertyRenderer
                 schema={schema}
@@ -100,7 +105,11 @@ async function mount(disabled = false) {
             <QueryClientProvider client={queryClient}>
                 <Provider store={store}>
                     <DrillInBridgeProvider projectId={projectId}>
-                        <ConfigField />
+                        <PhoneSectionsContext.Provider
+                            value={phone ? {shownKey: null, show: vi.fn()} : null}
+                        >
+                            <ConfigField />
+                        </PhoneSectionsContext.Provider>
                     </DrillInBridgeProvider>
                 </Provider>
             </QueryClientProvider>,
@@ -112,6 +121,11 @@ beforeEach(() => {
     Object.assign(globalThis, {IS_REACT_ACT_ENVIRONMENT: true})
     Element.prototype.scrollIntoView = vi.fn()
     Element.prototype.hasPointerCapture = () => false
+    globalThis.ResizeObserver ??= class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+    }
     fixture.environments = ["local"]
     writes.mockClear()
     store = createStore()
@@ -126,18 +140,13 @@ afterEach(async () => {
     queryClient.clear()
 })
 
-// FAILING against v0.115.4: its `DrillInBridgeProvider` now reads the workspace id from
-// `useRouter()`, and this suite mounts the provider outside a Next app ("NextRouter was not
-// mounted"). Mocking `next/router` and mounting `RouterContext` both miss — vitest resolves a
-// different module instance than Next's own `useRouter` reads — so the suite needs either a
-// router-providing test harness or the provider to stop requiring one.
 describe("mobile schema-driven agent permissions", () => {
     it.each([{environments: []}, {environments: ["local"]}])(
         "hides empty Advanced for environments $environments",
         async ({environments}) => {
             fixture.environments = environments
             await mount()
-            expect(host.querySelector('[aria-label="Policy"]')).not.toBeNull()
+            expect(host.querySelector('button[aria-label="Permissions"]')).not.toBeNull()
             expect(host.textContent).not.toContain("Advanced")
             expect(writes).not.toHaveBeenCalled()
         },
@@ -147,7 +156,7 @@ describe("mobile schema-driven agent permissions", () => {
         await mount()
         expect(host.textContent).toContain("Permissions")
         expect(host.textContent).not.toContain("Advanced")
-        const policy = host.querySelector('[aria-label="Policy"]')!
+        const policy = host.querySelector('button[aria-label="Permissions"]')!
         expect(policy).not.toBeNull()
         await act(async () =>
             policy.dispatchEvent(new KeyboardEvent("keydown", {key: "ArrowDown", bubbles: true})),
@@ -165,7 +174,7 @@ describe("mobile schema-driven agent permissions", () => {
 
     it("passes read-only through the schema renderer to the real policy control", async () => {
         await mount(true)
-        const policy = host.querySelector<HTMLButtonElement>('[aria-label="Policy"]')!
+        const policy = host.querySelector<HTMLButtonElement>('button[aria-label="Permissions"]')!
         expect(policy.disabled).toBe(true)
         await act(async () => policy.click())
         expect(document.querySelector('[role="option"]')).toBeNull()
@@ -179,10 +188,20 @@ describe("mobile schema-driven agent permissions", () => {
         // a remote request to open it show no permission editor here.
         await act(async () => store.set(openAgentConfigSectionAtom, "advanced"))
         expect(document.body.textContent).toContain("Advanced")
-        expect(document.querySelectorAll('[aria-label="Policy"]').length).toBeLessThanOrEqual(1)
+        expect(
+            document.querySelectorAll('button[aria-label="Permissions"]').length,
+        ).toBeLessThanOrEqual(1)
         expect(document.body.textContent).not.toMatch(
             /Network|Filesystem|Enforcement|Allow rules|Deny rules/,
         )
         expect(writes).not.toHaveBeenCalled()
+    })
+
+    it("a phone's section row says that one of its rows is invalid", async () => {
+        const tools = [{type: "function", function: {name: ""}}]
+        await mount(false, {...saved, tools}, true)
+        const row = host.querySelector('[data-config-section="tools"]')
+        expect(row?.textContent).toContain("Integrations")
+        expect(row?.textContent).toContain("Invalid")
     })
 })

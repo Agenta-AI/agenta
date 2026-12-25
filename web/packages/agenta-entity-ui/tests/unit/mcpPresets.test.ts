@@ -7,9 +7,12 @@
  * that preset wrote nothing at all. The absence has its own preset now, and that one writes the
  * shape it describes.
  */
+import {
+    askWritesPolicy,
+    setToolPermission,
+    type McpServerPolicy,
+} from "@agenta/entities/mcpEndpoint"
 import {describe, expect, it} from "vitest"
-
-import {askWritesPolicy, type McpServerPolicy} from "@agenta/entities/mcpEndpoint"
 
 import {INTEGRATION_PRESETS} from "../../src/DrillInView/SchemaControls/integrationPolicy"
 import {MCP_PRESETS, readMcpPreset} from "../../src/mcpEndpoint/mcpPresets"
@@ -163,5 +166,35 @@ describe("readMcpPreset", () => {
             expect(readMcpPreset(policy, absent)).toEqual(settled)
             expect(settled.preset).not.toBeNull()
         }
+    })
+})
+
+describe("the preset once one tool has a rule", () => {
+    const withRule = (saved: McpServerPolicy) =>
+        readMcpPreset(setToolPermission(saved, "delete_issue", "deny"), loaded)
+
+    it("stays the author's own custom set while the other tools keep the server's setting", () => {
+        for (const permission of ["allow", "ask", "deny"] as const)
+            expect(withRule({permission}), permission).toEqual({preset: "custom", overrideCount: 1})
+    })
+
+    it("is Always ask on a server that followed the agent, because its other tools now ask", () => {
+        expect(withRule({})).toEqual({
+            preset: "always_ask",
+            overrideCount: 1,
+            rulesMakeOthersAsk: true,
+        })
+    })
+
+    it("is Always ask for a saved allow whose table has no floor, never Allow all", () => {
+        const saved: McpServerPolicy = {
+            permission: "allow",
+            tool_permissions: {delete_issue: "deny"},
+        }
+        expect(readMcpPreset(saved, loaded)).toEqual({
+            preset: "always_ask",
+            overrideCount: 1,
+            rulesMakeOthersAsk: true,
+        })
     })
 })

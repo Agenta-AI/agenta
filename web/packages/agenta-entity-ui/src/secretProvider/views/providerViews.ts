@@ -16,8 +16,11 @@ import {lazyView} from "../../DrillInView/SchemaControls/agentTemplate/views/laz
 import {ProviderCatalogSkeleton} from "./ProviderCatalogSkeleton"
 import type {ProviderRequest} from "./useProviderRequest"
 
-export type ProviderListViewParams = Record<string, never>
-export interface ProviderAddViewParams {
+export interface ProviderListViewParams {
+    /** The host runs prompts, not agents: API keys only; the organization's are shown, not usable. */
+    runs?: "prompts"
+}
+export interface ProviderAddViewParams extends ProviderListViewParams {
     request?: ProviderRequest
 }
 export interface ProviderConnectionViewParams {

@@ -22,8 +22,8 @@ export const SCHEDULE_EVENT_KEY = "schedule.tick"
  * One edit payload builder for both trigger kinds.
  *
  * Both endpoints take a full PUT, so every field the row already carries has to be sent back or
- * the save silently clears it. The detail screen only ever changes three things, so the patch is
- * narrow and everything else is copied off `automation.raw`.
+ * the save silently clears it. The patch holds what the
+ * view can change; everything else is copied off `automation.raw`.
  */
 
 export interface AutomationPatch {

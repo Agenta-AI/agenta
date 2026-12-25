@@ -38,15 +38,21 @@ export type ListGroupProps = ListGroupBaseProps &
         | {label?: never; "aria-label": string}
     )
 
-/** A row that leaves with the focus in it gives it to the next row, or to the one before. */
+/** The first button after `row` in `scope`, else the last one before it. */
+const buttonNear = (row: HTMLElement, scope: Element | null | undefined) => {
+    const buttons = [
+        ...(scope?.querySelectorAll<HTMLElement>("button:not(:disabled)") ?? []),
+    ].filter((each) => !each.closest("[inert]"))
+    const isAfter = (each: HTMLElement) =>
+        Boolean(row.compareDocumentPosition(each) & Node.DOCUMENT_POSITION_FOLLOWING)
+    return buttons.find(isAfter) ?? buttons.at(-1)
+}
+
+/** A row that leaves with the focus in it gives it to a row of its group, else to what is near in the pane. */
 const passFocusOn = (row: HTMLElement | null) => {
     if (!row?.contains(document.activeElement)) return
-    const rows = [...(row.parentElement?.querySelectorAll(":scope > [data-fold]") ?? [])]
-    const at = rows.indexOf(row)
-    const next = [...rows.slice(at + 1), ...rows.slice(0, at).reverse()].find(
-        (each) => !each.hasAttribute("inert"),
-    )
-    next?.querySelector<HTMLElement>("button")?.focus()
+    const next = buttonNear(row, row.parentElement) ?? buttonNear(row, row.closest("[data-pane]"))
+    next?.focus()
 }
 
 function FoldRowBox({

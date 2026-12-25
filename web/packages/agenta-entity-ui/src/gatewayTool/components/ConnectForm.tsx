@@ -12,6 +12,7 @@ import {
 import {useT} from "@agenta/i18n"
 import connectFormCatalog from "@agenta/i18n/catalogs/entityUi.connectForm"
 import {generateDefaultSlug, randomAlphanumeric} from "@agenta/shared/utils"
+import {usePaneToast} from "@agenta/ui/pane"
 import {
     Field,
     Input,
@@ -71,6 +72,7 @@ export function useConnectForm({
     owners,
     onCreated,
 }: ConnectFormInput) {
+    const toast = usePaneToast()
     const [initialOwner] = useState<ConnectionOwner>(owners?.[0] ?? "project")
     const [chosenOwner, setOwner] = useState(initialOwner)
     // The allowed owners can change while the form is open (the switch was still loading):
@@ -138,7 +140,7 @@ export function useConnectForm({
             // until that window is done, then the connection is read once more.
             const connectionId = result.connection?.id
             const finished = await new Promise<boolean>((resolve) => {
-                popupCleanupRef.current = openToolAuthPopup(redirectUrl, () => resolve(true))
+                popupCleanupRef.current = openToolAuthPopup(redirectUrl, () => resolve(true), toast)
                 // Popup blocked: the sign-in continues in this tab, which leaves the page.
                 if (popupCleanupRef.current) setSigningIn(true)
                 else resolve(false)
@@ -157,7 +159,7 @@ export function useConnectForm({
             console.error("[ConnectForm] create connection failed", error)
             return false
         }
-    }, [slug, name, selectedMode, integrationKey, owner, onCreated])
+    }, [slug, name, selectedMode, integrationKey, owner, onCreated, toast])
 
     return {
         name,

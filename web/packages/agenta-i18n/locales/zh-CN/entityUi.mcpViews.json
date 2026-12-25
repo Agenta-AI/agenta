@@ -21,5 +21,6 @@
     "permissions": "权限",
     "setPermissions": "设置权限",
     "fixIntro": "这些服务器需要处理后 Agent 才能使用。",
-    "connecting": "正在连接…"
+    "connecting": "正在连接…",
+    "saveConnectionFirst": "请先保存连接"
 }

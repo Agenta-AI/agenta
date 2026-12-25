@@ -237,9 +237,11 @@ export interface AddSkillsBodyProps {
 
 /** What the agent's "New skill" view hands the create steps. */
 export interface NewSkillBodyProps {
-    /** Leaves the view and adds each created or imported skill, as its `@ag.embed` entry. */
-    onFinish: (entries: Record<string, unknown>[]) => void
-    /** Leaves the view with nothing made; the body has asked about a written draft. */
+    /** Adds each created or imported skill to the agent at once, as its `@ag.embed` entry. */
+    onAdd: (entries: Record<string, unknown>[]) => void
+    /** Leaves the view; every skill is made. */
+    onFinish: () => void
+    /** Leaves the view before that; the body has asked about a written draft. */
     onCancel: () => void
     /** Hands the task to the Builder chat. Absent: the host has no Builder. */
     onCreateWithAi?: () => void
@@ -254,9 +256,6 @@ export interface AgentOnlySkillBodyProps {
     access: "edit" | "locked" | "read_only"
     /** Writes the whole entry into the agent. False when the skill left the agent meanwhile. */
     onReplace: (next: Record<string, unknown>) => boolean
-    /** The open view still finds the skill once it has this name. */
-    keepsAddress: (name: string) => boolean
-    nav: ViewProps<unknown>["nav"]
 }
 
 /**

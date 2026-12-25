@@ -9,11 +9,13 @@ import integrationViewsCatalog from "@agenta/i18n/catalogs/entityUi.integrationV
 import uiControlsCatalog from "@agenta/i18n/catalogs/ui.controls"
 import type {AgentIconSelection} from "@agenta/ui/agent-icon"
 import {Banner, EmptyBlock, GroupLabel, ListGroup, ListRow} from "@agenta/ui/composed"
-import {PaneBody, useIsPanePhone, usePaneAnnounce} from "@agenta/ui/pane"
+import {PaneBody, useIsPanePhone, usePaneAnnounce, usePaneToast} from "@agenta/ui/pane"
 import {MagnifyingGlass, Plus, Robot, Trash} from "@phosphor-icons/react"
 
 import {SubagentMark} from "./SubagentMark"
 import {SubagentGroupsSkeleton} from "./SubagentSkeletons"
+
+const ADD_FAILED = "subagent-add"
 
 /** One selectable agent. */
 export interface SubagentOption {
@@ -36,7 +38,8 @@ export interface AddSubagentListProps {
     /** Every agent in the project, minus the one being edited. */
     options: SubagentOption[]
     load: SubagentLoad
-    onAdd: (option: SubagentOption) => Promise<void>
+    /** Resolves to whether the agent now has it. */
+    onAdd: (option: SubagentOption) => Promise<boolean>
     onRemove: (option: SubagentOption) => void
 }
 
@@ -50,18 +53,26 @@ export function AddSubagentList({options, load, onAdd, onRemove}: AddSubagentLis
     )
     const phone = useIsPanePhone()
     const announce = usePaneAnnounce()
+    const toast = usePaneToast()
     const [search, setSearch] = useState("")
     // One write at a time: two at once both start from the same list.
     const [adding, setAdding] = useState<SubagentOption | null>(null)
 
     const add = async (option: SubagentOption) => {
+        toast.dismiss(ADD_FAILED)
         setAdding(option)
-        try {
-            await onAdd(option)
+        const added = await onAdd(option).catch(() => false)
+        setAdding(null)
+        if (added) {
             announce(t("entityUi.addSubagent.addedName", {name: option.name}))
-        } finally {
-            setAdding(null)
+            return
         }
+        toast.show({
+            id: ADD_FAILED,
+            kind: "error",
+            text: t("entityUi.addSubagent.addFailed", {name: option.name}),
+            action: {label: t("common.retry"), onSelect: () => void add(option)},
+        })
     }
 
     const query = search.trim()

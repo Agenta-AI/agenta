@@ -258,8 +258,8 @@ describe("the round trip", () => {
     })
 })
 
-describe("MCP_SUPPORTS_INHERIT", () => {
-    it("does not promise inherit beside a declared table, which MCP cannot say", () => {
+describe("inherit beside a per-tool table", () => {
+    it("reads back as ask, because MCP cannot say it", () => {
         // Declaring a table raises the floor to ask so a human sees a tool nobody has looked at.
         // An inherit default written against one therefore reads back as ask, deliberately.
         const next = fromGatewayPermissions(

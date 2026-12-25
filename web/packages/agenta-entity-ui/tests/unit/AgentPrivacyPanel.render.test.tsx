@@ -58,6 +58,7 @@ afterEach(() => {
 
 const render = (load: PaneLoad<AgentSharing>, extra: Partial<AgentPrivacyProps> = {}) => {
     const props: AgentPrivacyProps = {
+        agentId: "agent-1",
         agentName: "Support triage",
         projectName: "Acme support",
         load,
@@ -159,5 +160,61 @@ describe("AgentPrivacyPanel", () => {
         await findByText("Access changed while this was open. Check it and try again.")
         expect(onReload).toHaveBeenCalledOnce()
         expect(byText("Retry")).toBeUndefined()
+    })
+
+    it("a refused new owner stays in the picker with the reason, and a new transfer clears it", async () => {
+        const bob = {user_id: "u-bob", email: "bob@acme.com", name: "Bob Weber"}
+        const members = {
+            list: [bob],
+            search: "",
+            onSearch: () => undefined,
+            status: "ready" as const,
+            onRetry: () => undefined,
+        }
+        const onTransfer = vi.fn(async (): Promise<SharingWriteResult> => "invalid_grantee")
+        render(ready(), {members, onTransfer})
+        const transferToBob = async () => {
+            await click(byText("Transfer ownership", "button"))
+            await click(document.querySelector("input"))
+            await click(await findByText("", '[role="option"]'))
+            await click(byText("Transfer", "button"))
+            await click(
+                dialog()?.querySelector("[data-slot=alert-dialog-footer] button:last-child"),
+            )
+        }
+        await transferToBob()
+        await findByText("", '[role="alert"]')
+        expect(text()).toContain("Bob Weber is no longer a member")
+        expect((byText("Transfer", "button") as HTMLButtonElement).disabled).toBe(true)
+
+        await click(byText("Cancel", "button"))
+        await transferToBob()
+        expect(onTransfer).toHaveBeenCalledTimes(2)
+    })
+
+    it("closes the transfer when the reader is no longer the owner", async () => {
+        render(ready())
+        await click(byText("Transfer ownership", "button"))
+        expect(byText("Transfer ownership", "button")).toBeUndefined()
+        render(ready({my_role: "viewer"}))
+        render(ready())
+        expect(byText("Transfer ownership", "button")).toBeTruthy()
+    })
+
+    it("offers no Retry for a change the server refuses each time", async () => {
+        render(ready(), {onSetVisibility: async () => "not_shareable"})
+        await click(choice("Only me"))
+        await click(byText("Make private"))
+        await findByText("Could not save your changes.")
+        expect(byText("Retry")).toBeUndefined()
+    })
+
+    it("names an owner who is not in the roster by their id", async () => {
+        render(ready({my_role: "viewer", can_take_ownership: true, owner_is_active: false}), {
+            owner: null,
+            onTakeOwnership: async () => "owner_active",
+        })
+        await click(byText("Take ownership"))
+        await findByText("u-alice is a member of this project again, so you cannot take ownership.")
     })
 })

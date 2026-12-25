@@ -52,6 +52,9 @@ export function AccountSelect({
     fixed = false,
 }: AccountSelectProps) {
     const selected = options.find((option) => option.value === value)
+    const spinner = (
+        <CircleNotchIcon aria-hidden className="size-3 animate-spin text-muted-foreground" />
+    )
     return (
         <Select
             value={selected ? value : ""}
@@ -62,16 +65,7 @@ export function AccountSelect({
                 id={id}
                 aria-busy={saving || undefined}
                 className="gap-2"
-                icon={
-                    saving ? (
-                        <CircleNotchIcon
-                            aria-hidden
-                            className="size-3 animate-spin text-muted-foreground"
-                        />
-                    ) : fixed ? (
-                        <span />
-                    ) : undefined
-                }
+                icon={saving ? spinner : fixed ? <span /> : undefined}
             >
                 <span aria-hidden className="flex shrink-0 text-muted-foreground [&_svg]:size-4">
                     {icon}

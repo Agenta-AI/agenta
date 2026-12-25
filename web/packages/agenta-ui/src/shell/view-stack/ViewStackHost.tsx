@@ -8,7 +8,7 @@ import {useReportOpenViewItem} from "./openItem"
 import {PaneViewChrome, viewFooter} from "./PaneViewChrome"
 import {useSystemBack} from "./systemBack"
 import type {ViewSectionCrumb} from "./types"
-import {useViewStackNav, type ViewEntry} from "./useViewStackNav"
+import {MAX_DEPTH, useViewStackNav, type ViewEntry} from "./useViewStackNav"
 import {viewCrumbs} from "./viewCrumbs"
 
 export interface ViewStackHostProps {
@@ -46,6 +46,7 @@ export function ViewStackHost({
         headers,
         saving,
         question,
+        asking,
         direction,
         pendingFocusRef,
         backTo,
@@ -152,7 +153,7 @@ export function ViewStackHost({
                                 isTop={entry === top}
                                 direction={direction}
                                 saving={saving}
-                                depth={index === 0 ? 1 : index === 1 ? 2 : 3}
+                                canPush={index + 1 < MAX_DEPTH}
                                 readOnly={isReadOnly(entry)}
                                 footerStart={entry === top ? footerStart : null}
                                 actions={view}
@@ -162,6 +163,7 @@ export function ViewStackHost({
                 ) : null}
             </div>
             <UnsavedChangesDialog
+                key={asking}
                 question={question}
                 saving={saving && question !== null}
                 onAnswer={(answer) => question?.resolve(answer)}

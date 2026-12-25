@@ -41,7 +41,7 @@ const SetUpProvidersButton = ({onClick}: {onClick: () => void}) => {
  * - connectionGroupsFor: stored connections as groups, given the caller's static catalog
  * - extraOptionGroups: the same groups with no catalog, for a caller that has none. A caller that
  *   cannot persist a slug filters it through `withoutSlugBoundGroups`.
- * - footerContent and emptyStateContent: open Model providers
+ * - footerContent and emptyStateContent: open Model providers for prompts
  * - overlay: the dialog that shows Model providers on a page with no pane
  */
 export function useLLMProviderConfig() {
@@ -64,7 +64,8 @@ export function useLLMProviderConfig() {
     latestOpen.current = opener.open
     // One identity: it fans out through DrillInUIContext to every config-panel consumer.
     const llmProviderConfig = useMemo(() => {
-        const openProviders = () => void latestOpen.current(providerListView, {}, {kind: "project"})
+        const openProviders = () =>
+            void latestOpen.current(providerListView, {runs: "prompts"}, {kind: "project"})
         return {
             connectionGroupsFor,
             extraOptionGroups: connectionGroupsFor(),

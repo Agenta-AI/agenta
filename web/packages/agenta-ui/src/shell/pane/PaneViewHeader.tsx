@@ -6,7 +6,6 @@ import {ArrowLeftIcon, CircleNotchIcon} from "@phosphor-icons/react"
 
 import {LoadingButton} from "../../composed/controls/loading-button"
 import {RowMenuItems} from "../../composed/controls/row-menu"
-import {SimpleTooltip} from "../../composed/feedback/simple-tooltip"
 import {cn} from "../../foundation/utils/cn"
 import {DotsIcon} from "../../icons/dots-icons"
 import {
@@ -112,7 +111,6 @@ function PhoneTitle({title}: {title: PaneCrumbTitle}): ReactNode {
 }
 
 function HeaderAction({action}: {action: PaneAction}) {
-    const off = Boolean(action.disabledReason)
     switch (action.display) {
         case "icon":
             return (
@@ -132,20 +130,17 @@ function HeaderAction({action}: {action: PaneAction}) {
             )
         case "button":
             return (
-                <SimpleTooltip title={action.disabledReason} side="bottom">
-                    <LoadingButton
-                        variant="ghost"
-                        size="compact"
-                        aria-pressed={action.pressed}
-                        aria-disabled={off || undefined}
-                        loading={action.busy}
-                        onClick={off ? undefined : action.onSelect}
-                        className={cn(off && "opacity-50")}
-                    >
-                        {action.icon}
-                        {action.label}
-                    </LoadingButton>
-                </SimpleTooltip>
+                <LoadingButton
+                    variant="ghost"
+                    size="compact"
+                    aria-pressed={action.pressed}
+                    disabledReason={action.disabledReason}
+                    loading={action.busy}
+                    onClick={action.onSelect}
+                >
+                    {action.icon}
+                    {action.label}
+                </LoadingButton>
             )
     }
 }

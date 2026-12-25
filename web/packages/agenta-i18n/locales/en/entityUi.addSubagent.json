@@ -13,5 +13,6 @@
     "onThisAgent": "On this agent",
     "addedName": "Added {{name}}.",
     "addingName": "Adding {{name}}…",
-    "noneLoaded": "Could not load agents."
+    "noneLoaded": "Could not load agents.",
+    "addFailed": "Could not add {{name}}."
 }

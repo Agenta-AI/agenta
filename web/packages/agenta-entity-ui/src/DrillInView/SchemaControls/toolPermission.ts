@@ -35,7 +35,6 @@ import {
     isPerTool,
     isToolHidden,
     readMcpPolicy,
-    setNewToolPermission,
     setToolPermission,
     type McpServerPolicy,
 } from "@agenta/entities/mcpEndpoint/toolPolicy"
@@ -449,7 +448,7 @@ function withConnectionEntryToolPermission(
 //  - The policy is already per-tool: the floor and the other entries already decide for the other
 //    tools, and the grant changes neither.
 //  - The server has a whole-server `permission`: it decided for every tool, above any rule, so the
-//    grant carries it into `new_tool_permission` and the other tools keep exactly that answer.
+//    grant carries it into `new_tool_permission` (`setToolPermission` does) and the other tools keep exactly that answer.
 //  - Neither: each tool followed the run's ladder, and two tools of one server can inherit
 //    different answers (a Codex rule names one tool as `mcp.<server>.<tool>`; a Claude settings
 //    rule as `mcp__<server>__<tool>`). No floor value means "inherit", so no entry can be written
@@ -513,14 +512,9 @@ function withMcpItemToolPermission(
     const found = grantableMcpItem(mcps, ref)
     if (!found) return null
     const {index, item, policy} = found
-    // Opening the table: the other tools keep the whole-server answer (see the rule above).
-    const opened =
-        !isPerTool(policy) && isMcpPermission(policy.permission)
-            ? setNewToolPermission(policy, policy.permission)
-            : policy
     const next = mcps.slice()
     // Only the policy changes; every other field of the item stays as saved.
-    next[index] = {...item, policy: setToolPermission(opened, ref.toolName, permission)}
+    next[index] = {...item, policy: setToolPermission(policy, ref.toolName, permission)}
     return wrap({...template, mcps: next})
 }
 

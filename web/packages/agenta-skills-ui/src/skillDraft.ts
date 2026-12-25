@@ -1,5 +1,10 @@
-import {slugifySkillName} from "@agenta/entity-ui/drill-in"
-import {SKILL_DESCRIPTION_MAX, SKILL_NAME_PATTERN, type SkillFile} from "@agenta/skills"
+import {
+    SKILL_DESCRIPTION_MAX,
+    skillNameProblem,
+    slugifySkillName,
+    textLength,
+} from "@agenta/entity-ui/drill-in"
+import type {SkillFile} from "@agenta/skills"
 
 /** What the skill editor edits: the SKILL.md fields in the editor's own names. */
 export interface SkillDraft {
@@ -64,13 +69,33 @@ export const mergeSkillDraft = (
     return next
 }
 
-/** The stored name: the typed name when it is a valid slug, else its slug. */
+/** The stored name: the typed one when the name rule takes it, else its slug ("" when it has none). */
 export const draftSkillName = (draft: Pick<SkillDraft, "name">): string =>
-    SKILL_NAME_PATTERN.test(draft.name) ? draft.name : slugifySkillName(draft.name)
+    skillNameProblem(draft.name) ? slugifySkillName(draft.name) : draft.name
 
-/** Why the name cannot be saved: nothing typed, or no letter or number to make a slug from. */
-export const skillNameProblem = (name: string): "missing" | "invalid" | null =>
-    !name.trim() ? "missing" : draftSkillName({name}) ? null : "invalid"
+/** A registry skill to edit. A name from before the name rule starts as its slug, so Save works. */
+export const toRegistryDraft = (skill?: Record<string, unknown> | null): SkillDraft => {
+    const draft = toSkillDraft(skill)
+    return {...draft, name: draftSkillName(draft) || draft.name}
+}
+
+/** `mine`, with every field that only `theirs` changed since `base`. */
+export const rebaseSkillDraft = (
+    base: SkillDraft,
+    mine: SkillDraft,
+    theirs: SkillDraft,
+): SkillDraft => {
+    const pick = <K extends keyof SkillDraft>(key: K): SkillDraft[K] =>
+        JSON.stringify(mine[key]) === JSON.stringify(base[key]) ? theirs[key] : mine[key]
+    return {
+        name: pick("name"),
+        description: pick("description"),
+        body: pick("body"),
+        files: pick("files"),
+        allowExecutable: pick("allowExecutable"),
+        disableModelInvocation: pick("disableModelInvocation"),
+    }
+}
 
 /** The skill name input carries this attribute, so a failed create can move the focus to it. */
 export const SKILL_NAME_INPUT = "data-skill-name"
@@ -82,7 +107,7 @@ export const toSkillContent = (draft: SkillDraft): Record<string, unknown> => ({
 })
 
 export const descriptionTooLong = (draft: Pick<SkillDraft, "description">): boolean =>
-    draft.description.length > SKILL_DESCRIPTION_MAX
+    textLength(draft.description) > SKILL_DESCRIPTION_MAX
 
 /** Nothing typed or added yet: leaving loses nothing. */
 export const isSkillDraftEmpty = (draft: SkillDraft): boolean =>

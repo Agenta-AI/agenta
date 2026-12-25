@@ -1,4 +1,5 @@
 {
     "placeholder": "Função\nDescreva o que o agente faz e como ele deve se comportar.",
-    "title": "Instruções"
+    "title": "Instruções",
+    "loading": "Carregando instruções"
 }

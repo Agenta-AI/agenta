@@ -21,5 +21,6 @@
     "permissions": "Berechtigungen",
     "setPermissions": "Berechtigungen festlegen",
     "fixIntro": "Diese Server brauchen Aufmerksamkeit, bevor der Agent sie nutzen kann.",
-    "connecting": "Verbindung wird hergestellt…"
+    "connecting": "Verbindung wird hergestellt…",
+    "saveConnectionFirst": "Speichere zuerst die Verbindung"
 }

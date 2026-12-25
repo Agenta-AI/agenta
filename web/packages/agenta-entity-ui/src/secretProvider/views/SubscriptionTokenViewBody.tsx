@@ -4,7 +4,7 @@
  * organization's subscription the view also offers "Projects that can use it": a new connection is
  * created with them, and on a saved one the footer saves a changed choice.
  */
-import {subscriptionConnectionFor} from "@agenta/entities/secret"
+import {subscriptionConnectionFor, type ProviderConnection} from "@agenta/entities/secret"
 import {useT} from "@agenta/i18n"
 import providerListCatalog from "@agenta/i18n/catalogs/entityUi.providerList"
 import subscriptionSignInCatalog from "@agenta/i18n/catalogs/entityUi.subscriptionSignIn"
@@ -19,34 +19,52 @@ import {useOrganizationProjectsDraft} from "../useOrganizationProjectsDraft"
 import {useSubscriptionToken} from "../useSubscriptionToken"
 
 import type {ProviderOwnerScope} from "./providerOwners"
+import {SavedConnectionGate} from "./SavedConnectionGate"
 import {SubscriptionProjectsBlock} from "./SubscriptionProjectsBlock"
 import type {SubscriptionViewParams} from "./subscriptionViews"
 import {useProviderRequest} from "./useProviderRequest"
 import {useSubscriptionOwner} from "./useSubscriptionOwner"
 
-const SubscriptionTokenViewBody = ({params}: ViewProps<SubscriptionViewParams>) => {
+const SubscriptionTokenViewBody = ({params, nav}: ViewProps<SubscriptionViewParams>) => {
     const {owner, picker} = useSubscriptionOwner()
-    useProviderRequest(params.request)
+    const request = useProviderRequest(params.request)
     return (
-        <PaneBody>
-            {picker}
-            <TokenForm key={owner.kind} params={params} owner={owner} />
-        </PaneBody>
+        <SavedConnectionGate
+            connectionId={params.connectionId}
+            connections={owner.connections}
+            hasForm
+            onBack={() => void nav.back()}
+        >
+            {(saved) => (
+                <PaneBody>
+                    {picker}
+                    <TokenForm
+                        key={owner.kind}
+                        provider={params.provider}
+                        saved={saved}
+                        owner={owner}
+                        onStored={request.saved}
+                    />
+                </PaneBody>
+            )}
+        </SavedConnectionGate>
     )
 }
 
 const TokenForm = ({
-    params,
+    provider,
+    saved,
     owner,
+    onStored,
 }: {
-    params: SubscriptionViewParams
+    provider: string
+    /** The connection the view was opened for, if any. */
+    saved: ProviderConnection | null
     owner: ProviderOwnerScope
+    onStored: () => void
 }) => {
     const t = useT(subscriptionSignInCatalog, providerListCatalog)
-    const connection =
-        (params.connectionId
-            ? owner.connections.find((candidate) => candidate.id === params.connectionId)
-            : subscriptionConnectionFor([...owner.connections], params.provider)) ?? null
+    const connection = saved ?? subscriptionConnectionFor([...owner.connections], provider) ?? null
     const organization = owner.kind === "organization" ? owner.organization : null
     const editProjects = !!organization && !organization.readOnly
     const draft = useOrganizationProjectsDraft({
@@ -55,7 +73,7 @@ const TokenForm = ({
         organizationName: organization?.name,
     })
     const token = useSubscriptionToken({
-        provider: params.provider,
+        provider,
         connection,
         scope: owner.kind,
         projects: organization ? draft.projects : undefined,
@@ -78,7 +96,10 @@ const TokenForm = ({
             : t("entityUi.subscriptionSignIn.connect"),
         // The token field and the projects block say why a save failed.
         save: async () => {
-            if (typed && !(await token.submit())) return "stay"
+            if (typed) {
+                if (!(await token.submit())) return "stay"
+                onStored()
+            }
             return (await draft.apply()) ? true : "stay"
         },
         // A ready token has nothing to connect; only a changed project choice saves.

@@ -116,6 +116,7 @@ export const useAgentPrivacyProps = ({
     }
 
     return {
+        agentId,
         agentName,
         projectName: project?.project_name ?? "",
         load,

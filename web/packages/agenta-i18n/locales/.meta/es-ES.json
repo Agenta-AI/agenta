@@ -457,7 +457,7 @@
         "createFailedReconnect": "e1814c1d5ef3",
         "createdOn": "127162ddd71c",
         "done": "11a6767d5674",
-        "errAgentLoadFailed": "cf7843175fed",
+        "errAgentLoadFailed": "1dbec3ce4b3c",
         "errChooseEvent": "1c58c58a26cd",
         "errChooseWhen": "6048fcd96c73",
         "errFilters": "506b1f2a711b",
@@ -3988,10 +3988,11 @@
         "notAnswering": "e2f27d5ce4af",
         "refused": "0fcfbcff3f0e",
         "noToolsYetBody": "d5ec893096ec",
-        "toolInheritHelp": "f138e90fd02a",
         "signInExpired": "07fd892ef01d",
         "notSignedIn": "491fc91cd76e",
-        "unreachable": "abaa46adb4e1"
+        "unreachable": "abaa46adb4e1",
+        "inheritValue": "614fdebf6688",
+        "rulesMakeOthersAsk": "de20bc698efc"
     },
     "entityUi.mcpViews": {
         "connection": "639a40e82b9a",
@@ -4013,7 +4014,8 @@
         "fixTitle": "4bf6c3a85500",
         "fixIntro": "788a27a4779b",
         "fixNotSetUp": "94b768af7423",
-        "connecting": "72021eb70e91"
+        "connecting": "72021eb70e91",
+        "saveConnectionFirst": "526710b665bf"
     },
     "entityUi.modelHarness": {
         "policySummary": "a0070f26ac6c",

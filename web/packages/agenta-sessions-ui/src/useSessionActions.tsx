@@ -11,7 +11,7 @@ import sessionsRowsCatalog from "@agenta/i18n/catalogs/sessions.rows"
 import {shareUrl} from "@agenta/sessions/link"
 import {pinnedSessionIdsAtom, toggleSessionPinAtom, unpinSessionAtom} from "@agenta/sessions/state"
 import {projectIdAtom} from "@agenta/shared/state"
-import {message, modal} from "@agenta/ui/app-message"
+import {message} from "@agenta/ui/app-message"
 import {copyToClipboard} from "@agenta/ui/utils"
 import {
     ArchiveIcon,
@@ -28,6 +28,7 @@ import {useAtomValue, useSetAtom} from "jotai"
 
 import type {SessionMenuEntry} from "./menu"
 import {NAMED_SESSION_QUERY_KEYS, withRenamedSession} from "./renameCache"
+import {sessionDeleteRequestAtom} from "./SessionDeleteHost"
 
 const tNow = createT(sessionsRowsCatalog)
 
@@ -154,6 +155,7 @@ export const useSessionActions = ({
     const pinnedIds = useAtomValue(pinnedSessionIdsAtom)
     const togglePin = useSetAtom(toggleSessionPinAtom)
     const unpin = useSetAtom(unpinSessionAtom)
+    const askDelete = useSetAtom(sessionDeleteRequestAtom)
 
     const revalidate = useCallback(() => {
         void queryClient.invalidateQueries({queryKey: ["sessions-page"]})
@@ -256,29 +258,27 @@ export const useSessionActions = ({
                 await onRemoved?.(target)
                 revalidate()
             }
-            modal.confirm({
-                centered: true,
+            askDelete({
                 title: words?.deleteTitle ?? tNow("sessions.rows.deleteTitle"),
                 // Delete is a hard fan-out across turns, streams, interactions and mounts. Say so:
                 // archive sits right next to it in the menu and looks like the same kind of verb.
-                content: words
+                body: words
                     ? words.deleteBody(target.name?.trim() || null)
                     : tNow("sessions.rows.deleteBody", {
                           name: target.name?.trim() || tNow("sessions.rows.thisSession"),
                       }),
-                okText: tNow("sessions.rows.delete"),
-                okButtonProps: {danger: true},
-                onOk: deleteNow,
+                onDelete: deleteNow,
             })
         },
-        [isCached, localCache, onFailed, onRemoved, projectId, revalidate, unpin, words],
+        [askDelete, isCached, localCache, onFailed, onRemoved, projectId, revalidate, unpin, words],
     )
 
     const copyShareLink = useCallback(
         async (target: SessionActionTarget) => {
             const link = shareUrl(sharePathFor?.(target) ?? "")
             if (!link) {
-                message.info(words?.noLink ?? tNow("sessions.rows.noLink"))
+                if (words) message.info(words.noLink)
+                else message.error(tNow("sessions.rows.noLink"))
                 return
             }
             if (await copyToClipboard(link)) message.success(tNow("sessions.rows.linkCopied"))

@@ -16,7 +16,6 @@ import {
 import {MenuSheet} from "../../primitives/menu-sheet"
 import {Popover, PopoverContent, PopoverTrigger} from "../../primitives/popover"
 import {SkeletonBlock} from "../../primitives/skeleton"
-import {Spinner} from "../../primitives/spinner"
 
 import {useIsPanePhone} from "./layoutContext"
 
@@ -26,11 +25,7 @@ export interface SearchMenuRow {
     /** More text the search reads (a description). */
     keywords?: string
     mark?: ReactNode
-    /** A quiet word at the row's end. */
-    meta?: string
     checked?: boolean
-    busy?: boolean
-    disabledReason?: string
     onSelect: () => void
 }
 
@@ -55,8 +50,6 @@ export interface PaneSearchListProps {
     /** Shown when there is nothing to search yet. */
     emptyText?: string
     noMatchText?: (query: string) => string
-    /** Given: the caller filters (a server search) and gets each query. Absent: the rows filter here. */
-    onQueryChange?: (query: string) => void
     /** The last row, under a line; it stays while the search hides the others ("Create new secret"). */
     lastAction?: {label: string; icon: ReactNode; onSelect: () => void}
 }
@@ -76,7 +69,6 @@ export function PaneSearchList({
     heading,
     emptyText,
     noMatchText,
-    onQueryChange,
     lastAction,
     onPicked,
 }: PaneSearchListProps & {
@@ -86,10 +78,6 @@ export function PaneSearchList({
     const t = useT(paneCatalog, commonCatalog)
     const phone = useIsPanePhone()
     const [query, setQuery] = useState("")
-    const change = (next: string) => {
-        setQuery(next)
-        onQueryChange?.(next)
-    }
     const pick = (action: () => void) => {
         onPicked()
         action()
@@ -99,7 +87,7 @@ export function PaneSearchList({
     const groups =
         list.kind !== "ready"
             ? []
-            : onQueryChange || !needle
+            : !needle
               ? list.groups
               : list.groups.map((group) => ({
                     ...group,
@@ -113,7 +101,7 @@ export function PaneSearchList({
         <Command shouldFilter={false} label={title} className="h-auto">
             <CommandInput
                 value={query}
-                onValueChange={change}
+                onValueChange={setQuery}
                 placeholder={placeholder}
                 // A phone's keyboard would cover the list it opens.
                 autoFocus={!phone}
@@ -154,7 +142,7 @@ export function PaneSearchList({
                                   t("ui.pane.noMatch", {query: query.trim()}))}
                         </span>
                         {needle ? (
-                            <Button variant="secondary" size="sm" onClick={() => change("")}>
+                            <Button variant="secondary" size="sm" onClick={() => setQuery("")}>
                                 {t("common.clearSearch")}
                             </Button>
                         ) : null}
@@ -166,18 +154,11 @@ export function PaneSearchList({
                                 <CommandItem
                                     key={row.key}
                                     value={`${group.key}:${row.key}`}
-                                    disabled={Boolean(row.disabledReason) || row.busy}
                                     data-checked={row.checked || undefined}
                                     onSelect={() => pick(row.onSelect)}
                                 >
                                     {row.mark}
                                     <span className="min-w-0 truncate">{row.label}</span>
-                                    {row.busy ? <Spinner size="small" /> : null}
-                                    {row.disabledReason || row.meta ? (
-                                        <span className="ml-auto min-w-0 truncate text-meta text-muted-foreground">
-                                            {row.disabledReason ?? row.meta}
-                                        </span>
-                                    ) : null}
                                 </CommandItem>
                             ))}
                         </CommandGroup>
@@ -205,25 +186,21 @@ export function PaneSearchList({
 /** A search over grouped rows, from a button: a popover, or a sheet on a phone. */
 export function PaneSearchMenu({open, onOpenChange, trigger, ...list}: PaneSearchMenuProps) {
     const phone = useIsPanePhone()
-    const setOpen = (next: boolean) => {
-        if (!next) list.onQueryChange?.("")
-        onOpenChange(next)
-    }
-    const body = <PaneSearchList {...list} onPicked={() => setOpen(false)} />
+    const body = <PaneSearchList {...list} onPicked={() => onOpenChange(false)} />
 
     if (phone)
         return (
             <>
-                <span className="contents" onClick={() => setOpen(true)}>
+                <span className="contents" onClick={() => onOpenChange(true)}>
                     {trigger}
                 </span>
-                <MenuSheet open={open} onOpenChange={setOpen} title={list.title}>
+                <MenuSheet open={open} onOpenChange={onOpenChange} title={list.title}>
                     {body}
                 </MenuSheet>
             </>
         )
     return (
-        <Popover open={open} onOpenChange={setOpen}>
+        <Popover open={open} onOpenChange={onOpenChange}>
             <PopoverTrigger asChild>{trigger}</PopoverTrigger>
             <PopoverContent collisionPadding={8} aria-label={list.title} className="w-popover-md">
                 {body}

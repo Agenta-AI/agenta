@@ -156,6 +156,12 @@ describe("the groups", () => {
         expect(onRetry).toHaveBeenCalledTimes(1)
     })
 
+    it("says no access, with no Retry, when the server refused", () => {
+        show({schedules: {kind: "no-access"}, events: ready([event])})
+        expect(screen.getByText("You don’t have access")).toBeTruthy()
+        expect(screen.queryByRole("button", {name: "Retry"})).toBeNull()
+    })
+
     it("adds the kind of the group", () => {
         const {onAdd} = show({schedules: ready([schedule]), events: ready([event])})
         const [, addEvent] = screen.getAllByRole("button", {name: "Add automation"})
@@ -194,7 +200,12 @@ describe("the row menu", () => {
         expect(openMenu("New Zendesk ticket")).toHaveLength(7)
         const rows = screen.getAllByRole("menuitem")
         expect(rows.every((row) => row.getAttribute("aria-disabled") === "true")).toBe(true)
-        expect(screen.getByRole("group").getAttribute("aria-description")).toBeTruthy()
+        expect(screen.getByRole("group", {name: "This automation is not saved yet"})).toBeTruthy()
+    })
+
+    it("draws no menu for a schedule that is not saved", () => {
+        show({schedules: ready([automation({id: ""})])})
+        expect(screen.queryByRole("button", {name: /More actions/})).toBeNull()
     })
 
     it("offers a viewer Run history only, and nothing to add", () => {

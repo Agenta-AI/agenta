@@ -7,6 +7,7 @@ import {
     type ToolConnection,
 } from "@agenta/entities/gatewayTool"
 import {defaultConnectionName, generateDefaultSlug, randomAlphanumeric} from "@agenta/shared/utils"
+import {usePaneToast} from "@agenta/ui/pane"
 
 import {openToolAuthPopup} from "../utils/openToolAuthPopup"
 
@@ -34,6 +35,7 @@ export function useDirectToolConnect(
     const [connectingKey, setConnectingKey] = useState<string | null>(null)
     const cleanupRef = useRef<(() => void) | null>(null)
     const busyRef = useRef(false)
+    const toast = usePaneToast()
     const mountedRef = useRef(true)
     const onSettledRef = useRef(onSettled)
     onSettledRef.current = onSettled
@@ -88,10 +90,14 @@ export function useDirectToolConnect(
                     await settle(id)
                     return
                 }
-                cleanupRef.current = openToolAuthPopup(redirectUrl, () => {
-                    cleanupRef.current = null
-                    void settle(id)
-                })
+                cleanupRef.current = openToolAuthPopup(
+                    redirectUrl,
+                    () => {
+                        cleanupRef.current = null
+                        void settle(id)
+                    },
+                    toast,
+                )
                 if (!cleanupRef.current) {
                     busyRef.current = false
                     setConnectingKey(null)
@@ -101,7 +107,7 @@ export function useDirectToolConnect(
                 if (mountedRef.current) setConnectingKey(null)
             }
         },
-        [],
+        [toast],
     )
 
     return {connect, connectingKey}

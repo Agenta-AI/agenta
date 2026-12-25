@@ -121,7 +121,8 @@ export function SkillPaneEditor({
                             readOnly={off}
                             openPath={current?.path ?? null}
                             onOpen={openFile}
-                            onMoved={files.moved}
+                            onMove={files.move}
+                            onRemove={files.remove}
                             onFiles={files.updateFiles}
                             onAllowExecutable={files.setAllowExecutable}
                         />

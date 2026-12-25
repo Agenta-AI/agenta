@@ -25,5 +25,6 @@
     "noSkills": "スキルはまだありません",
     "noSkillsHint": "スキルを作成してください。このエージェントとスキルレジストリに追加されます。",
     "noMatch": "検索に一致するスキルはありません",
-    "noMatchHint": "別の名前をお試しください。"
+    "noMatchHint": "別の名前をお試しください。",
+    "byAgenta": "Agenta"
 }

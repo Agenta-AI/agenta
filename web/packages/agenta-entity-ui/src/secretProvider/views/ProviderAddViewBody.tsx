@@ -29,7 +29,7 @@ const ProviderAddViewBody = ({params, target, nav}: ViewProps<ProviderAddViewPar
         },
         [nav, target],
     )
-    return <ProviderCatalogBody open={open} />
+    return <ProviderCatalogBody open={open} promptsOnly={params.runs === "prompts"} />
 }
 
 export default ProviderAddViewBody

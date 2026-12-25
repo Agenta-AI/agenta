@@ -4,7 +4,7 @@ import {
     type CustomSecretFormat as CustomSecretFormatType,
 } from "@agenta/entities/secret"
 
-import {rowsToObject, type KvRow} from "./primitives"
+import {isNumberMissing, rowsToObject, type KvRow} from "./primitives"
 
 /** What Save sends for the value: the stored one, a new one, or nothing yet. */
 export type SecretContent =
@@ -48,6 +48,7 @@ export const readSecretContent = ({
     if (format === CustomSecretFormat.Text) {
         return textValue.trim() ? {kind: "replace", content: textValue} : {kind: "incomplete"}
     }
+    if (kvRows.some(isNumberMissing)) return {kind: "incomplete"}
     const content = rowsToObject(kvRows)
     if (duplicateRowKeys(kvRows).size > 0 || Object.keys(content).length === 0)
         return {kind: "incomplete"}

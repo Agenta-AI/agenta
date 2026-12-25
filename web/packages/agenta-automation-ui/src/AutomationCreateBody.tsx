@@ -1,7 +1,8 @@
 import {useT} from "@agenta/i18n"
 import automationsEditorCatalog from "@agenta/i18n/catalogs/automations.editor"
 import automationsPanelCatalog from "@agenta/i18n/catalogs/automations.panel"
-import {GroupLabel, ItemHero} from "@agenta/ui/composed"
+import commonCatalog from "@agenta/i18n/catalogs/common"
+import {Banner, GroupLabel, ItemHero} from "@agenta/ui/composed"
 
 import {AutomationAgentField} from "./AutomationAgentField"
 import {AutomationInstructionField} from "./AutomationInstructionField"
@@ -21,10 +22,18 @@ export const AutomationCreateBody = ({
     /** Opens the catalog, for an app that is not connected yet. */
     onConnectApp: () => void
 }) => {
-    const t = useT(automationsEditorCatalog, automationsPanelCatalog)
+    const t = useT(automationsEditorCatalog, automationsPanelCatalog, commonCatalog)
     const {draft, preview, agentName, errors, generatedName} = state
     return (
         <>
+            {state.agentRead === "failed" ? (
+                <Banner
+                    tone="destructive"
+                    actions={[{label: t("common.retry"), onSelect: state.retryAgent}]}
+                >
+                    {t("automations.editor.errAgentLoadFailed")}
+                </Banner>
+            ) : null}
             <ItemHero
                 mark={<AutomationMark kind={draft.kind} size={40} />}
                 title={draft.name || generatedName}
@@ -65,7 +74,6 @@ export const AutomationCreateBody = ({
                     onChangeIncludeEvent={state.setIncludeEvent}
                     // No delivery exists yet: the preview shows the labels.
                     automation={null}
-                    error={errors.instruction}
                 />
             </section>
         </>

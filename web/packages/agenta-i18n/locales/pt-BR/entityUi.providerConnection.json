@@ -27,5 +27,6 @@
     "gateChecking": "Aguarde a verificação da chave para salvar.",
     "gateKeyMustWork": "A chave precisa funcionar antes de salvar.",
     "gateModel": "Marque pelo menos um modelo.",
-    "apiKeyPlaceholder": "Chave de API do {{provider}}"
+    "apiKeyPlaceholder": "Chave de API do {{provider}}",
+    "gateNotChecked": "A chave de API ainda não foi verificada."
 }

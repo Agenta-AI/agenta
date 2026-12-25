@@ -8,7 +8,7 @@ import {useViewTitle, type ViewProps} from "@agenta/ui/view-stack"
 import {useSetAtom} from "jotai"
 
 import {isEmbedRefSkill, staticEmbedSlug} from "../itemDescriptors"
-import {useAgentConfigWriter} from "../useAgentConfigWriter"
+import {useAgentConfigWriter, type AgentConfigWriter} from "../useAgentConfigWriter"
 import {skillsOf} from "../useSkillRemoval"
 
 import {skillAddNewView, type SkillAddViewParams} from "./skillAddView"
@@ -20,33 +20,38 @@ const embedSlugOf = (entry: unknown): string | undefined =>
         ? staticEmbedSlug({...entry})
         : undefined
 
+/** Adds registry references to the agent. Each write reads it at write time, so two clicks land. */
+const useAddSkills = (update: AgentConfigWriter["update"]) =>
+    useCallback(
+        (entries: Skill[]) =>
+            update((current) => {
+                const skills = [...skillsOf(current)]
+                for (const entry of entries) {
+                    const slug = embedSlugOf(entry)
+                    if (slug && !skills.some((each) => embedSlugOf(each) === slug))
+                        skills.push(entry)
+                }
+                return {...current, skills}
+            }),
+        [update],
+    )
+
+const revisionOf = (target: ViewProps<SkillAddViewParams>["target"]) =>
+    target.kind === "agent_draft" ? target.revisionId : ""
+
 /** The registry list of the skills bridge; each add and remove writes the agent at once. */
 const SkillAddViewBody = ({target, nav}: ViewProps<SkillAddViewParams>) => {
     const t = useT(skillsAgentCatalog)
     useViewTitle(t("skills.agent.addTitle"))
     const {skills: bridge} = useDrillInUI()
-    const {agent, update} = useAgentConfigWriter(
-        target.kind === "agent_draft" ? target.revisionId : "",
-    )
+    const {agent, update} = useAgentConfigWriter(revisionOf(target))
+    const add = useAddSkills(update)
 
     const addedSlugs = useMemo(
         () => skillsOf(agent).flatMap((entry) => embedSlugOf(entry) ?? []),
         [agent],
     )
 
-    // Each write reads the agent at write time, so two quick clicks both land.
-    const onAdd = useCallback(
-        (entry: Skill) => {
-            const slug = embedSlugOf(entry)
-            if (!slug) return
-            update((current) =>
-                skillsOf(current).some((s) => embedSlugOf(s) === slug)
-                    ? current
-                    : {...current, skills: [...skillsOf(current), entry]},
-            )
-        },
-        [update],
-    )
     const onRemove = useCallback(
         (slug: string) =>
             update((current) => ({
@@ -57,15 +62,12 @@ const SkillAddViewBody = ({target, nav}: ViewProps<SkillAddViewParams>) => {
     )
 
     const {push} = nav
-    const onNewSkill = useCallback(
-        () => void push?.(skillAddNewView, {}, target, (entries) => entries.forEach(onAdd)),
-        [onAdd, push, target],
-    )
+    const onNewSkill = useCallback(() => void push?.(skillAddNewView, {}, target), [push, target])
     if (!bridge) return null
     return (
         <bridge.AddSkillsBody
             addedSlugs={addedSlugs}
-            onAdd={onAdd}
+            onAdd={(entry) => add([entry])}
             onRemove={onRemove}
             onNewSkill={onNewSkill}
         />
@@ -73,14 +75,16 @@ const SkillAddViewBody = ({target, nav}: ViewProps<SkillAddViewParams>) => {
 }
 
 /** "New skill": the create steps of the skills bridge. */
-export const SkillNewViewBody = ({nav}: ViewProps<SkillAddViewParams, Skill[]>) => {
+export const SkillNewViewBody = ({target, nav}: ViewProps<SkillAddViewParams>) => {
     const t = useT(skillsAgentCatalog)
     const {skills: bridge} = useDrillInUI()
+    const add = useAddSkills(useAgentConfigWriter(revisionOf(target)).update)
     const prefill = useSetAtom(composerPrefillRequestAtom)
     if (!bridge) return null
     return (
         <bridge.NewSkillBody
-            onFinish={nav.finish}
+            onAdd={add}
+            onFinish={() => nav.finish()}
             onCancel={nav.cancel}
             onCreateWithAi={() => {
                 nav.cancel()

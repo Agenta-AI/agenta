@@ -40,3 +40,10 @@
     margin-inline: auto;
     transform: none;
 }
+
+/* Reduced motion keeps opacity only: a spinner of the pane, or of its dialogs, breathes in place. */
+@media (prefers-reduced-motion: reduce) {
+    :is([data-pane], .ag-pane) .animate-spin {
+        animation: ag-pane-skeleton 1.2s var(--ease-in-out) infinite;
+    }
+}

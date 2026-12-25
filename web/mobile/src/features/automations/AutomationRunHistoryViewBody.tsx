@@ -3,6 +3,7 @@ import {useState} from "react"
 import {
     AutomationRunHistory,
     AutomationRunHistorySkeleton,
+    useRecentAutomationRuns,
     useSavedAutomation,
 } from "@agenta/automation-ui"
 import {useT} from "@agenta/i18n"
@@ -34,12 +35,13 @@ const AutomationRunHistoryViewBody = ({
     const load = useSavedAutomation(automationId)
     const automation = load.kind === "ready" ? load.value : null
     const runNow = useAutomationRunNow(automation, base, {dirty: unsavedSettings})
+    const hasRuns = useRecentAutomationRuns(automation).runs.length > 0
     const [openedId, setOpenedId] = useState<string | null>(null)
     // A new tab needs the app's base path.
     const pageHref = `${router.basePath}${base}/automations/${encodeURIComponent(automationId)}?view=runs`
     useViewHeader({
         actions:
-            place === "page"
+            place === "page" || !hasRuns
                 ? []
                 : [
                       {

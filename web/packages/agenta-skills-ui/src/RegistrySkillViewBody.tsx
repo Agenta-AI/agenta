@@ -49,8 +49,14 @@ import {useAtomValue} from "jotai"
 
 import {ArchiveSkillDialog} from "./ArchiveSkillDialog"
 import {builtinSkillQueryKey, skillRevisionsQueryKey, skillUsageQueryKey} from "./queryKeys"
-import {refusalOf} from "./refusal"
-import {fromSkillDraft, toSkillDraft, type SkillDraft} from "./skillDraft"
+import {isRevisionConflict, refusalOf} from "./refusal"
+import {
+    fromSkillDraft,
+    rebaseSkillDraft,
+    toRegistryDraft,
+    toSkillDraft,
+    type SkillDraft,
+} from "./skillDraft"
 import {SkillHero} from "./SkillHero"
 import {SkillPaneEditor} from "./SkillPaneEditor"
 import {skillTitle} from "./skillTitle"
@@ -119,6 +125,12 @@ function LoadingText({title}: {title: string}) {
     )
 }
 
+/** The revision that the edit started from. */
+interface SkillBase {
+    id: string
+    draft: SkillDraft
+}
+
 interface BodyProps {
     skill: SkillListItem
     projectId: string
@@ -168,8 +180,15 @@ function ProjectSkill({
     const head = revisions.data?.[0]
     // The draft starts from the head once. That revision is the base of the save: a background
     // refetch can move the head while the view is open.
-    const [base, setBase] = useState<{id: string; draft: SkillDraft} | null>(null)
-    if (head && !base) setBase({id: head.id, draft: toSkillDraft(head.skill)})
+    const [base, setBase] = useState<SkillBase | null>(null)
+    if (head && !base) setBase({id: head.id, draft: toRegistryDraft(head.skill)})
+    const refetchBase = async (): Promise<SkillBase | null> => {
+        const latest = (await revisions.refetch()).data?.[0]
+        if (!latest) return null
+        const next = {id: latest.id, draft: toRegistryDraft(latest.skill)}
+        setBase(next)
+        return next
+    }
 
     if (base)
         return (
@@ -177,6 +196,7 @@ function ProjectSkill({
                 skill={skill}
                 projectId={projectId}
                 base={base}
+                refetchBase={refetchBase}
                 hostReadOnly={hostReadOnly}
                 nav={nav}
             />
@@ -192,12 +212,15 @@ function ProjectSkillEditor({
     skill,
     projectId,
     base,
+    refetchBase,
     hostReadOnly,
     nav,
 }: {
     skill: SkillListItem
     projectId: string
-    base: {id: string; draft: SkillDraft}
+    base: SkillBase
+    /** Moves the base to the newest revision. */
+    refetchBase: () => Promise<SkillBase | null>
     hostReadOnly: boolean
     nav: ViewProps<RegistrySkillParams>["nav"]
 }) {
@@ -223,6 +246,7 @@ function ProjectSkillEditor({
             skill={skill}
             projectId={projectId}
             base={base}
+            refetchBase={refetchBase}
             hostReadOnly={hostReadOnly}
             nav={nav}
             draft={draft}
@@ -238,6 +262,7 @@ function ProjectSkillFields({
     skill,
     projectId,
     base,
+    refetchBase,
     hostReadOnly,
     nav,
     draft,
@@ -248,7 +273,9 @@ function ProjectSkillFields({
 }: {
     skill: SkillListItem
     projectId: string
-    base: {id: string; draft: SkillDraft}
+    base: SkillBase
+    /** Moves the base to the newest revision. */
+    refetchBase: () => Promise<SkillBase | null>
     hostReadOnly: boolean
     nav: ViewProps<RegistrySkillParams>["nav"]
     draft: SkillDraft
@@ -288,7 +315,7 @@ function ProjectSkillFields({
     useViewForm({
         dirty: !readOnly && dirty,
         blocked: problem,
-        ...(readOnly ? {actionRow: false as const} : {}),
+        actionRow: readOnly ? false : undefined,
         leaveDescription: t("skills.editor.leaveRegistry"),
         saveErrorText: t("skills.editor.saveFailed"),
         save: async () => {
@@ -304,6 +331,12 @@ function ProjectSkillFields({
                     baseRevisionId: base.id,
                 })
             } catch (error) {
+                if (isRevisionConflict(error)) {
+                    // Retry then saves these edits on top of what the other person saved.
+                    const next = await refetchBase()
+                    if (next) setDraft(rebaseSkillDraft(base.draft, draft, next.draft))
+                    return false
+                }
                 const reason = refusalOf(error)
                 setRefused(reason)
                 return reason ? "stay" : false
@@ -369,7 +402,7 @@ function ProjectSkillFields({
             : []
     const archivedBadge: RowBadge = {
         kind: "status",
-        tone: "default",
+        tone: "destructive",
         label: t("skills.editor.archived"),
     }
 

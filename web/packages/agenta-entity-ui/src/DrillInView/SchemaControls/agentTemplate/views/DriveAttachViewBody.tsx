@@ -19,7 +19,7 @@ import agentDrivesCatalog from "@agenta/i18n/catalogs/entityUi.agentDrives"
 import integrationViewsCatalog from "@agenta/i18n/catalogs/entityUi.integrationViews"
 import settingsDrivesCatalog from "@agenta/i18n/catalogs/settings.drives"
 import {ChoiceSwitch, ScopeChip} from "@agenta/ui/composed"
-import {PaneBody, PaneConfirmDialog} from "@agenta/ui/pane"
+import {PaneBody, PaneConfirmDialog, usePaneFeatures} from "@agenta/ui/pane"
 import {
     Field,
     Select,
@@ -67,6 +67,7 @@ const DriveAttachViewBody = ({params, target, nav}: ViewProps<DriveAttachViewPar
     )
     const writer = useAgentConfigWriter(target.kind === "agent_draft" ? target.revisionId : "")
     const {permissions} = useDrillInUI()
+    const {scopeChip} = usePaneFeatures()
     const drives = useAgentDriveRows(writer.agent, writer.revisionId)
     const editing = params.slug
         ? drives.rows.find((row) => row.slug === params.slug && !row.home)
@@ -148,9 +149,8 @@ const DriveAttachViewBody = ({params, target, nav}: ViewProps<DriveAttachViewPar
         blocked: params.slug ? null : (blockedReason ?? missingPick),
         leaveDescription: t("entityUi.agentDrives.attachLeaveDescription"),
         saveLabel: params.slug ? undefined : t("entityUi.agentDrives.attach"),
-        saveErrorText: params.slug ? undefined : t("entityUi.agentDrives.couldNotAttach"),
         actionRow: removed || writer.readOnly ? false : undefined,
-        save: async () => {
+        save: async () =>
             writer.update((agent) => {
                 if (editing) return setAgentDriveAccess(agent, editing.slug, access)
                 if (!picked) return agent
@@ -159,9 +159,7 @@ const DriveAttachViewBody = ({params, target, nav}: ViewProps<DriveAttachViewPar
                     {slug: picked.slug, access},
                     drives.legacyHomeSlug ?? null,
                 )
-            })
-            return true
-        },
+            }),
     })
 
     if (removed)
@@ -228,7 +226,9 @@ const DriveAttachViewBody = ({params, target, nav}: ViewProps<DriveAttachViewPar
                                             <span className="min-w-0 truncate">
                                                 {names[mount.id] || slug}
                                             </span>
-                                            {isPrivate(mount) ? <ScopeChip value="me" /> : null}
+                                            {isPrivate(mount) && scopeChip ? (
+                                                <ScopeChip value="me" />
+                                            ) : null}
                                         </SelectItem>
                                     ))}
                                 </SelectGroup>

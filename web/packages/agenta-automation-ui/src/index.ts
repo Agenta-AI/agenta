@@ -33,3 +33,4 @@ export {AutomationRunBody} from "./runs/AutomationRunBody"
 
 export {triggerCatalogView} from "./catalog/triggerCatalogViews"
 export type {EventSelection} from "./pickers/EventPickerPanel"
+export {useRecentAutomationRuns} from "./useAutomationRuns"

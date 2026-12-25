@@ -99,6 +99,13 @@ describe("on a phone", () => {
         expect(show).toHaveBeenCalledWith("skills", "Skills")
     })
 
+    it("does not open a section with nothing to show", async () => {
+        const show = vi.fn()
+        await renderList({shownKey: null, show})
+        await click(byText("MCP servers"))
+        expect(show).not.toHaveBeenCalled()
+    })
+
     it("shows the open section alone, with its add as the main button", async () => {
         await renderList({shownKey: "skills", show: vi.fn()})
         expect(phoneList()).toBeNull()

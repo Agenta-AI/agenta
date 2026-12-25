@@ -8,8 +8,9 @@
     "notAnswering": "The server did not answer.",
     "refused": "The server answered {{status}}: {{message}}",
     "noToolsYetBody": "This server does not offer any tools.",
-    "toolInheritHelp": "Use the server's setting",
     "signInExpired": "Sign-in expired",
     "notSignedIn": "Not signed in",
-    "unreachable": "Unreachable"
+    "unreachable": "Unreachable",
+    "inheritValue": "Inherit ({{value}})",
+    "rulesMakeOthersAsk": "Once one tool has a rule, all other tools ask."
 }

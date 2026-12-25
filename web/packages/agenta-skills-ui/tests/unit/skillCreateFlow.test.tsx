@@ -21,8 +21,9 @@ import {render} from "./domHelpers"
 
 let flow: ReturnType<typeof useSkillCreateFlow>
 const onCreated = vi.fn((_skills: CreatedSkill[]) => undefined)
+const onAdded = vi.fn((_skills: CreatedSkill[]) => undefined)
 const Host = () => {
-    flow = useSkillCreateFlow({projectId: "proj-1", onCreated})
+    flow = useSkillCreateFlow({projectId: "proj-1", onAdded, onCreated})
     return null
 }
 const scanOf = (...names: string[]): SkillUploadScan => ({
@@ -46,7 +47,7 @@ it("drops a scan that ends after the person chose another way", async () => {
     expect(flow.draft.name).toBe("")
 })
 
-it("keeps only the failed picks after a partial import, and a retry makes only those", async () => {
+it("hands on the made skills of a partial import at once, and a retry makes only the failed ones", async () => {
     createSkill.mockImplementation(async ({skill}: {skill: {name: string}}) => {
         if (skill.name === "two" && createSkill.mock.calls.length < 4) throw new Error("network")
         return {slug: `${skill.name}-1`}
@@ -56,11 +57,14 @@ it("keeps only the failed picks after a partial import, and a retry makes only t
     expect(flow.step).toBe("upload")
     await act(async () => flow.setPicked(new Set(flow.uploadCandidates.map((c) => c.key))))
     await act(async () => void (await flow.importUploads()))
+    const added = () => onAdded.mock.calls.map(([skills]) => skills.map((skill) => skill.name))
+    expect(added()).toEqual([["one", "three"]])
     expect(onCreated).not.toHaveBeenCalled()
     expect(flow.error).toBe("1 skill was not added.")
     expect(flow.uploadCandidates.map((c) => c.title)).toEqual(["two"])
     expect(flow.picked.size).toBe(1)
     await act(async () => void (await flow.importUploads()))
     expect(createSkill).toHaveBeenCalledTimes(4)
+    expect(added()).toEqual([["one", "three"], ["two"]])
     expect(onCreated.mock.calls[0][0].map((skill) => skill.name)).toEqual(["one", "three", "two"])
 })

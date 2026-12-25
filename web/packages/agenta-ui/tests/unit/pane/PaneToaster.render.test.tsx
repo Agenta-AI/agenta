@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import {useState} from "react"
 
-import {cleanup, fireEvent, render, screen, waitFor} from "@testing-library/react"
+import {act, cleanup, fireEvent, render, screen, waitFor} from "@testing-library/react"
 import {afterEach, describe, expect, it, vi} from "vitest"
 
 import {PaneShell, usePaneToast} from "../../../src/shell/pane"
@@ -53,5 +53,36 @@ describe("usePaneToast", () => {
         fireEvent.click(screen.getByRole("button", {name: "Undo"}))
         await waitFor(() => expect(screen.queryByText("Subagent removed")).toBeNull())
         expect(onUndo).toHaveBeenCalledOnce()
+    })
+
+    it("a pinned failure leaves with its subject, and a later one offers no action", async () => {
+        const onRetry = vi.fn()
+        const failLater: Record<string, () => void> = {}
+        const Title = ({chat}: {chat: string}) => {
+            const {show} = usePaneToast(chat)
+            failLater[chat] = () =>
+                show({
+                    id: "chat-action",
+                    kind: "error",
+                    text: `Could not delete ${chat}`,
+                    pinned: true,
+                    action: {label: "Retry", onSelect: onRetry},
+                })
+            return <button onClick={failLater[chat]}>delete</button>
+        }
+        const page = (chat: string) => (
+            <PaneShell layout={{kind: "page"}}>
+                <Title chat={chat} />
+            </PaneShell>
+        )
+        const {rerender} = render(page("A"))
+        fireEvent.click(screen.getByText("delete"))
+        expect(await screen.findByRole("button", {name: "Retry"})).toBeTruthy()
+        rerender(page("B"))
+        await waitFor(() => expect(screen.queryByText("Could not delete A")).toBeNull())
+        // The first delete answers only now, with chat B on screen.
+        act(() => failLater.A())
+        expect(await screen.findByText("Could not delete A")).toBeTruthy()
+        expect(screen.queryByRole("button", {name: "Retry"})).toBeNull()
     })
 })

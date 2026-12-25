@@ -16,7 +16,7 @@ interface FieldBase {
 export type ToolField = FieldBase &
     (
         | {kind: "text"; value: string; long?: boolean}
-        /** Null: the field is empty for now. */
+        /** Null: a setting with no value, which is valid. */
         | {kind: "number"; value: number | null}
         | {kind: "switch"; value: boolean}
         | {kind: "permission"; value: "allow" | "ask" | "deny" | "inherit"}
@@ -95,6 +95,4 @@ export const withToolField = (tool: Tool, path: FieldPath, value: unknown): Tool
 }
 
 export const isFieldMissing = (field: ToolField): boolean =>
-    field.kind === "number"
-        ? field.value === null
-        : field.kind === "text" && Boolean(field.required) && !field.value.trim()
+    field.kind === "text" && Boolean(field.required) && !field.value.trim()

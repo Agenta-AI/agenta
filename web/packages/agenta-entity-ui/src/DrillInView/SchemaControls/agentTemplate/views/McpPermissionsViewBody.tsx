@@ -3,6 +3,7 @@ import {useCallback} from "react"
 import {
     findCustomMcpEndpoint,
     getMcpConnectionStatus,
+    readMcpConnectionSlug,
     readMcpPolicy,
     readMcpToolCount,
     type McpServerPolicy,
@@ -26,13 +27,15 @@ import {useCustomEndpoints, useReconnect} from "./useMcpEndpoints"
 
 const McpPermissionsViewBody = ({params, target, nav}: ViewProps<McpPermissionsViewParams>) => {
     const t = useT(mcpViewsCatalog)
-    const {entry: address, slug, toolPrefix} = params
+    const {entry: address} = params
     const writer = useAgentConfigWriter(target.kind === "agent_draft" ? target.revisionId : "")
     const mcps = mcpsOf(writer.agent)
     const found = mcps[mcpEntryIndex(mcps, address)]
     const entry: Record<string, unknown> | null =
         found && typeof found === "object" ? {...found} : null
-    const endpoint = findCustomMcpEndpoint(useCustomEndpoints(), slug)
+    const slug = entry ? (readMcpConnectionSlug(entry) ?? undefined) : undefined
+    const endpoints = useCustomEndpoints()
+    const endpoint = slug ? findCustomMcpEndpoint(endpoints, slug) : undefined
     const reconnect = useReconnect(endpoint, nav)
     useViewTitle(t("entityUi.mcpViews.permissions"))
 
@@ -51,7 +54,12 @@ const McpPermissionsViewBody = ({params, target, nav}: ViewProps<McpPermissionsV
             }),
         [writer, address],
     )
-    const {hiddenRules, needsSignIn, ...permissions} = useMcpPermissionSource({
+    const {
+        hiddenRules,
+        needsSignIn,
+        reload: _,
+        ...permissions
+    } = useMcpPermissionSource({
         slug,
         cachedToolCount: endpoint ? readMcpToolCount(endpoint) : null,
         policy: readMcpPolicy(entry),
@@ -70,9 +78,9 @@ const McpPermissionsViewBody = ({params, target, nav}: ViewProps<McpPermissionsV
     return (
         <PaneBody>
             <McpHero
-                name={endpoint?.name || slug}
+                name={endpoint?.name || slug || ""}
                 endpoint={endpoint}
-                toolPrefix={toolPrefix}
+                toolPrefix={typeof entry.name === "string" ? entry.name : undefined}
                 status={shownStatus}
                 onReconnect={writer.readOnly ? undefined : reconnect}
             />

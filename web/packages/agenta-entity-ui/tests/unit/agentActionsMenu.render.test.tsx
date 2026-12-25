@@ -22,14 +22,12 @@ vi.mock("@agenta/entities/workflow", () => ({
 }))
 vi.mock("@agenta/ui/app-message", () => ({
     message: {error: api.error, success: vi.fn()},
-    modal: {confirm: vi.fn()},
 }))
 // The menu content only mounts when open; render it inline so a static render can read it.
 vi.mock("@agenta/ui/ui", () => {
     const Pass = ({children}: {children?: ReactNode}) => <div>{children}</div>
     return {
         cn: (...classes: unknown[]) => classes.filter(Boolean).join(" "),
-        Input: () => null,
         DropdownMenu: Pass,
         DropdownMenuContent: Pass,
         DropdownMenuTrigger: Pass,

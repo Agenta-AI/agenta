@@ -1,5 +1,6 @@
 import {useCallback, useEffect, useMemo, useState} from "react"
 
+import {USER_ACCOUNT_SOURCE} from "@agenta/entities/accountChoice"
 import {personalAccountsAccessAtom} from "@agenta/entities/secret"
 import {invalidateAgentRequirements} from "@agenta/entities/workflow"
 import {useT} from "@agenta/i18n"
@@ -78,7 +79,11 @@ const AgentCatalog = ({
             <RemoveFromAgentDialog
                 open={removing !== null}
                 name={removing?.name ?? ""}
-                body={t("entityUi.integrationViews.connectionStays")}
+                body={t(
+                    removing?.row.entry?.accountSource === USER_ACCOUNT_SOURCE
+                        ? "entityUi.integrationViews.accountsStay"
+                        : "entityUi.integrationViews.connectionStays",
+                )}
                 onConfirm={() => {
                     if (!removing) return
                     writer.update((agent) => {

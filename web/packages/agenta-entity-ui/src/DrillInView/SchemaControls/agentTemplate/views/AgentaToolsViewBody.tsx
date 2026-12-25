@@ -46,7 +46,7 @@ const AgentaToolsViewBody = ({target}: ViewProps<AdvancedViewParams>) => {
     useViewForm({
         dirty: Object.keys(agentaToolEditsBetween(tools, shown)).length > 0,
         blocked: null,
-        save: async () => {
+        save: async () =>
             writer.update((agent) =>
                 withAgentaTools(
                     agent,
@@ -55,9 +55,7 @@ const AgentaToolsViewBody = ({target}: ViewProps<AdvancedViewParams>) => {
                         edits,
                     ),
                 ),
-            )
-            return true
-        },
+            ),
         leaveDescription: t("entityUi.configItems.saveOrDiscardDraft"),
         ...(writer.readOnly || load.kind !== "ready" ? {actionRow: false as const} : {}),
     })

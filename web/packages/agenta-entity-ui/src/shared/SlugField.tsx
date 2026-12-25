@@ -69,7 +69,6 @@ export const SlugField = ({
                             autoFocus={opened || Boolean(error)}
                             autoComplete="off"
                             spellCheck={false}
-                            placeholder="github-token"
                             value={slug}
                             onChange={(event) => {
                                 // Typed text keeps the field open, also while it is empty.

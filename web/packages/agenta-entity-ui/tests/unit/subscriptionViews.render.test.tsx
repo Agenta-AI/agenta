@@ -13,6 +13,7 @@ import {afterEach, beforeAll, beforeEach, describe, expect, it, vi} from "vitest
 
 import {setupTokenOf} from "../../src/secretProvider/useSubscriptionToken"
 import {providerListView} from "../../src/secretProvider/views/providerViews"
+import {subscriptionViewFor} from "../../src/secretProvider/views/subscriptionViews"
 
 import {
     byText,
@@ -37,6 +38,7 @@ const fx = vi.hoisted(() => ({
     tokens: [] as string[],
     /** The vault refresh fails, so the connection stays as it was. */
     refreshFails: false,
+    request: {onSaved: vi.fn(), onLeft: vi.fn()},
 }))
 
 vi.mock("@agenta/entities/secret", async (importOriginal) => {
@@ -136,6 +138,21 @@ const Opener = () => {
             <button onClick={() => void stack.open(providerListView, {}, {kind: "project"})}>
                 open
             </button>
+            {/* What a chat card does: it waits for the answer. */}
+            {["chatgpt", "claude"].map((provider) => (
+                <button
+                    key={provider}
+                    onClick={() =>
+                        void stack.open(
+                            subscriptionViewFor(provider),
+                            {provider, start: true, request: fx.request},
+                            {kind: "project"},
+                        )
+                    }
+                >
+                    {`ask ${provider}`}
+                </button>
+            ))}
             <button onClick={() => void stack.closeAll()}>close all</button>
         </>
     )
@@ -198,12 +215,50 @@ beforeEach(() => {
     fx.cancelled = []
     fx.tokens = []
     fx.refreshFails = false
+    fx.request = {onSaved: vi.fn(), onLeft: vi.fn()}
 })
 
 afterEach(async () => {
     await act(async () => root.unmount())
     host.remove()
     document.body.innerHTML = ""
+})
+
+describe("a view that something asked for", {timeout: 30_000}, () => {
+    const left = () => new Promise((resolve) => setTimeout(resolve, 10))
+
+    it("tells it saved once, not left, when ChatGPT is signed in", async () => {
+        await openList()
+        await click(byText("ask chatgpt"))
+        await findByText("KXRT-9P4M", "code")
+        await act(async () => store.set(fx.atoms.attemptState, "succeeded"))
+        await waitFor(() => expect(currentCrumb("ChatGPT")).toBeUndefined())
+        await act(left)
+        expect(fx.request.onSaved).toHaveBeenCalledOnce()
+        expect(fx.request.onLeft).not.toHaveBeenCalled()
+    })
+
+    it("tells it saved once, not left, when the Claude token is stored", async () => {
+        await openList()
+        await click(byText("ask claude"))
+        await findCurrentCrumb("Claude")
+        await change(await findByText("", "main input, textarea, input"), "sk-ant-oat01-abc")
+        await click(button("Connect"))
+        await waitFor(() => expect(currentCrumb("Claude")).toBeUndefined())
+        await act(left)
+        expect(fx.tokens).toEqual(["sk-ant-oat01-abc"])
+        expect(fx.request.onSaved).toHaveBeenCalledOnce()
+        expect(fx.request.onLeft).not.toHaveBeenCalled()
+    })
+
+    it("tells it left once when the person goes back", async () => {
+        await openList()
+        await click(byText("ask chatgpt"))
+        await findByText("KXRT-9P4M", "code")
+        await click(button("Cancel"))
+        await waitFor(() => expect(fx.request.onLeft).toHaveBeenCalledOnce())
+        expect(fx.request.onSaved).not.toHaveBeenCalled()
+    })
 })
 
 describe("the setup token rule", () => {

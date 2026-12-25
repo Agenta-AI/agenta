@@ -9,6 +9,7 @@ import integrationViewsCatalog from "@agenta/i18n/catalogs/entityUi.integrationV
 import secretAttachmentCatalog from "@agenta/i18n/catalogs/entityUi.secretAttachment"
 import secretFormCatalog from "@agenta/i18n/catalogs/entityUi.secretForm"
 import secretViewsCatalog from "@agenta/i18n/catalogs/entityUi.secretViews"
+import paneCatalog from "@agenta/i18n/catalogs/ui.pane"
 import {Banner} from "@agenta/ui/composed"
 import {PaneBody, PaneFooter, usePaneToast} from "@agenta/ui/pane"
 import {Button} from "@agenta/ui/ui"
@@ -50,6 +51,7 @@ const SecretAttachViewBody = ({params, target, nav}: ViewProps<SecretAttachViewP
         agentSecretsCatalog,
         integrationViewsCatalog,
         commonCatalog,
+        paneCatalog,
     )
     const toast = usePaneToast()
     const writer = useAgentConfigWriter(target.kind === "agent_draft" ? target.revisionId : "")
@@ -69,7 +71,6 @@ const SecretAttachViewBody = ({params, target, nav}: ViewProps<SecretAttachViewP
 
     const commitBinding = useCallback<SecretAttachFormOptions["commitBinding"]>(
         async ({baseRevisionId, credential, editIndex}) => {
-            if (!committed) throw new Error(t("entityUi.agentSecrets.saveAgentFirst"))
             const next = [...bindings]
             if (editIndex === undefined) next.push(credential)
             else next[editIndex] = credential
@@ -77,7 +78,7 @@ const SecretAttachViewBody = ({params, target, nav}: ViewProps<SecretAttachViewP
             onWorkflowRevisionCommitted?.(result.revisionId)
             return result
         },
-        [bindings, commit, committed, onWorkflowRevisionCommitted, t],
+        [bindings, commit, onWorkflowRevisionCommitted],
     )
 
     const form = useSecretAttachForm({
@@ -110,18 +111,19 @@ const SecretAttachViewBody = ({params, target, nav}: ViewProps<SecretAttachViewP
                   ]
                 : undefined,
     })
+    const blockedReason = (): string | null => {
+        if (!committed) return t("entityUi.agentSecrets.saveAgentFirst")
+        if (!agentDirty) return form.missing
+        // Most of the time an auto-save is about to end this; the person acts only when it does not.
+        return showDirtyHint ? t("entityUi.agentSecrets.saveOrDiscardFirst") : t("ui.pane.saving")
+    }
     useViewForm({
         // Leaving asks only after the person picked a secret or changed the variable.
         dirty: form.dirty && !locked && !removed,
         // A new attachment can open filled in (what the agent asked for).
         saveWhenClean: params.envVar ? undefined : true,
         leaveDescription: t("entityUi.secretViews.attachLeaveDescription"),
-        // An auto-save in flight blocks the attach at once; the reason shows only when it lasts.
-        blocked: agentDirty
-            ? showDirtyHint
-                ? t("entityUi.agentSecrets.saveOrDiscardFirst")
-                : ""
-            : form.missing,
+        blocked: blockedReason(),
         save: async () => {
             const outcome = await form.submit()
             if (outcome === "attached" && creating)

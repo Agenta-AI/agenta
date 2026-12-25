@@ -3,6 +3,7 @@ import {type ReactNode} from "react"
 
 import {sidebarAlwaysOpenGroupsAtomFamily, SESSIONS_SIDEBAR_KEY} from "@agenta/navigation"
 import {NavMenu} from "@agenta/navigation-ui"
+import {SessionDeleteHost} from "@agenta/sessions-ui"
 import {queryClient} from "@agenta/shared/api"
 import {projectIdAtom, userAtom} from "@agenta/shared/state"
 import AppMessageContext from "@agenta/ui/app-message"
@@ -116,6 +117,7 @@ const mount = (children: ReactNode) =>
         <QueryClientProvider client={queryClient}>
             {children}
             <AppMessageContext />
+            <SessionDeleteHost />
         </QueryClientProvider>,
     )
 const menu = async () => {

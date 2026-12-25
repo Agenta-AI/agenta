@@ -88,4 +88,24 @@ describe("Active models", () => {
         await render({status: {kind: "fetched", at: new Date().toISOString()}})
         expect(text()).toContain("List updated just now")
     })
+
+    it("mounts a long list 60 rows at a time, as it scrolls", async () => {
+        let reachEnd = () => undefined as void
+        vi.stubGlobal(
+            "IntersectionObserver",
+            class {
+                constructor(seen: (entries: {isIntersecting: boolean}[]) => void) {
+                    reachEnd = () => seen([{isIntersecting: true}])
+                }
+                observe() {}
+                disconnect() {}
+            },
+        )
+        await render({options: options(200)})
+        const rows = () => host.querySelectorAll('[role="checkbox"]').length
+        const first = rows()
+        expect(first).toBeLessThan(70)
+        await act(async () => reachEnd())
+        expect(rows()).toBe(first + 60)
+    })
 })

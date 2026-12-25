@@ -19,7 +19,7 @@ import deepEqual from "fast-deep-equal"
 import {ENV_NAME} from "../agentSecretRules"
 
 import {duplicateRowKeys, readSecretContent} from "./content"
-import {objectToRows, type KvRow} from "./primitives"
+import {EMPTY_ROW, isNumberMissing, objectToRows, type KvRow} from "./primitives"
 
 export interface SavedSecret {
     /** The vault row's id. */
@@ -121,7 +121,8 @@ const openingFields = ({
           }
 
 /** Rows as the person sees them; a row with a value and no key yet still counts. */
-const filledRows = (rows: KvRow[]) => rows.filter((row) => row.key.trim() || row.value !== "")
+const filledRows = (rows: KvRow[]) =>
+    rows.filter((row) => row.key.trim() || row.type !== "string" || row.text !== "")
 
 export function useSecretForm(options: UseSecretFormOptions): SecretFormController {
     const t = useT(secretFormCatalog)
@@ -212,7 +213,7 @@ export function useSecretForm(options: UseSecretFormOptions): SecretFormControll
     }
     const addRow = () => {
         editValue()
-        setKvRows((rows) => [...rows, {key: "", value: ""}])
+        setKvRows((rows) => [...rows, EMPTY_ROW])
     }
     const removeRow = (idx: number) => {
         editValue()
@@ -241,6 +242,7 @@ export function useSecretForm(options: UseSecretFormOptions): SecretFormControll
         if (!name.trim()) return t("entityUi.secretForm.missingName")
         if (slugError) return t("entityUi.secretForm.nameTaken")
         if (!isText && duplicateKeys.size > 0) return t("entityUi.secretForm.duplicateKeys")
+        if (!isText && kvRows.some(isNumberMissing)) return t("entityUi.secretForm.invalidNumber")
         if (value.kind === "incomplete") return t("entityUi.secretForm.missingValue")
         return defaultEnvError ? t("entityUi.secretForm.envInvalid") : null
     }

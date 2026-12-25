@@ -24,7 +24,7 @@ import {
     EmptyRow,
     IconTile,
     ListRow,
-    ListRowSkeleton,
+    RowBadgeView,
     type ListRowAction,
     type ListRowEnd,
 } from "@agenta/ui/composed"
@@ -35,6 +35,7 @@ import {useAtomValue} from "jotai"
 import {useDriveNames} from "../../../../drive/useDriveNames"
 import {usePhoneSections} from "../phoneSections"
 
+import {loadingRows} from "./loadingRows"
 import type {SectionResult} from "./types"
 
 const tNow = createT(commonCatalog, agentDrivesCatalog)
@@ -115,6 +116,7 @@ export interface DrivesSectionParams {
     /** Opens "Attach a volume": a new volume, or the listed one `slug`. */
     openAttach: (slug?: string) => void
     removeDrive: (slug: string) => void
+    onPhone: boolean
 }
 
 export const drivesSection = ({
@@ -123,24 +125,25 @@ export const drivesSection = ({
     disabled = false,
     openAttach,
     removeDrive,
+    onPhone,
 }: DrivesSectionParams): SectionResult => {
     if (!revisionId) return false
+    const full = drives.rows.length >= MAX_AGENT_DRIVES
     return {
         key: "drives",
         icon: <HardDrive />,
         title: tNow("entityUi.agentDrives.drives"),
         phoneSummary: drives.rows.map((row) => row.name).join(", ") || tNow("common.none"),
-        add: disabled
-            ? undefined
-            : {
-                  kind: "action",
-                  label: tNow("entityUi.agentDrives.attachTitle"),
-                  disabledReason:
-                      drives.rows.length >= MAX_AGENT_DRIVES
-                          ? tNow("entityUi.agentDrives.limitReached")
-                          : undefined,
-                  onSelect: () => openAttach(),
-              },
+        // A phone hides its button at the limit; the desktop says why the "+" is off.
+        add:
+            disabled || (full && onPhone)
+                ? undefined
+                : {
+                      kind: "action",
+                      label: tNow("entityUi.agentDrives.attachTitle"),
+                      disabledReason: full ? tNow("entityUi.agentDrives.limitReached") : undefined,
+                      onSelect: () => openAttach(),
+                  },
         lines: "phone-2",
         // The loading rows swap with the volumes at once.
         foldKey: drives.loading ? "loading" : "volumes",
@@ -153,14 +156,7 @@ type DriveRowsParams = Pick<DrivesSectionParams, "drives" | "openAttach" | "remo
 }
 
 const driveRows = ({drives, ...rest}: DriveRowsParams): ReactNode => {
-    if (drives.loading)
-        return [
-            <ListRowSkeleton key="first" index={0} />,
-            <ListRowSkeleton key="second" index={1} />,
-            <span key="status" role="status" className="sr-only">
-                {tNow("common.loading")}
-            </span>,
-        ]
+    if (drives.loading) return loadingRows(Math.max(drives.rows.length, 1), tNow("common.loading"))
     if (drives.rows.length === 0)
         return [
             <EmptyRow key="empty" icon={<HardDrive />} docsHref={DOCS_HREF}>
@@ -205,13 +201,6 @@ const DriveRow = ({
           ? {
                 kind: "value",
                 text: accessWord,
-                badge: home
-                    ? {
-                          kind: "status",
-                          tone: "default",
-                          label: t("entityUi.agentDrives.home"),
-                      }
-                    : undefined,
             }
           : undefined
     // A volume that is not available opens on a phone, where its menu has the remove.
@@ -225,6 +214,17 @@ const DriveRow = ({
                     </IconTile>
                 }
                 title={name}
+                titleChip={
+                    onPhone && home ? (
+                        <RowBadgeView
+                            badge={{
+                                kind: "status",
+                                tone: "default",
+                                label: t("entityUi.agentDrives.home"),
+                            }}
+                        />
+                    ) : undefined
+                }
                 meta={<span className="font-mono">{path}</span>}
                 tooltip={
                     <>

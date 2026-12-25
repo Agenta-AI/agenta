@@ -14,12 +14,12 @@ export const skillAddView = defineView<SkillAddViewParams>({
     Component: lazyView(() => import("./SkillAddViewBody"), <AddSkillsSkeleton />),
 })
 
-/** "New skill": hands back the `@ag.embed` entry of each skill it made. */
-export const skillAddNewView = defineView<SkillAddViewParams, Record<string, unknown>[]>({
+/** "New skill": adds each skill it makes to the agent. */
+export const skillAddNewView = defineView<SkillAddViewParams>({
     id: "agent.skill.add.new",
     apply: "on_save",
     section: "skills",
-    Component: lazyView<SkillAddViewParams, Record<string, unknown>[]>(
+    Component: lazyView<SkillAddViewParams>(
         () => import("./SkillAddViewBody").then((module) => ({default: module.SkillNewViewBody})),
         <NewSkillSkeleton />,
     ),

@@ -59,6 +59,7 @@ export const AccessPrivateOwner: Story = {
     render: () => (
         <Frame>
             <AgentPrivacyPanel
+                agentId="agent-1"
                 agentName={agentPagesAgentName}
                 projectName="Acme Agency"
                 load={{kind: "ready", value: {state: privateOwnedSharing, disclosure: null}}}

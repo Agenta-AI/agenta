@@ -41,7 +41,6 @@ import {useT} from "@agenta/i18n"
 import providerConnectionCatalog from "@agenta/i18n/catalogs/entityUi.providerConnection"
 import providerKeyFormCatalog from "@agenta/i18n/catalogs/entityUi.providerKeyForm"
 import {projectIdAtom} from "@agenta/shared/state"
-import {message} from "@agenta/ui/app-message"
 import {
     Banner,
     PASSWORD_MANAGER_OPT_OUT,
@@ -50,6 +49,7 @@ import {
     Segmented,
 } from "@agenta/ui/composed"
 import {HeightCollapse} from "@agenta/ui/layout"
+import {usePaneToast} from "@agenta/ui/pane"
 import {Field, Input} from "@agenta/ui/ui"
 import type {ViewSaveResult} from "@agenta/ui/view-stack"
 import {useAtomValue, useSetAtom} from "jotai"
@@ -170,6 +170,7 @@ const ProviderConnectionCard = ({
     // Mid-sentence name: the OpenAI-compatible kind takes an article ("reach the … endpoint").
     const sentenceTitle =
         kind === "custom" ? t("entityUi.providerKeyForm.theCustomEndpoint") : displayTitle
+    const toast = usePaneToast()
     const isStandard = secretKindForProviderKind(kind) === SecretKind.ProviderKey
     const takesBaseUrl = fields.some((field) => field.key === "apiBaseUrl")
 
@@ -516,7 +517,8 @@ const ProviderConnectionCard = ({
                       }
                     : {}),
             })
-            if (organization) message.success(organizationSavedToast(savedName, projects))
+            if (organization)
+                toast.show({kind: "success", text: organizationSavedToast(savedName, projects)})
             onSaved(savedConnectionId ?? undefined)
             return true
         } catch (error) {

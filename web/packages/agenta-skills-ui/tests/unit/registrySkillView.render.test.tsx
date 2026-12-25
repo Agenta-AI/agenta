@@ -11,21 +11,24 @@ import {atom} from "jotai"
 import {createRoot, type Root} from "react-dom/client"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 
-const {commit, resolveAtom} = vi.hoisted(() => ({
+const {commit, revisions, resolveAtom} = vi.hoisted(() => ({
     commit: vi.fn(async (_args: Record<string, unknown>) => ({revision_id: "rev-4"})),
+    revisions: {
+        current: [
+            {
+                id: "rev-3",
+                version: "3",
+                skill: {name: "plain-writing", description: "Plain words", body: "# Write plainly"},
+            },
+        ],
+    },
     resolveAtom: {current: null as unknown},
 }))
 
 vi.mock("@agenta/skills", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@agenta/skills")>()),
     commitSkillRevision: commit,
-    fetchSkillRevisions: async () => [
-        {
-            id: "rev-3",
-            version: "3",
-            skill: {name: "plain-writing", description: "Plain words", body: "# Write plainly"},
-        },
-    ],
+    fetchSkillRevisions: async () => revisions.current,
     querySkillReferencedBy: async () => ({referenced_by: []}),
 }))
 vi.mock("@agenta/skills/state", () => ({
@@ -147,6 +150,43 @@ describe("registry skill body", () => {
             skill: {name: "plain-writing", description: "Writes replies in plain words"},
         })
         // A busy machine needs more than the default.
+    }, 30_000)
+
+    it("after a conflict, the next Save keeps what the other person changed", async () => {
+        commit.mockRejectedValueOnce({
+            statusCode: 400,
+            body: {detail: {code: "revision_conflict", message: "Moved head."}},
+        })
+        await act(async () =>
+            root.render(
+                <QueryClientProvider client={new QueryClient()}>
+                    <ViewStackHost>
+                        <Opener />
+                    </ViewStackHost>
+                </QueryClientProvider>,
+            ),
+        )
+        await act(async () => buttonByText("open")?.click())
+        const field = await find(DESCRIPTION)
+        await act(async () => {
+            Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(
+                field,
+                "Mine",
+            )
+            field.dispatchEvent(new Event("input", {bubbles: true}))
+        })
+        const [before] = revisions.current
+        const theirs = {id: "rev-4", version: "4", skill: {...before.skill, body: "Theirs"}}
+        revisions.current = [theirs, before]
+        await act(async () => buttonByText("Save")?.click())
+        await act(async () => new Promise((resolve) => setTimeout(resolve, 50)))
+        await act(async () => buttonByText("Save")?.click())
+        expect(commit).toHaveBeenCalledTimes(2)
+        expect(commit.mock.calls[1][0]).toMatchObject({
+            baseRevisionId: "rev-4",
+            skill: {description: "Mine", body: "Theirs"},
+        })
+        revisions.current = [before]
     }, 30_000)
 
     it("a read-only view on a phone has its fields off", async () => {

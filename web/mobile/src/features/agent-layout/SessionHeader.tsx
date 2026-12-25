@@ -17,6 +17,9 @@ import {Button} from "@agenta/ui/ui"
 import {Folder, LockSimpleIcon, SlidersHorizontal} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
+import {PageTitle} from "@/components/PageTitle"
+import {sharingCopy} from "@/lib/sharingCopy"
+
 import {heldCommitAtomFamily} from "../chat/selectedRevision"
 import {SessionSharingControl} from "../chat/SessionSharingControl"
 import {useSessionHeader} from "../chat/useSessionHeader"
@@ -31,9 +34,6 @@ import {SessionMenu} from "./SessionMenu"
 import {useAgentSessionOrder} from "./useAgentSessionOrder"
 import {useCallingSession} from "./useCallingSession"
 import {useConfigSaveStatus} from "./useConfigSaveStatus"
-
-import {PageTitle} from "@/components/PageTitle"
-import {sharingCopy} from "@/lib/sharingCopy"
 
 /** The header's icon buttons: the kit's `icon-sm`, the same size as the other header controls. */
 const HEADER_ICON_CLASS = "shrink-0 text-muted-foreground"

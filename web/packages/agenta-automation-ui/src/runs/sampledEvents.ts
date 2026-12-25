@@ -21,13 +21,16 @@ const payloadOf = (delivery: TriggerDelivery): Record<string, unknown> =>
 
 const hasPayload = (delivery: TriggerDelivery) => Object.keys(payloadOf(delivery)).length > 0
 
+/** A delivery may have no id; its event always has one. */
+const keyOf = (delivery: TriggerDelivery) => delivery.id ?? delivery.event_id
+
 const timeOf = (delivery: TriggerDelivery): number => Date.parse(delivery.created_at ?? "") || 0
 
 const toSample = (delivery: TriggerDelivery, label: string): SampledEvent => {
     const payload = payloadOf(delivery)
     const at = timeOf(delivery)
     return {
-        id: delivery.id ?? "delivery",
+        id: keyOf(delivery),
         label: getScheduleMessagePreview(payload).trim() || label,
         time: at ? timeAgo(at) : "",
         payload,
@@ -60,11 +63,11 @@ export const waitForEvent = async (
     signal: AbortSignal,
     {timeoutMs = 120_000, intervalMs = 2000}: {timeoutMs?: number; intervalMs?: number} = {},
 ): Promise<SampledEvent | null> => {
-    const seen = new Set((await deliveriesOf(subscriptionId)).map((delivery) => delivery.id))
+    const seen = new Set((await deliveriesOf(subscriptionId)).map(keyOf))
     const deadline = Date.now() + timeoutMs
     while (!signal.aborted && Date.now() < deadline) {
         const fresh = (await deliveriesOf(subscriptionId)).find(
-            (delivery) => hasPayload(delivery) && !seen.has(delivery.id),
+            (delivery) => hasPayload(delivery) && !seen.has(keyOf(delivery)),
         )
         if (fresh) return signal.aborted ? null : toSample(fresh, label)
         await new Promise((resolve) => setTimeout(resolve, intervalMs))

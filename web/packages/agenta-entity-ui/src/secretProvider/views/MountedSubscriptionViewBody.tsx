@@ -12,14 +12,16 @@ import {
 import {harnessCapabilitiesAtomFamily} from "@agenta/entities/workflow"
 import {useT} from "@agenta/i18n"
 import providerDrawerCatalog from "@agenta/i18n/catalogs/entityUi.providerDrawer"
+import providerListCatalog from "@agenta/i18n/catalogs/entityUi.providerList"
 import subscriptionSignInCatalog from "@agenta/i18n/catalogs/entityUi.subscriptionSignIn"
-import {EmptyRow, ItemHero, ListGroup} from "@agenta/ui/composed"
-import {PaneBody} from "@agenta/ui/pane"
+import {EmptyRow, ItemHero, ListGroup, ListGroupSkeleton} from "@agenta/ui/composed"
+import {PaneBody, PaneLoadView} from "@agenta/ui/pane"
 import {Badge} from "@agenta/ui/ui"
 import {useViewTitle, type ViewProps} from "@agenta/ui/view-stack"
 import {Cube} from "@phosphor-icons/react"
 import {useAtomValue, useSetAtom} from "jotai"
 
+import {RemovedItemState} from "../../DrillInView/SchemaControls/agentTemplate/views/RemovedItemState"
 import {harnessMetaFor} from "../../DrillInView/SchemaControls/harnessMeta"
 import {ModelRows} from "../ModelRows"
 import {ProviderMark} from "../ProviderMark"
@@ -30,9 +32,10 @@ import type {MountedSubscriptionViewParams} from "./subscriptionViews"
 /** The capability map is global; the key only records which surface asked for it. */
 const HARNESS_CATALOG_KEY = "agenta:model-providers:subscriptions"
 
-const MountedSubscriptionViewBody = ({params}: ViewProps<MountedSubscriptionViewParams>) => {
-    const t = useT(providerDrawerCatalog, subscriptionSignInCatalog)
-    const pair = useMountedSubscriptions().find((candidate) => candidate.key === params.pairKey)
+const MountedSubscriptionViewBody = ({params, nav}: ViewProps<MountedSubscriptionViewParams>) => {
+    const t = useT(providerDrawerCatalog, providerListCatalog, subscriptionSignInCatalog)
+    const {pairs, pending} = useMountedSubscriptions()
+    const pair = pairs.find((candidate) => candidate.key === params.pairKey)
     useViewTitle(pair?.name ?? null)
     const capabilities = useAtomValue(harnessCapabilitiesAtomFamily(HARNESS_CATALOG_KEY))
     const saved = useAtomValue(subscriptionPairModelsAtom)[params.pairKey]
@@ -41,7 +44,26 @@ const MountedSubscriptionViewBody = ({params}: ViewProps<MountedSubscriptionView
         () => (pair ? subscriptionPairModels(capabilities, pair) : {models: [], defaults: []}),
         [capabilities, pair],
     )
-    if (!pair) return <PaneBody>{null}</PaneBody>
+    if (!pair && pending)
+        return (
+            <PaneBody>
+                <PaneLoadView
+                    load={{kind: "loading"}}
+                    label={t("entityUi.providerList.connectionLoading")}
+                    skeleton={<ListGroupSkeleton label rows={3} />}
+                >
+                    {() => null}
+                </PaneLoadView>
+            </PaneBody>
+        )
+    if (!pair)
+        return (
+            <RemovedItemState
+                icon={<Cube aria-hidden />}
+                message={t("entityUi.providerList.connectionRemoved")}
+                onBack={() => void nav.back()}
+            />
+        )
 
     // Untouched, a pair offers the plan's recommended models, else all of them. A saved empty
     // list is a choice.

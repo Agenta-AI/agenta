@@ -6,13 +6,7 @@ import {harnessCapabilitiesAtomFamily, type HarnessCapabilitiesMap} from "@agent
 import {useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import subagentViewsCatalog from "@agenta/i18n/catalogs/entityUi.subagentViews"
-import {
-    Banner,
-    EmptyRow,
-    IconTile,
-    ListGroup,
-    ListRow,
-} from "@agenta/ui/composed"
+import {Banner, EmptyRow, IconTile, ListGroup, ListRow} from "@agenta/ui/composed"
 import {getProviderIcon} from "@agenta/ui/select-llm-provider"
 import {Compass, Cpu, FileText, Plugs} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"

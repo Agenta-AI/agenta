@@ -3,6 +3,7 @@ import {useMemo} from "react"
 
 import {
     buildModelProviderList,
+    organizationProviderConnectionsAtom,
     providerConnectionsAtom,
     vaultSecretsQueryAtom,
     type ProviderConnection,
@@ -25,6 +26,8 @@ import {useMountedSubscriptions} from "../useMountedSubscriptions"
 
 export interface ProviderListBodyProps {
     onAdd: () => void
+    /** The host runs prompts, not agents. */
+    promptsOnly?: boolean
     onOpenConnection: (connection: ProviderConnection) => void
     onOpenSubscription: (connection: ProviderConnection) => void
     onOpenBuiltin: () => void
@@ -34,6 +37,7 @@ export interface ProviderListBodyProps {
 
 export const ProviderListBody = ({
     onAdd,
+    promptsOnly = false,
     onOpenConnection,
     onOpenSubscription,
     onOpenBuiltin,
@@ -44,10 +48,13 @@ export const ProviderListBody = ({
     const connections = useAtomValue(providerConnectionsAtom)
     const vault = useAtomValue(vaultSecretsQueryAtom)
     const builtinEndpoints = useAtomValue(builtinModelEndpointsQueryAtom).data
-    const mounted = useMountedSubscriptions()
+    const {pairs} = useMountedSubscriptions()
+    const mounted = promptsOnly ? [] : pairs
+    const organization = useAtomValue(organizationProviderConnectionsAtom)
+    const agentsOnly = promptsOnly ? organization : []
     const list = useMemo(
-        () => buildModelProviderList({connections, builtinEndpoints}),
-        [connections, builtinEndpoints],
+        () => buildModelProviderList({connections, builtinEndpoints, promptsOnly}),
+        [connections, builtinEndpoints, promptsOnly],
     )
     const failed = vault.isError && !connections.length
     const empty =
@@ -55,7 +62,8 @@ export const ProviderListBody = ({
         !list.builtin &&
         !list.subscriptions.length &&
         !list.apiKeys.length &&
-        !mounted.length
+        !mounted.length &&
+        !agentsOnly.length
     const add = {
         label: t("entityUi.providerList.addProviderOrSubscription"),
         icon: <Plus aria-hidden />,
@@ -145,6 +153,24 @@ export const ProviderListBody = ({
                                     title={connection.name}
                                     meta={credentialSummaryText(connection) || undefined}
                                     onOpen={() => onOpenConnection(connection)}
+                                />
+                            ))}
+                        </ListGroup>
+                    ) : null}
+                    {agentsOnly.length ? (
+                        <ListGroup label={{children: t("entityUi.providerList.organization")}}>
+                            {agentsOnly.map((connection) => (
+                                <ListRow
+                                    key={connection.id}
+                                    mark={<ProviderMark kind={connection.kind} />}
+                                    title={connection.name}
+                                    disabledReason={t(
+                                        "entityUi.providerList.organizationAgentsOnly",
+                                    )}
+                                    end={{
+                                        kind: "value",
+                                        text: t("entityUi.providerList.agentsOnly"),
+                                    }}
                                 />
                             ))}
                         </ListGroup>

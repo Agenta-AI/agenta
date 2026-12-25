@@ -66,8 +66,6 @@ export function AgentOnlySkillBody(props: AgentOnlySkillBodyProps) {
 function Editor({
     access,
     onReplace,
-    keepsAddress,
-    nav,
     original,
     draft,
     setDraft,
@@ -95,7 +93,7 @@ function Editor({
     useViewForm({
         dirty: canEdit && dirty,
         blocked: publishing ? t("skills.editor.publishing") : problem,
-        ...(canEdit ? {} : {actionRow: false as const}),
+        actionRow: canEdit ? undefined : false,
         leaveDescription: t("skills.editor.leaveAgentOnly"),
         saveErrorText: t("skills.editor.saveFailed"),
         save: async () => onReplace(value),
@@ -121,12 +119,9 @@ function Editor({
                 })
                 return
             case "published":
-                if (!onReplace(outcome.entry)) {
-                    setPublish({kind: "refused", reason: t("skills.editor.publishedRowChanged")})
-                    return
-                }
-                // The view finds the published skill by its old name; a renamed one is elsewhere.
-                if (!keepsAddress(draft.name)) nav.cancel()
+                if (onReplace(outcome.entry)) return
+                setPublish({kind: "idle"})
+                toast.show({kind: "info", text: t("skills.editor.publishedRowChanged")})
         }
     }
 
@@ -165,7 +160,9 @@ function Editor({
             // Save is off while the skill is invalid, so the fields say why at once.
             showMissing={canEdit && problem !== null}
             actions={actions}
-            menu={canEdit ? [publishItem, ...menu] : menu}
+            // The builder's own skill shows its text alone.
+            hasFiles={access !== "locked"}
+            menu={canEdit ? [publishItem, ...menu] : access === "locked" ? [] : menu}
             notices={
                 <>
                     {publish.kind === "refused" ? (

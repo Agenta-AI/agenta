@@ -17,16 +17,18 @@ export interface PaneLoadViewProps<T> {
     label: string
     /** The shape of the loaded content. */
     skeleton: ReactNode
+    /** In a `PaneBody` with `mode="fill"`: the content scrolls inside itself. */
+    fill?: boolean
     children: (value: T) => ReactNode
 }
 
 /** A view's content for each state of its load; loaded content fades in over the skeleton's place. */
-export function PaneLoadView<T>({load, label, skeleton, children}: PaneLoadViewProps<T>) {
+export function PaneLoadView<T>({load, label, skeleton, fill, children}: PaneLoadViewProps<T>) {
     const t = useT(paneCatalog)
     // Data that was there on the first paint does not fade.
     const [waited, setWaited] = useState(load.kind !== "ready")
     if (load.kind !== "ready" && !waited) setWaited(true)
-    const box = cn("flex min-w-0 flex-1 flex-col", PANE.stack)
+    const box = cn("flex min-w-0 flex-1 flex-col", fill && "min-h-0", PANE.stack)
     switch (load.kind) {
         case "loading":
             return (

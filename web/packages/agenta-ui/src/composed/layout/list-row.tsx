@@ -112,8 +112,6 @@ export type ListRowProps = ListRowPress & {
     inactive?: boolean
     /** Something dragged is over the row. */
     dropOver?: boolean
-    /** One step in, under a parent row. */
-    nested?: boolean
     /** Opens in place under the row: child rows, or a form. */
     expand?: {open: boolean; children: ReactNode}
 }
@@ -139,7 +137,6 @@ export function ListRow({
     disabledReason,
     inactive = false,
     dropOver = false,
-    nested = false,
     expand,
 }: ListRowProps) {
     const lines = useListLines()
@@ -208,7 +205,6 @@ export function ListRow({
                 selected && "bg-selected",
                 dropOver && "bg-accent ring-2 ring-inset ring-ring",
                 disabledReason && "opacity-50",
-                nested && "pl-10",
             )}
         >
             {checkbox ? (
@@ -310,24 +306,22 @@ const REVEAL =
     "opacity-0 transition-opacity duration-[var(--duration-fast)] focus-within:opacity-100 group-hover/row:opacity-100 group-focus-within/row:opacity-100 has-[[aria-busy=true]]:opacity-100 pointer-coarse:opacity-100 motion-reduce:transition-none"
 
 function RowAction({action, className}: {action: ListRowAction; className?: string}) {
-    const off = Boolean(action.disabledReason)
     return (
         <span
             className={cn("relative z-1 inline-flex shrink-0", !action.always && REVEAL, className)}
         >
-            <SimpleTooltip title={action.disabledReason ?? action.label}>
-                <LoadingButton
-                    variant="ghost"
-                    size="icon-compact"
-                    className={cn("size-control-xs", off && "opacity-50")}
-                    aria-label={action.label}
-                    aria-disabled={off || undefined}
-                    loading={action.busy}
-                    onClick={off ? undefined : action.onSelect}
-                >
-                    {action.icon}
-                </LoadingButton>
-            </SimpleTooltip>
+            <LoadingButton
+                variant="ghost"
+                size="icon-compact"
+                className="size-control-xs"
+                aria-label={action.label}
+                tooltip={action.label}
+                disabledReason={action.disabledReason}
+                loading={action.busy}
+                onClick={action.onSelect}
+            >
+                {action.icon}
+            </LoadingButton>
         </span>
     )
 }
@@ -398,21 +392,16 @@ function RowEnd({end}: {end: ListRowEnd | undefined}) {
             return (
                 <>
                     <EndBadge badge={end.badge} />
-                    <SimpleTooltip title={end.disabledReason}>
-                        <LoadingButton
-                            variant="ghost"
-                            size="xs"
-                            className={cn(
-                                "relative z-1 shrink-0",
-                                end.disabledReason && "opacity-50",
-                            )}
-                            loading={end.busy}
-                            aria-disabled={end.disabledReason ? true : undefined}
-                            onClick={end.disabledReason ? undefined : end.onSelect}
-                        >
-                            {end.label}
-                        </LoadingButton>
-                    </SimpleTooltip>
+                    <LoadingButton
+                        variant="ghost"
+                        size="xs"
+                        className="relative z-1 shrink-0"
+                        loading={end.busy}
+                        disabledReason={end.disabledReason}
+                        onClick={end.onSelect}
+                    >
+                        {end.label}
+                    </LoadingButton>
                 </>
             )
         case "busy":

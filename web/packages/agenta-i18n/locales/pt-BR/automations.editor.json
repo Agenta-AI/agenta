@@ -57,7 +57,7 @@
     "errPickAgent": "Escolha o agente que esta automação executa",
     "errChooseWhen": "Escolha quando esta automação é executada",
     "errChooseEvent": "Escolha o evento em que esta automação é executada",
-    "errAgentLoadFailed": "Não foi possível carregar este agente. Recarregue a página e tente novamente.",
+    "errAgentLoadFailed": "Não foi possível carregar este agente.",
     "createFailed": "Não foi possível criar esta automação",
     "createFailedReconnect": "Não foi possível criar esta automação. Reconecte o app e tente novamente.",
     "createdOn": "Automação criada: está ativada e será executada no próximo horário",

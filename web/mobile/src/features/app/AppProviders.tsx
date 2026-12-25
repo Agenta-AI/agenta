@@ -1,8 +1,10 @@
 import type {PropsWithChildren} from "react"
 
+import {AgentActionHost} from "@agenta/entity-ui/agent-actions"
 import {EntityModalsProvider} from "@agenta/entity-ui/modals"
 import {configureAgentaSdk} from "@agenta/sdk/config"
 import {ProjectWatch} from "@agenta/sessions/watch"
+import {SessionDeleteHost} from "@agenta/sessions-ui"
 import {schedulePersistedQueryGc} from "@agenta/shared/api/persist"
 
 import {AgentExportHost} from "@/features/agents/AgentExportHost"
@@ -47,6 +49,10 @@ export const AppProviders = ({children}: PropsWithChildren) => (
         <PostAuthLoader />
         {/* The chat Share dialog: the tab strip and every session row menu open it. */}
         <SessionShareHost />
+        {/* The delete question of a session, from a row menu, the sidebar or a chat title. */}
+        <SessionDeleteHost />
+        {/* Rename and Archive of an agent, from every agent menu. */}
+        <AgentActionHost />
         {/* The Export agent modal: the overview title, the roster menus and the session header open it. */}
         <AgentExportHost />
     </BareProviders>

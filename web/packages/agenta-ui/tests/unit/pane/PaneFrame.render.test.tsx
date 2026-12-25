@@ -105,6 +105,16 @@ describe("PaneFrame keys and focus", () => {
         expect(close).toHaveBeenCalledOnce()
     })
 
+    it("a host can keep a docked pane open on Escape; a floating one still closes", () => {
+        const close = vi.fn()
+        const {rerender} = render(<Frame escapeClosesDocked={false} onClose={close} />)
+        fireEvent.keyDown(pane(), {key: "Escape"})
+        expect(close).not.toHaveBeenCalled()
+        rerender(<Frame kind="floating" escapeClosesDocked={false} onClose={close} />)
+        fireEvent.keyDown(pane(), {key: "Escape"})
+        expect(close).toHaveBeenCalledOnce()
+    })
+
     it("opening takes the focus, and closing gives it back to what opened it", async () => {
         const Host = () => {
             const [open, setOpen] = useState(false)

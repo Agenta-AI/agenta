@@ -1,4 +1,4 @@
-import {createContext, useContext, useMemo} from "react"
+import {createContext, useContext, useEffect, useMemo} from "react"
 
 import {toast} from "sonner"
 
@@ -29,12 +29,34 @@ export interface PaneToast {
 
 let lastToast = 0
 
-/** Toasts at the foot of the pane. They live in the shell, so they outlast the view that shows them. */
-export const usePaneToast = (): PaneToast => {
+/**
+ * Toasts at the foot of the pane. They live in the shell, so they outlast the view that shows them.
+ *
+ * `subject` is what a pinned toast is about (a chat, an agent). Its pinned toasts leave when it
+ * changes or the caller unmounts, and a failure that comes later is said without its action: a
+ * Retry never writes to something that is no longer on screen.
+ */
+export const usePaneToast = (subject?: string): PaneToast => {
     const toasterId = useContext(PaneToasterIdContext) ?? undefined
+    const owner = useMemo(
+        () => (subject === undefined ? null : {subject, gone: false, pinned: new Set<string>()}),
+        [subject],
+    )
+    useEffect(() => {
+        if (!owner) return
+        owner.gone = false
+        return () => {
+            owner.gone = true
+            owner.pinned.forEach((id) => toast.dismiss(id))
+            owner.pinned.clear()
+        }
+    }, [owner])
     return useMemo<PaneToast>(
         () => ({
-            show: ({id = `pane-toast-${++lastToast}`, kind, text, action, pinned}) => {
+            show: ({id = `pane-toast-${++lastToast}`, kind, text, ...input}) => {
+                const pinned = input.pinned && !owner?.gone
+                const action = owner?.gone ? undefined : input.action
+                if (pinned) owner?.pinned.add(id)
                 toast[kind](text, {
                     id,
                     toasterId,
@@ -57,7 +79,7 @@ export const usePaneToast = (): PaneToast => {
                 toast.dismiss(id)
             },
         }),
-        [toasterId],
+        [toasterId, owner],
     )
 }
 

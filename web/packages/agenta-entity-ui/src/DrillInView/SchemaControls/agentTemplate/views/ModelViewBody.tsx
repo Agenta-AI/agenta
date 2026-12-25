@@ -41,7 +41,7 @@ const ModelViewBody = ({target, nav}: ViewProps<ModelViewParams>) => {
         schema: writer.schema,
         config: writer.agent,
         onChange: (next) => {
-            writer.update(() => next)
+            if (!writer.update(() => next)) return
             // The next new agent starts with this model.
             if (
                 !deepEqual(next.llm, writer.agent.llm) ||
@@ -79,7 +79,7 @@ const ModelViewBody = ({target, nav}: ViewProps<ModelViewParams>) => {
             },
         }
     }
-    // Nothing connected: one head per provider, to connect it from here.
+    // No model to pick: one head per provider, to connect it from here.
     const providers = (): ProviderGroup[] =>
         MODEL_PROVIDERS.map((entry) => ({
             key: entry.kind,
@@ -103,7 +103,12 @@ const ModelViewBody = ({target, nav}: ViewProps<ModelViewParams>) => {
                           ? {kind: "error", onRetry: retry}
                           : {
                                 kind: "ready",
-                                groups: groups.length ? groups.map(withSignIn) : providers(),
+                                groups: [
+                                    ...groups.map(withSignIn),
+                                    ...(groups.every((group) => group.options.length === 0)
+                                        ? providers()
+                                        : []),
+                                ],
                             }
                 }
                 value={picked.modelId ?? undefined}

@@ -2,6 +2,7 @@ import {CustomSecretFormat} from "@agenta/entities/secret"
 import {describe, expect, it} from "vitest"
 
 import {readSecretContent} from "../../src/secret/SecretForm/content"
+import type {KvRow} from "../../src/secret/SecretForm/primitives"
 
 const hiddenFields = {
     format: CustomSecretFormat.Json,
@@ -20,8 +21,8 @@ describe("readSecretContent", () => {
                 ...hiddenFields,
                 replacementSupplied: true,
                 kvRows: [
-                    {key: "token", value: "new-value"},
-                    {key: "enabled", value: true},
+                    {key: "token", type: "string", text: "new-value"},
+                    {key: "enabled", type: "boolean", text: "true"},
                 ],
             }),
         ).toEqual({kind: "replace", content: {token: "new-value", enabled: true}})
@@ -34,12 +35,24 @@ describe("readSecretContent", () => {
     })
 
     it("never sends fields with a repeated key, since one value would be lost", () => {
-        const kvRows = [
-            {key: "token", value: "a"},
-            {key: " token ", value: "b"},
+        const kvRows: KvRow[] = [
+            {key: "token", type: "string", text: "a"},
+            {key: " token ", type: "string", text: "b"},
         ]
         expect(readSecretContent({...hiddenFields, replacementSupplied: true, kvRows})).toEqual({
             kind: "incomplete",
         })
+    })
+
+    it("never sends 0 for a number that is empty or half typed", () => {
+        const read = (text: string) =>
+            readSecretContent({
+                ...hiddenFields,
+                replacementSupplied: true,
+                kvRows: [{key: "port", type: "number", text}],
+            })
+        expect(read("")).toEqual({kind: "incomplete"})
+        expect(read("-")).toEqual({kind: "incomplete"})
+        expect(read("-1.5")).toEqual({kind: "replace", content: {port: -1.5}})
     })
 })

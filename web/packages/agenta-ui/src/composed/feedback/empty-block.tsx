@@ -10,8 +10,6 @@ import {
 } from "../../primitives/empty"
 import {LoadingButton} from "../controls/loading-button"
 
-import {SimpleTooltip} from "./simple-tooltip"
-
 export interface BlockAction {
     label: string
     icon?: ReactNode
@@ -45,19 +43,16 @@ export function EmptyBlock({icon, title, description, action}: EmptyBlockProps) 
             </EmptyHeader>
             {action ? (
                 <EmptyContent>
-                    <SimpleTooltip title={action.disabledReason}>
-                        <LoadingButton
-                            variant={action.tone === "primary" ? "default" : "outline"}
-                            size="sm"
-                            className={action.disabledReason ? "opacity-50" : undefined}
-                            loading={action.busy}
-                            aria-disabled={action.disabledReason ? true : undefined}
-                            onClick={action.disabledReason ? undefined : action.onSelect}
-                        >
-                            {action.icon}
-                            {action.label}
-                        </LoadingButton>
-                    </SimpleTooltip>
+                    <LoadingButton
+                        variant={action.tone === "primary" ? "default" : "outline"}
+                        size="sm"
+                        loading={action.busy}
+                        disabledReason={action.disabledReason}
+                        onClick={action.onSelect}
+                    >
+                        {action.icon}
+                        {action.label}
+                    </LoadingButton>
                 </EmptyContent>
             ) : null}
         </Empty>

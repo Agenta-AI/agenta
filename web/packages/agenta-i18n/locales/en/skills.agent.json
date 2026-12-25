@@ -26,5 +26,6 @@
     "noSkills": "No skills yet",
     "noSkillsHint": "Create a skill. It is added to this agent and to the skill registry.",
     "noMatch": "No skills match your search",
-    "noMatchHint": "Try a different name."
+    "noMatchHint": "Try a different name.",
+    "byAgenta": "Agenta"
 }

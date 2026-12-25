@@ -48,12 +48,16 @@ export function useRefreshToolConnection() {
                     popup?.close()
                     return refreshed()
                 }
-                openToolAuthPopup(redirectUrl, () => {
-                    // The read checks the provider and stores whether the connection is valid.
-                    void fetchToolConnection(connectionId)
-                        .catch(() => undefined)
-                        .then(refreshed)
-                })
+                openToolAuthPopup(
+                    redirectUrl,
+                    () => {
+                        // The read checks the provider and stores whether the connection is valid.
+                        void fetchToolConnection(connectionId)
+                            .catch(() => undefined)
+                            .then(refreshed)
+                    },
+                    toast,
+                )
             } catch {
                 popup?.close()
                 toast.show({

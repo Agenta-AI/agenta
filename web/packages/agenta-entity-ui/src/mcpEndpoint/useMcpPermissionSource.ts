@@ -1,8 +1,8 @@
 /**
  * One MCP server as a source for `ToolPermissionBody`: its tool list, its presets and its writes.
  *
- * `toGatewayPermissions` and `fromGatewayPermissions` translate the saved shape, where `inherit` is
- * the absence of a value. Nothing here resolves a permission: the runner is the only place that does.
+ * `toGatewayPermissions` reads the saved shape: its `default` is what the run gives a tool with no
+ * rule. Such a tool reads "Inherit" with that value next to it.
  */
 import {useCallback, useEffect, useMemo, useRef, useState} from "react"
 
@@ -15,6 +15,8 @@ import {
     gatewayRefusalStatus,
     isToolHidden,
     listMcpTools,
+    setToolPermission,
+    isMcpPermission,
     toCatalogTools,
     toGatewayPermissions,
     toolPermissions,
@@ -38,14 +40,11 @@ import {
     type CatalogToolInfo,
     type PermissionPresetValue,
 } from "../DrillInView/SchemaControls/integrationPolicy"
-import type {
-    GatewayConnectionPermissions,
-    GatewayPermission,
-} from "../DrillInView/SchemaControls/toolUtils"
+import type {GatewayPermission} from "../DrillInView/SchemaControls/toolUtils"
 
 import {MCP_PRESETS, PRESET_PERMISSION, readMcpPreset} from "./mcpPresets"
 
-export type ToolListFailure =
+type ToolListFailure =
     /** The sign-in is missing or refused; the head of the view fixes it. */
     | {reason: "needs_sign_in"}
     | {reason: "no_access"}
@@ -54,7 +53,7 @@ export type ToolListFailure =
     | {reason: "no_answer"}
 
 /** What a failed read of the tool list means for the person. */
-export const toolListFailure = (error: unknown): ToolListFailure => {
+const toolListFailure = (error: unknown): ToolListFailure => {
     const code = gatewayRefusalCode(error)
     const status = gatewayRefusalStatus(error)
     if (code === "auth_required") return {reason: "needs_sign_in"}
@@ -102,6 +101,8 @@ export interface McpPermissionSource extends Pick<
     hiddenRules: HiddenToolRule[]
     /** The list was refused for its sign-in, whatever the connection says about itself. */
     needsSignIn: boolean
+    /** Reads the list again, for a sign-in that changed nothing else here. */
+    reload: () => void
 }
 
 export function useMcpPermissionSource({
@@ -144,21 +145,13 @@ export function useMcpPermissionSource({
     }, [load])
 
     const permissions = useMemo(() => toGatewayPermissions(policy), [policy])
-    // A preset pick and a per-tool change write through the one adapter.
-    const write = useCallback(
-        (next: GatewayConnectionPermissions) => onChange(fromGatewayPermissions(next, policy)),
-        [onChange, policy],
-    )
     const onChangeTool = useCallback(
-        (toolKey: string, permission: GatewayPermission) => {
-            const {[toolKey]: _previous, ...tools} = permissions.tools
+        (toolKey: string, permission: GatewayPermission) =>
             // An absent entry is "inherit" on this wire.
-            write({
-                ...permissions,
-                tools: permission === "inherit" ? tools : {...tools, [toolKey]: permission},
-            })
-        },
-        [permissions, write],
+            onChange(
+                setToolPermission(policy, toolKey, isMcpPermission(permission) ? permission : null),
+            ),
+        [onChange, policy],
     )
     const valueOf = useCallback(
         (tool: CatalogToolInfo): GatewayPermission => permissions.tools[tool.key] ?? "inherit",
@@ -175,7 +168,7 @@ export function useMcpPermissionSource({
         [offered],
     )
     const presets = useMemo<PermissionPresetSource>(() => {
-        const {preset, overrideCount} = readMcpPreset(policy, {
+        const {preset, overrideCount, rulesMakeOthersAsk} = readMcpPreset(policy, {
             names: readOnlyNames,
             arriving: list.status === "loading",
         })
@@ -188,18 +181,18 @@ export function useMcpPermissionSource({
             value: preset ?? "custom",
             overrideCount,
             pending: preset === null,
+            note: rulesMakeOthersAsk && t("entityUi.mcpPermissions.rulesMakeOthersAsk"),
             onPick: (picked: PermissionPresetValue) => {
                 if (picked === "ask_writes") {
                     onChange(askWritesPolicy(readOnlyNames ?? [], policy))
                     return
                 }
                 const value = PRESET_PERMISSION[picked]
-                if (value) write({default: value, tools: {}})
+                if (value) onChange(fromGatewayPermissions({default: value, tools: {}}, policy))
             },
         }
-    }, [list.status, onChange, policy, readOnlyNames, write])
+    }, [list.status, onChange, policy, readOnlyNames, t])
 
-    const failure = list.status === "failed" ? list.failure : null
     const catalog = ((): ToolCatalog => {
         switch (list.status) {
             case "unread":
@@ -241,15 +234,20 @@ export function useMcpPermissionSource({
         }
     })()
 
-    const toolOptions: PermissionPolicyOption[] = TOOL_PERMISSION_OPTIONS.map((option) =>
-        option.value === "inherit"
-            ? {
-                  value: option.value,
-                  title: option.title,
-                  help: t("entityUi.mcpPermissions.toolInheritHelp"),
-              }
-            : option,
-    )
+    const toolOptions = useMemo<readonly PermissionPolicyOption[]>(() => {
+        // What "Inherit" gives. With no value on the server, the agent's own policy decides.
+        const given = TOOL_PERMISSION_OPTIONS.find((o) => o.value === permissions.default)
+        if (!given || given.value === "inherit") return TOOL_PERMISSION_OPTIONS
+        return TOOL_PERMISSION_OPTIONS.map((option) =>
+            option.value === "inherit"
+                ? {
+                      value: option.value,
+                      title: t("entityUi.mcpPermissions.inheritValue", {value: given.title}),
+                      help: given.help,
+                  }
+                : option,
+        )
+    }, [permissions.default, t])
 
     return {
         catalog,
@@ -266,6 +264,7 @@ export function useMcpPermissionSource({
                 permission: permissions.tools[tool] ?? "inherit",
                 remove: () => onChangeTool(tool, "inherit"),
             })),
-        needsSignIn: failure?.reason === "needs_sign_in",
+        needsSignIn: list.status === "failed" && list.failure.reason === "needs_sign_in",
+        reload: () => void load(),
     }
 }

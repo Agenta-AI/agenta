@@ -36,7 +36,7 @@ const SubagentAddViewBody = ({target}: ViewProps<SubagentAddViewParams>) => {
                 const reference = await buildSubagentReference(workflowReference, slug)
                 // Applies to the configuration as it is now, so a slow schema read never replaces
                 // edits made meanwhile.
-                update((current) => ({
+                return update((current) => ({
                     ...current,
                     tools: addSubagentReference(toolsOf(current), reference),
                 }))

@@ -8,8 +8,8 @@ import {useT} from "@agenta/i18n"
 import integrationViewsCatalog from "@agenta/i18n/catalogs/entityUi.integrationViews"
 import {Banner} from "@agenta/ui/composed"
 import {PaneBody} from "@agenta/ui/pane"
-import {useSetViewParams, useViewHeader, useViewTitle, type ViewProps} from "@agenta/ui/view-stack"
-import {PlugsIcon, TrashIcon} from "@phosphor-icons/react"
+import {useSetViewParams, useViewTitle, type ViewProps} from "@agenta/ui/view-stack"
+import {PlugsIcon} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
 import {personalConnectionsFor} from "../../../../accounts/personalAccounts"
@@ -35,7 +35,7 @@ import {IntegrationPermissions} from "./IntegrationPermissions"
 import type {IntegrationViewParams} from "./integrationView"
 import {ReadOnlyAgentBanner} from "./ReadOnlyAgentBanner"
 import {RemovedItemState} from "./RemovedItemState"
-import {RemoveFromAgentDialog} from "./RemoveFromAgentDialog"
+import {useRemoveFromAgent} from "./useRemoveFromAgent"
 
 const IntegrationViewBody = ({params, target, nav}: ViewProps<IntegrationViewParams>) => {
     const t = useT(integrationViewsCatalog)
@@ -89,7 +89,6 @@ const IntegrationViewBody = ({params, target, nav}: ViewProps<IntegrationViewPar
         () => ({revisionId: writer.revisionId, agent: writer.agent}),
         [writer.revisionId, writer.agent],
     )
-    const [confirming, setConfirming] = useState(false)
     const access = useAtomValue(personalAccountsAccessAtom)
     const {connections: personal} = usePersonalToolConnections()
     // The server's needs-setup check, read as the section row reads it, so both say one state.
@@ -125,19 +124,21 @@ const IntegrationViewBody = ({params, target, nav}: ViewProps<IntegrationViewPar
         [push, integrationTarget],
     )
 
-    useViewHeader({
-        menu:
-            row && !writer.readOnly
-                ? [
-                      {
-                          key: "remove",
-                          label: t("entityUi.integrationViews.removeFromAgent"),
-                          icon: <TrashIcon />,
-                          tone: "destructive",
-                          onSelect: () => setConfirming(true),
-                      },
-                  ]
-                : undefined,
+    const eachPerson = row?.entry?.accountSource === USER_ACCOUNT_SOURCE
+    const removeDialog = useRemoveFromAgent({
+        enabled: Boolean(row) && !writer.readOnly,
+        name: integrationRowLabel(name, integrationTarget?.account),
+        body: eachPerson ? t("entityUi.integrationViews.accountsStay") : undefined,
+        onRemove: () => {
+            writer.update((agent) => ({
+                ...agent,
+                tools: removeIntegrationByRef(
+                    Array.isArray(agent.tools) ? (agent.tools as unknown[]) : [],
+                    item,
+                ),
+            }))
+            void nav.back()
+        },
     })
 
     if (!integrationTarget || !row) {
@@ -165,22 +166,10 @@ const IntegrationViewBody = ({params, target, nav}: ViewProps<IntegrationViewPar
         : requirement
           ? (needsSetupReasonText(requirement.reason) ?? needsSetupLabel())
           : null
-    const eachPerson = row.entry?.accountSource === USER_ACCOUNT_SOURCE
     const noOwnAccount =
         eachPerson &&
         access === "on" &&
         personalConnectionsFor(personal, integrationTarget).length === 0
-    const remove = () => {
-        writer.update((agent) => ({
-            ...agent,
-            tools: removeIntegrationByRef(
-                Array.isArray(agent.tools) ? (agent.tools as unknown[]) : [],
-                item,
-            ),
-        }))
-        void nav.back()
-    }
-
     const {entry} = row
     return (
         <PaneBody>
@@ -228,17 +217,7 @@ const IntegrationViewBody = ({params, target, nav}: ViewProps<IntegrationViewPar
             ) : (
                 <Banner tone="info">{t("entityUi.integrationViews.oldFormatFix")}</Banner>
             )}
-            <RemoveFromAgentDialog
-                open={confirming}
-                name={integrationRowLabel(name, integrationTarget.account)}
-                body={
-                    eachPerson
-                        ? t("entityUi.integrationViews.accountsStay")
-                        : t("entityUi.integrationViews.connectionStays")
-                }
-                onConfirm={remove}
-                onCancel={() => setConfirming(false)}
-            />
+            {removeDialog}
         </PaneBody>
     )
 }

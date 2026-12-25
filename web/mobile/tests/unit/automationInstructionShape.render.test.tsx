@@ -21,6 +21,7 @@ type Revision = {
 interface Latest {
     data: Revision
     isPending: boolean
+    refetch?: () => void
 }
 
 const latest = vi.hoisted(() => ({current: null as unknown as PrimitiveAtom<Latest>}))
@@ -123,18 +124,19 @@ describe("creating a schedule before the agent's revision loads", () => {
         await act(async () => void (await seen.create()))
 
         expect(createSchedule).not.toHaveBeenCalled()
-        expect(seen.agentLoading).toBe(true)
+        expect(seen.agentRead).toBe("loading")
     })
 
-    it("does not create when the revision read failed", async () => {
-        store.set(latest.current, {data: null, isPending: false})
+    it("does not create when the revision read failed, and reads it again on Retry", async () => {
+        const refetch = vi.fn()
+        store.set(latest.current, {data: null, isPending: false, refetch})
         await render(createElement(Probe))
         await act(async () => void (await seen.create()))
 
         expect(createSchedule).not.toHaveBeenCalled()
-        expect(seen.errors.instruction).toBe(
-            "Couldn't load this agent. Reload the page and try again.",
-        )
+        expect(seen.agentRead).toBe("failed")
+        seen.retryAgent()
+        expect(refetch).toHaveBeenCalledTimes(1)
     })
 
     it("creates once the revision is in hand", async () => {
@@ -210,7 +212,8 @@ describe("a message stored under the fallback key", () => {
     })
 
     it("is left alone while the revision is unknown", async () => {
-        store.set(latest.current, {data: null, isPending: false})
+        const refetch = vi.fn()
+        store.set(latest.current, {data: null, isPending: false, refetch})
         const onCommit = vi.fn()
         await render(field({message: "post the digest"}, onCommit))
 

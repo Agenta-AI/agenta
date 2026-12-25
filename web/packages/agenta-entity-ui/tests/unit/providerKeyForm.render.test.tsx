@@ -403,6 +403,10 @@ describe("why Save is off", () => {
         await render("openai")
         expect(saveState?.blocked).toBe("Paste a key that works to save.")
 
+        // Typed, before the form checks it by itself.
+        await type(field("Paste your OpenAI API key"), "sk-typed")
+        expect(saveState?.blocked).toBe("The API key is not checked yet.")
+
         const probe = deferredProbe()
         await paste(field("Paste your OpenAI API key"), "sk-pasted")
         expect(saveState?.blocked).toBe("Wait for the key check to save.")

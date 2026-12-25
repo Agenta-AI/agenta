@@ -81,12 +81,25 @@ const bridge: Partial<SkillsBridge> = {
             ),
             createElement("button", {onClick: onNewSkill}, "new"),
         ),
-    NewSkillBody: ({onFinish}) =>
-        createElement(
-            "button",
-            {onClick: () => onFinish([embed("weekly-digest-5e3f", "weekly-digest")])},
-            "create weekly-digest",
-        ),
+    NewSkillBody: ({onAdd, onFinish, onCancel}) => {
+        const make = () => onAdd([embed("weekly-digest-5e3f", "weekly-digest")])
+        return createElement(
+            "div",
+            null,
+            createElement(
+                "button",
+                {
+                    onClick: () => {
+                        make()
+                        onFinish()
+                    },
+                },
+                "create weekly-digest",
+            ),
+            createElement("button", {onClick: make}, "one of two"),
+            createElement("button", {onClick: onCancel}, "leave"),
+        )
+    },
 }
 
 let root: Root
@@ -166,6 +179,15 @@ describe("Add skills", () => {
         expect(slugs()).toBe("ticket-triage,ticket-labels,weekly-digest")
         // The made skill closes New skill and goes back to Add skills.
         await findByText("add refund-check")
+    })
+
+    it("a skill made before the others failed stays on the agent when the person leaves", async () => {
+        await open()
+        await click(byText("new"))
+        await click(await findByText("one of two"))
+        await click(byText("leave"))
+        await findByText("add refund-check")
+        expect(slugs()).toBe("ticket-triage,ticket-labels,weekly-digest")
     })
 })
 

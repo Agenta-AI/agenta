@@ -1,4 +1,4 @@
-import {useCallback, useMemo, useState} from "react"
+import {useCallback, useMemo} from "react"
 
 import {USER_ACCOUNT_SOURCE} from "@agenta/entities/accountChoice"
 import {
@@ -10,16 +10,10 @@ import {
     type McpServerPolicy,
 } from "@agenta/entities/mcpEndpoint"
 import {useT} from "@agenta/i18n"
-import integrationViewsCatalog from "@agenta/i18n/catalogs/entityUi.integrationViews"
 import mcpViewsCatalog from "@agenta/i18n/catalogs/entityUi.mcpViews"
 import {PaneBody} from "@agenta/ui/pane"
-import {
-    useViewHeader,
-    useViewTitle,
-    type ConfigItemRef,
-    type ViewProps,
-} from "@agenta/ui/view-stack"
-import {HardDrivesIcon, TrashIcon} from "@phosphor-icons/react"
+import {useViewTitle, type ConfigItemRef, type ViewProps} from "@agenta/ui/view-stack"
+import {HardDrivesIcon} from "@phosphor-icons/react"
 
 import {HiddenToolRules} from "../../../../mcpEndpoint/HiddenToolRules"
 import {McpHero} from "../../../../mcpEndpoint/McpHero"
@@ -39,8 +33,8 @@ import {useAgentConfigWriter} from "../useAgentConfigWriter"
 import type {McpServerViewParams} from "./mcpServerView"
 import {ReadOnlyAgentBanner} from "./ReadOnlyAgentBanner"
 import {RemovedItemState} from "./RemovedItemState"
-import {RemoveFromAgentDialog} from "./RemoveFromAgentDialog"
 import {useCustomEndpoints, useReconnect} from "./useMcpEndpoints"
+import {useRemoveFromAgent} from "./useRemoveFromAgent"
 
 const McpServerViewBody = (props: ViewProps<McpServerViewParams>) =>
     "item" in props.params ? (
@@ -55,7 +49,7 @@ const AgentServer = ({
     nav,
     item,
 }: ViewProps<McpServerViewParams> & {item: ConfigItemRef}) => {
-    const t = useT(mcpViewsCatalog, integrationViewsCatalog)
+    const t = useT(mcpViewsCatalog)
     const writer = useAgentConfigWriter(target.kind === "agent_draft" ? target.revisionId : "")
     const mcps = mcpsOf(writer.agent)
     // Found by key in the list as it is now: a builder save that changes the list under the open
@@ -67,7 +61,6 @@ const AgentServer = ({
     const endpoint = slug ? findCustomMcpEndpoint(endpoints, slug) : undefined
     const name = endpoint?.name || slug || item.key.replace(/^@slug:/, "")
     useViewTitle(name)
-    const [confirming, setConfirming] = useState(false)
 
     const update = useCallback(
         (next: (entry: Record<string, unknown>) => Record<string, unknown>) =>
@@ -89,7 +82,7 @@ const AgentServer = ({
         (policy: McpServerPolicy) => update((current) => ({...current, policy})),
         [update],
     )
-    const {hiddenRules, needsSignIn, ...permissions} = useMcpPermissionSource({
+    const {hiddenRules, needsSignIn, reload, ...permissions} = useMcpPermissionSource({
         slug,
         cachedToolCount: endpoint ? readMcpToolCount(endpoint) : null,
         policy: readMcpPolicy(entry),
@@ -97,19 +90,13 @@ const AgentServer = ({
         listTools: projectSignedIn || (personal && ownSignIn),
         accountSource: personal && !projectSignedIn ? USER_ACCOUNT_SOURCE : "agent",
     })
-    useViewHeader({
-        menu:
-            entry && !writer.readOnly
-                ? [
-                      {
-                          key: "remove",
-                          label: t("entityUi.integrationViews.removeFromAgent"),
-                          icon: <TrashIcon />,
-                          tone: "destructive",
-                          onSelect: () => setConfirming(true),
-                      },
-                  ]
-                : undefined,
+    const removeDialog = useRemoveFromAgent({
+        enabled: Boolean(entry) && !writer.readOnly,
+        name,
+        onRemove: () => {
+            writer.update((agent) => ({...agent, mcps: removeMcpByRef(mcpsOf(agent), item)}))
+            void nav.back()
+        },
     })
 
     if (!entry) {
@@ -125,10 +112,6 @@ const AgentServer = ({
     // A refused personal sign-in is repaired in "Your sign-in", never by the project's consent.
     const status = personal ? undefined : needsSignIn ? "login_expired" : projectStatus
     const blocked = status === "login_expired"
-    const remove = () => {
-        writer.update((agent) => ({...agent, mcps: removeMcpByRef(mcpsOf(agent), item)}))
-        void nav.back()
-    }
 
     return (
         <PaneBody>
@@ -148,17 +131,12 @@ const AgentServer = ({
                 disabled={writer.readOnly || blocked}
                 // The project's sign-in reads the list while there is one.
                 signInRefused={needsSignIn && !projectSignedIn}
+                onSignedIn={reload}
             />
             <ToolPermissionBody {...permissions} disabled={writer.readOnly} blocked={blocked}>
                 <HiddenToolRules rules={hiddenRules} disabled={writer.readOnly} />
             </ToolPermissionBody>
-            <RemoveFromAgentDialog
-                open={confirming}
-                name={name}
-                body={t("entityUi.integrationViews.connectionStays")}
-                onConfirm={remove}
-                onCancel={() => setConfirming(false)}
-            />
+            {removeDialog}
         </PaneBody>
     )
 }
@@ -167,13 +145,15 @@ const NO_POLICY: McpServerPolicy = {}
 const ignore = () => undefined
 
 /** The project's connection: the same body, off. A permission belongs to an agent. */
-const ProjectServer = ({slug}: ViewProps<McpServerViewParams> & {slug: string}) => {
+const ProjectServer = ({nav, slug}: ViewProps<McpServerViewParams> & {slug: string}) => {
     const endpoint = findCustomMcpEndpoint(useCustomEndpoints(), slug)
     const name = endpoint?.name || slug
     useViewTitle(name)
+    const onReconnect = useReconnect(endpoint, nav)
     const status = endpoint ? getMcpConnectionStatus(endpoint) : undefined
     const {
         hiddenRules: _,
+        reload: _reload,
         needsSignIn,
         ...permissions
     } = useMcpPermissionSource({
@@ -189,6 +169,7 @@ const ProjectServer = ({slug}: ViewProps<McpServerViewParams> & {slug: string}) 
                 name={name}
                 endpoint={endpoint}
                 status={needsSignIn ? "login_expired" : status}
+                onReconnect={onReconnect}
             />
             <ToolPermissionBody {...permissions} disabled />
         </PaneBody>

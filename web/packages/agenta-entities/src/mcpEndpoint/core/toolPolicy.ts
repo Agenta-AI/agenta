@@ -180,7 +180,7 @@ function pruned(policy: McpServerPolicy): McpServerPolicy {
 }
 
 /**
- * Set or clear one tool's permission.
+ * Set or clear one tool's permission. Every writer of one rule goes through it.
  *
  * Giving a hidden tool a permission is refused rather than written, matching the SDK: it would
  * produce a configuration that fails validation on every run of the agent, not once at save.
@@ -189,6 +189,12 @@ function pruned(policy: McpServerPolicy): McpServerPolicy {
  * entries for tools it now hides, and the SDK rejects the whole policy for exactly those
  * entries, so refusing to clear them left an agent that could not run and no way to repair it
  * from here (CR18).
+ *
+ * The first rule takes the decision for the other tools away from the server's `permission`, so
+ * that value moves into the floor and they keep it. A server with no permission has none to move:
+ * its other tools ask while a rule exists. When the last rule goes, the policy is again what it was
+ * before the first one. A table that overrode a looser `permission` with no floor of its own leaves
+ * its `ask` behind, so that removing a rule never lets the other tools run.
  */
 export function setToolPermission(
     policy: McpServerPolicy,
@@ -197,31 +203,20 @@ export function setToolPermission(
 ): McpServerPolicy {
     if (permission && isToolHidden(policy, toolName)) return policy
     const table = toolPermissions(policy)
-    return pruned({
-        ...policy,
-        tool_permissions: permission
-            ? Object.assign(Object.create(null), table, {[toolName]: permission})
-            : withoutKey(table, toolName),
-    })
-}
-
-export function setNewToolPermission(
-    policy: McpServerPolicy,
-    permission: McpPermission | null,
-): McpServerPolicy {
-    return pruned({...policy, new_tool_permission: permission})
-}
-
-/**
- * Entries naming tools the server no longer advertises.
- *
- * Kept rather than pruned: a server can stop advertising a tool temporarily, and silently
- * dropping the author's decision would re-admit it under the new-tool default when it came
- * back. Shown, so someone can remove it on purpose.
- */
-export function staleToolPermissions(policy: McpServerPolicy, advertised: string[]): string[] {
-    const known = new Set(advertised)
-    return Object.keys(toolPermissions(policy))
-        .filter((name) => !known.has(name))
-        .sort()
+    const floor = resolvedNewToolPermission(policy)
+    if (permission) {
+        const opened =
+            floor === null && isMcpPermission(policy.permission)
+                ? {...policy, new_tool_permission: policy.permission}
+                : policy
+        return {
+            ...opened,
+            tool_permissions: Object.assign(Object.create(null), table, {[toolName]: permission}),
+        }
+    }
+    const next = pruned({...policy, tool_permissions: withoutKey(table, toolName)})
+    if (next.tool_permissions || floor === null || policy.permission == null) return next
+    if (floor === policy.permission) delete next.new_tool_permission
+    else if (next.new_tool_permission === undefined) next.permission = floor
+    return next
 }

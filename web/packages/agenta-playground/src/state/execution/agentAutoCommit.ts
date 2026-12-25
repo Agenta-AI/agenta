@@ -197,11 +197,13 @@ const runFlush = async (
     inFlight.add(revisionId)
     store.set(agentAutoCommitStatusAtomFamily(revisionId), "saving")
 
+    let landed = false
     try {
         const commitMessage = messageOverride ?? buildMessage(store, revisionId)
         const result = await store.set(commitWorkflowRevisionAtom, {revisionId, commitMessage})
 
         if (result.success) {
+            landed = true
             store.set(agentAutoCommitStatusAtomFamily(revisionId), "idle")
             // The commit atom invalidates everything BUT the latest-revision query, which an
             // unattended writer notices: the next read keeps answering with the superseded id.
@@ -228,6 +230,11 @@ const runFlush = async (
 
         store.set(agentAutoCommitStatusAtomFamily(revisionId), "error")
         return false
+    } catch (error) {
+        // Only a failed save is an error; a host's follow-up that throws keeps the saved version.
+        console.error("Agent auto-commit failed", error)
+        if (!landed) store.set(agentAutoCommitStatusAtomFamily(revisionId), "error")
+        return landed
     } finally {
         inFlight.delete(revisionId)
     }

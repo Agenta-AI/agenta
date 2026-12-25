@@ -40,7 +40,12 @@ import {CodeBlockLanguageMenu} from "./CodeBlockLanguageMenu"
 // Pure drop predicates — no component state, so they live at module scope (stable identity, no
 // need to thread them through the drag/drop callback deps).
 const isFileDrag = (e: DragEvent) => Array.from(e.dataTransfer.types).includes("Files")
-const isMarkdownFile = (file: File) => /\.(md|markdown|mdx|txt|json)$/i.test(file.name)
+// By type as well as name: `AGENTS` and `notes.yaml` are text too.
+const isTextFile = (file: File) =>
+    /\.(md|markdown|mdx|txt|json)$/i.test(file.name) ||
+    file.type.startsWith("text/") ||
+    file.type === "application/json" ||
+    file.type === ""
 
 type MarkdownView = "source" | "rendered"
 
@@ -254,7 +259,7 @@ export function MarkdownEditor({
             e.preventDefault()
             e.stopPropagation()
             setDragOver(false)
-            const file = Array.from(e.dataTransfer.files).find(isMarkdownFile)
+            const file = Array.from(e.dataTransfer.files).find(isTextFile)
             if (!file) return
             void file.text().then((content) => handleChange(content))
         },

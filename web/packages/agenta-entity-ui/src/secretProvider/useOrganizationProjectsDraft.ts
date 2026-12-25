@@ -9,7 +9,7 @@ import {
 import {createT} from "@agenta/i18n"
 import organizationProjectsCatalog from "@agenta/i18n/catalogs/entityUi.organizationProjects"
 import {projectIdAtom} from "@agenta/shared/state"
-import {message} from "@agenta/ui/app-message"
+import {usePaneToast} from "@agenta/ui/pane"
 import {useSetAtom, useStore} from "jotai"
 
 const t = createT(organizationProjectsCatalog)
@@ -93,6 +93,7 @@ export const useOrganizationProjectsDraft = ({
 }) => {
     const setProjects = useSetAtom(setOrganizationConnectionProjectsAtom)
     const store = useStore()
+    const toast = usePaneToast()
     const saved = useMemo<OrganizationSecretProjects>(
         () => ({
             availability: connection?.availability ?? "all_projects",
@@ -147,7 +148,10 @@ export const useOrganizationProjectsDraft = ({
             if (shown()) setError(null)
             try {
                 await setProjects({connectionId: id, projects, projectId: scope})
-                message.success(organizationSavedToast(connection.name, projects))
+                toast.show({
+                    kind: "success",
+                    text: organizationSavedToast(connection.name, projects),
+                })
                 return true
             } catch (failure) {
                 if (written.current === projects) written.current = null

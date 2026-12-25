@@ -12,6 +12,7 @@ import {useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import paneCatalog from "@agenta/i18n/catalogs/ui.pane"
 import viewStackCatalog from "@agenta/i18n/catalogs/ui.viewStack"
+import {flushSync} from "react-dom"
 
 import {
     usePaneAnnounce,
@@ -23,15 +24,7 @@ import {
 
 import type {ViewHeader} from "./context"
 import {eraseView} from "./eraseView"
-import type {
-    ViewDef,
-    ViewDepth,
-    ViewForm,
-    ViewInnerStep,
-    ViewSaveResult,
-    ViewStack,
-    ViewTarget,
-} from "./types"
+import type {ViewDef, ViewForm, ViewInnerStep, ViewSaveResult, ViewStack, ViewTarget} from "./types"
 import type {ViewDirection} from "./ViewStep"
 
 /** One open view. */
@@ -50,7 +43,8 @@ export interface ViewEntry {
 export type EntryMap<T> = Record<number, T>
 export type SetEntryMap<T> = Dispatch<SetStateAction<EntryMap<T>>>
 
-export const MAX_DEPTH = 3
+/** The longest path: repair a server, its permissions, reconnect, new secret. */
+export const MAX_DEPTH = 4
 
 interface PendingQuestion extends LeaveQuestion {
     resolve: (answer: LeaveAnswer) => void
@@ -60,11 +54,10 @@ interface PendingQuestion extends LeaveQuestion {
  * Whether leaving `entry` can lose edits: an "on_save" view whose form differs from what it
  * loaded. An "immediate" view has written its edits already, so it never asks.
  */
-const hasUnsavedEdits = (entry: ViewEntry, forms: Record<number, ViewForm>): boolean =>
-    entry.view.apply === "on_save" && Boolean(forms[entry.key]?.dirty)
-
-/** How a dirty form was settled before an action: nothing to settle, dropped, or saved. */
-type Settled = "clean" | "discarded" | "saved"
+const hasUnsavedEdits = (
+    entry: Pick<ViewEntry, "key" | "view">,
+    forms: Record<number, ViewForm>,
+): boolean => entry.view.apply === "on_save" && Boolean(forms[entry.key]?.dirty)
 
 // Unique per open across hosts, so a reopened view mounts fresh. Never stored.
 let lastEntryKey = 0
@@ -90,8 +83,12 @@ const focusedElement = (): HTMLElement | null => {
 /** The same view under a new key: it mounts again from the saved data, with no local edits. */
 const remount = (entry: ViewEntry): ViewEntry => ({...entry, key: ++lastEntryKey})
 
-const depthOf = (count: number): 0 | ViewDepth =>
-    count === 0 ? 0 : count === 1 ? 1 : count === 2 ? 2 : 3
+const remountSettled = (entries: readonly ViewEntry[], settled: ReadonlySet<number>) =>
+    entries.map((entry) => (settled.has(entry.key) ? remount(entry) : entry))
+
+/** A child with its own form needs clean views under it. A picker ("immediate") does not. */
+const needsCleanParents = (child: Pick<ViewDef<unknown>, "apply" | "keepsParents">) =>
+    child.apply === "on_save" && !child.keepsParents
 
 /** The open views of one stack, what each of them reports, and every guarded move between them. */
 export const useViewStackNav = () => {
@@ -105,6 +102,8 @@ export const useViewStackNav = () => {
     const [headers, setHeaders] = useState<EntryMap<ViewHeader>>({})
     const [saving, setSaving] = useState(false)
     const [question, setQuestion] = useState<PendingQuestion | null>(null)
+    // Each view that asks gets a dialog of its own, so the focus starts on "Keep editing" again.
+    const [asking, setAsking] = useState(0)
     // Which way the last navigation went: the view that shows enters from that side.
     const [direction, setDirection] = useState<ViewDirection>("forward")
 
@@ -187,36 +186,6 @@ export const useViewStackNav = () => {
         [],
     )
 
-    /**
-     * Settle the one dirty form among `scope` before an action. Resolves false when the person
-     * kept editing; the action must then not run. A failed "Save changes" asks again with the
-     * error, so the failure shows even when the dirty form sits under a picker.
-     */
-    const settle = useCallback(
-        async (scope: ViewEntry[]): Promise<Settled | false> => {
-            const dirty = scope.find((entry) => hasUnsavedEdits(entry, formsRef.current))
-            if (!dirty) return "clean"
-            let saveFailed = false
-            for (;;) {
-                const form = formsRef.current[dirty.key]
-                // Defensive: the navigation lock keeps the view in place while the dialog asks.
-                if (!form) return "clean"
-                const answer = await ask(form, saveFailed)
-                if (answer === "keep") return false
-                if (answer === "discard") return "discarded"
-                const result = await runSave(dirty.key)
-                if (result === false) {
-                    saveFailed = true
-                    continue
-                }
-                setQuestion(null)
-                // A step of the form worked: the person stays on it, as with "Keep editing".
-                return result === "stay" ? false : "saved"
-            }
-        },
-        [ask, runSave],
-    )
-
     /** Set the whole stack. Forms and titles of views that leave go with them. */
     const setStack = useCallback(
         (next: ViewEntry[]) => {
@@ -243,6 +212,60 @@ export const useViewStackNav = () => {
             if (failedRef.current && !kept.has(failedRef.current.key)) clearFailure()
         },
         [clearFailure],
+    )
+
+    /**
+     * Settles the edits of one view. False: the person kept editing. A failed "Save changes" asks
+     * again with the error, so the failure shows even when the view sits under a picker.
+     */
+    const settleView = useCallback(
+        async (key: number): Promise<boolean> => {
+            setAsking(key)
+            let saveFailed = false
+            for (;;) {
+                const form = formsRef.current[key]
+                // Defensive: the navigation lock keeps the view in place while the dialog asks.
+                if (!form) return true
+                const answer = await ask(form, saveFailed)
+                if (answer === "keep") return false
+                if (answer === "discard") return true
+                const result = await runSave(key)
+                if (result === false) {
+                    saveFailed = true
+                    continue
+                }
+                setQuestion(null)
+                // A step of the form worked: the person stays on it, as with "Keep editing".
+                return result === true
+            }
+        },
+        [ask, runSave],
+    )
+
+    /**
+     * Settles every dirty form of `scope` before an action, from the top down, one question each.
+     * A settled view leaves before the next one asks, so "Keep editing" stops on the view that
+     * asked; a child's Save has given it its result by then. False: the action must not run. Else
+     * the keys of the views that were saved or discarded.
+     */
+    const settle = useCallback(
+        async (scope: readonly ViewEntry[]): Promise<ReadonlySet<number> | false> => {
+            const settled = new Set<number>()
+            let above: number | null = null
+            for (const {key, view} of [...scope].reverse()) {
+                // Read here: the result of the child above can have changed this form.
+                if (!hasUnsavedEdits({key, view}, formsRef.current)) continue
+                if (above !== null) {
+                    const left = entriesRef.current.findIndex((each) => each.key === above)
+                    setStack(entriesRef.current.slice(0, left))
+                }
+                if (!(await settleView(key))) return false
+                settled.add(key)
+                above = key
+            }
+            return settled
+        },
+        [settleView, setStack],
     )
 
     /** Run a cancel that arrived while a save ran or the dialog asked, if its view is still on top. */
@@ -326,28 +349,12 @@ export const useViewStackNav = () => {
         (entryKey: number, result: unknown) => {
             const entry = entriesRef.current.at(-1)
             if (entry?.key !== entryKey) return
-            entry.onResult?.(result)
+            // In a leave question the parent asks next: its form must hold the result by then.
+            if (navigatingRef.current) flushSync(() => entry.onResult?.(result))
+            else entry.onResult?.(result)
             cancel()
         },
         [cancel],
-    )
-
-    /**
-     * One editable form at a time: a child with its own form needs clean views under it. A picker
-     * ("immediate") opens over a dirty one, which keeps its edits. After Save or Discard that view
-     * mounts again, so no stale dirty form stays under the child. False: kept editing.
-     */
-    const parentsForChild = useCallback(
-        async (
-            parents: ViewEntry[],
-            child: Pick<ViewDef<unknown>, "apply" | "keepsParents">,
-        ): Promise<ViewEntry[] | false> => {
-            if (child.apply !== "on_save" || child.keepsParents) return parents
-            const dirty = parents.find((entry) => hasUnsavedEdits(entry, formsRef.current))
-            if (!(await settle(parents))) return false
-            return parents.map((entry) => (entry === dirty ? remount(entry) : entry))
-        },
-        [settle],
     )
 
     const push = useCallback(
@@ -362,16 +369,17 @@ export const useViewStackNav = () => {
             return exclusive(async () => {
                 const current = entriesRef.current
                 if (current.length >= MAX_DEPTH || current.at(-1)?.key !== parentKey) return false
-                const parents = await parentsForChild(current, view)
-                if (!parents) return false
+                const settled = await settle(needsCleanParents(view) ? current : [])
+                if (!settled) return false
                 const entry = newEntry(view, params, target, opener)
                 // Only this view's own `finish` calls it.
                 if (onResult) entry.onResult = (result) => onResult(result as CR)
-                setStack([...parents, entry])
+                // A settled parent mounts again: no stale dirty form stays under the child.
+                setStack([...remountSettled(current, settled), entry])
                 return true
             })
         },
-        [exclusive, parentsForChild, setStack],
+        [exclusive, settle, setStack],
     )
 
     /** The view `entryKey` gives its place, its opener and its result to a new view. */
@@ -381,15 +389,14 @@ export const useViewStackNav = () => {
                 const current = entriesRef.current
                 const last = current.at(-1)
                 if (last?.key !== entryKey) return false
-                if (!(await settle([last]))) return false
-                const parents = await parentsForChild(current.slice(0, -1), view)
-                if (!parents) return false
+                const settled = await settle(needsCleanParents(view) ? current : [last])
+                if (!settled) return false
                 const entry = newEntry(view, params, target, last.returnFocus)
                 entry.onResult = last.onResult
-                setStack([...parents, entry])
+                setStack([...remountSettled(current.slice(0, -1), settled), entry])
                 return true
             }),
-        [exclusive, settle, parentsForChild, setStack],
+        [exclusive, settle, setStack],
     )
 
     /** New params for the view `entryKey`, in place: no remount, no navigation. */
@@ -446,7 +453,7 @@ export const useViewStackNav = () => {
 
     const top = entries.at(-1)
     const dirty = saving || entries.some((entry) => hasUnsavedEdits(entry, forms))
-    const depth = depthOf(entries.length)
+    const depth = entries.length
     const title = (top && titles[top.key]) || null
     const stack = useMemo<ViewStack>(
         () => ({open, closeAll, back: goBack, dirty, depth, title}),
@@ -461,6 +468,7 @@ export const useViewStackNav = () => {
         headers,
         saving,
         question,
+        asking,
         direction,
         pendingFocusRef,
         backTo,

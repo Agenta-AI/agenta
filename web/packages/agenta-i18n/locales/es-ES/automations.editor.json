@@ -57,7 +57,7 @@
     "errPickAgent": "Elige el agente que ejecuta esta automatización",
     "errChooseWhen": "Elige cuándo se ejecuta esta automatización",
     "errChooseEvent": "Elige el evento con el que se ejecuta esta automatización",
-    "errAgentLoadFailed": "No se pudo cargar este agente. Recarga la página e inténtalo de nuevo.",
+    "errAgentLoadFailed": "No se pudo cargar este agente.",
     "createFailed": "No se pudo crear esta automatización",
     "createFailedReconnect": "No se pudo crear esta automatización. Vuelve a conectar la app e inténtalo de nuevo.",
     "createdOn": "Automatización creada: está activada y se ejecutará la próxima vez que toque",

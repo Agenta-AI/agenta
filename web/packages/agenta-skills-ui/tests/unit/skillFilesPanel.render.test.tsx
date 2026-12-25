@@ -1,5 +1,5 @@
 /** The Files of a skill: Undo restores a file as it was, and no two files get one path. */
-import {act, useState} from "react"
+import {act, useEffect, useState} from "react"
 
 import type {SkillFile} from "@agenta/skills"
 import {PaneShell} from "@agenta/ui/pane"
@@ -7,7 +7,9 @@ import {expect, it, vi} from "vitest"
 
 vi.mock("@agenta/entity-ui/drill-in", async () => (await import("./drillInMock")).drillInMock)
 
+import {EMPTY_SKILL_DRAFT} from "../../src/skillDraft"
 import {SkillFilesPanel} from "../../src/SkillFilesPanel"
+import {useSkillFiles} from "../../src/useSkillFiles"
 
 import {press, render, type, until} from "./domHelpers"
 
@@ -19,35 +21,59 @@ const FILES: SkillFile[] = [
 let files: SkillFile[]
 let open: string | null
 
-const Host = () => {
-    const [now, setNow] = useState(FILES)
-    const [path, setPath] = useState<string | null>("run.py")
-    files = now
-    open = path
+const Editor = () => {
+    const [draft, setDraft] = useState({...EMPTY_SKILL_DRAFT, files: FILES})
+    const [shown, setShown] = useState(true)
+    const state = useSkillFiles(draft, setDraft)
+    const {setOpenPath} = state
+    useEffect(() => setOpenPath("run.py"), [setOpenPath])
+    files = draft.files
+    open = state.current?.path ?? null
     return (
-        <PaneShell layout={{kind: "docked", size: "regular"}}>
-            <button onClick={() => setNow((all) => [...all, {path: "run.py", content: "new"}])}>
+        <>
+            <button
+                onClick={() =>
+                    state.updateFiles((all) => [...all, {path: "run.py", content: "new"}])
+                }
+            >
                 add run.py
             </button>
-            <SkillFilesPanel
-                files={now}
-                allowExecutable={false}
-                readOnly={false}
-                openPath={path}
-                onOpen={setPath}
-                onMoved={(from, to) => setPath((each) => (each === from ? to : each))}
-                onFiles={setNow}
-                onAllowExecutable={() => undefined}
-            />
-        </PaneShell>
+            <button onClick={() => setShown(false)}>hide</button>
+            {shown ? (
+                <SkillFilesPanel
+                    files={draft.files}
+                    allowExecutable={false}
+                    readOnly={false}
+                    openPath={open}
+                    onOpen={setOpenPath}
+                    onMove={state.move}
+                    onRemove={state.remove}
+                    onFiles={state.updateFiles}
+                    onAllowExecutable={() => undefined}
+                />
+            ) : null}
+        </>
     )
 }
+const Host = () => (
+    <PaneShell layout={{kind: "docked", size: "regular"}}>
+        <Editor />
+    </PaneShell>
+)
 
 it("Undo puts a removed file back at its place, with its program mark", async () => {
     await render(<Host />)
     await press("Remove run.py")
     expect(files.map((file) => file.path)).toEqual(["a.md", "z.md"])
     expect(open).toBeNull()
+    await press("Undo")
+    expect(files).toEqual(FILES)
+})
+
+it("Undo still works once the panel gave its place to a file (a narrow pane)", async () => {
+    await render(<Host />)
+    await press("Remove run.py")
+    await press("hide")
     await press("Undo")
     expect(files).toEqual(FILES)
 })

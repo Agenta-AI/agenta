@@ -9,9 +9,9 @@ import skillsAgentCatalog from "@agenta/i18n/catalogs/skills.agent"
 import skillsEditorCatalog from "@agenta/i18n/catalogs/skills.editor"
 import {skillsResolveDataAtom, skillsResolveQueryAtom} from "@agenta/skills/state"
 import {SkillMark} from "@agenta/ui/agent-icon"
-import {Banner, EmptyBlock, ListGroup, ListRow, SearchInput} from "@agenta/ui/composed"
+import {Banner, EmptyBlock, ListGroup, ListRow, PART, SearchInput} from "@agenta/ui/composed"
 import {PaneBody, useIsPanePhone} from "@agenta/ui/pane"
-import {Button} from "@agenta/ui/ui"
+import {Button, cn} from "@agenta/ui/ui"
 import {useViewHeader} from "@agenta/ui/view-stack"
 import {CompassIcon, MagnifyingGlassIcon, PlusIcon, TrashIcon} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
@@ -80,7 +80,7 @@ export function AddSkillsBody({addedSlugs, onAdd, onRemove, onNewSkill}: AddSkil
     })
 
     const newButton = phone ? (
-        <Button variant="outline" onClick={onNewSkill} className="min-h-11 w-full">
+        <Button variant="outline" onClick={onNewSkill} className={cn("w-full", PART.touch)}>
             <PlusIcon aria-hidden />
             {t("skills.agent.newSkill")}
         </Button>

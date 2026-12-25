@@ -13,6 +13,7 @@ const editor = vi.hoisted(() => ({
     waiting: false,
     filtersMissing: false,
     save: vi.fn(),
+    load: null as unknown,
 }))
 const toast = vi.hoisted(() => ({show: vi.fn(), dismiss: vi.fn()}))
 vi.mock("@agenta/ui/pane", async (importOriginal) => ({
@@ -20,7 +21,12 @@ vi.mock("@agenta/ui/pane", async (importOriginal) => ({
     usePaneToast: () => toast,
 }))
 const viewForm = vi.hoisted(() => ({
-    last: null as null | {dirty: boolean; blocked: string | null; save: () => Promise<unknown>},
+    last: null as null | {
+        dirty: boolean
+        blocked: string | null
+        actionRow?: false
+        save: () => Promise<unknown>
+    },
 }))
 
 vi.mock("@agenta/automation-ui", async (importOriginal) => {
@@ -34,7 +40,11 @@ vi.mock("@agenta/automation-ui", async (importOriginal) => {
         AutomationDetailBody: () => null,
         AutomationDeleteDialog: () => null,
         useRunPersonNotice: () => false,
-        useAutomationEditor: () => ({...editor, load, draft: {agentId: "agent-1"}}),
+        useAutomationEditor: () => ({
+            ...editor,
+            load: editor.load ?? load,
+            draft: {agentId: "agent-1"},
+        }),
     }
 })
 vi.mock("@agenta/ui/view-stack", async (importOriginal) => ({
@@ -53,7 +63,7 @@ import {automationRunHistoryView} from "../../src/features/automations/automatio
 import AutomationViewBody from "../../src/features/automations/AutomationViewBody"
 
 beforeEach(() => {
-    Object.assign(editor, {dirty: false, waiting: false, filtersMissing: false})
+    Object.assign(editor, {dirty: false, waiting: false, filtersMissing: false, load: null})
     editor.save.mockReset().mockResolvedValue(true)
     viewForm.last = null
     toast.show.mockReset()
@@ -107,6 +117,17 @@ describe("saving", () => {
         mount(element(vi.fn()))
         expect(await save()).toBe("stay")
         expect(editor.save).not.toHaveBeenCalled()
+    })
+})
+
+describe("the footer", () => {
+    it("is there from the skeleton on, and gone when there is no automation", () => {
+        editor.load = {kind: "loading"}
+        const {rerender} = mount(element(vi.fn()))
+        expect(viewForm.last?.actionRow).toBeUndefined()
+        editor.load = {kind: "ready", value: null}
+        rerender(element(vi.fn()))
+        expect(viewForm.last?.actionRow).toBe(false)
     })
 })
 

@@ -175,12 +175,17 @@ function AddMenu({menu, focusOpened}: {menu: PaneAddMenu; focusOpened: () => voi
             {/* The span keeps the tooltip's trigger and the popover's trigger apart. */}
             <span className="inline-flex shrink-0">
                 <PopoverTrigger asChild>
-                    <PaneIconButton label={menu.label} aria-haspopup="menu" data-testid="pane-add">
+                    <PaneIconButton label={menu.label} data-testid="pane-add">
                         <PlusIcon aria-hidden />
                     </PaneIconButton>
                 </PopoverTrigger>
             </span>
-            <PopoverContent align="start" collisionPadding={8} data-testid="pane-add-menu">
+            <PopoverContent
+                align="start"
+                collisionPadding={8}
+                aria-label={menu.label}
+                data-testid="pane-add-menu"
+            >
                 {menu.children(() => setOpen(false))}
             </PopoverContent>
         </Popover>

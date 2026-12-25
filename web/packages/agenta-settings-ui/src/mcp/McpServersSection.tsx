@@ -584,7 +584,7 @@ export default function McpServersSection({
                                     key: "view-tools",
                                     label: t("settings.mcp.viewTools"),
                                     icon: <Wrench size={14} />,
-                                    hidden: readOnly || !canListTools,
+                                    hidden: readOnly || !canListTools || !record.slug,
                                     onClick: () =>
                                         void openView(
                                             mcpServerView,

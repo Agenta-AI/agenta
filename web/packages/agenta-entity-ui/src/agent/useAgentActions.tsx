@@ -5,13 +5,13 @@ import {createT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import agentActionsCatalog from "@agenta/i18n/catalogs/entityUi.agentActions"
 import {projectIdAtom} from "@agenta/shared/state"
-import {message, modal} from "@agenta/ui/app-message"
 import {usePaneToast} from "@agenta/ui/pane"
-import {Input} from "@agenta/ui/ui"
 import {useQueryClient} from "@tanstack/react-query"
-import {useAtomValue} from "jotai"
+import {useAtomValue, useSetAtom} from "jotai"
 
-// Toasts and modals are opened from callbacks, so they translate at call time.
+import {agentActionRequestAtom} from "./AgentActionHost"
+
+// Toasts are opened from callbacks, so they translate at call time.
 const tNow = createT(agentActionsCatalog, commonCatalog)
 
 export interface AgentActionTarget {
@@ -82,20 +82,25 @@ export const useRestoreWorkflow = () => {
 export const useUpdateAgentDescription = () => {
     const queryClient = useQueryClient()
     const projectId = useAtomValue(projectIdAtom) ?? ""
+    const toast = usePaneToast()
 
     return useCallback(
         async (id: string, description: string): Promise<boolean> => {
             try {
                 await updateWorkflow(projectId, {id, description})
             } catch {
-                message.error(tNow("entityUi.agentActions.couldNotUpdateDescription"))
+                toast.show({
+                    id: `agent-description-${id}`,
+                    kind: "error",
+                    text: tNow("entityUi.agentActions.couldNotUpdateDescription"),
+                })
                 return false
             }
             void queryClient.invalidateQueries({queryKey: ["workflows"]})
             void queryClient.invalidateQueries({queryKey: ["agent-workflows"]})
             return true
         },
-        [projectId, queryClient],
+        [projectId, queryClient, toast],
     )
 }
 
@@ -110,6 +115,7 @@ export const useAgentActions = () => {
     const queryClient = useQueryClient()
     const projectId = useAtomValue(projectIdAtom) ?? ""
     const renameAgent = useRenameAgent()
+    const ask = useSetAtom(agentActionRequestAtom)
     const toast = usePaneToast()
 
     const revalidate = useCallback(() => {
@@ -118,39 +124,29 @@ export const useAgentActions = () => {
     }, [queryClient])
 
     /** `messages` are the caller's own toasts, already translated. */
-    const copy = useCallback(async (value: string, messages: {copied: string; failed: string}) => {
-        try {
-            await navigator.clipboard.writeText(value)
-            message.success(messages.copied)
-        } catch {
-            message.error(messages.failed)
-        }
-    }, [])
+    const copy = useCallback(
+        async (value: string, messages: {copied: string; failed: string}) => {
+            try {
+                await navigator.clipboard.writeText(value)
+                toast.show({id: "agent-copy", kind: "success", text: messages.copied})
+            } catch {
+                toast.show({id: "agent-copy", kind: "error", text: messages.failed})
+            }
+        },
+        [toast],
+    )
 
     const rename = useCallback(
-        (target: AgentActionTarget) => {
-            let next = target.name ?? ""
-            modal.confirm({
-                title: tNow("entityUi.agentActions.renameAgent"),
-                content: (
-                    <Input
-                        autoFocus
-                        defaultValue={next}
-                        aria-label={tNow("entityUi.agentActions.agentName")}
-                        className="mt-2"
-                        onChange={(event) => {
-                            next = event.target.value
-                        }}
-                    />
-                ),
-                okText: tNow("entityUi.agentActions.rename"),
-                onOk: async () => {
-                    const name = next.trim()
-                    if (name) await renameAgent(target.id, name)
+        (target: AgentActionTarget) =>
+            ask({
+                open: true,
+                request: {
+                    kind: "rename",
+                    name: target.name?.trim() ?? "",
+                    run: (name) => renameAgent(target.id, name),
                 },
-            })
-        },
-        [renameAgent],
+            }),
+        [ask, renameAgent],
     )
 
     const remove = useCallback(
@@ -169,18 +165,12 @@ export const useAgentActions = () => {
                 }
                 revalidate()
             }
-            const name = target.name?.trim()
-            modal.confirm({
-                title: name
-                    ? tNow("entityUi.agentActions.archiveTitle", {name})
-                    : tNow("entityUi.agentActions.archiveTitleUnnamed"),
-                content: tNow("entityUi.agentActions.archiveConfirm"),
-                okText: tNow("entityUi.agentActions.archive"),
-                okButtonProps: {danger: true},
-                onOk: archive,
+            ask({
+                open: true,
+                request: {kind: "archive", name: target.name?.trim() ?? "", run: archive},
             })
         },
-        [projectId, revalidate, toast],
+        [ask, projectId, revalidate, toast],
     )
 
     return {copy, rename, remove}

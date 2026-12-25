@@ -9,6 +9,7 @@ import {useT} from "@agenta/i18n"
 import agentLayoutPhoneCatalog from "@agenta/i18n/catalogs/agentLayout.phone"
 import builderAskCatalog from "@agenta/i18n/catalogs/builder.ask"
 import builderPanelCatalog from "@agenta/i18n/catalogs/builder.panel"
+import {useSystemBack} from "@agenta/ui/view-stack"
 import {useQueryClient} from "@tanstack/react-query"
 import {atom, useAtomValue, useSetAtom, useStore} from "jotai"
 import Router from "next/router"
@@ -115,6 +116,7 @@ export const BuilderChat = ({
         return givenSubject.kind === "agent" ? readBuilderChatParam() : null
     })
     const [view, setView] = useState<"chat" | "history">("chat")
+    useSystemBack(phone && view === "history" ? 1 : 0, "view", () => setView("chat"))
 
     const recent = useBuilderChatList({userId, projectId, subjectKey: key})
     const liveness = useLivenessPoll(projectId)

@@ -16,7 +16,7 @@ import needsSetupCatalog from "@agenta/i18n/catalogs/entityUi.needsSetup"
 import {projectIdAtom} from "@agenta/shared/state"
 import {McpServerMark} from "@agenta/ui/agent-icon"
 import {ListGroup, ListRow, type ListRowEnd} from "@agenta/ui/composed"
-import {PaneBody} from "@agenta/ui/pane"
+import {PaneBody, usePaneAnnounce} from "@agenta/ui/pane"
 import {useViewTitle, type ViewNav, type ViewProps} from "@agenta/ui/view-stack"
 import {CircleNotchIcon} from "@phosphor-icons/react"
 import {useAtomValue, useSetAtom} from "jotai"
@@ -34,7 +34,10 @@ const ServerRow = ({server, push}: {server: McpServerToFix; push: ViewNav["push"
     // "fixed": a sign-in or a check made here settles what the run reported.
     const [check, setCheck] = useState<"none" | "running" | "fixed">("none")
 
+    const announce = usePaneAnnounce()
+
     const endpoint = findCustomMcpEndpoint(endpoints.data, server.slug ?? server.name)
+    const name = endpoint?.name || server.name
     const target = mcpReconnectTarget(endpoint)
     const connect = () =>
         void push?.(
@@ -51,12 +54,15 @@ const ServerRow = ({server, push}: {server: McpServerToFix; push: ViewNav["push"
     const tryAgain = async () => {
         if (!target) return
         setCheck("running")
+        announce(t("entityUi.mcpViews.connecting"))
         const ok = await listMcpTools(target.slug, projectId ?? undefined).then(
             () => true,
             () => false,
         )
-        await recordMcpEndpointCheck(target.id, {ok}, projectId ?? undefined)
         setCheck(ok ? "fixed" : "none")
+        announce(`${name}: ${t(ok ? "common.connected" : "entityUi.mcpViews.fixDidNotConnect")}`)
+        // Only the row in settings reads the record; the answer above holds without it.
+        await recordMcpEndpointCheck(target.id, {ok}, projectId ?? undefined).catch(() => undefined)
         void refresh()
     }
 
@@ -95,7 +101,7 @@ const ServerRow = ({server, push}: {server: McpServerToFix; push: ViewNav["push"
             },
         }
     }
-    return <ListRow mark={<McpServerMark />} title={endpoint?.name || server.name} end={end()} />
+    return <ListRow mark={<McpServerMark />} title={name} end={end()} />
 }
 
 const McpFixViewBody = ({params, nav}: ViewProps<McpFixViewParams>) => {

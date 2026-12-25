@@ -10,7 +10,7 @@ import {Field, Input, Switch} from "@agenta/ui/ui"
 import {useViewForm, useViewTitle, type ViewProps} from "@agenta/ui/view-stack"
 import {WrenchIcon} from "@phosphor-icons/react"
 
-import {toolItemIndex} from "../configItemRef"
+import {toolItemIndex, toolItemRef} from "../configItemRef"
 import {asObj, describeTool} from "../itemDescriptors"
 import {PermissionPolicySelect} from "../PermissionPolicySelect"
 import {isFieldMissing, toolFields, withToolField, type ToolField} from "../toolFields"
@@ -34,6 +34,13 @@ const readable = (name: string) => {
     return words.charAt(0).toUpperCase() + words.slice(1)
 }
 
+type Tool = Record<string, unknown>
+/** The changed settings, by path: a change made elsewhere to another setting stays. */
+type ToolEdits = Record<string, {path: ToolField["path"]; value: unknown}>
+
+const withEdits = (tool: Tool, edits: ToolEdits): Tool =>
+    Object.values(edits).reduce((next, {path, value}) => withToolField(next, path, value), tool)
+
 const toolsOf = (agent: Record<string, unknown>): unknown[] =>
     Array.isArray(agent.tools) ? agent.tools : []
 
@@ -41,10 +48,12 @@ const ConfigItemViewBody = ({params, target, nav}: ViewProps<ConfigItemViewParam
     const t = useT(toolFormCatalog, configItemsCatalog)
     const writer = useAgentConfigWriter(target.kind === "agent_draft" ? target.revisionId : "")
     const tools = toolsOf(writer.agent)
-    const saved = asObj(tools[toolItemIndex(tools, params.item)])
-    const [edited, setEdited] = useState<Record<string, unknown> | null>(null)
-    const tool = edited ?? saved ?? {}
-    const dirty = edited !== null && stableStringify(edited) !== stableStringify(saved)
+    // A function tool is addressed by its name, so a saved rename moves the address.
+    const [item, setItem] = useState(params.item)
+    const saved = asObj(tools[toolItemIndex(tools, item)])
+    const [edits, setEdits] = useState<ToolEdits>({})
+    const tool = withEdits(saved ?? {}, edits)
+    const dirty = stableStringify(tool) !== stableStringify(saved ?? {})
     const fields = toolFields(tool)
     const labelOf = (field: ToolField) => {
         const key = LABEL[field.name]
@@ -58,12 +67,18 @@ const ConfigItemViewBody = ({params, target, nav}: ViewProps<ConfigItemViewParam
         blocked: missing ? t("entityUi.toolForm.fillField", {field: labelOf(missing)}) : null,
         leaveDescription: t("entityUi.configItems.saveOrDiscardDraft"),
         save: async () => {
-            writer.update((agent) => {
+            let found = false
+            const written = writer.update((agent) => {
                 const list = toolsOf(agent)
-                const index = toolItemIndex(list, params.item)
-                return {...agent, tools: list.map((entry, i) => (i === index ? tool : entry))}
+                const index = toolItemIndex(list, item)
+                const current = asObj(list[index])
+                if (!current) return agent
+                found = true
+                const next = withEdits(current, edits)
+                setItem(toolItemRef(next, index))
+                return {...agent, tools: list.map((entry, i) => (i === index ? next : entry))}
             })
-            return true
+            return written && found
         },
         ...(saved && !writer.readOnly ? {} : {actionRow: false as const}),
     })
@@ -97,7 +112,12 @@ const ConfigItemViewBody = ({params, target, nav}: ViewProps<ConfigItemViewParam
                         field={field}
                         label={label}
                         disabled={writer.readOnly}
-                        onChange={(value) => setEdited(withToolField(tool, field.path, value))}
+                        onChange={(value) =>
+                            setEdits((prev) => ({
+                                ...prev,
+                                [field.path.join(".")]: {path: field.path, value},
+                            }))
+                        }
                     />
                 )
                 return field.kind === "switch" ? (

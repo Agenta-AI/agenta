@@ -32,15 +32,13 @@ export async function publishInlineSkill(skill: Record<string, unknown>): Promis
         invalidateSkillsListCache()
         return {
             kind: "published",
-            entry: {
-                ...buildSkillEmbedEntry({
-                    slug: created.slug,
-                    workflowId: created.workflowId,
-                    name: parsed.data.name,
-                    description: parsed.data.description,
-                    mode: "latest",
-                }),
-            },
+            entry: buildSkillEmbedEntry({
+                slug: created.slug,
+                workflowId: created.workflowId,
+                name: parsed.data.name,
+                description: parsed.data.description,
+                mode: "latest",
+            }),
         }
     } catch (error) {
         const reason = refusalOf(error)

@@ -7,6 +7,7 @@ import automationsPanelCatalog from "@agenta/i18n/catalogs/automations.panel"
 import type {PaneLoad} from "@agenta/ui/pane"
 
 import {toAutomation, type Automation} from "../automationModel"
+import {errorStatus} from "../lib/errorStatus"
 
 import type {AutomationListLoad} from "./AutomationList"
 
@@ -24,6 +25,7 @@ const listLoad = (
 ): PaneLoad<Automation[]> => {
     // A refresh that failed keeps the rows it has.
     if (automations.length) return {kind: "ready", value: automations}
+    if (errorStatus(error) === 403) return {kind: "no-access"}
     if (error) return {kind: "error", title, retrying: isFetching, onRetry: () => void refetch()}
     if (isLoading) return {kind: "loading"}
     return {kind: "ready", value: automations}

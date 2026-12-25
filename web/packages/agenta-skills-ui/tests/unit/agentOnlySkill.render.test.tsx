@@ -34,14 +34,12 @@ const onReplace = vi.fn((_next: Record<string, unknown>) => true)
 const view = defineView<Pick<AgentOnlySkillBodyProps, "entry">>({
     id: "test.skill",
     apply: "on_save",
-    Component: ({params, nav}) => (
+    Component: ({params}) => (
         <AgentOnlySkillBody
             entry={params.entry}
             title="Skill"
             access="edit"
             onReplace={onReplace}
-            keepsAddress={() => true}
-            nav={nav}
         />
     ),
 })
@@ -83,6 +81,15 @@ it("Publish puts the registry reference in the skill's place", async () => {
     await press("Publish to skill registry")
     await until(() => onReplace.mock.calls.length || undefined)
     expect(JSON.stringify(onReplace.mock.calls[0][0])).toContain("ticket-triage-4k2p")
+})
+
+it("says where the skill is when it left the agent during the publish", async () => {
+    createSkill.mockResolvedValue({slug: "ticket-triage-4k2p"})
+    onReplace.mockReturnValueOnce(false)
+    await open()
+    await press("More actions")
+    await press("Publish to skill registry")
+    await until(() => document.body.textContent?.includes("The skill is in the registry") || null)
 })
 
 it("a refused publish says why in the view, and has no Retry", async () => {

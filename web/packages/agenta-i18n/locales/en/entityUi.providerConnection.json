@@ -26,5 +26,6 @@
     "gateChecking": "Wait for the key check to save.",
     "gateKeyMustWork": "The key must work before you save.",
     "gateModel": "Check at least one model.",
-    "apiKeyPlaceholder": "{{provider}} API key"
+    "apiKeyPlaceholder": "{{provider}} API key",
+    "gateNotChecked": "The API key is not checked yet."
 }

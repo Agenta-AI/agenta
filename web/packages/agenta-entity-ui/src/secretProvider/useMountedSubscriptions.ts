@@ -16,14 +16,16 @@ import {useProviderOwners} from "./views/providerOwners"
 const NONE: SubscriptionPair[] = []
 
 /** The logins the deployment mounts, one per subscription and harness. A cloud has none. */
-export const useMountedSubscriptions = (): SubscriptionPair[] => {
-    const harnesses = useAtomValue(
+export const useMountedSubscriptions = (): {pairs: SubscriptionPair[]; pending: boolean} => {
+    const status = useAtomValue(
         subscriptionStatusQueryAtomFamily(SUBSCRIPTION_STATUS_QUERY_HARNESS),
-    ).data?.harnesses
+    )
+    const harnesses = status.data?.harnesses
     const [{connections}] = useProviderOwners()
-    return useMemo(
+    const pairs = useMemo(
         () =>
             subscriptionPairsFrom(harnesses, hostedSubscriptionFamilies([...connections])) ?? NONE,
         [harnesses, connections],
     )
+    return {pairs, pending: status.isPending}
 }

@@ -12,11 +12,11 @@ import secretFormSheetCatalog from "@agenta/i18n/catalogs/settings.secretFormShe
 import {usePaneToast} from "@agenta/ui/pane"
 import {useAtomValue} from "jotai"
 
+import {OwnerScopeField} from "../accounts/OwnerScopeField"
 import {FormDialog} from "../shared/FormDialog"
 
 import type {SecretOwner} from "./agentSecretRules"
 import {SecretForm, useSecretForm} from "./SecretForm"
-import {OwnerScopeField} from "../accounts/OwnerScopeField"
 
 const TOAST_ID = "secret-form"
 
@@ -32,7 +32,7 @@ export interface SecretFormDialogProps {
 /** Create or edit a secret in a dialog, or a bottom sheet on a phone. */
 export const SecretFormDialog = ({secretId, owners, onClosed}: SecretFormDialogProps) => {
     const t = useT(commonCatalog, secretFormSheetCatalog, secretFormCatalog)
-    const toast = usePaneToast()
+    const toast = usePaneToast(secretId ?? TOAST_ID)
     const {namedSecrets} = useVaultSecret()
     const ownSecrets = useAtomValue(personalNamedSecretsAtom)
     const [open, setOpen] = useState(true)
@@ -52,10 +52,6 @@ export const SecretFormDialog = ({secretId, owners, onClosed}: SecretFormDialogP
         ownerKind: (secret ? secret.ownerKind : owner) === "user" ? "user" : undefined,
     })
 
-    const close = () => {
-        toast.dismiss(TOAST_ID)
-        setOpen(false)
-    }
     const save = async () => {
         toast.dismiss(TOAST_ID)
         const result = await form.submit()
@@ -94,7 +90,7 @@ export const SecretFormDialog = ({secretId, owners, onClosed}: SecretFormDialogP
             saving={form.saving}
             canSave={form.canSave}
             onSave={() => void save()}
-            onClose={close}
+            onClose={() => setOpen(false)}
             onClosed={onClosed}
         >
             <div className="flex flex-col gap-4">

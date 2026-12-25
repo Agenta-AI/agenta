@@ -134,6 +134,13 @@ describe("DriveFormDialog", () => {
         // The slug is locked: it shows, with no Edit link next to it.
         expect(byText("price-lists")).toBeTruthy()
         expect(byText("Edit", "button")).toBeUndefined()
+        // Save is off until a change, and off again when the change is undone.
+        const saveOff = () => byText("Save", "button")?.hasAttribute("disabled")
+        expect(saveOff()).toBe(true)
+        await change(nameInput(), "Prices")
+        expect(saveOff()).toBe(false)
+        await change(nameInput(), "Price lists")
+        expect(saveOff()).toBe(true)
         await change(nameInput(), "Prices")
         expect(byText("price-lists")).toBeTruthy()
         await click(byText("Save", "button"))

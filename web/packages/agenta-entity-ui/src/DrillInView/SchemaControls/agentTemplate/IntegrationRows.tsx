@@ -18,28 +18,9 @@ import {ProviderLogo} from "../sectionGroups"
 import {integrationRowIndices, integrationRowLabel, type IntegrationRow} from "../toolUtils"
 
 import {describeTool} from "./itemDescriptors"
-import {statusBadge, statusEnd, type ItemRowStatus, type ItemRowStatusTone} from "./statusBadge"
+import {statusBadge, statusEnd, worstStatus, type ItemRowStatus} from "./statusBadge"
 
 type ToolStatusFor = (item: unknown, index: number) => ItemRowStatus | undefined
-
-const TONE_ORDER: Record<ItemRowStatusTone, number> = {invalid: 0, incomplete: 1, edited: 2, new: 3}
-
-/** The worst status of an app's entries, and how many of them share it. */
-export function rollupRowStatus(
-    tools: readonly unknown[],
-    indices: readonly number[],
-    statusFor: ToolStatusFor,
-): {status: ItemRowStatus; count: number} | null {
-    let worst: {status: ItemRowStatus; count: number} | null = null
-    for (const index of indices) {
-        const status = statusFor(tools[index], index)
-        if (!status) continue
-        const order: number = worst ? TONE_ORDER[status.tone] - TONE_ORDER[worst.status.tone] : -1
-        if (order < 0) worst = {status, count: 1}
-        else if (worst && order === 0) worst = {status: worst.status, count: worst.count + 1}
-    }
-    return worst
-}
 
 /** The app's name as its card writes it ("Zendesk", not "zendesk"). */
 export function IntegrationName({slug}: {slug: string}) {
@@ -86,7 +67,9 @@ export function IntegrationRows({
                 <IntegrationListRow
                     key={`${row.provider}:${row.integration}:${row.account ?? ""}`}
                     row={row}
-                    rollup={rollupRowStatus(tools, integrationRowIndices(row), statusFor)}
+                    rollup={worstStatus(
+                        integrationRowIndices(row).map((index) => statusFor(tools[index], index)),
+                    )}
                     onOpen={onOpenIntegration && (() => onOpenIntegration(row))}
                     onRemove={disabled ? undefined : () => onRemoveIntegration(row)}
                 />
@@ -114,7 +97,7 @@ function IntegrationListRow({
     onRemove,
 }: {
     row: IntegrationRow
-    rollup: ReturnType<typeof rollupRowStatus>
+    rollup: ReturnType<typeof worstStatus>
     onOpen?: () => void
     onRemove?: () => void
 }) {
@@ -150,8 +133,9 @@ function IntegrationListRow({
             title={name}
             {...removableRow(
                 statusBadge(status) ?? oldFormat,
+                // On a phone the row's view removes it; a row with no view keeps its bin.
                 onRemove &&
-                    !phone && {
+                    !(phone && onOpen) && {
                         label: t("entityUi.configItems.removeName", {name}),
                         onSelect: onRemove,
                     },

@@ -165,7 +165,8 @@ const McpAddViewBody = ({target, nav}: ViewProps<McpAddViewParams>) => {
                     onConfirm={async () => {
                         const {slug, added} = question.option
                         const id = findCustomMcpEndpoint(endpoints, slug)?.id
-                        if (!id) return
+                        // With no message the dialog stays open and shows its own line.
+                        if (!id) throw new Error()
                         await deleteEndpoint(id)
                         // The agent keeps no reference to a server that is gone.
                         if (added) takeOffAgent(slug)

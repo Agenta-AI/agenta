@@ -21,7 +21,6 @@ export type {
     ConfigItemRef,
     ViewApply,
     ViewDef,
-    ViewDepth,
     ViewForm,
     ViewInnerStep,
     ViewNav,

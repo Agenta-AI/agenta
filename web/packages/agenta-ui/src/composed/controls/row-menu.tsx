@@ -58,7 +58,7 @@ export function RowMenuItems({
     )
     return disabledReason ? (
         <SimpleTooltip title={disabledReason} side="bottom">
-            <div role="group" aria-description={disabledReason}>
+            <div role="group" aria-label={disabledReason}>
                 {rows}
             </div>
         </SimpleTooltip>

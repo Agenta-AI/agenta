@@ -103,7 +103,14 @@ export function useModelPicker({
     const retry = async () => {
         setRetrying(true)
         retryCatalog?.()
-        await read().finally(() => setRetrying(false))
+        try {
+            await read()
+        } catch (error) {
+            // The list keeps its error state, with Retry.
+            console.error("Failed to load the models", error)
+        } finally {
+            setRetrying(false)
+        }
     }
 
     // The connections there were when a provider view opened: the new one is what was added.

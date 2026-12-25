@@ -40,6 +40,7 @@ function Privacy({load, result = "ok", channelsOff}: PrivacyStoryProps) {
     const [state, setState] = useState(load)
     const [search, setSearch] = useState("")
     const props: AgentPrivacyProps = {
+        agentId: "agent-1",
         agentName: "Support triage",
         projectName: "Acme support",
         load:

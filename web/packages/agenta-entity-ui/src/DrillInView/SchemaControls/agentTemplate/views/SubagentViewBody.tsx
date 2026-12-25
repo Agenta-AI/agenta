@@ -65,13 +65,11 @@ const SubagentViewBody = ({params, target, nav}: ViewProps<SubagentViewParams>) 
         blocked: null,
         actionRow: entry === null || readOnly ? false : undefined,
         leaveDescription: t("entityUi.configItems.saveOrDiscardDraft"),
-        save: async () => {
+        save: async () =>
             update((current) => ({
                 ...current,
                 tools: setSubagentDescription(toolsOf(current), itemRef, draft),
-            }))
-            return true
-        },
+            })),
     })
 
     if (!entry) return <RemovedSubagentView name={slugOf(params.item)} onBack={nav.cancel} />
@@ -81,27 +79,23 @@ const SubagentViewBody = ({params, target, nav}: ViewProps<SubagentViewParams>) 
         <ResolvedSubagents bridge={bridge} tools={tools}>
             {(factsOf) => {
                 const facts = factsOf(entry)
+                const header = {
+                    name: facts.name,
+                    onRemove: readOnly
+                        ? undefined
+                        : () => {
+                              removeSubagent({kind: "entry", tool: entry}, facts.name)
+                              // The form belongs to the subagent that is gone.
+                              nav.cancel()
+                          },
+                }
                 return (
                     <>
                         {bridge ? (
-                            <Header
-                                bridge={bridge}
-                                slug={slug}
-                                facts={facts}
-                                onRemove={
-                                    readOnly
-                                        ? undefined
-                                        : () => {
-                                              removeSubagent(
-                                                  {kind: "entry", tool: entry},
-                                                  facts.name,
-                                              )
-                                              // The form belongs to the subagent that is gone.
-                                              nav.cancel()
-                                          }
-                                }
-                            />
-                        ) : null}
+                            <LinkedHeader bridge={bridge} slug={slug} {...header} />
+                        ) : (
+                            <Header {...header} />
+                        )}
                         <PaneBody>
                             <Hero facts={facts} />
                             {readOnly ? <ReadOnlyAgentBanner /> : null}
@@ -141,22 +135,26 @@ const RemovedSubagentView = ({name, onBack}: {name: string; onBack: () => void})
     )
 }
 
-/** The view's title, "Open agent" and the ··· menu. */
-const Header = ({
+interface HeaderProps {
+    name: string
+    onRemove?: () => void
+}
+
+/** Split, so the bridge's hook is never called through an optional member. */
+const LinkedHeader = ({
     bridge,
     slug,
-    facts,
-    onRemove,
-}: {
-    bridge: WorkflowReferenceBridge
-    slug: string
-    facts: SubagentFacts
-    onRemove?: () => void
-}) => {
-    const t = useT(configItemsCatalog, integrationViewsCatalog)
+    ...header
+}: HeaderProps & {bridge: WorkflowReferenceBridge; slug: string}) => {
     const {detail} = bridge.useSubagentDetail(slug)
     const href = detail?.workflowId ? bridge.agentHref?.(detail.workflowId) : null
-    useViewTitle(facts.name)
+    return <Header {...header} href={href} />
+}
+
+/** The view's title, "Open agent" and the ··· menu. */
+const Header = ({name, onRemove, href}: HeaderProps & {href?: string | null}) => {
+    const t = useT(configItemsCatalog, integrationViewsCatalog)
+    useViewTitle(name)
     const actions: PaneAction[] = href
         ? [
               {

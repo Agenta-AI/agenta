@@ -5,7 +5,7 @@
  */
 import {useEffect, useRef, useState} from "react"
 
-import {subscriptionConnectionFor} from "@agenta/entities/secret"
+import {subscriptionConnectionFor, type ProviderConnection} from "@agenta/entities/secret"
 import {PaneBody} from "@agenta/ui/pane"
 import {copyToClipboard} from "@agenta/ui/utils"
 import {useViewTitle, type ViewNav, type ViewProps} from "@agenta/ui/view-stack"
@@ -14,6 +14,7 @@ import {useOrganizationProjectsDraft} from "../useOrganizationProjectsDraft"
 import {useSubscriptionSignIn} from "../useSubscriptionSignIn"
 
 import type {ProviderOwnerScope} from "./providerOwners"
+import {SavedConnectionGate} from "./SavedConnectionGate"
 import {SubscriptionProjectsBlock} from "./SubscriptionProjectsBlock"
 import {SubscriptionSignInCard, type SubscriptionSignInState} from "./SubscriptionSignInCard"
 import type {SubscriptionViewParams} from "./subscriptionViews"
@@ -22,37 +23,50 @@ import {useSubscriptionOwner} from "./useSubscriptionOwner"
 
 const SubscriptionSignInViewBody = ({params, nav}: ViewProps<SubscriptionViewParams>) => {
     const {owner, picker} = useSubscriptionOwner()
-    useProviderRequest(params.request)
+    const request = useProviderRequest(params.request)
     return (
-        <PaneBody>
-            {picker}
-            <SignIn
-                key={owner.kind}
-                params={params}
-                owner={owner}
-                nav={nav}
-                // With a choice of owner, the sign-in waits for it.
-                start={Boolean(params.start) && !picker}
-            />
-        </PaneBody>
+        <SavedConnectionGate
+            connectionId={params.connectionId}
+            connections={owner.connections}
+            onBack={() => void nav.back()}
+        >
+            {(saved) => (
+                <PaneBody>
+                    {picker}
+                    <SignIn
+                        key={owner.kind}
+                        params={params}
+                        saved={saved}
+                        owner={owner}
+                        nav={nav}
+                        onStored={request.saved}
+                        // With a choice of owner, the sign-in waits for it.
+                        start={Boolean(params.start) && !picker}
+                    />
+                </PaneBody>
+            )}
+        </SavedConnectionGate>
     )
 }
 
 const SignIn = ({
     params,
+    saved,
     owner,
     nav,
     start,
+    onStored,
 }: {
     params: SubscriptionViewParams
+    /** The connection the view was opened for, if any. */
+    saved: ProviderConnection | null
     owner: ProviderOwnerScope
     nav: ViewNav
     start: boolean
+    onStored: () => void
 }) => {
     const connection =
-        (params.connectionId
-            ? owner.connections.find((candidate) => candidate.id === params.connectionId)
-            : subscriptionConnectionFor([...owner.connections], params.provider)) ?? null
+        saved ?? subscriptionConnectionFor([...owner.connections], params.provider) ?? null
     const organization = owner.kind === "organization" ? owner.organization : null
     // Set on unmount and on the first leave, so a late sign-in never moves the stack again.
     const leftRef = useRef(false)
@@ -64,6 +78,7 @@ const SignIn = ({
         onSignedIn: () => {
             if (leftRef.current) return
             leftRef.current = true
+            onStored()
             void nav.back()
         },
     })

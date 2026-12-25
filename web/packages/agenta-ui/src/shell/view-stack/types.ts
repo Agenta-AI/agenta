@@ -19,9 +19,6 @@ export type ViewTarget =
  */
 export type ViewApply = "on_save" | "immediate"
 
-/** Views over the root: "Automations / Weekday digest / Run history / Run". */
-export type ViewDepth = 1 | 2 | 3
-
 /**
  * A view definition. A module exports it; nothing registers it globally. `R` is what the view can
  * hand to the view that opened it (`nav.finish`).
@@ -68,11 +65,11 @@ export type ViewPush = <C, CR = void>(
 
 /** What a view can ask of its stack. */
 export interface ViewNav<R = void> {
-    depth: ViewDepth
     /**
      * Open a child view with its own target (most children pass the parent's target). Null at
-     * depth 3. A child with its own form (`apply: "on_save"`) opens only after the person saved or
-     * discarded the edits under it; an "immediate" child is a picker and opens over them.
+     * `MAX_DEPTH`. A child with its own form (`apply: "on_save"`) opens only after the person saved
+     * or discarded the edits under it. An "immediate" child is a picker and opens over them, and so
+     * does a child with `keepsParents`.
      */
     push: ViewPush | null
     /**
@@ -165,7 +162,7 @@ export interface ViewStack {
     /** True while any view has a dirty form or a save in flight. A picker on top does not hide a dirty parent. */
     dirty: boolean
     /** Number of open views, 0 at the root. */
-    depth: 0 | ViewDepth
+    depth: number
     /** The top view's title. Null at the root, and while the title loads. */
     title: string | null
 }

@@ -12,5 +12,6 @@
     "onThisAgent": "此 Agent 上",
     "addedName": "已添加 {{name}}。",
     "addingName": "正在添加 {{name}}…",
-    "noneLoaded": "无法加载 Agent。"
+    "noneLoaded": "无法加载 Agent。",
+    "addFailed": "无法添加 {{name}}。"
 }

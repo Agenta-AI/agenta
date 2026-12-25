@@ -13,5 +13,6 @@
     "onThisAgent": "In diesem Agent",
     "addedName": "{{name}} hinzugefügt.",
     "addingName": "{{name}} wird hinzugefügt…",
-    "noneLoaded": "Agents konnten nicht geladen werden."
+    "noneLoaded": "Agents konnten nicht geladen werden.",
+    "addFailed": "{{name}} konnte nicht hinzugefügt werden."
 }

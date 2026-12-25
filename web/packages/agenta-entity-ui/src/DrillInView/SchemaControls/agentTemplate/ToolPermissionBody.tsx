@@ -1,5 +1,5 @@
-/** The permissions of one source: its default, and one row per tool. It shows what is saved and never resolves `inherit`. */
-import {memo, useMemo, useState, type ReactNode} from "react"
+/** The permissions of one source: its default, and one row per tool. */
+import {memo, useEffect, useId, useMemo, useRef, useState, type ReactNode} from "react"
 
 import {useT} from "@agenta/i18n"
 import permissionDrawerCatalog from "@agenta/i18n/catalogs/entityUi.permissionDrawer"
@@ -15,7 +15,7 @@ import {
     ListRow,
     SearchInput,
 } from "@agenta/ui/composed"
-import {useIsPanePhone} from "@agenta/ui/pane"
+import {useIsPanePhone, usePaneAnnounce} from "@agenta/ui/pane"
 import {Field, SkeletonBlock} from "@agenta/ui/ui"
 import {MagnifyingGlassIcon, WrenchIcon} from "@phosphor-icons/react"
 
@@ -55,6 +55,8 @@ export interface PermissionPresetSource {
     onPick: (preset: PermissionPresetValue) => void
     /** Which preset this is needs the tool list: a skeleton shows. */
     pending?: boolean
+    /** One line under the select, for a value that the rules below made. */
+    note?: string
 }
 
 export interface ToolPermissionBodyProps {
@@ -163,10 +165,19 @@ function DefaultPermissionSelect({
     disabled: boolean
 }) {
     const t = useT(permissionDrawerCatalog)
-    const {options, value, overrideCount, onPick} = presets
-    return (
+    const {options, value, overrideCount, onPick, note} = presets
+    const noteId = useId()
+    const announce = usePaneAnnounce()
+    // The rule that changes it is further down, so a screen reader hears the line when it appears.
+    const saidNote = useRef(note)
+    useEffect(() => {
+        if (note && note !== saidNote.current) announce(note)
+        saidNote.current = note
+    }, [announce, note])
+    const select = (
         <PermissionPolicySelect
             id={id}
+            aria-describedby={note ? noteId : undefined}
             value={value}
             onChange={(next) => {
                 const picked = options.find((option) => option.value === next)
@@ -184,6 +195,16 @@ function DefaultPermissionSelect({
             }))}
             disabled={disabled}
         />
+    )
+    return (
+        <div className="flex min-w-0 flex-col gap-1">
+            {select}
+            {note ? (
+                <span id={noteId} className="text-meta text-muted-foreground">
+                    {note}
+                </span>
+            ) : null}
+        </div>
     )
 }
 

@@ -2,6 +2,7 @@ import {defineView, type ConfigItemRef} from "@agenta/ui/view-stack"
 
 import {SkillViewSkeleton} from "../../SkillSkeletons"
 import {isEmbedRefSkill, staticEmbedSlug} from "../itemDescriptors"
+import {indexOfEntry} from "../useSkillRemoval"
 
 import {lazyView} from "./lazyView"
 
@@ -38,19 +39,41 @@ const nameKeyOf = (entry: unknown): string | null => {
 /** The address of the skill at `index`: its key, or its place when it has none or shares it. */
 export const skillItemRef = (skills: readonly unknown[], index: number): ConfigItemRef => {
     const key = nameKeyOf(skills[index])
-    const first = key !== null && skills.findIndex((entry) => nameKeyOf(entry) === key) === index
-    return {list: "skills", key: first ? key : `#${index}`}
+    const own = key !== null && skills.filter((entry) => nameKeyOf(entry) === key).length === 1
+    return {list: "skills", key: own ? key : `#${index}`}
+}
+
+const placeOf = (key: string): number | null => {
+    const place = /^#(\d+)$/.exec(key)
+    return place ? Number(place[1]) : null
 }
 
 /**
- * Where the skill with this key is now, or -1. After "Publish to skill registry" the agent-only
- * skill is a registry reference that keeps the skill's name beside it, so the open view still
- * finds the same skill.
+ * Where the skill with this address is as a view opens, or -1. A skill published since then is a
+ * registry reference that keeps the skill's name beside it.
  */
 export const skillIndexOf = (skills: readonly unknown[], key: string): number => {
-    const place = /^#(\d+)$/.exec(key)
-    if (place) return Number(place[1]) < skills.length ? Number(place[1]) : -1
+    const place = placeOf(key)
+    if (place !== null) return place < skills.length ? place : -1
     const exact = skills.findIndex((entry) => nameKeyOf(entry) === key)
     if (exact !== -1) return exact
     return skills.findIndex((entry) => isEmbedRefSkill(entry) && asSkill(entry)?.name === key)
+}
+
+/**
+ * Where the skill that a view opened is now, or -1. A place never stands for the skill: after a
+ * neighbour left, another skill is at it. Changed by someone else, only a name of its own finds it.
+ */
+export const openedSkillIndex = (
+    skills: readonly unknown[],
+    key: string,
+    opened: unknown,
+): number => {
+    const place = placeOf(key)
+    const same = indexOfEntry(skills, {index: place ?? -1, entry: opened})
+    if (same !== -1) return same
+    const name = nameKeyOf(opened)
+    if (name === null || (place !== null && !isEmbedRefSkill(opened))) return -1
+    const named = skills.flatMap((entry, index) => (nameKeyOf(entry) === name ? [index] : []))
+    return named.length === 1 ? named[0] : -1
 }

@@ -21,6 +21,7 @@
 import {
     isAskWritesPolicy,
     isAskWritesShape,
+    isMcpPermission,
     toGatewayPermissions,
     type McpServerPolicy,
 } from "@agenta/entities/mcpEndpoint"
@@ -35,7 +36,7 @@ import {
 import type {GatewayPermission} from "../DrillInView/SchemaControls/toolUtils"
 
 /** The preset whose saved value is the absence of a policy. */
-export const FOLLOW_AGENT_PRESET = "follow_agent" as const
+const FOLLOW_AGENT_PRESET = "follow_agent" as const
 
 const shared = (value: PermissionPresetValue): {label: string; help: string} => {
     const def = INTEGRATION_PRESETS.find((candidate) => candidate.value === value)
@@ -97,11 +98,18 @@ const BY_GOVERNING_VALUE: Record<GatewayPermission, PermissionPresetValue> = {
 }
 
 /** What the drawer knows about the server's advertised tools when it reads a policy. */
-export interface McpToolListState {
+interface McpToolListState {
     /** The advertised read-only tool names, or null while the list is not in hand. */
     names: string[] | null
     /** Whether a list is still on its way. False once one has arrived, or failed for good. */
     arriving: boolean
+}
+
+export interface McpPresetReading {
+    preset: PermissionPresetValue | null
+    overrideCount: number
+    /** The rules alone make the other tools ask: the server's own setting says something else. */
+    rulesMakeOthersAsk?: true
 }
 
 /**
@@ -118,10 +126,7 @@ export interface McpToolListState {
  * answer this could give. Once a list has failed for good it is not coming, and the conservative
  * read stands: Custom says there are per-tool rules and claims nothing about which tools are reads.
  */
-export function readMcpPreset(
-    policy: McpServerPolicy,
-    tools: McpToolListState,
-): {preset: PermissionPresetValue | null; overrideCount: number} {
+export function readMcpPreset(policy: McpServerPolicy, tools: McpToolListState): McpPresetReading {
     const permissions = toGatewayPermissions(policy)
     const overrideCount = Object.keys(permissions.tools).length
 
@@ -133,7 +138,13 @@ export function readMcpPreset(
         return {preset: tools.arriving ? null : "custom", overrideCount}
     }
 
-    if (overrideCount > 0) return {preset: "custom", overrideCount}
+    if (overrideCount > 0) {
+        // A table with no floor asks for every tool it does not name, whatever the server says.
+        const floorIsImplied = !isMcpPermission(policy.new_tool_permission)
+        return floorIsImplied && policy.permission !== "ask"
+            ? {preset: "always_ask", overrideCount, rulesMakeOthersAsk: true}
+            : {preset: "custom", overrideCount}
+    }
     return {preset: BY_GOVERNING_VALUE[permissions.default], overrideCount: 0}
 }
 

@@ -34,20 +34,23 @@ const toEntries = (skills: (CreatedSkill | ImportedSkill)[]): Record<string, unk
     skills.flatMap((skill) =>
         skill.workflowSlug
             ? [
-                  {
-                      ...buildSkillEmbedEntry({
-                          slug: skill.workflowSlug,
-                          workflowId: skill.workflowId,
-                          name: skill.name ?? skill.workflowSlug,
-                          description: skill.description,
-                          mode: "latest",
-                      }),
-                  },
+                  buildSkillEmbedEntry({
+                      slug: skill.workflowSlug,
+                      workflowId: skill.workflowId,
+                      name: skill.name ?? skill.workflowSlug,
+                      description: skill.description,
+                      mode: "latest",
+                  }),
               ]
             : [],
     )
 
-export function AgentSkillCreateBody({onFinish, onCancel, onCreateWithAi}: NewSkillBodyProps) {
+export function AgentSkillCreateBody({
+    onAdd,
+    onFinish,
+    onCancel,
+    onCreateWithAi,
+}: NewSkillBodyProps) {
     const t = useT(skillsAgentCatalog, skillsPageCatalog, skillsEditorCatalog)
     const toast = usePaneToast()
     const {createWithAi} = usePaneFeatures()
@@ -57,6 +60,7 @@ export function AgentSkillCreateBody({onFinish, onCancel, onCreateWithAi}: NewSk
 
     const flow = useSkillCreateFlow({
         projectId,
+        onAdded: useCallback((skills: CreatedSkill[]) => onAdd(toEntries(skills)), [onAdd]),
         onCreated: useCallback(
             (skills: CreatedSkill[]) => {
                 toast.show({
@@ -66,7 +70,7 @@ export function AgentSkillCreateBody({onFinish, onCancel, onCreateWithAi}: NewSk
                             ? t("skills.editor.created")
                             : t("skills.editor.added", {count: skills.length}),
                 })
-                onFinish(toEntries(skills))
+                onFinish()
             },
             [onFinish, t, toast],
         ),
@@ -81,7 +85,8 @@ export function AgentSkillCreateBody({onFinish, onCancel, onCreateWithAi}: NewSk
                     ? `${done} ${t("skills.editor.skippedCount", {count: skipped})}`
                     : done,
             })
-            onFinish(toEntries(skills))
+            onAdd(toEntries(skills))
+            onFinish()
         },
     })
     const {step, reset, draft, setDraft} = flow
@@ -113,9 +118,10 @@ export function AgentSkillCreateBody({onFinish, onCancel, onCreateWithAi}: NewSk
             blocked: github.picked.size ? null : t("skills.editor.chooseToImport"),
             saveWhenClean: true,
             // Nothing to import yet: the step has its own Find skills.
-            ...(github.scan.kind === "found" && github.scan.found.candidates.length
-                ? {}
-                : {actionRow: false as const}),
+            actionRow:
+                github.scan.kind === "found" && github.scan.found.candidates.length
+                    ? undefined
+                    : false,
             saveLabel: github.picked.size
                 ? t("skills.editor.importSkills", {count: github.picked.size})
                 : t("skills.editor.importNone"),

@@ -36,7 +36,7 @@ const {writer, listeners} = vi.hoisted(() => ({
         readOnly: false,
         update: null as unknown as (
             next: (agent: Record<string, unknown>) => Record<string, unknown>,
-        ) => void,
+        ) => boolean,
     },
 }))
 
@@ -148,13 +148,15 @@ let host: HTMLDivElement
 const openIn = async <P,>(
     view: ViewDef<P>,
     params: P,
-    workflowReference: WorkflowReferenceBridge = bridge(),
+    workflowReference: WorkflowReferenceBridge | null = bridge(),
 ) => {
     await act(async () =>
         root.render(
             <QueryClientProvider client={new QueryClient()}>
                 <Provider store={createStore()}>
-                    <DrillInUIProvider components={{workflowReference}}>
+                    <DrillInUIProvider
+                        components={{workflowReference: workflowReference ?? undefined}}
+                    >
                         <PaneShell layout={{kind: "page"}}>
                             <ViewStackHost rootTitle="Agent">
                                 {createElement(Opener<P>, {view, params})}
@@ -197,6 +199,7 @@ beforeEach(() => {
     writer.update = vi.fn((next) => {
         writer.agent = next(writer.agent)
         listeners.forEach((listener) => listener())
+        return true
     })
     retries.catalog = 0
     retries.detail = 0
@@ -236,8 +239,31 @@ describe("Add subagents view", () => {
     })
 })
 
+describe("a failed add", () => {
+    it("says so, frees the row, and Retry adds the agent", async () => {
+        // The first write is lost (the configuration has not loaded).
+        vi.mocked(writer.update).mockReturnValueOnce(false)
+        await openIn(subagentAddView, {})
+        await findCurrentCrumb("Add subagents")
+        await click(await findByText("Lead finder"))
+        await findByText("Could not add Lead finder.")
+        expect(tools()).toHaveLength(1)
+        await click(byText("Retry"))
+        await waitFor(() => expect(tools()).toHaveLength(2))
+        await waitFor(() => expect(byText("Could not add Lead finder.")).toBeUndefined())
+    })
+})
+
 describe("Subagent view", () => {
     const item = {list: "tools", key: "email-writer"}
+
+    it("has its title, description and remove in a host with no workflow bridge", async () => {
+        await openIn(subagentView, {item}, null)
+        await findCurrentCrumb("email-writer")
+        await findByText("", FIELD)
+        await removeInMenu()
+        expect(tools()).toEqual([])
+    })
 
     it("Save writes only the description and goes back; Cancel writes nothing", async () => {
         await openIn(subagentView, {item})
@@ -322,7 +348,9 @@ describe("Subagents section", () => {
             root.render(
                 <QueryClientProvider client={new QueryClient()}>
                     <Provider store={createStore()}>
-                        <ListGroup aria-label="Subagents" foldKey={section.foldKey}>{section.content}</ListGroup>
+                        <ListGroup aria-label="Subagents" foldKey={section.foldKey}>
+                            {section.content}
+                        </ListGroup>
                     </Provider>
                 </QueryClientProvider>,
             ),

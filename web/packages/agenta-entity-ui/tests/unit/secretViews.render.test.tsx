@@ -19,7 +19,7 @@ const {writer, fx} = vi.hoisted(() => ({
         readOnly: false,
         update: null as unknown as (
             next: (agent: Record<string, unknown>) => Record<string, unknown>,
-        ) => void,
+        ) => boolean,
     },
     fx: {
         project: [] as Record<string, unknown>[],
@@ -33,6 +33,8 @@ const {writer, fx} = vi.hoisted(() => ({
         /** The HTTP status of a refused vault save. */
         saveStatus: null as number | null,
         order: [] as string[],
+        discarded: [] as string[],
+        setDirty: null as unknown as (dirty: boolean) => void,
     },
 }))
 
@@ -66,7 +68,8 @@ vi.mock("@agenta/entities/secret", async (original) => {
 vi.mock("@agenta/entities/workflow", async (original) => {
     const {atom} = await import("jotai")
     const actual = await original<typeof import("@agenta/entities/workflow")>()
-    const clean = atom(false)
+    const dirty = atom(false)
+    fx.setDirty = (next) => store.set(dirty, next)
     const workflowId = atom("wf-1")
     return {
         ...actual,
@@ -83,8 +86,14 @@ vi.mock("@agenta/entities/workflow", async (original) => {
             ...actual.workflowMolecule,
             selectors: {
                 ...actual.workflowMolecule.selectors,
-                isDirty: () => clean,
+                isDirty: () => dirty,
                 workflowId: () => workflowId,
+            },
+            actions: {
+                ...actual.workflowMolecule.actions,
+                discard: atom(null, (_get, _set, revisionId: string) => {
+                    fx.discarded.push(revisionId)
+                }),
             },
         },
     }
@@ -109,10 +118,18 @@ vi.mock("@agenta/editor/drill-in", async (original) => ({
 }))
 
 import {useSecretsSection} from "../../src/DrillInView/SchemaControls/agentTemplate/sections/SecretsSection"
+import {PhoneSectionsContext} from "../../src/DrillInView/SchemaControls/agentTemplate/phoneSections"
+import {SecretFormDialog, type SecretFormDialogProps} from "../../src/secret/SecretFormDialog"
 import {secretAttachView} from "../../src/secret/views/secretAttachView"
 import {mcpSecretName, secretFormView} from "../../src/secret/views/secretFormView"
 
 import {byText, change, click, findByText, findCurrentCrumb, keyDown, waitFor} from "./domHelpers"
+
+globalThis.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+}
 
 // The view bodies load on first open; load them once up front so no test pays for it.
 beforeAll(async () => {
@@ -131,12 +148,13 @@ const Opener = <P,>({view, params, target}: {view: ViewDef<P>; params: P; target
 }
 
 let root: Root
+let store = createStore()
 let host: HTMLDivElement
 const mount = async (element: ReturnType<typeof createElement>) => {
     await act(async () =>
         root.render(
             <QueryClientProvider client={new QueryClient()}>
-                <Provider store={createStore()}>{element}</Provider>
+                <Provider store={store}>{element}</Provider>
             </QueryClientProvider>,
         ),
     )
@@ -188,11 +206,13 @@ beforeEach(() => {
     host = document.createElement("div")
     document.body.append(host)
     root = createRoot(host)
+    store = createStore()
     writer.agent = {sandbox: {kind: "local", credentials: []}}
     writer.schema = null
     writer.readOnly = false
     writer.update = vi.fn((next) => {
         writer.agent = next(writer.agent)
+        return true
     })
     Object.assign(fx, {
         project: [billing, githubBot],
@@ -205,6 +225,7 @@ beforeEach(() => {
         saved: [],
         saveStatus: null,
         order: [],
+        discarded: [],
     })
 })
 
@@ -441,14 +462,25 @@ describe("New secret", () => {
     })
 })
 
-const Section = ({bindings}: {bindings: Parameters<typeof useSecretsSection>[0]["bindings"]}) => {
+const PHONE = {shownKey: "secrets", show: () => undefined}
+
+const Section = ({
+    bindings,
+    saveDraft,
+}: Pick<Parameters<typeof useSecretsSection>[0], "bindings" | "saveDraft">) => {
     const section = useSecretsSection({
         bindings,
         revisionId: "rev-1",
         canEditSecrets: true,
         openAttach: () => undefined,
+        saveDraft,
     })
-    return section ? <>{section.content}</> : null
+    return section ? (
+        <>
+            {section.notice}
+            {section.content}
+        </>
+    ) : null
 }
 
 describe("Remove a secret attachment ", () => {
@@ -473,6 +505,86 @@ describe("Remove a secret attachment ", () => {
         expect(fx.commits).toHaveLength(0)
         await click(saveButton("Cancel"))
         await waitFor(() => expect(document.body.textContent).not.toContain("from this agent?"))
+    })
+})
+
+describe("an agent that changes while Remove is open", () => {
+    it("keeps the dialog and says to save first", async () => {
+        const binding = {secret: {slug: "billing-prod"}, binding: {type: "env" as const, name: "K"}}
+        await mount(<Section bindings={[binding]} />)
+        await click(document.querySelector('button[aria-label="Remove K"]'))
+        await act(async () => fx.setDirty(true))
+        await click(saveButton("Remove"))
+        await findByText("Save or discard the agent changes first.")
+        expect(document.body.textContent).toContain("Remove K from this agent?")
+        expect(fx.commits).toHaveLength(0)
+    })
+})
+
+const isDiscard = (button: Element) => button.textContent === "Discard"
+
+describe("the phone banner of an agent with unsaved changes", () => {
+    it("asks before Discard, since it drops every change of the agent", async () => {
+        const saveDraft = vi.fn(async () => false)
+        await mount(
+            <PhoneSectionsContext.Provider value={PHONE}>
+                <Section bindings={[]} saveDraft={saveDraft} />
+            </PhoneSectionsContext.Provider>,
+        )
+        await act(async () => fx.setDirty(true))
+        await findByText("Save or discard first.")
+        // A save that failed leaves the banner, ready for another try.
+        await click(saveButton("Save"))
+        await click(saveButton("Save"))
+        expect(saveDraft).toHaveBeenCalledTimes(2)
+
+        await click(saveButton("Discard"))
+        await findByText("Discard all unsaved changes?")
+        expect(fx.discarded).toEqual([])
+        await click(saveButton("Cancel"))
+        expect(fx.discarded).toEqual([])
+        await click(saveButton("Discard"))
+        await click([...document.querySelectorAll("button")].findLast(isDiscard))
+        await waitFor(() => expect(fx.discarded).toEqual(["rev-1"]))
+    })
+})
+
+describe("The secret dialog of Settings", () => {
+    const show = (props: Partial<SecretFormDialogProps>) =>
+        mount(<SecretFormDialog onClosed={() => undefined} {...props} />)
+
+    it("an edit keeps Save off until a change", async () => {
+        await show({secretId: "s1"})
+        expect(saveButton("Save")!.disabled).toBe(true)
+        await change(document.querySelector("textarea")!, "new-value")
+        expect(saveButton("Save")!.disabled).toBe(false)
+    })
+
+    it("a failed save's toast leaves with the dialog", async () => {
+        fx.saveStatus = 500
+        await mount(
+            <PaneShell layout={{kind: "page"}}>
+                <SecretFormDialog secretId="s1" onClosed={() => undefined} />
+            </PaneShell>,
+        )
+        await change(document.querySelector("textarea")!, "new-value")
+        await click(saveButton("Save"))
+        await findByText("Retry")
+        await mount(<PaneShell layout={{kind: "page"}}>{null}</PaneShell>)
+        await waitFor(() => expect(byText("Retry")).toBeUndefined())
+    })
+
+    it.each([
+        ["Only me", "user"],
+        ["Project", undefined],
+    ])("a new secret for %s is saved with that owner", async (choice, ownerKind) => {
+        await show({owners: ["user", "project"]})
+        await change(document.querySelector("input")!, "CRM_TOKEN")
+        await change(document.querySelector("textarea")!, "crm-value")
+        await click(byText(choice))
+        await click(saveButton("Create secret"))
+        await waitFor(() => expect(fx.saved).toHaveLength(1))
+        expect(fx.saved[0]!.ownerKind).toBe(ownerKind)
     })
 })
 

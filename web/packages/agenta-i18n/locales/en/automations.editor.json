@@ -56,7 +56,7 @@
     "errPickAgent": "Pick the agent this automation runs",
     "errChooseWhen": "Choose when this automation runs",
     "errChooseEvent": "Choose the event this automation runs on",
-    "errAgentLoadFailed": "Couldn't load this agent. Reload the page and try again.",
+    "errAgentLoadFailed": "Could not load this agent.",
     "createFailed": "Could not create this automation",
     "createFailedReconnect": "Could not create this automation. Reconnect the app and try again.",
     "createdOn": "Automation created. It's on and will run at its next time.",

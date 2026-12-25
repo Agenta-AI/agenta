@@ -25,5 +25,6 @@
     "noSkills": "还没有 Skill",
     "noSkillsHint": "创建一个 Skill。它会添加到这个 Agent 和 Skill 注册表。",
     "noMatch": "没有与搜索匹配的 Skill",
-    "noMatchHint": "试试其他名称。"
+    "noMatchHint": "试试其他名称。",
+    "byAgenta": "Agenta"
 }

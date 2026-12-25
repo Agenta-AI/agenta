@@ -22,7 +22,7 @@ import {useAtomValue} from "jotai"
 
 import {removableRow} from "./IntegrationRows"
 import {customMcpEndpoints, findMcpIndex, mcpItemNeedsRepair, mcpItemRef} from "./mcpRail"
-import {needsSetupStatus} from "./needsSetup"
+import {withRequirement} from "./needsSetup"
 import {statusBadge, type ItemRowStatus} from "./statusBadge"
 import {useAgentRequirements} from "./useAgentRequirements"
 import type {McpRepairViewParams} from "./views/mcpRepairView"
@@ -112,12 +112,7 @@ export function McpServersSectionBody({
                     (query.isPending && prefix ? `${prefix}_` : prefix) ||
                     slug ||
                     t("entityUi.itemDescriptors.mcpServer")
-                const saved = statusFor(item, index)
-                // An entry that cannot be read comes first, then what blocks a run.
-                const status =
-                    saved?.tone === "invalid" || !row.requirement
-                        ? saved
-                        : needsSetupStatus(row.requirement)
+                const status = withRequirement(statusFor(item, index), row.requirement)
                 return (
                     <ListRow
                         key={index}

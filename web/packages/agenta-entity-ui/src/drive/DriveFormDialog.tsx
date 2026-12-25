@@ -31,7 +31,7 @@ export interface DriveFormDialogProps {
  */
 export const DriveFormDialog = ({mount, onSaved, onClosed}: DriveFormDialogProps) => {
     const t = useT(commonCatalog, driveFormCatalog)
-    const toast = usePaneToast()
+    const toast = usePaneToast(mount?.id ?? TOAST_ID)
     const projectId = useAtomValue(projectIdAtom) ?? ""
     const editing = Boolean(mount)
     const [open, setOpen] = useState(true)
@@ -43,11 +43,10 @@ export const DriveFormDialog = ({mount, onSaved, onClosed}: DriveFormDialogProps
     const [saving, setSaving] = useState(false)
 
     const trimmedName = name.trim()
-    const canSave = Boolean(trimmedName && slug) && !slugError && !saving
-    const close = () => {
-        toast.dismiss(TOAST_ID)
-        setOpen(false)
-    }
+    const trimmedDescription = description.trim() || null
+    const changed =
+        !mount || trimmedName !== mount.name || trimmedDescription !== (mount.description || null)
+    const canSave = Boolean(trimmedName && slug) && changed && !slugError && !saving
 
     const onChangeName = (next: string) => {
         setName(next)
@@ -61,7 +60,7 @@ export const DriveFormDialog = ({mount, onSaved, onClosed}: DriveFormDialogProps
         if (!canSave) return
         toast.dismiss(TOAST_ID)
         setSaving(true)
-        const fields = {name: trimmedName, description: description.trim() || null}
+        const fields = {name: trimmedName, description: trimmedDescription}
         try {
             const saved = mount
                 ? await editMount({projectId, mountId: mount.id, ...fields})
@@ -96,7 +95,7 @@ export const DriveFormDialog = ({mount, onSaved, onClosed}: DriveFormDialogProps
             saving={saving}
             canSave={canSave}
             onSave={() => void save()}
-            onClose={close}
+            onClose={() => setOpen(false)}
             onClosed={onClosed}
         >
             <form

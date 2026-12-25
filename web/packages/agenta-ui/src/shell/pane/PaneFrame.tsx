@@ -50,6 +50,8 @@ export interface PaneFrameProps {
     label: string
     /** Escape at the root, or a click on the scrim. The host asks its leave guard. */
     onClose: () => void
+    /** Default true. False: Escape at the root leaves a docked pane open. A floating one closes. */
+    escapeClosesDocked?: boolean
     /** Default true. False for a pane that opens with its page. */
     focusOnOpen?: boolean
     /** The pane, for a host that moves the focus into it (a header icon that swaps its content). */
@@ -72,6 +74,7 @@ export function PaneFrame({
     floatTopClass = "top-0",
     label,
     onClose,
+    escapeClosesDocked = true,
     focusOnOpen = true,
     paneRef,
     returnFocusIds,
@@ -248,7 +251,7 @@ export function PaneFrame({
                 data-state={state}
                 data-moving={moving || undefined}
                 data-unfull={unfull || undefined}
-                onKeyDown={closeOnEscape}
+                onKeyDown={kind === "floating" || escapeClosesDocked ? closeOnEscape : undefined}
                 style={
                     covers
                         ? undefined

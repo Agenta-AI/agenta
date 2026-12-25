@@ -102,29 +102,27 @@ export function GroupLabel({
 const ADD_CLASS = "size-control-xs shrink-0"
 
 function LabelAction({action}: {action: GroupLabelAction}) {
-    const off = Boolean(action.disabledReason)
     switch (action.kind) {
         case "add":
             return (
-                <SimpleTooltip title={action.disabledReason ?? action.label}>
-                    <Button
-                        variant="ghost"
-                        size="icon-compact"
-                        className={cn(ADD_CLASS, off && "opacity-50")}
-                        aria-label={action.label}
-                        aria-disabled={off || undefined}
-                        onClick={off ? undefined : action.onSelect}
-                    >
-                        <PlusIcon aria-hidden />
-                    </Button>
-                </SimpleTooltip>
+                <LoadingButton
+                    variant="ghost"
+                    size="icon-compact"
+                    className={ADD_CLASS}
+                    aria-label={action.label}
+                    tooltip={action.label}
+                    disabledReason={action.disabledReason}
+                    onClick={action.onSelect}
+                >
+                    <PlusIcon aria-hidden />
+                </LoadingButton>
             )
         case "add-menu":
             return (
                 <DropdownMenu>
                     <SimpleTooltip title={action.disabledReason ?? action.label}>
                         <span className="inline-flex shrink-0">
-                            <DropdownMenuTrigger asChild disabled={off}>
+                            <DropdownMenuTrigger asChild disabled={Boolean(action.disabledReason)}>
                                 <Button
                                     variant="ghost"
                                     size="icon-compact"
@@ -141,19 +139,18 @@ function LabelAction({action}: {action: GroupLabelAction}) {
             )
         case "text":
             return (
-                <SimpleTooltip title={action.disabledReason ?? action.tooltip}>
-                    <LoadingButton
-                        variant="ghost"
-                        size="xs"
-                        className={cn("shrink-0", off && "opacity-50")}
-                        loading={action.busy}
-                        aria-disabled={off || undefined}
-                        onClick={off ? undefined : action.onSelect}
-                    >
-                        {action.icon}
-                        {action.label}
-                    </LoadingButton>
-                </SimpleTooltip>
+                <LoadingButton
+                    variant="ghost"
+                    size="xs"
+                    className="shrink-0"
+                    loading={action.busy}
+                    disabledReason={action.disabledReason}
+                    tooltip={action.tooltip}
+                    onClick={action.onSelect}
+                >
+                    {action.icon}
+                    {action.label}
+                </LoadingButton>
             )
     }
 }

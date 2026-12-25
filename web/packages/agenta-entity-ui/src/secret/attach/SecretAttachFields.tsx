@@ -6,6 +6,7 @@ import accountsCatalog from "@agenta/i18n/catalogs/entityUi.accounts"
 import secretAttachmentCatalog from "@agenta/i18n/catalogs/entityUi.secretAttachment"
 import secretViewsCatalog from "@agenta/i18n/catalogs/entityUi.secretViews"
 import {Banner, ScopeChip} from "@agenta/ui/composed"
+import {usePaneFeatures} from "@agenta/ui/pane"
 import {
     Field,
     Input,
@@ -18,9 +19,9 @@ import {
 } from "@agenta/ui/ui"
 import {Plus, Robot, Vault} from "@phosphor-icons/react"
 
+import {OwnerScopeField, SCOPE_OF_OWNER} from "../../accounts/OwnerScopeField"
 import type {AgentSecretRequestSeed} from "../agentSecretRules"
 import {SecretCreateFields} from "../SecretCreateFields"
-import {OwnerScopeField, SCOPE_OF_OWNER} from "../../accounts/OwnerScopeField"
 
 import {SecretAttachSkeleton} from "./SecretAttachSkeleton"
 import {NEW_SECRET} from "./secretChoice"
@@ -47,6 +48,7 @@ export function SecretAttachFields({
     onCreateNew?: () => void
 }) {
     const t = useT(secretAttachmentCatalog, secretViewsCatalog, accountsCatalog)
+    const {scopeChip} = usePaneFeatures()
     const nameRef = useRef<HTMLInputElement>(null)
     const valueRef = useRef<HTMLTextAreaElement>(null)
     const creating = form.choice.kind === "new"
@@ -92,7 +94,7 @@ export function SecretAttachFields({
                                 <span className="flex min-w-0 items-center gap-2">
                                     {vault}
                                     <span className="min-w-0 truncate">{picked.name}</span>
-                                    {picked.owner === "user" ? (
+                                    {picked.owner === "user" && scopeChip ? (
                                         <ScopeChip
                                             value="me"
                                             tooltip={t("entityUi.secretViews.onlyYouLine")}
@@ -120,7 +122,9 @@ export function SecretAttachFields({
                             >
                                 {vault}
                                 <span className="min-w-0 truncate">{entry.name}</span>
-                                <ScopeChip value={SCOPE_OF_OWNER[entry.ownerKind]} />
+                                {scopeChip ? (
+                                    <ScopeChip value={SCOPE_OF_OWNER[entry.ownerKind]} />
+                                ) : null}
                             </SelectItem>
                         ))}
                         {form.canCreate ? (

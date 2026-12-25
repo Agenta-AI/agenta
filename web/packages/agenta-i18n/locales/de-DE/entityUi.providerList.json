@@ -14,5 +14,10 @@
     "emptyDescription": "Fügen Sie einen Anbieter hinzu, damit Ihre Agents seine Modelle nutzen können.",
     "noBuiltinModels": "Derzeit keine Modelle.",
     "noMatchTitle": "Keine Anbieter für „{{query}}“",
-    "noMatchDescription": "Versuchen Sie einen anderen Namen."
+    "noMatchDescription": "Versuchen Sie einen anderen Namen.",
+    "connectionRemoved": "Diese Verbindung ist nicht mehr vorhanden.",
+    "connectionLoading": "Verbindung wird geladen",
+    "organization": "Organisation",
+    "agentsOnly": "Nur Agents",
+    "organizationAgentsOnly": "Verbindungen der Organisation funktionieren nur in Agents. Verwenden Sie hier eine Verbindung dieses Projekts."
 }

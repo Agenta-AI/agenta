@@ -1,64 +1,63 @@
-// Flat-JSON primitive handling for the custom-secret table: values stay native
-// (string/number/boolean/null) so the type survives the round-trip.
-import {inferLogicalType, type LogicalType} from "@agenta/shared/utils"
-
-export type PrimitiveType = "string" | "number" | "boolean" | "null"
+/**
+ * The fields of a JSON secret as the person edits them: the text and its type. The native value is
+ * made on save, so a number that is half typed stays on screen and never becomes a 0.
+ */
+export const PRIMITIVE_TYPES = ["string", "number", "boolean", "null"] as const
+export type PrimitiveType = (typeof PRIMITIVE_TYPES)[number]
 export type PrimitiveValue = string | number | boolean | null
 
 export interface KvRow {
     key: string
-    value: PrimitiveValue
+    type: PrimitiveType
+    text: string
 }
 
-export const PRIMITIVE_TYPES: PrimitiveType[] = ["string", "number", "boolean", "null"]
+export const EMPTY_ROW: KvRow = {key: "", type: "string", text: ""}
 
-/** Narrow the shared LogicalType down to our flat primitive set. */
-export const primitiveTypeOf = (value: PrimitiveValue): PrimitiveType => {
-    const t = inferLogicalType(value) as LogicalType
-    return t === "string" || t === "number" || t === "boolean" || t === "null" ? t : "string"
+const typeOf = (value: unknown): PrimitiveType => {
+    if (value === null) return "null"
+    if (typeof value === "number") return "number"
+    return typeof value === "boolean" ? "boolean" : "string"
 }
 
-/**
- * Re-coerce a value when the user switches its type in the grid. Rules:
- *   → string:  null → ""; boolean → "true"/"false"; else String(value)
- *   → number:  boolean true → 1, false → 0; null → 0; else parse, NaN → 0
- *   → boolean: string → empty/"false"/"False" are false, rest true;
- *              number → empty/0 are false, rest true; null → false
- *   → null:    always null
- */
-export const coerceToType = (value: PrimitiveValue, type: PrimitiveType): PrimitiveValue => {
+/** One row per field; none for a value that is not an object. */
+export const objectToRows = (value: unknown): KvRow[] =>
+    value && typeof value === "object" && !Array.isArray(value)
+        ? Object.entries(value).map(([key, field]) => ({
+              key,
+              type: typeOf(field),
+              text: field === null ? "" : String(field),
+          }))
+        : []
+
+/** The row with another type. The text stays when the new type can read it. */
+export const retypeRow = (row: KvRow, type: PrimitiveType): Pick<KvRow, "type" | "text"> => {
     switch (type) {
         case "string":
-            if (value === null) return ""
-            return String(value)
-        case "number": {
-            if (typeof value === "boolean") return value ? 1 : 0
-            if (value === null) return 0
-            const n = Number(value)
-            return Number.isFinite(n) ? n : 0
-        }
+            return {type, text: row.text}
+        case "number":
+            if (row.type === "boolean") return {type, text: row.text === "true" ? "1" : "0"}
+            return {type, text: isNumber(row.text) ? row.text : ""}
         case "boolean":
-            if (typeof value === "boolean") return value
-            if (value === null) return false
-            if (typeof value === "number") return value !== 0
-            return value !== "" && value.toLowerCase() !== "false"
+            if (row.type === "number") return {type, text: String(Number(row.text) !== 0)}
+            return {type, text: String(row.text !== "" && row.text.toLowerCase() !== "false")}
         case "null":
-            return null
+            return {type, text: ""}
     }
 }
 
-/** The editable text shown for a primitive value in the grid. */
-export const valueToText = (value: PrimitiveValue): string => (value === null ? "" : String(value))
+const isNumber = (text: string): boolean => text.trim() !== "" && Number.isFinite(Number(text))
 
-/** Parse the grid's text input back to a native value for the given type. */
-export const textToValue = (text: string, type: PrimitiveType): PrimitiveValue => {
+/** A named number field that does not hold a number yet. */
+export const isNumberMissing = ({key, type, text}: KvRow): boolean =>
+    key.trim() !== "" && type === "number" && !isNumber(text)
+
+const valueOf = ({type, text}: KvRow): PrimitiveValue => {
     switch (type) {
         case "string":
             return text
-        case "number": {
-            const n = Number(text)
-            return Number.isFinite(n) ? n : 0
-        }
+        case "number":
+            return Number(text)
         case "boolean":
             return text === "true"
         case "null":
@@ -67,16 +66,6 @@ export const textToValue = (text: string, type: PrimitiveType): PrimitiveValue =
 }
 
 export const rowsToObject = (rows: KvRow[]): Record<string, PrimitiveValue> =>
-    Object.fromEntries(rows.filter((r) => r.key.trim()).map((r) => [r.key.trim(), r.value]))
-
-const isPrimitive = (value: unknown): value is PrimitiveValue =>
-    value === null || ["string", "number", "boolean"].includes(typeof value)
-
-/** One row per field; none for a value that is not an object. */
-export const objectToRows = (value: unknown): KvRow[] =>
-    value && typeof value === "object" && !Array.isArray(value)
-        ? Object.entries(value).map(([key, field]) => ({
-              key,
-              value: isPrimitive(field) ? field : String(field),
-          }))
-        : []
+    Object.fromEntries(
+        rows.filter((row) => row.key.trim()).map((row) => [row.key.trim(), valueOf(row)]),
+    )

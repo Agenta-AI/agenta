@@ -1,5 +1,5 @@
 /** The connect view asks "Who can use it" with the address, and signs in for that owner. */
-import {act, createElement} from "react"
+import {act, createElement, useState} from "react"
 
 import {
     detectedAuthMode,
@@ -16,7 +16,7 @@ import {
     type McpConnectViewParams,
 } from "../../src/DrillInView/SchemaControls/agentTemplate/views/mcpConnectView"
 
-import {byText, click, findByText} from "./domHelpers"
+import {byText, click, findByText, waitFor} from "./domHelpers"
 
 const {useMcpConnectJourney} = vi.hoisted(() => ({useMcpConnectJourney: vi.fn()}))
 
@@ -78,30 +78,37 @@ const journeyState = (status: McpJourneyStatus): McpJourneyState => ({
     status,
 })
 
-const stubJourney = (state: McpJourneyState) =>
-    useMcpConnectJourney.mockImplementation(() => ({
-        state,
-        popupName: "mcp_consent",
-        expectsConsent: true,
-        setUrl: vi.fn(),
-        editUrl: vi.fn(),
-        submitUrl: vi.fn(),
-        setName: vi.fn(),
-        selectAuthMode: vi.fn(),
-        submitName: vi.fn(),
-        toggleScope: vi.fn(),
-        setOauthClient: vi.fn(),
-        reloadSavedOauthConfig: vi.fn(),
-        submitScopes: vi.fn(),
-        startScopeDiscovery: vi.fn(),
-        submitManualCredential: vi.fn(),
-        skipAuthentication: vi.fn(),
-        finish: vi.fn(),
-        cancel: vi.fn(),
-        cancelConsent: vi.fn(),
-        retry: vi.fn(),
-        abandonAttempt: vi.fn(),
-    }))
+const finish = vi.fn()
+/** Moves the journey that the view shows to another status. */
+let move: (state: McpJourneyState) => void
+const stubJourney = (initial: McpJourneyState) =>
+    useMcpConnectJourney.mockImplementation(() => {
+        const [state, setState] = useState(initial)
+        move = setState
+        return {
+            state,
+            popupName: "mcp_consent",
+            expectsConsent: true,
+            setUrl: vi.fn(),
+            editUrl: vi.fn(),
+            submitUrl: vi.fn(),
+            setName: vi.fn(),
+            selectAuthMode: vi.fn(),
+            submitName: vi.fn(),
+            toggleScope: vi.fn(),
+            setOauthClient: vi.fn(),
+            reloadSavedOauthConfig: vi.fn(),
+            submitScopes: vi.fn(),
+            startScopeDiscovery: vi.fn(),
+            submitManualCredential: vi.fn(),
+            skipAuthentication: vi.fn(),
+            finish,
+            cancel: vi.fn(),
+            cancelConsent: vi.fn(),
+            retry: vi.fn(),
+            abandonAttempt: vi.fn(),
+        }
+    })
 
 const Opener = ({params}: {params: McpConnectViewParams}) => {
     const stack = useViewStack()
@@ -200,5 +207,32 @@ describe("Connect server, who can use it", () => {
         await findByText("", '[data-testid="mcp-connect-journey"]')
         expect(radio("Only me")).toBeUndefined()
         expect(lastOwner()).toBe("project")
+    })
+})
+
+describe("a credential that is stored and not yet a connection", () => {
+    const back = () => document.querySelector<HTMLElement>('button[aria-label="Back to Agent"]')
+
+    it("lets nobody leave, then hands the connection over and leaves", async () => {
+        stubJourney(journeyState("naming"))
+        const onConnected = vi.fn()
+        const onLeft = vi.fn()
+        await openWith({onConnected, onLeft})
+        await findByText("", '[data-testid="mcp-connect-journey"]')
+        await act(async () => move(journeyState("saving")))
+        await findByText("", '[data-testid="mcp-connect-waiting"]')
+        expect(finish).toHaveBeenCalled()
+        await click(back())
+        expect(document.querySelector('[data-testid="mcp-connect-waiting"]')).toBeTruthy()
+
+        const made = {id: "id-1", slug: "linear", name: "linear", owner: "project" as const}
+        const connect = useMcpConnectJourney.mock.calls.at(-1)?.[0]?.onConnected
+        await act(async () => {
+            move(journeyState("connected"))
+            connect(made)
+        })
+        await waitFor(() => expect(onConnected).toHaveBeenCalledWith(made))
+        expect(document.querySelector('[data-testid="mcp-connect-journey"]')).toBeNull()
+        expect(onLeft).not.toHaveBeenCalled()
     })
 })
