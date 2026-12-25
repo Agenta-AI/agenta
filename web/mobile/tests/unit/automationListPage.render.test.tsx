@@ -140,6 +140,25 @@ it("keeps the rows of one kind and names the failure of the other, in every view
     }
 })
 
+it("shows one centred block when nothing loaded, and Retry reads each failed thing once", () => {
+    const failed = (onRetry: () => void) => ({kind: "error" as const, title: "", onRetry})
+    const [schedules, events, agent] = [vi.fn(), vi.fn(), vi.fn()]
+    const {rerender} = render(
+        <Page load={{schedules: failed(schedules), events: failed(events)}} />,
+    )
+    const block = () => screen.getByRole("alert")
+    expect(block().dataset.slot).toBe("empty")
+    expect(block().textContent).toContain("Could not load automations")
+    expect(screen.queryByRole("textbox")).toBeNull()
+    fireEvent.click(screen.getByRole("button", {name: "Retry"}))
+    expect(schedules).toHaveBeenCalledTimes(1)
+    expect(events).toHaveBeenCalledTimes(1)
+    // The agent under both lists did not load: one read, not two.
+    rerender(<Page load={{schedules: failed(agent), events: failed(agent)}} />)
+    fireEvent.click(screen.getByRole("button", {name: "Retry"}))
+    expect(agent).toHaveBeenCalledTimes(1)
+})
+
 it("shows every automation at a phone width, where no List/Cards switch is on screen", () => {
     vi.stubGlobal("matchMedia", () => ({
         matches: true,

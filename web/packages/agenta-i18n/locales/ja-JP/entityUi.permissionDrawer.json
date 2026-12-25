@@ -15,7 +15,6 @@
     "noDescription": "説明なし",
     "noToolsMatch": "「{{query}}」に一致するツールはありません",
     "tryAnotherName": "別の名前をお試しください。",
-    "clearSearch": "検索をクリア",
     "retry": "再試行",
     "loadingTools": "ツールを読み込んでいます",
     "noTools": "ツールがありません"

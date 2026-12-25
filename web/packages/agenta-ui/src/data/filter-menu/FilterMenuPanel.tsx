@@ -10,6 +10,7 @@ import {
 
 import {useMediaQuery} from "../../foundation/hooks/useMediaQuery"
 import {cn} from "../../foundation/utils/cn"
+import {GlideList} from "../../primitives/menu-glide"
 
 import {FilterMenuFlyoutBody} from "./FilterMenuFlyoutBody"
 import {FilterMenuRow, selectedValues, summaryLabel} from "./FilterMenuRow"
@@ -55,10 +56,10 @@ export const ResetRow = ({
                 // Preflight is off app-wide, so the <button> reset is restated here.
                 "box-border appearance-none border-0 bg-transparent font-[inherit]",
                 "flex w-full min-h-8 items-center gap-2 rounded-control-sm px-2 py-1 text-left",
-                "text-label text-muted-foreground outline-none transition-colors",
+                "text-label text-muted-foreground outline-none transition-colors focus-ring-inset",
                 disabled
                     ? "cursor-default opacity-45"
-                    : "cursor-pointer hover:bg-accent hover:text-foreground focus-visible:bg-accent focus-visible:text-foreground",
+                    : "cursor-pointer hover:bg-accent hover:text-foreground",
             )}
         >
             <span className="flex size-4 shrink-0 items-center justify-center">
@@ -258,8 +259,8 @@ export const FilterMenuPanel = ({
                         className={cn(
                             "box-border cursor-pointer appearance-none border-0 bg-transparent font-[inherit]",
                             "flex min-w-0 flex-1 min-h-8 items-center gap-2 rounded-control-sm px-2 py-1 text-left",
-                            "text-label font-medium text-foreground outline-none transition-colors",
-                            "hover:bg-accent focus-visible:bg-accent",
+                            "text-label font-medium text-foreground outline-none transition-colors focus-ring-inset",
+                            "hover:bg-accent",
                         )}
                     >
                         <ArrowLeftIcon size={14} aria-hidden className="shrink-0" />
@@ -325,65 +326,76 @@ export const FilterMenuPanel = ({
                     {t("ui.controls.nothingMatches", {term: query.trim()})}
                 </p>
             ) : (
-                blocks.map((block, index) => (
-                    <div
-                        key={block.key}
-                        // No rule and no gap between the blocks: the sort and group rows are the
-                        // same kind of thing as the filters above them, so the rows run on at a
-                        // 32 px pitch (A10). Only the last block keeps the panel's 4 px foot.
-                        className={cn("flex flex-col px-1", index === blocks.length - 1 && "pb-1")}
-                    >
-                        {block.entries.map((entry) =>
-                            isFilterMenuToggle(entry.section) ? (
-                                <FilterMenuToggleRow
-                                    key={entry.section.key}
-                                    item={entry.section}
-                                    tabIndex={0}
-                                    onMouseEnter={closeNow}
-                                    rowRef={(node) => rowRefs.current.set(entry.section.key, node)}
-                                    onKeyDown={onRowKeyDown(entry.section.key)}
-                                />
-                            ) : (
-                                <FilterMenuRow
-                                    key={entry.section.key}
-                                    section={entry.section}
-                                    options={entry.options}
-                                    open={openKey === entry.section.key}
-                                    autoFocusOptions={openedByKeyboard}
-                                    inline={drilldown}
-                                    onActivate={() => setDrillKey(entry.section.key)}
-                                    onHoverOpen={() => openByHover(entry.section.key)}
-                                    onHoverLeave={scheduleClose}
-                                    onOpenChange={(next) => {
-                                        // A flyout the keyboard opened took focus into itself, and
-                                        // `onCloseAutoFocus` is prevented, so closing it would drop
-                                        // focus on <body>. The row it came from gets it back.
-                                        if (
-                                            !next &&
-                                            openedByKeyboard &&
-                                            openKey === entry.section.key
-                                        )
-                                            restoreFocus(entry.section.key)
-                                        setOpenKey((current) => {
-                                            if (next) return entry.section.key
-                                            // The row being closed is not always the row that just
-                                            // opened: moving the pointer to a new row opens that one
-                                            // and only then does the old flyout report itself shut.
-                                            // Honouring that late close would wipe the new key.
-                                            return current === entry.section.key ? null : current
-                                        })
-                                    }}
-                                    flyoutSide={flyoutSide}
-                                    flyoutAlign={flyoutAlign}
-                                    flyoutSideOffset={flyoutSideOffset}
-                                    tabIndex={0}
-                                    rowRef={(node) => rowRefs.current.set(entry.section.key, node)}
-                                    onKeyDown={onRowKeyDown(entry.section.key)}
-                                />
-                            ),
-                        )}
-                    </div>
-                ))
+                <GlideList className="flex flex-col">
+                    {blocks.map((block, index) => (
+                        <div
+                            key={block.key}
+                            // No rule and no gap between the blocks: the sort and group rows are the
+                            // same kind of thing as the filters above them, so the rows run on at a
+                            // 32 px pitch (A10). Only the last block keeps the panel's 4 px foot.
+                            className={cn(
+                                "flex flex-col px-1",
+                                index === blocks.length - 1 && "pb-1",
+                            )}
+                        >
+                            {block.entries.map((entry) =>
+                                isFilterMenuToggle(entry.section) ? (
+                                    <FilterMenuToggleRow
+                                        key={entry.section.key}
+                                        item={entry.section}
+                                        tabIndex={0}
+                                        onMouseEnter={closeNow}
+                                        rowRef={(node) =>
+                                            rowRefs.current.set(entry.section.key, node)
+                                        }
+                                        onKeyDown={onRowKeyDown(entry.section.key)}
+                                    />
+                                ) : (
+                                    <FilterMenuRow
+                                        key={entry.section.key}
+                                        section={entry.section}
+                                        options={entry.options}
+                                        open={openKey === entry.section.key}
+                                        autoFocusOptions={openedByKeyboard}
+                                        inline={drilldown}
+                                        onActivate={() => setDrillKey(entry.section.key)}
+                                        onHoverOpen={() => openByHover(entry.section.key)}
+                                        onHoverLeave={scheduleClose}
+                                        onOpenChange={(next) => {
+                                            // A flyout the keyboard opened took focus into itself, and
+                                            // `onCloseAutoFocus` is prevented, so closing it would drop
+                                            // focus on <body>. The row it came from gets it back.
+                                            if (
+                                                !next &&
+                                                openedByKeyboard &&
+                                                openKey === entry.section.key
+                                            )
+                                                restoreFocus(entry.section.key)
+                                            setOpenKey((current) => {
+                                                if (next) return entry.section.key
+                                                // The row being closed is not always the row that just
+                                                // opened: moving the pointer to a new row opens that one
+                                                // and only then does the old flyout report itself shut.
+                                                // Honouring that late close would wipe the new key.
+                                                return current === entry.section.key
+                                                    ? null
+                                                    : current
+                                            })
+                                        }}
+                                        flyoutSide={flyoutSide}
+                                        flyoutAlign={flyoutAlign}
+                                        flyoutSideOffset={flyoutSideOffset}
+                                        tabIndex={0}
+                                        rowRef={(node) =>
+                                            rowRefs.current.set(entry.section.key, node)
+                                        }
+                                        onKeyDown={onRowKeyDown(entry.section.key)}
+                                    />
+                                ),
+                            )}
+                        </div>
+                    ))}
+                </GlideList>
             )}
 
             {onReset ? (

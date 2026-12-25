@@ -1,5 +1,5 @@
-import {PaneBody} from "@agenta/ui/pane"
-import {ModelPickerList} from "@agenta/ui/select-llm-provider"
+import {PaneBody, PaneFooter} from "@agenta/ui/pane"
+import {ManageProvidersButton, ModelPickerList} from "@agenta/ui/select-llm-provider"
 import {defineView} from "@agenta/ui/view-stack"
 
 import {providerListView} from "../../../../secretProvider/views/providerViews"
@@ -21,8 +21,12 @@ export const modelView = defineView<ModelViewParams>({
                     // The view brings its own list, so a search typed here would be lost.
                     disabled
                     onChange={() => undefined}
-                    onManageProviders={() =>
-                        void nav.push?.(providerListView, {}, {kind: "project"})
+                />
+                <PaneFooter
+                    row={
+                        <ManageProvidersButton
+                            onClick={() => void nav.push?.(providerListView, {}, {kind: "project"})}
+                        />
                     }
                 />
             </PaneBody>

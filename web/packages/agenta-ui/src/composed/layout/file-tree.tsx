@@ -22,7 +22,7 @@ import {
 import {cn} from "../../foundation/utils/cn"
 import {Button} from "../../primitives/button"
 import {CollapseCaret} from "../../primitives/collapse-caret"
-import {MenuGlide} from "../../primitives/menu-glide"
+import {GlideList} from "../../primitives/menu-glide"
 import {SimpleTooltip} from "../feedback/simple-tooltip"
 
 import {buildFileTree, visibleTreeRows, type FileTreeRow} from "./file-tree-model"
@@ -51,6 +51,7 @@ export interface FileTreeEditing {
     onEdit: (edit: FileTreeEdit | null) => void
     /** The error line of the name field, or null. Asked on Enter and on blur. */
     check: (path: string, edit: FileTreeEdit) => string | null
+    /** The caller opens a new file and gives it the focus; after a rename the row takes it. */
     onSubmit: (path: string, edit: FileTreeEdit) => void
     onRemove: (path: string) => void
     /** Not called for the file's own folder. */
@@ -236,7 +237,8 @@ export function FileTree({
         ) : null
 
     return (
-        <div
+        <GlideList
+            inset
             ref={treeRef}
             id={treeId}
             role="tree"
@@ -251,7 +253,6 @@ export function FileTree({
                 drag?.over === "" && "ring-2 ring-inset ring-ring",
             )}
         >
-            <MenuGlide hover rest={false} />
             {edit?.kind === "new" && edit.folder === "" ? field(0, edit.initial ?? "", edit) : null}
             {rows.map((row) => {
                 if (edit?.kind === "rename" && edit.path === row.path)
@@ -288,7 +289,7 @@ export function FileTree({
                         className={cn(
                             "ag-menu-row group/file relative box-border flex min-w-0 cursor-pointer select-none items-center gap-1.5 rounded-md pr-1 text-label text-foreground outline-none focus-ring-inset",
                             PART.treeRow,
-                            isSelected && "!bg-selected font-medium",
+                            isSelected && "font-medium",
                             drag?.path === row.path && "bg-popover shadow-overlay",
                             drag?.over === row.path && "!bg-accent ring-2 ring-inset ring-ring",
                         )}
@@ -328,7 +329,7 @@ export function FileTree({
                     return [node, field(row.depth + 1, edit.initial ?? `${row.path}/`, edit)]
                 return node
             })}
-        </div>
+        </GlideList>
     )
 }
 
@@ -506,7 +507,9 @@ function NameField({
                     event.stopPropagation()
                     const sent = event.key === "Enter" ? submit() : null
                     if (event.key === "Escape") cancel()
-                    if (done.current) onEnd(sent ?? (edit.kind === "rename" ? edit.path : null))
+                    // A new file takes the focus itself, where the caller opens it.
+                    if (!done.current || (sent && edit.kind === "new")) return
+                    onEnd(sent ?? (edit.kind === "rename" ? edit.path : null))
                 }}
                 className={cn(
                     "box-border w-full min-w-0 rounded-md border border-solid bg-transparent px-2 py-0 font-[inherit] text-label text-foreground placeholder:text-muted-foreground focus-ring-field",

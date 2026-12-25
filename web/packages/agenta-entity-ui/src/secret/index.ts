@@ -3,8 +3,6 @@ export * from "./SecretForm"
 export {
     AgentSecretAttachmentModal,
     type AgentSecretAttachmentModalProps,
-    type AgentSecretAttachmentResult,
-    type AgentSecretAttachmentTarget,
 } from "./AgentSecretAttachmentModal"
 export {
     ENV_NAME,

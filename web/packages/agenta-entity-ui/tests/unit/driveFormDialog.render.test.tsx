@@ -8,16 +8,9 @@ import {act, createElement} from "react"
 import {createRoot} from "react-dom/client"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 
-import {byText, change, click} from "./domHelpers"
-
 const writes = vi.hoisted(() => ({createMount: vi.fn(), editMount: vi.fn()}))
 
 vi.mock("@agenta/entities/drive", () => writes)
-const showToast = vi.hoisted(() => vi.fn())
-vi.mock("@agenta/ui/pane", async (original) => ({
-    ...(await original<object>()),
-    usePaneToast: () => ({show: showToast, dismiss: () => undefined}),
-}))
 
 vi.mock("jotai", async (importOriginal) => ({
     ...(await importOriginal<typeof import("jotai")>()),
@@ -25,6 +18,8 @@ vi.mock("jotai", async (importOriginal) => ({
 }))
 
 import {DriveFormDialog, type DriveFormDialogProps} from "../../src/drive/DriveFormDialog"
+
+import {byText, change, click} from "./domHelpers"
 
 class StubResizeObserver {
     observe() {}
@@ -49,7 +44,6 @@ beforeEach(() => {
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
     writes.createMount.mockReset()
     writes.editMount.mockReset()
-    showToast.mockReset()
     host = document.createElement("div")
     document.body.appendChild(host)
     root = createRoot(host)
@@ -94,9 +88,12 @@ describe("DriveFormDialog", () => {
         await show({onSaved})
         await change(nameInput(), "Price lists")
         await click(byText("Create volume", "button"))
-        const [toast] = showToast.mock.calls[0]
         expect(nameInput().value).toBe("Price lists")
-        await act(async () => toast.action.onSelect())
+        // In the dialog: a toast is behind the modal layer, where a press closes the dialog.
+        const banner = document.querySelector('[role="dialog"] [role="alert"]')
+        expect(banner?.textContent).toContain("Could not save your changes.")
+        await click(banner?.querySelector("button"))
+        expect(document.querySelector('[role="dialog"] [role="alert"]')).toBeNull()
         expect(writes.createMount).toHaveBeenCalledTimes(2)
         expect(onSaved).toHaveBeenCalledTimes(1)
     })

@@ -7,7 +7,15 @@ import channelsPageCatalog from "@agenta/i18n/catalogs/channels.page"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import {PaneBody, PaneFooterSlotContext, PaneInnerView} from "@agenta/ui/pane"
 import {PhoneScreenHeader, useIsPhone} from "@agenta/ui/phone"
-import {Alert, Button, Sheet, SheetContent, SheetTitle, SkeletonBlock} from "@agenta/ui/ui"
+import {
+    Alert,
+    Button,
+    Sheet,
+    SheetContent,
+    SheetTitle,
+    SkeletonBlock,
+    GlideList,
+} from "@agenta/ui/ui"
 import {CaretRight, ChatCircleText, Code} from "@phosphor-icons/react"
 
 import {SettingsCatalogSection, type SettingsCatalogItem} from "../shared/SettingsCatalog"
@@ -427,19 +435,23 @@ const ChannelGroup = ({
             <h3 className="m-0 px-4 pb-1.5 pt-4 text-meta font-medium leading-5 text-muted-foreground">
                 {title}
             </h3>
-            <div className="flex flex-col">{children}</div>
+            <GlideList inset className="flex flex-col">
+                {children}
+            </GlideList>
         </section>
     ) : (
         <section className="flex flex-col gap-2">
             <h3 className="m-0 text-subtitle text-foreground">{title}</h3>
-            {children}
+            <GlideList inset className="flex flex-col gap-2">
+                {children}
+            </GlideList>
         </section>
     )
 
 const ROW_DESKTOP =
-    "box-border flex min-h-row-double w-full items-center gap-3 rounded-md border border-solid border-border-muted bg-background px-3 py-1.5 text-left text-label leading-5"
+    "box-border flex min-h-row-double w-full items-center gap-3 rounded-md border border-solid border-border-muted px-3 py-1.5 text-left text-label leading-5"
 const ROW_PHONE =
-    "box-border flex min-h-row-double w-full items-center gap-3 border-0 border-b border-solid border-border-muted bg-background py-1.5 pl-4 pr-2 text-left text-label leading-5"
+    "box-border flex min-h-row-double w-full items-center gap-3 border-0 border-b border-solid border-border-muted py-1.5 pl-4 pr-2 text-left text-label leading-5"
 
 /** The mark of API and Embed: their production icon on a muted square, a platform logo's size. */
 const PublishMark = ({icon}: {icon: React.ReactElement; phone: boolean}) => (
@@ -496,7 +508,7 @@ const ChannelRow = ({
         return (
             <button
                 type="button"
-                className={`${phone ? ROW_PHONE : ROW_DESKTOP} cursor-pointer font-[inherit] hover:bg-accent`}
+                className={`${phone ? ROW_PHONE : ROW_DESKTOP} ag-menu-row relative cursor-pointer bg-transparent font-[inherit]`}
                 data-testid={testId}
                 onClick={onClick}
             >

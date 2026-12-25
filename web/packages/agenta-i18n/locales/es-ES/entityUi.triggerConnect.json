@@ -1,7 +1,6 @@
 {
     "addAppTrigger": "Añadir un disparador de aplicación",
     "searchIntegrations": "Buscar integraciones…",
-    "popupBlocked": "Ventana emergente bloqueada. Abriendo el inicio de sesión en esta pestaña.",
     "connectTo": "Conectar con {{name}}",
     "name": "Nombre",
     "namePlaceholder": "p. ej., Mi cuenta de {{name}}",

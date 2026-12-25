@@ -247,10 +247,7 @@ export function AddSubagentList({options, load, onAdd, onRemove}: AddSubagentLis
                     icon={<MagnifyingGlass />}
                     title={t("entityUi.addSubagent.noAgentsMatch", {query})}
                     description={t("entityUi.addSubagent.tryDifferentName")}
-                    action={{
-                        label: t("entityUi.addSubagent.clearSearch"),
-                        onSelect: () => setSearch(""),
-                    }}
+                    action={{clearSearch: () => setSearch("")}}
                 />
             ) : null}
         </PaneBody>

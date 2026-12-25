@@ -16,7 +16,7 @@ export {
     useScheduleBuilder,
     type ScheduleBuilderControls,
 } from "./drawers/ScheduleBuilderField"
-export {englishScheduleText, scheduleTextNow} from "./scheduleText"
+export {englishScheduleText, nextRunDate, scheduleTextNow} from "./scheduleText"
 export {MessageComposer} from "./drawers/schedule/MessageComposer"
 export {EventMessageComposer} from "./drawers/subscription/EventMessageComposer"
 export {EventFieldTags} from "./drawers/subscription/EventFieldTags"

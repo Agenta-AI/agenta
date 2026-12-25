@@ -29,7 +29,7 @@ import {
     unarchiveSkill,
 } from "@agenta/skills"
 import {invalidateSkillsListCache} from "@agenta/skills/state"
-import {Banner, RowBadgeView, type RowBadge} from "@agenta/ui/composed"
+import {Banner, ErrorBlock, RowBadgeView, type RowBadge} from "@agenta/ui/composed"
 import {
     PaneBody,
     useIsPanePhone,
@@ -98,17 +98,12 @@ const RegistrySkillViewBody = ({params, nav, readOnly}: ViewProps<RegistrySkillP
 }
 
 function LoadFailed({busy, onRetry}: {busy: boolean; onRetry: () => void}) {
-    const t = useT(skillsEditorCatalog, commonCatalog)
+    const t = useT(skillsEditorCatalog)
     useViewHeader(NO_HEADER)
     useViewForm(NOTHING_TO_SAVE)
     return (
         <PaneBody>
-            <Banner
-                tone="destructive"
-                actions={[{label: t("common.retry"), onSelect: onRetry, busy}]}
-            >
-                {t("skills.editor.loadFailed")}
-            </Banner>
+            <ErrorBlock title={t("skills.editor.loadFailed")} onRetry={onRetry} retrying={busy} />
         </PaneBody>
     )
 }

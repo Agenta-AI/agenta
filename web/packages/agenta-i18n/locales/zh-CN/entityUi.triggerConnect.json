@@ -1,7 +1,6 @@
 {
     "addAppTrigger": "添加应用触发器",
     "searchIntegrations": "搜索集成…",
-    "popupBlocked": "弹出窗口被拦截。正在当前标签页中打开登录页面。",
     "connectTo": "连接到 {{name}}",
     "name": "名称",
     "namePlaceholder": "例如：我的 {{name}} 账户",

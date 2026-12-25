@@ -566,6 +566,25 @@ describe("MCP server repair view", () => {
         expect(connectionSelect()).toBeNull()
     })
 
+    const needsSetup = (reason: string) => {
+        needs.items = [{kind: "mcp_server", reason, blocks_run: false, reference: {slug: "linear"}}]
+        writer.agent = {mcps: [linear]}
+        return openIn(mcpRepairView, {item: mcpItemRef(linear, [linear])!})
+    }
+
+    it("opens the permissions of a saved connection that has a problem", async () => {
+        await needsSetup("turned_off")
+        await findByText("Needs setup")
+        await click(byText("Set permissions"))
+        await findCurrentCrumb("Permissions")
+    })
+
+    it("holds the permissions back while the sign-in is expired", async () => {
+        await needsSetup("needs_sign_in")
+        await findByText("Needs setup")
+        expect(byText("Set permissions")?.closest("button")?.disabled).toBe(true)
+    })
+
     it("says why the saved connection needs setup", async () => {
         needs.items = [
             {

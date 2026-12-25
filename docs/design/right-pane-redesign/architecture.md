@@ -41,19 +41,23 @@ code, so a change of mind is one edit.
 | Marks on the Playground tabs | None | A mark on each tab | the tab list of the Playground host |
 | Narrow window | The pane floats over the page with a scrim | The pane stays docked at 320px | `paneMode` |
 | Unsaved dialog | Keep editing, Discard, Save changes. Skill create has Discard only | ×, Discard, Save changes | `UnsavedChangesDialog` |
-| Error inside a dialog | A destructive banner at the top of the dialog body, under the title and description. The top edge stays, the buttons move down. The reason why Save is off is not an error: it takes the description's place | R-frame-036: plain text in the description's place | `PaneDialog`, prop `failure` |
+| Error inside a dialog | A destructive banner at the top of the dialog body, under the title and description. The top edge stays, the buttons move down. The reason why Save is off is not an error: it takes the description's place | R-frame-036: plain text in the description's place | `PaneDialog`, prop `failure`; `FormDialog` |
+| Full screen at 320px | Header actions beyond the first move to ···. In the Playground Full screen is the first, so it stays; on the Builder page Follow is the first and Full screen moves | R-kit-003: always in ··· | `PaneBar` |
+| Row hover and the chosen row | One accent fill per list, 3px inside the row. It glides, and rests on the chosen row | R-kit-030, R-wide-001: the full row, a selected fill of its own | `GlideList`, which `ListGroup` and `FileTree` use |
 | Sizes | Bar 44, view header 44, tab 28, row 36 and 48, footer 52, 1px borders | Bar 48, tab 30, row 40 and 52, 0.5px borders | `pane-metrics.ts`, `part-metrics.ts` |
 | Breadcrumb | Back button and "/" | Chevrons, no back button | `PaneViewHeader` |
 | Caret on a row that opens | Always | On hover only | `ListRow` |
 | Agent tab in the Builder | Six segments | Four segments | the segment list of the Builder host |
 | Toast | Always has a × | No × when it has an action | `PaneToaster` |
 | Built-in skill row | Tag "Agenta" | A lock | `SkillsSection` |
-| A view that did not load | A centred block: Mark, title with no final period, one button (the brief names it Retry) | R-c5-056, R-c5-139: a red banner line with a period | `ErrorBlock` |
+| A view that did not load | A centred block: Mark, title with no final period, one button (the brief names it Retry) | R-c4-005, R-c4-074, R-c4-092, R-c5-056, R-c5-139, R-c5-156: a red banner line with a period | `ErrorBlock` |
 | Agent Automations page | Silent. The brief and R-wide-006 win for the frame: one 760px column, a ghost "+ New", the pane's list | R-c5-153 to R-c5-162: a solid "New automation"; their search, Filter menu, cards and last run are kept | `AutomationList`, prop `page` |
 | × on dialogs | Silent. A pane confirm dialog has none. A form dialog (secret, volume, rename agent, provider, MCP server) has one, so all forms look the same | R-c3-144: a volume form with no × | `PaneConfirmDialog`, `PaneDialogFrame` |
 | Scope choices on a phone | Silent. The brief wins: stacked | R-c6-161: side by side | `ScopeSwitch` |
 | A page of the app catalog that did not load | Silent. The brief wins: the list stops and shows one line with Retry | R-c2-083: the list stops and says nothing | `useCatalogPages` |
 | Integration accounts that did not load | Silent. The brief wins: one line with Retry | R-c2-033: a skeleton that stays | `IntegrationAccountBlock` |
+| Rows of the configuration while only their names load | Silent. R-c2-004, R-c2-010 and R-c2-122 win: the row stays, opens and can be removed, with a skeleton Mark and its stored name (an app's readable slug, a server's `prefix_`, a subagent's saved name). With nothing readable stored, a bar takes the title's place; a raw id never shows. The loaded name and Mark fade in | R-c1-224: skeleton rows, only while the configuration itself loads | `ListRow`, prop `nameLoading` |
+| "Set permissions" of a server that needs repair | Silent. On for a saved connection, also with a problem. Off with no connection, unsaved changes, a reserved prefix, read only, or an expired sign-in | R-c3-039 draws it off for the expired sign-in, R-c3-042 opens it | `McpRepairViewBody` |
 | Read-only agent with no integrations or MCP servers | Silent. The empty section stays | R-c2-007 and R-c2-121 disagree | `IntegrationsSection`, `AgentMcpSection` |
 
 ### Decisions made while mapping
@@ -92,12 +96,32 @@ code, so a change of mind is one edit.
 - **Not built.** The privacy control in the Playground top bar (R-c6-192 to R-c6-196): the app mounts
   it nowhere, so it is deleted.
 
+## Where the focus goes
+
+`focusKeeper.ts` is the one place that keeps the focus in a pane and on a page (`PaneShell`,
+`PanePage`). A screen adds nothing of its own. The Spec is silent on these cases.
+
+- **A control goes away with its row** (Remove, Add, a confirmed question): the next row, else the
+  row before, else the "+" of the section, else a row of another list in the view, else the view.
+- **A control goes away and its row stays:** the row's first control.
+- **A control is off for a while** (it saves): the view has the focus, and the control gets it back.
+  Another row does not take it, because the next Enter would act there.
+- **A screen takes the place of another** (a phone section): the new screen. Back: the row with the
+  same `data-focus-key`.
+- **A view closes:** what opened it, also a button in the page's own header, else the view under it.
+- **An item is a page of its own** (Automations): back on the list, `focusName` of `PanePage` finds
+  the `data-focus-key` that opened it.
+- **"Clear search":** the search field (`ClearSearchButton`, or `clearSearch` of `EmptyBlock`).
+- **The person works outside the pane:** nothing moves.
+
+`useClaimsPageFocus` is for one other moment: the pane closes over a page that wants the focus.
+
 ## Layers
 
 | Layer | Package | Holds |
 |---|---|---|
 | Shell | `@agenta/ui/pane` (`src/shell/pane`) | `PaneShell`, `PaneBar`, `PaneTabStrip`, `PaneViewHeader`, `PaneBody`, `PaneFooter`, `PaneToaster`, `UnsavedChangesDialog`, `PaneFeatures`, `PaneLayout` |
-| View stack | `@agenta/ui/view-stack` | `ViewStackHost`, `defineView`, `useViewForm`, the guards. One chrome: `PaneViewChrome` |
+| View stack | `@agenta/ui/view-stack` | `ViewStackHost`, `defineView`, `useViewForm`, the guards. One chrome: `PaneViewChrome`. `hostActions`: the page's own actions, once per host, after the icons of each open view. Only Ask Builder is there (`usePageAskActions`), on windows from 1024px; the pane and the Builder tabs give none. What acts on the root (Filter, List/Cards, "+ New", the agent's ···) stays with the root |
 | Shared parts | `@agenta/ui/composed` | `ListGroup`, `GroupLabel`, `ListRow`, `EmptyRow`, `EmptyBlock`, `ErrorBlock`, `Banner`, `ScopeSwitch`, `ScopeChip`, `FileTree`, `Disclosure`, `LoadingButton`, row skeletons |
 | Areas | `@agenta/entity-ui`, `skills-ui`, `automation-ui`, `settings-ui` | One view definition and one body per view kind |
 | Hosts | `web/mobile` | Playground pane, Builder page pane, Settings, agent pages, phone |

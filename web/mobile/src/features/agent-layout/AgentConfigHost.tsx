@@ -20,6 +20,7 @@ import {useSetAtom} from "jotai"
 import dynamic from "next/dynamic"
 
 import {PageViewStackGuard, type PageViewStackGuardApi} from "../agent-pages/PageViewStackGuard"
+import {usePageAskActions} from "../builder/pageAsk"
 import {DrillInBridgeProvider} from "../chat/DrillInBridgeProvider"
 import {useProjectPermissionState} from "../context/useProjectPermission"
 
@@ -120,6 +121,7 @@ export const AgentConfigHost = ({
     )
     const t = useT(agentTemplateCatalog, secretViewsCatalog, agentDrivesCatalog)
     const rootRef = useRef<HTMLDivElement>(null)
+    const askActions = usePageAskActions()
     // A phone's section is a screen of its own, and the root's name says it.
     const resolveSection = (section: string): ViewSectionCrumb | null => {
         const known = phone ? undefined : VIEW_SECTIONS[section]
@@ -153,6 +155,7 @@ export const AgentConfigHost = ({
                 <PhoneSectionsContext.Provider value={sectionScreen.api}>
                     <ViewStackHost
                         resolveSection={resolveSection}
+                        hostActions={askActions}
                         rootTitle={(phone && sectionScreen.shown?.title) || rootTitle}
                         // On a section screen Escape is its back arrow, not a close.
                         onEscapeAtRoot={sectionScreen.shown ? closeSection : undefined}

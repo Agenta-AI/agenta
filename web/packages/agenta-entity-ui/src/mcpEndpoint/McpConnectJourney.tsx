@@ -34,7 +34,6 @@ import {
 import {customNamedSecretsAtom, vaultSecretsQueryAtom} from "@agenta/entities/secret"
 import {createT, richText, useT, type CatalogKey} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
-import connectFormCatalog from "@agenta/i18n/catalogs/entityUi.connectForm"
 import mcpConnectCatalog from "@agenta/i18n/catalogs/entityUi.mcpConnect"
 import mcpJourneyCatalog from "@agenta/i18n/catalogs/entityUi.mcpJourney"
 import {firstReadFailed} from "@agenta/shared/utils"
@@ -68,6 +67,7 @@ import {useAtomValue} from "jotai"
 
 import {mcpSecretName} from "../secret/views/secretFormView"
 import {consentPopupFeatures} from "../shared/consentPopupFeatures"
+import {showPopupBlocked} from "../shared/popupBlocked"
 
 import {
     AuthModeSelector,
@@ -77,7 +77,7 @@ import {
 } from "./components"
 
 // The helpers below run during render; they read the language when called.
-const tNow = createT(mcpJourneyCatalog, connectFormCatalog)
+const tNow = createT(mcpJourneyCatalog)
 type JourneyKey = CatalogKey<typeof mcpJourneyCatalog>
 
 /** How long the address field waits after the last keystroke before it checks the address. */
@@ -197,7 +197,10 @@ export interface McpConnectScreens {
     busy: boolean
     /** The credential is stored and only the refresh is left: leaving would lose it. */
     sealed: boolean
-    /** A key is checked, or `sealed`: a wait of ours, with no window of the provider. */
+    /**
+     * A wait of ours, with no window of the provider: from the press on a key until the server
+     * answered about it, or `sealed`. It has no gap, so one save covers it.
+     */
     settingUp: boolean
     /** The screen's action ("Connect", "Try again"), run inside the press; settles with its step. */
     confirm: () => Promise<void>
@@ -243,7 +246,7 @@ export function useMcpConnectScreens({
     const {state} = journey
     const namedSecrets = useAtomValue(customNamedSecretsAtom)
     const vault = useAtomValue(vaultSecretsQueryAtom)
-    const {show: showToast} = usePaneToast()
+    const toast = usePaneToast()
 
     /**
      * Where the key goes, as the person set it, or null while they have changed nothing.
@@ -285,6 +288,7 @@ export function useMcpConnectScreens({
             ? namedSecrets.find((secret) => secret.id === savedSecretId)?.slug
             : undefined) ??
         ""
+    const keySecretId = namedSecrets.find((secret) => secret.slug === secretSlug)?.id ?? undefined
     /**
      * A secret just created for the OAuth app. The form hands back its slug, and the row
      * stores the id, which is known once the project's secrets have reloaded.
@@ -366,7 +370,12 @@ export function useMcpConnectScreens({
     // The window in which the connection is real but this dialog has not caught up.
     const sealed = state.status === "saving"
     // The wait is ours and not a window of the provider: nothing to open again.
-    const settingUp = sealed || state.status === "verifying"
+    const settingUp =
+        sealed ||
+        state.status === "verifying" ||
+        (state.status === "creating" && path !== "oauth") ||
+        // The row is made, and the effect below sends its key next.
+        (state.status === "manual_auth" && afterCreate !== null && keySecretId !== undefined)
 
     const closeConsentPopup = useCallback(() => {
         consentPopupRef.current?.close()
@@ -390,11 +399,11 @@ export function useMcpConnectScreens({
             // A window reused from an earlier attempt can already be on the provider's
             // origin, and reading a cross-origin document throws.
         }
-        if (!popup) showToast({kind: "info", text: tNow("entityUi.connectForm.popupBlocked")})
+        if (!popup) showPopupBlocked(toast)
         consentPopupRef.current = popup
         consentSteps.current = {discovery: false, scopes: false}
         setConsentRequested(true)
-    }, [journey.popupName, state.name, showToast])
+    }, [journey.popupName, state.name, toast])
 
     // The consent popup reports back through the journey's watch, which outlives this
     // component's render; unmounting with the popup still open has to release it.
@@ -460,10 +469,9 @@ export function useMcpConnectScreens({
     // The second half of the key screen's one press, once the row it needs exists.
     useEffect(() => {
         if (state.status !== "manual_auth" || !afterCreate) return
-        const secretId = namedSecrets.find((secret) => secret.slug === secretSlug)?.id
-        if (!secretId) return
-        void journey.submitManualCredential({binding, secretId})
-    }, [afterCreate, binding, journey, namedSecrets, secretSlug, state.status])
+        if (!keySecretId) return
+        void journey.submitManualCredential({binding, secretId: keySecretId})
+    }, [afterCreate, binding, journey, keySecretId, state.status])
 
     const nameProblem =
         state.status === "naming"
@@ -484,11 +492,6 @@ export function useMcpConnectScreens({
         void journey.cancel()
     }, [journey, state.status])
 
-    const selectedSecretId = useCallback(
-        () => namedSecrets.find((secret) => secret.slug === secretSlug)?.id ?? "",
-        [namedSecrets, secretSlug],
-    )
-
     /** Everything a retry has to do, whichever refusal it is retrying. */
     const retryConsent = useCallback(() => {
         requestConsent()
@@ -498,7 +501,7 @@ export function useMcpConnectScreens({
     const confirm = async (): Promise<void> => {
         const keyBinding = path === "api_key" ? binding : undefined
         // `submitName` checks a `{secret}` address with it before the row is made.
-        const keySecretId = keyBinding ? selectedSecretId() : undefined
+        const boundSecretId = keyBinding && keySecretId
         switch (state.status) {
             case "url_entry":
             case "check_failed":
@@ -507,11 +510,11 @@ export function useMcpConnectScreens({
                 if (nameProblem) return
                 if (path === "oauth") requestConsent()
                 if (path === "api_key") setAfterCreate("credential")
-                return void (await journey.submitName(keyBinding, keySecretId))
+                return void (await journey.submitName(keyBinding, boundSecretId))
             case "create_failed":
                 // The first attempt's window closed when this screen replaced the wait.
                 if (path === "oauth") requestConsent()
-                return void (await journey.submitName(keyBinding, keySecretId))
+                return void (await journey.submitName(keyBinding, boundSecretId))
             case "scopes_failed":
             case "consent_cancelled":
             case "consent_failed":
@@ -524,18 +527,18 @@ export function useMcpConnectScreens({
                 // A refusal removed its row: trying again makes one, then sends the credential.
                 if (!state.endpointId) {
                     if (path === "api_key") setAfterCreate("credential")
-                    return void (await journey.submitName(keyBinding, keySecretId))
+                    return void (await journey.submitName(keyBinding, boundSecretId))
                 }
                 // A connection that authorizes with nothing has no credential to submit.
                 if (path === "none") return void (await journey.skipAuthentication())
-                if (keySecretId)
-                    await journey.submitManualCredential({binding, secretId: keySecretId})
+                if (boundSecretId)
+                    await journey.submitManualCredential({binding, secretId: boundSecretId})
         }
     }
 
     // Only the key screen has a secret to have chosen, and only it should be reading the
     // project's vault: every other screen would be asking a question it has no field for.
-    const secretChosen = screen === "api_key" && !!selectedSecretId()
+    const secretChosen = screen === "api_key" && !!keySecretId
     const probeResponse = readMcpProbeResponse(state.probe?.problem)
     const failureCause = state.probe?.problem?.cause
     const failureHeadlineKey = failureCause ? FAILURE_HEADLINES[failureCause] : undefined

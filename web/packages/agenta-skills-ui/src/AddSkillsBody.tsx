@@ -10,7 +10,7 @@ import skillsEditorCatalog from "@agenta/i18n/catalogs/skills.editor"
 import {firstReadFailed} from "@agenta/shared/utils"
 import {skillsResolveDataAtom, skillsResolveQueryAtom} from "@agenta/skills/state"
 import {SkillMark} from "@agenta/ui/agent-icon"
-import {Banner, EmptyBlock, ListGroup, ListRow, PART, SearchInput} from "@agenta/ui/composed"
+import {EmptyBlock, ErrorBlock, ListGroup, ListRow, PART, SearchInput} from "@agenta/ui/composed"
 import {PaneBody, useIsPanePhone} from "@agenta/ui/pane"
 import {Button, cn} from "@agenta/ui/ui"
 import {useViewHeader} from "@agenta/ui/view-stack"
@@ -20,17 +20,6 @@ import {useAtomValue} from "jotai"
 import {filterSkillOptions, pickerEmbedEntry, toPickerItem} from "./pickerOptions"
 import {skillTitle} from "./skillTitle"
 import type {SkillListItem} from "./types"
-
-/** The last row of a group has no neighbour to take its focus: the other group does. */
-const focusOtherGroup = () => {
-    const group = document.activeElement?.closest("[data-slot=list-group]")
-    const list = group?.parentElement
-    if (!group || !list) return
-    const next = [...list.querySelectorAll<HTMLElement>("[data-group-row] button")].find(
-        (each) => !group.contains(each) && !each.closest("[inert]"),
-    )
-    ;(next ?? list.querySelector("input"))?.focus()
-}
 
 export function AddSkillsBody({addedSlugs, onAdd, onRemove, onNewSkill}: AddSkillsBodyProps) {
     const t = useT(skillsAgentCatalog, skillsEditorCatalog, commonCatalog)
@@ -103,18 +92,11 @@ export function AddSkillsBody({addedSlugs, onAdd, onRemove, onNewSkill}: AddSkil
     if (failed && registry.length === 0)
         return (
             <PaneBody>
-                <Banner
-                    tone="destructive"
-                    actions={[
-                        {
-                            label: t("common.retry"),
-                            onSelect: () => void query.refetch(),
-                            busy: query.isFetching,
-                        },
-                    ]}
-                >
-                    {t("skills.agent.loadFailed")}
-                </Banner>
+                <ErrorBlock
+                    title={t("skills.agent.loadFailed")}
+                    onRetry={() => void query.refetch()}
+                    retrying={query.isFetching}
+                />
                 {newButton}
             </PaneBody>
         )
@@ -149,7 +131,6 @@ export function AddSkillsBody({addedSlugs, onAdd, onRemove, onNewSkill}: AddSkil
                         label: t("skills.editor.removeNamed", {name}),
                         icon: <TrashIcon aria-hidden />,
                         onSelect: () => {
-                            if (onAgent.length === 1) focusOtherGroup()
                             onRemove(option.slug)
                         },
                     },
@@ -160,7 +141,6 @@ export function AddSkillsBody({addedSlugs, onAdd, onRemove, onNewSkill}: AddSkil
     const otherRows = others.map((option) => {
         const name = skillTitle(option)
         const add = () => {
-            if (others.length === 1) focusOtherGroup()
             onAdd(pickerEmbedEntry(option, "latest"))
         }
         return (
@@ -217,10 +197,7 @@ export function AddSkillsBody({addedSlugs, onAdd, onRemove, onNewSkill}: AddSkil
                             icon={<MagnifyingGlassIcon />}
                             title={t("skills.agent.noMatch")}
                             description={t("skills.agent.noMatchHint")}
-                            action={{
-                                label: t("common.clearSearch"),
-                                onSelect: () => setSearch(""),
-                            }}
+                            action={{clearSearch: () => setSearch("")}}
                         />
                     )}
                 </ListGroup>

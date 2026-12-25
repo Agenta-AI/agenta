@@ -1,14 +1,20 @@
 // @vitest-environment jsdom
 /**
  * Where an automation opens. "Run history" in a row's menu opens the automation with its history
- * on top, so Back returns to the automation. A builder tab always shows its automation.
+ * on top, so Back returns to the automation. A builder tab always shows its automation, and a link
+ * to another tab wins over it.
  */
-import {render} from "@testing-library/react"
+import {useState} from "react"
+
+import {act, render} from "@testing-library/react"
+import {createStore, Provider} from "jotai"
 import {beforeEach, describe, expect, it, vi} from "vitest"
 
 const stack = vi.hoisted(() => ({depth: 0, open: vi.fn()}))
 const read = vi.hoisted(() => ({automations: [] as unknown[], isLoading: false}))
 const list = vi.hoisted(() => ({props: null as null | {onOpenRuns: (row: {id: string}) => void}}))
+const router = vi.hoisted(() => ({replace: vi.fn()}))
+vi.mock("next/router", () => ({useRouter: () => router}))
 vi.mock("@agenta/automation-ui", () => ({
     AutomationList: (props: typeof list.props) => {
         list.props = props
@@ -29,10 +35,20 @@ vi.mock("@/features/automations/automationView", () => ({
 
 import {AutomationsTab} from "@/features/agent-layout/AutomationsTab"
 import {AutomationTabRoot} from "@/features/builder-page/AutomationTabRoot"
+import {
+    builderTabKey,
+    builderTabsAtomFamily,
+    builderTabsStorageKey,
+    parseTabParam,
+} from "@/features/builder-page/builderTabs"
+import {useBuilderTabs} from "@/features/builder-page/useBuilderTabs"
 
 beforeEach(() => {
+    window.localStorage.clear()
+    builderTabsAtomFamily.remove("chat-1")
     stack.depth = 0
     stack.open.mockClear()
+    router.replace.mockReset()
     Object.assign(read, {automations: [], isLoading: false})
 })
 
@@ -84,5 +100,73 @@ describe("a builder tab of an automation", () => {
         Object.assign(read, {isLoading: false, automations: [{id: "auto-1", name: "Digest"}]})
         rerender(tab())
         expect(onState).toHaveBeenLastCalledWith({name: "Digest", loading: false})
+    })
+})
+
+/** The page's part in a tab change: the address, the tabs and the content of the active tab. */
+const Page = ({link}: {link: string}) => {
+    const [tab, setTab] = useState<string | null>(link)
+    router.replace.mockImplementation(async (url: string) => {
+        // Two tabs that send the address back and forth must fail the test, not hang it.
+        if (router.replace.mock.calls.length < 10)
+            setTab(new URL(url, "http://app.test").searchParams.get("tab"))
+        return true
+    })
+    const {state, rename} = useBuilderTabs({
+        sessionId: "chat-1",
+        routeChatId: "chat-1",
+        tab: tab ?? undefined,
+        linkedAgentId: null,
+        workspaceId: "w1",
+        projectId: "p1",
+    })
+    const active = state.tabs.find((held) => builderTabKey(held) === state.active)
+    return (
+        <>
+            <output data-address={tab}>{state.active}</output>
+            {active?.kind === "automation" ? (
+                <AutomationTabRoot
+                    key={active.id}
+                    automationId={active.id}
+                    workspaceId="w1"
+                    projectId="p1"
+                    onState={({name}) => void rename(builderTabKey(active), name)}
+                />
+            ) : null}
+        </>
+    )
+}
+
+describe("a link to a builder tab", () => {
+    it.each([
+        ["automation:auto-1", "agent:b"],
+        ["automation:auto-1", "automation:auto-2"],
+        ["agent:a", "agent:b"],
+        ["agent:a", "automation:auto-2"],
+    ])("with %s stored as active, opens %s", async (stored, link) => {
+        read.automations = [
+            {id: "auto-1", name: "Digest"},
+            {id: "auto-2", name: "Report"},
+        ]
+        window.localStorage.setItem(
+            builderTabsStorageKey("chat-1"),
+            JSON.stringify({tabs: [parseTabParam(stored)], active: stored}),
+        )
+        const {container} = await act(async () =>
+            render(
+                <Provider store={createStore()}>
+                    <Page link={link} />
+                </Provider>,
+            ),
+        )
+        const shown = container.querySelector("output")
+        expect(shown?.textContent).toBe(link)
+        expect(shown?.dataset.address).toBe(link)
+        expect(router.replace).not.toHaveBeenCalled()
+        const {active, tabs} = JSON.parse(
+            window.localStorage.getItem(builderTabsStorageKey("chat-1")) ?? "null",
+        )
+        expect(active).toBe(link)
+        expect(tabs).toHaveLength(2)
     })
 })

@@ -17,6 +17,7 @@ import {memo, useMemo} from "react"
 import {formatLabel} from "@agenta/editor/drill-in"
 import type {SchemaProperty} from "@agenta/entities/shared"
 import {useT} from "@agenta/i18n"
+import agentTemplateCatalog from "@agenta/i18n/catalogs/entityUi.agentTemplate"
 import schemaControlsCatalog from "@agenta/i18n/catalogs/entityUi.schemaControls"
 import {lazyPaneContent} from "@agenta/ui/pane"
 import clsx from "clsx"
@@ -43,7 +44,7 @@ const AgentTemplateControl = lazyPaneContent<AgentTemplateControlProps>({
         return (props) => <Control {...props} />
     },
     Loading: AgentConfigSkeleton,
-    useFailedTitle: () => useT(schemaControlsCatalog)("entityUi.schemaControls.configCouldNotLoad"),
+    useFailedTitle: () => useT(agentTemplateCatalog)("entityUi.agentTemplate.couldNotLoadAgent"),
 })
 
 /** Warm the agent-template chunk during idle time (e.g. as soon as the playground knows the

@@ -1,7 +1,6 @@
 {
     "addAppTrigger": "Ajouter un déclencheur d’application",
     "searchIntegrations": "Rechercher des intégrations…",
-    "popupBlocked": "Fenêtre contextuelle bloquée. Ouverture de la connexion dans cet onglet.",
     "connectTo": "Se connecter à {{name}}",
     "name": "Nom",
     "namePlaceholder": "par ex. Mon compte {{name}}",

@@ -199,7 +199,7 @@ export const ProviderCatalogBody = ({
                         icon={<MagnifyingGlass aria-hidden />}
                         title={t("entityUi.providerList.noMatchTitle", {query: term})}
                         description={t("entityUi.providerList.noMatchDescription")}
-                        action={{label: t("common.clearSearch"), onSelect: () => setQuery("")}}
+                        action={{clearSearch: () => setQuery("")}}
                     />
                 )}
             </div>

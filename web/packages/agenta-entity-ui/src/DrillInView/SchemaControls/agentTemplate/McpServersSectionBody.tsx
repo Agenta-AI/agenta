@@ -9,7 +9,6 @@ import {
 } from "@agenta/entities/mcpEndpoint"
 import {requirementForItem, type AgentRequirementItem} from "@agenta/entities/workflow"
 import {useT} from "@agenta/i18n"
-import commonCatalog from "@agenta/i18n/catalogs/common"
 import configItemsCatalog from "@agenta/i18n/catalogs/entityUi.configItems"
 import integrationViewsCatalog from "@agenta/i18n/catalogs/entityUi.integrationViews"
 import itemDescriptorsCatalog from "@agenta/i18n/catalogs/entityUi.itemDescriptors"
@@ -29,7 +28,6 @@ import {
     mcpItemRef,
 } from "./mcpRail"
 import {withRequirement} from "./needsSetup"
-import {LoadingNames, loadingRows} from "./sections/loadingRows"
 import {statusBadge, statusEnd, type ItemRowStatus} from "./statusBadge"
 import {useAgentRequirements} from "./useAgentRequirements"
 import type {McpRepairViewParams} from "./views/mcpRepairView"
@@ -55,17 +53,27 @@ const serverOf = (item: unknown, endpoints: MCPEndpoint[], fallback: string) => 
     const slug = readMcpConnectionSlug(record)
     const endpoint = slug ? findCustomMcpEndpoint(endpoints, slug) : undefined
     const saved = typeof record.name === "string" ? record.name : ""
-    return {record, slug, endpoint, name: endpoint?.name || saved || slug || fallback}
+    return {
+        record,
+        slug,
+        endpoint,
+        name: endpoint?.name || saved || slug || fallback,
+        /** What shows until the connections load: the tool prefix, never the slug. */
+        storedName: saved ? `${saved}_` : null,
+    }
 }
 
 /** The servers' names in one line, for the section list of a phone. */
 export function McpServerNames({items}: {items: unknown[]}) {
     const t = useT(itemDescriptorsCatalog)
     const query = useAtomValue(mcpEndpointsQueryAtom)
-    if (query.isPending) return <LoadingNames />
     const endpoints = customMcpEndpoints(query.data)
     const fallback = t("entityUi.itemDescriptors.mcpServer")
-    return <>{items.map((item) => serverOf(item, endpoints, fallback).name).join(", ")}</>
+    const names = items.map((item) => {
+        const {name, storedName} = serverOf(item, endpoints, fallback)
+        return query.isPending ? (storedName ?? fallback) : name
+    })
+    return <>{names.join(", ")}</>
 }
 
 interface ServerRow {
@@ -86,12 +94,7 @@ export function McpServersSectionBody({
     removeServerAt,
     statusFor,
 }: McpServersSectionBodyProps) {
-    const t = useT(
-        commonCatalog,
-        configItemsCatalog,
-        integrationViewsCatalog,
-        itemDescriptorsCatalog,
-    )
+    const t = useT(configItemsCatalog, integrationViewsCatalog, itemDescriptorsCatalog)
     const phone = useIsPanePhone()
     const [removing, setRemoving] = useState<{row: ServerRow; name: string} | null>(null)
     const query = useAtomValue(mcpEndpointsQueryAtom)
@@ -107,7 +110,6 @@ export function McpServersSectionBody({
                 {t("entityUi.configItems.noMcpServersYet")}
             </EmptyRow>
         )
-    if (query.isPending) return <>{loadingRows(items.length, t("common.loading"))}</>
 
     const open = ({ref, record, endpoint, requirement, index}: ServerRow) => {
         // The head of the server view signs in again; every other problem needs the form.
@@ -120,11 +122,10 @@ export function McpServersSectionBody({
     return (
         <>
             {items.map((item, index) => {
-                const {record, slug, endpoint, name} = serverOf(
-                    item,
-                    endpoints,
-                    t("entityUi.itemDescriptors.mcpServer"),
-                )
+                const fallback = t("entityUi.itemDescriptors.mcpServer")
+                const {record, slug, endpoint, ...names} = serverOf(item, endpoints, fallback)
+                const title = query.isPending ? names.storedName : names.name
+                const name = title ?? fallback
                 const ref = mcpItemRef(item, items)
                 const row: ServerRow = {
                     index,
@@ -146,7 +147,8 @@ export function McpServersSectionBody({
                     <ListRow
                         key={index}
                         mark={<McpServerMark size={24} />}
-                        title={name}
+                        title={title}
+                        nameLoading={query.isPending}
                         end={
                             address
                                 ? {kind: "value", text: address, badge: statusBadge(status)}

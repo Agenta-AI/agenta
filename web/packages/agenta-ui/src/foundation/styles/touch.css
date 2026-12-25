@@ -1,5 +1,5 @@
 /* Touch rules every control gets for free: bottom sheets (COMPACT-04 in src/foundation/design/rules.json).
-   Nothing here changes a control's size: small screens and touch never get bigger UI.
+   Only the rows of a sheet get taller (44px); small screens and touch never get other bigger UI.
    Fields keep their own text size on touch: the app's viewport stops the iOS focus zoom (TOUCH-01). */
 
 /* Compact window on touch: menus, selects and the combobox are BottomSheet-shaped sheets that slide up (COMPACT-04, MICRO-02). */
@@ -25,6 +25,17 @@
         border-radius: var(--radius-xl) var(--radius-xl) 0 0 !important;
         padding: 8px 8px calc(8px + env(safe-area-inset-bottom, 0px)) !important;
         box-shadow: 0 0 0 100vmax var(--overlay) !important;
+        --menu-row: 44px;
+    }
+    /* A row that caps its width in the desktop menu fills the sheet. */
+    :is(
+            [data-slot="dropdown-menu-content"],
+            [data-slot="dropdown-menu-sub-content"],
+            [data-slot="select-content"],
+            [data-slot="combobox-content"]
+        )
+        .ag-menu-row {
+        max-width: none;
     }
     [data-slot="dropdown-menu-content"][data-state="open"],
     [data-slot="dropdown-menu-sub-content"][data-state="open"],

@@ -24,7 +24,7 @@ export {AutomationGroup} from "./list/AutomationGroup"
 export {AutomationCards} from "./list/AutomationCards"
 export {AutomationNoMatch} from "./list/AutomationNoMatch"
 export type {AutomationRowHost, RunNowMode} from "./list/AutomationRow"
-export {useAgentAutomations} from "./list/useAgentAutomations"
+export {useAgentAutomations, type AgentReadFailure} from "./list/useAgentAutomations"
 export {useAutomationRowActions} from "./list/useAutomationRowActions"
 export {AutomationDeleteDialog} from "./AutomationDeleteDialog"
 

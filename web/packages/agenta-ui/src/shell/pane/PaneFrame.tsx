@@ -1,5 +1,6 @@
 import {
     useCallback,
+    useContext,
     useEffect,
     useLayoutEffect,
     useMemo,
@@ -20,6 +21,7 @@ import {ResizeEdgeLine} from "../../primitives/resize-edge"
 
 import {isFreeEscape} from "./escape"
 import {PaneLayoutProvider} from "./layoutContext"
+import {PageFocusContext, type ClaimPageFocus} from "./pageFocus"
 import {
     isNarrowPane,
     PANE_CLOSE_MS,
@@ -28,8 +30,9 @@ import {
     paneLayoutOf,
     paneMaxWidth,
 } from "./paneMode"
+import {PaneSaveToast} from "./PaneSaveIndicator"
 import {PaneToastContext, usePaneToastPlace} from "./PaneToaster"
-import type {PaneKind} from "./types"
+import type {PaneKind, PaneSaveStatus} from "./types"
 import {usePaneResize} from "./usePaneResize"
 
 type Phase = "opening" | "open" | "closing" | "closed"
@@ -58,6 +61,8 @@ export interface PaneFrameProps {
     paneRef?: RefObject<HTMLElement | null>
     /** Element ids that take the focus back, in order, when the opener is not in the page body. */
     returnFocusIds?: readonly string[]
+    /** The saves of what the pane holds: a failed one shows its toast in every view, also with no bar. */
+    saveStatus?: PaneSaveStatus
     page: ReactNode
     /** It stays mounted while the pane is closed. */
     children: ReactNode
@@ -78,11 +83,14 @@ export function PaneFrame({
     focusOnOpen = true,
     paneRef,
     returnFocusIds,
+    saveStatus,
     page,
     children,
 }: PaneFrameProps) {
     const t = useT(paneCatalog)
     const toasts = usePaneToastPlace()
+    // The page's own, else the app's stack.
+    const outside = useContext(PaneToastContext)
     const rowRef = useRef<HTMLDivElement>(null)
     const pageRef = useRef<HTMLDivElement>(null)
     const [pane, setPaneNode] = useState<HTMLElement | null>(null)
@@ -162,16 +170,30 @@ export function PaneFrame({
     focusOnOpenRef.current = focusOnOpen
     const openerRef = useRef(opener)
     openerRef.current = opener
+    // What in the page asked for the focus while the pane covered it.
+    const claimRef = useRef<(() => void) | null>(null)
+    const claimPageFocus = useCallback<ClaimPageFocus>((take) => {
+        claimRef.current = take
+        return () => {
+            if (claimRef.current === take) claimRef.current = null
+        }
+    }, [])
     const openBefore = useRef(false)
     useEffect(() => {
         const before = openBefore.current
         openBefore.current = open
         if (before === open || !pane) return
+        const claimed = claimRef.current
+        claimRef.current = null
         const active = document.activeElement
         if (open) {
             // Something in the pane that took the focus itself keeps it.
             if (focusOnOpenRef.current && !pane.contains(active)) pane.focus({preventScroll: true})
             return
+        }
+        if (claimed) {
+            const frame = requestAnimationFrame(claimed)
+            return () => cancelAnimationFrame(frame)
         }
         // Focus that already moved on (another panel, a dialog) stays where it is.
         if (active && active !== document.body && !pane.contains(active)) return
@@ -219,7 +241,8 @@ export function PaneFrame({
                 onKeyDown={open && kind === "floating" ? closeOnEscape : undefined}
             >
                 {/* What the header does to the pane's item reports in the pane while that is open. */}
-                <PaneToastContext.Provider value={open ? toasts : null}>
+                <PaneToastContext.Provider value={open ? toasts : outside}>
+                    {saveStatus ? <PaneSaveToast status={saveStatus} /> : null}
                     {pageHeader}
                 </PaneToastContext.Provider>
                 <div
@@ -231,7 +254,9 @@ export function PaneFrame({
                     )}
                     inert={bodyInert}
                 >
-                    {page}
+                    <PageFocusContext.Provider value={claimPageFocus}>
+                        {page}
+                    </PageFocusContext.Provider>
                 </div>
             </div>
             {kind === "floating" && phase !== "closed" ? (

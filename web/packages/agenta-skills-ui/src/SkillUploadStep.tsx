@@ -8,6 +8,7 @@ import {PaneBody} from "@agenta/ui/pane"
 import {useViewForm, useViewHeader, useViewStep} from "@agenta/ui/view-stack"
 
 import {fromSkillDraft, toSkillDraft, type SkillDraft} from "./skillDraft"
+import {useSkippedFilesText} from "./SkippedFilesBanner"
 import {startSkillUpload, useSkillUploadRead} from "./useSkillUploadRead"
 
 const NO_HEADER = {}
@@ -26,6 +27,7 @@ export function SkillUploadStep({
     onClose: () => void
 }) {
     const t = useT(skillsEditorCatalog)
+    const skippedText = useSkippedFilesText()
     const {read, start} = useSkillUploadRead()
     const [mode, setMode] = useState<SkillUploadMode>("add")
     /** What the upload makes of the skill, or why it cannot be used in this mode. */
@@ -40,11 +42,21 @@ export function SkillUploadStep({
                 ? t("skills.editor.noSkillMd")
                 : t("skills.editor.manySkillMd")
 
+    const count =
+        read.kind === "ready"
+            ? read.upload.skill.files.length + (read.upload.candidates.length ? 1 : 0)
+            : 0
+    /** Every file was left out, so there is nothing to upload in either mode. */
+    const allSkipped =
+        read.kind === "ready" && count === 0 && read.upload.skipped.length
+            ? skippedText(read.upload.skipped)
+            : null
+
     useViewHeader(NO_HEADER)
     useViewStep({title: t("skills.editor.upload"), onBack: onClose})
     useViewForm({
         dirty: dirty || read.kind === "ready",
-        blocked: outcome ? problem : t("skills.editor.chooseUpload"),
+        blocked: allSkipped ?? (count ? problem : t("skills.editor.chooseUpload")),
         saveLabel: t("skills.editor.upload"),
         saveWhenClean: true,
         cancel: onClose,
@@ -65,17 +77,20 @@ export function SkillUploadStep({
             }
             break
         case "reading":
-            state = {kind: "busy", title: t("skills.editor.readingUpload")}
+            state = {kind: "busy", title: t("skills.editor.readingUpload"), text: read.name}
             break
         case "failed":
             state = {kind: "error", title: read.reason}
             break
-        case "ready": {
-            const count = read.upload.skill.files.length + (read.upload.candidates.length ? 1 : 0)
-            state = problem
-                ? {kind: "error", title: t("skills.editor.readUploadFailed"), text: problem}
-                : {kind: "ready", title: read.name, text: t("skills.editor.filesRead", {count})}
-        }
+        case "ready":
+            state =
+                problem && !allSkipped
+                    ? {kind: "error", title: t("skills.editor.readUploadFailed"), text: problem}
+                    : {
+                          kind: "ready",
+                          title: read.name,
+                          text: allSkipped ?? t("skills.editor.filesRead", {count}),
+                      }
     }
     return (
         <PaneBody>

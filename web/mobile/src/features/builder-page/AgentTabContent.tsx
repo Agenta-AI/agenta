@@ -1,4 +1,4 @@
-import type {MutableRefObject} from "react"
+import {useState, type MutableRefObject, type ReactNode} from "react"
 
 import {agentSharingQueryAtomFamily} from "@agenta/entities/sharing"
 import {
@@ -14,6 +14,7 @@ import {useAtomValue} from "jotai"
 import type {PageViewStackGuardApi} from "../agent-pages/PageViewStackGuard"
 
 import {AgentPane} from "./AgentPane"
+import {AgentPaneFrame, type PaneTab} from "./AgentPaneFrame"
 import type {PaneTabRequest} from "./nextSteps"
 import {PaneLoadFailed} from "./PaneLoadFailed"
 import {PaneNoAccess} from "./PaneNoAccess"
@@ -54,13 +55,20 @@ export const AgentTabContent = ({
     const agents = useAtomValue(agentWorkflowsListQueryStateAtom)
     const sharing = useAtomValue(agentSharingQueryAtomFamily(agentId))
     const listed = (agents.data ?? []).find((agent) => agent.id === agentId)
+    // The tab picked over a block is the one the agent opens on once it loads.
+    const [tab, setTab] = useState<PaneTab>("agent")
+    const blocked = (block: ReactNode) => (
+        <AgentPaneFrame tab={tab} onTab={setTab}>
+            {block}
+        </AgentPaneFrame>
+    )
     if (agents.isError && !agents.data?.length)
-        return (
+        return blocked(
             <PaneLoadFailed
                 text={t("builder.page.agentsFailed")}
                 onRetry={() => void invalidateWorkflowsListCache()}
                 retrying={agents.isFetching}
-            />
+            />,
         )
     // The agent list does not hold it: its access read says why.
     if (!agents.isPending && !listed && (sharing.isError || firstReadFailed(sharing)))
@@ -68,19 +76,20 @@ export const AgentTabContent = ({
             case 404:
                 return <PaneNoAccess reason="deleted" />
             case 403:
-                return <PaneNoAccess reason="no-access" />
+                return blocked(<PaneNoAccess reason="no-access" />)
             default:
-                return (
+                return blocked(
                     <PaneLoadFailed
                         text={t("builder.page.agentsFailed")}
                         onRetry={() => void sharing.refetch()}
                         retrying={sharing.isFetching}
-                    />
+                    />,
                 )
         }
     return (
         <AgentPane
             agentId={agentId}
+            initialTab={tab}
             agentName={listed?.name || listed?.slug || ""}
             builderSaveToolCallId={builderSaveToolCallId}
             builderSaveRevisionId={builderSaveRevisionId}

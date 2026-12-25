@@ -86,7 +86,7 @@
     "badPath": "One file path is not valid. Fix it first.",
     "builderManages": "The builder manages this skill. You cannot edit it.",
     "builtinReadOnly": "You cannot edit this skill.",
-    "loadFailed": "Could not load this skill.",
+    "loadFailed": "Could not load this skill",
     "saveFailed": "Could not save your changes.",
     "leaveAgentOnly": "Save your changes to this skill, or discard them?",
     "leaveRegistry": "Save your changes to this skill in the skill registry, or discard them?",

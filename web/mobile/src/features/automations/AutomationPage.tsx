@@ -43,8 +43,8 @@ export const AutomationPage = ({
                 width="md"
                 title={title}
                 documentContext={documentContext}
-                // Below lg the view's own path is the heading.
-                headClassName="max-lg:hidden"
+                // The view's own path is the heading.
+                headClassName="hidden"
                 actions={actions}
                 fillBody
                 holdsPane

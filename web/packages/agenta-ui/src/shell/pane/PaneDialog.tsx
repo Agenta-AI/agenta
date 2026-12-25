@@ -1,4 +1,4 @@
-import {useLayoutEffect, useRef, type ReactNode} from "react"
+import type {ReactNode} from "react"
 
 import {Banner} from "../../composed/feedback/banner"
 import {cn} from "../../foundation/utils/cn"
@@ -10,16 +10,15 @@ import {
     AlertDialogHeader,
     AlertDialogTitle,
 } from "../../primitives/alert-dialog"
-import {useDialogScope} from "../../primitives/dialog-scope"
-import {SheetHandle, useSheetDrag} from "../../primitives/menu-sheet"
 
+import {useFocusKeeper} from "./focusKeeper"
 import {usePaneLayout} from "./layoutContext"
 import {isNarrowPane} from "./paneMode"
+import {usePaneSheet} from "./usePaneSheet"
+import {useSteadyTop} from "./useSteadyTop"
 
 /** `gap-2` of the dialog, over the failure. */
 const FAILURE_GAP = 8
-/** `p-4` of the pane around the dialog, above and below. */
-const PANE_SPACE = 32
 
 /** A question of the pane; `PaneConfirmDialog` when it has one action. Centred in the pane, or a bottom sheet on a phone. */
 export function PaneDialog({
@@ -35,7 +34,7 @@ export function PaneDialog({
     open: boolean
     /** Escape, a click outside, or a swipe down. */
     onClose: () => void
-    title: string
+    title: ReactNode
     description?: ReactNode
     /** Why the action failed, in a banner. It moves the buttons down; the top edge stays. */
     failure?: string
@@ -49,48 +48,26 @@ export function PaneDialog({
     const phone = layout.kind === "phone"
     // Three buttons do not fit on one line in a narrow pane either.
     const stacked = phone || isNarrowPane(layout)
-    const scope = useDialogScope()
-    // What had the focus can be gone: it goes to the open view, so the next Escape works.
-    const focusView = () => {
-        const views = scope?.querySelectorAll<HTMLElement>("[data-view-top]") ?? []
-        for (const node of [...[...views].reverse(), scope]) {
-            node?.focus({preventScroll: true})
-            if (node && node === document.activeElement) return
-        }
-    }
-    const sheetRef = useRef<HTMLDivElement>(null)
-    const noScrim = useRef<HTMLDivElement>(null)
-    const failed = useRef<HTMLDivElement>(null)
-    // Centred without the banner's height, so an open dialog does not move up; in a short pane it
-    // moves only as far as it must to stay inside.
-    useLayoutEffect(() => {
-        const node = sheetRef.current
-        if (!node) return
-        node.style.marginBottom = ""
-        if (!failed.current || !node.parentElement || phone) return
-        const added = failed.current.offsetHeight + FAILURE_GAP
-        const room = node.parentElement.clientHeight - PANE_SPACE - node.offsetHeight
-        const below = Math.min(added, room)
-        if (below > 0) node.style.marginBottom = `-${below}px`
-    })
-    useSheetDrag(open && phone, sheetRef, noScrim, onClose)
+    const keeper = useFocusKeeper()
+    const {handle, className, ref: dialog, ...sheet} = usePaneSheet({phone, open, onClose})
+    useSteadyTop(dialog, {gap: FAILURE_GAP, sheet: phone})
     return (
         <AlertDialog open={open} onOpenChange={(next) => (next ? undefined : onClose())}>
             <AlertDialogContent
-                ref={sheetRef}
+                {...sheet}
+                ref={dialog}
                 data-testid={testId}
                 onOutsideClick={onClose}
                 showCloseButton={false}
-                onFocusLost={focusView}
-                data-pane-sheet={phone ? "" : undefined}
+                onFocusLost={keeper?.restore}
                 // Radix names its own description only when the prop is absent.
                 {...(description ? {} : {"aria-describedby": ""})}
                 className={cn(
-                    phone &&
-                        "max-w-none rounded-b-none rounded-t-xl pb-[calc(20px+env(safe-area-inset-bottom,0px))] pt-7",
+                    className,
+                    phone && "pb-[calc(20px+env(safe-area-inset-bottom,0px))] pt-7",
                 )}
             >
-                {phone ? <SheetHandle /> : null}
+                {handle}
                 <AlertDialogHeader>
                     <AlertDialogTitle>{title}</AlertDialogTitle>
                     {description ? (
@@ -107,7 +84,7 @@ export function PaneDialog({
                     ) : null}
                 </AlertDialogHeader>
                 {failure ? (
-                    <div ref={failed}>
+                    <div data-dialog-failure="">
                         <Banner tone="destructive">{failure}</Banner>
                     </div>
                 ) : null}

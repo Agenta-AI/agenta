@@ -51,17 +51,15 @@ const groups: ProviderGroup[] = [
 
 const renderList = (props: Partial<Parameters<typeof ModelPickerList>[0]> = {}) => {
     const onChange = vi.fn()
-    const onManage = vi.fn()
     render(
         <ModelPickerList
             state={{kind: "ready", groups}}
             onChange={onChange}
             selectedKey="a:sonnet"
-            onManageProviders={onManage}
             {...props}
         />,
     )
-    return {onChange, onManage}
+    return {onChange}
 }
 
 describe("ModelPickerList", () => {
@@ -90,13 +88,11 @@ describe("ModelPickerList", () => {
         expect(screen.getByText(/zzz/)).toBeTruthy()
     })
 
-    it("a failed read offers Retry, and the providers stay in reach", () => {
+    it("a failed read offers Retry", () => {
         const onRetry = vi.fn()
-        const {onManage} = renderList({state: {kind: "error", onRetry}})
+        renderList({state: {kind: "error", onRetry}})
         fireEvent.click(screen.getByRole("button", {name: "Retry"}))
         expect(onRetry).toHaveBeenCalledOnce()
-        fireEvent.click(screen.getByRole("button", {name: "Manage model providers"}))
-        expect(onManage).toHaveBeenCalledOnce()
     })
 
     // jsdom has no layout: every box is placed by hand. The list's top is at 100 and it is

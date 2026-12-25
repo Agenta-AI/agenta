@@ -5,21 +5,15 @@ import {
     fetchTriggerConnection,
     useTriggerConnectionsQuery,
 } from "@agenta/entities/gatewayTrigger"
-import {createT, useT} from "@agenta/i18n"
+import {useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import triggerConnectCatalog from "@agenta/i18n/catalogs/entityUi.triggerConnect"
 import {getAgentaApiUrl, getAgentaWebUrl, getHostQueryClient} from "@agenta/shared/api"
 import {defaultConnectionName, generateDefaultSlug, randomAlphanumeric} from "@agenta/shared/utils"
-import {Banner, LoadingButton} from "@agenta/ui/composed"
-import {usePaneToast} from "@agenta/ui/pane"
+import {LoadingButton} from "@agenta/ui/composed"
+import {PaneDialog, usePaneToast} from "@agenta/ui/pane"
 import {
     Button,
-    Dialog,
-    DialogContent,
-    DialogDescription,
-    DialogFooter,
-    DialogHeader,
-    DialogTitle,
     Field,
     Input,
     Select,
@@ -30,11 +24,9 @@ import {
 } from "@agenta/ui/ui"
 
 import {consentPopupFeatures} from "../../shared/consentPopupFeatures"
+import {showPopupBlocked} from "../../shared/popupBlocked"
 
 const DEFAULT_PROVIDER = "composio"
-
-// The popup warning fires from the submit handler, outside render.
-const tNow = createT(triggerConnectCatalog)
 
 type AuthMode = "oauth" | "api_key"
 
@@ -131,10 +123,7 @@ export const TriggerConnectDialog = ({
             if (typeof redirect === "string" && redirect) {
                 const popup = window.open(redirect, "triggers_oauth", consentPopupFeatures(window))
                 if (!popup) {
-                    toast.show({
-                        kind: "info",
-                        text: tNow("entityUi.triggerConnect.popupBlocked"),
-                    })
+                    showPopupBlocked(toast)
                     window.location.assign(redirect)
                     return
                 }
@@ -151,80 +140,76 @@ export const TriggerConnectDialog = ({
         }
     }
 
+    const close = () => {
+        if (!connecting) onClose()
+    }
     return (
-        <Dialog open onOpenChange={(open) => (open || connecting ? undefined : onClose())}>
-            <DialogContent className="max-w-120" showCloseButton={false}>
-                <DialogHeader>
-                    <DialogTitle>
-                        {t("entityUi.triggerConnect.connectTo", {name: appName})}
-                    </DialogTitle>
-                    <DialogDescription>
-                        {connecting
-                            ? t("entityUi.triggerConnect.signInOpen", {name: appName})
-                            : t("entityUi.triggerConnect.signInHint", {name: appName})}
-                    </DialogDescription>
-                </DialogHeader>
-                <div className="flex flex-col gap-4">
-                    <Field
-                        label={t("entityUi.triggerConnect.name")}
-                        error={
-                            state === "name-missing"
-                                ? t("entityUi.triggerConnect.nameMissing")
-                                : undefined
-                        }
-                        reserveError
-                    >
-                        <Input
-                            placeholder={t("entityUi.triggerConnect.namePlaceholder", {
-                                name: appName,
-                            })}
-                            value={name}
-                            aria-required
-                            disabled={connecting}
-                            onChange={(event) => {
-                                setTyped(event.target.value)
-                                setState("idle")
-                            }}
-                        />
-                    </Field>
-                    {modes.length > 1 ? (
-                        <Field label={t("entityUi.triggerConnect.authMethod")}>
-                            <Select
-                                value={mode}
-                                disabled={connecting}
-                                onValueChange={(next) =>
-                                    setMode(next === "api_key" ? "api_key" : "oauth")
-                                }
-                            >
-                                <SelectTrigger>
-                                    <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    {/* The protocol's name, the same in every language. */}
-                                    {/* eslint-disable-next-line agenta-i18n/no-hardcoded-text */}
-                                    <SelectItem value="oauth">OAuth</SelectItem>
-                                    <SelectItem value="api_key">
-                                        {t("entityUi.triggerConnect.apiKey")}
-                                    </SelectItem>
-                                </SelectContent>
-                            </Select>
-                        </Field>
-                    ) : null}
-                    {state === "failed" ? (
-                        <Banner tone="destructive">
-                            {t("entityUi.triggerConnect.connectFailed", {name: appName})}
-                        </Banner>
-                    ) : null}
-                </div>
-                <DialogFooter>
-                    <Button variant="ghost" onClick={onClose} disabled={connecting}>
+        <PaneDialog
+            open
+            onClose={close}
+            title={t("entityUi.triggerConnect.connectTo", {name: appName})}
+            description={t(
+                connecting
+                    ? "entityUi.triggerConnect.signInOpen"
+                    : "entityUi.triggerConnect.signInHint",
+                {name: appName},
+            )}
+            failure={
+                state === "failed"
+                    ? t("entityUi.triggerConnect.connectFailed", {name: appName})
+                    : undefined
+            }
+            footer={
+                <>
+                    <Button variant="ghost" onClick={close} disabled={connecting}>
                         {t("common.cancel")}
                     </Button>
                     <LoadingButton loading={connecting} onClick={() => void connect()}>
                         {t("entityUi.triggerConnect.connect")}
                     </LoadingButton>
-                </DialogFooter>
-            </DialogContent>
-        </Dialog>
+                </>
+            }
+        >
+            <Field
+                label={t("entityUi.triggerConnect.name")}
+                error={
+                    state === "name-missing" ? t("entityUi.triggerConnect.nameMissing") : undefined
+                }
+                reserveError
+            >
+                <Input
+                    autoFocus
+                    placeholder={t("entityUi.triggerConnect.namePlaceholder", {name: appName})}
+                    value={name}
+                    aria-required
+                    disabled={connecting}
+                    onChange={(event) => {
+                        setTyped(event.target.value)
+                        setState("idle")
+                    }}
+                />
+            </Field>
+            {modes.length > 1 ? (
+                <Field label={t("entityUi.triggerConnect.authMethod")}>
+                    <Select
+                        value={mode}
+                        disabled={connecting}
+                        onValueChange={(next) => setMode(next === "api_key" ? "api_key" : "oauth")}
+                    >
+                        <SelectTrigger>
+                            <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                            {/* The protocol's name, the same in every language. */}
+                            {/* eslint-disable-next-line agenta-i18n/no-hardcoded-text */}
+                            <SelectItem value="oauth">OAuth</SelectItem>
+                            <SelectItem value="api_key">
+                                {t("entityUi.triggerConnect.apiKey")}
+                            </SelectItem>
+                        </SelectContent>
+                    </Select>
+                </Field>
+            ) : null}
+        </PaneDialog>
     )
 }

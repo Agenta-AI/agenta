@@ -1,4 +1,6 @@
 /** An agent-only skill: Save keeps what the editor does not show; Publish swaps it or says why not. */
+import {act} from "react"
+
 import type {AgentOnlySkillBodyProps} from "@agenta/editor/drill-in"
 import {PaneShell} from "@agenta/ui/pane"
 import {defineView, useViewStack, ViewStackHost} from "@agenta/ui/view-stack"
@@ -127,4 +129,24 @@ it("a file path that Save refuses turns Publish off too", async () => {
         ),
     )
     expect(item.getAttribute("aria-disabled")).toBe("true")
+})
+
+it("an upload with only skipped files names them, and Upload is off", async () => {
+    await open()
+    await press("More actions")
+    await press("Upload into skill")
+    const input = await until(() => document.querySelector<HTMLInputElement>("input[type=file]"))
+    const pick = async (name: string, bytes: Uint8Array<ArrayBuffer>) => {
+        const file = Object.assign(new File([bytes], name), {arrayBuffer: async () => bytes.buffer})
+        Object.defineProperty(input, "files", {value: [file], configurable: true})
+        await act(async () => input.dispatchEvent(new Event("change", {bubbles: true})))
+    }
+    await pick("logo.png", new Uint8Array([137, 80, 0, 1]))
+    const zone = document.querySelector('[data-slot="drop-zone"]')
+    await until(() => zone?.textContent?.includes("Skipped 1 file: logo.png (binary)") || undefined)
+    expect(zone?.textContent).not.toContain("0 files read")
+    expect(button("Upload")?.getAttribute("aria-disabled")).toBe("true")
+    await pick("notes.md", new Uint8Array([110, 111]))
+    await until(() => zone?.textContent?.includes("1 file read") || undefined)
+    expect(button("Upload")?.getAttribute("aria-disabled")).toBe(null)
 })

@@ -9,6 +9,7 @@ import {
     EmptyMedia,
     EmptyTitle,
 } from "../../primitives/empty"
+import {ClearSearchButton} from "../controls/clear-search-button"
 import {LoadingButton} from "../controls/loading-button"
 
 export interface BlockAction {
@@ -22,11 +23,16 @@ export interface BlockAction {
     disabledReason?: string
 }
 
+/** For a search that found nothing: "Clear search", and the focus goes back to the field. */
+export interface ClearSearchAction {
+    clearSearch: () => void
+}
+
 export interface EmptyBlockProps {
     icon: ReactNode
     title: string
     description?: string
-    action?: BlockAction
+    action?: BlockAction | ClearSearchAction
 }
 
 /** An empty view: a 40px Mark, a title, one line and at most one button. */
@@ -45,16 +51,20 @@ export function EmptyBlock({icon, title, description, action}: EmptyBlockProps) 
             </EmptyHeader>
             {action ? (
                 <EmptyContent>
-                    <LoadingButton
-                        variant={action.tone === "primary" ? "default" : "outline"}
-                        size="sm"
-                        loading={action.busy}
-                        disabledReason={action.disabledReason}
-                        onClick={action.onSelect}
-                    >
-                        {action.icon}
-                        {action.label}
-                    </LoadingButton>
+                    {"clearSearch" in action ? (
+                        <ClearSearchButton onClear={action.clearSearch} />
+                    ) : (
+                        <LoadingButton
+                            variant={action.tone === "primary" ? "default" : "outline"}
+                            size="sm"
+                            loading={action.busy}
+                            disabledReason={action.disabledReason}
+                            onClick={action.onSelect}
+                        >
+                            {action.icon}
+                            {action.label}
+                        </LoadingButton>
+                    )}
                 </EmptyContent>
             ) : null}
         </Empty>

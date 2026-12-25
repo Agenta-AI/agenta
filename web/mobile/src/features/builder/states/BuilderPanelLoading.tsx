@@ -16,7 +16,8 @@ export const BuilderPanelLoading = ({
     /** The chat covers the screen: its header has the way back. */
     phone?: boolean
     onClose: () => void
-    composer?: ReactNode
+    /** `BuilderComposerLoading`, or `LazyBuilderComposer` while the code loads. */
+    composer: ReactNode
 }) => {
     const t = useT(builderPanelCatalog)
     return (

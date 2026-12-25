@@ -20,7 +20,7 @@ export const AgentCardBody = ({
     actions: AgentRowActions
 }) => {
     const t = useT(agentsList)
-    const {rename, startFromMenu, handleCloseAutoFocus} = useAgentInlineRename(row)
+    const {rename, triggerRef, startFromMenu, handleCloseAutoFocus} = useAgentInlineRename(row)
 
     return (
         <>
@@ -37,6 +37,7 @@ export const AgentCardBody = ({
                         agent={{id: row.id, name: row.name}}
                         align="end"
                         onOpen={() => onOpen(row)}
+                        triggerRef={triggerRef}
                         onRename={startFromMenu}
                         onCloseAutoFocus={handleCloseAutoFocus}
                         {...agentMenuProps(row, actions)}

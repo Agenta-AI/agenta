@@ -5,11 +5,14 @@ import {lazyPaneContent, PaneViewHeader} from "@agenta/ui/pane"
 
 import type {BuilderPanelProps} from "./BuilderPanel"
 import {BuilderPanelLoading} from "./states/BuilderPanelLoading"
+import {LazyBuilderComposer} from "./states/LazyBuilderComposer"
 
 /** The Builder in its own chunk: no builder code loads until a pane shows it. */
 export const LazyBuilderPanel = lazyPaneContent<BuilderPanelProps>({
     load: () => import("./BuilderPanel").then((m) => m.BuilderPanel),
-    Loading: BuilderPanelLoading,
+    Loading: ({phone, onClose}) => (
+        <BuilderPanelLoading phone={phone} onClose={onClose} composer={<LazyBuilderComposer />} />
+    ),
     useFailedTitle: () => {
         const name = useT(builderAskCatalog)("builder.ask.pane")
         return useT(paneCatalog)("ui.pane.couldNotLoadNamed", {name})

@@ -144,6 +144,7 @@ export const useViewStackNav = () => {
             const result = await run
             savingRef.current = null
             setSaving(false)
+            announce("")
             if (result !== false) clearFailure()
             return result
         },

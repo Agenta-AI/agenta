@@ -6,12 +6,8 @@
 import {useCallback, useEffect, useMemo} from "react"
 
 import type {SchemaProperty} from "@agenta/entities/shared"
-import {
-    harnessCapabilitiesAtomFamily,
-    harnessCatalogFailedAtom,
-    retryHarnessCatalogAtom,
-} from "@agenta/entities/workflow"
-import {useAtomValue, useSetAtom} from "jotai"
+import {harnessCapabilitiesAtomFamily, harnessCatalogFailureAtom} from "@agenta/entities/workflow"
+import {useAtomValue} from "jotai"
 
 import type {PickerSelection} from "../connectionPicker"
 import {
@@ -127,10 +123,9 @@ export function useModelHarness({
         useMemo(() => harnessCapabilitiesAtomFamily(harnessRefKey ?? ""), [harnessRefKey]),
     )
     const capabilities = harnessRefKey ? capabilitiesFromCatalog : null
-    const catalogFailed = useAtomValue(harnessCatalogFailedAtom)
-    const retryCatalog = useSetAtom(retryHarnessCatalogAtom)
-    // The schema asked for the catalog and it did not load: the picker says so.
-    const catalogFailedFor = Boolean(harnessRefKey) && !capabilities && catalogFailed
+    const failure = useAtomValue(harnessCatalogFailureAtom)
+    // The schema asked for the catalog and it did not load: the picker and MCP servers say so.
+    const catalogFailure = harnessRefKey ? failure : null
     const mcpSupported = harnessSupportsUserMcp(capabilities, harnessValue)
 
     const modeOptions = useMemo(
@@ -242,7 +237,7 @@ export function useModelHarness({
             onSelect: applyPickerSelection,
         },
         /** Set when the harness catalog did not load. */
-        retryCatalog: catalogFailedFor ? retryCatalog : null,
+        catalogFailure,
         policy: runnerPermissionSchema
             ? {
                   value: policyValue,

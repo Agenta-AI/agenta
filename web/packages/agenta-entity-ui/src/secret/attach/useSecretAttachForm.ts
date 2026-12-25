@@ -108,8 +108,8 @@ export interface SecretAttachForm {
     entries: SecretListEntry[]
     loading: boolean
     listFailure: SecretListFailure | null
-    /** The opening choice waits for the vault: the skeleton to draw meanwhile, else null. */
-    skeleton: {creating: boolean; owner: boolean} | null
+    /** The opening choice waits for the vault: a skeleton stands for the form. */
+    opening: boolean
     selected: string
     choice: SecretChoice
     select: (value: string) => void
@@ -396,13 +396,15 @@ export const useSecretAttachForm = ({
     const submit = async (): Promise<SecretAttachOutcome> => {
         if (!canSubmit) return "failed"
         setSubmitting(true)
-        setFailure(null)
         try {
             if (choice.kind === "shared") return await attach({slug: choice.slug})
             if (choice.kind === "user") return await attachOwn(choice.secretId)
             if (choice.kind !== "new") return "failed"
             const result = await createController.submit()
-            if (result.kind === "slug-taken") return "field-error"
+            if (result.kind === "slug-taken") {
+                setFailure(null)
+                return "field-error"
+            }
             if (result.kind === "failed") {
                 setFailure({kind: "create"})
                 return "failed"
@@ -428,15 +430,8 @@ export const useSecretAttachForm = ({
     const formDirty =
         picked || (envTouched && envVar !== initialEnv) || (creating && createController.dirty)
 
-    // With nothing cached to pick from, the opening choice is most likely a new secret.
-    const guessCreating = canCreate && entries.length === 0
-    const skeleton =
+    const opening =
         open && !loadFailed && !choiceMade.current && !editingOwn && (loading || !vaultFresh)
-            ? {
-                  creating: guessCreating,
-                  owner: guessCreating && (owners?.length ?? 0) > 1,
-              }
-            : null
 
     const listFailure = (): SecretListFailure | null => {
         if (loadFailed)
@@ -455,7 +450,7 @@ export const useSecretAttachForm = ({
         entries,
         loading,
         listFailure: listFailure(),
-        skeleton,
+        opening,
         selected,
         choice,
         select: (value) => selectValue(value, true),

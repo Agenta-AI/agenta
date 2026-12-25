@@ -19,7 +19,7 @@ let root: ReturnType<typeof createRoot>
 
 const render = async (props: Partial<Parameters<typeof McpAddServerList>[0]> = {}) => {
     const calls = {
-        onAdd: vi.fn(() => new Promise<void>(() => undefined)),
+        onAdd: vi.fn(),
         onReconnect: vi.fn(),
         onConnectServer: vi.fn(),
         onRefresh: vi.fn(),
@@ -61,15 +61,13 @@ afterEach(async () => {
 })
 
 describe("McpAddServerList", () => {
-    it("adds only a connected server that is not on the agent, one at a time", async () => {
+    it("adds only a connected server that is not on the agent", async () => {
         const {onAdd} = await render()
         expect(add("Linear")).toBeNull()
         expect(add("Octolens")).toBeNull()
 
         await click(add("Axiom"))
         expect(onAdd).toHaveBeenCalledWith(OPTIONS[1])
-        expect(search().disabled).toBe(true)
-        expect(add("Axiom")).toBeNull()
     })
 
     it("names the problem of a server that is not connected, with its fix", async () => {

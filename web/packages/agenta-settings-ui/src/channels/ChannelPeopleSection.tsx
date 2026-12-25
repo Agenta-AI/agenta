@@ -7,6 +7,7 @@ import channelsPeopleCatalog from "@agenta/i18n/catalogs/channels.people"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import {SimpleTooltip} from "@agenta/ui/composed"
 import {
+    GlideList,
     Alert,
     Button,
     Input,
@@ -302,7 +303,7 @@ export const ChannelPeopleSection = ({
     )
 
     const slackResults = (
-        <div
+        <GlideList
             className="flex flex-col rounded-lg bg-muted p-1.5"
             data-testid="channels-people-results"
         >
@@ -391,7 +392,7 @@ export const ChannelPeopleSection = ({
                     )}
                 </>
             ) : null}
-        </div>
+        </GlideList>
     )
 
     return (

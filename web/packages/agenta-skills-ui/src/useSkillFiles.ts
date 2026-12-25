@@ -7,12 +7,22 @@ import {usePaneFeatures, usePaneToast} from "@agenta/ui/pane"
 
 import {baseOf, type SkillDraft} from "./skillDraft"
 
+/** `focus`: the file was just made, so its text takes the focus. */
+export type OpenSkillFile = (path: string | null, options?: {focus: boolean}) => void
+
 /** The open file of a skill, and writes that read the latest draft: two quick edits both land. */
 export function useSkillFiles(draft: SkillDraft, onChange: (next: SkillDraft) => void) {
     const t = useT(skillsEditorCatalog)
     const toast = usePaneToast()
     const {undoRemove} = usePaneFeatures()
-    const [openPath, setOpenPath] = useState<string | null>(null)
+    const [{path: openPath, focus: focusOpen}, setOpen] = useState<{
+        path: string | null
+        focus: boolean
+    }>({path: null, focus: false})
+    const setOpenPath = useCallback<OpenSkillFile>(
+        (path, options) => setOpen({path, focus: options?.focus ?? false}),
+        [],
+    )
     const latest = useRef(draft)
     latest.current = draft
     const onChangeRef = useRef(onChange)
@@ -36,7 +46,7 @@ export function useSkillFiles(draft: SkillDraft, onChange: (next: SkillDraft) =>
             updateFiles((files) =>
                 files.map((file) => (file.path === from ? {...file, path: to} : file)),
             )
-            setOpenPath((open) => (open === from ? to : open))
+            setOpen((open) => (open.path === from ? {path: to, focus: false} : open))
         },
         [updateFiles],
     )
@@ -52,7 +62,7 @@ export function useSkillFiles(draft: SkillDraft, onChange: (next: SkillDraft) =>
             const removed = latest.current.files[index]
             if (!removed) return
             updateFiles((files) => files.filter((file) => file.path !== path))
-            setOpenPath((open) => (open === path ? null : open))
+            setOpen((open) => (open.path === path ? {path: null, focus: false} : open))
             if (!undoRemove) return
             const undo = () =>
                 updateFiles((files) =>
@@ -78,5 +88,15 @@ export function useSkillFiles(draft: SkillDraft, onChange: (next: SkillDraft) =>
             ),
         [openPath, updateFiles],
     )
-    return {current, setOpenPath, set, updateFiles, setAllowExecutable, move, remove, setContent}
+    return {
+        current,
+        focusOpen,
+        setOpenPath,
+        set,
+        updateFiles,
+        setAllowExecutable,
+        move,
+        remove,
+        setContent,
+    }
 }

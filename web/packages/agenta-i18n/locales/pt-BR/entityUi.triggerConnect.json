@@ -1,7 +1,6 @@
 {
     "addAppTrigger": "Adicionar um gatilho de app",
     "searchIntegrations": "Pesquisar integrações…",
-    "popupBlocked": "Pop-up bloqueado. Abrindo o login nesta aba.",
     "connectTo": "Conectar ao {{name}}",
     "name": "Nome",
     "namePlaceholder": "ex.: Minha conta do {{name}}",

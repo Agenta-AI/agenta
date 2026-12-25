@@ -49,8 +49,8 @@ export interface McpAddServerListProps {
     /** Reads the servers again. */
     onRefresh: () => void
     onConnectServer: () => void
-    /** Adds the server to the agent; the list is off until it settles. */
-    onAdd: (option: McpConnectionOption) => Promise<void>
+    /** Adds the server to the agent. */
+    onAdd: (option: McpConnectionOption) => void
     /** Runs the sign-in alone. */
     onReconnect: (option: McpConnectionOption) => void
     /** Asks, then deletes the project's connection. */
@@ -79,8 +79,6 @@ export function McpAddServerList({
         commonCatalog,
     )
     const [search, setSearch] = useState("")
-    // One write in flight at a time: two overlapping adds both start from the same list.
-    const [adding, setAdding] = useState<string | null>(null)
 
     if (load === "ready" && options.length === 0)
         return (
@@ -119,10 +117,6 @@ export function McpAddServerList({
         },
     ].filter((group) => group.rows.length > 0)
 
-    const add = (option: McpConnectionOption) => {
-        setAdding(option.slug)
-        void onAdd(option).finally(() => setAdding(null))
-    }
     const menuItems = (option: McpConnectionOption): RowMenuItem[] => [
         {
             key: "refresh",
@@ -156,25 +150,22 @@ export function McpAddServerList({
     ]
     const row = (option: McpConnectionOption) => {
         const fix = option.status === "connected" ? null : MCP_STATUS_FIX[option.status]
-        const canAdd = !option.added && !fix && !adding
+        const canAdd = !option.added && !fix
         return (
             <ListRow
                 key={option.slug}
                 mark={<McpServerMark />}
                 title={option.name}
                 tooltip={option.host}
-                inactive={adding !== null}
                 end={
-                    adding === option.slug
-                        ? {kind: "busy", label: t("entityUi.mcpConnect.addToAgent")}
-                        : fix
-                          ? {
-                                kind: "action",
-                                label: t(fix.action),
-                                onSelect: () => onReconnect(option),
-                                badge: {kind: "status", tone: "warning", label: t(fix.reason)},
-                            }
-                          : undefined
+                    fix
+                        ? {
+                              kind: "action",
+                              label: t(fix.action),
+                              onSelect: () => onReconnect(option),
+                              badge: {kind: "status", tone: "warning", label: t(fix.reason)},
+                          }
+                        : undefined
                 }
                 actions={
                     canAdd
@@ -183,20 +174,20 @@ export function McpAddServerList({
                                   key: "add",
                                   label: t("entityUi.mcpConnect.addToAgent"),
                                   icon: <PlusIcon />,
-                                  onSelect: () => add(option),
+                                  onSelect: () => onAdd(option),
                               },
                           ]
                         : []
                 }
                 menu={
-                    adding || (fix && !option.added)
+                    fix && !option.added
                         ? undefined
                         : {
                               label: t("entityUi.integrationDrawer.connectionActions"),
                               items: menuItems(option),
                           }
                 }
-                onPick={canAdd ? () => add(option) : undefined}
+                onPick={canAdd ? () => onAdd(option) : undefined}
             />
         )
     }
@@ -210,9 +201,9 @@ export function McpAddServerList({
                     aria-label={t("entityUi.mcpConnect.searchServers")}
                     value={search}
                     onValueChange={setSearch}
-                    disabled={load !== "ready" || adding !== null}
+                    disabled={load !== "ready"}
                 />
-                <Button variant="outline" onClick={onConnectServer} disabled={adding !== null}>
+                <Button variant="outline" onClick={onConnectServer}>
                     <PlusIcon data-icon="inline-start" />
                     {t("entityUi.mcpConnect.connect")}
                 </Button>

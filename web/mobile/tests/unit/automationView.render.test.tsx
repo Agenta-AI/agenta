@@ -5,7 +5,7 @@
  */
 import {createElement} from "react"
 
-import {render as mount, act, cleanup} from "@testing-library/react"
+import {render as mount, act, cleanup, screen} from "@testing-library/react"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 
 const editor = vi.hoisted(() => ({
@@ -128,6 +128,20 @@ describe("the footer", () => {
         editor.load = {kind: "ready", value: null}
         rerender(element(vi.fn()))
         expect(viewForm.last?.actionRow).toBe(false)
+    })
+})
+
+describe("a deleted automation", () => {
+    it("has one mark in every place, and a way back where there is a list", () => {
+        editor.load = {kind: "ready", value: null}
+        const {container, rerender} = mount(element(vi.fn()))
+        const mark = () => container.querySelector("[data-slot=empty-icon] svg")?.innerHTML
+        const inPane = mark()
+        const back = screen.getByRole("button", {name: "Back to automations"})
+        expect(back.querySelector("svg")).toBeTruthy()
+        rerender(element(vi.fn(), {place: "tab"}))
+        expect(mark()).toBe(inPane)
+        expect(screen.queryByRole("button")).toBeNull()
     })
 })
 

@@ -1,6 +1,7 @@
 import {
     AutomationList,
     useAgentAutomations,
+    type AgentReadFailure,
     type AutomationListPage,
     type RunNowMode,
 } from "@agenta/automation-ui"
@@ -13,6 +14,7 @@ import {useProjectPermissionState} from "../context/useProjectPermission"
 /** The agent's automations: a tab of the pane, or the body of the agent's Automations page. */
 export const AutomationsTab = ({
     revisionId,
+    agentFailure,
     workspaceId,
     projectId,
     runNow = {kind: "playground", revisionId},
@@ -20,6 +22,8 @@ export const AutomationsTab = ({
 }: {
     /** Null while the agent's revision loads. */
     revisionId: string | null
+    /** The revision did not load: both lists say so, with one Retry. */
+    agentFailure?: AgentReadFailure | null
     workspaceId: string
     projectId: string
     runNow?: RunNowMode
@@ -27,7 +31,7 @@ export const AutomationsTab = ({
 }) => {
     const editAccess = useProjectPermissionState(projectId, "edit_workflows")
     const stack = useViewStack()
-    const {load, references} = useAgentAutomations(revisionId)
+    const {load, references} = useAgentAutomations(revisionId, agentFailure)
     const open = (automationId: string, openRuns?: boolean) =>
         void stack.open(
             automationView,

@@ -4,10 +4,9 @@ import {useT} from "@agenta/i18n"
 import agentLayoutHeaderCatalog from "@agenta/i18n/catalogs/agentLayout.header"
 import builderPageCatalog from "@agenta/i18n/catalogs/builder.page"
 import {PaneSearchList} from "@agenta/ui/pane"
-import {MENU_ITEM} from "@agenta/ui/ui"
+import {cn} from "@agenta/ui/styles"
+import {GlideList, MENU_ITEM} from "@agenta/ui/ui"
 import {CaretRight} from "@phosphor-icons/react"
-
-import {cn} from "@/lib/utils"
 
 import type {AgentRef} from "./paneAgent"
 import {TAB_KIND_ICONS} from "./tabKindIcons"
@@ -15,7 +14,7 @@ import {useAgentSearch} from "./useAgentSearch"
 
 const ROW = cn(
     MENU_ITEM,
-    "focus-ring-inset border-0 bg-transparent text-left text-foreground [font-family:inherit] hover:bg-accent",
+    "focus-ring-inset border-0 bg-transparent text-left text-foreground [font-family:inherit]",
 )
 
 /** The arrow keys, Home and End move between the rows. */
@@ -34,11 +33,19 @@ const AgentList = ({
 }: {
     close: () => void
     onOpenAgent: (agent: AgentRef) => void
-}) => (
-    <div className="ag-view-enter w-popover-md">
-        <PaneSearchList {...useAgentSearch(onOpenAgent)} onPicked={close} />
-    </div>
-)
+}) => {
+    const name = useT(builderPageCatalog)("builder.page.homeAgents")
+    return (
+        <div className="ag-view-enter w-popover-md">
+            <PaneSearchList
+                {...useAgentSearch(onOpenAgent)}
+                title={name}
+                heading={name}
+                onPicked={close}
+            />
+        </div>
+    )
+}
 
 /** What the bar's "+" opens; Agents drills into the agent picker. */
 export const PaneAddMenu = ({
@@ -69,7 +76,7 @@ export const PaneAddMenu = ({
         },
     ] as const
     return (
-        <div
+        <GlideList
             role="menu"
             aria-label={t("builder.page.openItem")}
             className="flex min-w-40 flex-col p-1"
@@ -105,6 +112,6 @@ export const PaneAddMenu = ({
                     <span className="min-w-0 flex-1 truncate">{row.label}</span>
                 </button>
             ))}
-        </div>
+        </GlideList>
     )
 }

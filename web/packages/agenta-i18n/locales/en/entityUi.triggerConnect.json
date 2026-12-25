@@ -1,7 +1,6 @@
 {
     "addAppTrigger": "Add an app trigger",
     "searchIntegrations": "Search integrations…",
-    "popupBlocked": "Popup blocked. Opening sign-in in this tab.",
     "connectTo": "Connect to {{name}}",
     "name": "Name",
     "namePlaceholder": "e.g. My {{name}} Account",

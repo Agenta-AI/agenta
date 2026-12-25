@@ -3,6 +3,8 @@ import {act, cleanup, render} from "@testing-library/react"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 
 import {ListGroup} from "../../../src/composed/layout/list-group"
+import {ListRow} from "../../../src/composed/layout/list-row"
+import {PaneShell} from "../../../src/shell/pane"
 
 beforeEach(() => vi.useFakeTimers())
 afterEach(() => {
@@ -75,31 +77,29 @@ describe("ListGroup foldKey", () => {
         expect(container.childElementCount).toBe(0)
     })
 
-    it("a row that leaves gives its focus to the next row, the one before, then the pane", () => {
+    it("a row that leaves gives its focus to the next row, the one before, then the view", async () => {
         const Pane = ({rows}: {rows: string[]}) => (
-            <div data-pane="">
+            <PaneShell layout={{kind: "page"}}>
                 <ListGroup label={{children: "Added"}} foldKey="">
                     {rows.map((row) => (
-                        <p key={row}>
-                            <button>{row}</button>
-                        </p>
+                        <ListRow key={row} title={row} onOpen={() => undefined} />
                     ))}
                 </ListGroup>
-                <button>after</button>
-            </div>
+            </PaneShell>
         )
         const {container, rerender} = render(<Pane rows={["a", "b", "c"]} />)
         const focused = () => document.activeElement?.textContent
         const rows = [...container.querySelectorAll("button")]
         rows[1].focus()
-        rerender(<Pane rows={["a", "c"]} />)
+        const leave = (rows: string[]) => act(async () => rerender(<Pane rows={rows} />))
+        await leave(["a", "c"])
         expect(focused()).toBe("c")
         settle()
-        rerender(<Pane rows={["a"]} />)
+        await leave(["a"])
         expect(focused()).toBe("a")
         settle()
-        rerender(<Pane rows={[]} />)
-        expect(focused()).toBe("after")
+        await leave([])
+        expect(document.activeElement?.hasAttribute("data-pane")).toBe(true)
     })
 
     it("a row that leaves without the focus moves nothing", () => {

@@ -18,7 +18,7 @@ import {SkillFields} from "./SkillFields"
 import {SkillFilesPanel} from "./SkillFilesPanel"
 import {SkillFileView} from "./SkillFileView"
 import {SkillProgramsSwitch} from "./SkillProgramsSwitch"
-import {useSkillFiles} from "./useSkillFiles"
+import {useSkillFiles, type OpenSkillFile} from "./useSkillFiles"
 
 /** The `672px` container query below, less the view's 12px at each side. */
 const FILES_COLUMN_FROM = 648
@@ -64,9 +64,9 @@ export function SkillPaneEditor({
     const showFiles = hasFiles && fileTree
     const off = readOnly || Boolean(busyReason)
 
-    const openFile = useCallback(
-        (path: string | null) => {
-            setOpenPath(path)
+    const openFile = useCallback<OpenSkillFile>(
+        (path, options) => {
+            setOpenPath(path, options)
             const width = rowRef.current?.clientWidth ?? 0
             if (!wideLayout || width < FILES_COLUMN_FROM) setFilesOpen(false)
         },
@@ -150,6 +150,7 @@ export function SkillPaneEditor({
                     {current ? (
                         <SkillFileView
                             file={current}
+                            autoFocus={files.focusOpen}
                             onContent={files.setContent}
                             readOnly={off}
                             allowExecutable={draft.allowExecutable}

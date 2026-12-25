@@ -150,21 +150,22 @@ export function timesFormCleanGrid(times: CronTimeOfDay[]): boolean {
 }
 
 /**
- * The run time "Add" suggests: the first 5-minute slot from 09:00 that makes a valid schedule with
- * `times`. With none left it is the first free slot, and the caller says why it does not fit.
+ * The run time "Add" suggests: the next free hour after the last of `times`, at the same minute, so
+ * one cron can hold them all. When none can, the caller says why the suggested one does not fit.
  */
 export function nextRunTime(times: CronTimeOfDay[]): CronTimeOfDay {
-    const minuteOfDay = ({hour, minute}: CronTimeOfDay) => hour * 60 + minute
-    const taken = times.map(minuteOfDay)
-    const free = Array.from({length: 288}, (_, i) => (minuteOfDay(DEFAULT_TIME) + i * 5) % 1440)
-        .filter((at) => !taken.includes(at))
-        .map((at) => ({hour: Math.floor(at / 60), minute: at % 60}))
-    // Midnight is one minute after 23:59.
-    const gap = (a: number, b: number) => Math.min((a - b + 1440) % 1440, (b - a + 1440) % 1440)
-    const fits = (slot: CronTimeOfDay) =>
-        taken.every((at) => gap(at, minuteOfDay(slot)) >= MIN_CRON_INTERVAL_MINUTES) &&
-        timesFormCleanGrid([...times, slot])
-    return free.find(fits) ?? free[0] ?? {...DEFAULT_TIME}
+    const last = sortedTimes(times).at(-1)
+    if (!last) return {...DEFAULT_TIME}
+    const free = Array.from({length: 23}, (_, i) => ({
+        ...last,
+        hour: (last.hour + i + 1) % 24,
+    })).filter(
+        (slot) => !times.some(({hour, minute}) => hour === slot.hour && minute === slot.minute),
+    )
+    return (
+        free.find((slot) => timesFormCleanGrid([...times, slot])) ??
+        free[0] ?? {...last, minute: (last.minute + MIN_CRON_INTERVAL_MINUTES) % 60}
+    )
 }
 
 // ---------------------------------------------------------------------------

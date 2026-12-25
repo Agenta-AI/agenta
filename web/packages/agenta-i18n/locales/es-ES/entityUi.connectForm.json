@@ -1,5 +1,5 @@
 {
-    "popupBlocked": "Ventana emergente bloqueada. Abriendo el inicio de sesión en esta pestaña.",
+    "popupBlocked": "Ventana emergente bloqueada. Redirigiendo en esta pestaña.",
     "connectName": "Conectar {{name}}",
     "name": "Nombre",
     "required": "Escribe un nombre para esta conexión.",

@@ -13,6 +13,7 @@
  */
 
 import {catalogPersister} from "@agenta/shared/api/persist"
+import {firstReadFailed} from "@agenta/shared/utils"
 import {atom} from "jotai"
 import {atomFamily} from "jotai-family"
 import {atomWithQuery, queryClientAtom} from "jotai-tanstack-query"
@@ -132,18 +133,18 @@ export const harnessCapabilitiesAtomFamily = atomFamily((_harnessRef: string) =>
 )
 
 /**
- * Whether the harness catalog request failed.
+ * Set from the first failed read of the harness catalog until it loads.
  *
  * A null capability map has two very different causes: a schema that predates the catalog (no
  * `x-ag-harness-ref`, so the legacy controls are correct), or a catalog the browser could not
- * reach. Without this flag the second case renders as the first, which reads as a stale
- * frontend build rather than a failed request.
+ * reach. Without this the second case renders as the first, which reads as a stale frontend build
+ * rather than a failed request.
  */
-export const harnessCatalogFailedAtom = atom((get) => get(harnessCatalogQueryAtom).isError)
-
-/** Retry the harness catalog after a failure. */
-export const retryHarnessCatalogAtom = atom(null, (get) => {
-    void get(harnessCatalogQueryAtom).refetch()
+export const harnessCatalogFailureAtom = atom((get) => {
+    const query = get(harnessCatalogQueryAtom)
+    return firstReadFailed(query)
+        ? {retrying: query.isFetching, onRetry: () => void query.refetch()}
+        : null
 })
 
 /**

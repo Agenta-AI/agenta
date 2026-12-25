@@ -1,4 +1,4 @@
-import {useCallback} from "react"
+import {useCallback, useRef} from "react"
 
 import {
     AgentActionsMenu,
@@ -50,9 +50,12 @@ export const AgentOverviewTitle = ({
         (next: string) => renameAgent(agentId, next),
         [agentId, renameAgent],
     )
+    const menuRef = useRef<HTMLButtonElement>(null)
+    const descriptionRef = useRef<HTMLButtonElement>(null)
     const rename = useInlineRename({
         current: name,
         onCommit,
+        returnFocusRef: menuRef,
         errorText: t("agents.overview.renameFailed"),
     })
     // The description edits the same way, one line under the name. Blank is a real value here:
@@ -67,6 +70,7 @@ export const AgentOverviewTitle = ({
         onCommit: onCommitDescription,
         errorText: t("agents.overview.descriptionUpdateFailed"),
         allowEmpty: true,
+        returnFocusRef: descriptionRef,
     })
     // The editor must not mount inside the menu's focus trap, so the verb runs from the close.
     const {handleSelect, handleCloseAutoFocus} = useDeferredMenuSelect((key) => {
@@ -126,6 +130,7 @@ export const AgentOverviewTitle = ({
                     // with no description gets the same line as a prompt, so the header keeps
                     // one shape.
                     <button
+                        ref={descriptionRef}
                         type="button"
                         onClick={describe.start}
                         title={description ?? t("agents.overview.addDescription")}
@@ -158,6 +163,7 @@ export const AgentOverviewTitle = ({
                 <AgentActionsMenu
                     agent={{id: agentId, name}}
                     align="end"
+                    triggerRef={menuRef}
                     // Only below `lg`: beside the rail the Configuration card's Edit is already on screen.
                     onOpen={wide ? undefined : onEditConfig}
                     onPublish={wide ? undefined : onPublish}

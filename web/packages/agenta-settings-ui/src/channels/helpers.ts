@@ -18,7 +18,8 @@ import type {
 const t = createT(channelsLabelsCatalog, channelsStatusCatalog)
 
 /** A multi-line row built on Button: left-aligned, wrapping, sized by its content. */
-export const ROW_BUTTON = "h-auto justify-start whitespace-normal text-left"
+export const ROW_BUTTON =
+    "ag-menu-row relative hover:bg-transparent h-auto justify-start whitespace-normal text-left"
 
 /** A group heading inside a channel view, the same as the list's group heading. */
 export const SECTION_LABEL = "text-label font-medium text-muted-foreground"

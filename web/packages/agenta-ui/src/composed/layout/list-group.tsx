@@ -1,9 +1,9 @@
-import {createContext, useContext, useId, useLayoutEffect, useRef, type ReactNode} from "react"
+import {createContext, useContext, useId, useRef, type ReactNode} from "react"
 
 import {useScrollFadeEdges} from "../../foundation/hooks/useScrollFadeEdges"
 import {useSwapsIn} from "../../foundation/hooks/useSwapsIn"
 import {cn} from "../../foundation/utils/cn"
-import {MenuGlide} from "../../primitives/menu-glide"
+import {GlideList} from "../../primitives/menu-glide"
 
 import {GroupLabel, type GroupLabelProps} from "./group-label"
 import {PART} from "./part-metrics"
@@ -44,43 +44,6 @@ export type ListGroupProps = ListGroupBaseProps &
         | {label?: never; "aria-label": string}
     )
 
-/** The first button after `row` in `scope`, else the last one before it. */
-const buttonNear = (row: HTMLElement, scope: Element | null | undefined) => {
-    const buttons = [
-        ...(scope?.querySelectorAll<HTMLElement>("button:not(:disabled)") ?? []),
-    ].filter((each) => !each.closest("[inert]"))
-    const isAfter = (each: HTMLElement) =>
-        Boolean(row.compareDocumentPosition(each) & Node.DOCUMENT_POSITION_FOLLOWING)
-    return buttons.find(isAfter) ?? buttons.at(-1)
-}
-
-/** A row that leaves with the focus in it gives it to a row of its group, else to what is near in the pane. */
-const passFocusOn = (row: HTMLElement | null) => {
-    if (!row?.contains(document.activeElement)) return
-    const next = buttonNear(row, row.parentElement) ?? buttonNear(row, row.closest("[data-pane]"))
-    next?.focus()
-}
-
-function FoldRowBox({
-    phase,
-    leaving,
-    children,
-}: {
-    phase: FoldPhase
-    leaving: boolean
-    children: ReactNode
-}) {
-    const box = useRef<HTMLDivElement>(null)
-    useLayoutEffect(() => {
-        if (leaving) passFocusOn(box.current)
-    }, [leaving])
-    return (
-        <div ref={box} data-fold={phase} inert={leaving} className="min-w-0">
-            {children}
-        </div>
-    )
-}
-
 /** A label over a list of rows; one hover fill glides between the rows that open or pick. */
 export function ListGroup({foldKey, children, ...props}: ListGroupProps) {
     const {rows, group} = useFoldRows(foldKey === undefined ? null : children, foldKey)
@@ -90,13 +53,15 @@ export function ListGroup({foldKey, children, ...props}: ListGroupProps) {
     return (
         <ListGroupBox {...props} phase={group} swapsIn={swapsIn}>
             {rows.map(({key, node, phase}) => (
-                <FoldRowBox
+                // Off while it leaves: the pane gives its focus to the next row.
+                <div
                     key={key}
-                    phase={group === "still" ? phase : "still"}
-                    leaving={phase === "leaving"}
+                    data-fold={group === "still" ? phase : "still"}
+                    inert={phase === "leaving"}
+                    className="min-w-0"
                 >
                     {node}
-                </FoldRowBox>
+                </div>
             ))}
         </ListGroupBox>
     )
@@ -128,7 +93,8 @@ function ListGroupBox({
             className={cn("flex min-w-0 flex-col outline-none", PART.labelGap)}
         >
             {label ? <GroupLabel {...label} id={labelId} /> : null}
-            <div
+            <GlideList
+                inset
                 ref={scroller}
                 data-variant={variant}
                 className={cn(
@@ -148,11 +114,10 @@ function ListGroupBox({
                           ),
                 )}
             >
-                <MenuGlide hover rest={false} />
                 <MenusAtRestContext.Provider value={menusAtRest}>
                     <ListLinesContext.Provider value={lines}>{children}</ListLinesContext.Provider>
                 </MenusAtRestContext.Provider>
-            </div>
+            </GlideList>
         </section>
     )
 }

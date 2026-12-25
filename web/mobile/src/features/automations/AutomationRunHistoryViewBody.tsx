@@ -10,12 +10,12 @@ import {useT} from "@agenta/i18n"
 import automationsEditorCatalog from "@agenta/i18n/catalogs/automations.editor"
 import automationsRunHistoryCatalog from "@agenta/i18n/catalogs/automations.runHistory"
 import automationsScreensCatalog from "@agenta/i18n/catalogs/automations.screens"
-import {EmptyBlock} from "@agenta/ui/composed"
 import {PaneBody, PaneLoadView} from "@agenta/ui/pane"
 import {useViewHeader, useViewTitle, type ViewProps} from "@agenta/ui/view-stack"
-import {ArrowSquareOut, Lightning} from "@phosphor-icons/react"
+import {ArrowSquareOut} from "@phosphor-icons/react"
 import {useRouter} from "next/router"
 
+import {AutomationDeleted} from "./AutomationDeleted"
 import {automationRunView, type AutomationRunHistoryViewParams} from "./automationView"
 import {useAutomationRunNow} from "./useAutomationRunNow"
 
@@ -88,11 +88,7 @@ const AutomationRunHistoryViewBody = ({
                             }}
                         />
                     ) : (
-                        <EmptyBlock
-                            icon={<Lightning />}
-                            title={t("automations.screens.deletedTitle")}
-                            description={t("automations.screens.deletedBody")}
-                        />
+                        <AutomationDeleted place={place} />
                     )
                 }
             </PaneLoadView>

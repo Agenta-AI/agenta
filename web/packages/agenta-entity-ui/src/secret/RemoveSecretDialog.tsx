@@ -2,7 +2,7 @@ import {useState} from "react"
 
 import type {AgentSecretBinding} from "@agenta/entities/secret"
 import {commitAgentCredentialsAtom, workflowMolecule} from "@agenta/entities/workflow"
-import {useT} from "@agenta/i18n"
+import {richText, useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import agentSecretsCatalog from "@agenta/i18n/catalogs/entityUi.agentSecrets"
 import integrationViewsCatalog from "@agenta/i18n/catalogs/entityUi.integrationViews"
@@ -59,7 +59,10 @@ export const RemoveSecretDialog = ({
         <PaneConfirmDialog
             open={open}
             onOpenChange={onOpenChange}
-            title={t("entityUi.integrationViews.removeTitle", {name: envVar})}
+            title={richText(
+                t("entityUi.integrationViews.removeTitle", {name: `<name>${envVar}</name>`}),
+                {name: (text) => <span className="break-all font-mono">{text}</span>},
+            )}
             description={t("entityUi.agentSecrets.removeBody")}
             confirmLabel={t("common.remove")}
             tone="destructive"

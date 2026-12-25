@@ -138,6 +138,7 @@ const PhoneSections = ({
                         key={s.key}
                         data-group-row=""
                         data-config-section={s.key}
+                        data-focus-key={s.key}
                         className="min-w-0 border-0"
                     >
                         <ListRow

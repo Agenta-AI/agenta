@@ -90,7 +90,7 @@
     "badPath": "Um caminho de arquivo não é válido. Corrija-o primeiro.",
     "builderManages": "O builder gerencia esta habilidade. Você não pode editá-la.",
     "builtinReadOnly": "Você não pode editar esta habilidade.",
-    "loadFailed": "Não foi possível carregar esta habilidade.",
+    "loadFailed": "Não foi possível carregar esta habilidade",
     "saveFailed": "Não foi possível salvar suas alterações.",
     "leaveAgentOnly": "Salvar suas alterações nesta habilidade ou descartá-las?",
     "leaveRegistry": "Salvar suas alterações nesta habilidade no registro de habilidades ou descartá-las?",

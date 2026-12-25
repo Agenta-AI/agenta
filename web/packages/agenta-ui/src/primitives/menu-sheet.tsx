@@ -9,6 +9,10 @@ import {useOpenerFocus} from "./use-opener-focus"
 /** Past this share of its height, or faster than this (px/ms), a released drag closes the sheet. */
 const CLOSE_SHARE = 0.3
 const CLOSE_SPEED = 0.5
+/** A sheet still open this long after its release stays: its dialog saves, or asks first. */
+const STAYS_MS = 100
+/** A drag here moves the caret or selects text. */
+const FIELD = "input,textarea,[contenteditable=true]"
 
 interface MenuSheetProps {
     open: boolean
@@ -106,6 +110,7 @@ export function useSheetDrag(
         let start: {y: number; t: number} | null = null
         let last = {y: 0, t: 0}
         let dragging = false
+        let stays: ReturnType<typeof setTimeout> | undefined
 
         const paint = (dy: number) => {
             if (!sheet) return
@@ -126,6 +131,7 @@ export function useSheetDrag(
             if (!sheet) return
             const onHandle = !!(target as HTMLElement | null)?.closest?.("[data-sheet-handle]")
             if (!onHandle && scrolledBetween(target, sheet)) return
+            if (target instanceof Element && target.closest(FIELD)) return
             start = {y, t: performance.now()}
             last = start
             dragging = false
@@ -152,8 +158,11 @@ export function useSheetDrag(
             start = null
             if (!dragging) return
             dragging = false
-            if (dy > sheet.offsetHeight * CLOSE_SHARE || speed > CLOSE_SPEED) closeRef.current()
-            else settle()
+            if (dy > sheet.offsetHeight * CLOSE_SHARE || speed > CLOSE_SPEED) {
+                closeRef.current()
+                clearTimeout(stays)
+                stays = setTimeout(settle, STAYS_MS)
+            } else settle()
         }
 
         const onTouchStart = (e: TouchEvent) => onDown(e.touches[0].clientY, e.target)
@@ -179,6 +188,7 @@ export function useSheetDrag(
             window.addEventListener("pointerup", onUp)
         })
         return () => {
+            clearTimeout(stays)
             cancelAnimationFrame(attach)
             cancelAnimationFrame(frame)
             const el = attached

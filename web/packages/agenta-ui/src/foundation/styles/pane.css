@@ -13,6 +13,65 @@
     padding: 0;
 }
 
+/* A form or a view in a dialog looks as a question does: 20px at its edges, a title of
+   `text-title`, and a footer with a tint. */
+[data-pane-dialog]
+    :is(
+        [data-slot="pane-view-header"],
+        [data-slot="phone-screen-header"],
+        [data-slot="pane-body"],
+        [data-slot="pane-footer-notice"],
+        [data-slot="pane-footer-row"]
+    ) {
+    padding-inline: 20px;
+}
+
+[data-pane-dialog] [data-slot="pane-view-header"] {
+    height: auto;
+    padding-top: 16px;
+}
+
+/* A path of more than one level keeps the look of a path. */
+[data-pane-dialog] [data-slot="pane-view-header"] li:only-child > [data-slot="breadcrumb-page"] {
+    padding-inline: 0;
+    font-size: var(--text-title);
+    font-weight: var(--text-title--font-weight);
+    line-height: var(--text-title--line-height);
+}
+
+[data-pane-dialog] [data-slot="pane-body"] {
+    padding-block: 8px 20px;
+}
+
+[data-pane-dialog] [data-slot="pane-footer"] {
+    background: color-mix(in srgb, var(--secondary) 50%, transparent);
+}
+
+[data-pane-dialog] [data-slot="pane-footer-row"] {
+    padding-block: 16px;
+}
+
+/* On a phone it is one surface with no lines, and the buttons are one over the other with the
+   primary on top. */
+[data-pane-sheet] :is([data-pane], [data-slot="phone-screen-header"], [data-slot="pane-footer"]) {
+    border-width: 0;
+    background: transparent;
+}
+
+[data-pane-sheet] [data-slot="pane-footer-row"] {
+    padding-block: 0 20px;
+}
+
+[data-pane-sheet] [data-slot="pane-footer-buttons"] {
+    flex-direction: column-reverse;
+    align-items: stretch;
+}
+
+/* Remove, under Cancel. */
+[data-pane-sheet] [data-slot="pane-footer-start"] {
+    order: 1;
+}
+
 /* Field text at the phone size of the pane, and the placeholder that a rich field draws. */
 [data-part-size="phone"]
     :is(input, textarea, [contenteditable="true"], [contenteditable="true"] + [aria-hidden] > *) {

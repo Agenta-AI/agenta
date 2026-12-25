@@ -95,6 +95,7 @@ const SessionRowActions = ({
         setOpen(true)
     }, [])
     const inputRef = useRef<HTMLInputElement | null>(null)
+    const kebabRef = useRef<HTMLButtonElement>(null)
 
     // A touch long-press opens the context menu, and some browsers still click on release.
     const contextMenuPressRef = useRef(false)
@@ -117,6 +118,7 @@ const SessionRowActions = ({
         current: session.name,
         // The same target the menu verbs get, so a cached session renames its open tab too.
         onCommit: (name) => renameSession(target, name),
+        returnFocusRef: kebabRef,
     })
 
     // `autoFocus` on the input wins the first focus; this re-claims it afterwards. Radix restores
@@ -289,6 +291,7 @@ const SessionRowActions = ({
                                 <span className="inline-flex">
                                     <DropdownMenuTrigger asChild>
                                         <Button
+                                            ref={kebabRef}
                                             type="button"
                                             variant="ghost"
                                             size="icon-xs"
@@ -336,6 +339,7 @@ const SessionRowActions = ({
                         <SimpleTooltip title={actionsLabel ?? t("sessions.rows.sessionActions")}>
                             <span className="inline-flex">
                                 <Button
+                                    ref={kebabRef}
                                     type="button"
                                     variant="ghost"
                                     size="icon-xs"

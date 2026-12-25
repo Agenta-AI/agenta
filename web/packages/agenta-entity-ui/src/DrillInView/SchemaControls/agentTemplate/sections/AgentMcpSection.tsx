@@ -1,3 +1,4 @@
+import {LoadErrorRow} from "@agenta/ui/composed"
 import {HardDrivesIcon} from "@phosphor-icons/react"
 
 import {
@@ -6,11 +7,13 @@ import {
     type McpServersSectionBodyProps,
 } from "../McpServersSectionBody"
 
-import type {AgentTemplateT, SectionResult} from "./types"
+import type {AgentTemplateT, ModelHarness, SectionResult} from "./types"
 
 export interface AgentMcpSectionParams {
     t: AgentTemplateT
     hasMcp: boolean
+    /** The harness catalog did not load, so it is not known if the harness takes servers. */
+    catalogFailure: ModelHarness["catalogFailure"]
     fieldTitle: (field: string, fallback: string) => string
     disabled?: boolean
     mcpServers: unknown[]
@@ -27,6 +30,7 @@ export interface AgentMcpSectionParams {
 export const agentMcpSection = ({
     t,
     hasMcp,
+    catalogFailure,
     fieldTitle,
     disabled = false,
     mcpServers,
@@ -39,10 +43,21 @@ export const agentMcpSection = ({
 }: AgentMcpSectionParams): SectionResult => {
     const onAdd = disabled ? undefined : openAddMcpServer
     if (!hasMcp || (mcpServers.length === 0 && !openAddMcpServer)) return false
-    return {
-        key: "mcp",
+    const base = {
+        key: "mcp" as const,
         icon: <HardDrivesIcon />,
         title: fieldTitle("mcps", t("entityUi.agentTemplate.mcpServers")),
+    }
+    if (catalogFailure) {
+        const text = t("entityUi.agentTemplate.couldNotLoadMcpServers")
+        return {
+            ...base,
+            phoneSummary: text,
+            content: <LoadErrorRow text={text} {...catalogFailure} />,
+        }
+    }
+    return {
+        ...base,
         phoneSummary: mcpServers.length ? <McpServerNames items={mcpServers} /> : undefined,
         add: onAdd && {
             kind: "action",

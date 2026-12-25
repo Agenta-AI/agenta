@@ -1,12 +1,14 @@
 // @vitest-environment jsdom
-/** The schedule builder: its words for a cron, and a time that a cron cannot hold. */
+/** The schedule builder: its words for a cron, and the times that one cron can hold. */
+import {useState} from "react"
+
 import {describeSchedule} from "@agenta/entities/gatewayTrigger"
 import {
     ScheduleBuilderPanel,
     scheduleTextNow,
     useScheduleBuilder,
 } from "@agenta/entity-ui/gatewayTrigger"
-import {cleanup, fireEvent, render, renderHook, screen} from "@testing-library/react"
+import {cleanup, fireEvent, render, renderHook, screen, within} from "@testing-library/react"
 import {afterEach, describe, expect, it, vi} from "vitest"
 
 vi.stubGlobal(
@@ -43,26 +45,68 @@ describe("the run times", () => {
 
     const show = (cron: string) => {
         const onChange = vi.fn()
-        const Panel = () => (
-            <ScheduleBuilderPanel value={cron} controls={useScheduleBuilder(cron, onChange)} />
-        )
+        const Panel = () => {
+            const [value, setValue] = useState(cron)
+            const change = (next: string) => {
+                onChange(next)
+                setValue(next)
+            }
+            return (
+                <ScheduleBuilderPanel value={value} controls={useScheduleBuilder(value, change)} />
+            )
+        }
         render(<Panel />)
         return onChange
     }
+    const time = (at: string) => screen.getByRole("button", {name: `Run time ${at} (UTC)`})
+    const pick = (hour: string, minute: string) => {
+        const [hours, minutes] = [
+            screen.getByRole("group", {name: "Hour"}),
+            screen.getByRole("group", {name: "Min"}),
+        ]
+        fireEvent.click(within(hours).getByRole("button", {name: hour}))
+        fireEvent.click(within(minutes).getByRole("button", {name: minute}))
+    }
 
-    it("Add picks a time that fits the schedule", () => {
-        const onChange = show("0 9,17 * * *")
+    it("take 09:00 and 17:00 a day", () => {
+        const onChange = show("0 9 * * *")
         fireEvent.click(screen.getByRole("button", {name: "Add"}))
-        expect(onChange).toHaveBeenCalledWith("0 9,10,17 * * *")
+        expect(onChange).toHaveBeenLastCalledWith("0 9,10 * * *")
+        fireEvent.click(time("10:00"))
+        pick("17", "00")
+        expect(onChange).toHaveBeenCalledTimes(1)
+        fireEvent.click(time("10:00"))
+        expect(onChange).toHaveBeenLastCalledWith("0 9,17 * * *")
         expect(screen.queryByRole("alert")).toBeNull()
     })
 
-    it("refuse a time that needs a second schedule, with the reason", () => {
+    it("refuse a time that needs a second schedule, or is there already, with the reason", () => {
         const onChange = show("0 9,17 * * *")
-        fireEvent.click(screen.getByRole("button", {name: /^Run time 17:00/}))
+        fireEvent.click(time("17:00"))
         // 17:25 beside 09:00 would also run at 09:25 and 17:00.
-        fireEvent.click(screen.getByRole("button", {name: "25"}))
-        expect(screen.getByRole("alert").textContent).toContain("17:25")
+        pick("17", "25")
+        expect(screen.queryByRole("alert")).toBeNull()
+        fireEvent.click(time("17:00"))
+        expect(screen.getByRole("alert").textContent).toContain("09:00 and 17:25")
+        fireEvent.click(time("17:00"))
+        pick("09", "00")
+        fireEvent.click(time("17:00"))
+        expect(screen.getByRole("alert").textContent).toBe("09:00 is already in the schedule.")
         expect(onChange).not.toHaveBeenCalled()
+        expect(time("17:00").textContent).toBe("17:00")
+    })
+
+    it("Enter sets the time under the keyboard, Escape sets nothing", () => {
+        const onChange = show("0 9 * * *")
+        fireEvent.click(time("09:00"))
+        pick("11", "30")
+        fireEvent.keyDown(screen.getByRole("group", {name: "Hour"}), {key: "Escape"})
+        expect(screen.queryByRole("group", {name: "Hour"})).toBeNull()
+        expect(onChange).not.toHaveBeenCalled()
+        fireEvent.click(time("09:00"))
+        const hours = screen.getByRole("group", {name: "Hour"})
+        fireEvent.keyDown(within(hours).getByRole("button", {name: "12"}), {key: "Enter"})
+        expect(onChange).toHaveBeenLastCalledWith("0 12 * * *")
+        expect(screen.queryByRole("group", {name: "Hour"})).toBeNull()
     })
 })

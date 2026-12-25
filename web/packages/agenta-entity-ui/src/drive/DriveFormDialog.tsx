@@ -1,4 +1,4 @@
-import {useRef, useState} from "react"
+import {useState} from "react"
 
 import {createMount, editMount} from "@agenta/entities/drive"
 import {isConflictError, type Mount} from "@agenta/entities/session"
@@ -8,14 +8,11 @@ import driveFormCatalog from "@agenta/i18n/catalogs/entityUi.driveForm"
 import {projectIdAtom} from "@agenta/shared/state"
 import {slugifyBase} from "@agenta/shared/utils"
 import {AutosizeTextarea} from "@agenta/ui/composed"
-import {usePaneToast} from "@agenta/ui/pane"
 import {Field, Input} from "@agenta/ui/ui"
 import {useAtomValue} from "jotai"
 
 import {FormDialog} from "../shared/FormDialog"
 import {SlugField} from "../shared/SlugField"
-
-const TOAST_ID = "drive-form"
 
 export interface DriveFormDialogProps {
     /** The drive to edit; absent creates one. */
@@ -32,7 +29,6 @@ export interface DriveFormDialogProps {
  */
 export const DriveFormDialog = ({mount, onSaved, onClosed}: DriveFormDialogProps) => {
     const t = useT(commonCatalog, driveFormCatalog)
-    const toast = usePaneToast(mount?.id ?? TOAST_ID)
     const projectId = useAtomValue(projectIdAtom) ?? ""
     const editing = Boolean(mount)
     const [open, setOpen] = useState(true)
@@ -41,6 +37,7 @@ export const DriveFormDialog = ({mount, onSaved, onClosed}: DriveFormDialogProps
     const [slug, setSlug] = useState(mount?.slug ?? "")
     const [slugTouched, setSlugTouched] = useState(false)
     const [slugError, setSlugError] = useState<string | null>(null)
+    const [failure, setFailure] = useState<string | null>(null)
     const [saving, setSaving] = useState(false)
 
     const trimmedName = name.trim()
@@ -59,7 +56,6 @@ export const DriveFormDialog = ({mount, onSaved, onClosed}: DriveFormDialogProps
 
     const save = async () => {
         if (!canSave) return
-        toast.dismiss(TOAST_ID)
         setSaving(true)
         const fields = {name: trimmedName, description: trimmedDescription}
         try {
@@ -69,22 +65,13 @@ export const DriveFormDialog = ({mount, onSaved, onClosed}: DriveFormDialogProps
             onSaved?.(saved)
             setOpen(false)
         } catch (cause) {
-            if (!editing && isConflictError(cause)) setSlugError(t("entityUi.driveForm.slugTaken"))
-            else
-                toast.show({
-                    id: TOAST_ID,
-                    kind: "error",
-                    text: t("entityUi.driveForm.saveFailed"),
-                    pinned: true,
-                    action: {label: t("common.retry"), onSelect: () => void saveRef.current()},
-                })
+            const slugTaken = !editing && isConflictError(cause)
+            if (slugTaken) setSlugError(t("entityUi.driveForm.slugTaken"))
+            setFailure(slugTaken ? null : t("entityUi.driveForm.saveFailed"))
         } finally {
             setSaving(false)
         }
     }
-    // Retry saves the form as it is now.
-    const saveRef = useRef(save)
-    saveRef.current = save
 
     return (
         <FormDialog
@@ -95,6 +82,7 @@ export const DriveFormDialog = ({mount, onSaved, onClosed}: DriveFormDialogProps
             saveLabel={editing ? t("common.save") : t("entityUi.driveForm.createTitle")}
             saving={saving}
             canSave={canSave}
+            failure={failure}
             onSave={() => void save()}
             onClose={() => setOpen(false)}
             onClosed={onClosed}

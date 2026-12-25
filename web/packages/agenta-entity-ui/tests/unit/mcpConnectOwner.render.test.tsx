@@ -18,7 +18,10 @@ import {
 
 import {byText, click, findByText, isOff, waitFor} from "./domHelpers"
 
-const {useMcpConnectJourney} = vi.hoisted(() => ({useMcpConnectJourney: vi.fn()}))
+const {useMcpConnectJourney, secrets} = vi.hoisted(() => ({
+    useMcpConnectJourney: vi.fn(),
+    secrets: [] as {id: string; slug: string}[],
+}))
 
 vi.mock("@agenta/entities/mcpEndpoint", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@agenta/entities/mcpEndpoint")>()),
@@ -37,7 +40,7 @@ vi.mock("@agenta/shared/api", async (importOriginal) => ({
 vi.mock("jotai", async (importOriginal) => ({
     ...(await importOriginal<typeof import("jotai")>()),
     // An empty list for the lists, and a present value for the project id.
-    useAtomValue: () => [],
+    useAtomValue: () => secrets,
     useSetAtom: () => async () => undefined,
 }))
 
@@ -81,7 +84,7 @@ const journeyState = (status: McpJourneyStatus): McpJourneyState => ({
 const finish = vi.fn()
 /** Moves the journey that the view shows to another status. */
 let move: (state: McpJourneyState) => void
-const stubJourney = (initial: McpJourneyState) =>
+const stubJourney = (initial: McpJourneyState, steps: Record<string, unknown> = {}) =>
     useMcpConnectJourney.mockImplementation(() => {
         const [state, setState] = useState(initial)
         move = setState
@@ -107,6 +110,7 @@ const stubJourney = (initial: McpJourneyState) =>
             cancelConsent: vi.fn(),
             retry: vi.fn(),
             abandonAttempt: vi.fn(),
+            ...steps,
         }
     })
 
@@ -212,6 +216,42 @@ describe("Connect server, who can use it", () => {
 
 describe("a credential that is stored and not yet a connection", () => {
     const back = () => document.querySelector<HTMLElement>('button[aria-label="Back to Agent"]')
+
+    it("stays busy from the press to the answer about the key", async () => {
+        secrets.push({id: "sec-1", slug: "linear_key"})
+        const keyState = (status: McpJourneyStatus) => ({
+            ...journeyState(status),
+            authMode: "api_key" as const,
+        })
+        // As the real journey: the row is made first, then its key is sent and checked.
+        stubJourney(keyState("verify_failed"), {
+            submitName: async () => {
+                move(keyState("creating"))
+                await new Promise((resolve) => setTimeout(resolve, 20))
+                move(keyState("manual_auth"))
+            },
+            submitManualCredential: async () => move(keyState("verifying")),
+        })
+        await openWith({
+            reconnect: {
+                id: "id-linear",
+                slug: "linear",
+                name: "linear",
+                url: "https://mcp.linear.app/mcp",
+                authMode: "api_key",
+                secretId: "sec-1",
+            } as McpConnectViewParams["reconnect"],
+        })
+        await findByText("", '[data-testid="mcp-connect-journey"]')
+        await click(byText("Try again"))
+        await findByText("Setting up the connection…")
+        await act(async () => new Promise((resolve) => setTimeout(resolve, 50)))
+        expect(isOff(byText("Cancel")?.closest("button"))).toBe(true)
+        expect(document.querySelector('button[aria-busy="true"]')).toBeTruthy()
+        await act(async () => move(keyState("verify_failed")))
+        await waitFor(() => expect(isOff(byText("Cancel")?.closest("button"))).toBe(false))
+        secrets.length = 0
+    })
 
     it("holds Cancel while a key is checked, and gives it back when the server refuses", async () => {
         stubJourney(journeyState("naming"))

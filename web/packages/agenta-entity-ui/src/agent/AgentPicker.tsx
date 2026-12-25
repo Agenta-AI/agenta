@@ -11,6 +11,7 @@ import agentPickerCatalog from "@agenta/i18n/catalogs/entityUi.agentPicker"
 import {IconTile, type IconTileSize} from "@agenta/ui/composed"
 import {
     cn,
+    GlideList,
     MENU_ITEM,
     Popover,
     PopoverContent,
@@ -104,9 +105,10 @@ const AgentPickerAction = ({
         type="button"
         onClick={busy ? undefined : onSelect}
         aria-busy={busy || undefined}
+        aria-disabled={busy || undefined}
         className={cn(
             MENU_ITEM,
-            "focus-ring-inset appearance-none border-0 bg-transparent text-left font-[inherit] text-foreground hover:bg-accent aria-busy:cursor-default aria-busy:hover:bg-transparent",
+            "focus-ring-inset appearance-none border-0 bg-transparent text-left font-[inherit] text-foreground aria-busy:cursor-default",
         )}
     >
         {/* The Mark's slot, so the label lines up with the names. */}
@@ -192,16 +194,11 @@ const AgentPickerRow = ({
         onClick={onSelect}
         className={[
             MENU_ITEM,
-            "focus-ring-inset appearance-none border-0 text-left font-[inherit] text-foreground",
-            "transition-colors duration-[var(--duration-fast)] ease-[var(--ease-out)]",
-            // The bound agent keeps a tint of its own, so "which one is this set to" survives
-            // the pointer moving down the list — a selected row that only differs by a check
-            // mark loses its answer the moment something else is hovered.
-            selected ? "bg-selected" : "bg-transparent hover:bg-accent",
+            "focus-ring-inset appearance-none border-0 bg-transparent text-left font-[inherit] text-foreground",
         ].join(" ")}
     >
         <AgentChip workflowId={String(agent.id)} size={20} />
-        {/* One weight down the column: the tint and the check say which one is bound. */}
+        {/* One weight down the column: the check says which one is bound. */}
         <span className="min-w-0 flex-1 truncate" title={agentDescription(agent) || undefined}>
             {agentLabel(agent)}
         </span>
@@ -213,7 +210,7 @@ const AgentPickerRow = ({
 )
 
 export interface AgentPickerPanelProps {
-    /** The agents already chosen — each wears the tint and the check. */
+    /** The agents already chosen — each wears the check. */
     selectedIds: readonly string[]
     /** The row whose pick is still landing — it shows a spinner where its check will go. */
     pendingId?: string | null
@@ -314,8 +311,9 @@ export const AgentPickerPanel = ({
                 />
             </label>
 
-            <div
+            <GlideList
                 role="listbox"
+                aria-multiselectable={selectedIds.length > 1 || undefined}
                 aria-label={searchPlaceholder}
                 className="flex max-h-72 flex-col overflow-y-auto p-1"
             >
@@ -367,10 +365,10 @@ export const AgentPickerPanel = ({
                         )
                     })
                 )}
-            </div>
+            </GlideList>
 
             {failed || noMatch || onCreateAgent ? (
-                <div className="flex flex-col border-0 border-t border-solid border-border-muted p-1">
+                <GlideList className="flex flex-col border-0 border-t border-solid border-border-muted p-1">
                     {failed ? (
                         <AgentPickerAction
                             icon={<ArrowClockwise aria-hidden size={16} />}
@@ -401,7 +399,7 @@ export const AgentPickerPanel = ({
                             onSelect={onCreateAgent}
                         />
                     ) : null}
-                </div>
+                </GlideList>
             ) : null}
         </>
     )

@@ -53,6 +53,19 @@ it("404 is a deleted agent and 403 is no access, neither with a retry", () => {
     expect(screen.queryByRole("button", {name: "Retry"})).toBeNull()
 })
 
+it("the tabs of the agent stay over the block, except for a deleted agent", () => {
+    show(403)
+    fireEvent.mouseDown(screen.getByRole("tab", {name: "Channels"}), {button: 0})
+    expect(screen.getByRole("tab", {name: "Channels"}).getAttribute("aria-selected")).toBe("true")
+    expect(screen.getByText("You no longer have access to this agent")).toBeTruthy()
+    cleanup()
+    show(500)
+    expect(screen.getAllByRole("tab").length).toBeGreaterThan(3)
+    cleanup()
+    show(404)
+    expect(screen.queryByRole("tab")).toBeNull()
+})
+
 it("any other failure can be tried again", () => {
     show(500)
     fireEvent.click(screen.getByRole("button", {name: "Retry"}))

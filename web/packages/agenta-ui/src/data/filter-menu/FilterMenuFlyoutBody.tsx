@@ -80,6 +80,7 @@ export const FilterMenuFlyoutBody = ({
                 <FilterMenuOptionList
                     options={shown}
                     selected={selected}
+                    multi={section.multi}
                     autoFocus={autoFocus && !section.searchable}
                     emptyText={
                         query

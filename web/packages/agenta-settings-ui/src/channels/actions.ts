@@ -40,7 +40,11 @@ const t = createT(channelsActionsCatalog, channelsLabelsCatalog, channelsTeamsCa
  * `@agenta/sdk/resources`.
  */
 
-export type Scope = {queryParams: {project_id: string}; maxRetries: number} | undefined
+export interface Scope {
+    /** Absent until the project is known. */
+    queryParams?: {project_id: string}
+    maxRetries: number
+}
 
 const MEMBER_CACHE_MS = 60_000
 
@@ -533,7 +537,7 @@ export const buildAgentChannelsActions = ({
 }: AgentChannelsActionsOptions): ChannelsActions => {
     const scope = (): Scope => {
         const id = projectId()
-        return id ? {queryParams: {project_id: id}, ...SINGLE_ATTEMPT} : undefined
+        return id ? {queryParams: {project_id: id}, ...SINGLE_ATTEMPT} : SINGLE_ATTEMPT
     }
 
     const references = () => ({application: {id: appId}})

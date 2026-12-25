@@ -35,6 +35,9 @@ export interface ItemHeroProps {
     className?: string
 }
 
+/** The box of the name field, and of the suggested name over it. */
+const NAME_BOX = "box-border rounded-sm border border-solid px-1 py-0 text-title"
+
 /** The head of an item view: a 40px Mark, the name or its field, a badge, one line, one action. */
 export function ItemHero({mark, title, editable, meta, status, actions, className}: ItemHeroProps) {
     const errorId = React.useId()
@@ -51,24 +54,40 @@ export function ItemHero({mark, title, editable, meta, status, actions, classNam
             ...input
         } = editable
         name = (
-            <SimpleTooltip title={input.disabled ? undefined : tooltip} side="right">
-                {/* Hangs 4px left, so the typed text stays where the read-only name sits. */}
-                <input
-                    ref={inputRef}
-                    {...input}
-                    value={value}
-                    onChange={(event) => onChange(event.target.value)}
-                    aria-invalid={error ? true : input["aria-invalid"]}
-                    aria-describedby={error ? errorId : input["aria-describedby"]}
-                    className={cn(
-                        "-mx-1 box-border h-6 min-w-0 max-w-[calc(100%+0.5rem)] truncate rounded-sm border border-solid bg-transparent px-1 py-0 font-[inherit] text-title font-semibold text-foreground [field-sizing:content]",
-                        "transition-colors duration-[var(--duration-fast)] motion-reduce:transition-none",
-                        "placeholder:font-medium placeholder:text-muted-foreground focus-ring-field disabled:opacity-60",
-                        error ? "border-destructive" : "border-transparent",
-                        !error && !input.disabled && "hover:border-border",
-                    )}
-                />
-            </SimpleTooltip>
+            // Hangs 4px left, so the typed text stays where the read-only name sits.
+            <span className="relative -mx-1 flex min-w-0 max-w-[calc(100%+0.25rem)]">
+                <SimpleTooltip title={input.disabled ? undefined : tooltip} side="right">
+                    <input
+                        ref={inputRef}
+                        {...input}
+                        value={value}
+                        onChange={(event) => onChange(event.target.value)}
+                        aria-invalid={error ? true : input["aria-invalid"]}
+                        aria-describedby={error ? errorId : input["aria-describedby"]}
+                        className={cn(
+                            NAME_BOX,
+                            "h-6 min-w-0 max-w-full truncate bg-transparent font-[inherit] font-semibold text-foreground [field-sizing:content]",
+                            "transition-colors duration-[var(--duration-fast)] motion-reduce:transition-none",
+                            "placeholder:font-medium placeholder:text-transparent focus-ring-field disabled:opacity-60",
+                            error ? "border-destructive" : "border-transparent",
+                            !error && !input.disabled && "hover:border-border",
+                        )}
+                    />
+                </SimpleTooltip>
+                {/* A focused field cuts its own placeholder with no "…"; that one only sets the width. */}
+                {value === "" && input.placeholder ? (
+                    <span
+                        aria-hidden
+                        className={cn(
+                            NAME_BOX,
+                            "pointer-events-none absolute inset-0 flex items-center border-transparent font-medium text-muted-foreground",
+                            input.disabled && "opacity-60",
+                        )}
+                    >
+                        <span className="truncate">{input.placeholder}</span>
+                    </span>
+                ) : null}
+            </span>
         )
     } else {
         name = (

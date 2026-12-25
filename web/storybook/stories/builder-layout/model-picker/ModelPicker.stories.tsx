@@ -1,6 +1,6 @@
 import {useState} from "react"
 
-import {ModelPickerList} from "@agenta/ui/select-llm-provider"
+import {ManageProvidersRow, ModelPickerList} from "@agenta/ui/select-llm-provider"
 import type {Meta, StoryObj} from "@storybook/nextjs"
 
 import {MODEL_PICKER_GROUPS} from "../../../fixtures/builderLayout/model-picker"
@@ -19,8 +19,8 @@ const ModelViewFrame = () => {
                     state={{kind: "ready", groups: MODEL_PICKER_GROUPS}}
                     selectedKey={picked}
                     onChange={(_value, option) => setPicked(option.key ?? option.value)}
-                    onManageProviders={() => undefined}
                 />
+                <ManageProvidersRow onClick={() => undefined} />
             </div>
         </div>
     )

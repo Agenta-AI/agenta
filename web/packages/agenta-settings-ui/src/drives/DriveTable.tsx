@@ -12,7 +12,7 @@ import settingsDrivesCatalog from "@agenta/i18n/catalogs/settings.drives"
 import settingsSharedCatalog from "@agenta/i18n/catalogs/settings.shared"
 import {getSettingsSidebarIcon} from "@agenta/settings"
 import {LoadError} from "@agenta/ui/components/presentational"
-import {IconTile, Segmented, SimpleTooltip} from "@agenta/ui/composed"
+import {ClearSearchButton, IconTile, Segmented, SimpleTooltip} from "@agenta/ui/composed"
 import {
     formatListDateTime,
     LIST_COLUMN_WIDTH,
@@ -196,15 +196,13 @@ export const DriveTable = ({onOpen, onCreate, onEdit, onArchive}: DriveTableProp
                 title={t("settings.shared.noMatchTitle")}
                 description={t("settings.shared.noMatchSearchBody")}
                 action={
-                    <Button
-                        variant="outline"
-                        onClick={() => {
+                    <ClearSearchButton
+                        size="default"
+                        onClear={() => {
                             setSearch("")
                             setFilter("all")
                         }}
-                    >
-                        {t("common.clearSearch")}
-                    </Button>
+                    />
                 }
             />
         ) : (

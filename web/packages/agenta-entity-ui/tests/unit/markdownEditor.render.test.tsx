@@ -7,6 +7,9 @@ import {MarkdownEditor} from "../../src/DrillInView/SchemaControls/MarkdownEdito
 
 import {waitFor} from "./domHelpers"
 
+// jsdom has no scrolling.
+Element.prototype.scrollTo ??= () => undefined
+
 let root: Root
 let host: HTMLDivElement
 beforeEach(() => {
@@ -51,3 +54,23 @@ it("editable, only the named text field takes the focus, not the box around it",
     const field = box.querySelector('[contenteditable="true"]')
     expect(field?.getAttribute("aria-label")).toBe("Instructions")
 })
+
+it.each(["", "Read the ticket."])(
+    "autoFocus puts the focus in the text field: %j",
+    async (value) => {
+        await act(async () =>
+            root.render(
+                <MarkdownEditor
+                    aria-label="notes.md"
+                    value={value}
+                    onChange={() => undefined}
+                    view="rendered"
+                    autoFocus
+                />,
+            ),
+        )
+        await waitFor(() =>
+            expect(document.activeElement?.getAttribute("aria-label")).toBe("notes.md"),
+        )
+    },
+)

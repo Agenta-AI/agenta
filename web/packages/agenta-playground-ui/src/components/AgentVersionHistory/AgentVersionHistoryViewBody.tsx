@@ -12,6 +12,7 @@ import {formatShortAge, textVersionAtom, useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import versionCatalog from "@agenta/i18n/catalogs/playground.versionHistory"
 import {buildVersionRows, revertAgentRevisionAtom} from "@agenta/playground/state"
+import {firstReadFailed} from "@agenta/shared/utils"
 import {
     EmptyBlock,
     ListGroup,
@@ -145,7 +146,7 @@ const AgentVersionHistoryViewBody = ({params, nav}: ViewProps<AgentVersionHistor
 
     const load: PaneLoad<typeof rows> = rows.length
         ? {kind: "ready", value: rows}
-        : query.isError
+        : query.isError || firstReadFailed(query)
           ? {
                 kind: "error",
                 title: t("playground.versionHistory.couldNotLoadVersions"),
@@ -155,6 +156,9 @@ const AgentVersionHistoryViewBody = ({params, nav}: ViewProps<AgentVersionHistor
           : query.isPending || !fresh
             ? {kind: "loading"}
             : {kind: "ready", value: rows}
+    const changesOpen = showsChanges && Boolean(selected)
+    // With no version there is nothing to revert to.
+    const hasFooter = phone ? changesOpen : load.kind === "loading" || rows.length > 0
     const changesLoading = !selectedParams || Boolean(previous && !previousParams)
 
     const list = (
@@ -238,7 +242,6 @@ const AgentVersionHistoryViewBody = ({params, nav}: ViewProps<AgentVersionHistor
                     : t("playground.versionHistory.revert")}
             </LoadingButton>
         )
-    const changesOpen = showsChanges && Boolean(selected)
     return (
         <>
             <PaneBody>
@@ -267,7 +270,7 @@ const AgentVersionHistoryViewBody = ({params, nav}: ViewProps<AgentVersionHistor
                     list
                 )}
             </PaneBody>
-            {phone && !changesOpen ? null : (
+            {hasFooter ? (
                 <PaneFooter>
                     {phone ? null : (
                         <Button variant="ghost" disabled={reverting} onClick={nav.cancel}>
@@ -276,7 +279,7 @@ const AgentVersionHistoryViewBody = ({params, nav}: ViewProps<AgentVersionHistor
                     )}
                     {primary}
                 </PaneFooter>
-            )}
+            ) : null}
             {selected && latest ? (
                 <PaneConfirmDialog
                     open={asking}

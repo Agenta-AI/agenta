@@ -42,7 +42,12 @@ import "./snapshotAdapter"
 // MOLECULE (Primary API)
 // ============================================================================
 
-export {workflowMolecule, type WorkflowMolecule, type WorkflowType} from "./state/molecule"
+export {
+    workflowMolecule,
+    type WorkflowMolecule,
+    type SchemaRead,
+    type WorkflowType,
+} from "./state/molecule"
 
 export {
     agentFlagsQueryOptions,
@@ -56,8 +61,7 @@ export {
 // Per-harness capability map from the `/inspect` response `meta` (agent playground picker).
 export {
     harnessCapabilitiesAtomFamily,
-    harnessCatalogFailedAtom,
-    retryHarnessCatalogAtom,
+    harnessCatalogFailureAtom,
     contextWindowForModel,
     modalitiesForModel,
     type HarnessCapabilities,

@@ -25,5 +25,6 @@
     "add": "Ajouter",
     "hoursChip": "{{hours}} h",
     "cronPlaceholder": "minute heure jour mois jour-de-la-semaine (UTC)",
-    "timesConflict": "{{first}} et {{second}} ne peuvent pas être dans la même planification. Ajoutez une seconde planification."
+    "timesConflict": "{{first}} et {{second}} ne peuvent pas être dans la même planification. Ajoutez une seconde planification.",
+    "timesDuplicate": "{{time}} est déjà dans la planification."
 }

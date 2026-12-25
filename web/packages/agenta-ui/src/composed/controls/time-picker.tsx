@@ -9,6 +9,8 @@
  * Values are `"HH:mm"` strings in 24-hour form — what cron and the schedule builder speak —
  * regardless of how the surrounding locale would have displayed a native field.
  *
+ * The picks are a draft while the panel is open: closing it, or Enter, sets the time; Escape drops it.
+ *
  * @example
  * ```tsx
  * <TimePicker value="09:30" onChange={setTime} step={300} />
@@ -22,11 +24,13 @@ import {Clock} from "@phosphor-icons/react"
 
 import {cn} from "../../foundation/utils/cn"
 import {Button} from "../../primitives/button"
+import {GlideList} from "../../primitives/menu-glide"
 import {Popover, PopoverContent, PopoverTrigger} from "../../primitives/popover"
 
 export interface TimePickerProps {
     /** `"HH:mm"`, 24-hour. Empty string or undefined means unset. */
     value?: string
+    /** Once per opening, with both halves. */
     onChange?: (value: string) => void
     placeholder?: string
     disabled?: boolean
@@ -43,7 +47,14 @@ export interface TimePickerProps {
 
 const pad2 = (n: number) => String(n).padStart(2, "0")
 
-function parse(value?: string): {hour: number; minute: number} | null {
+interface Time {
+    hour: number
+    minute: number
+}
+
+const format = ({hour, minute}: Time) => `${pad2(hour)}:${pad2(minute)}`
+
+function parse(value?: string): Time | null {
     const m = /^(\d{1,2}):(\d{2})$/.exec(value ?? "")
     if (!m) return null
     const hour = Number(m[1])
@@ -58,22 +69,30 @@ function Column({
     options,
     selected,
     onPick,
+    onEnter,
 }: {
     label: string
     options: number[]
     selected: number | null
     onPick: (value: number) => void
+    /** Picks the row and is done. */
+    onEnter: (value: number) => void
 }) {
+    const labelId = React.useId()
     const ref = React.useRef<HTMLDivElement>(null)
     React.useEffect(() => {
-        ref.current?.querySelector('[data-selected="true"]')?.scrollIntoView({block: "center"})
+        ref.current?.querySelector("[aria-pressed=true]")?.scrollIntoView({block: "center"})
     }, [])
 
     return (
         <div className="flex min-w-0 flex-col">
-            <span className="px-2 pb-1 text-meta font-medium text-muted-foreground">{label}</span>
-            <div
+            <span id={labelId} className="px-2 pb-1 text-meta font-medium text-muted-foreground">
+                {label}
+            </span>
+            <GlideList
                 ref={ref}
+                role="group"
+                aria-labelledby={labelId}
                 // A modal host's scroll lock swallows wheel events on portaled content; apply
                 // the delta ourselves so the column still scrolls.
                 onWheel={(e) => {
@@ -90,20 +109,25 @@ function Column({
                         <button
                             key={option}
                             type="button"
-                            data-selected={active}
+                            aria-pressed={active}
                             onClick={() => onPick(option)}
+                            onKeyDown={(event) => {
+                                if (event.key !== "Enter") return
+                                event.preventDefault()
+                                onEnter(option)
+                            }}
                             className={cn(
-                                "shrink-0 rounded border-0 px-3 py-1 text-center text-label tabular-nums",
+                                "ag-menu-row relative shrink-0 rounded-sm border-0 px-3 py-1 text-center text-label tabular-nums",
                                 active
                                     ? "bg-primary text-primary-foreground"
-                                    : "bg-transparent text-muted-foreground hover:bg-accent",
+                                    : "bg-transparent text-muted-foreground",
                             )}
                         >
                             {pad2(option)}
                         </button>
                     )
                 })}
-            </div>
+            </GlideList>
         </div>
     )
 }
@@ -121,7 +145,9 @@ function TimePicker({
 }: TimePickerProps) {
     const t = useT(uiControlsCatalog)
     const [open, setOpen] = React.useState(false)
+    const [draft, setDraft] = React.useState<Time | null>(null)
     const current = parse(value)
+    const shown = draft ?? current
 
     const minuteStep = Math.max(1, Math.round(step / 60))
     const hours = React.useMemo(() => Array.from({length: 24}, (_, i) => i), [])
@@ -134,14 +160,19 @@ function TimePicker({
     }, [minuteStep, current?.minute])
 
     // Editing one column keeps the other; the untouched half defaults to :00 / 00: when unset.
-    const emit = (next: {hour?: number; minute?: number}) => {
-        const hour = next.hour ?? current?.hour ?? 0
-        const minute = next.minute ?? current?.minute ?? 0
-        onChange?.(`${pad2(hour)}:${pad2(minute)}`)
+    const withHalf = (half: Partial<Time>): Time => ({
+        hour: shown?.hour ?? 0,
+        minute: shown?.minute ?? 0,
+        ...half,
+    })
+    const close = (picked: Time | null) => {
+        setOpen(false)
+        setDraft(null)
+        if (picked && (!current || format(picked) !== format(current))) onChange?.(format(picked))
     }
 
     return (
-        <Popover open={open} onOpenChange={setOpen}>
+        <Popover open={open} onOpenChange={(next) => (next ? setOpen(true) : close(draft))}>
             <PopoverTrigger asChild>
                 <Button
                     id={id}
@@ -154,26 +185,35 @@ function TimePicker({
                     aria-labelledby={ariaLabelledby}
                     className={cn("justify-between font-normal", className)}
                 >
-                    <span className={cn("tabular-nums", !current && "text-muted-foreground")}>
-                        {current ? `${pad2(current.hour)}:${pad2(current.minute)}` : placeholder}
+                    <span className={cn("tabular-nums", !shown && "text-muted-foreground")}>
+                        {shown ? format(shown) : placeholder}
                     </span>
                     <Clock size={14} className="text-muted-foreground" />
                 </Button>
             </PopoverTrigger>
-            <PopoverContent align="start" className="w-auto p-2">
+            <PopoverContent
+                align="start"
+                className="w-auto p-2"
+                onEscapeKeyDown={(event) => {
+                    event.preventDefault()
+                    close(null)
+                }}
+            >
                 <div className="flex gap-1">
                     <Column
                         label={t("ui.controls.hour")}
                         options={hours}
-                        selected={current?.hour ?? null}
-                        onPick={(hour) => emit({hour})}
+                        selected={shown?.hour ?? null}
+                        onPick={(hour) => setDraft(withHalf({hour}))}
+                        onEnter={(hour) => close(withHalf({hour}))}
                     />
                     <span className="my-1 w-px shrink-0 bg-border-muted" />
                     <Column
                         label={t("ui.controls.minute")}
                         options={minutes}
-                        selected={current?.minute ?? null}
-                        onPick={(minute) => emit({minute})}
+                        selected={shown?.minute ?? null}
+                        onPick={(minute) => setDraft(withHalf({minute}))}
+                        onEnter={(minute) => close(withHalf({minute}))}
                     />
                 </div>
             </PopoverContent>

@@ -44,5 +44,7 @@
     "pending": "En attente",
     "invalid": "Non valide",
     "nothingSetUp": "Rien n’est encore configuré",
-    "nothingSetUpBody": "Cet agent n’a pas encore d’instructions ni de paramètres."
+    "nothingSetUpBody": "Cet agent n’a pas encore d’instructions ni de paramètres.",
+    "couldNotLoadAgent": "Impossible de charger cet agent",
+    "couldNotLoadMcpServers": "Impossible de charger les serveurs MCP"
 }

@@ -73,6 +73,8 @@ export function useOpenerFocus({onOpenAutoFocus, onCloseAutoFocus, onFocusLost}:
                 }
                 event.preventDefault()
                 back.focus({preventScroll: true})
+                // Off by now, or on its way out.
+                if (document.activeElement !== back) onFocusLost?.()
             },
             [onCloseAutoFocus, onFocusLost],
         ),

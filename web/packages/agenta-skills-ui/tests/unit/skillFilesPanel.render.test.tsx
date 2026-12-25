@@ -3,12 +3,14 @@ import {act, useEffect, useState} from "react"
 
 import type {SkillFile} from "@agenta/skills"
 import {PaneShell} from "@agenta/ui/pane"
+import {defineView, useViewStack, ViewStackHost} from "@agenta/ui/view-stack"
 import {expect, it, vi} from "vitest"
 
 vi.mock("@agenta/entity-ui/drill-in", async () => (await import("./drillInMock")).drillInMock)
 
 import {EMPTY_SKILL_DRAFT} from "../../src/skillDraft"
 import {SkillFilesPanel} from "../../src/SkillFilesPanel"
+import {SkillPaneEditor} from "../../src/SkillPaneEditor"
 import {useSkillFiles} from "../../src/useSkillFiles"
 
 import {press, render, type, until} from "./domHelpers"
@@ -133,3 +135,42 @@ it("a rename onto another file's name is refused; a free name moves the open fil
     expect(files[1]).toEqual({...FILES[1], path: "scripts/run.py"})
     expect(open).toBe("scripts/run.py")
 })
+
+const editorView = defineView({
+    id: "test.editor",
+    apply: "on_save",
+    Component: () => {
+        const [draft, setDraft] = useState({...EMPTY_SKILL_DRAFT, files: FILES})
+        return <SkillPaneEditor draft={draft} onChange={setDraft} hero={null} />
+    },
+})
+const Opener = () => {
+    const stack = useViewStack()
+    return <button onClick={() => void stack.open(editorView, {}, {kind: "project"})}>open</button>
+}
+
+it.each(["scripts/notes.md", "scripts/notes.txt"])(
+    "after Enter on a new name the caret is in the new file: %s",
+    async (path) => {
+        await render(
+            <PaneShell layout={{kind: "docked", size: "regular"}}>
+                <ViewStackHost rootTitle="Agent">
+                    <Opener />
+                </ViewStackHost>
+            </PaneShell>,
+        )
+        await press("open")
+        await press("Files")
+        await press("Add files")
+        await press("New file")
+        await type('input[aria-label="File path"]', path)
+        await act(async () => {
+            document
+                .querySelector('input[aria-label="File path"]')
+                ?.dispatchEvent(new KeyboardEvent("keydown", {key: "Enter", bubbles: true}))
+        })
+        await act(async () => new Promise((resolve) => setTimeout(resolve, 60)))
+        expect(document.activeElement?.tagName).toBe("TEXTAREA")
+        expect(document.activeElement?.getAttribute("aria-label")).toBe(path)
+    },
+)

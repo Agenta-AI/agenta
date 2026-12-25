@@ -29,6 +29,7 @@ export {PaneSegments, type PaneSegment, type PaneSegmentsProps} from "./PaneSegm
 export {PaneViewHeader, type PaneViewHeaderProps} from "./PaneViewHeader"
 export {PaneBody, type PaneBodyProps} from "./PaneBody"
 export {PaneFooter, PaneFooterSlotContext, type PaneFooterProps} from "./PaneFooter"
+export {useClaimsPageFocus} from "./pageFocus"
 export {PanePinnedAction, type PanePinnedActionProps} from "./PanePinnedAction"
 export {PaneInnerView, PaneRoot, type PaneInnerViewProps, type PaneRootProps} from "./PaneRoot"
 export {PaneLoadView, type PaneLoadViewProps} from "./PaneLoadView"
@@ -41,6 +42,7 @@ export {
     type UnsavedChangesDialogProps,
 } from "./UnsavedChangesDialog"
 export {PaneDialog} from "./PaneDialog"
+export {usePaneSheet} from "./usePaneSheet"
 export {PaneDialogFrame, type PaneDialogFrameProps} from "./PaneDialogFrame"
 export {PaneConfirmDialog, type PaneConfirmDialogProps} from "./PaneConfirmDialog"
 export {

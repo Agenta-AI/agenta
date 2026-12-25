@@ -11,6 +11,7 @@ const {RadioChange} = vi.hoisted(() => {
     return {RadioChange: createContext<(value: string) => void>(() => undefined)}
 })
 vi.mock("@agenta/ui/ui", () => ({
+    GlideList: (props: React.ComponentProps<"div">) => <div {...props} />,
     Badge: ({children}: {children?: React.ReactNode}) => <span>{children}</span>,
     SkeletonBlock: () => <span />,
     Field: ({

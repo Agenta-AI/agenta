@@ -32,8 +32,18 @@ const listLoad = (
     return {kind: "ready", value: automations}
 }
 
+/** The agent's revision did not load. */
+export interface AgentReadFailure {
+    onRetry: () => void
+    retrying: boolean
+}
+
 /** The automations that run the agent of a revision (null: it still loads), and the references a new one binds. */
-export const useAgentAutomations = (revisionId: string | null) => {
+export const useAgentAutomations = (
+    revisionId: string | null,
+    /** Without the agent neither list can be read. */
+    agentFailure: AgentReadFailure | null = null,
+) => {
     const t = useT(automationsPanelCatalog)
     const {scopedSchedules, scopedSubscriptions, defaultReferences} = useAgentTriggers(revisionId)
     const schedulesRead = useTriggerSchedules()
@@ -46,8 +56,11 @@ export const useAgentAutomations = (revisionId: string | null) => {
         () => scopedSubscriptions.map((subscription) => toAutomation(subscription, "event")),
         [scopedSubscriptions],
     )
+    const noAgent: PaneLoad<Automation[]> = agentFailure
+        ? {kind: "error", title: t("automations.panel.loadSchedulesFailed"), ...agentFailure}
+        : {kind: "loading"}
     const load: AutomationListLoad = !revisionId
-        ? {schedules: {kind: "loading"}, events: {kind: "loading"}}
+        ? {schedules: noAgent, events: noAgent}
         : {
               schedules: listLoad(
                   schedulesRead,

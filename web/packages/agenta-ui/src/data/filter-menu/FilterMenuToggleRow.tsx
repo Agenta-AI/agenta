@@ -44,11 +44,9 @@ export const FilterMenuToggleRow = ({
             }}
             onClick={flip}
             className={cn(
-                "box-border flex w-full select-none min-h-8 items-center gap-2 rounded-control-sm px-2 py-1 text-left",
-                "text-label text-foreground outline-none transition-colors",
-                item.disabled
-                    ? "cursor-not-allowed opacity-45"
-                    : "cursor-pointer hover:bg-accent focus-visible:bg-accent",
+                "relative box-border flex w-full select-none min-h-8 items-center gap-2 rounded-control-sm px-2 py-1 text-left",
+                "text-label text-foreground outline-none focus-ring-inset",
+                item.disabled ? "cursor-not-allowed opacity-45" : "ag-menu-row cursor-pointer",
             )}
         >
             {item.icon ? (

@@ -7,8 +7,12 @@ import {useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import agentTemplateCatalog from "@agenta/i18n/catalogs/entityUi.agentTemplate"
 import settingsProvidersCatalog from "@agenta/i18n/catalogs/settings.providers"
-import {PaneBody} from "@agenta/ui/pane"
-import {ModelPickerList, type ProviderGroup} from "@agenta/ui/select-llm-provider"
+import {PaneBody, PaneFooter} from "@agenta/ui/pane"
+import {
+    ManageProvidersButton,
+    ModelPickerList,
+    type ProviderGroup,
+} from "@agenta/ui/select-llm-provider"
 import {useViewTitle, type ViewDef, type ViewProps} from "@agenta/ui/view-stack"
 import deepEqual from "fast-deep-equal"
 import {useAtomValue, useStore} from "jotai"
@@ -37,7 +41,7 @@ const ModelViewBody = ({target, nav}: ViewProps<ModelViewParams>) => {
     const requirement = modelRequirement(
         requirements?.filter((r) => !isPersonalRequirement(r)) ?? [],
     )
-    const {picker, retryCatalog} = useModelHarness({
+    const {picker, catalogFailure} = useModelHarness({
         schema: writer.schema,
         config: writer.agent,
         onChange: (next) => {
@@ -55,7 +59,7 @@ const ModelViewBody = ({target, nav}: ViewProps<ModelViewParams>) => {
     const {groups, connections, picked, status, retry, retrying, beforeProviderView} =
         useModelPicker({
             picker,
-            retryCatalog,
+            catalogFailure,
             replaceable: writer.revisionId.startsWith("local-"),
             onlyCurrentConnection: requirement?.kind === "model",
         })
@@ -118,7 +122,9 @@ const ModelViewBody = ({target, nav}: ViewProps<ModelViewParams>) => {
                 }
                 disabled={writer.readOnly}
                 notice={reason ?? undefined}
-                onManageProviders={() => openProvider(providerListView, {})}
+            />
+            <PaneFooter
+                row={<ManageProvidersButton onClick={() => openProvider(providerListView, {})} />}
             />
         </PaneBody>
     )

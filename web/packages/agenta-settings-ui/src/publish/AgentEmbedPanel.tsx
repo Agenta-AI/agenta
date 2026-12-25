@@ -1,7 +1,7 @@
 import {useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import publishCatalog from "@agenta/i18n/catalogs/publish"
-import {SINGLE_ATTEMPT} from "@agenta/shared/utils"
+import {firstReadFailed, SINGLE_ATTEMPT} from "@agenta/shared/utils"
 import {EmptyState, LoadingButton} from "@agenta/ui/composed"
 import {Alert, Button, SkeletonBlock} from "@agenta/ui/ui"
 import {CaretRight, ChatCircleText} from "@phosphor-icons/react"
@@ -44,7 +44,7 @@ export const AgentEmbedPanel = (props: AgentEmbedPanelProps) => {
         },
     })
 
-    if (embeds.isPending) {
+    if (embeds.isPending && !firstReadFailed(embeds)) {
         return (
             <div className="flex flex-col gap-2.5" data-testid="agent-embed-loading">
                 <SkeletonBlock active className="h-13 w-full rounded-lg" />
@@ -62,8 +62,13 @@ export const AgentEmbedPanel = (props: AgentEmbedPanelProps) => {
                     message={embeds.error?.message ?? t("publish.loadEmbedsError")}
                     className="w-full"
                 />
-                <Button variant="outline" size="sm" onClick={() => void embeds.refetch()}>
-                    {t("common.tryAgain")}
+                <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={embeds.isFetching}
+                    onClick={() => void embeds.refetch()}
+                >
+                    {embeds.isFetching ? t("common.retrying") : t("common.tryAgain")}
                 </Button>
             </div>
         )

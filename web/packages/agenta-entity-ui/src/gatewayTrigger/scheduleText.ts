@@ -1,5 +1,5 @@
 import type {ScheduleText} from "@agenta/entities/gatewayTrigger"
-import {createEnglishT, createT, formatDate, formatLocale} from "@agenta/i18n"
+import {createEnglishT, createT, formatLocale} from "@agenta/i18n"
 import scheduleTextCatalog from "@agenta/i18n/catalogs/entityUi.scheduleText"
 
 const tNow = createT(scheduleTextCatalog)
@@ -12,7 +12,7 @@ const weekday = (day: number, locale: string, width: "short" | "long") =>
         Date.UTC(1970, 0, 4 + day),
     )
 
-// English keeps the wording it had before translation: "1st", "Mon 17 Aug" and "a, b and c"
+// English keeps the wording it had before translation: "1st" and "a, b and c"
 // (no serial comma, which is what en-GB lists give).
 const ENGLISH_ORDINAL_SUFFIX: Record<string, string> = {
     one: "st",
@@ -21,11 +21,15 @@ const ENGLISH_ORDINAL_SUFFIX: Record<string, string> = {
     other: "th",
 }
 const englishOrdinals = new Intl.PluralRules("en-US", {type: "ordinal"})
-const englishDate = (date: Date) =>
-    `${weekday(date.getUTCDay(), "en-US", "short")} ${date.getUTCDate()} ${new Intl.DateTimeFormat(
-        "en-US",
-        {month: "short", timeZone: "UTC"},
-    ).format(date)}`
+
+/** The day of a planned run: "Fri, Nov 20". */
+export const nextRunDate = (date: Date) =>
+    new Intl.DateTimeFormat(formatLocale() ?? "en-US", {
+        weekday: "short",
+        month: "short",
+        day: "numeric",
+        timeZone: "UTC",
+    }).format(date)
 
 /** `locale` undefined means English. */
 const buildScheduleText = (t: ScheduleT, locale: string | undefined): ScheduleText => {
@@ -50,14 +54,7 @@ const buildScheduleText = (t: ScheduleT, locale: string | undefined): ScheduleTe
         utc: (cadence) => t("entityUi.scheduleText.utc", {cadence}),
         nextRun: (date, time, relativeText) =>
             t("entityUi.scheduleText.nextRun", {
-                date: locale
-                    ? formatDate(date, {
-                          weekday: "short",
-                          day: "numeric",
-                          month: "short",
-                          timeZone: "UTC",
-                      })
-                    : englishDate(date),
+                date: nextRunDate(date),
                 time,
                 relative: relativeText,
             }),

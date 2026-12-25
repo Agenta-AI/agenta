@@ -180,12 +180,13 @@ describe("nextRunTime", () => {
 
     it("adds a time that the schedule accepts", () => {
         const {next, cron} = add([{hour: 9, minute: 0}])
-        expect(next).toEqual({hour: 9, minute: 15})
+        expect(next).toEqual({hour: 10, minute: 0})
         expect(validateSchedule(cron).valid).toBe(true)
     })
 
-    it("skips a time that cron cannot combine with the others", () => {
-        expect(add([{hour: 17, minute: 30}]).next).toEqual({hour: 9, minute: 30})
+    it("keeps the minute of the others, and goes on after midnight", () => {
+        expect(add([{hour: 17, minute: 30}]).next).toEqual({hour: 18, minute: 30})
+        expect(add([{hour: 23, minute: 30}]).next).toEqual({hour: 0, minute: 30})
         expect(
             add([
                 {hour: 9, minute: 0},

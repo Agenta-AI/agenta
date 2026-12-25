@@ -5,7 +5,7 @@
  * and its menu entries; everything else — rows, group headers, skeleton/error/empty states,
  * load-more, the enter/exit motion — lives here.
  */
-import {Fragment, useCallback, useMemo} from "react"
+import {Fragment, useCallback, useMemo, useRef} from "react"
 
 import {useT} from "@agenta/i18n"
 import sessionsListStatesCatalog from "@agenta/i18n/catalogs/sessions.listStates"
@@ -74,7 +74,12 @@ const SessionsListRow = ({
         () => (onRenameRow ? (name: string) => onRenameRow(vm, name) : undefined),
         [onRenameRow, vm],
     )
-    const rename = useInlineRename({current: vm.title, onCommit: onRename ?? (async () => false)})
+    const menuRef = useRef<HTMLButtonElement>(null)
+    const rename = useInlineRename({
+        current: vm.title,
+        onCommit: onRename ?? (async () => false),
+        returnFocusRef: menuRef,
+    })
 
     const onSelect = useCallback(
         (key: string) => {
@@ -95,6 +100,7 @@ const SessionsListRow = ({
                     showAgent={!scopedAgentId}
                     revealActionsOnHover={revealActionsOnHover}
                     menuItems={entries}
+                    menuRef={menuRef}
                     onMenuSelect={onSelect}
                     rename={onRename ? rename : undefined}
                     onOpen={() => onOpenRow(vm)}

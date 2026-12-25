@@ -35,6 +35,7 @@ export function PaneBody({id, mode = "scroll", children}: PaneBodyProps) {
             className="ag-scroll-fade @container/pane-view h-full min-h-0 min-w-0 flex-1 overflow-y-auto"
         >
             <div
+                data-slot="pane-body"
                 className={cn(
                     "box-border flex min-h-full min-w-0 flex-col",
                     PANE.column,

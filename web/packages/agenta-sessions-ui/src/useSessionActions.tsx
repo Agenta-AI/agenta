@@ -366,17 +366,18 @@ export const useSessionActions = ({
                           ...copyLink,
                       ]),
             ]
+            const line: SessionMenuEntry = {type: "divider"}
+            const archive: SessionMenuEntry = {
+                key: "archive",
+                label: target.archived
+                    ? tNow("sessions.rows.unarchive")
+                    : tNow("sessions.rows.archive"),
+                icon: <ArchiveIcon size={14} />,
+            }
             return [
                 ...head,
-                // Archive and Delete always come last, after a separator (ACT-03).
-                ...(head.length ? [{type: "divider" as const}] : []),
-                {
-                    key: "archive",
-                    label: target.archived
-                        ? tNow("sessions.rows.unarchive")
-                        : tNow("sessions.rows.archive"),
-                    icon: <ArchiveIcon size={14} />,
-                },
+                // Archive and Delete come last, after a line (ACT-03); Unarchive takes nothing away.
+                ...(target.archived ? [archive, line] : [...(head.length ? [line] : []), archive]),
                 {
                     key: "delete",
                     label: tNow("sessions.rows.delete"),

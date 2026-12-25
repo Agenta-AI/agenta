@@ -1,4 +1,4 @@
-import {useRef, useState} from "react"
+import {useState} from "react"
 
 import {
     personalNamedSecretsAtom,
@@ -18,8 +18,6 @@ import {FormDialog} from "../shared/FormDialog"
 import type {SecretOwner} from "./agentSecretRules"
 import {SecretForm, useSecretForm} from "./SecretForm"
 
-const TOAST_ID = "secret-form"
-
 export interface SecretFormDialogProps {
     /** The secret to edit; absent creates one. */
     secretId?: string
@@ -32,10 +30,11 @@ export interface SecretFormDialogProps {
 /** Create or edit a secret in a dialog, or a bottom sheet on a phone. */
 export const SecretFormDialog = ({secretId, owners, onClosed}: SecretFormDialogProps) => {
     const t = useT(commonCatalog, secretFormSheetCatalog, secretFormCatalog)
-    const toast = usePaneToast(secretId ?? TOAST_ID)
+    const toast = usePaneToast()
     const {namedSecrets} = useVaultSecret()
     const ownSecrets = useAtomValue(personalNamedSecretsAtom)
     const [open, setOpen] = useState(true)
+    const [failure, setFailure] = useState<string | null>(null)
     // Read once: a refetch while the form is open must not swap the row under the person.
     const [secret] = useState<NamedSecretRow | null>(
         () =>
@@ -53,7 +52,6 @@ export const SecretFormDialog = ({secretId, owners, onClosed}: SecretFormDialogP
     })
 
     const save = async () => {
-        toast.dismiss(TOAST_ID)
         const result = await form.submit()
         switch (result.kind) {
             case "saved":
@@ -61,22 +59,13 @@ export const SecretFormDialog = ({secretId, owners, onClosed}: SecretFormDialogP
                 setOpen(false)
                 return
             case "failed":
-                toast.show({
-                    id: TOAST_ID,
-                    kind: "error",
-                    text: result.reason ?? t("entityUi.secretForm.saveFailed"),
-                    pinned: true,
-                    action: {label: t("common.retry"), onSelect: () => void saveRef.current()},
-                })
+                setFailure(result.reason ?? t("entityUi.secretForm.saveFailed"))
                 return
             case "slug-taken":
+                setFailure(null)
                 return
         }
     }
-
-    // Retry saves the form as it is now.
-    const saveRef = useRef(save)
-    saveRef.current = save
 
     return (
         <FormDialog
@@ -89,6 +78,7 @@ export const SecretFormDialog = ({secretId, owners, onClosed}: SecretFormDialogP
             saveLabel={secret ? t("common.save") : t("settings.secretFormSheet.createSecret")}
             saving={form.saving}
             canSave={form.canSave}
+            failure={failure}
             onSave={() => void save()}
             onClose={() => setOpen(false)}
             onClosed={onClosed}

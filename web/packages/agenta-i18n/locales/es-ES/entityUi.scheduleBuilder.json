@@ -25,5 +25,6 @@
     "add": "Añadir",
     "hoursChip": "{{hours}} h",
     "cronPlaceholder": "minuto hora día mes día-de-la-semana (UTC)",
-    "timesConflict": "{{first}} y {{second}} no pueden ir en la misma programación. Añade una segunda programación."
+    "timesConflict": "{{first}} y {{second}} no pueden ir en la misma programación. Añade una segunda programación.",
+    "timesDuplicate": "{{time}} ya está en la programación."
 }

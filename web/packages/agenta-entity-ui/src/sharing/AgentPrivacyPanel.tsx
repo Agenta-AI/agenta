@@ -203,21 +203,23 @@ export const AgentPrivacyPanel = ({
         switch (who.kind) {
             case "mine":
                 return {
-                    action: transfer.open
-                        ? undefined
-                        : {
-                              kind: "text",
-                              label: t("entityUi.sharing.transferButton"),
-                              busy: writes.saving === "take",
-                              disabledReason:
-                                  writes.saving && writes.saving !== "take"
-                                      ? t("common.saving")
-                                      : undefined,
-                              onSelect: () => {
-                                  writes.clearInvalidTarget()
-                                  setTransfer(({turn}) => ({open: true, turn: turn + 1}))
+                    // Without the reader's own account the row is a loading shape: nothing to pass on.
+                    action:
+                        transfer.open || !owner
+                            ? undefined
+                            : {
+                                  kind: "text",
+                                  label: t("entityUi.sharing.transferButton"),
+                                  busy: writes.saving === "take",
+                                  disabledReason:
+                                      writes.saving && writes.saving !== "take"
+                                          ? t("common.saving")
+                                          : undefined,
+                                  onSelect: () => {
+                                      writes.clearInvalidTarget()
+                                      setTransfer(({turn}) => ({open: true, turn: turn + 1}))
+                                  },
                               },
-                          },
                     row: ownerRow(owner, true),
                 }
             case "someone-else":

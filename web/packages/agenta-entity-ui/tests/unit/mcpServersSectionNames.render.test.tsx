@@ -81,14 +81,15 @@ const renderRows = (items: unknown[]) =>
     )
 
 describe("McpServersSectionBody row names", () => {
-    it("shows no saved prefix while the connections load, in the rows and the phone line", () => {
+    it("shows the saved prefix while the connections load, and never the slug", () => {
         query.data = undefined
         query.isPending = true
-        renderRows([saved])
-        expect(container.querySelector("[role=status]")).toBeTruthy()
-        expect(container.textContent).not.toContain("audit2")
+        renderRows([saved, {connection: saved.connection}])
+        expect(container.textContent).toBe("audit2_mock_")
+        // Both rows open, the one with a bar for its name too.
+        expect(container.querySelectorAll("[data-row-press]")).toHaveLength(2)
         act(() => root.render(createElement(McpServerNames, {items: [saved]})))
-        expect(container.textContent).toBe("")
+        expect(container.textContent).toBe("audit2_mock_")
 
         query.data = endpoints
         query.isPending = false

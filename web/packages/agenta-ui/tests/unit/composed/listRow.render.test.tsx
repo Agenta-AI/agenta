@@ -69,6 +69,22 @@ describe("ListRow", () => {
         expect(screen.getByRole("status", {name: "Connecting"})).toBeTruthy()
     })
 
+    it("opens while its name loads, also with nothing readable to show", () => {
+        const onOpen = vi.fn()
+        const row = (title: string | null, nameLoading: boolean) => (
+            <ListRow title={title} nameLoading={nameLoading} mark="logo" onOpen={onOpen} />
+        )
+        const {container, rerender} = render(row(null, true))
+        expect(container.textContent).toBe("")
+        fireEvent.click(screen.getByRole("button"))
+        rerender(row("linear_", true))
+        expect(container.textContent).toBe("linear_")
+        fireEvent.click(screen.getByRole("button", {name: "linear_"}))
+        expect(onOpen).toHaveBeenCalledTimes(2)
+        rerender(row("Linear", false))
+        expect(container.textContent).toBe("logoLinear")
+    })
+
     describe("its actions at rest", () => {
         const opacityAtRest = (layout: PaneLayout, matching: string[]) => {
             vi.stubGlobal("matchMedia", (query: string) => ({

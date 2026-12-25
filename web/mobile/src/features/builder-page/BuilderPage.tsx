@@ -19,7 +19,7 @@ import {
     PaneFeaturesProvider,
     PaneFrame,
     PaneIconButton,
-    PaneSaveToast,
+    PaneLayoutProvider,
     PaneShell,
     PaneToastContext,
     PaneToaster,
@@ -28,8 +28,10 @@ import {
     usePaneMode,
     usePaneToastPlace,
     type PaneAction,
+    type PaneLayout,
     type PaneTab,
 } from "@agenta/ui/pane"
+import {Spinner} from "@agenta/ui/ui"
 import {ArrowSquareOut, ArrowsLeftRight, Eye, EyeSlash, SidebarSimple} from "@phosphor-icons/react"
 import type {UIMessage} from "ai"
 import {useAtomValue, useStore} from "jotai"
@@ -97,6 +99,9 @@ const CHAT_MIN_WIDTH = 320
 const BUILDER_PANE_BODY_ID = "builder-pane-body"
 
 const OPEN_PANE_ID = "builder-open-pane"
+
+const PHONE_CHAT: PaneLayout = {kind: "phone"}
+const PAGE_CHAT: PaneLayout = {kind: "page"}
 
 interface BuilderPageProps {
     workspaceId: string
@@ -468,15 +473,19 @@ const BuilderPageBody = ({
         const id = builderTabKey(held)
         const name = label(held)
         const named = Boolean(agentNames.get(held.id) || held.name)
+        const automationLoading = id === shownKey && id === loadingTab
         return {
             id,
             label: name,
-            mark: <TabMark tab={held} size={16} />,
+            mark: automationLoading ? (
+                <Spinner role="presentation" size="small" />
+            ) : (
+                <TabMark tab={held} size={16} />
+            ),
             status:
                 id === shownKey && formDirty
                     ? "dirty"
-                    : (held.kind === "agent" && !named && agents.isPending) ||
-                        (id === shownKey && id === loadingTab)
+                    : held.kind === "agent" && !named && agents.isPending
                       ? "loading"
                       : "idle",
             badge: held.dot ? t("builder.page.changedByBuilder") : undefined,
@@ -564,7 +573,8 @@ const BuilderPageBody = ({
             close={{label: t("builder.page.hideOpenItems"), onClose: hidePane}}
         />
     )
-    // The toasts of the chat and its header show at the foot of the chat, not over the pane.
+    // The toasts of the chat and its header show at the foot of the chat, not over the pane; a
+    // failed save too, while the pane is closed.
     const chatToasts = usePaneToastPlace()
     const chatHeader = (
         <PaneToastContext.Provider value={chatToasts}>
@@ -584,8 +594,6 @@ const BuilderPageBody = ({
                         {title}
                     </span>
                 )}
-                {/* The pane bar has the words; beside a closed pane a failed save still shows its toast. */}
-                {paneOpen ? null : <PaneSaveToast status={saveStatus} />}
                 {paneOpen ? null : (
                     <PaneIconButton
                         id={OPEN_PANE_ID}
@@ -599,7 +607,8 @@ const BuilderPageBody = ({
         </PaneToastContext.Provider>
     )
     const chatColumn = (
-        <PaneToastContext.Provider value={chatToasts}>
+        // On a phone the chat is a screen of its own: its menus are sheets.
+        <PaneLayoutProvider layout={phone ? PHONE_CHAT : PAGE_CHAT}>
             <section
                 aria-label={title}
                 className="relative flex h-full min-h-0 min-w-0 flex-col bg-background"
@@ -615,7 +624,7 @@ const BuilderPageBody = ({
                 </div>
                 <PaneToaster />
             </section>
-        </PaneToastContext.Provider>
+        </PaneLayoutProvider>
     )
 
     const pane = (
@@ -676,23 +685,26 @@ const BuilderPageBody = ({
             <PageTitle title={title} />
             <AppShell workspaceId={workspaceId} projectId={projectId} scope={sidebarScope}>
                 <div className="relative h-full min-h-0" data-testid="builder-page">
-                    <PaneFrame
-                        open={paneOpen}
-                        kind={paneKind}
-                        width={layout.width}
-                        onWidthCommit={(width) => setLayout({width})}
-                        pageMinWidth={CHAT_MIN_WIDTH}
-                        pageHeader={chatHeader}
-                        floatTopClass="top-11"
-                        label={t("builder.page.openItems")}
-                        onClose={hidePane}
-                        // Its own button hides this pane; Escape does not.
-                        escapeClosesDocked={false}
-                        returnFocusIds={[OPEN_PANE_ID]}
-                        page={chatColumn}
-                    >
-                        {pane}
-                    </PaneFrame>
+                    <PaneToastContext.Provider value={chatToasts}>
+                        <PaneFrame
+                            open={paneOpen}
+                            kind={paneKind}
+                            width={layout.width}
+                            onWidthCommit={(width) => setLayout({width})}
+                            pageMinWidth={CHAT_MIN_WIDTH}
+                            pageHeader={chatHeader}
+                            floatTopClass="top-11"
+                            label={t("builder.page.openItems")}
+                            onClose={hidePane}
+                            // Its own button hides this pane; Escape does not.
+                            escapeClosesDocked={false}
+                            returnFocusIds={[OPEN_PANE_ID]}
+                            saveStatus={saveStatus}
+                            page={chatColumn}
+                        >
+                            {pane}
+                        </PaneFrame>
+                    </PaneToastContext.Provider>
                     <div
                         ref={setDialogHost}
                         className="pointer-events-none absolute inset-0 z-modal [contain:layout]"

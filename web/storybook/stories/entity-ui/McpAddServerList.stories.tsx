@@ -63,7 +63,7 @@ const args = {
     retrying: false,
     onRefresh: noop,
     onDelete: noop,
-    onAdd: async () => undefined,
+    onAdd: noop,
     onReconnect: noop,
     onConnectServer: noop,
 }

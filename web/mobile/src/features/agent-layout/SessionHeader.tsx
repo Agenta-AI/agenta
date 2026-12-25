@@ -141,7 +141,7 @@ export const SessionHeader = ({
         autoUpdate,
         checkKey: heldCommit ? `${sessionId}:${heldCommit}` : sessionId,
     })
-    // The pane's bar shows the save status; with no bar on screen, a failed save shows here.
+    // The pane's bar shows the save status; with no bar on screen, "Not saved" shows here.
     const saveStatus = useConfigSaveStatus([agentHidden ? null : entityId])
     const saveFailed =
         saveStatus.kind === "failed" && (panel.phone || panel.content === null) ? (

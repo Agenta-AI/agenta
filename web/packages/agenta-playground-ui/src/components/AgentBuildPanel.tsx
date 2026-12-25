@@ -1,5 +1,6 @@
 import {memo} from "react"
 
+import {workflowMolecule} from "@agenta/entities/workflow"
 import {
     AgentConfigSkeleton,
     FieldsDetectionProvider,
@@ -8,7 +9,7 @@ import {
 import {useT} from "@agenta/i18n"
 import agentTemplateCatalog from "@agenta/i18n/catalogs/entityUi.agentTemplate"
 import {hasPendingHydrationAtomFamily} from "@agenta/playground"
-import {EmptyBlock} from "@agenta/ui/composed"
+import {EmptyBlock, ErrorBlock} from "@agenta/ui/composed"
 import {SlidersHorizontalIcon} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
@@ -37,8 +38,19 @@ export const AgentBuildPanel = memo(
         /** The reader may not edit this agent. */
         disabled?: boolean
     }) => {
+        const t = useT(agentTemplateCatalog)
         const hydrating = useAtomValue(hasPendingHydrationAtomFamily(revisionId))
-        if (hydrating) return FALLBACKS.loading
+        // Without the schema only the sections that need none would show, as if the agent were empty.
+        const schema = useAtomValue(workflowMolecule.selectors.parametersSchemaRead(revisionId))
+        if (schema.kind === "failed")
+            return (
+                <ErrorBlock
+                    title={t("entityUi.agentTemplate.couldNotLoadAgent")}
+                    onRetry={schema.onRetry}
+                    retrying={schema.retrying}
+                />
+            )
+        if (hydrating || schema.kind === "loading") return FALLBACKS.loading
         return (
             <FieldsDetectionProvider value={NO_FIELDS}>
                 <PlaygroundConfigSection

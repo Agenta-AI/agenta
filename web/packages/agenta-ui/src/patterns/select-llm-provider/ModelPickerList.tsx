@@ -15,10 +15,10 @@ import {Banner} from "../../composed/feedback/banner"
 import {IconTile} from "../../composed/layout/icon-tile"
 import {cn} from "../../foundation/utils/cn"
 import {Button} from "../../primitives/button"
+import {GlideList} from "../../primitives/menu-glide"
 import {MENU_ITEM} from "../../primitives/menu-item"
 import {SkeletonBlock} from "../../primitives/skeleton"
 
-import ManageProvidersRow from "./ManageProvidersRow"
 import type {ProviderGroup, ProviderOption, ProviderSection} from "./types"
 import {getProviderIcon, optionMatchesSearch} from "./utils"
 
@@ -36,8 +36,6 @@ export interface ModelPickerListProps {
     disabled?: boolean
     /** One warning line under the models: why the picked one cannot run. */
     notice?: string
-    /** "Manage model providers", fixed under the list. */
-    onManageProviders: () => void
 }
 
 const sectionsOf = (group: ProviderGroup): ProviderSection[] =>
@@ -85,7 +83,6 @@ const ModelPickerList = ({
     onChange,
     disabled = false,
     notice,
-    onManageProviders,
 }: ModelPickerListProps) => {
     const t = useT(uiLlmProviderCatalog, commonCatalog)
     const [search, setSearch] = useState("")
@@ -116,7 +113,7 @@ const ModelPickerList = ({
                     />
                 </div>
             ) : null}
-            <div
+            <GlideList
                 ref={listRef}
                 data-testid="model-picker-list"
                 className={cn(
@@ -157,8 +154,7 @@ const ModelPickerList = ({
                 {notice && state.kind === "ready" ? (
                     <p className="m-0 px-2 text-meta text-warning">{notice}</p>
                 ) : null}
-            </div>
-            <ManageProvidersRow onClick={onManageProviders} />
+            </GlideList>
         </div>
     )
 }
@@ -239,11 +235,12 @@ const ModelRow = ({
             type="button"
             // Plain buttons, not a listbox: the view stack keeps Escape (back).
             aria-pressed={picked}
+            data-selected-row={picked || undefined}
             disabled={disabled}
             onClick={onPick}
             className={cn(
                 MENU_ITEM,
-                "border-0 bg-transparent text-left font-[inherit] text-foreground hover:bg-accent aria-pressed:bg-accent disabled:cursor-not-allowed disabled:opacity-50 in-data-[part-size=phone]:min-h-11",
+                "focus-ring-inset border-0 bg-transparent text-left font-[inherit] text-foreground disabled:cursor-not-allowed disabled:opacity-50",
             )}
         >
             {icon ? <IconTile>{createElement(icon)}</IconTile> : null}

@@ -84,7 +84,7 @@ const SubagentViewBody = ({params, target, nav}: ViewProps<SubagentViewParams>) 
                     onRemove: readOnly
                         ? undefined
                         : () => {
-                              removeSubagent({kind: "entry", tool: entry}, facts.name)
+                              removeSubagent({kind: "entry", tool: entry}, facts.label)
                               // The form belongs to the subagent that is gone.
                               nav.cancel()
                           },
@@ -189,7 +189,7 @@ const Hero = ({facts}: {facts: SubagentFacts}) =>
     useIsPanePhone() ? null : facts.nameLoading ? (
         <ItemHeroSkeleton meta={false} />
     ) : (
-        <ItemHero mark={<SubagentMark icon={facts.icon} size={40} />} title={facts.name} />
+        <ItemHero mark={<SubagentMark icon={facts.icon} size={40} />} title={facts.label} />
     )
 
 export default SubagentViewBody

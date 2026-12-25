@@ -89,3 +89,10 @@ it("keeps the failed line, with a busy Retry, while the apps load again", async 
     expect(screen.getByText("Could not load the apps")).toBeTruthy()
     expect(screen.getByRole("button", {name: "Retry"}).getAttribute("aria-busy")).toBe("true")
 })
+
+it("names no new app while the connections load: one of them can be connected", async () => {
+    Object.assign(read.connections, {connections: [], isLoading: true})
+    await show()
+    expect(screen.queryByText("Zendesk")).toBeNull()
+    expect(screen.queryByText("Linear")).toBeNull()
+})

@@ -3,6 +3,7 @@ import {Fragment, type ReactNode} from "react"
 import {Check} from "@phosphor-icons/react"
 
 import {cn} from "../../foundation/utils/cn"
+import {GlideList} from "../../primitives/menu-glide"
 import {MENU_ITEM} from "../../primitives/menu-item"
 
 import {BottomSheet} from "./BottomSheet"
@@ -64,7 +65,7 @@ export const BottomSheetMenu = ({
             hideClose
             data-testid="bottom-sheet-menu"
         >
-            <div role="menu" aria-label={title} className="flex flex-col px-2">
+            <GlideList role="menu" aria-label={title} className="flex flex-col px-2">
                 {items.map((item, index) => (
                     <Fragment key={item.key}>
                         {item.destructive && index > 0 ? (
@@ -77,7 +78,7 @@ export const BottomSheetMenu = ({
                             disabled={item.disabled}
                             className={cn(
                                 MENU_ITEM,
-                                "min-h-11 border-0 bg-transparent text-left font-[inherit] hover:bg-accent focus-visible:bg-accent active:bg-accent disabled:cursor-not-allowed disabled:opacity-50",
+                                "focus-ring-inset min-h-11 border-0 bg-transparent text-left font-[inherit] active:!bg-accent disabled:cursor-not-allowed disabled:opacity-50",
                                 Boolean(item.description) && "min-h-row-double",
                             )}
                             onClick={() => {
@@ -123,7 +124,7 @@ export const BottomSheetMenu = ({
                         </button>
                     </Fragment>
                 ))}
-            </div>
+            </GlideList>
         </BottomSheet>
     )
 }

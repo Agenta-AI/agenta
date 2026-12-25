@@ -154,7 +154,8 @@ function LabelAction({action}: {action: GroupLabelAction}) {
                 <LoadingButton
                     variant="ghost"
                     size="xs"
-                    className="shrink-0"
+                    // 44px on a phone, in a line that stays 28px: nothing moves when it comes or goes.
+                    className="shrink-0 in-data-[part-size=phone]:-my-2"
                     loading={action.busy}
                     disabledReason={action.disabledReason}
                     tooltip={action.tooltip}

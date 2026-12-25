@@ -21,7 +21,7 @@ export const driveAttachView = defineView<DriveAttachViewParams>({
         () => import("./DriveAttachViewBody"),
         <PaneBody>
             <FieldSkeleton />
-            <FieldSkeleton control="scope" />
+            <FieldSkeleton control="choice" />
         </PaneBody>,
     ),
 })

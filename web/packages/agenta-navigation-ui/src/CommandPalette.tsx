@@ -1,7 +1,6 @@
 import {memo, useEffect, type ReactNode} from "react"
 
 import {useT} from "@agenta/i18n"
-import commonCatalog from "@agenta/i18n/catalogs/common"
 import navigationCatalog from "@agenta/i18n/catalogs/navigation"
 import commandPaletteCatalog from "@agenta/i18n/catalogs/shell.commandPalette"
 import {EmptyBlock, LoadingButton} from "@agenta/ui/composed"
@@ -75,7 +74,7 @@ const CommandPalette = ({
     placeholder,
     shortcut = false,
 }: CommandPaletteProps) => {
-    const t = useT(navigationCatalog, commandPaletteCatalog, commonCatalog)
+    const t = useT(navigationCatalog, commandPaletteCatalog)
     useEffect(() => {
         if (!shortcut) return
         const onKey = (event: KeyboardEvent) => {
@@ -146,7 +145,7 @@ const CommandPalette = ({
                         icon={<MagnifyingGlass aria-hidden />}
                         title={noMatchText ?? t("shell.commandPalette.nothingMatches")}
                         description={t("shell.commandPalette.tryAnotherWord")}
-                        action={{label: t("common.clearSearch"), onSelect: () => onQueryChange("")}}
+                        action={{clearSearch: () => onQueryChange("")}}
                     />
                 ) : (
                     <CommandEmpty>

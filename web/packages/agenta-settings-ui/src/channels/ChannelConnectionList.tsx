@@ -1,7 +1,7 @@
 import {useT} from "@agenta/i18n"
 import channelsListCatalog from "@agenta/i18n/catalogs/channels.list"
 import channelsManageCatalog from "@agenta/i18n/catalogs/channels.manage"
-import {Button} from "@agenta/ui/ui"
+import {Button, GlideList} from "@agenta/ui/ui"
 import {CaretRight, Plus} from "@phosphor-icons/react"
 
 import {ROW_BUTTON, SECTION_LABEL, connectionRowText} from "./helpers"
@@ -42,7 +42,7 @@ export const ChannelConnectionList = ({
                     {t("channels.list.connectedCount", {count: connections.length})}
                 </span>
             </div>
-            <div className="flex flex-col">
+            <GlideList className="flex flex-col">
                 {connections.map((connection, i) => {
                     const id = connection.connectionId
                     const {title, detail} = connectionRowText(connection, hostedHandle)
@@ -105,7 +105,7 @@ export const ChannelConnectionList = ({
                                 : t("channels.list.addBot")}
                     </span>
                 </Button>
-            </div>
+            </GlideList>
         </div>
     )
 }

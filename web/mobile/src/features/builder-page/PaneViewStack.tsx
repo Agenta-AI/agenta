@@ -4,6 +4,7 @@ import {ViewStackHost} from "@agenta/ui/view-stack"
 
 import {StackGuards} from "../agent-layout/StackGuards"
 import {PageViewStackGuard, type PageViewStackGuardApi} from "../agent-pages/PageViewStackGuard"
+import {usePageAskActions} from "../builder/pageAsk"
 import {DrillInBridgeProvider} from "../chat/DrillInBridgeProvider"
 
 import {ReportPaneView} from "./ReportPaneView"
@@ -28,7 +29,7 @@ export const PaneViewStack = ({
     children: ReactNode
 }) => (
     <DrillInBridgeProvider projectId={projectId}>
-        <ViewStackHost rootTitle={rootTitle} rootView={rootView}>
+        <ViewStackHost rootTitle={rootTitle} rootView={rootView} hostActions={usePageAskActions()}>
             <StackGuards />
             <PageViewStackGuard guardRef={guardRef} />
             <ReportPaneView rootViews={rootView ? 1 : 0} />

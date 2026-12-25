@@ -225,14 +225,17 @@ const AutomationsPage = ({workspaceId, projectId}: AutomationListScreenProps) =>
                         workspaceId={workspaceId}
                         projectId={projectId}
                     />
-                    <Button onClick={() => void router.push(`${base}/automations/new`)}>
+                    <Button
+                        data-focus-key="new"
+                        onClick={() => void router.push(`${base}/automations/new`)}
+                    >
                         <Plus />
                         {t("automations.screens.newAutomation")}
                     </Button>
                 </>
             }
         >
-            <PanePage phone={phone} features={PANE_FEATURES.agentPage}>
+            <PanePage phone={phone} features={PANE_FEATURES.agentPage} focusName="automations">
                 {projectEmpty ? (
                     <FeatureOnboarding guideKey="automations" base={base}>
                         <AutomationAgentStarters base={base} />

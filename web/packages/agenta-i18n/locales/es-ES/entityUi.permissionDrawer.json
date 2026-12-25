@@ -19,7 +19,6 @@
     "noDescription": "Sin descripción",
     "noToolsMatch": "Ninguna herramienta coincide con «{{query}}»",
     "tryAnotherName": "Prueba con otro nombre.",
-    "clearSearch": "Borrar búsqueda",
     "retry": "Reintentar",
     "loadingTools": "Cargando herramientas",
     "noTools": "Sin herramientas"

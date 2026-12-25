@@ -201,7 +201,12 @@ const RailTab = ({
     const handleSelect = useCallback(() => onSelect(vm), [onSelect, vm])
     // The SAME rename machine the session rows use, so Enter/blur commit and Escape abandons here
     // exactly as they do in a list — and the commit lands on the host's one rename path.
-    const rename = useInlineRename({current: vm.title, onCommit: onRename ?? renameUnavailable})
+    const tabRef = useRef<HTMLDivElement>(null)
+    const rename = useInlineRename({
+        current: vm.title,
+        onCommit: onRename ?? renameUnavailable,
+        returnFocusRef: tabRef,
+    })
     const startRename = rename.start
     // Alt+R is raised outside the rail, so the request arrives as state. The nonce is consumed once.
     const request = useAtomValue(renameTabRequestAtom)
@@ -225,6 +230,7 @@ const RailTab = ({
     const chip = (
         <SessionRowContextMenu entries={menuFor?.(vm)} onSelect={handleMenuSelect}>
             <SessionTab
+                ref={tabRef}
                 active={active}
                 maskLabel={!rename.renaming}
                 label={

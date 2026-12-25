@@ -1,6 +1,6 @@
 import {act, createElement, type ReactNode} from "react"
-import {createRoot, type Root} from "react-dom/client"
 
+import {createRoot, type Root} from "react-dom/client"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 
 vi.mock("@agenta/shared/utils", () => ({timeAgo: () => "now"}))
@@ -30,6 +30,7 @@ vi.mock("../../src/SessionAutomationKind", () => ({SessionAutomationKind: () => 
 vi.mock("../../src/SessionPinButton", () => ({SessionPinButton: () => null}))
 vi.mock("../../src/SessionStatusIcon", () => ({SessionStatusIcon: () => null}))
 
+import {sessionAutomationMenuEntries} from "../../src/automationMenu"
 import {SessionRow} from "../../src/SessionRow"
 
 const row = {
@@ -87,6 +88,12 @@ describe("SessionRow actions", () => {
         )!
         click(titleButton)
         expect(onOpen).toHaveBeenCalledTimes(1)
+    })
+
+    it("gives each automation entry an icon, as the other entries have", () => {
+        const entries = sessionAutomationMenuEntries({...row, deliveryId: "run-1"}, true)
+        expect(entries).toHaveLength(2)
+        for (const entry of entries) expect(entry).toHaveProperty("icon")
     })
 
     it.each([

@@ -26,6 +26,7 @@ import {PaneIconButton} from "./PaneIconButton"
 import {isNarrowPane} from "./paneMode"
 import {asMenuItem, PaneMoreMenu} from "./PaneMoreMenu"
 import {PaneSaveIndicator} from "./PaneSaveIndicator"
+import {partSizeOf} from "./PaneShell"
 import {PaneTabStrip} from "./PaneTabStrip"
 import type {PaneAction, PaneMenuItem, PaneSaveStatus, PaneTab} from "./types"
 
@@ -162,6 +163,7 @@ export function PaneBar<Id extends string>({
 function AddMenu({menu, focusOpened}: {menu: PaneAddMenu; focusOpened: () => void}) {
     const [open, setOpen] = useState(false)
     const picked = useRef(false)
+    const layout = usePaneLayout()
     if (menu.kind === "items") {
         const items = menu.items.map((item) => ({
             ...item,
@@ -210,6 +212,8 @@ function AddMenu({menu, focusOpened}: {menu: PaneAddMenu; focusOpened: () => voi
                 collisionPadding={8}
                 aria-label={menu.label}
                 data-testid="pane-add-menu"
+                // Drawn outside the pane, with its sizes.
+                data-part-size={partSizeOf(layout)}
             >
                 {menu.children(() => setOpen(false))}
             </PopoverContent>

@@ -44,5 +44,7 @@
     "pending": "保留中",
     "invalid": "無効",
     "nothingSetUp": "まだ何も設定されていません",
-    "nothingSetUpBody": "このエージェントには、まだ指示も設定もありません。"
+    "nothingSetUpBody": "このエージェントには、まだ指示も設定もありません。",
+    "couldNotLoadAgent": "このエージェントを読み込めませんでした",
+    "couldNotLoadMcpServers": "MCP サーバーを読み込めませんでした"
 }

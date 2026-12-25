@@ -80,8 +80,18 @@ function parseTime(v: string): CronTimeOfDay | null {
     return {hour, minute}
 }
 
-function sortTimes(times: CronTimeOfDay[]): CronTimeOfDay[] {
-    return [...times].sort((a, b) => a.hour - b.hour || a.minute - b.minute)
+/** Why a run time cannot join the others. */
+type TimeRefusal = {kind: "duplicate"; time: string} | {kind: "conflict"; times: [string, string]}
+
+/** Two times that differ in both fields are what one cron cannot combine. */
+function refusalOf(others: CronTimeOfDay[], added: CronTimeOfDay): TimeRefusal | null {
+    if (others.some((other) => sameTime(other, added)))
+        return {kind: "duplicate", time: fmtTime(added)}
+    if (timesFormCleanGrid([...others, added])) return null
+    const other =
+        others.find((time) => time.hour !== added.hour && time.minute !== added.minute) ?? others[0]
+    const [first, second] = [fmtTime(other), fmtTime(added)].sort()
+    return {kind: "conflict", times: [first, second]}
 }
 
 export interface ScheduleBuilderControls {
@@ -91,6 +101,9 @@ export interface ScheduleBuilderControls {
     /** "Next run …", or "" while the expression is invalid. */
     nextLine: string
     validation: ReturnType<typeof validateSchedule>
+    /** Why the last run time was refused; the next accepted change clears it. */
+    refusal: string | null
+    refuse: (refusal: TimeRefusal | null) => void
     emit: (next: ScheduleBuilderState) => void
     setCronText: (text: string) => void
     selectCadence: (cadence: CronCadence) => void
@@ -108,6 +121,7 @@ export function useScheduleBuilder(
     onChange: (cron: string) => void,
 ): ScheduleBuilderControls {
     const [builder, setBuilder] = useState<ScheduleBuilderState>(() => cronToBuilder(value).state)
+    const [refused, setRefused] = useState<TimeRefusal | null>(null)
     const lastEmitted = useRef(value)
 
     // External cron change (edit-mode prefill, or a value set elsewhere) — re-derive
@@ -116,11 +130,13 @@ export function useScheduleBuilder(
         if (value === lastEmitted.current) return
         lastEmitted.current = value
         setBuilder(cronToBuilder(value).state)
+        setRefused(null)
     }, [value])
 
     const emit = useCallback(
         (next: ScheduleBuilderState) => {
             setBuilder(next)
+            setRefused(null)
             const cron = builderToCron(next)
             lastEmitted.current = cron
             onChange(cron)
@@ -134,6 +150,7 @@ export function useScheduleBuilder(
         (text: string) => {
             lastEmitted.current = text
             setBuilder((b) => ({...b, cadence: "custom", cron: text}))
+            setRefused(null)
             onChange(text)
         },
         [onChange],
@@ -177,7 +194,27 @@ export function useScheduleBuilder(
         [validation.valid, value, builder, textT],
     )
 
-    return {builder, summary, nextLine, validation, emit, setCronText, selectCadence}
+    const t = useT(scheduleCatalog)
+    const refusal = !refused
+        ? null
+        : refused.kind === "duplicate"
+          ? t("entityUi.scheduleBuilder.timesDuplicate", {time: refused.time})
+          : t("entityUi.scheduleBuilder.timesConflict", {
+                first: refused.times[0],
+                second: refused.times[1],
+            })
+
+    return {
+        builder,
+        summary,
+        nextLine,
+        validation,
+        refusal,
+        refuse: setRefused,
+        emit,
+        setCronText,
+        selectCadence,
+    }
 }
 
 /**
@@ -192,11 +229,9 @@ export function ScheduleBuilderPanel({
     value: string
     controls: ScheduleBuilderControls
 }) {
-    const {builder, nextLine, validation, emit, setCronText, selectCadence} = controls
+    const {builder, nextLine, validation, refusal, refuse, emit, setCronText, selectCadence} =
+        controls
     const t = useT(scheduleCatalog)
-    // The two times of a refused edit; any accepted change clears it.
-    const [refused, setRefused] = useState<[string, string] | null>(null)
-    useEffect(() => setRefused(null), [value])
 
     return (
         <div className="flex flex-col gap-3.5">
@@ -311,16 +346,13 @@ export function ScheduleBuilderPanel({
                 <TimesField
                     times={builder.times}
                     onChange={(times) => emit({...builder, times})}
-                    onRefused={(first, second) => setRefused([first, second])}
+                    onRefused={refuse}
                 />
             )}
 
-            {refused ? (
+            {refusal ? (
                 <span role="alert" className="text-meta text-destructive">
-                    {t("entityUi.scheduleBuilder.timesConflict", {
-                        first: refused[0],
-                        second: refused[1],
-                    })}
+                    {refusal}
                 </span>
             ) : !validation.valid ? (
                 <span role="alert" className="text-meta text-destructive">
@@ -341,13 +373,23 @@ export function ScheduleBuilderField({
     onChange: (cron: string) => void
 }) {
     const controls = useScheduleBuilder(value, onChange)
-    const {summary, nextLine, validation} = controls
+    const {summary, nextLine, validation, refusal, refuse} = controls
     const [open, setOpen] = useState(false)
 
     return (
-        <Field error={validation.valid ? undefined : validation.error}>
+        <Field
+            error={
+                validation.valid ? (open ? undefined : (refusal ?? undefined)) : validation.error
+            }
+        >
             <div className="flex flex-col gap-1.5">
-                <Popover open={open} onOpenChange={setOpen}>
+                <Popover
+                    open={open}
+                    onOpenChange={(next) => {
+                        if (next) refuse(null)
+                        setOpen(next)
+                    }}
+                >
                     <PopoverTrigger asChild>
                         {/* Styled as a Select trigger, not a Button: this reads as a field, and
                             must line up with the Name input and the Agent select beside it. The
@@ -397,34 +439,27 @@ function TimesField({
 }: {
     times: CronTimeOfDay[]
     onChange: (times: CronTimeOfDay[]) => void
-    /** The new time and the one it cannot share a schedule with. */
-    onRefused: (first: string, second: string) => void
+    onRefused: (refusal: TimeRefusal) => void
 }) {
     const t = useT(scheduleCatalog)
-    const sorted = sortTimes(times)
 
-    const commit = (others: CronTimeOfDay[], added: CronTimeOfDay) => {
-        const next = [...others, added]
-        if (timesFormCleanGrid(next)) {
-            onChange(sortTimes(next))
-            return
-        }
-        // Two times that differ in both fields are what cron cannot combine.
-        const other =
-            others.find((time) => time.hour !== added.hour && time.minute !== added.minute) ??
-            others[0]
-        const [first, second] = sortTimes([other, added])
-        onRefused(fmtTime(first), fmtTime(second))
+    const addTime = () => {
+        const added = nextRunTime(times)
+        const refusal = refusalOf(times, added)
+        if (refusal) onRefused(refusal)
+        else onChange([...times, added])
     }
 
-    const addTime = () => commit(sorted, nextRunTime(sorted))
-
-    // Rejected edits keep the old value: the input is controlled off `times`.
+    // In place, not sorted: the press that closes a picker can be on another time's button.
     const setTimeAt = (index: number, next: string) => {
         const time = parseTime(next)
-        const others = sorted.filter((_, i) => i !== index)
-        if (!time || others.some((other) => sameTime(other, time))) return
-        commit(others, time)
+        if (!time) return
+        const refusal = refusalOf(
+            times.filter((_, i) => i !== index),
+            time,
+        )
+        if (refusal) onRefused(refusal)
+        else onChange(times.map((each, i) => (i === index ? time : each)))
     }
 
     return (
@@ -433,7 +468,7 @@ function TimesField({
             <div className="flex flex-wrap items-center gap-1.5">
                 {/* Keyed by index, not by the time: a value key remounts the picker on every
                     accepted edit, which drops focus mid-typing. */}
-                {sorted.map((time, i) => (
+                {times.map((time, i) => (
                     <span key={i} className="flex items-center">
                         <TimePicker
                             step={300}
@@ -446,14 +481,14 @@ function TimesField({
                             // (the label above already says "Time (UTC)"). 44 px on touch.
                             className="h-control w-[61px] justify-center rounded-md px-2.5 font-mono text-label [&>svg]:hidden"
                         />
-                        {sorted.length > 1 && (
+                        {times.length > 1 && (
                             <Button
                                 variant="ghost"
                                 size="icon-sm"
                                 aria-label={t("entityUi.scheduleBuilder.removeTime", {
                                     time: fmtTime(time),
                                 })}
-                                onClick={() => onChange(sorted.filter((_, j) => j !== i))}
+                                onClick={() => onChange(times.filter((_, j) => j !== i))}
                             >
                                 <X size={12} />
                             </Button>

@@ -25,5 +25,6 @@
     "add": "追加",
     "hoursChip": "{{hours}} 時間",
     "cronPlaceholder": "分 時 日 月 曜日 (UTC)",
-    "timesConflict": "{{first}} と {{second}} は1つのスケジュールにまとめられません。2つ目のスケジュールを追加してください。"
+    "timesConflict": "{{first}} と {{second}} は1つのスケジュールにまとめられません。2つ目のスケジュールを追加してください。",
+    "timesDuplicate": "{{time}} はすでにスケジュールに含まれています。"
 }

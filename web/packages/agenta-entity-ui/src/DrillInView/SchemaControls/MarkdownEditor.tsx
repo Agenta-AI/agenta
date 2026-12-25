@@ -181,7 +181,10 @@ function FocusStartOnMount({
                 return
             }
             editor.update(() => $getRoot().selectStart(), {tag: "skip-scroll-into-view"})
-            editor.focus(undefined, {defaultSelection: "rootStart"})
+            // Lexical sets the selection only; the field itself must have the focus too.
+            editor.focus(() => editor.getRootElement()?.focus({preventScroll: true}), {
+                defaultSelection: "rootStart",
+            })
             frame = requestAnimationFrame(() => scrollRef.current?.scrollTo({top: 0}))
         }
         frame = requestAnimationFrame(tick)

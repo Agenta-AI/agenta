@@ -108,7 +108,7 @@ const openMenu = (name: string) => {
 }
 
 describe("the groups", () => {
-    it("gives the focus of a deleted row to the next one", () => {
+    it("gives the focus of a deleted row to the next one", async () => {
         const second = automation({id: "sch-2", raw: {name: "Weekly review", data: {}} as never})
         const list = (schedules: Automation[]) => (
             <PanePage phone={false}>
@@ -128,7 +128,7 @@ describe("the groups", () => {
         ]
         first.querySelector<HTMLElement>("button:last-of-type")?.focus()
         expect(first.contains(document.activeElement)).toBe(true)
-        rerender(list([second]))
+        await act(async () => rerender(list([second])))
         expect(next.contains(document.activeElement)).toBe(true)
     })
 

@@ -71,34 +71,31 @@ describe("useAgentChannels", () => {
         expect(latest.loadError).toBeNull()
     })
 
-    it("keeps loading for about a minute of retries, then shows the error", async () => {
+    it("shows the error when the one retry fails too, about a second later", async () => {
         vi.useFakeTimers()
         reload.mockRejectedValue(new Error("Bad Gateway"))
 
         await act(async () => root.render(<Probe />))
-        // An API restart takes about 35 seconds: still loading, no error, at 40 seconds.
-        await act(async () => vi.advanceTimersByTimeAsync(40_000))
-        expect(latest.loading).toBe(true)
-        expect(latest.loadError).toBeNull()
-
-        await act(async () => vi.advanceTimersByTimeAsync(20_000))
-        expect(reload).toHaveBeenCalledTimes(7)
+        await act(async () => vi.advanceTimersByTimeAsync(1000))
         expect(latest.loading).toBe(false)
         expect(latest.loadError).toBe("Could not load Channels. Try again.")
+
+        await act(async () => vi.advanceTimersByTimeAsync(60_000))
+        expect(reload).toHaveBeenCalledTimes(2)
     })
 
     it("reads again with the loading state when the panel opens after a failed read", async () => {
         vi.useFakeTimers()
         reload.mockRejectedValue(new Error("Bad Gateway"))
         await act(async () => root.render(<Probe />))
-        await act(async () => vi.advanceTimersByTimeAsync(60_000))
+        await act(async () => vi.advanceTimersByTimeAsync(1000))
         expect(latest.loadError).not.toBeNull()
 
         // The API is back.
         let answer!: (value: object) => void
         reload.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
         await act(async () => latest.readAgainIfFailed())
-        expect(reload).toHaveBeenCalledTimes(8)
+        expect(reload).toHaveBeenCalledTimes(3)
         expect(latest.loading).toBe(true)
         expect(latest.loadError).toBeNull()
 

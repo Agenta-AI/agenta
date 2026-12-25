@@ -12,7 +12,6 @@ import type {TriggerDelivery} from "@agenta/entities/gatewayTrigger"
 import {useT} from "@agenta/i18n"
 import automationsEditorCatalog from "@agenta/i18n/catalogs/automations.editor"
 import automationsScreensCatalog from "@agenta/i18n/catalogs/automations.screens"
-import {EmptyBlock} from "@agenta/ui/composed"
 import {PaneBody, PaneLoadView, usePaneToast, type PaneMenuItem} from "@agenta/ui/pane"
 import {
     useViewForm,
@@ -21,8 +20,9 @@ import {
     ViewFooterStart,
     type ViewProps,
 } from "@agenta/ui/view-stack"
-import {Lightning, Trash} from "@phosphor-icons/react"
+import {Trash} from "@phosphor-icons/react"
 
+import {AutomationDeleted} from "./AutomationDeleted"
 import {
     automationRunHistoryView,
     automationRunView,
@@ -134,22 +134,9 @@ const AutomationViewBody = ({params, target, nav}: ViewProps<AutomationViewParam
                             }
                         />
                     ) : (
-                        <EmptyBlock
-                            icon={place === "tab" ? <Trash /> : <Lightning />}
-                            title={t("automations.screens.deletedTitle")}
-                            description={
-                                place === "tab"
-                                    ? t("automations.screens.deletedCloseTab")
-                                    : t("automations.screens.deletedBody")
-                            }
-                            action={
-                                place === "tab"
-                                    ? undefined
-                                    : {
-                                          label: t("automations.screens.backToAutomations"),
-                                          onSelect: nav.cancel,
-                                      }
-                            }
+                        <AutomationDeleted
+                            place={place}
+                            onBack={place === "tab" ? undefined : nav.cancel}
                         />
                     )
                 }

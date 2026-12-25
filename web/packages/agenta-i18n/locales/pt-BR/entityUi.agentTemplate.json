@@ -44,5 +44,7 @@
     "pending": "Pendente",
     "invalid": "Inválido",
     "nothingSetUp": "Nada configurado ainda",
-    "nothingSetUpBody": "Este agente ainda não tem instruções nem configurações."
+    "nothingSetUpBody": "Este agente ainda não tem instruções nem configurações.",
+    "couldNotLoadAgent": "Não foi possível carregar este agente",
+    "couldNotLoadMcpServers": "Não foi possível carregar os servidores MCP"
 }

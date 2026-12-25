@@ -23,7 +23,7 @@
     "reading": "Leyendo {{name}}",
     "addNamed": "Añadir {{name}}",
     "search": "Buscar skills",
-    "loadFailed": "No se pudieron cargar las skills.",
+    "loadFailed": "No se pudieron cargar las skills",
     "noSkills": "Aún no hay skills",
     "noSkillsHint": "Crea una skill. Se añade a este agente y al registro de skills.",
     "noMatch": "Ninguna skill coincide con tu búsqueda",

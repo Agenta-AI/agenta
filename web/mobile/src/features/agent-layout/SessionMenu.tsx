@@ -9,7 +9,15 @@ import {SessionCardList, type SessionAutomationOpeners} from "@agenta/sessions-u
 import {playgroundInspectorEnabledAtom} from "@agenta/shared/state"
 import {BottomSheet} from "@agenta/ui/phone"
 import {cn} from "@agenta/ui/styles"
-import {Button, MENU_ITEM, Popover, PopoverContent, PopoverTrigger, Spinner} from "@agenta/ui/ui"
+import {
+    Button,
+    GlideList,
+    MENU_ITEM,
+    Popover,
+    PopoverContent,
+    PopoverTrigger,
+    Spinner,
+} from "@agenta/ui/ui"
 import {useViewOpener} from "@agenta/ui/view-stack"
 import {CaretDown, Chats, MagnifyingGlass, Plus} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
@@ -23,8 +31,7 @@ import {useSessionRowMenu} from "../sessions/useSessionRowMenu"
 
 import {sessionMenuListArgs, useSessionMenuChildSessions} from "./useAgentSessionOrder"
 
-const MENU_ROW =
-    "border-0 bg-transparent text-left font-[inherit] text-foreground hover:bg-accent focus-visible:bg-accent"
+const MENU_ROW = "focus-ring-inset border-0 bg-transparent text-left font-[inherit] text-foreground"
 
 /**
  * The session menu of the session header: latest sessions, New session, Inspect session, Sessions.
@@ -136,7 +143,7 @@ export const SessionMenu = ({
 
     // The menu's own rows under the sessions, the same in the popover and the phone sheet.
     const menuRows = (
-        <div className="flex flex-col border-0 border-t border-solid border-border-muted pt-1">
+        <GlideList className="flex flex-col border-0 border-t border-solid border-border-muted pt-1">
             <button type="button" className={cn(MENU_ITEM, MENU_ROW)} onClick={newSession}>
                 <Plus aria-hidden className="text-muted-foreground" />
                 {t("agentLayout.header.newSession")}
@@ -162,7 +169,7 @@ export const SessionMenu = ({
                 <Chats aria-hidden className="text-muted-foreground" />
                 {t("agentLayout.header.sessions")}
             </Link>
-        </div>
+        </GlideList>
     )
 
     if (phone) {

@@ -49,7 +49,7 @@ export function Banner({tone, icon, children, actions, details}: BannerProps) {
             role={tone === "destructive" ? "alert" : "status"}
             className={cn("flex min-w-0 flex-col rounded-lg py-2 pl-2.5 pr-2", look.box)}
         >
-            <div className="flex min-w-0 flex-wrap items-start gap-x-2 gap-y-1 in-data-[part-size=phone]:items-center">
+            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                 <div className="flex min-w-0 flex-1 basis-46 items-start gap-2">
                     <span
                         aria-hidden
@@ -80,7 +80,7 @@ export function Banner({tone, icon, children, actions, details}: BannerProps) {
                     <LoadingButton
                         variant="ghost"
                         size="icon-compact"
-                        className="-my-0.5 size-control-xs shrink-0"
+                        className="-my-0.5 size-control-xs shrink-0 self-start"
                         aria-expanded={open}
                         aria-label={detailsLabel}
                         tooltip={detailsLabel}

@@ -82,7 +82,7 @@
     "badPath": "有一个文件路径无效。请先修正。",
     "builderManages": "这个 Skill 由 Builder 管理。你无法编辑它。",
     "builtinReadOnly": "你无法编辑这个 Skill。",
-    "loadFailed": "无法加载这个 Skill。",
+    "loadFailed": "无法加载这个 Skill",
     "saveFailed": "无法保存你的更改。",
     "leaveAgentOnly": "保存对这个 Skill 的更改，还是放弃？",
     "leaveRegistry": "将对这个 Skill 的更改保存到 Skill 注册表，还是放弃？",

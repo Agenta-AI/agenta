@@ -170,11 +170,7 @@ export function IntegrationCatalogPage({
                             ? "entityUi.integrationDrawer.tryAnotherName"
                             : "entityUi.integrationDrawer.pickAnotherCategory",
                     )}
-                    action={
-                        query.trim()
-                            ? {label: t("common.clearSearch"), onSelect: controls.onClearSearch}
-                            : undefined
-                    }
+                    action={query.trim() ? {clearSearch: controls.onClearSearch} : undefined}
                 />
             ) : null}
             {catalog.loading || catalog.apps.length > 0 || catalog.hasNextPage ? (

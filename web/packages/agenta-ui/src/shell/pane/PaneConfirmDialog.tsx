@@ -11,7 +11,7 @@ import {PaneDialog} from "./PaneDialog"
 export interface PaneConfirmDialogProps {
     open: boolean
     onOpenChange: (open: boolean) => void
-    title: string
+    title: ReactNode
     description?: ReactNode
     confirmLabel: string
     tone?: "default" | "destructive"

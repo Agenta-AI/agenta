@@ -72,14 +72,18 @@ export const useBuilderTabs = ({
         [projectId, router, sessionId, workspaceId],
     )
 
-    /** Changes the state; when the active tab moves on this chat's address, the address follows. */
+    /**
+     * Changes the state. The address follows only a change that moves the active tab: a name that
+     * lands before a new link is applied must not put the old tab back in the address.
+     */
     const commit = useCallback(
         (change: (state: BuilderTabsState) => BuilderTabsState) => {
             const base = store.get(tabsAtom)
             const next = change(base)
             if (next !== base) store.set(tabsAtom, next)
             const {addressKey: shown, onThisChat: routed} = address.current
-            if (routed && next.active !== shown) writeAddress(next.active)
+            const moved = next.active !== base.active
+            if (moved && routed && next.active !== shown) writeAddress(next.active)
             return next
         },
         [store, tabsAtom, writeAddress],

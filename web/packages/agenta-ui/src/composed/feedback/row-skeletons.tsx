@@ -86,29 +86,32 @@ export function ListGroupSkeleton({rows, label = false, ...row}: ListGroupSkelet
     )
 }
 
+type FieldSkeletonControl = "input" | "scope" | "choice" | "area"
+
+const CONTROL_HEIGHT: Record<FieldSkeletonControl, string> = {
+    input: "h-control in-data-[part-size=phone]:h-11",
+    scope: "h-18.5 @max-[360px]/choices:h-28.5",
+    choice: "h-18.5",
+    area: "h-24",
+}
+
 /** The loading shape of a form field: its label, as text when it is known, and its control. */
 export function FieldSkeleton({
     label,
     control = "input",
 }: {
     label?: string
-    control?: "input" | "scope" | "area"
+    /** "scope": two choices that stack below 360px, as `ScopeSwitch` does. "choice": two in a row. */
+    control?: FieldSkeletonControl
 }) {
     return (
         <div aria-hidden className="flex flex-col gap-1">
             <span className="flex h-5 items-center text-label font-medium text-foreground">
                 {label ?? <SkeletonBlock className="h-3 w-20" />}
             </span>
-            <SkeletonBlock
-                shape="soft"
-                className={
-                    control === "input"
-                        ? "h-control in-data-[part-size=phone]:h-11"
-                        : control === "scope"
-                          ? "h-18.5 in-data-[part-size=phone]:h-39"
-                          : "h-24"
-                }
-            />
+            <div className="@container/choices">
+                <SkeletonBlock shape="soft" className={CONTROL_HEIGHT[control]} />
+            </div>
         </div>
     )
 }

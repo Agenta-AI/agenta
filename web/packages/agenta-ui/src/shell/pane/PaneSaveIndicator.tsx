@@ -46,16 +46,15 @@ function usePaneSaveToast(status: PaneSaveStatus): void {
     }, [reason, status.kind, retryLabel, show, dismiss, isShown])
 }
 
-/** The toast alone, for a page with no pane bar. */
+/** The toast of a failed save. `PaneFrame` draws it; a page with no frame draws its own. */
 export function PaneSaveToast({status}: {status: PaneSaveStatus}) {
     usePaneSaveToast(status)
     return null
 }
 
-/** Saving, or "Not saved" as a button that tries again, with the toast. At rest it draws nothing. */
+/** Saving, or "Not saved" as a button that tries again. At rest it draws nothing. */
 export function PaneSaveIndicator({status}: {status: PaneSaveStatus}) {
     const t = useT(paneCatalog)
-    usePaneSaveToast(status)
     // No room for the words in a narrow pane.
     const words = isNarrowPane(usePaneLayout()) ? "sr-only" : undefined
     switch (status.kind) {

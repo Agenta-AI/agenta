@@ -68,11 +68,11 @@ const readActions = () => {
     return actions as ReturnType<typeof useSessionActions>
 }
 
-const keysOf = (ownerUserId: string | null | undefined) => {
+const keysOf = (ownerUserId: string | null | undefined, archived = false) => {
     const actions = readActions()
     return actions
         .menuItems(
-            {sessionId: "session-1", appId: "agent-1", name: "Chat", ownerUserId},
+            {sessionId: "session-1", appId: "agent-1", name: "Chat", ownerUserId, archived},
             {onOpen: () => undefined},
         )
         .map((entry) => ("key" in entry ? entry.key : "divider"))
@@ -101,6 +101,10 @@ describe("session verbs by owner", () => {
         expect(keysOf(null)).toEqual(today)
         // A host that does not know the owner keeps them too.
         expect(keysOf(undefined)).toEqual(today)
+    })
+
+    it("an archived session: a line between Unarchive and Delete", () => {
+        expect(keysOf(ME, true)).toEqual(["open", "archive", "divider", "delete"])
     })
 
     it("the share key opens the host's dialog", () => {

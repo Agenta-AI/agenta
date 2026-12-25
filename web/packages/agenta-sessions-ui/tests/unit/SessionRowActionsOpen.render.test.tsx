@@ -13,6 +13,15 @@ import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 ;(globalThis as {IS_REACT_ACT_ENVIRONMENT?: boolean}).IS_REACT_ACT_ENVIRONMENT = true
 
 const push = vi.hoisted(() => vi.fn())
+// The kebab's tooltip opens on focus and measures itself.
+vi.stubGlobal(
+    "ResizeObserver",
+    class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+    },
+)
 vi.mock("next/router", () => ({useRouter: () => ({push})}))
 
 import SessionRowActions from "../../src/SessionRowActions"
@@ -133,6 +142,10 @@ describe("a click on the rail's session row", () => {
         const input = host.querySelector("input") as HTMLInputElement | null
         expect(input).not.toBeNull()
         expect(input!.value).toBe("Chat")
+        act(() => {
+            input!.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true}))
+        })
+        expect(document.activeElement?.getAttribute("aria-haspopup")).toBe("menu")
     })
 
     it("renames on the second click when the first click's navigation replaced the row", () => {

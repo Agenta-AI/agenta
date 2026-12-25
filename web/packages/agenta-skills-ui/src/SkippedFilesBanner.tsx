@@ -1,3 +1,5 @@
+import {useCallback} from "react"
+
 import type {SkippedFile} from "@agenta/entity-ui/drill-in"
 import {formatList, useT} from "@agenta/i18n"
 import skillsEditorCatalog from "@agenta/i18n/catalogs/skills.editor"
@@ -18,18 +20,24 @@ const REASON_KEY = {
     path: "skills.editor.reasonPath",
 } as const satisfies Record<LeftOutFile["reason"], string>
 
-/** "Skipped 2 files: logo.png (binary), tickets.csv (too large)"; nothing when none is left out. */
-export function SkippedFilesBanner({files}: {files: readonly LeftOutFile[]}) {
+/** "Skipped 2 files: logo.png (binary), tickets.csv (too large)". */
+export function useSkippedFilesText() {
     const t = useT(skillsEditorCatalog)
-    if (files.length === 0) return null
-    return (
-        <Banner tone="warning">
-            {t("skills.editor.filesSkipped", {
+    return useCallback(
+        (files: readonly LeftOutFile[]) =>
+            t("skills.editor.filesSkipped", {
                 count: files.length,
                 names: formatList(
                     files.map((file) => `${baseOf(file.path)} (${t(REASON_KEY[file.reason])})`),
                 ),
-            })}
-        </Banner>
+            }),
+        [t],
     )
+}
+
+/** The files that were left out; nothing when none was. */
+export function SkippedFilesBanner({files}: {files: readonly LeftOutFile[]}) {
+    const text = useSkippedFilesText()
+    if (files.length === 0) return null
+    return <Banner tone="warning">{text(files)}</Banner>
 }

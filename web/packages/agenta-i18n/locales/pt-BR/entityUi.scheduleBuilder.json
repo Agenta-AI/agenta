@@ -25,5 +25,6 @@
     "add": "Adicionar",
     "hoursChip": "{{hours}} h",
     "cronPlaceholder": "minuto hora dia mês dia-da-semana (UTC)",
-    "timesConflict": "{{first}} e {{second}} não podem ficar no mesmo agendamento. Adicione um segundo agendamento."
+    "timesConflict": "{{first}} e {{second}} não podem ficar no mesmo agendamento. Adicione um segundo agendamento.",
+    "timesDuplicate": "{{time}} já está no agendamento."
 }

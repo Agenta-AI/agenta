@@ -8,7 +8,7 @@ import channelsTeamsCatalog from "@agenta/i18n/catalogs/channels.teams"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import {ItemHero, PasswordInput, SimpleTooltip} from "@agenta/ui/composed"
 import {PaneFooter} from "@agenta/ui/pane"
-import {Alert, Button, Checkbox, Input, Spinner, Switch} from "@agenta/ui/ui"
+import {Alert, Button, Checkbox, GlideList, Input, Spinner, Switch} from "@agenta/ui/ui"
 import {
     AppWindow,
     ArrowSquareOut,
@@ -27,7 +27,6 @@ import {ChoiceCards} from "./ChoiceCards"
 import {
     BLOCK_TITLE,
     NOOP_ACTIONS,
-    ROW_BUTTON,
     SECTION_LABEL,
     answeringAgentName,
     botHandle,
@@ -1059,7 +1058,7 @@ export const ChannelManagePanel = ({
                                         </span>
                                     )
                                 return (
-                                    <div className="flex max-h-64 flex-col gap-0.5 overflow-y-auto">
+                                    <GlideList className="flex max-h-64 flex-col gap-0.5 overflow-y-auto">
                                         {shown.map((candidate) => {
                                             // A private channel the bot is not in: only a Slack
                                             // member can invite it.
@@ -1068,10 +1067,10 @@ export const ChannelManagePanel = ({
                                             return (
                                                 <label
                                                     key={`${candidate.kind}-${candidate.displayName}`}
-                                                    className={`${ROW_BUTTON} flex items-center gap-2.5 rounded-md px-2.5 py-2 transition-colors duration-[var(--duration-fast)] ${
+                                                    className={`relative flex items-center gap-2.5 rounded-sm px-2.5 py-2 ${
                                                         blocked
                                                             ? "cursor-not-allowed opacity-70"
-                                                            : "cursor-pointer hover:bg-accent"
+                                                            : "ag-menu-row cursor-pointer"
                                                     }`}
                                                     data-testid="channels-space-candidate"
                                                 >
@@ -1106,7 +1105,7 @@ export const ChannelManagePanel = ({
                                                 </label>
                                             )
                                         })}
-                                    </div>
+                                    </GlideList>
                                 )
                             })()}
                             <div className="flex justify-end gap-2">

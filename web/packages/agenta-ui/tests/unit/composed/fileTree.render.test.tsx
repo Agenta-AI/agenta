@@ -133,12 +133,18 @@ describe("FileTree", () => {
         expect(field()).toBeNull()
     })
 
-    it("a new file takes the focus after Enter", async () => {
+    it("a new file leaves the focus to the caller that opens it; Escape gives it to the open file", async () => {
         render(<EditingTree />)
-        const field = screen.getByLabelText("File name")
-        fireEvent.change(field, {target: {value: "docs.md"}})
-        fireEvent.keyDown(field, {key: "Enter"})
-        await waitFor(() => expect(focused()).toBe("docs.md"))
+        const enter = screen.getByLabelText("File name")
+        fireEvent.change(enter, {target: {value: "docs.md"}})
+        fireEvent.keyDown(enter, {key: "Enter"})
+        await new Promise((resolve) => setTimeout(resolve, 60))
+        expect(paths()).toContain("docs.md")
+        expect(focused()).toBeUndefined()
+        cleanup()
+        render(<EditingTree />)
+        fireEvent.keyDown(screen.getByLabelText("File name"), {key: "Escape"})
+        await waitFor(() => expect(focused()).toBe("SKILL.md"))
     })
 
     it("a name that does not pass keeps the field with its error", () => {

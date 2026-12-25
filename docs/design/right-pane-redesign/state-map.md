@@ -17,7 +17,7 @@ sources disagree.
 | R-frame-005 | Playground · full page | shell_1 | pane | PaneShell (Playground host) | layout={kind:"page"}; bar.fullScreen={on:true}; tooltip open on the button | PF-24 PF-32 PF-38 PF-39 PF-43 PF-151 |
 | R-frame-006 | Playground · Configuration chunk loading | shell_1 | pane | PaneLoadView | load={kind:"loading"}; skeleton=<AgentSectionsSkeleton>; PaneBar and PaneSegments are real; label="Loading agent configuration" | PF-173 PF-176 |
 | R-frame-007 | Playground · Automations tab loading | shell_1 | pane | PaneLoadView | load={kind:"loading"}; PaneSegments value="automations"; skeleton=<ListGroupSkeleton rows={3} lines={2}> | PF-175 |
-| R-frame-008 | Playground · Builder chunk loading | shell_1 | pane | PaneLoadView | load={kind:"loading"}; bar.active="builder"; skeleton=<BuilderChatSkeleton> (builder area); header title={kind:"loading"} | PF-177 PF-210 |
+| R-frame-008 | Playground · Builder chunk loading | shell_1 | pane | LazyBuilderPanel > BuilderPanelLoading > PaneViewHeader, BuilderChatLoading, LazyBuilderComposer | bar.active="builder"; chunk loading; crumb title={kind:"loading"}, New chat off; actions="groups"; the composer comes from its own chunk | PF-177 PF-210 |
 
 ### Playground pane frame: modes, resize edge, Escape, motion
 
@@ -154,13 +154,13 @@ sources disagree.
 | R-kit-040 | Buttons | kit_1 | - | Button + LoadingButton | size sm and md; variants; loading=true; disabled | - |
 | R-kit-041 | Field states | kit_1 | - | Field | rest; :focus; error; disabled | - |
 | R-kit-042 | Search, select, switch | kit_1 | - | SearchInput + Select + Switch | SearchInput value, loading; select open; Field with switch | - |
-| R-kit-043 | Editor | kit_1 | - | RichTextEditor frame (@agenta/editor) | focused; tool band | - |
+| R-kit-043 | Editor | kit_1 | - | MarkdownEditor (@agenta/entity-ui/drill-in) | view="rendered"; toolbar line over the text; in a form SkillMarkdownFrame adds the border and the focus ring | - |
 
 ### Menus, pickers, dialogs, toasts, banners
 
 | State | Name | Board | Size | Component | Props or state | Coverage |
 |---|---|---|---|---|---|---|
-| R-kit-050 | Row menu | kit_1 | - | DropdownMenu | PaneMenuEntry list; destructive last | - |
+| R-kit-050 | Row menu | kit_1 | - | DropdownMenu > RowMenuItems | items: RowMenuItem[]; destructive last, after a separator | - |
 | R-kit-051 | Search picker | kit_1 | - | Combobox | open; groups; action row last | - |
 | R-kit-052 | Picker: no match, loading | kit_1 | - | Combobox | no match; loading rows | - |
 | R-kit-053 | Confirm dialog | kit_1 | - | PaneConfirmDialog | docked; tone="destructive" | - |
@@ -252,7 +252,7 @@ sources disagree.
 | R-c1-120 | Agent tab · loading | config_agent_tab_2 | pane | PaneLoadView > AgentSectionsSkeleton | load={kind:loading}; sections=all; layout docked | CF-1031 CF-1034 CF-1001 CF-1007 CF-1008 CF-1268 CF-1036 CF-38 |
 | R-c1-122 | No configuration | config_agent_tab_2 | pane | PlaygroundConfigSection > EmptyBlock | ready, no configuration object: "Nothing set up yet"; an evaluator says "Nothing to set up" | CF-1009 CF-1010 CF-9013 |
 | R-c1-123 | No configuration fields | config_agent_tab_2 | pane | PlaygroundConfigSection > EmptyBlock | ready, configuration has no fields: "No settings to show" | CF-1078 |
-| R-c1-124 | Agent form · could not load | config_agent_tab_2 | pane | AgentTemplateBoundary > ErrorBlock | the form chunk failed; onRetry loads the chunk again | CF-1038 |
+| R-c1-124 | Agent form · could not load | config_agent_tab_2 | pane | AgentTemplateControl (lazyPaneContent) > ErrorBlock | the form chunk failed; title "Could not load this agent"; onRetry loads the chunk again | CF-1038 |
 
 ### Agent tab · Builder Configuration tab and agent tab gates
 
@@ -298,10 +298,10 @@ sources disagree.
 | State | Name | Board | Size | Component | Props or state | Coverage |
 |---|---|---|---|---|---|---|
 | R-c3-031 | Item view · subagent | config_agent_tab_5 | pane | SubagentViewBody | PaneViewHeader crumb = agent name; PaneFooter Cancel, Save (secrets-volumes-subagents area) | CF-2482 CF-2486 CF-2488 |
-| R-c3-032 | Item view · loading | config_agent_tab_5 | pane | PaneViewChrome > FormViewSkeleton | lazy body: hero + two field bars, footer in place | CF-2483 |
-| R-c3-033 | Item view · no custom view (schema form) | config_agent_tab_5 | pane | ConfigItemView (new) > SchemaItemForm | mode=edit; item with no own view; fields from its schema; a nested value is a read-only row | CF-2484 |
-| R-c3-034 | Item view · create, missing fields | config_agent_tab_5 | pane | ConfigItemView (new) > SchemaItemForm | mode=create; saveLabel Create; changed + invalid draws "Required." under the field | CF-2488 CF-2489 CF-2490 |
-| R-c3-035 | Item view · save error | config_agent_tab_5 | pane | ConfigItemView (new) + PaneToaster | form.saveFailed=true: pinned toast "Could not save your changes." + Retry; the view stays open | CF-2487 CF-2533 |
+| R-c3-032 | Item view · loading | config_agent_tab_5 | pane | PaneViewChrome > configItemView (lazyView) > ItemHeroSkeleton, FieldSkeleton | lazy body: hero + two field bars; footer in place, Save off until the form reports | CF-2483 |
+| R-c3-033 | Item view · no custom view (schema form) | config_agent_tab_5 | pane | ConfigItemViewBody > Field, ListGroup | params.item; fields from toolFields(tool); a value no field can show is a locked ListRow; Save off until dirty | CF-2484 |
+| R-c3-034 | Item view · create, missing fields | config_agent_tab_5 | pane | not built: no menu adds a plain function tool, so the view has no create mode | - | CF-2488 CF-2489 CF-2490 |
+| R-c3-035 | Item view · save error | config_agent_tab_5 | pane | ConfigItemViewBody; PaneToaster | save resolves false: the view stack shows a pinned toast "Could not save your changes." with Retry; the view stays open | CF-2487 CF-2533 |
 
 ### Agent tab · Model view
 
@@ -345,7 +345,7 @@ sources disagree.
 | R-c1-194 | Sandbox view · sandbox menu | config_agent_tab_8 | pane | SandboxViewBody > Select | open; enabled providers | CF-1141 |
 | R-c1-195 | Sandbox view · changed | config_agent_tab_8 | pane | SandboxViewBody | kind differs from the saved kind: badge Edited by the label | CF-1235 CF-1137 CF-1138 CF-1139 CF-1140 CF-1271 CF-1142 CF-1158 CF-1159 CF-1160 CF-1161 |
 | R-c1-196 | Sandbox view · read only | config_agent_tab_8 | pane | SandboxViewBody | readOnly=true: Select disabled | CF-1236 CF-1237 CF-1240 CF-1241 |
-| R-c1-197 | Sandbox view · loading | config_agent_tab_9 | pane | sandboxView > FormViewSkeleton | lazy body: one field, no footer | CF-1230 |
+| R-c1-197 | Sandbox view · loading | config_agent_tab_9 | pane | sandboxView (lazyView) > PartFieldSkeleton | lazy body: hero and one field, no footer; no hero on a phone | CF-1230 |
 
 ### Agent tab · Agenta tools view
 
@@ -369,7 +369,7 @@ sources disagree.
 | R-c3-153 | Build kit | config_agent_tab_10 | pane | BuildKitViewBody > ToolPermissionBody | kit on; preset + tool rows + included embeds; apply immediate, no footer | CF-3474 CF-3477 CF-3482 CF-3484 CF-3485 CF-3488 CF-3489 CF-9610 |
 | R-c3-154 | Build kit · preset menu | config_agent_tab_10 | pane | BuildKitViewBody > ToolPermissionBody > DefaultPermissionSelect | preset select open | CF-3476 CF-3478 CF-3479 |
 | R-c3-155 | Build kit · waiting for the agent scope | config_agent_tab_10 | pane | BuildKitViewBody > ToolPermissionBody | agent scope not resolved: every select disabled; turns on with a 120ms fade | CF-3486 |
-| R-c3-165 | Build kit · tool choice menu | config_agent_tab_10 | pane | BuildKitViewBody > ToolPermissionBody > ToolPermissionSelect | one tool select open: Allow, Ask, Off with help | CF-3481 |
+| R-c3-165 | Build kit · tool choice menu | config_agent_tab_10 | pane | BuildKitViewBody > ToolPermissionBody > PermissionPolicySelect | variant="row", helpLines; one tool select open: Allow, Ask, Off with help | CF-3481 |
 | R-c3-156 | Build kit · off | config_agent_tab_11 | pane | BuildKitViewBody > ToolPermissionBody | preset=Off: tool rows disabled | CF-3480 |
 | R-c3-157 | Build kit · empty | config_agent_tab_11 | pane | BuildKitViewBody > EmptyBlock | overlay ready with tools=[] | CF-3483 CF-3475 |
 | R-c3-166 | Build kit · viewer | config_agent_tab_11 | pane | BuildKitViewBody > ToolPermissionBody | readOnly=true: selects disabled | CF-3487 |
@@ -391,13 +391,13 @@ sources disagree.
 
 | State | Name | Board | Size | Component | Props or state | Coverage |
 |---|---|---|---|---|---|---|
-| R-c1-080 | Version history · list column | config_agent_tab_12 | pane | AgentVersionHistoryViewBody > VersionList | step=list; rows of ListRow, badge Latest, selected row | CF-130 CF-132 CF-133 CF-134 CF-139 CF-140 CF-141 CF-142 CF-143 CF-144 CF-145 |
-| R-c1-081 | Version history · changes column | config_agent_tab_12 | pane | AgentVersionHistoryViewBody > ChangesPane | step=changes; ChangeSummary of the picked version; footer Cancel, Revert | CF-151 CF-152 CF-156 CF-159 |
+| R-c1-080 | Version history · list column | config_agent_tab_12 | pane | AgentVersionHistoryViewBody > ListGroup, ListRow | showsChanges=false; badge Latest, age as the end value, selected row; the list and the changes show one at a time | CF-130 CF-132 CF-133 CF-134 CF-139 CF-140 CF-141 CF-142 CF-143 CF-144 CF-145 |
+| R-c1-081 | Version history · changes column | config_agent_tab_12 | pane | AgentVersionHistoryViewBody > ChangeSummary | showsChanges=true; sections of the picked version; footer Cancel and "Revert to version {n}", or "Update to version {n}" for a newer one | CF-151 CF-152 CF-156 CF-159 |
 | R-c1-082 | Version history · loading | config_agent_tab_12 | pane | AgentVersionHistoryViewBody > PaneLoadView | load={kind:loading}: list and changes skeletons | CF-135 CF-148 CF-9607 CF-9609 |
 | R-c1-083 | Version history · list failed | config_agent_tab_12 | pane | AgentVersionHistoryViewBody > ErrorBlock | list load={kind:error,onRetry} | CF-136 CF-149 CF-9608 |
 | R-c1-084 | Version history · empty | config_agent_tab_12 | pane | AgentVersionHistoryViewBody > EmptyBlock | rows=[] | CF-137 CF-155 |
 | R-c1-085 | Version history · first or unchanged version | config_agent_tab_12 | pane | AgentVersionHistoryViewBody | one row, or sections=[]: no changes block; Revert disabled | CF-138 CF-153 CF-154 |
-| R-c1-086 | Version history · nothing picked | config_agent_tab_12 | pane | AgentVersionHistoryViewBody | selectedId=null: one help line; Revert disabled | CF-150 CF-157 CF-158 |
+| R-c1-086 | Version history · nothing picked | config_agent_tab_12 | pane | not built: the newest version is always picked once the fresh list lands, and the pane shows the list or the changes, so the help line has no place | - | CF-150 CF-157 CF-158 |
 | R-c1-087 | Version history · revert confirm | config_agent_tab_12 | pane | PaneConfirmDialog | revert target version; Cancel, Revert | CF-160 CF-161 CF-187 |
 | R-c1-088 | Version history · reverting | config_agent_tab_12 | pane | AgentVersionHistoryViewBody > LoadingButton | revertAgentRevisionAtom pending: rows and Cancel disabled | CF-162 CF-146 |
 | R-c1-089 | Version history · reverted | config_agent_tab_13 | pane | AgentVersionHistoryViewBody + PaneToaster | reverted: toast "Reverted to version {n}."; matchesLatest disables the primary | CF-163 CF-165 CF-166 |
@@ -427,7 +427,7 @@ sources disagree.
 | R-c1-052 | Configuration page · load failed | config_agent_tab_14 | pane | AgentConfigurationScreen > PaneLoadView > ErrorBlock | load={kind:error,title,onRetry} | CF-73 CF-74 CF-75 |
 | R-c1-053 | Configuration page · Access | config_agent_tab_14 | pane | AgentConfigurationScreen > AccessTab | segment=access (access area) | CF-79 |
 | R-c1-054 | Configuration page · a view open | config_agent_tab_14 | pane | AgentConfigurationScreen > PaneShell (page) > PaneViewChrome | a view open: page head and segments hidden; 760px column | CF-87 CF-93 |
-| R-c1-055 | Automations page · loading | config_agent_tab_14 | pane | AgentAutomationsScreen > AutomationListScreen > AutomationListSkeleton | loading (automations area) | CF-97 |
+| R-c1-055 | Automations page · loading | config_agent_tab_14 | pane | AgentAutomationsScreen > AutomationsTab > AutomationList > AutomationPageGroups > AutomationGroup > ListRowSkeleton | page set; schedules or events load={kind:loading}: two groups of two two-line rows; New off with a tooltip until the revision loads | CF-97 |
 | R-c1-056 | Channels page host | config_agent_tab_14 | pane | AgentChannelsScreen > PaneShell (page) | frame only; body from its own board | CF-98 CF-99 |
 | R-c1-057 | Channels page · loading | config_agent_tab_14 | pane | AgentChannelsPageSkeleton > ListGroupSkeleton | rows=2 | CF-100 |
 | R-c1-058 | Locked agent chip | config_agent_tab_14 | pane | LockedAgentChip | placement=toolbar or inline | CF-103 |
@@ -452,7 +452,7 @@ sources disagree.
 
 | State | Name | Board | Size | Component | Props or state | Coverage |
 |---|---|---|---|---|---|---|
-| R-c1-021 | Phone · Builder button pressed | config_sm_1 | compact window | PaneShell (phone) > BuilderButton | Builder available; pressed | CF-34 |
+| R-c1-021 | Phone · Builder button pressed | config_sm_1 | compact window | ConfigurationHeader > PaneViewHeader | phone; panel.available.builder: action key="builder", display="icon"; pressed | CF-34 |
 | R-c1-022 | Phone · no Builder available | config_sm_1 | compact window | PaneShell (phone) | Builder not available: no button | CF-33 |
 | R-c1-023 | Phone · Instructions section screen | config_sm_1 | compact window | AgentTemplateControl > AgentTemplateSectionList (phone section screen) | section=instructions; PaneViewHeader back | CF-7 CF-8 CF-9 CF-10 CF-36 CF-1086 CF-1087 CF-1089 CF-1091 CF-1116 CF-9016 CF-9017 CF-27 CF-89 CF-90 CF-91 CF-88 |
 | R-c1-024 | Phone · Instructions file row · edited and empty | config_sm_1 | compact window | InstructionsSection > ListRow | layout phone; file row; badge Edited, or value "Empty" | CF-9014 CF-9015 |
@@ -461,9 +461,9 @@ sources disagree.
 | R-c1-027 | Phone · Permissions section screen | config_sm_1 | compact window | PermissionsSection > PermissionPolicySelect | layout phone; section=permissions | CF-1128 |
 | R-c1-028 | Phone · loading rows | config_sm_1 | compact window | PaneLoadView > AgentSectionsSkeleton | layout phone: 10 two-line rows | CF-1032 CF-71 CF-2038 R-frame-054 PF-174 |
 | R-c1-070 | Phone · root bar and save status | config_sm_1 | compact window | PaneShell (phone) > PaneSaveIndicator | root bar; saving, just saved, unsaved | CF-118 |
-| R-c1-091 | Phone · version list | config_sm_2 | compact window | AgentVersionHistoryViewBody > VersionList | layout phone; step=list | CF-131 CF-147 |
-| R-c1-092 | Phone · version changes | config_sm_2 | compact window | AgentVersionHistoryViewBody > ChangesPane | layout phone; step=changes; full-width Revert | CF-147 |
-| R-c1-105 | Phone · rename sheet | config_sm_2 | compact window | AgentRenameSheet (BottomSheet) | layout phone; pending=true draws the busy button | CF-179 CF-9602 CF-9603 CF-9604 |
+| R-c1-091 | Phone · version list | config_sm_2 | compact window | AgentVersionHistoryViewBody > ListGroup, ListRow | layout phone; showsChanges=false; no selected row, no footer | CF-131 CF-147 |
+| R-c1-092 | Phone · version changes | config_sm_2 | compact window | AgentVersionHistoryViewBody > ChangeSummary | layout phone; showsChanges=true; the version is the title of the bar; full-width Revert, no Cancel | CF-147 |
+| R-c1-105 | Phone · rename sheet | config_sm_2 | compact window | AgentActionHost > FormDialog | request.kind="rename"; bottom sheet on a phone; saving=true draws the busy button and locks the sheet | CF-179 CF-9602 CF-9603 CF-9604 |
 | R-c1-109 | Phone · More sheet | config_sm_2 | compact window | AgentMenu > BottomSheet | layout phone; leadingEntries=Configuration, Files, Builder; Archive last | CF-184 CF-185 CF-186 |
 | R-c1-160 | Phone · Model view | config_sm_2 | compact window | modelView > ModelPickerList | layout phone: 44px rows, 16px search text; editable | CF-1189 |
 | R-c3-158 | Phone · Build kit | config_sm_2 | compact window | BuildKitViewBody > ToolPermissionBody | layout phone; editable; two-line tool rows; no hero, no footer; apply immediate | CF-3473 |
@@ -551,8 +551,8 @@ sources disagree.
 
 | State | Name | Board | Size | Component | Props or state | Coverage |
 |---|---|---|---|---|---|---|
-| R-c2-060 | Integration permission sheet | config_integrations_5 | pane | ToolPermissionBody (in IntegrationViewBody) | same body as c2-021; as a separate view it has no entry point on the board (open question 1) | CF-2213 CF-2214 CF-2217 CF-2218 |
-| R-c2-061 | Integration permission view · loading | config_integrations_5 | pane | IntegrationViewSkeleton | without the account part; see c2-060 | CF-2215 |
+| R-c2-060 | Integration permission sheet | config_integrations_5 | pane | not built: the permissions are part of the integration view (R-c2-021), and nothing opens them as a separate view | - | CF-2213 CF-2214 CF-2217 CF-2218 |
+| R-c2-061 | Integration permission view · loading | config_integrations_5 | pane | not built: no separate permission view (R-c2-060); the integration view has its own skeleton (R-c2-020) | - | CF-2215 |
 | R-c2-062 | MCP permission sheet (from the server form) | config_integrations_5 | pane | McpPermissionsViewBody > McpHero, ToolPermissionBody | useMcpPermissionSource(slug); toolPrefix; pushed by McpRepairViewBody; badge only when not connected | CF-9618 |
 
 ### Integrations · Add integration view and catalog
@@ -657,7 +657,7 @@ sources disagree.
 |---|---|---|---|---|---|---|
 | R-c2-150 | Add MCP server · list | config_mcp_servers_3 | pane | McpAddViewBody > McpAddServerList | options in 3 groups; ConnectionRow right=add, reconnect or menu | CF-2390 CF-2392 CF-2396 CF-2397 CF-2398 CF-2399 CF-2402 CF-2408 |
 | R-c2-151 | Add MCP server · row menu | config_mcp_servers_3 | pane | ListRow menu (useConnectionVerbs) | open on an added row; onRevoke absent | CF-2401 CF-2403 |
-| R-c2-152 | Add MCP server · adding | config_mcp_servers_3 | pane | McpAddServerList | not built: the add is one local draft write and the server view opens in the same step, so no adding state can be seen | CF-2400 |
+| R-c2-152 | Add MCP server · adding | config_mcp_servers_3 | pane | not built: the add is one local draft write and the server view opens in the same step, so no adding state can be seen | - | CF-2400 |
 | R-c2-153 | Add MCP server · empty project | config_mcp_servers_3 | pane | McpAddServerList > EmptyBlock | options=[] and not loading; action=Connect (primary) | CF-2391 |
 | R-c2-154 | Add MCP server · loading | config_mcp_servers_3 | pane | ListGroupSkeleton | loading; real search and Connect; 3 rows | CF-2389 CF-2393 |
 | R-c2-155 | Add MCP server · failed | config_mcp_servers_3 | pane | McpAddServerList > ErrorBlock | error=true; On this agent rows from the agent config; search disabled | CF-2394 |
@@ -762,31 +762,31 @@ sources disagree.
 | State | Name | Board | Size | Component | Props or state | Coverage |
 |---|---|---|---|---|---|---|
 | R-c3-060 | Skill view · loading | config_skills_2 | pane | SkillViewSkeleton | meta=false; header Files and '···' disabled; lazyView fallback; footer disabled | CF-3060 CF-3061 |
-| R-c3-061 | Agent-only skill view | config_skills_2 | pane | SkillViewBody > AgentOnlySkillBody > SkillEditor | draft, readOnly=false, dirty; SkillHero without meta; useViewForm{dirty,valid} | CF-3064 CF-3067 CF-3084 CF-3087 CF-3088 CF-3100 CF-3103 CF-3106 CF-3115 CF-3124 CF-3126 CF-3127 CF-3128 CF-3129 CF-3132 CF-3133 CF-3135 CF-3136 CF-3137 CF-3139 CF-3140 CF-3158 CF-3226 |
+| R-c3-061 | Agent-only skill view | config_skills_2 | pane | SkillViewBody > AgentOnlySkillBody > SkillPaneEditor | draft, readOnly=false, dirty; SkillHero without meta; useViewForm{dirty,valid} | CF-3064 CF-3067 CF-3084 CF-3087 CF-3088 CF-3100 CF-3103 CF-3106 CF-3115 CF-3124 CF-3126 CF-3127 CF-3128 CF-3129 CF-3132 CF-3133 CF-3135 CF-3136 CF-3137 CF-3139 CF-3140 CF-3158 CF-3226 |
 | R-c3-062 | Skill view · Skill actions menu | config_skills_2 | pane | AgentOnlySkillBody > SkillActionsMenu | actions=[publish, download]; open | CF-3069 CF-3071 CF-3073 CF-3074 CF-3075 |
 | R-c3-063 | Skill view · name cleared | config_skills_2 | pane | AgentOnlySkillBody > SkillHero + SkillActionsMenu | draft.name=''; nameProblem='missing'; publish disabled with tooltip; crumb=skillKey | CF-3068 CF-3072 CF-3085 CF-3117 |
-| R-c3-064 | Skill view · publishing | config_skills_2 | pane | SkillViewBody > AgentOnlySkillBody > SkillEditor | phase='publishing': header status 'Publishing' + spinner, menu disabled, SkillEditor readOnly, valid=false | CF-3077 CF-3156 |
+| R-c3-064 | Skill view · publishing | config_skills_2 | pane | SkillViewBody > AgentOnlySkillBody > SkillPaneEditor | publish.kind='publishing': header action 'Publishing' with a spinner, busyReason set (menu off, fields disabled), Save off | CF-3077 CF-3156 |
 | R-c3-065 | Skill view · publish refused | config_skills_2 | pane | AgentOnlySkillBody > Banner | publish={kind:'refused', reason}; tone='destructive', first in body | CF-3078 CF-3507 CF-3508 CF-3079 CF-3509 |
 | R-c3-066 | Skill view · publish failed | config_skills_2 | pane | AgentOnlySkillBody + PaneToaster | publish={kind:'failed'}; toast 'Could not publish the skill.' with Retry | CF-3080 CF-3510 CF-3511 CF-3081 |
 | R-c3-067 | Skill view · published | config_skills_2 | pane | SkillViewBody > RegistrySkillViewBody | entry is now an embed with the same name (findSkillByKey); renamed skill -> nav.cancel() | CF-3082 CF-3083 CF-3512 CF-3066 CF-3063 |
 | R-c3-068 | Skill view · removed elsewhere | config_skills_3 | pane | SkillViewBody > RemovedItemState | entry not found; message, onBack; crumb=key | CF-3065 |
 | R-c3-069 | Skill view · leave with changes | config_skills_3 | pane | UnsavedChangesDialog | ViewForm.leaveDescription=saveOrDiscardDraft | CF-3086 CF-3347 |
-| R-c3-072 | Skill view · builder-owned or Agenta skill | config_skills_3 | pane | SkillViewBody > AgentOnlySkillBody > SkillEditor | readOnly by isReadOnlySkill(entry, scope); Banner tone='muted' lock 'The builder manages this skill...'; no actions, no footer | CF-3090 |
+| R-c3-072 | Skill view · builder-owned or Agenta skill | config_skills_3 | pane | SkillViewBody > AgentOnlySkillBody > SkillPaneEditor | access='locked' from isReadOnlySkill(entry, scope): neutral Banner 'The builder manages this skill...', hasFiles=false; no menu, no footer | CF-3090 |
 
 ### Skills · Skill view form
 
 | State | Name | Board | Size | Component | Props or state | Coverage |
 |---|---|---|---|---|---|---|
-| R-c3-074 | Skill form · bundled file open | config_skills_3 | pane | SkillEditor > SkillFileView | openPath='scripts/score.py'; code editor (mono, no toolbar); path line | CF-3101 CF-3104 CF-3109 CF-3142 CF-3144 CF-3150 CF-3152 CF-3187 |
-| R-c3-075 | Skill form · just-added file | config_skills_3 | pane | SkillEditor > SkillFileView | openPath of a file with no name yet; path line 'New file'; empty content; not dirty | CF-3102 CF-3105 CF-3110 CF-3143 CF-3200 |
-| R-c3-076 | Skill form · file path errors | config_skills_3 | pane | SkillEditor > SkillFilesPanel > FileTree | edit={kind:'rename', path, error}; view valid=false | CF-3145 CF-3146 CF-3147 CF-3148 CF-3149 |
-| R-c3-077 | Files · programs off | config_skills_3 | pane | SkillEditor > SkillFilesPanel > FileTree | file.executable && !allowExecutable: node.meta='Program' with metaTooltip; switch off | CF-3151 |
-| R-c3-078 | Skill form · name errors | config_skills_3 | pane | SkillEditor > SkillHero | nameProblem='format' + suggestion link 'Use {slug}'; also missing \| tooLong \| spaces; autoFocus on a new skill | CF-3116 CF-3118 CF-3119 CF-3120 CF-3121 CF-3122 CF-3123 |
-| R-c3-079 | Skill form · description and body errors | config_skills_4 | pane | SkillEditor > SkillFields | description > 1024, body > 50000: Field.counter + error line; valid=false | CF-3125 CF-3131 |
-| R-c3-081 | Skill form · new skill, empty body | config_skills_4 | pane | AgentSkillCreateBody > SkillEditor | step='write', draft=EMPTY_SKILL_DRAFT, Playground host | CF-3130 CF-3138 |
-| R-c3-084 | Files · remove file | config_skills_4 | pane | SkillEditor > SkillFilesPanel > FileTree | onRemove(path) -> file leaves, openPath='SKILL.md' or next; tooltip 'Remove {name}' | CF-3111 CF-3112 CF-3188 |
-| R-c3-085 | Skill form · skipped files after upload | config_skills_4 | pane | SkillEditor > Banner | skipped=[{path, reason}] after applySkillUpload; tone='warning', top of body | CF-3113 CF-3224 CF-3227 CF-3495 |
-| R-c3-086 | Skill form · pasted SKILL.md | config_skills_4 | pane | SkillEditor (useSkillPaste) + PaneToaster | paste with front matter outside a field -> mergePastedSkill; toast 'Filled from the pasted skill.' | CF-3154 CF-3155 |
+| R-c3-074 | Skill form · bundled file open | config_skills_3 | pane | SkillPaneEditor > SkillFileView | openPath='scripts/score.py'; path line over a mono Textarea, no toolbar | CF-3101 CF-3104 CF-3109 CF-3142 CF-3144 CF-3150 CF-3152 CF-3187 |
+| R-c3-075 | Skill form · just-added file | config_skills_3 | pane | SkillPaneEditor > SkillFileView | file named in the tree, then opened with focus: path line with its name, content=''; the board's nameless 'New file' path line is not drawn | CF-3102 CF-3105 CF-3110 CF-3143 CF-3200 |
+| R-c3-076 | Skill form · file path errors | config_skills_3 | pane | SkillPaneEditor > SkillFilesPanel > FileTree | editing.edit={kind:'rename', path}; editing.check gives the error line of the field | CF-3145 CF-3146 CF-3147 CF-3148 CF-3149 |
+| R-c3-077 | Files · programs off | config_skills_3 | pane | SkillPaneEditor > SkillFilesPanel > FileTree | file.executable && !allowExecutable: node.meta='Program' with metaTooltip; switch off | CF-3151 |
+| R-c3-078 | Skill form · name errors | config_skills_3 | pane | SkillPaneEditor > SkillHero | nameProblem='format' + suggestion link 'Use {slug}'; also missing \| tooLong \| spaces; autoFocus on a new skill | CF-3116 CF-3118 CF-3119 CF-3120 CF-3121 CF-3122 CF-3123 |
+| R-c3-079 | Skill form · description and body errors | config_skills_4 | pane | SkillPaneEditor > SkillFields | description > 1024, body > 50000: Field.counter + error line; valid=false | CF-3125 CF-3131 |
+| R-c3-081 | Skill form · new skill, empty body | config_skills_4 | pane | AgentSkillCreateBody > SkillPaneEditor | step='write', draft=EMPTY_SKILL_DRAFT, Playground host | CF-3130 CF-3138 |
+| R-c3-084 | Files · remove file | config_skills_4 | pane | SkillPaneEditor > SkillFilesPanel > FileTree | onRemove(path) -> file leaves, openPath='SKILL.md' or next; tooltip 'Remove {name}' | CF-3111 CF-3112 CF-3188 |
+| R-c3-085 | Skill form · skipped files after upload | config_skills_4 | pane | SkillPaneEditor > SkippedFilesBanner | files=skipped [{path, reason}] after an upload; warning, top of the body | CF-3113 CF-3224 CF-3227 CF-3495 |
+| R-c3-086 | Skill form · pasted SKILL.md | config_skills_4 | pane | AgentOnlySkillBody (useSkillPaste) > SkillPaneEditor; PaneToaster | paste with front matter outside a field -> mergePastedSkill; toast 'Filled from the pasted skill.'; the registry and new skill views do the same | CF-3154 CF-3155 |
 
 ### Skills · Skill view · upload into this skill
 
@@ -828,15 +828,15 @@ sources disagree.
 
 | State | Name | Board | Size | Component | Props or state | Coverage |
 |---|---|---|---|---|---|---|
-| R-c4-028 | Write step · filled | config_skills_7 | pane | AgentSkillCreateBody > SkillEditor | draft filled (typed, or one-candidate upload); Builder host | CF-3620 CF-3623 CF-3624 CF-3628 CF-3575 CF-3577 CF-3700 CF-3705 CF-3710 CF-3714 CF-3722 |
-| R-c4-029 | Write step · Playground host | config_skills_7 | pane | AgentSkillCreateBody > SkillEditor | same as R-c4-028, Playground host | CF-3620 |
-| R-c4-030 | Write step · name not valid | config_skills_8 | pane | SkillEditor > SkillHero | draft.name='!!!'; nameProblem='format', no suggestion; valid=false | CF-3621 |
-| R-c4-031 | Write step · duplicate name | config_skills_8 | pane | SkillEditor > Banner | flow.duplicate set: tone='warning' notice under the hero; valid stays true | CF-3625 |
-| R-c4-032 | Write step · description too long | config_skills_8 | pane | SkillEditor > SkillFields | description over the limit in the create step; Field.counter | CF-3706 CF-3708 |
-| R-c4-033 | Write step · editor loading | config_skills_8 | pane | SkillEditor > SkillFields > MarkdownFrame | editor chunk loading: MarkdownBodySkeleton in the same box | CF-3711 CF-3723 |
-| R-c4-021 | Write step · Save off until named | config_skills_8 | pane | AgentSkillCreateBody > SkillEditor | step='write', draft empty; valid=false, invalidReason='Give the skill a name.' | CF-3590 CF-3591 CF-3594 CF-3596 CF-3622 |
-| R-c4-022 | Write step · creating | config_skills_8 | pane | AgentSkillCreateBody > SkillEditor | flow.busy: readOnly fields, LoadingButton busy, savingLabel='Creating' (aria) | CF-3595 CF-3629 |
-| R-c4-023 | Write step · missing fields after a save try | config_skills_8 | pane | AgentSkillCreateBody > SkillEditor | attempted=true, description='' and body='': showMissing | CF-3597 CF-3707 CF-3713 CF-3724 |
+| R-c4-028 | Write step · filled | config_skills_7 | pane | AgentSkillCreateBody > SkillPaneEditor | draft filled (typed, or one-candidate upload); Builder host | CF-3620 CF-3623 CF-3624 CF-3628 CF-3575 CF-3577 CF-3700 CF-3705 CF-3710 CF-3714 CF-3722 |
+| R-c4-029 | Write step · Playground host | config_skills_7 | pane | AgentSkillCreateBody > SkillPaneEditor | same as R-c4-028, Playground host | CF-3620 |
+| R-c4-030 | Write step · name not valid | config_skills_8 | pane | SkillPaneEditor > SkillHero | draft.name='!!!'; nameProblem='format', no suggestion; valid=false | CF-3621 |
+| R-c4-031 | Write step · duplicate name | config_skills_8 | pane | SkillPaneEditor > Banner | flow.duplicate set: tone='warning' notice under the hero; valid stays true | CF-3625 |
+| R-c4-032 | Write step · description too long | config_skills_8 | pane | SkillPaneEditor > SkillFields | description over the limit in the create step; Field.counter | CF-3706 CF-3708 |
+| R-c4-033 | Write step · editor loading | config_skills_8 | pane | SkillPaneEditor > SkillFields > SkillMarkdownFrame | editor loading: MarkdownToolbarSkeleton and MarkdownBodySkeleton in the same box | CF-3711 CF-3723 |
+| R-c4-021 | Write step · Save off until named | config_skills_8 | pane | AgentSkillCreateBody > SkillPaneEditor | step='write', draft empty; valid=false, invalidReason='Give the skill a name.' | CF-3590 CF-3591 CF-3594 CF-3596 CF-3622 |
+| R-c4-022 | Write step · creating | config_skills_8 | pane | AgentSkillCreateBody > SkillPaneEditor | flow.busy: readOnly fields, LoadingButton busy, savingLabel='Creating' (aria) | CF-3595 CF-3629 |
+| R-c4-023 | Write step · missing fields after a save try | config_skills_8 | pane | AgentSkillCreateBody > SkillPaneEditor | attempted=true, description='' and body='': showMissing | CF-3597 CF-3707 CF-3713 CF-3724 |
 | R-c4-024 | Write step · create failed | config_skills_9 | pane | AgentSkillCreateBody + PaneToaster | create rejected: toast 'Could not create the skill.' with Retry; schema errors go to the field | CF-3598 CF-3599 CF-3627 |
 | R-c4-025 | Write step · created, back on Add skills | config_skills_9 | pane | AddSkillsBody + PaneToaster | onCreated([entry]) then nav.cancel(); toast 'Skill created.' | CF-3600 CF-3601 CF-3626 |
 | R-c4-026 | Leave guard · unsaved skill | config_skills_9 | pane | UnsavedChangesDialog | step='write', dirty; leaveDescription; see the plan: Spec is discard-only, the board has 'Create and add' | CF-3604 CF-3605 CF-3606 CF-3607 CF-3608 CF-3609 CF-3769 |
@@ -871,58 +871,58 @@ sources disagree.
 
 | State | Name | Board | Size | Component | Props or state | Coverage |
 |---|---|---|---|---|---|---|
-| R-c4-052 | Skill editor · Files open, wide pane | config_skills_11 | pane | SkillEditor > SkillFilesPanel + SkillFields | filesOpen, container >= 672px and features.wideLayout: 256px column on the left | CF-3701 |
-| R-c4-053 | Skill editor · Files open, narrow pane | config_skills_11 | pane | SkillEditor > SkillFilesPanel > FileTree | filesOpen, container < 672px: the panel takes the place of the fields; switch box at the end | CF-3702 CF-3704 CF-3741 CF-3732 CF-3733 CF-3758 |
-| R-c4-055 | File view · markdown file | config_skills_11 | pane | SkillEditor > SkillFileView | openPath='references/tone.md': MarkdownFrame; moved/removed file followed | CF-3716 CF-3717 CF-3719 CF-3721 |
-| R-c4-056 | File view · program file, programs off | config_skills_12 | pane | SkillEditor > SkillFileView | file.executable && !allowExecutable: warning Banner over the code editor | CF-3718 CF-3720 |
+| R-c4-052 | Skill editor · Files open, wide pane | config_skills_11 | pane | SkillPaneEditor > SkillFilesPanel + SkillFields | filesOpen, container >= 672px and features.wideLayout: 256px column on the left | CF-3701 |
+| R-c4-053 | Skill editor · Files open, narrow pane | config_skills_11 | pane | SkillPaneEditor > SkillFilesPanel > FileTree | filesOpen, container < 672px: the panel takes the place of the fields; switch box at the end | CF-3702 CF-3704 CF-3741 CF-3732 CF-3733 CF-3758 |
+| R-c4-055 | File view · markdown file | config_skills_11 | pane | SkillPaneEditor > SkillFileView | openPath='references/tone.md': SkillMarkdownFrame; the view follows a moved file, a removed one falls back to SKILL.md | CF-3716 CF-3717 CF-3719 CF-3721 |
+| R-c4-056 | File view · program file, programs off | config_skills_12 | pane | SkillPaneEditor > SkillFileView | file.executable && !allowExecutable: warning Banner over the code editor | CF-3718 CF-3720 |
 
 ### Skills · Files panel
 
 | State | Name | Board | Size | Component | Props or state | Coverage |
 |---|---|---|---|---|---|---|
 | R-c4-058 | Files · Add menu | config_skills_12 | pane | SkillFilesPanel > GroupLabel menu | menu open: New file, Upload files | CF-3730 |
-| R-c4-059 | Files · row hover, actions and program marks | config_skills_12 | pane | SkillEditor > SkillFilesPanel > FileTree | row hover actions [rename, remove]; folder focus action 'New file in {dir}'; node.meta='Program' | CF-3734 CF-3736 CF-3738 CF-3739 CF-3740 R-c3-088 CF-3107 CF-3170 CF-3172 CF-3174 CF-3175 CF-3177 CF-3178 CF-3180 CF-3182 CF-3183 CF-3184 CF-3185 CF-3195 CF-3196 CF-3197 CF-3199 R-c3-092 CF-3186 CF-3198 |
-| R-c4-060 | Files · open file and keyboard focus | config_skills_12 | pane | SkillEditor > SkillFilesPanel > FileTree | selected=openPath; hover SKILL.md; focus-visible row | CF-3735 |
-| R-c4-061 | Files · empty | config_skills_12 | pane | SkillEditor > SkillFilesPanel > FileTree + EmptyRow | files=[]; text without 'or drop them here' on (hover: none) or phone | CF-3742 CF-3743 R-c3-089 CF-3176 CF-3179 CF-3181 |
+| R-c4-059 | Files · row hover, actions and program marks | config_skills_12 | pane | SkillPaneEditor > SkillFilesPanel > FileTree | row hover actions [rename, remove]; folder focus action 'New file in {dir}'; node.meta='Program' | CF-3734 CF-3736 CF-3738 CF-3739 CF-3740 R-c3-088 CF-3107 CF-3170 CF-3172 CF-3174 CF-3175 CF-3177 CF-3178 CF-3180 CF-3182 CF-3183 CF-3184 CF-3185 CF-3195 CF-3196 CF-3197 CF-3199 R-c3-092 CF-3186 CF-3198 |
+| R-c4-060 | Files · open file and keyboard focus | config_skills_12 | pane | SkillPaneEditor > SkillFilesPanel > FileTree | selected=openPath; hover SKILL.md; focus-visible row | CF-3735 |
+| R-c4-061 | Files · empty | config_skills_12 | pane | SkillPaneEditor > SkillFilesPanel > FileTree + EmptyRow | files=[]; text without 'or drop them here' on (hover: none) or phone | CF-3742 CF-3743 R-c3-089 CF-3176 CF-3179 CF-3181 |
 | R-c4-063 | Files · files dragged over | config_skills_12 | pane | SkillFilesPanel > DropZone | OS files over the panel: overlay 'Drop files to add' | CF-3745 CF-3746 |
 | R-c4-064 | Files · some files skipped | config_skills_12 | pane | SkillFilesPanel > Banner | skipped=[{path, reason}] after Upload files; tone='warning' | CF-3747 |
 | R-c4-065 | Files · removed, with Undo | config_skills_12 | pane | SkillFilesPanel + PaneToaster | onRemove(path): toast 'Removed {name}.' with Undo, 5s; restore at the old index | CF-3748 CF-3749 CF-9611 |
-| R-c4-066 | Files · drag a file into a folder | config_skills_13 | pane | SkillEditor > SkillFilesPanel > FileTree | drag={path, overFolder}; onMove(path, folder) | CF-3750 |
+| R-c4-066 | Files · drag a file into a folder | config_skills_13 | pane | SkillPaneEditor > SkillFilesPanel > FileTree | drag={path, overFolder}; onMove(path, folder) | CF-3750 |
 | R-c4-067 | Files · name taken in the target | config_skills_13 | pane | SkillFilesPanel > Banner | moveClash={dir, name}; tone='warning' | CF-3751 |
-| R-c4-068 | Files · new file name | config_skills_13 | pane | SkillEditor > SkillFilesPanel > FileTree | edit={kind:'new', folder:'references'} | CF-3752 CF-3754 CF-3757 |
-| R-c4-069 | Files · rename with an error | config_skills_13 | pane | SkillEditor > SkillFilesPanel > FileTree | edit={kind:'rename', path, error} | CF-3753 CF-3755 CF-3756 |
-| R-c4-070 | Files · many files | config_skills_13 | pane | SkillEditor > SkillFilesPanel > FileTree | 9+ files; no inner scroll | CF-3760 R-c3-090 CF-3189 CF-3190 CF-3191 CF-3194 R-c3-091 CF-3192 CF-3193 |
+| R-c4-068 | Files · new file name | config_skills_13 | pane | SkillPaneEditor > SkillFilesPanel > FileTree | edit={kind:'new', folder:'references'} | CF-3752 CF-3754 CF-3757 |
+| R-c4-069 | Files · rename with an error | config_skills_13 | pane | SkillPaneEditor > SkillFilesPanel > FileTree | editing.edit={kind:'rename', path}; editing.check gives the error line of the field | CF-3753 CF-3755 CF-3756 |
+| R-c4-070 | Files · many files | config_skills_13 | pane | SkillPaneEditor > SkillFilesPanel > FileTree | 9+ files; no inner scroll | CF-3760 R-c3-090 CF-3189 CF-3190 CF-3191 CF-3194 R-c3-091 CF-3192 CF-3193 |
 
 ### Skills · Registry skill view
 
 | State | Name | Board | Size | Component | Props or state | Coverage |
 |---|---|---|---|---|---|---|
-| R-c4-071 | Registry skill · loaded | config_skills_13 | pane | RegistrySkillViewBody > SkillEditor | load ready, clean; SkillHero meta=UsedBy(2); footer Save off | CF-3770 CF-3775 CF-3785 CF-3789 CF-3774 |
+| R-c4-071 | Registry skill · loaded | config_skills_13 | pane | RegistrySkillViewBody > SkillPaneEditor | load ready, clean; SkillHero meta=UsedBy(2); footer Save off | CF-3770 CF-3775 CF-3785 CF-3789 CF-3774 |
 | R-c4-072 | Registry skill · loading | config_skills_13 | pane | SkillViewSkeleton | meta=true; crumb=slug until the title loads | CF-3771 CF-3772 |
 | R-c4-073 | Registry skill · usage and revisions loading | config_skills_14 | pane | RegistrySkillViewBody > SkillHero + SkillViewSkeleton body | item loaded, revisions pending, usage loading: meta skeleton | CF-3779 CF-3787 |
 | R-c4-074 | Registry skill · could not load | config_skills_14 | pane | RegistrySkillViewBody > Banner | load={kind:'error'} for item missing, registry or revisions; Retry | CF-3773 CF-3788 |
 | R-c4-075 | Registry skill · name errors | config_skills_14 | pane | RegistrySkillViewBody > SkillHero | nameProblem='format' \| 'missing' | CF-3776 CF-3777 |
 | R-c4-076 | Registry skill · used-by popover | config_skills_14 | pane | RegistrySkillViewBody > SkillUsedBy | popover open; plain rows; max height 320px | CF-3780 CF-3781 CF-3782 CF-3514 |
 | R-c4-077 | Registry skill · meta variants | config_skills_14 | pane | RegistrySkillViewBody > SkillHero | usage=0, usage failed, or built-in: meta=null | CF-3783 CF-3784 CF-3786 |
-| R-c4-078 | Registry skill · edited | config_skills_14 | pane | RegistrySkillViewBody > SkillEditor | dirty; valid -> Save on; tab status='dirty'; editBaseId kept | CF-3790 CF-3795 |
-| R-c4-079 | Registry skill · saving | config_skills_14 | pane | RegistrySkillViewBody > SkillEditor | form.saving: body inert, LoadingButton busy | CF-3791 CF-3793 |
+| R-c4-078 | Registry skill · edited | config_skills_14 | pane | RegistrySkillViewBody > SkillPaneEditor | dirty; valid -> Save on; tab status='dirty'; editBaseId kept | CF-3790 CF-3795 |
+| R-c4-079 | Registry skill · saving | config_skills_14 | pane | RegistrySkillViewBody > SkillPaneEditor | form.saving: body inert, LoadingButton busy | CF-3791 CF-3793 |
 | R-c4-080 | Registry skill · save failed | config_skills_15 | pane | RegistrySkillViewBody + PaneToaster | commitSkillRevision rejected: toast 'Could not save your changes.' with Retry | CF-3792 |
 | R-c4-081 | Registry skill · leave with edits | config_skills_15 | pane | UnsavedChangesDialog | ViewForm.leaveDescription=registryLeaveDescription | CF-3794 |
 | R-c4-082 | Registry skill · actions menu | config_skills_15 | pane | RegistrySkillViewBody > SkillActionsMenu | actions=[download, archive(danger)]; disabled while archiving | CF-3796 |
 | R-c4-083 | Archive dialog | config_skills_15 | pane | ArchiveSkillDialog | phase='idle', usedByCount=2: warning Banner | CF-3797 |
 | R-c4-084 | Archive dialog · archiving | config_skills_15 | pane | ArchiveSkillDialog | phase='archiving': buttons disabled, Esc and outside click ignored | CF-3798 |
 | R-c4-085 | Archive dialog · failed | config_skills_15 | pane | ArchiveSkillDialog | phase='failed': destructive Banner first; dialog stays open | CF-3799 |
-| R-c4-087 | Registry skill · Playground host | config_skills_15 | pane | RegistrySkillViewBody > SkillEditor | same as R-c4-071, Playground host | CF-3770 |
+| R-c4-087 | Registry skill · Playground host | config_skills_15 | pane | RegistrySkillViewBody > SkillPaneEditor | same as R-c4-071, Playground host | CF-3770 |
 
 ### Skills · Registry skill view · archived and built-in
 
 | State | Name | Board | Size | Component | Props or state | Coverage |
 |---|---|---|---|---|---|---|
-| R-c4-088 | Archived skill | config_skills_15 | pane | RegistrySkillViewBody > SkillEditor | skill.archived: readOnly, hero badge 'Archived', header Restore (ghost), actions=[download], no footer | CF-3690 CF-3691 CF-3697 CF-3699 |
+| R-c4-088 | Archived skill | config_skills_15 | pane | RegistrySkillViewBody > SkillPaneEditor | skill.archived: readOnly, hero badge 'Archived', header Restore (ghost), actions=[download], no footer | CF-3690 CF-3691 CF-3697 CF-3699 |
 | R-c4-089 | Archived skill · restoring | config_skills_15 | pane | RegistrySkillViewBody > PaneViewHeader | restoring: Restore busy at the same width | CF-3692 |
 | R-c4-090 | Archived skill · restored | config_skills_16 | pane | AgentTemplateControl root + PaneToaster | restore done: nav.cancel(); toast 'Skill restored.' | CF-3693 |
 | R-c4-091 | Archived skill · restore failed | config_skills_16 | pane | RegistrySkillViewBody + PaneToaster | restore failed: toast 'Could not restore the skill.' with Retry | CF-3694 |
-| R-c4-092 | Built-in skill | config_skills_16 | pane | RegistrySkillViewBody > SkillEditor | origin='builtin': readOnly, muted lock Banner, no actions, no Files, no meta, no footer | CF-3695 |
+| R-c4-092 | Built-in skill | config_skills_16 | pane | RegistrySkillViewBody > SkillPaneEditor | origin='builtin': readOnly, muted lock Banner, no actions, no Files, no meta, no footer | CF-3695 |
 
 ### Skills · phone
 
@@ -930,13 +930,13 @@ sources disagree.
 |---|---|---|---|---|---|---|
 | R-c3-056 | Phone · Skills screen | config_sm_4 | compact window | SkillsSection (phone screen) + PanePinnedAction | layout.kind='phone'; no trash; built-in row badge 'Built-in'; pinned 'Add skill' | CF-3014 CF-3031 |
 | R-c3-057 | Phone · Skills screen, empty | config_sm_4 | compact window | SkillsSection (phone screen) > EmptyRow + PanePinnedAction | layout.kind='phone'; skills=[] | CF-3013 |
-| R-c3-070 | Phone · skill view, read-only | config_sm_5 | compact window | SkillViewBody > SkillEditor | layout.kind='phone', readOnly; no hero, no footer; bar actions Files + Download | CF-3062 CF-3089 CF-3134 CF-3141 CF-3153 CF-3157 CF-3070 |
+| R-c3-070 | Phone · skill view, read-only | config_sm_5 | compact window | SkillViewBody > AgentOnlySkillBody > SkillPaneEditor | layout.kind='phone', readOnly; no hero, no footer; bar actions Files + Download | CF-3062 CF-3089 CF-3134 CF-3141 CF-3153 CF-3157 CF-3070 |
 | R-c3-071 | Phone · Download skill | config_sm_5 | compact window | PaneViewHeader (phone) > SkillActionsMenu | layout.kind='phone', actions=[download] -> one direct icon button 'Download skill' | CF-3076 |
 | R-c4-012 | Add skills · phone | config_sm_5 | compact window | AddSkillsBody > SearchInput + ListGroup + ListRow | layout.kind='phone'; 'New skill' button under the search; row actions always shown (hover: none) | CF-3543 |
-| R-c4-054 | Skill editor · phone, content height | config_sm_5 | compact window | AgentSkillCreateBody > SkillEditor | layout.kind='phone': content height, the view scrolls as one page, stacked full-width footer | CF-3703 |
-| R-c4-057 | File view · read only, empty | config_sm_5 | compact window | SkillViewBody > SkillEditor | layout.kind='phone', readOnly, body='' or file content='': muted empty line in the disabled editor | CF-3709 CF-3712 CF-3725 CF-3726 |
-| R-c4-062 | Files · read only | config_sm_5 | compact window | SkillEditor > SkillFilesPanel > FileTree + EmptyRow | layout.kind='phone', readOnly, files=[]; switch disabled | CF-3731 CF-3737 CF-3744 CF-3759 R-c3-093 CF-3108 CF-3171 CF-3173 |
-| R-c4-093 | Registry skill · phone, read only | config_sm_5 | compact window | RegistrySkillViewBody > SkillEditor | layout.kind='phone', readOnly: no hero, bar actions Files + Download | CF-3696 CF-3766 CF-3778 |
+| R-c4-054 | Skill editor · phone, content height | config_sm_5 | compact window | AgentSkillCreateBody > SkillPaneEditor | layout.kind='phone': content height, the view scrolls as one page, stacked full-width footer | CF-3703 |
+| R-c4-057 | File view · read only, empty | config_sm_5 | compact window | SkillViewBody > AgentOnlySkillBody > SkillPaneEditor | layout.kind='phone', readOnly, body='' or file content='': muted empty line in the disabled editor | CF-3709 CF-3712 CF-3725 CF-3726 |
+| R-c4-062 | Files · read only | config_sm_5 | compact window | SkillPaneEditor > SkillFilesPanel > FileTree + EmptyRow | layout.kind='phone', readOnly, files=[]; switch disabled | CF-3731 CF-3737 CF-3744 CF-3759 R-c3-093 CF-3108 CF-3171 CF-3173 |
+| R-c4-093 | Registry skill · phone, read only | config_sm_5 | compact window | RegistrySkillViewBody > SkillPaneEditor | layout.kind='phone', readOnly: no hero, bar actions Files + Download | CF-3696 CF-3766 CF-3778 |
 
 ### Skills · narrow pane (320px)
 
@@ -960,15 +960,15 @@ sources disagree.
 | R-c3-006 | Secrets · agent has unsaved changes | config_secrets_1 | pane | SecretsSection | agent draft dirty (held 1.5s); rows disabled; add disabled, tooltip 'Save or discard the agent changes first'; PaneTab.status='dirty' | CF-2453 |
 | R-c3-007 | Secrets · read-only agent | config_secrets_1 | pane | SecretsSection | disabled (read-only agent); rows as values; no add | CF-2450 |
 | R-c3-008 | Secrets · row needs setup | config_secrets_1 | pane | SecretsSection | requirementForItem(secret) set; ListRow right={badge warning 'Needs setup', tooltip reason} | CF-2459 |
-| R-c3-009 | Remove secret · confirm | config_secrets_1 | pane | RemoveFromAgentDialog | SecretsSection removing={kind:'asking', envVar}; pending=false; error=null | CF-2461 CF-2464 |
-| R-c3-010 | Remove secret · saving | config_secrets_1 | pane | RemoveFromAgentDialog | removing={kind:'saving'}; pending=true | CF-2462 CF-2465 |
-| R-c3-011 | Remove secret · failed | config_secrets_2 | pane | RemoveFromAgentDialog | removing={kind:'failed', reason}; error=reason (Banner destructive) | CF-2463 |
+| R-c3-009 | Remove secret · confirm | config_secrets_1 | pane | RemoveSecretDialog > PaneConfirmDialog | open; envVar in mono in the title | CF-2461 CF-2464 |
+| R-c3-010 | Remove secret · saving | config_secrets_1 | pane | RemoveSecretDialog > PaneConfirmDialog | onConfirm pending: LoadingButton; close blocked | CF-2462 CF-2465 |
+| R-c3-011 | Remove secret · failed | config_secrets_2 | pane | RemoveSecretDialog > PaneConfirmDialog | onConfirm gives false; errorText=reason (Banner destructive); dialog stays | CF-2463 |
 
 ### Secrets · Secret attach view
 
 | State | Name | Board | Size | Component | Props or state | Coverage |
 |---|---|---|---|---|---|---|
-| R-c3-013 | Attach a secret · loading | config_secrets_2 | pane | SecretAttachSkeleton | form.skeleton={creating, owner}; also the lazyView fallback; footer drawn, primary off | CF-2466 CF-2470 CF-9514 |
+| R-c3-013 | Attach a secret · loading | config_secrets_2 | pane | SecretAttachSkeleton | form.opening, or the lazyView fallback; two fields: Secret and Environment variable; footer drawn, primary off | CF-2466 CF-2470 CF-9514 |
 | R-c3-014 | Attach a secret · pick a secret | config_secrets_2 | pane | SecretAttachViewBody | params={}; choice={kind:'shared'}; canSubmit; saveLabel 'Attach' | CF-2467 CF-2478 CF-9513 CF-9515 |
 | R-c3-015 | Attach a secret · secret menu open | config_secrets_2 | pane | SecretAttachFields | Select open; entries with ScopeChip after the name; last row 'Create new secret'; form.loading gives 'Loading secrets...' + spinner in the trigger | CF-2472 |
 | R-c3-016 | Attach a secret · personal secret picked | config_secrets_2 | pane | SecretAttachFields | choice={kind:'user'}; ScopeChip me in the trigger, tooltip 'Only you can use this secret.' | CF-2473 |
@@ -1013,14 +1013,14 @@ sources disagree.
 |---|---|---|---|---|---|---|
 | R-c3-133 | Phone · Volumes screen | config_sm_6 | compact window | DrivesSection | PaneLayout phone; two-line rows: name + mono path, value=access, badge 'Home'; phoneAction unless full | CF-3386 |
 | R-c3-163 | Phone · Volumes screen, empty | config_sm_6 | compact window | DrivesSection > EmptyRow | phone, rows: []; phoneAction on | CF-3391 |
-| R-c3-149 | Phone · Create volume sheet | config_sm_7 | compact window | DriveFormDialog | PaneLayout phone -> BottomSheet; Create on top, Cancel under it | CF-3458 |
+| R-c3-149 | Phone · Create volume sheet | config_sm_7 | compact window | DriveFormDialog > FormDialog | phone window: PaneDialogFrame as a bottom sheet; Create on top, Cancel under it | CF-3458 |
 
 ### Subagents · Section rows
 
 | State | Name | Board | Size | Component | Props or state | Coverage |
 |---|---|---|---|---|---|---|
 | R-c3-101 | Subagents · empty | config_subagents_1 | pane | SubagentsSection > EmptyRow | entries: []; icon robot, docsHref; add in GroupLabel | CF-3269 CF-3264 |
-| R-c3-102 | Subagents · row states | config_subagents_1 | pane | SubagentsSection | entries with chromeBySlug, nameBySlug; ListRow right=badge from nonAgentSlugs ('Not an agent') or toolStatusFor (New, Edited, Incomplete) + remove action | CF-3274 CF-3275 CF-3276 CF-3277 CF-3278 CF-3279 CF-3280 CF-3281 CF-3282 CF-3289 CF-3290 CF-3491 CF-3284 |
+| R-c3-102 | Subagents · row states | config_subagents_1 | pane | SubagentsSection > ListRow | SubagentFacts of ResolvedSubagents; badge 'Not an agent' (notAnAgent) or toolStatusFor (New, Edited, Incomplete) + remove action; nameLoading: the saved name, or a bar | CF-3274 CF-3275 CF-3276 CF-3277 CF-3278 CF-3279 CF-3280 CF-3281 CF-3282 CF-3289 CF-3290 CF-3491 CF-3284 |
 | R-c3-103 | Subagents · read-only | config_subagents_1 | pane | SubagentsSection | disabled; rows as values; entries [] draws the label only | CF-3265 CF-3270 CF-3283 |
 | R-c3-104 | Remove subagent · Undo toast | config_subagents_1 | pane | useSubagentRemoval + PaneToaster | remove() -> toast 'Removed {name}.' action=Undo, 5s; features.undoRemove | CF-3286 CF-3287 CF-3288 CF-3364 |
 
@@ -1042,7 +1042,7 @@ sources disagree.
 
 | State | Name | Board | Size | Component | Props or state | Coverage |
 |---|---|---|---|---|---|---|
-| R-c3-117 | Subagent view · loading | config_subagents_2 | pane | SubagentSkeleton | lazyView fallback and detail loading; title '' -> skeleton crumb | CF-3340 CF-3349 CF-2507 |
+| R-c3-117 | Subagent view · loading | config_subagents_2 | pane | SubagentViewSkeleton, SubagentDetailSkeleton | lazyView fallback and detail loading; title '' -> skeleton crumb | CF-3340 CF-3349 CF-2507 |
 | R-c3-118 | Subagent view | config_subagents_2 | pane | SubagentViewBody > SubagentDetailParts | detail ready; draft===original; header actions Open agent + ... menu; Save off | CF-3341 CF-3343 CF-3345 CF-3352 CF-3354 CF-3357 CF-3359 CF-3362 CF-3365 CF-2509 |
 | R-c3-119 | Subagent view · edited | config_subagents_2 | pane | SubagentViewBody | draft!==original; dirty=true; Save on | CF-3347 CF-3355 |
 | R-c3-120 | Subagent view · nothing configured | config_subagents_2 | pane | SubagentViewBody > SubagentDetailParts | detail with no model, instructions, integrations or skills -> EmptyRow each; href null hides Open agent | CF-3353 CF-3356 CF-3358 CF-3360 CF-3361 CF-2506 CF-3344 |
@@ -1077,7 +1077,7 @@ sources disagree.
 | R-c3-144 | Create volume dialog | config_volumes_2 | pane | DriveFormDialog | mount=undefined; slugShown=false -> 'Slug: {slug} · Edit' line; focus on Name | CF-3447 CF-3448 CF-3449 CF-3453 CF-3456 CF-3459 |
 | R-c3-145 | Create volume · slug field and slug taken | config_volumes_2 | pane | DriveFormDialog | slugShown=true; slugError='Another volume uses this slug.'; 200ms height change | CF-3450 CF-3451 CF-3454 |
 | R-c3-146 | Create volume · saving | config_volumes_2 | pane | DriveFormDialog | saving=true; LoadingButton; Cancel off; close blocked | CF-3455 |
-| R-c3-147 | Create volume · save failed | config_volumes_2 | pane | DriveFormDialog + PaneToaster | save failed (not 409); toast error + Retry; dialog stays | CF-3452 |
+| R-c3-147 | Create volume · save failed | config_volumes_2 | pane | DriveFormDialog > FormDialog > Banner | failure set (not 409); destructive Banner + Retry on top of the body; values and top edge stay | CF-3452 |
 | R-c3-148 | Attach a volume · new volume picked | config_volumes_2 | pane | DriveAttachViewBody | picked={slug,name} from onSaved; name shown before projectMounts has it | CF-3457 CF-3493 |
 
 ## Automations
@@ -1090,7 +1090,7 @@ sources disagree.
 | R-c5-044 | Phone · editor list | automations_sm_1 | compact window | AutomationsTab > AutomationList (automation-ui) | layout.kind "phone", canEdit true; AutomationRow right = switch; PanePinnedAction "Add automation" | CF-4009 CF-4137 CF-4138 CF-4139 CF-4140 CF-4144 CF-4145 CF-4146 CF-4147 CF-4149 CF-4151 CF-4152 CF-4154 |
 | R-c5-045 | Phone · viewer | automations_sm_1 | compact window | AutomationsTab > AutomationList | layout.kind "phone", canEdit false; right = badge Paused or none; no PanePinnedAction | CF-4150 CF-4153 |
 | R-c5-046 | Phone · empty | automations_sm_1 | compact window | AutomationsTab > AutomationList > EmptyBlock | layout.kind "phone", both loads ready, 0 rows; PanePinnedAction per Spec | CF-4141 CF-4519 |
-| R-c5-047 | Phone · loading | automations_sm_1 | compact window | AutomationListSkeleton | layout.kind "phone", both loads loading; PanePinnedAction stays for an editor | CF-4142 |
+| R-c5-047 | Phone · loading | automations_sm_1 | compact window | AutomationsTab > AutomationList > AutomationGroup | layout.kind "phone", both loads loading; PanePinnedAction stays for an editor | CF-4142 |
 | R-c5-048 | Phone · load error | automations_sm_1 | compact window | AutomationsTab > AutomationList > ErrorBlock (row) | layout.kind "phone", schedules ready, subscriptions error | CF-4143 |
 | R-c5-049 | Phone, switch toast | automations_sm_1 | compact window | AutomationsTab > PaneToaster | useAutomationToggle success toast; row switch already off | CF-4148 |
 | R-c5-079 | Phone · Runs when sheet | automations_sm_1 | compact window | AutomationRunsWhenField > PickerOverlay (bottom sheet) | layout.kind "phone", kind schedule, open; footer Done and Cancel | CF-4231 CF-4242 CF-4243 |
@@ -1122,7 +1122,7 @@ sources disagree.
 |---|---|---|---|---|---|---|
 | R-c5-006 | Add tooltip and row hover | config_automations_1 | pane | AutomationsTab > AutomationList > GroupLabel, AutomationRow | GroupLabel action tooltip "Add automation"; first row hovered | CF-4019 CF-4020 CF-4021 CF-4015 CF-4013 CF-4043 CF-4045 CF-4159 CF-4160 |
 | R-c5-007 | Row keyboard focus | config_automations_1 | pane | AutomationRow (ListRow) | keyboard focus on the whole row | CF-4046 CF-4047 |
-| R-c5-009 | Loading | config_automations_1 | pane | AutomationListSkeleton | schedules loading, subscriptions loading | CF-4023 CF-4024 CF-4025 |
+| R-c5-009 | Loading | config_automations_1 | pane | AutomationsTab > AutomationList > AutomationGroup | schedules loading, subscriptions loading | CF-4023 CF-4024 CF-4025 |
 | R-c5-010 | Partial load | config_automations_1 | pane | AutomationsTab > AutomationList | schedules ready, subscriptions loading (2 skeleton rows) | CF-4026 |
 | R-c5-011 | Empty · editor | config_automations_1 | pane | AutomationsTab > AutomationList > EmptyBlock | both ready, 0 rows, canEdit true; GroupLabel "Automations" with "+" | CF-4027 CF-4029 CF-4030 |
 | R-c5-012 | Empty · viewer | config_automations_1 | pane | AutomationsTab > AutomationList > EmptyBlock | both ready, 0 rows, canEdit false; no "+" | CF-4028 |
@@ -1144,12 +1144,12 @@ sources disagree.
 
 | State | Name | Board | Size | Component | Props or state | Coverage |
 |---|---|---|---|---|---|---|
-| R-c5-021 | Schedule menu · editor | config_automations_2 | pane | AutomationRowMenu | kind schedule, active, canEdit, open | CF-4081 CF-4084 CF-4085 CF-4086 CF-4087 CF-4088 CF-4089 CF-4108 CF-4109 CF-4014 |
-| R-c5-022 | Schedule menu · paused, ··· tooltip | config_automations_2 | pane | AutomationRowMenu | kind schedule, paused ("Switch on"); ··· tooltip "More actions" | CF-4090 CF-4082 CF-4083 |
-| R-c5-023 | App trigger menu · editor | config_automations_2 | pane | AutomationRowMenu | kind event, active, canEdit; Run now has a caret, Refresh, Revoke | CF-4094 |
-| R-c5-024 | Run now disabled | config_automations_2 | pane | AutomationRowMenu | kind event, id absent: all items disabled, tooltip "This automation is not saved yet" | CF-4095 |
-| R-c5-025 | Viewer menu | config_automations_2 | pane | AutomationRowMenu | canEdit false: Run history only | CF-4100 CF-4127 |
-| R-c5-026 | Menu without Run history | config_automations_3 | pane | AutomationRowMenu | onOpenRuns absent: no Run history item | CF-4101 |
+| R-c5-021 | Schedule menu · editor | config_automations_2 | pane | AutomationRow > ListRow | menu from useAutomationMenu, open; kind schedule, isActive, canEdit | CF-4081 CF-4084 CF-4085 CF-4086 CF-4087 CF-4088 CF-4089 CF-4108 CF-4109 CF-4014 |
+| R-c5-022 | Schedule menu · paused, ··· tooltip | config_automations_2 | pane | AutomationRow > ListRow | menu from useAutomationMenu, open; kind schedule, isActive=false ("Switch on"); ··· tooltip "More actions" | CF-4090 CF-4082 CF-4083 |
+| R-c5-023 | App trigger menu · editor | config_automations_2 | pane | AutomationRow > ListRow | menu from useAutomationMenu, open; kind event, isActive, canEdit; Run now has a caret with runNow.kind="playground"; Refresh, Revoke | CF-4094 |
+| R-c5-024 | Run now disabled | config_automations_2 | pane | AutomationRow > ListRow | kind event, id absent: menu.disabledReason "This automation is not saved yet", all items disabled | CF-4095 |
+| R-c5-025 | Viewer menu | config_automations_2 | pane | AutomationRow > ListRow | canEdit=false: the menu has Run history only; the row opens nothing | CF-4100 CF-4127 |
+| R-c5-026 | Menu without Run history | config_automations_3 | pane | not built: every host has a run history place (onOpenRuns is required), so the menu always has Run history | - | CF-4101 |
 | R-c5-169 | Schedule row with no id | config_automations_3 | pane | AutomationRow | kind schedule, id absent: no menu, row still has onOpen | CF-4102 |
 | R-c5-027 | Run now · starting toast | config_automations_3 | pane | AutomationsTab > PaneToaster | useAutomationRowActions.runNow success | CF-4091 CF-4092 CF-4124 CF-4125 |
 | R-c5-028 | Run now · agent not open | config_automations_3 | pane | AutomationsTab > PaneToaster | runNow with no open agent: info toast | CF-4093 CF-4517 |
@@ -1183,7 +1183,7 @@ sources disagree.
 
 | State | Name | Board | Size | Component | Props or state | Coverage |
 |---|---|---|---|---|---|---|
-| R-c5-050 | Operations skeleton | config_automations_4 | pane | AutomationListSkeleton | same as R-c5-009; AgentOperationsSkeleton is deleted (no reachable host) | CF-4156 CF-4157 |
+| R-c5-050 | Operations skeleton | config_automations_4 | pane | AutomationsTab > AutomationList > AutomationGroup | same as R-c5-009; no skeleton of its own | CF-4156 CF-4157 |
 
 ### Automations · Automation view: loading, errors, title
 
@@ -1193,7 +1193,7 @@ sources disagree.
 | R-c5-052 | View · schedule, clean | config_automations_4 | pane | AutomationViewBody > AutomationDetailBody | kind schedule, active, clean, last run ok | CF-4169 CF-4170 CF-4171 CF-4172 CF-4181 CF-4182 CF-4186 CF-4187 CF-4188 CF-4194 CF-4195 CF-4196 CF-4198 CF-4199 CF-4201 CF-4202 CF-4205 CF-4211 CF-4224 CF-4225 CF-4226 CF-4234 CF-4240 CF-4301 CF-4326 CF-4327 CF-4321 CF-4165 CF-4197 CF-4499 |
 | R-c5-053 | View · header menu | config_automations_4 | pane | AutomationViewBody > PaneViewHeader menu | ··· open: Delete automation | CF-4343 |
 | R-c5-054 | View · event automation | config_automations_4 | pane | AutomationViewBody > AutomationDetailBody | kind event, last run bad, instruction with pills, preview closed | CF-4200 CF-4206 CF-4227 CF-4228 CF-4233 CF-4307 CF-4308 CF-4310 CF-4315 CF-4316 CF-4317 |
-| R-c5-055 | View · missing | config_automations_5 | pane | AutomationViewBody > EmptyBlock | load "missing" (404); action Back to automations. 403: shared no-access block | CF-4168 CF-4414 |
+| R-c5-055 | View · missing | config_automations_5 | pane | AutomationViewBody > AutomationDeleted | load "missing" (404); action Back to automations. 403: shared no-access block | CF-4168 CF-4414 |
 | R-c5-056 | View · load failed | config_automations_5 | pane | AutomationViewBody > PaneLoadView > ErrorBlock | load.kind "error" (list or binding lookup); onRetry | CF-4167 CF-4515 |
 | R-c5-057 | Title · hover | config_automations_5 | pane | ItemHero (editable title) | rest, name hovered, tooltip "Rename" | CF-4173 CF-4174 |
 | R-c5-058 | Title · renaming | config_automations_5 | pane | ItemHero (editable title) | renaming; useAutomationTitleEditable | CF-4175 CF-4176 CF-4177 CF-4524 |
@@ -1210,9 +1210,9 @@ sources disagree.
 | R-c5-065 | Last run variants | config_automations_6 | pane | AutomationRunsSection > ListRow Last run | outcome pending \| skipped \| bad with no time; hover; History focused | CF-4207 CF-4208 CF-4209 CF-4210 CF-4212 |
 | R-c5-066 | Last run · loading | config_automations_6 | pane | AutomationRunsSection | runs {kind:"loading"}: row skeleton | CF-4203 |
 | R-c5-067 | Last run · never ran, read failed | config_automations_6 | pane | AutomationRunsSection > ErrorBlock (row) | runs {kind:"error"}; Retry. Never ran: no Last run row | CF-4204 CF-9001 |
-| R-c5-068 | Run now · ready tooltip | config_automations_6 | pane | AutomationRunNowButton | ready, hovered | CF-4214 CF-4223 |
-| R-c5-069 | Run now · blocked | config_automations_6 | pane | AutomationRunNowButton | blocked "agent" \| "instruction" \| "dirty", tooltip | CF-4215 CF-4216 CF-4217 |
-| R-c5-070 | Run now · starting | config_automations_6 | pane | AutomationRunNowButton | starting: LoadingButton | CF-4218 CF-4219 CF-4220 CF-4221 CF-4222 |
+| R-c5-068 | Run now · ready tooltip | config_automations_6 | pane | AutomationRunsSection > ListGroup > GroupLabel | action={kind:"text"} from runNow; ready, hovered: tooltip | CF-4214 CF-4223 |
+| R-c5-069 | Run now · blocked | config_automations_6 | pane | AutomationRunsSection > ListGroup > GroupLabel | runNow.blockedReason: no agent, no instruction or unsaved changes; disabled, reason in the tooltip | CF-4215 CF-4216 CF-4217 |
+| R-c5-070 | Run now · starting | config_automations_6 | pane | AutomationRunsSection > ListGroup > GroupLabel > LoadingButton | runNow.busy=true | CF-4218 CF-4219 CF-4220 CF-4221 CF-4222 |
 
 ### Automations · Runs when and schedule builder
 
@@ -1231,7 +1231,7 @@ sources disagree.
 
 | State | Name | Board | Size | Component | Props or state | Coverage |
 |---|---|---|---|---|---|---|
-| R-c5-080 | Event picker · browse | config_automations_7 | pane | EventPickerPanel > EventAppChips, EventList | step browse, apps ready, bound event checked, row hovered | CF-4262 CF-4264 CF-4267 CF-4268 CF-4269 CF-4271 CF-4272 CF-4273 CF-4274 CF-4275 CF-4277 CF-4278 CF-4280 CF-4281 CF-4287 CF-4288 CF-4289 CF-4290 CF-4300 |
+| R-c5-080 | Event picker · browse | config_automations_7 | pane | EventPickerPanel > PickerChip, SearchInput, EventList | step browse, apps ready, bound event checked, row hovered | CF-4262 CF-4264 CF-4267 CF-4268 CF-4269 CF-4271 CF-4272 CF-4273 CF-4274 CF-4275 CF-4277 CF-4278 CF-4280 CF-4281 CF-4287 CF-4288 CF-4289 CF-4290 CF-4300 |
 | R-c5-081 | Event picker · search, loading more | config_automations_7 | pane | EventList | search "react", isFetchingNextPage: 2 skeleton rows | CF-4291 |
 | R-c5-082 | Event picker · loading | config_automations_8 | pane | EventPickerPanel | apps {kind:"loading"} | CF-4265 CF-4270 CF-4282 CF-9517 |
 | R-c5-083 | Event picker · no apps | config_automations_8 | pane | EventPickerPanel > EmptyBlock (menu size) | apps ready, 0 apps; row "Connect an app" | CF-4266 CF-4279 |
@@ -1304,7 +1304,7 @@ sources disagree.
 | R-c5-129 | Connect dialog | config_automations_12 | pane | TriggerConnectDialog | idle, 2 auth modes | CF-4400 |
 | R-c5-130 | Connect dialog · name missing | config_automations_12 | pane | TriggerConnectDialog | name missing: field error | CF-4401 |
 | R-c5-131 | Connect dialog · connecting | config_automations_12 | pane | TriggerConnectDialog | connecting: LoadingButton, Cancel disabled | CF-4402 CF-4403 |
-| R-c5-132 | Connect dialog · failed, popup blocked | config_automations_13 | pane | TriggerConnectDialog > Banner, PaneToaster | failed \| popup blocked (warning toast) | CF-4404 CF-4405 |
+| R-c5-132 | Connect dialog · failed, popup blocked | config_automations_13 | pane | TriggerConnectDialog > PaneDialog (failure), PaneToaster | failed \| popup blocked (warning toast) | CF-4404 CF-4405 |
 
 ### Automations · Automation drawer from other openers
 
@@ -1317,13 +1317,13 @@ sources disagree.
 
 | State | Name | Board | Size | Component | Props or state | Coverage |
 |---|---|---|---|---|---|---|
-| R-c5-135 | Run history · list | config_automations_13 | pane | AutomationRunHistoryViewBody > AutomationRunList | runs ready, grouped by day; one row hovered | CF-4419 CF-4420 CF-4423 CF-4426 CF-4427 CF-4428 CF-4439 CF-4441 CF-4445 CF-4446 CF-4449 CF-4450 CF-4451 CF-4452 CF-4453 CF-4455 CF-4457 CF-4418 |
-| R-c5-137 | Run history · loading | config_automations_13 | pane | AutomationRunListSkeleton | automation or runs loading | CF-4436 CF-4514 |
+| R-c5-135 | Run history · list | config_automations_13 | pane | AutomationRunHistoryViewBody > AutomationRunHistory > ListGroup, ListRow | runs ready, grouped by day, canFilter=false; one row hovered | CF-4419 CF-4420 CF-4423 CF-4426 CF-4427 CF-4428 CF-4439 CF-4441 CF-4445 CF-4446 CF-4449 CF-4450 CF-4451 CF-4452 CF-4453 CF-4455 CF-4457 CF-4418 |
+| R-c5-137 | Run history · loading | config_automations_13 | pane | AutomationRunHistoryViewBody > AutomationRunHistorySkeleton | automation or runs loading | CF-4436 CF-4514 |
 | R-c5-138 | Run history · caption variants | config_automations_13 | pane | AutomationRunHistoryViewBody | caption: over the cap \| skeleton until counted | CF-4424 CF-4425 |
 | R-c5-139 | Run history · failed | config_automations_13 | pane | AutomationRunHistoryViewBody > ErrorBlock | automation or first page error, Retry | CF-4422 CF-4437 |
-| R-c5-140 | Run history · more failed | config_automations_14 | pane | AutomationRunList > ErrorBlock (row) | next page error, loaded rows stay | CF-4438 CF-4442 |
+| R-c5-140 | Run history · more failed | config_automations_14 | pane | AutomationRunHistory > LoadErrorRow | next page failed, loaded rows stay; Retry | CF-4438 CF-4442 |
 | R-c5-141 | Run history · empty | config_automations_14 | pane | AutomationRunHistoryViewBody > EmptyBlock | 0 runs; Run now (primary) | CF-4433 CF-4434 CF-4444 |
-| R-c5-142 | Run rows · selected, focus, dates | config_automations_14 | pane | AutomationRunRow (ListRow) | selected (aria-current) \| focused; labels weekday, date, Earlier | CF-4447 CF-4448 CF-4454 CF-4209 |
+| R-c5-142 | Run rows · selected, focus, dates | config_automations_14 | pane | AutomationRunHistory > ListRow | selected (selectedId, aria-current) or focused; day labels from runGroups: weekday, date, Earlier | CF-4447 CF-4448 CF-4454 CF-4209 |
 
 ### Automations · Run pane and conversation
 
@@ -1351,12 +1351,12 @@ sources disagree.
 | R-c5-153 | Agent page · list | config_automations_15 | pane | AgentAutomationsScreen > AutomationsTab > AutomationList | layout.kind "page", wide: last run in the row meta at the right | CF-4479 CF-4480 CF-4484 CF-4485 CF-4486 CF-4487 CF-4489 CF-4492 CF-4494 CF-4495 CF-4496 CF-4498 CF-4500 CF-4501 |
 | R-c5-154 | Agent page · narrow | config_automations_15 | pane | AgentAutomationsScreen > AutomationsTab > AutomationList | layout.kind "page", list under 690px: last run joins the meta line | CF-4493 |
 | R-c5-155 | Agent page · loading | config_automations_15 | pane | AgentAutomationsScreen > AutomationsTab > AutomationList | layout.kind "page", loading or roster loading | CF-4481 |
-| R-c5-156 | Agent page · error | config_automations_15 | pane | AgentAutomationsScreen > AutomationsTab > AutomationList > Banner | error; Retry | CF-4482 |
+| R-c5-156 | Agent page · error | config_automations_15 | pane | AgentAutomationsScreen > AutomationsTab > AutomationList > ErrorBlock | both lists or the agent failed; one Retry | CF-4482 |
 | R-c5-157 | Agent page · first run | config_automations_15 | pane | AgentAutomationsScreen > AutomationsTab > AutomationList > EmptyBlock | 0 automations, no search, agentId set; + New automation | CF-4483 |
 | R-c5-158 | Agent page · filter menu | config_automations_15 | pane | AutomationFilterMenu > FilterMenu flat | open at the default; group "type" | CF-4488 |
 | R-c5-159 | Agent page · no match | config_automations_15 | pane | AutomationNoMatch | term set \| filters hide all | CF-4490 CF-4491 |
 | R-c5-160 | Agent page · cards | config_automations_15 | pane | AgentAutomationsScreen > AutomationsTab > AutomationList > AutomationCard | view.mode "cards" | CF-4497 CF-4509 |
-| R-c5-161 | Agent page · row menu | config_automations_16 | pane | AutomationRowMenu | kind event, active, page host | CF-4502 CF-4503 CF-4506 CF-4507 CF-4510 CF-4505 |
+| R-c5-161 | Agent page · row menu | config_automations_16 | pane | AutomationPageGroups > AutomationGroup > AutomationRow > ListRow | menu from useAutomationMenu, open; kind event, isActive; runNow.kind="session", so Run now has no caret | CF-4502 CF-4503 CF-4506 CF-4507 CF-4510 CF-4505 |
 | R-c5-162 | Agent page · Run now blocked | config_automations_16 | pane | AgentAutomationsScreen > AutomationsTab > AutomationList > PaneToaster | useAutomationRunNow blocked "instruction" | CF-4504 |
 
 ## Access
@@ -1391,9 +1391,9 @@ sources disagree.
 
 | State | Name | Board | Size | Component | Props or state | Coverage |
 |---|---|---|---|---|---|---|
-| R-c6-176 | Make private · confirm | config_access_2 | pane | AgentPrivacyConfirm | confirm="private", saving=null | CF-5437 CF-5445 |
-| R-c6-177 | Make private · pending, done, failed | config_access_2 | pane | AgentPrivacyConfirm; PaneToaster | confirm="private", saving="visibility"; then success or failed toast | CF-5438 CF-5439 CF-5440 |
-| R-c6-178 | Share with project · confirm | config_access_2 | pane | AgentPrivacyConfirm > ListGroup | confirm="project", accounts=[...] or [] | CF-5441 CF-5442 CF-5443 |
+| R-c6-176 | Make private · confirm | config_access_2 | pane | AgentPrivacyPanel > PaneConfirmDialog | open (confirm="private"), tone="destructive", confirmLabel "Make private" | CF-5437 CF-5445 |
+| R-c6-177 | Make private · pending, done, failed | config_access_2 | pane | AgentPrivacyPanel > PaneConfirmDialog; PaneToaster | onConfirm pending: action busy, Cancel disabled; then the dialog closes: success toast, pinned error toast with Retry, or a Banner in the panel for a conflict | CF-5438 CF-5439 CF-5440 |
+| R-c6-178 | Share with project · confirm | config_access_2 | pane | AgentPrivacyPanel > PaneConfirmDialog > ListGroup | open (confirm="project"), title and body from the disclosure; the list only with disclosure.personalAccounts | CF-5441 CF-5442 CF-5443 |
 | R-c6-179 | Share with project · done | config_access_2 | pane | AgentPrivacyPanel; PaneToaster | visibility=project after the save; success toast | CF-5444 |
 
 ### Access · Transfer ownership
@@ -1404,9 +1404,9 @@ sources disagree.
 | R-c6-183 | Transfer · member list | config_access_2 | pane | AgentTransferForm > MemberPicker | members ready; current owner left out | CF-5451 CF-5456 CF-5457 CF-5458 CF-5459 CF-5462 |
 | R-c6-184 | Transfer · list loading, failed, empty, no match | config_access_2 | pane | AgentTransferForm > MemberPicker | list=loading, error (Retry), empty, or no match for the query | CF-5452 CF-5453 CF-5454 CF-5455 |
 | R-c6-185 | Transfer · picked | config_access_2 | pane | AgentTransferForm | target picked; Transfer enabled | CF-5460 CF-5461 CF-5492 |
-| R-c6-186 | Transfer · confirm (shared) | config_access_2 | pane | AgentPrivacyConfirm | confirm="transfer", visibility=project | CF-5466 |
-| R-c6-187 | Transfer · confirm (private) | config_access_2 | pane | AgentPrivacyConfirm > Banner | confirm="transfer", visibility=private; destructive action | CF-5467 |
-| R-c6-188 | Transfer · saving and done | config_access_2 | pane | AgentPrivacyConfirm; PaneToaster | saving="transfer"; then success toast and the step closes | CF-5463 CF-5468 CF-5469 |
+| R-c6-186 | Transfer · confirm (shared) | config_access_2 | pane | AgentTransferForm > PaneConfirmDialog | confirming=true, isPrivate=false; tone="default" | CF-5466 |
+| R-c6-187 | Transfer · confirm (private) | config_access_2 | pane | AgentTransferForm > PaneConfirmDialog > Banner | confirming=true, isPrivate=true; tone="destructive" | CF-5467 |
+| R-c6-188 | Transfer · saving and done | config_access_2 | pane | AgentTransferForm > PaneConfirmDialog; PaneToaster | onTransfer pending: action busy, Cancel disabled, member field disabled (saving); then a success toast and the step closes | CF-5463 CF-5468 CF-5469 |
 | R-c6-189 | Transfer · target not a member | config_access_3 | pane | AgentTransferForm | invalidTarget=true; field error, picker stays open | CF-5470 |
 | R-c6-190 | Transfer · other failure and dropped step | config_access_3 | pane | AgentTransferForm; PaneToaster | other failure -> toast with Retry; the step drops when the role changes | CF-5471 CF-5472 |
 
@@ -1414,18 +1414,18 @@ sources disagree.
 
 | State | Name | Board | Size | Component | Props or state | Coverage |
 |---|---|---|---|---|---|---|
-| R-c6-192 | Top bar privacy control · states | config_access_3 | pane | AgentPrivacyControl | OUTSIDE THE PANE, NOT MOUNTED TODAY: visibility private or project, open, loading, hidden | CF-5473 CF-5474 CF-5475 CF-5476 CF-5477 |
-| R-c6-193 | Top bar privacy popover · owner | config_access_3 | pane | AgentPrivacyControl popover | OUTSIDE, NOT MOUNTED: role=owner or not_owner | CF-5478 CF-5480 CF-5481 CF-5483 |
-| R-c6-194 | Top bar popover · loading and error | config_access_3 | pane | AgentPrivacyControl popover | OUTSIDE, NOT MOUNTED: load=loading or error | CF-5479 |
-| R-c6-195 | Top bar popover · ownerless | config_access_3 | pane | AgentPrivacyControl popover | OUTSIDE, NOT MOUNTED: owner=none or left | CF-5482 CF-5484 |
-| R-c6-196 | Privacy and owner dialog | config_access_3 | pane | AgentPrivacyDialog > AgentPrivacyPanel | OUTSIDE, NOT MOUNTED: open from the popover | - |
+| R-c6-192 | Top bar privacy control · states | config_access_3 | pane | not built: the app mounts no privacy control in the Playground top bar, so it was deleted (architecture.md); the Access tab does this job | - | CF-5473 CF-5474 CF-5475 CF-5476 CF-5477 |
+| R-c6-193 | Top bar privacy popover · owner | config_access_3 | pane | not built: the app mounts no privacy control in the Playground top bar, so it was deleted (architecture.md); the Access tab does this job | - | CF-5478 CF-5480 CF-5481 CF-5483 |
+| R-c6-194 | Top bar popover · loading and error | config_access_3 | pane | not built: the app mounts no privacy control in the Playground top bar, so it was deleted (architecture.md); the Access tab does this job | - | CF-5479 |
+| R-c6-195 | Top bar popover · ownerless | config_access_3 | pane | not built: the app mounts no privacy control in the Playground top bar, so it was deleted (architecture.md); the Access tab does this job | - | CF-5482 CF-5484 |
+| R-c6-196 | Privacy and owner dialog | config_access_3 | pane | not built: the app mounts no privacy control in the Playground top bar, so it was deleted (architecture.md); the Access tab does this job | - | - |
 
 ### Access · phone
 
 | State | Name | Board | Size | Component | Props or state | Coverage |
 |---|---|---|---|---|---|---|
 | R-c6-161 | Access tab · phone | config_sm_7 | compact window | AccessTab > AgentPrivacyPanel | PaneLayout=phone; email hidden, 44px rows | - |
-| R-c6-181 | Make private · phone sheet | config_sm_7 | compact window | AgentPrivacyConfirm | PaneLayout=phone: bottom sheet, action first, then Cancel, full width | - |
+| R-c6-181 | Make private · phone sheet | config_sm_7 | compact window | AgentPrivacyPanel > PaneConfirmDialog | confirm="private"; PaneLayout=phone: bottom sheet, action first, then Cancel, full width | - |
 
 ### Access · narrow pane (320px)
 
@@ -1497,7 +1497,7 @@ sources disagree.
 |---|---|---|---|---|---|---|
 | R-builder-035 | Chat history · list | builder_builder_chat_4 | pane | ChatHistory > PaneViewHeader, ChatHistoryList > ListRow | chats ready; crumb Chat > Chat history | BP-47 BP-92 BP-103 BP-104 BP-105 BP-108 BP-109 BP-97 |
 | R-builder-037 | Chat history · loading | builder_builder_chat_4 | pane | ChatHistoryList | status=loading; one-line row skeletons | BP-94 BP-95 |
-| R-builder-038 | Chat history · searching with rows on screen | builder_builder_chat_4 | pane | ChatHistoryList > SearchField | status=refreshing; rows stay, spinner in the field | BP-96 |
+| R-builder-038 | Chat history · searching with rows on screen | builder_builder_chat_4 | pane | ChatHistoryList > SearchInput | searching=true: rows stay, spinner in the field | BP-96 |
 | R-builder-039 | Chat history · failed | builder_builder_chat_5 | pane | ChatHistoryList > Banner | status=failed; Retry | BP-98 |
 | R-builder-040 | Chat history · no match | builder_builder_chat_5 | pane | ChatHistoryList > EmptyBlock | status=no-match; Clear search | BP-99 BP-989 |
 | R-builder-041 | Chat history · empty, agent | builder_builder_chat_5 | pane | ChatHistoryList > EmptyBlock | status=empty, subject.kind=agent; "+ New chat" only when onNewChat is given | BP-100 BP-102 |
@@ -1510,12 +1510,12 @@ sources disagree.
 | R-builder-044 | Context chip · variants | builder_builder_chat_5 | pane | ContextChip > ComposerChip | agent; agent + session; agent + configuration item; long name; agent mark or fallback | BP-110 BP-111 BP-112 BP-113 BP-123 BP-909 |
 | R-builder-045 | Context chip · tooltip and remove on hover | builder_builder_chat_5 | pane | ContextChip > ComposerChip | tooltip on the name; remove on tile hover or focus | BP-114 BP-145 |
 | R-builder-046 | Context chip · removed | builder_builder_chat_5 | pane | ContextChip | removed=true; "+ Add this page as context" | BP-116 BP-117 BP-133 |
-| R-builder-048 | Context picker · open | builder_builder_chat_6 | pane | ContextPicker > SearchPopover | options ready | BP-124 BP-129 |
-| R-builder-049 | Context picker · item picked | builder_builder_chat_6 | pane | ContextPicker > SearchPopover | picked=item; check on it, "Ask about all of them" row | BP-120 BP-130 BP-986 |
-| R-builder-051 | Context picker · loading | builder_builder_chat_6 | pane | ContextPicker > SearchPopover | options=[] and pending; 3-row skeleton body | BP-125 |
-| R-builder-052 | Context picker · failed | builder_builder_chat_6 | pane | ContextPicker > SearchPopover | options=[] and failed; error row with Retry | BP-126 |
-| R-builder-053 | Context picker · nothing to pick | builder_builder_chat_6 | pane | ContextPicker > SearchPopover | options=[] and ready | BP-127 BP-131 |
-| R-builder-054 | Context picker · no match | builder_builder_chat_6 | pane | ContextPicker > SearchPopover | query with no match; Clear search | BP-128 |
+| R-builder-048 | Context picker · open | builder_builder_chat_6 | pane | ContextPicker > PaneSearchMenu | list={kind:"ready"} | BP-124 BP-129 |
+| R-builder-049 | Context picker · item picked | builder_builder_chat_6 | pane | ContextPicker > PaneSearchMenu | pickedId set: check on its row, lastAction "Ask about all of them" | BP-120 BP-130 BP-986 |
+| R-builder-051 | Context picker · loading | builder_builder_chat_6 | pane | ContextPicker > PaneSearchMenu | list={kind:"loading"}: three skeleton rows | BP-125 |
+| R-builder-052 | Context picker · failed | builder_builder_chat_6 | pane | ContextPicker > PaneSearchMenu | list={kind:"error"}: error row with Retry | BP-126 |
+| R-builder-053 | Context picker · nothing to pick | builder_builder_chat_6 | pane | ContextPicker > PaneSearchMenu | list ready with no rows: emptyText | BP-127 BP-131 |
+| R-builder-054 | Context picker · no match | builder_builder_chat_6 | pane | ContextPicker > PaneSearchMenu | query with no match: noMatchText, Clear search | BP-128 |
 
 ### Builder chat · Sent context dividers
 
@@ -1534,11 +1534,11 @@ sources disagree.
 | R-builder-065 | Builder page · narrow chat column | builder_builder_chat_8 | pane | PageQuickActions, NewAgentIdeas | OUTSIDE: narrow column; one scrolling row, More ideas pinned | BP-173 BP-180 |
 | R-builder-066 | Builder page · new agent ideas, engineering | builder_builder_chat_8 | pane | NewAgentIdeas | OUTSIDE: new agent, persona=engineering | BP-177 BP-178 BP-910 |
 | R-builder-067 | Builder page · new agent ideas, other | builder_builder_chat_8 | pane | NewAgentIdeas | OUTSIDE: new agent, other or no persona | BP-179 |
-| R-builder-068 | Agent picker · Which agent? | builder_builder_chat_8 | pane | AgentPicker > SearchPopover | OUTSIDE: agents ready | BP-175 BP-176 BP-905 BP-906 BP-907 BP-908 BP-U6 |
-| R-builder-070 | Agent picker · loading | builder_builder_chat_8 | pane | AgentPicker > SearchPopover | OUTSIDE: agents pending | BP-901 |
-| R-builder-071 | Agent picker · no agents | builder_builder_chat_8 | pane | AgentPicker > SearchPopover | OUTSIDE: agents=[] | BP-902 |
-| R-builder-072 | Agent picker · could not load | builder_builder_chat_9 | pane | AgentPicker > SearchPopover | OUTSIDE: agents failed (new branch); Retry | BP-903 |
-| R-builder-073 | Agent picker · no match | builder_builder_chat_9 | pane | AgentPicker > SearchPopover | OUTSIDE: no match; Clear search | BP-904 |
+| R-builder-068 | Agent picker · Which agent? | builder_builder_chat_8 | pane | AgentPicker > PaneSearchMenu | OUTSIDE: list={kind:"ready"}, no row checked | BP-175 BP-176 BP-905 BP-906 BP-907 BP-908 BP-U6 |
+| R-builder-070 | Agent picker · loading | builder_builder_chat_8 | pane | AgentPicker > PaneSearchMenu | OUTSIDE: list={kind:"loading"} | BP-901 |
+| R-builder-071 | Agent picker · no agents | builder_builder_chat_8 | pane | AgentPicker > PaneSearchMenu | OUTSIDE: agents=[]: emptyText | BP-902 |
+| R-builder-072 | Agent picker · could not load | builder_builder_chat_9 | pane | AgentPicker > PaneSearchMenu | OUTSIDE: list={kind:"error"}; Retry | BP-903 |
+| R-builder-073 | Agent picker · no match | builder_builder_chat_9 | pane | AgentPicker > PaneSearchMenu | OUTSIDE: query with no match: noMatchText, Clear search | BP-904 |
 | R-builder-074 | More ideas dialog | builder_builder_chat_9 | pane | MoreIdeasDialog | OUTSIDE: open; category chip row, search, cards | BP-181 BP-182 BP-183 BP-184 BP-186 BP-187 BP-189 |
 | R-builder-076 | More ideas · no match | builder_builder_chat_9 | pane | MoreIdeasDialog > EmptyBlock | OUTSIDE: no match; Clear search | BP-185 |
 
@@ -1547,15 +1547,15 @@ sources disagree.
 | State | Name | Board | Size | Component | Props or state | Coverage |
 |---|---|---|---|---|---|---|
 | R-builder-078 | Column header · new chat | builder_builder_chat_9 | pane | BuilderPage chat header | OUTSIDE: new chat, plain "New session"; Open items button when the pane is hidden | BP-192 BP-194 BP-213 |
-| R-builder-079 | Column header · saved chat menu, owner | builder_builder_chat_9 | pane | BuilderChatTitle > SessionActionsMenu | OUTSIDE: owner or ownerless chat | BP-193 BP-195 BP-198 BP-199 |
-| R-builder-080 | Column header · menu, another owner's chat | builder_builder_chat_9 | pane | BuilderChatTitle > SessionActionsMenu | OUTSIDE: another owner's chat | BP-196 |
-| R-builder-081 | Column header · menu, archived chat | builder_builder_chat_9 | pane | BuilderChatTitle > SessionActionsMenu | OUTSIDE: archived chat | BP-197 |
-| R-builder-082 | Column header · menu while the owner loads | builder_builder_chat_9 | pane | BuilderChatTitle > SessionActionsMenu | OUTSIDE: owner unknown; owner-only rows are skeletons (new branch) | BP-975 |
+| R-builder-079 | Column header · saved chat menu, owner | builder_builder_chat_9 | pane | BuilderChatTitle > SessionRowMenu | OUTSIDE: owner or ownerless chat | BP-193 BP-195 BP-198 BP-199 |
+| R-builder-080 | Column header · menu, another owner's chat | builder_builder_chat_9 | pane | BuilderChatTitle > SessionRowMenu | OUTSIDE: another owner's chat: Pin, Copy share link | BP-196 |
+| R-builder-081 | Column header · menu, archived chat | builder_builder_chat_9 | pane | BuilderChatTitle > SessionRowMenu | OUTSIDE: archived chat | BP-197 |
+| R-builder-082 | Column header · menu while the owner loads | builder_builder_chat_9 | pane | BuilderChatTitle > SessionRowMenu | OUTSIDE: session row not read yet: owner-only entries are skeletons | BP-975 |
 | R-builder-083 | Column header · renaming | builder_builder_chat_9 | pane | BuilderChatTitle > InlineRenameInput | OUTSIDE: renaming; spinner while the save runs | BP-200 BP-201 BP-203 BP-976 |
 | R-builder-084 | Toast · rename, archive or delete failed | builder_builder_chat_9 | pane | PaneToaster | OUTSIDE: rename, archive or delete failed; Retry | BP-202 BP-205 BP-206 BP-207 |
 | R-builder-085 | Toast · share link | builder_builder_chat_9 | pane | PaneToaster | OUTSIDE: share link copied, not copied, no link | BP-204 |
-| R-builder-086 | Delete chat · confirm | builder_builder_chat_9 | pane | ConfirmDialog (delete chat) | OUTSIDE: open; unnamed chat text | BP-208 BP-209 |
-| R-builder-087 | Delete chat · deleting | builder_builder_chat_9 | pane | ConfirmDialog (delete chat) | OUTSIDE: deleting=true; Cancel disabled | BP-977 |
+| R-builder-086 | Delete chat · confirm | builder_builder_chat_9 | pane | SessionDeleteHost > PaneConfirmDialog | OUTSIDE: request set; words of the chat, "This chat" when unnamed | BP-208 BP-209 |
+| R-builder-087 | Delete chat · deleting | builder_builder_chat_9 | pane | SessionDeleteHost > PaneConfirmDialog | OUTSIDE: onDelete pending: Delete busy, Cancel disabled | BP-977 |
 | R-builder-088 | Not saved · builder config | builder_builder_chat_9 | pane | PaneToaster | builder config save failed; pinned, Retry | BP-210 BP-211 BP-212 |
 | R-builder-089 | Not saved · retrying | builder_builder_chat_9 | pane | PaneToaster | save status=saving after Retry; Retry busy | BP-978 |
 
@@ -1613,7 +1613,7 @@ sources disagree.
 | R-frame-076 | Follow the builder · off | builder_builder_pane_2 | pane | PaneBar follow button | following=false; eye-slash | PF-247 PF-248 PF-249 |
 | R-frame-077 | Follow the builder · on, tooltip | builder_builder_pane_2 | pane | PaneBar follow button | following=true; eye pressed, tooltip | PF-246 R-builder-103 BP-254 BP-256 BP-257 BP-258 BP-259 BP-262 BP-263 BP-264 BP-267 |
 | R-frame-078 | Full screen alone on other tabs | builder_builder_pane_2 | pane | PaneBar full screen button | active tab kind is not agent; no menu | PF-251 |
-| R-frame-079 | Split menu on Full screen | builder_builder_pane_2 | pane | PaneBar > PaneSplitMenu > HoverMenuIcon | active tab kind=agent; Swap, Open in a new tab | PF-252 PF-253 PF-254 PF-255 PF-256 PF-257 R-builder-060 BP-151 BP-153 |
+| R-frame-079 | Split menu on Full screen | builder_builder_pane_2 | pane | PaneBar > HoverMenuIcon | fullScreen.menu, only with an agent tab active: Swap with the chat, Open in a new tab | PF-252 PF-253 PF-254 PF-255 PF-256 PF-257 R-builder-060 BP-151 BP-153 |
 
 ### Builder pane · Builder tab strip and tab button
 
@@ -1634,10 +1634,10 @@ sources disagree.
 |---|---|---|---|---|---|---|
 | R-frame-088 | + button · hover and tooltip | builder_builder_pane_2 | pane | PaneAddMenu | closed; hover tooltip | PF-285 |
 | R-frame-089 | + menu · open | builder_builder_pane_2 | pane | PaneAddMenu | open, view=menu | PF-286 PF-287 PF-291 PF-290 |
-| R-frame-090 | + menu · agent picker | builder_builder_pane_2 | pane | PaneAddMenu > SearchPopover | view=agents, ready | PF-288 PF-289 PF-293 |
-| R-frame-091 | Agent picker · loading | builder_builder_pane_3 | pane | PaneAddMenu > SearchPopover | view=agents, pending | PF-294 |
-| R-frame-106 | Agent picker · no match | builder_builder_pane_3 | pane | PaneAddMenu > SearchPopover | view=agents, no match | PF-294 |
-| R-frame-107 | Agent picker · no agents yet | builder_builder_pane_3 | pane | PaneAddMenu > SearchPopover | view=agents, agents=[] | PF-294 |
+| R-frame-090 | + menu · agent picker | builder_builder_pane_2 | pane | PaneAddMenu > PaneSearchList | view="agents"; list={kind:"ready"} | PF-288 PF-289 PF-293 |
+| R-frame-091 | Agent picker · loading | builder_builder_pane_3 | pane | PaneAddMenu > PaneSearchList | view="agents"; list={kind:"loading"} | PF-294 |
+| R-frame-106 | Agent picker · no match | builder_builder_pane_3 | pane | PaneAddMenu > PaneSearchList | view="agents"; query with no match | PF-294 |
+| R-frame-107 | Agent picker · no agents yet | builder_builder_pane_3 | pane | PaneAddMenu > PaneSearchList | view="agents"; agents=[]: emptyText | PF-294 |
 
 ### Builder pane · Builder page pane content containers
 
@@ -1669,9 +1669,9 @@ sources disagree.
 | State | Name | Board | Size | Component | Props or state | Coverage |
 |---|---|---|---|---|---|---|
 | R-builder-095 | Sessions tab · list | builder_builder_pane_4 | pane | PaneSessions > PaneSessionList > ListRow | sessions ready; current, running, blank session first | BP-230 BP-241 BP-245 BP-246 BP-247 BP-248 BP-249 BP-250 BP-251 BP-238 BP-239 BP-240 BP-236 BP-U2 BP-U3 R-frame-098 PF-311 |
-| R-builder-097 | Agent tab · sections the builder changed | builder_builder_pane_4 | pane | AgentConfigTabs, AgentTabContent > GroupLabel | changedSections; "Changed by the builder" badge; entry to Sessions UNDEFINED on the board | BP-228 BP-992 BP-252 BP-991 BP-265 |
-| R-builder-098 | Sessions tab · session view | builder_builder_pane_5 | pane | PaneSessions > PaneViewHeader | one session; crumb menu PaneSessionSwitcher, "+ New session" | BP-229 BP-231 BP-232 BP-233 BP-237 BP-253 R-frame-097 PF-310 PF-313 |
-| R-builder-099 | Session switcher · open | builder_builder_pane_5 | pane | PaneSessionSwitcher | open; check on current, spinner on running | BP-234 BP-235 BP-927 BP-928 BP-993 |
+| R-builder-097 | Agent tab · sections the builder changed | builder_builder_pane_4 | pane | AgentPane > ConfigPane > AgentTemplateSectionList > GroupLabel | changedSections through SectionMarksContext; info badge "Changed by the builder" until the section is opened or used | BP-228 BP-992 BP-252 BP-991 BP-265 |
+| R-builder-098 | Sessions tab · session view | builder_builder_pane_5 | pane | AgentPane > PaneInnerView > PaneSessions | one session; crumb title={kind:"menu"} with PaneSessionMenuRows; action New session | BP-229 BP-231 BP-232 BP-233 BP-237 BP-253 R-frame-097 PF-310 PF-313 |
+| R-builder-099 | Session switcher · open | builder_builder_pane_5 | pane | AgentPane > PaneInnerView > PaneSessionMenuRows | menu of the session crumb open; check on the current session, spinner on a running one | BP-234 BP-235 BP-927 BP-928 BP-993 |
 | R-builder-100 | Sessions tab · loading | builder_builder_pane_5 | pane | PaneSessionList | sessions pending; row skeletons | BP-242 |
 | R-builder-101 | Sessions tab · failed | builder_builder_pane_5 | pane | PaneSessionList > Banner | sessions failed and no rows; Retry. A blank or cached row hides it | BP-243 BP-925 BP-926 |
 | R-builder-102 | Sessions tab · empty | builder_builder_pane_5 | pane | PaneSessionList > EmptyRow | sessions=[] | BP-244 |
@@ -1734,7 +1734,7 @@ sources disagree.
 | R-c4-125 | Catalog · loading | builder_settings_3 | pane | ProviderCatalogBody | chunk or vault pending; row skeletons | CF-3879 CF-3847 |
 | R-c4-126 | Catalog · could not load connections | builder_settings_4 | pane | ProviderCatalogBody > Banner | connections failed; catalog stays usable | CF-3881 |
 | R-c4-127 | Catalog · new project | builder_settings_4 | pane | ProviderCatalogBody | no connections; no Connected group | CF-3882 CF-3887 CF-3889 |
-| R-c4-128 | Catalog · search with matches | builder_settings_4 | pane | ProviderCatalogBody > SearchField | query with matches | CF-3903 CF-3904 CF-3905 CF-3908 |
+| R-c4-128 | Catalog · search with matches | builder_settings_4 | pane | ProviderCatalogBody > GroupLabel > SearchInput | query with matches; empty groups drop | CF-3903 CF-3904 CF-3905 CF-3908 |
 | R-c4-129 | Catalog · no match | builder_settings_4 | pane | ProviderCatalogBody > EmptyBlock | query with no match; Clear search | CF-3906 CF-3907 |
 | R-c4-131 | Catalog · pick flow | builder_settings_4 | pane | ProviderCatalogBody | pick -> nav.replace(providerConnectionView or subscription view) | CF-3898 CF-3899 CF-3900 CF-3901 |
 
@@ -1785,35 +1785,35 @@ sources disagree.
 
 | State | Name | Board | Size | Component | Props or state | Coverage |
 |---|---|---|---|---|---|---|
-| R-c4-158 | Agenta · built-in models | builder_settings_8 | pane | BuiltinModelsPanel | models ready; all rows locked | CF-3992 CF-3993 CF-3995 CF-3997 |
-| R-c4-159 | Agenta · no models | builder_settings_8 | pane | BuiltinModelsPanel > EmptyRow | models=[] | CF-3994 |
+| R-c4-158 | Agenta · built-in models | builder_settings_8 | pane | BuiltinModelsViewBody > InputAffix, ModelRows, HarnessesSection | models ready; lockedReason on all rows | CF-3992 CF-3993 CF-3995 CF-3997 |
+| R-c4-159 | Agenta · no models | builder_settings_8 | pane | BuiltinModelsViewBody > EmptyRow | models=[] | CF-3994 |
 
 ### Settings · ChatGPT sign-in view
 
 | State | Name | Board | Size | Component | Props or state | Coverage |
 |---|---|---|---|---|---|---|
-| R-c4-160 | ChatGPT · idle | builder_settings_8 | pane | SubscriptionSignInPanel > SubscriptionSignInCard | status=idle | CF-3998 CF-6013 |
-| R-c4-161 | ChatGPT · starting | builder_settings_8 | pane | SubscriptionSignInPanel > SubscriptionSignInCard | status=starting; button busy | CF-3999 |
-| R-c4-162 | ChatGPT · waiting for sign-in | builder_settings_8 | pane | SubscriptionSignInPanel > SubscriptionSignInCard | status=waiting; code, Copy, footer Cancel | CF-6001 CF-6002 CF-6017 CF-6014 |
-| R-c4-164 | ChatGPT · after Copy | builder_settings_8 | pane | SubscriptionSignInPanel > SubscriptionSignInCard | status=waiting, copied=true | CF-6003 CF-6004 |
-| R-c4-165 | ChatGPT · connected | builder_settings_9 | pane | SubscriptionSignInPanel > SubscriptionSignInCard | status=connected; badge, Sign in again | CF-6005 CF-6006 |
-| R-c4-166 | ChatGPT · lost track | builder_settings_9 | pane | SubscriptionSignInPanel > Banner | status=lost | CF-6007 |
-| R-c4-167 | ChatGPT · sign-in errors | builder_settings_9 | pane | SubscriptionSignInPanel > Banner | status=expired, denied, failed or refresh failed | CF-6008 CF-6009 CF-6010 CF-6011 CF-6012 |
-| R-c4-168 | ChatGPT · cancelled first sign-in | builder_settings_9 | pane | SubscriptionSignInPanel > SubscriptionSignInCard; ProviderListBody > ListRow | first sign-in left unfinished; list badge Needs sign-in, catalog offers it again | CF-6015 |
+| R-c4-160 | ChatGPT · idle | builder_settings_8 | pane | SubscriptionSignInViewBody > SubscriptionSignInCard | state={phase:"idle",lost:false} | CF-3998 CF-6013 |
+| R-c4-161 | ChatGPT · starting | builder_settings_8 | pane | SubscriptionSignInViewBody > SubscriptionSignInCard | state={phase:"busy"}: skeleton of the code box in place of the button | CF-3999 |
+| R-c4-162 | ChatGPT · waiting for sign-in | builder_settings_8 | pane | SubscriptionSignInViewBody > SubscriptionSignInCard | state={phase:"waiting",copied:false}; code, Copy, countdown, footer Cancel | CF-6001 CF-6002 CF-6017 CF-6014 |
+| R-c4-164 | ChatGPT · after Copy | builder_settings_8 | pane | SubscriptionSignInViewBody > SubscriptionSignInCard | state={phase:"waiting",copied:true} | CF-6003 CF-6004 |
+| R-c4-165 | ChatGPT · connected | builder_settings_9 | pane | SubscriptionSignInViewBody > SubscriptionSignInCard | state={phase:"connected"}; badge, Sign in again | CF-6005 CF-6006 |
+| R-c4-166 | ChatGPT · lost track | builder_settings_9 | pane | SubscriptionSignInViewBody > SubscriptionSignInCard > Banner | state={phase:"idle",lost:true}; tone warning | CF-6007 |
+| R-c4-167 | ChatGPT · sign-in errors | builder_settings_9 | pane | SubscriptionSignInViewBody > SubscriptionSignInCard > Banner | error set (could not start, no code, timed out, expired, declined, other); tone destructive, Retry | CF-6008 CF-6009 CF-6010 CF-6011 CF-6012 |
+| R-c4-168 | ChatGPT · cancelled first sign-in | builder_settings_9 | pane | ProviderListBody > ListRow; ProviderCatalogBody > ListRow | first sign-in left unfinished: list badge Needs sign-in, catalog offers it again | CF-6015 |
 
 ### Settings · Claude token view
 
 | State | Name | Board | Size | Component | Props or state | Coverage |
 |---|---|---|---|---|---|---|
-| R-c4-169 | Claude · not connected | builder_settings_9 | pane | SubscriptionTokenPanel > SubscriptionTokenSteps | status=empty | CF-6018 CF-6019 CF-6020 CF-6021 CF-6024 |
+| R-c4-169 | Claude · not connected | builder_settings_9 | pane | SubscriptionTokenViewBody > SubscriptionTokenSteps | token.ready=false; footer Cancel, Connect | CF-6018 CF-6019 CF-6020 CF-6021 CF-6024 |
 | R-c4-170 | Claude · copied command | builder_settings_9 | pane | SubscriptionTokenSteps | copied=true | CF-6019 |
 | R-c4-171 | Claude · not a setup token | builder_settings_9 | pane | SubscriptionTokenSteps | token has the wrong prefix; field error | CF-6022 |
 | R-c4-172 | Claude · setup token pasted | builder_settings_9 | pane | SubscriptionTokenSteps | token valid; Connect enabled | CF-6023 |
 | R-c4-173 | Claude · checking | builder_settings_9 | pane | SubscriptionTokenSteps; PaneFooter | status=checking; "Checking" busy | CF-6025 CF-6026 |
 | R-c4-174 | Claude · token refused | builder_settings_10 | pane | SubscriptionTokenSteps | status=refused or could not check; field error | CF-6027 CF-6028 CF-6029 CF-6033 |
-| R-c4-176 | Claude · connected | builder_settings_10 | pane | SubscriptionTokenPanel | status=connected; Replace token | CF-6030 |
-| R-c4-177 | Claude · replacing the token | builder_settings_10 | pane | SubscriptionTokenPanel > SubscriptionTokenSteps | status=connected, replacing=true | CF-6031 |
-| R-c4-178 | Claude · refused first token | builder_settings_10 | pane | SubscriptionTokenPanel > SubscriptionTokenSteps | status=refused, new connection; the row stays with the badge Needs sign-in | CF-6034 |
+| R-c4-176 | Claude · connected | builder_settings_10 | pane | SubscriptionTokenViewBody > ItemHero, Button | token.connected=true: badge Connected, Replace token; no footer | CF-6030 |
+| R-c4-177 | Claude · replacing the token | builder_settings_10 | pane | SubscriptionTokenViewBody > SubscriptionTokenSteps | token.ready=true, token.replacing=true: badge Connected stays; Cancel closes the steps | CF-6031 |
+| R-c4-178 | Claude · refused first token | builder_settings_10 | pane | SubscriptionTokenViewBody > SubscriptionTokenSteps; ProviderListBody > ListRow | token.error under the field, connection created; the list row stays with the badge Needs sign-in | CF-6034 |
 
 ### Builder pane · phone
 
@@ -1836,7 +1836,7 @@ sources disagree.
 | R-builder-016 | Phone · new chat | builder_sm_1 | compact window | BuilderPanel > BuilderChat | PaneLayout=phone, new chat | BP-34 BP-35 BP-89 |
 | R-builder-043 | Phone · chat history | builder_sm_1 | compact window | ChatHistory > PhoneScreenHeader | PaneLayout=phone, view=history; system Back returns to the chat | BP-56 BP-93 BP-106 |
 | R-builder-047 | Phone · context chip with remove button | builder_sm_1 | compact window | ContextChip > ComposerChip | touch=true; trailing remove, no caret | BP-115 BP-122 |
-| R-builder-055 | Phone · context picker | builder_sm_1 | compact window | ContextPicker > SearchPopover | PaneLayout=phone; bottom sheet | BP-132 |
+| R-builder-055 | Phone · context picker | builder_sm_1 | compact window | ContextPicker > PaneSearchMenu > MenuSheet | PaneLayout=phone; bottom sheet | BP-132 |
 
 ### Builder chat · narrow pane (320px)
 

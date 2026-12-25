@@ -73,6 +73,7 @@ export const FilterMenuFlatPanel = ({
                         label={section.label}
                         options={section.options.map(({icon: _icon, ...option}) => option)}
                         selected={selectedValues(section)}
+                        multi={section.multi}
                         autoFocus={false}
                         onSelect={section.onChange}
                     />

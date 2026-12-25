@@ -5,6 +5,8 @@ import {COMPACT_WINDOW_QUERY, useWindowMatch} from "@agenta/ui/hooks"
 import {useSystemBack} from "@agenta/ui/view-stack"
 import {useAtom, useAtomValue} from "jotai"
 
+import {PageAskContext} from "../builder/pageAsk"
+
 import {AgentPanelContext, type AgentPanelApi} from "./agentPanelContext"
 import {agentPanelStateAtomFamily, panelStateKey, type PanelContent} from "./agentPanelState"
 
@@ -21,6 +23,10 @@ export interface AgentPageBuilder {
     projectId: string
     open: boolean
     setOpen: (open: boolean) => void
+    /** The press of an Ask button. */
+    toggle: () => void
+    /** A press opened it: the composer takes the focus. A stored open pane leaves it (FORM-03). */
+    pressed: boolean
 }
 
 /** The Builder of the agent page around it; null outside one. */
@@ -63,6 +69,11 @@ export const AgentPageBuilderHost = ({
         },
         [setState],
     )
+    const [pressed, setPressed] = useState(false)
+    const toggle = useCallback(() => {
+        setPressed(true)
+        setOpen(!open)
+    }, [open, setOpen])
     const close = useCallback(async () => {
         setOpen(false)
         return true
@@ -87,13 +98,15 @@ export const AgentPageBuilderHost = ({
         [open, setOpen, close, state.configTab, setState, phone],
     )
     const builder = useMemo<AgentPageBuilder>(
-        () => ({agentId, workspaceId, projectId, open, setOpen}),
-        [agentId, workspaceId, projectId, open, setOpen],
+        () => ({agentId, workspaceId, projectId, open, setOpen, toggle, pressed}),
+        [agentId, workspaceId, projectId, open, setOpen, toggle, pressed],
     )
 
     return (
         <AgentPageBuilderContext.Provider value={builder}>
-            <AgentPanelContext.Provider value={api}>{children}</AgentPanelContext.Provider>
+            <PageAskContext.Provider value={builder}>
+                <AgentPanelContext.Provider value={api}>{children}</AgentPanelContext.Provider>
+            </PageAskContext.Provider>
         </AgentPageBuilderContext.Provider>
     )
 }

@@ -1,22 +1,23 @@
 // @vitest-environment jsdom
-import {cleanup, fireEvent, screen} from "@testing-library/react"
+import {cleanup, fireEvent, render, screen} from "@testing-library/react"
 import {afterEach, describe, expect, it, vi} from "vitest"
 
-import {UnsavedChangesDialog, type LeaveQuestion} from "../../../src/shell/pane"
+import {PaneShell, UnsavedChangesDialog, type LeaveQuestion} from "../../../src/shell/pane"
 
 import {renderInPane} from "./paneTestUtils"
 
 afterEach(cleanup)
 
+const dialog = (question: Partial<LeaveQuestion>, saving: boolean, onAnswer = vi.fn()) => (
+    <UnsavedChangesDialog
+        question={{offer: "save", ...question}}
+        saving={saving}
+        onAnswer={onAnswer}
+    />
+)
 const ask = (question: Partial<LeaveQuestion> = {}, saving = false) => {
     const onAnswer = vi.fn()
-    renderInPane(
-        <UnsavedChangesDialog
-            question={{offer: "save", ...question}}
-            saving={saving}
-            onAnswer={onAnswer}
-        />,
-    )
+    renderInPane(dialog(question, saving, onAnswer))
     return onAnswer
 }
 const button = (name: string) => screen.queryByRole("button", {name}) as HTMLButtonElement | null
@@ -89,7 +90,14 @@ describe("UnsavedChangesDialog", () => {
             })
         const room = vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(pane)
         try {
-            ask({problem: {kind: "save-failed"}})
+            // A save fails in a dialog that is already open.
+            const inPane = (failed: boolean) => (
+                <PaneShell layout={{kind: "page"}}>
+                    {dialog(failed ? {problem: {kind: "save-failed"}} : {}, false)}
+                </PaneShell>
+            )
+            const {rerender} = render(inPane(false))
+            rerender(inPane(true))
             expect(screen.getByRole("alertdialog").style.marginBottom).toBe(margin)
         } finally {
             height.mockRestore()

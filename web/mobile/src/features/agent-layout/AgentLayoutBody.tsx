@@ -479,6 +479,7 @@ const AgentLayout = ({
                     returnFocusIds={[`agent-panel-icon-${shown}`, "agent-panel-more"]}
                     // The stored open state can arrive late, with the person in the composer.
                     focusOnOpen={false}
+                    saveStatus={saveStatus}
                     // `ag-canvas`: where the composer takes dropped files.
                     page={
                         <div className="ag-canvas flex h-full min-h-0 min-w-0 flex-1 flex-col">

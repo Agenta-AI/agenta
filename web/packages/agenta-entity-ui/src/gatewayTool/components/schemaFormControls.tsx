@@ -21,6 +21,7 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
     Input,
+    GlideList,
     Popover,
     PopoverAnchor,
     PopoverContent,
@@ -309,7 +310,9 @@ export function ChipsInput({
     }, [draft, open])
     useEffect(() => {
         if (showList)
-            listRef.current?.querySelector("[data-active=true]")?.scrollIntoView({block: "nearest"})
+            listRef.current
+                ?.querySelector("[aria-selected=true]")
+                ?.scrollIntoView({block: "nearest"})
     }, [highlighted, showList])
 
     const add = (raw: string) => {
@@ -427,7 +430,7 @@ export function ChipsInput({
                 onFocusOutside={(e) => fromBox(e) && e.preventDefault()}
                 className="w-[var(--radix-popover-trigger-width)] p-1 font-portal"
             >
-                <div
+                <GlideList
                     id={listId}
                     ref={listRef}
                     role="listbox"
@@ -440,7 +443,7 @@ export function ChipsInput({
                             id={optionId(index)}
                             role="option"
                             aria-selected={index === highlighted}
-                            data-active={index === highlighted}
+                            data-glide-active={index === highlighted || undefined}
                             onMouseEnter={() => {
                                 setNavigated(true)
                                 setActiveIndex(index)
@@ -452,12 +455,12 @@ export function ChipsInput({
                                 setOpen(false)
                                 inputRef.current?.focus()
                             }}
-                            className="box-border flex min-h-control w-full cursor-pointer select-none items-center rounded-control-sm px-3 py-1 text-field-md data-[active=true]:bg-muted"
+                            className="ag-menu-row relative box-border flex min-h-control w-full cursor-pointer select-none items-center rounded-control-sm px-3 py-1 text-field-md"
                         >
                             {o}
                         </div>
                     ))}
-                </div>
+                </GlideList>
             </PopoverContent>
         </Popover>
     )

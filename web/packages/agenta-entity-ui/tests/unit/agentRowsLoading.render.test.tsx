@@ -1,4 +1,4 @@
-/** While the name of an integration or a subagent loads, its row is a skeleton, never the raw key. */
+/** While the name of an integration or a subagent loads, its row shows the saved name and opens. */
 import {act, type ReactNode} from "react"
 
 import type {WorkflowReferenceBridge} from "@agenta/editor/drill-in"
@@ -48,10 +48,11 @@ const shown = (section: SectionResult) => {
 
 describe("rows of the Agent tab while names load", () => {
     it("an integration", async () => {
+        const openIntegrationRow = vi.fn()
         const tools = [
             buildGatewayConnectionEntry({
                 provider: "composio",
-                integration: "zendesk",
+                integration: "google_calendar",
                 connection: "z1",
                 permissions: {default: "allow", tools: {}},
             }),
@@ -66,21 +67,23 @@ describe("rows of the Agent tab while names load", () => {
                     integrationRows: buildIntegrationRows(tools),
                     toolStatusFor: () => undefined,
                     gatewayToolsEnabled: true,
-                    openIntegrationRow: vi.fn(),
+                    openIntegrationRow,
                     openToolItem: vi.fn(),
                     askRemoveIntegration: vi.fn(),
                 }),
             )
         detail.isLoading = true
         detail.integration = null
-        expect(await textOf(section().content)).not.toMatch(/zendesk/i)
-        expect(host.querySelector("[role=status]")).toBeTruthy()
-        expect(await textOf(section().phoneSummary)).toBe("")
+        expect(await textOf(section().phoneSummary)).toBe("Google calendar")
+        expect(await textOf(section().content)).toContain("Google calendar")
+        await act(async () => host.querySelector<HTMLElement>("[data-row-press]")?.click())
+        expect(openIntegrationRow).toHaveBeenCalledOnce()
+        expect(host.querySelectorAll("button")).toHaveLength(2)
 
         detail.isLoading = false
-        detail.integration = {name: "Zendesk Suite"}
-        expect(await textOf(section().content)).toContain("Zendesk Suite")
-        expect(await textOf(section().phoneSummary)).toBe("Zendesk Suite")
+        detail.integration = {name: "Calendar by Google"}
+        expect(await textOf(section().content)).toContain("Calendar by Google")
+        expect(await textOf(section().phoneSummary)).toBe("Calendar by Google")
     })
 
     it("a subagent", async () => {
@@ -89,23 +92,37 @@ describe("rows of the Agent tab while names load", () => {
             enabled: true,
             useWorkflowReferenceCatalog: () => catalog,
         } as unknown as WorkflowReferenceBridge
+        const openSubagent = vi.fn()
+        const saved = {type: "reference", slug: "lead-finder-9f21", name: "Lead finder"}
+        const unnamed = {type: "reference", slug: "email-writer-7c02"}
         const section = () =>
             shown(
                 subagentsSection({
                     hasTools: true,
                     openAddSubagents: undefined,
                     workflowReference: bridge,
-                    subagentTools: [{item: {type: "reference", slug: "lead-finder"}, index: 0}],
-                    openSubagent: vi.fn(),
+                    subagentTools: [
+                        {item: saved, index: 0},
+                        {item: unnamed, index: 1},
+                    ],
+                    openSubagent,
                     toolStatusFor: undefined,
                 }),
             )
-        expect(await textOf(section().content)).not.toMatch(/lead/i)
-        expect(host.querySelector("[role=status]")).toBeTruthy()
+        // The saved name stands for the current one; a row with only a slug has a bar.
+        expect(await textOf(section().content)).toBe("Lead finder")
+        for (const row of host.querySelectorAll<HTMLElement>("[data-row-press]"))
+            await act(async () => row.click())
+        expect(openSubagent).toHaveBeenCalledTimes(2)
+        const bins = [...host.querySelectorAll('button[aria-label^="Remove"]')]
+        expect(bins.map((bin) => bin.getAttribute("aria-label"))).toEqual([
+            "Remove Lead finder",
+            "Remove Subagent",
+        ])
         expect(await textOf(section().phoneSummary)).toBe("")
 
         catalog.loading = false
-        expect(await textOf(section().content)).toMatch(/lead/i)
-        expect(await textOf(section().phoneSummary)).toMatch(/lead/i)
+        expect(await textOf(section().content)).toContain("email-writer-7c02")
+        expect(await textOf(section().phoneSummary)).toBe("Lead finder, email-writer-7c02")
     })
 })

@@ -28,13 +28,13 @@ import type {ModelHarness} from "./sections/types"
 
 export function useModelPicker({
     picker,
-    retryCatalog,
+    catalogFailure,
     replaceable,
     onlyCurrentConnection,
 }: {
     picker: ModelHarness["picker"]
     /** Set when the harness catalog did not load. */
-    retryCatalog: ModelHarness["retryCatalog"]
+    catalogFailure: ModelHarness["catalogFailure"]
     /** Only an agent never saved may switch from its placeholder to a new connection's model. */
     replaceable: boolean
     /** List only the stored connection's models: the fix for a model that it no longer offers. */
@@ -99,7 +99,7 @@ export function useModelPicker({
     const [retrying, setRetrying] = useState(false)
     const retry = async () => {
         setRetrying(true)
-        retryCatalog?.()
+        catalogFailure?.onRetry()
         try {
             await read()
         } catch (error) {
@@ -159,7 +159,7 @@ export function useModelPicker({
         groups,
         connections,
         picked,
-        status: retryCatalog && status !== "ready" ? ("error" as const) : status,
+        status: catalogFailure && status !== "ready" ? ("error" as const) : status,
         retry: () => void retry(),
         retrying,
         beforeProviderView,

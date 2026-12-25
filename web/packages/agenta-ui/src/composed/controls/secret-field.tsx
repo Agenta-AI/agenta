@@ -26,7 +26,7 @@ export interface SecretFieldProps extends Pick<
 }
 
 /**
- * A secret's value: masked until the eye shows it (mono then). ↵ adds a line, as a private key
+ * A secret's value: mono, and masked until the eye shows it. ↵ adds a line, as a private key
  * has lines. A paste into an empty field is trimmed.
  */
 export function SecretField({
@@ -66,7 +66,9 @@ export function SecretField({
                     singleLine
                         ? "overflow-y-hidden [field-sizing:fixed] [scrollbar-width:none]"
                         : "max-h-24 [field-sizing:content]",
-                    shown ? "font-mono text-code-sm" : "[-webkit-text-security:disc]",
+                    // One look for the dots and the text, so the eye does not change the height.
+                    value && "break-all text-code-sm font-mono leading-5",
+                    !shown && "[-webkit-text-security:disc]",
                 )}
                 placeholder={placeholder}
                 value={value}

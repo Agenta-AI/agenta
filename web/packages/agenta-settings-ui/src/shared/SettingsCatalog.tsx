@@ -1,7 +1,7 @@
 import type {KeyboardEvent, ReactNode, Ref} from "react"
 
 import {PageToolbar} from "@agenta/ui/composed"
-import {SkeletonBlock, cn} from "@agenta/ui/ui"
+import {GlideList, SkeletonBlock, cn} from "@agenta/ui/ui"
 import {Plus} from "@phosphor-icons/react"
 
 import {SettingsGroupHeading} from "./SettingsGroupHeading"
@@ -94,11 +94,10 @@ const CatalogRow = ({item}: {item: SettingsCatalogItem}) => {
             aria-disabled={item.disabled || undefined}
             className={cn(
                 // One row height per list (ROW-01): row-double with a description, row-single without.
-                "group/row -mx-3 box-border flex min-w-0 items-center gap-3 rounded-md px-3",
+                "group/row relative -mx-3 box-border flex min-w-0 items-center gap-3 rounded-md px-3",
                 item.description ? "h-row-double" : "h-row-single",
                 item.disabled && "cursor-not-allowed opacity-60",
-                open &&
-                    "cursor-pointer transition-colors duration-[var(--duration-fast)] hover:bg-accent",
+                open && "ag-menu-row cursor-pointer",
                 open && FOCUS_RING,
             )}
         >
@@ -183,7 +182,7 @@ export const SettingsCatalogSection = ({
             <p className="-mt-1.5 m-0 text-body-sm text-muted-foreground">{group.description}</p>
         ) : null}
         {group.collapsed ? null : group.items.length || group.pendingRows ? (
-            <div
+            <GlideList
                 // ROW-04: two-line rows 8 px apart, one-line rows 4 px.
                 className={
                     group.list
@@ -197,7 +196,7 @@ export const SettingsCatalogSection = ({
                     <CatalogRow key={item.key} item={item} />
                 ))}
                 {skeletonRows(group.pendingRows ?? 0)}
-            </div>
+            </GlideList>
         ) : null}
         {group.collapsed ? null : group.footer}
     </section>

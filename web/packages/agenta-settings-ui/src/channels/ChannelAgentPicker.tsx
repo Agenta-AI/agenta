@@ -1,6 +1,6 @@
 import {useT} from "@agenta/i18n"
 import channelsAgentPickerCatalog from "@agenta/i18n/catalogs/channels.agentPicker"
-import {Alert, Button} from "@agenta/ui/ui"
+import {Alert, Button, GlideList} from "@agenta/ui/ui"
 import {CaretRight} from "@phosphor-icons/react"
 
 import {AgentMark} from "./AgentMark"
@@ -41,7 +41,7 @@ export const ChannelAgentPicker = ({
                 {t("channels.agentPicker.agents")}
             </span>
             {agents.length ? (
-                <div className="flex flex-col">
+                <GlideList className="flex flex-col">
                     {agents.map((agent) => {
                         const live = liveCountOf(connections, agent.id)
                         return (
@@ -69,7 +69,7 @@ export const ChannelAgentPicker = ({
                             </Button>
                         )
                     })}
-                </div>
+                </GlideList>
             ) : (
                 <p className="m-0 px-0.5 text-body text-muted-foreground">
                     {t("channels.agentPicker.noAgents")}

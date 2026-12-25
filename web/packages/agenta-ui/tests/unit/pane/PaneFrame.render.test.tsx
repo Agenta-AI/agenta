@@ -4,7 +4,15 @@ import {useEffect, useState} from "react"
 import {act, cleanup, createEvent, fireEvent, render, screen, waitFor} from "@testing-library/react"
 import {afterEach, describe, expect, it, vi} from "vitest"
 
-import {PaneFrame, type PaneFrameProps} from "../../../src/shell/pane"
+import {
+    PaneBar,
+    PaneFrame,
+    PaneShell,
+    PaneToaster,
+    PaneToastProvider,
+    type PaneFrameProps,
+    type PaneSaveStatus,
+} from "../../../src/shell/pane"
 
 // jsdom has no PointerEvent, so a pointer event would lose its position and its pointer.
 class TestPointerEvent extends MouseEvent {
@@ -191,5 +199,67 @@ describe("PaneFrame layouts", () => {
             </Frame>,
         )
         expect(mounted.mock.calls.flat().sort()).toEqual(["page", "pane"])
+    })
+})
+
+describe("a failed save", () => {
+    const failed = (onRetry = () => undefined): PaneSaveStatus => ({
+        kind: "failed",
+        reason: "The draft was not saved.",
+        onRetry,
+    })
+    const toasts = () => screen.queryAllByText("The draft was not saved.")
+
+    it("shows its toast in a phone view, which has no bar, until a save works", async () => {
+        const onRetry = vi.fn()
+        const view = (saveStatus: PaneSaveStatus) => (
+            <Frame kind="phone" saveStatus={saveStatus}>
+                <PaneShell bar={null}>skills</PaneShell>
+            </Frame>
+        )
+        const {rerender} = render(view(failed(onRetry)))
+        await waitFor(() => expect(toasts()).toHaveLength(1))
+        expect(pane().contains(toasts()[0])).toBe(true)
+        fireEvent.click(screen.getByRole("button", {name: "Retry"}))
+        expect(onRetry).toHaveBeenCalledTimes(1)
+        rerender(view({kind: "saved"}))
+        await waitFor(() => expect(toasts()).toHaveLength(0))
+    })
+
+    it("shows one toast beside a bar, and in the page's place while the pane is closed", async () => {
+        const status = failed()
+        const view = (open: boolean) => (
+            <PaneToastProvider>
+                <Frame
+                    open={open}
+                    saveStatus={status}
+                    page={
+                        <div data-testid="page">
+                            <PaneToaster />
+                        </div>
+                    }
+                >
+                    <PaneShell
+                        bar={
+                            <PaneBar
+                                tabs={[]}
+                                active={null}
+                                panelId="body"
+                                onActivate={() => undefined}
+                                saveStatus={status}
+                            />
+                        }
+                    >
+                        content
+                    </PaneShell>
+                </Frame>
+            </PaneToastProvider>
+        )
+        const {rerender} = render(view(true))
+        await waitFor(() => expect(toasts()).toHaveLength(1))
+        expect(pane().contains(toasts()[0])).toBe(true)
+        rerender(view(false))
+        await waitFor(() => expect(screen.getByTestId("page").contains(toasts()[0])).toBe(true))
+        await waitFor(() => expect(toasts()).toHaveLength(1))
     })
 })

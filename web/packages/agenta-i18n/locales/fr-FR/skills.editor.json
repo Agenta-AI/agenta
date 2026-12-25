@@ -90,7 +90,7 @@
     "badPath": "Un chemin de fichier n’est pas valide. Corrigez-le d’abord.",
     "builderManages": "Le builder gère ce skill. Vous ne pouvez pas le modifier.",
     "builtinReadOnly": "Vous ne pouvez pas modifier ce skill.",
-    "loadFailed": "Impossible de charger ce skill.",
+    "loadFailed": "Impossible de charger ce skill",
     "saveFailed": "Impossible d’enregistrer vos modifications.",
     "leaveAgentOnly": "Enregistrer vos modifications de ce skill, ou les abandonner ?",
     "leaveRegistry": "Enregistrer vos modifications de ce skill dans le registre de skills, ou les abandonner ?",

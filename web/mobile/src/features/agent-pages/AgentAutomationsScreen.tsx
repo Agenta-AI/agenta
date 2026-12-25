@@ -14,10 +14,10 @@ import automationsEditorCatalog from "@agenta/i18n/catalogs/automations.editor"
 import automationsPanelCatalog from "@agenta/i18n/catalogs/automations.panel"
 import automationsScreensCatalog from "@agenta/i18n/catalogs/automations.screens"
 import uiControlsCatalog from "@agenta/i18n/catalogs/ui.controls"
-import {ErrorBlock, SimpleTooltip} from "@agenta/ui/composed"
+import {SimpleTooltip} from "@agenta/ui/composed"
 import {useFilterMenuView} from "@agenta/ui/filter-menu"
 import {ListTableViewToggle} from "@agenta/ui/list-table"
-import {PaneBody, PanePage, PaneRoot, PaneToastProvider} from "@agenta/ui/pane"
+import {PanePage, PaneRoot, PaneToastProvider} from "@agenta/ui/pane"
 import {useIsPhone} from "@agenta/ui/phone"
 import {Button} from "@agenta/ui/ui"
 import {Plus} from "@phosphor-icons/react"
@@ -120,10 +120,13 @@ const AutomationsPage = ({workspaceId, projectId, agentId}: AgentAutomationsScre
                                     <AutomationFilterMenu view={view} onChange={setView} iconOnly />
                                 </span>
                             </SimpleTooltip>
-                            <ListTableViewToggle
-                                value={view.mode}
-                                onChange={(mode) => setView({...view, mode})}
-                            />
+                            {/* A phone's list has no cards. */}
+                            {phone ? null : (
+                                <ListTableViewToggle
+                                    value={view.mode}
+                                    onChange={(mode) => setView({...view, mode})}
+                                />
+                            )}
                             {/* Hidden on a phone, where the title needs the width. */}
                             <HowThisWorksButton
                                 guide="automations"
@@ -180,26 +183,17 @@ const AutomationsPage = ({workspaceId, projectId, agentId}: AgentAutomationsScre
                         {() => (
                             <>
                                 <ReportViewsOpen onChange={setViewsOpen} />
-                                {failed ? (
-                                    <PaneBody>
-                                        <ErrorBlock
-                                            title={t("automations.screens.loadFailed")}
-                                            onRetry={retry}
-                                            retrying={retrying}
-                                        />
-                                    </PaneBody>
-                                ) : (
-                                    // It holds the place of the add button at a phone's foot.
-                                    <PaneRoot>
-                                        <AutomationsTab
-                                            revisionId={revisionId}
-                                            workspaceId={workspaceId}
-                                            projectId={projectId}
-                                            runNow={runNow}
-                                            page={page}
-                                        />
-                                    </PaneRoot>
-                                )}
+                                {/* It holds the place of the add button at a phone's foot. */}
+                                <PaneRoot>
+                                    <AutomationsTab
+                                        revisionId={revisionId}
+                                        agentFailure={failed ? {onRetry: retry, retrying} : null}
+                                        workspaceId={workspaceId}
+                                        projectId={projectId}
+                                        runNow={runNow}
+                                        page={page}
+                                    />
+                                </PaneRoot>
                             </>
                         )}
                     </AgentConfigHost>

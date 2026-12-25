@@ -46,11 +46,13 @@ export const AutomationRunsWhenField = ({
     const atOpen = useRef({cron: automation.cron, kind: automation.kind})
     const show = () => {
         atOpen.current = {cron: automation.cron, kind: automation.kind}
+        schedule.refuse(null)
         setOpen(true)
     }
     // A schedule edit shows in the form at once; the sheet can take it back.
     const cancel = () => {
         const {cron, kind} = atOpen.current
+        schedule.refuse(null)
         if (cron !== null && cron !== automation.cron) onChangeCron(cron)
         if (kind !== automation.kind) onChangeKind?.(kind)
         setOpen(false)
@@ -60,8 +62,13 @@ export const AutomationRunsWhenField = ({
     const helper = isSchedule
         ? t("automations.editor.helperSchedule")
         : t("automations.editor.helperEvent")
-    const scheduleError =
-        isSchedule && !schedule.validation.valid ? schedule.validation.error : undefined
+    // The open panel shows its own refusal.
+    const refusal = open ? null : schedule.refusal
+    const scheduleError = !isSchedule
+        ? undefined
+        : schedule.validation.valid
+          ? (refusal ?? undefined)
+          : schedule.validation.error
     const fieldError = error ?? scheduleError
 
     return (

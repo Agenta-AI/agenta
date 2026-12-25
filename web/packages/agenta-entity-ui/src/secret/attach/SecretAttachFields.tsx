@@ -1,4 +1,4 @@
-/** The fields of "Attach a secret", in the attach view and in the dock's modal. */
+/** The fields of "Attach a secret", in the attach view and in the dock's dialog. */
 import {useRef} from "react"
 
 import {richText, useT} from "@agenta/i18n"
@@ -37,15 +37,10 @@ const ITEM_CLASS =
 export function SecretAttachFields({
     form,
     request,
-    container,
-    popupZIndex,
     onCreateNew,
 }: {
     form: SecretAttachForm
     request?: AgentSecretRequestSeed
-    /** A host panel the select's list stays within. */
-    container?: HTMLElement | null
-    popupZIndex?: number
     /** "Create new secret" goes elsewhere (the right pane's form) instead of opening fields here. */
     onCreateNew?: () => void
 }) {
@@ -82,7 +77,7 @@ export function SecretAttachFields({
                 retrying={listFailure.retrying}
             />
         )
-    if (form.skeleton) return <SecretAttachSkeleton {...form.skeleton} />
+    if (form.opening) return <SecretAttachSkeleton />
 
     return (
         <div className="flex flex-col gap-4">
@@ -140,8 +135,6 @@ export function SecretAttachFields({
                         </SelectValue>
                     </SelectTrigger>
                     <SelectContent
-                        container={container}
-                        style={popupZIndex ? {zIndex: popupZIndex} : undefined}
                         // Radix hands focus back to the trigger on close; send it to the new fields.
                         onCloseAutoFocus={(event) => {
                             if (form.selected !== NEW_SECRET) return

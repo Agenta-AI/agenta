@@ -1,7 +1,6 @@
 /** The rows of the Integrations section: one per app or named account, then the agent's other tools. */
 import {useToolIntegrationDetail} from "@agenta/entities/gatewayTool"
 import {useT} from "@agenta/i18n"
-import commonCatalog from "@agenta/i18n/catalogs/common"
 import configItemsCatalog from "@agenta/i18n/catalogs/entityUi.configItems"
 import {humanizeActionKey} from "@agenta/shared/utils"
 import {EmptyRow, IconTile, ListRow, RowBadgeView, type ListRowAction} from "@agenta/ui/composed"
@@ -12,15 +11,13 @@ import {ProviderLogo} from "../sectionGroups"
 import {integrationRowIndices, integrationRowLabel, type IntegrationRow} from "../toolUtils"
 
 import {describeTool} from "./itemDescriptors"
-import {LoadingNames, LoadingRow} from "./sections/loadingRows"
 import {statusEnd, worstStatus, type ItemRowStatus} from "./statusBadge"
 
 type ToolStatusFor = (item: unknown, index: number) => ItemRowStatus | undefined
 
-/** The app's name as its card writes it ("Zendesk", not "zendesk"). */
+/** The app's name as its card writes it; its readable slug until that loads. */
 export function IntegrationName({slug}: {slug: string}) {
-    const {integration, isLoading} = useToolIntegrationDetail(slug)
-    if (isLoading) return <LoadingNames />
+    const {integration} = useToolIntegrationDetail(slug)
     return <>{integration?.name || humanizeActionKey(slug)}</>
 }
 
@@ -59,10 +56,9 @@ export function IntegrationRows({
         )
     return (
         <>
-            {integrationRows.map((row, position) => (
+            {integrationRows.map((row) => (
                 <IntegrationListRow
                     key={`${row.provider}:${row.integration}:${row.account ?? ""}`}
-                    index={position}
                     row={row}
                     rollup={worstStatus(
                         integrationRowIndices(row).map((index) => statusFor(tools[index], index)),
@@ -88,22 +84,19 @@ export function IntegrationRows({
 }
 
 function IntegrationListRow({
-    index,
     row,
     rollup,
     onOpen,
     onRemove,
 }: {
-    index: number
     row: IntegrationRow
     rollup: ReturnType<typeof worstStatus>
     onOpen?: () => void
     onRemove?: () => void
 }) {
-    const t = useT(commonCatalog, configItemsCatalog)
+    const t = useT(configItemsCatalog)
     const phone = useIsPanePhone()
     const {integration, isLoading} = useToolIntegrationDetail(row.integration)
-    if (isLoading) return <LoadingRow index={index} label={t("common.loading")} />
     const name = integrationRowLabel(
         integration?.name || humanizeActionKey(row.integration) || t("entityUi.configItems.other"),
         row.account,
@@ -127,6 +120,7 @@ function IntegrationListRow({
                 </IconTile>
             }
             title={name}
+            nameLoading={isLoading}
             titleChip={
                 row.legacyIndices.length > 0 ? (
                     <RowBadgeView

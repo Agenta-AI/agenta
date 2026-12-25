@@ -5,11 +5,10 @@ import builderPageCatalog from "@agenta/i18n/catalogs/builder.page"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import {EmptyBlock, SearchInput, SimpleTooltip} from "@agenta/ui/composed"
 import {useScrollFadeEdges} from "@agenta/ui/hooks"
+import {usePaneSheet} from "@agenta/ui/pane"
 import {useIsPhone} from "@agenta/ui/phone"
-import {Button, Dialog, DialogClose, DialogContent, DialogTitle} from "@agenta/ui/ui"
+import {Button, cn, Dialog, DialogClose, DialogContent, DialogTitle} from "@agenta/ui/ui"
 import {MagnifyingGlass, X} from "@phosphor-icons/react"
-
-import {cn} from "@/lib/utils"
 
 import {CATEGORY_LABELS, filterIdeas, IDEA_CATEGORIES, IDEAS, type IdeaCategory} from "./ideas"
 
@@ -34,6 +33,11 @@ export const MoreIdeasDialog = ({
     const [category, setCategory] = useState<IdeaCategory | "all">("all")
     const [search, setSearch] = useState("")
     const phone = useIsPhone()
+    const {handle, className, ...sheet} = usePaneSheet({
+        phone,
+        open,
+        onClose: () => onOpenChange(false),
+    })
     const field = useRef<HTMLInputElement>(null)
     const chips = useRef<HTMLDivElement>(null)
     useScrollFadeEdges(chips, {enabled: open, axis: "x"})
@@ -55,6 +59,7 @@ export const MoreIdeasDialog = ({
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent
+                {...sheet}
                 data-testid="builder-ideas"
                 container={container}
                 showCloseButton={false}
@@ -66,8 +71,13 @@ export const MoreIdeasDialog = ({
                     event.preventDefault()
                     field.current?.focus()
                 }}
-                className="flex h-[min(80svh,560px)] max-w-content-sm flex-col gap-3 overflow-hidden p-4 shadow-modal sm:h-[min(440px,100%)] sm:max-w-content-sm sm:rounded-xl"
+                className={cn(
+                    "flex h-[min(80svh,560px)] max-w-content-sm flex-col gap-3 overflow-hidden p-4 shadow-modal sm:h-[min(440px,100%)]",
+                    className,
+                    phone && "pb-[calc(16px+env(safe-area-inset-bottom,0px))] pt-7",
+                )}
             >
+                {handle}
                 <div className="flex shrink-0 items-center gap-2">
                     <DialogTitle className="m-0 min-w-0 flex-1 text-title">
                         {t("builder.page.moreIdeas")}
@@ -115,13 +125,7 @@ export const MoreIdeasDialog = ({
                                 icon={<MagnifyingGlass aria-hidden />}
                                 title={t("builder.page.noIdeaMatches", {query: search.trim()})}
                                 description={t("builder.page.tryAnotherWord")}
-                                action={{
-                                    label: t("common.clearSearch"),
-                                    onSelect: () => {
-                                        setSearch("")
-                                        field.current?.focus()
-                                    },
-                                }}
+                                action={{clearSearch: () => setSearch("")}}
                             />
                         </div>
                     ) : (

@@ -15,7 +15,7 @@ import {SkillFilesPanel} from "./SkillFilesPanel"
 import {SkillFileView} from "./SkillFileView"
 import {SkillProgramsSwitch} from "./SkillProgramsSwitch"
 import {useFillPageHeight} from "./useFillPageHeight"
-import {useSkillFiles} from "./useSkillFiles"
+import {useSkillFiles, type OpenSkillFile} from "./useSkillFiles"
 
 export interface SkillEditorProps {
     draft: SkillDraft
@@ -47,9 +47,9 @@ export function SkillEditor({
     useEffect(() => setFilesOpen(expanded), [expanded])
     const expandedRef = useRef(expanded)
     expandedRef.current = expanded
-    const openFile = useCallback(
-        (path: string | null) => {
-            setOpenPath(path)
+    const openFile = useCallback<OpenSkillFile>(
+        (path, options) => {
+            setOpenPath(path, options)
             // Narrow windows show the file in place of the pane.
             if (!expandedRef.current) setFilesOpen(false)
         },
@@ -91,6 +91,7 @@ export function SkillEditor({
                 {current ? (
                     <SkillFileView
                         file={current}
+                        autoFocus={files.focusOpen}
                         onContent={files.setContent}
                         readOnly={readOnly}
                         allowExecutable={draft.allowExecutable}

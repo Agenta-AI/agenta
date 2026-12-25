@@ -18,6 +18,7 @@ import {
     EmptyHeader,
     EmptyMedia,
     EmptyTitle,
+    GlideList,
     Popover,
     PopoverAnchor,
     PopoverContent,
@@ -115,7 +116,9 @@ export const MemberPicker = ({
     /** Moves the highlight by keyboard, and scrolls the list to it. */
     const moveTo = (index: number) => {
         setActive(index)
-        listRef.current?.children[index]?.scrollIntoView({block: "nearest"})
+        listRef.current
+            ?.querySelectorAll("[role=option]")
+            [index]?.scrollIntoView({block: "nearest"})
     }
 
     // The search and the chip of a single pick take each other's place: the focus moves along.
@@ -162,7 +165,7 @@ export const MemberPicker = ({
                 <div
                     ref={fieldRef}
                     className={cn(
-                        "focus-ring-field box-border flex min-h-control flex-1 flex-wrap items-center gap-1 rounded-control border border-solid border-border bg-background px-2 py-0.5",
+                        "focus-ring-field box-border flex min-h-control in-data-[part-size=phone]:min-h-11 flex-1 flex-wrap items-center gap-1 rounded-control border border-solid border-border bg-background px-2 py-0.5",
                         invalidUserIds.some((id) => selectedIds.has(id)) && "border-error",
                         disabled && "opacity-50",
                         className,
@@ -194,7 +197,7 @@ export const MemberPicker = ({
                                         event.stopPropagation()
                                         onRemove(person.user_id)
                                     }}
-                                    className="flex cursor-pointer items-center border-0 bg-transparent p-0 text-current"
+                                    className="relative flex cursor-pointer items-center border-0 bg-transparent p-0 text-current in-data-[part-size=phone]:after:absolute in-data-[part-size=phone]:after:-inset-3.5 in-data-[part-size=phone]:after:content-['']"
                                 >
                                     <XIcon size={12} aria-hidden />
                                 </button>
@@ -249,7 +252,7 @@ export const MemberPicker = ({
                         {memberPickerCopy.heading()}
                     </span>
                 )}
-                <div
+                <GlideList
                     ref={listRef}
                     id={listId}
                     role="listbox"
@@ -323,13 +326,13 @@ export const MemberPicker = ({
                                     role="option"
                                     aria-selected={index === active}
                                     aria-disabled={!enabled || undefined}
+                                    data-glide-active={(enabled && index === active) || undefined}
                                     onMouseDown={(event) => event.preventDefault()}
                                     onMouseEnter={() => setActive(index)}
                                     onClick={() => pick(member)}
                                     className={cn(
-                                        "flex items-center gap-2 rounded-control-sm px-2.5 py-1.5",
+                                        "ag-menu-row relative flex items-center gap-2 rounded-sm px-2.5 py-1.5",
                                         enabled ? "cursor-pointer" : "cursor-default opacity-60",
-                                        enabled && index === active && "bg-accent",
                                     )}
                                 >
                                     <PersonAvatar person={member} />
@@ -351,7 +354,7 @@ export const MemberPicker = ({
                             )
                         })
                     )}
-                </div>
+                </GlideList>
                 {/* The transfer picker adds nobody, and the empty state says who can be added. */}
                 {noMembers || mode === "single" ? null : (
                     <>

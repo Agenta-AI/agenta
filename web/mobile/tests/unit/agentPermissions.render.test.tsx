@@ -37,7 +37,7 @@ vi.mock("@agenta/entities/workflow", async (original) => {
     return {
         ...(await original<object>()),
         harnessCapabilitiesAtomFamily: () => capabilities,
-        harnessCatalogFailedAtom: atom(false),
+        harnessCatalogFailureAtom: atom(null),
     }
 })
 

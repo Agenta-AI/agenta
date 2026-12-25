@@ -188,6 +188,7 @@ const RowFrame = ({
     const row = {
         mark: <AutomationMark kind={automation.kind} logo={logo} />,
         title: text.title,
+        focusKey: automation.id,
         meta,
         end,
         menu: {

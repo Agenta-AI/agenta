@@ -170,6 +170,7 @@ beforeEach(() => {
 
 afterEach(() => {
     cleanup()
+    vi.unstubAllGlobals()
     vi.useRealTimers()
 })
 
@@ -203,10 +204,16 @@ describe("a new secret", () => {
 
     it("masks the value and the eye shows it", async () => {
         await mount()
+        type("sk-live-0123456789")
         expect(valueField().dataset.masked).toBe("true")
+        // The dots and the text wrap alike, so a long value keeps the field's height.
+        const looks = () =>
+            valueField().className.replace("[-webkit-text-security:disc]", "").trim()
+        const masked = looks()
         press("Show value")
         expect(valueField().dataset.masked).toBeUndefined()
         expect(valueField().className).toContain("font-mono")
+        expect(looks()).toBe(masked)
         press("Hide value")
         expect(valueField().dataset.masked).toBe("true")
     })
@@ -404,6 +411,22 @@ describe("a saved secret", () => {
             expect.objectContaining({id: "s1", content: "sk_new"}),
         )
         expect(state.commit).not.toHaveBeenCalled()
+    })
+
+    it("on a phone, Change value in the sheet gives the focus to the field", async () => {
+        vi.stubGlobal("matchMedia", (query: string) => ({
+            matches: /max-width|coarse/.test(query),
+            media: query,
+            addEventListener: () => undefined,
+            removeEventListener: () => undefined,
+        }))
+        state.bindings = [stripeBinding]
+        state.secrets = [stripeRow]
+        await mount()
+        press("More options")
+        await act(async () => press("Change value"))
+        await act(async () => new Promise((resolve) => setTimeout(resolve, 0)))
+        expect(document.activeElement).toBe(valueField())
     })
 
     it("asks for a new value when the service refused the saved one, and can keep it", async () => {

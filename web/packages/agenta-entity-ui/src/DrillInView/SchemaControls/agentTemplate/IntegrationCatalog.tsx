@@ -231,11 +231,7 @@ export function IntegrationCatalog({adding, onConnect}: IntegrationCatalogProps)
                             ? "entityUi.integrationDrawer.tryAnotherName"
                             : "entityUi.integrationDrawer.pickAnotherCategory",
                     )}
-                    action={
-                        query.trim()
-                            ? {label: t("common.clearSearch"), onSelect: () => setQuery("")}
-                            : undefined
-                    }
+                    action={query.trim() ? {clearSearch: () => setQuery("")} : undefined}
                 />
             ) : null}
             {catalog.loading ? <ListGroupSkeleton rows={6} label mark /> : null}

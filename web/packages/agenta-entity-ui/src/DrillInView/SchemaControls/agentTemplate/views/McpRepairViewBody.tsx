@@ -145,13 +145,13 @@ const McpRepairViewBody = ({params, target, nav}: ViewProps<McpRepairViewParams>
     const permissionsOff =
         !selected && !unread
             ? t("entityUi.mcpViews.selectConnectionFirst")
-            : unsaved
+            : unsaved || legacy
               ? t("entityUi.mcpViews.saveConnectionFirst")
               : reserved
                 ? t("entityUi.mcpViews.prefixReserved")
-                : // An expired sign-in keeps its permissions: their view signs in again.
-                  requirement && requirement.kind !== "mcp_sign_in"
-                  ? (needsSetupReasonText(requirement.reason) ?? needsSetupLabel())
+                : // Any other problem shows in the permissions view, as a badge.
+                  requirement?.reason === "needs_sign_in"
+                  ? (needsSetupReasonText(requirement.reason) ?? undefined)
                   : undefined
 
     return (

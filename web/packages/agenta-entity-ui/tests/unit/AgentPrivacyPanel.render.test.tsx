@@ -163,6 +163,14 @@ describe("AgentPrivacyPanel", () => {
         await findByText("Your agent is now private.")
     })
 
+    it("offers no transfer while the reader's own account loads", () => {
+        render(ready(), {owner: null})
+        expect(text()).toContain("Owner")
+        expect(byText("Transfer ownership", "button")).toBeUndefined()
+        render(ready())
+        expect(byText("Transfer ownership", "button")).toBeTruthy()
+    })
+
     it("lets only the owner change who sees the agent and transfer it", () => {
         render(ready())
         expect(choice("Only me")?.disabled).toBe(false)

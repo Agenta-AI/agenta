@@ -1,4 +1,4 @@
-import {useCallback, useMemo, type MouseEvent as ReactMouseEvent} from "react"
+import {useCallback, useMemo, useRef, type MouseEvent as ReactMouseEvent} from "react"
 import type {ReactNode} from "react"
 
 import {AgentChip} from "@agenta/entity-ui/agent"
@@ -153,7 +153,8 @@ export const SessionRowCells = ({
         vm.isChildSession && (!treeRow || treeRow.detached || treeRow.startedBy !== null)
     const childMark = (treeRow && startedByOf(treeRow)) ?? t("sessions.mobileList.childSessionMark")
     const onCommit = useCallback((name: string) => onRenameRow(vm, name), [onRenameRow, vm])
-    const rename = useInlineRename({current: vm.title, onCommit})
+    const menuRef = useRef<HTMLButtonElement>(null)
+    const rename = useInlineRename({current: vm.title, onCommit, returnFocusRef: menuRef})
 
     const onSelect = useCallback(
         (key: string) => {
@@ -290,6 +291,7 @@ export const SessionRowCells = ({
 
             <span className="flex justify-end" onClick={swallow}>
                 <SessionRowMenu
+                    triggerRef={menuRef}
                     entries={entries}
                     onSelect={onSelect}
                     label={vm.title || t("sessions.mobileList.untitledSession")}

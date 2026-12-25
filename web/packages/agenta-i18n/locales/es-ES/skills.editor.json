@@ -90,7 +90,7 @@
     "badPath": "Una ruta de archivo no es válida. Corrígela primero.",
     "builderManages": "El builder gestiona esta skill. No puedes editarla.",
     "builtinReadOnly": "No puedes editar esta skill.",
-    "loadFailed": "No se pudo cargar esta skill.",
+    "loadFailed": "No se pudo cargar esta skill",
     "saveFailed": "No se pudieron guardar los cambios.",
     "leaveAgentOnly": "¿Guardar los cambios de esta skill o descartarlos?",
     "leaveRegistry": "¿Guardar los cambios de esta skill en el registro de skills o descartarlos?",

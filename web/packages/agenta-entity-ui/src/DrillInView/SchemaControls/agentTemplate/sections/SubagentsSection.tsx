@@ -17,7 +17,7 @@ import {SubagentMark} from "../SubagentMark"
 import {subagentItemRef} from "../subagentReference"
 import {useSubagentRemoval} from "../useSubagentRemoval"
 
-import {LoadingNames, LoadingRow} from "./loadingRows"
+import {LoadingNames} from "./loadingRows"
 import type {SectionResult} from "./types"
 
 const tNow = createT(commonCatalog, agentTemplateCatalog, subagentViewsCatalog)
@@ -64,7 +64,7 @@ export const subagentsSection = ({
             <ResolvedSubagents bridge={workflowReference} tools={items}>
                 {(factsOf) => {
                     const facts = items.map(factsOf)
-                    return facts.some(({nameLoading}) => nameLoading) ? (
+                    return facts.some(({name}) => name === null) ? (
                         <LoadingNames />
                     ) : (
                         facts.map(({name}) => name).join(", ")
@@ -86,7 +86,6 @@ export const subagentsSection = ({
                   <SubagentRow
                       key={keys[position]}
                       entry={entry}
-                      position={position}
                       tools={items}
                       workflowReference={workflowReference}
                       disabled={disabled}
@@ -117,7 +116,6 @@ const subagentKeys = (entries: SubagentEntry[]): string[] => {
 
 const SubagentRow = ({
     entry: {item, index},
-    position,
     tools,
     workflowReference,
     disabled,
@@ -125,7 +123,6 @@ const SubagentRow = ({
     toolStatusFor,
 }: Pick<SubagentsSectionParams, "workflowReference" | "openSubagent" | "toolStatusFor"> & {
     entry: SubagentEntry
-    position: number
     /** Every subagent of the agent: the set the rows look up together. */
     tools: unknown[]
     disabled: boolean
@@ -137,8 +134,7 @@ const SubagentRow = ({
     return (
         <ResolvedSubagents bridge={workflowReference} tools={tools}>
             {(factsOf) => {
-                const {name, icon, notAnAgent, nameLoading} = factsOf(item)
-                if (nameLoading) return <LoadingRow index={position} label={t("common.loading")} />
+                const {name, label, icon, notAnAgent, nameLoading} = factsOf(item)
                 const badge: RowBadge | undefined = notAnAgent
                     ? {
                           kind: "status",
@@ -151,14 +147,15 @@ const SubagentRow = ({
                         ? undefined
                         : {
                               key: "remove",
-                              label: t("entityUi.configItems.removeName", {name}),
+                              label: t("entityUi.configItems.removeName", {name: label}),
                               icon: <Trash />,
-                              onSelect: () => removeSubagent({kind: "entry", tool: item}, name),
+                              onSelect: () => removeSubagent({kind: "entry", tool: item}, label),
                           }
                 return (
                     <ListRow
                         mark={<SubagentMark icon={icon} />}
                         title={name}
+                        nameLoading={nameLoading}
                         end={badge && {kind: "badge", badge}}
                         actions={remove && [remove]}
                         onOpen={ref ? () => openSubagent(ref) : undefined}

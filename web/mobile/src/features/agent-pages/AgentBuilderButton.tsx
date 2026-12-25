@@ -1,4 +1,4 @@
-import {useMemo, useState} from "react"
+import {useMemo} from "react"
 
 import {useAgentPageBuilder} from "../agent-layout/AgentPageBuilderHost"
 import {useAgentRow} from "../agent-layout/useAgentRow"
@@ -16,25 +16,17 @@ export const AgentBuilderButton = () => {
         () => ({kind: "agent", id: agentId, name}),
         [agentId, name],
     )
-    // A pane stored open shows with the page and leaves the focus there (FORM-03).
-    const [clicked, setClicked] = useState(false)
     if (!builder) return null
     return (
         <>
-            <AskBuilderButton
-                pressed={builder.open}
-                onClick={() => {
-                    setClicked(true)
-                    builder.setOpen(!builder.open)
-                }}
-            />
+            <AskBuilderButton pressed={builder.open} onClick={builder.toggle} />
             <BuilderAskPane
                 open={builder.open}
                 onOpenChange={builder.setOpen}
                 subject={subject}
                 workspaceId={builder.workspaceId}
                 projectId={builder.projectId}
-                autoFocus={clicked}
+                autoFocus={builder.pressed}
             />
         </>
     )

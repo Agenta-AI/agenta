@@ -83,7 +83,7 @@ const ACTION = `${buttonVariants({variant: "ghost", size: "sm"})} shrink-0`
 export interface PaneToastInput {
     /** The same id replaces the toast in place. */
     id?: string
-    kind: "success" | "error" | "info"
+    kind: "success" | "error" | "info" | "warning"
     text: string
     /** Undo or Retry. */
     action?: {label: string; onSelect: () => void}

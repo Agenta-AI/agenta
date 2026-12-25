@@ -1,6 +1,13 @@
 import {useEffect, useRef, useState, type KeyboardEvent, type ReactNode} from "react"
 
-import {isFreeEscape, UnsavedChangesDialog, useIsPanePhone} from "../pane"
+import {
+    isFreeEscape,
+    UnsavedChangesDialog,
+    useIsPanePhone,
+    usePaneLayout,
+    type PaneAction,
+} from "../pane"
+import {useFocusKeeper} from "../pane/focusKeeper"
 
 import {ViewStackContext} from "./context"
 import {MountedView} from "./MountedView"
@@ -22,6 +29,8 @@ export interface ViewStackHostProps {
     onClose?: () => void
     /** The first view is the root of its tab: it has no header, and Escape and Back do not leave it. */
     rootView?: boolean
+    /** The page's own actions, after those of each open view. */
+    hostActions?: readonly PaneAction[]
     /** The root. It stays mounted while views are open. */
     children: ReactNode
 }
@@ -37,9 +46,13 @@ export function ViewStackHost({
     onEscapeAtRoot,
     onClose,
     rootView = false,
+    hostActions = [],
     children,
 }: ViewStackHostProps) {
     const phone = useIsPanePhone()
+    const keeper = useFocusKeeper()
+    // Its header, outside the host, opens views too.
+    const isPage = usePaneLayout().kind === "page"
     const {
         stack,
         entries,
@@ -80,14 +93,6 @@ export function ViewStackHost({
         }
         event.preventDefault()
         void goBack()
-        if (!step) return
-        // The step that had focus may be gone; the view keeps it so the next Escape works.
-        requestAnimationFrame(() => {
-            const host = hostRef.current
-            if (host && !host.contains(document.activeElement)) {
-                host.querySelector<HTMLElement>("[data-view-top]")?.focus({preventScroll: true})
-            }
-        })
     }
 
     // After a back, focus returns to what opened the view that left, else to the view now on top.
@@ -95,11 +100,8 @@ export function ViewStackHost({
         const target = pendingFocusRef.current
         if (target === undefined) return
         pendingFocusRef.current = undefined
-        const host = hostRef.current
-        if (target?.isConnected && host?.contains(target)) target.focus({preventScroll: true})
-        if (target && document.activeElement === target) return
-        host?.querySelector<HTMLElement>("[data-view-top]")?.focus({preventScroll: true})
-    }, [entries, pendingFocusRef])
+        keeper?.give(isPage || hostRef.current?.contains(target) ? target : null)
+    }, [entries, isPage, keeper, pendingFocusRef])
 
     const sectionId = entries[0]?.view.section
     const section = sectionId ? resolveSection?.(sectionId) : null
@@ -118,6 +120,8 @@ export function ViewStackHost({
         onView: (count) => void backTo(count),
         onStepBack: () => void goBack(),
     })
+    const own = top ? headers[top.key] : null
+    const header = {...own, actions: [...(own?.actions ?? []), ...hostActions]}
     const isReadOnly = (entry: ViewEntry) => phone && Boolean(entry.view.readOnlyOnPhone)
 
     return (
@@ -137,7 +141,7 @@ export function ViewStackHost({
                 {top ? (
                     <PaneViewChrome
                         crumbs={atRootView ? null : crumbs}
-                        header={headers[top.key] ?? null}
+                        header={header}
                         onBack={
                             onClose && entries.length === 1 && !step
                                 ? undefined

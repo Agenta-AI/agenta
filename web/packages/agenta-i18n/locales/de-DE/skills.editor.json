@@ -86,7 +86,7 @@
     "badPath": "Ein Dateipfad ist ungültig. Korrigiere ihn zuerst.",
     "builderManages": "Der Builder verwaltet diesen Skill. Du kannst ihn nicht bearbeiten.",
     "builtinReadOnly": "Du kannst diesen Skill nicht bearbeiten.",
-    "loadFailed": "Dieser Skill konnte nicht geladen werden.",
+    "loadFailed": "Dieser Skill konnte nicht geladen werden",
     "saveFailed": "Deine Änderungen konnten nicht gespeichert werden.",
     "leaveAgentOnly": "Änderungen an diesem Skill speichern oder verwerfen?",
     "leaveRegistry": "Änderungen an diesem Skill in der Skill-Registry speichern oder verwerfen?",

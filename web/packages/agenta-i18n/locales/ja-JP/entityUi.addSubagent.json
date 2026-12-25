@@ -8,7 +8,6 @@
     "tryDifferentName": "別の名前を試してください。",
     "createAgentFirst": "エージェントを作成してから、ここに戻って追加してください。",
     "allAgents": "すべてのエージェント",
-    "clearSearch": "検索をクリア",
     "onThisAgent": "このエージェント",
     "addedName": "{{name}} を追加しました。",
     "addingName": "{{name}} を追加しています…",

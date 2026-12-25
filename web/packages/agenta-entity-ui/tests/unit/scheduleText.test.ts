@@ -136,13 +136,13 @@ describe.each([
         // Mon 2026-08-10, 08:00 UTC.
         const from = new Date("2026-08-10T08:00:00.000Z")
         expect(formatNextRun("0 9 * * *", text, undefined, from)).toBe(
-            "Next run Mon 10 Aug, 09:00 UTC · in 1 hour",
+            "Next run Mon, Aug 10, 09:00 UTC · in 1 hour",
         )
         expect(formatNextRun("0 9 * * 3", text, undefined, from)).toBe(
-            "Next run Wed 12 Aug, 09:00 UTC · in 2 days",
+            "Next run Wed, Aug 12, 09:00 UTC · in 2 days",
         )
         expect(formatNextRun("30 8 * * *", text, undefined, from)).toBe(
-            "Next run Mon 10 Aug, 08:30 UTC · in 30 minutes",
+            "Next run Mon, Aug 10, 08:30 UTC · in 30 minutes",
         )
         expect(
             formatNextRun(
@@ -151,10 +151,10 @@ describe.each([
                 state({cadence: "hourly", everyNHours: 23, times: [{hour: 0, minute: 0}]}),
                 new Date("2026-09-14T08:00:00.000Z"),
             ),
-        ).toBe("Next run Tue 15 Sep, 00:00 UTC · in 16 hours · 2 runs a day")
+        ).toBe("Next run Tue, Sep 15, 00:00 UTC · in 16 hours · 2 runs a day")
         const hourly = state({cadence: "hourly", everyNHours: 6, times: [{hour: 0, minute: 0}]})
         expect(formatNextRun("0 */6 * * *", text, hourly, from)).toBe(
-            "Next run Mon 10 Aug, 12:00 UTC · in 4 hours · 4 runs a day",
+            "Next run Mon, Aug 10, 12:00 UTC · in 4 hours · 4 runs a day",
         )
         expect(formatNextRun("not a cron", text, undefined, from)).toBe("")
     })

@@ -41,6 +41,7 @@ export const PhoneScreenHeader = ({
     const t = useT(phoneCatalog)
     return (
         <div
+            data-slot="phone-screen-header"
             data-testid="phone-screen-header"
             className={cn(
                 "box-border flex h-header min-w-0 shrink-0 items-center gap-2 border-0 border-b border-solid border-border-muted bg-background px-4",

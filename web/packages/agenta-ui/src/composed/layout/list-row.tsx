@@ -1,6 +1,7 @@
 import {useId, useState, type ComponentProps, type MouseEvent, type ReactNode} from "react"
 
 import {useT} from "@agenta/i18n"
+import commonCatalog from "@agenta/i18n/catalogs/common"
 import uiControlsCatalog from "@agenta/i18n/catalogs/ui.controls"
 import {
     CaretRightIcon,
@@ -9,6 +10,7 @@ import {
     WarningCircleIcon,
 } from "@phosphor-icons/react"
 
+import {useSwapsIn} from "../../foundation/hooks/useSwapsIn"
 import {useIsCompactWindow, useIsTouch} from "../../foundation/hooks/useWindowMatch"
 import {cn} from "../../foundation/utils/cn"
 import {DotsIcon} from "../../icons/dots-icons"
@@ -20,6 +22,7 @@ import {
     DropdownMenuTrigger,
 } from "../../primitives/dropdown-menu"
 import {HeightCollapse} from "../../primitives/height-collapse"
+import {SkeletonBlock} from "../../primitives/skeleton"
 import {Switch} from "../../primitives/switch"
 import {LoadingButton} from "../controls/loading-button"
 import {RowMenuItems, type RowMenuItem} from "../controls/row-menu"
@@ -84,7 +87,13 @@ type ListRowPress =
 export type ListRowProps = ListRowPress & {
     /** The Mark at 24px (an `IconTile`, a logo, a person's `AvatarBox`). */
     mark?: ReactNode
-    title: string
+    /** Null only with `nameLoading`, when nothing readable is stored: a bar takes its place. */
+    title: string | null
+    /**
+     * The item is in the configuration and only its name and Mark load. The row stays and works,
+     * with `title` as the stored name and a skeleton Mark; the loaded ones fade in.
+     */
+    nameLoading?: boolean
     /** A chip beside the title (a connection's scope). */
     titleChip?: ReactNode
     /** The title says what to do, not what is set ("Choose a model"). */
@@ -109,10 +118,10 @@ export type ListRowProps = ListRowPress & {
     selected?: boolean
     /** 50%, no press, and why as a tooltip. */
     disabledReason?: string
-    /** Dims the Mark and the text of a row that is switched off. */
-    inactive?: boolean
     /** Something dragged is over the row. */
     dropOver?: boolean
+    /** For `PanePage`'s `focusName`: the row that opened a page of its own. */
+    focusKey?: string
     /** Opens in place under the row: child rows, or a form. */
     expand?: {open: boolean; children: ReactNode}
 }
@@ -121,6 +130,7 @@ export type ListRowProps = ListRowPress & {
 export function ListRow({
     mark,
     title,
+    nameLoading = false,
     titleChip,
     mutedTitle,
     mono,
@@ -136,11 +146,13 @@ export function ListRow({
     trigger,
     selected = false,
     disabledReason,
-    inactive = false,
     dropOver = false,
+    focusKey,
     expand,
 }: ListRowProps) {
+    const t = useT(commonCatalog)
     const lines = useListLines()
+    const nameSwapsIn = useSwapsIn(nameLoading)
     const checkboxId = useId()
     const busy = end?.kind === "busy"
     const press =
@@ -156,7 +168,9 @@ export function ListRow({
         "block min-w-0 truncate text-label font-medium leading-5",
         mutedTitle ? "text-muted-foreground" : "text-foreground",
         mono && "font-mono",
+        nameSwapsIn && "ag-pane-swap",
     )
+    const text = title ?? <SkeletonBlock className="my-1 h-3 w-28" />
     const COVER =
         "after:absolute after:inset-0 after:rounded-[inherit] after:content-[''] focus-visible:after:outline-solid focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring"
     const name = press ? (
@@ -164,6 +178,7 @@ export function ListRow({
             type="button"
             data-row-press=""
             aria-current={selected ? "true" : undefined}
+            aria-label={title === null ? t("common.loading") : undefined}
             onClick={press}
             {...trigger}
             className={cn(
@@ -173,14 +188,14 @@ export function ListRow({
                 COVER,
             )}
         >
-            {title}
+            {text}
         </button>
     ) : checkbox ? (
         <label htmlFor={checkboxId} className={cn(titleClass, "cursor-pointer", COVER)}>
-            {title}
+            {text}
         </label>
     ) : (
-        <span className={titleClass}>{title}</span>
+        <span className={titleClass}>{text}</span>
     )
 
     // The badge sits over the row's button; a click on it still opens the row.
@@ -203,7 +218,6 @@ export function ListRow({
                 PART.row[lines === 2 ? 2 : 1],
                 lines === "phone-2" && "in-data-[part-size=phone]:min-h-row-double",
                 pressable && "ag-menu-row",
-                selected && "bg-selected",
                 dropOver && "bg-accent ring-2 ring-inset ring-ring",
                 disabledReason && "opacity-50",
             )}
@@ -223,10 +237,10 @@ export function ListRow({
                     className={cn(
                         "flex shrink-0",
                         preview && "self-start pt-0.5",
-                        inactive && "opacity-50",
+                        nameSwapsIn && "ag-pane-swap",
                     )}
                 >
-                    {mark}
+                    {nameLoading ? <SkeletonBlock shape="mark" className="size-6" /> : mark}
                 </span>
             ) : null}
             {/* Below the row: above the first row it covers the label's search field. */}
@@ -235,7 +249,6 @@ export function ListRow({
                     className={cn(
                         "flex min-w-0 flex-col",
                         end?.kind === "value" && end.wideOnly ? "flex-auto" : "flex-1",
-                        inactive && "opacity-50",
                     )}
                 >
                     {titleChip ? (
@@ -279,7 +292,7 @@ export function ListRow({
         </div>
     )
     return (
-        <div data-group-row="" className="min-w-0 border-0">
+        <div data-group-row="" data-focus-key={focusKey} className="min-w-0 border-0">
             {line}
             {expand ? (
                 <HeightCollapse open={expand.open} lazy fade>

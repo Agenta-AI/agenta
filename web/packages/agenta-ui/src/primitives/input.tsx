@@ -20,6 +20,8 @@ const inputVariants = cva(
         "w-full min-w-0 border text-field-md text-foreground transition-colors outline-none",
         "placeholder:text-muted-foreground",
         "file:inline-flex file:h-6 file:border-0 file:bg-transparent file:text-label file:text-foreground",
+        // A field with an icon or a button inside: the box takes the look of its input.
+        "has-[input:disabled]:cursor-not-allowed has-[input:disabled]:bg-[color:color-mix(in_srgb,var(--border)_50%,transparent)] has-[input:disabled]:opacity-50 dark:has-[input:disabled]:bg-[color:color-mix(in_srgb,var(--border)_80%,transparent)]",
         "disabled:pointer-events-none disabled:cursor-not-allowed disabled:bg-[color:color-mix(in_srgb,var(--border)_50%,transparent)] disabled:opacity-50 dark:disabled:bg-[color:color-mix(in_srgb,var(--border)_80%,transparent)]",
         "aria-[invalid=true]:border-destructive",
         "dark:aria-[invalid=true]:border-[color:color-mix(in_srgb,var(--destructive)_50%,transparent)]",

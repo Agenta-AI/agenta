@@ -186,15 +186,15 @@ export const restoreSubagents = (tools: unknown[], removed: RemovedSubagent[]): 
 export const savedSubagentSlugs = (tools: unknown[]): string[] =>
     tools.map(toolReferenceSlug).filter((slug): slug is string => Boolean(slug))
 
+/** The copy of its agent's name in a reference saved before #6444, else null. */
+export const storedSubagentName = (tool: unknown): string | null => {
+    const stored = (tool as {name?: unknown} | null)?.name
+    return typeof stored === "string" && stored ? stored : null
+}
+
 /**
  * A subagent's name. The agent's CURRENT name wins: a reference saved before #6444 still carries a
  * copy that a rename never reached, and it is only a placeholder until that name resolves.
  */
-export const subagentName = (tool: unknown, currentName?: string | null): string | undefined => {
-    const stored = (tool as {name?: unknown} | null)?.name
-    return (
-        currentName ||
-        (typeof stored === "string" && stored ? stored : undefined) ||
-        toolReferenceSlug(tool)
-    )
-}
+export const subagentName = (tool: unknown, currentName?: string | null): string | undefined =>
+    currentName || storedSubagentName(tool) || toolReferenceSlug(tool)

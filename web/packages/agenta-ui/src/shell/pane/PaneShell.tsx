@@ -1,9 +1,10 @@
-import {useContext, useRef, useState, type KeyboardEvent, type ReactNode} from "react"
+import {useCallback, useContext, useRef, useState, type KeyboardEvent, type ReactNode} from "react"
 
 import {DialogScope, useDialogScope} from "../../primitives/dialog-scope"
 
 import {escapeInView, isFreeEscape} from "./escape"
 import {PaneFeaturesProvider, type PaneFeatures} from "./features"
+import {FocusKeeperProvider, useKeepsFocus} from "./focusKeeper"
 import {PaneLayoutProvider, usePaneLayout} from "./layoutContext"
 import {PaneAnnouncer} from "./PaneAnnouncer"
 import {isNarrowPane} from "./paneMode"
@@ -32,6 +33,14 @@ export function PaneShell({layout: layoutProp, features, bar, children}: PaneShe
     const framed = useContext(PaneToastContext)
     const toasts = layoutProp || !framed ? own : framed
     const [root, setRoot] = useState<HTMLDivElement | null>(null)
+    const {ref: keepsFocus, keeper} = useKeepsFocus()
+    const setRootNode = useCallback(
+        (node: HTMLDivElement | null) => {
+            setRoot(node)
+            keepsFocus(node)
+        },
+        [keepsFocus],
+    )
     const scope = useDialogScope()
     const content = useRef<HTMLDivElement>(null)
     // The bar is outside the open view, but Escape there still goes back before it closes the pane.
@@ -43,23 +52,29 @@ export function PaneShell({layout: layoutProp, features, bar, children}: PaneShe
             <PaneLayoutProvider layout={layout}>
                 <PaneToastContext.Provider value={toasts}>
                     <div
-                        ref={setRoot}
+                        ref={setRootNode}
+                        tabIndex={-1}
                         data-pane=""
                         data-part-size={partSizeOf(layout)}
-                        className="relative flex h-full min-h-0 w-full min-w-0 flex-col bg-background"
+                        className="relative flex h-full min-h-0 w-full min-w-0 flex-col bg-background outline-none"
                     >
-                        <PaneAnnouncer>
-                            {bar ? (
-                                <div className="contents" onKeyDown={leaveViewFirst}>
-                                    {bar}
-                                </div>
-                            ) : null}
-                            <DialogScope container={scope ?? root}>
-                                <div ref={content} className="flex min-h-0 min-w-0 flex-1 flex-col">
-                                    {children}
-                                </div>
-                            </DialogScope>
-                        </PaneAnnouncer>
+                        <FocusKeeperProvider value={keeper}>
+                            <PaneAnnouncer>
+                                {bar ? (
+                                    <div className="contents" onKeyDown={leaveViewFirst}>
+                                        {bar}
+                                    </div>
+                                ) : null}
+                                <DialogScope container={scope ?? root}>
+                                    <div
+                                        ref={content}
+                                        className="flex min-h-0 min-w-0 flex-1 flex-col"
+                                    >
+                                        {children}
+                                    </div>
+                                </DialogScope>
+                            </PaneAnnouncer>
+                        </FocusKeeperProvider>
                         <PaneToaster />
                     </div>
                 </PaneToastContext.Provider>

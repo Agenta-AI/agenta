@@ -59,6 +59,10 @@ const focusFirstAnswer = (event: Event) => {
     ;(first ?? dialog).focus({preventScroll: true})
 }
 
+/** An open select, menu or popover. One that still leaves the screen is "closed". */
+const OPEN_LIST =
+    ':is([role="listbox"], [role="menu"], [data-radix-popper-content-wrapper] > *)[data-state="open"]'
+
 /** Outside the dialog nothing takes the pointer: a press there must not take the focus with it. */
 const OutsideClicks = ({onClick}: {onClick?: () => void}) => {
     const act = React.useRef(onClick)
@@ -69,15 +73,22 @@ const OutsideClicks = ({onClick}: {onClick?: () => void}) => {
             target === document.body ||
             (target instanceof Element &&
                 target.closest('[data-slot="alert-dialog-overlay"]') !== null)
+        // A press that closes a list is not an answer. Read before the list closes itself.
+        let closesList = false
+        const press = () => {
+            closesList = document.querySelector(OPEN_LIST) !== null
+        }
         const keepFocus = (event: MouseEvent) => {
             if (isOutside(event)) event.preventDefault()
         }
         const answer = (event: MouseEvent) => {
-            if (isOutside(event)) act.current?.()
+            if (isOutside(event) && !closesList) act.current?.()
         }
+        window.addEventListener("pointerdown", press, true)
         document.addEventListener("mousedown", keepFocus)
         document.addEventListener("click", answer)
         return () => {
+            window.removeEventListener("pointerdown", press, true)
             document.removeEventListener("mousedown", keepFocus)
             document.removeEventListener("click", answer)
         }

@@ -15,14 +15,17 @@ import {atom} from "jotai"
 import {useFamilyMap} from "../hooks/useFamilyMap"
 
 import {toolReferenceSlug} from "./itemDescriptors"
-import {savedSubagentSlugs, subagentName} from "./subagentReference"
+import {savedSubagentSlugs, storedSubagentName, subagentName} from "./subagentReference"
 
 export interface SubagentFacts {
-    name: string
+    /** The saved name while the current one loads; null when there is none. */
+    name: string | null
+    /** `name`, or "Subagent". */
+    label: string
     icon: AgentIconSelection | null
     /** The catalog says the workflow is not an agent. False while it does not answer. */
     notAnAgent: boolean
-    /** The name can still change, so nothing shows it yet. */
+    /** `name` can still change. */
     nameLoading: boolean
 }
 
@@ -50,12 +53,10 @@ export const ResolvedSubagents = ({bridge, tools, children}: ResolvedSubagentsPr
                 {children}
             </FromCatalog>
         )
-    return children((tool) => ({
-        name: subagentName(tool) ?? fallback,
-        icon: null,
-        notAnAgent: false,
-        nameLoading: false,
-    }))
+    return children((tool) => {
+        const name = subagentName(tool) ?? fallback
+        return {name, label: name, icon: null, notAnAgent: false, nameLoading: false}
+    })
 }
 
 const FromCatalog = ({
@@ -81,11 +82,16 @@ const FromCatalog = ({
     return children((tool) => {
         const entry = bySlug[toolReferenceSlug(tool) ?? ""]
         const id = entry?.workflowId ?? ""
+        const nameLoading = loading || Boolean(nameLoadingById.get(id))
+        const name = nameLoading
+            ? storedSubagentName(tool)
+            : (subagentName(tool, nameById.get(id)) ?? fallback)
         return {
-            name: subagentName(tool, nameById.get(id)) ?? fallback,
+            name,
+            label: name ?? fallback,
             icon: iconById.get(id) ?? null,
             notAnAgent: Boolean(entry?.type) && entry?.type !== "agent",
-            nameLoading: loading || Boolean(nameLoadingById.get(id)),
+            nameLoading,
         }
     })
 }

@@ -551,7 +551,8 @@ export const AgentTemplateControl = memo(function AgentTemplateControl({
         }),
         mcp: agentMcpSection({
             t,
-            hasMcp: Boolean(fields?.mcps) && mh.mcpSupported,
+            hasMcp: Boolean(fields?.mcps) && (mh.mcpSupported || mh.catalogFailure !== null),
+            catalogFailure: mh.catalogFailure,
             fieldTitle,
             disabled,
             mcpServers,

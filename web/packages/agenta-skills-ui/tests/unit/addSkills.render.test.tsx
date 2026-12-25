@@ -3,9 +3,10 @@ import {act, useState} from "react"
 
 import {PaneShell} from "@agenta/ui/pane"
 import {defineView, useViewStack, ViewStackHost} from "@agenta/ui/view-stack"
-import {atom} from "jotai"
+import {atom, Provider} from "jotai"
 import {expect, it, vi} from "vitest"
 
+const {load} = vi.hoisted(() => ({load: {failed: false, refetch: vi.fn()}}))
 vi.mock("@agenta/entity-ui/drill-in", async () => (await import("./drillInMock")).drillInMock)
 vi.mock("@agenta/skills/state", () => {
     const skills = ["alpha", "beta", "gamma"].map((name) => ({
@@ -14,8 +15,13 @@ vi.mock("@agenta/skills/state", () => {
         skill_name: name,
     }))
     return {
-        skillsResolveDataAtom: atom(skills),
-        skillsResolveQueryAtom: atom({isPending: false, isError: false}),
+        skillsResolveDataAtom: atom(() => (load.failed ? [] : skills)),
+        skillsResolveQueryAtom: atom(() => ({
+            isPending: false,
+            isError: load.failed,
+            isFetching: false,
+            refetch: load.refetch,
+        })),
     }
 })
 
@@ -41,16 +47,19 @@ const Opener = () => {
     const stack = useViewStack()
     return <button onClick={() => void stack.open(view, {}, {kind: "project"})}>open</button>
 }
-const open = async () => {
+const open = async (shown = "Add beta") => {
     await render(
-        <PaneShell layout={{kind: "docked", size: "regular"}}>
-            <ViewStackHost rootTitle="Agent">
-                <Opener />
-            </ViewStackHost>
-        </PaneShell>,
+        // A new store: the registry is read again.
+        <Provider>
+            <PaneShell layout={{kind: "docked", size: "regular"}}>
+                <ViewStackHost rootTitle="Agent">
+                    <Opener />
+                </ViewStackHost>
+            </PaneShell>
+        </Provider>,
     )
     await press("open")
-    await until(() => button("Add beta"))
+    await until(() => button(shown))
 }
 
 it("keeps the search field while the search hides the added skills, and all skills", async () => {
@@ -69,4 +78,14 @@ it("moves the focus to the other group when the last row of a group leaves", asy
     await press("Remove alpha")
     expect(button("Add alpha")).toBeDefined()
     expect(document.activeElement?.closest("[data-group-row]")?.textContent).toContain("beta")
+})
+
+it("a registry that did not load is the centred error, and Retry reads it again", async () => {
+    load.failed = true
+    await open("Retry")
+    const error = document.querySelector('[role="alert"][data-slot="empty"]')
+    expect(error?.textContent).toContain("Could not load skills")
+    await press("Retry")
+    expect(load.refetch).toHaveBeenCalledOnce()
+    load.failed = false
 })

@@ -4,7 +4,7 @@ import {ListRowSkeleton} from "@agenta/ui/composed"
 import {SkeletonBlock} from "@agenta/ui/ui"
 
 /** One row of a section while it loads. The first one also says so to a screen reader. */
-export const LoadingRow = ({index, label}: {index: number; label: string}) => (
+const LoadingRow = ({index, label}: {index: number; label: string}) => (
     <>
         <ListRowSkeleton index={index} />
         {index === 0 ? (

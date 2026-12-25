@@ -20,6 +20,7 @@ import {FileCodeIcon, FileIcon, FilePlusIcon, UploadSimpleIcon} from "@phosphor-
 
 import {baseOf, dirOf, isMarkdownPath} from "./skillDraft"
 import {SkippedFilesBanner, type LeftOutFile} from "./SkippedFilesBanner"
+import type {OpenSkillFile} from "./useSkillFiles"
 
 /** The skill's own file: always first, never renamed or removed. */
 const SKILL_MD = "SKILL.md"
@@ -63,7 +64,7 @@ export interface SkillFilesPanelProps {
     readOnly: boolean
     /** The open file; null is SKILL.md. */
     openPath: string | null
-    onOpen: (path: string | null) => void
+    onOpen: OpenSkillFile
     onMove: (from: string, to: string) => void
     /** Removes a file, with Undo. */
     onRemove: (path: string) => void
@@ -133,7 +134,7 @@ export const SkillFilesPanel = memo(function SkillFilesPanel({
         }
         setNotice(null)
         onFiles((current) => [...current, {path, content: ""}])
-        onOpen(path)
+        onOpen(path, {focus: true})
     }
 
     const tree = (

@@ -305,10 +305,7 @@ function ToolGroups({
                                     query: query.trim(),
                                 })}
                                 description={t("entityUi.permissionDrawer.tryAnotherName")}
-                                action={{
-                                    label: t("entityUi.permissionDrawer.clearSearch"),
-                                    onSelect: () => setQuery(""),
-                                }}
+                                action={{clearSearch: () => setQuery("")}}
                             />
                         ) : (
                             <ListGroup aria-label={label} lines={lines}>

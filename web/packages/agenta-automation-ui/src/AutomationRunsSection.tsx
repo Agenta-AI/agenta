@@ -1,8 +1,8 @@
 import {useMemo} from "react"
 
 import {formatNextRun, type TriggerDelivery} from "@agenta/entities/gatewayTrigger"
-import {scheduleTextNow} from "@agenta/entity-ui/gatewayTrigger"
-import {createT, formatDate, textVersionAtom, useT} from "@agenta/i18n"
+import {nextRunDate, scheduleTextNow} from "@agenta/entity-ui/gatewayTrigger"
+import {createT, textVersionAtom, useT} from "@agenta/i18n"
 import automationsEditorCatalog from "@agenta/i18n/catalogs/automations.editor"
 import automationsPanelCatalog from "@agenta/i18n/catalogs/automations.panel"
 import automationsScreensCatalog from "@agenta/i18n/catalogs/automations.screens"
@@ -125,12 +125,7 @@ const useNextRun = (automation: Automation): string => {
             ...scheduleTextNow(),
             nextRun: (date, time, relative) =>
                 tNow("automations.editor.nextRunAt", {
-                    date: formatDate(date, {
-                        weekday: "short",
-                        month: "short",
-                        day: "numeric",
-                        timeZone: "UTC",
-                    }),
+                    date: nextRunDate(date),
                     time,
                     relative,
                 }),

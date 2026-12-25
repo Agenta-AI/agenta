@@ -62,9 +62,13 @@ const TriggerCatalogViewBody = ({
     for (const {integration_key: key} of accounts) perApp.set(key, (perApp.get(key) ?? 0) + 1)
 
     const term = search.trim().toLowerCase()
-    const apps = integrations.filter(
-        ({name, key}) => !perApp.has(key) && `${name} ${key}`.toLowerCase().includes(term),
-    )
+    // Until the connections are read, any app can be a connected one.
+    const loading = catalog.isLoading || connections.isLoading
+    const apps = connections.isLoading
+        ? []
+        : integrations.filter(
+              ({name, key}) => !perApp.has(key) && `${name} ${key}`.toLowerCase().includes(term),
+          )
     const more = catalog.hasNextPage && !catalog.failed
     const end = useLoadAtEnd(more && !catalog.isFetchingNextPage, requestMore)
     const hasConnections = connections.isLoading || connections.failed || accounts.length > 0
@@ -130,7 +134,7 @@ const TriggerCatalogViewBody = ({
                 >
                     {newApps}
                 </GroupLabel>
-                {!apps.length && !catalog.isLoading && !catalog.failed && !more ? (
+                {!apps.length && !loading && !catalog.failed && !more ? (
                     <EmptyBlock
                         icon={<MagnifyingGlass />}
                         title={t("entityUi.triggerConnect.noAppsMatch", {query: search.trim()})}
@@ -165,7 +169,7 @@ const TriggerCatalogViewBody = ({
                                 onRetry={() => void catalog.retry()}
                                 retrying={catalog.retrying}
                             />
-                        ) : catalog.isLoading ? (
+                        ) : loading ? (
                             [0, 1, 2, 3, 4, 5].map((index) => (
                                 <ListRowSkeleton key={index} index={index} />
                             ))

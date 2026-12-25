@@ -23,8 +23,8 @@ const buildSlackInstallUrl = (projectId: string): string => {
     return `${getApiUrl()}/channels/catalog/channels/slack/install/?${params.toString()}`
 }
 
-/** The waits between tries of the first read, about a minute in all: an API restart takes ~35 s. */
-const FIRST_READ_RETRY_DELAYS_MS = [1_000, 2_000, 4_000, 8_000, 15_000, 30_000]
+/** The wait before the one retry of the first read, as the query client does for other reads. */
+const FIRST_READ_RETRY_DELAY_MS = 1_000
 
 /** Names each connection's answering agent from the current roster, keeping shared rows shared. */
 const withAgentNames = (
@@ -129,31 +129,20 @@ export const useAgentChannels = (
 
     useEffect(() => {
         if (!enabled) return
-        let alive = true
         startLoading()
-        // The first read asks again on failure: right after the API restarts, the proxy fails
-        // the call until the API serves again, and a later try works.
-        const readWithRetries = async () => {
-            for (let attempt = 0; alive; attempt++) {
-                const last = attempt >= FIRST_READ_RETRY_DELAYS_MS.length
-                // The sequence this attempt's read takes. A later read ("Try again", an action,
-                // opening the panel) owns the state from then on, so this loop stops.
-                const seq = reloadSeq.current + 1
-                try {
-                    await read(last)
-                    return
-                } catch {
-                    if (last || seq !== reloadSeq.current) return
-                    await new Promise((resolve) =>
-                        setTimeout(resolve, FIRST_READ_RETRY_DELAYS_MS[attempt]),
-                    )
-                    if (seq !== reloadSeq.current) return
-                }
+        const firstRead = async () => {
+            // A later read or an unmount takes the sequence, and then no retry follows.
+            const seq = reloadSeq.current + 1
+            try {
+                await read(false)
+            } catch {
+                if (seq !== reloadSeq.current) return
+                await new Promise((resolve) => setTimeout(resolve, FIRST_READ_RETRY_DELAY_MS))
+                if (seq === reloadSeq.current) await read(true).catch(() => null)
             }
         }
-        void readWithRetries().finally(endLoading)
+        void firstRead().finally(endLoading)
         return () => {
-            alive = false
             reloadSeq.current++
         }
     }, [read, enabled, startLoading, endLoading])

@@ -43,7 +43,11 @@ export function PaneRoot({segments, children}: PaneRootProps) {
             )}
             <InnerViewContext.Provider value={setHeader}>
                 <PaneFooterSlotContext.Provider value={slot}>
-                    <div data-view-body="" className="flex min-h-0 min-w-0 flex-1 flex-col">
+                    <div
+                        tabIndex={-1}
+                        data-view-body=""
+                        className="flex min-h-0 min-w-0 flex-1 flex-col outline-none"
+                    >
                         {children}
                     </div>
                 </PaneFooterSlotContext.Provider>

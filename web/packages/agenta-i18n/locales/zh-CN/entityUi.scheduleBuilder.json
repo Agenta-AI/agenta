@@ -25,5 +25,6 @@
     "add": "添加",
     "hoursChip": "{{hours}} 小时",
     "cronPlaceholder": "分 时 日 月 星期 (UTC)",
-    "timesConflict": "{{first}} 和 {{second}} 不能放在同一个计划中。请添加第二个计划。"
+    "timesConflict": "{{first}} 和 {{second}} 不能放在同一个计划中。请添加第二个计划。",
+    "timesDuplicate": "{{time}} 已在计划中。"
 }

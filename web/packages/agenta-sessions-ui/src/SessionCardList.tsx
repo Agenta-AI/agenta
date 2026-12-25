@@ -5,7 +5,7 @@
  * come from `useSessionCardList` (waiting → pinned → recent) and `useSessionPins`; the host
  * supplies only its verbs: how a row opens, and its context-menu entries.
  */
-import {useCallback, useMemo, type ReactNode} from "react"
+import {useCallback, useMemo, useRef, type ReactNode} from "react"
 
 import {useT} from "@agenta/i18n"
 import sessionsRowsCatalog from "@agenta/i18n/catalogs/sessions.rows"
@@ -18,7 +18,7 @@ import {
 import type {SessionTreeRow} from "@agenta/sessions/tree"
 import {timeAgo} from "@agenta/shared/utils"
 import {SimpleTooltip} from "@agenta/ui/composed"
-import {SkeletonBlock, Spinner} from "@agenta/ui/ui"
+import {GlideList, SkeletonBlock, Spinner} from "@agenta/ui/ui"
 import {ArrowRightIcon, ChatCircleIcon, ChatsIcon, LightningIcon} from "@phosphor-icons/react"
 import clsx from "clsx"
 import {AnimatePresence, MotionConfig, motion} from "motion/react"
@@ -134,7 +134,12 @@ const Row = ({
         () => (onRenameRow ? (name: string) => onRenameRow(vm, name) : undefined),
         [onRenameRow, vm],
     )
-    const rename = useInlineRename({current: vm.title, onCommit: onRename ?? (async () => false)})
+    const titleRef = useRef<HTMLButtonElement>(null)
+    const rename = useInlineRename({
+        current: vm.title,
+        onCommit: onRename ?? (async () => false),
+        returnFocusRef: titleRef,
+    })
 
     const onSelect = useCallback(
         (key: string) => {
@@ -151,10 +156,10 @@ const Row = ({
         // it lines up with the menu's own New session and Sessions rows.
         <div
             onClick={() => onOpenRow(vm)}
+            // The open session: the fill rests on it, same weight as the other rows.
+            data-selected-row={active || undefined}
             className={clsx(
-                "group relative box-border flex h-8 w-full cursor-pointer select-none items-center gap-2 rounded-sm px-2 text-label",
-                // The open session: the selected fill, same weight as the other rows.
-                active ? "bg-secondary text-foreground" : "text-foreground hover:bg-accent",
+                "ag-menu-row group relative box-border flex h-8 w-full cursor-pointer select-none items-center gap-2 rounded-sm px-2 text-label text-foreground",
                 // focus-ring-inset (focus.css) on the row while its title button has keyboard focus.
                 "has-[button:focus-visible]:outline-2 has-[button:focus-visible]:-outline-offset-2 has-[button:focus-visible]:outline-solid has-[button:focus-visible]:outline-[var(--ring)]",
             )}
@@ -183,6 +188,7 @@ const Row = ({
                         </span>
                     ) : (
                         <button
+                            ref={titleRef}
                             type="button"
                             onClick={(event) => {
                                 event.stopPropagation()
@@ -240,6 +246,7 @@ const Row = ({
                 </span>
             ) : (
                 <button
+                    ref={titleRef}
                     type="button"
                     onClick={(event) => {
                         event.stopPropagation()
@@ -333,6 +340,7 @@ export const SessionCardList = ({
 }: SessionCardListProps) => {
     const t = useT(sessionsRowsCatalog)
     const compact = density === "compact"
+    const List = compact ? GlideList : "div"
     const list = useSessionCardList(listArgs)
     const {toggle: togglePin} = useSessionPins()
     // An agent-scoped list is already one agent's — naming it on every row restates the heading.
@@ -468,7 +476,7 @@ export const SessionCardList = ({
             {/* `bg-inherit` so the sticky group headings below have an opaque surface to inherit:
                 without it they resolve to transparent and rows scroll visibly THROUGH them. The
                 host states the real colour on the scroll container; this only passes it down. */}
-            <div className="bg-inherit flex grow flex-col">
+            <List className="bg-inherit flex grow flex-col">
                 {/* Flat children: AnimatePresence tracks direct keyed children, so the headings
                     and rows must not hide inside fragments or exits are lost. */}
                 <AnimatePresence initial={false}>{flat}</AnimatePresence>
@@ -487,7 +495,7 @@ export const SessionCardList = ({
                         <ArrowRightIcon size={12} />
                     </button>
                 ) : null}
-            </div>
+            </List>
         </MotionConfig>
     )
 }

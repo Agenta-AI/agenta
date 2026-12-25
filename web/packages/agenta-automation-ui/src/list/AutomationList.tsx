@@ -3,8 +3,13 @@ import {useRef, useState} from "react"
 import {useT} from "@agenta/i18n"
 import automationsPanelCatalog from "@agenta/i18n/catalogs/automations.panel"
 import automationsScreensCatalog from "@agenta/i18n/catalogs/automations.screens"
-import commonCatalog from "@agenta/i18n/catalogs/common"
-import {Banner, EmptyBlock, GroupLabel, ListGroup, type GroupLabelAction} from "@agenta/ui/composed"
+import {
+    EmptyBlock,
+    ErrorBlock,
+    GroupLabel,
+    ListGroup,
+    type GroupLabelAction,
+} from "@agenta/ui/composed"
 import {useSwapsIn} from "@agenta/ui/hooks"
 import {PanePinnedAction, useIsPanePhone, type PaneLoad} from "@agenta/ui/pane"
 import {cn} from "@agenta/ui/ui"
@@ -43,7 +48,7 @@ const isEmpty = (load: PaneLoad<Automation[]>) => load.kind === "ready" && load.
 
 /** An agent's automations: its schedules, then its app triggers. */
 export const AutomationList = ({load, onAdd, page, ...row}: AutomationListProps) => {
-    const t = useT(automationsPanelCatalog, automationsScreensCatalog, commonCatalog)
+    const t = useT(automationsPanelCatalog, automationsScreensCatalog)
     const phone = useIsPanePhone()
     const actions = useAutomationRowActions()
     const [deleting, setDeleting] = useState<Automation | null>(null)
@@ -106,9 +111,12 @@ export const AutomationList = ({load, onAdd, page, ...row}: AutomationListProps)
             ) : null}
         </>
     )
-    const retries = [schedules, events].flatMap((each) =>
-        each.kind === "error" ? [each.onRetry] : [],
-    )
+    // One read under both lists (the agent) is asked for once.
+    const retries = [
+        ...new Set(
+            [schedules, events].flatMap((each) => (each.kind === "error" ? [each.onRetry] : [])),
+        ),
+    ]
     const emptyBlock = {
         icon: <Lightning />,
         title: t("automations.panel.noAutomations"),
@@ -118,18 +126,12 @@ export const AutomationList = ({load, onAdd, page, ...row}: AutomationListProps)
     return (
         <>
             {schedulesFailed && eventsFailed && page && retries.length ? (
-                <Banner
-                    tone="destructive"
-                    actions={[
-                        {
-                            label: t("common.retry"),
-                            onSelect: () => retries.forEach((retry) => retry()),
-                            busy: isRetrying([schedules, events]),
-                        },
-                    ]}
-                >
-                    {t("automations.screens.loadFailed")}
-                </Banner>
+                // The lists are the whole page.
+                <ErrorBlock
+                    title={t("automations.screens.loadFailed")}
+                    onRetry={() => retries.forEach((retry) => retry())}
+                    retrying={isRetrying([schedules, events])}
+                />
             ) : schedulesFailed && eventsFailed ? (
                 <ListGroup label={all}>
                     <AutomationFailedRow

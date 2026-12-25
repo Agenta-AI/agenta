@@ -7,13 +7,12 @@ import {
     type SectionMarks,
 } from "@agenta/entity-ui/drill-in"
 import {useT} from "@agenta/i18n"
-import agentLayoutPanelCatalog from "@agenta/i18n/catalogs/agentLayout.panel"
 import agentSidebarCatalog from "@agenta/i18n/catalogs/agentSidebar"
 import automationsEditorCatalog from "@agenta/i18n/catalogs/automations.editor"
 import builderPageCatalog from "@agenta/i18n/catalogs/builder.page"
 import schemaControlsCatalog from "@agenta/i18n/catalogs/entityUi.schemaControls"
 import {sessionRowVm} from "@agenta/sessions/row"
-import {PaneBody, PaneInnerView, PaneRoot, PaneSegments, paneTabId} from "@agenta/ui/pane"
+import {PaneBody, PaneInnerView} from "@agenta/ui/pane"
 import {Plus} from "@phosphor-icons/react"
 
 import {AccessTab} from "../agent-layout/AccessTab"
@@ -25,6 +24,7 @@ import {useConfigurationRevision} from "../agent-pages/useConfigurationRevision"
 import {ConfigPane} from "../chat/ConfigPane"
 import {useTriggerTestRun} from "../chat/useTriggerTestRun"
 
+import {AgentPaneFrame, agentPaneTabId, usePaneTabLabel, type PaneTab} from "./AgentPaneFrame"
 import {useBuilderPane} from "./builderPaneContext"
 import {ConfigSectionScreen} from "./ConfigSectionScreen"
 import {followAction} from "./followBuilder"
@@ -37,13 +37,6 @@ import type {PaneSessionRequest} from "./paneSessionRequest"
 import {PaneSessions, usePaneSessionPick} from "./PaneSessions"
 import {ReportPaneView} from "./ReportPaneView"
 
-/** The pane tabs of an agent tab (B03): the Configuration tabs, then Drives and Sessions. */
-const PANE_TABS = ["agent", "automations", "channels", "access", "drives", "sessions"] as const
-type PaneTab = (typeof PANE_TABS)[number]
-
-/** The id of the body that the segments control. */
-const AGENT_PANE_BODY_ID = "builder-agent-body"
-
 /**
  * One agent tab of the builder page's pane: a row of pane tabs over the same views as the right
  * panel and the agent pages, with the same data. It opens on Agent. Only the open pane tab is
@@ -52,6 +45,7 @@ const AGENT_PANE_BODY_ID = "builder-agent-body"
 export const AgentPane = ({
     agentId,
     agentName = "",
+    initialTab = "agent",
     builderSaveToolCallId = null,
     builderSaveRevisionId = null,
     changedSections,
@@ -68,6 +62,7 @@ export const AgentPane = ({
     agentId: string
     /** Names the first crumb of the session list. */
     agentName?: string
+    initialTab?: PaneTab
     /** The tool call of the builder's latest save of this agent in this visit; the pane follows it. */
     builderSaveToolCallId?: string | null
     /** The revision that save made; the pane shows it unless a form still edits the held one. */
@@ -92,12 +87,12 @@ export const AgentPane = ({
 }) => {
     const t = useT(
         builderPageCatalog,
-        agentLayoutPanelCatalog,
         agentSidebarCatalog,
         schemaControlsCatalog,
         automationsEditorCatalog,
     )
-    const [tab, setTab] = useState<PaneTab>("agent")
+    const label = usePaneTabLabel()
+    const [tab, setTab] = useState<PaneTab>(initialTab)
     const {revisionId, pin, failed, retry, retrying} = useConfigurationRevision(agentId)
     const reportRevision = useBuilderPane()?.onRevisionHeld
     useEffect(() => {
@@ -261,7 +256,7 @@ export const AgentPane = ({
                 onOpenChannels={() =>
                     void openTab("channels").then(() =>
                         // The button that asked for it is gone.
-                        document.getElementById(paneTabId(AGENT_PANE_BODY_ID, "channels"))?.focus(),
+                        document.getElementById(agentPaneTabId("channels"))?.focus(),
                     )
                 }
             />
@@ -327,13 +322,6 @@ export const AgentPane = ({
         )
     }
 
-    const label = (key: PaneTab) =>
-        key === "drives"
-            ? t("builder.page.drives")
-            : key === "sessions"
-              ? t("builder.page.sessions")
-              : t(`agentLayout.panel.${key}`)
-
     return (
         <div
             className="h-full min-h-0"
@@ -352,42 +340,23 @@ export const AgentPane = ({
                 guardRef={guardRef}
             >
                 {(section) => (
-                    <PaneRoot
-                        segments={
-                            <PaneSegments
-                                label={t("builder.page.kindAgent")}
-                                panelId={AGENT_PANE_BODY_ID}
-                                segments={PANE_TABS.map((id) => ({
-                                    id,
-                                    label: label(id),
-                                    badge:
-                                        (id === "agent" && agentDot) ||
-                                        (id === "sessions" && sessionsDot)
-                                            ? markLabel
-                                            : undefined,
-                                }))}
-                                value={tab}
-                                onChange={(id) => void openTab(id)}
-                            />
-                        }
+                    <AgentPaneFrame
+                        tab={tab}
+                        onTab={(id) => void openTab(id)}
+                        changed={[
+                            ...(agentDot ? (["agent"] as const) : []),
+                            ...(sessionsDot ? (["sessions"] as const) : []),
+                        ]}
                     >
-                        <div
-                            key={tab}
-                            id={AGENT_PANE_BODY_ID}
-                            role="tabpanel"
-                            aria-labelledby={paneTabId(AGENT_PANE_BODY_ID, tab)}
-                            className="ag-pane-swap flex min-h-0 flex-1 flex-col"
+                        <ReportPaneView section={tab === "agent" && section.shown !== null} />
+                        <ConfigSectionScreen
+                            section={tab === "agent" ? section.shown : null}
+                            rootTitle={label("agent")}
+                            onBack={section.close}
                         >
-                            <ReportPaneView section={tab === "agent" && section.shown !== null} />
-                            <ConfigSectionScreen
-                                section={tab === "agent" ? section.shown : null}
-                                rootTitle={label("agent")}
-                                onBack={section.close}
-                            >
-                                {body}
-                            </ConfigSectionScreen>
-                        </div>
-                    </PaneRoot>
+                            {body}
+                        </ConfigSectionScreen>
+                    </AgentPaneFrame>
                 )}
             </AgentConfigHost>
         </div>

@@ -42,7 +42,7 @@ import {serverErrorMessage} from "@agenta/shared/utils"
 import {McpServerMark} from "@agenta/ui/agent-icon"
 import {message} from "@agenta/ui/app-message"
 import {StatusIndicator} from "@agenta/ui/components/presentational"
-import {Segmented} from "@agenta/ui/composed"
+import {ClearSearchButton, Segmented} from "@agenta/ui/composed"
 import {
     LIST_COLUMN_WIDTH,
     ListTable,
@@ -410,11 +410,7 @@ export default function McpServersSection({
                         icon={<MagnifyingGlass size={16} />}
                         title={t("settings.shared.noMatchTitle")}
                         description={t("settings.shared.noMatchSearchBody")}
-                        action={
-                            <Button variant="outline" onClick={() => setSearch("")}>
-                                {t("common.clearSearch")}
-                            </Button>
-                        }
+                        action={<ClearSearchButton size="default" onClear={() => setSearch("")} />}
                     />
                 ) : narrowed ? (
                     // A status with no servers is an answer, not a miss: a full empty screen.

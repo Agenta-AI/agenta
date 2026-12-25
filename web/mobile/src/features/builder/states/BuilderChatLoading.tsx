@@ -7,16 +7,14 @@ import {SkeletonBlock} from "@agenta/ui/ui"
 
 import {ContentRail} from "@/components/ContentRail"
 
-import {COMPOSER_INSET} from "../../chat/composerInset"
-
 /** A builder chat before it is known, in the shape of a new chat. */
 export const BuilderChatLoading = ({
     actions = "groups",
     composer,
 }: {
     actions?: "groups" | "chips"
-    /** The composer (`BuilderComposerLoading`); its empty box while the code of the chat loads. */
-    composer?: ReactNode
+    /** `BuilderComposerLoading`, or `LazyBuilderComposer` while the code loads. */
+    composer: ReactNode
 }) => {
     const t = useT(builderPanelCatalog)
     return (
@@ -48,13 +46,7 @@ export const BuilderChatLoading = ({
                     )}
                 </ContentRail>
             </div>
-            {composer ?? (
-                <div aria-hidden className={COMPOSER_INSET}>
-                    <ContentRail>
-                        <div className="ag-composer-shell h-20.5 rounded-lg bg-background" />
-                    </ContentRail>
-                </div>
-            )}
+            {composer}
         </div>
     )
 }

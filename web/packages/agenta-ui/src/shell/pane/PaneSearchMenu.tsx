@@ -5,10 +5,10 @@ import commonCatalog from "@agenta/i18n/catalogs/common"
 import paneCatalog from "@agenta/i18n/catalogs/ui.pane"
 import {WarningCircleIcon} from "@phosphor-icons/react"
 
+import {ClearSearchButton} from "../../composed/controls/clear-search-button"
 import {LoadingButton} from "../../composed/controls/loading-button"
 import {PART} from "../../composed/layout/part-metrics"
 import {cn} from "../../foundation/utils/cn"
-import {Button} from "../../primitives/button"
 import {
     Command,
     CommandGroup,
@@ -166,9 +166,7 @@ export function PaneSearchList({
                         {needle && noMatchHint ? (
                             <span className="text-muted-foreground">{noMatchHint}</span>
                         ) : needle ? (
-                            <Button variant="secondary" size="sm" onClick={() => setQuery("")}>
-                                {t("common.clearSearch")}
-                            </Button>
+                            <ClearSearchButton variant="secondary" onClear={() => setQuery("")} />
                         ) : null}
                     </div>
                 ) : (

@@ -36,6 +36,8 @@ const {writer, fx} = vi.hoisted(() => ({
         discarded: [] as string[],
         vaultFailed: false,
         vaultRetries: 0,
+        /** What the read on open waits for. */
+        vaultRead: undefined as Promise<void> | undefined,
         setDirty: null as unknown as (dirty: boolean) => void,
     },
 }))
@@ -56,7 +58,10 @@ vi.mock("@agenta/entities/secret", async (original) => {
             loading: false,
             loadFailed: fx.vaultFailed,
             fetching: false,
-            mutate: async () => void (fx.vaultRetries += 1),
+            mutate: async () => {
+                fx.vaultRetries += 1
+                await fx.vaultRead
+            },
             handleModifyNamedSecret: async (row: Record<string, unknown>) => {
                 // A fast answer, as a local server gives: one frame after the click.
                 await new Promise((resolve) => requestAnimationFrame(resolve))
@@ -133,6 +138,10 @@ vi.mock("@agenta/editor/drill-in", async (original) => ({
 
 import {PhoneSectionsContext} from "../../src/DrillInView/SchemaControls/agentTemplate/phoneSections"
 import {useSecretsSection} from "../../src/DrillInView/SchemaControls/agentTemplate/sections/SecretsSection"
+import {
+    AgentSecretAttachmentModal,
+    type AgentSecretAttachmentModalProps,
+} from "../../src/secret/AgentSecretAttachmentModal"
 import {SecretFormDialog, type SecretFormDialogProps} from "../../src/secret/SecretFormDialog"
 import {secretAttachView} from "../../src/secret/views/secretAttachView"
 import {mcpSecretName, secretFormView} from "../../src/secret/views/secretFormView"
@@ -251,6 +260,7 @@ beforeEach(() => {
         discarded: [],
         vaultFailed: false,
         vaultRetries: 0,
+        vaultRead: undefined,
     })
 })
 
@@ -292,6 +302,20 @@ describe("Attach a secret: the list and the owner chips", () => {
         const before = fx.vaultRetries
         await click(document.querySelector('[role="alert"] button'))
         expect(fx.vaultRetries).toBe(before + 1)
+    })
+
+    it("loads as Secret and Environment variable, also with nothing cached to pick from", async () => {
+        let answer = () => undefined as void
+        Object.assign(fx, {
+            project: [],
+            own: [],
+            vaultRead: new Promise<void>((resolve) => (answer = resolve)),
+        })
+        await openIn(secretAttachView, {}, AGENT)
+        const skeleton = () => document.querySelector('[data-testid="secret-attach-skeleton"]')
+        expect(skeleton()?.children).toHaveLength(2)
+        await act(async () => answer())
+        expect(skeleton()).toBeNull()
     })
 
     it("opens on Create new secret when there is nothing to pick", async () => {
@@ -533,6 +557,7 @@ describe("Remove a secret attachment ", () => {
         )
         await click(document.querySelector('button[aria-label="Remove BILLING_API_KEY"]'))
         expect(document.body.textContent).toContain("Remove BILLING_API_KEY from this agent?")
+        expect(byText("BILLING_API_KEY", "h2 span")?.className).toContain("font-mono")
         expect(document.body.textContent).toContain("The secret stays in the project vault.")
         await click(saveButton("Remove"))
         await findByText("conflict")
@@ -595,21 +620,17 @@ describe("The secret dialog of Settings", () => {
         expect(isOff(saveButton("Save"))).toBe(false)
     })
 
-    it("a failed save's toast leaves with the dialog", async () => {
+    it("a failed save says so in the dialog, which keeps the value, and Retry saves it", async () => {
         fx.saveStatus = 500
-        await mount(
-            <PaneShell layout={{kind: "page"}}>
-                <SecretFormDialog secretId="s1" onClosed={() => undefined} />
-            </PaneShell>,
-        )
+        await show({secretId: "s1"})
         await change(document.querySelector("textarea")!, "new-value")
         await click(saveButton("Save"))
         await findByText("Retry")
-        // It stays: the dismiss at the start of the save must not take the new toast.
-        await act(async () => new Promise((resolve) => setTimeout(resolve, 400)))
-        expect(byText("Retry")).toBeTruthy()
-        await mount(<PaneShell layout={{kind: "page"}}>{null}</PaneShell>)
-        await waitFor(() => expect(byText("Retry")).toBeUndefined())
+        const alert = document.querySelector('[role="dialog"] [role="alert"]')
+        expect(document.querySelector("textarea")!.value).toBe("new-value")
+        fx.saveStatus = null
+        await click(alert?.querySelector("button"))
+        await waitFor(() => expect(fx.saved).toHaveLength(1))
     })
 
     it.each([
@@ -623,6 +644,41 @@ describe("The secret dialog of Settings", () => {
         await click(saveButton("Create secret"))
         await waitFor(() => expect(fx.saved).toHaveLength(1))
         expect(fx.saved[0]!.ownerKind).toBe(ownerKind)
+    })
+})
+
+describe("Attach a secret from the chat", () => {
+    it("a failed attach says so on top of the form, which stays, and Retry sends it again", async () => {
+        const commitBinding = vi
+            .fn<AgentSecretAttachmentModalProps["commitBinding"]>()
+            .mockRejectedValueOnce(
+                Object.assign(new Error(), {statusCode: 409, body: {detail: "conflict"}}),
+            )
+            .mockResolvedValue({revisionId: "rev-2"})
+        const onClose = vi.fn()
+        await mount(
+            <AgentSecretAttachmentModal
+                open
+                onClose={onClose}
+                agentName="Billing agent"
+                bindings={[]}
+                baseRevisionId="rev-1"
+                defaultOwner="project"
+                commitBinding={commitBinding}
+            />,
+        )
+        await choose(secretSelect(), "billing-prod")
+        await change(envField(), "BILLING")
+        await click(saveButton("Attach"))
+        await findByText("conflict")
+        const failure = document.querySelector("[data-pane-dialog] [data-dialog-failure]")
+        expect(failure?.textContent).toContain("conflict")
+        expect(failure?.previousElementSibling).toBeNull()
+        expect(envField().value).toBe("BILLING")
+        expect(onClose).not.toHaveBeenCalled()
+        await click(failure?.querySelector("button"))
+        expect(commitBinding).toHaveBeenCalledTimes(2)
+        expect(onClose).toHaveBeenCalledOnce()
     })
 })
 

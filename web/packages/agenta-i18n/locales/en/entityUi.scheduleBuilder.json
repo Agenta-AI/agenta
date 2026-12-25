@@ -25,5 +25,6 @@
     "add": "Add",
     "hoursChip": "{{hours}}h",
     "cronPlaceholder": "minute hour day month weekday (UTC)",
-    "timesConflict": "{{first}} and {{second}} cannot be in one schedule. Add a second schedule instead."
+    "timesConflict": "{{first}} and {{second}} cannot be in one schedule. Add a second schedule instead.",
+    "timesDuplicate": "{{time}} is already in the schedule."
 }

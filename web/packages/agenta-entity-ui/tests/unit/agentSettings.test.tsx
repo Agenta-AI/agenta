@@ -12,6 +12,7 @@ const fixture = vi.hoisted(() => ({
     overlay: null as Record<string, unknown> | null,
     revision: null as string | null,
     opened: [] as string[],
+    catalogFailure: null as {retrying: boolean; onRetry: () => void} | null,
 }))
 
 vi.mock("@agenta/shared/api", async (original) => ({
@@ -41,7 +42,7 @@ vi.mock("@agenta/entities/workflow", async (original) => {
         },
         workflowBuildKitOverlayAtomFamily: () => overlay,
         harnessCapabilitiesAtomFamily: () => capabilities,
-        harnessCatalogFailedAtom: atom(false),
+        harnessCatalogFailureAtom: atom(() => fixture.catalogFailure),
     }
 })
 vi.mock("../../src/DrillInView/components/MoleculeDrillInContext", async (original) => ({
@@ -110,14 +111,14 @@ const writes = vi.fn()
 
 async function mount(
     value: Record<string, unknown> = saved(),
-    options: {disabled?: boolean; environments?: string[]} = {},
+    options: {disabled?: boolean; environments?: string[]; schema?: SchemaProperty} = {},
 ) {
     function Host() {
         const [config, setConfig] = useState<Record<string, unknown>>(value)
         live = config
         return (
             <AgentTemplateControl
-                schema={schema(options.environments)}
+                schema={options.schema ?? schema(options.environments)}
                 value={config}
                 disabled={options.disabled}
                 onChange={(next) => {
@@ -173,6 +174,7 @@ beforeEach(() => {
     fixture.overlay = null
     fixture.revision = null
     fixture.opened = []
+    fixture.catalogFailure = null
     writes.mockClear()
     store = createStore()
     host = document.createElement("div")
@@ -229,6 +231,33 @@ describe("shared agent settings", () => {
         expect(keys.indexOf("secrets")).toBeGreaterThan(-1)
         expect(keys.indexOf("secrets")).toBeLessThan(keys.indexOf("permissions"))
         expect(keys.at(-1)).toBe("advanced")
+    })
+
+    it("keeps the MCP servers section with an error while the harness catalog is not there", async () => {
+        const onRetry = vi.fn()
+        const withMcp: SchemaProperty = {
+            type: "object",
+            properties: {
+                harness: {
+                    type: "object",
+                    properties: {kind: {type: "string", "x-ag-harness-ref": "harnesses"}},
+                },
+                mcps: {type: "array"},
+            },
+        }
+        fixture.revision = "saved-revision"
+        fixture.catalogFailure = {retrying: false, onRetry}
+        await mount(saved(), {schema: withMcp})
+        expect(section("mcp")!.textContent).toContain("Could not load MCP servers")
+        await click(
+            [...section("mcp")!.querySelectorAll("button")].find(
+                (button) => button.textContent === "Retry",
+            ),
+        )
+        expect(onRetry).toHaveBeenCalledOnce()
+        // The schema has no such field: no section, whatever the catalog says.
+        await mount()
+        expect(section("mcp")).toBeNull()
     })
 
     it("does not normalize an invalid sandbox on a disabled surface", async () => {

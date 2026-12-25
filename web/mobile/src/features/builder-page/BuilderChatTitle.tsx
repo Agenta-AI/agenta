@@ -1,4 +1,4 @@
-import {useCallback, useMemo, useState} from "react"
+import {useCallback, useMemo, useRef, useState} from "react"
 
 import type {SessionStream} from "@agenta/entities/session"
 import {useT} from "@agenta/i18n"
@@ -155,7 +155,13 @@ export const BuilderChatTitle = ({
         },
         [commitRename, showFailure, t, target],
     )
-    const rename = useInlineRename({current: session?.name, onCommit: saveName, errorText: null})
+    const menuRef = useRef<HTMLButtonElement>(null)
+    const rename = useInlineRename({
+        current: session?.name,
+        onCommit: saveName,
+        errorText: null,
+        returnFocusRef: menuRef,
+    })
     const shownTitle = savingName ?? title
     const entries = actions.menuItems(target)
     const actionsLabel = t("sessions.rows.actionsFor", {name: shownTitle})
@@ -170,6 +176,7 @@ export const BuilderChatTitle = ({
                 />
             ) : (
                 <SessionRowMenu
+                    triggerRef={menuRef}
                     entries={session ? entries : entries.map(withoutOwnerVerbs)}
                     // "Rename" mounts the input once the menu has closed (the menu's deferred select).
                     onSelect={(key) =>

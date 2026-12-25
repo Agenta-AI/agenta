@@ -88,6 +88,7 @@ export const AgentMenu = ({
     // The field mounts after the menu closes, so the menu's focus return does not blur it.
     const {
         rename: inline,
+        triggerRef,
         startFromMenu,
         handleCloseAutoFocus,
     } = useAgentInlineRename({id: agentId, name})
@@ -207,7 +208,7 @@ export const AgentMenu = ({
                 <DropdownMenu>
                     {/* The full name on hover: a narrow column cuts it first. */}
                     <SimpleTooltip title={more ? moreLabel : name}>
-                        <DropdownMenuTrigger asChild>
+                        <DropdownMenuTrigger asChild ref={triggerRef}>
                             {more ? (
                                 <Button variant="ghost" size="icon-sm" aria-label={moreLabel}>
                                     <DotsIcon aria-hidden />

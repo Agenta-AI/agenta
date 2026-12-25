@@ -385,6 +385,24 @@ describe("AgentEmbedPanel", () => {
 
     const openSection = (name: string) => click(byTestId(`agent-embed-${name}-section-toggle`))
 
+    it("keeps the error up, with its button off, while Try again reads", async () => {
+        const client = makeClient({
+            queryChannelConnections: vi
+                .fn()
+                .mockRejectedValueOnce({statusCode: 500})
+                .mockImplementation(() => new Promise(() => undefined)),
+        })
+        await render(panel(client))
+        const again = () => container.querySelector("button")
+        expect(container.querySelector("[role=alert]")).not.toBeNull()
+
+        await act(async () => again()?.click())
+        await act(async () => new Promise((resolve) => setTimeout(resolve, 0)))
+        expect(client.queryChannelConnections).toHaveBeenCalledTimes(2)
+        expect(container.querySelector("[role=alert]")).not.toBeNull()
+        expect(again()?.disabled).toBe(true)
+    })
+
     it("lists the agent's embeds with their domains and opens one", async () => {
         const onOpen = vi.fn()
         const client = makeClient({

@@ -27,6 +27,12 @@ import {subagentView} from "../../src/DrillInView/SchemaControls/agentTemplate/v
 
 import {byText, change, click, findByText, findCurrentCrumb, waitFor} from "./domHelpers"
 
+globalThis.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+}
+
 const {writer, listeners} = vi.hoisted(() => ({
     listeners: new Set<() => void>(),
     writer: {
@@ -238,6 +244,25 @@ describe("Add subagents view", () => {
         await waitFor(() => expect(tools().map((tool) => tool.slug)).toEqual(["email-writer"]))
         // A picker: no Save (the header's back leaves).
         expect(byText("Save")).toBeUndefined()
+    })
+
+    it("adding with the keyboard keeps the focus in the view", async () => {
+        await openIn(subagentAddView, {})
+        await findCurrentCrumb("Add subagents")
+        await findByText("Lead finder")
+        for (;;) {
+            const add = document.querySelector<HTMLElement>('button[aria-label^="Add "]')
+            if (!add) break
+            const label = add.getAttribute("aria-label")
+            await act(async () => add.focus())
+            await click(add)
+            await waitFor(() =>
+                expect(document.querySelector(`button[aria-label="${label}"]`)).toBeNull(),
+            )
+            await waitFor(() =>
+                expect(document.activeElement?.closest("[data-group-row]")).toBeTruthy(),
+            )
+        }
     })
 
     it("a failed agent list is an error with Retry, not No agents yet", async () => {

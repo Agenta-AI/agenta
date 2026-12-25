@@ -1,8 +1,5 @@
-import {useRef} from "react"
-
 import {useT} from "@agenta/i18n"
 import builderPanelCatalog from "@agenta/i18n/catalogs/builder.panel"
-import commonCatalog from "@agenta/i18n/catalogs/common"
 import {EmptyBlock, ListGroup, ListGroupSkeleton, SearchInput} from "@agenta/ui/composed"
 import {PaneBody} from "@agenta/ui/pane"
 import {ChatCircle, MagnifyingGlass} from "@phosphor-icons/react"
@@ -39,8 +36,7 @@ export const ChatHistoryList = ({
     emptyText,
     onNewChat,
 }: ChatHistoryListProps) => {
-    const t = useT(builderPanelCatalog, commonCatalog)
-    const field = useRef<HTMLInputElement>(null)
+    const t = useT(builderPanelCatalog)
 
     let body
     if (failed)
@@ -66,13 +62,7 @@ export const ChatHistoryList = ({
                 icon={<MagnifyingGlass aria-hidden />}
                 title={t("builder.panel.noChatMatches")}
                 description={t("builder.panel.tryAnotherWord")}
-                action={{
-                    label: t("common.clearSearch"),
-                    onSelect: () => {
-                        onSearch("")
-                        field.current?.focus()
-                    },
-                }}
+                action={{clearSearch: () => onSearch("")}}
             />
         )
     else
@@ -88,7 +78,6 @@ export const ChatHistoryList = ({
         <div className="flex min-h-0 flex-1 flex-col" data-testid="builder-chat-history">
             <PaneBody>
                 <SearchInput
-                    ref={field}
                     value={search}
                     onChange={(event) => onSearch(event.target.value)}
                     placeholder={t("builder.panel.searchChats")}

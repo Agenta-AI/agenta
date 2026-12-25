@@ -8,9 +8,10 @@ import {agentVersionHistoryView} from "@agenta/playground-ui/agent-version-histo
 import {PaneLayoutProvider} from "@agenta/ui/pane"
 import {useViewStack, ViewStackHost} from "@agenta/ui/view-stack"
 import {cleanup, fireEvent, render, screen, waitFor} from "@testing-library/react"
-import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
+import {afterEach, beforeAll, beforeEach, describe, expect, it, vi} from "vitest"
 
-const {revert} = vi.hoisted(() => ({
+const {revert, versions} = vi.hoisted(() => ({
+    versions: {failed: false, empty: false},
     revert: vi.fn(async () => true),
 }))
 
@@ -28,18 +29,17 @@ vi.mock("@agenta/entities/workflow", async (original) => {
     )
     const none = atom(null)
     const configurationOf = (id: string) => configuration[id] ?? none
-    const query = atom({
-        isPending: false,
-        isError: false,
-        isFetching: false,
-        refetch: async () => undefined,
-    })
-    const list = atom(revisions)
+    const settled = {isPending: false, isFetching: false, refetch: async () => undefined}
+    const read = atom({...settled, isError: false})
+    const failed = atom({...settled, isError: true})
+    const all = atom(revisions)
+    const noVersions = atom([])
     const real = await original<typeof workflow>()
     return {
         ...real,
-        workflowRevisionsByWorkflowQueryAtomFamily: () => query,
-        workflowRevisionsByWorkflowListDataAtomFamily: () => list,
+        workflowRevisionsByWorkflowQueryAtomFamily: () => (versions.failed ? failed : read),
+        workflowRevisionsByWorkflowListDataAtomFamily: () =>
+            versions.failed || versions.empty ? noVersions : all,
         workflowMolecule: {
             ...real.workflowMolecule,
             selectors: {
@@ -75,7 +75,7 @@ const Opener = () => {
     )
 }
 
-const openHistory = async (kind: "page" | "phone" = "page") => {
+const openHistory = async (kind: "page" | "phone" = "page", shows = "Version 3") => {
     render(
         <PaneLayoutProvider layout={{kind}}>
             <ViewStackHost rootTitle="Agent">
@@ -84,13 +84,20 @@ const openHistory = async (kind: "page" | "phone" = "page") => {
         </PaneLayoutProvider>,
     )
     fireEvent.click(screen.getByText("open"))
-    await screen.findByText("Version 3", undefined, {timeout: 10_000})
+    await screen.findByText(shows, undefined, {timeout: 25_000})
 }
 
 const button = (name: string) => screen.findByRole<HTMLButtonElement>("button", {name})
 
+// The view loads on its first open; no test pays for that.
+beforeAll(async () => {
+    await openHistory()
+    cleanup()
+}, 30_000)
 beforeEach(() => {
     revert.mockClear()
+    versions.failed = false
+    versions.empty = false
 })
 afterEach(cleanup)
 
@@ -101,6 +108,18 @@ describe("version history", () => {
         expect(
             document.querySelector('[aria-pressed="true"], [aria-current="true"]')?.textContent,
         ).toContain("Version 3")
+    })
+
+    it("has no footer when there is no version to act on", async () => {
+        versions.empty = true
+        await openHistory("page", "No versions yet")
+        expect(screen.queryByRole("button", {name: "Revert"})).toBeNull()
+        expect(screen.queryByRole("button", {name: "Cancel"})).toBeNull()
+        cleanup()
+        versions.failed = true
+        await openHistory("page", "Could not load versions")
+        expect(screen.getByRole("button", {name: "Retry"})).toBeTruthy()
+        expect(screen.queryByRole("button", {name: "Revert"})).toBeNull()
     })
 
     it("does not revert to a version equal to the latest", async () => {

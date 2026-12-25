@@ -867,6 +867,7 @@
     --row-double: 56px;
     --spacing-row-single: 44px;
     --spacing-row-double: 56px;
+    --menu-row: 44px;
 }
 
 /* By variant and size: a tooltip or a menu on a button takes its `data-slot`. */
@@ -935,7 +936,7 @@
     animation: ag-menu-sheet-out var(--duration-fast) var(--ease-in-out);
 }
 
-.ag-menu-sheet[data-settling="true"] {
+:is(.ag-menu-sheet, [data-pane-sheet])[data-settling="true"] {
     transition: transform var(--duration-base) var(--ease-out);
 }
 
@@ -949,6 +950,7 @@
 
 @media (prefers-reduced-motion: reduce) {
     .ag-menu-sheet,
+    [data-pane-sheet],
     .ag-menu-sheet-scrim {
         animation-duration: 1ms !important;
         transition: none !important;

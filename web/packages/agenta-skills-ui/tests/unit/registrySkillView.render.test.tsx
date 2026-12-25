@@ -220,4 +220,23 @@ describe("registry skill body", () => {
         const form = await find(DESCRIPTION)
         expect(form.hasAttribute("disabled")).toBe(false)
     }, 30_000)
+
+    it("a skill that did not load is the centred error, and Retry reads it again", async () => {
+        const refetch = vi.fn()
+        resolveAtom.current = atom({isPending: false, isError: true, isFetching: false, refetch})
+        await act(async () =>
+            root.render(
+                <QueryClientProvider client={new QueryClient()}>
+                    <ViewStackHost>
+                        <Opener />
+                    </ViewStackHost>
+                </QueryClientProvider>,
+            ),
+        )
+        await act(async () => buttonByText("open")?.click())
+        const error = await find('[role="alert"][data-slot="empty"]')
+        expect(error.textContent).toContain("Could not load this skill")
+        await act(async () => buttonByText("Retry")?.click())
+        expect(refetch).toHaveBeenCalledOnce()
+    }, 30_000)
 })

@@ -76,7 +76,7 @@ const McpAddViewBody = ({target, nav}: ViewProps<McpAddViewParams>) => {
      * with "Only me" starts on each person's own sign-in, the one it has.
      */
     const add = useCallback(
-        async (option: {slug: string; name: string; owner?: McpSignInOwner}) => {
+        (option: {slug: string; name: string; owner?: McpSignInOwner}) => {
             const built = buildMcpAgentItem(option)
             const item =
                 option.owner === "user" ? withMcpAccountSource(built, USER_ACCOUNT_SOURCE) : built
@@ -87,7 +87,7 @@ const McpAddViewBody = ({target, nav}: ViewProps<McpAddViewParams>) => {
                 return {...agent, mcps: written.mcps}
             })
             const ref = written.mcps ? mcpItemRef(item, written.mcps) : null
-            if (ref) await replace(mcpServerView, {item: ref}, target)
+            if (ref) void replace(mcpServerView, {item: ref}, target)
         },
         [writer, replace, target],
     )
@@ -103,7 +103,7 @@ const McpAddViewBody = ({target, nav}: ViewProps<McpAddViewParams>) => {
             mcpConnectView,
             {
                 owners: askOwner ? ["user", "project"] : undefined,
-                onConnected: (endpoint) => void addRef.current(endpoint),
+                onConnected: (endpoint) => addRef.current(endpoint),
             },
             {kind: "project"},
         )
@@ -115,7 +115,7 @@ const McpAddViewBody = ({target, nav}: ViewProps<McpAddViewParams>) => {
             mcpConnectView,
             {
                 reconnect: reconnectTarget,
-                onConnected: option.added ? undefined : (endpoint) => void addRef.current(endpoint),
+                onConnected: option.added ? undefined : (endpoint) => addRef.current(endpoint),
             },
             {kind: "project"},
         )

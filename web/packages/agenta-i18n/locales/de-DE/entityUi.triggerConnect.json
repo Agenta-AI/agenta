@@ -1,7 +1,6 @@
 {
     "addAppTrigger": "App-Auslöser hinzufügen",
     "searchIntegrations": "Integrationen durchsuchen…",
-    "popupBlocked": "Pop-up blockiert. Die Anmeldung wird in diesem Tab geöffnet.",
     "connectTo": "Mit {{name}} verbinden",
     "name": "Name",
     "namePlaceholder": "z. B. Mein {{name}}-Konto",

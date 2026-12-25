@@ -1,6 +1,7 @@
 import {createT} from "@agenta/i18n"
 import sessionsRowsCatalog from "@agenta/i18n/catalogs/sessions.rows"
 import type {SessionRowVm} from "@agenta/sessions/row"
+import {LightningIcon, PlayIcon} from "@phosphor-icons/react"
 
 import type {SessionMenuEntry} from "./menu"
 
@@ -24,10 +25,15 @@ export function sessionAutomationMenuEntries(
         entries.push({
             key: OPEN_SESSION_AUTOMATION_ACTION,
             label: tNow("sessions.rows.openAutomation"),
+            icon: <LightningIcon size={14} />,
         })
     }
     if (row.deliveryId) {
-        entries.push({key: VIEW_SESSION_DELIVERY_ACTION, label: tNow("sessions.rows.viewDelivery")})
+        entries.push({
+            key: VIEW_SESSION_DELIVERY_ACTION,
+            label: tNow("sessions.rows.viewDelivery"),
+            icon: <PlayIcon size={14} />,
+        })
     }
     return entries
 }

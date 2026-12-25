@@ -113,6 +113,7 @@ export {
     type FileTreeFile,
     type FileTreeProps,
 } from "./layout/file-tree"
+export {ClearSearchButton} from "./controls/clear-search-button"
 export {EmptyBlock, type BlockAction, type EmptyBlockProps} from "./feedback/empty-block"
 export {ErrorBlock, type ErrorBlockProps} from "./feedback/error-block"
 export {LoadErrorRow, type LoadErrorRowProps} from "./feedback/load-error-row"

@@ -113,13 +113,11 @@ describe("PaneBar", () => {
         expect(screen.getByRole("button", {name: "Close the pane"})).toBeTruthy()
     })
 
-    it("a failed save shows in the bar and in one toast; both try again", async () => {
+    it("a failed save shows in the bar, and tries again", () => {
         const onRetry = vi.fn()
         render(<Bar onRetry={onRetry} />)
         fireEvent.click(screen.getByRole("button", {name: /^Not saved/}))
-        expect(await screen.findByText("The draft was not saved.")).toBeTruthy()
-        fireEvent.click(screen.getByRole("button", {name: "Retry"}))
-        expect(onRetry).toHaveBeenCalledTimes(2)
+        expect(onRetry).toHaveBeenCalledTimes(1)
     })
 
     it("a pick in the + menu moves the focus to the opened tab, also when + goes away", async () => {
