@@ -98,31 +98,14 @@ class _AsyncDefaultPortTransport(httpx.AsyncBaseTransport):
             await self._plain.aclose()
 
 
-# Options of an ``httpx`` client that configure its own transport.
-_CONNECTION_OPTIONS = frozenset(
-    {
-        "cert",
-        "http1",
-        "http2",
-        "limits",
-        "mounts",
-        "proxy",
-        "transport",
-        "trust_env",
-        "verify",
-    }
-)
+# The default of an option that the caller did not give. ``None`` is a value: with
+# ``timeout=None`` there is no timeout.
+_NOT_GIVEN: Any = object()
 
 
-def _refuse_connection_options(options: Dict[str, Any]) -> None:
-    """These options do not reach the transport of an address on a default port, so the clients
-    accept them for no address."""
-    refused = sorted(_CONNECTION_OPTIONS & options.keys())
-    if refused:
-        raise TypeError(
-            f"The clients for internal addresses do not accept {', '.join(refused)}: "
-            "these connection options are the same for every address."
-        )
+def _given(**options: Any) -> Dict[str, Any]:
+    """The options that the caller gave. ``httpx`` applies its own defaults for the others."""
+    return {name: value for name, value in options.items() if value is not _NOT_GIVEN}
 
 
 def _direct(*urls: Optional[str], default_port_transport: Any) -> Dict[str, Any]:
@@ -148,14 +131,27 @@ def _direct(*urls: Optional[str], default_port_transport: Any) -> Dict[str, Any]
     return {"mounts": mounts} if mounts else {}
 
 
-def api_http_client(url: str, **options: Any) -> httpx.Client:
+def api_http_client(
+    url: str,
+    *,
+    timeout: Any = _NOT_GIVEN,
+    cookies: Any = _NOT_GIVEN,
+    headers: Any = _NOT_GIVEN,
+    follow_redirects: bool = _NOT_GIVEN,
+) -> httpx.Client:
     """An ``httpx`` client for ``url``, an address of the Agenta API. It connects directly when
     ``url`` is on the internal API address.
 
-    ``options`` go to ``httpx.Client``, for example ``timeout``, ``cookies``, ``headers`` and
-    ``follow_redirects``. A connection option (``_CONNECTION_OPTIONS``) raises ``TypeError``.
+    The options are those of ``httpx.Client`` with the same name. An option that configures the
+    connection, such as ``verify`` or ``limits``, has no parameter here: it would not reach an
+    address on a default port, which has a transport of its own.
     """
-    _refuse_connection_options(options)
+    options = _given(
+        timeout=timeout,
+        cookies=cookies,
+        headers=headers,
+        follow_redirects=follow_redirects,
+    )
     direct = (
         _direct(url, default_port_transport=_DefaultPortTransport)
         if _is_internal_api_url(url)
@@ -164,9 +160,21 @@ def api_http_client(url: str, **options: Any) -> httpx.Client:
     return httpx.Client(**direct, **options)
 
 
-def async_api_http_client(url: str, **options: Any) -> httpx.AsyncClient:
-    """The async form of :func:`api_http_client`, with the same ``options``."""
-    _refuse_connection_options(options)
+def async_api_http_client(
+    url: str,
+    *,
+    timeout: Any = _NOT_GIVEN,
+    cookies: Any = _NOT_GIVEN,
+    headers: Any = _NOT_GIVEN,
+    follow_redirects: bool = _NOT_GIVEN,
+) -> httpx.AsyncClient:
+    """The async form of :func:`api_http_client`, with the same options."""
+    options = _given(
+        timeout=timeout,
+        cookies=cookies,
+        headers=headers,
+        follow_redirects=follow_redirects,
+    )
     direct = (
         _direct(url, default_port_transport=_AsyncDefaultPortTransport)
         if _is_internal_api_url(url)
@@ -175,12 +183,23 @@ def async_api_http_client(url: str, **options: Any) -> httpx.AsyncClient:
     return httpx.AsyncClient(**direct, **options)
 
 
-def async_runner_http_client(*urls: Optional[str], **options: Any) -> httpx.AsyncClient:
+def async_runner_http_client(
+    *urls: Optional[str],
+    timeout: Any = _NOT_GIVEN,
+    cookies: Any = _NOT_GIVEN,
+    headers: Any = _NOT_GIVEN,
+    follow_redirects: bool = _NOT_GIVEN,
+) -> httpx.AsyncClient:
     """An ``httpx`` client that connects directly to the runner. ``urls`` are the addresses it
     may dial: the runner's configured URL, and the address of one runner pod when there is one.
-    ``options`` are those of :func:`api_http_client`.
+    The options are those of :func:`api_http_client`.
     """
-    _refuse_connection_options(options)
+    options = _given(
+        timeout=timeout,
+        cookies=cookies,
+        headers=headers,
+        follow_redirects=follow_redirects,
+    )
     direct = _direct(*urls, default_port_transport=_AsyncDefaultPortTransport)
     return httpx.AsyncClient(**direct, **options)
 

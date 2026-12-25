@@ -207,6 +207,7 @@ def test_with_a_default_port_the_client_checks_certificates(
     "option",
     [
         "cert",
+        "event_hooks",
         "http1",
         "http2",
         "limits",
@@ -220,9 +221,38 @@ def test_with_a_default_port_the_client_checks_certificates(
 @pytest.mark.parametrize(
     "make_client", [api_http_client, async_api_http_client, async_runner_http_client]
 )
-def test_a_connection_option_is_refused(make_client, option):
+def test_another_option_is_refused(make_client, option):
     with pytest.raises(TypeError, match=option):
         make_client(INTERNAL, **{option: None})
+
+
+@pytest.mark.parametrize(
+    ("make_client", "default"),
+    [
+        (api_http_client, httpx.Client),
+        (async_api_http_client, httpx.AsyncClient),
+        (async_runner_http_client, httpx.AsyncClient),
+    ],
+)
+def test_an_option_reaches_the_client_and_the_others_keep_their_default(
+    make_client, default
+):
+    given = make_client(
+        INTERNAL,
+        timeout=None,
+        cookies={"a": "b"},
+        headers={"x-a": "b"},
+        follow_redirects=True,
+    )
+    assert given.timeout == httpx.Timeout(None)
+    assert (given.cookies["a"], given.headers["x-a"]) == ("b", "b")
+    assert given.follow_redirects
+
+    client, default = make_client(INTERNAL), default()
+    assert client.timeout == default.timeout
+    assert client.headers == default.headers
+    assert not client.cookies
+    assert client.follow_redirects == default.follow_redirects
 
 
 @pytest.mark.parametrize("internal", ["http://api", "http://api:80"])
@@ -390,7 +420,7 @@ _HTTP_MODULES = (
 )
 _CLIENT_CLASSES = {"AgentaApi", "AsyncAgentaApi", "OTLPSpanExporter"}
 # What `httpx` and `requests` offer besides exceptions that opens no connection.
-_PLAIN_VALUES = {
+_NAMES_WITHOUT_CONNECTION = {
     "ASGITransport",
     "AsyncBaseTransport",
     "BaseTransport",
@@ -406,9 +436,9 @@ def _is_http_module(name: str) -> bool:
     return any(name == http or name.startswith(f"{http}.") for http in _HTTP_MODULES)
 
 
-def _is_plain_value(module, name: str) -> bool:
+def _opens_no_connection(module, name: str) -> bool:
     value = getattr(module, name, None)
-    return name in _PLAIN_VALUES or (
+    return name in _NAMES_WITHOUT_CONNECTION or (
         isinstance(value, type) and issubclass(value, Exception)
     )
 
@@ -475,12 +505,16 @@ def _plain_http_uses(tree: ast.Module):
             name = _dotted(node)
             module, _, attribute = name.partition(".")
             if module in libraries:
-                if not _is_plain_value(libraries[module], attribute):
+                if not _opens_no_connection(libraries[module], attribute):
                     yield scope, node.lineno
                 return
             if name.split(".")[-1] in _CLIENT_CLASSES or (
                 module not in ("httpx", "requests") and _is_http_module(name)
             ):
+                yield scope, node.lineno
+                return
+            # The package as an attribute of another module.
+            if not set(attribute.split(".")).isdisjoint(_HTTP_MODULES):
                 yield scope, node.lineno
                 return
         for field, value in ast.iter_fields(node):
@@ -557,6 +591,9 @@ _IMPORTS = "import httpx\nimport requests\n"
         "import httpcore",
         "from agenta.sdk.middlewares.running.vault import httpx",
         "from .vault import httpx as h",
+        "vault.httpx.AsyncClient()",
+        "agenta.sdk.middlewares.running.vault.requests.post('http://api:8000')",
+        "library = vault.httpx",
         "import requests.sessions",
         "from httpx import AsyncClient",
         "from httpx import *",
