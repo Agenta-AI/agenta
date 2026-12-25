@@ -848,6 +848,85 @@ class TestMatchExact:
         assert r["success"] is True
 
 
+class TestMatchJsonBooleans:
+    @pytest.mark.parametrize(
+        "match_type,value,reference",
+        [
+            ("exact", True, "true"),
+            ("exact", False, "false"),
+            ("starts_with", True, "tr"),
+            ("ends_with", False, "false"),
+            ("contains", True, "true"),
+            ("regex", True, "^true$"),
+        ],
+    )
+    def test_boolean_target_compares_as_json_text(self, match_type, value, reference):
+        r = first_result(
+            [
+                {
+                    "key": "k",
+                    "target": "$.outputs.approved",
+                    "mode": "text",
+                    "match": match_type,
+                    "reference": reference,
+                }
+            ],
+            outputs={"approved": value},
+        )
+        assert r["success"] is True
+        assert r["score"] == 1.0
+
+    def test_boolean_target_and_boolean_reference(self):
+        r = first_result(
+            [
+                {
+                    "key": "k",
+                    "target": "$.outputs.approved",
+                    "mode": "text",
+                    "match": "exact",
+                    "reference": "$.inputs.approved",
+                }
+            ],
+            inputs={"approved": True},
+            outputs={"approved": True},
+        )
+        assert r["success"] is True
+
+    @pytest.mark.parametrize("value", [True, False])
+    def test_boolean_target_and_boolean_regex_reference(self, value):
+        r = first_result(
+            [
+                {
+                    "key": "k",
+                    "target": "$.outputs.approved",
+                    "mode": "text",
+                    "match": "regex",
+                    "reference": "$.inputs.approved",
+                }
+            ],
+            inputs={"approved": value},
+            outputs={"approved": value},
+        )
+        assert r["success"] is True
+        assert r["score"] == 1.0
+
+    def test_boolean_target_case_insensitive(self):
+        r = first_result(
+            [
+                {
+                    "key": "k",
+                    "target": "$.outputs.approved",
+                    "mode": "text",
+                    "match": "exact",
+                    "reference": "True",
+                    "case_sensitive": False,
+                }
+            ],
+            outputs={"approved": True},
+        )
+        assert r["success"] is True
+
+
 # ---------------------------------------------------------------------------
 # 7. mode=starts_with
 # ---------------------------------------------------------------------------

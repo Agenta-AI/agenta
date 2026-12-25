@@ -2403,7 +2403,7 @@ def _execute_match_valid(actual: Any, mode: str) -> Tuple[bool, float]:
 def _coerce_to_str(value: Any) -> str:
     if isinstance(value, str):
         return value
-    if isinstance(value, (dict, list)):
+    if isinstance(value, (bool, dict, list)):
         return json.dumps(value, sort_keys=True)
     return str(value) if value is not None else ""
 
@@ -2488,16 +2488,13 @@ def _execute_match_regex(
     case_sensitive: bool,
 ) -> Tuple[bool, float]:
     """mode=regex: apply the reference as a regex pattern against the actual value."""
-    # Coerce actual to string
-    if isinstance(actual, str):
-        actual_str = actual
-    elif isinstance(actual, (dict, list)):
-        actual_str = json.dumps(actual, sort_keys=True)
-    else:
-        actual_str = str(actual) if actual is not None else ""
+    actual_str = _coerce_to_str(actual)
 
-    # Reference is the regex pattern (after resolution)
-    if not isinstance(reference, str):
+    # Reference is the regex pattern (after resolution). A boolean is written
+    # as JSON text, the same as the target, so True matches True.
+    if isinstance(reference, bool):
+        pattern_str = json.dumps(reference)
+    elif not isinstance(reference, str):
         pattern_str = str(reference) if reference is not None else ""
     else:
         pattern_str = reference
