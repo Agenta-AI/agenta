@@ -43,6 +43,11 @@ TEST_STACK_MARKER = "AGENTA_TEST_STACK_ENABLED"
 TEST_STACK_SETTING = "AGENTA_API_PRIVATE_ROUTES_ON_PUBLIC_PORT_ENABLED"
 PRIVATE_BIND = "--bind 0.0.0.0:${AGENTA_API_PRIVATE_PORT:-8001}"
 PRIVATE_PORT = "8001"
+RAILWAY_HOLDERS = {
+    "AGENTA_ADMIN_KEY": {"api"},
+    "AGENTA_MAINTENANCE_KEY": {"api", "cron"},
+}
+RAILWAY_CRON_URL = "AGENTA_API_PRIVATE_URL=http://api.railway.internal:8001"
 
 
 def services(path: Path) -> dict[str, dict]:
@@ -173,56 +178,85 @@ def test_env_examples_hold_both_keys_as_placeholders() -> None:
             assert lines.count(f"{key}=replace-me") == 1, (path, key)
 
 
-def test_railway_template_gives_the_keys_to_the_api_only() -> None:
+def test_railway_starts_the_api_on_both_ports() -> None:
     template = json.loads(RAILWAY_TEMPLATE.read_text())
-    assert template["services"]["api"]["variables"][PORT_SETTING] == PRIVATE_PORT
-    for key in KEYS:
+    railway = HOSTING_DIR / "railway/oss"
+    for command in (
+        template["services"]["api"]["startCommand"],
+        (railway / "api/Dockerfile").read_text(),
+        (railway / "scripts/deploy-from-images.sh")
+        .read_text()
+        .split("render_api_wrapper() {")[1]
+        .split("\n}\n")[0],
+    ):
+        words = command.replace('"', " ").replace(",", " ").split()
+        binds = [words[i + 1] for i, word in enumerate(words) if word == "--bind"]
+        assert binds == ["0.0.0.0:8000", f"0.0.0.0:{PRIVATE_PORT}"]
+    deploy_script = (railway / "scripts/deploy-from-images.sh").read_text()
+    # configure.sh sets the address before deploy-from-images.sh deploys the cron image.
+    for cron_image, expected in (
+        ((railway / "cron/Dockerfile").read_text(), [f"ENV {RAILWAY_CRON_URL}"]),
+        (deploy_script.split("render_cron_wrapper() {")[1].split("\n}\n")[0], []),
+    ):
+        settings = [x for x in cron_image.splitlines() if x.startswith("ENV ")]
+        assert settings == expected
+    assert deploy_script.index('scripts/configure.sh"') < deploy_script.index(
+        "--service cron"
+    )
+
+
+def test_railway_template_gives_each_key_to_its_users() -> None:
+    template = json.loads(RAILWAY_TEMPLATE.read_text())
+    services = template["services"]
+    assert services["api"]["variables"][PORT_SETTING] == PRIVATE_PORT
+    for key, users in RAILWAY_HOLDERS.items():
         assert template["secrets"][key]["generate"] == "openssl-rand-hex-32"
-    holders = {
-        name
-        for name, service in template["services"].items()
-        if any(key in json.dumps(service) for key in KEYS)
+        holders = {n for n, service in services.items() if key in json.dumps(service)}
+        assert holders == users
+        for name in users:
+            assert services[name]["variables"][key] == {"secret": key}
+    cron = services["cron"]["variables"]
+    name, url = RAILWAY_CRON_URL.split("=", 1)
+    assert cron == {
+        name: url,
+        "AGENTA_MAINTENANCE_KEY": {"secret": "AGENTA_MAINTENANCE_KEY"},
     }
-    assert holders == {"api"}
-    for key in KEYS:
-        assert template["services"]["api"]["variables"][key] == {"secret": key}
 
 
-def test_railway_configure_sets_the_keys_on_the_api_only() -> None:
+def test_railway_configure_gives_each_key_to_its_users() -> None:
     script = (HOSTING_DIR / "railway/oss/scripts/configure.sh").read_text()
-    blocks = script.split("\n    set_vars ")[1:]
-    holders = set()
-    for block in blocks:
-        service = block.split()[0]
-        body = block.split("\n\n")[0]
-        if any(f'{key}="${key}"' in body for key in KEYS):
-            holders.add(service)
-            assert f"{PORT_SETTING}={PRIVATE_PORT}" in body.split()
-            for key in KEYS:
-                assert f'{key}="${key}"' in body, (service, key)
-
+    blocks = {
+        block.split()[0]: block.split("\n\n")[0].split()
+        for block in script.split("\n    set_vars ")[1:]
+    }
     assert len(blocks) > 5
-    assert holders == {"api"}
+    for key, users in RAILWAY_HOLDERS.items():
+        assert {n for n, words in blocks.items() if f'{key}="${key}"' in words} == users
+    assert f"{PORT_SETTING}={PRIVATE_PORT}" in blocks["api"]
+    assert [word for word in blocks["cron"] if "=" in word] == [
+        RAILWAY_CRON_URL,
+        'AGENTA_MAINTENANCE_KEY="$AGENTA_MAINTENANCE_KEY"',
+    ]
+    assert "\n    set_optional_vars cron " not in script
+    assert "\n    remove_unread_cron_vars\n" in script
     assert script.count("resolve_private_port_keys\n") == 1
 
 
-def test_railway_preview_gets_its_own_keys_on_the_api_only() -> None:
-    """A preview is a clone of the template, so without this step every preview
-    would start with the template's keys."""
+def test_railway_preview_sets_the_private_port_before_it_deploys() -> None:
+    """scripts/test_preview_private_port.py runs the steps against a fake Railway."""
     script = (HOSTING_DIR / "railway/oss/scripts/preview-clone-create.sh").read_text()
-    start = script.index("apply_ci_private_port_keys() {")
-    body = script[start : script.index("\n}\n", start)]
-
-    assert body.count('"$(openssl rand -hex 32)" || return 1') == 2
-    assert 'svc_id="$(clone_service_id api)"' in body
-    assert body.count("clone_service_id") == 1
-    assert f'{PORT_SETTING}: "{PRIVATE_PORT}"' in body
-    assert "AGENTA_ADMIN_KEY: $a, AGENTA_MAINTENANCE_KEY: $m" in body
-    assert ">/dev/null || return 1" in body
-    # The clone workflow calls it and stops when it fails, before anything deploys.
-    call = "apply_ci_private_port_keys || die"
-    assert script.count(call) == 1
-    assert script.index(call) < script.index("deploy_all ||")
+    for step in (
+        "load_pending_restarts",
+        "apply_ci_private_port_keys",
+        "apply_template_api_start_command",
+        "remove_unread_cron_vars",
+    ):
+        assert script.count(f"{step} || die") == 1
+        assert script.index(f"{step} || die") < script.index("deploy_all ||")
+    # A run that stops before the deploy must keep its pending restarts.
+    assert script.index("deploy_all ||") < script.index(
+        "store_pending_restarts none ||"
+    )
 
 
 if __name__ == "__main__":

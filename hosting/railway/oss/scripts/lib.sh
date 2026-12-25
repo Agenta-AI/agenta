@@ -233,9 +233,9 @@ _railway_graphql() {
         # own line after the (single-line) JSON body.
         raw="$(set +Ee; curl -sS --max-time "$timeout_s" -w $'\n%{http_code}' \
             -X POST "$endpoint" \
-            -H "Authorization: Bearer ${token}" \
+            -H @<(printf 'Authorization: Bearer %s\n' "$token") \
             -H "Content-Type: application/json" \
-            --data "$payload" 2>&1)" && curl_rc=0 || curl_rc=$?
+            --data-binary @- 2>&1 <<<"$payload")" && curl_rc=0 || curl_rc=$?
         http="${raw##*$'\n'}"
         body="${raw%$'\n'*}"
 

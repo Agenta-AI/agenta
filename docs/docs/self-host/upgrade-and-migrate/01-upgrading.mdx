@@ -103,6 +103,7 @@ The scheduled jobs now call the API on [the private port](/self-host/reference/c
 
 - **Docker Compose:** use the Compose files of the new release. They give the cron container the key and the address. If you keep your own copy, start the API with the second `--bind`, and set `AGENTA_MAINTENANCE_KEY` and `AGENTA_API_PRIVATE_URL` (`http://api:8001`) on `cron` in place of `AGENTA_AUTH_KEY`.
 - **Helm:** if you set `secretAccess.keys.cron` yourself, replace `AGENTA_AUTH_KEY` with `AGENTA_MAINTENANCE_KEY` in it. Until you do, the render fails with `secretAccess.keys.cron must list AGENTA_MAINTENANCE_KEY`. The jobs no longer read `AGENTA_API_INTERNAL_URL`: if you set it in `cron.env` or `cron.extraEnv`, remove it. If the jobs call an API outside the release, set `cron.env.AGENTA_API_PRIVATE_URL` to its private port. If the release has no API (`api.enabled=false`) and needs no scheduled jobs, set `cron.enabled=false`. Until you do one of these, the render fails with a message that names the setting. If you have your own network policies, allow the cron pods to reach the API pods on port `8001`. The policies of the chart already allow it.
+- **Railway:** run the upgrade script. It starts the API with the private port, gives the `cron` service the key and the address, and removes the other Agenta settings from `cron`. A setting that Agenta does not know stays, and the script prints its name. The jobs do not need it: if it is a key or a password, remove it from `cron`.
 
 **Move your own scripts now.** The public port still serves the `/admin/` routes with `AGENTA_AUTH_KEY` in this release. A later release removes them there. Every script that calls a path under `/admin/` must call the private port. Use `AGENTA_ADMIN_KEY` for the account and billing routes. Use `AGENTA_MAINTENANCE_KEY` for the routes that the scheduled jobs call, for example to refresh the trigger schedules. Neither key opens the routes of the other. See the [Platform Administration API](/administration/access-control/platform-administration-api) for examples.
 
@@ -148,7 +149,7 @@ See [Deploy to Kubernetes](/self-host/deploy/deploy-to-kubernetes#the-private-po
 
 ### Railway {#upgrading-private-port-keys-railway}
 
-`configure.sh` creates both keys on the `api` service when the environment has none, and keeps the values it finds. Railway installs start the API with one port in this release, so the admin routes stay where they are.
+`configure.sh` creates both keys on the `api` service when the environment has none, and keeps the values it finds. It starts the API with the private port, and gives `AGENTA_MAINTENANCE_KEY` and the address of that port to the `cron` service.
 
 ## Upgrading past 0.133.8: the outbound address guard is on by default {#upgrading-outbound-address-guard}
 

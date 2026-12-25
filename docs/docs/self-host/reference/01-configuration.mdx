@@ -322,7 +322,7 @@ docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml --env-file ho
 ```
 
 The private port exists where the API starts with two `--bind` arguments: the Compose files that
-run released images, and the Helm chart. The development Compose files and Railway start the API
+run released images, the Helm chart, and Railway. The development Compose files start the API
 with one port. The private port is only as safe as the places that hold its keys: keep
 `AGENTA_ADMIN_KEY` in the API and in your password manager, and nowhere else. Only the API and the
 cron container get `AGENTA_MAINTENANCE_KEY`. In Docker Compose,

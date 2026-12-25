@@ -20,7 +20,7 @@ SERVICES = [
     "services",
     "supertokens",
 ]
-KEY_SERVICES = ["api", "worker-streams", "worker-queues", "cron"]
+KEY_SERVICES = ["api", "worker-streams", "worker-queues"]
 CLONE, TEMPLATE = "env-clone", "env-template"
 
 RUN = """
@@ -37,16 +37,26 @@ printf 'FORCED=%s\\n' "$FORCE_DEPLOY_SERVICES"
 class FakeRailway(BaseHTTPRequestHandler):
     # (environment id, service id) -> variables
     variables = {}
+    start_commands = {}
 
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         query, variables = body["query"], body.get("variables") or {}
         if "variableCollectionUpsert" in query:
-            sent = variables["in"]
+            sent = variables.get("in") or variables["input"]
             assert sent["skipDeploys"] is True and sent["replace"] is False
             target = (sent["environmentId"], sent["serviceId"])
             FakeRailway.variables.setdefault(target, {}).update(sent["variables"])
             reply = {"data": {"variableCollectionUpsert": True}}
+        elif "variableDelete" in query:
+            sent = variables["in"]
+            target = (sent["environmentId"], sent["serviceId"])
+            del FakeRailway.variables[target][sent["name"]]
+            reply = {"data": {"variableDelete": True}}
+        elif "serviceInstanceUpdate" in query:
+            target = (variables["e"], variables["s"])
+            FakeRailway.start_commands[target] = variables["in"]["startCommand"]
+            reply = {"data": {"serviceInstanceUpdate": True}}
         elif "variables(" in query:
             target = (variables["e"], variables["s"])
             reply = {"data": {"variables": FakeRailway.variables.get(target, {})}}
@@ -110,7 +120,7 @@ class SupertokensKeyTests(unittest.TestCase):
         self.assertRegex(key or "", r"^[0-9a-f]{64}$")
         for service in KEY_SERVICES:
             self.assertEqual(self.clone_var(service, "SUPERTOKENS_API_KEY"), key)
-        for service in ("services", "alembic"):
+        for service in ("services", "alembic", "cron"):
             self.assertIsNone(self.clone_var(service, "SUPERTOKENS_API_KEY"))
         self.assertNotIn(key, result.stdout + result.stderr)
         return key
@@ -121,7 +131,9 @@ class SupertokensKeyTests(unittest.TestCase):
     def test_new_clone_gets_one_key_on_core_and_services(self):
         result = self.apply()
         self.assert_one_key_everywhere(result)
-        self.assertEqual(self.forced(result), ["supertokens"] + KEY_SERVICES)
+        self.assertEqual(
+            self.forced(result), ["supertokens", *KEY_SERVICES, "services"]
+        )
 
     def test_key_copied_from_template_is_replaced(self):
         template_key = "a" * 64
@@ -132,7 +144,9 @@ class SupertokensKeyTests(unittest.TestCase):
         }
         result = self.apply()
         self.assertNotEqual(self.assert_one_key_everywhere(result), template_key)
-        self.assertEqual(self.forced(result), ["supertokens"] + KEY_SERVICES)
+        self.assertEqual(
+            self.forced(result), ["supertokens", *KEY_SERVICES, "services"]
+        )
 
     def test_second_run_keeps_the_key_of_the_clone(self):
         first = self.assert_one_key_everywhere(self.apply())
@@ -148,7 +162,9 @@ class SupertokensKeyTests(unittest.TestCase):
         result = self.apply()
         key = self.assert_one_key_everywhere(result)
         self.assertNotIn(key, ("b" * 64, "c" * 64))
-        self.assertEqual(self.forced(result), ["supertokens"] + KEY_SERVICES)
+        self.assertEqual(
+            self.forced(result), ["supertokens", *KEY_SERVICES, "services"]
+        )
 
 
 if __name__ == "__main__":
