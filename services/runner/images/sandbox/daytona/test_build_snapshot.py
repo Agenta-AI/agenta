@@ -209,7 +209,7 @@ def test_adapter_pins_never_reinstall_the_native_clis():
     for agent, version in [
         ("pi", "0.0.29"),
         ("codex", "2.8.0"),
-        ("claude", "0.109.0"),
+        ("claude", "0.119.2"),
     ]:
         command = build_snapshot.pin_agent_process_command(agent, version)
         assert "--reinstall" not in command

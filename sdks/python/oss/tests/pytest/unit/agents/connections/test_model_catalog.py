@@ -250,9 +250,9 @@ def test_every_claude_tier_alias_records_the_model_it_runs():
     resolved = {e.id: e.resolved_id for e in claude_model_catalog().models}
     assert resolved == {
         "default": None,
-        "sonnet": "claude-sonnet-5-5",
+        "sonnet": "claude-sonnet-5-6",
         "haiku": "claude-haiku-5-5",
-        "opus": "claude-opus-5-5",
+        "opus": "claude-opus-5-6",
         "fable": "claude-fable-5-2",
     }
 
@@ -567,9 +567,9 @@ def test_sonnet_5_5_is_a_prompt_model_a_default_and_a_pi_generated_model():
     assert entry.pricing is not None
     assert (entry.pricing.input_per_mtok, entry.pricing.output_per_mtok) == (2, 10)
     assert entry.context_window == 1_000_000
-    # Claude names the tier: the pinned Claude Code build resolves `sonnet` to Sonnet 5.5.
+    # Claude names the tier: the pinned Claude Code build resolves `sonnet` to Sonnet 5.6.
     sonnet = next(e for e in claude_model_catalog().models if e.id == "sonnet")
-    assert sonnet.name == "Claude Sonnet 5.5"
+    assert sonnet.name == "Claude Sonnet 5.6"
 
 
 @pytest.mark.parametrize("model", ["argon", "carbon", "hydrogen", "neon"])
