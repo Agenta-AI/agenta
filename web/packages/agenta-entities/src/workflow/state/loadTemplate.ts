@@ -147,8 +147,8 @@ export const loadAgentTemplateFromEphemeralAtom = atom(
                         "The build kit is still loading. Try again before starting the template.",
                     )
                 intent = {
-                    // External source JSON can outgrow the 255-character Idempotency-Key.
-                    key: `agent-template:${revisionId}:${source.kind === "internal" ? source.key : generateId()}`,
+                    // Unique per request, so a request built after a refusal never reuses the refused key.
+                    key: `agent-template:${revisionId}:${generateId()}`,
                     buildKitState,
                     request: {
                         source,
@@ -169,7 +169,14 @@ export const loadAgentTemplateFromEphemeralAtom = atom(
                 }
             }
             saveIntent(intentScope, intent)
-            const result = await loadAgentTemplate(intent.request, intent.key, projectId)
+            const result = await loadAgentTemplate(intent.request, intent.key, projectId).catch(
+                (error) => {
+                    // A 409 is final for this key: replaying the saved request can only be refused again.
+                    if ((error as {statusCode?: number} | null)?.statusCode === 409)
+                        saveIntent(intentScope, null)
+                    throw error
+                },
+            )
 
             set(transferBuildKitStateAtom, {
                 revisionId,
