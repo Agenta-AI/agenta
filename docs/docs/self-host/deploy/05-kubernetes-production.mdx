@@ -320,6 +320,10 @@ come from different addresses. The README has examples for a controller on the h
 cloud load balancer. After the upgrade, open `/api/health`, `/services/health` and `/m` through the
 public address.
 
+A new or changed policy applies to new connections. Depending on the network plugin, connections that
+are already open can continue, so a wrong value can seem to work at first. Test again after a few
+minutes, or restart the pods of the Ingress controller first.
+
 ### Limit what agents and evaluators can connect to
 
 With the `local` sandbox provider, agent code runs inside the runner pod. Evaluator code runs inside
@@ -357,8 +361,8 @@ networkPolicy:
               protocol: TCP
 ```
 
-The switch does not support a runner outside the release (`agentRunner.externalUrl`). The policy also
-does not cover the node that the pod runs on. See the README for the other limits and for a cluster
+The switch does not support a runner outside the release (`agentRunner.externalUrl`). Whether the
+policy covers the node that the pod runs on depends on the network plugin. See the README for the other limits and for a cluster
 whose name server is not `kube-dns`.
 
 ### The bundled PostgreSQL

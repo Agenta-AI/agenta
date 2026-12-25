@@ -470,8 +470,10 @@ The network plugin of the cluster enforces the policies. A plugin without suppor
 the objects and ignores them, with no event and no warning. On GKE, turn on network policy
 enforcement or Dataplane V2.
 
-**Network plugin of the live test: TO BE FILLED IN.** Other plugins can differ in how they
-translate addresses and how they treat traffic from the node.
+**Network plugin of the live test: flannel v0.28.4 (vxlan), policy controller kube-router
+v2.6.3-k3s1, Kubernetes v1.33.13+k3s2 (k3s, one node).** One node cannot show how the policies
+treat traffic between nodes. Other plugins can differ in how they translate addresses and how
+they treat traffic from the node.
 
 Policies are additive. When two policies select the same pod, the pod gets the union of
 their rules, so a namespace-wide allow policy still lets its own sources in. The chart's
@@ -602,6 +604,10 @@ Check these points before you set the value:
 After the upgrade, open `/api/health`, `/services/health` and `/m` through the public address.
 Each one has its own backend, so one can fail while the others work.
 
+A new or changed policy applies to new connections. Depending on the network plugin,
+connections that are already open can continue, so a wrong value can seem to work at first.
+Test again after a few minutes, or restart the pods of the Ingress controller first.
+
 ### What the services pods and the runner pods may open
 
 ```yaml
@@ -702,8 +708,10 @@ kubectl exec deploy/<fullname>-runner -n <namespace> -- \
 
 The egress policies do not cover these cases:
 
-- **The pod's own node.** Kubernetes always allows traffic between a pod and the node it runs
-  on. Protect the node's services with kubelet authentication and host firewall rules.
+- **The pod's own node.** The Kubernetes documentation describes traffic between a pod and the
+  node it runs on as always allowed. Some network plugins refuse the connections that a pod
+  opens to its node. Do not rely on the policy here. Protect the node's services with kubelet
+  authentication and host firewall rules.
 - **A node or a control plane with an internet address.** It stays open unless
   `extraBlockedCidrs` lists it. Some network plugins translate the address of the `kubernetes`
   Service to the control plane's address before they apply the policy.
@@ -751,8 +759,26 @@ template, so the quoted `.Release.Name` expression resolves to the release name.
 `helm/tests/check_network_policies.py` opens connections from the pods of a release and from a
 pod in another namespace, and compares the results with this section. Run it once with only
 `networkPolicy.enabled`, because an egress policy can hide an ingress policy that does
-nothing. Run it again with `networkPolicy.egress.enabled`. Its first lines show the commands
-and the exit codes.
+nothing:
+
+```bash
+uv run hosting/kubernetes/helm/tests/check_network_policies.py \
+  --namespace <namespace> --release <release> --mode ingress \
+  --ingress-controller-from set --public-url https://agenta.example.com
+```
+
+Run it again with `networkPolicy.egress.enabled` and `--mode egress`. These options tell the
+script what your release contains, so that it reports a missing policy as a failure:
+
+- `--ingress-controller-from`: `set` when `networkPolicy.ingressControllerFrom` has an entry,
+  `empty` when it has none.
+- `--not-deployed`: the components that the release does not deploy, any of `redis-volatile`,
+  `redis-durable`, `seaweedfs` and `supertokens`. With the default `store.enabled: false`, use
+  `--not-deployed seaweedfs`.
+- `--postgresql`: also check the bundled PostgreSQL, after you restrict it as shown above.
+- `--extra-blocked-cidrs`: the ranges in `networkPolicy.egress.extraBlockedCidrs`.
+
+The first lines of the script explain the results and the exit codes.
 
 ## GKE Autopilot
 
