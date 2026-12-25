@@ -460,7 +460,8 @@ The placeholders cost what any pod with the same requests costs. The block in `v
 A Kubernetes NetworkPolicy lists which connections a pod may accept or open. The chart has
 two groups of them, and both are off by default:
 
-- `networkPolicy.enabled`: each pod accepts connections only from the pods that call it.
+- `networkPolicy.enabled`: each target in the table below accepts connections only from the
+  pods that call it.
 - `networkPolicy.egress.enabled`: the services pods and the runner pods, which can run code
   that users write, open connections only to the pods they call, to the cluster's name
   server and to internet addresses.
@@ -476,6 +477,10 @@ Policies are additive. When two policies select the same pod, the pod gets the u
 their rules, so a namespace-wide allow policy still lets its own sources in. The chart's
 policies can also widen a narrower policy of your own for the same pods. Compare them
 before you turn a switch on.
+
+Kubernetes does not log a connection that a policy refuses. If you want a record of refused
+connections, turn on the policy logging of your network plugin. To prove that the rules work,
+run the script under "Checking the policies on a cluster".
 
 ### Which pods may connect to which pods
 
@@ -499,10 +504,11 @@ default ports.
 | `api` private port, 8001 | `cron` |
 | `web-mobile`, 3000 | `test-connection` |
 
-A pod that the chart does not deploy gets no policy. The names are the values of the label
-`app.kubernetes.io/component`. The table is the helper `agenta.networkPolicy.callers` in
-`helm/templates/_helpers.tpl`. A change that adds a call between two pods adds the caller
-there.
+A pod that is not a target in the table gets no ingress policy, and neither does a target that
+the chart does not deploy. The names are the values of the label `app.kubernetes.io/component`.
+The chart reads the table from the helper `agenta.networkPolicy.callers` in
+`helm/templates/_helpers.tpl`. A change that adds a call between two pods updates that helper,
+`helm/tests/test_network_policy.py` and this table.
 
 The rows of `services`, the public port of the `api` and `web-mobile` apply only when
 `networkPolicy.ingressControllerFrom` is set (see the next section). Without it those three
@@ -624,9 +630,10 @@ Each one allows:
   `networkPolicy.egress.extraRules.runner`.
 
 The policies refuse every other address, for the pods and for the code of users in them. In a
-cluster whose pods and Services use private ranges, that includes the data stores,
+cluster whose pods and Services use private ranges, that includes PostgreSQL, Redis,
 SuperTokens, the private port of the `api`, pods of other namespaces and the metadata address
-`169.254.169.254`.
+`169.254.169.254`. The runner can still connect to the bundled SeaweedFS, because it mounts
+files from it.
 
 The render stops with a message in these cases:
 
@@ -636,12 +643,15 @@ The render stops with a message in these cases:
   does not support a runner outside the release.
 - The services pods get no `AGENTA_API_INTERNAL_URL`. They would then call the api through the
   Ingress, and the policy can block that route. Set `agenta.apiInternalUrl`.
+- `services.extraEnv` reads `AGENTA_API_INTERNAL_URL` with `valueFrom`. The chart cannot check
+  such a value. Set a literal value.
 
 Add a rule for each destination on a private address that agents, evaluators or the two pods
 use: a model provider, an MCP server, a webhook target, a tracing endpoint, an external file
 store or the API of a sandbox provider. A rule is a complete egress rule with `to` and
-`ports`. The two lists are separate, so an entry for the runner does not open the address for
-evaluator code:
+`ports`. The chart refuses a rule without `ports`, because Kubernetes reads it as every port. To
+open every TCP port on purpose, write `port: 1` and `endPort: 65535`. The two lists are
+separate, so an entry for the runner does not open the address for evaluator code:
 
 ```yaml
 networkPolicy:
@@ -721,6 +731,7 @@ postgresql:
           from:
             - podSelector:
                 matchLabels:
+                  app.kubernetes.io/name: agenta   # the value of nameOverride, if you set it
                   app.kubernetes.io/instance: '{{ .Release.Name }}'
                 matchExpressions:
                   - key: app.kubernetes.io/component
@@ -738,7 +749,8 @@ template, so the quoted `.Release.Name` expression resolves to the release name.
 `helm/tests/check_network_policies.py` opens connections from the pods of a release and from a
 pod in another namespace, and compares the results with this section. Run it once with only
 `networkPolicy.enabled`, because an egress policy can hide an ingress policy that does
-nothing. Run it again with `networkPolicy.egress.enabled`. Its first lines show the commands.
+nothing. Run it again with `networkPolicy.egress.enabled`. Its first lines show the commands
+and the exit codes.
 
 ## GKE Autopilot
 
