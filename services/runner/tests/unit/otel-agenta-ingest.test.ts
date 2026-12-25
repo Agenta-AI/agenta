@@ -18,7 +18,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { isAgentaIngest } from "../../src/tracing/otel.ts";
+import { configuredIngestBases, isAgentaIngest } from "../../src/tracing/otel.ts";
 
 const TRACES = "/otlp/v1/traces";
 /** A third-party collector path, which must never be taken for Agenta ingest. */
@@ -65,6 +65,17 @@ describe("isAgentaIngest", () => {
   it("folds the alias in the other direction too", () => {
     process.env.AGENTA_API_URL = "http://host.docker.internal/api";
     expect(isAgentaIngest(`http://localhost/api${TRACES}`)).toBe(true);
+  });
+
+  it.each([
+    "localhost",
+    "127.0.0.1",
+    "0.0.0.0",
+  ])("names the bridge form of a configured %s base", (host) => {
+    process.env.AGENTA_API_URL = `http://${host}:8480/api`;
+    expect(configuredIngestBases()).toContain(
+      "http://host.docker.internal:8480/api",
+    );
   });
 
   it("matches against the internal base, not only the public one", () => {

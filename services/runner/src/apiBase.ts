@@ -55,12 +55,23 @@ export function apiBase(): string {
 }
 
 /**
- * The origins a gateway route on the PUBLIC api base can have. The SDK writes a `localhost` or
- * `0.0.0.0` public host as `host.docker.internal` (its `parse_url`), so that alias counts too.
+ * Hosts the platform rewrites to `host.docker.internal` before it dispatches a run. Must equal the
+ * hosts both copies of `parse_url` rewrite (`sdks/python/agenta/sdk/utils/helpers.py` and
+ * `api/oss/src/utils/helpers.py`), or the runner stops recognizing its own API.
+ */
+export const BRIDGE_REWRITTEN_HOSTS: ReadonlySet<string> = new Set([
+  "localhost",
+  "127.0.0.1",
+  "0.0.0.0",
+]);
+
+/**
+ * The origins a gateway route on the PUBLIC api base can have. The SDK writes a local public host
+ * as `host.docker.internal` (see `BRIDGE_REWRITTEN_HOSTS`), so that alias counts too.
  */
 function publicApiOrigins(base: URL): string[] {
   const origins = [base.origin];
-  if (base.hostname === "localhost" || base.hostname === "0.0.0.0") {
+  if (BRIDGE_REWRITTEN_HOSTS.has(base.hostname)) {
     const alias = new URL(base.href);
     alias.hostname = "host.docker.internal";
     origins.push(alias.origin);

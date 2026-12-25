@@ -98,6 +98,7 @@ def parse_url(url: str) -> str:
     )
     is_local_runtime_host = hostname in {
         "localhost",
+        "127.0.0.1",
         "0.0.0.0",
         "host.docker.internal",
     }
@@ -105,25 +106,22 @@ def parse_url(url: str) -> str:
     if not is_local_runtime_host:
         return url
 
+    # Replace only the host, not the same text in the user info or the path.
+    rewritten = re.sub(
+        rf"(://(?:[^/?#]*@)?){re.escape(hostname)}",
+        r"\1host.docker.internal",
+        url,
+        count=1,
+        flags=re.IGNORECASE,
+    )
+
     if is_bridge_mode:
-        return url.replace(
-            "localhost",
-            "host.docker.internal",
-        ).replace(
-            "0.0.0.0",
-            "host.docker.internal",
-        )
+        return rewritten
 
     if docker_network_mode == "host":
         return url
 
-    return url.replace(
-        "localhost",
-        "host.docker.internal",
-    ).replace(
-        "0.0.0.0",
-        "host.docker.internal",
-    )
+    return rewritten
 
 
 def warn_deprecated_env_vars():

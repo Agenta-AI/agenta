@@ -10,6 +10,7 @@ import {
   mcpToolPermission,
   normalizeMcpServerPermissions,
 } from "../mcp-permission.ts";
+import { BRIDGE_REWRITTEN_HOSTS } from "../apiBase.ts";
 
 export const PI_GATEWAY_MCP_SERVERS_ENV = "AGENTA_AGENT_GATEWAY_MCP_SERVERS";
 
@@ -283,7 +284,7 @@ function allowedGatewayOrigins(): string[] {
     origins.push(url.origin);
     // The SDK's `parse_url` rewrites a loopback base to `host.docker.internal` when it writes
     // the gateway URL for a container, so a stack configured with `localhost` sends that form.
-    if (url.hostname === "localhost" || url.hostname === "0.0.0.0") {
+    if (BRIDGE_REWRITTEN_HOSTS.has(url.hostname)) {
       url.hostname = "host.docker.internal";
       origins.push(url.origin);
     }

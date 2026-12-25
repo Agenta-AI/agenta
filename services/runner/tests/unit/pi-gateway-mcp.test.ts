@@ -1030,10 +1030,14 @@ describe("the Pi MCP client's own SSRF posture (CR9)", () => {
     }
   });
 
-  it("accepts the host.docker.internal form of a localhost public base", () => {
+  it.each([
+    "localhost",
+    "127.0.0.1",
+    "0.0.0.0",
+  ])("accepts the host.docker.internal form of a %s public base", (host) => {
     // The SDK writes the gateway URL through `parse_url`, which turns a loopback public base
     // into host.docker.internal for a container. The runner must accept that same origin.
-    process.env.AGENTA_API_URL = "http://localhost:9080";
+    process.env.AGENTA_API_URL = `http://${host}:9080`;
     process.env.AGENTA_API_INTERNAL_URL = "http://api:8000";
 
     const server = (

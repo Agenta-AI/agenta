@@ -64,7 +64,11 @@ import type {
 } from "../protocol.ts";
 import { acpToolName } from "../acp-tool-name.ts";
 import type { Redactor } from "../redaction.ts";
-import { configuredApiBase, envApiUrl } from "../apiBase.ts";
+import {
+  BRIDGE_REWRITTEN_HOSTS,
+  configuredApiBase,
+  envApiUrl,
+} from "../apiBase.ts";
 import { logExportProblem } from "./export-diagnostics.ts";
 import { createStreamTrace } from "./stream-trace.ts";
 
@@ -351,7 +355,7 @@ export function resolveOtlpTraceEndpoint(endpoint?: string): string {
  * Host names that all denote THIS deployment's own API host.
  *
  * A service running in bridge mode cannot reach the host through `localhost` — that name resolves
- * to its own container — so the SDK rewrites a configured `localhost`/`0.0.0.0` API URL to
+ * to its own container — so the SDK rewrites a configured local API URL to
  * `host.docker.internal` before using it (`agenta/sdk/utils/helpers.py`, `parse_url`). The endpoint
  * that then arrives on a run request names a DIFFERENT alias than the base configured here, and
  * comparing them verbatim says "this is somebody else's collector" about the deployment's own
@@ -444,9 +448,6 @@ export function isAgentaIngest(endpoint: string): boolean {
   );
 }
 
-/** Hosts the platform rewrites to `host.docker.internal` before it dispatches a run. */
-const BRIDGE_REWRITTEN_HOSTS = new Set(["localhost", "0.0.0.0"]);
-
 /**
  * The same base the platform would hand a dispatched run, or undefined when it rewrites nothing.
  *
@@ -462,16 +463,13 @@ const BRIDGE_REWRITTEN_HOSTS = new Set(["localhost", "0.0.0.0"]);
  * shapes the service URL a run is POSTed to. The two differ, and the differences are what the
  * limits below are about.
  *
- * The mirror is deliberately exact: same scheme, port, and path, and only the two hosts the
- * rewrite touches. Three things it deliberately does NOT do:
+ * `isAgentaIngest` folds every local-host spelling into one host (#6392), which subsumes this
+ * mirror. This function is kept because it names the bridge form in `configuredIngestBases()`, so
+ * a rejection message lists the host the operator will see on the wire.
  *
- *   - `127.0.0.1` earns no alias HERE. Neither copy of `parse_url` rewrites it, so that
- *     deployment already matches its own raw base and the bridge form is a pair the platform
- *     cannot produce. It is admitted anyway, one layer up: `isAgentaIngest` folds every
- *     local-host spelling into one host (#6392), which subsumes this mirror entirely. This
- *     function is kept because it is the record of WHICH rewrite the platform actually performs,
- *     and because it names the bridge form in `configuredIngestBases()` so a rejection message
- *     lists the host the operator will see on the wire.
+ * The mirror is deliberately exact: same scheme, port, and path, and only the hosts the rewrite
+ * touches (`BRIDGE_REWRITTEN_HOSTS`). Two things it deliberately does NOT do:
+ *
  *   - A scheme-less base earns no alias, because it cannot help. The SDK's `parse_url` does no
  *     scheme defaulting (unlike the api's), so a scheme-less `AGENTA_API_URL` yields an equally
  *     scheme-less ENDPOINT, which `new URL` reads as an opaque `localhost:`-scheme path. Both
