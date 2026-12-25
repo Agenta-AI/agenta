@@ -4,6 +4,8 @@ import {SimpleTooltip} from "../../composed/feedback/simple-tooltip"
 import {cn} from "../../foundation/utils/cn"
 import {Button} from "../../primitives/button"
 
+import {PANE} from "./pane-metrics"
+
 export interface PaneIconButtonProps extends Omit<
     ComponentProps<"button">,
     "aria-label" | "aria-pressed" | "disabled"
@@ -16,7 +18,7 @@ export interface PaneIconButtonProps extends Omit<
     disabledReason?: string
 }
 
-/** An icon of the bar, the view header or the session header: 28px, with a tooltip. */
+/** An icon of the bar, the view header or the session header: 24px, with a tooltip. */
 export function PaneIconButton({
     label,
     pressed,
@@ -44,7 +46,8 @@ export function PaneIconButton({
                 onClick={off ? undefined : onClick}
                 className={cn(
                     "shrink-0",
-                    pressed && "bg-accent text-foreground",
+                    PANE.icon,
+                    pressed && "bg-selected text-foreground",
                     off && "opacity-50",
                     className,
                 )}

@@ -155,43 +155,18 @@ describe("the session screen on the agent layout", () => {
         expect(panel.className).not.toContain("absolute")
     })
 
-    it("keeps the overlay under the header under 1100 px, so the header icons stay in reach", async () => {
+    it("stays docked under 1100 px, and the conversation stays live", async () => {
         openConfiguration()
         media.width = 1000
         await render(createStore())
-        const panel = frame()
-        expect(panel.className).toContain("top-12")
-    })
-
-    it("dims the page under the overlay with a scrim that closes the panel (LAYOUT-04)", async () => {
-        openConfiguration()
-        media.width = 1000
-        await render(createStore())
-        const scrim = q("pane-scrim")[0] as HTMLElement
-        expect(scrim.className).toContain("bg-overlay")
-        expect(scrim.className).toContain("top-12")
-        await act(async () => scrim.click())
-        expect(frame().dataset.state).toBe("closed")
-    })
-
-    it("takes focus and typing from the conversation under the overlay, not from the header", async () => {
-        openConfiguration()
-        media.width = 1000
-        await render(createStore())
-        expect(screen.getByTestId("chat-column").closest("[inert]")).toBeTruthy()
-        expect(screen.getByTestId("session-header").closest("[inert]")).toBeNull()
+        expect(frame().dataset.mode).toBe("docked")
+        expect(screen.getByTestId("chat-column").closest("[inert]")).toBeNull()
     })
 
     it("leaves the conversation live beside the panel", async () => {
         openConfiguration()
         await render(createStore())
         expect(screen.getByTestId("chat-column").closest("[inert]")).toBeNull()
-    })
-
-    it("draws no scrim beside the page", async () => {
-        openConfiguration()
-        await render(createStore())
-        expect(q("pane-scrim")).toHaveLength(0)
     })
 
     it("never mounts the configuration of a hidden agent", async () => {
@@ -209,14 +184,8 @@ describe("the session screen on the agent layout", () => {
         expect(q("configuration")).toHaveLength(0)
     })
 
-    it("lies over the conversation under 1100 px and covers it on a phone", async () => {
+    it("covers the conversation on a phone", async () => {
         openConfiguration()
-        media.width = 1000
-        await render(createStore())
-        const panel = frame()
-        expect(panel.className).toContain("absolute")
-        expect(q("chat-column")).toHaveLength(1)
-
         // On a phone the panel opens only when the person opens it (here a reveal request).
         media.width = 390
         const phoneStore = createStore()

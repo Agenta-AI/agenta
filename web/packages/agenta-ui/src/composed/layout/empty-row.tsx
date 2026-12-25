@@ -19,7 +19,7 @@ export function EmptyRow({icon, children, docsHref}: EmptyRowProps) {
     return (
         <div
             data-slot="empty-row"
-            className={`flex min-w-0 items-center rounded-lg text-meta text-muted-foreground ${PART.rowPad} ${PART.row[1]}`}
+            className={`flex min-w-0 items-center rounded-md text-muted-foreground ${PART.rowMeta} ${PART.rowPad} ${PART.row[1]}`}
         >
             <span
                 aria-hidden
@@ -36,7 +36,7 @@ export function EmptyRow({icon, children, docsHref}: EmptyRowProps) {
                             href={docsHref}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="rounded-sm text-foreground underline underline-offset-2 focus-ring"
+                            className="rounded-sm font-medium text-foreground no-underline focus-ring"
                         >
                             {t("ui.controls.learnMore")}
                         </a>

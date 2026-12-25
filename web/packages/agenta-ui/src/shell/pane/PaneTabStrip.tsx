@@ -82,7 +82,7 @@ export function PaneTabStrip<Id extends string>({
             role="tablist"
             aria-label={t("ui.pane.openTabs")}
             onKeyDown={onKeyDown}
-            className="ag-scroll-fade-x flex min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            className="ag-scroll-fade-x flex min-w-0 items-center gap-0.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
             {tabs.map((tab) => (
                 <PaneTabButton

@@ -145,7 +145,7 @@ describe("ViewStackHost focus and Escape", () => {
         await waitFor(() => expect(document.activeElement).toBe(field))
         escape()
         await screen.findByRole("alertdialog")
-        expect(document.activeElement?.textContent).toBe("Keep editing")
+        expect(document.activeElement).toBe(screen.getByRole("button", {name: "Keep editing"}))
         escape()
         await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
         await waitFor(() => expect(document.activeElement).toBe(openView()))

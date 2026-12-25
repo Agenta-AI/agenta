@@ -1,24 +1,29 @@
 import type {ReactNode} from "react"
 
+import {XIcon} from "@phosphor-icons/react"
+
 import {Banner} from "../../composed/feedback/banner"
 import {cn} from "../../foundation/utils/cn"
 import {
     AlertDialog,
+    AlertDialogCancel,
     AlertDialogContent,
     AlertDialogDescription,
     AlertDialogFooter,
     AlertDialogHeader,
     AlertDialogTitle,
 } from "../../primitives/alert-dialog"
+import {Button} from "../../primitives/button"
 
 import {useFocusKeeper} from "./focusKeeper"
 import {usePaneLayout} from "./layoutContext"
-import {isNarrowPane} from "./paneMode"
 import {usePaneSheet} from "./usePaneSheet"
 import {useSteadyTop} from "./useSteadyTop"
 
 /** `gap-2` of the dialog, over the failure. */
 const FAILURE_GAP = 8
+/** 13/22 regular. */
+const DESCRIPTION = "text-label font-normal leading-5.5"
 
 /** A question of the pane; `PaneConfirmDialog` when it has one action. Centred in the pane, or a bottom sheet on a phone. */
 export function PaneDialog({
@@ -26,6 +31,7 @@ export function PaneDialog({
     onClose,
     title,
     description,
+    dismiss,
     failure,
     children,
     footer,
@@ -36,6 +42,8 @@ export function PaneDialog({
     onClose: () => void
     title: ReactNode
     description?: ReactNode
+    /** A × with this name, for a question whose buttons are both a way out. A sheet has none. */
+    dismiss?: {label: string; disabled?: boolean}
     /** Why the action failed, in a banner. It moves the buttons down; the top edge stays. */
     failure?: string
     /** What stays under the description and the failure (a warning). */
@@ -46,8 +54,6 @@ export function PaneDialog({
 }) {
     const layout = usePaneLayout()
     const phone = layout.kind === "phone"
-    // Three buttons do not fit on one line in a narrow pane either.
-    const stacked = phone || isNarrowPane(layout)
     const keeper = useFocusKeeper()
     const {handle, className, ref: dialog, ...sheet} = usePaneSheet({phone, open, onClose})
     useSteadyTop(dialog, {gap: FAILURE_GAP, sheet: phone})
@@ -60,6 +66,12 @@ export function PaneDialog({
                 onOutsideClick={onClose}
                 showCloseButton={false}
                 onFocusLost={keeper?.restore}
+                // No × in a sheet, and Discard is the first button: the focus waits on the sheet.
+                onOpenAutoFocus={(event) => {
+                    if (!dismiss || !phone) return
+                    event.preventDefault()
+                    dialog.current?.focus({preventScroll: true})
+                }}
                 // Radix names its own description only when the prop is absent.
                 {...(description ? {} : {"aria-describedby": ""})}
                 className={cn(
@@ -68,15 +80,17 @@ export function PaneDialog({
                 )}
             >
                 {handle}
-                <AlertDialogHeader>
+                <AlertDialogHeader className={dismiss && !phone ? "pr-6" : undefined}>
                     <AlertDialogTitle>{title}</AlertDialogTitle>
                     {description ? (
                         // Live: the reason why the action is off can take its place.
                         <div aria-live="assertive">
                             {typeof description === "string" ? (
-                                <AlertDialogDescription>{description}</AlertDialogDescription>
+                                <AlertDialogDescription className={DESCRIPTION}>
+                                    {description}
+                                </AlertDialogDescription>
                             ) : (
-                                <AlertDialogDescription asChild>
+                                <AlertDialogDescription asChild className={DESCRIPTION}>
                                     <div className="flex flex-col gap-2">{description}</div>
                                 </AlertDialogDescription>
                             )}
@@ -91,14 +105,26 @@ export function PaneDialog({
                 {children}
                 <AlertDialogFooter
                     className={cn(
-                        phone && "bg-transparent border-0 mb-0 pb-0",
-                        stacked
-                            ? "sm:flex-col-reverse [&>*]:min-h-11 [&>*]:w-full"
+                        phone
+                            ? "mb-0 border-0 bg-transparent pb-0 sm:flex-col-reverse [&>*]:min-h-11 [&>*]:w-full"
                             : "flex-row flex-wrap justify-end",
                     )}
                 >
                     {footer}
                 </AlertDialogFooter>
+                {dismiss && !phone ? (
+                    <AlertDialogCancel asChild>
+                        <Button
+                            variant="ghost"
+                            size="icon-compact"
+                            className="absolute right-2 top-2 size-control-xs rounded-md"
+                            aria-label={dismiss.label}
+                            disabled={dismiss.disabled}
+                        >
+                            <XIcon aria-hidden />
+                        </Button>
+                    </AlertDialogCancel>
+                ) : null}
             </AlertDialogContent>
         </AlertDialog>
     )

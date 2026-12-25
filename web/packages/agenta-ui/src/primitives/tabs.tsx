@@ -7,7 +7,7 @@ import {cn} from "../foundation/utils/cn"
 
 /**
  * Tabs — the shadcn tabs on Radix. `TabsList variant="line"` (default here, antd's look-alike)
- * underlines the active trigger; `variant="track"` is shadcn's default muted track with a raised
+ * underlines the active trigger; `variant="track"` is shadcn's default muted track with a filled
  * active segment. antd mapping: items→TabsTrigger/TabsContent, activeKey→value, onChange→onValueChange.
  */
 
@@ -22,7 +22,7 @@ const tabsListVariants = cva(
     {
         variants: {
             variant: {
-                track: "relative rounded-control-lg bg-muted",
+                track: "relative h-7.5 rounded-lg bg-muted p-0.5",
                 line: "relative gap-1 rounded-none bg-transparent",
             },
         },
@@ -45,8 +45,8 @@ const tabsTriggerVariants = cva(
     {
         variants: {
             variant: {
-                // The raised thumb is the list's one sliding indicator, as the underline is.
-                track: "",
+                // The thumb is the list's one sliding indicator, as the underline is.
+                track: "h-6.5 rounded-control border-0 px-2 font-normal text-foreground",
                 // The underline is the list's one sliding indicator (TabsIndicator).
                 line: "",
             },
@@ -65,7 +65,7 @@ function Tabs({className, ...props}: React.ComponentProps<typeof TabsPrimitive.R
     )
 }
 
-/** What marks the active tab and slides between tabs: a 2px underline, or the track's raised thumb. */
+/** What marks the active tab and slides between tabs: a 2px underline, or the track's thumb. */
 function TabsIndicator({variant}: {variant: TabsListVariant}) {
     const ref = React.useRef<HTMLSpanElement>(null)
     const [box, setBox] = React.useState<{left: number; width: number; height: number} | null>(null)
@@ -123,7 +123,7 @@ function TabsIndicator({variant}: {variant: TabsListVariant}) {
             className={cn(
                 "pointer-events-none absolute left-0",
                 variant === "track"
-                    ? "rounded-control-sm bg-background shadow-raised"
+                    ? "rounded-control bg-background"
                     : "bottom-0 h-0.5 bg-foreground",
                 ready &&
                     "motion-safe:transition-[transform,width] motion-safe:duration-[var(--duration-base)] motion-safe:ease-[var(--ease-out)]",

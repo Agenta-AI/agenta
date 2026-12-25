@@ -1,15 +1,19 @@
 /** Sizes of the pane's frame. Rows and labels are in `composed/layout/part-metrics.ts`. */
 export const PANE = {
-    bar: "h-header px-2",
-    tab: "h-control-sm px-2 text-label font-medium",
-    header: "h-header px-3",
-    /** The one column at every width: 760px of content, and the 12px inset of its parts. */
-    column: "mx-auto w-full max-w-[calc(var(--content-md)+1.5rem)]",
-    body: "p-3",
+    /** 48px. The tabs start at 16px; the glyph of the last icon ends at 16px. */
+    bar: "h-12 pl-4 pr-3",
+    /** 30px, 14/20 regular; the open tab is medium. */
+    tab: "h-7.5 px-1.5 text-body font-normal leading-5",
+    header: "h-header px-4",
+    /** The one column at every width: 760px of content, and the 16px inset of its parts. */
+    column: "mx-auto w-full max-w-[calc(var(--content-md)+2rem)]",
+    body: "px-4 pt-3 pb-4",
     /** Between groups. */
     stack: "gap-4",
     /** 52px with the line above it. */
     footer: "min-h-[calc(var(--spacing)*13-1px)] px-3 py-2",
     line: "border-0 border-t border-solid border-border-muted",
-    button: "size-control-sm",
+    /** An icon of the bar or of a header: 24px, 2px apart. */
+    icon: "size-control-xs rounded-md",
+    icons: "flex shrink-0 items-center gap-0.5",
 } as const

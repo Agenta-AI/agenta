@@ -13,30 +13,27 @@ const ON = {phoneLayout: true, wideLayout: true, fullScreen: true}
 
 describe("paneMode", () => {
     it.each([
-        ["compact", false, ON, "phone"],
-        ["compact", true, ON, "phone"],
-        ["medium", false, ON, "floating"],
-        ["medium", true, ON, "page"],
-        ["wide", false, ON, "docked"],
-        ["wide", true, ON, "page"],
-        ["compact", false, {...ON, phoneLayout: false}, "floating"],
-        ["wide", true, {...ON, wideLayout: false}, "docked"],
-        ["wide", true, {...ON, fullScreen: false}, "docked"],
-        ["compact", true, {...ON, phoneLayout: false}, "page"],
-    ] as const)("%s window, full %s, %o: %s", (windowWidth, full, features, kind) => {
-        expect(paneMode({windowWidth, full, features})).toBe(kind)
+        [true, false, ON, "phone"],
+        [true, true, ON, "phone"],
+        [false, false, ON, "docked"],
+        [false, true, ON, "page"],
+        [true, false, {...ON, phoneLayout: false}, "docked"],
+        [false, true, {...ON, wideLayout: false}, "docked"],
+        [false, true, {...ON, fullScreen: false}, "docked"],
+        [true, true, {...ON, phoneLayout: false}, "page"],
+    ] as const)("compact window %s, full %s, %o: %s", (compact, full, features, kind) => {
+        expect(paneMode({compact, full, features})).toBe(kind)
     })
 })
 
 describe("pane width", () => {
-    it("a pane under 360px is narrow, beside and over the page", () => {
+    it("a pane under 360px is narrow", () => {
         expect(paneLayoutOf("docked", 359)).toEqual({kind: "docked", size: "narrow"})
-        expect(paneLayoutOf("floating", 360)).toEqual({kind: "floating", size: "regular"})
+        expect(paneLayoutOf("docked", 360)).toEqual({kind: "docked", size: "regular"})
     })
 
-    it("a docked pane leaves the page its column; a floating one leaves its scrim a strip", () => {
+    it("a docked pane leaves the page its column, and keeps 320px in a narrow window", () => {
         expect(paneMaxWidth("docked", 1200, 560)).toBe(640)
-        expect(paneMaxWidth("floating", 900, 560)).toBe(852)
         // No room for both: the pane keeps its least width.
         expect(paneMaxWidth("docked", 700, 560)).toBe(PANE_MIN_WIDTH)
         // Not measured yet.

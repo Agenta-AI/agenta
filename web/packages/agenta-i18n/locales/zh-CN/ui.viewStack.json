@@ -3,6 +3,7 @@
     "discard": "放弃",
     "keepEditing": "继续编辑",
     "leaveLoses": "如果放弃，你对 {{name}} 的更改将会丢失。",
+    "leaveSaveFailed": "无法保存你的更改。请重新保存，或放弃更改。",
     "save": "保存",
     "saveChanges": "保存更改",
     "saveFailed": "无法保存你的更改。",

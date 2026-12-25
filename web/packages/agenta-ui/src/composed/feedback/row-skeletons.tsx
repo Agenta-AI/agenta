@@ -24,14 +24,20 @@ export function ListRowSkeleton({
 }: ListRowSkeletonProps) {
     return (
         <div data-group-row="" aria-hidden className="min-w-0 border-0">
-            <div className={cn("box-border flex items-center", PART.rowPad, PART.row[lines])}>
+            <div
+                className={cn(
+                    "box-border flex items-center",
+                    preview ? PART.rowPadPreview : PART.rowPad,
+                    PART.row[lines],
+                )}
+            >
                 {mark ? (
                     <SkeletonBlock
                         shape="mark"
-                        className={cn("size-6 shrink-0", preview && "self-start")}
+                        className={cn(PART.mark, "shrink-0", preview && "self-start")}
                     />
                 ) : null}
-                <div className="flex min-w-0 flex-1 flex-col">
+                <div className={cn("flex min-w-0 flex-1 flex-col", preview && "pt-0.75")}>
                     <span className="flex h-5 items-center">
                         <SkeletonBlock
                             className={cn("h-3", NAME_WIDTH[index % NAME_WIDTH.length])}
@@ -44,7 +50,10 @@ export function ListRowSkeleton({
                     ) : null}
                     {preview
                         ? (["w-full", "w-full", "w-2/3"] as const).map((width, line) => (
-                              <span key={line} className="flex h-4 items-center">
+                              <span
+                                  key={line}
+                                  className={cn("flex h-5 items-center", line === 0 && "mt-0.5")}
+                              >
                                   <SkeletonBlock className={cn("h-2.5", width)} />
                               </span>
                           ))
@@ -67,17 +76,12 @@ export function ListGroupSkeleton({rows, label = false, ...row}: ListGroupSkelet
     return (
         <div aria-hidden className={cn("flex min-w-0 flex-col", PART.labelGap)}>
             {label ? (
-                <div className={cn("flex items-center justify-between px-0.5", PART.label)}>
+                <div className={cn("flex items-center justify-between", PART.label)}>
                     <SkeletonBlock className="h-3 w-20" />
-                    {label === "add" ? <SkeletonBlock className="mr-1.5 size-3.5" /> : null}
+                    {label === "add" ? <SkeletonBlock className="size-3.5" /> : null}
                 </div>
             ) : null}
-            <div
-                className={cn(
-                    "flex flex-col [&>*+*]:border-t [&>*+*]:border-solid [&>*+*]:border-border-muted",
-                    PART.group,
-                )}
-            >
+            <div className={cn("flex flex-col", PART.group, PART.rowLines)}>
                 {Array.from({length: rows}, (_, index) => (
                     <ListRowSkeleton key={index} index={index} {...row} />
                 ))}

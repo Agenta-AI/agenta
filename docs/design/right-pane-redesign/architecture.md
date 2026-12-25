@@ -6,8 +6,10 @@ them. `state-map.md` lists every state on the design board and the component tha
 ## Which rule wins
 
 1. The decisions in the task brief (listed below).
-2. The Spec board (`Redesign_RightPane_Spec`). A later "Settled" section wins over an earlier one.
-3. The state boards, the shared-part boards and the motion board.
+2. The drawn boards: Stack, AppScreen and Play, then the state frames. Where frames differ, what
+   most of them draw wins.
+3. The Spec board, only for what a frame cannot draw: motion, keys, focus, screen readers,
+   permissions, and when something shows.
 
 ### Decisions from the brief
 
@@ -31,48 +33,45 @@ them. `state-map.md` lists every state on the design board and the component tha
 - Phone (below 640px): 44px buttons and rows, 40px icon hit areas, 16px input text, full-width
   footer buttons. A narrow desktop pane takes the phone layout for size only.
 
-### Where the Spec board and the state boards disagree
+### Where the code differs from a frame
 
-The brief says that the Spec wins, so the code follows the Spec. Each choice has one place in the
-code, so a change of mind is one edit.
+A decision from the brief wins over a frame, and so does what most frames draw. Each choice has one
+place in the code.
 
-| Subject | Spec (built) | State boards | Where |
+| Subject | Built, and why | Frames that differ | Where |
 |---|---|---|---|
-| Marks on the Playground tabs | None | A mark on each tab | the tab list of the Playground host |
-| Narrow window | The pane floats over the page with a scrim | The pane stays docked at 320px | `paneMode` |
-| Unsaved dialog | Keep editing, Discard, Save changes. Skill create has Discard only | ×, Discard, Save changes | `UnsavedChangesDialog` |
-| Error inside a dialog | A destructive banner at the top of the dialog body, under the title and description. The top edge stays, the buttons move down. The reason why Save is off is not an error: it takes the description's place | R-frame-036: plain text in the description's place | `PaneDialog`, prop `failure`; `FormDialog` |
-| Full screen at 320px | Header actions beyond the first move to ···. In the Playground Full screen is the first, so it stays; on the Builder page Follow is the first and Full screen moves | R-kit-003: always in ··· | `PaneBar` |
-| Row hover and the chosen row | One accent fill per list, 3px inside the row. It glides, and rests on the chosen row | R-kit-030, R-wide-001: the full row, a selected fill of its own | `GlideList`, which `ListGroup` and `FileTree` use |
-| Sizes | Bar 44, view header 44, tab 28, row 36 and 48, footer 52, 1px borders | Bar 48, tab 30, row 40 and 52, 0.5px borders | `pane-metrics.ts`, `part-metrics.ts` |
-| Breadcrumb | Back button and "/" | Chevrons, no back button | `PaneViewHeader` |
-| Caret on a row that opens | Always | On hover only | `ListRow` |
+| Back button | Before the breadcrumb, a decision | The frames have the breadcrumb only | `PaneViewHeader` |
 | Agent tab in the Builder | Six segments | Four segments | the segment list of the Builder host |
-| Toast | Always has a × | No × when it has an action | `PaneToaster` |
+| Full screen at 320px | In the bar, as in 27 frames | R-kit-003: in ··· | `PaneBar` |
+| A question whose action failed | A banner under the description, as in 7 frames. The top edge stays, the buttons move down | None for a question. The leave dialog says it in the description's place (R-frame-036); one automation frame draws a banner there | `PaneDialog`, prop `failure`; `UnsavedChangesDialog` |
+| A failed row's second line | Destructive text and an icon at the end, as in 2 of 3 frames | R-kit-031: muted text | `ListRow` |
+| Scope chip in a row | An icon and the word, kept as it was | Most frames draw the word only | `ScopeChip` |
+| Hover on a row with a badge or a value | The buttons and the caret take its place, so nothing moves | None. A scope chip that can change stays, as it opens a popover | `ListRow` |
 | Built-in skill row | Tag "Agenta" | A lock | `SkillsSection` |
 | A view that did not load | A centred block: Mark, title with no final period, one button (the brief names it Retry) | R-c4-005, R-c4-074, R-c4-092, R-c5-056, R-c5-139, R-c5-156: a red banner line with a period | `ErrorBlock` |
-| Agent Automations page | Silent. The brief and R-wide-006 win for the frame: one 760px column, a ghost "+ New", the pane's list | R-c5-153 to R-c5-162: a solid "New automation"; their search, Filter menu, cards and last run are kept | `AutomationList`, prop `page` |
-| × on dialogs | Silent. A pane confirm dialog has none. A form dialog (secret, volume, rename agent, provider, MCP server) has one, so all forms look the same | R-c3-144: a volume form with no × | `PaneConfirmDialog`, `PaneDialogFrame` |
-| Scope choices on a phone | Silent. The brief wins: stacked | R-c6-161: side by side | `ScopeSwitch` |
-| A page of the app catalog that did not load | Silent. The brief wins: the list stops and shows one line with Retry | R-c2-083: the list stops and says nothing | `useCatalogPages` |
-| Integration accounts that did not load | Silent. The brief wins: one line with Retry | R-c2-033: a skeleton that stays | `IntegrationAccountBlock` |
-| Rows of the configuration while only their names load | Silent. R-c2-004, R-c2-010 and R-c2-122 win: the row stays, opens and can be removed, with a skeleton Mark and its stored name (an app's readable slug, a server's `prefix_`, a subagent's saved name). With nothing readable stored, a bar takes the title's place; a raw id never shows. The loaded name and Mark fade in | R-c1-224: skeleton rows, only while the configuration itself loads | `ListRow`, prop `nameLoading` |
-| "Set permissions" of a server that needs repair | Silent. On for a saved connection, also with a problem. Off with no connection, unsaved changes, a reserved prefix, read only, or an expired sign-in | R-c3-039 draws it off for the expired sign-in, R-c3-042 opens it | `McpRepairViewBody` |
-| Read-only agent with no integrations or MCP servers | Silent. The empty section stays | R-c2-007 and R-c2-121 disagree | `IntegrationsSection`, `AgentMcpSection` |
+| Agent Automations page | The brief and R-wide-006 win for the frame: one 760px column, a ghost "+ New", the pane's list | R-c5-153 to R-c5-162: a solid "New automation"; their search, Filter menu, cards and last run are kept | `AutomationList`, prop `page` |
+| × on dialogs | A pane confirm dialog has none. A form dialog (secret, volume, rename agent, provider, MCP server) has one, so all forms look the same | R-c3-144: a volume form with no × | `PaneConfirmDialog`, `PaneDialogFrame` |
+| Scope choices on a phone | The brief wins: stacked | R-c6-161: side by side | `ScopeSwitch` |
+| A page of the app catalog that did not load | The brief wins: the list stops and shows one line with Retry | R-c2-083: the list stops and says nothing | `useCatalogPages` |
+| Integration accounts that did not load | The brief wins: one line with Retry | R-c2-033: a skeleton that stays | `IntegrationAccountBlock` |
+| Rows of the configuration while only their names load | R-c2-004, R-c2-010 and R-c2-122 win: the row stays, opens and can be removed, with a skeleton Mark and its stored name (an app's readable slug, a server's `prefix_`, a subagent's saved name). With nothing readable stored, a bar takes the title's place; a raw id never shows. The loaded name and Mark fade in | R-c1-224: skeleton rows, only while the configuration itself loads | `ListRow`, prop `nameLoading` |
+| "Set permissions" of a server that needs repair | On for a saved connection, also with a problem. Off with no connection, unsaved changes, a reserved prefix, read only, or an expired sign-in | R-c3-039 draws it off for the expired sign-in, R-c3-042 opens it | `McpRepairViewBody` |
+| Read-only agent with no integrations or MCP servers | The empty section stays | R-c2-007 and R-c2-121 disagree | `IntegrationsSection`, `AgentMcpSection` |
 
 ### Decisions made while mapping
 
 - **Sizes.** Sizes have two files: `composed/layout/part-metrics.ts` (rows, labels, groups) and
-  `shell/pane/pane-metrics.ts` (bar, tabs, header, body, footer). Regular uses the Spec sizes. Phone
-  and narrow use the phone sizes (`data-part-size="phone"`). Input patterns differ: only the phone
+  `shell/pane/pane-metrics.ts` (bar, tabs, header, body, footer). Regular uses the sizes of the
+  boards. Phone and narrow use the phone sizes (`data-part-size="phone"`). Input patterns differ: only the phone
   gets sheets and touch.
-- **Pane width.** 400px by default, 320px at least. The session column keeps 360px at least.
+- **Pane width.** 400px by default, 320px at least. In a narrow window it stays docked at 320px.
+  The session column keeps 360px at least.
 - **Phone edge.** The pane is a phone view below 640px of window width. Other screens keep their edge.
 - **Section crumb.** A view names its section (`ViewDef.section`), so the path reads
-  "Agent / Integrations / Zendesk". The section crumb goes back to the root, at that section.
-- **Depth.** The stack allows three views ("Automations / Weekday digest / Run history / Run").
-- **Playground tabs.** × closes a tab, "+" lists the ones that are closed, and the last × closes
-  the pane.
+  "Agent > Integrations > Zendesk". The section crumb goes back to the root, at that section.
+- **Depth.** The stack allows three views ("Automations > Weekday digest > Run history > Run").
+- **Playground tabs.** × closes a tab, and the last × closes the pane. "+" is always there and lists
+  every item; one that is open already comes to the front.
 - **Save status.** The bar shows Saving, or "Not saved" with Retry. A failed save also raises one
   toast, pinned until a save works. Nothing shows at rest.
 - **Items with no view of their own** (plain function tools) get rows in Integrations. The rows open
@@ -80,8 +79,9 @@ code, so a change of mind is one edit.
 - **Version history** is a pane view: the list, then the changes of one version.
 - **Agent menu** (···) sits beside Ask on the Configuration page.
 - **"Advanced"** is a row on the Agent tab that opens a view, and a disclosure line inside a form.
-- **Leave dialog.** The save button uses the view's own label when it has one. It names why Save is
-  off. The dialog has no ×.
+- **Leave dialog.** The save button uses the view's own label when it has one. Why Save
+  is off, or did not work, takes the description's place. The × keeps editing. A sheet has no ×: a
+  swipe down keeps editing.
 - **Failed row action.** A toast with Retry. A failed load is an error row or an error view.
 - **"Only me" on an agent's account** keeps today's meaning: each person uses their own account.
 - **Read-only.** Secrets and Volumes keep the help line. Skills and Subagents show the label only.
@@ -132,7 +132,6 @@ code, so a change of mind is one edit.
 /** Where the pane is drawn. The host sets it; nothing below measures the window again. */
 export type PaneLayout =
     | {kind: "docked"; size: "regular" | "narrow"}   // narrow: under 360px of pane width
-    | {kind: "floating"; size: "regular" | "narrow"}
     | {kind: "page"}                                  // full screen, or the agent pages
     | {kind: "phone"}                                 // compact window: bottom sheets, touch
 

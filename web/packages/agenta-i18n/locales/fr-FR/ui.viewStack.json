@@ -3,6 +3,7 @@
     "discard": "Abandonner",
     "keepEditing": "Continuer la modification",
     "leaveLoses": "Si vous les abandonnez, vos modifications de {{name}} seront perdues.",
+    "leaveSaveFailed": "Impossible d’enregistrer vos modifications. Enregistrez-les à nouveau ou abandonnez-les.",
     "save": "Enregistrer",
     "saveChanges": "Enregistrer les modifications",
     "saveFailed": "Impossible d’enregistrer vos modifications.",

@@ -3,6 +3,7 @@
     "discard": "Descartar",
     "keepEditing": "Seguir editando",
     "leaveLoses": "Si los descartas, perderás tus cambios en {{name}}.",
+    "leaveSaveFailed": "No se pudieron guardar tus cambios. Guárdalos de nuevo o descártalos.",
     "save": "Guardar",
     "saveChanges": "Guardar cambios",
     "saveFailed": "No se pudieron guardar tus cambios.",

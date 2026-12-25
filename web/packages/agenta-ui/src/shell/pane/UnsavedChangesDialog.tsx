@@ -32,7 +32,7 @@ export interface UnsavedChangesDialogProps {
     onAnswer: (answer: LeaveAnswer) => void
 }
 
-/** Leaving a view with edits. Escape, a click outside and a swipe down keep editing. */
+/** Leaving a view with edits. The ×, Escape, a click outside and a swipe down keep editing. */
 export function UnsavedChangesDialog({question, saving, onAnswer}: UnsavedChangesDialogProps) {
     const t = useT(viewStackCatalog)
     // The words stay while the dialog fades out.
@@ -43,21 +43,25 @@ export function UnsavedChangesDialog({question, saving, onAnswer}: UnsavedChange
         if (question && !saving) onAnswer(next)
     }
     const problem = shown?.problem
+    // Why it cannot save, or did not, takes the place of the description.
+    const reason =
+        problem?.kind === "invalid"
+            ? problem.reason
+            : problem?.kind === "save-failed"
+              ? t("ui.viewStack.leaveSaveFailed")
+              : undefined
     return (
         <PaneDialog
             open={question !== null}
             onClose={() => answer("keep")}
             testId="unsaved-changes-dialog"
             title={shown?.title ?? t("ui.viewStack.unsavedChanges")}
-            description={problem?.kind === "invalid" ? problem.reason : shown?.description}
-            failure={problem?.kind === "save-failed" ? t("ui.viewStack.saveFailed") : undefined}
+            description={reason ?? shown?.description}
+            dismiss={{label: t("ui.viewStack.keepEditing"), disabled: saving}}
             footer={
                 <>
-                    <Button variant="ghost" disabled={saving} onClick={() => answer("keep")}>
-                        {t("ui.viewStack.keepEditing")}
-                    </Button>
                     <Button
-                        variant={shown?.offer === "discard-only" ? "destructive" : "outline"}
+                        variant={shown?.offer === "discard-only" ? "destructive" : "ghost"}
                         disabled={saving}
                         onClick={() => answer("discard")}
                     >

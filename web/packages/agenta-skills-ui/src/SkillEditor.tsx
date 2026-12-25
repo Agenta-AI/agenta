@@ -114,6 +114,7 @@ export function SkillEditor({
                 open={filesOpen}
                 onOpenChange={setFilesOpen}
                 title={t("skills.editor.files")}
+                mark={<FolderIcon aria-hidden />}
                 focusOnOpen={false}
             >
                 <PaneBody>

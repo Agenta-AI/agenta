@@ -125,7 +125,35 @@ describe("usePaneToast", () => {
         expect(screen.getAllByText("Could not save")).toHaveLength(1)
     })
 
-    it("a failed save keeps its toast and × during the retry, and stays closed once closed", async () => {
+    it("a toast has a × only when it has no action", async () => {
+        const Both = () => {
+            const {show} = usePaneToast()
+            const undo = {label: "Undo", onSelect: () => undefined}
+            return (
+                <>
+                    <button onClick={() => show({kind: "success", text: "Deleted"})}>plain</button>
+                    <button onClick={() => show({kind: "success", text: "Removed", action: undo})}>
+                        undoable
+                    </button>
+                </>
+            )
+        }
+        render(
+            <PaneShell layout={{kind: "page"}}>
+                <Both />
+            </PaneShell>,
+        )
+        const close = (text: string) =>
+            screen.getByText(text).closest("li")!.querySelector("[data-close-button]")
+        fireEvent.click(screen.getByText("plain"))
+        await screen.findByText("Deleted")
+        expect(close("Deleted")).toBeTruthy()
+        fireEvent.click(screen.getByText("undoable"))
+        await screen.findByText("Removed")
+        expect(close("Removed")).toBeNull()
+    })
+
+    it("a failed save keeps its toast during the retry, and loses it once a save works", async () => {
         const failed: PaneSaveStatus = {
             kind: "failed",
             reason: "Could not save",
@@ -140,15 +168,9 @@ describe("usePaneToast", () => {
         await screen.findByText("Could not save")
         rerender(page({kind: "saving"}))
         await waitFor(() => expect(document.querySelector(".animate-spin")).toBeTruthy())
-        const close = document.querySelector("[data-close-button]")
-        expect(close).toBeTruthy()
-
-        rerender(page(failed))
-        fireEvent.click(close!)
+        expect(screen.getByText("Could not save")).toBeTruthy()
+        rerender(page({kind: "saved"}))
         await waitFor(() => expect(screen.queryByText("Could not save")).toBeNull())
-        rerender(page({kind: "saving"}))
-        await new Promise((resolve) => setTimeout(resolve, 100))
-        expect(screen.queryByText("Could not save")).toBeNull()
     })
 
     it("the header beside an open pane shows its toasts in the pane, and a page in the page", async () => {

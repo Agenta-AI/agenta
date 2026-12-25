@@ -19,7 +19,7 @@ const TOAST_ID = "pane-save"
 function usePaneSaveToast(status: PaneSaveStatus): void {
     const t = useT(commonCatalog)
     // Another item's bar has its own status: this one's toast leaves with it.
-    const {show, dismiss, isShown} = usePaneToast(TOAST_ID)
+    const {show, dismiss} = usePaneToast(TOAST_ID)
     const reason = status.kind === "failed" ? status.reason : null
     const retry = useRef<(() => void) | null>(null)
     if (status.kind === "failed") retry.current = status.onRetry
@@ -33,8 +33,6 @@ function usePaneSaveToast(status: PaneSaveStatus): void {
             dismiss(TOAST_ID)
             return
         }
-        // Closed by the person: the save that runs now does not bring it back.
-        if (status.kind === "saving" && !isShown(TOAST_ID)) return
         show({
             id: TOAST_ID,
             kind: "error",
@@ -43,7 +41,7 @@ function usePaneSaveToast(status: PaneSaveStatus): void {
             pinned: true,
             busy: status.kind === "saving",
         })
-    }, [reason, status.kind, retryLabel, show, dismiss, isShown])
+    }, [reason, status.kind, retryLabel, show, dismiss])
 }
 
 /** The toast of a failed save. `PaneFrame` draws it; a page with no frame draws its own. */
@@ -64,9 +62,9 @@ export function PaneSaveIndicator({status}: {status: PaneSaveStatus}) {
             return (
                 <span
                     role="status"
-                    className="flex shrink-0 items-center gap-1.5 px-1 text-meta text-muted-foreground"
+                    className="flex shrink-0 items-center gap-1.5 px-1 text-meta font-normal text-muted-foreground"
                 >
-                    <CircleNotchIcon aria-hidden className="size-3.5 animate-spin" />
+                    <CircleNotchIcon aria-hidden className="size-3 animate-spin" />
                     <span className={words}>{t("ui.pane.saving")}</span>
                 </span>
             )
@@ -76,11 +74,11 @@ export function PaneSaveIndicator({status}: {status: PaneSaveStatus}) {
                     <Button
                         variant="ghost"
                         size="xs"
-                        className="shrink-0 text-destructive hover:text-destructive"
+                        className="shrink-0 px-1 text-meta font-normal text-muted-foreground"
                         aria-label={t("ui.pane.retrySave", {reason: status.reason})}
                         onClick={status.onRetry}
                     >
-                        <WarningCircleIcon aria-hidden />
+                        <WarningCircleIcon aria-hidden className="size-3 text-destructive" />
                         <span className={words}>{t("ui.pane.notSaved")}</span>
                     </Button>
                 </SimpleTooltip>

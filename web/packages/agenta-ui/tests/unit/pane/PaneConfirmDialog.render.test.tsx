@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
-import {act, cleanup, fireEvent, screen} from "@testing-library/react"
+import {act, cleanup, fireEvent, render, screen} from "@testing-library/react"
 import {afterEach, expect, it, vi} from "vitest"
 
-import {PaneConfirmDialog} from "../../../src/shell/pane"
+import {PaneConfirmDialog, PaneDialog, PaneShell} from "../../../src/shell/pane"
 
 import {renderInPane} from "./paneTestUtils"
 
@@ -40,4 +40,38 @@ it("offers Cancel and the action only, and nothing closes it while the action ru
     )
     fireEvent.click(screen.getByRole("button", {name: "Cancel"}))
     expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(false)
+})
+
+// The dialog is 200px with its 40px banner, in a pane with 16px of space around it.
+it.each([
+    {pane: 600, margin: "-48px", case: "the top edge stays"},
+    {pane: 252, margin: "-20px", case: "a short pane gives only the room it has"},
+    {pane: 200, margin: "", case: "a full pane gives none"},
+])("a failure in a pane of $pane px: $case", ({pane, margin}) => {
+    const height = vi
+        .spyOn(HTMLElement.prototype, "offsetHeight", "get")
+        .mockImplementation(function (this: HTMLElement) {
+            return this.dataset.slot === "alert-dialog-content" ? 200 : 40
+        })
+    const room = vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(pane)
+    try {
+        // It fails in a dialog that is already open.
+        const inPane = (failed: boolean) => (
+            <PaneShell layout={{kind: "page"}}>
+                <PaneDialog
+                    open
+                    onClose={() => undefined}
+                    title="Delete it?"
+                    failure={failed ? "Could not delete it." : undefined}
+                    footer={<button>Delete</button>}
+                />
+            </PaneShell>
+        )
+        const {rerender} = render(inPane(false))
+        rerender(inPane(true))
+        expect(screen.getByRole("alertdialog").style.marginBottom).toBe(margin)
+    } finally {
+        height.mockRestore()
+        room.mockRestore()
+    }
 })

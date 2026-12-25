@@ -335,6 +335,15 @@
         opacity var(--duration-fast) var(--ease-out);
 }
 
+/* A row of a `ListGroup` ends at the group's line; a flat row stands alone. */
+.ag-glide-list[data-variant="bordered"] > .ag-menu-glide {
+    border-radius: 0;
+}
+
+.ag-glide-list[data-variant="flat"] > .ag-menu-glide {
+    border-radius: var(--radius-md);
+}
+
 .ag-menu-glide[data-shown="true"] {
     opacity: 1;
 }
@@ -730,14 +739,14 @@
     }
 }
 
-@keyframes ag-pane-float-in {
+@keyframes ag-pane-cover-in {
     from {
         opacity: 0;
         transform: translateX(16px);
     }
 }
 
-@keyframes ag-pane-float-out {
+@keyframes ag-pane-cover-out {
     to {
         opacity: 0;
         transform: translateX(16px);
@@ -762,32 +771,16 @@
     animation: ag-pane-shrink var(--duration-fast) var(--ease-in) forwards;
 }
 
-.ag-pane:is(
-        [data-mode="floating"],
-        [data-mode="page"],
-        [data-mode="phone"]
-    )[data-moving][data-state="open"] {
-    animation: ag-pane-float-in var(--duration-base) var(--ease-out);
+.ag-pane:is([data-mode="page"], [data-mode="phone"])[data-moving][data-state="open"] {
+    animation: ag-pane-cover-in var(--duration-base) var(--ease-out);
 }
 
-.ag-pane:is(
-        [data-mode="floating"],
-        [data-mode="page"],
-        [data-mode="phone"]
-    )[data-moving][data-state="closed"] {
-    animation: ag-pane-float-out var(--duration-fast) var(--ease-in) forwards;
+.ag-pane:is([data-mode="page"], [data-mode="phone"])[data-moving][data-state="closed"] {
+    animation: ag-pane-cover-out var(--duration-fast) var(--ease-in) forwards;
 }
 
 .ag-pane[data-unfull][data-state="open"] {
     animation: ag-fade-in var(--duration-fast) var(--ease-out);
-}
-
-.ag-pane-scrim[data-state="open"] {
-    animation: ag-fade-in var(--duration-fast) var(--ease-out);
-}
-
-.ag-pane-scrim[data-state="closed"] {
-    animation: ag-pane-fade-out var(--duration-fast) var(--ease-in) forwards;
 }
 
 /* A row that comes to or leaves a `ListGroup`; its label folds with it, and with the 16px gap. */

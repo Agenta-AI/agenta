@@ -49,7 +49,7 @@ const draw = () => {
     render(
         <PaneFrame
             open
-            kind="floating"
+            kind="docked"
             width={360}
             onWidthCommit={() => undefined}
             pageMinWidth={360}

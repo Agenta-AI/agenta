@@ -75,12 +75,12 @@ export function GroupLabel({
     return (
         <div
             data-slot="group-label"
-            className={cn("flex min-w-0 items-center gap-1.5 px-0.5", PART.label)}
+            className={cn("flex min-w-0 items-center gap-1.5", PART.label)}
         >
             <Heading
                 id={id}
                 className={cn(
-                    "m-0 min-w-0 font-[inherit] text-meta font-medium text-muted-foreground",
+                    "m-0 min-w-0 font-[inherit] text-label font-medium text-muted-foreground",
                     // Alone on its line it wraps; beside a control it is cut.
                     (search || action) && "truncate",
                     text && "sr-only",
@@ -109,7 +109,8 @@ export function GroupLabel({
     )
 }
 
-const ADD_CLASS = "size-control-xs shrink-0"
+/** 20px; its glyph ends at the edge of the group. */
+const ADD_CLASS = "-mr-0.75 size-5 shrink-0 rounded-sm"
 
 function LabelAction({action}: {action: GroupLabelAction}) {
     switch (action.kind) {
@@ -124,7 +125,7 @@ function LabelAction({action}: {action: GroupLabelAction}) {
                     disabledReason={action.disabledReason}
                     onClick={action.onSelect}
                 >
-                    <PlusIcon aria-hidden />
+                    <PlusIcon aria-hidden className="size-3.5" />
                 </LoadingButton>
             )
         case "add-menu":
@@ -139,7 +140,7 @@ function LabelAction({action}: {action: GroupLabelAction}) {
                                     className={ADD_CLASS}
                                     aria-label={action.label}
                                 >
-                                    <PlusIcon aria-hidden />
+                                    <PlusIcon aria-hidden className="size-3.5" />
                                 </Button>
                             </DropdownMenuTrigger>
                         </span>
@@ -154,8 +155,8 @@ function LabelAction({action}: {action: GroupLabelAction}) {
                 <LoadingButton
                     variant="ghost"
                     size="xs"
-                    // 44px on a phone, in a line that stays 28px: nothing moves when it comes or goes.
-                    className="shrink-0 in-data-[part-size=phone]:-my-2"
+                    // 44px on a phone, in a line that stays 24px: nothing moves when it comes or goes.
+                    className="shrink-0 in-data-[part-size=phone]:-my-2.5"
                     loading={action.busy}
                     disabledReason={action.disabledReason}
                     tooltip={action.tooltip}

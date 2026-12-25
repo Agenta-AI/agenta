@@ -46,15 +46,13 @@ export interface PaneFrameProps {
     onWidthCommit: (width: number) => void
     /** The least width of the page while the pane is docked. */
     pageMinWidth: number
-    /** The page's own header. It stays in reach beside a docked and a floating pane. */
+    /** The page's own header. It stays in reach beside a docked pane. */
     pageHeader?: ReactNode
-    /** A floating pane starts under this class ("top-12"), below the page's header. */
-    floatTopClass?: string
     label: string
-    /** Escape at the root, or a click on the scrim. The host asks its leave guard. */
+    /** Escape at the root. The host asks its leave guard. */
     onClose: () => void
-    /** Default true. False: Escape at the root leaves a docked pane open. A floating one closes. */
-    escapeClosesDocked?: boolean
+    /** Default true. False: Escape at the root leaves the pane open. */
+    escapeCloses?: boolean
     /** Default true. False for a pane that opens with its page. */
     focusOnOpen?: boolean
     /** The pane, for a host that moves the focus into it (a header icon that swaps its content). */
@@ -68,7 +66,7 @@ export interface PaneFrameProps {
     children: ReactNode
 }
 
-/** The page and the pane beside, over, or in place of it: one tree in every layout. */
+/** The page and the pane beside it, or in place of it: one tree in every layout. */
 export function PaneFrame({
     open,
     kind,
@@ -76,10 +74,9 @@ export function PaneFrame({
     onWidthCommit,
     pageMinWidth,
     pageHeader,
-    floatTopClass = "top-0",
     label,
     onClose,
-    escapeClosesDocked = true,
+    escapeCloses = true,
     focusOnOpen = true,
     paneRef,
     returnFocusIds,
@@ -162,7 +159,7 @@ export function PaneFrame({
         return () => window.clearTimeout(timer)
     }, [unfull])
 
-    const bodyInert = open && kind !== "docked"
+    const bodyInert = open && covers
 
     const returnIdsRef = useRef(returnFocusIds)
     returnIdsRef.current = returnFocusIds
@@ -234,12 +231,7 @@ export function PaneFrame({
     return (
         // Clipped, not scrollable: focus in a row wider than a phone must not scroll it sideways.
         <div ref={rowRef} className="relative flex h-full min-h-0 min-w-0 overflow-x-clip">
-            <div
-                className="flex h-full min-h-0 min-w-0 flex-1 flex-col"
-                inert={open && covers}
-                // Over a scrim only the page's header is in reach, and the pane is what it closes.
-                onKeyDown={open && kind === "floating" ? closeOnEscape : undefined}
-            >
+            <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col" inert={open && covers}>
                 {/* What the header does to the pane's item reports in the pane while that is open. */}
                 <PaneToastContext.Provider value={open ? toasts : outside}>
                     {saveStatus ? <PaneSaveToast status={saveStatus} /> : null}
@@ -259,18 +251,6 @@ export function PaneFrame({
                     </PageFocusContext.Provider>
                 </div>
             </div>
-            {kind === "floating" && phase !== "closed" ? (
-                <div
-                    aria-hidden
-                    data-testid="pane-scrim"
-                    data-state={state}
-                    className={cn(
-                        "ag-pane-scrim absolute inset-x-0 bottom-0 z-20 bg-overlay",
-                        floatTopClass,
-                    )}
-                    onClick={onClose}
-                />
-            ) : null}
             <aside
                 ref={setPane}
                 aria-label={label}
@@ -280,7 +260,7 @@ export function PaneFrame({
                 data-state={state}
                 data-moving={moving || undefined}
                 data-unfull={unfull || undefined}
-                onKeyDown={kind === "floating" || escapeClosesDocked ? closeOnEscape : undefined}
+                onKeyDown={escapeCloses ? closeOnEscape : undefined}
                 style={
                     covers
                         ? undefined
@@ -294,8 +274,6 @@ export function PaneFrame({
                     "ag-pane min-h-0 shrink-0 outline-none",
                     phase === "closed" && "hidden",
                     kind === "docked" && "relative h-full",
-                    kind === "floating" &&
-                        cn("absolute bottom-0 right-0 z-20 shadow-overlay", floatTopClass),
                     covers && "absolute inset-0 z-30",
                     !covers && "border-0 border-l border-solid border-border-muted",
                 )}

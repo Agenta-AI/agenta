@@ -96,8 +96,6 @@ export interface PaneToastInput {
 export interface PaneToast {
     show: (input: PaneToastInput) => string
     dismiss: (id: string) => void
-    /** False once it left, also when the person closed it. */
-    isShown: (id: string) => boolean
 }
 
 let lastToast = 0
@@ -144,10 +142,10 @@ export const usePaneToast = (subject?: string): PaneToast => {
                     onAutoClose: () => forget(id, shown),
                     toasterId,
                     duration: pinned ? Infinity : TOAST_MS,
-                    // Sonner keeps what a later call leaves out, so both states name these. Its own
-                    // "loading" toast has no close button.
+                    // Sonner keeps what a later call leaves out, so every state names these.
                     icon: busy ? <CircleNotchIcon className="animate-spin" /> : undefined,
                     classNames: {actionButton: busy ? "pointer-events-none opacity-50" : ""},
+                    closeButton: !action,
                     action: action
                         ? {
                               label: action.label,
@@ -162,7 +160,6 @@ export const usePaneToast = (subject?: string): PaneToast => {
                 return id
             },
             dismiss: hide,
-            isShown: (id) => onScreen.has(id),
         }),
         [toasterId, owner],
     )

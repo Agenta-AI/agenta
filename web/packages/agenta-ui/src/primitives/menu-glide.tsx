@@ -13,7 +13,6 @@ const TOGGLE_ROW = "[role=menuitemcheckbox],[role=switch],[aria-multiselectable=
 /** Under the pointer, but no row to press: the fill goes. */
 const NO_ROW = "[data-group-row],button,a,input,textarea,label"
 const OFF_ROW = ":disabled,[aria-disabled=true]"
-const ROW_INSET = 3 // px
 const WATCHED = [
     "data-highlighted",
     "data-selected",
@@ -49,8 +48,8 @@ export interface MenuGlideProps {
     rest?: boolean
     /** It follows the pointer itself, for rows with no highlight of their own. */
     hover?: boolean
-    /** It stands 3px clear of the row's edges: rows that touch, or that touch the list's border. */
-    inset?: boolean
+    /** The chosen row draws a fill of its own: this one only follows the pointer. */
+    ownSelected?: boolean
 }
 
 /**
@@ -58,7 +57,7 @@ export interface MenuGlideProps {
  * to the chosen row. A list of plain rows is a `GlideList`; a list with a highlight of its own
  * mounts this as its first child.
  */
-export function MenuGlide({rest = true, hover = false, inset = false}: MenuGlideProps = {}) {
+export function MenuGlide({rest = true, hover = false, ownSelected = false}: MenuGlideProps = {}) {
     const ref = useRef<HTMLSpanElement>(null)
 
     useEffect(() => {
@@ -110,7 +109,7 @@ export function MenuGlide({rest = true, hover = false, inset = false}: MenuGlide
                 ) ?? null
             const active = find(ACTIVE_ROW, OFF_ROW)
             if (active) lastActive = active
-            const home = find(HOME_ROW, TOGGLE_ROW)
+            const home = ownSelected ? null : find(HOME_ROW, TOGGLE_ROW)
             const last = rest && lastActive && list.contains(lastActive) ? lastActive : null
             const row = active ?? (inside ? (last ?? home) : (home ?? last))
             if (!row && !rest && shown) {
@@ -135,11 +134,10 @@ export function MenuGlide({rest = true, hover = false, inset = false}: MenuGlide
                 resize?.observe(row)
             }
             const at = boxIn(row, list)
-            const edge = inset ? ROW_INSET : 0
             const geometry = {
-                width: `${at.width - 2 * edge}px`,
-                height: `${at.height - 2 * edge}px`,
-                transform: `translate(${at.left + edge}px, ${at.top + edge}px)`,
+                width: `${at.width}px`,
+                height: `${at.height}px`,
+                transform: `translate(${at.left}px, ${at.top}px)`,
             }
             // The first show only fades in: it lands on the row instead of sliding from the top.
             if (!shown) glide.dataset.instant = "true"
@@ -177,24 +175,25 @@ export function MenuGlide({rest = true, hover = false, inset = false}: MenuGlide
             list.removeEventListener("pointerleave", leave)
             if (added) list.classList.remove("ag-glide-list")
         }
-    }, [rest, inset])
+    }, [rest, ownSelected])
 
     return <span ref={ref} aria-hidden data-slot="menu-glide" className="ag-menu-glide" />
 }
 
 /**
  * A list of plain rows with the one hover fill. Its rows carry `ag-menu-row` (`MENU_ITEM` has it)
- * and draw no fill; the chosen row has `aria-selected`, `aria-checked` or `data-selected-row`.
+ * and draw no fill; the chosen row has `aria-selected`, `aria-checked` or `data-selected-row`, and
+ * with `ownSelected` a fill of its own.
  */
 export function GlideList({
-    inset,
+    ownSelected,
     className,
     children,
     ...props
-}: ComponentProps<"div"> & Pick<MenuGlideProps, "inset">) {
+}: ComponentProps<"div"> & Pick<MenuGlideProps, "ownSelected">) {
     return (
         <div {...props} className={cn("ag-glide-list", className)}>
-            <MenuGlide hover rest={false} inset={inset} />
+            <MenuGlide hover rest={false} ownSelected={ownSelected} />
             {children}
         </div>
     )

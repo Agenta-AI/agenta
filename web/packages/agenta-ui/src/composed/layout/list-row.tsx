@@ -162,10 +162,21 @@ export function ListRow({
     const error = end?.kind === "error" ? end.text : undefined
     const second = error ?? meta
     const pressable = Boolean(press) || Boolean(checkbox && !disabledReason)
-    const hint = disabledReason ?? tooltip ?? (lines === 2 ? undefined : meta)
+    const slotsAtRest = useSlotsAtRest()
+    const atRest = useMenusAtRest() || slotsAtRest
+    const opens = Boolean(onOpen) && !disabledReason
+    const hasMenu = Boolean(menu && menu.items.length > 0)
+    // A value or a badge gives its place to the buttons and the caret while the row is hovered.
+    const gives =
+        !atRest && (end?.kind === "value" || end?.kind === "badge") && !canPress(end.badge)
+    const caret = opens && !atRest && (gives || !end)
+    const swaps = gives && (actions.length > 0 || hasMenu || caret)
+    const hidden = swaps ? tooltipOf(end?.badge) : undefined
+    const hint = disabledReason ?? tooltip ?? hidden ?? (lines === 2 ? undefined : meta)
 
     const titleClass = cn(
-        "block min-w-0 truncate text-label font-medium leading-5",
+        "block min-w-0 truncate",
+        PART.rowTitle,
         mutedTitle ? "text-muted-foreground" : "text-foreground",
         mono && "font-mono",
         nameSwapsIn && "ag-pane-swap",
@@ -213,11 +224,14 @@ export function ListRow({
             aria-busy={busy || undefined}
             aria-disabled={disabledReason ? true : undefined}
             className={cn(
-                "group/row relative box-border flex min-w-0 items-center rounded-sm",
-                PART.rowPad,
+                "group/row relative box-border flex min-w-0 items-center",
+                // A row of a group ends at its line; a flat one stands alone.
+                "in-data-[variant=flat]:rounded-md",
+                preview ? PART.rowPadPreview : PART.rowPad,
                 PART.row[lines === 2 ? 2 : 1],
-                lines === "phone-2" && "in-data-[part-size=phone]:min-h-row-double",
+                lines === "phone-2" && "in-data-[part-size=phone]:min-h-14",
                 pressable && "ag-menu-row",
+                selected && "bg-selected",
                 dropOver && "bg-accent ring-2 ring-inset ring-ring",
                 disabledReason && "opacity-50",
             )}
@@ -236,11 +250,11 @@ export function ListRow({
                     aria-hidden
                     className={cn(
                         "flex shrink-0",
-                        preview && "self-start pt-0.5",
+                        preview && "self-start",
                         nameSwapsIn && "ag-pane-swap",
                     )}
                 >
-                    {nameLoading ? <SkeletonBlock shape="mark" className="size-6" /> : mark}
+                    {nameLoading ? <SkeletonBlock shape="mark" className={PART.mark} /> : mark}
                 </span>
             ) : null}
             {/* Below the row: above the first row it covers the label's search field. */}
@@ -249,6 +263,7 @@ export function ListRow({
                     className={cn(
                         "flex min-w-0 flex-col",
                         end?.kind === "value" && end.wideOnly ? "flex-auto" : "flex-1",
+                        preview && "pt-0.75",
                     )}
                 >
                     {titleChip ? (
@@ -260,7 +275,12 @@ export function ListRow({
                         name
                     )}
                     {preview ? (
-                        <span className="line-clamp-3 whitespace-pre-line text-meta text-muted-foreground">
+                        <span
+                            className={cn(
+                                "line-clamp-3 whitespace-pre-line text-muted-foreground",
+                                PART.rowPreview,
+                            )}
+                        >
                             {preview}
                         </span>
                     ) : null}
@@ -268,7 +288,8 @@ export function ListRow({
                         <span
                             role={error ? "alert" : undefined}
                             className={cn(
-                                "min-w-0 text-meta",
+                                "min-w-0",
+                                PART.rowMeta,
                                 error ? "text-destructive" : "truncate text-muted-foreground",
                                 !error &&
                                     lines === "phone-2" &&
@@ -280,15 +301,21 @@ export function ListRow({
                     ) : null}
                 </div>
             </SimpleTooltip>
-            <RowEnd end={end} />
-            {actions.map((action) => (
-                <RowAction key={action.key} action={action} />
-            ))}
-            {menu?.panel}
-            {menu && menu.items.length > 0 ? <RowMenu {...menu} /> : null}
-            {onOpen && !disabledReason ? (
-                <CaretRightIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
-            ) : null}
+            <RowTail end={end} swaps={swaps}>
+                {actions.map((action) => (
+                    <RowAction key={action.key} action={action} />
+                ))}
+                {menu?.panel}
+                {menu && hasMenu ? <RowMenu {...menu} /> : null}
+                {caret ? (
+                    <RowSlot>
+                        <CaretRightIcon
+                            aria-hidden
+                            className="pointer-events-none m-1.25 size-3.5 text-muted-foreground"
+                        />
+                    </RowSlot>
+                ) : null}
+            </RowTail>
         </div>
     )
     return (
@@ -303,16 +330,82 @@ export function ListRow({
     )
 }
 
-/**
- * The place of a bin or a ···: it always takes its width. What it holds shows at rest on a touch
- * host (a coarse pointer or a phone window) and where the list says so (`atRest`). Else it shows on
- * hover and focus, while it works and while its menu is open. A narrow pane has the phone's sizes
- * only, so its size says nothing here.
- */
-function RowSlot({atRest = false, children}: {atRest?: boolean; children: ReactNode}) {
+/** A touch host (a coarse pointer or a phone window) has no hover. A narrow pane still has it. */
+function useSlotsAtRest() {
     const touch = useIsTouch()
     const phone = useIsCompactWindow()
-    const shown = atRest || touch || phone
+    return touch || phone
+}
+
+/** The scope's chip opens a popover, so it keeps its place under the pointer. */
+const canPress = (badge: RowBadge | undefined) => badge?.kind === "scope" && !!badge.scope.change
+
+const tooltipOf = (badge: RowBadge | undefined) =>
+    badge?.kind === "scope" ? badge.scope.tooltip : badge?.tooltip
+
+/** The right side: the end, then the slots. With `swaps` both have one place, as wide as the wider. */
+function RowTail({
+    end,
+    swaps,
+    children,
+}: {
+    end: ListRowEnd | undefined
+    swaps: boolean
+    children: ReactNode
+}) {
+    if (end?.kind !== "value" && end?.kind !== "badge")
+        return (
+            <>
+                <RowEnd end={end} />
+                {children}
+            </>
+        )
+    return (
+        <span
+            className={cn(
+                "group/tail items-center",
+                swaps
+                    ? "grid grid-cols-[minmax(0,1fr)] justify-items-end [&>*]:[grid-area:1/1]"
+                    : "flex gap-2",
+                end.kind === "badge"
+                    ? "shrink-0"
+                    : end.wideOnly
+                      ? "min-w-12 shrink-[999] in-data-[part-size=phone]:min-w-0 in-data-[part-size=phone]:shrink-0"
+                      : cn("min-w-0", end.badge ? "max-w-[70%]" : "max-w-[50%]"),
+            )}
+        >
+            <span
+                className={cn(
+                    "flex min-w-0 max-w-full items-center gap-2",
+                    swaps && [
+                        "transition-opacity duration-[var(--duration-fast)] motion-reduce:transition-none",
+                        "group-hover/row:pointer-events-none group-hover/row:opacity-0 group-focus-within/row:opacity-0",
+                        "group-has-[[aria-busy=true]]/tail:opacity-0 group-has-[[aria-expanded=true]]/tail:opacity-0",
+                    ],
+                )}
+            >
+                <RowEnd end={end} />
+            </span>
+            <span
+                className={cn(
+                    "flex shrink-0 items-center",
+                    swaps ? "gap-0.5" : "gap-2 empty:hidden",
+                )}
+            >
+                {children}
+            </span>
+        </span>
+    )
+}
+
+/**
+ * The place of a bin, a ··· or the caret: it always takes its width. What it holds shows at rest on
+ * a touch host and where the list says so (`atRest`). Else it shows on hover and focus, while it
+ * works and while its menu is open.
+ */
+function RowSlot({atRest = false, children}: {atRest?: boolean; children: ReactNode}) {
+    const slotsAtRest = useSlotsAtRest()
+    const shown = atRest || slotsAtRest
     return (
         <span
             className={cn(
@@ -394,11 +487,10 @@ function RowEnd({end}: {end: ListRowEnd | undefined}) {
                     <span
                         title={end.text}
                         className={cn(
-                            "truncate text-label text-muted-foreground",
+                            "mr-1 min-w-0 truncate text-muted-foreground",
+                            PART.rowValue,
                             end.mono && "font-mono text-code-sm",
-                            end.wideOnly
-                                ? "min-w-12 shrink-[999] in-data-[part-size=phone]:hidden"
-                                : "min-w-0 max-w-[50%]",
+                            end.wideOnly && "in-data-[part-size=phone]:hidden",
                         )}
                     >
                         {end.text}
@@ -413,7 +505,7 @@ function RowEnd({end}: {end: ListRowEnd | undefined}) {
                 <>
                     <EndBadge badge={end.badge} />
                     <SimpleTooltip title={end.disabledReason}>
-                        <span className="relative z-1 inline-flex shrink-0">
+                        <span className="relative z-1 mr-0.5 inline-flex shrink-0">
                             <Switch
                                 size="sm"
                                 checked={end.checked}
@@ -458,18 +550,21 @@ function RowEnd({end}: {end: ListRowEnd | undefined}) {
                 />
             )
         case "error":
-            return end.action ? (
-                <LoadingButton
-                    variant="ghost"
-                    size="xs"
-                    className="relative z-1 shrink-0"
-                    loading={end.action.busy}
-                    onClick={end.action.onSelect}
-                >
-                    {end.action.label}
-                </LoadingButton>
-            ) : (
-                <WarningCircleIcon aria-hidden className="size-3.5 shrink-0 text-destructive" />
+            return (
+                <>
+                    <WarningCircleIcon aria-hidden className="size-3.5 shrink-0 text-destructive" />
+                    {end.action ? (
+                        <LoadingButton
+                            variant="ghost"
+                            size="xs"
+                            className="relative z-1 shrink-0"
+                            loading={end.action.busy}
+                            onClick={end.action.onSelect}
+                        >
+                            {end.action.label}
+                        </LoadingButton>
+                    ) : null}
+                </>
             )
         case "locked":
             return (

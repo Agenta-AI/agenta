@@ -12,7 +12,7 @@ describe("IconTile (the Mark)", () => {
     it.each([
         [16, "size-4", "rounded-sm", "[&_svg]:size-2.5"],
         [20, "size-5", "rounded-sm", "[&_svg]:size-3"],
-        [24, "size-6", "rounded-md", "[&_svg]:size-3.5"],
+        [24, "size-6", "rounded-sm", "[&_svg]:size-3.5"],
         [32, "size-8", "rounded-md", "[&_svg]:size-4"],
         [40, "size-10", "rounded-lg", "[&_svg]:size-5"],
     ] as const)("size %i is %s with %s corners and a %s glyph", (size, box, radius, glyph) => {
@@ -38,7 +38,7 @@ describe("IconTile (the Mark)", () => {
         render(<IconTile />)
         expect(tile().dataset.size).toBe("24")
         expect(tile().dataset.tone).toBe("neutral")
-        expect(tile().className).toContain("bg-secondary")
+        expect(tile().className).toContain("bg-muted")
     })
 
     it("keeps a caller's className", () => {

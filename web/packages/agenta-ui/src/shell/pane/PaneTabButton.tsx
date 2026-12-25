@@ -7,7 +7,6 @@ import {XIcon} from "@phosphor-icons/react"
 import {SimpleTooltip} from "../../composed/feedback/simple-tooltip"
 import {cn} from "../../foundation/utils/cn"
 import {Badge} from "../../primitives/badge"
-import {Button} from "../../primitives/button"
 import {SkeletonBlock} from "../../primitives/skeleton"
 
 import {PANE} from "./pane-metrics"
@@ -43,6 +42,8 @@ export function PaneTabButton<Id extends string>({
         event.preventDefault()
     }
     const title = tab.tooltip?.title ?? tab.label
+    // At rest only the open tab shows its ×; on another it comes over the end of the name.
+    const overlay = Boolean(close) && !active && !dirty
     return (
         <div
             role="tab"
@@ -62,18 +63,15 @@ export function PaneTabButton<Id extends string>({
             onClick={onActivate}
             onKeyDown={onKeyDown}
             className={cn(
-                "group/tab focus-ring-inset relative box-border flex max-w-full min-w-0 shrink-0 cursor-pointer items-center gap-1.5 rounded-md outline-none transition-colors duration-[var(--duration-fast)] motion-reduce:transition-none",
+                "group/tab focus-ring-inset relative box-border flex shrink-0 cursor-pointer items-center gap-1.5 rounded-md text-foreground outline-none transition-colors duration-[var(--duration-fast)] motion-reduce:transition-none",
                 PANE.tab,
-                (close || dirty) && "pr-7",
-                // No hover on touch: the dot and the × stand side by side.
-                close && dirty && "[@media(hover:none)]:pr-13",
-                active
-                    ? "bg-muted text-foreground"
-                    : "text-muted-foreground hover:bg-accent hover:text-foreground",
+                tab.badge ? "max-w-full" : "max-w-[min(100%,11.25rem)]",
+                active ? "bg-muted pl-2 font-medium" : "hover:bg-accent",
+                active && (close || dirty ? "pr-1" : "pr-2"),
             )}
         >
             {tab.mark ? (
-                <span aria-hidden className="flex shrink-0">
+                <span aria-hidden className="flex shrink-0 [&_svg]:size-4">
                     {tab.mark}
                 </span>
             ) : null}
@@ -93,7 +91,15 @@ export function PaneTabButton<Id extends string>({
                         )
                     }
                 >
-                    <span className="min-w-0 truncate">{tab.label}</span>
+                    <span
+                        className={cn(
+                            "min-w-0 truncate",
+                            overlay &&
+                                "[@media(hover:hover)]:group-hover/tab:[mask-image:linear-gradient(90deg,#000_calc(100%-1.5rem),transparent_calc(100%-0.75rem))]",
+                        )}
+                    >
+                        {tab.label}
+                    </span>
                 </SimpleTooltip>
             )}
             {tab.badge ? (
@@ -105,10 +111,12 @@ export function PaneTabButton<Id extends string>({
             {close || dirty ? (
                 <span
                     className={cn(
-                        "absolute inset-y-0 right-1 grid w-6 place-items-center",
+                        "ml-0.5 grid shrink-0 grid-cols-[0.75rem] place-items-center",
+                        overlay && "[@media(hover:hover)]:absolute [@media(hover:hover)]:right-1",
+                        // No hover on touch: the dot and the × stand side by side.
                         close &&
                             dirty &&
-                            "[@media(hover:none)]:w-12 [@media(hover:none)]:grid-cols-2",
+                            "[@media(hover:none)]:grid-cols-[0.75rem_0.75rem] [@media(hover:none)]:gap-1.5",
                     )}
                 >
                     {dirty ? (
@@ -116,7 +124,7 @@ export function PaneTabButton<Id extends string>({
                             <span
                                 data-testid="pane-tab-dirty"
                                 className={cn(
-                                    "col-start-1 row-start-1 flex size-6 items-center justify-center",
+                                    "col-start-1 row-start-1 flex size-3 items-center justify-center",
                                     close &&
                                         "[@media(hover:hover)]:group-hover/tab:hidden [@media(hover:hover)]:group-has-[button:focus-visible]/tab:hidden",
                                 )}
@@ -130,9 +138,8 @@ export function PaneTabButton<Id extends string>({
                             title={t("ui.pane.closeTab", {name: tab.label})}
                             side="bottom"
                         >
-                            <Button
-                                variant="ghost"
-                                size="icon-xs"
+                            <button
+                                type="button"
                                 // Hidden until hover: the keyboard closes with Delete.
                                 tabIndex={active ? undefined : -1}
                                 aria-label={t("ui.pane.closeTab", {name: tab.label})}
@@ -141,10 +148,11 @@ export function PaneTabButton<Id extends string>({
                                     close()
                                 }}
                                 className={cn(
-                                    // No 40px hit area: it would cover a short label.
-                                    "col-start-1 row-start-1 after:hidden focus-visible:opacity-100 group-hover/tab:opacity-100",
-                                    // Beside the icon a click opens the tab, so the button is no larger.
-                                    !active && "[@media(hover:hover)]:size-4",
+                                    "relative col-start-1 row-start-1 flex size-3 cursor-pointer items-center justify-center rounded-xs border-0 bg-transparent p-0 text-muted-foreground outline-none hover:text-foreground focus-ring",
+                                    // A 24px target; on another tab 16px, as a click beside it opens the tab.
+                                    "after:absolute after:content-['']",
+                                    active ? "after:-inset-1.5" : "after:-inset-0.5",
+                                    "focus-visible:opacity-100 group-hover/tab:opacity-100",
                                     dirty
                                         ? "opacity-0 [@media(hover:none)]:col-start-2 [@media(hover:none)]:opacity-100"
                                         : active
@@ -152,8 +160,8 @@ export function PaneTabButton<Id extends string>({
                                           : "opacity-0 [@media(hover:none)]:opacity-100",
                                 )}
                             >
-                                <XIcon aria-hidden />
-                            </Button>
+                                <XIcon aria-hidden className="size-3" />
+                            </button>
                         </SimpleTooltip>
                     ) : null}
                 </span>

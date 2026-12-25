@@ -8,8 +8,6 @@ export type PaneSize = "regular" | "narrow"
 /** Where the pane is drawn. Nothing below the frame measures the window again. */
 export type PaneLayout =
     | {kind: "docked"; size: PaneSize}
-    /** Over the page's right side, with a scrim, on a window under 1100px. */
-    | {kind: "floating"; size: PaneSize}
     /** Full screen, or an agent page. */
     | {kind: "page"}
     /** A window under 640px: bottom sheets and touch. */
@@ -22,7 +20,7 @@ export type PaneTabStatus = "idle" | "loading" | "dirty"
 export interface PaneTab<Id extends string = string> {
     id: Id
     label: string
-    /** A 16px Mark. The Playground passes none. */
+    /** A 16px Mark, before the label. */
     mark?: ReactNode
     /** "dirty": a dot takes the place of the ×. "loading": the label is a skeleton. */
     status: PaneTabStatus

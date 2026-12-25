@@ -134,7 +134,7 @@ const IconPill = ({value, options, onChange}: ToolbarMode) => {
             <TabsList
                 variant="track"
                 aria-label={t("entityUi.driveBrowser.view")}
-                className="h-control-sm rounded-md p-0.5"
+                className="h-control-sm"
             >
                 {options.map((o) => (
                     // A span holds the tooltip: its trigger's data-state would hide the tab's.
@@ -143,7 +143,7 @@ const IconPill = ({value, options, onChange}: ToolbarMode) => {
                             <TabsTrigger
                                 value={o.value}
                                 aria-label={o.label}
-                                className="h-full rounded-sm px-1.5 py-0"
+                                className="h-full px-1.5 py-0"
                             >
                                 {o.icon}
                             </TabsTrigger>

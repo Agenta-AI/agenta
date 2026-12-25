@@ -4,6 +4,7 @@ import {useT} from "@agenta/i18n"
 import builderAskCatalog from "@agenta/i18n/catalogs/builder.ask"
 import {COMPACT_WINDOW_QUERY, useWindowMatch} from "@agenta/ui/hooks"
 import {RightPane} from "@agenta/ui/pane"
+import {Robot} from "@phosphor-icons/react"
 
 import {LazyBuilderPanel} from "./LazyBuilderPanel"
 import type {BuilderSubject} from "./pageContext"
@@ -42,6 +43,7 @@ export const BuilderAskPane = ({
             onOpenChange={onOpenChange}
             full={{on: full, onChange: setFull, menu}}
             title={t("builder.ask.pane")}
+            mark={<Robot aria-hidden />}
             // On a phone the chat draws the one header.
             header={compact ? false : undefined}
             // The composer takes the focus itself once it shows (FORM-03).

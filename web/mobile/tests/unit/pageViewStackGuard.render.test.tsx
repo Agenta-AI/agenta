@@ -69,7 +69,9 @@ const start = (url: string, shallow = false) => {
     return aborted
 }
 const button = (text: string) =>
-    [...document.querySelectorAll("button")].find((node) => node.textContent === text)
+    [...document.querySelectorAll("button")].find(
+        (node) => (node.getAttribute("aria-label") ?? node.textContent) === text,
+    )
 
 let host: HTMLDivElement
 let root: Root

@@ -85,7 +85,7 @@ const stubTops = () =>
 
 describe("GlideList", () => {
     const Plain = () => (
-        <GlideList inset data-testid="list">
+        <GlideList data-testid="list">
             <button className="ag-menu-row">Row 1</button>
             <i>gap</i>
             <button className="ag-menu-row" data-selected-row>
@@ -117,16 +117,16 @@ describe("GlideList", () => {
         expect(filled()).toBeUndefined()
     })
 
-    it("rests on the chosen row, 3px clear of its edges, and goes back to it", async () => {
+    it("fills the whole chosen row, and goes back to it", async () => {
         stubTops()
         render(<Plain />)
         const [glide] = glides()
-        expect(glide?.style.transform).toBe("translate(3px, 83px)")
-        expect(glide?.style.height).toBe("30px")
+        expect(glide?.style.transform).toBe("translate(0px, 80px)")
+        expect(glide?.style.height).toBe("36px")
         await act(async () => void over("Row 1"))
-        expect(glide?.style.transform).toBe("translate(3px, 43px)")
+        expect(glide?.style.transform).toBe("translate(0px, 40px)")
         await act(async () => void fireEvent.pointerLeave(screen.getByTestId("list")))
-        expect(glide?.style.transform).toBe("translate(3px, 83px)")
+        expect(glide?.style.transform).toBe("translate(0px, 80px)")
     })
 
     it("a list in a list has its own fill", () => {
@@ -182,42 +182,40 @@ describe("a menu with a highlight of its own", () => {
 
 const pick = () => undefined
 const model = (value: string) => ({value, key: value, label: value})
-it.each([
-    {
-        name: "ListGroup",
-        node: (
-            <ListGroup aria-label="Rows">
-                <ListRow title="Row 1" onPick={pick} />
-                <ListRow title="Row 2" selected onPick={pick} />
-            </ListGroup>
-        ),
-        top: 83,
-    },
-    {
-        name: "ModelPickerList",
-        node: (
-            <ModelPickerList
-                state={{
-                    kind: "ready",
-                    groups: [{key: "g", label: "G", options: [model("Row 1"), model("Row 2")]}],
-                }}
-                selectedKey="Row 2"
-                onChange={pick}
-            />
-        ),
-        top: 80,
-    },
-])("$name has one fill, on its chosen row, and its rows draw none", ({node, top}) => {
+it("a chosen row of a ListGroup has its own fill, and the hover fill only follows the pointer", () => {
+    render(
+        <ListGroup aria-label="Rows">
+            <ListRow title="Row 1" onPick={pick} />
+            <ListRow title="Row 2" selected onPick={pick} />
+        </ListGroup>,
+    )
+    const fills = [...document.querySelectorAll(".ag-menu-row")].map((row) =>
+        row.classList.contains("bg-selected"),
+    )
+    expect(fills).toEqual([false, true])
+    expect(glides().map((each) => each.dataset.shown)).toEqual(["false"])
+})
+
+it("ModelPickerList has one fill, on its chosen row, and its rows draw none", () => {
     vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(function (
         this: HTMLElement,
     ) {
         if (!this.classList.contains("ag-menu-row")) return 0
         return this.textContent?.includes("Row 2") ? 80 : 40
     })
-    render(node)
+    render(
+        <ModelPickerList
+            state={{
+                kind: "ready",
+                groups: [{key: "g", label: "G", options: [model("Row 1"), model("Row 2")]}],
+            }}
+            selectedKey="Row 2"
+            onChange={pick}
+        />,
+    )
     const all = glides()
     expect(all).toHaveLength(1)
-    expect(all[0]?.style.transform).toContain(`${top}px)`)
+    expect(all[0]?.style.transform).toContain("80px)")
     const rows = [...document.querySelectorAll(".ag-glide-list .ag-menu-row")]
     expect(rows).toHaveLength(2)
     for (const row of rows)

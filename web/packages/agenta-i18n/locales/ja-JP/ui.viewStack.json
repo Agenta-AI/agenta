@@ -3,6 +3,7 @@
     "discard": "破棄",
     "keepEditing": "編集を続ける",
     "leaveLoses": "破棄すると、{{name}} への変更は失われます。",
+    "leaveSaveFailed": "変更を保存できませんでした。もう一度保存するか、破棄してください。",
     "save": "保存",
     "saveChanges": "変更を保存",
     "saveFailed": "変更を保存できませんでした。",

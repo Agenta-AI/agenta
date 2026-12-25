@@ -305,7 +305,7 @@ describe("ViewStackHost", () => {
         await screen.findByTestId("unsaved-changes-dialog")
         answer("Save changes")
         // The failure shows in the dialog, which asks again; the view keeps its edits.
-        await within(dialog()!).findByRole("alert")
+        await within(dialog()!).findByText(/^Could not save your changes\./)
         expect(dialog()).toBeTruthy()
         expect((screen.getByLabelText("field skill") as HTMLInputElement).value).toBe("edited")
 
@@ -342,7 +342,7 @@ describe("ViewStackHost", () => {
         fireEvent.click(crumb("Agent"))
         await screen.findByTestId("unsaved-changes-dialog")
         answer("Save changes")
-        await within(dialog()!).findByRole("alert")
+        await within(dialog()!).findByText(/^Could not save your changes\./)
         answer("Keep editing")
         await waitFor(() => expect(dialog()).toBeNull())
         expect(screen.getByText("picker picker")).toBeTruthy()
@@ -775,7 +775,11 @@ describe("ViewStackHost", () => {
             answer("Discard")
             // It got no secret, so its Save is off, and the dialog says why.
             await within(await screen.findByRole("alertdialog")).findByText("Add a secret")
-            await waitFor(() => expect(document.activeElement?.textContent).toBe("Keep editing"))
+            await waitFor(() =>
+                expect(document.activeElement).toBe(
+                    screen.getByRole("button", {name: "Keep editing"}),
+                ),
+            )
             answer("Discard")
             await waitFor(() => expect(left).toHaveBeenCalledWith(true))
             expect(stackRef?.depth).toBe(0)

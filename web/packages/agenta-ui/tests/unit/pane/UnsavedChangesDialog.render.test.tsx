@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
-import {cleanup, fireEvent, render, screen} from "@testing-library/react"
+import {cleanup, fireEvent, screen} from "@testing-library/react"
 import {afterEach, describe, expect, it, vi} from "vitest"
 
-import {PaneShell, UnsavedChangesDialog, type LeaveQuestion} from "../../../src/shell/pane"
+import {UnsavedChangesDialog, type LeaveQuestion} from "../../../src/shell/pane"
 
 import {renderInPane} from "./paneTestUtils"
 
@@ -27,17 +27,24 @@ const described = () =>
         ?.textContent
 
 describe("UnsavedChangesDialog", () => {
-    it("has three answers and no ×; Escape keeps editing", () => {
+    it("has Discard, Save and a × that keeps editing, as Escape does", () => {
         const onAnswer = ask({saveLabel: "Connect"})
-        expect(screen.getAllByRole("button").map((each) => each.textContent)).toEqual([
-            "Keep editing",
-            "Discard",
-            "Connect",
+        expect(screen.getAllByRole("button")).toEqual([
+            button("Discard"),
+            button("Connect"),
+            button("Keep editing"),
         ])
         fireEvent.click(button("Discard")!)
         fireEvent.click(button("Connect")!)
+        fireEvent.click(button("Keep editing")!)
         fireEvent.keyDown(screen.getByRole("alertdialog"), {key: "Escape"})
-        expect(onAnswer.mock.calls).toEqual([["discard"], ["save"], ["keep"]])
+        expect(onAnswer.mock.calls).toEqual([["discard"], ["save"], ["keep"], ["keep"]])
+    })
+
+    it("a sheet has no ×, and the focus is not on Discard", () => {
+        renderInPane(dialog({}, false), {kind: "phone"})
+        expect(button("Keep editing")).toBeNull()
+        expect(document.activeElement).toBe(screen.getByRole("alertdialog"))
     })
 
     it("takes the focus, and a click outside keeps editing", () => {
@@ -63,46 +70,15 @@ describe("UnsavedChangesDialog", () => {
         expect(screen.queryByText("Zendesk has changes.")).toBeNull()
     })
 
-    it("a failed save is a banner under the description, and Save works again", () => {
+    it("a failed save takes the place of the description, and Save works again", () => {
         const onAnswer = ask({
             description: "Zendesk has changes.",
             problem: {kind: "save-failed"},
         })
-        expect(screen.getByRole("alert").textContent).toBe("Could not save your changes.")
-        expect(described()).toBe("Zendesk has changes.")
-        expect(screen.getByRole("alertdialog").textContent).toMatch(
-            /Zendesk has changes\..*Could not save your changes\..*Keep editing/,
-        )
+        expect(described()).toBe("Could not save your changes. Save them again, or discard them.")
+        expect(screen.queryByText("Zendesk has changes.")).toBeNull()
         fireEvent.click(button("Save changes")!)
         expect(onAnswer).toHaveBeenCalledWith("save")
-    })
-
-    // The dialog is 200px with its 40px banner, in a pane with 16px of space around it.
-    it.each([
-        {pane: 600, margin: "-48px", case: "the top edge stays"},
-        {pane: 252, margin: "-20px", case: "a short pane gives only the room it has"},
-        {pane: 200, margin: "", case: "a full pane gives none"},
-    ])("a failed save in a pane of $pane px: $case", ({pane, margin}) => {
-        const height = vi
-            .spyOn(HTMLElement.prototype, "offsetHeight", "get")
-            .mockImplementation(function (this: HTMLElement) {
-                return this.dataset.slot === "alert-dialog-content" ? 200 : 40
-            })
-        const room = vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(pane)
-        try {
-            // A save fails in a dialog that is already open.
-            const inPane = (failed: boolean) => (
-                <PaneShell layout={{kind: "page"}}>
-                    {dialog(failed ? {problem: {kind: "save-failed"}} : {}, false)}
-                </PaneShell>
-            )
-            const {rerender} = render(inPane(false))
-            rerender(inPane(true))
-            expect(screen.getByRole("alertdialog").style.marginBottom).toBe(margin)
-        } finally {
-            height.mockRestore()
-            room.mockRestore()
-        }
     })
 
     it("a view that cannot save from here offers only Discard", () => {

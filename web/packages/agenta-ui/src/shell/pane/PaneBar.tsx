@@ -53,7 +53,7 @@ export interface PaneBarProps<Id extends string> {
     close?: {label?: string; onClose: () => void}
 }
 
-/** The one bar of the pane: tabs and "+" at the left, the save status and icons at the right. */
+/** The one bar of the pane: tabs and the save status at the left; "+" and the icons at the right. */
 export function PaneBar<Id extends string>({
     tabs,
     active,
@@ -81,32 +81,17 @@ export function PaneBar<Id extends string>({
             {fullGlyph}
         </PaneIconButton>
     ) : null
-    // A narrow pane keeps the first action and moves the rest into the ··· menu.
-    const folds = isNarrowPane(usePaneLayout()) && actions.length > 0
+    // A narrow pane keeps the first action and Full screen, and moves the rest into the ··· menu.
+    const folds = isNarrowPane(usePaneLayout())
     const shown = folds ? actions.slice(0, 1) : actions
-    const rows: PaneMenuItem[] = folds
-        ? [
-              ...actions.slice(1).map(asMenuItem),
-              ...(full
-                  ? [
-                        {
-                            key: "full-screen",
-                            label: fullLabel,
-                            icon: fullGlyph,
-                            onSelect: full.onToggle,
-                        },
-                        ...(full.menu ?? []),
-                    ]
-                  : []),
-          ]
-        : []
+    const rows = folds ? actions.slice(1).map(asMenuItem) : []
     const bar = useRef<HTMLDivElement>(null)
     return (
         <div
             ref={bar}
             data-slot="pane-bar"
             className={cn(
-                "box-border flex min-w-0 shrink-0 items-center gap-1 border-0 border-b border-solid border-border-muted",
+                "box-border flex min-w-0 shrink-0 items-center justify-between gap-1 border-0 border-b border-solid border-border-muted",
                 PANE.bar,
             )}
         >
@@ -118,6 +103,9 @@ export function PaneBar<Id extends string>({
                     onActivate={onActivate}
                     onClose={onCloseTab}
                 />
+                {saveStatus ? <PaneSaveIndicator status={saveStatus} /> : null}
+            </div>
+            <div className={PANE.icons}>
                 {add && features.addTab ? (
                     <AddMenu
                         menu={add}
@@ -128,34 +116,32 @@ export function PaneBar<Id extends string>({
                         }
                     />
                 ) : null}
+                {shown.map((action) => (
+                    <PaneIconButton
+                        key={action.key}
+                        label={action.label}
+                        pressed={action.pressed}
+                        disabledReason={action.disabledReason}
+                        onClick={action.onSelect}
+                    >
+                        {action.icon}
+                    </PaneIconButton>
+                ))}
+                {rows.length > 0 ? <PaneMoreMenu items={rows} /> : null}
+                {full?.menu?.length ? (
+                    <HoverMenuIcon items={full.menu}>{fullIcon}</HoverMenuIcon>
+                ) : (
+                    fullIcon
+                )}
+                {close ? (
+                    <PaneIconButton
+                        label={close.label ?? t("ui.pane.closePane")}
+                        onClick={close.onClose}
+                    >
+                        <SidebarSimpleIcon aria-hidden mirrored />
+                    </PaneIconButton>
+                ) : null}
             </div>
-            {saveStatus ? <PaneSaveIndicator status={saveStatus} /> : null}
-            {shown.map((action) => (
-                <PaneIconButton
-                    key={action.key}
-                    label={action.label}
-                    pressed={action.pressed}
-                    disabledReason={action.disabledReason}
-                    onClick={action.onSelect}
-                >
-                    {action.icon}
-                </PaneIconButton>
-            ))}
-            {rows.length > 0 ? (
-                <PaneMoreMenu items={rows} />
-            ) : full?.menu?.length ? (
-                <HoverMenuIcon items={full.menu}>{fullIcon}</HoverMenuIcon>
-            ) : (
-                fullIcon
-            )}
-            {close ? (
-                <PaneIconButton
-                    label={close.label ?? t("ui.pane.closePane")}
-                    onClick={close.onClose}
-                >
-                    <SidebarSimpleIcon aria-hidden mirrored />
-                </PaneIconButton>
-            ) : null}
         </div>
     )
 }
@@ -182,10 +168,10 @@ function AddMenu({menu, focusOpened}: {menu: PaneAddMenu; focusOpened: () => voi
                     </DropdownMenuTrigger>
                 </span>
                 <DropdownMenuContent
-                    align="start"
+                    align="end"
                     data-testid="pane-add-menu"
                     onCloseAutoFocus={(event) => {
-                        // The focus goes to the opened tab: "+" can leave with the last item.
+                        // The focus goes to the opened tab, not back to "+".
                         if (!picked.current) return
                         picked.current = false
                         event.preventDefault()
@@ -208,7 +194,7 @@ function AddMenu({menu, focusOpened}: {menu: PaneAddMenu; focusOpened: () => voi
                 </PopoverTrigger>
             </span>
             <PopoverContent
-                align="start"
+                align="end"
                 collisionPadding={8}
                 aria-label={menu.label}
                 data-testid="pane-add-menu"

@@ -44,9 +44,11 @@ export function EmptyBlock({icon, title, description, action}: EmptyBlockProps) 
                 <EmptyMedia variant="icon" className="mb-1">
                     {icon}
                 </EmptyMedia>
-                <EmptyTitle className="text-label font-medium">{title}</EmptyTitle>
+                <EmptyTitle className="text-body font-medium leading-5">{title}</EmptyTitle>
                 {description ? (
-                    <EmptyDescription className="text-label">{description}</EmptyDescription>
+                    <EmptyDescription className="text-label font-normal leading-5">
+                        {description}
+                    </EmptyDescription>
                 ) : null}
             </EmptyHeader>
             {action ? (

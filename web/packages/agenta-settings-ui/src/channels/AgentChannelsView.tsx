@@ -435,14 +435,12 @@ const ChannelGroup = ({
             <h3 className="m-0 px-4 pb-1.5 pt-4 text-meta font-medium leading-5 text-muted-foreground">
                 {title}
             </h3>
-            <GlideList inset className="flex flex-col">
-                {children}
-            </GlideList>
+            <GlideList className="flex flex-col">{children}</GlideList>
         </section>
     ) : (
         <section className="flex flex-col gap-2">
             <h3 className="m-0 text-subtitle text-foreground">{title}</h3>
-            <GlideList inset className="flex flex-col gap-2">
+            <GlideList data-variant="flat" className="flex flex-col gap-2">
                 {children}
             </GlideList>
         </section>

@@ -47,7 +47,7 @@ export function Disclosure({
                 {badge ? <RowBadgeView badge={badge} roomy /> : null}
             </div>
             <div id={panelId}>
-                <HeightCollapse open={open} lazy fade contentClassName="pt-1">
+                <HeightCollapse open={open} lazy fade contentClassName="pt-1.5">
                     {children}
                 </HeightCollapse>
             </div>

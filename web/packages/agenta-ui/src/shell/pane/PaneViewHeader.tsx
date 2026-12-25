@@ -46,9 +46,11 @@ export function PaneViewHeader({
     const shown = narrow ? actions.slice(0, 1) : actions
     const rows = [...(narrow ? actions.slice(1).map(asMenuItem) : []), ...menu]
     const more = rows.length > 0 || Boolean(menuDisabledReason)
+    // The glyph of a last icon, and the edge of a last button, end at 16px.
+    const iconLast = more || narrow || shown.at(-1)?.display === "icon"
     const tools =
         shown.length > 0 || more ? (
-            <div className="ml-auto flex shrink-0 items-center gap-1">
+            <div className={cn(PANE.icons, "ml-auto", iconLast && "-mr-1")}>
                 {shown.map((action) => (
                     // No room for a label in a narrow pane.
                     <HeaderAction
@@ -82,7 +84,7 @@ export function PaneViewHeader({
             )}
         >
             {onBack ? (
-                <PaneIconButton label={backLabel} onClick={onBack} className="-ml-1.5">
+                <PaneIconButton label={backLabel} onClick={onBack} className="-ml-1">
                     <ArrowLeftIcon aria-hidden />
                 </PaneIconButton>
             ) : null}

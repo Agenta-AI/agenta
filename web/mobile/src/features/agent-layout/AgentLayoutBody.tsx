@@ -24,6 +24,7 @@ import {
     type PaneTab,
 } from "@agenta/ui/pane"
 import {restartSystemBack, useSystemBack, ViewRequestContext} from "@agenta/ui/view-stack"
+import {Folder, Robot, SlidersHorizontal} from "@phosphor-icons/react"
 import {useAtom, useAtomValue, useStore, type ExtractAtomValue} from "jotai"
 import {useRouter} from "next/router"
 
@@ -52,6 +53,13 @@ import {usePanelViewRequest} from "./usePanelViewRequest"
 
 /** The session column beside a docked panel: the agent's name, the session and the icons. */
 const SESSION_COLUMN_MIN = 360
+
+/** The Mark of each tab, also in the "+" menu. */
+const PANEL_ICONS: Record<PanelContent, ReactNode> = {
+    configuration: <SlidersHorizontal aria-hidden />,
+    files: <Folder aria-hidden />,
+    builder: <Robot aria-hidden />,
+}
 
 /** The id of the body that the panel's tabs control. */
 const PANEL_BODY_ID = "agent-panel-body"
@@ -372,13 +380,13 @@ const AgentLayout = ({
     const formDirty = useAtomValue(viewFormDirtyAtom)
     const saveStatus = useConfigSaveStatus([canConfigure ? revisionId : null])
     const label = (tab: PanelContent) => t(`agentLayout.header.${tab}`)
-    const closedTabs = PANEL_CONTENTS.filter((tab) => available[tab] && !tabs.includes(tab))
     const bar = (
         <PaneBar
             tabs={tabs.map(
                 (tab): PaneTab<PanelContent> => ({
                     id: tab,
                     label: label(tab),
+                    mark: PANEL_ICONS[tab],
                     status: tab === "configuration" && formDirty ? "dirty" : "idle",
                     closable: true,
                 }),
@@ -387,19 +395,17 @@ const AgentLayout = ({
             panelId={PANEL_BODY_ID}
             onActivate={(tab) => void openTab(tab)}
             onCloseTab={closeTab}
-            add={
-                closedTabs.length > 0
-                    ? {
-                          kind: "items",
-                          label: t("builder.page.openItem"),
-                          items: closedTabs.map((tab) => ({
-                              key: tab,
-                              label: label(tab),
-                              onSelect: () => void openTab(tab),
-                          })),
-                      }
-                    : undefined
-            }
+            // An item that is open already comes to the front.
+            add={{
+                kind: "items",
+                label: t("builder.page.openItem"),
+                items: PANEL_CONTENTS.filter((tab) => available[tab]).map((tab) => ({
+                    key: tab,
+                    label: label(tab),
+                    icon: PANEL_ICONS[tab],
+                    onSelect: () => void openTab(tab),
+                })),
+            }}
             saveStatus={saveStatus}
             fullScreen={{
                 on: full,
@@ -470,8 +476,6 @@ const AgentLayout = ({
                     onWidthCommit={(width) => setState({width})}
                     pageMinWidth={SESSION_COLUMN_MIN}
                     pageHeader={header}
-                    // Under the session header, whose icons swap the content.
-                    floatTopClass="top-12"
                     label={shown ? label(shown) : ""}
                     onClose={() => void close()}
                     paneRef={panelRef}

@@ -20,7 +20,7 @@ const MenusAtRestContext = createContext(false)
 export const useMenusAtRest = () => useContext(MenusAtRestContext)
 
 interface ListGroupBaseProps {
-    /** "flat": no border, 2px between rows (history, search results). */
+    /** "flat": no line, 2px between rows, and the fills go 8px past the column (history, results). */
     variant?: "bordered" | "flat"
     lines?: ListLines
     /** The ··· of its rows shows at rest, not on hover (a list of things to manage). */
@@ -93,31 +93,38 @@ function ListGroupBox({
             className={cn("flex min-w-0 flex-col outline-none", PART.labelGap)}
         >
             {label ? <GroupLabel {...label} id={labelId} /> : null}
-            <GlideList
-                inset
-                ref={scroller}
-                data-variant={variant}
+            {/* The line is on a box around the scroller, whose fade would cut it. */}
+            <div
                 className={cn(
-                    "flex min-w-0 flex-col",
+                    "min-w-0",
                     swapsIn && "ag-pane-swap",
-                    capped && "ag-scroll-fade max-h-80 !overflow-y-auto [&>*]:shrink-0",
                     variant === "flat"
-                        ? "gap-0.5"
+                        ? "-mx-2"
                         : cn(
                               PART.group,
-                              "overflow-hidden",
-                              "[&>[data-group-row]+[data-group-row]]:border-t [&>[data-group-row]+[data-group-row]]:border-solid [&>[data-group-row]+[data-group-row]]:border-border-muted",
-                              "[&>[data-fold]+[data-fold]>[data-group-row]]:border-t [&>[data-fold]+[data-fold]>[data-group-row]]:border-solid [&>[data-fold]+[data-fold]>[data-group-row]]:border-border-muted",
                               // One line of help is a muted block, not a boxed row.
-                              "has-[>[data-slot=empty-row]]:border-0 has-[>[data-slot=empty-row]]:bg-muted",
-                              "has-[>[data-fold]>[data-slot=empty-row]]:border-0 has-[>[data-fold]>[data-slot=empty-row]]:bg-muted",
+                              "has-[>*>[data-slot=empty-row]]:bg-muted has-[>*>[data-slot=empty-row]]:shadow-none",
+                              "has-[>*>[data-fold]>[data-slot=empty-row]]:bg-muted has-[>*>[data-fold]>[data-slot=empty-row]]:shadow-none",
                           ),
                 )}
             >
-                <MenusAtRestContext.Provider value={menusAtRest}>
-                    <ListLinesContext.Provider value={lines}>{children}</ListLinesContext.Provider>
-                </MenusAtRestContext.Provider>
-            </GlideList>
+                <GlideList
+                    ownSelected
+                    ref={scroller}
+                    data-variant={variant}
+                    className={cn(
+                        "flex min-w-0 flex-col",
+                        capped && "ag-scroll-fade max-h-80 overflow-y-auto [&>*]:shrink-0",
+                        variant === "flat" ? "gap-0.5" : PART.rowLines,
+                    )}
+                >
+                    <MenusAtRestContext.Provider value={menusAtRest}>
+                        <ListLinesContext.Provider value={lines}>
+                            {children}
+                        </ListLinesContext.Provider>
+                    </MenusAtRestContext.Provider>
+                </GlideList>
+            </div>
         </section>
     )
 }

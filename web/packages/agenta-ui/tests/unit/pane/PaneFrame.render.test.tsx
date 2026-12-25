@@ -113,14 +113,11 @@ describe("PaneFrame keys and focus", () => {
         expect(close).toHaveBeenCalledOnce()
     })
 
-    it("a host can keep a docked pane open on Escape; a floating one still closes", () => {
+    it("a host can keep the pane open on Escape", () => {
         const close = vi.fn()
-        const {rerender} = render(<Frame escapeClosesDocked={false} onClose={close} />)
+        render(<Frame escapeCloses={false} onClose={close} />)
         fireEvent.keyDown(pane(), {key: "Escape"})
         expect(close).not.toHaveBeenCalled()
-        rerender(<Frame kind="floating" escapeClosesDocked={false} onClose={close} />)
-        fireEvent.keyDown(pane(), {key: "Escape"})
-        expect(close).toHaveBeenCalledOnce()
     })
 
     it("opening takes the focus, and closing gives it back to what opened it", async () => {
@@ -149,13 +146,6 @@ describe("PaneFrame keys and focus", () => {
         expect(order & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     })
 
-    it("over a scrim, Escape in the page's header closes the pane", () => {
-        const close = vi.fn()
-        render(<Frame kind="floating" pageHeader={<button>header</button>} onClose={close} />)
-        fireEvent.keyDown(screen.getByText("header"), {key: "Escape"})
-        expect(close).toHaveBeenCalledOnce()
-    })
-
     it("keeps the focus in the pane when the phone layout removes the edge", () => {
         const {rerender} = render(<Frame />)
         edge().focus()
@@ -163,15 +153,11 @@ describe("PaneFrame keys and focus", () => {
         expect(document.activeElement).toBe(pane())
     })
 
-    it("over the page, the page takes no focus and the scrim closes the pane", () => {
-        const close = vi.fn()
-        render(<Frame kind="floating" onClose={close} />)
-        expect(screen.getByLabelText("page field").closest("[inert]")).toBeTruthy()
-        fireEvent.click(screen.getByTestId("pane-scrim"))
-        expect(close).toHaveBeenCalledOnce()
-        cleanup()
-        render(<Frame />)
+    it("beside the pane the page is in reach; under a full pane it is not", () => {
+        const {rerender} = render(<Frame />)
         expect(screen.getByLabelText("page field").closest("[inert]")).toBeNull()
+        rerender(<Frame kind="page" />)
+        expect(screen.getByLabelText("page field").closest("[inert]")).toBeTruthy()
     })
 })
 
@@ -185,7 +171,7 @@ describe("PaneFrame layouts", () => {
         const page = <Probe name="page" />
         const children = <Probe name="pane" />
         const {rerender} = render(<Frame page={page}>{children}</Frame>)
-        for (const kind of ["floating", "page", "phone", "docked"] as const)
+        for (const kind of ["page", "phone", "docked"] as const)
             act(() =>
                 rerender(
                     <Frame kind={kind} page={page}>

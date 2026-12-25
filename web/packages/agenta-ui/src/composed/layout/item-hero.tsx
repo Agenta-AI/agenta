@@ -4,6 +4,8 @@ import {cn} from "../../foundation/utils/cn"
 import {SkeletonBlock} from "../../primitives/skeleton"
 import {SimpleTooltip} from "../feedback/simple-tooltip"
 
+import {PART} from "./part-metrics"
+
 /** The name as a field as wide as its text: an outline on hover, and the field's focus ring. */
 export type ItemHeroEditable = Omit<
     React.InputHTMLAttributes<HTMLInputElement>,
@@ -110,7 +112,7 @@ export function ItemHero({mark, title, editable, meta, status, actions, classNam
                     {status}
                 </div>
                 {meta ? (
-                    <div className="min-w-0 text-meta text-muted-foreground">{meta}</div>
+                    <div className={cn("min-w-0 text-muted-foreground", PART.rowMeta)}>{meta}</div>
                 ) : null}
             </div>
             {actions ? <span className="flex shrink-0 items-center gap-1.5">{actions}</span> : null}

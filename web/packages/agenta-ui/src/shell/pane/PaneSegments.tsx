@@ -42,16 +42,16 @@ export function PaneSegments<Id extends string>({
                 const picked = segments.find((segment) => segment.id === next)
                 if (picked) onChange(picked.id)
             }}
-            className={cn("box-border shrink-0 px-3 pt-3", PANE.column)}
+            className={cn("box-border shrink-0 px-4 pt-3 pb-1", PANE.column)}
         >
             <div
                 ref={ref}
-                className="ag-scroll-fade-x overflow-x-auto rounded-control-lg [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                className="ag-scroll-fade-x overflow-x-auto rounded-lg [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
             >
                 <TabsList
                     variant="track"
                     aria-label={label}
-                    className="w-full min-w-max justify-start gap-0.5 p-0.5 in-data-[part-size=phone]:h-11"
+                    className="w-full min-w-max justify-start gap-0.5 in-data-[part-size=phone]:h-11"
                 >
                     {segments.map((segment) => (
                         <TabsTrigger
@@ -60,7 +60,10 @@ export function PaneSegments<Id extends string>({
                             id={paneTabId(panelId, segment.id)}
                             aria-controls={panelId}
                             data-pane-segment={segment.id}
-                            className="flex-[1_0_auto] px-2 in-data-[part-size=phone]:h-10 in-data-[part-size=phone]:px-1.5"
+                            className={cn(
+                                "flex-[1_0_auto] in-data-[part-size=phone]:h-10 in-data-[part-size=phone]:px-1.5",
+                                segment.id === value && "font-medium",
+                            )}
                         >
                             {segment.label}
                             {segment.badge ? <Badge variant="info">{segment.badge}</Badge> : null}

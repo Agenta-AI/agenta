@@ -578,7 +578,7 @@ const BuilderPageBody = ({
     const chatToasts = usePaneToastPlace()
     const chatHeader = (
         <PaneToastContext.Provider value={chatToasts}>
-            <header className="box-border flex h-header shrink-0 items-center gap-2 border-0 border-b border-solid border-border-muted bg-background px-3 md:pl-4">
+            <header className="box-border flex h-header shrink-0 md:h-12 items-center gap-2 border-0 border-b border-solid border-border-muted bg-background px-3 md:pl-4">
                 <NavDrawer workspaceId={workspaceId} projectId={projectId} scope={sidebarScope} />
                 {routeChatId && routeChatId === sessionId ? (
                     <BuilderChatTitle
@@ -693,11 +693,10 @@ const BuilderPageBody = ({
                             onWidthCommit={(width) => setLayout({width})}
                             pageMinWidth={CHAT_MIN_WIDTH}
                             pageHeader={chatHeader}
-                            floatTopClass="top-11"
                             label={t("builder.page.openItems")}
                             onClose={hidePane}
                             // Its own button hides this pane; Escape does not.
-                            escapeClosesDocked={false}
+                            escapeCloses={false}
                             returnFocusIds={[OPEN_PANE_ID]}
                             saveStatus={saveStatus}
                             page={chatColumn}

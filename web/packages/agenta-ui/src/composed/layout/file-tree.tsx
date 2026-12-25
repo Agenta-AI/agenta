@@ -238,7 +238,8 @@ export function FileTree({
 
     return (
         <GlideList
-            inset
+            ownSelected
+            data-variant="flat"
             ref={treeRef}
             id={treeId}
             role="tree"
@@ -249,7 +250,7 @@ export function FileTree({
             onClickCapture={leaveForClick}
             {...dropOn("")}
             className={cn(
-                "flex min-w-0 flex-col gap-0.5 rounded-md",
+                "-mx-2 flex min-w-0 flex-col gap-0.5 rounded-md",
                 drag?.over === "" && "ring-2 ring-inset ring-ring",
             )}
         >
@@ -287,9 +288,10 @@ export function FileTree({
                         }}
                         style={{paddingLeft: 8 + row.depth * INDENT}}
                         className={cn(
-                            "ag-menu-row group/file relative box-border flex min-w-0 cursor-pointer select-none items-center gap-1.5 rounded-md pr-1 text-label text-foreground outline-none focus-ring-inset",
+                            "ag-menu-row group/file relative box-border flex min-w-0 cursor-pointer select-none items-center gap-1.5 rounded-md pr-1 text-foreground outline-none focus-ring-inset",
                             PART.treeRow,
-                            isSelected && "font-medium",
+                            PART.rowTitle,
+                            isSelected && "bg-selected",
                             drag?.path === row.path && "bg-popover shadow-overlay",
                             drag?.over === row.path && "!bg-accent ring-2 ring-inset ring-ring",
                         )}

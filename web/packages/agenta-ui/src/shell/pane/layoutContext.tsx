@@ -3,7 +3,7 @@ import {createContext, useContext, type ReactNode} from "react"
 import {COMPACT_WINDOW_QUERY, useWindowMatch} from "../../foundation/hooks/useWindowMatch"
 
 import {usePaneFeatures, type PaneFeatures} from "./features"
-import {PANE_FLOAT_BELOW, paneMode} from "./paneMode"
+import {paneMode} from "./paneMode"
 import type {PaneKind, PaneLayout} from "./types"
 
 const PAGE_LAYOUT: PaneLayout = {kind: "page"}
@@ -30,6 +30,5 @@ export const usePaneMode = ({
     const inherited = usePaneFeatures()
     const features = {...inherited, ...own}
     const compact = useWindowMatch(COMPACT_WINDOW_QUERY)
-    const medium = useWindowMatch(`(max-width: ${PANE_FLOAT_BELOW - 0.02}px)`)
-    return paneMode({windowWidth: compact ? "compact" : medium ? "medium" : "wide", full, features})
+    return paneMode({compact, full, features})
 }

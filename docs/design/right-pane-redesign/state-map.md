@@ -24,7 +24,7 @@ sources disagree.
 | State | Name | Board | Size | Component | Props or state | Coverage |
 |---|---|---|---|---|---|---|
 | R-frame-010 | Docked beside the session (push) | shell_1 | pane | PaneFrame | open; layout={kind:"docked",size:"regular"} | PF-41 PF-46 PF-31 PF-55 PF-58 PF-72 PF-74 PF-89 |
-| R-frame-011 | Docked on a narrow window (768 to 1099px) | shell_2 | narrow pane | PaneFrame | window 640 to 1099px. Built as layout={kind:"floating"} by paneMode (architecture.md); the frame draws docked at 320px | PF-42 PF-33 PF-34 PF-44 PF-73 |
+| R-frame-011 | Docked on a narrow window (768 to 1099px) | shell_2 | narrow pane | PaneFrame | window 640 to 1099px. docked at 320px (`paneMaxWidth`) | PF-42 PF-33 PF-34 PF-44 PF-73 |
 | R-frame-012 | Docked pane closing | shell_2 | pane | PaneFrame | open=false; data-state="closed" (width to 0, 120ms ease-in) | PF-45 PF-67 |
 | R-frame-013 | Resize edge · rest and hover | shell_2 | pane | PaneFrame | resize edge :hover (ResizeEdgeLine) | PF-47 PF-48 PF-193 |
 | R-frame-015 | Escape and layers | shell_2 | pane | PaneFrame | Escape with a select open: the layer takes the key, onClose is not called | PF-59 PF-60 PF-61 PF-62 PF-201 PF-907 |
@@ -210,7 +210,7 @@ sources disagree.
 | R-mo-020 | Docked · 0 ms | motion_1 | - | PaneFrame | opening at 0ms: width 0 | - |
 | R-mo-021 | Docked · 100 ms | motion_1 | - | PaneFrame | opening at 100ms: content clipped at its settled width | - |
 | R-mo-022 | Docked · 200 ms | motion_1 | - | PaneFrame | opening at 200ms: at rest | - |
-| R-mo-023 | Docked, narrow window · 100 ms | motion_1 | - | PaneFrame | narrow window at 100ms; built as floating: 16px from the right with a scrim fade | - |
+| R-mo-023 | Docked, narrow window · 100 ms | motion_1 | - | PaneFrame | narrow window at 100ms; the width grows, as in a wide window | - |
 
 ### Menus, dialogs, toasts
 
@@ -325,7 +325,7 @@ sources disagree.
 | R-c1-172 | Instructions view · empty and clean | config_agent_tab_7 | pane | InstructionsViewBody > MarkdownEditor | text="" and clean: placeholder; Save off | CF-1196 CF-1198 |
 | R-c1-173 | Instructions view · loading | config_agent_tab_7 | pane | instructionsView > MarkdownEditorSkeleton | lazy body or editor loading; toolbar and text line skeletons, footer in place | CF-1190 CF-1191 CF-1192 |
 | R-c1-174 | Instructions view · saving | config_agent_tab_7 | pane | InstructionsViewBody > MarkdownEditor | form.saving=true: LoadingButton Save, Cancel disabled | CF-1203 CF-1273 |
-| R-c1-175 | Unsaved changes dialog | config_agent_tab_7 | pane | UnsavedChangesDialog | leave a dirty Instructions view; Keep editing, Discard, Save changes | CF-1202 CF-83 CF-84 CF-85 CF-86 CF-1265 |
+| R-c1-175 | Unsaved changes dialog | config_agent_tab_7 | pane | UnsavedChangesDialog | leave a dirty Instructions view; ×, Discard, Save changes | CF-1202 CF-83 CF-84 CF-85 CF-86 CF-1265 |
 | R-c1-176 | Instructions view · drop a file | config_agent_tab_7 | pane | InstructionsViewBody > MarkdownEditor | dragOver=true and editable: drop overlay | CF-1207 CF-1208 |
 | R-c1-177 | Instructions view · text style menu | config_agent_tab_7 | pane | InstructionsViewBody > MarkdownEditor > MarkdownToolbar | room=mid; text style menu open; current style checked | CF-1214 |
 | R-c1-177w | Instructions view · wide screen tools | config_agent_tab_7 | pane | InstructionsViewBody > MarkdownEditor > MarkdownToolbar | room=wide (640px and more): the text styles are buttons | CF-1214 |
@@ -1591,7 +1591,7 @@ sources disagree.
 | State | Name | Board | Size | Component | Props or state | Coverage |
 |---|---|---|---|---|---|---|
 | R-frame-056 | Agent page · Builder docked | builder_builder_pane_1 | pane | AgentPageBuilderHost > PaneShell > BuilderPanel | PaneLayout=docked regular | PF-180 PF-181 PF-182 PF-183 PF-185 PF-189 PF-202 PF-208 PF-906 PF-188 |
-| R-frame-059 | Agent page · Builder docked (640 to 1023px) | builder_builder_pane_1 | pane | AgentPageBuilderHost > PaneShell | 640-1023px; frame docks, architecture.md floats it with a scrim (Spec wins) | PF-203 PF-209 |
+| R-frame-059 | Agent page · Builder docked (640 to 1023px) | builder_builder_pane_1 | pane | AgentPageBuilderHost > PaneShell | 640-1023px; docked | PF-203 PF-209 |
 | R-frame-060 | Agent page · Builder full | builder_builder_pane_1 | pane | AgentPageBuilderHost > PaneShell | PaneLayout=page; full reset on close | PF-198 PF-199 PF-204 R-builder-004 BP-13 BP-50 BP-14 BP-983 |
 
 ### Builder pane · Builder page pane: open, hidden, full, phone, resize

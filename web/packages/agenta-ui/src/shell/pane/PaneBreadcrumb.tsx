@@ -2,7 +2,7 @@ import {useEffect, useLayoutEffect, useRef, useState, type ReactElement} from "r
 
 import {useT} from "@agenta/i18n"
 import paneCatalog from "@agenta/i18n/catalogs/ui.pane"
-import {CaretDownIcon} from "@phosphor-icons/react"
+import {CaretDownIcon, CaretRightIcon} from "@phosphor-icons/react"
 
 import {SimpleTooltip} from "../../composed/feedback/simple-tooltip"
 import {cn} from "../../foundation/utils/cn"
@@ -29,7 +29,6 @@ import type {PaneCrumb, PaneCrumbTitle, PaneLayout} from "./types"
 const visibleLevels = (layout: PaneLayout): number => {
     switch (layout.kind) {
         case "docked":
-        case "floating":
             return layout.size === "narrow" ? 2 : 3
         case "page":
             return 4
@@ -50,9 +49,9 @@ export const crumbText = (title: PaneCrumbTitle): string | null =>
     title.kind === "text" || title.kind === "menu" ? title.text : null
 
 const CRUMB_BUTTON =
-    "min-w-0 max-w-32 cursor-pointer truncate rounded-sm border-0 bg-transparent px-1 py-0.5 font-[inherit] text-label font-medium text-muted-foreground transition-colors duration-[var(--duration-fast)] hover:bg-accent hover:text-foreground focus-ring-inset"
+    "-mx-1 min-w-0 max-w-32 cursor-pointer truncate rounded-sm border-0 bg-transparent px-1 py-0 font-[inherit] text-label font-normal leading-5 text-muted-foreground transition-colors duration-[var(--duration-fast)] hover:bg-accent hover:text-foreground focus-ring-inset"
 
-/** The path of a view: "Agent / Integrations / Zendesk". */
+/** The path of a view: "Agent > Integrations > Zendesk". */
 export function PaneBreadcrumb({crumbs}: {crumbs: readonly PaneCrumb[]}) {
     const t = useT(paneCatalog)
     const list = useRef<HTMLOListElement>(null)
@@ -116,8 +115,8 @@ export function PaneBreadcrumb({crumbs}: {crumbs: readonly PaneCrumb[]}) {
 }
 
 const Separator = () => (
-    <BreadcrumbSeparator className="mx-0.5 h-auto shrink-0 text-muted-foreground">
-        /
+    <BreadcrumbSeparator className="flex h-auto shrink-0 items-center [&>svg]:size-3.5">
+        <CaretRightIcon aria-hidden />
     </BreadcrumbSeparator>
 )
 
@@ -142,7 +141,7 @@ function CrumbTitle({crumb, current}: {crumb: PaneCrumb; current: boolean}) {
                     role="status"
                     aria-label={t("ui.pane.loadingTitle")}
                     aria-current={current ? "page" : undefined}
-                    className="flex h-5 items-center px-1"
+                    className="flex h-5 items-center"
                 >
                     <SkeletonBlock className="h-3 w-20" />
                 </span>
@@ -182,7 +181,7 @@ function CrumbTitle({crumb, current}: {crumb: PaneCrumb; current: boolean}) {
                             {title.text}
                         </button>
                     ) : (
-                        <BreadcrumbPage className="h-auto min-w-0 truncate px-1 py-0.5 text-label font-medium text-foreground">
+                        <BreadcrumbPage className="h-auto min-w-0 truncate text-label font-normal leading-5 text-foreground">
                             {title.text}
                         </BreadcrumbPage>
                     )}

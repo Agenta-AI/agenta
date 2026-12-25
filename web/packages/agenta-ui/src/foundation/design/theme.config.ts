@@ -39,7 +39,7 @@ export const colors: ThemeVariable<ColorValue>[] = [
     {
         name: "muted",
         value: {light: "#f8f6f4", dark: "#151412"},
-        usage: "Sidebar, the right pane and grouped blocks. Separates an area by tone, not by a border.",
+        usage: "Sidebar, the right pane, grouped blocks and Marks. Separates an area by tone, not by a border.",
     },
     {
         name: "muted-foreground",
@@ -49,7 +49,7 @@ export const colors: ThemeVariable<ColorValue>[] = [
     {
         name: "secondary",
         value: {light: "#1f1e1c0a", dark: "#eeecea0a"},
-        usage: "Fill of quiet controls: secondary button, segmented control, chips, Marks, user chat turns. Ink at 4%, so it stays one step darker than any surface it sits on, hover included.",
+        usage: "Fill of quiet controls: secondary button, segmented control, chips, user chat turns. Ink at 4%, so it stays one step darker than any surface it sits on, hover included.",
     },
     {
         name: "accent",
@@ -454,7 +454,7 @@ export const sizes: ThemeVariable[] = [
     {
         name: "mark-md",
         value: "24px",
-        usage: "Mark in one-line rows (row-single, 36px). Radius radius-md, icon 14, 8px to its text.",
+        usage: "Mark in list rows. Radius radius-sm, icon 14, 8px to its text.",
     },
     {
         name: "mark-lg",
