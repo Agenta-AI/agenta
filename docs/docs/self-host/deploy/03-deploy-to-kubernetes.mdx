@@ -63,12 +63,13 @@ For Enterprise Edition:
 cp hosting/kubernetes/ee/values.ee.example.yaml hosting/kubernetes/ee/.values.ee.yaml
 ```
 
-Open the copy and fill in the values you need. At minimum, set `agenta.authKey`, `agenta.adminKey`, `agenta.maintenanceKey`, `agenta.cryptKey`, `agenta.servicesInternalKey`, `agenta.runnerToken`, and `postgres.password`, plus the public URLs under `agenta.*` if you are not using the default local URLs:
+Open the copy and fill in the values you need. At minimum, set `agenta.authKey`, `agenta.adminKey`, `agenta.maintenanceKey`, `agenta.secretTokenKey`, `agenta.cryptKey`, `agenta.servicesInternalKey`, `agenta.runnerToken`, and `postgres.password`, plus the public URLs under `agenta.*` if you are not using the default local URLs:
 
 ```bash
 openssl rand -hex 32   # use for agenta.authKey
 openssl rand -hex 32   # use for agenta.adminKey
 openssl rand -hex 32   # use for agenta.maintenanceKey
+openssl rand -hex 32   # use for agenta.secretTokenKey
 openssl rand -hex 32   # use for agenta.cryptKey
 openssl rand -hex 32   # use for agenta.servicesInternalKey
 openssl rand -hex 32   # use for agenta.runnerToken
@@ -87,6 +88,7 @@ agenta:
   authKey: "<openssl rand -hex 32>"
   adminKey: "<openssl rand -hex 32>"
   maintenanceKey: "<openssl rand -hex 32>"
+  secretTokenKey: "<openssl rand -hex 32>"
   cryptKey: "<openssl rand -hex 32>"
   servicesInternalKey: "<openssl rand -hex 32>"
   runnerToken: "<openssl rand -hex 32>"
@@ -220,7 +222,7 @@ runner pod and also set `agenta.apiInternalUrl`, set the same value, or the publ
 | `agenta.authKey` | Authorization key (**required**) | `""` |
 | `agenta.adminKey` | Key of the admin routes on the [private port](#the-private-port) (**required**) | `""` |
 | `agenta.maintenanceKey` | Key of the routes of the scheduled jobs on the private port (**required**) | `""` |
-| `agenta.secretTokenKey` | Key for the internal tokens of agent runs. Only the API and the two workers get it. Optional now, required in a later version. Use at least 32 characters and a value that no other key has | `""` |
+| `agenta.secretTokenKey` | Signs the internal tokens of agent runs. Only the API and the two workers get it. Use at least 32 characters and a value that no other key has (**required**) | `""` |
 | `agenta.cryptKey` | Encryption key (**required**) | `""` |
 | `agenta.servicesInternalKey` | Shared secret proving the Services pod is the platform runtime, so a run can read write-only secret values (**required**) | `""` |
 | `agenta.runnerToken` | Shared secret between the agent runner and its caller (**required**) | `""` |
@@ -229,15 +231,13 @@ runner pod and also set `agenta.apiInternalUrl`, set the same value, or the publ
 | `identity.<provider>.{clientId,clientSecret,…}` | OAuth/OIDC provider credentials (Google, GitHub, Okta, Azure AD, …) — injected into pods as `<PROVIDER>_OAUTH_CLIENT_ID/SECRET` env vars | unset |
 | `llm.<provider>` | LLM provider API keys (`openai`, `anthropic`, `gemini`, …) — injected into pods as `<PROVIDER>_API_KEY` env vars | unset |
 
-To use an existing Kubernetes Secret instead of having the chart create one, set `secrets.existingSecret` to the name of your Secret. It must contain `AGENTA_AUTH_KEY`, `AGENTA_MAINTENANCE_KEY`, `AGENTA_CRYPT_KEY`, `AGENTA_SERVICES_INTERNAL_KEY`, `AGENTA_RUNNER_TOKEN`, and `POSTGRES_PASSWORD`, and `SUPERTOKENS_API_KEY` when you use the bundled SuperTokens core. `AGENTA_ADMIN_KEY` goes into a second Secret, named by `secrets.existingAdminKeySecret`, so that only the API reads it.
+To use an existing Kubernetes Secret instead of having the chart create one, set `secrets.existingSecret` to the name of your Secret. It must contain `AGENTA_AUTH_KEY`, `AGENTA_MAINTENANCE_KEY`, `AGENTA_SECRET_TOKEN_KEY`, `AGENTA_CRYPT_KEY`, `AGENTA_SERVICES_INTERNAL_KEY`, `AGENTA_RUNNER_TOKEN`, and `POSTGRES_PASSWORD`, and `SUPERTOKENS_API_KEY` when you use the bundled SuperTokens core. `AGENTA_ADMIN_KEY` goes into a second Secret, named by `secrets.existingAdminKeySecret`, so that only the API reads it.
 
-Also add `AGENTA_SECRET_TOKEN_KEY` to the Secret that `secrets.existingSecret` names. This version works without it, and a later version requires it. The chart cannot see when you add the key, so restart the API and the two workers after you add or change it.
-
-If you use `secrets.existingSecret` or `secrets.existingAdminKeySecret`, restart the pods that read a key after you rotate it, because the chart cannot read the contents of the Secret. The API pods read both keys. The cron pod reads `AGENTA_MAINTENANCE_KEY`: until it restarts, the API refuses the scheduled jobs.
+If you use `secrets.existingSecret` or `secrets.existingAdminKeySecret`, restart the pods that read a key after you rotate it, because the chart cannot read the contents of the Secret. The API pods read both keys. The cron pod reads `AGENTA_MAINTENANCE_KEY`: until it restarts, the API refuses the scheduled jobs. The API and the two workers read `AGENTA_SECRET_TOKEN_KEY`: restart the three together.
 
 `AGENTA_RUNNER_TOKEN` is the one exception. You can leave it out of the Secret if you point the runner at a Secret of its own with `agentRunner.auth.tokenSecretRef`.
 
-If you enable secret-backed settings such as OAuth, LLM provider keys, SMTP, SendGrid, Composio, or Turnstile, add those keys to the same Secret too. When `secrets.existingSecret` is set, the chart does not create or update the Secret for you, and it does not read `agenta.authKey`, `agenta.adminKey`, `agenta.maintenanceKey`, `agenta.cryptKey`, `agenta.servicesInternalKey`, `agenta.runnerToken` or `postgres.password`. From version 0.122.0 the install notes no longer warn that those values still hold their placeholders, because nothing reads them.
+If you enable secret-backed settings such as OAuth, LLM provider keys, SMTP, SendGrid, Composio, or Turnstile, add those keys to the same Secret too. When `secrets.existingSecret` is set, the chart does not create or update the Secret for you, and it does not read `agenta.authKey`, `agenta.adminKey`, `agenta.maintenanceKey`, `agenta.secretTokenKey`, `agenta.cryptKey`, `agenta.servicesInternalKey`, `agenta.runnerToken` or `postgres.password`. From version 0.122.0 the install notes no longer warn that those values still hold their placeholders, because nothing reads them.
 
 :::caution Bundled PostgreSQL needs a matching subchart setting
 When `secrets.existingSecret` is set **and** the bundled PostgreSQL is enabled (the default), you must also point the Bitnami subchart at the same Secret:
@@ -911,7 +911,7 @@ kubectl -n agenta describe pod <pod-name>
 ```
 
 Common causes:
-- Missing secrets: ensure `agenta.authKey`, `agenta.adminKey`, `agenta.maintenanceKey`, `agenta.cryptKey`, `agenta.servicesInternalKey`, and `postgres.password` are set
+- Missing secrets: ensure `agenta.authKey`, `agenta.adminKey`, `agenta.maintenanceKey`, `agenta.secretTokenKey`, `agenta.cryptKey`, `agenta.servicesInternalKey`, and `postgres.password` are set
 - Image pull errors: verify image names and that `imagePullSecrets` are configured if using a private registry
 
 ### Migration job fails

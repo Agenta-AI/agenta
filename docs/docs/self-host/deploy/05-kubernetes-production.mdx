@@ -507,12 +507,9 @@ The render also fails when a list leaves out a key its workload cannot start wit
   the key that `agentRunner.auth.tokenSecretRef` names in the platform Secret.
 - `AGENTA_ADMIN_KEY` and `AGENTA_MAINTENANCE_KEY`, on the API list.
 - `AGENTA_MAINTENANCE_KEY`, on the cron list (when cron is on).
+- `AGENTA_SECRET_TOKEN_KEY`, on the lists of the API and both workers.
 - `POSTGRES_PASSWORD`, on the SuperTokens list.
 - `CLOUDFLARE_TURNSTILE_SECRET_KEY`, on the API list, when `cloudflare.turnstile.secretKey` is set.
-
-`AGENTA_SECRET_TOKEN_KEY` is optional in this version, so a list of the API or a worker without it
-does not stop the render. That workload then does not get the key, and the install notes say so.
-Add the name to the three lists now, because a later version requires it.
 
 The error names the setting, the key and the list. To give the workload the key, add it to the
 workload's list. A list you set replaces the default list, so copy the default list from
