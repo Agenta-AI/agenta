@@ -2464,13 +2464,19 @@ web-mobile:
 - 168.63.129.16/32
 {{- end }}
 
-{{- /* "true" when the services pod gets an internal API address, else "false". An entry in
-       services.env or services.extraEnv comes after the chart's own and wins. Only a literal
+{{- /* "true" when the services pod gets an internal API address, else "false". This reads the
+       same sources in the same order as the env list in services-deployment.yaml, and the last
+       entry wins: agenta.servicesCommonEnv, services.env, services.extraEnv. Only a literal
        value counts: the render cannot see what a valueFrom entry resolves to. */ -}}
 {{- define "agenta.services.hasApiInternalUrl" -}}
 {{- $values := include "agenta.values" . | fromYaml -}}
 {{- $services := default dict $values.services -}}
-{{- $url := (default dict $values.agenta).apiInternalUrl -}}
+{{- $url := "" -}}
+{{- range (include "agenta.servicesCommonEnv" . | fromYamlArray) -}}
+{{- if eq .name "AGENTA_API_INTERNAL_URL" -}}
+{{- $url = .value -}}
+{{- end -}}
+{{- end -}}
 {{- if hasKey (default dict $services.env) "AGENTA_API_INTERNAL_URL" -}}
 {{- $url = get $services.env "AGENTA_API_INTERNAL_URL" -}}
 {{- end -}}

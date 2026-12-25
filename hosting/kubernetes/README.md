@@ -620,7 +620,8 @@ agenta:
 ```
 
 `<fullname>` is the release name when it contains `agenta`, and `<release>-agenta` when it
-does not.
+does not. The egress policies need an internal api address on the services pods, and
+`agenta.apiInternalUrl` sets one.
 
 The chart then renders one egress policy for the services pods and one for the runner pods.
 Each one allows:
@@ -649,8 +650,10 @@ The render stops with a message in these cases:
 - The runner of the services pods is not the chart's own: `agentRunner.externalUrl` is set, or
   `services.env` or `services.extraEnv` sets `AGENTA_RUNNER_INTERNAL_URL`. The egress switch
   does not support a runner outside the release.
-- The services pods get no `AGENTA_API_INTERNAL_URL`. They would then call the api through the
-  Ingress, and the policy can block that route. Set `agenta.apiInternalUrl`.
+- The services pods get no `AGENTA_API_INTERNAL_URL`, or an empty one. They would then call the
+  api through the Ingress, and the policy can block that route. Set `agenta.apiInternalUrl`, or
+  set the name in `services.env`. An entry in `services.env` or `services.extraEnv` wins over
+  `agenta.apiInternalUrl`, also when it is empty.
 - `services.extraEnv` reads `AGENTA_API_INTERNAL_URL` with `valueFrom`. The chart cannot check
   such a value. Set a literal value.
 

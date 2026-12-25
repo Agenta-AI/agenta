@@ -1594,7 +1594,7 @@
           "properties": {
             "enabled": {
               "type": "boolean",
-              "description": "Default false. When true, the services pods and the runner pods open connections only to the pods they call, to the name server, to internet addresses and to the destinations in extraRules. Needs networkPolicy.enabled, the chart's own runner, and an internal api address for the services pods (agenta.apiInternalUrl)."
+              "description": "Default false. When true, the services pods and the runner pods open connections only to the pods they call, to the name server, to internet addresses and to the destinations in extraRules. Needs networkPolicy.enabled, the chart's own runner, and an internal api address on the services pods, which agenta.apiInternalUrl or services.env sets. The render stops when the pods have none."
             },
             "dnsRules": {
               "type": "array",

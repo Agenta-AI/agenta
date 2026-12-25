@@ -574,8 +574,9 @@ redisDurable:
 #         matchLabels:
 #           app.kubernetes.io/name: traefik
 #   egress:
-#     enabled: false             # needs networkPolicy.enabled and an internal api address
-#                                # (agenta.apiInternalUrl)
+#     enabled: false             # needs networkPolicy.enabled and an internal api address on
+#                                # the services pods (agenta.apiInternalUrl or services.env
+#                                # sets one)
 #     dnsRules:                  # replaces the default below
 #       - to:
 #           - namespaceSelector:

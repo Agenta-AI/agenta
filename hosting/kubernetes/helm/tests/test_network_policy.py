@@ -449,35 +449,77 @@ def test_egress_stops_in_order() -> None:
         ),
     ):
         # With and without an internal api address: the runner case comes first.
-        for agenta in ({}, {"agenta": {"apiInternalUrl": API_INTERNAL_URL}}):
+        for address in (API_INTERNAL_URL, ""):
+            own = {"services": {"env": {"AGENTA_API_INTERNAL_URL": address}}}
             error = refusal(
-                {"networkPolicy": values["networkPolicy"], **setting, **agenta}
+                merge(copy.deepcopy(setting), own)
+                | {"networkPolicy": values["networkPolicy"]}
             )
             assert "does not support a runner outside this release" in error
             assert cause in error
             assert "agenta.apiInternalUrl" not in error
 
-    error = refusal({"networkPolicy": values["networkPolicy"]})
+    # An empty entry of the pod replaces every address that the chart gives it.
+    empty = {"services": {"env": {"AGENTA_API_INTERNAL_URL": ""}}}
+    error = refusal(merge(egress_on(), empty))
     assert "needs an internal api address for the services pods" in error
     assert f"Set agenta.apiInternalUrl, for example to {API_INTERNAL_URL}." in error
 
 
-def test_the_api_address_of_the_services_pod_counts_where_the_pod_reads_it() -> None:
+def services_api_address(docs: list[dict]) -> str:
+    """The internal api address in the env of the services container. The last entry wins."""
+    (container,) = next(
+        doc["spec"]["template"]["spec"]["containers"]
+        for doc in docs
+        if doc["kind"] == "Deployment"
+        and doc["metadata"]["name"] == f"{FULLNAME}-services"
+    )
+    found = [
+        entry.get("value")
+        for entry in container["env"]
+        if entry["name"] == "AGENTA_API_INTERNAL_URL"
+    ]
+    return (found[-1] or "").strip() if found else ""
+
+
+def test_egress_needs_the_api_address_that_the_services_pod_gets() -> None:
+    """The rendered pod decides, so this holds for each default that the chart can have."""
+    name = "AGENTA_API_INTERNAL_URL"
+    other = "http://api.example.com:8000"
+    agenta = {"agenta": {"apiInternalUrl": API_INTERNAL_URL}}
+    env = {"env": {name: other}}
+    extra = [{"name": name, "value": other}]
+    empty_extra = [{"name": name, "value": ""}]
+    switch = {"networkPolicy": {"enabled": True, "egress": {"enabled": True}}}
+    # The last item is the address where the values alone decide it.
+    for values, expected in (
+        ({}, None),
+        ({"agentRunner": env}, None),
+        (agenta, API_INTERNAL_URL),
+        ({"services": env}, other),
+        ({"services": {"extraEnv": extra}}, other),
+        ({"services": {"env": {name: ""}, "extraEnv": extra}}, other),
+        ({"services": {"env": {name: ""}}}, ""),
+        ({**agenta, "services": {"env": {name: ""}}}, ""),
+        ({**agenta, "services": {"env": {name: " "}}}, ""),
+        ({**agenta, "services": {**env, "extraEnv": empty_extra}}, ""),
+    ):
+        address = services_api_address(render(values))
+        assert expected in (None, address), (values, address)
+        result = helm_template({**values, **switch})
+        if address:
+            assert result.returncode == 0, (values, address, result.stderr)
+            docs = [doc for doc in yaml.safe_load_all(result.stdout) if doc]
+            assert "services-egress" in policies(docs), values
+        else:
+            assert result.returncode != 0, values
+            text = "needs an internal api address for the services pods"
+            assert text in result.stderr, (values, result.stderr)
+
+
+def test_egress_refuses_an_api_address_that_the_render_cannot_see() -> None:
     name = "AGENTA_API_INTERNAL_URL"
     switch = {"networkPolicy": {"enabled": True, "egress": {"enabled": True}}}
-    for services in (
-        {"env": {name: API_INTERNAL_URL}},
-        {"extraEnv": [{"name": name, "value": API_INTERNAL_URL}]},
-    ):
-        assert "services-egress" in policies(render({**switch, "services": services}))
-    # An empty entry of the pod replaces the chart's own.
-    for services in (
-        {"env": {name: ""}},
-        {"env": {name: " "}},
-        {"extraEnv": [{"name": name, "value": ""}]},
-    ):
-        error = refusal(merge(egress_on(), {"services": services}))
-        assert "needs an internal api address for the services pods" in error
     # The render cannot see the value of a reference, and it can be empty.
     entry = {
         "name": name,
