@@ -389,7 +389,9 @@ def test_the_generated_clients_are_direct_and_keep_their_own_settings(monkeypatc
 # runner. It finds each import and each use by name of the packages in `_HTTP_MODULES` and of the
 # classes in `_CLIENT_CLASSES`. It does not see a client that another library makes, a name or an
 # import that is built at run time, a client that a caller passes in, a WebSocket package, or the
-# OTLP exporters for logs and metrics.
+# OTLP exporters for logs and metrics. It also does not see `urllib` or `http` that comes from
+# another module under a new name (`u = vault.urllib`), or a package that hangs on a call or an
+# index (`f().httpx`, `modules["a"].httpx`).
 # ---------------------------------------------------------------------------
 
 REPO = Path(__file__).resolve().parents[6]

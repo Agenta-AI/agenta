@@ -29,7 +29,7 @@ You no longer need to list these two addresses in `NO_PROXY`. Calls to every oth
 If a container can reach one of the two addresses only through the proxy, the calls to that address fail after the upgrade:
 
 - **The runner,** for example one outside the cluster that you set with `agentRunner.externalUrl`. Give the containers a direct route to it before you upgrade.
-- **The API.** Give services a direct route to it, or set `AGENTA_API_INTERNAL_URL` to the same value as `AGENTA_API_URL` for the `services` container only: in Docker Compose, in the `environment` of `services` in an override file; in Helm, in `services.env`. Services then calls the public address and uses your proxy. Do not use the Compose env file or `agenta.apiInternalUrl` for this, because they also change the address for the runner and the web app.
+- **The API.** Give services a direct route to it, or set `AGENTA_API_INTERNAL_URL` to the same value as `AGENTA_API_URL` for the `services` container only: in Docker Compose, in the `environment` of `services` in an override file; in Helm, in `services.env`. Services then calls the public address and uses your proxy. Do not use the Compose env file or `agenta.apiInternalUrl` for this, because they also change the address for the runner, the web app and the cron jobs.
 
 ## Upgrading past 0.133.9 with Helm: services and the web app call the API inside the cluster {#upgrading-helm-api-internal-url}
 
