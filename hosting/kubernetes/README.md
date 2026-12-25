@@ -510,7 +510,7 @@ A pod that is not a target in the table gets no ingress policy, and neither does
 the chart does not deploy. The names are the values of the label `app.kubernetes.io/component`.
 The chart reads the table from the helper `agenta.networkPolicy.callers` in
 `helm/templates/_helpers.tpl`. A change that adds a call between two pods updates that helper,
-`helm/tests/test_network_policy.py` and this table.
+`helm/tests/test_network_policy.py`, `helm/tests/check_network_policies.py` and this table.
 
 The rows of `services`, the public port of the `api` and `web-mobile` apply only when
 `networkPolicy.ingressControllerFrom` is set (see the next section). Without it those three
@@ -776,7 +776,20 @@ script what your release contains, so that it reports a missing policy as a fail
   `redis-durable`, `seaweedfs` and `supertokens`. With the default `store.enabled: false`, use
   `--not-deployed seaweedfs`.
 - `--postgresql`: also check the bundled PostgreSQL, after you restrict it as shown above.
-- `--extra-blocked-cidrs`: the ranges in `networkPolicy.egress.extraBlockedCidrs`.
+- `--extra-blocked-cidrs`: the ranges in `networkPolicy.egress.extraBlockedCidrs`. With
+  `--mode egress`, the script fails when an egress policy does not block one of them. Without
+  this option, the script cannot see that a policy lost such a range.
+
+The script finds the chart's policies by their labels and compares nothing in them but the
+blocked ranges, so do not put the chart's component labels on your own policy.
+
+Your `kubectl` user needs these permissions:
+
+- In the namespace of the release: list pods, Deployments, StatefulSets, NetworkPolicies and
+  Services, and run `exec` in pods.
+- In the cluster: create and delete a namespace, and create, read and `exec` into a pod in it.
+- For `--mode egress`: read the Service and the EndpointSlices of `kubernetes` in the namespace
+  `default`.
 
 The first lines of the script explain the results and the exit codes.
 
