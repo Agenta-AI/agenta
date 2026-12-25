@@ -36,7 +36,7 @@ const PROVIDER_MARK_BY_HARNESS: Record<string, string> = {
 }
 
 /** The mark for a harness id, or `null` for one with no mark to draw. */
-export const harnessMarkFor = (harness: string): ComponentType<{className?: string}> | null => {
+const harnessMarkFor = (harness: string): ComponentType<{className?: string}> | null => {
     if (harness === "pi_core") return PiMark
     const provider = PROVIDER_MARK_BY_HARNESS[harness]
     return provider ? getProviderIcon(provider) : null

@@ -27,11 +27,6 @@ export const fetchAllProjects = async (workspaceId?: string): Promise<ProjectsRe
     return data
 }
 
-export const fetchProject = async (projectId: string): Promise<ProjectsResponse> => {
-    const {data} = await axios.get(`${getAgentaApiUrl()}/projects/${projectId}`)
-    return data
-}
-
 export const createProject = async (
     payload: {name: string; make_default?: boolean},
     workspaceId?: string,

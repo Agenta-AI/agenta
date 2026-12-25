@@ -5,7 +5,7 @@ does not carry the Lexical dependencies.
 
 | Subpath | Folder | Key exports |
 | --- | --- | --- |
-| `@agenta/editor/editor` | `src/editor` | `Editor`, `EditorProvider`, `DiffView`, `MarkdownPreview`, JSON parsing utilities |
+| `@agenta/editor/editor` | `src/editor` | `Editor`, `EditorProvider`, `DiffView`, JSON parsing utilities |
 | `@agenta/editor/shared-editor` | `src/shared-editor` | `SharedEditor`, `useDebounceInput` |
 | `@agenta/editor/rich-chat-input` | `src/rich-chat-input` | `RichChatInput`, the slash and file palettes |
 | `@agenta/editor/chat-message` | `src/chat-message` | `ChatMessageEditor`, `ChatMessageList` |

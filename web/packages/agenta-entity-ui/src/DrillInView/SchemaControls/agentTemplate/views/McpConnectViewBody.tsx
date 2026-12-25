@@ -69,8 +69,7 @@ const McpConnectViewBody = ({params, nav}: ViewProps<McpConnectViewParams>) => {
     // The address the view opened with: empty, or a reconnect's saved one.
     const [openingUrl] = useState(journey.state.url)
     useViewForm({
-        // Leaving asks only after the person changed the address or the owner. It drops the
-        // pending connection (see below).
+        // Leaving asks only after a change of address or owner, and drops the pending connection.
         dirty:
             !done &&
             !sealed &&
@@ -85,8 +84,7 @@ const McpConnectViewBody = ({params, nav}: ViewProps<McpConnectViewParams>) => {
         saveLabel: screens.confirmLabel,
         cancel: screens.cancelWait ?? undefined,
         save: async () => {
-            // The provider's window needs the press itself: from the leave dialog (after awaits)
-            // the browser would refuse it, so the person stays on the step.
+            // The provider's window needs the press itself, so the person stays here.
             if (!sealed) {
                 if (screens.confirmOpensWindow) {
                     if (hasUserActivation()) void screens.confirm()
@@ -109,8 +107,7 @@ const McpConnectViewBody = ({params, nav}: ViewProps<McpConnectViewParams>) => {
         if (sealed) void save()
     }, [sealed, save])
 
-    // Connected: leave, tell the opener (it may open the server's view), and check the agents'
-    // setup again, which the sign-in may have fixed.
+    // Connected: leave, tell the opener, and check again the setup that the sign-in may have fixed.
     const latest = useRef({onConnected: params.onConnected, back, cancel})
     latest.current = {onConnected: params.onConnected, back, cancel}
     useEffect(() => {
@@ -118,8 +115,7 @@ const McpConnectViewBody = ({params, nav}: ViewProps<McpConnectViewParams>) => {
         void invalidateAgentRequirements()
         void (async () => {
             const {onConnected, ...leave} = latest.current
-            // `back` waits for the save above. Refused while the leave dialog asks: `cancel` then
-            // leaves once that is answered.
+            // `back` is refused while the leave dialog asks; `cancel` leaves once that is answered.
             if (!(await leave.back())) leave.cancel()
             onConnected?.(connected)
         })()

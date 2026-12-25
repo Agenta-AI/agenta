@@ -48,10 +48,7 @@ const placeOf = (key: string): number | null => {
     return place ? Number(place[1]) : null
 }
 
-/**
- * Where the skill with this address is as a view opens, or -1. A skill published since then is a
- * registry reference that keeps the skill's name beside it.
- */
+/** The index of the skill with this address, or -1; a published skill keeps its name. */
 export const skillIndexOf = (skills: readonly unknown[], key: string): number => {
     const place = placeOf(key)
     if (place !== null) return place < skills.length ? place : -1

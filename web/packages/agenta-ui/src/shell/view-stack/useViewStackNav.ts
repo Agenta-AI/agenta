@@ -1,12 +1,4 @@
-import {
-    useCallback,
-    useEffect,
-    useMemo,
-    useRef,
-    useState,
-    type Dispatch,
-    type SetStateAction,
-} from "react"
+import {useCallback, useEffect, useMemo, useRef, useState} from "react"
 
 import {useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
@@ -27,7 +19,6 @@ import {eraseView} from "./eraseView"
 import type {ViewDef, ViewForm, ViewInnerStep, ViewSaveResult, ViewStack, ViewTarget} from "./types"
 import type {ViewDirection} from "./ViewStep"
 
-/** One open view. */
 export interface ViewEntry {
     /** Unique per open; a new key remounts the view, which drops its local form. */
     key: number
@@ -41,7 +32,6 @@ export interface ViewEntry {
 }
 
 export type EntryMap<T> = Record<number, T>
-export type SetEntryMap<T> = Dispatch<SetStateAction<EntryMap<T>>>
 
 /** The longest path: repair a server, its permissions, reconnect, new secret. */
 export const MAX_DEPTH = 4
@@ -50,10 +40,7 @@ interface PendingQuestion extends LeaveQuestion {
     resolve: (answer: LeaveAnswer) => void
 }
 
-/**
- * Whether leaving `entry` can lose edits: an "on_save" view whose form differs from what it
- * loaded. An "immediate" view has written its edits already, so it never asks.
- */
+/** Whether leaving `entry` can lose edits; an "immediate" view has written its edits already. */
 const hasUnsavedEdits = (
     entry: Pick<ViewEntry, "key" | "view">,
     forms: Record<number, ViewForm>,
@@ -117,8 +104,7 @@ export const useViewStackNav = () => {
     const savingRef = useRef<Promise<ViewSaveResult> | null>(null)
     // One guarded navigation at a time, from its first wait to its stack update.
     const navigatingRef = useRef(false)
-    // A view that left by itself (`nav.cancel()`) while a save ran or the dialog asked: it leaves
-    // once that ends, if it is still on top.
+    // A view that left by itself during a save or a question: it leaves once that ends.
     const deferredCancelRef = useRef<number | null>(null)
     // The view whose failed Save has a toast; the toast goes with the failure or with the view.
     const failedRef = useRef<{key: number; toast: string} | null>(null)
@@ -135,10 +121,7 @@ export const useViewStackNav = () => {
         while (savingRef.current) await savingRef.current
     }, [])
 
-    /**
-     * One save at a time; a second call while one runs is ignored (resolves false). A failure of
-     * the Save button shows a toast with Retry; the leave dialog shows its own.
-     */
+    /** One save at a time; a second call resolves false. */
     const runSave = useCallback(
         async (entryKey: number): Promise<ViewSaveResult> => {
             const form = formsRef.current[entryKey]
@@ -214,10 +197,7 @@ export const useViewStackNav = () => {
         [clearFailure],
     )
 
-    /**
-     * Settles the edits of one view. False: the person kept editing. A failed "Save changes" asks
-     * again with the error, so the failure shows even when the view sits under a picker.
-     */
+    /** Settles the edits of one view. False: the person kept editing. */
     const settleView = useCallback(
         async (key: number): Promise<boolean> => {
             setAsking(key)
@@ -242,12 +222,7 @@ export const useViewStackNav = () => {
         [ask, runSave],
     )
 
-    /**
-     * Settles every dirty form of `scope` before an action, from the top down, one question each.
-     * A settled view leaves before the next one asks, so "Keep editing" stops on the view that
-     * asked; a child's Save has given it its result by then. False: the action must not run. Else
-     * the keys of the views that were saved or discarded.
-     */
+    /** Asks for every dirty form of `scope`, from the top down. False: stop. Else the settled keys. */
     const settle = useCallback(
         async (scope: readonly ViewEntry[]): Promise<ReadonlySet<number> | false> => {
             const settled = new Set<number>()
@@ -276,10 +251,7 @@ export const useViewStackNav = () => {
         if (key !== null && current.at(-1)?.key === key) setStack(current.slice(0, -1))
     }, [setStack])
 
-    /**
-     * Runs one guarded navigation. Another one asked for meanwhile (a second click while the
-     * dialog asks or a save runs) is dropped and resolves false.
-     */
+    /** One guarded navigation at a time; another one asked for meanwhile resolves false. */
     const exclusive = useCallback(
         async (action: () => Promise<boolean>) => {
             if (navigatingRef.current) return false
@@ -307,10 +279,7 @@ export const useViewStackNav = () => {
         [exclusive, settle, setStack],
     )
 
-    /**
-     * Guarded back to the first `count` views. Tied to the view that was on top when it was asked
-     * for, so a back held behind a save does not leave a second view.
-     */
+    /** Guarded back to the first `count` views, tied to the view that was on top when it was asked for. */
     const backTo = useCallback(
         (count: number) => {
             const requester = entriesRef.current.at(-1)?.key

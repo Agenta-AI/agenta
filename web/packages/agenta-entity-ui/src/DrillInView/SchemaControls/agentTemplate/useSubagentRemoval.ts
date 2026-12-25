@@ -15,10 +15,7 @@ import {
 } from "./subagentReference"
 import {AgentEditorContext, useAgentConfigWriter} from "./useAgentConfigWriter"
 
-/**
- * Removes a subagent at once and offers Undo in a toast. Undo puts the whole entry back in the
- * configuration as it is at that time, so it also works after auto-save and after the view closed.
- */
+/** Removes a subagent at once; Undo puts the entry back in the configuration as it is then. */
 export const useSubagentRemoval = (
     targetRevisionId: string,
 ): ((match: SubagentMatch, name: string) => void) => {

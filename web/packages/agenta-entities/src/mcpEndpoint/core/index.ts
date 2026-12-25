@@ -7,12 +7,7 @@ export {
     watchOauthConsent,
 } from "./connectWatch"
 export type {OauthConsentTarget, OauthConsentTimers, WatchOauthConsentOptions} from "./connectWatch"
-export {
-    findCustomMcpEndpoint,
-    getMcpConnectionState,
-    getMcpConnectionStateLabel,
-    mcpReconnectTarget,
-} from "./connectionState"
+export {findCustomMcpEndpoint, getMcpConnectionState, mcpReconnectTarget} from "./connectionState"
 export type {McpConnectionState, McpReconnectTarget} from "./connectionState"
 export {
     getMcpConnectionCheckLabel,

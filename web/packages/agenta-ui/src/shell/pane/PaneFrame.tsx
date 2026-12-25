@@ -46,7 +46,6 @@ export interface PaneFrameProps {
     pageHeader?: ReactNode
     /** A floating pane starts under this class ("top-12"), below the page's header. */
     floatTopClass?: string
-    /** Names the region. */
     label: string
     /** Escape at the root, or a click on the scrim. The host asks its leave guard. */
     onClose: () => void

@@ -55,7 +55,6 @@ import {useModelConfigurePopover} from "./PlaygroundConfigSection/useModelConfig
 export type {
     ConfigSectionMoleculeAdapter,
     ConfigViewMode,
-    EvaluatorPresetConfig,
     PlaygroundConfigSectionProps,
 } from "./PlaygroundConfigSection/types"
 

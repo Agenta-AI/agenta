@@ -1,11 +1,10 @@
 import {describe, expect, it} from "vitest"
 
-import type {MCPEndpoint} from "../../src/mcpEndpoint/core/types"
 import {
     findCustomMcpEndpoint,
     getMcpConnectionState,
-    getMcpConnectionStateLabel,
 } from "../../src/mcpEndpoint/core/connectionState"
+import type {MCPEndpoint} from "../../src/mcpEndpoint/core/types"
 
 const endpoint = (overrides: Partial<MCPEndpoint>): MCPEndpoint => ({
     id: "mcp-1",
@@ -58,20 +57,6 @@ describe("getMcpConnectionState", () => {
                 }),
             ),
         ).toBe("needs_input")
-    })
-})
-
-describe("getMcpConnectionStateLabel", () => {
-    it("keeps state names product-facing", () => {
-        expect(getMcpConnectionStateLabel("needs_auth")).toBe("Needs authorization")
-        expect(getMcpConnectionStateLabel("needs_input")).toBe("Needs input")
-    })
-
-    it("calls a working connection what the connect journey calls it", () => {
-        // One word per state on every surface: the settings list said Ready and the agent
-        // configuration said Authorized for this one, which reads as two different states to
-        // anyone moving between them.
-        expect(getMcpConnectionStateLabel("ready")).toBe("Connected")
     })
 })
 

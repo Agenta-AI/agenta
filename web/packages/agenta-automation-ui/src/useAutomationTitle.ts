@@ -4,10 +4,7 @@ import {useT} from "@agenta/i18n"
 import automationsEditorCatalog from "@agenta/i18n/catalogs/automations.editor"
 import type {ItemHeroEditable} from "@agenta/ui/composed"
 
-/**
- * An automation's name as `ItemHero` edits it: Enter and blur save it, Escape undoes the edit
- * only. A name that did not save goes back to the saved one.
- */
+/** An automation's name as `ItemHero` edits it; a name that did not save goes back. */
 export const useAutomationTitle = ({
     name,
     onRename,

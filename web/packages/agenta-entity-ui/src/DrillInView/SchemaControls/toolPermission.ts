@@ -44,7 +44,6 @@ import {SHIPPED_TOOL_NAMES} from "@agenta/shared/shippedTools"
 import {parseGatewayToolSlug} from "@agenta/shared/utils"
 
 import {mergeToolPermission, savedToolPermission} from "./integrationPolicy"
-import {PI_BUILTIN_RULE_NAMES} from "./piPermissions"
 import {
     parseGatewayConnection,
     type GatewayConnectionPermissions,
@@ -140,7 +139,10 @@ interface GrantableTool {
 
 /** The seven built-ins by lower-cased name, so a gate can be written under its canonical name. */
 const PI_BUILTIN_CANONICAL_NAMES = new Map<string, string>(
-    PI_BUILTIN_RULE_NAMES.map((name) => [name.toLowerCase(), name]),
+    ["Read", "Bash", "Edit", "Write", "Grep", "Find", "Ls"].map((name) => [
+        name.toLowerCase(),
+        name,
+    ]),
 )
 
 /**

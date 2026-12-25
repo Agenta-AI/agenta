@@ -63,15 +63,6 @@ const click = (label: string) =>
     )
 
 describe("PageQuickActions", () => {
-    it("shows the three actions and More ideas, in order", () => {
-        expect(buttons().map((button) => button.textContent)).toEqual([
-            "Suggest improvements",
-            "Check for problems",
-            "Optimize an agent",
-            "More ideas",
-        ])
-    })
-
     it("puts the full request of Suggest improvements and Check for problems in the composer", () => {
         click("Suggest improvements")
         click("Check for problems")

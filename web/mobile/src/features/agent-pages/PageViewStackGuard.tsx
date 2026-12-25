@@ -6,10 +6,7 @@ import {useRouter} from "next/router"
 /** What the page holds of the guarded stack: the stack, and a pass for its own next navigation. */
 export interface PageViewStackGuardApi {
     stack: ViewStack
-    /**
-     * The page asked and its views closed: its own next navigation goes through. The pass ends with
-     * that navigation, or as soon as the stack has no edits, so it never covers a later form.
-     */
+    /** The page's next navigation goes through once; the pass ends with it, or when no edits are left. */
     allowNext: () => void
 }
 

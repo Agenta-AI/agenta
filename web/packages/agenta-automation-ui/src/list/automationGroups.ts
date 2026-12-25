@@ -8,10 +8,7 @@ export interface EventGroup {
     automations: Automation[]
 }
 
-/**
- * App triggers in the order of their apps. When one app has two accounts, the logo alone cannot
- * tell its rows apart, so each app and account is a group of its own.
- */
+/** One group per app and account, since the logo cannot tell two accounts of one app apart. */
 export const eventGroups = (events: Automation[], appOf: AppOfConnection): EventGroup[] => {
     const byConnection = new Map<string, EventGroup & {app: string; account: string}>()
     for (const automation of events) {

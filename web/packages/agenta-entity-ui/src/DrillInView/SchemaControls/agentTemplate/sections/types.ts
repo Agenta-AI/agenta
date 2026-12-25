@@ -35,10 +35,7 @@ export type SectionAdd = {label: string; disabledReason?: string} & (
     | {kind: "menu"; children: ReactNode}
 )
 
-/**
- * One section of the Agent tab: data and rows. `AgentTemplateSectionList` draws the group, its
- * label and the phone's section screen around them.
- */
+/** One section of the Agent tab: data and rows. `AgentTemplateSectionList` draws what is around it. */
 export interface AgentTemplateSectionDescriptor {
     key: ConfigSectionKey
     /** A bare icon; the list gives it its Mark. */
@@ -51,10 +48,7 @@ export interface AgentTemplateSectionDescriptor {
     /** Read only has none. */
     add?: SectionAdd
     lines?: ListLines
-    /**
-     * Rows that come or go fold while this stays the same (`ListGroup.foldKey`). `content` is then
-     * an array of keyed rows, not one component.
-     */
+    /** Rows fold while this stays the same (`ListGroup.foldKey`); `content` is then keyed rows. */
     foldKey?: string
     /** Over the group (a lock banner); on a phone, right over the main button. */
     notice?: ReactNode

@@ -10,10 +10,7 @@ export const ActionChip = (props: ComponentProps<typeof Button>) => (
     <Button variant="secondary" size="sm" className="shrink-0" {...props} />
 )
 
-/**
- * The chips over the composer of a new builder chat: one row that scrolls sideways, with "More
- * ideas" always in view at its end. A narrow chat column wraps them instead.
- */
+/** The chips over the composer of a new builder chat; "More ideas" always stays in view. */
 export const ActionChipRow = ({
     children,
     onMoreIdeas,

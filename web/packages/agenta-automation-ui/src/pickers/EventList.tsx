@@ -16,11 +16,7 @@ import {useLoadAtEnd} from "../useLoadAtEnd"
 
 import {eventLabel} from "./connectedApps"
 
-/**
- * One app's events that match `search`. The catalog comes in pages: the next one loads at the end
- * of the list. The pages of a search load on their own, so "No events match" is said only when
- * every one was looked at.
- */
+/** One app's events that match `search`. A search loads every page before it says "No events match". */
 export const EventList = ({
     integrationKey,
     appLabel,

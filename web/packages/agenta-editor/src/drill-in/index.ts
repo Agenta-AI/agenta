@@ -68,12 +68,12 @@ export type {
 // CONTEXT
 // ============================================================================
 
-export type {DrillInContextValue, DrillInProviderProps} from "./context"
+export type {DrillInContextValue} from "./context"
 
 export {defaultFieldBehaviors} from "./context"
 
 // UI Injection Context (for OSS component injection)
-export {DrillInUIProvider, useDrillInUI, defaultShowMessage} from "./context"
+export {DrillInUIProvider, useDrillInUI} from "./context"
 export type {
     DrillInUIComponents,
     DrillInUIProviderProps,
@@ -88,7 +88,6 @@ export type {
     SubagentDetail,
     WorkflowReferenceUI,
     WorkflowReferenceType,
-    WorkflowReferencePayload,
     WorkflowConfigPart,
     WorkflowConfigPayload,
 } from "./context"

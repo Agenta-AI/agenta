@@ -34,10 +34,7 @@ vi.mock("../../src/simpleQueue/api", async (importOriginal) => ({
 }))
 
 import {toolIntegrationConnectionsAtomFamily} from "../../src/gatewayTool/hooks/useToolIntegrationConnections"
-import {
-    triggerConnectionsQueryAtom,
-    triggerIntegrationConnectionsAtomFamily,
-} from "../../src/gatewayTrigger/hooks/useTriggerConnections"
+import {triggerConnectionsQueryAtom} from "../../src/gatewayTrigger/hooks/useTriggerConnections"
 import {triggerSchedulesQueryAtom} from "../../src/gatewayTrigger/hooks/useTriggerSchedules"
 import {triggerSubscriptionsQueryAtom} from "../../src/gatewayTrigger/hooks/useTriggerSubscriptions"
 import {simpleQueuesListQueryAtom} from "../../src/simpleQueue/state/molecule"
@@ -73,10 +70,6 @@ describe("project-scoped queries after a project switch", () => {
     it.each([
         ["one integration's tool connections", toolIntegrationConnectionsAtomFamily("github")],
         ["trigger connections", triggerConnectionsQueryAtom],
-        [
-            "one integration's trigger connections",
-            triggerIntegrationConnectionsAtomFamily("github"),
-        ],
         ["trigger schedules", triggerSchedulesQueryAtom],
         ["trigger subscriptions", triggerSubscriptionsQueryAtom],
         ["simple queues", simpleQueuesListQueryAtom],

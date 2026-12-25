@@ -4,11 +4,7 @@ import {useT} from "@agenta/i18n"
 import triggerScheduleCatalog from "@agenta/i18n/catalogs/entityUi.triggerSchedule"
 import {AutosizeTextarea, Banner} from "@agenta/ui/composed"
 
-/**
- * One message, mapped onto the agent's primary input (`messages` for a chat agent, else a string
- * input). A mapping richer than one message cannot be edited here: the banner says typing
- * replaces it.
- */
+/** One message on the agent's primary input; a richer mapping shows a banner and is replaced. */
 export function MessageComposer({
     inputsText,
     onChange,

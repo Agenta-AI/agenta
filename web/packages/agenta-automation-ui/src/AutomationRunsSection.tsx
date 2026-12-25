@@ -34,7 +34,7 @@ export interface RunNowControl {
 }
 
 /** "Run now" at the end of a group's label. */
-export const useRunNowAction = ({onRun, busy, blockedReason}: RunNowControl): GroupLabelAction => {
+const useRunNowAction = ({onRun, busy, blockedReason}: RunNowControl): GroupLabelAction => {
     const t = useT(automationsScreensCatalog)
     return {
         kind: "text",

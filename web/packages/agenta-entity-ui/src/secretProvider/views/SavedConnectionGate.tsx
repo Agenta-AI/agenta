@@ -1,8 +1,4 @@
-/**
- * Holds a connection's view back until its saved connection is known, so a save never makes a
- * second one: a skeleton while the vault loads, a failure with Retry, or one line and Back when
- * the connection is gone.
- */
+/** Holds a view back until its saved connection is known, so a save never makes a second one. */
 import type {ReactNode} from "react"
 
 import {vaultSecretsQueryAtom, type ProviderConnection} from "@agenta/entities/secret"

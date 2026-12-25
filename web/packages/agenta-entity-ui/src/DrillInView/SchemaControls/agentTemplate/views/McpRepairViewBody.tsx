@@ -67,8 +67,7 @@ const McpRepairViewBody = ({params, target, nav}: ViewProps<McpRepairViewParams>
         picked !== null &&
         (savedLegacy || picked.slug !== savedSlug || picked.prefix !== savedPrefix)
 
-    // A legacy entry already shows the connection of its own name, which a select cannot pick again:
-    // Save moves the entry onto it.
+    // A legacy entry shows the connection of its own name, which a select cannot pick: Save moves it.
     const next =
         picked ??
         (savedLegacy && selected?.slug ? {slug: selected.slug, prefix: savedPrefix} : null)
@@ -106,8 +105,7 @@ const McpRepairViewBody = ({params, target, nav}: ViewProps<McpRepairViewParams>
               ? t("entityUi.mcpViews.prefixReserved")
               : null,
         ...(entry && !writer.readOnly ? {} : {actionRow: false as const}),
-        // Only these two fields: the permissions view writes the policy at once, also while this
-        // form is open.
+        // Only these two fields: the permissions view can write the policy while this form is open.
         save: async () => {
             if (!next) return true
             return writer.update((agent) => {

@@ -7,7 +7,7 @@ import {needsSetupLabel, needsSetupReasonText} from "./needsSetupText"
 import type {ItemRowStatus} from "./statusBadge"
 
 /** The row status for an item that needs setup: the tag, and the reason on a second line. */
-export const needsSetupStatus = (req: AgentRequirementItem): ItemRowStatus => ({
+const needsSetupStatus = (req: AgentRequirementItem): ItemRowStatus => ({
     tone: "incomplete",
     label: needsSetupLabel(),
     reason: needsSetupReasonText(req.reason) ?? undefined,

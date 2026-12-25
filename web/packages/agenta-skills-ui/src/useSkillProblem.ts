@@ -12,10 +12,7 @@ import skillsEditorCatalog from "@agenta/i18n/catalogs/skills.editor"
 import type {SkillDraft} from "./skillDraft"
 import {NAME_PROBLEM_KEY} from "./SkillHero"
 
-/**
- * Why a run and the registry would refuse this skill, or null. A new skill leaves out the empty
- * Description and Instructions: its first press of Save marks those fields.
- */
+/** Why a run and the registry would refuse this skill, or null; a new skill's empty fields wait. */
 export function useSkillProblem(draft: SkillDraft, {isNew = false} = {}): string | null {
     const t = useT(skillsEditorCatalog)
     const name = skillNameProblem(draft.name)

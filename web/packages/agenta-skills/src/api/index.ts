@@ -90,9 +90,6 @@ export async function querySkillReferencedBy({
     return parsed ?? {count: 0, referenced_by: []}
 }
 
-/** Mirrors AGENTA_BUILTIN_SKILL_URI (sdk engines/running/utils.py) — the skill workflow URI. */
-export const AGENTA_BUILTIN_SKILL_URI = "agenta:builtin:skill:v0"
-
 export interface CreateSkillWorkflowParams {
     projectId: string
     /** Validated skill content (skillContentSchema) — becomes `data.parameters.skill`. */

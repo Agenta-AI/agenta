@@ -10,8 +10,6 @@ import {Button} from "@agenta/ui/ui"
 import {useViewOpener} from "@agenta/ui/view-stack"
 import {ArrowRight, Check, OpenAiLogo, Wallet} from "@phosphor-icons/react"
 
-import {cn} from "@/lib/utils"
-
 import {WalletCard} from "../wallet/WalletCard"
 import {formatUsd, MUSD_PER_CREDIT} from "../wallet/walletFormat"
 
@@ -21,6 +19,8 @@ import {ONBOARDING_STYLE} from "./onboardingStyle"
 import {OnboardingWayRow} from "./OnboardingWayRow"
 import {OnboardingCreditsSkeleton} from "./states/OnboardingCreditsSkeleton"
 import type {OnboardingModel} from "./useOnboardingModel"
+
+import {cn} from "@/lib/utils"
 
 const PILL =
     "bg-success/10 text-success inline-flex h-5 items-center gap-1 rounded-sm px-1.5 text-caption"
@@ -37,8 +37,7 @@ export const OnboardingCreditsStep = ({
 }) => {
     const t = useT(creditsCatalog)
     const {credits, chatgpt, claude, keys} = model
-    // The subscription views, in a dialog. The Claude token view's Save goes back, and the
-    // ChatGPT sign-in view goes back by itself when the sign-in arrives; both close it.
+    // The subscription views, in a dialog that closes when the view goes back.
     const views = useViewOpener()
     const connectChatgpt = () => {
         chatgpt.setDialogOpen(true)

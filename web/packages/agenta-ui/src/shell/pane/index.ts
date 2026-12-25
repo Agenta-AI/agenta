@@ -12,12 +12,7 @@ export type {
     PaneTab,
     PaneTabStatus,
 } from "./types"
-export {
-    DEFAULT_PANE_FEATURES,
-    PaneFeaturesProvider,
-    usePaneFeatures,
-    type PaneFeatures,
-} from "./features"
+export {PaneFeaturesProvider, usePaneFeatures, type PaneFeatures} from "./features"
 export {clampPaneWidth, PANE_DEFAULT_WIDTH, paneMode, type PaneModeInput} from "./paneMode"
 export {PaneLayoutProvider, useIsPanePhone, usePaneLayout, usePaneMode} from "./layoutContext"
 export {PaneFrame, type PaneFrameProps} from "./PaneFrame"

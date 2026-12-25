@@ -7,4 +7,4 @@ export {
 export {PHONE_BUTTON_CLASS} from "./phoneButton"
 export {PhonePrimaryAction, type PhonePrimaryActionProps} from "./PhonePrimaryAction"
 export {PhoneScreenHeader, type PhoneScreenHeaderProps} from "./PhoneScreenHeader"
-export {PHONE_BELOW, PHONE_QUERY, useIsPhone} from "./useIsPhone"
+export {PHONE_QUERY, useIsPhone} from "./useIsPhone"

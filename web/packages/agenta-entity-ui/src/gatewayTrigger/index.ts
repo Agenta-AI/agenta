@@ -28,7 +28,7 @@ export {
     EMPTY_BINDING,
     parseStoredBinding,
     type TriggerBinding,
-} from "./drawers/shared/useTriggerBinding"
+} from "./drawers/shared/triggerBinding"
 // SchemaForm keeps its state in a form instance the HOST owns (see the DELIBERATE RESIDUE note in
 // SchemaForm.tsx). Re-exported so a host can prefill and read back `trigger_config` filters
 // without taking a direct dependency on the engine.

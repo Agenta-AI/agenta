@@ -10,11 +10,7 @@ import {
 import {projectIdAtom} from "@agenta/shared/state"
 import {useAtomValue} from "jotai"
 
-/**
- * Follows the agent's latest version, which another person, tab or the agent itself can save. With
- * `autoUpdate` the host moves to it at once, unless a draft is not saved yet; otherwise the hook
- * returns the move for the host to offer.
- */
+/** Follows the agent's latest version. `autoUpdate` moves at once, unless a draft is not saved. */
 export const useAgentVersionFollow = ({
     revisionId,
     workflowId,

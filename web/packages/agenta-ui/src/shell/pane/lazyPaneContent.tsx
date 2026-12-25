@@ -9,7 +9,7 @@ interface BoundaryProps {
 }
 
 /** Catches a render error of one pane content, so the bar and the other tabs still work. */
-export class PaneErrorBoundary extends Component<BoundaryProps, {failed: boolean}> {
+class PaneErrorBoundary extends Component<BoundaryProps, {failed: boolean}> {
     state = {failed: false}
 
     static getDerivedStateFromError() {

@@ -16,7 +16,6 @@ export {
     effectiveHarnesses,
     firstAgentModelForConnection,
     isAgentDeploymentProviderKind,
-    isBedrockClaudeProfile,
     resolveAgentModelSelection,
     connectionNamespaceFrom,
     savedConnectionNamespace,
@@ -131,7 +130,7 @@ export {
     toProviderConnections,
 } from "./connections"
 
-export {activeModelsSummary, connectionModelCount} from "./connectionSummary"
+export {activeModelsSummary} from "./connectionSummary"
 
 export type {SubscriptionHarnessStatus, SubscriptionPair} from "./subscriptionPairs"
 

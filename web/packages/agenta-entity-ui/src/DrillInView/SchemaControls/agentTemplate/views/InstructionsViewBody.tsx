@@ -22,8 +22,7 @@ const textOf = (agent: Record<string, unknown>): string => {
 const InstructionsViewBody = ({target}: ViewProps<InstructionsViewParams>) => {
     const t = useT(instructionsViewCatalog, configItemsCatalog)
     const writer = useAgentConfigWriter(target.kind === "agent_draft" ? target.revisionId : "")
-    // The person's text and the text it started from. A builder save meanwhile does not reset it;
-    // with no edits the view follows the configuration.
+    // The person's text and the text it started from: with no edits the view follows the configuration.
     const [edit, setEdit] = useState<{base: string; text: string} | null>(null)
     const current = textOf(writer.agent)
     const base = edit?.base ?? current

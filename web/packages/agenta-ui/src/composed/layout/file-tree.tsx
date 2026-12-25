@@ -57,7 +57,6 @@ export interface FileTreeEditing {
         rename: (name: string) => string
         remove: (name: string) => string
         newFileIn: (folder: string) => string
-        /** Names the field. */
         name: string
         placeholder: string
     }

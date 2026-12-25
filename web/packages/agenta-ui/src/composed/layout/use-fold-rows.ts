@@ -43,10 +43,7 @@ const nextState = (
     return {foldKey, order, phases}
 }
 
-/**
- * Rows that come and go while `foldKey` stays the same get a phase; with a new `foldKey` they swap
- * at once. `group` is the phase of the whole list: its first rows come, or its last ones go.
- */
+/** Gives a phase to rows that come and go under one `foldKey`; `group` is that of the whole list. */
 export const useFoldRows = (
     children: ReactNode,
     foldKey: string | undefined,

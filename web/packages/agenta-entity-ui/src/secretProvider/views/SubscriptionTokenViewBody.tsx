@@ -1,9 +1,4 @@
-/**
- * The Claude token: three steps, and Connect in the footer, on only for a setup token
- * (`sk-ant-oat…`). A connected subscription shows its status and "Replace token". For an
- * organization's subscription the view also offers "Projects that can use it": a new connection is
- * created with them, and on a saved one the footer saves a changed choice.
- */
+/** The Claude token (`sk-ant-oat…`), or the status of a saved one with "Replace token". */
 import {subscriptionConnectionFor, type ProviderConnection} from "@agenta/entities/secret"
 import {useT} from "@agenta/i18n"
 import providerListCatalog from "@agenta/i18n/catalogs/entityUi.providerList"

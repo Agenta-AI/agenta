@@ -210,10 +210,7 @@ const toolOption = (
     },
 })
 
-/**
- * The four per-tool values. "Inherit" stays pickable: migration writes it for every legacy tool
- * that carried no explicit permission, so an author must be able to restore it.
- */
+/** "Inherit" stays pickable: migration writes it for each tool with no permission of its own. */
 export const TOOL_PERMISSION_OPTIONS: ToolPermissionOption[] = [
     toolOption("allow", "entityUi.permissions.allow", "entityUi.permissions.toolAllowHelp"),
     toolOption("ask", "entityUi.permissions.ask", "entityUi.permissions.presetAlwaysAskHelp"),

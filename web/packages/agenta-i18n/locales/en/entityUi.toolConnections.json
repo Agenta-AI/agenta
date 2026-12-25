@@ -1,9 +1,6 @@
 {
     "connectionRefreshed": "Connection refreshed.",
     "failedToRefresh": "Could not refresh the connection.",
-    "connected": "Connected",
-    "inactive": "Inactive",
-    "pending": "Pending",
     "finishConnecting": "Finish connecting {{name}}",
     "signInNeverCompleted": "Its sign-in was never completed, so agents cannot use its tools yet.",
     "delete": "Delete",

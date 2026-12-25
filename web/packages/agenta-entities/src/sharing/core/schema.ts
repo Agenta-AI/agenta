@@ -120,12 +120,9 @@ export const sharingMembersResponseSchema = z.object({
 
 export type Visibility = z.infer<typeof visibilitySchema>
 export type SessionRole = z.infer<typeof sessionRoleSchema>
-export type EffectiveRole = z.infer<typeof effectiveRoleSchema>
-export type AccessPolicy = z.infer<typeof accessPolicySchema>
 export type SessionGrant = z.infer<typeof sessionGrantSchema>
 export type DisclosedConnection = z.infer<typeof disclosedConnectionSchema>
 export type ShareDisclosure = z.infer<typeof shareDisclosureSchema>
-export type NotShareableReason = z.infer<typeof notShareableReasonSchema>
 export type AgentSharingState = z.infer<typeof agentSharingStateSchema>
 export type SessionSharingState = z.infer<typeof sessionSharingStateSchema>
 export type AgentSharingResponse = z.infer<typeof agentSharingResponseSchema>

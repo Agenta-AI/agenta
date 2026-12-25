@@ -29,7 +29,6 @@ export interface ItemHeroProps {
     status?: React.ReactNode
     /** At the end of the line: a switch, Run now, a menu. */
     actions?: React.ReactNode
-    /** Layout only. */
     className?: string
 }
 

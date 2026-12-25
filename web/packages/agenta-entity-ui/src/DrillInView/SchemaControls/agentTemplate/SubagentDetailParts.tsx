@@ -20,10 +20,7 @@ import {SubagentDetailSkeleton} from "./SubagentSkeletons"
 /** The key the harness catalog query is read under here (the data is global). */
 const HARNESS_CATALOG_KEY = "agenta:subagent-detail"
 
-/**
- * The catalog's name for a model id. The detail names no harness, so each harness catalog is
- * asked; null when none knows the id.
- */
+/** The catalog's name for a model id, from whichever harness catalog knows it; else null. */
 const readableModelName = (
     capabilities: HarnessCapabilitiesMap | null,
     modelId: string,
@@ -71,6 +68,11 @@ export const SubagentDetailParts = ({
     return loading ? <SubagentDetailSkeleton /> : null
 }
 
+const modelIcon = (provider: string | undefined) => {
+    const ProviderIcon = provider ? getProviderIcon(provider) : null
+    return ProviderIcon ? <ProviderIcon /> : <Cpu />
+}
+
 const LoadedParts = ({detail}: {detail: SubagentDetail}) => {
     const t = useT(subagentViewsCatalog)
     const {model, provider, instructions, integrations, skills} = detail
@@ -78,7 +80,6 @@ const LoadedParts = ({detail}: {detail: SubagentDetail}) => {
     const appKeys = useMemo(() => integrations.map((app) => app.key), [integrations])
     const appByKey = useIntegrationLogos(appKeys)
     const capabilities = useAtomValue(harnessCapabilitiesAtomFamily(HARNESS_CATALOG_KEY))
-    const ProviderIcon = provider ? getProviderIcon(provider) : null
     return (
         <>
             <Part
@@ -90,9 +91,7 @@ const LoadedParts = ({detail}: {detail: SubagentDetail}) => {
                     ? [
                           <ListRow
                               key="model"
-                              mark={
-                                  <IconTile>{ProviderIcon ? <ProviderIcon /> : <Cpu />}</IconTile>
-                              }
+                              mark={<IconTile>{modelIcon(provider)}</IconTile>}
                               title={readableModelName(capabilities, model) ?? model}
                           />,
                       ]

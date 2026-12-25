@@ -67,10 +67,7 @@ export interface RightPaneHostProps {
     children: ReactNode
 }
 
-/**
- * The page and one pane slot beside it, which any component under it fills with `<RightPane>`.
- * One pane shows at a time: a pane that opens closes the one before it.
- */
+/** The page and one pane slot, which `<RightPane>` fills; a pane that opens closes the last one. */
 export function RightPaneHost({features, children}: RightPaneHostProps) {
     const [slot, setSlot] = useState<HTMLDivElement | null>(null)
     const [layout, setLayout] = useState<PaneLayout>({kind: "docked", size: "regular"})

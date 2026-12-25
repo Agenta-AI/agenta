@@ -18,7 +18,7 @@ export {
     type SecretOwner,
 } from "./agentSecretRules"
 
-export {OWNER_ICON, OWNER_ORDER, useConnectionsHeading, useOwnerWord} from "../accounts/ownerWords"
+export {OWNER_ORDER, useConnectionsHeading, useOwnerWord} from "../accounts/ownerWords"
 export {useAccountChoice} from "../accounts/useAccountChoice"
 export {useItemAccount} from "../accounts/useItemAccount"
 

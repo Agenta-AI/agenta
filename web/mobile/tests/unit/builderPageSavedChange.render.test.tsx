@@ -120,14 +120,16 @@ vi.mock("@/features/builder-page/BuilderPageChat", async () => {
     return {BuilderPageChat: () => <SavedAgentChanges parts={[]} finished latest />}
 })
 
+import {WithQueryClient} from "../support/queryClient"
+
+import {PANE_FEATURES} from "@/features/agent-layout/paneFeatures"
 import {
     BUILDER_LAYOUT_KEY,
     DEFAULT_BUILDER_PANE_LAYOUT,
+    type BuilderPaneLayout,
 } from "@/features/builder-page/builderLayout"
 import {BuilderPage} from "@/features/builder-page/BuilderPage"
 import {builderTabsAtomFamily, builderTabsStorageKey} from "@/features/builder-page/builderTabs"
-
-import {WithQueryClient} from "../support/queryClient"
 
 beforeEach(() => {
     window.localStorage.clear()
@@ -140,13 +142,14 @@ beforeEach(() => {
 afterEach(() => {
     cleanup()
     vi.unstubAllGlobals()
+    PANE_FEATURES.builderPage = {}
 })
 
-it("opens the version history of the changed agent in the pane", async () => {
+const openPage = async (layout: Partial<BuilderPaneLayout>) => {
     const store = createStore()
     window.localStorage.setItem(
         BUILDER_LAYOUT_KEY,
-        JSON.stringify({...DEFAULT_BUILDER_PANE_LAYOUT, hidden: true}),
+        JSON.stringify({...DEFAULT_BUILDER_PANE_LAYOUT, ...layout}),
     )
     window.localStorage.setItem(
         builderTabsStorageKey("chat-1"),
@@ -171,7 +174,11 @@ it("opens the version history of the changed agent in the pane", async () => {
             </WithQueryClient>,
         )
     })
-    const pane = screen.getByTestId("pane-frame")
+    return {store, pane: screen.getByTestId("pane-frame")}
+}
+
+it("opens the version history of the changed agent in the pane", async () => {
+    const {store, pane} = await openPage({hidden: true})
     expect(pane.dataset.state).toBe("closed")
 
     await act(async () => void fireEvent.click(screen.getByRole("button", {name: "Review"})))
@@ -182,4 +189,13 @@ it("opens the version history of the changed agent in the pane", async () => {
     expect(pane.dataset.state).toBe("open")
     expect(store.get(builderTabsAtomFamily("chat-1")).active).toBe("agent:support")
     expect(screen.queryByRole("dialog")).toBeNull()
+})
+
+it.each([true, false])("features %s: the full page and following the builder", async (on) => {
+    PANE_FEATURES.builderPage = {fullScreen: on, followBuilder: on}
+    const {pane} = await openPage({hidden: false, fullScreen: true})
+    // A stored full page has no way back without its control.
+    expect(pane.dataset.mode).toBe(on ? "page" : "docked")
+    expect(Boolean(screen.queryByRole("button", {name: "Exit full screen"}))).toBe(on)
+    expect(Boolean(screen.queryByRole("button", {name: /follow/i}))).toBe(on)
 })

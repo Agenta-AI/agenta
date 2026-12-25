@@ -36,24 +36,15 @@ const SetUpProvidersButton = ({onClick}: {onClick: () => void}) => {
     )
 }
 
-/**
- * What the shared config panel's model picker needs from its host:
- * - connectionGroupsFor: stored connections as groups, given the caller's static catalog
- * - extraOptionGroups: the same groups with no catalog, for a caller that has none. A caller that
- *   cannot persist a slug filters it through `withoutSlugBoundGroups`.
- * - footerContent and emptyStateContent: open Model providers for prompts
- * - overlay: the dialog that shows Model providers on a page with no pane
- */
+/** What the model picker needs from its host. `extraOptionGroups` is for a caller with no catalog. */
 export function useLLMProviderConfig() {
     const connections = useAtomValue(providerConnectionsAtom)
-    // The curated model names ("GPT-5.6 Luna"). Null until it resolves, which leaves the rows on
-    // their model ids.
+    // The curated model names. Null until they load: the rows show their ids.
     const capabilities = useAtomValue(harnessCapabilitiesAtomFamily(HARNESS_CATALOG_KEY))
     const vaultLoaded = useAtomValue(vaultLoadedAtom)
     const opener = useViewOpener()
 
-    // One group per stored connection, with its slug in each option so a pick can persist which
-    // credential it runs on. A connection with no saved model list needs the caller's catalog.
+    // One group per stored connection; its slug in each option says which credential runs.
     const connectionGroupsFor = useCallback(
         (catalog?: Record<string, string[]>): ProviderGroup[] =>
             buildConnectionModelGroups({connections, catalog, capabilities}) as ProviderGroup[],
@@ -81,5 +72,3 @@ export function useLLMProviderConfig() {
         [llmProviderConfig, opener.dialog],
     )
 }
-
-export type LLMProviderConfig = ReturnType<typeof useLLMProviderConfig>["llmProviderConfig"]

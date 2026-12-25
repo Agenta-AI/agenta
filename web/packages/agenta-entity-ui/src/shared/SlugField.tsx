@@ -6,10 +6,7 @@ import secretFormCatalog from "@agenta/i18n/catalogs/entityUi.secretForm"
 import {HeightCollapse} from "@agenta/ui/layout"
 import {Button, Field, Input} from "@agenta/ui/ui"
 
-/**
- * The slug under a Name field: one quiet line that follows the name, and a field in its place on
- * Edit. Without `onChange` (a saved item) it is the line alone.
- */
+/** The slug under a Name field: a line that follows the name, or a field on Edit. */
 export const SlugField = ({
     slug,
     name,

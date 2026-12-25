@@ -111,8 +111,7 @@ export const useAutomationDraft = (automation: Automation | null, edit: SaveAuto
     const setIncludeEvent = useCallback((includeEvent: boolean) => patch({includeEvent}), [patch])
 
     const rebinding = Boolean(draft.agentId && draft.agentId !== baseline.agentId)
-    // The variant list is what "latest" binds: a save before it lands would write a reference to
-    // the agent alone.
+    // "latest" binds a variant: a save before the list lands would write a reference to the agent alone.
     const waiting = rebinding && variants.isPending
 
     /** True when the edit landed. A failure keeps the draft; the caller says so. */

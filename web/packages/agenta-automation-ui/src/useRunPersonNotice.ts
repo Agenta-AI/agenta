@@ -16,10 +16,7 @@ import {
     type PrincipalRefLike,
 } from "./runPersonNotice"
 
-/**
- * Whether saving makes the viewer the person this automation runs as, with an agent that uses each
- * person's own accounts. False while the agent's read is pending. Inert without an automation.
- */
+/** Whether saving makes the viewer the person this automation runs as, with their own accounts. */
 export const useRunPersonNotice = (
     automation: Automation | null,
     draftAgentId: string | null,

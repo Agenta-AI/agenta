@@ -49,7 +49,6 @@ export interface GroupLabelProps {
     help?: ReactNode
     search?: GroupLabelSearch
     action?: GroupLabelAction
-    /** Heading level. */
     level?: 2 | 3 | 4
 }
 

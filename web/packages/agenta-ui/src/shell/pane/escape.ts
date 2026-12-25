@@ -5,10 +5,7 @@ const LAYER = '[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox
 /** Escapes that wait for the content's own listeners; nothing further out may act on them. */
 const waiting = new WeakSet<globalThis.KeyboardEvent>()
 
-/**
- * An Escape that reached `currentTarget` with nothing inside having taken it. An open menu, popover
- * or dialog closes itself first; a dialog that holds the whole pane does not count.
- */
+/** An Escape that nothing inside took; a dialog that holds the whole pane does not count. */
 export const isFreeEscape = (event: KeyboardEvent<HTMLElement>): boolean => {
     const native = event.nativeEvent
     if (event.key !== "Escape" || event.defaultPrevented || native.isComposing) return false

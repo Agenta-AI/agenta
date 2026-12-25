@@ -1,7 +1,4 @@
-/**
- * The fields of a JSON secret as the person edits them: the text and its type. The native value is
- * made on save, so a number that is half typed stays on screen and never becomes a 0.
- */
+/** The fields of a JSON secret as typed; values are made on save, so half a number is never 0. */
 export const PRIMITIVE_TYPES = ["string", "number", "boolean", "null"] as const
 export type PrimitiveType = (typeof PRIMITIVE_TYPES)[number]
 export type PrimitiveValue = string | number | boolean | null

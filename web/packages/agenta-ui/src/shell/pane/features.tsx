@@ -15,7 +15,7 @@ export interface PaneFeatures {
     undoRemove: boolean
 }
 
-export const DEFAULT_PANE_FEATURES: Readonly<PaneFeatures> = {
+const DEFAULT_PANE_FEATURES: Readonly<PaneFeatures> = {
     createWithAi: true,
     scopeChip: true,
     fileTree: true,

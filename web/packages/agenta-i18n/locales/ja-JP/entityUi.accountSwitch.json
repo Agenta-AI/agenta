@@ -1,7 +1,6 @@
 {
     "chooseWhose": "エージェントが使う{{name}}アカウントを選択",
     "eachPersonsOwnNote": "全員が自分の{{name}}アカウントを使います。",
-    "oneShared": "1つの共有アカウント",
     "oneSharedNote": "全員があなたが選んだアカウントを使います。",
     "yourAccount": "あなたのアカウント",
     "yourAccountNote": "あなた自身の実行で使う{{name}}アカウント",

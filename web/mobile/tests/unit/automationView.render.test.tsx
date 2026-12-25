@@ -143,10 +143,4 @@ describe("openRuns", () => {
             target,
         )
     })
-
-    it("opens nothing without it", () => {
-        const push = vi.fn()
-        mount(element(push))
-        expect(push).not.toHaveBeenCalled()
-    })
 })

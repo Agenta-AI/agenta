@@ -140,8 +140,7 @@ export const DriveHeader = ({
     const backShortcut = getShortcut("drive.back")
     const forwardShortcut = getShortcut("drive.forward")
     return (
-        // A size container: below 22rem (a narrow pane) Forward steps out, so Back, the path and a
-        // file's tools still fit on one line. Its shortcut keeps working.
+        // Below 22rem Forward steps out, so the rest fits on one line; its shortcut keeps working.
         <div className="@container/drive-header group/drive-header box-border flex h-header shrink-0 items-center gap-1 border-0 border-b border-solid border-border-muted pl-2.25 pr-2.5">
             {/* With a file's tools on the line, the path keeps up to half of it. */}
             <div className="flex min-w-0 flex-[1_1_auto] items-center self-stretch group-has-[[data-header-tools]:not(:empty)]/drive-header:max-w-1/2">
@@ -210,8 +209,7 @@ export const DriveHeader = ({
                 </div>
             </div>
             {toolsRef ? (
-                // No `min-w-0`: the slot never gets narrower than the controls a file view
-                // puts in it, so the path shrinks instead of sitting under them.
+                // No `min-w-0`: the path shrinks instead of sitting under a file view's controls.
                 <div
                     ref={toolsRef}
                     data-header-tools=""

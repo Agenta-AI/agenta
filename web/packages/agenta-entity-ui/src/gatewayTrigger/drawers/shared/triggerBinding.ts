@@ -6,13 +6,6 @@
  * Variant identity is part of what gets persisted, so an app with more than one variant cannot be
  * collapsed to "the" variant — reading it back out of storage is the only safe move on edit.
  */
-import {useMemo} from "react"
-
-import {
-    workflowMolecule,
-    workflowRevisionsListQueryStateAtomFamily,
-} from "@agenta/entities/workflow"
-import {useAtomValue} from "jotai"
 
 interface StoredReference {
     id?: string | null
@@ -44,13 +37,6 @@ const FAMILY_KEYS: Record<
         revision: "application_revision",
     },
     workflow: {artifact: "workflow", variant: "workflow_variant", revision: "workflow_revision"},
-}
-
-/** Stable identity for a dirty check — a binding is its mode plus whichever id it pins. */
-export function bindingKey(binding: TriggerBinding): string {
-    return `${binding.mode}:${binding.workflowId ?? ""}:${binding.variantId ?? ""}:${
-        binding.revisionId ?? ""
-    }`
 }
 
 /**
@@ -96,7 +82,7 @@ export const EMPTY_BINDING: TriggerBinding = {
 
 /**
  * Read a stored `data.references` family back into a binding. A pinned reference names the
- * revision but not always its variant; {@link useBoundRevision} reads the revision itself.
+ * revision but not always its variant.
  */
 export function parseStoredBinding(references: TriggerReferences): TriggerBinding {
     if (!references) return EMPTY_BINDING
@@ -116,67 +102,4 @@ export function parseStoredBinding(references: TriggerReferences): TriggerBindin
     if (revisionId) return {mode: "pinned", workflowId, variantId: null, revisionId, family}
     const variantId = references[keys.variant]?.id ?? null
     return {mode: "latest", workflowId, variantId, revisionId: null, family}
-}
-
-/** The revision row a binding points at: the pinned one, else the variant's newest. */
-export interface BoundRevision {
-    id?: string
-    version?: number | null
-    message?: string | null
-    flags?: {is_agent?: boolean; is_chat?: boolean} | null
-    data?: {schemas?: {inputs?: unknown} | null} | null
-}
-
-/**
- * The revision a binding ACTUALLY runs — the one rule, in one place.
- *
- * The composer's agent shape and the version label both read it, so they always name the same
- * revision.
- *
- * Both lookups are needed. The variant's revision list is the normal source, but a STORED pinned
- * reference names the revision without its variant (`parseStoredBinding`), leaving the list empty
- * — so the revision entity is the fallback rather than an alternative.
- */
-export function useBoundRevision(binding: TriggerBinding): BoundRevision | null {
-    const revisions = useAtomValue(
-        workflowRevisionsListQueryStateAtomFamily(binding.variantId ?? ""),
-    )
-    const isPinned = binding.mode === "pinned" && !!binding.revisionId
-    const pinnedEntity = useAtomValue(
-        workflowMolecule.selectors.data(isPinned ? (binding.revisionId ?? "") : ""),
-    ) as BoundRevision | null
-
-    return useMemo(() => {
-        // version 0 is the empty initial revision — never what a trigger runs.
-        const rows = (revisions.data as BoundRevision[]).filter((r) => r.version !== 0)
-        if (isPinned) {
-            return rows.find((r) => r.id === binding.revisionId) ?? pinnedEntity ?? null
-        }
-        return [...rows].sort((a, b) => (b.version ?? 0) - (a.version ?? 0))[0] ?? null
-    }, [revisions.data, isPinned, binding.revisionId, pinnedEntity])
-}
-
-/**
- * Shape of the bound agent's inputs, read off the revision entity rather than
- * `workflowMolecule`. The molecule is scoped to an open app, so on the settings page its
- * selectors never resolve and every trigger read as a non-agent completion workflow.
- */
-export function useBoundAgentShape(binding: TriggerBinding): {
-    /** False while nothing is bound yet — the shape is unknown, not "not an agent". */
-    resolved: boolean
-    isAgent: boolean
-    isChat: boolean
-    inputSchema: unknown
-} {
-    const bound = useBoundRevision(binding)
-
-    return useMemo(
-        () => ({
-            resolved: Boolean(bound),
-            isAgent: Boolean(bound?.flags?.is_agent),
-            isChat: Boolean(bound?.flags?.is_chat),
-            inputSchema: bound?.data?.schemas?.inputs ?? null,
-        }),
-        [bound],
-    )
 }

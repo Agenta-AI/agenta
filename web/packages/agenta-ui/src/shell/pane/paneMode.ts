@@ -4,7 +4,7 @@ import type {PaneKind, PaneLayout} from "./types"
 export const PANE_MIN_WIDTH = 320
 export const PANE_DEFAULT_WIDTH = 400
 export const PANE_MAX_WIDTH = 2400
-export const PANE_NARROW_BELOW = 360
+const PANE_NARROW_BELOW = 360
 /** Under this window width the pane floats over the page. */
 export const PANE_FLOAT_BELOW = 1100
 export const PANE_KEY_STEP = 16
@@ -16,13 +16,13 @@ export interface PaneModeInput {
     /** Under 640px, 640 to 1099px, 1100px and up. */
     windowWidth: "compact" | "medium" | "wide"
     full: boolean
-    features: Pick<PaneFeatures, "phoneLayout" | "wideLayout">
+    features: Pick<PaneFeatures, "phoneLayout" | "wideLayout" | "fullScreen">
 }
 
 /** The only place that picks where the pane is drawn. */
 export const paneMode = ({windowWidth, full, features}: PaneModeInput): PaneKind => {
     if (windowWidth === "compact" && features.phoneLayout) return "phone"
-    if (full && features.wideLayout) return "page"
+    if (full && features.fullScreen && features.wideLayout) return "page"
     return windowWidth === "wide" ? "docked" : "floating"
 }
 

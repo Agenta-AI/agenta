@@ -1,7 +1,6 @@
 {
     "chooseWhose": "Choisissez le compte {{name}} que l'agent utilise",
     "eachPersonsOwnNote": "Chacun utilise son propre compte {{name}}.",
-    "oneShared": "Un compte partagé",
     "oneSharedNote": "Tout le monde utilise le compte que vous choisissez.",
     "yourAccount": "Votre compte",
     "yourAccountNote": "Le compte {{name}} qu'utilisent vos propres exécutions",

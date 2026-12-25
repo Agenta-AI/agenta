@@ -169,15 +169,11 @@ export function SectionSkeleton({lines = 4}: SectionSkeletonProps) {
 export {
     ConfigAccordionSection,
     type ConfigAccordionSectionProps,
-    sectionIndicatorColor,
     type SectionIndicatorTone,
-    useAccordionSectionOpen,
 } from "./ConfigAccordionSection"
 export {
-    CONFIG_REGION_BAR,
     ConfigRowCaret,
     ConfigRowTrailing,
     ConfigRowTriangle,
     type ConfigRowTrailingProps,
 } from "./ConfigRowTrailing"
-export {useRecentFlag} from "./useRecentFlag"

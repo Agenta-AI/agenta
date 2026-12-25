@@ -13,10 +13,7 @@ import {PaneViewStack} from "../builder-page/PaneViewStack"
 import {useBindProjectContext} from "../context/useBindProjectContext"
 import {PageLayout} from "../page-layout/PageLayout"
 
-/**
- * A page that is one view: a saved automation, or a new one. The view opens at once; leaving it
- * leaves the page.
- */
+/** A page that is one view: a saved automation, or a new one. Leaving the view leaves the page. */
 export const AutomationPage = ({
     workspaceId,
     projectId,

@@ -90,8 +90,7 @@ const McpAddViewBody = ({target, nav}: ViewProps<McpAddViewParams>) => {
         },
         [writer, replace, target],
     )
-    // The connect step answers after its sign-in, when auto-save may have moved the revision: it
-    // calls the add of this view as it is then.
+    // Auto-save may have moved the revision during the sign-in: call this view's add as it is then.
     const addRef = useRef(add)
     addRef.current = add
 

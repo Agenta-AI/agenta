@@ -12,10 +12,7 @@ export interface PaneBodyProps {
     children: ReactNode
 }
 
-/**
- * The one scroll container of a view: a 760px column, 16px between its groups. It is the
- * container `pane-view`, so a view reads its own width: `@min-[640px]/pane-view:`.
- */
+/** The one scroll container of a view: a 760px column, and the container `pane-view`. */
 export function PaneBody({id, mode = "scroll", children}: PaneBodyProps) {
     const ref = useRef<HTMLDivElement>(null)
     useScrollFadeEdges(ref, {enabled: mode === "scroll"})

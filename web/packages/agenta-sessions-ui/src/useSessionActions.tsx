@@ -243,9 +243,7 @@ export const useSessionActions = ({
         (target: SessionActionTarget) => {
             const deleteNow = async (): Promise<void> => {
                 if (isCached(target)) {
-                    // AWAITED: the local verb fires the server call itself, and revalidating
-                    // ahead of it refetches a list the row is still in, which puts the row
-                    // back until the next poll.
+                    // Awaited: a refetch before the server call ends would put the row back.
                     await localCache?.remove(target)
                 } else {
                     const ok = await deleteSessionRemote({sessionId: target.sessionId, projectId})

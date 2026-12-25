@@ -65,15 +65,6 @@ const renderList = (props: Partial<Parameters<typeof ModelPickerList>[0]> = {}) 
 }
 
 describe("ModelPickerList", () => {
-    it("shows each group with its tag, and each model by its name only", () => {
-        renderList()
-        expect(screen.getByText("Agenta")).toBeTruthy()
-        expect(screen.getByText("Built-in")).toBeTruthy()
-        expect(screen.queryByText("claude-sonnet-5-5")).toBeNull()
-        const picked = screen.getByRole("button", {pressed: true})
-        expect(picked.textContent).toContain("Claude Sonnet 5.5")
-    })
-
     it("a pick reports the value and its option", () => {
         const {onChange} = renderList()
         fireEvent.click(screen.getByText("Gemini 3.8 Flash"))

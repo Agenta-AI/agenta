@@ -95,10 +95,7 @@ export const subagentsSection = ({
     }
 }
 
-/**
- * One key per entry: its slug, never its place. A hand-written list that repeats a slug (or leaves
- * it out) falls back to the index, under another prefix so the two cannot collide.
- */
+/** One key per entry: its slug, else its index under a prefix that cannot collide. */
 const subagentKeys = (entries: SubagentEntry[]): string[] => {
     const seen = new Set<string>()
     return entries.map(({item, index}) => {

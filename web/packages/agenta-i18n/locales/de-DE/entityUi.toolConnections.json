@@ -1,9 +1,6 @@
 {
     "connectionRefreshed": "Verbindung aktualisiert.",
     "failedToRefresh": "Die Verbindung konnte nicht aktualisiert werden.",
-    "connected": "Verbunden",
-    "inactive": "Inaktiv",
-    "pending": "Ausstehend",
     "finishConnecting": "Verbindung mit {{name}} abschließen",
     "signInNeverCompleted": "Die Anmeldung wurde nie abgeschlossen, daher können Agents die Tools noch nicht nutzen.",
     "delete": "Löschen",

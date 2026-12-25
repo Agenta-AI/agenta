@@ -24,10 +24,10 @@ import type {PaneLoad} from "@agenta/ui/pane"
 import {useQueryClient} from "@tanstack/react-query"
 import {useAtomValue, useSetAtom} from "jotai"
 
-import {channelPlatformLabel} from "@/lib/sharingCopy"
-
 import {useDisclosureProviderLabel} from "../chat/useDisclosureProviderLabel"
 import {useCurrentProject} from "../context/useCurrentProject"
+
+import {channelPlatformLabel} from "@/lib/sharingCopy"
 
 const PLATFORMS = ["slack", "telegram", "whatsapp", "discord", "teams"] as const
 
@@ -84,8 +84,7 @@ export const useAgentPrivacyProps = ({
 
     const channelsOff = useMemo(() => channelsOffOf(connections), [connections])
 
-    // A failed re-read is a load error too, with the last state in hand: no write acts on it.
-    // The accounts are named by display name, so the tab waits for the names as for the state.
+    // A failed re-read is a load error too: no write may act on the last state in hand.
     const load: PaneLoad<AgentSharing> =
         sharingQuery.isError || labels.failed
             ? {
@@ -104,8 +103,7 @@ export const useAgentPrivacyProps = ({
     const outcome = async (write: () => Promise<unknown>): Promise<SharingWriteResult> => {
         try {
             await write()
-            // The archived-agents list is this app's own query: a private agent leaves it for
-            // everyone else, so it re-reads like the lists the entity layer refreshes.
+            // The archived-agents list is this app's own query, so it re-reads here.
             void queryClient.invalidateQueries({
                 queryKey: ["agent-workflows", "archived", projectId],
             })

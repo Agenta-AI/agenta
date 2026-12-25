@@ -120,6 +120,3 @@ export type {
 } from "./plugins/token/TokenPathSuggestionsContext"
 
 export {MarkdownToolbar, type MarkdownToolbarProps} from "./MarkdownToolbar"
-
-// Markdown rendered to sanitized HTML, without Lexical.
-export {MarkdownPreview, type MarkdownPreviewProps} from "./MarkdownPreview"

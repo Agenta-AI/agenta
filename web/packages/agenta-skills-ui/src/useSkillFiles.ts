@@ -80,5 +80,3 @@ export function useSkillFiles(draft: SkillDraft, onChange: (next: SkillDraft) =>
     )
     return {current, setOpenPath, set, updateFiles, setAllowExecutable, move, remove, setContent}
 }
-
-export type SkillFilesState = ReturnType<typeof useSkillFiles>

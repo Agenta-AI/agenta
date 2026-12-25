@@ -57,27 +57,6 @@ export const AGENT_NEEDS_SETUP_CODE = "agent_needs_setup"
  */
 export const AGENT_NEEDS_SETUP_MESSAGE = "The model needs setup before this agent can run."
 
-/** A config path relative to the agent template (`agent.tools[2].connection` -> `tools[2].connection`). */
-const templatePath = (path: string): string =>
-    path.startsWith("agent.") ? path.slice("agent.".length) : path
-
-const pathIsUnder = (path: string, prefix: string): boolean =>
-    path === prefix || path.startsWith(`${prefix}.`) || path.startsWith(`${prefix}[`)
-
-/**
- * The requirement whose paths fall under one config location, e.g. `mcps[0]` or `llm`.
- * A personal requirement is never the agent's problem, so the editor rows skip it.
- */
-export const requirementAtPath = (
-    requirements: readonly AgentRequirementItem[],
-    prefix: string,
-): AgentRequirementItem | undefined =>
-    requirements.find(
-        (req) =>
-            !isPersonalRequirement(req) &&
-            (req.paths ?? []).some((path) => pathIsUnder(templatePath(path), prefix)),
-    )
-
 /** The requirement for one item, matched by kind and the slug (and integration) it names. */
 export const requirementForItem = (
     requirements: readonly AgentRequirementItem[],

@@ -178,8 +178,7 @@ function ProjectSkill({
         staleTime: 15_000,
     })
     const head = revisions.data?.[0]
-    // The draft starts from the head once. That revision is the base of the save: a background
-    // refetch can move the head while the view is open.
+    // The draft starts from the head once: a background refetch must not move the base of the save.
     const [base, setBase] = useState<SkillBase | null>(null)
     if (head && !base) setBase({id: head.id, draft: toRegistryDraft(head.skill)})
     const refetchBase = async (): Promise<SkillBase | null> => {

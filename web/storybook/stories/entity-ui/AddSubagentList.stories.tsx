@@ -21,7 +21,7 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 const noop = () => undefined
-const add = async () => undefined
+const add = async () => true
 const READY = {kind: "ready"} as const
 
 // Copied from the generated agent-icon catalog, which is a 1300-line module.

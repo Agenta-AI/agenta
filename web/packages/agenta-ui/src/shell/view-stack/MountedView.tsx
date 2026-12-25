@@ -83,8 +83,7 @@ export const MountedView = ({
                 "flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto outline-none",
             )}
             style={isTop ? undefined : {display: "none"}}
-            // While its Save runs the view takes no input: an edit made then would not be in the
-            // request, and success closes the view.
+            // No input while its Save runs: an edit made then would not be in the request.
             inert={isTop && saving}
             aria-busy={isTop && saving}
         >

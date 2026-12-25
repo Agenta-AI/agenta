@@ -55,8 +55,7 @@ export function useIntegrationCatalog({
         [personalConnections],
     )
 
-    // The same query atoms the rows read. Keyed by the joined keys: a new atom on every render
-    // would subscribe again and loop.
+    // Keyed by the joined keys: a new atom on every render would subscribe again and loop.
     const keys = [
         ...new Set([...projectEntries, ...personalEntries].map((entry) => entry.integrationKey)),
     ]

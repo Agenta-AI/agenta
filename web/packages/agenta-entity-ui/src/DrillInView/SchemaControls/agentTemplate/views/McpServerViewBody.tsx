@@ -69,8 +69,7 @@ const AgentServer = ({
     )
     const onReconnect = useReconnect(endpoint, nav)
     const projectStatus = endpoint ? getMcpConnectionStatus(endpoint) : undefined
-    // Each person's own sign-in: the project's state is not whose account runs. The tool list reads
-    // with the project's sign-in while there is one, else with the viewer's own.
+    // The list reads with the project's sign-in while there is one, else with the viewer's own.
     const personal = readMcpAccountSource(entry) === USER_ACCOUNT_SOURCE
     const projectSignedIn = projectStatus === "connected"
     const ownSignIn = endpoint?.user_sign_in?.is_ready === true

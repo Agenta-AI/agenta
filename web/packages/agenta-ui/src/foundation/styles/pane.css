@@ -1,5 +1,4 @@
-/* The pane rules that must win over a utility on the same element, or over Sonner's own sheet.
-   Unlayered on purpose; the rest of the pane is in surfaces.css. */
+/* Pane rules that must win over a utility or Sonner's own sheet. Unlayered on purpose. */
 
 /* While the pane opens or closes, its content keeps the settled width (less the 1px edge). */
 .ag-pane[data-moving] > [data-pane-content] {

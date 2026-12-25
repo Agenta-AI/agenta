@@ -42,8 +42,7 @@ export const BuilderChatSearchWindow = ({
     const chats = useBuilderChats(term)
     const searching = chats.stale || term !== query.trim()
     const age = useChatAgeLabel()
-    // The previous term's rows are not matches for this one: hidden while the new term waits for
-    // its debounce or for the server.
+    // Rows of the previous term are hidden while the new one waits for its debounce or the server.
     const hidden = searching || chats.failed
     const groups = useMemo<CommandPaletteGroup[]>(() => {
         const now = Date.now()

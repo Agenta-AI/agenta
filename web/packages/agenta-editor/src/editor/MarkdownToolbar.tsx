@@ -367,8 +367,7 @@ export function MarkdownToolbar({disabled = false, align = "start"}: MarkdownToo
         BLOCK_TYPES.find((b) => b.key === blockType)?.labelKey ?? "ui.editor.normalText",
     )
 
-    // The bar's own width: every tool a button, the styles in their menu, the format tools in "Aa"
-    // too, or "Aa" alone. "wide" is a 640px pane without its insets.
+    // The bar's own width; "wide" is a 640px pane without its insets.
     const roomRef = useRef<HTMLDivElement | null>(null)
     const [room, setRoom] = useState<"wide" | "full" | "mid" | "min">("full")
     useEffect(() => {

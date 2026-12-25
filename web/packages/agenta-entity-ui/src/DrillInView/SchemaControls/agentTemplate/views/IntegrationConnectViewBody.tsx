@@ -83,8 +83,7 @@ const ConnectForm = ({
         onCreated: params.onCreated,
     })
     useViewForm({
-        // The name is filled in from the start, so Connect works at once. Leaving asks only after
-        // the person changed a field.
+        // The name is filled in, so Connect works at once; leaving asks only after a change.
         dirty: form.dirty,
         saveWhenClean: true,
         blocked: form.nameMissing ? t("entityUi.connectForm.required") : null,

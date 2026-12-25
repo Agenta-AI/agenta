@@ -69,4 +69,3 @@ export {pageContentWidthClass, pageGutterClass} from "../layout/pageWidth"
 // ============================================================================
 
 export {default as ScrollSentinel} from "../layout/ScrollSentinel"
-export {default as ScrollToTopButton} from "../layout/ScrollToTopButton"

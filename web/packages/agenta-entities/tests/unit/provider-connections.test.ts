@@ -23,7 +23,7 @@ import {
     type HarnessCapabilityMap,
     type ProviderConnection,
 } from "../../src/secret/core/connections"
-import {activeModelsSummary, connectionModelCount} from "../../src/secret/core/connectionSummary"
+import {activeModelsSummary} from "../../src/secret/core/connectionSummary"
 import {buildConnectionModelGroups} from "../../src/secret/core/promptModelGroups"
 import {
     PROVIDER_CATALOG,
@@ -794,10 +794,10 @@ describe("activeModelsSummary", () => {
     })
 })
 
-describe("one effective model set across all three surfaces", () => {
+describe("one effective model set on every surface", () => {
     // The founder's bug: for a connection with no saved list, the table said "Defaults", the
-    // drawer counted 3, and the completion picker offered the family's full 40-model catalog.
-    // All three now read `defaultModelsFor`, so they cannot answer differently.
+    // completion picker offered the family's full 40-model catalog.
+    // Both now read `defaultModelsFor`, so they cannot answer differently.
     const capabilities: HarnessCapabilityMap = {
         pi_core: {
             providers: ["openai"],
@@ -807,10 +807,9 @@ describe("one effective model set across all three surfaces", () => {
     }
     const noSavedList = connection()
 
-    it("agrees on the defaults: table, drawer count, and picker rows", () => {
+    it("agrees on the defaults: table and picker rows", () => {
         expect(defaultModelsFor(noSavedList, capabilities)).toEqual(["gpt-5.6-sol", "gpt-5.6-luna"])
         expect(activeModelsSummary(noSavedList, capabilities, MODELS_TEXT)).toBe("Defaults")
-        expect(connectionModelCount(noSavedList, capabilities)).toBe(2)
         expect(
             buildConnectionModelGroups({
                 connections: [noSavedList],
@@ -824,7 +823,6 @@ describe("one effective model set across all three surfaces", () => {
     it("agrees on a saved list too, defaults notwithstanding", () => {
         const saved = connection({models: ["gpt-4o"]})
 
-        expect(connectionModelCount(saved, capabilities)).toBe(1)
         expect(activeModelsSummary(saved, capabilities, MODELS_TEXT)).toBe("1 of 4 active")
         expect(
             buildConnectionModelGroups({connections: [saved], capabilities})[0].options.map(

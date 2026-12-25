@@ -1178,8 +1178,7 @@ export function useMcpConnectJourney({
                 }),
             )
             if (!isCurrent(attempt)) return
-            // The credential is stored, so a record or a refresh that fails must not hold the
-            // journey here: the lists read the server again on their own.
+            // The credential is stored: a failed refresh must not hold the journey, the lists read again.
             await attemptOnly(() => recordMcpEndpointCheck(endpoint.id, check, projectId))
         }
         await attemptOnly(refreshEndpoints)

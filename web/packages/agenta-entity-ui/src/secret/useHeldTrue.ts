@@ -1,9 +1,6 @@
 import {useEffect, useState} from "react"
 
-/**
- * Auto-save leaves the agent's draft dirty until the save lands. A draft counts as "has changes"
- * only when it stays dirty for longer than a save takes, so a save in flight flashes nothing.
- */
+/** True only when a draft stays dirty for longer than a save takes, so a save flashes nothing. */
 export const DIRTY_NOTICE_DELAY_MS = 1500
 
 /** True once `value` has stayed true for `ms`; false at once when it turns false. */

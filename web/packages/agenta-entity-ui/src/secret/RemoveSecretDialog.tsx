@@ -9,10 +9,7 @@ import integrationViewsCatalog from "@agenta/i18n/catalogs/entityUi.integrationV
 import {PaneConfirmDialog} from "@agenta/ui/pane"
 import {useSetAtom, useStore} from "jotai"
 
-/**
- * Asks before a secret attachment leaves the agent, then saves a version without it. A failure
- * keeps the dialog open with the reason.
- */
+/** Asks before a secret attachment leaves the agent; a failure keeps the dialog open. */
 export const RemoveSecretDialog = ({
     open,
     onOpenChange,

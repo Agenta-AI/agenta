@@ -1,6 +1,4 @@
 {
     "about": "Acerca de {{label}}",
-    "cancel": "Cancelar",
-    "sections": "Secciones",
-    "add": "Añadir"
+    "sections": "Secciones"
 }

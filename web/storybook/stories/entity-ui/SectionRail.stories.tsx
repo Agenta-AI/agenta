@@ -1,4 +1,4 @@
-import {SectionRail, type SectionRailItem} from "@agenta/entity-ui/drawers/shared"
+import {SectionRail, type SectionRailItem} from "@agenta/entity-ui"
 import type {Meta, StoryObj} from "@storybook/nextjs"
 
 // SectionRail — the drawer's `[left rail | right content]` section-body layout.

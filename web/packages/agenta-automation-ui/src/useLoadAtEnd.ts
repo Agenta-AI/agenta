@@ -1,9 +1,6 @@
 import {useEffect, useRef, useState} from "react"
 
-/**
- * A marker that calls `load` when it scrolls into view. Observed again after each page, so a page
- * that adds no row (a filter hides it) still asks for the next.
- */
+/** A marker that calls `load` in view; observed again after each page, also one that adds no row. */
 export const useLoadAtEnd = (enabled: boolean, load: () => void) => {
     const [marker, setMarker] = useState<HTMLDivElement | null>(null)
     const latest = useRef(load)

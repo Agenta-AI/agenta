@@ -14,10 +14,7 @@ import {LoadErrorRow} from "../LoadErrorRow"
 import {eventLabel} from "./connectedApps"
 import {liveConfigSchema, requiredGaps, type EventConfig} from "./eventConfig"
 
-/**
- * The filters of one event. "Done" hands them back; it waits for the required ones, since an
- * event without them can never run.
- */
+/** The filters of one event. "Done" waits for the required ones: without them it never runs. */
 export const EventFilters = ({
     integrationKey,
     appLabel,

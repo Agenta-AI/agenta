@@ -30,10 +30,7 @@ export interface PermissionPolicySelectProps {
     onChange: (value: string) => void
     options: readonly PermissionPolicyOption[]
     disabled?: boolean
-    /**
-     * "row": a borderless word with a caret, at the end of a list row. "group": the one line of a
-     * `ListGroup`, whose border it takes.
-     */
+    /** "row": a borderless word at the end of a list row. "group": the one line of a `ListGroup`. */
     variant?: "field" | "row" | "group"
     tone?: "default" | "destructive"
     "aria-label"?: string

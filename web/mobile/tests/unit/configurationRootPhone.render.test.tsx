@@ -93,11 +93,6 @@ describe("panel Configuration on a phone", () => {
         expect(api.setConfigTab).toHaveBeenCalledWith("access")
     })
 
-    it("shows the Automations tab", async () => {
-        await mount(panel({configTab: "automations"}))
-        expect(host.querySelector('[data-testid="automations-tab"]')).not.toBeNull()
-    })
-
     it("keeps the Agent tab mounted under another tab, so its scroll stays", async () => {
         await mount(panel({}))
         const agent = host.querySelector('[data-testid="agent-tab"]')

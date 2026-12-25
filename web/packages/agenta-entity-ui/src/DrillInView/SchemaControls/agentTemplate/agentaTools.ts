@@ -113,8 +113,7 @@ export function useAgentaTools(config: Record<string, unknown>, revisionId: stri
         () => readAgentaTools(Array.isArray(config.tools) ? config.tools : []) ?? {},
         [config.tools],
     )
-    // The builder's list is its own entry: its builder-only tools are not in the deployment's
-    // list, and none can be added. The deployment's list still says which ones only read.
+    // The builder's own entry lists its tools; the deployment's list only says which ones just read.
     const fixed = useAgentConfigScope()?.agentaToolsFixed ?? false
     const deployed = accessQuery.data
     const access = useMemo<AgentaToolsAccess>(

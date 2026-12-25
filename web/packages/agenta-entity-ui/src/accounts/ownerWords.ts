@@ -1,19 +1,11 @@
-import {useCallback, type ComponentType} from "react"
+import {useCallback} from "react"
 
 import {useT} from "@agenta/i18n"
 import accountsCatalog from "@agenta/i18n/catalogs/entityUi.accounts"
 import type {OwnerKind} from "@agenta/shared/types"
-import {Buildings, FolderSimple, User, type IconProps} from "@phosphor-icons/react"
 
 /** Who owns a connection, narrow to wide: the person, the project, the organization. */
 export const OWNER_ORDER: readonly OwnerKind[] = ["user", "project", "organization"]
-
-/** One glyph per owner, wherever an owner is named (the Owner filter). */
-export const OWNER_ICON: Record<OwnerKind, ComponentType<IconProps>> = {
-    user: User,
-    project: FolderSimple,
-    organization: Buildings,
-}
 
 /** The owner's one word: Personal, Project, Organization. */
 export const useOwnerWord = () => {

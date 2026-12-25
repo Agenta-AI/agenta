@@ -1,6 +1,4 @@
 {
     "about": "关于 {{label}}",
-    "cancel": "取消",
-    "sections": "分区",
-    "add": "添加"
+    "sections": "分区"
 }

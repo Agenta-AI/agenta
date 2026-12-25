@@ -1,9 +1,4 @@
-/**
- * One MCP server as a source for `ToolPermissionBody`: its tool list, its presets and its writes.
- *
- * `toGatewayPermissions` reads the saved shape: its `default` is what the run gives a tool with no
- * rule. Such a tool reads "Inherit" with that value next to it.
- */
+/** One MCP server for `ToolPermissionBody`; "Inherit" shows what the run gives a tool with no rule. */
 import {useCallback, useEffect, useMemo, useRef, useState} from "react"
 
 import type {AccountSource} from "@agenta/entities/accountChoice"
@@ -80,10 +75,7 @@ export interface McpPermissionSourceInput {
     cachedToolCount?: number | null
     /** False when no sign-in can read the list: no list and no error show. */
     listTools?: boolean
-    /**
-     * Whose sign-in reads the list, the project's ("agent") or the viewer's own ("user"). It is
-     * not the item's account source: a "user" item reads with the project's while there is one.
-     */
+    /** Whose sign-in reads the list ("agent" is the project's); not the item's account source. */
     accountSource?: AccountSource
 }
 

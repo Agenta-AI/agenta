@@ -29,13 +29,7 @@ export interface PaneToast {
 
 let lastToast = 0
 
-/**
- * Toasts at the foot of the pane. They live in the shell, so they outlast the view that shows them.
- *
- * `subject` is what a pinned toast is about (a chat, an agent). Its pinned toasts leave when it
- * changes or the caller unmounts, and a failure that comes later is said without its action: a
- * Retry never writes to something that is no longer on screen.
- */
+/** Toasts at the foot of the pane. A pinned one leaves with its `subject`, so Retry stays safe. */
 export const usePaneToast = (subject?: string): PaneToast => {
     const toasterId = useContext(PaneToasterIdContext) ?? undefined
     const owner = useMemo(
@@ -65,8 +59,7 @@ export const usePaneToast = (subject?: string): PaneToast => {
                         ? {
                               label: action.label,
                               onClick: (event) => {
-                                  // Else Sonner removes the toast after the click, and with it the
-                                  // same toast shown again by a Retry that fails at once.
+                                  // Else Sonner also removes the same toast that a failed Retry shows.
                                   if (pinned) event.preventDefault()
                                   action.onSelect()
                               },

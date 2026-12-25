@@ -55,7 +55,6 @@ export type {
     PlaygroundConfigSectionProps,
     ConfigSectionMoleculeAdapter,
     ConfigViewMode,
-    EvaluatorPresetConfig,
 } from "./components"
 
 // ============================================================================
@@ -105,12 +104,12 @@ export {
 } from "@agenta/editor/drill-in"
 
 // Context
-export type {DrillInContextValue, DrillInProviderProps} from "@agenta/editor/drill-in"
+export type {DrillInContextValue} from "@agenta/editor/drill-in"
 
 export {defaultFieldBehaviors} from "@agenta/editor/drill-in"
 
 // UI Injection Context (for OSS component injection)
-export {DrillInUIProvider, useDrillInUI, defaultShowMessage} from "@agenta/editor/drill-in"
+export {DrillInUIProvider, useDrillInUI} from "@agenta/editor/drill-in"
 export type {
     DrillInUIComponents,
     DrillInUIProviderProps,
@@ -122,7 +121,6 @@ export type {
     WorkflowReferenceBridge,
     WorkflowReferenceUI,
     WorkflowReferenceType,
-    WorkflowReferencePayload,
     WorkflowConfigPart,
     WorkflowConfigPayload,
 } from "@agenta/editor/drill-in"
@@ -291,15 +289,10 @@ export {
     permissionPolicyOptionsForEnum,
     permissionPolicyOptionsForSchema,
     permissionPolicySchema,
-    allowedDeployments,
-    allowedProviders,
-    buildModelOptionGroups,
-    harnessAllowsModel,
     bareConnectionModelId,
     modelDisplayName,
     modelLabel,
     providerForModel,
-    vaultModelGroups,
     vaultPickedProviderFamily,
     buildConnectionPickerRows,
     selectedModelRowKey,
@@ -357,8 +350,6 @@ export type {
     GrantTarget,
     McpToolRef,
     ModelPatch,
-    ModelOptionGroup,
-    VaultModelSource,
     PickerConnectionRow,
     PickerModelRow,
     PickerSelection,
@@ -401,11 +392,7 @@ export type {SchemasConfigControlProps} from "./SchemaControls/SchemasConfigCont
 // value); surfaced so the Storybook component inventory can render each one.
 export {CatalogListRow} from "./SchemaControls/agentTemplate/CatalogListRow"
 export type {CatalogListRowProps} from "./SchemaControls/agentTemplate/CatalogListRow"
-export {
-    CatalogGroupSkeleton,
-    CatalogListSkeleton,
-    CatalogRowSkeleton,
-} from "./SchemaControls/agentTemplate/CatalogRowSkeleton"
+export {CatalogRowSkeleton} from "./SchemaControls/agentTemplate/CatalogRowSkeleton"
 export {AddSubagentList} from "./SchemaControls/agentTemplate/AddSubagentList"
 export type {SubagentOption} from "./SchemaControls/agentTemplate/AddSubagentList"
 export {MarkdownBodySkeleton, MarkdownToolbarSkeleton} from "./SchemaControls/DrawerSkeletons"
@@ -477,4 +464,3 @@ export {
     usePhoneSectionScreen,
 } from "./SchemaControls/agentTemplate/phoneSections"
 export type {PhoneSection, PhoneSectionsApi} from "./SchemaControls/agentTemplate/phoneSections"
-export {needsSetupStatus} from "./SchemaControls/agentTemplate/needsSetup"

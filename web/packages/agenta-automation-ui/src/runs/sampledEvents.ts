@@ -53,10 +53,7 @@ export const loadRecentEvents = async (
     label: string,
 ): Promise<SampledEvent[]> => newest(await deliveriesOf(subscriptionId), label)
 
-/**
- * Asks for the subscription's deliveries until a new one arrives (a second provider trigger would
- * collide with the saved one). Null when none came in time, or when `signal` stopped the wait.
- */
+/** Waits for a new delivery of the subscription. Null when none came or `signal` stopped it. */
 export const waitForEvent = async (
     subscriptionId: string,
     label: string,

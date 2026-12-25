@@ -219,8 +219,7 @@ export function MarkdownEditor({
         }
     }, [value])
 
-    // Stable so the memoized drop handler below never captures a stale `onChange`: a host may pass a
-    // new `onChange` on every render.
+    // Stable, so the memoized drop handler never holds a stale `onChange`.
     const handleChange = useCallback(
         (next: string) => {
             setText(next)
@@ -311,8 +310,7 @@ export function MarkdownEditor({
     const body = (
         <div className={cn("flex flex-col overflow-hidden", grow && "min-h-0 flex-1")}>
             {toolbar}
-            {/* tabIndex: a scroll region must be keyboard-reachable (axe scrollable-region-focusable);
-                a read-only text has no focusable content of its own. */}
+            {/* Read-only text has nothing focusable, and a scroll region needs the keyboard. */}
             <div
                 ref={scrollRef}
                 tabIndex={0}
@@ -323,7 +321,6 @@ export function MarkdownEditor({
                     id={editorId}
                     noProvider
                     editorType="borderless"
-                    // Suppress the borderless hover and focus border.
                     className="!border-transparent hover:!border-transparent focus:!border-transparent"
                     initialValue={text}
                     value={text}

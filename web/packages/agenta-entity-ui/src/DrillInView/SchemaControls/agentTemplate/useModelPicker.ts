@@ -1,7 +1,4 @@
-/**
- * The model list of an agent: one group per connection that can run it, and what happens when a
- * connection is added on the way. A picked row names the model, its connection and its harness.
- */
+/** The model list of an agent: one group per connection that can run it. */
 import {useCallback, useEffect, useMemo, useRef, useState} from "react"
 
 import {subscriptionPairModelsAtom} from "@agenta/entities/secret"

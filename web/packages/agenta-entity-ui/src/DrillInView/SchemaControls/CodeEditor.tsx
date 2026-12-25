@@ -34,29 +34,6 @@ export interface CodeEditorProps {
     plain?: boolean
 }
 
-/** Best-effort highlight language from a file path's extension, for bundled-file editing. */
-export function codeLanguageFromPath(path: string | undefined): CodeEditorLanguage {
-    const ext = (path ?? "").split(".").pop()?.toLowerCase()
-    switch (ext) {
-        case "py":
-            return "python"
-        case "js":
-        case "mjs":
-        case "cjs":
-            return "javascript"
-        case "ts":
-        case "tsx":
-            return "typescript"
-        case "json":
-            return "json"
-        case "yaml":
-        case "yml":
-            return "yaml"
-        default:
-            return "code"
-    }
-}
-
 export function CodeEditor({
     value,
     onChange,

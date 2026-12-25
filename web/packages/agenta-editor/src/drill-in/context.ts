@@ -165,55 +165,10 @@ export const defaultFieldBehaviors: Required<DrillInFieldBehaviors> = {
 }
 
 // ============================================================================
-// CONTEXT CREATION
-// ============================================================================
-
-/**
- * Note: Actual React context is created in the component layer (OSS)
- * since this package doesn't have React as a dependency.
- *
- * This file defines the types and default values.
- *
- * Usage in OSS:
- * ```typescript
- * import { createContext, useContext } from 'react'
- * import type { DrillInContextValue } from '@agenta/entity-ui'
- *
- * const DrillInContext = createContext<DrillInContextValue | null>(null)
- *
- * export function useDrillIn<T>() {
- *   const ctx = useContext(DrillInContext)
- *   if (!ctx) throw new Error('useDrillIn must be used within DrillInProvider')
- *   return ctx as DrillInContextValue<T>
- * }
- * ```
- */
-
-// ============================================================================
-// HELPER TYPES
-// ============================================================================
-
-/**
- * Props for the DrillInProvider component
- */
-export interface DrillInProviderProps<TEntity = unknown> {
-    /**
-     * Context value
-     */
-    value: DrillInContextValue<TEntity>
-
-    /**
-     * Children to render
-     */
-    children: unknown // ReactNode
-}
-
-// ============================================================================
 // UI INJECTION CONTEXT (re-export)
 // ============================================================================
 
 export {
-    defaultShowMessage,
     DrillInUIProvider,
     useDrillInUI,
     type DrillInUIComponents,
@@ -228,7 +183,6 @@ export {
     type SubagentDetail,
     type WorkflowReferenceUI,
     type WorkflowReferenceType,
-    type WorkflowReferencePayload,
     type WorkflowConfigPart,
     type WorkflowConfigPayload,
     type DrillInUIProviderProps,

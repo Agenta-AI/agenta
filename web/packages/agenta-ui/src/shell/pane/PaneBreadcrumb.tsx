@@ -36,7 +36,7 @@ const visibleLevels = (layout: PaneLayout): number => {
 }
 
 /** The first level and the last ones stay; what is between them folds. */
-export const foldCrumbs = <T,>(crumbs: readonly T[], max: number) => {
+const foldCrumbs = <T,>(crumbs: readonly T[], max: number) => {
     if (crumbs.length <= max) return {head: crumbs, folded: [], tail: []}
     const head = crumbs.slice(0, 1)
     const tail = crumbs.slice(crumbs.length - Math.max(1, max - 1))

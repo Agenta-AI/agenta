@@ -19,10 +19,7 @@ export function requiredGaps(schema: EventConfig | null, values: EventConfig): s
         })
 }
 
-/**
- * The event's filter schema without its deprecated fields: a deprecated field with a default read
- * as a required setting. Null when nothing is left to fill.
- */
+/** The filter schema without deprecated fields, whose defaults read as required. Null when empty. */
 export function liveConfigSchema(config: unknown): EventConfig | null {
     if (!config || typeof config !== "object") return null
     const schema = config as EventConfig

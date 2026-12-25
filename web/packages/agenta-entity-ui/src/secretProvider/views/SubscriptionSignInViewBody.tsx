@@ -1,8 +1,4 @@
-/**
- * The device sign-in: the code, "Copy", "Open ChatGPT" and the countdown. The view goes back by
- * itself when the sign-in arrives; leaving it cancels the sign-in and stops the poll. For an
- * organization's subscription a changed "Projects that can use it" is saved when it changes.
- */
+/** The device sign-in; the view goes back when it arrives, and leaving cancels it. */
 import {useEffect, useRef, useState} from "react"
 
 import {subscriptionConnectionFor, type ProviderConnection} from "@agenta/entities/secret"

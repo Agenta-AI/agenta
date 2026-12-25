@@ -21,10 +21,10 @@ import {userAtom} from "@agenta/shared/state"
 import {atom, useAtomValue, useSetAtom} from "jotai"
 import {useRouter} from "next/router"
 
-import {sharingCopy} from "@/lib/sharingCopy"
-
 import {shareDialogRequestAtom} from "../chat/shareDialogState"
 import {useLeaveSession} from "../chat/useLeaveSession"
+
+import {sharingCopy} from "@/lib/sharingCopy"
 
 const targetFor = (vm: SessionRowVm) => ({
     sessionId: vm.id,
@@ -55,8 +55,7 @@ const noMembersAtom = atom<{data?: {members: SharingPerson[]}}>({})
  */
 export const useSessionRowMenu = (base: string, openers?: SessionAutomationOpeners) => {
     const router = useRouter()
-    // "Open automation" and "View delivery" show only on rows a trigger created. A list opens the
-    // automation's page and `SessionAutomationTargets`; a host with a pane passes its own openers.
+    // Shown only on rows that a trigger created; a host with a pane passes its own openers.
     const setDelivery = useSetAtom(triggerDeliveriesDrawerAtom)
     const automation = useMemo(
         () =>

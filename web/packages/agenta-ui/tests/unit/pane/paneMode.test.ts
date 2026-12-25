@@ -9,7 +9,7 @@ import {
     paneMode,
 } from "../../../src/shell/pane/paneMode"
 
-const ON = {phoneLayout: true, wideLayout: true}
+const ON = {phoneLayout: true, wideLayout: true, fullScreen: true}
 
 describe("paneMode", () => {
     it.each([
@@ -21,7 +21,8 @@ describe("paneMode", () => {
         ["wide", true, ON, "page"],
         ["compact", false, {...ON, phoneLayout: false}, "floating"],
         ["wide", true, {...ON, wideLayout: false}, "docked"],
-        ["compact", true, {phoneLayout: false, wideLayout: true}, "page"],
+        ["wide", true, {...ON, fullScreen: false}, "docked"],
+        ["compact", true, {...ON, phoneLayout: false}, "page"],
     ] as const)("%s window, full %s, %o: %s", (windowWidth, full, features, kind) => {
         expect(paneMode({windowWidth, full, features})).toBe(kind)
     })

@@ -107,18 +107,12 @@ export {
 } from "./permissionPolicy"
 export type {PermissionPolicy, PermissionPolicyOption} from "./permissionPolicy"
 export {
-    allowedDeployments,
-    allowedProviders,
-    buildModelOptionGroups,
-    harnessAllowsModel,
     bareConnectionModelId,
     modelDisplayName,
     modelLabel,
     providerForModel,
-    vaultModelGroups,
     vaultPickedProviderFamily,
 } from "./connectionUtils"
-export type {ModelOptionGroup, VaultModelSource} from "./connectionUtils"
 // Connection-first model menu (the playground picker's rows + the payload a pick persists).
 export {
     buildConnectionPickerRows,
@@ -159,7 +153,7 @@ export type {AgentTemplateControlProps} from "./AgentTemplateControl"
 
 export {MarkdownEditor} from "./MarkdownEditor"
 export type {MarkdownEditorProps} from "./MarkdownEditor"
-export {CodeEditor, codeLanguageFromPath} from "./CodeEditor"
+export {CodeEditor} from "./CodeEditor"
 export type {CodeEditorProps, CodeEditorLanguage} from "./CodeEditor"
 
 // ============================================================================

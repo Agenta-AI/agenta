@@ -159,7 +159,6 @@ export const useSecretsSection = ({
               }
             : undefined,
         notice: notice(),
-        // The loading rows swap with the secrets at once.
         foldKey: showsLoading ? "loading" : "secrets",
         content: rows(),
     }

@@ -110,8 +110,7 @@ export function IntegrationCatalog({adding, onConnect}: IntegrationCatalogProps)
         const provider = made.provider_key ?? "composio"
         const target = {provider, integration}
         const existing = rowsOf(provider, integration)
-        // Only old-format entries: a new entry would give the app two sets of tools and block
-        // their migration. The connection stays in the project.
+        // Only old-format entries: a new entry would give the app two sets of tools and block migration.
         if (existing.length > 0 && !existing.some((row) => row.entry)) return
         const names = secondAccountNames(
             existing,

@@ -100,8 +100,7 @@ export const AutomationInstructionField = ({
         )
     }, [isChat, ports])
 
-    // The field is never locked: until the agent's revision lands the message is typed under the
-    // completion key, and the effect below moves it once the shape is known.
+    // Never locked: text typed before the agent's revision lands moves to the right key below.
     const resolving = Boolean(agentId) && !revision && latest.isPending
 
     // The revision can land after a message was typed, or an automation can have been saved under

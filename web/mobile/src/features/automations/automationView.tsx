@@ -42,7 +42,6 @@ export const automationView = defineView<AutomationViewParams>({
     }),
 })
 
-/** The agent a new automation runs. */
 export type NewAutomationAgent =
     /** The open agent, with its references as `data.references` stores them. */
     | {

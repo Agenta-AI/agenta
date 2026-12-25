@@ -682,7 +682,6 @@
    `display: none` plays this again when it shows. One element per level animates: the header
    stays still and only the body moves.
    - `ag-view-enter` / `ag-view-enter-back`: the element itself (`ViewStep` sets them).
-   - `ag-view-enter-children`: each child, for a tab body that swaps.
    - `ag-view-root-back`: the stack's root as a view gives it back its place. The root's
      `[data-view-body]` moves if it marks one, else each child. */
 @keyframes ag-view-in {
@@ -699,8 +698,7 @@
     }
 }
 
-.ag-view-enter,
-.ag-view-enter-children > * {
+.ag-view-enter {
     animation: ag-view-in var(--duration-base, 200ms) var(--ease-out, ease-out);
 }
 
@@ -717,9 +715,7 @@
     }
 }
 
-/* The right pane (`PaneFrame`). Docked, it grows from no width and the page slides; the content
-   keeps its settled width and is clipped, so nothing reflows. Floating, it comes 16px from the
-   right over a scrim. `data-unfull`: back from the full page it only fades. */
+/* The right pane (`PaneFrame`). Its content keeps the settled width, so nothing reflows. */
 @keyframes ag-pane-grow {
     from {
         width: 0;
@@ -794,8 +790,7 @@
     animation: ag-pane-fade-out var(--duration-fast) var(--ease-in) forwards;
 }
 
-/* A row that comes to or leaves a `ListGroup`; a group's label comes and goes with its rows, and
-   takes the 16px gap to the group beside it along. */
+/* A row that comes to or leaves a `ListGroup`; its label folds with it, and with the 16px gap. */
 @keyframes ag-row-fold-in {
     from {
         height: 0;
@@ -877,8 +872,7 @@
     animation: ag-menu-sheet-out var(--duration-fast) var(--ease-in) forwards;
 }
 
-/* The phone size of the pane: a phone, or a pane under 360px. Sizes only; sheets and touch are
-   for a phone. Rows and buttons are 44px, an icon button's target is 40px, field text is 16px. */
+/* Phone sizes, also in a pane under 360px: sizes only, sheets and touch are for a phone. */
 [data-part-size="phone"] {
     --row-single: 44px;
     --row-double: 56px;

@@ -16,10 +16,7 @@ export type ProviderOwnerScope =
           organization: OrganizationConnectionScope
       }
 
-/**
- * The owners a host offers in place of the project alone (Settings › AI providers). With two, a
- * subscription view asks which one signs in.
- */
+/** The owners a host offers in place of the project alone (Settings › AI providers). */
 export const ProviderOwnersContext = createContext<readonly ProviderOwnerScope[] | null>(null)
 
 /** "Who can use it" for a new connection of a kind, for a manager of the organization's. */

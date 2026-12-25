@@ -22,10 +22,7 @@ export const toolItemRef = (tool: unknown, index: number): ConfigItemRef => ({
 export const toolItemIndex = (tools: readonly unknown[], ref: ConfigItemRef): number =>
     tools.findIndex((tool, index) => agentItemIdentity("tool", tool, index) === ref.key)
 
-/**
- * The address of an integration in the agent's tools: the key the change-set engine gives it. It
- * names the entry, not a position, so it stays right when the list changes under an open view.
- */
+/** An integration's key in the change set: it names the entry, so it survives a list change. */
 export const integrationItemRef = (target: GatewayConnectionTarget): ConfigItemRef => ({
     list: "tools",
     key: gatewayConnectionItemKey(target),

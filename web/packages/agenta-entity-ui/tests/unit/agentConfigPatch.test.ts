@@ -251,8 +251,8 @@ describe("readers", () => {
         expect(readHarnessKind(template())).toBe("pi_core")
     })
 
-    // The slug has to travel with the model id: `harnessAllowsModel` reports a vault-hosted model
-    // as unavailable without it, which is the false "model not available" badge.
+    // The slug has to travel with the model id: a vault-hosted model reads
+    // as unavailable without it.
     it("reads the stored connection slug, and null when there is none", () => {
         const withConnection = nested({
             llm: {

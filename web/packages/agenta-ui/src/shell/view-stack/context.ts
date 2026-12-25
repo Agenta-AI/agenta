@@ -26,10 +26,7 @@ export const ViewEntryContext = createContext<ViewEntryApi | null>(null)
 /** Internal: where `ViewFooterStart` renders. The footer's slot for the top view, else null. */
 export const ViewFooterStartContext = createContext<HTMLElement | null>(null)
 
-/**
- * A host's way to show a view from outside its pane: a chat card opens the pane, then the view.
- * It resolves false when the person kept editing another view.
- */
+/** Shows a view from outside its pane; false when the person kept editing another view. */
 export const ViewRequestContext = createContext<
     ((request: ViewRequest) => Promise<boolean>) | null
 >(null)

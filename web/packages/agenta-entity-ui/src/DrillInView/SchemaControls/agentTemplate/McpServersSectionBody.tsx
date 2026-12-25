@@ -96,8 +96,7 @@ export function McpServersSectionBody({
                     index,
                     record,
                     ref: address && findMcpIndex(items, address) >= 0 ? address : null,
-                    // The slug it points at, never one made from its name: a renamed item must
-                    // not point at another connection.
+                    // Its own slug, never one from its name: a rename must keep the connection.
                     endpoint: slug ? findCustomMcpEndpoint(endpoints, slug) : undefined,
                     requirement: requirements
                         ? requirementForItem(requirements, {

@@ -83,8 +83,7 @@ export const useAgentConfigWriter = (targetRevisionId: string): AgentConfigWrite
 
     const update = useCallback(
         (next: (agent: Config) => Config) => {
-            // Read at write time: two writes in one tick must not drop the first, and auto-save
-            // can have moved the revision since this was rendered (Undo in a toast).
+            // Read at write time: another write or auto-save can have moved the revision since the render.
             const current = editor?.currentRevisionId?.() ?? revisionId
             const parameters = store.get(
                 workflowMolecule.selectors.configuration(current),

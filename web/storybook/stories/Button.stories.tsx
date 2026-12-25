@@ -19,7 +19,7 @@ const meta = {
         docs: {
             description: {
                 component:
-                    "The `@agenta/ui` cva Button with `variant` and `size` props, plus `LoadingButton` for async actions. See the subcomponent table below for the `LoadingButton` props.\n\n**Used in:** 43 files, mostly through the facades (`RunButton`, `CollapseToggleButton`, `DropdownButton`, `ScrollToTopButton`). Direct call-sites include the playground controls bar and execution rows (`@agenta/playground-ui`), the chat message list and attachment buttons, the Lexical editor toolbar, the virtualized table toolbar and filters, and the drill-in controls. `LoadingButton` is narrower — 5 places, all modal and table footers.",
+                    "The `@agenta/ui` cva Button with `variant` and `size` props, plus `LoadingButton` for async actions. See the subcomponent table below for the `LoadingButton` props.\n\n**Used in:** 43 files, mostly through the facades (`RunButton`, `CollapseToggleButton`, `DropdownButton`). Direct call-sites include the playground controls bar and execution rows (`@agenta/playground-ui`), the chat message list and attachment buttons, the Lexical editor toolbar, the virtualized table toolbar and filters, and the drill-in controls. `LoadingButton` is narrower — 5 places, all modal and table footers.",
             },
         },
     },

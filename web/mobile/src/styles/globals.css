@@ -157,8 +157,7 @@
     /* The kit's Sheet, Dialog and Accordion animate with NAMED utilities
        (`animate-sheet-in-right`, `animate-overlay-in`, …). Tailwind only emits a utility it can
        resolve, so the keyframes and these names must exist here. */
-    /* Theme durations and easings only (MOTION-01): dialogs and bottom sheets enter at
-       duration-base, side sheets at duration-slow; each leaves one step faster. */
+    /* Theme durations only (MOTION-01): each surface leaves one step faster than it enters. */
     --animate-overlay-in: overlay-in var(--duration-fast) var(--ease-out);
     --animate-overlay-out: overlay-out var(--duration-fast) var(--ease-in-out);
     --animate-dialog-in: dialog-in var(--duration-base) var(--ease-out);
@@ -237,8 +236,6 @@
     --color-hero-action-foreground: var(--brand-foreground);
     --shadow-dialog: var(--shadow-modal);
     --shadow-tertiary: var(--shadow-raised);
-    --shadow-drawer-right: var(--shadow-modal);
-    --shadow-drawer-left: var(--shadow-modal);
     --shadow-drawer-bottom: var(--shadow-modal);
     --shadow-switch-handle: var(--shadow-raised);
 }

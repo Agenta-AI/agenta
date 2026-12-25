@@ -125,8 +125,7 @@ export const DriveFormDialog = ({mount, onSaved, onClosed}: DriveFormDialogProps
                                 ? undefined
                                 : (next) => {
                                       setSlugTouched(true)
-                                      // A space becomes a hyphen now: slugifyBase trims, so it
-                                      // would drop one typed before the next word.
+                                      // slugifyBase trims, so a typed space becomes a hyphen now.
                                       setSlug(slugifyBase(next.replace(/\s/g, "-")))
                                       setSlugError(null)
                                   }

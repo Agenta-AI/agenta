@@ -11,7 +11,7 @@ import {ChoiceSwitch, type ChoiceSwitchProps} from "./choice-switch"
 /** Who can use an item, narrow to wide. API words (owner, user, private) stop at the caller. */
 export type ScopeLevel = "me" | "project" | "organization"
 
-export const SCOPE_ORDER: readonly ScopeLevel[] = ["me", "project", "organization"]
+const SCOPE_ORDER: readonly ScopeLevel[] = ["me", "project", "organization"]
 
 export const SCOPE_ICON: Record<ScopeLevel, ComponentType<IconProps>> = {
     me: Lock,

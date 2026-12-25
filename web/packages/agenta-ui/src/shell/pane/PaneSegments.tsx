@@ -16,7 +16,6 @@ export interface PaneSegment<Id extends string> {
 }
 
 export interface PaneSegmentsProps<Id extends string> {
-    /** Names the group. */
     label: string
     /** The id of the body that the segments control. */
     panelId: string

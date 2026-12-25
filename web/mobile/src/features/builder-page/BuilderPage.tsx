@@ -30,8 +30,6 @@ import {ArrowSquareOut, ArrowsLeftRight, Eye, EyeSlash, SidebarSimple} from "@ph
 import type {UIMessage} from "ai"
 import {useAtomValue, useStore} from "jotai"
 
-import {PageTitle} from "@/components/PageTitle"
-
 import {PANE_FEATURES} from "../agent-layout/paneFeatures"
 import {useConfigSaveStatus} from "../agent-layout/useConfigSaveStatus"
 import type {PageViewStackGuardApi} from "../agent-pages/PageViewStackGuard"
@@ -84,6 +82,8 @@ import type {BuilderSettingsSection} from "./SettingsTabRoot"
 import {TabMark} from "./tabKindIcons"
 import {useBuilderTabs} from "./useBuilderTabs"
 import {usePrivateAgents} from "./usePrivateAgents"
+
+import {PageTitle} from "@/components/PageTitle"
 
 /** The chat keeps at least this width beside the pane, in px. */
 const CHAT_MIN_WIDTH = 320
@@ -305,8 +305,8 @@ const BuilderPageBody = ({
     }
     const showHome = paneHome || !activeTab
     const paneOpen = (Boolean(activeTab) || paneHome) && (phone ? phonePane : !layout.hidden)
-    const paneFull = paneOpen && !phone && layout.fullScreen && !showHome
-    const paneKind = usePaneMode({full: paneFull})
+    const paneKind = usePaneMode({full: paneOpen && !phone && layout.fullScreen && !showHome})
+    const paneFull = paneKind === "page"
     const openPane = () => {
         if (!activeTab) setPaneHome(true)
         if (phone) setPhonePane(true)

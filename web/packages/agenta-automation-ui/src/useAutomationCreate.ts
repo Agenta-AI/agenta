@@ -209,8 +209,7 @@ export const useAutomationCreate = ({
     const eventName = boundEventName(event)
     const filtersMissing = lacksFilters(event, draft.triggerConfig)
 
-    // The instruction is stored under the key the agent reads, which only its latest revision
-    // says. Created before that, it lands under "message" and a chat agent runs with no message.
+    // Only the latest revision says which key the agent reads; a wrong key runs it with no message.
     const agentRead: "ready" | "loading" | "failed" =
         !draft.agentId || latestRevision.data
             ? "ready"

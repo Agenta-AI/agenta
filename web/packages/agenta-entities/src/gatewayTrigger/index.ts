@@ -116,7 +116,6 @@ export {eventFieldsFromSchema, selectorLabel} from "./core/eventFields"
 export type {EventField} from "./core/eventFields"
 export {addsEventText, includesEvent, renderMessagePreview} from "./core/eventPreview"
 export {latestDeliveryEvent} from "./core/latestDeliveryEvent"
-export {localFaceToUtcIso, utcIsoToLocalFace} from "./core/window"
 export {previewValue, resolveSelectorPreview} from "./core/selectorPreview"
 export {normalizeRepoFilters} from "./core/repoFilter"
 
@@ -190,7 +189,6 @@ export {
     RECENT_TRIGGER_DELIVERIES_LIMIT,
     triggerEventDetailQueryFamily,
     triggerEventsSearchAtom,
-    triggerIntegrationConnectionsAtomFamily,
     triggerIntegrationsSearchAtom,
     triggerScheduleQueryAtomFamily,
     triggerSchedulesQueryAtom,
@@ -204,7 +202,6 @@ export {
     useTriggerDeliveries,
     useTriggerDeliveryPages,
     useTriggerEvent,
-    useTriggerIntegrationConnections,
     useTriggerSchedule,
     useTriggerSchedules,
     useTriggerSubscription,

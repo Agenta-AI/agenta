@@ -198,8 +198,7 @@ const AgentVersionHistoryViewBody = ({params, nav}: ViewProps<AgentVersionHistor
                                 }
                                 onPick={() => {
                                     setPicked(row.id)
-                                    // The first version has nothing to compare with; on a phone
-                                    // its screen still holds Revert.
+                                    // The first version has no diff, but a phone needs its Revert.
                                     if (phone || position < versions.length - 1)
                                         setShowsChanges(true)
                                 }}

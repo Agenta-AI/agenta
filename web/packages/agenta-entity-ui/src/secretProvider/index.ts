@@ -50,7 +50,7 @@ export {
 export {organizationRefusal, organizationSaveError} from "./useOrganizationProjectsDraft"
 
 /** What the shared config panel's model picker needs from its host. */
-export {useLLMProviderConfig, type LLMProviderConfig} from "./useLLMProviderConfig"
+export {useLLMProviderConfig} from "./useLLMProviderConfig"
 
 /** The automatic key check of the key forms: one probe at a time, with Stop. */
 export {useKeyCheck, type KeyCheck, type KeyCheckRequest, type KeyCheckState} from "./useKeyCheck"

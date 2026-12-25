@@ -1,7 +1,4 @@
-/**
- * A subscription login the deployment mounts, in one harness. Nothing is stored for it but which of
- * the plan's models the model picker offers; a click applies at once.
- */
+/** A subscription that the deployment mounts: a click stores which models the picker offers. */
 import {useMemo} from "react"
 
 import {
@@ -65,8 +62,7 @@ const MountedSubscriptionViewBody = ({params, nav}: ViewProps<MountedSubscriptio
             />
         )
 
-    // Untouched, a pair offers the plan's recommended models, else all of them. A saved empty
-    // list is a choice.
+    // Untouched, a pair offers the recommended models, else all; a saved empty list is a choice.
     const checked = saved ?? (defaults.length ? defaults : models)
     const rows = subscriptionPairModelRows({models, defaults, saved})
     return (

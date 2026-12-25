@@ -9,7 +9,7 @@ const t = createT(buildKitCatalog)
 
 type BuildKitKey = CatalogKey<typeof buildKitCatalog>
 
-export const TOOL_PRESETS = ["ask_writes", "allow_all", "always_ask", "deny_all", "custom"] as const
+const TOOL_PRESETS = ["ask_writes", "allow_all", "always_ask", "deny_all", "custom"] as const
 export type ToolPreset = (typeof TOOL_PRESETS)[number]
 /** A preset a person can pick; "custom" only reads back what the tools add up to. */
 export type PickedPreset = Exclude<ToolPreset, "custom">

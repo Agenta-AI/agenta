@@ -111,8 +111,7 @@ function OpenOnMount({
     const stack = useViewStack()
     const opened = useRef(false)
     const shown = useRef(false)
-    // While the dialog shows a view, a later request opens in this stack; once it is empty the
-    // dialog is closing, and the next request gets a new one.
+    // A later request opens in this stack while it shows a view; a closing dialog gets a new one.
     stackRef.current = shown.current && stack.depth === 0 ? null : stack
     useEffect(() => {
         if (opened.current) return

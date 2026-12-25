@@ -2,10 +2,7 @@ import {integrationRowIndices, isHarnessBuiltinTool, type IntegrationRow} from "
 
 import {isReferenceTool} from "./itemDescriptors"
 
-/**
- * The places in `tools` of the function and built-in tools: what no integration row, subagent or
- * Agenta tools entry shows. Legacy harness built-ins do nothing, so they show nowhere.
- */
+/** Indexes in `tools` that no other row shows. Legacy harness built-ins do nothing, so they stay out. */
 export const selectPlainTools = (
     tools: readonly unknown[],
     integrationRows: readonly IntegrationRow[],

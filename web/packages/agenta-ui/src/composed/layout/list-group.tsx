@@ -22,11 +22,7 @@ interface ListGroupBaseProps {
     section?: string
     /** Caps the group at 320px; its rows scroll inside, with a fade at an edge that hides rows. */
     capped?: boolean
-    /**
-     * Rows that come or go fold (200ms) while this stays the same; a new value (a search) swaps
-     * them at once. Each row needs a key. With no rows the group draws nothing, and its label
-     * folds with the first and the last row. Absent: no motion.
-     */
+    /** Rows that come or go fold while this stays the same; a new value swaps them. Absent: no motion. */
     foldKey?: string
     children: ReactNode
 }

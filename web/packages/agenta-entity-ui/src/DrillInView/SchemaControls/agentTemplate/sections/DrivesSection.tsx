@@ -145,7 +145,6 @@ export const drivesSection = ({
                       onSelect: () => openAttach(),
                   },
         lines: "phone-2",
-        // The loading rows swap with the volumes at once.
         foldKey: drives.loading ? "loading" : "volumes",
         content: driveRows({drives, disabled, openAttach, removeDrive}),
     }

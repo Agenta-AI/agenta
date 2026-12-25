@@ -5,10 +5,7 @@ import {SkeletonBlock} from "@agenta/ui/ui"
 
 import {ContentRail} from "@/components/ContentRail"
 
-/**
- * A builder chat before it is known, in the shape of a new chat: the intro, then the pane's groups
- * or the page's chips, then the composer.
- */
+/** A builder chat before it is known, in the shape of a new chat. */
 export const BuilderChatLoading = ({actions = "groups"}: {actions?: "groups" | "chips"}) => {
     const t = useT(builderPanelCatalog)
     return (

@@ -30,7 +30,7 @@ const SHAPE: Record<AgentSectionKey, ListGroupSkeletonProps> = {
 }
 
 /** Every section, in the one order of the Agent tab. */
-export const AGENT_SECTION_ORDER: readonly AgentSectionKey[] = [
+const AGENT_SECTION_ORDER: readonly AgentSectionKey[] = [
     "model",
     "instructions",
     "integrations",

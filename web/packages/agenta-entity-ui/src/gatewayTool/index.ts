@@ -23,7 +23,6 @@ export {
 } from "../DrillInView/SchemaControls/agentTemplate/integrationCatalogFilters"
 export type {ConnectionAction} from "./components/ConnectionActionDialog"
 
-export {default as ConnectionStatusBadge} from "./components/ConnectionStatusBadge"
 export {FinishConnectionDialog} from "./components/FinishConnectionDialog"
 export {useRefreshToolConnection} from "./hooks/useRefreshToolConnection"
 export {

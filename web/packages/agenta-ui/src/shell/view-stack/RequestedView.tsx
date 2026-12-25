@@ -11,10 +11,7 @@ export interface RequestedViewProps<P> {
     onClosed: () => void
 }
 
-/**
- * One view asked for by something outside a pane (a chat card, a banner): it opens in the page's
- * pane, or in a dialog on a page with none. Mount it to open.
- */
+/** One view that something outside a pane asks for: in the page's pane, else in a dialog. */
 export function RequestedView<P>({request, onClosed}: RequestedViewProps<P>) {
     const stackOpen = useOptionalViewStack()?.open
     const requestView = useContext(ViewRequestContext)

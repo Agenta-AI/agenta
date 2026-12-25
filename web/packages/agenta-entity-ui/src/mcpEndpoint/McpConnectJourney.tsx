@@ -515,8 +515,7 @@ export function useMcpConnectScreens({
                 return requestConsent()
             case "manual_auth":
             case "verify_failed":
-                // A refusal took its row with it, so trying again makes one, and the credential
-                // follows as soon as it exists.
+                // A refusal removed its row: trying again makes one, then sends the credential.
                 if (!state.endpointId) {
                     if (path === "api_key") setAfterCreate("credential")
                     return void (await journey.submitName(keyBinding, keySecretId))
@@ -661,8 +660,7 @@ export function useMcpConnectScreens({
                         className="font-mono"
                         placeholder={t("entityUi.mcpJourney.urlPlaceholder")}
                         value={state.url}
-                        // While a connect runs the field keeps the cursor but takes no typing. A
-                        // check does not lock it: typing drops that check's answer.
+                        // No typing during a connect; typing during a check drops its answer.
                         readOnly={busy && state.status !== "checking_url"}
                         suffix={
                             state.status === "checking_url" ? <Spinner size="small" /> : undefined
@@ -707,8 +705,7 @@ export function useMcpConnectScreens({
                       )
                     : null}
 
-                {/* A `{secret}` address is checked only with its key, so on a first connect there
-                    is no answer yet, and the address is among the key's fields instead. */}
+                {/* A `{secret}` address is checked with its key, so it sits by the key. */}
                 {formStep && !showUrlField && (state.probe || reconnect) ? (
                     <ListGroup aria-label={t("entityUi.mcpJourney.serverUrl")} lines={2}>
                         <ListRow

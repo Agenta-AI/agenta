@@ -13,10 +13,7 @@ const OpenerProbe = ({capture}: {capture: () => void}) => {
     return null
 }
 
-/**
- * What had the focus, then the triggers of the menus or sheets it sits in: an item that opens a
- * dialog leaves with its menu, and the focus goes back to the menu's own button.
- */
+/** What had the focus, then the triggers of the menus it sits in: an item leaves with its menu. */
 const openersOf = (active: Element | null): HTMLElement[] => {
     const openers: HTMLElement[] = []
     let next = active

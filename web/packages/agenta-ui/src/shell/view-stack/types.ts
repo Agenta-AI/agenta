@@ -19,10 +19,7 @@ export type ViewTarget =
  */
 export type ViewApply = "on_save" | "immediate"
 
-/**
- * A view definition. A module exports it; nothing registers it globally. `R` is what the view can
- * hand to the view that opened it (`nav.finish`).
- */
+/** A view definition. `R` is what it can hand to the view that opened it (`nav.finish`). */
 export interface ViewDef<P, R = void> {
     /** Stable id that names the view in tests and logs. Never stored. Example: "agent.skill". */
     id: string
@@ -109,10 +106,7 @@ export interface ViewForm {
      * with no change, or with a change undone, must not count: leaving a dirty form asks.
      */
     dirty: boolean
-    /**
-     * Why Save cannot run ("Add a client ID"), or null while it can. The footer shows it, and so
-     * does the leave dialog.
-     */
+    /** Why Save cannot run, or null. The footer and the leave dialog show it. */
     blocked: string | null
     /**
      * Write the edits. Resolve true on success. From Save the stack then goes back; before a

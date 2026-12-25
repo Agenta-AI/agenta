@@ -54,7 +54,6 @@ export function AccountNameField({
                     aria-required
                     autoFocus={autoFocus}
                     disabled={disabled}
-                    // Names are lower case.
                     onChange={(event) => onChange(event.target.value.toLowerCase())}
                     onKeyDown={(event) => {
                         if (event.key !== "Enter" || !onEnter) return

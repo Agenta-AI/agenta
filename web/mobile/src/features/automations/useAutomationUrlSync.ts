@@ -36,8 +36,7 @@ export const useAutomationUrlSync = ({
 
     const prevIdRef = useRef<string | null>(null)
     useEffect(() => {
-        // Not before the read: a view closing meanwhile would erase the next session's link.
-        // Only on a change: a view left open from the last session is not written to this one.
+        // Only on a change after the read, so a view from the last session is not written to this one.
         if (!enabled || !ready || openId === prevIdRef.current) return
         if (openId) replaceQueryParam(AUTOMATION_QUERY_PARAM, openId)
         else if (prevIdRef.current) replaceQueryParam(AUTOMATION_QUERY_PARAM, null)

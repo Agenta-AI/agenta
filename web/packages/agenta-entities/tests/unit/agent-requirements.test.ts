@@ -5,7 +5,6 @@ import {
     canFixRequirement,
     isPersonalRequirement,
     modelRequirement,
-    requirementAtPath,
     requirementFixMessage,
     requirementForItem,
     type AgentRequirementItem,
@@ -46,22 +45,6 @@ const model = req({
     fix: {can_edit_agent: true},
 })
 const list = [github, linear, model]
-
-describe("requirementAtPath", () => {
-    it("matches every path of one item, relative to the agent template", () => {
-        expect(requirementAtPath(list, "tools[2]")).toBe(github)
-        expect(requirementAtPath(list, "tools[3]")).toBe(github)
-        expect(requirementAtPath(list, "mcps[0]")).toBe(linear)
-        expect(requirementAtPath(list, "llm")).toBe(model)
-    })
-
-    it("does not match a sibling index that shares a prefix", () => {
-        expect(requirementAtPath(list, "tools[1]")).toBeUndefined()
-        expect(requirementAtPath([req({paths: ["agent.tools[12].connection"]})], "tools[1]")).toBe(
-            undefined,
-        )
-    })
-})
 
 describe("requirementForItem", () => {
     it("matches by kind and slug", () => {
@@ -156,7 +139,6 @@ describe("user items", () => {
     })
 
     it("are never the editor row's problem", () => {
-        expect(requirementAtPath([userGmail], "tools[0]")).toBeUndefined()
         expect(
             requirementForItem([userLinear], {
                 kinds: ["mcp_server", "mcp_sign_in"],
@@ -183,7 +165,6 @@ describe("user items", () => {
 
     it("are the agent's problem when the project's server is missing", () => {
         expect(isPersonalRequirement(userMissingServer)).toBe(false)
-        expect(requirementAtPath([userMissingServer], "mcps[2]")).toBe(userMissingServer)
         expect(
             requirementForItem([userMissingServer], {kinds: ["mcp_server"], slug: "octolens"}),
         ).toBe(userMissingServer)

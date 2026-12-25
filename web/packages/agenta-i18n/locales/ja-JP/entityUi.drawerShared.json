@@ -1,6 +1,4 @@
 {
     "about": "{{label}} について",
-    "cancel": "キャンセル",
-    "sections": "セクション",
-    "add": "追加"
+    "sections": "セクション"
 }

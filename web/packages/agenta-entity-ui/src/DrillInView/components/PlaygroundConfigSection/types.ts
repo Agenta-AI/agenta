@@ -64,13 +64,6 @@ export interface ConfigSectionMoleculeAdapter {
     }
 }
 
-/** Evaluator preset definition */
-export interface EvaluatorPresetConfig {
-    key: string
-    name: string
-    values: Record<string, unknown>
-}
-
 export type ConfigViewMode = "form" | "json" | "yaml"
 
 export interface PlaygroundConfigSectionProps {

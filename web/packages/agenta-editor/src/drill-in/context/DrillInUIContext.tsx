@@ -142,14 +142,6 @@ export interface SubagentDetail {
     instructions?: {fileName: string; text: string; wordCount: number}
 }
 
-/** What the picker emits when the author adds a subagent. The reference always follows the
- *  target's latest revision, so the payload carries no version and no environment. */
-export interface WorkflowReferencePayload {
-    slug: string
-    /** Tool description the model sees (defaults to the workflow's own description). */
-    description?: string
-}
-
 /** A single role-tagged prompt message (for a `messages`-kind config part). */
 export interface WorkflowConfigMessage {
     role: string
@@ -520,12 +512,4 @@ export function DrillInUIProvider({children, components}: DrillInUIProviderProps
  */
 export function useDrillInUI(): DrillInUIComponents {
     return useContext(DrillInUIContext)
-}
-
-/**
- * Default message handler (console.log fallback)
- */
-export const defaultShowMessage = (content: string, type?: "success" | "error" | "info") => {
-    const prefix = type ? `[${type.toUpperCase()}]` : "[INFO]"
-    console.log(`${prefix} ${content}`)
 }

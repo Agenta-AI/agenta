@@ -114,7 +114,6 @@ export {
     requirementFixMessage,
     isPersonalRequirement,
     modelRequirement,
-    requirementAtPath,
     requirementForItem,
     type AgentRequirementItem,
     type AgentRequirementsResult,

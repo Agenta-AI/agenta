@@ -1,9 +1,6 @@
 {
     "connectionRefreshed": "连接已刷新。",
     "failedToRefresh": "无法刷新连接。",
-    "connected": "已连接",
-    "inactive": "未启用",
-    "pending": "待处理",
     "finishConnecting": "完成 {{name}} 的连接",
     "signInNeverCompleted": "登录从未完成，因此 Agent 还不能使用它的工具。",
     "delete": "删除",

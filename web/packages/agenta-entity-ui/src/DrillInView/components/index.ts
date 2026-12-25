@@ -13,5 +13,4 @@ export type {
     PlaygroundConfigSectionProps,
     ConfigSectionMoleculeAdapter,
     ConfigViewMode,
-    EvaluatorPresetConfig,
 } from "./PlaygroundConfigSection"

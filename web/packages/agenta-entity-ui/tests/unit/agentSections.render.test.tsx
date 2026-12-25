@@ -67,18 +67,8 @@ const addButton = () =>
         (node) => (node.getAttribute("aria-label") ?? node.textContent) === "Add skill",
     )
 const phoneList = () => document.querySelector('[data-testid="phone-section-list"]')
-const anchors = (root: ParentNode) =>
-    [...root.querySelectorAll<HTMLElement>("[data-config-section]")].map(
-        (node) => node.dataset.configSection,
-    )
 
 describe("in a pane", () => {
-    it("shows every section open, in order, with its anchor", async () => {
-        await renderList(null)
-        expect(anchors(host)).toEqual(["model-harness", "skills", "mcp"])
-        expect(byText("skill rows")).toBeTruthy()
-    })
-
     it("adds from the section's label", async () => {
         await renderList(null)
         await click(addButton())

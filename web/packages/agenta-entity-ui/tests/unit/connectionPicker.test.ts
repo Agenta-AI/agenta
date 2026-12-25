@@ -958,27 +958,6 @@ describe("selectedModelRowKey", () => {
     })
 })
 
-describe("a standard connection's slug", () => {
-    it("does not make its model look unreachable", async () => {
-        const {harnessAllowsModel} =
-            await import("../../src/DrillInView/SchemaControls/connectionUtils")
-        // Every pick now persists a slug, including a standard connection's. Only a slug that
-        // names a CUSTOM connection restricts the model list to that connection's own models.
-        expect(harnessAllowsModel(CAPABILITIES, "claude", "claude-fable-5", [], "anthropic")).toBe(
-            true,
-        )
-        expect(
-            harnessAllowsModel(
-                CAPABILITIES,
-                "claude",
-                "claude-fable-5",
-                [{name: "my-bedrock", provider: "bedrock", models: ["other-model"]}],
-                "my-bedrock",
-            ),
-        ).toBe(false)
-    })
-})
-
 describe("pickerSelectionFrom", () => {
     it("reads the connection, mode and harness off the picked option", () => {
         expect(

@@ -10,7 +10,6 @@ export {LoadingButton, type LoadingButtonProps} from "./controls/loading-button"
 export {RowMenuItems, type RowMenuItem} from "./controls/row-menu"
 export {
     SCOPE_ICON,
-    SCOPE_ORDER,
     ScopeSwitch,
     useScopeWord,
     type ScopeLevel,
@@ -63,14 +62,7 @@ export {
     type NotificationPlacement,
     type NotificationType,
 } from "./feedback/notification"
-export {
-    SplitPane,
-    paneSlideHoldMs,
-    usePaneSlide,
-    paneSlideMs,
-    PANE_SLIDE_MS,
-    type SplitPaneProps,
-} from "./layout/split-pane"
+export {SplitPane, paneSlideMs, PANE_SLIDE_MS, type SplitPaneProps} from "./layout/split-pane"
 export {
     Segmented,
     segmentedTrackVariants,
@@ -95,7 +87,6 @@ export {
 export {CardRow, type CardRowProps} from "./layout/card-row"
 export {FileName} from "./layout/file-name"
 export {INLINE_REF, InlineRefLabel} from "./layout/inline-ref"
-export {InlineConfirm, type InlineConfirmProps} from "./feedback/inline-confirm"
 export {SkeletonRows, type SkeletonRowsProps} from "./feedback/skeleton-rows"
 export {DateTimePicker, type DateTimePickerProps} from "./controls/date-time-picker"
 export {TimePicker, type TimePickerProps} from "./controls/time-picker"
@@ -134,7 +125,6 @@ export {
     type ListRowSkeletonProps,
 } from "./feedback/row-skeletons"
 export {
-    AGENT_SECTION_ORDER,
     AgentSectionsSkeleton,
     type AgentSectionKey,
     type AgentSectionsSkeletonProps,

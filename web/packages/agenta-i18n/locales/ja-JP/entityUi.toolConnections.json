@@ -1,9 +1,6 @@
 {
     "connectionRefreshed": "接続を更新しました。",
     "failedToRefresh": "接続を更新できませんでした。",
-    "connected": "接続済み",
-    "inactive": "無効",
-    "pending": "保留中",
     "finishConnecting": "{{name}} の接続を完了",
     "signInNeverCompleted": "サインインが完了していないため、エージェントはまだツールを使えません。",
     "delete": "削除",

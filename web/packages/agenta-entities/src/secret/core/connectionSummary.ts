@@ -7,7 +7,6 @@
  */
 
 import {
-    defaultModelsFor,
     providerModelCatalog,
     type HarnessCapabilityMap,
     type ProviderConnection,
@@ -36,19 +35,3 @@ export const activeModelsSummary = (
 
     return text.active(connection.models.length, Math.max(total, connection.models.length))
 }
-
-/**
- * How many models this connection actually offers — its saved list when it has one (including an
- * empty one, which means "offer none"), otherwise Agenta's defaults for the family.
- *
- * Literally the rule the picker builds its rows from — both call `defaultModelsFor` — so the
- * drawer's "3 models" cannot claim a number the menu will not produce. It used to be a second
- * spelling of the same rule, which is how the two came to disagree.
- */
-export const connectionModelCount = (
-    connection: ProviderConnection,
-    capabilities: HarnessCapabilityMap | null | undefined,
-): number =>
-    connection.models
-        ? connection.models.filter(Boolean).length
-        : defaultModelsFor(connection, capabilities).length

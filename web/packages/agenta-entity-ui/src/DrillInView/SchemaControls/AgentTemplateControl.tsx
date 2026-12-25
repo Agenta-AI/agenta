@@ -219,8 +219,7 @@ export const AgentTemplateControl = memo(function AgentTemplateControl({
     const drives = useAgentDriveRows(config, revisionId ?? "")
     const bindings = useMemo(() => readSecretBindings(config), [config])
 
-    // ── What the server says is not ready ─────────────────────────────────────
-    // Null until it answers. A person's own sign-in is not the agent's problem.
+    // What the server says is not ready. Null until it answers; a person's own sign-in is not here.
     const requirements = useAtomValue(agentRequirementsAtomFamily(revisionId ?? ""))
     const modelReq = modelRequirement(requirements?.filter((r) => !isPersonalRequirement(r)) ?? [])
 

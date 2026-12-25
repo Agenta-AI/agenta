@@ -65,8 +65,7 @@ export const useAutomations = (search?: string) => {
             ...schedules.map((schedule) => toAutomation(schedule, "schedule")),
             ...subscriptions.map((subscription) => toAutomation(subscription, "event")),
         ]
-            // An unsettled binding keeps its leaf id. `agentsReady` stays false, so no row reads
-            // that id as an agent.
+            // An unsettled binding keeps its leaf id; `agentsReady` stays false, so no row reads it.
             .map((automation) => ({
                 ...automation,
                 agentId: resolveAgentId(automation.agentId) ?? automation.agentId,
@@ -129,9 +128,7 @@ function useBoundAgentIds(schedules: TriggerSchedule[], subscriptions: TriggerSu
         return byId
     }, [schedules, subscriptions])
 
-    // `ids` holds only settled lookups: a workflow id, or null for a binding that names nothing.
-    // A failed lookup is neither: read as "this variant is the agent", the leaf id would seed the
-    // draft and the next Save would write it back as the agent.
+    // Settled lookups only: a failed one must not seed the draft with a leaf id that Save writes back.
     const resolvedAtom = useMemo(
         () =>
             atom((get) => {
