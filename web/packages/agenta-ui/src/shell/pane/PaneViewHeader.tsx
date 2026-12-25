@@ -5,14 +5,7 @@ import paneCatalog from "@agenta/i18n/catalogs/ui.pane"
 import {ArrowLeftIcon, CircleNotchIcon} from "@phosphor-icons/react"
 
 import {LoadingButton} from "../../composed/controls/loading-button"
-import {RowMenuItems} from "../../composed/controls/row-menu"
 import {cn} from "../../foundation/utils/cn"
-import {DotsIcon} from "../../icons/dots-icons"
-import {
-    DropdownMenu,
-    DropdownMenuContent,
-    DropdownMenuTrigger,
-} from "../../primitives/dropdown-menu"
 import {SkeletonBlock} from "../../primitives/skeleton"
 import {PhoneScreenHeader} from "../phone/PhoneScreenHeader"
 
@@ -21,6 +14,7 @@ import {PANE} from "./pane-metrics"
 import {crumbText, PaneBreadcrumb} from "./PaneBreadcrumb"
 import {PaneIconButton} from "./PaneIconButton"
 import {isNarrowPane} from "./paneMode"
+import {asMenuItem, PaneMoreMenu} from "./PaneMoreMenu"
 import type {PaneAction, PaneCrumb, PaneCrumbTitle, PaneMenuItem} from "./types"
 
 export interface PaneViewHeaderProps {
@@ -30,18 +24,18 @@ export interface PaneViewHeaderProps {
     onBack?: () => void
     actions?: readonly PaneAction[]
     menu?: readonly PaneMenuItem[]
+    /** The ··· shows with or without rows, off, with this tooltip. */
+    menuDisabledReason?: string
 }
 
-const asMenuItem = (action: PaneAction): PaneMenuItem => ({
-    key: action.key,
-    label: action.label,
-    icon: action.icon,
-    onSelect: action.onSelect,
-    disabledReason: action.disabledReason,
-})
-
 /** The one header of a view: back, the path, then its actions and its ··· menu. */
-export function PaneViewHeader({crumbs, onBack, actions = [], menu = []}: PaneViewHeaderProps) {
+export function PaneViewHeader({
+    crumbs,
+    onBack,
+    actions = [],
+    menu = [],
+    menuDisabledReason,
+}: PaneViewHeaderProps) {
     const t = useT(paneCatalog)
     const layout = usePaneLayout()
     const parent = crumbs.at(-2)
@@ -51,8 +45,9 @@ export function PaneViewHeader({crumbs, onBack, actions = [], menu = []}: PaneVi
     const narrow = isNarrowPane(layout)
     const shown = narrow ? actions.slice(0, 1) : actions
     const rows = [...(narrow ? actions.slice(1).map(asMenuItem) : []), ...menu]
+    const more = rows.length > 0 || Boolean(menuDisabledReason)
     const tools =
-        shown.length > 0 || rows.length > 0 ? (
+        shown.length > 0 || more ? (
             <div className="ml-auto flex shrink-0 items-center gap-1">
                 {shown.map((action) => (
                     // No room for a label in a narrow pane.
@@ -61,7 +56,7 @@ export function PaneViewHeader({crumbs, onBack, actions = [], menu = []}: PaneVi
                         action={narrow && action.icon ? {...action, display: "icon"} : action}
                     />
                 ))}
-                {rows.length > 0 ? <HeaderMenu items={rows} /> : null}
+                {more ? <PaneMoreMenu items={rows} disabledReason={menuDisabledReason} /> : null}
             </div>
         ) : null
 
@@ -143,22 +138,4 @@ function HeaderAction({action}: {action: PaneAction}) {
                 </LoadingButton>
             )
     }
-}
-
-function HeaderMenu({items}: {items: readonly PaneMenuItem[]}) {
-    const t = useT(paneCatalog)
-    return (
-        <DropdownMenu>
-            <span className="inline-flex shrink-0">
-                <DropdownMenuTrigger asChild>
-                    <PaneIconButton label={t("ui.pane.moreActions")}>
-                        <DotsIcon aria-hidden />
-                    </PaneIconButton>
-                </DropdownMenuTrigger>
-            </span>
-            <DropdownMenuContent align="end">
-                <RowMenuItems items={items} />
-            </DropdownMenuContent>
-        </DropdownMenu>
-    )
 }

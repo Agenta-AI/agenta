@@ -11,6 +11,7 @@ import {
     PaneFooter,
     PaneFooterSlotContext,
     PaneViewHeader,
+    useIsPanePhone,
     type PaneAction,
     type PaneCrumb,
 } from "../pane"
@@ -70,6 +71,9 @@ export function PaneViewChrome({
 }: PaneViewChromeProps) {
     const t = useT(viewStackCatalog, commonCatalog)
     const [slot, setSlot] = useState<HTMLElement | null>(null)
+    // Why the primary is off: its tooltip. Touch has no tooltip, and a wait is no fault: a line.
+    const phone = useIsPanePhone()
+    const reason = (footer.kind === "form" && footer.form?.blocked) || undefined
     const close: PaneAction[] = onClose
         ? [
               {
@@ -89,6 +93,7 @@ export function PaneViewChrome({
                 onBack={onBack}
                 actions={[...(header?.actions ?? []), ...close]}
                 menu={header?.menu}
+                menuDisabledReason={header?.menuDisabledReason}
             />
             <PaneFooterSlotContext.Provider value={slot}>
                 <div className="flex min-h-0 flex-1 flex-col">{children}</div>
@@ -102,13 +107,17 @@ export function PaneViewChrome({
                             <PaneFooter start={start} />
                         </div>
                     ) : (
-                        <PaneFooter start={start} hint={footer.form?.blocked ?? undefined}>
+                        <PaneFooter
+                            start={start}
+                            hint={footer.form?.busy || phone ? reason : undefined}
+                        >
                             <Button variant="ghost" disabled={saving} onClick={onCancel}>
                                 {t("ui.viewStack.cancel")}
                             </Button>
                             <LoadingButton
-                                loading={saving}
-                                disabled={saveIsOff(footer.form)}
+                                loading={saving || footer.form?.busy}
+                                disabled={!reason && saveIsOff(footer.form)}
+                                disabledReason={footer.form?.busy ? undefined : reason}
                                 onClick={onSave}
                             >
                                 {footer.form?.saveLabel ?? t("ui.viewStack.save")}

@@ -4,7 +4,6 @@
     "other": "その他",
     "oldFormatTag": "旧形式",
     "noIntegrationsYet": "エージェントが使えるアプリを接続します。",
-    "saveOrDiscardDraft": "変更をこのエージェントの下書きに保存しますか、それとも破棄しますか？",
     "openAgent": "エージェントを開く",
     "loadingAgentConfig": "エージェントの設定を読み込んでいます",
     "removeName": "{{name}} を削除",

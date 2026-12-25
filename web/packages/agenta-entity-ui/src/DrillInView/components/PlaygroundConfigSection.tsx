@@ -48,7 +48,11 @@ import {
     isSiblingGroupKey,
     pickActiveData,
 } from "./PlaygroundConfigSection/schemaData"
-import type {ConfigViewMode, PlaygroundConfigSectionProps} from "./PlaygroundConfigSection/types"
+import type {
+    ConfigViewMode,
+    PlaygroundConfigSectionProps,
+    SchemaQueryResult,
+} from "./PlaygroundConfigSection/types"
 import {useFieldSlots} from "./PlaygroundConfigSection/useFieldSlots"
 import {useModelConfigurePopover} from "./PlaygroundConfigSection/useModelConfigurePopover"
 
@@ -96,9 +100,12 @@ function PlaygroundConfigSection({
         ),
     )
     const renderIdRef = useRef(targetRevisionId)
+    // An agent's sections come from its schema; without one its value would draw as a raw object.
+    const canDraw = (data: unknown, query: SchemaQueryResult) =>
+        hasRenderableConfigSections(data) && (!fallbacks || Boolean(query.data?.agConfigSchema))
     if (
         renderIdRef.current !== targetRevisionId &&
-        (hasRenderableConfigSections(targetActiveData) || !targetSchemaQuery.isPending)
+        (canDraw(targetActiveData, targetSchemaQuery) || !targetSchemaQuery.isPending)
     ) {
         renderIdRef.current = targetRevisionId
     }
@@ -373,9 +380,9 @@ function PlaygroundConfigSection({
     })
 
     // ========== LOADING / EMPTY STATE ==========
-    const isConfigLoading = schemaQuery.isPending && !hasRenderableConfigSections(activeData)
+    const drawable = canDraw(activeData, schemaQuery)
 
-    if (isConfigLoading) {
+    if (!drawable && schemaQuery.isPending) {
         if (fallbacks) return <>{fallbacks.loading}</>
         return (
             <div className={clsx("p-4 flex flex-col gap-3", className)}>
@@ -386,7 +393,7 @@ function PlaygroundConfigSection({
         )
     }
 
-    if (!hasRenderableConfigSections(activeData)) {
+    if (!drawable) {
         if (fallbacks) return <>{fallbacks.empty}</>
         return (
             <div

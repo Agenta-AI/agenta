@@ -5,6 +5,7 @@ import builderPageCatalog from "@agenta/i18n/catalogs/builder.page"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import {EmptyBlock, SearchInput, SimpleTooltip} from "@agenta/ui/composed"
 import {useScrollFadeEdges} from "@agenta/ui/hooks"
+import {useIsPhone} from "@agenta/ui/phone"
 import {Button, Dialog, DialogClose, DialogContent, DialogTitle} from "@agenta/ui/ui"
 import {MagnifyingGlass, X} from "@phosphor-icons/react"
 
@@ -32,6 +33,7 @@ export const MoreIdeasDialog = ({
     const t = useT(builderPageCatalog, commonCatalog)
     const [category, setCategory] = useState<IdeaCategory | "all">("all")
     const [search, setSearch] = useState("")
+    const phone = useIsPhone()
     const field = useRef<HTMLInputElement>(null)
     const chips = useRef<HTMLDivElement>(null)
     useScrollFadeEdges(chips, {enabled: open, axis: "x"})
@@ -58,10 +60,11 @@ export const MoreIdeasDialog = ({
                 showCloseButton={false}
                 // A flat 25 % dim with no blur (B02).
                 overlayClassName="bg-overlay supports-[backdrop-filter]:backdrop-blur-none"
-                // The dialog box takes the focus on open, not the search, so no focus ring shows.
                 onOpenAutoFocus={(event) => {
+                    // A phone's keyboard would cover the ideas.
+                    if (phone) return
                     event.preventDefault()
-                    ;(event.currentTarget as HTMLElement | null)?.focus()
+                    field.current?.focus()
                 }}
                 className="flex h-[min(80svh,560px)] max-w-content-sm flex-col gap-3 overflow-hidden p-4 shadow-modal sm:h-[min(440px,100%)] sm:max-w-content-sm sm:rounded-xl"
             >

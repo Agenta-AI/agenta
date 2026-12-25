@@ -4,7 +4,6 @@
     "other": "其他",
     "oldFormatTag": "旧格式",
     "noIntegrationsYet": "连接一个 Agent 可以使用的应用。",
-    "saveOrDiscardDraft": "要将更改保存到此 Agent 草稿，还是放弃这些更改？",
     "openAgent": "打开 Agent",
     "loadingAgentConfig": "正在加载 Agent 配置",
     "removeName": "移除 {{name}}",

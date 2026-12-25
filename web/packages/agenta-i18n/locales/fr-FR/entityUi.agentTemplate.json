@@ -21,7 +21,7 @@
     "updateAvailable": "Mise à jour disponible",
     "updateAvailableTip": "Ce skill est épinglé et le registre contient une version plus récente. Ajoutez-le de nouveau épinglé pour le mettre à jour, ou passez la référence sur la dernière version.",
     "noModelSelected": "Aucun modèle n’est sélectionné.",
-    "integrationMissingName": "Il manque le nom d’une intégration.",
+    "integrationMissingName": "Il manque le nom de cette intégration.",
     "model": "Modèle",
     "instructions": "Instructions",
     "integrations": "Intégrations",

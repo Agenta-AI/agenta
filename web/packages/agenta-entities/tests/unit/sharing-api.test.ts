@@ -1,5 +1,5 @@
-import {QueryClient} from "@tanstack/react-query"
 import {projectIdAtom} from "@agenta/shared/state"
+import {QueryClient} from "@tanstack/react-query"
 import {createStore} from "jotai"
 import {beforeEach, describe, expect, it, vi} from "vitest"
 
@@ -249,7 +249,8 @@ const sessionResponse = {
     },
 }
 
-const scoped = {queryParams: {project_id: PROJECT}, abortSignal: undefined}
+// One attempt: a transfer that the server answered with a 500 must not run again.
+const scoped = {queryParams: {project_id: PROJECT}, abortSignal: undefined, maxRetries: 0}
 
 describe("sharing api requests", () => {
     beforeEach(() => {

@@ -14,7 +14,7 @@ import {
 import {invalidateAgentRequirements} from "@agenta/entities/workflow"
 import {createT} from "@agenta/i18n"
 import subscriptionSignInCatalog from "@agenta/i18n/catalogs/entityUi.subscriptionSignIn"
-import {extractApiErrorMessage} from "@agenta/shared/utils"
+import {serverErrorMessage} from "@agenta/shared/utils"
 import {useSetAtom} from "jotai"
 
 import {organizationRefusal} from "./useOrganizationProjectsDraft"
@@ -98,7 +98,7 @@ export const useSubscriptionToken = ({
             setError(
                 (organization && organizationRefusal(caught, organizationName)) ||
                     subscriptionTokenErrorText(caught) ||
-                    extractApiErrorMessage(caught) ||
+                    serverErrorMessage(caught) ||
                     tNow("entityUi.subscriptionSignIn.couldNotStoreToken"),
             )
             return false

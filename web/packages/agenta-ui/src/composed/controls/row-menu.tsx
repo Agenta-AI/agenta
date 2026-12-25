@@ -1,5 +1,7 @@
 import type {ReactNode} from "react"
 
+import {CaretRightIcon} from "@phosphor-icons/react"
+
 import {
     DropdownMenuItem,
     DropdownMenuSeparator,
@@ -17,6 +19,8 @@ export interface RowMenuItem {
     /** Off, with this line under the label. */
     disabledReason?: string
     shortcut?: readonly string[]
+    /** It opens one more list, not an action at once: a caret at its end. */
+    opensPicker?: boolean
 }
 
 /** The rows of a ··· menu; destructive rows come last, after a line, whatever the order. */
@@ -47,6 +51,7 @@ export function RowMenuItems({
             {item.shortcut ? (
                 <DropdownMenuShortcut>{item.shortcut.join("")}</DropdownMenuShortcut>
             ) : null}
+            {item.opensPicker ? <CaretRightIcon aria-hidden className="ml-auto size-3.5" /> : null}
         </DropdownMenuItem>
     )
     const rows = (

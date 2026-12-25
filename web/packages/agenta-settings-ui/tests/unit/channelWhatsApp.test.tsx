@@ -335,7 +335,7 @@ describe("WhatsApp actions", () => {
                     credentials: {access_token: "EAAG-token", app_secret: "app-secret"},
                 },
             },
-            {queryParams: {project_id: "project-1"}},
+            {queryParams: {project_id: "project-1"}, maxRetries: 0},
         )
         expect(created?.platform).toBe("whatsapp")
         expect(created?.webhookUrl).toBe(WEBHOOK_URL)

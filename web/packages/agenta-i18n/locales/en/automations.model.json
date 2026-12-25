@@ -3,7 +3,7 @@
     "statusPaused": "Paused",
     "statusAttention": "Needs attention",
     "typeSchedule": "Schedule",
-    "typeEvent": "Event",
+    "typeEvent": "App trigger",
     "unknownAgent": "Unknown agent",
     "noAgent": "No agent",
     "eventWhenNone": "When its event arrives",

@@ -39,6 +39,7 @@
     "addAccount": "添加账号",
     "addAsAnotherAccount": "添加为另一个账号",
     "pickAnotherCategory": "请选择其他分类。",
-    "noCategoriesMatch": "没有匹配的分类",
-    "oldFormat": "旧格式"
+    "noCategoriesMatch": "没有与“{{query}}”匹配的分类",
+    "oldFormat": "旧格式",
+    "searchCategories": "搜索分类"
 }

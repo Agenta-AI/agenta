@@ -11,7 +11,13 @@ import {ProviderListBody} from "../../src/secretProvider/views/ProviderListBody"
 
 import {byText, click} from "./domHelpers"
 
-const vault = vi.hoisted(() => ({isPending: false, isError: true, refetch: vi.fn()}))
+const vault = vi.hoisted(() => ({
+    data: undefined,
+    errorUpdateCount: 1,
+    isPending: false,
+    isError: true,
+    refetch: vi.fn(),
+}))
 
 vi.mock("@agenta/entities/secret", async (importOriginal) => {
     const {atom} = await import("jotai")

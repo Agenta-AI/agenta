@@ -4,8 +4,10 @@ import {useT} from "@agenta/i18n"
 import agentPagesChannelsCatalog from "@agenta/i18n/catalogs/agentPages.channels"
 import agentSidebarCatalog from "@agenta/i18n/catalogs/agentSidebar"
 import channelsPageCatalog from "@agenta/i18n/catalogs/channels.page"
+import {PanePage, PaneRoot, PaneToastProvider} from "@agenta/ui/pane"
 import {useIsPhone} from "@agenta/ui/phone"
 
+import {PANE_FEATURES} from "../agent-layout/paneFeatures"
 import {useAgentRow} from "../agent-layout/useAgentRow"
 import {useBindProjectContext} from "../context/useBindProjectContext"
 import {PAGE_GUTTERS_BLEED} from "../page-layout/pageFrame"
@@ -14,10 +16,7 @@ import {PageLayout} from "../page-layout/PageLayout"
 import {AgentBuilderButton} from "./AgentBuilderButton"
 import {AgentChannels} from "./AgentChannels"
 
-// An open channel view (desktop) is its own header: the page head hides.
-const OPEN_VIEW_HIDES_HEAD = "[&:has(~_*_[data-testid=agent-channels-open-view])]:hidden"
-
-/** The Channels page of one agent: the Settings channel grid for this agent. */
+/** The Channels page of one agent: the pane's channel rows and views, on a page. */
 export const AgentChannelsScreen = ({
     workspaceId,
     projectId,
@@ -36,29 +35,41 @@ export const AgentChannelsScreen = ({
     const [viewOpen, setViewOpen] = useState(false)
     const fill = viewOpen && !phone
     return (
-        <PageLayout
-            workspaceId={workspaceId}
-            projectId={projectId}
-            title={t("agentSidebar.channels")}
-            description={t("agentPages.channels.intro", {agent})}
-            actions={<AgentBuilderButton />}
-            headClassName={OPEN_VIEW_HIDES_HEAD}
-            fillBody={fill}
-        >
-            {/* On a phone the channel rows run edge to edge. */}
-            <div
-                className={
-                    phone ? PAGE_GUTTERS_BLEED : fill ? "flex min-h-0 flex-1 flex-col" : undefined
-                }
+        <PaneToastProvider>
+            <PageLayout
+                workspaceId={workspaceId}
+                projectId={projectId}
+                width="md"
+                title={t("agentSidebar.channels")}
+                description={t("agentPages.channels.intro", {agent})}
+                actions={<AgentBuilderButton />}
+                headClassName={fill ? "hidden" : undefined}
+                fillBody={fill}
+                paneToasts
             >
-                <AgentChannels
-                    agentId={agentId}
-                    workspaceId={workspaceId}
-                    projectId={projectId}
-                    page
-                    onOpenViewChange={setViewOpen}
-                />
-            </div>
-        </PageLayout>
+                {/* The pane's 12px inset sits on the page column's line; phone rows run edge to edge. */}
+                <div
+                    className={
+                        phone
+                            ? PAGE_GUTTERS_BLEED
+                            : fill
+                              ? "-mx-3 flex min-h-0 flex-1 flex-col"
+                              : "-mx-3"
+                    }
+                >
+                    <PanePage phone={phone} features={PANE_FEATURES.agentPage}>
+                        <PaneRoot>
+                            <AgentChannels
+                                agentId={agentId}
+                                workspaceId={workspaceId}
+                                projectId={projectId}
+                                page
+                                onOpenViewChange={setViewOpen}
+                            />
+                        </PaneRoot>
+                    </PanePage>
+                </div>
+            </PageLayout>
+        </PaneToastProvider>
     )
 }

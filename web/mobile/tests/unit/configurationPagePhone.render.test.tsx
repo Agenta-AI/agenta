@@ -188,7 +188,7 @@ describe("Configuration page on a phone", () => {
         // The view's own crumb is the header: no visible page title and no switch.
         expect(host.querySelector("h1")?.closest(".hidden")).not.toBeNull()
         expect(host.querySelector('[role="radiogroup"]')).toBeNull()
-        await click("Agent")
+        await click("Configuration")
         expect(button("Bumped 0")).toBeUndefined()
         expect(host.querySelector("h1")?.closest(".hidden")).toBeNull()
         expect(host.querySelector('[role="radio"][aria-checked="true"]')?.textContent).toBe("Agent")

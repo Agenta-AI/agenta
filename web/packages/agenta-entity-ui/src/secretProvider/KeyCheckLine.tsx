@@ -6,10 +6,11 @@ import providerKeyFormCatalog from "@agenta/i18n/catalogs/entityUi.providerKeyFo
 
 import {probeFailureText} from "./providerCardText"
 import {StatusLine} from "./StatusLine"
-import type {KeyCheck} from "./useKeyCheck"
+import type {KeyCheckState} from "./useKeyCheck"
 
 export interface KeyCheckLineProps {
-    check: KeyCheck
+    state: KeyCheckState
+    onStop: () => void
     /** "refresh": the stored key fetched the list again, so the line under the list answers. */
     mode: "key" | "refresh"
     kind: string
@@ -26,7 +27,8 @@ export interface KeyCheckLineProps {
 
 /** The line under the credential fields: the check that runs, or what it answered. */
 export const KeyCheckLine = ({
-    check,
+    state,
+    onStop,
     mode,
     kind,
     title,
@@ -37,7 +39,6 @@ export const KeyCheckLine = ({
     textId,
 }: KeyCheckLineProps) => {
     const t = useT(providerKeyFormCatalog)
-    const {state} = check
     // The detail of a failed check goes to the logs; the form says what it means.
     const failure = state.phase === "failed" ? state.error : undefined
     useEffect(() => {
@@ -59,7 +60,7 @@ export const KeyCheckLine = ({
             return mode === "key" ? (
                 <StatusLine
                     tone="progress"
-                    action={{label: t("entityUi.providerKeyForm.stop"), onSelect: check.stop}}
+                    action={{label: t("entityUi.providerKeyForm.stop"), onSelect: onStop}}
                 >
                     {t("entityUi.providerKeyForm.checking", {provider: title})}
                 </StatusLine>

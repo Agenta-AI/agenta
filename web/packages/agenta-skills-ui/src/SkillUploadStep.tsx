@@ -102,6 +102,7 @@ export function SkillUploadStep({
             <DropZone
                 state={state}
                 title={t("skills.editor.uploadDrop")}
+                hint={read.kind === "idle" ? t("skills.editor.uploadOr") : undefined}
                 overLabel={t("skills.editor.uploadDropOver")}
                 browseLabel={t("skills.editor.browseFiles")}
                 multiple

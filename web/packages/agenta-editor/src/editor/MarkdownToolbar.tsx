@@ -50,6 +50,10 @@ import {
 } from "@lexical/table"
 import {$getNearestNodeOfType} from "@lexical/utils"
 import {
+    ArrowDownIcon,
+    ArrowLeftIcon,
+    ArrowRightIcon,
+    ArrowUpIcon,
     CaretDownIcon,
     CheckIcon,
     CodeBlockIcon,
@@ -68,6 +72,7 @@ import {
     TextItalicIcon,
     TextStrikethroughIcon,
     TextTIcon,
+    TrashIcon,
 } from "@phosphor-icons/react"
 import {
     $createParagraphNode,
@@ -658,37 +663,45 @@ export function MarkdownToolbar({disabled = false, align = "start"}: MarkdownToo
                             onMouseDown={keepEditorSelection}
                             onSelect={() => runTableOp(() => $insertTableRowAtSelection(false))}
                         >
+                            <ArrowUpIcon aria-hidden />
                             {t("ui.editor.insertRowAbove")}
                         </DropdownMenuItem>
                         <DropdownMenuItem
                             onMouseDown={keepEditorSelection}
                             onSelect={() => runTableOp(() => $insertTableRowAtSelection(true))}
                         >
+                            <ArrowDownIcon aria-hidden />
                             {t("ui.editor.insertRowBelow")}
                         </DropdownMenuItem>
                         <DropdownMenuItem
                             onMouseDown={keepEditorSelection}
                             onSelect={() => runTableOp(() => $insertTableColumnAtSelection(false))}
                         >
+                            <ArrowLeftIcon aria-hidden />
                             {t("ui.editor.insertColumnLeft")}
                         </DropdownMenuItem>
                         <DropdownMenuItem
                             onMouseDown={keepEditorSelection}
                             onSelect={() => runTableOp(() => $insertTableColumnAtSelection(true))}
                         >
+                            <ArrowRightIcon aria-hidden />
                             {t("ui.editor.insertColumnRight")}
                         </DropdownMenuItem>
                         <DropdownMenuSeparator />
                         <DropdownMenuItem
+                            variant="destructive"
                             onMouseDown={keepEditorSelection}
                             onSelect={() => runTableOp(() => $deleteTableRowAtSelection())}
                         >
+                            <TrashIcon aria-hidden />
                             {t("ui.editor.deleteRow")}
                         </DropdownMenuItem>
                         <DropdownMenuItem
+                            variant="destructive"
                             onMouseDown={keepEditorSelection}
                             onSelect={() => runTableOp(() => $deleteTableColumnAtSelection())}
                         >
+                            <TrashIcon aria-hidden />
                             {t("ui.editor.deleteColumn")}
                         </DropdownMenuItem>
                         <DropdownMenuItem
@@ -696,6 +709,7 @@ export function MarkdownToolbar({disabled = false, align = "start"}: MarkdownToo
                             onMouseDown={keepEditorSelection}
                             onSelect={deleteTable}
                         >
+                            <TrashIcon aria-hidden />
                             {t("ui.editor.deleteTable")}
                         </DropdownMenuItem>
                     </DropdownMenuContent>

@@ -15,6 +15,7 @@ import {personalAccountsAccessAtom} from "@agenta/entities/secret"
 import {useT} from "@agenta/i18n"
 import integrationViewsCatalog from "@agenta/i18n/catalogs/entityUi.integrationViews"
 import mcpConnectCatalog from "@agenta/i18n/catalogs/entityUi.mcpConnect"
+import {firstReadFailed} from "@agenta/shared/utils"
 import {PaneBody} from "@agenta/ui/pane"
 import {useViewTitle, type ViewProps} from "@agenta/ui/view-stack"
 import {useAtomValue, useSetAtom} from "jotai"
@@ -40,7 +41,7 @@ const McpAddViewBody = ({target, nav}: ViewProps<McpAddViewParams>) => {
     const query = useAtomValue(mcpEndpointsQueryAtom)
     const endpoints = useCustomEndpoints()
     const mcps = mcpsOf(writer.agent)
-    const failed = query.isError && !query.data
+    const failed = firstReadFailed(query)
 
     const options = useMemo<McpConnectionOption[]>(() => {
         const onAgent = new Set(mcps.flatMap((item) => slugOf(item) ?? []))
@@ -137,7 +138,7 @@ const McpAddViewBody = ({target, nav}: ViewProps<McpAddViewParams>) => {
         <PaneBody>
             <McpAddServerList
                 options={options}
-                load={query.isPending ? "loading" : failed ? "failed" : "ready"}
+                load={failed ? "failed" : query.isPending ? "loading" : "ready"}
                 retrying={query.isFetching}
                 onRefresh={() => void query.refetch()}
                 onConnectServer={connect}

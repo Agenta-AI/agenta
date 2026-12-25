@@ -34,7 +34,7 @@ export const agentMcpSection = ({
     mcpStatusFor,
 }: AgentMcpSectionParams): SectionResult => {
     const onAdd = disabled ? undefined : openAddMcpServer
-    if (!hasMcp || (mcpServers.length === 0 && !onAdd)) return false
+    if (!hasMcp || (mcpServers.length === 0 && !openAddMcpServer)) return false
     return {
         key: "mcp",
         icon: <HardDrivesIcon />,

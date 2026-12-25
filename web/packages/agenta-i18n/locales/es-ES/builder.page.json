@@ -24,7 +24,7 @@
     "readyCheck": "Busca problemas en mis agentes y automatizaciones. Revisa los últimos 7 días: sesiones fallidas, ejecuciones que se detuvieron antes de tiempo, automatizaciones que no se iniciaron y conexiones que faltan o han caducado. Para cada problema, dime qué falló, por qué y cómo arreglarlo. Arréglalo después de que lo apruebe.",
     "readyOptimize": "Optimiza {{agent}}. Escribe 3 solicitudes de prueba a partir de sus sesiones recientes, ejecútalas y revisa las respuestas. Después ejecuta las mismas solicitudes con un modelo más barato o más rápido y dime si las respuestas siguen siendo igual de buenas. Muéstrame el coste y las respuestas lado a lado antes de cambiar el modelo.",
     "pickAgent": "¿Qué agente?",
-    "agentsFailed": "No se pudieron cargar los agentes.",
+    "agentsFailed": "No se pudieron cargar los agentes",
     "searchIdeas": "Buscar ideas",
     "noIdeaMatches": "Ninguna idea coincide con «{{query}}»",
     "catAll": "Todas",
@@ -74,7 +74,9 @@
     "openItems": "Elementos abiertos",
     "hideOpenItems": "Ocultar el panel lateral",
     "privateAgent": "Solo tú puedes verlo y usarlo en Agenta.",
-    "noAccess": "No puedes abrir este elemento",
+    "agentDeleted": "Este agente se eliminó",
+    "agentDeletedLine": "Cierra esta pestaña para volver.",
+    "noAccess": "Ya no tienes acceso a este agente",
     "drives": "Volúmenes",
     "sessions": "Sesiones",
     "noSessions": "Este agente todavía no tiene sesiones.",
@@ -113,7 +115,7 @@
     "stepConnectApp": "Conectar una app",
     "noAgentsYet": "Aún no hay agentes.",
     "itemNotShownLine": "Ábrelo desde su propia página.",
-    "noAccessLine": "Se eliminó o ya no tienes acceso.",
+    "noAccessLine": "Tu rol no puede abrir este agente. Pide acceso a un propietario del espacio de trabajo.",
     "sessionRunning": "En curso",
     "tryAnotherWord": "Prueba con otra palabra.",
     "noChatMatches": "Ningún chat coincide con «{{query}}»",
@@ -126,5 +128,6 @@
     "deleteBody": "¿Eliminar «{{name}}»? No se puede deshacer.",
     "deleteUnnamed": "¿Eliminar este chat? No se puede deshacer.",
     "noLink": "Este chat todavía no tiene enlace.",
-    "chatName": "Nombre del chat"
+    "chatName": "Nombre del chat",
+    "chatActions": "Acciones del chat"
 }

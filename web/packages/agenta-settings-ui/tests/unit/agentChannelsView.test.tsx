@@ -6,6 +6,7 @@
  */
 import React, {act} from "react"
 
+import {PaneRoot, PaneShell} from "@agenta/ui/pane"
 import {createRoot, type Root} from "react-dom/client"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 
@@ -51,13 +52,17 @@ afterEach(async () => {
 const render = async (connections: ChannelConnections, extra = {}) => {
     await act(async () =>
         root.render(
-            <AgentChannelsView
-                agentId={AGENT_ID}
-                agentName={AGENT_NAME}
-                connections={connections}
-                actions={NOOP_ACTIONS}
-                {...extra}
-            />,
+            <PaneShell>
+                <PaneRoot>
+                    <AgentChannelsView
+                        agentId={AGENT_ID}
+                        agentName={AGENT_NAME}
+                        connections={connections}
+                        actions={NOOP_ACTIONS}
+                        {...extra}
+                    />
+                </PaneRoot>
+            </PaneShell>,
         ),
     )
 }
@@ -149,22 +154,25 @@ describe("AgentChannelsView", () => {
 
     it("opens the manage view in place and returns with the breadcrumb", async () => {
         await render({...EMPTY_CONNECTIONS, slack: slackHere})
+        row("slack").focus()
         await act(async () => row("slack").click())
-        const view = container.querySelector('[data-testid="agent-channels-open-view"]')!
-        expect(view.querySelector("nav")?.textContent).toContain("Channels")
-        expect(view.querySelector("nav")?.textContent).toContain("Slack")
+        expect(container.querySelector('[data-testid="agent-channels-open-view"]')).not.toBeNull()
+        expect(container.querySelector("nav")?.textContent).toContain("Channels")
+        expect(container.querySelector("nav")?.textContent).toContain("Slack")
         expect(container.querySelector('[data-testid="inner-view"]')?.textContent).toBe("slack")
-        const crumb = [...view.querySelectorAll("nav button")].find(
+        const crumb = [...container.querySelectorAll("nav button")].find(
             (button) => button.textContent === "Channels",
         ) as HTMLButtonElement
+        crumb.focus()
         await act(async () => crumb.click())
         expect(container.querySelector('[data-testid="agent-channels-open-view"]')).toBeNull()
+        expect(document.activeElement).toBe(row("slack"))
         expect(groups()).toEqual(["Connected", "Add a channel"])
     })
 
     it("on a phone covers the screen, keeps focus inside, and Escape goes back to the list", async () => {
         phone.value = true
-        await render({...EMPTY_CONNECTIONS, slack: slackHere})
+        await render({...EMPTY_CONNECTIONS, slack: slackHere}, {page: true})
         await act(async () => row("slack").click())
         const layer = document.querySelector<HTMLElement>(
             '[data-testid="agent-channels-open-view-phone"]',
@@ -194,16 +202,16 @@ describe("AgentChannelsView", () => {
 
         await act(async () => row("api").click())
         let view = container.querySelector('[data-testid="agent-channels-open-view"]')!
-        expect(view.querySelector("nav")?.textContent).toContain("API")
+        expect(container.querySelector("nav")?.textContent).toContain("API")
         expect(view.querySelector('[data-testid="api-view"]')).not.toBeNull()
-        const crumb = [...view.querySelectorAll("nav button")].find(
+        const crumb = [...container.querySelectorAll("nav button")].find(
             (button) => button.textContent === "Channels",
         ) as HTMLButtonElement
         await act(async () => crumb.click())
 
         await act(async () => row("embed").click())
         view = container.querySelector('[data-testid="agent-channels-open-view"]')!
-        expect(view.querySelector("nav")?.textContent).toContain("Embed")
+        expect(container.querySelector("nav")?.textContent).toContain("Embed")
         expect(view.querySelector('[data-testid="embed-view"]')?.textContent).toBe("list")
     })
 
@@ -215,7 +223,7 @@ describe("AgentChannelsView", () => {
 
     it("on a phone opens API over the screen", async () => {
         phone.value = true
-        await render(EMPTY_CONNECTIONS, {api: <div data-testid="api-view" />})
+        await render(EMPTY_CONNECTIONS, {page: true, api: <div data-testid="api-view" />})
         await act(async () => row("api").click())
         const layer = document.querySelector<HTMLElement>(
             '[data-testid="agent-channels-open-view-phone"]',

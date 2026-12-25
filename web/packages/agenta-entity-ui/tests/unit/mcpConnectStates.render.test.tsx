@@ -194,7 +194,6 @@ describe("an address the check refused", () => {
             await open(failed(cause))
             const field = control("Server URL") as HTMLInputElement
             expect(field.value).toBe("https://mcp.internal.acme.dev/sse")
-            expect(field.getAttribute("aria-invalid")).toBe("true")
             reasons.push(describedText(field))
         }
         expect(reasons.every(Boolean)).toBe(true)
@@ -202,12 +201,27 @@ describe("an address the check refused", () => {
         expect(button("Try again")).toBeDefined()
     })
 
-    it("shows the server's answer behind Show response, cut short", async () => {
+    it("shows the answer of a server it could not reach, cut short", async () => {
         await open(failed("unreachable", {status: 502, body: "x".repeat(5000)}))
-        await press(button("Show response"))
         const shown = document.body.textContent?.match(/x{10,}/)?.[0] ?? ""
         expect(text()).toContain("502")
+        expect(shown.length).toBeGreaterThan(0)
         expect(shown.length).toBeLessThanOrEqual(300)
+    })
+
+    it("says that it sets up the connection while a key is checked", async () => {
+        await open(state({status: "verifying", authMode: "api_key"}))
+        expect(text()).toContain("Setting up the connection…")
+        expect(button("Open the window again")).toBeUndefined()
+        expect(control("Name")).toBeFalsy()
+    })
+
+    it("keeps the answer folded when the line names the cause", async () => {
+        await open(failed("not_an_mcp_server", {status: 404, body: "no such page"}))
+        expect(text()).not.toContain("no such page")
+        await press(document.querySelector('[aria-label="Show response"]'))
+        expect(text()).toContain("no such page")
+        expect(document.querySelector('[aria-label="Hide response"]')).not.toBeNull()
     })
 })
 

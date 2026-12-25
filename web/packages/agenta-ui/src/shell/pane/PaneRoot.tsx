@@ -46,12 +46,13 @@ export interface PaneInnerViewProps extends PaneViewHeaderProps {
 }
 
 /** A view that a tab draws by itself (a channel, a session): the shared header and Escape. */
-export function PaneInnerView({crumbs, onBack, actions, menu, children}: PaneInnerViewProps) {
+export function PaneInnerView({children, ...header}: PaneInnerViewProps) {
+    const {onBack} = header
     const setHeader = useContext(InnerViewContext)
     const ref = useRef<HTMLDivElement>(null)
     // On every render: a crumb may be a node, so there is no cheap way to tell that it changed.
     useLayoutEffect(() => {
-        setHeader?.({crumbs, onBack, actions, menu})
+        setHeader?.(header)
     })
     useLayoutEffect(() => () => setHeader?.(null), [setHeader])
     // A new view takes the focus, so Escape works at once; a field that took it keeps it.
@@ -69,9 +70,7 @@ export function PaneInnerView({crumbs, onBack, actions, menu, children}: PaneInn
                 if (isFreeEscape(event)) leaveAfterContent(event, onBack)
             }}
         >
-            {setHeader ? null : (
-                <PaneViewHeader crumbs={crumbs} onBack={onBack} actions={actions} menu={menu} />
-            )}
+            {setHeader ? null : <PaneViewHeader {...header} />}
             {children}
         </div>
     )

@@ -14,6 +14,8 @@
     "backTo": "Voltar para {{title}}",
     "moreLevels": "Mostrar os níveis intermediários",
     "loadingTitle": "Carregando título",
+    "couldNotLoad": "Não foi possível carregar esta visualização",
+    "couldNotLoadNamed": "Não foi possível carregar {{name}}",
     "moreActions": "Mais ações",
     "noAccess": "Você não tem acesso",
     "noAccessHint": "Peça acesso a um administrador do projeto.",

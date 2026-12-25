@@ -41,7 +41,8 @@ export function SkillFields({draft, onChange, readOnly, showMissing, size, box}:
         <>
             <Field
                 label={t("skills.editor.description")}
-                tooltip={t("skills.editor.descriptionHint")}
+                // A phone has no tooltip.
+                tooltip={fill ? t("skills.editor.descriptionHint") : undefined}
                 counter={longDescription}
                 error={
                     longDescription
@@ -57,10 +58,10 @@ export function SkillFields({draft, onChange, readOnly, showMissing, size, box}:
                     disabled={readOnly}
                     placeholder={t("skills.editor.descriptionPlaceholder")}
                     onChange={(event) => onChange({description: event.target.value})}
-                    // Six whole lines, then it scrolls.
+                    // Three whole lines, then it scrolls; on a phone it grows with the text.
                     className={cn(
                         "field-sizing-content min-h-0 resize-none",
-                        fill && "max-h-34 overflow-y-auto",
+                        fill && "max-h-19.5 overflow-y-auto",
                     )}
                 />
             </Field>

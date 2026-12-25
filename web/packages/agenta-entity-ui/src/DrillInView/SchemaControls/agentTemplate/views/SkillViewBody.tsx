@@ -52,22 +52,36 @@ const SkillViewBody = ({params, target, nav, readOnly}: ViewProps<SkillViewParam
                 readOnly={noEdit || undefined}
             />
         )
+    /** The opened entry becomes `next`; `done` is false when another writer took it away. */
+    const replaceWith = (next: Record<string, unknown>) => {
+        let replaced = false
+        return {
+            write: (agent: Record<string, unknown>) => {
+                const now = skillsOf(agent)
+                const index = openedSkillIndex(now, key, opened)
+                if (index === -1 || isEmbedRefSkill(now[index])) return agent
+                replaced = true
+                setOpened(next)
+                return {...agent, skills: now.map((each, i) => (i === index ? next : each))}
+            },
+            done: () => replaced,
+        }
+    }
     return (
         <bridge.AgentOnlySkillBody
             entry={entry}
             title={describeSkill(entry).name}
             access={noEdit ? "read_only" : isReadOnlySkill(entry, scope) ? "locked" : "edit"}
             onReplace={(next) => {
-                let replaced = false
-                writer.update((agent) => {
-                    const now = skillsOf(agent)
-                    const index = openedSkillIndex(now, key, opened)
-                    if (index === -1 || isEmbedRefSkill(now[index])) return agent
-                    replaced = true
-                    return {...agent, skills: now.map((each, i) => (i === index ? next : each))}
-                })
-                if (replaced) setOpened(next)
-                return replaced
+                const swap = replaceWith(next)
+                writer.update(swap.write)
+                return swap.done()
+            }}
+            onSave={async (next) => {
+                const swap = replaceWith(next)
+                if (await writer.save(swap.write)) return swap.done()
+                setOpened(opened)
+                return false
             }}
         />
     )

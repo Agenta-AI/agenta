@@ -34,9 +34,9 @@
     "groupDay": "日",
     "groupNone": "なし",
     "searchFilters": "フィルターとグループを検索…",
-    "noMatchTerm": "「{{term}}」に一致するものはありません",
+    "noMatchTerm": "「{{term}}」に一致する自動化はありません",
     "noMatchFilters": "これらのフィルターに一致する自動化はありません",
-    "noMatchTermBody": "検索語を短くするか、フィルターを確認してください。フィルターもこの一覧を絞り込みます。",
+    "noMatchTermBody": "検索語を短くするか、フィルターを解除してください。",
     "noMatchFiltersBody": "この一覧のフィルターによって、すべての自動化が非表示になっています。",
     "clearSearch": "検索をクリア",
     "resetFilters": "フィルターをリセット",
@@ -44,7 +44,7 @@
     "noRuns": "実行はまだありません",
     "noRunsFilteredBody": "フィルターをリセットすると、この自動化が行ったすべての内容を確認できます。",
     "noRunsBody": "自動化が初めて実行されると、各実行がチャットとともにここに表示されます。",
-    "loadRunsFailed": "この自動化の実行を読み込めませんでした。",
+    "loadRunsFailed": "この自動化の実行を読み込めませんでした",
     "noConversation": "この実行にはチャットがありません",
     "noConversationBody": "この実行はチャットの開始まで進みませんでした。",
     "conversationUnavailable": "このチャットを開けません",
@@ -91,5 +91,8 @@
     "noEventsMatch": "「{{query}}」に一致するイベントはありません",
     "searchOnlyApp": "この検索の対象は {{app}} のみです。",
     "apps": "アプリ",
-    "changesSaved": "変更を保存しました"
+    "changesSaved": "変更を保存しました",
+    "helperSchedule": "この時刻に実行されます（UTC）。",
+    "fromLastEvent": "直近のイベントから",
+    "noEventReceived": "イベントはまだ届いていません"
 }

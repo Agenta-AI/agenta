@@ -3,7 +3,7 @@
     "statusPaused": "En pausa",
     "statusAttention": "Requiere atención",
     "typeSchedule": "Programación",
-    "typeEvent": "Evento",
+    "typeEvent": "Disparador de aplicación",
     "unknownAgent": "Agente desconocido",
     "noAgent": "Sin agente",
     "eventWhenNone": "Cuando llega su evento",

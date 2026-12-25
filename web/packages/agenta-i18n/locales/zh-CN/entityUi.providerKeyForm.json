@@ -24,5 +24,6 @@
     "theCustomEndpoint": "OpenAI 兼容端点",
     "keyHelp": "粘贴后 Agenta 会立即检查密钥。密钥会加密存储。",
     "secretHelp": "加密存储。",
-    "stopped": "检查已停止。"
+    "stopped": "检查已停止。",
+    "pasteEndpointKey": "粘贴端点密钥"
 }

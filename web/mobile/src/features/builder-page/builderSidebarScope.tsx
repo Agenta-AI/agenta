@@ -87,6 +87,7 @@ export const createBuilderSidebarScope = (
                                 },
                                 node,
                                 sessionStatusMark(row.flags?.is_running ? "running" : null),
+                                t("builder.page.chatActions"),
                             ),
                         link: builderChatHref({workspaceId, projectId, sessionId: row.session_id}),
                         prefetch: false,

@@ -34,7 +34,7 @@ export const worstStatus = (
 }
 
 const TONE = {
-    new: "success",
+    new: "default",
     edited: "info",
     invalid: "destructive",
     incomplete: "warning",

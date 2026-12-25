@@ -9,17 +9,17 @@ import {agentItemIdentity} from "@agenta/entities/workflow/commitDiff"
 import {describe, expect, it} from "vitest"
 
 import {
+    integrationItemRef,
+    integrationTargetOf,
+    removeIntegrationByRef,
+} from "../../src/DrillInView/SchemaControls/agentTemplate/configItemRef"
+import {
     partitionToolsByAccess,
     savedToolPermission,
     shownToolPermission,
     withStaleTools,
     type CatalogToolInfo,
 } from "../../src/DrillInView/SchemaControls/integrationPolicy"
-import {
-    integrationItemRef,
-    integrationTargetOf,
-    removeIntegrationByRef,
-} from "../../src/DrillInView/SchemaControls/agentTemplate/configItemRef"
 import {
     accountNameFromConnection,
     accountNameProblem,

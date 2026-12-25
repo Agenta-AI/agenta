@@ -8,6 +8,7 @@
 import {safeParseWithLogging} from "@agenta/entities/shared"
 import {retrieveWorkflowRevision} from "@agenta/entities/workflow"
 import {getSkillsClient} from "@agenta/sdk/resources"
+import {SINGLE_ATTEMPT} from "@agenta/shared/utils"
 
 import {
     skillsQueryResponseSchema,
@@ -50,7 +51,7 @@ export async function querySkills({
             // Fern narrows `order` to an enum the lenient local windowing type doesn't share.
             ...(windowing ? {windowing: windowing as never} : {}),
         },
-        {queryParams: {project_id: projectId}},
+        {queryParams: {project_id: projectId}, ...SINGLE_ATTEMPT},
     )
 
     return (
@@ -79,7 +80,7 @@ export async function querySkillReferencedBy({
 
     const data = await getSkillsClient().listSkillReferencedBy(
         {skill_id: workflowId},
-        {queryParams: {project_id: projectId}},
+        {queryParams: {project_id: projectId}, ...SINGLE_ATTEMPT},
     )
 
     const parsed = safeParseWithLogging(
@@ -110,7 +111,7 @@ export async function createSkillWorkflow({
 }: CreateSkillWorkflowParams): Promise<CreatedSkillWorkflow> {
     const data = (await getSkillsClient().createSkill(
         {skill},
-        {queryParams: {project_id: projectId}},
+        {queryParams: {project_id: projectId}, ...SINGLE_ATTEMPT},
     )) as Record<string, unknown>
     return {
         slug: typeof data?.slug === "string" ? data.slug : skill.name,
@@ -134,7 +135,7 @@ export async function scanSkillSource({
 
     const data = await getSkillsClient().scanSkillSource(
         {repo_url: repoUrl, ...(ref ? {ref} : {})},
-        {queryParams: {project_id: projectId}},
+        {queryParams: {project_id: projectId}, ...SINGLE_ATTEMPT},
     )
 
     return safeParseWithLogging(skillSourceScanResponseSchema, data, "[scanSkillSource]")
@@ -163,7 +164,7 @@ export async function importSkillSource({
             ...(ref ? {ref} : {}),
             ...(paths ? {paths} : {}),
         },
-        {queryParams: {project_id: projectId}},
+        {queryParams: {project_id: projectId}, ...SINGLE_ATTEMPT},
     )
 
     return safeParseWithLogging(skillSourceImportResponseSchema, data, "[importSkillSource]")
@@ -194,7 +195,7 @@ export async function fetchSkillRevisions({
     if (!projectId || !workflowId) return []
     const data = (await getSkillsClient().logSkillRevisions(
         {skill_id: workflowId},
-        {queryParams: {project_id: projectId}},
+        {queryParams: {project_id: projectId}, ...SINGLE_ATTEMPT},
     )) as {revisions?: Record<string, unknown>[]}
     // Filtering (no v0) and ordering are server-side; this only maps field names.
     return (data.revisions ?? [])
@@ -242,7 +243,7 @@ export async function commitSkillRevision({
             message: message || undefined,
             base_revision_id: baseRevisionId || undefined,
         },
-        {queryParams: {project_id: projectId}},
+        {queryParams: {project_id: projectId}, ...SINGLE_ATTEMPT},
     )
 }
 
@@ -273,7 +274,7 @@ export async function archiveSkill({
 }) {
     return getSkillsClient().archiveSkill(
         {skill_id: workflowId},
-        {queryParams: {project_id: projectId}},
+        {queryParams: {project_id: projectId}, ...SINGLE_ATTEMPT},
     )
 }
 
@@ -286,7 +287,7 @@ export async function unarchiveSkill({
 }) {
     return getSkillsClient().unarchiveSkill(
         {skill_id: workflowId},
-        {queryParams: {project_id: projectId}},
+        {queryParams: {project_id: projectId}, ...SINGLE_ATTEMPT},
     )
 }
 
@@ -301,7 +302,7 @@ export async function checkSkillUpdate({
     if (!projectId || !workflowId) return null
     const data = await getSkillsClient().checkSkillUpdate(
         {skill_id: workflowId},
-        {queryParams: {project_id: projectId}},
+        {queryParams: {project_id: projectId}, ...SINGLE_ATTEMPT},
     )
     return updateCheckResponseSchema.safeParse(data).data ?? null
 }
@@ -317,7 +318,7 @@ export async function applySkillUpdate({
     if (!projectId || !workflowId) return null
     const data = await getSkillsClient().applySkillUpdate(
         {skill_id: workflowId},
-        {queryParams: {project_id: projectId}},
+        {queryParams: {project_id: projectId}, ...SINGLE_ATTEMPT},
     )
     return updateApplyResponseSchema.safeParse(data).data ?? null
 }

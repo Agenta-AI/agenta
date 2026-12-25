@@ -1,6 +1,7 @@
 import {useMemo} from "react"
 
 import {rowsFromPages, useSessionList} from "@agenta/sessions/state"
+import {firstReadFailed} from "@agenta/shared/utils"
 import {atom, useAtomValue} from "jotai"
 
 import {readBuilderChats} from "./builderChatLink"
@@ -58,14 +59,15 @@ export const useBuilderChatList = ({
     })
     const pages = list.data?.pages
     // A page the server refused comes back as null; the list then failed.
-    const failed = list.isError || Boolean(pages?.some((page) => page === null))
+    const failed =
+        list.isError || firstReadFailed(list) || Boolean(pages?.some((page) => page === null))
     const rows = useMemo<BuilderChatRow[]>(() => rowsFromPages(pages), [pages])
 
     return {
         sessionIds,
         rows,
         /** Waiting for the first answer of a query that runs. */
-        pending: hasChats && list.isPending,
+        pending: hasChats && list.isPending && !failed,
         /** The rows shown answer an earlier search while this one loads. */
         refreshing: hasChats && list.isPlaceholderData,
         failed: hasChats && failed,

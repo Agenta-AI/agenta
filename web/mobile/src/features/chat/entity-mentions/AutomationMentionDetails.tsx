@@ -16,7 +16,7 @@ export const AutomationMentionDetails = ({
     fallbackName: string
     onOpen: () => void
 }) => {
-    const {automations, isLoading, isFetching, refetch} = useAutomations()
+    const {automations, isLoading, failed, retrying, refetch} = useAutomations()
     const automation = automations.find((candidate) => candidate.id === automationId)
     return (
         <EntityMentionCard
@@ -31,9 +31,9 @@ export const AutomationMentionDetails = ({
                           name: automation.name || fallbackName,
                           description: automation.description,
                       }
-                    : isLoading
+                    : isLoading && !failed
                       ? {state: "loading"}
-                      : {state: "error", retrying: isFetching, onRetry: refetch}
+                      : {state: "error", retrying, onRetry: refetch}
             }
         />
     )

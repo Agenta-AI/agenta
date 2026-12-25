@@ -5,7 +5,9 @@ import {act, cleanup, fireEvent, render, screen} from "@testing-library/react"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 
 const pages = vi.hoisted(() => ({
-    error: null as unknown,
+    failed: false,
+    retrying: false,
+    isLoading: false,
     deliveries: [] as unknown[],
     hasMore: false,
     loadingMore: false,
@@ -19,10 +21,11 @@ vi.mock("@agenta/entities/gatewayTrigger", async (importOriginal) => ({
         deliveries: pages.deliveries,
         count: pages.deliveries.length,
         isLoading: false,
-        error: null,
+        failed: false,
+        retrying: false,
         refetch: vi.fn(),
     }),
-    useTriggerDeliveryPages: () => ({...pages, isLoading: false}),
+    useTriggerDeliveryPages: () => ({...pages}),
 }))
 
 const automation = {
@@ -52,7 +55,14 @@ const reachEnd = () =>
     )
 
 beforeEach(() => {
-    Object.assign(pages, {deliveries: [], hasMore: false, loadingMore: false, error: null})
+    Object.assign(pages, {
+        deliveries: [],
+        hasMore: false,
+        loadingMore: false,
+        failed: false,
+        retrying: false,
+        isLoading: false,
+    })
     pages.loadMore.mockReset()
     pages.retry.mockReset()
     intersect = null
@@ -115,11 +125,18 @@ describe("the run history", () => {
     it("keeps the loaded runs when a page fails, and retries it", () => {
         pages.deliveries = [run(1), run(2)]
         pages.hasMore = true
-        pages.error = new Error("page 2")
+        pages.failed = true
         render(element())
         expect(screen.getAllByText(/^\d\d:\d\d/).length).toBe(2)
         fireEvent.click(screen.getByRole("button", {name: "Retry"}))
         expect(pages.retry).toHaveBeenCalledTimes(1)
+    })
+
+    it("keeps a failed first read on screen, with a busy Retry, while it reads again", () => {
+        Object.assign(pages, {failed: true, isLoading: true, retrying: true})
+        render(element())
+        expect(screen.getByRole("alert")).toBeTruthy()
+        expect(screen.getByRole("button", {name: "Retry"}).getAttribute("aria-busy")).toBe("true")
     })
 
     it("runs from the empty history, unless something blocks it", () => {
@@ -130,5 +147,13 @@ describe("the run history", () => {
         rerender(element("Save first", onRun))
         fireEvent.click(screen.getByRole("button", {name: "Run now"}))
         expect(onRun).toHaveBeenCalledTimes(1)
+    })
+
+    it("puts a run with no readable date last, under Earlier", () => {
+        pages.deliveries = [{...run(1), id: "bad", created_at: "not a date"}, run(2)]
+        render(element())
+        const headings = screen.getAllByRole("heading").map((heading) => heading.textContent)
+        expect(headings).toHaveLength(2)
+        expect(headings[1]).toBe("Earlier")
     })
 })

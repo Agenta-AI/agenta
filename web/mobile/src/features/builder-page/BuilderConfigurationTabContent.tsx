@@ -8,6 +8,7 @@ import {AgentConfigSkeleton, BUILDER_CONFIG_SCOPE} from "@agenta/entity-ui/drill
 import {useT} from "@agenta/i18n"
 import agentLayoutHeaderCatalog from "@agenta/i18n/catalogs/agentLayout.header"
 import schemaControlsCatalog from "@agenta/i18n/catalogs/entityUi.schemaControls"
+import {firstReadFailed} from "@agenta/shared/utils"
 import {PaneBody} from "@agenta/ui/pane"
 import {useAtomValue} from "jotai"
 
@@ -17,16 +18,17 @@ import {ConfigPane} from "../chat/ConfigPane"
 
 import {ConfigSectionScreen} from "./ConfigSectionScreen"
 import {PaneLoadFailed} from "./PaneLoadFailed"
+import {ReportPaneView} from "./ReportPaneView"
 
 /**
  * The load error shows only while no revision is loaded: a failed background refetch keeps the
  * host, and the edits open in it, on screen.
  */
 export const builderConfigLoadFailed = (query: {
-    data?: string | null
-    isError: boolean
+    data: string | null | undefined
     isPending: boolean
-}): boolean => !query.data && (query.isError || !query.isPending)
+    errorUpdateCount: number
+}): boolean => firstReadFailed(query) || (!query.data && !query.isPending)
 
 /**
  * The Configuration tab: the builder's own configuration in the shared config pane. The builder's
@@ -68,13 +70,16 @@ export const BuilderConfigurationTabContent = ({
         >
             {(section) =>
                 revisionId ? (
-                    <ConfigSectionScreen
-                        section={section.shown}
-                        rootTitle={t("agentLayout.header.configuration")}
-                        onBack={section.close}
-                    >
-                        <ConfigPane entityId={revisionId} />
-                    </ConfigSectionScreen>
+                    <>
+                        <ReportPaneView section={section.shown !== null} />
+                        <ConfigSectionScreen
+                            section={section.shown}
+                            rootTitle={t("agentLayout.header.configuration")}
+                            onBack={section.close}
+                        >
+                            <ConfigPane entityId={revisionId} />
+                        </ConfigSectionScreen>
+                    </>
                 ) : (
                     <PaneBody>
                         <AgentConfigSkeleton />

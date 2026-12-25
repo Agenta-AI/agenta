@@ -22,7 +22,7 @@ export {PaneShell, type PaneShellProps} from "./PaneShell"
 export {usePaneAnnounce, type PaneAnnounce} from "./PaneAnnouncer"
 export {PaneBar, type PaneAddMenu, type PaneBarProps} from "./PaneBar"
 export {paneTabId} from "./PaneTabButton"
-export {PaneSaveIndicator, usePaneSaveToast} from "./PaneSaveIndicator"
+export {PaneSaveIndicator, PaneSaveToast} from "./PaneSaveIndicator"
 export {PaneIconButton, type PaneIconButtonProps} from "./PaneIconButton"
 export {PaneSegments, type PaneSegment, type PaneSegmentsProps} from "./PaneSegments"
 export {PaneViewHeader, type PaneViewHeaderProps} from "./PaneViewHeader"
@@ -49,6 +49,13 @@ export {
     type SearchMenuList,
     type SearchMenuRow,
 } from "./PaneSearchMenu"
-export {usePaneToast, type PaneToast, type PaneToastInput} from "./PaneToaster"
+export {
+    PaneToaster,
+    PaneToastProvider,
+    usePaneFoot,
+    usePaneToast,
+    type PaneToast,
+    type PaneToastInput,
+} from "./PaneToaster"
 export {useScopeBadge} from "./useScopeBadge"
 export {RightPane, RightPaneHost, type RightPaneHostProps, type RightPaneProps} from "./RightPane"

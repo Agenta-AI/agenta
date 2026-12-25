@@ -8,13 +8,15 @@ import {CircleNotchIcon, WarningCircleIcon} from "@phosphor-icons/react"
 import {SimpleTooltip} from "../../composed/feedback/simple-tooltip"
 import {Button} from "../../primitives/button"
 
+import {usePaneLayout} from "./layoutContext"
+import {isNarrowPane} from "./paneMode"
 import {usePaneToast} from "./PaneToaster"
 import type {PaneSaveStatus} from "./types"
 
 const TOAST_ID = "pane-save"
 
 /** A failed save shows one toast with Retry, which stays until a save works. */
-export function usePaneSaveToast(status: PaneSaveStatus): void {
+function usePaneSaveToast(status: PaneSaveStatus): void {
     const t = useT(commonCatalog)
     // Another item's bar has its own status: this one's toast leaves with it.
     const {show, dismiss} = usePaneToast(TOAST_ID)
@@ -40,10 +42,18 @@ export function usePaneSaveToast(status: PaneSaveStatus): void {
     }, [reason, status.kind, retryLabel, show, dismiss])
 }
 
+/** The toast alone, for a page with no pane bar. */
+export function PaneSaveToast({status}: {status: PaneSaveStatus}) {
+    usePaneSaveToast(status)
+    return null
+}
+
 /** Saving, or "Not saved" as a button that tries again, with the toast. At rest it draws nothing. */
 export function PaneSaveIndicator({status}: {status: PaneSaveStatus}) {
     const t = useT(paneCatalog)
     usePaneSaveToast(status)
+    // No room for the words in a narrow pane.
+    const words = isNarrowPane(usePaneLayout()) ? "sr-only" : undefined
     switch (status.kind) {
         case "saved":
             return null
@@ -54,7 +64,7 @@ export function PaneSaveIndicator({status}: {status: PaneSaveStatus}) {
                     className="flex shrink-0 items-center gap-1.5 px-1 text-meta text-muted-foreground"
                 >
                     <CircleNotchIcon aria-hidden className="size-3.5 animate-spin" />
-                    {t("ui.pane.saving")}
+                    <span className={words}>{t("ui.pane.saving")}</span>
                 </span>
             )
         case "failed":
@@ -68,7 +78,7 @@ export function PaneSaveIndicator({status}: {status: PaneSaveStatus}) {
                         onClick={status.onRetry}
                     >
                         <WarningCircleIcon aria-hidden />
-                        {t("ui.pane.notSaved")}
+                        <span className={words}>{t("ui.pane.notSaved")}</span>
                     </Button>
                 </SimpleTooltip>
             )

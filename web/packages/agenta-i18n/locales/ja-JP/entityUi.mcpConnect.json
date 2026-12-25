@@ -57,5 +57,6 @@
     "onThisAgent": "このエージェント",
     "tryAnotherName": "別の名前を試してください。",
     "reachable": "到達可能",
-    "copied": "コピーしました"
+    "copied": "コピーしました",
+    "hideResponse": "レスポンスを非表示"
 }

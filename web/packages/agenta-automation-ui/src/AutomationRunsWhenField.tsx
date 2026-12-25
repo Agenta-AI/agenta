@@ -56,11 +56,9 @@ export const AutomationRunsWhenField = ({
         setOpen(false)
     }
 
-    const helper = !automation.isActive
-        ? t("automations.editor.helperPaused")
-        : isSchedule
-          ? undefined
-          : t("automations.editor.helperEvent")
+    const helper = isSchedule
+        ? t("automations.editor.helperSchedule")
+        : t("automations.editor.helperEvent")
     const scheduleError =
         isSchedule && !schedule.validation.valid ? schedule.validation.error : undefined
     const fieldError = error ?? scheduleError

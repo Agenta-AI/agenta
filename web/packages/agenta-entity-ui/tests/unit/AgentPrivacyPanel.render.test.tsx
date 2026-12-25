@@ -185,7 +185,8 @@ describe("AgentPrivacyPanel", () => {
         await transferToBob()
         await findByText("", '[role="alert"]')
         expect(text()).toContain("Bob Weber is no longer a member")
-        expect((byText("Transfer", "button") as HTMLButtonElement).disabled).toBe(true)
+        // Off but focusable: the closed question gives the focus back to it.
+        expect(byText("Transfer", "button")?.getAttribute("aria-disabled")).toBe("true")
 
         await click(byText("Cancel", "button"))
         await transferToBob()

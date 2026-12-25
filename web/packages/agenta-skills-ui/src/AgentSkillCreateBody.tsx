@@ -171,8 +171,18 @@ export function AgentSkillCreateBody({
                     onChange={setDraft}
                     busyReason={flow.busy ? t("skills.editor.creating") : undefined}
                     showMissing={flow.attempted}
-                    notices={
+                    notices={error}
+                    hero={
                         <>
+                            <SkillHero
+                                name={draft.name}
+                                edit={{
+                                    onChange: (name) => setDraft({...draft, name}),
+                                    disabled: flow.busy,
+                                    autoFocus: !draft.name,
+                                    showMissing: flow.attempted,
+                                }}
+                            />
                             {flow.duplicate ? (
                                 <Banner tone="warning">
                                     {t("skills.page.duplicateNew", {
@@ -181,19 +191,7 @@ export function AgentSkillCreateBody({
                                     })}
                                 </Banner>
                             ) : null}
-                            {error}
                         </>
-                    }
-                    hero={
-                        <SkillHero
-                            name={draft.name}
-                            edit={{
-                                onChange: (name) => setDraft({...draft, name}),
-                                disabled: flow.busy,
-                                autoFocus: !draft.name,
-                                showMissing: flow.attempted,
-                            }}
-                        />
                     }
                 />
             )

@@ -1,7 +1,6 @@
 import {useState} from "react"
 
 import {useT} from "@agenta/i18n"
-import configItemsCatalog from "@agenta/i18n/catalogs/entityUi.configItems"
 import instructionsViewCatalog from "@agenta/i18n/catalogs/entityUi.instructionsView"
 import {PaneBody, PaneLoadView} from "@agenta/ui/pane"
 import {useViewForm, useViewTitle, type ViewProps} from "@agenta/ui/view-stack"
@@ -20,7 +19,7 @@ const textOf = (agent: Record<string, unknown>): string => {
 
 /** Edits a copy of AGENTS.md. Save writes it to the agent; auto-save then saves the version. */
 const InstructionsViewBody = ({target}: ViewProps<InstructionsViewParams>) => {
-    const t = useT(instructionsViewCatalog, configItemsCatalog)
+    const t = useT(instructionsViewCatalog)
     const writer = useAgentConfigWriter(target.kind === "agent_draft" ? target.revisionId : "")
     // The person's text and the text it started from: with no edits the view follows the configuration.
     const [edit, setEdit] = useState<{base: string; text: string} | null>(null)
@@ -32,9 +31,8 @@ const InstructionsViewBody = ({target}: ViewProps<InstructionsViewParams>) => {
         dirty: draft !== base,
         blocked: null,
         actionRow: writer.readOnly ? false : undefined,
-        leaveDescription: t("entityUi.configItems.saveOrDiscardDraft"),
         save: async () =>
-            writer.update((agent) => ({
+            writer.save((agent) => ({
                 ...agent,
                 instructions: {...asObj(agent.instructions), agents_md: draft},
             })),
@@ -56,6 +54,7 @@ const InstructionsViewBody = ({target}: ViewProps<InstructionsViewParams>) => {
                             onChange={(next) => setEdit({base, text: next})}
                             disabled={writer.readOnly}
                             autoFocus={!writer.readOnly}
+                            inForm
                             view="rendered"
                             grow
                             loadingSkeleton={<MarkdownEditorSkeleton />}

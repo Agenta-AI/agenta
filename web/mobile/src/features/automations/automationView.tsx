@@ -6,9 +6,8 @@ import {
 } from "@agenta/automation-ui"
 import type {TriggerDelivery} from "@agenta/entities/gatewayTrigger"
 import {ItemHeroSkeleton} from "@agenta/ui/composed"
-import {PaneBody} from "@agenta/ui/pane"
+import {lazyPaneContent, PaneBody} from "@agenta/ui/pane"
 import {defineView} from "@agenta/ui/view-stack"
-import dynamic from "next/dynamic"
 
 interface AutomationAddress {
     automationId: string
@@ -32,9 +31,9 @@ export interface AutomationViewParams extends AutomationAddress {
 export const automationView = defineView<AutomationViewParams>({
     id: "automations.automation",
     apply: "on_save",
-    Component: dynamic(() => import("./AutomationViewBody"), {
-        ssr: false,
-        loading: () => (
+    Component: lazyPaneContent({
+        load: () => import("./AutomationViewBody").then((m) => m.default),
+        Loading: () => (
             <PaneBody>
                 <AutomationViewSkeleton />
             </PaneBody>
@@ -62,9 +61,9 @@ export interface AutomationNewViewParams {
 export const automationNewView = defineView<AutomationNewViewParams>({
     id: "automations.new",
     apply: "on_save",
-    Component: dynamic(() => import("./AutomationNewViewBody"), {
-        ssr: false,
-        loading: () => (
+    Component: lazyPaneContent({
+        load: () => import("./AutomationNewViewBody").then((m) => m.default),
+        Loading: () => (
             <PaneBody>
                 <AutomationViewSkeleton />
             </PaneBody>
@@ -83,9 +82,9 @@ export const automationRunHistoryView = defineView<AutomationRunHistoryViewParam
     id: "automations.runHistory",
     apply: "immediate",
     actionRow: false,
-    Component: dynamic(() => import("./AutomationRunHistoryViewBody"), {
-        ssr: false,
-        loading: () => (
+    Component: lazyPaneContent({
+        load: () => import("./AutomationRunHistoryViewBody").then((m) => m.default),
+        Loading: () => (
             <PaneBody>
                 <AutomationRunHistorySkeleton />
             </PaneBody>
@@ -107,9 +106,9 @@ export const automationRunView = defineView<AutomationRunViewParams>({
     id: "automations.run",
     apply: "immediate",
     actionRow: false,
-    Component: dynamic(() => import("./AutomationRunViewBody"), {
-        ssr: false,
-        loading: () => (
+    Component: lazyPaneContent({
+        load: () => import("./AutomationRunViewBody").then((m) => m.default),
+        Loading: () => (
             <PaneBody>
                 <ItemHeroSkeleton />
             </PaneBody>

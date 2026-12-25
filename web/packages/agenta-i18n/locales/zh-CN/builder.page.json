@@ -24,7 +24,7 @@
     "readyCheck": "检查我的 Agent 和自动化有没有问题。查看最近 7 天：失败的会话、提前停止的运行、没有启动的自动化，以及缺失或已过期的连接。对每个问题，告诉我哪里出了问题、原因以及如何修复。经我批准后再修复。",
     "readyOptimize": "优化 {{agent}}。根据它最近的会话写 3 个测试请求，运行它们并检查回答。然后用更便宜或更快的模型运行相同的请求，告诉我回答是否同样好。修改模型之前，把成本和回答并排给我看。",
     "pickAgent": "哪个 Agent？",
-    "agentsFailed": "无法加载 Agent。",
+    "agentsFailed": "无法加载 Agent",
     "searchIdeas": "搜索创意",
     "noIdeaMatches": "没有与“{{query}}”匹配的创意",
     "catAll": "全部",
@@ -74,7 +74,9 @@
     "openItems": "打开的项目",
     "hideOpenItems": "隐藏侧边窗格",
     "privateAgent": "只有你可以在 Agenta 中查看和使用它。",
-    "noAccess": "你无法打开此项目",
+    "agentDeleted": "此 Agent 已被删除",
+    "agentDeletedLine": "关闭此标签页即可返回。",
+    "noAccess": "你不再有权访问此 Agent",
     "drives": "存储卷",
     "sessions": "会话",
     "noSessions": "这个 Agent 还没有会话。",
@@ -111,7 +113,7 @@
     "stepConnectApp": "连接应用",
     "noAgentsYet": "还没有 Agent。",
     "itemNotShownLine": "请在它自己的页面中打开。",
-    "noAccessLine": "它已被删除，或你不再有访问权限。",
+    "noAccessLine": "你的角色无法打开此 Agent。请向工作区所有者申请访问权限。",
     "sessionRunning": "运行中",
     "tryAnotherWord": "换个词试试。",
     "noChatMatches": "没有与“{{query}}”匹配的对话",
@@ -124,5 +126,6 @@
     "deleteBody": "删除“{{name}}”？此操作无法撤销。",
     "deleteUnnamed": "删除此对话？此操作无法撤销。",
     "noLink": "此对话还没有链接。",
-    "chatName": "对话名称"
+    "chatName": "对话名称",
+    "chatActions": "聊天操作"
 }

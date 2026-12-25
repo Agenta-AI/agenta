@@ -20,9 +20,11 @@ import {
 import {Popover, PopoverContent, PopoverTrigger} from "../../primitives/popover"
 
 import {usePaneFeatures} from "./features"
-import {useIsPanePhone} from "./layoutContext"
+import {useIsPanePhone, usePaneLayout} from "./layoutContext"
 import {PANE} from "./pane-metrics"
 import {PaneIconButton} from "./PaneIconButton"
+import {isNarrowPane} from "./paneMode"
+import {asMenuItem, PaneMoreMenu} from "./PaneMoreMenu"
 import {PaneSaveIndicator} from "./PaneSaveIndicator"
 import {PaneTabStrip} from "./PaneTabStrip"
 import type {PaneAction, PaneMenuItem, PaneSaveStatus, PaneTab} from "./types"
@@ -67,15 +69,36 @@ export function PaneBar<Id extends string>({
     const features = usePaneFeatures()
     const phone = useIsPanePhone()
     const full = features.fullScreen && features.wideLayout && !phone ? fullScreen : undefined
+    const fullLabel = full?.on ? t("ui.pane.exitFullScreen") : t("ui.pane.fullScreen")
+    const fullGlyph = full?.on ? (
+        <ArrowsInSimpleIcon aria-hidden />
+    ) : (
+        <ArrowsOutSimpleIcon aria-hidden />
+    )
     const fullIcon = full ? (
-        <PaneIconButton
-            label={full.on ? t("ui.pane.exitFullScreen") : t("ui.pane.fullScreen")}
-            pressed={full.on}
-            onClick={full.onToggle}
-        >
-            {full.on ? <ArrowsInSimpleIcon aria-hidden /> : <ArrowsOutSimpleIcon aria-hidden />}
+        <PaneIconButton label={fullLabel} pressed={full.on} onClick={full.onToggle}>
+            {fullGlyph}
         </PaneIconButton>
     ) : null
+    // A narrow pane keeps the first action and moves the rest into the ··· menu.
+    const folds = isNarrowPane(usePaneLayout()) && actions.length > 0
+    const shown = folds ? actions.slice(0, 1) : actions
+    const rows: PaneMenuItem[] = folds
+        ? [
+              ...actions.slice(1).map(asMenuItem),
+              ...(full
+                  ? [
+                        {
+                            key: "full-screen",
+                            label: fullLabel,
+                            icon: fullGlyph,
+                            onSelect: full.onToggle,
+                        },
+                        ...(full.menu ?? []),
+                    ]
+                  : []),
+          ]
+        : []
     const bar = useRef<HTMLDivElement>(null)
     return (
         <div
@@ -106,7 +129,7 @@ export function PaneBar<Id extends string>({
                 ) : null}
             </div>
             {saveStatus ? <PaneSaveIndicator status={saveStatus} /> : null}
-            {actions.map((action) => (
+            {shown.map((action) => (
                 <PaneIconButton
                     key={action.key}
                     label={action.label}
@@ -117,7 +140,9 @@ export function PaneBar<Id extends string>({
                     {action.icon}
                 </PaneIconButton>
             ))}
-            {full?.menu?.length ? (
+            {rows.length > 0 ? (
+                <PaneMoreMenu items={rows} />
+            ) : full?.menu?.length ? (
                 <HoverMenuIcon items={full.menu}>{fullIcon}</HoverMenuIcon>
             ) : (
                 fullIcon

@@ -9,6 +9,7 @@ import {
     PhoneSectionsContext,
     type PhoneSectionsApi,
 } from "../../src/DrillInView/SchemaControls/agentTemplate/phoneSections"
+import {integrationsSection} from "../../src/DrillInView/SchemaControls/agentTemplate/sections/IntegrationsSection"
 import type {AgentTemplateSectionDescriptor} from "../../src/DrillInView/SchemaControls/agentTemplate/sections/types"
 import {
     SectionMarksContext,
@@ -102,6 +103,33 @@ describe("on a phone", () => {
         expect(byText("skill rows")).toBeTruthy()
         await click(addButton())
         expect(addSkill).toHaveBeenCalledOnce()
+    })
+})
+
+describe("an empty Integrations section", () => {
+    const section = (disabled: boolean, openAddIntegration: (() => void) | undefined) =>
+        integrationsSection({
+            t: ((key: string) => key) as never,
+            hasTools: true,
+            disabled,
+            openAddIntegration,
+            tools: [],
+            integrationRows: [],
+            toolStatusFor: () => undefined,
+            gatewayToolsEnabled: true,
+            openIntegrationRow: vi.fn(),
+            openToolItem: vi.fn(),
+            askRemoveIntegration: vi.fn(),
+        })
+
+    it("stays for a viewer, with no way to add", () => {
+        const shown = section(true, vi.fn())
+        expect(shown && shown.key).toBe("tools")
+        expect(shown && shown.add).toBeUndefined()
+    })
+
+    it("does not show where the host has no integrations", () => {
+        expect(section(false, undefined)).toBe(false)
     })
 })
 

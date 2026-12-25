@@ -7,8 +7,9 @@ import commonCatalog from "@agenta/i18n/catalogs/common"
 import driveFormCatalog from "@agenta/i18n/catalogs/entityUi.driveForm"
 import {projectIdAtom} from "@agenta/shared/state"
 import {slugifyBase} from "@agenta/shared/utils"
+import {AutosizeTextarea} from "@agenta/ui/composed"
 import {usePaneToast} from "@agenta/ui/pane"
-import {Field, Input, Textarea} from "@agenta/ui/ui"
+import {Field, Input} from "@agenta/ui/ui"
 import {useAtomValue} from "jotai"
 
 import {FormDialog} from "../shared/FormDialog"
@@ -133,8 +134,8 @@ export const DriveFormDialog = ({mount, onSaved, onClosed}: DriveFormDialogProps
                     />
                 </div>
                 <Field label={t("entityUi.driveForm.description")} optional>
-                    <Textarea
-                        rows={2}
+                    <AutosizeTextarea
+                        autoSize={{minRows: 1}}
                         value={description}
                         onChange={(event) => setDescription(event.target.value)}
                     />

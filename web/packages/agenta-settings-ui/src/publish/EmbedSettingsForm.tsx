@@ -3,6 +3,7 @@ import {useId, useState} from "react"
 import {useT, type CatalogKey} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import publishCatalog from "@agenta/i18n/catalogs/publish"
+import {SINGLE_ATTEMPT} from "@agenta/shared/utils"
 import {getInitials} from "@agenta/ui/components/presentational"
 import {CopyTooltip, LoadingButton, Segmented} from "@agenta/ui/composed"
 import {PaneFooter} from "@agenta/ui/pane"
@@ -63,7 +64,7 @@ export const EmbedSettingsForm = ({
 }: AgentEmbedPanelProps & {embed: Embed; queryKey: QueryKey}) => {
     const t = useT(commonCatalog, publishCatalog)
     const queryClient = useQueryClient()
-    const scope = {queryParams: {project_id: projectId}}
+    const scope = {queryParams: {project_id: projectId}, ...SINGLE_ATTEMPT}
     const ids = {
         name: useId(),
         origins: useId(),

@@ -165,7 +165,7 @@ const AgentVersionHistoryViewBody = ({params, nav}: ViewProps<AgentVersionHistor
         >
             {(versions) =>
                 versions.length ? (
-                    <ListGroup aria-label={t("playground.versionHistory.title")}>
+                    <ListGroup aria-label={t("playground.versionHistory.title")} lines={2}>
                         {versions.map((row, position) => (
                             <ListRow
                                 key={row.id}

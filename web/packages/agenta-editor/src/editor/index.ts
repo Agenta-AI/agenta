@@ -74,6 +74,7 @@ export {tryParsePartialJson, safeJson5Parse} from "@agenta/shared/utils"
 
 // Markdown utilities
 export {TOGGLE_MARKDOWN_VIEW, SET_MARKDOWN_VIEW} from "./plugins/markdown/commands"
+export {TabLeavesPlugin} from "./plugins/markdown/TabLeavesPlugin"
 export {ON_CHANGE_COMMAND} from "./plugins/markdown/commands"
 export {
     $convertToMarkdownStringCustom,

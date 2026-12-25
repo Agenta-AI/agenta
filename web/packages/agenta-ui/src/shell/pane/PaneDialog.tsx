@@ -1,4 +1,4 @@
-import {useRef, type ReactNode} from "react"
+import {useLayoutEffect, useRef, type ReactNode} from "react"
 
 import {Banner} from "../../composed/feedback/banner"
 import {cn} from "../../foundation/utils/cn"
@@ -16,6 +16,12 @@ import {SheetHandle, useSheetDrag} from "../../primitives/menu-sheet"
 import {usePaneLayout} from "./layoutContext"
 import {isNarrowPane} from "./paneMode"
 
+export interface PaneDialogProblem {
+    /** "warning": a value must change first. "destructive": an action failed. */
+    tone: "warning" | "destructive"
+    text: string
+}
+
 /** A question of the pane; `PaneConfirmDialog` when it has one action. Centred in the pane, or a bottom sheet on a phone. */
 export function PaneDialog({
     open,
@@ -24,6 +30,7 @@ export function PaneDialog({
     description,
     problem,
     footer,
+    closable = false,
     testId,
 }: {
     open: boolean
@@ -31,10 +38,12 @@ export function PaneDialog({
     onClose: () => void
     title: string
     description?: ReactNode
-    /** Takes the place of the description, so the dialog keeps its height. */
-    problem?: string
+    /** A banner under the description. The dialog keeps its top edge: only the buttons move. */
+    problem?: PaneDialogProblem
     /** Buttons in reading order; the primary last. A sheet shows the primary first. */
     footer: ReactNode
+    /** A × that closes it, for a question whose Cancel does the same. A sheet has its handle. */
+    closable?: boolean
     testId?: string
 }) {
     const layout = usePaneLayout()
@@ -52,32 +61,44 @@ export function PaneDialog({
     }
     const sheetRef = useRef<HTMLDivElement>(null)
     const noScrim = useRef<HTMLDivElement>(null)
+    const top = useRef(0)
+    useLayoutEffect(() => {
+        const node = sheetRef.current
+        if (!node || phone) return
+        if (problem) {
+            node.style.alignSelf = "flex-start"
+            node.style.marginTop = `${top.current}px`
+            return
+        }
+        node.style.alignSelf = node.style.marginTop = ""
+        const box = node.parentElement
+        if (box)
+            top.current = Math.max(
+                0,
+                node.offsetTop - parseFloat(getComputedStyle(box).paddingTop || "0"),
+            )
+    })
     useSheetDrag(open && phone, sheetRef, noScrim, onClose)
     return (
         <AlertDialog open={open} onOpenChange={(next) => (next ? undefined : onClose())}>
             <AlertDialogContent
                 ref={sheetRef}
                 data-testid={testId}
-                onOverlayClick={onClose}
+                onOutsideClick={onClose}
+                showCloseButton={closable && !phone}
                 onFocusLost={focusView}
                 data-pane-sheet={phone ? "" : undefined}
                 // Radix names its own description only when the prop is absent.
-                {...(description || problem ? {} : {"aria-describedby": ""})}
+                {...(description ? {} : {"aria-describedby": ""})}
                 className={cn(
                     phone &&
                         "max-w-none rounded-b-none rounded-t-xl pb-[calc(20px+env(safe-area-inset-bottom,0px))] pt-7",
                 )}
             >
                 {phone ? <SheetHandle /> : null}
-                <AlertDialogHeader>
+                <AlertDialogHeader className={closable && !phone ? "pr-8" : undefined}>
                     <AlertDialogTitle>{title}</AlertDialogTitle>
-                    {problem ? (
-                        <AlertDialogDescription asChild>
-                            <div className="py-1">
-                                <Banner tone="destructive">{problem}</Banner>
-                            </div>
-                        </AlertDialogDescription>
-                    ) : typeof description === "string" ? (
+                    {typeof description === "string" ? (
                         <AlertDialogDescription>{description}</AlertDialogDescription>
                     ) : description ? (
                         <AlertDialogDescription asChild>
@@ -85,6 +106,7 @@ export function PaneDialog({
                         </AlertDialogDescription>
                     ) : null}
                 </AlertDialogHeader>
+                {problem ? <Banner tone={problem.tone}>{problem.text}</Banner> : null}
                 <AlertDialogFooter
                     className={cn(
                         phone && "bg-transparent border-0 mb-0 pb-0",

@@ -4,7 +4,6 @@
     "other": "Otro",
     "oldFormatTag": "Formato antiguo",
     "noIntegrationsYet": "Conecta una app que el agente pueda usar.",
-    "saveOrDiscardDraft": "¿Guardar los cambios en este borrador del agente o descartarlos?",
     "openAgent": "Abrir agente",
     "loadingAgentConfig": "Cargando la configuración del agente",
     "removeName": "Quitar {{name}}",

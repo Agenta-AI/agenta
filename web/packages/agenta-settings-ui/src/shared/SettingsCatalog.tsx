@@ -154,11 +154,11 @@ const SkeletonRow = () => (
 const skeletonRows = (count: number) =>
     Array.from({length: count}, (_, index) => <SkeletonRow key={`skeleton-${index}`} />)
 
-/** A group's heading while it loads, the label's width roughly. */
-const SkeletonGroup = ({rows}: {rows: number}) => (
+/** The loading shape of one catalog group: its heading, then its rows. */
+export const SettingsCatalogSkeleton = ({rows, list = false}: {rows: number; list?: boolean}) => (
     <section className="flex flex-col gap-3" aria-hidden>
         <SkeletonBlock active className="h-4.5 w-24 rounded-sm" />
-        <div className={ROW_GRID}>{skeletonRows(rows)}</div>
+        <div className={list ? "flex flex-col gap-2" : ROW_GRID}>{skeletonRows(rows)}</div>
     </section>
 )
 
@@ -252,8 +252,8 @@ export const SettingsCatalog = ({
             {loading ? (
                 // The page's own shape: what is connected, then what is available.
                 <div className="flex flex-col gap-8">
-                    <SkeletonGroup rows={4} />
-                    <SkeletonGroup rows={6} />
+                    <SettingsCatalogSkeleton rows={4} />
+                    <SettingsCatalogSkeleton rows={6} />
                 </div>
             ) : shown.length === 0 && !after ? (
                 empty

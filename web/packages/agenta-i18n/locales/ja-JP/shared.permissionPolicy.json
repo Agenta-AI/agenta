@@ -1,10 +1,10 @@
 {
     "allowAll": "すべて許可",
-    "allowAllHelp": "すべてのツールを確認なしで実行",
+    "allowAllHelp": "すべてのツールが確認なしで実行されます。",
     "allowReads": "読み取りを許可",
-    "allowReadsHelp": "読み取りは実行、書き込みは確認",
-    "ask": "確認する",
-    "askHelp": "すべてのツールコールを人が承認",
+    "allowReadsHelp": "読み取りは実行され、書き込みは確認を求めます。",
     "denyAll": "すべて拒否",
-    "denyAllHelp": "すべてのツールコールを拒否"
+    "denyAllHelp": "すべてのツール呼び出しを拒否します。",
+    "askAll": "すべて確認",
+    "askAllHelp": "すべてのツール呼び出しを承認します。"
 }

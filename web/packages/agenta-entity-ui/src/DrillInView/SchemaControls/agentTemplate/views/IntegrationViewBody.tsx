@@ -50,6 +50,7 @@ const IntegrationViewBody = ({params, target, nav}: ViewProps<IntegrationViewPar
         setIntegrationAccountName,
         setIntegrationPermissions,
         setIntegrationToolPermission,
+        conversionOf,
     } = useAgentTools({config: writer.agent, onChange})
     // The entry's key holds its account name, so a rename moves the key: the view's params follow
     // it, so every action and the builder's open-item context use the new key.
@@ -169,8 +170,10 @@ const IntegrationViewBody = ({params, target, nav}: ViewProps<IntegrationViewPar
     const noOwnAccount =
         eachPerson &&
         access === "on" &&
+        personal !== null &&
         personalConnectionsFor(personal, integrationTarget).length === 0
     const {entry} = row
+    const convert = entry || writer.readOnly ? undefined : conversionOf(integrationTarget)
     return (
         <PaneBody>
             {writer.readOnly ? <ReadOnlyAgentBanner /> : null}
@@ -215,7 +218,23 @@ const IntegrationViewBody = ({params, target, nav}: ViewProps<IntegrationViewPar
                     />
                 </>
             ) : (
-                <Banner tone="info">{t("entityUi.integrationViews.oldFormatFix")}</Banner>
+                <Banner
+                    tone="info"
+                    actions={
+                        convert && [
+                            {
+                                label: t("entityUi.integrationViews.oldFormatConvert"),
+                                onSelect: convert,
+                            },
+                        ]
+                    }
+                >
+                    {t(
+                        convert
+                            ? "entityUi.integrationViews.oldFormatConvertHint"
+                            : "entityUi.integrationViews.oldFormatFix",
+                    )}
+                </Banner>
             )}
             {removeDialog}
         </PaneBody>

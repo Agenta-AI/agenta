@@ -42,7 +42,7 @@ const BuildKitViewBody = ({target}: ViewProps<AdvancedViewParams>) => {
                         tools,
                         empty: {title: t("entityUi.buildKit.noBuildKitTools")},
                     }}
-                    denyIsRed={false}
+                    ownTools
                     disabled={off}
                     toolsDisabled={!state.enabled}
                     valueOf={(row) => {

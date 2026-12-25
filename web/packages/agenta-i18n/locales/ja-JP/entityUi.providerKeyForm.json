@@ -24,5 +24,6 @@
     "theCustomEndpoint": "OpenAI 互換エンドポイント",
     "keyHelp": "キーを貼り付けると Agenta がすぐに確認します。キーは暗号化して保存されます。",
     "secretHelp": "暗号化して保存されます。",
-    "stopped": "確認を停止しました。"
+    "stopped": "確認を停止しました。",
+    "pasteEndpointKey": "エンドポイントのキーを貼り付けてください"
 }

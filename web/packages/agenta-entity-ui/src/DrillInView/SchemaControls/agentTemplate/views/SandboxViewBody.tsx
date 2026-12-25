@@ -1,5 +1,5 @@
 import {workflowMolecule} from "@agenta/entities/workflow"
-import {useT} from "@agenta/i18n"
+import {useT, type CatalogKey} from "@agenta/i18n"
 import advancedViewCatalog from "@agenta/i18n/catalogs/entityUi.advancedView"
 import {RowBadgeView} from "@agenta/ui/composed"
 import {PaneBody} from "@agenta/ui/pane"
@@ -12,6 +12,12 @@ import {useAgentConfigWriter} from "../useAgentConfigWriter"
 
 import type {AdvancedViewParams} from "./advancedViews"
 import {PartHero} from "./PartHero"
+
+/** What each sandbox is, under its name in the list. */
+const SANDBOX_HELP: Partial<Record<string, CatalogKey<typeof advancedViewCatalog>>> = {
+    local: "entityUi.advancedView.sandboxLocalHelp",
+    daytona: "entityUi.advancedView.sandboxDaytonaHelp",
+}
 
 const SandboxViewBody = ({target}: ViewProps<AdvancedViewParams>) => {
     const t = useT(advancedViewCatalog)
@@ -49,7 +55,10 @@ const SandboxViewBody = ({target}: ViewProps<AdvancedViewParams>) => {
                     label={runsIn}
                     text={label}
                     value={shownSandboxKind ?? ""}
-                    options={sandboxOptions}
+                    options={sandboxOptions.map((option) => {
+                        const help = SANDBOX_HELP[option.value]
+                        return {...option, help: help && t(help)}
+                    })}
                     disabled={writer.readOnly}
                     onChange={(kind) =>
                         writer.update((agent) => ({
@@ -83,7 +92,7 @@ const SandboxSelect = ({
     /** The name of the value, also for one that cannot be picked. */
     text: string | undefined
     value: string
-    options: readonly {value: string; label: string}[]
+    options: readonly {value: string; label: string; help?: string}[]
     disabled: boolean
     onChange: (kind: string) => void
 }) => (
@@ -93,7 +102,7 @@ const SandboxSelect = ({
         </SelectTrigger>
         <SelectContent>
             {options.map((option) => (
-                <SelectItem key={option.value} value={option.value}>
+                <SelectItem key={option.value} value={option.value} description={option.help}>
                     {option.label}
                 </SelectItem>
             ))}

@@ -23,6 +23,7 @@ import {PaneBar} from "./PaneBar"
 import {PaneFrame} from "./PaneFrame"
 import {clampPaneWidth, PANE_CLOSE_MS, PANE_DEFAULT_WIDTH} from "./paneMode"
 import {PaneShell} from "./PaneShell"
+import {PaneToastContext} from "./PaneToaster"
 import {PaneViewHeader} from "./PaneViewHeader"
 import type {PaneLayout} from "./types"
 
@@ -226,11 +227,14 @@ export function RightPane({
         >
             <PaneLayoutProvider layout={layout}>
                 <DialogScope container={slot.closest("aside")}>
-                    <PaneShell features={features} bar={bar}>
-                        <div id={panelId} className="flex min-h-0 flex-1 flex-col">
-                            {children}
-                        </div>
-                    </PaneShell>
+                    {/* Not the toasts of the page that owns it. */}
+                    <PaneToastContext.Provider value={null}>
+                        <PaneShell features={features} bar={bar}>
+                            <div id={panelId} className="flex min-h-0 flex-1 flex-col">
+                                {children}
+                            </div>
+                        </PaneShell>
+                    </PaneToastContext.Provider>
                 </DialogScope>
             </PaneLayoutProvider>
         </div>,

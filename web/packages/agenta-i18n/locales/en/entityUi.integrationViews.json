@@ -16,5 +16,7 @@
     "readOnlyAgent": "You can view this agent, not change it.",
     "oldFormat": "Old format",
     "oldFormatFix": "Remove it and add each account again.",
-    "accountNameAddHelp": "The agent picks the account by this name."
+    "accountNameAddHelp": "The agent picks the account by this name.",
+    "oldFormatConvert": "Convert",
+    "oldFormatConvertHint": "Convert it to set a permission for each tool."
 }

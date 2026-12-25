@@ -166,12 +166,11 @@ export function useAgentTools({
         [tools, setTools],
     )
 
-    /** Fold an integration's legacy entries into one connection entry. An author action only —
-     *  never a page load, so viewing an untouched agent never rewrites it. */
-    const migrateIntegrationEntries = useCallback(
-        (target: GatewayConnectionTarget) => {
+    /** Folds an integration's legacy entries into one connection entry; undefined when it cannot. */
+    const conversionOf = useCallback(
+        (target: GatewayConnectionTarget): (() => void) | undefined => {
             const next = migrateIntegration(tools, target)
-            if (next) setTools(next)
+            return next ? () => setTools(next) : undefined
         },
         [tools, setTools],
     )
@@ -186,6 +185,6 @@ export function useAgentTools({
         setIntegrationAccountName,
         setIntegrationPermissions,
         setIntegrationToolPermission,
-        migrateIntegrationEntries,
+        conversionOf,
     }
 }

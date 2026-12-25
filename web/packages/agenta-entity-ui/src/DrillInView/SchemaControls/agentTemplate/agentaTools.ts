@@ -10,6 +10,7 @@ import {
     writeAgentaTools,
     type AgentaToolsMap,
 } from "@agenta/entities/workflow"
+import {firstReadFailed} from "@agenta/shared/utils"
 import type {PaneLoad} from "@agenta/ui/pane"
 import {useAtomValue} from "jotai"
 
@@ -127,9 +128,11 @@ export function useAgentaTools(config: Record<string, unknown>, revisionId: stri
     )
     // Only a tool the build kit really adds wins over the agent's own entry in the playground.
     const kitOps = buildKit.enabled ? Object.keys(asRecord(overlay?.op_access)) : []
-    const buildKitWins = kitOps.some((op) => op in access && !buildKit.disabledOps.includes(op))
+    // The builder's configuration has no build kit settings, so a fixed list never names them.
+    const buildKitWins =
+        !fixed && kitOps.some((op) => op in access && !buildKit.disabledOps.includes(op))
     const load: AgentaToolsLoad =
-        !fixed && accessQuery.isError
+        !fixed && (accessQuery.isError || firstReadFailed(accessQuery))
             ? {
                   kind: "error",
                   onRetry: () => void accessQuery.refetch(),

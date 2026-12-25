@@ -12,12 +12,14 @@ import {
     workflowMolecule,
     registerWorkflowDraftCallbacks,
     commitWorkflowRevisionAtom,
+    discardWorkflowDraftAtom,
+    workflowDraftAtomFamily,
     invalidateAgentCommittedRevisionCache,
 } from "@agenta/entities/workflow"
 import {
     buildCommitSummaryMessage,
     classifyAgentChanges,
-    hasUnnamedGatewayAccount,
+    unnamedGatewayAccounts,
     NO_COMMIT_DIFF_TEXT,
 } from "@agenta/entities/workflow/commitDiff"
 import {agentSelfCommitSignalAtom, projectIdAtom} from "@agenta/shared/state"
@@ -94,7 +96,7 @@ const flushBlocker = (store: Store, revisionId: string): "skip" | "clean" | "bus
     const parameters = store.get(workflowMolecule.selectors.configuration(revisionId)) as {
         agent?: {tools?: unknown}
     } | null
-    if (hasUnnamedGatewayAccount(parameters?.agent?.tools)) return "skip"
+    if (unnamedGatewayAccounts(parameters?.agent?.tools).size > 0) return "skip"
 
     if (isAgentAutoCommitBusy(revisionId)) return "busy"
 
@@ -175,29 +177,35 @@ const forgetRevision = (store: Store, revisionId: string) => {
     agentAutoCommitScheduledAtomFamily.remove(revisionId)
 }
 
+/** "waiting": nothing to commit now, or auto-save commits the draft later by its own rules. */
+type FlushResult = "saved" | "failed" | "waiting"
+
 const runFlush = async (
     store: Store,
     revisionId: string,
     isRetry: boolean,
     messageOverride?: string,
-): Promise<boolean> => {
+    // The caller tells the person about a failure and takes its own edit back.
+    callerTells = messageOverride !== undefined,
+): Promise<FlushResult> => {
     const blocker = flushBlocker(store, revisionId)
 
     if (blocker === "skip" || blocker === "clean") {
         settleIdle(store, revisionId, blocker)
-        return false
+        return "waiting"
     }
 
     if (blocker === "busy") {
         // Reverts roll their draft back on false; never leave a timer holding their message.
         if (messageOverride === undefined) schedule(store, revisionId, DEBOUNCE_MS, isRetry)
-        return false
+        return "waiting"
     }
 
     inFlight.add(revisionId)
     store.set(agentAutoCommitStatusAtomFamily(revisionId), "saving")
 
     let landed = false
+    const failed: AgentAutoCommitStatus = callerTells ? "idle" : "error"
     try {
         const commitMessage = messageOverride ?? buildMessage(store, revisionId)
         const result = await store.set(commitWorkflowRevisionAtom, {revisionId, commitMessage})
@@ -218,23 +226,23 @@ const runFlush = async (
                 // finish first. Safe: it is superseded.
                 setTimeout(() => forgetRevision(store, revisionId), 0)
             }
-            return true
+            return "saved"
         }
 
         if (!isRetry) {
             // Still working, so the header keeps saying so rather than flashing a failure the
             // retry is about to clear.
             schedule(store, revisionId, RETRY_MS, true, messageOverride)
-            return false
+            return "waiting"
         }
 
-        store.set(agentAutoCommitStatusAtomFamily(revisionId), "error")
-        return false
+        store.set(agentAutoCommitStatusAtomFamily(revisionId), failed)
+        return "failed"
     } catch (error) {
         // Only a failed save is an error; a host's follow-up that throws keeps the saved version.
         console.error("Agent auto-commit failed", error)
-        if (!landed) store.set(agentAutoCommitStatusAtomFamily(revisionId), "error")
-        return landed
+        if (!landed) store.set(agentAutoCommitStatusAtomFamily(revisionId), failed)
+        return landed ? "saved" : "failed"
     } finally {
         inFlight.delete(revisionId)
     }
@@ -271,7 +279,51 @@ export const flushAgentAutoCommitAtom = atom(
     ): Promise<boolean> => {
         clearTimer(getDefaultStore(), revisionId)
         // A manual retry is the user's second attempt; don't spend the automatic one on it.
-        return runFlush(getDefaultStore(), revisionId, true, commitMessage)
+        return (await runFlush(getDefaultStore(), revisionId, true, commitMessage)) === "saved"
+    },
+)
+
+/**
+ * After a commit that failed: puts back the draft from before `staged`, so only its owner still
+ * holds the edit. A draft write replaces the object: a newer one belongs to an edit made meanwhile.
+ */
+export const takeBackStagedDraftAtom = atom(
+    null,
+    (
+        get,
+        set,
+        {revisionId, prior, staged}: {revisionId: string; prior: unknown; staged: unknown},
+    ) => {
+        const draftAtom = workflowDraftAtomFamily(revisionId)
+        if (get(draftAtom) === staged) {
+            if (prior) set(draftAtom, prior)
+            else set(discardWorkflowDraftAtom, revisionId)
+        }
+        // The flush took the timer of the person's other edits, so arm it again for them.
+        scheduleAgentAutoCommit(revisionId)
+    },
+)
+
+/**
+ * The Save of a form: `write` stages its edit in the draft, and it commits at once. False when it
+ * did not land; the edit is out of the draft again, so the form can ask, retry or discard it.
+ */
+export const saveAgentEditAtom = atom(
+    null,
+    async (
+        get,
+        set,
+        {revisionId, write}: {revisionId: string; write: () => boolean},
+    ): Promise<boolean> => {
+        const store = getDefaultStore()
+        const prior = get(workflowDraftAtomFamily(revisionId))
+        if (!write()) return false
+        const staged = get(workflowDraftAtomFamily(revisionId))
+        clearTimer(store, revisionId)
+        const result = await runFlush(store, revisionId, true, undefined, true)
+        if (result !== "failed") return true
+        set(takeBackStagedDraftAtom, {revisionId, prior, staged})
+        return false
     },
 )
 

@@ -22,8 +22,8 @@ export interface BannerProps {
     children: ReactNode
     /** One ghost action, or two for a question. */
     actions?: readonly [BannerAction] | readonly [BannerAction, BannerAction]
-    /** A long raw text under the line (a server's response), folded at first. */
-    details?: {label: string; text: string}
+    /** A long raw text under the line (a server's response), behind a caret at the line's end. */
+    details?: {showLabel: string; hideLabel: string; text: string; open?: boolean}
 }
 
 const TONE: Record<BannerTone, {box: string; icon: string; glyph: ReactNode}> = {
@@ -39,8 +39,9 @@ const TONE: Record<BannerTone, {box: string; icon: string; glyph: ReactNode}> = 
 
 /** A tinted line in the pane: an icon, one or two lines, and ghost actions at the end. */
 export function Banner({tone, icon, children, actions, details}: BannerProps) {
-    const [open, setOpen] = useState(false)
+    const [open, setOpen] = useState(details?.open ?? false)
     const look = TONE[tone]
+    const detailsLabel = open ? details?.hideLabel : details?.showLabel
     return (
         <div
             data-slot="banner"
@@ -57,17 +58,6 @@ export function Banner({tone, icon, children, actions, details}: BannerProps) {
                 </span>
                 <div className="min-w-0 flex-1 basis-40 text-label font-normal leading-5 text-foreground">
                     {children}
-                    {details ? (
-                        <button
-                            type="button"
-                            aria-expanded={open}
-                            onClick={() => setOpen((prev) => !prev)}
-                            className="mt-0.5 flex cursor-pointer items-center gap-1 rounded-sm border-0 bg-transparent p-0 font-[inherit] text-meta text-muted-foreground hover:text-foreground focus-ring"
-                        >
-                            {details.label}
-                            <CollapseCaret open={open} />
-                        </button>
-                    ) : null}
                 </div>
                 {actions ? (
                     <span className="-my-0.5 ml-auto flex shrink-0 items-center gap-1">
@@ -83,6 +73,19 @@ export function Banner({tone, icon, children, actions, details}: BannerProps) {
                             </LoadingButton>
                         ))}
                     </span>
+                ) : null}
+                {details ? (
+                    <LoadingButton
+                        variant="ghost"
+                        size="icon-compact"
+                        className="-my-0.5 size-control-xs shrink-0"
+                        aria-expanded={open}
+                        aria-label={detailsLabel}
+                        tooltip={detailsLabel}
+                        onClick={() => setOpen((prev) => !prev)}
+                    >
+                        <CollapseCaret open={open} />
+                    </LoadingButton>
                 ) : null}
             </div>
             {details ? (

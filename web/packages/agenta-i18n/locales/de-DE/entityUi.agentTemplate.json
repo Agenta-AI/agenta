@@ -21,7 +21,7 @@
     "updateAvailable": "Update verfügbar",
     "updateAvailableTip": "Dieser Skill ist angeheftet und die Registry hat eine neuere Version. Fügen Sie ihn angeheftet erneut hinzu, um zu aktualisieren, oder stellen Sie die Referenz auf die neueste Version um.",
     "noModelSelected": "Es ist kein Modell ausgewählt.",
-    "integrationMissingName": "Einer Integration fehlt der Name.",
+    "integrationMissingName": "Dieser Integration fehlt der Name.",
     "model": "Modell",
     "instructions": "Anweisungen",
     "integrations": "Integrationen",

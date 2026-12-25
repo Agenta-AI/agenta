@@ -16,5 +16,7 @@
     "readOnlyAgent": "このエージェントは閲覧のみ可能です。変更はできません。",
     "oldFormat": "旧形式",
     "oldFormatFix": "削除して、各アカウントを追加し直してください。",
-    "accountNameAddHelp": "エージェントはこの名前でアカウントを選びます。"
+    "accountNameAddHelp": "エージェントはこの名前でアカウントを選びます。",
+    "oldFormatConvert": "変換",
+    "oldFormatConvertHint": "変換すると、ツールごとに権限を設定できます。"
 }

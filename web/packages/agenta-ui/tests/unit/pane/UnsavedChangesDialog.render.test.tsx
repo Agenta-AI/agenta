@@ -39,18 +39,26 @@ describe("UnsavedChangesDialog", () => {
         const onAnswer = ask()
         expect(document.activeElement).toBe(button("Keep editing"))
         fireEvent.click(document.querySelector('[data-slot="alert-dialog-overlay"]')!)
-        expect(onAnswer.mock.calls).toEqual([["keep"]])
+        // Beside the pane nothing takes the pointer, so the press lands on the document.
+        expect(fireEvent.mouseDown(document.documentElement)).toBe(false)
+        fireEvent.click(document.documentElement)
+        expect(onAnswer.mock.calls).toEqual([["keep"], ["keep"]])
+        expect(document.activeElement).toBe(button("Keep editing"))
     })
 
     it("an invalid form: Save is off and the dialog says why", () => {
         ask({problem: {kind: "invalid", reason: "Add a client ID"}})
         expect(button("Save changes")?.disabled).toBe(true)
-        expect(screen.getByRole("alert").textContent).toBe("Add a client ID")
+        const why = screen.getByText("Add a client ID")
+        // Amber: a value must change. Red is for a save that failed.
+        expect(why.closest("[data-tone]")?.getAttribute("data-tone")).toBe("warning")
     })
 
     it("a failed save shows its line and Save works again", () => {
         const onAnswer = ask({problem: {kind: "save-failed"}})
-        expect(screen.getByRole("alert").textContent).toContain("Couldn't save")
+        expect(screen.getByRole("alert").textContent).toBe(
+            "Could not save your changes. Save them again, or discard them.",
+        )
         fireEvent.click(button("Save changes")!)
         expect(onAnswer).toHaveBeenCalledWith("save")
     })

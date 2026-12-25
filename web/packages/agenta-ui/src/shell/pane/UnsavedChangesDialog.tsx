@@ -6,13 +6,13 @@ import viewStackCatalog from "@agenta/i18n/catalogs/ui.viewStack"
 import {LoadingButton} from "../../composed/controls/loading-button"
 import {Button} from "../../primitives/button"
 
-import {PaneDialog} from "./PaneDialog"
+import {PaneDialog, type PaneDialogProblem} from "./PaneDialog"
 
 export type LeaveAnswer = "keep" | "discard" | "save"
 
 export type LeaveProblem =
     /** Save is off, and why ("Add a client ID"). */
-    {kind: "invalid"; reason: string} | {kind: "save-failed"; reason?: string}
+    {kind: "invalid"; reason: string} | {kind: "save-failed"}
 
 export interface LeaveQuestion {
     title?: string
@@ -43,6 +43,14 @@ export function UnsavedChangesDialog({question, saving, onAnswer}: UnsavedChange
         if (question && !saving) onAnswer(next)
     }
     const problem = shown?.problem
+    const dialogProblem = (of: LeaveProblem): PaneDialogProblem => {
+        switch (of.kind) {
+            case "invalid":
+                return {tone: "warning", text: of.reason}
+            case "save-failed":
+                return {tone: "destructive", text: t("ui.viewStack.leaveSaveFailed")}
+        }
+    }
     return (
         <PaneDialog
             open={question !== null}
@@ -50,11 +58,7 @@ export function UnsavedChangesDialog({question, saving, onAnswer}: UnsavedChange
             testId="unsaved-changes-dialog"
             title={shown?.title ?? t("ui.viewStack.unsavedChanges")}
             description={shown?.description}
-            problem={
-                problem?.kind === "save-failed"
-                    ? (problem.reason ?? t("ui.viewStack.saveFailed"))
-                    : problem?.reason
-            }
+            problem={problem && dialogProblem(problem)}
             footer={
                 <>
                     <Button variant="ghost" disabled={saving} onClick={() => answer("keep")}>

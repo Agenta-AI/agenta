@@ -85,7 +85,6 @@ const TokenForm = ({
             projectsOnly || token.canSubmit || token.checking
                 ? null
                 : t("entityUi.subscriptionSignIn.blockToken"),
-        leaveDescription: t("entityUi.providerList.formLeaveDescription"),
         saveLabel: projectsOnly
             ? t("entityUi.providerList.saveConnection")
             : t("entityUi.subscriptionSignIn.connect"),

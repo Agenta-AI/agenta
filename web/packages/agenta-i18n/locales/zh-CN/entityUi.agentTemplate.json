@@ -21,7 +21,7 @@
     "updateAvailable": "有可用更新",
     "updateAvailableTip": "此 Skill 已固定，且注册表中有更新的版本。请重新以固定方式添加以更新，或将引用切换为最新版本。",
     "noModelSelected": "未选择模型。",
-    "integrationMissingName": "某个集成缺少名称。",
+    "integrationMissingName": "此集成缺少名称。",
     "model": "模型",
     "instructions": "指令",
     "integrations": "集成",

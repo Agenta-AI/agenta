@@ -10,6 +10,7 @@ import {
     hasBadFilePath,
     SkillFieldsSkeleton,
     SkillViewSkeleton,
+    useSkillLoadingHeader,
     type SkippedFile,
 } from "@agenta/entity-ui/drill-in"
 import {useT} from "@agenta/i18n"
@@ -17,6 +18,7 @@ import commonCatalog from "@agenta/i18n/catalogs/common"
 import skillsEditorCatalog from "@agenta/i18n/catalogs/skills.editor"
 import {getHostQueryClient} from "@agenta/shared/api"
 import {projectIdAtom} from "@agenta/shared/state"
+import {firstReadFailed} from "@agenta/shared/utils"
 import {
     archiveSkill,
     commitSkillRevision,
@@ -82,7 +84,7 @@ const RegistrySkillViewBody = ({params, nav, readOnly}: ViewProps<RegistrySkillP
     const {item, query} = useRegistrySkill(params.slug)
     useViewTitle(item ? skillTitle(item) : params.slug)
     if (!item)
-        return query.isPending ? (
+        return query.isPending && !firstReadFailed(query) ? (
             <SkillViewSkeleton meta />
         ) : (
             <LoadFailed busy={query.isFetching} onRetry={() => void query.refetch()} />
@@ -114,7 +116,7 @@ function LoadFailed({busy, onRetry}: {busy: boolean; onRetry: () => void}) {
 /** The name is known and the text still loads. */
 function LoadingText({title}: {title: string}) {
     const phone = useIsPanePhone()
-    useViewHeader(NO_HEADER)
+    useSkillLoadingHeader()
     return (
         <PaneBody>
             {phone ? null : (
@@ -150,9 +152,9 @@ function BuiltinSkill({skill, projectId}: BodyProps) {
         staleTime: Infinity,
     })
     useViewForm(NOTHING_TO_SAVE)
-    if (query.isPending) return <LoadingText title={skillTitle(skill)} />
-    if (query.isError)
+    if (firstReadFailed(query))
         return <LoadFailed busy={query.isFetching} onRetry={() => void query.refetch()} />
+    if (!query.data) return <LoadingText title={skillTitle(skill)} />
     return (
         <SkillPaneEditor
             draft={toSkillDraft({description: skill.description, ...query.data})}
@@ -200,7 +202,7 @@ function ProjectSkill({
                 nav={nav}
             />
         )
-    return revisions.isPending || head ? (
+    return (revisions.isPending && !firstReadFailed(revisions)) || head ? (
         <LoadingText title={skillTitle(skill)} />
     ) : (
         <LoadFailed busy={revisions.isFetching} onRetry={() => void revisions.refetch()} />

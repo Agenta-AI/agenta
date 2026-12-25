@@ -10,6 +10,7 @@ import {
 import {buildTriggerReferences} from "@agenta/entity-ui/gatewayTrigger"
 import {useT} from "@agenta/i18n"
 import automationsEditorCatalog from "@agenta/i18n/catalogs/automations.editor"
+import {errorStatus} from "@agenta/shared/utils"
 import {useAtomValue} from "jotai"
 
 import {
@@ -23,7 +24,6 @@ import {
     type Automation,
     type AutomationKind,
 } from "./automationModel"
-import {errorStatus} from "./lib/errorStatus"
 import {boundEventName, lacksFilters, useBoundEvent} from "./pickers/eventConfig"
 import {type EventSelection} from "./pickers/EventPickerPanel"
 import {useAutomation} from "./useAutomation"

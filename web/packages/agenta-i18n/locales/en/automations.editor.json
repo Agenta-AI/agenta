@@ -35,9 +35,9 @@
     "groupDay": "Day",
     "groupNone": "None",
     "searchFilters": "Search filters and group…",
-    "noMatchTerm": "Nothing matches “{{term}}”",
+    "noMatchTerm": "No automations match “{{term}}”",
     "noMatchFilters": "No automation matches these filters",
-    "noMatchTermBody": "Try a shorter search, or check the filters — they narrow this list too.",
+    "noMatchTermBody": "Try a shorter search, or clear the filters.",
     "noMatchFiltersBody": "Every automation is hidden by the filters on this list.",
     "clearSearch": "Clear search",
     "resetFilters": "Reset filters",
@@ -45,7 +45,7 @@
     "noRuns": "No runs yet",
     "noRunsFilteredBody": "Reset the filters to see everything this automation has done.",
     "noRunsBody": "Each run shows up here with its chat, after the automation first runs.",
-    "loadRunsFailed": "Could not load this automation's runs.",
+    "loadRunsFailed": "Could not load this automation's runs",
     "noConversation": "No chat for this run",
     "noConversationBody": "This run did not get far enough to start one.",
     "conversationUnavailable": "This chat cannot be opened",
@@ -92,5 +92,8 @@
     "noEventsMatch": "No events match “{{query}}”",
     "searchOnlyApp": "This search looks only at {{app}}.",
     "apps": "Apps",
-    "changesSaved": "Changes saved"
+    "changesSaved": "Changes saved",
+    "helperSchedule": "Runs at these times, in UTC.",
+    "fromLastEvent": "From the last event",
+    "noEventReceived": "No event received yet"
 }

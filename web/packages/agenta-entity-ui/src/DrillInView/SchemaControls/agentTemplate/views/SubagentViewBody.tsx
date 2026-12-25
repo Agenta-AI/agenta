@@ -5,7 +5,7 @@ import {useT} from "@agenta/i18n"
 import configItemsCatalog from "@agenta/i18n/catalogs/entityUi.configItems"
 import integrationViewsCatalog from "@agenta/i18n/catalogs/entityUi.integrationViews"
 import subagentViewsCatalog from "@agenta/i18n/catalogs/entityUi.subagentViews"
-import {AutosizeTextarea, ItemHero} from "@agenta/ui/composed"
+import {AutosizeTextarea, ItemHero, ItemHeroSkeleton} from "@agenta/ui/composed"
 import {PaneBody, useIsPanePhone, type PaneAction} from "@agenta/ui/pane"
 import {Field} from "@agenta/ui/ui"
 import {
@@ -45,7 +45,7 @@ const SubagentViewBody = ({params, target, nav}: ViewProps<SubagentViewParams>) 
     const t = useT(subagentViewsCatalog, configItemsCatalog)
     const {workflowReference: bridge} = useDrillInUI()
     const revisionId = target.kind === "agent_draft" ? target.revisionId : ""
-    const {agent, readOnly, update} = useAgentConfigWriter(revisionId)
+    const {agent, readOnly, save} = useAgentConfigWriter(revisionId)
     const removeSubagent = useSubagentRemoval(revisionId)
     const tools = toolsOf(agent)
     // By its slug when unique: a write elsewhere can drop the copied `name` that keyed it.
@@ -64,9 +64,8 @@ const SubagentViewBody = ({params, target, nav}: ViewProps<SubagentViewParams>) 
         dirty: entry !== null && draft !== original,
         blocked: null,
         actionRow: entry === null || readOnly ? false : undefined,
-        leaveDescription: t("entityUi.configItems.saveOrDiscardDraft"),
         save: async () =>
-            update((current) => ({
+            save((current) => ({
                 ...current,
                 tools: setSubagentDescription(toolsOf(current), itemRef, draft),
             })),
@@ -80,7 +79,8 @@ const SubagentViewBody = ({params, target, nav}: ViewProps<SubagentViewParams>) 
             {(factsOf) => {
                 const facts = factsOf(entry)
                 const header = {
-                    name: facts.name,
+                    // The saved name would show first, then change.
+                    name: facts.nameLoading ? null : facts.name,
                     onRemove: readOnly
                         ? undefined
                         : () => {
@@ -136,7 +136,8 @@ const RemovedSubagentView = ({name, onBack}: {name: string; onBack: () => void})
 }
 
 interface HeaderProps {
-    name: string
+    /** Null while it loads. */
+    name: string | null
     onRemove?: () => void
 }
 
@@ -185,7 +186,9 @@ const Header = ({name, onRemove, href}: HeaderProps & {href?: string | null}) =>
 
 const Hero = ({facts}: {facts: SubagentFacts}) =>
     // The phone header has the name.
-    useIsPanePhone() ? null : (
+    useIsPanePhone() ? null : facts.nameLoading ? (
+        <ItemHeroSkeleton meta={false} />
+    ) : (
         <ItemHero mark={<SubagentMark icon={facts.icon} size={40} />} title={facts.name} />
     )
 

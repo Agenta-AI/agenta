@@ -190,13 +190,13 @@ describe("opening a subscription view", {timeout: 30_000}, () => {
 describe("the token steps", {timeout: 30_000}, () => {
     it("keeps Connect off until the field holds a setup-token", async () => {
         await render("claude")
-        expect(button("Connect").disabled).toBe(true)
+        expect(button("Connect").getAttribute("aria-disabled")).toBe("true")
 
         await type("not-a-token")
-        expect(button("Connect").disabled).toBe(true)
+        expect(button("Connect").getAttribute("aria-disabled")).toBe("true")
 
         await type(TOKEN)
-        expect(button("Connect").disabled).toBe(false)
+        expect(button("Connect").getAttribute("aria-disabled")).toBeNull()
     })
 
     it("Connect is busy while the API checks the token", async () => {

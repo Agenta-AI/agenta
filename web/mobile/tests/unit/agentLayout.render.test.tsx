@@ -31,12 +31,11 @@ vi.mock("next/router", () => ({
     }),
 }))
 // The Configuration content marks itself with the revision it edits.
-vi.mock("next/dynamic", () => ({
-    default:
-        () =>
-        ({revisionId}: {revisionId?: string}) =>
-            revisionId ? <div data-testid="configuration" data-revision={revisionId} /> : null,
+vi.mock("@/features/agent-layout/LazyConfigurationContent", () => ({
+    LazyConfigurationContent: ({revisionId}: {revisionId?: string}) =>
+        revisionId ? <div data-testid="configuration" data-revision={revisionId} /> : null,
 }))
+vi.mock("@/features/builder/LazyBuilderPanel", () => ({LazyBuilderPanel: () => null}))
 vi.mock("@/features/nav/AppShell", () => ({
     AppShell: ({children}: {children: React.ReactNode}) => children,
 }))

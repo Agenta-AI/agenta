@@ -16,7 +16,7 @@ export interface PanePageProps {
     children: ReactNode
 }
 
-/** A page that shows a pane's content and views in its own body. Its toasts are the app's. */
+/** A page that shows a pane's content and views in its own body, under a `PaneToastProvider`. */
 export function PanePage({phone, features, children}: PanePageProps) {
     const layout = phone ? PHONE : PAGE
     return (
@@ -24,6 +24,7 @@ export function PanePage({phone, features, children}: PanePageProps) {
             <PaneLayoutProvider layout={layout}>
                 <div
                     data-pane=""
+                    data-pane-page={phone ? undefined : ""}
                     data-part-size={partSizeOf(layout)}
                     className="flex min-h-0 min-w-0 flex-1 flex-col"
                 >

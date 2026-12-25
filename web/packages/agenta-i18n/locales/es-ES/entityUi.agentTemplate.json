@@ -21,7 +21,7 @@
     "updateAvailable": "Actualización disponible",
     "updateAvailableTip": "Este skill está fijado y el registro tiene una versión más reciente. Vuelve a añadirlo fijado para actualizarlo o cambia la referencia a la más reciente.",
     "noModelSelected": "No hay ningún modelo seleccionado.",
-    "integrationMissingName": "A una integración le falta el nombre.",
+    "integrationMissingName": "A esta integración le falta el nombre.",
     "model": "Modelo",
     "instructions": "Instrucciones",
     "integrations": "Integraciones",

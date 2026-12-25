@@ -1,19 +1,29 @@
-import {AutomationList, useAgentAutomations} from "@agenta/automation-ui"
+import {
+    AutomationList,
+    useAgentAutomations,
+    type AutomationListPage,
+    type RunNowMode,
+} from "@agenta/automation-ui"
 import {PaneBody} from "@agenta/ui/pane"
 import {useViewStack} from "@agenta/ui/view-stack"
 
 import {automationNewView, automationView} from "../automations/automationView"
 import {useProjectPermissionState} from "../context/useProjectPermission"
 
-/** The Automations tab: the agent's automations. Files live in the Files pane. */
+/** The agent's automations: a tab of the pane, or the body of the agent's Automations page. */
 export const AutomationsTab = ({
     revisionId,
     workspaceId,
     projectId,
+    runNow = {kind: "playground", revisionId},
+    page,
 }: {
-    revisionId: string
+    /** Null while the agent's revision loads. */
+    revisionId: string | null
     workspaceId: string
     projectId: string
+    runNow?: RunNowMode
+    page?: AutomationListPage
 }) => {
     const editAccess = useProjectPermissionState(projectId, "edit_workflows")
     const stack = useViewStack()
@@ -29,10 +39,12 @@ export const AutomationsTab = ({
             <AutomationList
                 load={load}
                 canEdit={editAccess.pending || editAccess.allowed}
-                runNow={{kind: "playground", revisionId}}
+                runNow={runNow}
+                page={page}
                 onOpen={({id}) => open(id)}
                 onOpenRuns={({id}) => open(id, true)}
                 onAdd={(kind) =>
+                    revisionId &&
                     void stack.open(
                         automationNewView,
                         {kind, agent: {kind: "bound", revisionId, references}},

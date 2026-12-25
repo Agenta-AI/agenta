@@ -467,10 +467,12 @@
         "filterGroupBy": "956a51f6b098",
         "filterStatus": "920e413c7d41",
         "filterType": "baaddf70fb5d",
+        "fromLastEvent": "1422599f54b2",
         "groupDay": "8f2364e11b8b",
         "groupNone": "dc937b598926",
         "helperEvent": "a16eabf164eb",
         "helperPaused": "72d61de10946",
+        "helperSchedule": "649e8129c0ab",
         "instruction": "112f3ccb1b36",
         "kindEvent": "027697cab7da",
         "kindEventShort": "4e1f49a9c8ae",
@@ -481,7 +483,7 @@
         "loadEventsFailed": "ed5e294e1572",
         "loadLastRunFailed": "e7216783048a",
         "loadMoreRunsFailed": "0fb5637a6d7b",
-        "loadRunsFailed": "a53c846921bf",
+        "loadRunsFailed": "de2a972c8817",
         "loading": "ba3bbbe10d8b",
         "loadingAgent": "a45ab7945536",
         "moreActionsFor": "db7ed5728eb0",
@@ -495,14 +497,15 @@
         "noAppsConnectedBody": "39eb94311602",
         "noConversation": "9930cabed74a",
         "noConversationBody": "21ae902b36ff",
+        "noEventReceived": "4d6fd6a8ec99",
         "noEventsBody": "6e10293fbcdc",
         "noEventsMatch": "502048304c24",
         "noEventsTitle": "ee6237346b02",
         "noFilters": "82e6a87e67b7",
         "noMatchFilters": "11a8cffd45b0",
         "noMatchFiltersBody": "5c71eedced82",
-        "noMatchTerm": "7c150951c48b",
-        "noMatchTermBody": "50bd2ead424d",
+        "noMatchTerm": "73b7c8c31559",
+        "noMatchTermBody": "02c9980dd61b",
         "noRuns": "306b45db2016",
         "noRunsBody": "1fb0f73fa99b",
         "noRunsFiltered": "69e01321d5b3",
@@ -560,7 +563,7 @@
         "statusAttention": "c1ebc7817870",
         "statusPaused": "e159b06187d3",
         "statusWorking": "a92f0449a9f7",
-        "typeEvent": "4e1f49a9c8ae",
+        "typeEvent": "7eee74848378",
         "typeSchedule": "f4830a1dae29",
         "unknownAgent": "342b4ab21e2e"
     },
@@ -582,6 +585,7 @@
         "loadTriggersFailed": "e9614608965f",
         "loading": "4237f5f46ece",
         "neverRan": "283e9718c124",
+        "new": "18fdd549b2ed",
         "nextInDays": "b200b6825a4c",
         "nextInHours": "0fc51f75c890",
         "nextInMinutes": "1cdd5cbf157d",
@@ -2799,7 +2803,7 @@
         "updateAvailableTip": "e7d58cc8f729",
         "noModelSelected": "0a62cbc3ee1c",
         "subagentMissingName": "2ba6a3b8406f",
-        "integrationMissingName": "15f12bc56892",
+        "integrationMissingName": "d3899dedee1a",
         "toolUnresolved": "74fea842776c",
         "mcpMissingName": "8404ff370dc3",
         "aSkillMissingName": "f0519a4485c1",
@@ -3800,8 +3804,9 @@
         "whatAgentsCanDo": "b0e5bc245907",
         "appsUnavailable": "1aa2cb2f9be8",
         "pickAnotherCategory": "88af3d47e229",
-        "noCategoriesMatch": "61457063b6b0",
-        "oldFormat": "1a7c2306991a"
+        "noCategoriesMatch": "c99194af1ac5",
+        "oldFormat": "1a7c2306991a",
+        "searchCategories": "d03ec37c5f39"
     },
     "entityUi.integrationViews": {
         "accountNameViewHelp": "988a7b609691",
@@ -3811,7 +3816,9 @@
         "oldFormat": "1a7c2306991a",
         "oldFormatFix": "4993352b7cd0",
         "appLoadError": "b2be12df4c5b",
-        "accountNameAddHelp": "3cc14f4e04eb"
+        "accountNameAddHelp": "3cc14f4e04eb",
+        "oldFormatConvert": "5cd425f518c2",
+        "oldFormatConvertHint": "f24b1883943e"
     },
     "entityUi.itemDescriptors": {
         "subagent": "d6cb4188b8fa",
@@ -3916,7 +3923,8 @@
         "tryAnotherName": "eebbcab349b8",
         "serversUnavailable": "a930ddc1f07c",
         "reachable": "f94b5f3d3840",
-        "copied": "8d525e5f158b"
+        "copied": "8d525e5f158b",
+        "hideResponse": "3483f0a89800"
     },
     "entityUi.mcpDetail": {
         "connectionRenamed": "e8150aac20f0",

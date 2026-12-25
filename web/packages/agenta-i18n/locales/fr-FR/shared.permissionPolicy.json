@@ -1,10 +1,10 @@
 {
     "allowAll": "Tout autoriser",
-    "allowAllHelp": "Chaque outil s’exécute sans demander",
+    "allowAllHelp": "Chaque outil s’exécute sans demander.",
     "allowReads": "Autoriser les lectures",
-    "allowReadsHelp": "Les lectures s’exécutent, les écritures demandent",
-    "ask": "Demander",
-    "askHelp": "Une personne approuve chaque appel d’outil",
+    "allowReadsHelp": "Les lectures s’exécutent. Les écritures demandent d’abord.",
     "denyAll": "Tout refuser",
-    "denyAllHelp": "Chaque appel d’outil est refusé"
+    "denyAllHelp": "Chaque appel d’outil est refusé.",
+    "askAll": "Tout demander",
+    "askAllHelp": "Vous approuvez chaque appel d’outil."
 }

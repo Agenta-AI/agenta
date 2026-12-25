@@ -3,7 +3,7 @@
     "statusPaused": "Pausada",
     "statusAttention": "Requer atenção",
     "typeSchedule": "Agendamento",
-    "typeEvent": "Evento",
+    "typeEvent": "Gatilho de app",
     "unknownAgent": "Agente desconhecido",
     "noAgent": "Sem agente",
     "eventWhenNone": "Quando o evento chegar",

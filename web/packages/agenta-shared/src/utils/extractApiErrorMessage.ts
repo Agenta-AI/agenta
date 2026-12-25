@@ -53,6 +53,22 @@ export function preserveResponseStatus(error: unknown, message?: string): ErrorW
 }
 
 /**
+ * The server's own sentence for a failed call (Axios `response.data`, Fern `body`), else null.
+ * Only a JSON body is read: an HTML error page and the client's own text ("Request failed with
+ * status code 400") are not sentences to show a person.
+ */
+export function serverErrorMessage(error: unknown): string | null {
+    if (!isRecord(error)) return null
+    const {response, body} = error
+    for (const payload of [isRecord(response) ? response.data : undefined, body]) {
+        if (typeof payload !== "object" || payload === null) continue
+        const message = extractMessageFromPayload(payload)
+        if (message) return message
+    }
+    return null
+}
+
+/**
  * Extract a human-readable API error message from thrown values, including
  * Axios/Fetch-style payloads like `{detail: {message: "..."}}` and Fern client errors.
  */
@@ -64,13 +80,8 @@ export function extractApiErrorMessage(error: unknown): string {
         if (responseMessage) return responseMessage
     }
 
-    // Fern client errors carry the parsed response body on `body`; their `message` is the
-    // status line plus the raw JSON, which is not a sentence to show a user. A string body
-    // (an HTML error page, say) is not a message either, so only a JSON body is read.
-    if (isRecord(error) && typeof error.body === "object" && error.body !== null) {
-        const bodyMessage = extractMessageFromPayload(error.body)
-        if (bodyMessage) return bodyMessage
-    }
+    const serverMessage = serverErrorMessage(error)
+    if (serverMessage) return serverMessage
 
     const directMessage = extractMessageFromPayload(error)
     if (directMessage) return directMessage

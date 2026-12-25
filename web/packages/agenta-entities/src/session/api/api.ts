@@ -717,7 +717,8 @@ export async function querySessionsPage({
                 expand,
                 windowing,
             },
-            projectScopedRequest(projectId, appId, abortSignal),
+            // maxRetries 1: a failed list answers in about a second, not seven.
+            projectScopedRequest(projectId, appId, abortSignal, 1),
         ),
     )
     if (!data) return null

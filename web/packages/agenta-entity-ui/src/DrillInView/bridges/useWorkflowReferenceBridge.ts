@@ -22,6 +22,7 @@ import type {
 } from "@agenta/editor/drill-in"
 import type {RunnablePort} from "@agenta/entities/shared"
 import {
+    appWorkflowsListQueryAtom,
     discardLocalServerDataAtom,
     nonArchivedWorkflowsAtom,
     resolveInputSchema as resolveWorkflowInputSchema,
@@ -38,7 +39,7 @@ import {
 import {createT} from "@agenta/i18n"
 import workflowReferenceCatalog from "@agenta/i18n/catalogs/entityUi.workflowReference"
 import {projectIdAtom} from "@agenta/shared/state"
-import {KNOWN_ENVELOPE_SLOTS} from "@agenta/shared/utils"
+import {firstReadFailed, KNOWN_ENVELOPE_SLOTS} from "@agenta/shared/utils"
 import {atom, getDefaultStore, useAtomValue, useSetAtom, useStore} from "jotai"
 import {atomFamily} from "jotai-family"
 import {atomWithQuery} from "jotai-tanstack-query"
@@ -197,6 +198,14 @@ const workflowReferenceWorkflowsAtom = atom((get) =>
 const workflowReferenceLoadingAtom = atom((get) =>
     get(workflowReferenceActivatedAtom) ? get(workflowsListQueryStateAtom).isPending : false,
 )
+
+/** Evaluators have their own query, and no agent is in it: its failure hides nothing here. */
+const workflowReferenceFailureAtom = atom((get): WorkflowReferenceBridge["workflowsFailure"] => {
+    if (!get(workflowReferenceActivatedAtom)) return null
+    const query = get(appWorkflowsListQueryAtom)
+    if (!firstReadFailed(query)) return null
+    return {retrying: query.isFetching, onRetry: () => void query.refetch()}
+})
 
 /** One subagent's detail, keyed by slug. Kept out of the picker's batch: 200 agents would carry
  *  megabytes of instruction text the picker never shows. */
@@ -617,6 +626,7 @@ export function useWorkflowReferenceBridge(): WorkflowReferenceBridge {
     // — on reference-picker open or when displaying an existing reference (see the consumers).
     const workflows = useAtomValue(workflowReferenceWorkflowsAtom)
     const workflowsLoading = useAtomValue(workflowReferenceLoadingAtom)
+    const workflowsFailure = useAtomValue(workflowReferenceFailureAtom)
     const activate = useSetAtom(activateWorkflowReferenceAtom)
     const store = useStore()
 
@@ -636,6 +646,7 @@ export function useWorkflowReferenceBridge(): WorkflowReferenceBridge {
                     // type is resolved asynchronously via useWorkflowReferenceCatalog (needs the revision URI).
                 })),
             workflowsLoading,
+            workflowsFailure,
             resolveInputSchema: async (workflow) => {
                 if (!projectId || !workflow.slug) return null
                 const revision = await retrieveWorkflowRevision({
@@ -693,6 +704,6 @@ export function useWorkflowReferenceBridge(): WorkflowReferenceBridge {
             useWorkflowReferenceCatalog,
             useSubagentDetail,
         }),
-        [activate, workflows, workflowsLoading, projectId, store],
+        [activate, workflows, workflowsLoading, workflowsFailure, projectId, store],
     )
 }

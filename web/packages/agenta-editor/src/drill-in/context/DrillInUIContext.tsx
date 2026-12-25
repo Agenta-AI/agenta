@@ -179,6 +179,8 @@ export interface WorkflowReferenceBridge {
     enabled: boolean
     workflows: WorkflowReferenceUI[]
     workflowsLoading: boolean
+    /** The project's workflows did not load; null when they did, or while they first load. */
+    workflowsFailure: {retrying: boolean; onRetry: () => void} | null
     /** Activate the workflow list + evaluator catalog behind this bridge. Lazy: the underlying
      * project-wide list/catalog queries stay dormant (`workflows` empty) until a consumer that
      * actually needs them calls this — on reference-picker open or when displaying an existing
@@ -248,6 +250,8 @@ export interface AgentOnlySkillBodyProps {
     access: "edit" | "locked" | "read_only"
     /** Writes the whole entry into the agent. False when the skill left the agent meanwhile. */
     onReplace: (next: Record<string, unknown>) => boolean
+    /** Save: as `onReplace`, once it is saved. False: it did not land, and nothing changed. */
+    onSave: (next: Record<string, unknown>) => Promise<boolean>
 }
 
 /**

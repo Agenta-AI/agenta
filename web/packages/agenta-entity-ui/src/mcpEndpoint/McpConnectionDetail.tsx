@@ -19,6 +19,7 @@ import {
     editMcpEndpoint,
     filterMcpTools,
     gatewayRefusalCode,
+    gatewayRefusalMessage,
     getMcpConnectionStatus,
     getMcpConnectionStatusLabel,
     listMcpTools,
@@ -29,6 +30,7 @@ import {createT, useT} from "@agenta/i18n"
 import mcpConnectCatalog from "@agenta/i18n/catalogs/entityUi.mcpConnect"
 import mcpDetailCatalog from "@agenta/i18n/catalogs/entityUi.mcpDetail"
 import {projectIdAtom} from "@agenta/shared/state"
+import {serverErrorMessage} from "@agenta/shared/utils"
 import {message} from "@agenta/ui/app-message"
 import {StatusIndicator} from "@agenta/ui/components/presentational"
 import {
@@ -129,7 +131,7 @@ export default function McpConnectionDetail({
             if (signInLost) onChanged?.()
             setTools({
                 status: "failed",
-                error: (error as Error)?.message || null,
+                error: gatewayRefusalMessage(error),
                 signInLost,
             })
         }
@@ -167,7 +169,7 @@ export default function McpConnectionDetail({
             message.success(tNow("entityUi.mcpDetail.connectionRenamed"))
             onChanged?.()
         } catch (error) {
-            message.error((error as Error)?.message || tNow("entityUi.mcpDetail.couldNotRename"))
+            message.error(serverErrorMessage(error) ?? tNow("entityUi.mcpDetail.couldNotRename"))
         } finally {
             setSaving(false)
         }

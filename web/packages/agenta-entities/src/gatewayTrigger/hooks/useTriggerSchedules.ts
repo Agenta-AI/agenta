@@ -1,6 +1,7 @@
 import {useMemo} from "react"
 
 import {idleReadyAtom, projectIdAtom} from "@agenta/shared/state"
+import {firstReadFailed} from "@agenta/shared/utils"
 import {useAtomValue} from "jotai"
 import {atomWithQuery} from "jotai-tanstack-query"
 
@@ -37,6 +38,9 @@ export const useTriggerSchedules = () => {
         isLoading: query.isPending,
         isFetching: query.isFetching,
         error: query.error,
+        /** The read failed, and stays failed while Retry runs. */
+        failed: query.isError || firstReadFailed(query),
+        retrying: query.isFetching,
         refetch: query.refetch,
     }
 }

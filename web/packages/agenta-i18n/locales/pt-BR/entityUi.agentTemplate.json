@@ -21,7 +21,7 @@
     "updateAvailable": "Atualização disponível",
     "updateAvailableTip": "Esta habilidade está fixada e o registro tem uma versão mais recente. Adicione-a novamente fixada para atualizar ou mude a referência para a mais recente.",
     "noModelSelected": "Nenhum modelo selecionado.",
-    "integrationMissingName": "Uma integração está sem nome.",
+    "integrationMissingName": "Esta integração está sem nome.",
     "model": "Modelo",
     "instructions": "Instruções",
     "integrations": "Integrações",

@@ -34,6 +34,8 @@ const {writer, fx} = vi.hoisted(() => ({
         saveStatus: null as number | null,
         order: [] as string[],
         discarded: [] as string[],
+        vaultFailed: false,
+        vaultRetries: 0,
         setDirty: null as unknown as (dirty: boolean) => void,
     },
 }))
@@ -52,8 +54,12 @@ vi.mock("@agenta/entities/secret", async (original) => {
         useVaultSecret: () => ({
             namedSecrets: fx.project,
             loading: false,
-            mutate: async () => ({}),
+            loadFailed: fx.vaultFailed,
+            fetching: false,
+            mutate: async () => void (fx.vaultRetries += 1),
             handleModifyNamedSecret: async (row: Record<string, unknown>) => {
+                // A fast answer, as a local server gives: one frame after the click.
+                await new Promise((resolve) => requestAnimationFrame(resolve))
                 if (fx.saveStatus)
                     throw Object.assign(new Error("Slug taken"), {statusCode: fx.saveStatus})
                 fx.saved.push(row)
@@ -63,6 +69,11 @@ vi.mock("@agenta/entities/secret", async (original) => {
         }),
         personalAccountsAccessAtom: atom(() => fx.access),
         personalNamedSecretsAtom: atom(() => fx.own),
+        personalSecretsQueryAtom: atom(() => ({
+            data: fx.own,
+            errorUpdateCount: 0,
+            isFetching: false,
+        })),
     }
 })
 vi.mock("@agenta/entities/workflow", async (original) => {
@@ -77,7 +88,10 @@ vi.mock("@agenta/entities/workflow", async (original) => {
             null,
             async (_get, _set, input: {revisionId: string; bindings: unknown[]}) => {
                 fx.order.push("commit")
-                if (fx.commitError) throw new Error(fx.commitError)
+                if (fx.commitError)
+                    throw Object.assign(new Error("Status code: 400"), {
+                        body: {detail: fx.commitError},
+                    })
                 fx.commits.push(input)
                 return {revisionId: "rev-2"}
             },
@@ -117,13 +131,22 @@ vi.mock("@agenta/editor/drill-in", async (original) => ({
     useDrillInUI: () => ({permissions: {canEditSecrets: true}}),
 }))
 
-import {useSecretsSection} from "../../src/DrillInView/SchemaControls/agentTemplate/sections/SecretsSection"
 import {PhoneSectionsContext} from "../../src/DrillInView/SchemaControls/agentTemplate/phoneSections"
+import {useSecretsSection} from "../../src/DrillInView/SchemaControls/agentTemplate/sections/SecretsSection"
 import {SecretFormDialog, type SecretFormDialogProps} from "../../src/secret/SecretFormDialog"
 import {secretAttachView} from "../../src/secret/views/secretAttachView"
 import {mcpSecretName, secretFormView} from "../../src/secret/views/secretFormView"
 
-import {byText, change, click, findByText, findCurrentCrumb, keyDown, waitFor} from "./domHelpers"
+import {
+    byText,
+    change,
+    click,
+    findByText,
+    findCurrentCrumb,
+    isOff,
+    keyDown,
+    waitFor,
+} from "./domHelpers"
 
 globalThis.ResizeObserver ??= class {
     observe() {}
@@ -226,6 +249,8 @@ beforeEach(() => {
         saveStatus: null,
         order: [],
         discarded: [],
+        vaultFailed: false,
+        vaultRetries: 0,
     })
 })
 
@@ -257,6 +282,16 @@ describe("Attach a secret: the list and the owner chips", () => {
             "github-botProject",
             "Create new secret",
         ])
+    })
+
+    it("a failed read is an error with Retry, not an empty vault", async () => {
+        Object.assign(fx, {project: [], own: [], vaultFailed: true})
+        await openIn(secretAttachView, {}, AGENT)
+        await findByText("Could not load secrets")
+        expect(document.querySelector("#agent-secret-attach-name")).toBeNull()
+        const before = fx.vaultRetries
+        await click(document.querySelector('[role="alert"] button'))
+        expect(fx.vaultRetries).toBe(before + 1)
     })
 
     it("opens on Create new secret when there is nothing to pick", async () => {
@@ -352,12 +387,12 @@ describe("Attach a secret: the attach", () => {
         expect(document.body.textContent).toContain(
             "Use letters, digits, and underscores; do not start with a digit.",
         )
-        expect(saveButton("Attach")!.disabled).toBe(true)
+        expect(isOff(saveButton("Attach"))).toBe(true)
         await change(envField(), "GH")
         expect(document.body.textContent).toContain(
             "This secret or environment variable is already attached.",
         )
-        expect(saveButton("Attach")!.disabled).toBe(true)
+        expect(isOff(saveButton("Attach"))).toBe(true)
     })
 
     it("edits an attachment in place, by its variable, with Save", async () => {
@@ -441,7 +476,7 @@ describe("New secret", () => {
         fx.saveStatus = 409
         await click(saveButton("Save"))
         await waitFor(() => expect(document.body.textContent).toContain("Another secret uses"))
-        expect(saveButton("Save")!.disabled).toBe(true)
+        expect(isOff(saveButton("Save"))).toBe(true)
         fx.saveStatus = null
         await change(
             document.querySelector<HTMLInputElement>('input[value="ACME_API_KEY"]')!,
@@ -555,9 +590,9 @@ describe("The secret dialog of Settings", () => {
 
     it("an edit keeps Save off until a change", async () => {
         await show({secretId: "s1"})
-        expect(saveButton("Save")!.disabled).toBe(true)
+        expect(isOff(saveButton("Save"))).toBe(true)
         await change(document.querySelector("textarea")!, "new-value")
-        expect(saveButton("Save")!.disabled).toBe(false)
+        expect(isOff(saveButton("Save"))).toBe(false)
     })
 
     it("a failed save's toast leaves with the dialog", async () => {
@@ -570,6 +605,9 @@ describe("The secret dialog of Settings", () => {
         await change(document.querySelector("textarea")!, "new-value")
         await click(saveButton("Save"))
         await findByText("Retry")
+        // It stays: the dismiss at the start of the save must not take the new toast.
+        await act(async () => new Promise((resolve) => setTimeout(resolve, 400)))
+        expect(byText("Retry")).toBeTruthy()
         await mount(<PaneShell layout={{kind: "page"}}>{null}</PaneShell>)
         await waitFor(() => expect(byText("Retry")).toBeUndefined())
     })
@@ -589,6 +627,20 @@ describe("The secret dialog of Settings", () => {
 })
 
 describe("The Secrets section", () => {
+    it("a row that takes each person's own secret has the Only me chip", async () => {
+        const env = (name: string) => ({type: "env" as const, name})
+        await mount(
+            <Section
+                bindings={[
+                    {secret: {slug: "github-bot"}, binding: env("SHARED")},
+                    {secret: {account_source: "user"}, binding: env("OWN")},
+                ]}
+            />,
+        )
+        const rows = [...document.querySelectorAll('[data-slot="list-row"]')]
+        expect(rows.map((row) => row.textContent?.includes("Only me"))).toEqual([false, true])
+    })
+
     it("Remove saves a version without that attachment only", async () => {
         const bindings = [
             {

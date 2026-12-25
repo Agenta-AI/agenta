@@ -3,7 +3,7 @@
     "statusPaused": "一時停止中",
     "statusAttention": "要対応",
     "typeSchedule": "スケジュール",
-    "typeEvent": "イベント",
+    "typeEvent": "アプリトリガー",
     "unknownAgent": "不明なエージェント",
     "noAgent": "エージェントなし",
     "eventWhenNone": "イベントが届いたとき",

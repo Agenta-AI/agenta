@@ -71,7 +71,13 @@ export const ConfigurationRoot = ({
                             revisionId={revisionId}
                             workspaceId={workspaceId}
                             projectId={projectId}
-                            onOpenChannels={() => selectTab("channels")}
+                            onOpenChannels={() => {
+                                selectTab("channels")
+                                // The button that asked for it leaves with its tab.
+                                document
+                                    .getElementById(paneTabId(CONFIG_BODY_ID, "channels"))
+                                    ?.focus()
+                            }}
                         />
                     </div>
                 )}

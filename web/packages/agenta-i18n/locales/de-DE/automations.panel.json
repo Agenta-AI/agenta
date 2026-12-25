@@ -48,5 +48,6 @@
     "pickEvent": "Ereignisquelle auswählen",
     "deleteUnnamed": "Diese Automatisierung wird nicht mehr ausgeführt und verschwindet aus deiner Liste. Frühere Ausführungen bleiben im Verlauf.",
     "lastRunAgo": "letzte Ausführung {{time}}",
-    "neverRan": "nie ausgeführt"
+    "neverRan": "nie ausgeführt",
+    "new": "Neu"
 }

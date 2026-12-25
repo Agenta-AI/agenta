@@ -29,7 +29,9 @@ import {
 export const useRecentAutomationRuns = (automation: Automation | null) => {
     const text = useAutomationText()
     const owner = useMemo(() => deliveriesOwner(automation), [automation])
-    const {deliveries, isLoading, error, refetch} = useTriggerDeliveries(owner, {recent: true})
+    const {deliveries, isLoading, failed, retrying, refetch} = useTriggerDeliveries(owner, {
+        recent: true,
+    })
 
     const runs = useMemo<TriggerDelivery[]>(() => sortRuns(deliveries), [deliveries])
     const recentCount = useMemo(() => countRecentRuns(runs), [runs])
@@ -44,7 +46,7 @@ export const useRecentAutomationRuns = (automation: Automation | null) => {
 
     // A count is a claim. Before the automation resolves the query has no owner and never runs,
     // so `isLoading` is false with zero rows. Callers show the caption only once it is real.
-    const counted = Boolean(owner) && !isLoading && !error
+    const counted = Boolean(owner) && !isLoading && !failed
 
     return {
         runs,
@@ -53,7 +55,9 @@ export const useRecentAutomationRuns = (automation: Automation | null) => {
         caption: counted ? runCountCaption(recentCount) : "",
         failureReason,
         isLoading: Boolean(owner) && isLoading,
-        error,
+        /** Stays true while Retry runs, so test it before `isLoading`. */
+        failed,
+        retrying,
         refetch,
     }
 }

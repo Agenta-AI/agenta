@@ -7,7 +7,12 @@ import {useAtomValue} from "jotai"
 
 import {useFamilyMap} from "../hooks/useFamilyMap"
 
-import {AddSubagentList, type AddSubagentListProps, type SubagentOption} from "./AddSubagentList"
+import {
+    AddSubagentList,
+    type AddSubagentListProps,
+    type SubagentLoad,
+    type SubagentOption,
+} from "./AddSubagentList"
 
 const iconFamily = (id: string) => agentIconAtomFamily(id)
 
@@ -73,18 +78,14 @@ export function ConnectedAddSubagentList({
         }))
     }, [agents, iconById, savedSlugs])
 
-    return (
-        <AddSubagentList
-            options={options}
-            load={
-                loading || bridge.workflowsLoading
-                    ? {kind: "loading"}
-                    : failedSlugs.length > 0
-                      ? {kind: "partial", failed: failedSlugs.length, onRetry: retry}
-                      : {kind: "ready"}
-            }
-            onAdd={onAdd}
-            onRemove={onRemove}
-        />
-    )
+    const load = (): SubagentLoad => {
+        const {workflowsFailure} = bridge
+        if (workflowsFailure) return {kind: "failed", agents: "all", ...workflowsFailure}
+        if (loading || bridge.workflowsLoading) return {kind: "loading"}
+        if (failedSlugs.length > 0)
+            return {kind: "failed", agents: failedSlugs.length, onRetry: retry}
+        return {kind: "ready"}
+    }
+
+    return <AddSubagentList options={options} load={load()} onAdd={onAdd} onRemove={onRemove} />
 }

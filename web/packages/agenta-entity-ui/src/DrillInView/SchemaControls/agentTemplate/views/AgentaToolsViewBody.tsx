@@ -4,7 +4,6 @@ import {readAgentaTools} from "@agenta/entities/workflow"
 import {useT} from "@agenta/i18n"
 import advancedViewCatalog from "@agenta/i18n/catalogs/entityUi.advancedView"
 import buildKitCatalog from "@agenta/i18n/catalogs/entityUi.buildKit"
-import configItemsCatalog from "@agenta/i18n/catalogs/entityUi.configItems"
 import {Banner, EmptyRow, ErrorBlock} from "@agenta/ui/composed"
 import {PaneBody} from "@agenta/ui/pane"
 import {useViewForm, useViewTitle, type ViewProps} from "@agenta/ui/view-stack"
@@ -37,7 +36,7 @@ import {PART_ICON, PartHero, PartToolsSkeleton} from "./PartHero"
  * here. Save applies only the edited tools to the latest configuration.
  */
 const AgentaToolsViewBody = ({target}: ViewProps<AdvancedViewParams>) => {
-    const t = useT(advancedViewCatalog, buildKitCatalog, configItemsCatalog)
+    const t = useT(advancedViewCatalog, buildKitCatalog)
     const writer = useAgentConfigWriter(target.kind === "agent_draft" ? target.revisionId : "")
     const {load, tools, fixed, buildKitWins} = useAgentaTools(writer.agent, writer.revisionId)
     const [edits, setEdits] = useState<AgentaToolEdits>({})
@@ -47,7 +46,7 @@ const AgentaToolsViewBody = ({target}: ViewProps<AdvancedViewParams>) => {
         dirty: Object.keys(agentaToolEditsBetween(tools, shown)).length > 0,
         blocked: null,
         save: async () =>
-            writer.update((agent) =>
+            writer.save((agent) =>
                 withAgentaTools(
                     agent,
                     applyAgentaToolEdits(
@@ -56,7 +55,6 @@ const AgentaToolsViewBody = ({target}: ViewProps<AdvancedViewParams>) => {
                     ),
                 ),
             ),
-        leaveDescription: t("entityUi.configItems.saveOrDiscardDraft"),
         ...(writer.readOnly || load.kind !== "ready" ? {actionRow: false as const} : {}),
     })
 
@@ -101,7 +99,7 @@ const AgentaToolsViewBody = ({target}: ViewProps<AdvancedViewParams>) => {
                         tools: rows,
                         empty: {title: t("entityUi.buildKit.noAgentaTools")},
                     }}
-                    denyIsRed={false}
+                    ownTools
                     disabled={writer.readOnly}
                     valueOf={(tool) => shownAgentaTool(shown, tool.key)}
                     optionsOf={(op) => agentaToolOptions(op, fixed)}

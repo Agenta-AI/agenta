@@ -2,8 +2,10 @@
     "cancel": "Cancel",
     "discard": "Discard",
     "keepEditing": "Keep editing",
+    "leaveLoses": "If you discard them, your changes to {{name}} are lost.",
+    "leaveSaveFailed": "Could not save your changes. Save them again, or discard them.",
     "save": "Save",
     "saveChanges": "Save changes",
-    "saveFailed": "Couldn't save the change. Try again.",
+    "saveFailed": "Could not save your changes.",
     "unsavedChanges": "You have unsaved changes"
 }

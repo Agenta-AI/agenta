@@ -35,7 +35,6 @@
     "peopleSection": "アクセスできる人",
     "personalAccountsNote": "このエージェントは、一部の項目で各ユーザー自身のアカウントを使います。このチャットを共有した相手は、あなたのアカウントで何をしたかを見ることができます。",
     "removeAccess": "アクセスを削除",
-    "retry": "もう一度試す",
     "roleCannotSend": "この方のプロジェクトでのロールでは送信できません。",
     "roleParticipantDescription": "読み取り、メッセージの送信、承認への回答ができます。",
     "roleParticipantLabel": "送信可能",

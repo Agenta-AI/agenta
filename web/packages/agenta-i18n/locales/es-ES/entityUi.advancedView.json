@@ -9,5 +9,7 @@
     "agentaTools": "Herramientas de Agenta",
     "agentaToolsHint": "Herramientas que tu agente puede usar dondequiera que se ejecute.",
     "buildKit": "Kit de creación",
-    "buildKitHint": "Herramientas que el agente usa para crearse a sí mismo."
+    "buildKitHint": "Herramientas que el agente usa para crearse a sí mismo.",
+    "sandboxLocalHelp": "Se ejecuta en el servidor que aloja Agenta.",
+    "sandboxDaytonaHelp": "Se ejecuta en un sandbox en la nube de Daytona."
 }

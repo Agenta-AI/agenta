@@ -400,6 +400,7 @@ export {
     AddSkillsListSkeleton,
     SkillFieldsSkeleton,
     SkillViewSkeleton,
+    useSkillLoadingHeader,
 } from "./SchemaControls/SkillSkeletons"
 export {
     applySkillUpload,

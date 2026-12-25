@@ -1,5 +1,8 @@
 import {Component, useEffect, useState, type ComponentType, type ReactNode} from "react"
 
+import {useT} from "@agenta/i18n"
+import paneCatalog from "@agenta/i18n/catalogs/ui.pane"
+
 import {ErrorBlock} from "../../composed/feedback/error-block"
 
 interface BoundaryProps {
@@ -32,17 +35,22 @@ class PaneErrorBoundary extends Component<BoundaryProps, {failed: boolean}> {
 
 export interface LazyPaneContentOptions<P> {
     load: () => Promise<ComponentType<P>>
-    /** The loading shape. It names itself for screen readers. */
-    Loading: ComponentType
+    /** The loading shape, with the content's own props. It names itself for screen readers. */
+    Loading: ComponentType<P>
     /** "Could not load Configuration". A hook, so the text follows the language. */
-    useFailedTitle: () => string
+    useFailedTitle?: () => string
+    /** Stays around the error: the way back of a content that draws its own header. */
+    FailedFrame?: ComponentType<P & {children: ReactNode}>
 }
+
+const useViewFailedTitle = () => useT(paneCatalog)("ui.pane.couldNotLoad")
 
 /** A pane content in its own chunk: its skeleton, then the content, or an error that loads it again. */
 export const lazyPaneContent = <P extends object>({
     load,
     Loading,
-    useFailedTitle,
+    useFailedTitle = useViewFailedTitle,
+    FailedFrame,
 }: LazyPaneContentOptions<P>): ComponentType<P> => {
     let loaded: ComponentType<P> | null = null
     return function LazyPaneContent(props: P) {
@@ -66,10 +74,12 @@ export const lazyPaneContent = <P extends object>({
                 live = false
             }
         }, [state])
-        if (state === "failed")
-            return <ErrorBlock title={title} onRetry={() => setState("loading")} />
+        if (state === "failed") {
+            const error = <ErrorBlock title={title} onRetry={() => setState("loading")} />
+            return FailedFrame ? <FailedFrame {...props}>{error}</FailedFrame> : error
+        }
         const Content = loaded
-        if (state === "loading" || !Content) return <Loading />
+        if (state === "loading" || !Content) return <Loading {...props} />
         return (
             <PaneErrorBoundary title={title}>
                 <Content {...props} />

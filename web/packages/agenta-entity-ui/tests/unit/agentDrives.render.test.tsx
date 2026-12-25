@@ -22,6 +22,9 @@ const {writer, fx} = vi.hoisted(() => ({
         update: null as unknown as (
             next: (agent: Record<string, unknown>) => Record<string, unknown>,
         ) => boolean,
+        save: async (
+            next: (agent: Record<string, unknown>) => Record<string, unknown>,
+        ): Promise<boolean> => writer.update(next),
     },
     fx: {
         projectMounts: [] as Record<string, unknown>[],
@@ -31,6 +34,7 @@ const {writer, fx} = vi.hoisted(() => ({
         isError: false,
         /** Whether the agents' names are still loading. */
         agentPending: false,
+        refetchMounts: vi.fn(),
         created: null as Record<string, unknown> | null,
     },
 }))
@@ -57,7 +61,13 @@ vi.mock("@agenta/entities/drive", async (original) => {
         isError: fx.isError,
         refetch: () => {},
     }))
-    const projectMounts = atom(() => ({data: fx.projectMounts, isPending: false}))
+    const projectMounts = atom(() => ({
+        data: fx.projectMounts,
+        isPending: false,
+        isFetching: false,
+        errorUpdateCount: fx.projectMounts ? 0 : 1,
+        refetch: fx.refetchMounts,
+    }))
     return {
         ...actual,
         agentDrivesStateForParameters: () => drivesState,
@@ -103,7 +113,16 @@ import {
 } from "../../src/DrillInView/SchemaControls/agentTemplate/sections/DrivesSection"
 import {driveAttachView} from "../../src/DrillInView/SchemaControls/agentTemplate/views/driveAttachView"
 
-import {byText, change, click, findByText, findCurrentCrumb, keyDown, waitFor} from "./domHelpers"
+import {
+    byText,
+    change,
+    click,
+    findByText,
+    findCurrentCrumb,
+    isOff,
+    keyDown,
+    waitFor,
+} from "./domHelpers"
 
 beforeAll(async () => {
     await import("../../src/DrillInView/SchemaControls/agentTemplate/views/DriveAttachViewBody")
@@ -207,6 +226,7 @@ const rows = (list: AgentDriveRows["rows"]): AgentDriveRows => ({
     rows: list,
     loading: false,
     legacyHomeSlug: null,
+    failure: null,
 })
 
 describe("Drives section rows", () => {
@@ -228,6 +248,15 @@ describe("Drives section rows", () => {
         )
         return {openAttach, removeDrive}
     }
+
+    it("a failed read is an error with Retry, not the empty line", async () => {
+        const onRetry = vi.fn()
+        await renderBody({...rows([]), failure: {retrying: false, onRetry}})
+        expect(document.body.textContent).toContain("Could not load volumes")
+        expect(document.body.textContent).not.toContain("Keep the agent's files")
+        await click(byText("Retry"))
+        expect(onRetry).toHaveBeenCalledTimes(1)
+    })
 
     it("shows the home row with no remove and no open", async () => {
         const {openAttach} = await renderBody(
@@ -316,6 +345,15 @@ describe("Drives section rows", () => {
 })
 
 describe("Attach a volume", () => {
+    it("a failed read is an error with Retry, not an empty list", async () => {
+        Object.assign(fx, {projectMounts: undefined})
+        await openAttach({})
+        await findByText("Could not load volumes")
+        expect(document.querySelector("#agent-drive-attach-drive")).toBeNull()
+        await click(document.querySelector('[role="alert"] button'))
+        expect(fx.refetchMounts).toHaveBeenCalled()
+    })
+
     it("offers the volumes the agent does not list yet, then Create new volume", async () => {
         await openAttach({})
         expect(await options()).toEqual(["Research notes", "Create new volume"])
@@ -369,7 +407,7 @@ describe("Attach a volume", () => {
         await openAttach({slug: "price-lists"}, "Price lists")
         expect((driveSelect() as HTMLButtonElement).disabled).toBe(true)
         // Off until the access changes.
-        expect(button("Save")?.disabled).toBe(true)
+        expect(isOff(button("Save"))).toBe(true)
         await click(byText("Read and write"))
         await click(button("Save"))
         await waitFor(() =>
@@ -444,7 +482,7 @@ describe("Attach a volume", () => {
         it("blocks Attach while the home drive lookup failed", async () => {
             fx.isError = true
             await pickResearch()
-            expect(button("Attach")?.disabled).toBe(true)
+            expect(isOff(button("Attach"))).toBe(true)
             expect(writer.update).not.toHaveBeenCalled()
         })
     })

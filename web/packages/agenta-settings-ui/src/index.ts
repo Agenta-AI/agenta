@@ -234,3 +234,4 @@ export {
     type ServiceAccountDetailProps,
 } from "./serviceAccounts/ServiceAccountDetail"
 export {ServiceAccountIcon} from "./serviceAccounts/ServiceAccountIcon"
+export {SettingsCatalogSkeleton} from "./shared/SettingsCatalog"

@@ -14,6 +14,7 @@ import {connectionDisplayName} from "@agenta/shared/utils"
 import {
     Banner,
     EmptyBlock,
+    GroupLabel,
     ListGroup,
     ListGroupSkeleton,
     ListRow,
@@ -134,7 +135,9 @@ export function IntegrationCatalog({adding, onConnect}: IntegrationCatalogProps)
     // An app the agent has in the current format also runs as each person's own account.
     const shownApps = new Set(connected.map((e) => groupKey(e.provider, e.integrationKey)))
     const filtering = query.trim() !== "" || category !== null
-    const personalApps = [...rowsByApp].flatMap(([key, rows]) => {
+    // Until the connections load, only a skeleton shows: these rows would name an app by its slug.
+    const connectionsPending = catalog.connectionsLoading
+    const personalApps = (connectionsPending ? [] : [...rowsByApp]).flatMap(([key, rows]) => {
         const [first] = rows
         const has = rows.some((row) => row.entry?.accountSource === "user")
         if (!first || !rows.some((row) => row.entry) || (filtering && !shownApps.has(key)))
@@ -174,6 +177,7 @@ export function IntegrationCatalog({adding, onConnect}: IntegrationCatalogProps)
     const others = [...connectionRows(otherEntries), ...personalRows(false)]
     const nothingFound =
         !catalog.loading &&
+        !connectionsPending &&
         !catalog.failed &&
         !catalog.hasNextPage &&
         onAgent.length + others.length + apps.length === 0
@@ -201,7 +205,7 @@ export function IntegrationCatalog({adding, onConnect}: IntegrationCatalogProps)
                 <ListGroup label={{children: t("entityUi.integrationDrawer.connected")}}>
                     {others}
                 </ListGroup>
-            ) : catalog.connectionsLoading && !filtering ? (
+            ) : connectionsPending && !filtering ? (
                 <ListGroupSkeleton rows={3} label mark end />
             ) : null}
             {nothingFound ? (
@@ -226,12 +230,15 @@ export function IntegrationCatalog({adding, onConnect}: IntegrationCatalogProps)
             ) : null}
             {catalog.loading ? <ListGroupSkeleton rows={6} label mark /> : null}
             {catalog.failed ? (
-                <Banner
-                    tone="warning"
-                    actions={[{label: t("common.retry"), onSelect: retry, busy: retrying}]}
-                >
-                    {t("entityUi.integrationDrawer.appsUnavailable")}
-                </Banner>
+                <div className="flex min-w-0 flex-col gap-1">
+                    <GroupLabel>{t("entityUi.integrationDrawer.allApps")}</GroupLabel>
+                    <Banner
+                        tone="warning"
+                        actions={[{label: t("common.retry"), onSelect: retry, busy: retrying}]}
+                    >
+                        {t("entityUi.integrationDrawer.appsUnavailable")}
+                    </Banner>
+                </div>
             ) : null}
             {apps.length > 0 ? (
                 <ListGroup label={{children: t("entityUi.integrationDrawer.allApps")}}>

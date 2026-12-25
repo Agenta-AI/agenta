@@ -14,6 +14,8 @@
     "backTo": "Zurück zu {{title}}",
     "moreLevels": "Ebenen dazwischen anzeigen",
     "loadingTitle": "Titel wird geladen",
+    "couldNotLoad": "Diese Ansicht konnte nicht geladen werden",
+    "couldNotLoadNamed": "{{name}} konnte nicht geladen werden",
     "moreActions": "Weitere Aktionen",
     "noAccess": "Sie haben keinen Zugriff",
     "noAccessHint": "Bitten Sie eine Projektadministration um Zugriff.",

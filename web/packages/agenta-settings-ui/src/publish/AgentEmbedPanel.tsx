@@ -1,6 +1,7 @@
 import {useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import publishCatalog from "@agenta/i18n/catalogs/publish"
+import {SINGLE_ATTEMPT} from "@agenta/shared/utils"
 import {EmptyState, LoadingButton} from "@agenta/ui/composed"
 import {Alert, Button, SkeletonBlock} from "@agenta/ui/ui"
 import {CaretRight, ChatCircleText} from "@phosphor-icons/react"
@@ -26,7 +27,7 @@ export const AgentEmbedPanel = (props: AgentEmbedPanelProps) => {
     const {client, projectId, agentId, agentName, connectionId, onOpen} = props
     const t = useT(commonCatalog, publishCatalog)
     const queryClient = useQueryClient()
-    const scope = {queryParams: {project_id: projectId}}
+    const scope = {queryParams: {project_id: projectId}, ...SINGLE_ATTEMPT}
     const queryKey = ["channels", "embeds", projectId, agentId]
     const embeds = useQuery({
         queryKey,

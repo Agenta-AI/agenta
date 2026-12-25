@@ -5,6 +5,7 @@ import {
     cronToBuilder,
     describeSchedule,
     formatNextRun,
+    nextRunTime,
     summarizeSchedule,
     timesFormCleanGrid,
     validateSchedule,
@@ -416,18 +417,7 @@ function TimesField({
         onRefused(fmtTime(first), fmtTime(second))
     }
 
-    // Appends the first free 5-minute slot from 09:00; the new field is immediately editable.
-    const addTime = () => {
-        const slot: CronTimeOfDay = {hour: 9, minute: 0}
-        while (sorted.some((x) => sameTime(x, slot))) {
-            slot.minute += 5
-            if (slot.minute >= 60) {
-                slot.minute = 0
-                slot.hour = (slot.hour + 1) % 24
-            }
-        }
-        commit(sorted, slot)
-    }
+    const addTime = () => commit(sorted, nextRunTime(sorted))
 
     // Rejected edits keep the old value: the input is controlled off `times`.
     const setTimeAt = (index: number, next: string) => {

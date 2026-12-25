@@ -79,6 +79,7 @@ export const SubscriptionTokenSteps = ({token}: {token: SubscriptionTokenState})
                     error={token.error ? <WithCode text={token.error} /> : undefined}
                 >
                     <SecretField
+                        singleLine
                         placeholder="sk-ant-oat01-…"
                         value={token.value}
                         disabled={token.checking}

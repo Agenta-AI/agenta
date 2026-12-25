@@ -14,7 +14,7 @@ export const byText = (
     )
 }
 
-export const waitFor = async (check: () => void, timeout = 5000): Promise<void> => {
+export const waitFor = async (check: () => void, timeout = 3000): Promise<void> => {
     const start = Date.now()
     for (;;) {
         try {
@@ -75,4 +75,10 @@ export const keyDown = async (element: Element, key: string): Promise<void> => {
     await act(async () => {
         element.dispatchEvent(new KeyboardEvent("keydown", {key, bubbles: true, cancelable: true}))
     })
+}
+
+/** Off: a button that says why stays focusable, so it has `aria-disabled` and not `disabled`. */
+export const isOff = (element: Element | undefined | null): boolean => {
+    if (!element) throw new Error("no button")
+    return element.hasAttribute("disabled") || element.getAttribute("aria-disabled") === "true"
 }

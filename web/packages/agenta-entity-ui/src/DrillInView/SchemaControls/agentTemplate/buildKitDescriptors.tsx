@@ -34,16 +34,18 @@ interface BuildKitCopyKeys {
 /** The reserved prefix on an Agenta-owned embed slug, dropped before the slug is read out. */
 const AGENTA_SLUG_PREFIX = "__ag__"
 
-/** Sentence-case a `verb_noun` key: `pause_schedule` -> "Pause schedule". Deliberately not
+/** Sentence-case a `verb_noun` or `verb-noun` key: `pause_schedule` -> "Pause schedule". Deliberately not
  * `humanizeActionKey`, which is for provider action keys and carries their acronym table. */
 function humanizeKey(key: string): string {
     const words = key
         .replace(AGENTA_SLUG_PREFIX, "")
-        .split(/[_\s]+/)
+        .split(/[-_\s]+/)
         .filter(Boolean)
     if (words.length === 0) return key
     return [words[0][0].toUpperCase() + words[0].slice(1), ...words.slice(1)].join(" ")
 }
+
+const WIRE_KEY = /^[a-z0-9]+([-_][a-z0-9]+)*$/
 
 /** Copy for the ops the build kit ships. A missing op falls back to a humanized `op`. */
 const BUILD_KIT_TOOL_COPY: Record<string, BuildKitCopyKeys> = {
@@ -263,12 +265,16 @@ export function describeBuildKitEmbed(
     name: string | undefined,
 ): ItemDescriptor {
     const copy = slug ? BUILD_KIT_EMBED_COPY[slug] : undefined
+    // A skill's name is a key too ("create-template").
+    const readable = name && WIRE_KEY.test(name) ? humanizeKey(name) : name
     return buildKitDescriptor(
         copy
             ? copyText(copy)
             : {
                   // A bare slug would put `__ag__future` on screen, which is the wire name again.
-                  name: name ?? (slug ? humanizeKey(slug) : t("entityUi.buildKit.playgroundTool")),
+                  name:
+                      readable ??
+                      (slug ? humanizeKey(slug) : t("entityUi.buildKit.playgroundTool")),
                   description: t("entityUi.buildKit.playgroundOnlyToolByAgenta"),
               },
     )

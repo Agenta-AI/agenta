@@ -290,7 +290,7 @@ describe("Discord actions", () => {
         const created = await actions.connectCustom("discord", {bot_token: "bot-token"})
         expect(client.createChannelConnection).toHaveBeenCalledWith(
             {connection: {channel: "discord", data: {}, credentials: {bot_token: "bot-token"}}},
-            {queryParams: {project_id: "project-1"}},
+            {queryParams: {project_id: "project-1"}, maxRetries: 0},
         )
         expect(created?.platform).toBe("discord")
         expect(created?.handle).toBe("@SupportAgent")
@@ -301,7 +301,7 @@ describe("Discord actions", () => {
         expect(await actions.discordInviteUrl("dc-1")).toBe(INVITE_URL)
         expect(client.fetchChannelConnectionSetup).toHaveBeenCalledWith(
             {connection_id: "dc-1"},
-            {queryParams: {project_id: "project-1"}},
+            {queryParams: {project_id: "project-1"}, maxRetries: 0},
         )
     })
 

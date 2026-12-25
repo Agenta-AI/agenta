@@ -13,6 +13,7 @@ import {useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import providerListCatalog from "@agenta/i18n/catalogs/entityUi.providerList"
 import settingsProvidersCatalog from "@agenta/i18n/catalogs/settings.providers"
+import {firstReadFailed} from "@agenta/shared/utils"
 import {Banner, EmptyBlock, ListGroup, ListGroupSkeleton, ListRow} from "@agenta/ui/composed"
 import {PaneBody, PaneFooter, useIsPanePhone} from "@agenta/ui/pane"
 import {Button} from "@agenta/ui/ui"
@@ -56,7 +57,8 @@ export const ProviderListBody = ({
         () => buildModelProviderList({connections, builtinEndpoints, promptsOnly}),
         [connections, builtinEndpoints, promptsOnly],
     )
-    const failed = vault.isError && !connections.length
+    const readFailed = firstReadFailed(vault)
+    const failed = readFailed && !connections.length
     const empty =
         !failed &&
         !list.builtin &&
@@ -72,7 +74,7 @@ export const ProviderListBody = ({
 
     return (
         <PaneBody>
-            {vault.isPending ? (
+            {vault.isPending && !readFailed ? (
                 <>
                     <ListGroupSkeleton label rows={1} />
                     <ListGroupSkeleton label rows={2} />

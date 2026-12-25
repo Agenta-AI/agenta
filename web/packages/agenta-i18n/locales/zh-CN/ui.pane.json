@@ -14,6 +14,8 @@
     "backTo": "返回 {{title}}",
     "moreLevels": "显示中间层级",
     "loadingTitle": "正在加载标题",
+    "couldNotLoad": "无法加载此视图",
+    "couldNotLoadNamed": "无法加载{{name}}",
     "moreActions": "更多操作",
     "noAccess": "你没有访问权限",
     "noAccessHint": "请向项目管理员申请访问权限。",

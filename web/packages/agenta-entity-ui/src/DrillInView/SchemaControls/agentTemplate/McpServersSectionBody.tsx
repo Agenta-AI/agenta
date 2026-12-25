@@ -20,10 +20,10 @@ import type {ConfigItemRef} from "@agenta/ui/view-stack"
 import {HardDrivesIcon} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
-import {removableRow} from "./IntegrationRows"
+import {removeAction} from "./IntegrationRows"
 import {customMcpEndpoints, findMcpIndex, mcpItemNeedsRepair, mcpItemRef} from "./mcpRail"
 import {withRequirement} from "./needsSetup"
-import {statusBadge, type ItemRowStatus} from "./statusBadge"
+import {statusEnd, type ItemRowStatus} from "./statusBadge"
 import {useAgentRequirements} from "./useAgentRequirements"
 import type {McpRepairViewParams} from "./views/mcpRepairView"
 import {RemoveFromAgentDialog} from "./views/RemoveFromAgentDialog"
@@ -123,19 +123,20 @@ export function McpServersSectionBody({
                             )
                         }
                         title={name}
-                        {...removableRow(
-                            // A phone has no tooltip, so the badge gives the reason itself.
-                            statusBadge(
-                                phone && status?.reason
-                                    ? {...status, label: status.reason}
-                                    : status,
-                            ),
-                            !disabled &&
-                                !phone && {
-                                    label: t("entityUi.configItems.removeName", {name}),
-                                    onSelect: () => setRemoving({row, name}),
-                                },
+                        // A phone has no tooltip, so the badge gives the reason itself.
+                        end={statusEnd(
+                            phone && status?.reason ? {...status, label: status.reason} : status,
                         )}
+                        actions={
+                            disabled || phone
+                                ? undefined
+                                : [
+                                      removeAction(
+                                          t("entityUi.configItems.removeName", {name}),
+                                          () => setRemoving({row, name}),
+                                      ),
+                                  ]
+                        }
                         onOpen={() => open(row)}
                     />
                 )

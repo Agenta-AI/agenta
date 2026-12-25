@@ -538,10 +538,8 @@ export const SessionShareDialog = ({
                         <AlertDialogDescription>{disclosureText.body}</AlertDialogDescription>
                         {disclosureText.personalAccounts.length ? (
                             <ul className="m-0 list-none p-0 text-body text-muted-foreground">
-                                {disclosureText.personalAccounts.map((account) => (
-                                    <li key={account}>
-                                        {shareDisclosureCopy.personalAccount(account)}
-                                    </li>
+                                {disclosureText.personalAccounts.map(({name}) => (
+                                    <li key={name}>{shareDisclosureCopy.personalAccount(name)}</li>
                                 ))}
                             </ul>
                         ) : null}

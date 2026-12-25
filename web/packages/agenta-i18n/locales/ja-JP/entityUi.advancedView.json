@@ -9,5 +9,7 @@
     "agentaTools": "Agentaツール",
     "agentaToolsHint": "エージェントがどこで実行されても使えるツールです。",
     "buildKit": "ビルドキット",
-    "buildKitHint": "エージェントが自身を構築するために使うツールです。"
+    "buildKitHint": "エージェントが自身を構築するために使うツールです。",
+    "sandboxLocalHelp": "Agenta をホストするサーバーで実行されます。",
+    "sandboxDaytonaHelp": "Daytona のクラウドサンドボックスで実行されます。"
 }

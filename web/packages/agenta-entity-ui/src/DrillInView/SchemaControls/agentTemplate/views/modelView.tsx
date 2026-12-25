@@ -1,4 +1,8 @@
+import {PaneBody} from "@agenta/ui/pane"
+import {ModelPickerList} from "@agenta/ui/select-llm-provider"
 import {defineView} from "@agenta/ui/view-stack"
+
+import {providerListView} from "../../../../secretProvider/views/providerViews"
 
 import {lazyView} from "./lazyView"
 
@@ -8,5 +12,18 @@ export type ModelViewParams = Record<string, never>
 export const modelView = defineView<ModelViewParams>({
     id: "agent.model",
     apply: "immediate",
-    Component: lazyView(() => import("./ModelViewBody")),
+    Component: lazyView(
+        () => import("./ModelViewBody"),
+        ({nav}) => (
+            <PaneBody mode="fill">
+                <ModelPickerList
+                    state={{kind: "loading"}}
+                    onChange={() => undefined}
+                    onManageProviders={() =>
+                        void nav.push?.(providerListView, {}, {kind: "project"})
+                    }
+                />
+            </PaneBody>
+        ),
+    ),
 })

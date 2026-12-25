@@ -20,14 +20,15 @@ import {
 import {agentConnectionsOf, type ChannelConnections} from "@agenta/settings-ui"
 import {useDebounceInput} from "@agenta/shared/hooks"
 import {userAtom} from "@agenta/shared/state"
+import {firstReadFailed} from "@agenta/shared/utils"
 import type {PaneLoad} from "@agenta/ui/pane"
 import {useQueryClient} from "@tanstack/react-query"
 import {useAtomValue, useSetAtom} from "jotai"
 
+import {channelPlatformLabel} from "@/lib/sharingCopy"
+
 import {useDisclosureProviderLabel} from "../chat/useDisclosureProviderLabel"
 import {useCurrentProject} from "../context/useCurrentProject"
-
-import {channelPlatformLabel} from "@/lib/sharingCopy"
 
 const PLATFORMS = ["slack", "telegram", "whatsapp", "discord", "teams"] as const
 
@@ -84,15 +85,16 @@ export const useAgentPrivacyProps = ({
 
     const channelsOff = useMemo(() => channelsOffOf(connections), [connections])
 
+    const sharingFailed = sharingQuery.isError || firstReadFailed(sharingQuery)
     // A failed re-read is a load error too: no write may act on the last state in hand.
     const load: PaneLoad<AgentSharing> =
-        sharingQuery.isError || labels.failed
+        sharingFailed || labels.failed
             ? {
                   kind: "error",
                   title: t("entityUi.sharing.loadError"),
                   retrying: sharingQuery.isFetching,
                   onRetry: () => {
-                      if (sharingQuery.isError) void sharingQuery.refetch()
+                      if (sharingFailed) void sharingQuery.refetch()
                       labels.retry()
                   },
               }
@@ -126,7 +128,13 @@ export const useAgentPrivacyProps = ({
             list: membersQuery.data?.members ?? [],
             search: typed,
             onSearch: setTyped,
-            status: membersQuery.isError ? "failed" : membersQuery.isPending ? "loading" : "ready",
+            status:
+                membersQuery.isError || firstReadFailed(membersQuery)
+                    ? "failed"
+                    : membersQuery.isPending
+                      ? "loading"
+                      : "ready",
+            retrying: membersQuery.isFetching,
             onRetry: () => void membersQuery.refetch(),
         },
         onSetVisibility: (visibility: Visibility) =>

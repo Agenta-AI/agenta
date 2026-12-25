@@ -48,5 +48,6 @@
     "pickEvent": "选择事件来源",
     "deleteUnnamed": "此自动化将停止运行并从列表中移除。其过往运行仍保留在历史记录中。",
     "lastRunAgo": "上次运行 {{time}}",
-    "neverRan": "从未运行"
+    "neverRan": "从未运行",
+    "new": "新建"
 }

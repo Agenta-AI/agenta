@@ -71,8 +71,10 @@ export const CredentialField = ({
     const placeholder =
         isKey && stored && keyPreview
             ? t("entityUi.providerKeyForm.replaceKeyPlaceholder", {preview: keyPreview})
-            : isKey && isStandard && !stored
-              ? t("entityUi.providerKeyForm.pasteKey", {provider: title})
+            : isKey && !stored
+              ? kind === "custom"
+                  ? t("entityUi.providerKeyForm.pasteEndpointKey")
+                  : t("entityUi.providerKeyForm.pasteKey", {provider: title})
               : (field.placeholder ?? "")
     const help = stored
         ? isKey

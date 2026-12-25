@@ -58,10 +58,10 @@ const AutomationOrigin = ({
     base: string
     at?: string
 }) => {
-    const {automations, isLoading, error} = useAutomations()
+    const {automations, isLoading, failed} = useAutomations()
     const found = automations.find((automation) => automation.id === origin.id)
     // Gone only when the lists loaded and it is in neither.
-    const gone = !found && !isLoading && !error
+    const gone = !found && !isLoading && !failed
     return <OriginLine origin={origin} name={found?.name || null} gone={gone} base={base} at={at} />
 }
 

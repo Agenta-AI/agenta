@@ -1,4 +1,5 @@
 import {getSecretsClient as getSdkSecretsClient} from "@agenta/sdk/resources"
+import {SINGLE_ATTEMPT} from "@agenta/shared/utils"
 
 /**
  * Resource client for the vault/secrets API endpoints, taken from the
@@ -24,5 +25,5 @@ export function getSecretsClient() {
  * `projectId` in scope, so we keep it as an explicit argument.
  */
 export function projectScopedRequest(projectId: string) {
-    return {queryParams: {project_id: projectId}}
+    return {queryParams: {project_id: projectId}, ...SINGLE_ATTEMPT}
 }

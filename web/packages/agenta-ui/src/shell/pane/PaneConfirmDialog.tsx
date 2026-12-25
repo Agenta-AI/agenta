@@ -51,9 +51,14 @@ export function PaneConfirmDialog({
         <PaneDialog
             open={open}
             onClose={close}
+            closable
             title={title}
             description={description}
-            problem={state === "failed" ? (errorText ?? t("common.thatDidNotWork")) : undefined}
+            problem={
+                state === "failed"
+                    ? {tone: "destructive", text: errorText ?? t("common.thatDidNotWork")}
+                    : undefined
+            }
             footer={
                 <>
                     <Button variant="ghost" disabled={busy} onClick={close}>

@@ -47,6 +47,8 @@ code, so a change of mind is one edit.
 | Agent tab in the Builder | Six segments | Four segments | the segment list of the Builder host |
 | Toast | Always has a × | No × when it has an action | `PaneToaster` |
 | Built-in skill row | Tag "Agenta" | A lock | `SkillsSection` |
+| A view that did not load | A centred block: Mark, title with no final period, one button (the brief names it Retry) | R-c5-056, R-c5-139: a red banner line with a period | `ErrorBlock` |
+| Agent Automations page | Silent. The brief and R-wide-006 win for the frame: one 760px column, a ghost "+ New", the pane's list | R-c5-153 to R-c5-162: a solid "New automation"; their search, Filter menu, cards and last run are kept | `AutomationList`, prop `page` |
 
 ### Decisions made while mapping
 

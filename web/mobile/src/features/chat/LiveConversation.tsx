@@ -96,6 +96,7 @@ import chatQueuedMessagesDockCatalog from "@agenta/i18n/catalogs/chat.queuedMess
 import {modal} from "@agenta/ui/app-message"
 import {IconTile, LoadingButton} from "@agenta/ui/composed"
 import {useIsTouch} from "@agenta/ui/hooks"
+import {usePaneFoot} from "@agenta/ui/pane"
 import {cn} from "@agenta/ui/styles"
 import {useViewOpener} from "@agenta/ui/view-stack"
 import {ChatsCircle} from "@phosphor-icons/react"
@@ -296,6 +297,8 @@ export const LiveConversation = ({
     const builderChat = useIsBuilderChat()
     const role = useConversationRole()
     const isTouch = useIsTouch()
+    // In a pane, its toasts stay above the composer.
+    const paneFoot = usePaneFoot()
     const {quoteReply} = useTranscriptFeatures()
     // The composer reads "Message <agent>" in the agent's own chat.
     const skillNames = useAgentSkillNames(entityId)
@@ -1249,7 +1252,7 @@ export const LiveConversation = ({
                 // the first message reads crisp at the top and the bottom says there is more.
                 scrollStyle={{maskImage: edgeMask, WebkitMaskImage: edgeMask}}
                 footer={
-                    <div className="relative">
+                    <div ref={paneFoot} className="relative">
                         <FloatingRunBar
                             turns={visibleTurns}
                             run={run}

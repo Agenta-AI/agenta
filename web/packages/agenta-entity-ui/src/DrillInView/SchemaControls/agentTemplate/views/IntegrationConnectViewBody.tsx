@@ -2,22 +2,27 @@ import {toolIntegrationDetailQueryFamily} from "@agenta/entities/gatewayTool"
 import {useT} from "@agenta/i18n"
 import connectFormCatalog from "@agenta/i18n/catalogs/entityUi.connectForm"
 import integrationViewsCatalog from "@agenta/i18n/catalogs/entityUi.integrationViews"
-import {ErrorBlock, FieldSkeleton, IconTile, ItemHero} from "@agenta/ui/composed"
+import {firstReadFailed} from "@agenta/shared/utils"
+import {humanizeActionKey} from "@agenta/shared/utils"
+import {ErrorBlock, IconTile, ItemHero} from "@agenta/ui/composed"
 import {PaneBody} from "@agenta/ui/pane"
-import {SkeletonBlock} from "@agenta/ui/ui"
-import {useViewForm, useViewTitle, type ViewProps} from "@agenta/ui/view-stack"
+import {useViewForm, useViewTitle, ViewFooterStart, type ViewProps} from "@agenta/ui/view-stack"
 import {useAtomValue} from "jotai"
 
 import {ConnectFormFields, useConnectForm} from "../../../../gatewayTool/components/ConnectForm"
 import {ProviderLogo} from "../../sectionGroups"
 
+import {ConnectFormSkeleton} from "./ConnectFormSkeleton"
 import type {IntegrationConnectViewParams} from "./integrationConnectView"
 
-const IntegrationConnectViewBody = ({params}: ViewProps<IntegrationConnectViewParams>) => {
+const IntegrationConnectViewBody = ({params, nav}: ViewProps<IntegrationConnectViewParams>) => {
     const t = useT(integrationViewsCatalog)
     const query = useAtomValue(toolIntegrationDetailQueryFamily(params.integrationKey))
     const integration = query.data?.integration ?? null
-    useViewTitle(integration?.name ?? params.integrationKey)
+    // The slug is no name: the crumb waits, and a failed read writes the slug as words.
+    useViewTitle(
+        integration?.name ?? (query.isError ? humanizeActionKey(params.integrationKey) : null),
+    )
     return (
         <PaneBody>
             {integration ? (
@@ -26,41 +31,39 @@ const IntegrationConnectViewBody = ({params}: ViewProps<IntegrationConnectViewPa
                     name={integration.name}
                     logo={integration.logo ?? null}
                     authSchemes={integration.auth_schemes ?? []}
+                    onConnected={nav.cancel}
                 />
-            ) : query.isError ? (
-                <ErrorBlock
-                    title={t("entityUi.integrationViews.appLoadError")}
-                    onRetry={() => void query.refetch()}
-                    retrying={query.isFetching}
-                />
+            ) : query.isError || firstReadFailed(query) ? (
+                <>
+                    <NoForm footer={false} />
+                    <ErrorBlock
+                        title={t("entityUi.integrationViews.appLoadError")}
+                        onRetry={() => void query.refetch()}
+                        retrying={query.isFetching}
+                    />
+                </>
             ) : (
                 // The form starts from the app's sign-in methods, so it waits for them.
-                <ConnectFormSkeleton askOwner={(params.owners?.length ?? 0) > 1} />
+                <>
+                    <NoForm footer />
+                    <ConnectFormSkeleton askOwner={(params.owners?.length ?? 0) > 1} />
+                </>
             )}
         </PaneBody>
     )
 }
 
-/** The connect form's outline while the app loads: the same blocks at the same heights. */
-const ConnectFormSkeleton = ({askOwner}: {askOwner: boolean}) => {
+/** The view before its form: Connect shows and is off, or no action row at all. */
+const NoForm = ({footer}: {footer: boolean}) => {
     const t = useT(connectFormCatalog)
-    // The footer keeps its Connect label, disabled, so it does not change when the form lands.
     useViewForm({
         dirty: false,
         blocked: null,
         saveLabel: t("entityUi.connectForm.connect"),
+        ...(footer ? {} : {actionRow: false as const}),
         save: async () => false,
     })
-    return (
-        <>
-            <div aria-hidden className="flex items-center gap-3">
-                <SkeletonBlock shape="mark" className="size-10" />
-                <SkeletonBlock className="h-3.5 w-32" />
-            </div>
-            <FieldSkeleton />
-            {askOwner ? <FieldSkeleton control="scope" /> : null}
-        </>
-    )
+    return null
 }
 
 const ConnectForm = ({
@@ -68,11 +71,14 @@ const ConnectForm = ({
     name,
     logo,
     authSchemes,
+    onConnected,
 }: {
     params: IntegrationConnectViewParams
     name: string
     logo: string | null
     authSchemes: string[]
+    /** The provider's window is done, so no Save press is there to leave the view. */
+    onConnected: () => void
 }) => {
     const t = useT(integrationViewsCatalog, connectFormCatalog)
     const form = useConnectForm({
@@ -81,10 +87,13 @@ const ConnectForm = ({
         authSchemes,
         owners: params.owners,
         onCreated: params.onCreated,
+        onSignedIn: onConnected,
     })
     useViewForm({
         // The name is filled in, so Connect works at once; leaving asks only after a change.
-        dirty: form.dirty,
+        // While the provider's window is open the connection exists, so leaving loses nothing.
+        dirty: form.dirty && !form.signingIn,
+        busy: form.signingIn || undefined,
         saveWhenClean: true,
         blocked: form.nameMissing ? t("entityUi.connectForm.required") : null,
         leaveDescription: t("entityUi.integrationViews.connectLeaveDescription"),
@@ -103,6 +112,13 @@ const ConnectForm = ({
                 title={t("entityUi.connectForm.connectName", {name})}
             />
             <ConnectFormFields form={form} />
+            {form.signingIn ? (
+                <ViewFooterStart>
+                    <span role="status" className="text-meta text-muted-foreground">
+                        {t("entityUi.connectForm.finishInPopup")}
+                    </span>
+                </ViewFooterStart>
+            ) : null}
         </>
     )
 }

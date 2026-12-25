@@ -1,6 +1,7 @@
 import {useCallback, useMemo} from "react"
 
 import {projectIdAtom} from "@agenta/shared/state"
+import {firstReadFailed} from "@agenta/shared/utils"
 import {useAtomValue} from "jotai"
 import {atomFamily} from "jotai-family"
 import {atomWithInfiniteQuery} from "jotai-tanstack-query"
@@ -84,6 +85,9 @@ export const useTriggerDeliveryPages = (owner?: DeliveriesOwner) => {
         deliveries,
         isLoading: owner?.id ? query.isPending : false,
         error: query.error,
+        /** The read failed, and stays failed while Retry runs. */
+        failed: query.isError || firstReadFailed(query),
+        retrying: query.isFetching,
         retry,
         hasMore: Boolean(hasNextPage),
         loadingMore: isFetchingNextPage,

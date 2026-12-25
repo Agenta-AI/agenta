@@ -1,5 +1,6 @@
 import {getWorkflowsClient} from "@agenta/sdk/resources"
 import {projectIdAtom} from "@agenta/shared/state"
+import {SINGLE_ATTEMPT} from "@agenta/shared/utils"
 import type {AgentaApi} from "@agentaai/api-client"
 import isEqual from "fast-deep-equal"
 import {atom} from "jotai"
@@ -22,9 +23,15 @@ import {
     invalidateWorkflowRevisionsByVariantCache,
 } from "./store"
 
-/** The message the drawer shows when the attachments changed under it. Names the fix. */
-export const AGENT_CREDENTIALS_CONFLICT_MESSAGE =
-    "This agent's secret attachments changed while you were editing them. Reload the configuration and attach again."
+/** Why an attachment commit did not start, or gave way to a newer version. The UI has the words. */
+export type AgentCredentialsProblem = "not-saved" | "unsaved-changes" | "conflict"
+
+export class AgentCredentialsError extends Error {
+    constructor(readonly problem: AgentCredentialsProblem) {
+        super(`Agent secret attachments: ${problem}`)
+        this.name = "AgentCredentialsError"
+    }
+}
 
 const isRevisionConflict = (error: unknown): boolean => {
     const candidate = error as {statusCode?: number; body?: unknown} | null
@@ -91,10 +98,10 @@ export const commitAgentCredentialsAtom = atom(
         const projectId = get(projectIdAtom)
         const entity = get(workflowEntityAtomFamily(revisionId))
         if (!projectId || !entity?.data || !entity.workflow_variant_id) {
-            throw new Error("Save this agent before attaching a secret.")
+            throw new AgentCredentialsError("not-saved")
         }
         if (get(workflowIsDirtyAtomFamily(revisionId))) {
-            throw new Error("Save or discard your configuration changes before attaching a secret.")
+            throw new AgentCredentialsError("unsaved-changes")
         }
         const variantId = entity.workflow_variant_id
         const readHead = () =>
@@ -107,7 +114,7 @@ export const commitAgentCredentialsAtom = atom(
             if (base.id !== revisionId && !isEqual(credentialsOf(base), displayedCredentials)) {
                 // Someone attached, edited, or removed a secret since the panel loaded. The
                 // caller's list would silently undo that, so the user reviews it first.
-                throw new Error(AGENT_CREDENTIALS_CONFLICT_MESSAGE)
+                throw new AgentCredentialsError("conflict")
             }
             const data = withCredentials(withAgentaToolsEntry(base), bindings)
             try {
@@ -121,7 +128,7 @@ export const commitAgentCredentialsAtom = atom(
                             message: "Update agent secret attachments",
                         },
                     },
-                    {queryParams: {project_id: projectId}},
+                    {queryParams: {project_id: projectId}, ...SINGLE_ATTEMPT},
                 )
                 const revision = safeParseWithLogging(
                     workflowRevisionResponseSchema,
@@ -154,7 +161,7 @@ export const commitAgentCredentialsAtom = atom(
             outcome = moved ? await commitOn(moved) : outcome
         }
         if (outcome.conflict || !outcome.revision) {
-            throw new Error(AGENT_CREDENTIALS_CONFLICT_MESSAGE)
+            throw new AgentCredentialsError("conflict")
         }
         const revision = outcome.revision
 

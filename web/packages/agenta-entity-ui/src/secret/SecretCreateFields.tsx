@@ -38,7 +38,7 @@ export function SecretCreateFields({
             {/* Without an error the space of its line stays, so Value never moves. */}
             <Field
                 label={t("entityUi.secretForm.name")}
-                error={controller.slugError ? t("entityUi.secretForm.nameTaken") : undefined}
+                error={controller.slugError ?? undefined}
                 className={controller.slugError ? undefined : "pb-5.5"}
             >
                 <Input

@@ -314,7 +314,9 @@ describe("McpConnectionDetail: finding one tool among many", () => {
 
 describe("McpConnectionDetail: a tool list that could not be read", () => {
     it("states the failure and offers to try the listing again", async () => {
-        listMcpTools.mockRejectedValueOnce(new Error("The gateway timed out."))
+        listMcpTools.mockRejectedValueOnce(
+            new McpProtocolError("The gateway timed out.", null, 504),
+        )
         await open(connected())
 
         expect(text()).toContain("The gateway timed out.")
@@ -331,7 +333,9 @@ describe("McpConnectionDetail: a tool list that could not be read", () => {
     })
 
     it("lists the tools once a retry succeeds", async () => {
-        listMcpTools.mockRejectedValueOnce(new Error("The gateway timed out."))
+        listMcpTools.mockRejectedValueOnce(
+            new McpProtocolError("The gateway timed out.", null, 504),
+        )
         listMcpTools.mockResolvedValueOnce([{name: "search"}])
         await open(connected())
 
@@ -357,7 +361,7 @@ describe("McpConnectionDetail: a tool list that could not be read", () => {
         await open(connected())
         await open(connected({id: "mcp-2", slug: "beta", name: "Beta"}))
         await act(async () => {
-            failFirst(new Error("The gateway timed out."))
+            failFirst(new McpProtocolError("The gateway timed out.", null, 504))
         })
         await settle()
 

@@ -58,7 +58,7 @@ const detailAtom = (key: string) => {
     return detailAtoms.get(key)!
 }
 
-const {writer, created, models} = vi.hoisted(() => ({
+const {writer, created, models, accounts} = vi.hoisted(() => ({
     writer: {
         agent: {} as Record<string, unknown>,
         schema: null,
@@ -67,11 +67,15 @@ const {writer, created, models} = vi.hoisted(() => ({
         update: null as unknown as (
             next: (agent: Record<string, unknown>) => Record<string, unknown>,
         ) => boolean,
+        save: async (
+            next: (agent: Record<string, unknown>) => Record<string, unknown>,
+        ): Promise<boolean> => writer.update(next),
         loaded: true,
     },
     /** What the model list offers: one model, unless a test signs everything out. */
     models: {groups: [] as unknown[], connections: [] as unknown[]},
-    created: {calls: [] as unknown[]},
+    created: {calls: [] as unknown[], data: {} as Record<string, unknown>},
+    accounts: {project: {} as Record<string, unknown>, personal: {} as Record<string, unknown>},
 }))
 
 vi.mock(
@@ -113,13 +117,16 @@ vi.mock("@agenta/entities/gatewayTool", async (importOriginal) => ({
             ? {name: key === "github" ? "GitHub" : "Zendesk", auth_schemes: ["oauth"]}
             : null,
     }),
-    useToolConnectionsQuery: () => ({connections: []}),
-    usePersonalToolConnections: () => ({connections: []}),
+    useToolConnectionsQuery: () => ({connections: [], ...accounts.project}),
+    usePersonalToolConnections: () => ({connections: [], ...accounts.personal}),
     useToolIntegrationCatalog: () => ({actions: [], complete: true, isLoading: false, error: null}),
     createToolConnection: async (body: unknown) => {
         created.calls.push(body)
-        return {connection: {id: "c1", data: {}}}
+        return {connection: {id: "c1", data: created.data}}
     },
+    fetchToolConnection: async () => ({
+        connection: {id: "c1", flags: {is_active: true, is_valid: true}},
+    }),
     invalidateToolConnections: () => undefined,
 }))
 
@@ -200,6 +207,9 @@ beforeEach(() => {
     writer.agent = {instructions: {agents_md: "# Role"}, llm: {model: "claude-sonnet-5-5"}}
     writer.readOnly = false
     writer.loaded = true
+    created.data = {}
+    accounts.project = {}
+    accounts.personal = {}
     models.connections = []
     models.groups = [
         {
@@ -411,6 +421,48 @@ describe("Integration view", () => {
         expect(await findByText("This integration is no longer in the agent.")).toBeTruthy()
         expect(byText("GitHub")).toBeUndefined()
     })
+
+    const legacy = (connection: string) => ({
+        type: "gateway",
+        provider: "composio",
+        integration: "github",
+        action: `GET_${connection.toUpperCase()}`,
+        connection,
+    })
+    const openGithub = () =>
+        openIn(
+            integrationView,
+            {item: integrationItemRef({provider: "composio", integration: "github"})},
+            AGENT,
+        )
+
+    it("only shows an old-format integration; Convert is what rewrites it", async () => {
+        writer.agent = {tools: [legacy("work")]}
+        await openGithub()
+        await findByText("Old format")
+        expect(writer.update).not.toHaveBeenCalled()
+        await click(byText("Convert"))
+        expect(tools()).toEqual([expect.objectContaining({type: "gateway_connection"})])
+    })
+
+    it("offers no Convert when the old entries use two accounts", async () => {
+        writer.agent = {tools: [legacy("work"), legacy("home")]}
+        await openGithub()
+        await findByText("Remove it and add each account again.")
+        expect(byText("Convert")).toBeUndefined()
+    })
+
+    it.each([
+        ["load", {isLoading: true}],
+        ["did not load", {error: new Error("x")}],
+    ])("does not call the account gone while the accounts %s", async (_, project) => {
+        accounts.project = project
+        writer.agent = {tools: [github]}
+        await openGithub()
+        await findByText("Shared account")
+        expect(document.body.textContent).not.toContain("Not in project")
+        expect(document.body.textContent).not.toContain("No shared account yet.")
+    })
 })
 
 describe("Connect view", () => {
@@ -421,6 +473,25 @@ describe("Connect view", () => {
         await click(byText("Connect"))
         await waitFor(() => expect(created.calls).toHaveLength(1))
         expect(writer.update).not.toHaveBeenCalled()
+    })
+
+    it("waits for the provider's window with Cancel on, then leaves by itself", async () => {
+        created.data = {redirect_url: "https://provider.example/sign-in"}
+        const popup = {closed: false}
+        vi.stubGlobal("open", () => popup)
+        const onCreated = vi.fn()
+        await openIn(integrationConnectView, {integrationKey: "github", onCreated}, PROJECT)
+        await findByText("Connect GitHub")
+        await click(byText("Connect"))
+        await findByText("Finish signing in in the popup")
+        expect(byText("Cancel")?.closest("button")?.disabled).toBe(false)
+        // A person who cancels here adds nothing: the opener hears of it after the sign-in.
+        expect(onCreated).not.toHaveBeenCalled()
+        popup.closed = true
+        await waitFor(() => expect(currentCrumb("GitHub")).toBeUndefined(), 3000)
+        expect(onCreated).toHaveBeenCalledOnce()
+        expect(created.calls).toHaveLength(1)
+        vi.unstubAllGlobals()
     })
 
     const DialogHost = () => {

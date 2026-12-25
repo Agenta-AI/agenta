@@ -225,11 +225,12 @@ export const useRailSessionRowWrapper = (projectURL: string) => {
         }),
     )
     return useCallback(
-        (session: SessionRowTarget, node: ReactNode, status?: ReactNode) =>
+        (session: SessionRowTarget, node: ReactNode, status?: ReactNode, actionsLabel?: string) =>
             createElement(SessionRowActions, {
                 session,
                 chrome,
                 status,
+                actionsLabel,
                 children: node,
             }),
         [chrome],

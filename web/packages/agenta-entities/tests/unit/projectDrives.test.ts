@@ -31,7 +31,7 @@ import {
 } from "../../src/drive/projectDrives"
 import {mountDriveResolver} from "../../src/drive/useMountDrive"
 
-const SCOPE = {queryParams: {project_id: "p1"}}
+const SCOPE = {queryParams: {project_id: "p1"}, maxRetries: 0}
 
 const PRICE_LISTS = {
     id: "m1",

@@ -39,6 +39,7 @@
     "addAccount": "Add account",
     "addAsAnotherAccount": "Add as another account",
     "pickAnotherCategory": "Pick another category.",
-    "noCategoriesMatch": "No categories match",
-    "oldFormat": "Old format"
+    "noCategoriesMatch": "No categories match “{{query}}”",
+    "oldFormat": "Old format",
+    "searchCategories": "Search categories"
 }

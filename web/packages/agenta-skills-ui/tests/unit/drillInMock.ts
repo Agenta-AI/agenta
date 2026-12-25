@@ -17,4 +17,5 @@ export const drillInMock = {
     MarkdownToolbarSkeleton: nothing,
     SkillFieldsSkeleton: nothing,
     SkillViewSkeleton: nothing,
+    useSkillLoadingHeader: nothing,
 }

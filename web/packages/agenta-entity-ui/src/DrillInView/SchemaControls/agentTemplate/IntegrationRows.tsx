@@ -3,14 +3,7 @@ import {useToolIntegrationDetail} from "@agenta/entities/gatewayTool"
 import {useT} from "@agenta/i18n"
 import configItemsCatalog from "@agenta/i18n/catalogs/entityUi.configItems"
 import {humanizeActionKey} from "@agenta/shared/utils"
-import {
-    EmptyRow,
-    IconTile,
-    ListRow,
-    type ListRowAction,
-    type ListRowEnd,
-    type RowBadge,
-} from "@agenta/ui/composed"
+import {EmptyRow, IconTile, ListRow, RowBadgeView, type ListRowAction} from "@agenta/ui/composed"
 import {useIsPanePhone} from "@agenta/ui/pane"
 import {PlugsIcon, TrashIcon} from "@phosphor-icons/react"
 
@@ -18,7 +11,7 @@ import {ProviderLogo} from "../sectionGroups"
 import {integrationRowIndices, integrationRowLabel, type IntegrationRow} from "../toolUtils"
 
 import {describeTool} from "./itemDescriptors"
-import {statusBadge, statusEnd, worstStatus, type ItemRowStatus} from "./statusBadge"
+import {statusEnd, worstStatus, type ItemRowStatus} from "./statusBadge"
 
 type ToolStatusFor = (item: unknown, index: number) => ItemRowStatus | undefined
 
@@ -119,10 +112,6 @@ function IntegrationListRow({
               label: (phone && rollup.status.reason) || rollup.status.label,
           }
         : undefined
-    const oldFormat: RowBadge | undefined =
-        row.legacyIndices.length > 0
-            ? {kind: "status", tone: "default", label: t("entityUi.configItems.oldFormatTag")}
-            : undefined
     return (
         <ListRow
             mark={
@@ -131,27 +120,33 @@ function IntegrationListRow({
                 </IconTile>
             }
             title={name}
-            {...removableRow(
-                statusBadge(status) ?? oldFormat,
-                // On a phone the row's view removes it; a row with no view keeps its bin.
-                onRemove &&
-                    !(phone && onOpen) && {
-                        label: t("entityUi.configItems.removeName", {name}),
-                        onSelect: onRemove,
-                    },
-            )}
+            titleChip={
+                row.legacyIndices.length > 0 ? (
+                    <RowBadgeView
+                        badge={{
+                            kind: "status",
+                            tone: "default",
+                            label: t("entityUi.configItems.oldFormatTag"),
+                        }}
+                    />
+                ) : undefined
+            }
+            end={statusEnd(status)}
+            // On a phone the row's view removes it; a row with no view keeps its bin.
+            actions={
+                onRemove && !(phone && onOpen)
+                    ? [removeAction(t("entityUi.configItems.removeName", {name}), onRemove)]
+                    : undefined
+            }
             {...(onOpen ? {onOpen} : {disabledReason: t("entityUi.configItems.noBridge")})}
         />
     )
 }
 
-/** A row's badge and its bin: the bin takes the badge's place on hover and focus. */
-export const removableRow = (
-    badge: RowBadge | undefined,
-    remove: {label: string; onSelect: () => void} | false | undefined,
-): {end?: ListRowEnd; actions?: ListRowAction[]} => {
-    const action = remove ? {key: "remove", icon: <TrashIcon />, ...remove} : undefined
-    return badge
-        ? {end: {kind: "badge", badge, hoverAction: action}}
-        : {actions: action ? [action] : undefined}
-}
+/** The bin of a row. */
+export const removeAction = (label: string, onSelect: () => void): ListRowAction => ({
+    key: "remove",
+    icon: <TrashIcon />,
+    label,
+    onSelect,
+})

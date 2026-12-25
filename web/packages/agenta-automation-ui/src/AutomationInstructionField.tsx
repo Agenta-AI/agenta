@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useMemo, useRef} from "react"
+import {useCallback, useEffect, useMemo, useRef, useState} from "react"
 
 import {
     addsEventText,
@@ -27,8 +27,9 @@ import {useT} from "@agenta/i18n"
 import automationsEditorCatalog from "@agenta/i18n/catalogs/automations.editor"
 import triggerScheduleCatalog from "@agenta/i18n/catalogs/entityUi.triggerSchedule"
 import triggerSharedCatalog from "@agenta/i18n/catalogs/entityUi.triggerShared"
-import {Disclosure} from "@agenta/ui/composed"
-import {Checkbox} from "@agenta/ui/ui"
+import {IconTile, ListGroup, ListRow} from "@agenta/ui/composed"
+import {Checkbox, cn} from "@agenta/ui/ui"
+import {CaretDownIcon, Eye} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
 import {AutomationField} from "./AutomationField"
@@ -253,19 +254,57 @@ function EventInstruction({
                     {t("automations.editor.attachEvent")}
                 </label>
                 {preview === null ? null : (
-                    <Disclosure label={t("automations.editor.whatAgentGets")}>
-                        {preview.trim() ? (
-                            <p className="m-0 max-h-80 overflow-y-auto whitespace-pre-wrap break-words rounded-md bg-muted px-3 py-2 text-label text-foreground">
-                                {preview}
-                            </p>
-                        ) : (
-                            <p className="m-0 text-label text-muted-foreground">
-                                {t("automations.editor.nothingSent")}
-                            </p>
-                        )}
-                    </Disclosure>
+                    <AgentGetsRow preview={preview.trim()} hasEvent={Boolean(lastEvent)} />
                 )}
             </div>
         </AutomationField>
+    )
+}
+
+/** The message as the agent reads it, filled from the last event. */
+const AgentGetsRow = ({preview, hasEvent}: {preview: string; hasEvent: boolean}) => {
+    const t = useT(automationsEditorCatalog)
+    const [open, setOpen] = useState(false)
+    return (
+        <ListGroup lines={2} aria-label={t("automations.editor.whatAgentGets")}>
+            <ListRow
+                mark={
+                    <IconTile aria-hidden>
+                        <Eye />
+                    </IconTile>
+                }
+                title={t("automations.editor.whatAgentGets")}
+                meta={
+                    hasEvent
+                        ? t("automations.editor.fromLastEvent")
+                        : t("automations.editor.noEventReceived")
+                }
+                end={{
+                    kind: "control",
+                    node: (
+                        <CaretDownIcon
+                            aria-hidden
+                            className={cn(
+                                "size-3.5 text-muted-foreground transition-transform motion-reduce:transition-none",
+                                open && "rotate-180",
+                            )}
+                        />
+                    ),
+                }}
+                trigger={{"aria-expanded": open, onClick: () => setOpen((prev) => !prev)}}
+                expand={{
+                    open,
+                    children: preview ? (
+                        <p className="m-0 max-h-80 overflow-y-auto whitespace-pre-wrap break-words rounded-b-lg bg-muted px-3 py-2 text-label text-foreground">
+                            {preview}
+                        </p>
+                    ) : (
+                        <p className="m-0 px-2 py-2 text-label text-muted-foreground">
+                            {t("automations.editor.nothingSent")}
+                        </p>
+                    ),
+                }}
+            />
+        </ListGroup>
     )
 }

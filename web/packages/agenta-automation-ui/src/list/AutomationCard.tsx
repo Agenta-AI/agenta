@@ -13,12 +13,21 @@ import {
 
 import {AutomationMark} from "../AutomationMark"
 import {automationStatusLabel, runsWhenLabel, useAutomationText} from "../automationModel"
+import {useConnectionApps} from "../pickers/useConnectionApps"
 
 import {useLastRun, type AutomationRowProps} from "./AutomationRow"
 import {useAutomationMenu} from "./useAutomationMenu"
 
 /** What a card of the page's grid holds; the grid draws the card and opens it. */
-export const AutomationCard = ({automation, host}: AutomationRowProps) => {
+export const AutomationCard = (props: AutomationRowProps) =>
+    props.automation.kind === "event" ? <EventCard {...props} /> : <CardBody {...props} />
+
+const EventCard = (props: AutomationRowProps) => {
+    const app = useConnectionApps()(props.automation.connectionId)
+    return <CardBody {...props} logo={app?.logo} />
+}
+
+const CardBody = ({automation, host, logo}: AutomationRowProps & {logo?: string | null}) => {
     const t = useT(automationsEditorCatalog)
     useAutomationText()
     const lastRun = useLastRun(automation)
@@ -31,22 +40,13 @@ export const AutomationCard = ({automation, host}: AutomationRowProps) => {
     return (
         <>
             <span className="flex min-w-0 items-center justify-between gap-2">
-                <AutomationMark kind={automation.kind} />
+                <AutomationMark kind={automation.kind} logo={logo} />
                 {/* A press in the menu must not open the card. */}
                 <span
                     className="flex shrink-0 items-center gap-1.5"
                     onClick={(event) => event.stopPropagation()}
                     onKeyDown={(event) => event.stopPropagation()}
                 >
-                    {automation.isActive ? null : (
-                        <RowBadgeView
-                            badge={{
-                                kind: "status",
-                                tone: "default",
-                                label: automationStatusLabel("paused"),
-                            }}
-                        />
-                    )}
                     <DropdownMenu>
                         <DropdownMenuTrigger asChild>
                             <Button
@@ -66,34 +66,43 @@ export const AutomationCard = ({automation, host}: AutomationRowProps) => {
                     </DropdownMenu>
                 </span>
             </span>
-            <span
-                className="min-w-0 truncate text-body font-medium text-foreground"
-                title={automation.name}
-            >
-                {automation.name}
-            </span>
-            <span className="truncate text-label text-muted-foreground" title={runsWhen}>
-                {runsWhen}
-            </span>
-            <span className="mt-auto flex min-w-0 items-center justify-between gap-2 pt-1 text-meta text-muted-foreground">
-                {agentName ? (
-                    <span className="flex min-w-0 items-center gap-1.5">
-                        <AgentChip workflowId={automation.agentId} box="size-5" glyph={13} />
-                        <span className="truncate text-label text-foreground" title={agentName}>
-                            {agentName}
-                        </span>
-                    </span>
-                ) : (
-                    <span />
+            <span className="flex min-w-0 items-center gap-1.5">
+                <span
+                    className="min-w-0 truncate text-body font-medium text-foreground"
+                    title={automation.name}
+                >
+                    {automation.name}
+                </span>
+                {automation.isActive ? null : (
+                    <RowBadgeView
+                        badge={{
+                            kind: "status",
+                            tone: "default",
+                            label: automationStatusLabel("paused"),
+                        }}
+                    />
                 )}
+            </span>
+            <span className="flex min-w-0 items-center text-label text-muted-foreground">
+                <span className="truncate" title={runsWhen}>
+                    {runsWhen}
+                </span>
                 {lastRun.kind === "loading" ? (
-                    <SkeletonBlock className="h-3 w-14" />
-                ) : lastRun.kind === "never" ? (
-                    t("automations.editor.never")
+                    <SkeletonBlock className="ml-1.5 h-3 w-14 shrink-0" />
                 ) : (
-                    <span className="shrink-0">{lastRun.when}</span>
+                    <span className="shrink-0 whitespace-pre">
+                        {` · ${lastRun.kind === "never" ? t("automations.editor.never") : lastRun.when}`}
+                    </span>
                 )}
             </span>
+            {agentName ? (
+                <span className="mt-auto flex min-w-0 items-center gap-1.5 pt-1">
+                    <AgentChip workflowId={automation.agentId} box="size-5" glyph={13} />
+                    <span className="truncate text-label text-foreground" title={agentName}>
+                        {agentName}
+                    </span>
+                </span>
+            ) : null}
         </>
     )
 }

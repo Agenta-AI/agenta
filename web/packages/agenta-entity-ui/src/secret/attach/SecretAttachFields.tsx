@@ -2,10 +2,12 @@
 import {useRef} from "react"
 
 import {richText, useT} from "@agenta/i18n"
+import commonCatalog from "@agenta/i18n/catalogs/common"
 import accountsCatalog from "@agenta/i18n/catalogs/entityUi.accounts"
 import secretAttachmentCatalog from "@agenta/i18n/catalogs/entityUi.secretAttachment"
 import secretViewsCatalog from "@agenta/i18n/catalogs/entityUi.secretViews"
-import {Banner, ScopeChip} from "@agenta/ui/composed"
+import settingsSecretsCatalog from "@agenta/i18n/catalogs/settings.secrets"
+import {Banner, ErrorBlock, ScopeChip} from "@agenta/ui/composed"
 import {usePaneFeatures} from "@agenta/ui/pane"
 import {
     Field,
@@ -47,7 +49,13 @@ export function SecretAttachFields({
     /** "Create new secret" goes elsewhere (the right pane's form) instead of opening fields here. */
     onCreateNew?: () => void
 }) {
-    const t = useT(secretAttachmentCatalog, secretViewsCatalog, accountsCatalog)
+    const t = useT(
+        secretAttachmentCatalog,
+        secretViewsCatalog,
+        accountsCatalog,
+        settingsSecretsCatalog,
+        commonCatalog,
+    )
     const {scopeChip} = usePaneFeatures()
     const nameRef = useRef<HTMLInputElement>(null)
     const valueRef = useRef<HTMLTextAreaElement>(null)
@@ -65,6 +73,15 @@ export function SecretAttachFields({
     )
     const vault = <Vault size={14} aria-hidden className="shrink-0 text-muted-foreground" />
 
+    const {listFailure} = form
+    if (listFailure?.missing === "all")
+        return (
+            <ErrorBlock
+                title={t("settings.secrets.loadFailed")}
+                onRetry={listFailure.onRetry}
+                retrying={listFailure.retrying}
+            />
+        )
     if (form.skeleton) return <SecretAttachSkeleton {...form.skeleton} />
 
     return (
@@ -75,6 +92,21 @@ export function SecretAttachFields({
                         name: (text) => <span className="font-mono">{text}</span>,
                     })}
                     {request.reason ? ` ${request.reason}` : ""}
+                </Banner>
+            ) : null}
+
+            {listFailure ? (
+                <Banner
+                    tone="warning"
+                    actions={[
+                        {
+                            label: t("common.retry"),
+                            busy: listFailure.retrying,
+                            onSelect: listFailure.onRetry,
+                        },
+                    ]}
+                >
+                    {t("entityUi.secretAttachment.ownNotLoaded")}
                 </Banner>
             ) : null}
 
@@ -95,10 +127,13 @@ export function SecretAttachFields({
                                     {vault}
                                     <span className="min-w-0 truncate">{picked.name}</span>
                                     {picked.owner === "user" && scopeChip ? (
-                                        <ScopeChip
-                                            value="me"
-                                            tooltip={t("entityUi.secretViews.onlyYouLine")}
-                                        />
+                                        // The select's value takes no pointer; the tooltip needs it.
+                                        <span className="pointer-events-auto inline-flex">
+                                            <ScopeChip
+                                                value="me"
+                                                tooltip={t("entityUi.secretViews.onlyYouLine")}
+                                            />
+                                        </span>
                                     ) : null}
                                 </span>
                             ) : undefined}

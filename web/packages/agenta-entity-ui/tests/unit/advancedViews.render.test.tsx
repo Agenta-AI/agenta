@@ -19,6 +19,9 @@ const {writer, fx} = vi.hoisted(() => ({
         update: null as unknown as (
             next: (agent: Record<string, unknown>) => Record<string, unknown>,
         ) => boolean,
+        save: async (
+            next: (agent: Record<string, unknown>) => Record<string, unknown>,
+        ): Promise<boolean> => writer.update(next),
     },
     fx: {
         committed: null as Record<string, unknown> | null,
@@ -114,9 +117,12 @@ const choose = async (trigger: Element | null, text: string) => {
         ),
     )
 }
+/** The names of the choices, without their help lines. */
 const options = async (trigger: Element) => {
     await keyDown(trigger, "ArrowDown")
-    return [...document.querySelectorAll('[role="option"]')].map((node) => node.textContent)
+    return [...document.querySelectorAll('[role="option"]')].map(
+        (node) => document.getElementById(node.getAttribute("aria-labelledby")!)?.textContent,
+    )
 }
 const ROW = '[data-slot="list-row"]'
 const saveButton = (label: string) =>

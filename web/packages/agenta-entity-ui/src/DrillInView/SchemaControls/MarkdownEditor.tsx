@@ -22,6 +22,7 @@ import {
     EditorProvider,
     MarkdownToolbar,
     SET_MARKDOWN_VIEW,
+    TabLeavesPlugin,
     useLexicalComposerContext,
 } from "@agenta/editor/editor"
 import {SharedEditor} from "@agenta/editor/shared-editor"
@@ -57,6 +58,11 @@ export interface MarkdownEditorProps {
     disabled?: boolean
     /** Focus the editor on mount, for a view whose only task is this document. */
     autoFocus?: boolean
+    /**
+     * For a form with controls around the editor. Tab leaves it, except in a list, a code block or
+     * a table (there, Escape then Tab), and a code block has its language on its first line.
+     */
+    inForm?: boolean
     view: MarkdownView
     /** Portal the bar into a host-owned element instead of its own row (null: not mounted yet). */
     toolbarContainer?: HTMLElement | null
@@ -190,6 +196,7 @@ export function MarkdownEditor({
     placeholder,
     disabled,
     autoFocus = false,
+    inForm = false,
     view,
     toolbarContainer,
     toolbarAlign,
@@ -313,6 +320,7 @@ export function MarkdownEditor({
             {/* Read-only text has nothing focusable, and a scroll region needs the keyboard. */}
             <div
                 ref={scrollRef}
+                data-in-form={inForm ? "" : undefined}
                 tabIndex={0}
                 className="md-prose min-h-0 flex-1 overflow-y-auto"
                 onMouseDown={focusOnBlankClick}
@@ -367,13 +375,14 @@ export function MarkdownEditor({
             )}
             <MarkdownViewSync enabled={markdownView} onApplied={onViewApplied} />
             <CodeHighlightSync />
+            {inForm ? <TabLeavesPlugin /> : null}
             {onLinkClick ? <LinkClickSync onLinkClick={onLinkClick} /> : null}
             {autoFocus && !disabled ? (
                 <FocusStartOnMount hasContent={Boolean(value)} scrollRef={scrollRef} />
             ) : null}
             {/* Source view wraps the whole document in one markdown CodeNode — its picker is
                 meaningless there, so the menu is for author-inserted blocks in rich text only. */}
-            {!markdownView && <CodeBlockLanguageMenu editable={!disabled} />}
+            {!markdownView && <CodeBlockLanguageMenu editable={!disabled} corner={inForm} />}
         </EditorProvider>
     )
 }

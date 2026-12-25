@@ -88,6 +88,7 @@ export {
     defaultBuilderState,
     describeCadence,
     formatNextRun,
+    nextRunTime,
     suggestScheduleName,
     summarizeSchedule,
     timesFormCleanGrid,

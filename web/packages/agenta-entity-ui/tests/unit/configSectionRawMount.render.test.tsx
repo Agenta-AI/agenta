@@ -17,7 +17,7 @@ vi.mock("@agenta/editor/shared-editor", () => ({
     },
 }))
 vi.mock("../../src/DrillInView/components/MoleculeDrillInView", () => ({
-    MoleculeDrillInView: () => null,
+    MoleculeDrillInView: () => <p>fields</p>,
 }))
 
 import PlaygroundConfigSection from "../../src/DrillInView/components/PlaygroundConfigSection"
@@ -76,4 +76,38 @@ describe("PlaygroundConfigSection mounted in a raw view", () => {
             expect(host.textContent).toContain("Hi")
         },
     )
+})
+
+/** An agent's value with no schema would draw as "Object with 0 properties". */
+describe("the sections of an agent", () => {
+    const show = async (schemaQuery: object) =>
+        act(async () => {
+            root.render(
+                <Provider store={createStore()}>
+                    <PlaygroundConfigSection
+                        revisionId="rev-1"
+                        fallbacks={{loading: "loading", empty: "empty"}}
+                        moleculeAdapter={
+                            {
+                                ...adapter,
+                                atoms: {...adapter.atoms, schemaQuery: () => constant(schemaQuery)},
+                            } as never
+                        }
+                    />
+                </Provider>,
+            )
+        })
+
+    it.each([
+        ["waits for the schema", {isPending: true, data: null}, "loading"],
+        ["is empty when the schema did not load", {isPending: false, data: null}, "empty"],
+        [
+            "draws the sections from the schema",
+            {isPending: false, data: {agConfigSchema: {type: "object"}}},
+            "fields",
+        ],
+    ])("%s", async (_name, schemaQuery, text) => {
+        await show(schemaQuery)
+        expect(host.textContent).toContain(text)
+    })
 })

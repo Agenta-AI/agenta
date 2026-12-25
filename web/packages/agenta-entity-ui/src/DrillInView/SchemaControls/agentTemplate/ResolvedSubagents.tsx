@@ -2,10 +2,15 @@
 import {useMemo, type ReactNode} from "react"
 
 import type {WorkflowReferenceBridge} from "@agenta/editor/drill-in"
-import {agentIconAtomFamily, workflowMolecule} from "@agenta/entities/workflow"
+import {
+    agentIconAtomFamily,
+    workflowArtifactQueryAtomFamily,
+    workflowMolecule,
+} from "@agenta/entities/workflow"
 import {useT} from "@agenta/i18n"
 import itemDescriptorsCatalog from "@agenta/i18n/catalogs/entityUi.itemDescriptors"
 import type {AgentIconSelection} from "@agenta/ui/agent-icon"
+import {atom} from "jotai"
 
 import {useFamilyMap} from "../hooks/useFamilyMap"
 
@@ -17,11 +22,15 @@ export interface SubagentFacts {
     icon: AgentIconSelection | null
     /** The catalog says the workflow is not an agent. False while it does not answer. */
     notAnAgent: boolean
+    /** The name can still change: a row shows the saved one, a title waits. */
+    nameLoading: boolean
 }
 
 type FactsOf = (tool: unknown) => SubagentFacts
 
 const iconFamily = (id: string) => agentIconAtomFamily(id)
+const nameLoadingFamily = (id: string) =>
+    atom((get) => get(workflowArtifactQueryAtomFamily(id)).isPending)
 const artifactNameFamily = (id: string) => workflowMolecule.selectors.artifactName(id)
 
 interface ResolvedSubagentsProps {
@@ -45,6 +54,7 @@ export const ResolvedSubagents = ({bridge, tools, children}: ResolvedSubagentsPr
         name: subagentName(tool) ?? fallback,
         icon: null,
         notAnAgent: false,
+        nameLoading: false,
     }))
 }
 
@@ -56,7 +66,7 @@ const FromCatalog = ({
 }: ResolvedSubagentsProps & {bridge: WorkflowReferenceBridge; fallback: string}) => {
     // Only the saved slugs: the project-wide list stays unread until "Add subagents" opens.
     const slugs = useMemo(() => savedSubagentSlugs(tools), [tools])
-    const {bySlug} = bridge.useWorkflowReferenceCatalog(slugs)
+    const {bySlug, loading} = bridge.useWorkflowReferenceCatalog(slugs)
     const idsKey = useMemo(
         () =>
             slugs
@@ -67,6 +77,7 @@ const FromCatalog = ({
     )
     const iconById = useFamilyMap(idsKey, iconFamily)
     const nameById = useFamilyMap(idsKey, artifactNameFamily)
+    const nameLoadingById = useFamilyMap(idsKey, nameLoadingFamily)
     return children((tool) => {
         const entry = bySlug[toolReferenceSlug(tool) ?? ""]
         const id = entry?.workflowId ?? ""
@@ -74,6 +85,7 @@ const FromCatalog = ({
             name: subagentName(tool, nameById.get(id)) ?? fallback,
             icon: iconById.get(id) ?? null,
             notAnAgent: Boolean(entry?.type) && entry?.type !== "agent",
+            nameLoading: loading || Boolean(nameLoadingById.get(id)),
         }
     })
 }

@@ -15,6 +15,7 @@ import {useCallback, useEffect, useMemo, useState} from "react"
 import {useLexicalComposerContext} from "@agenta/editor/editor"
 import {useT} from "@agenta/i18n"
 import schemaControlsCatalog from "@agenta/i18n/catalogs/entityUi.schemaControls"
+import {cn} from "@agenta/ui/styles"
 import {Combobox} from "@agenta/ui/ui"
 import {$isCodeNode, getCodeLanguageOptions, getLanguageFriendlyName} from "@lexical/code"
 import {$getNodeByKey, $getRoot} from "lexical"
@@ -27,7 +28,14 @@ interface BlockMenu {
     right: number
 }
 
-export function CodeBlockLanguageMenu({editable = true}: {editable?: boolean}) {
+export function CodeBlockLanguageMenu({
+    editable = true,
+    corner = false,
+}: {
+    editable?: boolean
+    /** Small and bare, on the first code line; the text leaves it `w-28` (`[data-in-form]`). */
+    corner?: boolean
+}) {
     const t = useT(schemaControlsCatalog)
     const [editor] = useLexicalComposerContext()
     // Friendly name in list AND trigger, so antd's `labelRender` has nothing left to do.
@@ -107,7 +115,7 @@ export function CodeBlockLanguageMenu({editable = true}: {editable?: boolean}) {
             {menus.map((m) => (
                 <div
                     key={m.key}
-                    className="fixed z-[1100] rounded-md bg-popover"
+                    className={cn("fixed z-[1100] rounded-md", !corner && "bg-popover")}
                     style={{
                         top: m.top + 7,
                         right: m.right + 8,
@@ -124,7 +132,12 @@ export function CodeBlockLanguageMenu({editable = true}: {editable?: boolean}) {
                         options={options}
                         onChange={(lang) => lang && setLanguage(m.key, lang)}
                         variant="ghost"
-                        className="h-6 min-w-[96px] text-meta"
+                        className={cn(
+                            "h-6 text-meta",
+                            corner
+                                ? "w-28 border-transparent bg-transparent [&_span]:justify-end"
+                                : "min-w-[96px]",
+                        )}
                         contentClassName="w-auto min-w-[160px]"
                     />
                 </div>

@@ -72,11 +72,14 @@ const SessionRowActions = ({
     session,
     chrome,
     status,
+    actionsLabel,
     children,
 }: {
     session: SessionRowTarget
     /** A quiet state mark on the right; with a fine pointer it gives way to the kebab on hover. */
     status?: ReactNode
+    /** The kebab's tooltip; "Session actions" when absent. */
+    actionsLabel?: string
     /** The verbs, resolved once for the whole rail — see `useSessionRowChrome`. */
     chrome: SessionRowChrome
     children: ReactNode
@@ -280,7 +283,9 @@ const SessionRowActions = ({
                     {armed ? (
                         <DropdownMenu open={open} onOpenChange={setOpen}>
                             {/* The span takes the tooltip, so two asChild triggers do not share one element. */}
-                            <SimpleTooltip title={t("sessions.rows.sessionActions")}>
+                            <SimpleTooltip
+                                title={actionsLabel ?? t("sessions.rows.sessionActions")}
+                            >
                                 <span className="inline-flex">
                                     <DropdownMenuTrigger asChild>
                                         <Button
@@ -328,7 +333,7 @@ const SessionRowActions = ({
                             </DropdownMenuContent>
                         </DropdownMenu>
                     ) : (
-                        <SimpleTooltip title={t("sessions.rows.sessionActions")}>
+                        <SimpleTooltip title={actionsLabel ?? t("sessions.rows.sessionActions")}>
                             <span className="inline-flex">
                                 <Button
                                     type="button"

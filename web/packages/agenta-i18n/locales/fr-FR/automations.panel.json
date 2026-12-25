@@ -48,5 +48,6 @@
     "pickEvent": "Sélectionner la source de l’événement",
     "deleteUnnamed": "Cette automatisation ne s’exécutera plus et quittera votre liste. Ses exécutions passées restent dans votre historique.",
     "lastRunAgo": "dernière exécution {{time}}",
-    "neverRan": "jamais exécutée"
+    "neverRan": "jamais exécutée",
+    "new": "Nouveau"
 }

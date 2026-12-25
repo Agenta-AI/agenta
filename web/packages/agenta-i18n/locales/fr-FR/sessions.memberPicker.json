@@ -1,6 +1,6 @@
 {
     "addMembers": "Ajouter des membres",
-    "error": "Impossible de charger les membres du projet.",
+    "error": "Impossible de charger les membres du projet",
     "footer": "Vous ne pouvez ajouter que des membres de ce projet.",
     "hasAccess": "A accès",
     "heading": "Membres de ce projet",

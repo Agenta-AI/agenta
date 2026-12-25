@@ -413,7 +413,7 @@ describe("Teams actions", () => {
                     credentials: {client_secret: "secret-value"},
                 },
             },
-            {queryParams: {project_id: "project-1"}},
+            {queryParams: {project_id: "project-1"}, maxRetries: 0},
         )
         expect(created?.platform).toBe("teams")
         expect(created?.webhookUrl).toBe(ENDPOINT)
@@ -435,7 +435,7 @@ describe("Teams actions", () => {
                     credentials: {client_secret: "secret-value"},
                 },
             },
-            {queryParams: {project_id: "project-1"}},
+            {queryParams: {project_id: "project-1"}, maxRetries: 0},
         )
     })
 
@@ -454,7 +454,7 @@ describe("Teams actions", () => {
         expect(await actions.teamsAppPackage("teams-1")).toEqual(PACKAGE)
         expect(client.fetchChannelConnectionSetup).toHaveBeenCalledWith(
             {connection_id: "teams-1"},
-            {queryParams: {project_id: "project-1"}},
+            {queryParams: {project_id: "project-1"}, maxRetries: 0},
         )
     })
 

@@ -101,6 +101,8 @@ export const useViewStackNav = () => {
     formsRef.current = forms
     const stepsRef = useRef(steps)
     stepsRef.current = steps
+    const titlesRef = useRef(titles)
+    titlesRef.current = titles
     const savingRef = useRef<Promise<ViewSaveResult> | null>(null)
     // One guarded navigation at a time, from its first wait to its stack update.
     const navigatingRef = useRef(false)
@@ -146,16 +148,19 @@ export const useViewStackNav = () => {
     )
 
     const ask = useCallback(
-        (form: ViewForm, saveFailed: boolean) =>
+        (key: number, form: ViewForm, saveFailed: boolean) =>
             new Promise<LeaveAnswer>((resolve) => {
+                const name = titlesRef.current[key]
                 const problem: LeaveProblem | undefined = saveFailed
-                    ? {kind: "save-failed", reason: form.saveErrorText}
+                    ? {kind: "save-failed"}
                     : form.blocked === null
                       ? undefined
                       : {kind: "invalid", reason: form.blocked}
                 setQuestion({
                     title: form.leaveTitle,
-                    description: form.leaveDescription,
+                    description:
+                        form.leaveDescription ??
+                        (name ? t("ui.viewStack.leaveLoses", {name}) : undefined),
                     saveLabel: form.saveLabel,
                     offer: form.leaveCanSave === false ? "discard-only" : "save",
                     problem,
@@ -166,7 +171,7 @@ export const useViewStackNav = () => {
                     },
                 })
             }),
-        [],
+        [t],
     )
 
     /** Set the whole stack. Forms and titles of views that leave go with them. */
@@ -206,7 +211,7 @@ export const useViewStackNav = () => {
                 const form = formsRef.current[key]
                 // Defensive: the navigation lock keeps the view in place while the dialog asks.
                 if (!form) return true
-                const answer = await ask(form, saveFailed)
+                const answer = await ask(key, form, saveFailed)
                 if (answer === "keep") return false
                 if (answer === "discard") return true
                 const result = await runSave(key)

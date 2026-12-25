@@ -2,6 +2,7 @@ import {useMemo} from "react"
 
 import {builderAgentRevisionIdQueryAtom, workflowMolecule} from "@agenta/entities/workflow"
 import {rowsFromPages, useSessionList} from "@agenta/sessions/state"
+import {firstReadFailed} from "@agenta/shared/utils"
 import {useAtomValue} from "jotai"
 
 const NO_EXPANSIONS = [] as const
@@ -31,9 +32,10 @@ export const useBuilderChats = (search = "") => {
         builder.isPending || (Boolean(revisionId) && !builderWorkflowId && revision.isPending)
     const revisionFailed = Boolean(revisionId) && !builderWorkflowId && revision.isError
     const failed =
-        builder.isError ||
+        firstReadFailed(builder) ||
         revisionFailed ||
         list.isError ||
+        firstReadFailed(list) ||
         Boolean(pages?.some((page) => page === null))
     return {
         rows,
@@ -44,7 +46,7 @@ export const useBuilderChats = (search = "") => {
         failed,
         retrying: builder.isFetching || revision.isFetching || list.isFetching,
         retry: () =>
-            void (builder.isError
+            void (firstReadFailed(builder)
                 ? builder.refetch()
                 : revisionFailed
                   ? revision.refetch()

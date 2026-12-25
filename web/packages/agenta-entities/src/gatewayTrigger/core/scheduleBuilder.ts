@@ -16,7 +16,7 @@
  * schedules are a separate concern that needs a backend tz field.
  */
 
-import {describeCron, nextCronRuns, validateCron} from "./cron"
+import {describeCron, nextCronRuns, validateCron, MIN_CRON_INTERVAL_MINUTES} from "./cron"
 import type {ScheduleText} from "./scheduleText"
 
 export type CronCadence = "hourly" | "daily" | "weekly" | "monthly" | "custom"
@@ -147,6 +147,24 @@ export function timesFormCleanGrid(times: CronTimeOfDay[]): boolean {
     const minutes = sortedUnique(times.map((t) => t.minute))
     const distinct = new Set(times.map((t) => `${t.hour}:${t.minute}`))
     return distinct.size === hours.length * minutes.length
+}
+
+/**
+ * The run time "Add" suggests: the first 5-minute slot from 09:00 that makes a valid schedule with
+ * `times`. With none left it is the first free slot, and the caller says why it does not fit.
+ */
+export function nextRunTime(times: CronTimeOfDay[]): CronTimeOfDay {
+    const minuteOfDay = ({hour, minute}: CronTimeOfDay) => hour * 60 + minute
+    const taken = times.map(minuteOfDay)
+    const free = Array.from({length: 288}, (_, i) => (minuteOfDay(DEFAULT_TIME) + i * 5) % 1440)
+        .filter((at) => !taken.includes(at))
+        .map((at) => ({hour: Math.floor(at / 60), minute: at % 60}))
+    // Midnight is one minute after 23:59.
+    const gap = (a: number, b: number) => Math.min((a - b + 1440) % 1440, (b - a + 1440) % 1440)
+    const fits = (slot: CronTimeOfDay) =>
+        taken.every((at) => gap(at, minuteOfDay(slot)) >= MIN_CRON_INTERVAL_MINUTES) &&
+        timesFormCleanGrid([...times, slot])
+    return free.find(fits) ?? free[0] ?? {...DEFAULT_TIME}
 }
 
 // ---------------------------------------------------------------------------

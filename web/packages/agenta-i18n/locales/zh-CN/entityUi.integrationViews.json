@@ -16,5 +16,7 @@
     "readOnlyAgent": "你可以查看此 Agent，但不能更改。",
     "oldFormat": "旧格式",
     "oldFormatFix": "请将其移除，然后重新添加每个账号。",
-    "accountNameAddHelp": "Agent 通过此名称选择账号。"
+    "accountNameAddHelp": "Agent 通过此名称选择账号。",
+    "oldFormatConvert": "转换",
+    "oldFormatConvertHint": "转换后即可为每个工具设置权限。"
 }

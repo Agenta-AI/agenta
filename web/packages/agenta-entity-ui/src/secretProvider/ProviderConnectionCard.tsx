@@ -270,12 +270,22 @@ const ProviderConnectionCard = ({
     // "refresh": a saved connection's stored credential fetches the list again, and the line
     // under the list follows it.
     const [checkMode, setCheckMode] = useState<"key" | "refresh">("key")
-    const runCheck = (values: CredentialValues, force: boolean) => {
+    // The last answer that listed models. "Update" keeps the form on it until a new list arrives.
+    const [listed, setListed] = useState<ProbeProviderResponse | null>(null)
+    const runCheck = (
+        values: CredentialValues,
+        force: boolean,
+        mode: "key" | "refresh" = unchangedFromStored(values) ? "refresh" : "key",
+    ) => {
         const request = requestFor(values)
         if (!testableFor(request)) return
-        setCheckMode(unchangedFromStored(values) ? "refresh" : "key")
+        setCheckMode(mode)
         setRefusal(null)
-        void keyCheck.check(request, {force})
+        if (mode === "key") setListed(null)
+        void keyCheck.check(request, {force}).then((answer) => {
+            if (answer?.phase === "done" && answer.result.discovery.status === "fetched")
+                setListed(answer.result)
+        })
     }
 
     /**
@@ -310,8 +320,10 @@ const ProviderConnectionCard = ({
     }, [connection, keyCheck.ready])
 
     const checkState = keyCheck.state
-    const probe: ProbeProviderResponse | null =
-        checkState.phase === "done" ? checkState.result : null
+    const answered = checkState.phase === "done" ? checkState.result : null
+    const keyRejected = answered?.credential.status === "invalid"
+    const probe =
+        keyRejected || answered?.discovery.status === "fetched" ? answered : (listed ?? answered)
     const checking = checkState.phase === "checking"
     const checkFailed = checkState.phase === "failed"
     const credentialStatus = probe?.credential.status ?? null
@@ -453,6 +465,7 @@ const ProviderConnectionCard = ({
         // The last answer belonged to the previous credential; keep it and Save would store an
         // untested key under a stale "works".
         keyCheck.drop()
+        setListed(null)
         clearTimeout(settleTimer.current ?? undefined)
         if (pasted) autoCheck(next, true)
         else settleTimer.current = setTimeout(() => autoCheck(next), SETTLE_MS)
@@ -541,12 +554,11 @@ const ProviderConnectionCard = ({
 
     // The status line explains a rejected key; the rejected fields point to it.
     const statusId = useId()
-    const keyRejected = credentialStatus === "invalid"
 
     // A refresh with the stored key that did not come back: the saved list stays.
     const notRefreshed =
         checkMode === "refresh" &&
-        (checkFailed || (!keyRejected && probe?.discovery.status === "failed"))
+        (checkFailed || (!keyRejected && answered?.discovery.status === "failed"))
     const listStatus: ModelListStatus =
         checking && checkMode === "refresh"
             ? {kind: "updating"}
@@ -625,8 +637,17 @@ const ProviderConnectionCard = ({
                 ) : null}
 
                 <KeyCheckLine
-                    check={keyCheck}
-                    mode={checkMode}
+                    state={
+                        // A new key that passed keeps its line while the list updates.
+                        checkMode === "refresh" &&
+                        listed &&
+                        !storedCredentialUnchanged &&
+                        !keyRejected
+                            ? {phase: "done", signature: "", result: listed}
+                            : checkState
+                    }
+                    mode={storedCredentialUnchanged ? "refresh" : "key"}
+                    onStop={keyCheck.stop}
                     kind={kind}
                     title={displayTitle}
                     sentenceTitle={sentenceTitle}
@@ -661,7 +682,7 @@ const ProviderConnectionCard = ({
                         setCheckedModels([...effectiveChecked.filter((model) => model !== id), id])
                     }}
                     status={listStatus}
-                    onRefresh={() => runCheck(credential, true)}
+                    onRefresh={() => runCheck(credential, true, "refresh")}
                 />
             </HeightCollapse>
 

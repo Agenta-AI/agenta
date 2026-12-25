@@ -34,15 +34,9 @@ export const FormDialog = ({
     const onOpenChange = (next: boolean) => {
         if (!next && !saving) onClose()
     }
-    const buttonClass = phone ? PHONE_BUTTON_CLASS : undefined
-    const cancel = (
-        <Button variant="ghost" className={buttonClass} disabled={saving} onClick={onClose}>
-            {t("common.cancel")}
-        </Button>
-    )
     const save = (
         <LoadingButton
-            className={buttonClass}
+            className={phone ? PHONE_BUTTON_CLASS : undefined}
             loading={saving}
             disabled={!canSave && !saving}
             onClick={onSave}
@@ -58,12 +52,7 @@ export const FormDialog = ({
                 onOpenChange={onOpenChange}
                 title={title}
                 showTitle
-                actions={
-                    <div className="flex flex-col gap-2">
-                        {save}
-                        {cancel}
-                    </div>
-                }
+                actions={save}
                 onCloseAutoFocus={onClosed}
             >
                 <div className="px-4">{children}</div>
@@ -72,13 +61,15 @@ export const FormDialog = ({
     }
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent onCloseAutoFocus={onClosed}>
+            <DialogContent showCloseButton={false} onCloseAutoFocus={onClosed}>
                 <DialogHeader>
                     <DialogTitle>{title}</DialogTitle>
                 </DialogHeader>
                 {children}
                 <DialogFooter>
-                    {cancel}
+                    <Button variant="ghost" disabled={saving} onClick={onClose}>
+                        {t("common.cancel")}
+                    </Button>
                     {save}
                 </DialogFooter>
             </DialogContent>

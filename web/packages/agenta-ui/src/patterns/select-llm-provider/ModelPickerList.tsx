@@ -128,7 +128,7 @@ const ModelPickerList = ({
                     <ModelPickerSkeleton label={t("ui.llmProvider.loadingModels")} />
                 ) : state.kind === "error" ? (
                     <Banner
-                        tone="destructive"
+                        tone="warning"
                         actions={[{label: t("common.retry"), onSelect: state.onRetry}]}
                     >
                         {t("ui.llmProvider.couldNotLoadModels")}

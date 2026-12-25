@@ -66,6 +66,7 @@ export function AgentOnlySkillBody(props: AgentOnlySkillBodyProps) {
 function Editor({
     access,
     onReplace,
+    onSave,
     original,
     draft,
     setDraft,
@@ -96,7 +97,7 @@ function Editor({
         actionRow: canEdit ? undefined : false,
         leaveDescription: t("skills.editor.leaveAgentOnly"),
         saveErrorText: t("skills.editor.saveFailed"),
-        save: async () => onReplace(value),
+        save: () => onSave(value),
     })
     useSkillPaste(draft, setDraft, canEdit && !publishing)
 
@@ -143,9 +144,10 @@ function Editor({
               {
                   key: "publishing",
                   label: t("skills.editor.publishing"),
-                  icon: <CircleNotchIcon aria-hidden />,
+                  icon: <CircleNotchIcon aria-hidden className="animate-spin" />,
                   display: "button",
-                  busy: true,
+                  // A status, not a control.
+                  disabledReason: t("skills.editor.publishing"),
                   onSelect: () => undefined,
               },
           ]

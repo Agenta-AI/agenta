@@ -1,5 +1,6 @@
 import {useRef, useState, type ReactNode} from "react"
 
+import {useToolIntegrationDetail} from "@agenta/entities/gatewayTool"
 import type {
     AgentSharingState,
     DisclosedConnection,
@@ -14,6 +15,7 @@ import {
     joinNames,
     personName,
     useShareDisclosureText,
+    type PersonalAccountApp,
     type SharingPerson,
     type SharingWriteResult,
 } from "@agenta/sessions-ui/sharing"
@@ -28,6 +30,8 @@ import {
 import {HeightCollapse} from "@agenta/ui/layout"
 import {PaneConfirmDialog, PaneLoadView, type PaneLoad} from "@agenta/ui/pane"
 import {UserIcon} from "@phosphor-icons/react"
+
+import {ProviderLogo} from "../DrillInView/SchemaControls/sectionGroups"
 
 import {AgentPrivacySkeleton} from "./AgentPrivacySkeleton"
 import {AgentTransferForm, type MemberSearch} from "./AgentTransferForm"
@@ -305,8 +309,8 @@ export const AgentPrivacyPanel = ({
                         <>
                             <p className="m-0">{disclosure.body}</p>
                             <ListGroup label={{children: t("entityUi.sharing.ownAccounts")}}>
-                                {disclosure.personalAccounts.map((account) => (
-                                    <ListRow key={account} title={account} />
+                                {disclosure.personalAccounts.map((app) => (
+                                    <PersonalAppRow key={app.name} app={app} />
                                 ))}
                             </ListGroup>
                         </>
@@ -318,6 +322,20 @@ export const AgentPrivacyPanel = ({
                 onConfirm={() => writes.run({kind: "visibility", visibility: "project"})}
             />
         </>
+    )
+}
+
+const PersonalAppRow = ({app}: {app: PersonalAccountApp}) => {
+    const {integration} = useToolIntegrationDetail(app.integration)
+    return (
+        <ListRow
+            mark={
+                <IconTile>
+                    <ProviderLogo logo={integration?.logo} size={16} />
+                </IconTile>
+            }
+            title={app.name}
+        />
     )
 }
 

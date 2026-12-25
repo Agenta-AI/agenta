@@ -32,7 +32,7 @@ describe("fetchTriggerDelivery", () => {
         expect(fernFetchDelivery).toHaveBeenCalledTimes(1)
         expect(fernFetchDelivery).toHaveBeenCalledWith(
             {delivery_id: "delivery-1"},
-            {queryParams: {project_id: "project-42"}},
+            {queryParams: {project_id: "project-42"}, maxRetries: 0},
         )
         expect(response.delivery?.data?.session_id).toBe("session-1")
     })

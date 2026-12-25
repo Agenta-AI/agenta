@@ -65,7 +65,8 @@ export function IntegrationAccountBlock({
     const t = useT(accountSwitchCatalog, accountsCatalog)
     const {integration} = useToolIntegrationDetail(target.integration)
     const name = integration?.name || target.integration
-    const {connections} = useToolConnectionsQuery()
+    const {connections, isLoading, error} = useToolConnectionsQuery()
+    const unread = isLoading || (Boolean(error) && connections.length === 0)
     const access = useAtomValue(personalAccountsAccessAtom)
     const perPerson = entry.accountSource === USER_ACCOUNT_SOURCE
 
@@ -132,6 +133,11 @@ export function IntegrationAccountBlock({
                         />
                     ) : null}
                 </>
+            ) : unread ? (
+                <PendingAccount
+                    label={t("entityUi.accountSwitch.sharedAccount")}
+                    help={t("entityUi.accountSwitch.sharedAccountNote")}
+                />
             ) : shared.length === 0 ? (
                 <MissingAccount
                     label={t("entityUi.accountSwitch.sharedAccount")}
@@ -167,6 +173,13 @@ export function IntegrationAccountBlock({
         </>
     )
 }
+
+/** The account select while the accounts load, or when they did not load. */
+const PendingAccount = ({label, help}: {label: string; help: string}) => (
+    <Field label={label} tooltip={help}>
+        <SkeletonBlock shape="soft" className="h-control in-data-[part-size=phone]:h-11" />
+    </Field>
+)
 
 /** In the place of the account select while there is no account to pick. */
 function MissingAccount({
@@ -221,6 +234,7 @@ function YourAccount({
     const label = t("entityUi.accountSwitch.yourAccount")
     const help = t("entityUi.accountSwitch.yourAccountNote", {name})
 
+    if (personal === null || loading || failed) return <PendingAccount label={label} help={help} />
     if (yours.length === 0)
         return (
             <MissingAccount
@@ -249,35 +263,31 @@ function YourAccount({
     const fallback = defaultAccountOf(yours, account)
     return (
         <Field label={label} tooltip={help}>
-            {loading || failed ? (
-                <SkeletonBlock shape="soft" className="h-control in-data-[part-size=phone]:h-11" />
-            ) : (
-                <AccountSelect
-                    icon={<UserIcon />}
-                    value={yourAccountValue(account)}
-                    options={[
-                        {
-                            value: USE_MY_DEFAULT,
-                            label: t("entityUi.accountSwitch.useMyDefault"),
-                            meta: fallback?.name || fallback?.slug || undefined,
-                        },
-                        ...yours.flatMap((connection) =>
-                            connection.id
-                                ? [
-                                      {
-                                          value: connection.id,
-                                          label: connection.name || connection.slug || "",
-                                      },
-                                  ]
-                                : [],
-                        ),
-                    ]}
-                    onChange={(value) => void pick(value)}
-                    onConnect={onConnect}
-                    connectLabel={t("entityUi.accounts.connectAnother", {name})}
-                    saving={choice.busy}
-                />
-            )}
+            <AccountSelect
+                icon={<UserIcon />}
+                value={yourAccountValue(account)}
+                options={[
+                    {
+                        value: USE_MY_DEFAULT,
+                        label: t("entityUi.accountSwitch.useMyDefault"),
+                        meta: fallback?.name || fallback?.slug || undefined,
+                    },
+                    ...yours.flatMap((connection) =>
+                        connection.id
+                            ? [
+                                  {
+                                      value: connection.id,
+                                      label: connection.name || connection.slug || "",
+                                  },
+                              ]
+                            : [],
+                    ),
+                ]}
+                onChange={(value) => void pick(value)}
+                onConnect={onConnect}
+                connectLabel={t("entityUi.accounts.connectAnother", {name})}
+                saving={choice.busy}
+            />
         </Field>
     )
 }

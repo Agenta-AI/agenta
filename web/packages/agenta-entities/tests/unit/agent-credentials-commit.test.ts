@@ -24,10 +24,7 @@ vi.mock("../../src/workflow/state/store", async () => {
         invalidateWorkflowRevisionsByVariantCache: vi.fn(),
     }
 })
-import {
-    AGENT_CREDENTIALS_CONFLICT_MESSAGE,
-    commitAgentCredentialsAtom,
-} from "../../src/workflow/state/agentCredentials"
+import {commitAgentCredentialsAtom} from "../../src/workflow/state/agentCredentials"
 import {
     workflowEntityAtomFamily,
     workflowIsDirtyAtomFamily,
@@ -175,7 +172,7 @@ describe("secret attachment transaction", () => {
         api.commit.mockRejectedValue(conflict())
         await expect(
             store.set(commitAgentCredentialsAtom, {revisionId: "rev-1", bindings}),
-        ).rejects.toThrow(AGENT_CREDENTIALS_CONFLICT_MESSAGE)
+        ).rejects.toThrow("conflict")
         expect(api.commit).toHaveBeenCalledTimes(2)
         expect(api.adopt).not.toHaveBeenCalled()
     })
@@ -194,7 +191,7 @@ describe("secret attachment transaction", () => {
         })
         await expect(
             store.set(commitAgentCredentialsAtom, {revisionId: "rev-1", bindings}),
-        ).rejects.toThrow(AGENT_CREDENTIALS_CONFLICT_MESSAGE)
+        ).rejects.toThrow("conflict")
         expect(api.commit).not.toHaveBeenCalled()
         expect(api.adopt).not.toHaveBeenCalled()
     })
@@ -216,7 +213,7 @@ describe("secret attachment transaction", () => {
         api.commit.mockRejectedValueOnce(conflict())
         await expect(
             store.set(commitAgentCredentialsAtom, {revisionId: "rev-1", bindings}),
-        ).rejects.toThrow(AGENT_CREDENTIALS_CONFLICT_MESSAGE)
+        ).rejects.toThrow("conflict")
         expect(api.commit).toHaveBeenCalledTimes(1)
     })
     it("treats a 409 without the conflict code as a plain failure", async () => {
@@ -243,7 +240,7 @@ describe("secret attachment transaction", () => {
         store.set(workflowIsDirtyAtomFamily("rev-1") as ReturnType<typeof atom<boolean>>, true)
         await expect(
             store.set(commitAgentCredentialsAtom, {revisionId: "rev-1", bindings}),
-        ).rejects.toThrow("Save or discard")
+        ).rejects.toThrow("unsaved-changes")
         expect(api.commit).not.toHaveBeenCalled()
     })
     it("recovers a lost success response without creating another revision", async () => {

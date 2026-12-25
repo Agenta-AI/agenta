@@ -3,6 +3,7 @@ import {
     getLowPriorityToolsClient as getSdkLowPriorityToolsClient,
 } from "@agenta/sdk/resources"
 import {projectIdAtom} from "@agenta/shared/state"
+import {SINGLE_ATTEMPT} from "@agenta/shared/utils"
 import {getDefaultStore} from "jotai"
 
 /**
@@ -33,5 +34,5 @@ export function getLowPriorityToolsClient() {
  */
 export function projectScopedRequest() {
     const projectId = getDefaultStore().get(projectIdAtom)
-    return projectId ? {queryParams: {project_id: projectId}} : undefined
+    return projectId ? {queryParams: {project_id: projectId}, ...SINGLE_ATTEMPT} : undefined
 }

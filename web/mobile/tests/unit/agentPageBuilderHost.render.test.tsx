@@ -9,17 +9,21 @@ import {createStore, Provider} from "jotai"
 import {createRoot, type Root} from "react-dom/client"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 
-vi.mock("next/dynamic", () => ({
-    default:
-        () =>
-        ({subject, autoFocus}: {subject: {kind: string; id?: string}; autoFocus?: boolean}) => (
-            <div
-                data-testid="builder"
-                data-kind={subject.kind}
-                data-agent={subject.id}
-                data-autofocus={String(Boolean(autoFocus))}
-            />
-        ),
+vi.mock("@/features/builder/BuilderPanel", () => ({
+    BuilderPanel: ({
+        subject,
+        autoFocus,
+    }: {
+        subject: {kind: string; id?: string}
+        autoFocus?: boolean
+    }) => (
+        <div
+            data-testid="builder"
+            data-kind={subject.kind}
+            data-agent={subject.id}
+            data-autofocus={String(Boolean(autoFocus))}
+        />
+    ),
 }))
 
 vi.mock("@/features/nav/NavDrawer", () => ({NavDrawer: () => null}))

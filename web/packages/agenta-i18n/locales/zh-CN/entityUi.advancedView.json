@@ -9,5 +9,7 @@
     "agentaTools": "Agenta 工具",
     "agentaToolsHint": "您的智能体在任何运行位置都可以使用的工具。",
     "buildKit": "构建套件",
-    "buildKitHint": "智能体用来构建自身的工具。"
+    "buildKitHint": "智能体用来构建自身的工具。",
+    "sandboxLocalHelp": "在托管 Agenta 的服务器上运行。",
+    "sandboxDaytonaHelp": "在 Daytona 云沙盒中运行。"
 }

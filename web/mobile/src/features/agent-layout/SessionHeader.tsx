@@ -7,11 +7,12 @@ import chatMobileScreenCatalog from "@agenta/i18n/catalogs/chat.mobileScreen"
 import uiControlsCatalog from "@agenta/i18n/catalogs/ui.controls"
 import {agentDisplayNameAtomFamily} from "@agenta/navigation"
 import {useAgentVersionFollow} from "@agenta/playground-ui/agent-version-history"
+import {shortcutAria} from "@agenta/shared/utils"
 import {BuilderIcon} from "@agenta/ui/agent-icon"
 import {SimpleTooltip} from "@agenta/ui/composed"
 import {DotsIcon} from "@agenta/ui/icons"
 import {PaneSaveIndicator} from "@agenta/ui/pane"
-import {KeyboardShortcutsSheet, useShortcutsSheetHotkey} from "@agenta/ui/shortcuts"
+import {KeyboardShortcutsSheet, ShortcutKeys, useShortcutsSheetHotkey} from "@agenta/ui/shortcuts"
 import {cn} from "@agenta/ui/styles"
 import {Button} from "@agenta/ui/ui"
 import {Folder, LockSimpleIcon, SlidersHorizontal} from "@phosphor-icons/react"
@@ -40,6 +41,12 @@ const HEADER_ICON_CLASS = "shrink-0 text-muted-foreground"
 
 /** The session tab strip's shortcuts; this screen has no strip, so the sheet leaves them out. */
 const TAB_STRIP_SHORTCUTS = ["session.jump", "session.step", "session.close", "session.rename"]
+
+/** The keys of the panel icons, from the shortcuts registry. The Builder has none. */
+const PANEL_SHORTCUTS: Partial<Record<PanelContent, string>> = {
+    configuration: "panel.config",
+    files: "panel.files",
+}
 
 interface SessionHeaderProps {
     agentId: string | null
@@ -87,24 +94,38 @@ export const SessionHeader = ({
     const [shortcutsOpen, setShortcutsOpen] = useState(false)
     useShortcutsSheetHotkey(useCallback(() => setShortcutsOpen(true), []))
 
-    const icon = (content: PanelContent, label: string, glyph: React.ReactNode) => (
-        <SimpleTooltip title={label}>
-            <Button
-                id={`agent-panel-icon-${content}`}
-                variant="ghost"
-                size="icon-sm"
-                aria-label={label}
-                aria-pressed={panel.content === content}
-                className={cn(
-                    HEADER_ICON_CLASS,
-                    panel.content === content && "bg-accent text-foreground",
-                )}
-                onClick={() => void panel.toggle(content)}
+    const icon = (content: PanelContent, label: string, glyph: ReactNode) => {
+        const shortcut = PANEL_SHORTCUTS[content]
+        return (
+            <SimpleTooltip
+                title={
+                    shortcut ? (
+                        <span className="flex items-center gap-1.5">
+                            {label} <ShortcutKeys id={shortcut} tone="inverse" />
+                        </span>
+                    ) : (
+                        label
+                    )
+                }
             >
-                {glyph}
-            </Button>
-        </SimpleTooltip>
-    )
+                <Button
+                    id={`agent-panel-icon-${content}`}
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={label}
+                    aria-keyshortcuts={shortcut ? shortcutAria(shortcut) : undefined}
+                    aria-pressed={panel.content === content}
+                    className={cn(
+                        HEADER_ICON_CLASS,
+                        panel.content === content && "bg-accent text-foreground",
+                    )}
+                    onClick={() => void panel.toggle(content)}
+                >
+                    {glyph}
+                </Button>
+            </SimpleTooltip>
+        )
+    }
 
     const shortcuts = (
         <KeyboardShortcutsSheet

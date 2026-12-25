@@ -13,7 +13,7 @@
 
 import {catalogPersister, immutablePersister} from "@agenta/shared/api/persist"
 import {projectIdAtom, sessionAtom} from "@agenta/shared/state"
-import {createBatchFetcher, stripEmptyCollectionsDeep} from "@agenta/shared/utils"
+import {createBatchFetcher, stripEmptyCollectionsDeep, firstReadFailed} from "@agenta/shared/utils"
 import isEqual from "fast-deep-equal"
 import {atom, type Getter} from "jotai"
 import {atomWithStorage} from "jotai/utils"
@@ -994,11 +994,12 @@ export const agentWorkflowsListQueryStateAtom = atom<ListQueryState<Workflow>>((
     const data = get(appWorkflowsWithAgentFlagsAtom).filter(
         (workflow) => !workflow.deleted_at && workflow.flags?.is_agent === true,
     )
+    const failed = firstReadFailed(appQuery) || firstReadFailed(agentFlagsQuery)
     return {
         data,
-        isPending: (appQuery.isPending || agentFlagsQuery.isPending) ?? false,
+        isPending: !failed && (appQuery.isPending || agentFlagsQuery.isPending),
         isFetching: appQuery.isFetching || agentFlagsQuery.isFetching,
-        isError: appQuery.isError || agentFlagsQuery.isError,
+        isError: failed || appQuery.isError || agentFlagsQuery.isError,
         error: appQuery.error ?? agentFlagsQuery.error ?? null,
     }
 })

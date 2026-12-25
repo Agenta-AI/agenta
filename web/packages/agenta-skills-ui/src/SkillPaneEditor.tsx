@@ -17,6 +17,7 @@ import type {SkillDraft} from "./skillDraft"
 import {SkillFields} from "./SkillFields"
 import {SkillFilesPanel} from "./SkillFilesPanel"
 import {SkillFileView} from "./SkillFileView"
+import {SkillProgramsSwitch} from "./SkillProgramsSwitch"
 import {useSkillFiles} from "./useSkillFiles"
 
 /** The `672px` container query below, less the view's 12px at each side. */
@@ -81,9 +82,8 @@ export function SkillPaneEditor({
         disabledReason: busyReason,
         onSelect: () => setFilesOpen((open) => !open),
     }
-    const rows = menu.map((item) => (busyReason ? {...item, disabledReason: busyReason} : item))
     // On a phone a menu of one row is that row as a button.
-    const single = phone && rows.length === 1 ? rows[0] : undefined
+    const single = phone && menu.length === 1 ? menu[0] : undefined
     const singleAction: PaneAction[] = single
         ? [
               {
@@ -92,25 +92,36 @@ export function SkillPaneEditor({
                   icon: single.icon,
                   display: "icon",
                   onSelect: single.onSelect,
-                  disabledReason: single.disabledReason,
+                  disabledReason: busyReason ?? single.disabledReason,
               },
           ]
         : []
     useViewHeader({
         actions: [...actions, ...(showFiles ? [filesAction] : []), ...singleAction],
-        menu: single ? [] : [...rows],
+        menu: single ? [] : menu,
+        menuDisabledReason: single || menu.length === 0 ? undefined : busyReason,
     })
 
     const size = phone ? "content" : "fill"
     const column = wideLayout && "@min-[672px]/pane-view:flex"
+    const programs = (
+        <SkillProgramsSwitch
+            checked={draft.allowExecutable}
+            onChange={files.setAllowExecutable}
+            disabled={off}
+        />
+    )
     return (
         <PaneBody>
+            <span role="status" className="sr-only">
+                {busyReason}
+            </span>
             {notices}
             <div ref={rowRef} className="flex min-w-0 flex-1 gap-4">
                 {showFiles && filesOpen ? (
                     <aside
                         className={cn(
-                            "ag-view-enter min-w-0 flex-1",
+                            "ag-view-enter flex min-w-0 flex-1 flex-col gap-3",
                             wideLayout &&
                                 "@min-[672px]/pane-view:w-64 @min-[672px]/pane-view:flex-none",
                         )}
@@ -124,8 +135,8 @@ export function SkillPaneEditor({
                             onMove={files.move}
                             onRemove={files.remove}
                             onFiles={files.updateFiles}
-                            onAllowExecutable={files.setAllowExecutable}
                         />
+                        {phone ? null : programs}
                     </aside>
                 ) : null}
                 <ViewStep
@@ -154,6 +165,7 @@ export function SkillPaneEditor({
                                 showMissing={showMissing}
                                 size={size}
                             />
+                            {showFiles && phone ? programs : null}
                         </>
                     )}
                 </ViewStep>

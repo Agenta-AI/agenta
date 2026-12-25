@@ -3,14 +3,12 @@ import {useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import skillsAgentCatalog from "@agenta/i18n/catalogs/skills.agent"
 import skillsEditorCatalog from "@agenta/i18n/catalogs/skills.editor"
-import uiControlsCatalog from "@agenta/i18n/catalogs/ui.controls"
 import {
     FieldSkeleton,
     ItemHeroSkeleton,
     ListGroupSkeleton,
     ListRowSkeleton,
 } from "@agenta/ui/composed"
-import {DotsIcon} from "@agenta/ui/icons"
 import {PaneBody, useIsPanePhone, usePaneFeatures, type PaneAction} from "@agenta/ui/pane"
 import {SkeletonBlock} from "@agenta/ui/ui"
 import {useViewHeader, useViewTitle} from "@agenta/ui/view-stack"
@@ -39,37 +37,29 @@ export function SkillFieldsSkeleton() {
 }
 
 /** Files and ··· keep their place, off, while the skill loads. */
-function useLoadingHeader() {
-    const t = useT(skillsEditorCatalog, commonCatalog, uiControlsCatalog)
+export function useSkillLoadingHeader() {
+    const t = useT(skillsEditorCatalog, commonCatalog)
     const {fileTree} = usePaneFeatures()
     const phone = useIsPanePhone()
-    const off = {
-        display: "icon" as const,
+    const loading = t("common.loading")
+    const files: PaneAction = {
+        key: "files",
+        label: t("skills.editor.files"),
+        icon: <FolderIcon aria-hidden />,
+        display: "icon",
         onSelect: () => undefined,
-        disabledReason: t("common.loading"),
+        disabledReason: loading,
     }
-    const actions: PaneAction[] = []
-    if (fileTree)
-        actions.push({
-            ...off,
-            key: "files",
-            label: t("skills.editor.files"),
-            icon: <FolderIcon aria-hidden />,
-        })
-    if (!phone)
-        actions.push({
-            ...off,
-            key: "more",
-            label: t("ui.controls.moreActions"),
-            icon: <DotsIcon aria-hidden />,
-        })
-    useViewHeader({actions})
+    useViewHeader({
+        actions: fileTree ? [files] : [],
+        menuDisabledReason: phone ? undefined : loading,
+    })
 }
 
 /** The skill view. `meta`: a registry skill has the "Used by" line. */
 export function SkillViewSkeleton({meta = false}: {meta?: boolean}) {
     const t = useT(commonCatalog)
-    useLoadingHeader()
+    useSkillLoadingHeader()
     // A phone shows a skill to read only: its name is in the bar.
     const phone = useIsPanePhone()
     return (

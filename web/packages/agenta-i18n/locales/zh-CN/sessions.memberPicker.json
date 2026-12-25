@@ -1,6 +1,6 @@
 {
     "addMembers": "添加成员",
-    "error": "无法加载项目成员。",
+    "error": "无法加载项目成员",
     "footer": "只能添加此项目的成员。",
     "hasAccess": "已有访问权限",
     "heading": "此项目的成员",

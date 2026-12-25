@@ -17,7 +17,7 @@ import {
 import {invalidateAgentRequirements} from "@agenta/entities/workflow"
 import {createT, textVersionAtom} from "@agenta/i18n"
 import subscriptionSignInCatalog from "@agenta/i18n/catalogs/entityUi.subscriptionSignIn"
-import {extractApiErrorMessage} from "@agenta/shared/utils"
+import {serverErrorMessage} from "@agenta/shared/utils"
 import {useAtomValue, useSetAtom} from "jotai"
 
 import {subscriptionAttemptErrorSentence, subscriptionStatusLine} from "./subscriptionText"
@@ -189,7 +189,8 @@ export const useSubscriptionSignIn = ({
                 return
             }
             if (!attempt.user_code || !attempt.verification_uri) {
-                throw new Error(tNow("entityUi.subscriptionSignIn.startedWithoutCode"))
+                setError(tNow("entityUi.subscriptionSignIn.startedWithoutCode"))
+                return
             }
             const startedAt = Date.now()
             setPending({
@@ -213,7 +214,7 @@ export const useSubscriptionSignIn = ({
             if (start !== startRef.current) return
             setError(
                 (scope === "organization" && organizationRefusal(caught, organizationName)) ||
-                    extractApiErrorMessage(caught) ||
+                    serverErrorMessage(caught) ||
                     tNow("entityUi.subscriptionSignIn.couldNotStart"),
             )
         } finally {

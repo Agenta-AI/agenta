@@ -48,5 +48,6 @@
     "pickEvent": "Select event source",
     "deleteUnnamed": "This automation stops running and leaves your list. Its past runs stay in your history.",
     "lastRunAgo": "last run {{time}}",
-    "neverRan": "never ran"
+    "neverRan": "never ran",
+    "new": "New"
 }

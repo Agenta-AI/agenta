@@ -148,11 +148,10 @@ const screenFor = (
         case "consent_failed":
             return "oauth"
         case "manual_auth":
-        case "verifying":
         case "verify_failed":
             return path === "none" ? "no_auth" : "api_key"
         default:
-            // `saving`, and `connected`, which draws nothing: success is the new row and
+            // `verifying` a key, `saving`, and `connected`, which draws nothing: success is the new row and
             // the sheet closes on it (decision 26). The wait is what is on screen for the
             // frame in between.
             return "waiting"
@@ -361,6 +360,8 @@ export function useMcpConnectScreens({
     const busy = isBusy(state) && !awaitingConsentPress
     // The window in which the connection is real but this dialog has not caught up.
     const sealed = state.status === "saving"
+    // The wait is ours and not a window of the provider: nothing to open again.
+    const settingUp = sealed || state.status === "verifying"
 
     const closeConsentPopup = useCallback(() => {
         consentPopupRef.current?.close()
@@ -614,13 +615,18 @@ export function useMcpConnectScreens({
               : "form"
 
     const failedKey = state.status === "verify_failed"
-    const error = (text: ReactNode, details?: string | null, id?: string) => (
+    const error = (text: ReactNode, details?: string | null, id?: string, open = false) => (
         <div id={id}>
             <Banner
                 tone="destructive"
                 details={
                     details
-                        ? {label: t("entityUi.mcpConnect.showResponse"), text: details}
+                        ? {
+                              showLabel: t("entityUi.mcpConnect.showResponse"),
+                              hideLabel: t("entityUi.mcpConnect.hideResponse"),
+                              text: details,
+                              open,
+                          }
                         : undefined
                 }
             >
@@ -666,7 +672,6 @@ export function useMcpConnectScreens({
                             state.status === "checking_url" ? <Spinner size="small" /> : undefined
                         }
                         aria-describedby={screen === "url_failed" ? URL_PROBLEM_ID : undefined}
-                        aria-invalid={screen === "url_failed" || undefined}
                         // A new address drops what the last check said.
                         onChange={(event) => {
                             setChangingUrl(false)
@@ -702,6 +707,8 @@ export function useMcpConnectScreens({
                           t(failureHeadlineKey ?? "entityUi.mcpJourney.unreachable"),
                           failureText,
                           URL_PROBLEM_ID,
+                          // An unknown cause: the response is the only thing that says why.
+                          !failureHeadlineKey,
                       )
                     : null}
 
@@ -897,17 +904,17 @@ export function useMcpConnectScreens({
                         </IconTile>
                         <div className="flex flex-col gap-1">
                             <span className="text-label font-medium text-foreground">
-                                {sealed
+                                {settingUp
                                     ? t("entityUi.mcpJourney.savingBody")
                                     : t("entityUi.mcpJourney.waitingFor", {name: state.name})}
                             </span>
-                            {sealed ? null : (
+                            {settingUp ? null : (
                                 <span className="text-label text-muted-foreground">
                                     {t("entityUi.mcpJourney.waitingBody")}
                                 </span>
                             )}
                         </div>
-                        {sealed ? null : (
+                        {settingUp ? null : (
                             <Button
                                 variant="outline"
                                 size="sm"
@@ -941,7 +948,7 @@ export function useMcpConnectScreens({
                   : t("entityUi.mcpJourney.connect"),
         confirmOpensWindow: screen === "oauth",
         cancelWait:
-            screen === "waiting" && !sealed
+            screen === "waiting" && !settingUp
                 ? () => {
                       closeConsentPopup()
                       // A reconnect has no form behind its wait.

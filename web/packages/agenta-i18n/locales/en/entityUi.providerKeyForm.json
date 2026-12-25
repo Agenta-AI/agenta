@@ -25,5 +25,6 @@
     "theCustomEndpoint": "the OpenAI-compatible endpoint",
     "keyHelp": "Agenta checks the key as soon as you paste it. It is encrypted at rest.",
     "secretHelp": "Encrypted at rest.",
-    "stopped": "The check stopped."
+    "stopped": "The check stopped.",
+    "pasteEndpointKey": "Paste the endpoint key"
 }

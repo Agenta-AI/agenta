@@ -85,7 +85,7 @@ afterEach(async () => {
 const removeThenShow = async (shown: keyof typeof workflowIds) => {
     const store = createStore()
     store.set(configurationOf("rev-1"), {agent: {tools: [helper, mail]}})
-    let current: string = "rev-1"
+    let current = "rev-1"
     const editor = {revisionId: "rev-1", readOnly: false, currentRevisionId: () => current}
     await act(async () =>
         root.render(

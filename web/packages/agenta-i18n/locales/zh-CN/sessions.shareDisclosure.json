@@ -9,5 +9,6 @@
     "share": "共享",
     "titleAgent": "与项目共享 {{agent}}？",
     "titlePeople": "与 {{names}} 共享？",
-    "titleProject": "与 {{project}} 中的所有人共享？"
+    "titleProject": "与 {{project}} 中的所有人共享？",
+    "bodyAgentDrive": "{{project}} 中的所有人都可以运行此 Agent、让它使用其已连接的账号（{{accounts}}），并打开其存储卷中的文件。"
 }

@@ -1,15 +1,14 @@
-import {useEffect, useState, type ReactNode} from "react"
+import {useEffect, useRef, useState} from "react"
 
 import {useT} from "@agenta/i18n"
 import agentChannelsCatalog from "@agenta/i18n/catalogs/agentPages.channels"
 import channelsHubCatalog from "@agenta/i18n/catalogs/channels.hub"
 import channelsPageCatalog from "@agenta/i18n/catalogs/channels.page"
 import commonCatalog from "@agenta/i18n/catalogs/common"
-import {SimpleTooltip} from "@agenta/ui/composed"
-import {PaneFooterSlotContext, PaneViewHeader} from "@agenta/ui/pane"
+import {PaneBody, PaneFooterSlotContext, PaneInnerView} from "@agenta/ui/pane"
 import {PhoneScreenHeader, useIsPhone} from "@agenta/ui/phone"
 import {Alert, Button, Sheet, SheetContent, SheetTitle, SkeletonBlock} from "@agenta/ui/ui"
-import {ArrowLeft, CaretRight, ChatCircleText, Code} from "@phosphor-icons/react"
+import {CaretRight, ChatCircleText, Code} from "@phosphor-icons/react"
 
 import {SettingsCatalogSection, type SettingsCatalogItem} from "../shared/SettingsCatalog"
 
@@ -29,6 +28,7 @@ import {
     type UseChannelPanelOptions,
 } from "./useChannelPanel"
 
+/** Drawn inside a `PaneRoot`, whose header and footer an open view takes. */
 export interface AgentChannelsViewProps extends Pick<
     UseChannelPanelOptions,
     | "agentName"
@@ -42,10 +42,8 @@ export interface AgentChannelsViewProps extends Pick<
     | "api"
     | "embed"
 > {
-    /** Draws an open view in the host's chrome, not under the "Channels › title" breadcrumb. */
-    renderOpenView?: (view: ChannelsPanelRenderProps) => ReactNode
     agentId: string
-    /** The agent's Channels page: the page says the intro; a desktop shows a grid. */
+    /** The agent's Channels page: its head says the intro. */
     page?: boolean
     /** A manage view or connect steps opened or closed in place of the list. */
     onOpenViewChange?: (open: boolean) => void
@@ -58,6 +56,56 @@ export interface AgentChannelsViewProps extends Pick<
  * breadcrumb "Channels › Slack". Changes apply at once.
  */
 export const AgentChannelsView = (props: AgentChannelsViewProps) => {
+    const {open, openRoute, panel} = useChannelPanel({
+        ...props,
+        renderPanel: (view) =>
+            view.open ? <OpenChannelView {...view} page={props.page ?? false} /> : null,
+    })
+    const viewOpen = Boolean(panel)
+    const {onOpenViewChange} = props
+    useEffect(() => {
+        onOpenViewChange?.(viewOpen)
+    }, [viewOpen, onOpenViewChange])
+
+    const list = useRef<HTMLDivElement>(null)
+    // Read before the commit that hides the list with the row in it.
+    const [opener, setOpener] = useState<Element | null>(null)
+    const [wasOpen, setWasOpen] = useState(viewOpen)
+    if (viewOpen !== wasOpen) {
+        setWasOpen(viewOpen)
+        if (viewOpen) setOpener(document.activeElement)
+    }
+    useEffect(() => {
+        if (wasOpen || !opener) return
+        setOpener(null)
+        // A channel that was connected or removed has a new row in the other group.
+        const back =
+            opener instanceof HTMLElement && list.current?.contains(opener) ? opener : list.current
+        back?.focus({preventScroll: true})
+    }, [wasOpen, opener])
+    return (
+        <>
+            {panel}
+            {/* An open view takes the place of the list, which keeps its scroll. */}
+            <div
+                ref={list}
+                tabIndex={-1}
+                className={panel ? "hidden" : "flex min-h-0 flex-1 flex-col outline-none"}
+            >
+                <ChannelList {...props} open={open} openRoute={openRoute} />
+            </div>
+        </>
+    )
+}
+
+type ChannelPanel = ReturnType<typeof useChannelPanel>
+
+/** The connected channels, the ones to add, then API and Embed. */
+const ChannelList = ({
+    open,
+    openRoute,
+    ...props
+}: AgentChannelsViewProps & Pick<ChannelPanel, "open" | "openRoute">) => {
     const {
         agentId,
         connections = EMPTY_CONNECTIONS,
@@ -72,24 +120,6 @@ export const AgentChannelsView = (props: AgentChannelsViewProps) => {
     const agentName = props.agentName ?? t("channels.page.yourAgent")
     const [retrying, setRetrying] = useState(false)
     const phone = useIsPhone()
-    const {open, openRoute, panel} = useChannelPanel({
-        ...props,
-        renderPanel: (view) =>
-            view.open ? (
-                props.renderOpenView ? (
-                    props.renderOpenView(view)
-                ) : (
-                    <InlineChannelView {...view} page={props.page} />
-                )
-            ) : null,
-    })
-    const viewOpen = Boolean(panel)
-    const {onOpenViewChange} = props
-    useEffect(() => {
-        onOpenViewChange?.(viewOpen)
-    }, [viewOpen, onOpenViewChange])
-    // A manage view or connect steps are open: they take the place of the list.
-    if (panel) return <>{panel}</>
 
     const summaries = CHANNEL_PLATFORMS.map((platform) => ({
         platform,
@@ -198,46 +228,53 @@ export const AgentChannelsView = (props: AgentChannelsViewProps) => {
                 : []),
         ]
         return (
-            <div className="flex flex-col gap-5" data-testid="agent-channels">
-                {/* What failed and the fix (STATE-03); API and Embed below still work. */}
-                {loadError ? (
-                    <Alert
-                        type="error"
-                        showIcon
-                        message={loadError}
-                        action={
-                            <Button variant="outline" size="sm" disabled={retrying} onClick={retry}>
-                                {retrying ? t("common.retrying") : t("common.tryAgain")}
-                            </Button>
-                        }
-                    />
-                ) : null}
-                {connectedItems.length ? (
-                    <SettingsCatalogSection
-                        group={{
-                            label: t("agentPages.channels.connected"),
-                            items: connectedItems,
-                            list: !props.page,
-                            count: null,
-                        }}
-                    />
-                ) : null}
-                {loading || addItems.length ? (
-                    <SettingsCatalogSection
-                        group={{
-                            label: t("agentPages.channels.addChannel"),
-                            description: props.page
-                                ? undefined
-                                : t("agentPages.channels.intro", {agent: agentName}),
-                            // While loading, API and Embed stay and the platforms are skeletons (STATE-02).
-                            items: addItems,
-                            pendingRows: loading ? CHANNEL_PLATFORMS.length : 0,
-                            list: !props.page,
-                            count: null,
-                        }}
-                    />
-                ) : null}
-            </div>
+            <PaneBody>
+                <div className="flex flex-col gap-5" data-testid="agent-channels">
+                    {/* What failed and the fix (STATE-03); API and Embed below still work. */}
+                    {loadError ? (
+                        <Alert
+                            type="error"
+                            showIcon
+                            message={loadError}
+                            action={
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    disabled={retrying}
+                                    onClick={retry}
+                                >
+                                    {retrying ? t("common.retrying") : t("common.tryAgain")}
+                                </Button>
+                            }
+                        />
+                    ) : null}
+                    {connectedItems.length ? (
+                        <SettingsCatalogSection
+                            group={{
+                                label: t("agentPages.channels.connected"),
+                                items: connectedItems,
+                                list: true,
+                                count: null,
+                            }}
+                        />
+                    ) : null}
+                    {loading || addItems.length ? (
+                        <SettingsCatalogSection
+                            group={{
+                                label: t("agentPages.channels.addChannel"),
+                                description: props.page
+                                    ? undefined
+                                    : t("agentPages.channels.intro", {agent: agentName}),
+                                // While loading, API and Embed stay and the platforms are skeletons (STATE-02).
+                                items: addItems,
+                                pendingRows: loading ? CHANNEL_PLATFORMS.length : 0,
+                                list: true,
+                                count: null,
+                            }}
+                        />
+                    ) : null}
+                </div>
+            </PaneBody>
         )
     }
 
@@ -512,23 +549,20 @@ const ChannelRowsSkeleton = ({phone}: {phone: boolean}) => (
     </div>
 )
 
-/** A manage view or connect steps, in place of the list, under "Channels › {title}". */
-const InlineChannelView = ({
+/** A manage view or connect steps, in place of the list, under "Channels / {title}". */
+const OpenChannelView = ({
     title,
-    icon,
     onClose,
     onBack,
-    page = false,
+    page,
     children,
-}: ChannelsPanelRenderProps & {page?: boolean}) => {
-    const t = useT(channelsPageCatalog, commonCatalog)
-    // On a page the view fills it: the crumb stays, the body scrolls, the actions sit at the end.
+}: ChannelsPanelRenderProps & {page: boolean}) => {
+    const t = useT(channelsPageCatalog)
     const [footer, setFooter] = useState<HTMLElement | null>(null)
-    // On a phone the manage view and the connect steps cover the screen, with a back arrow to the
-    // step before or to Channels (M13). The sheet keeps focus inside; Escape goes back too.
     const phone = useIsPhone()
-    if (phone) {
-        const back = onBack ?? onClose
+    const back = onBack ?? onClose
+    // The phone page has no pane around it: a sheet covers the screen, with the same back (M13).
+    if (page && phone)
         return (
             <Sheet open onOpenChange={(open) => (open ? undefined : back())}>
                 <SheetContent
@@ -552,62 +586,21 @@ const InlineChannelView = ({
                 </SheetContent>
             </Sheet>
         )
-    }
-    if (page)
-        return (
-            <div className="flex min-h-0 flex-1 flex-col" data-testid="agent-channels-open-view">
-                {/* The same crumb line as every other view on a page (CONS-02). */}
-                <PaneViewHeader
-                    crumbs={[
-                        {
-                            key: "channels",
-                            title: {kind: "text", text: t("channels.page.title")},
-                            onSelect: onClose,
-                        },
-                        {key: "view", title: {kind: "text", text: title}},
-                    ]}
-                    onBack={onBack ?? onClose}
-                />
-                {/* Room on both sides, so a row's fill can hang outside the line (ALIGN-01). */}
-                <div className="-mx-4 min-h-0 flex-1 overflow-y-auto px-4">
-                    <PaneFooterSlotContext.Provider value={footer}>
-                        {children}
-                    </PaneFooterSlotContext.Provider>
-                </div>
-                <div ref={setFooter} className="shrink-0" />
-            </div>
-        )
     return (
-        <div className="flex flex-col gap-4" data-testid="agent-channels-open-view">
-            <nav className="flex min-w-0 items-center gap-1.5 text-body">
-                {onBack ? (
-                    <SimpleTooltip title={t("common.back")}>
-                        <Button
-                            variant="ghost"
-                            size="icon-sm"
-                            aria-label={t("common.back")}
-                            onClick={onBack}
-                        >
-                            <ArrowLeft size={14} />
-                        </Button>
-                    </SimpleTooltip>
-                ) : null}
-                <Button
-                    type="button"
-                    variant="ghost"
-                    size="xs"
-                    onClick={onClose}
-                    className="-mx-1.5 px-1.5 text-muted-foreground"
-                >
-                    {t("channels.page.title")}
-                </Button>
-                <CaretRight size={12} aria-hidden className="text-muted-foreground" />
-                <span className="flex min-w-0 items-center gap-1.5 font-medium text-foreground">
-                    {icon}
-                    <span className="truncate">{title}</span>
-                </span>
-            </nav>
-            <div>{children}</div>
-        </div>
+        <PaneInnerView
+            crumbs={[
+                {
+                    key: "channels",
+                    title: {kind: "text", text: t("channels.page.title")},
+                    onSelect: onClose,
+                },
+                {key: "view", title: {kind: "text", text: title}},
+            ]}
+            onBack={back}
+        >
+            <PaneBody>
+                <div data-testid="agent-channels-open-view">{children}</div>
+            </PaneBody>
+        </PaneInnerView>
     )
 }

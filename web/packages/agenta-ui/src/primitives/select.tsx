@@ -61,7 +61,7 @@ const selectTriggerVariants = cva(
                 filled: "bg-muted border-transparent hover:bg-accent focus:bg-background focus-ring-field data-[state=open]:border-foreground",
                 // Transparent, not `border-0`: antd keeps a 1px transparent border so the
                 // content box stays identical to the outlined variant.
-                ghost: "bg-transparent border-transparent",
+                ghost: "bg-transparent border-transparent disabled:border-transparent disabled:bg-transparent disabled:text-foreground disabled:opacity-50",
             },
             size: {
                 // antd's small Select keeps the default height and type ramp and only
@@ -186,11 +186,17 @@ function SelectLabel({className, ...props}: React.ComponentProps<typeof SelectPr
 function SelectItem({
     className,
     children,
+    description,
     ...props
-}: React.ComponentProps<typeof SelectPrimitive.Item>) {
+}: React.ComponentProps<typeof SelectPrimitive.Item> & {
+    /** A second line under the name. The trigger never shows it. */
+    description?: string
+}) {
+    const descriptionId = React.useId()
     return (
         <SelectPrimitive.Item
             data-slot="select-item"
+            aria-describedby={description ? descriptionId : undefined}
             className={cn(
                 MENU_ITEM,
                 "justify-between",
@@ -201,7 +207,16 @@ function SelectItem({
             )}
             {...props}
         >
-            <SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>
+            {description ? (
+                <span className="flex flex-col">
+                    <SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>
+                    <span id={descriptionId} className="text-meta text-muted-foreground">
+                        {description}
+                    </span>
+                </span>
+            ) : (
+                <SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>
+            )}
             {/* DELIBERATE deviation from antd v6 (documented): antd v6 dropped the default
                 selected-check (the .ant-select-item-option-state span is empty, width 0) that v5
                 had. We keep the check as an explicit affordance — sits where antd reserves the

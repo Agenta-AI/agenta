@@ -48,6 +48,6 @@ export const useAutomationTitle = ({
             edit(null)
         },
         "aria-label": t("automations.editor.namePlaceholder"),
-        title: t("automations.editor.rename"),
+        tooltip: t("automations.editor.rename"),
     }
 }

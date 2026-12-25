@@ -13,6 +13,7 @@ import {
     ListGroup,
     ListGroupSkeleton,
     ListRow,
+    RowBadgeView,
     SearchInput,
 } from "@agenta/ui/composed"
 import {useIsPanePhone, usePaneAnnounce} from "@agenta/ui/pane"
@@ -69,8 +70,11 @@ export interface ToolPermissionBodyProps {
     optionsOf?: (toolKey: string) => readonly PermissionPolicyOption[]
     /** The badge of a saved rule whose tool the source does not list. */
     staleLabel?: string
-    /** Off for a source where "deny" means that the tool is off, not refused. */
-    denyIsRed?: boolean
+    /**
+     * Agenta's own tools (Agenta tools, Build kit). "deny" means off there, so it is not red; a row
+     * is one line where a pointer can hover for the description; a choice shows its help.
+     */
+    ownTools?: boolean
     /** The controls are off; the search works. */
     disabled?: boolean
     /** Only the tools are off; the default permission can still change (it is on "Off"). */
@@ -95,7 +99,7 @@ export function ToolPermissionBody({
     onChangeTool,
     optionsOf = allOptions,
     staleLabel,
-    denyIsRed = true,
+    ownTools = false,
     disabled = false,
     toolsDisabled = false,
     blocked = false,
@@ -118,7 +122,11 @@ export function ToolPermissionBody({
                         className="h-control in-data-[part-size=phone]:h-11"
                     />
                 ) : (
-                    <DefaultPermissionSelect presets={presets} disabled={off} />
+                    <DefaultPermissionSelect
+                        presets={presets}
+                        disabled={off}
+                        helpLines={ownTools}
+                    />
                 )}
             </Field>
             {catalog.kind === "unread" ? null : catalog.kind === "failed" ? (
@@ -145,7 +153,7 @@ export function ToolPermissionBody({
                     onChangeTool={onChangeTool}
                     optionsOf={optionsOf}
                     staleLabel={staleLabel ?? t("entityUi.permissionDrawer.notInCatalog")}
-                    denyIsRed={denyIsRed}
+                    ownTools={ownTools}
                     disabled={off || toolsDisabled}
                 />
             )}
@@ -158,11 +166,13 @@ function DefaultPermissionSelect({
     id,
     presets,
     disabled,
+    helpLines,
 }: {
     /** From the `Field` around it. */
     id?: string
     presets: PermissionPresetSource
     disabled: boolean
+    helpLines: boolean
 }) {
     const t = useT(permissionDrawerCatalog)
     const {options, value, overrideCount, onPick, note} = presets
@@ -194,6 +204,7 @@ function DefaultPermissionSelect({
                         : label,
             }))}
             disabled={disabled}
+            helpLines={helpLines}
         />
     )
     return (
@@ -215,21 +226,23 @@ function ToolGroups({
     catalog: Extract<ToolCatalog, {kind: "loading" | "ready"}>
 } & Required<
     Pick<ToolPermissionBodyProps, "valueOf" | "onChangeTool" | "optionsOf" | "staleLabel">
-> & {denyIsRed: boolean; disabled: boolean}) {
+> & {ownTools: boolean; disabled: boolean}) {
     const t = useT(permissionDrawerCatalog)
     const phone = useIsPanePhone()
+    const lines = useToolRowLines(row.ownTools)
     const [query, setQuery] = useState("")
     const tools = catalog.kind === "ready" ? catalog.tools : null
     const groups = useMemo(() => {
         const {readOnly, write} = partitionToolsByAccess(tools ?? [])
-        return [
+        const all = [
             {
                 key: "read",
                 label: "entityUi.permissionDrawer.readOnlyGroup" as const,
                 tools: readOnly,
             },
             {key: "write", label: "entityUi.permissionDrawer.writeGroup" as const, tools: write},
-        ].filter((group) => group.tools.length > 0)
+        ]
+        return tools ? all.filter((group) => group.tools.length > 0) : all
     }, [tools])
 
     const count = catalog.kind === "ready" ? catalog.tools.length : catalog.count
@@ -250,24 +263,15 @@ function ToolGroups({
         />
     ) : null
 
-    if (!tools)
-        return (
-            <div
-                role="status"
-                aria-busy
-                aria-label={t("entityUi.permissionDrawer.loadingTools")}
-                className="flex min-w-0 flex-col gap-4"
-            >
-                {searchRow}
-                <ListGroupSkeleton rows={3} label lines={2} mark={false} end />
-                <ListGroupSkeleton rows={2} label lines={2} mark={false} end />
-            </div>
-        )
-
     const needle = query.trim().toLowerCase()
-    const none = needle !== "" && !tools.some((tool) => matches(tool, needle))
+    const none = tools !== null && needle !== "" && !tools.some((tool) => matches(tool, needle))
     return (
-        <>
+        <div
+            role={tools ? undefined : "status"}
+            aria-busy={!tools || undefined}
+            aria-label={tools ? undefined : t("entityUi.permissionDrawer.loadingTools")}
+            className="flex min-w-0 flex-col gap-4"
+        >
             {searchRow}
             {(none ? groups.slice(0, 1) : groups).map((group, index) => {
                 const label = t(group.label)
@@ -275,12 +279,22 @@ function ToolGroups({
                     ? group.tools.filter((tool) => matches(tool, needle))
                     : group.tools
                 return (
-                    // The label stays mounted with its search field, whatever the search finds.
+                    // The label stays mounted with its search field, while the tools load too.
                     <div key={index} className="flex min-w-0 flex-col gap-1">
-                        <GroupLabel search={index === 0 && !phone ? search : undefined}>
+                        <GroupLabel
+                            text={tools ? undefined : "loading"}
+                            search={index === 0 && !phone ? search : undefined}
+                        >
                             {label}
                         </GroupLabel>
-                        {none ? (
+                        {!tools ? (
+                            <ListGroupSkeleton
+                                rows={index === 0 ? 3 : 2}
+                                lines={lines}
+                                mark={false}
+                                end
+                            />
+                        ) : none ? (
                             <EmptyBlock
                                 icon={<MagnifyingGlassIcon />}
                                 title={t("entityUi.permissionDrawer.noToolsMatch", {
@@ -293,7 +307,7 @@ function ToolGroups({
                                 }}
                             />
                         ) : (
-                            <ListGroup aria-label={label} lines={2}>
+                            <ListGroup aria-label={label} lines={lines}>
                                 {shown.length ? (
                                     shown.map((tool) => (
                                         <ToolPermissionRow
@@ -302,7 +316,7 @@ function ToolGroups({
                                             permission={row.valueOf(tool)}
                                             options={row.optionsOf(tool.key)}
                                             staleLabel={row.staleLabel}
-                                            denyIsRed={row.denyIsRed}
+                                            ownTools={row.ownTools}
                                             disabled={row.disabled}
                                             onChange={row.onChangeTool}
                                         />
@@ -317,7 +331,7 @@ function ToolGroups({
                     </div>
                 )
             })}
-        </>
+        </div>
     )
 }
 
@@ -326,7 +340,7 @@ interface ToolPermissionRowProps {
     permission: GatewayPermission
     options: readonly PermissionPolicyOption[]
     staleLabel: string
-    denyIsRed: boolean
+    ownTools: boolean
     disabled: boolean
     onChange: (toolKey: string, permission: GatewayPermission) => void
 }
@@ -337,7 +351,7 @@ const ToolPermissionRow = memo(function ToolPermissionRow({
     permission,
     options,
     staleLabel,
-    denyIsRed,
+    ownTools,
     disabled,
     onChange,
 }: ToolPermissionRowProps) {
@@ -347,12 +361,14 @@ const ToolPermissionRow = memo(function ToolPermissionRow({
         <ListRow
             title={name}
             meta={tool.description || t("entityUi.permissionDrawer.noDescription")}
+            titleChip={
+                tool.stale ? (
+                    <RowBadgeView badge={{kind: "status", tone: "default", label: staleLabel}} />
+                ) : undefined
+            }
             tooltip={tool.description}
             end={{
                 kind: "control",
-                badge: tool.stale
-                    ? {kind: "status", tone: "default", label: staleLabel}
-                    : undefined,
                 node: (
                     <PermissionPolicySelect
                         variant="row"
@@ -365,7 +381,8 @@ const ToolPermissionRow = memo(function ToolPermissionRow({
                         }}
                         options={options}
                         disabled={disabled}
-                        tone={denyIsRed && permission === "deny" ? "destructive" : "default"}
+                        tone={!ownTools && permission === "deny" ? "destructive" : "default"}
+                        helpLines={ownTools}
                         aria-label={t("entityUi.permissionDrawer.permissionFor", {tool: name})}
                     />
                 ),
@@ -374,13 +391,28 @@ const ToolPermissionRow = memo(function ToolPermissionRow({
     )
 })
 
+/** A phone cannot hover, so there every tool row shows its description. */
+const useToolRowLines = (ownTools: boolean) => {
+    const phone = useIsPanePhone()
+    return ownTools && !phone ? 1 : 2
+}
+
 /** The shape of the body while its view loads. */
-export function ToolPermissionSkeleton() {
+export function ToolPermissionSkeleton({ownTools = false}: {ownTools?: boolean}) {
     return (
         <>
             <FieldSkeleton />
-            <ListGroupSkeleton rows={3} label lines={2} mark={false} end />
-            <ListGroupSkeleton rows={2} label lines={2} mark={false} end />
+            <div inert>
+                <ToolGroups
+                    catalog={{kind: "loading"}}
+                    valueOf={() => "inherit"}
+                    onChangeTool={() => undefined}
+                    optionsOf={allOptions}
+                    staleLabel=""
+                    ownTools={ownTools}
+                    disabled
+                />
+            </div>
         </>
     )
 }

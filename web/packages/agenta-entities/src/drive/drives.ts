@@ -8,6 +8,7 @@
  * the agent's drive found by the agent id, and it has no other drives.
  */
 import {projectIdAtom} from "@agenta/shared/state"
+import {firstReadFailed} from "@agenta/shared/utils"
 import {atom, type Atom} from "jotai"
 import {selectAtom} from "jotai/utils"
 import {atomFamily} from "jotai-family"
@@ -260,11 +261,12 @@ const drivesStateFamily = atomFamily((key: ConfigKey) =>
             const artifactId = key.slice("legacy:".length)
             if (!artifactId) return IDLE
             const query = get(agentMountQueryFamily(artifactId))
+            const failed = firstReadFailed(query)
             return {
                 ...resolved,
-                isPending: query.isPending,
+                isPending: query.isPending && !failed,
                 isFetching: query.isFetching,
-                isError: query.isError,
+                isError: query.isError || failed,
                 refetch: () => void query.refetch(),
             }
         }

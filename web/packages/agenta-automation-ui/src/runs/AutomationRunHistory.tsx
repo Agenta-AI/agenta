@@ -15,7 +15,7 @@ import {
 } from "@agenta/ui/composed"
 import {useFilterMenuView} from "@agenta/ui/filter-menu"
 import {SkeletonBlock} from "@agenta/ui/ui"
-import {ClockCounterClockwise} from "@phosphor-icons/react"
+import {ClockCounterClockwise, Play} from "@phosphor-icons/react"
 
 import type {Automation} from "../automationModel"
 import {AutomationRunFilterMenu} from "../AutomationRunFilterMenu"
@@ -39,8 +39,8 @@ export const AutomationRunHistorySkeleton = () => (
         <span className="flex h-5 items-center">
             <SkeletonBlock className="h-3 w-24" />
         </span>
-        <ListGroupSkeleton rows={3} label mark={false} end />
-        <ListGroupSkeleton rows={3} label mark={false} end />
+        <ListGroupSkeleton rows={3} label mark={false} />
+        <ListGroupSkeleton rows={3} label mark={false} />
     </>
 )
 
@@ -63,7 +63,7 @@ export const AutomationRunHistory = ({
     const t = useT(automationsEditorCatalog, automationsModelCatalog, automationsPanelCatalog)
     // The count reads the capped recent query, shared with the automation's own view.
     const {caption, counted} = useRecentAutomationRuns(automation)
-    const {runs, isLoading, error, retry, hasMore, loadingMore, loadMore} =
+    const {runs, isLoading, failed, retrying, retry, hasMore, loadingMore, loadMore} =
         useAutomationRunPages(automation)
     const [saved, setView] = useFilterMenuView<RunListView>({
         key: "agenta:automation-runs:view",
@@ -74,11 +74,17 @@ export const AutomationRunHistory = ({
     const filtered = isRunListFiltered(view)
     // The headings are text: the runs are cut again when the language changes.
     const groups = useMemo(() => runGroups(deriveRunList(runs, view), view.group), [runs, t, view])
-    const end = useLoadAtEnd(hasMore && !loadingMore && !error, loadMore)
+    const end = useLoadAtEnd(hasMore && !loadingMore && !failed, loadMore)
 
+    if (failed && !runs.length)
+        return (
+            <ErrorBlock
+                title={t("automations.editor.loadRunsFailed")}
+                onRetry={retry}
+                retrying={retrying}
+            />
+        )
     if (isLoading) return <AutomationRunHistorySkeleton />
-    if (error && !runs.length)
-        return <ErrorBlock title={t("automations.editor.loadRunsFailed")} onRetry={retry} />
     if (!runs.length)
         return (
             <EmptyBlock
@@ -87,6 +93,8 @@ export const AutomationRunHistory = ({
                 description={t("automations.editor.noRunsBody")}
                 action={{
                     label: t("automations.panel.runNow"),
+                    icon: <Play />,
+                    tone: "primary",
                     onSelect: runNow.onRun,
                     busy: runNow.busy,
                     disabledReason: runNow.blockedReason,
@@ -113,10 +121,12 @@ export const AutomationRunHistory = ({
                             key={run.id ?? run.event_id}
                             title={[runTimeOfDay(run), runLabel(run)].filter(Boolean).join(" · ")}
                             selected={Boolean(run.id) && run.id === selectedId}
-                            end={{
-                                kind: "control",
-                                node: <AutomationRunStatusBadge delivery={run} />,
-                            }}
+                            titleChip={
+                                // Over the row's button, for its tooltip.
+                                <span className="relative z-1 inline-flex shrink-0">
+                                    <AutomationRunStatusBadge delivery={run} />
+                                </span>
+                            }
                             onOpen={() => onOpenRun(run)}
                         />
                     ))}
@@ -129,19 +139,20 @@ export const AutomationRunHistory = ({
                     description={t("automations.editor.noRunsFilteredBody")}
                 />
             ) : null}
-            {error ? (
+            {failed ? (
                 <ListGroup aria-label={t("automations.editor.loadMoreRunsFailed")}>
                     <LoadErrorRow
                         text={t("automations.editor.loadMoreRunsFailed")}
                         onRetry={retry}
+                        retrying={retrying}
                     />
                 </ListGroup>
             ) : hasMore ? (
                 <div ref={end} data-testid="run-list-end">
                     {loadingMore ? (
                         <>
-                            <ListRowSkeleton mark={false} end />
-                            <ListRowSkeleton mark={false} end index={1} />
+                            <ListRowSkeleton mark={false} />
+                            <ListRowSkeleton mark={false} index={1} />
                         </>
                     ) : null}
                 </div>

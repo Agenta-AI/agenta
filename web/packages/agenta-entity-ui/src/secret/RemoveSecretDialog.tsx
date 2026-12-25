@@ -9,6 +9,8 @@ import integrationViewsCatalog from "@agenta/i18n/catalogs/entityUi.integrationV
 import {PaneConfirmDialog} from "@agenta/ui/pane"
 import {useSetAtom, useStore} from "jotai"
 
+import {credentialsErrorText} from "./credentialsErrorText"
+
 /** Asks before a secret attachment leaves the agent; a failure keeps the dialog open. */
 export const RemoveSecretDialog = ({
     open,
@@ -49,9 +51,7 @@ export const RemoveSecretDialog = ({
             onRemoved(result.revisionId)
             return true
         } catch (cause) {
-            return fail(
-                cause instanceof Error ? cause.message : t("entityUi.agentSecrets.unableToRemove"),
-            )
+            return fail(credentialsErrorText(cause) ?? t("entityUi.agentSecrets.unableToRemove"))
         }
     }
 

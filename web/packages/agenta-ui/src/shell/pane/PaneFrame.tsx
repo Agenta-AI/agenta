@@ -28,6 +28,7 @@ import {
     paneLayoutOf,
     paneMaxWidth,
 } from "./paneMode"
+import {PaneToastContext, usePaneToastPlace} from "./PaneToaster"
 import type {PaneKind} from "./types"
 import {usePaneResize} from "./usePaneResize"
 
@@ -81,6 +82,7 @@ export function PaneFrame({
     children,
 }: PaneFrameProps) {
     const t = useT(paneCatalog)
+    const toasts = usePaneToastPlace()
     const rowRef = useRef<HTMLDivElement>(null)
     const pageRef = useRef<HTMLDivElement>(null)
     const [pane, setPaneNode] = useState<HTMLElement | null>(null)
@@ -216,7 +218,10 @@ export function PaneFrame({
                 // Over a scrim only the page's header is in reach, and the pane is what it closes.
                 onKeyDown={open && kind === "floating" ? closeOnEscape : undefined}
             >
-                {pageHeader}
+                {/* What the header does to the pane's item reports in the pane while that is open. */}
+                <PaneToastContext.Provider value={open ? toasts : null}>
+                    {pageHeader}
+                </PaneToastContext.Provider>
                 <div
                     ref={pageRef}
                     className={cn(
@@ -273,7 +278,11 @@ export function PaneFrame({
                 <div data-pane-content="" className="flex h-full min-h-0 w-full flex-col">
                     <PaneLayoutProvider layout={layout}>
                         {/* Dialogs opened in the pane cover the pane, not the page. */}
-                        <DialogScope container={pane}>{children}</DialogScope>
+                        <DialogScope container={pane}>
+                            <PaneToastContext.Provider value={toasts}>
+                                {children}
+                            </PaneToastContext.Provider>
+                        </DialogScope>
                     </PaneLayoutProvider>
                 </div>
                 {/* Last, so the first Tab lands on the open tab. */}

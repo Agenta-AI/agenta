@@ -63,7 +63,7 @@ describe("agent share confirm", () => {
         expect(bodyFor(base)).toBe("Everyone in Default will be able to see and run this agent.")
     })
 
-    it("keeps the accounts sentence when the agent also has connected accounts", () => {
+    it("names the accounts and the volume when the agent has both", () => {
         expect(
             bodyFor({
                 ...base,
@@ -71,7 +71,7 @@ describe("agent share confirm", () => {
                 private_drives: ["docs-qa-files"],
             }),
         ).toBe(
-            "Everyone in Default will be able to run this agent and make it use its connected accounts: Gmail.",
+            "Everyone in Default will be able to run this agent, make it use its connected accounts (Gmail), and open the files in its volume.",
         )
     })
 })

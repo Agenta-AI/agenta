@@ -49,7 +49,6 @@ const Editor = () => {
                     onMove={state.move}
                     onRemove={state.remove}
                     onFiles={state.updateFiles}
-                    onAllowExecutable={() => undefined}
                 />
             ) : null}
         </>
@@ -86,6 +85,34 @@ it("Undo changes nothing when the path exists again", async () => {
     expect(files.filter((file) => file.path === "run.py")).toEqual([
         {path: "run.py", content: "new"},
     ])
+})
+
+it("New file from the + menu keeps its name field once the menu has closed", async () => {
+    // jsdom runs no animation: the exit motion holds the menu, and its focus return, for a while.
+    const read = window.getComputedStyle.bind(window)
+    vi.spyOn(window, "getComputedStyle").mockImplementation(
+        (node, pseudo) =>
+            new Proxy(read(node, pseudo), {
+                get: (style, key) =>
+                    key === "animationName" && node.matches("[role=menu]")
+                        ? (node.getAttribute("data-state") ?? "none")
+                        : Reflect.get(style, key),
+            }),
+    )
+    vi.stubGlobal("CSS", {escape: (text: string) => text})
+    const later = () => act(async () => new Promise((resolve) => setTimeout(resolve, 60)))
+    await render(<Host />)
+    await press("Add files")
+    await press("New file")
+    await later()
+    const menu = document.querySelector('[role="menu"]')
+    const end = Object.assign(new Event("animationend", {bubbles: true}), {animationName: "closed"})
+    await act(async () => menu?.dispatchEvent(end))
+    await later()
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+    expect(menu?.isConnected).toBe(false)
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("File path")
 })
 
 it("a rename onto another file's name is refused; a free name moves the open file", async () => {

@@ -26,5 +26,6 @@
     "theCustomEndpoint": "el endpoint compatible con OpenAI",
     "keyHelp": "Agenta comprueba la clave en cuanto la pegas. Se guarda cifrada.",
     "secretHelp": "Cifrado en reposo.",
-    "stopped": "La comprobación se ha detenido."
+    "stopped": "La comprobación se ha detenido.",
+    "pasteEndpointKey": "Pega la clave del endpoint"
 }

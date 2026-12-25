@@ -636,10 +636,7 @@ export type {AgentSetupSelection, AgentSetupStatus} from "./agentSetup"
 
 export {agentRosterSearchAtom, matchesAgentQuery} from "./state/agentRoster"
 
-export {
-    commitAgentCredentialsAtom,
-    AGENT_CREDENTIALS_CONFLICT_MESSAGE,
-} from "./state/agentCredentials"
+export {commitAgentCredentialsAtom, AgentCredentialsError} from "./state/agentCredentials"
 
 export {buildKitDefaultPermission, resolveBuildKitPermissions} from "./buildKitPolicy"
 export {

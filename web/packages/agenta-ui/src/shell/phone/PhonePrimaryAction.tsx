@@ -35,7 +35,8 @@ export const PhonePrimaryAction = ({
     <div
         data-testid="phone-primary-action"
         className={cn(
-            "sticky bottom-0 mt-auto flex shrink-0 border-0 border-t border-solid border-border-muted bg-background px-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] pt-3",
+            // Over the rows that scroll under it: their controls sit at z-1.
+            "sticky bottom-0 z-2 mt-auto flex shrink-0 border-0 border-t border-solid border-border-muted bg-background px-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] pt-3",
             className,
         )}
     >

@@ -59,6 +59,32 @@ const focusFirstAnswer = (event: Event) => {
     ;(first ?? dialog).focus({preventScroll: true})
 }
 
+/** Outside the dialog nothing takes the pointer: a press there must not take the focus with it. */
+const OutsideClicks = ({onClick}: {onClick?: () => void}) => {
+    const act = React.useRef(onClick)
+    act.current = onClick
+    React.useEffect(() => {
+        const isOutside = ({target}: MouseEvent) =>
+            target === document.documentElement ||
+            target === document.body ||
+            (target instanceof Element &&
+                target.closest('[data-slot="alert-dialog-overlay"]') !== null)
+        const keepFocus = (event: MouseEvent) => {
+            if (isOutside(event)) event.preventDefault()
+        }
+        const answer = (event: MouseEvent) => {
+            if (isOutside(event)) act.current?.()
+        }
+        document.addEventListener("mousedown", keepFocus)
+        document.addEventListener("click", answer)
+        return () => {
+            document.removeEventListener("mousedown", keepFocus)
+            document.removeEventListener("click", answer)
+        }
+    }, [])
+    return null
+}
+
 function AlertDialogContent({
     className,
     container: containerProp,
@@ -66,7 +92,7 @@ function AlertDialogContent({
     showCloseButton = false,
     onOpenAutoFocus,
     onCloseAutoFocus,
-    onOverlayClick,
+    onOutsideClick,
     onFocusLost,
     ...props
 }: React.ComponentProps<typeof AlertDialogPrimitive.Content> & {
@@ -76,7 +102,7 @@ function AlertDialogContent({
     /** No close XIcon by default (an alert forces a choice); opting in makes dismiss = cancel. */
     showCloseButton?: boolean
     /** An alert ignores a click outside, unless its caller has an answer for it. */
-    onOverlayClick?: () => void
+    onOutsideClick?: () => void
     /** On close, what had the focus is gone. */
     onFocusLost?: () => void
 }) {
@@ -91,10 +117,7 @@ function AlertDialogContent({
     })
     return (
         <AlertDialogPortal container={container}>
-            <AlertDialogOverlay
-                className={container ? "absolute" : undefined}
-                onClick={onOverlayClick}
-            />
+            <AlertDialogOverlay className={container ? "absolute" : undefined} />
             {/* Flex-centred, not transform-centred: the zoom keyframes would overwrite a translate. */}
             <div
                 data-slot="alert-dialog-positioner"
@@ -121,6 +144,7 @@ function AlertDialogContent({
                     }}
                 >
                     {probe}
+                    <OutsideClicks onClick={onOutsideClick} />
                     {children}
                     {showCloseButton ? (
                         // Dismiss = cancel.

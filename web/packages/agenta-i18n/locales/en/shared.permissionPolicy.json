@@ -1,10 +1,10 @@
 {
     "allowAll": "Allow all",
-    "allowAllHelp": "Every tool runs without asking",
+    "allowAllHelp": "Every tool runs without asking.",
     "allowReads": "Allow reads",
-    "allowReadsHelp": "Reads run, writes ask",
-    "ask": "Ask",
-    "askHelp": "A human approves every tool call",
+    "allowReadsHelp": "Reads run. Writes ask first.",
     "denyAll": "Deny all",
-    "denyAllHelp": "Every tool call is refused"
+    "denyAllHelp": "Every tool call is refused.",
+    "askAll": "Ask all",
+    "askAllHelp": "You approve every tool call."
 }

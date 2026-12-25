@@ -8,6 +8,7 @@ import {
 import type {MarkableSectionKey} from "@agenta/entity-ui/drill-in"
 import {useT} from "@agenta/i18n"
 import builderPageCatalog from "@agenta/i18n/catalogs/builder.page"
+import {errorStatus, firstReadFailed} from "@agenta/shared/utils"
 import {useAtomValue} from "jotai"
 
 import type {PageViewStackGuardApi} from "../agent-pages/PageViewStackGuard"
@@ -18,7 +19,7 @@ import {PaneLoadFailed} from "./PaneLoadFailed"
 import {PaneNoAccess} from "./PaneNoAccess"
 import type {PaneSessionRequest} from "./paneSessionRequest"
 
-/** An agent tab: its pane tabs, or the no-access line when it was deleted or hidden. */
+/** An agent tab: its pane tabs, or why there are none (deleted, no access, not loaded). */
 export const AgentTabContent = ({
     agentId,
     builderSaveToolCallId,
@@ -61,8 +62,22 @@ export const AgentTabContent = ({
                 retrying={agents.isFetching}
             />
         )
-    // The agent list does not hold it and its access read fails.
-    if (!agents.isPending && !listed && sharing.isError) return <PaneNoAccess />
+    // The agent list does not hold it: its access read says why.
+    if (!agents.isPending && !listed && (sharing.isError || firstReadFailed(sharing)))
+        switch (errorStatus(sharing.error)) {
+            case 404:
+                return <PaneNoAccess reason="deleted" />
+            case 403:
+                return <PaneNoAccess reason="no-access" />
+            default:
+                return (
+                    <PaneLoadFailed
+                        text={t("builder.page.agentsFailed")}
+                        onRetry={() => void sharing.refetch()}
+                        retrying={sharing.isFetching}
+                    />
+                )
+        }
     return (
         <AgentPane
             agentId={agentId}

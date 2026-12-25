@@ -147,8 +147,8 @@ const SubagentRow = ({
                     <ListRow
                         mark={<SubagentMark icon={icon} />}
                         title={name}
-                        end={badge ? {kind: "badge", badge, hoverAction: remove} : undefined}
-                        actions={!badge && remove ? [remove] : undefined}
+                        end={badge && {kind: "badge", badge}}
+                        actions={remove && [remove]}
                         onOpen={ref ? () => openSubagent(ref) : undefined}
                     />
                 )

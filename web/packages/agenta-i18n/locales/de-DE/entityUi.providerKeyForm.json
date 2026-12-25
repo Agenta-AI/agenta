@@ -25,5 +25,6 @@
     "theCustomEndpoint": "den OpenAI-kompatiblen Endpunkt",
     "keyHelp": "Agenta prüft den Schlüssel, sobald Sie ihn einfügen. Er wird verschlüsselt gespeichert.",
     "secretHelp": "Verschlüsselt gespeichert.",
-    "stopped": "Die Prüfung wurde gestoppt."
+    "stopped": "Die Prüfung wurde gestoppt.",
+    "pasteEndpointKey": "Fügen Sie den Schlüssel des Endpunkts ein"
 }

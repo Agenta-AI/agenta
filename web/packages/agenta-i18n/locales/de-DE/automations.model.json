@@ -3,7 +3,7 @@
     "statusPaused": "Pausiert",
     "statusAttention": "Erfordert Aufmerksamkeit",
     "typeSchedule": "Zeitplan",
-    "typeEvent": "Ereignis",
+    "typeEvent": "App-Auslöser",
     "unknownAgent": "Unbekannter Agent",
     "noAgent": "Kein Agent",
     "eventWhenNone": "Wenn das Ereignis eintrifft",

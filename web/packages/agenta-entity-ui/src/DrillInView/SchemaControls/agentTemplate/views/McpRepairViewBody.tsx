@@ -3,16 +3,17 @@ import {useState} from "react"
 import {
     buildMcpConnectionRef,
     isLegacyMcpItem,
+    mcpEndpointsQueryAtom,
     readMcpConnectionSlug,
     RESERVED_TOOL_PREFIX,
     toolPrefixFromName,
 } from "@agenta/entities/mcpEndpoint"
-import {requirementForItem} from "@agenta/entities/workflow"
+import {agentRequirementsAtomFamily, requirementForItem} from "@agenta/entities/workflow"
 import {useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import mcpViewsCatalog from "@agenta/i18n/catalogs/entityUi.mcpViews"
 import {McpServerMark} from "@agenta/ui/agent-icon"
-import {Banner, ListGroup, ListRow, SimpleTooltip} from "@agenta/ui/composed"
+import {Banner, ListGroup, ListGroupSkeleton, ListRow, SimpleTooltip} from "@agenta/ui/composed"
 import {PaneBody} from "@agenta/ui/pane"
 import {
     Button,
@@ -24,14 +25,15 @@ import {
     SelectSeparator,
     SelectTrigger,
     SelectValue,
+    SkeletonBlock,
 } from "@agenta/ui/ui"
 import {useViewForm, useViewTitle, type ViewProps} from "@agenta/ui/view-stack"
 import {HardDrivesIcon, PlusIcon, ShieldCheckIcon} from "@phosphor-icons/react"
+import {useAtomValue} from "jotai"
 
 import {mcpEntryIndex, mcpsOf, updateMcpAt} from "../mcpRail"
 import {needsSetupLabel, needsSetupReasonText} from "../needsSetupText"
 import {useAgentConfigWriter} from "../useAgentConfigWriter"
-import {useAgentRequirements} from "../useAgentRequirements"
 
 import {mcpConnectView} from "./mcpConnectView"
 import {mcpPermissionsView} from "./mcpPermissionsView"
@@ -53,6 +55,8 @@ const McpRepairViewBody = ({params, target, nav}: ViewProps<McpRepairViewParams>
     const entry: Record<string, unknown> | null =
         found && typeof found === "object" ? {...found} : null
     const endpoints = useCustomEndpoints()
+    // The list loads, or did not load: nothing says yet that a connection is gone.
+    const unread = useAtomValue(mcpEndpointsQueryAtom).data === undefined
     // The prefix is frozen when a connection is picked: a later rename must not rename its tools.
     const [picked, setPicked] = useState<{slug: string; prefix: string} | null>(null)
     const savedSlug = entry ? readMcpConnectionSlug(entry) : undefined
@@ -72,7 +76,7 @@ const McpRepairViewBody = ({params, target, nav}: ViewProps<McpRepairViewParams>
         picked ??
         (savedLegacy && selected?.slug ? {slug: selected.slug, prefix: savedPrefix} : null)
 
-    const requirements = useAgentRequirements()
+    const requirements = useAtomValue(agentRequirementsAtomFamily(writer.revisionId))
     const requirement =
         requirements && !picked
             ? requirementForItem(requirements, {
@@ -98,17 +102,19 @@ const McpRepairViewBody = ({params, target, nav}: ViewProps<McpRepairViewParams>
     })
     useViewForm({
         dirty: unsaved,
-        saveWhenClean: legacy || undefined,
-        blocked: !selected
-            ? t("entityUi.mcpViews.selectConnectionFirst")
-            : reserved
-              ? t("entityUi.mcpViews.prefixReserved")
-              : null,
+        saveWhenClean: (legacy && !unread) || undefined,
+        blocked: unread
+            ? null
+            : !selected
+              ? t("entityUi.mcpViews.selectConnectionFirst")
+              : reserved
+                ? t("entityUi.mcpViews.prefixReserved")
+                : null,
         ...(entry && !writer.readOnly ? {} : {actionRow: false as const}),
         // Only these two fields: the permissions view can write the policy while this form is open.
         save: async () => {
             if (!next) return true
-            return writer.update((agent) => {
+            return writer.save((agent) => {
                 const list = mcpsOf(agent)
                 return {
                     ...agent,
@@ -135,15 +141,16 @@ const McpRepairViewBody = ({params, target, nav}: ViewProps<McpRepairViewParams>
         setPicked({slug: server.slug, prefix: toolPrefixFromName(server.name) ?? server.slug})
     const connect = () =>
         void nav.push?.(mcpConnectView, {owners: ["project"], onConnected: pick}, {kind: "project"})
-    const gone = Boolean(slug) && !selected
-    const permissionsOff = !selected
-        ? t("entityUi.mcpViews.selectConnectionFirst")
-        : unsaved
-          ? t("entityUi.mcpViews.saveConnectionFirst")
-          : // An expired sign-in keeps its permissions: their view signs in again.
-            requirement && requirement.kind !== "mcp_sign_in"
-            ? (needsSetupReasonText(requirement.reason) ?? needsSetupLabel())
-            : undefined
+    const gone = Boolean(slug) && !selected && !unread
+    const permissionsOff =
+        !selected && !unread
+            ? t("entityUi.mcpViews.selectConnectionFirst")
+            : unsaved
+              ? t("entityUi.mcpViews.saveConnectionFirst")
+              : // An expired sign-in keeps its permissions: their view signs in again.
+                requirement && requirement.kind !== "mcp_sign_in"
+                ? (needsSetupReasonText(requirement.reason) ?? needsSetupLabel())
+                : undefined
 
     return (
         <PaneBody>
@@ -153,75 +160,86 @@ const McpRepairViewBody = ({params, target, nav}: ViewProps<McpRepairViewParams>
                 label={t("entityUi.mcpViews.connection")}
                 error={gone && !legacy ? t("entityUi.mcpViews.connectionGoneFix") : null}
             >
-                <Select
-                    value={selected?.slug ?? ""}
-                    onValueChange={(next) => {
-                        if (next === CONNECT) return connect()
-                        const endpoint = endpoints.find((row) => row.slug === next)
-                        if (endpoint?.slug)
-                            pick({slug: endpoint.slug, name: endpoint.name || endpoint.slug})
-                    }}
-                    disabled={writer.readOnly}
-                >
-                    <SelectTrigger>
-                        <SelectValue
-                            placeholder={
-                                gone && !legacy
-                                    ? t("entityUi.mcpViews.connectionGone")
-                                    : t("entityUi.mcpViews.selectConnection")
-                            }
-                        />
-                    </SelectTrigger>
-                    <SelectContent>
-                        {endpoints.length === 0 ? (
-                            <div className="flex flex-col items-center gap-0.5 px-2 py-4 text-center">
-                                <span className="text-label font-medium">
-                                    {t("entityUi.mcpViews.noConnections")}
+                {unread ? (
+                    <SkeletonBlock
+                        shape="soft"
+                        className="h-control in-data-[part-size=phone]:h-11"
+                    />
+                ) : (
+                    <Select
+                        value={selected?.slug ?? ""}
+                        onValueChange={(next) => {
+                            if (next === CONNECT) return connect()
+                            const endpoint = endpoints.find((row) => row.slug === next)
+                            if (endpoint?.slug)
+                                pick({slug: endpoint.slug, name: endpoint.name || endpoint.slug})
+                        }}
+                        disabled={writer.readOnly}
+                    >
+                        <SelectTrigger>
+                            <SelectValue
+                                placeholder={
+                                    gone && !legacy
+                                        ? t("entityUi.mcpViews.connectionGone")
+                                        : t("entityUi.mcpViews.selectConnection")
+                                }
+                            />
+                        </SelectTrigger>
+                        <SelectContent>
+                            {endpoints.length === 0 ? (
+                                <div className="flex flex-col items-center gap-0.5 px-2 py-4 text-center">
+                                    <span className="text-label font-medium">
+                                        {t("entityUi.mcpViews.noConnections")}
+                                    </span>
+                                    <span className="text-meta text-muted-foreground">
+                                        {t("entityUi.mcpViews.noConnectionsHint")}
+                                    </span>
+                                </div>
+                            ) : (
+                                endpoints.flatMap((endpoint) =>
+                                    endpoint.slug
+                                        ? [
+                                              <SelectItem key={endpoint.slug} value={endpoint.slug}>
+                                                  {endpoint.name || endpoint.slug}
+                                              </SelectItem>,
+                                          ]
+                                        : [],
+                                )
+                            )}
+                            <SelectSeparator />
+                            <SelectItem value={CONNECT}>
+                                <span className="flex items-center gap-2">
+                                    <PlusIcon aria-hidden />
+                                    {t("common.connect")}
                                 </span>
-                                <span className="text-meta text-muted-foreground">
-                                    {t("entityUi.mcpViews.noConnectionsHint")}
-                                </span>
-                            </div>
-                        ) : (
-                            endpoints.flatMap((endpoint) =>
-                                endpoint.slug
-                                    ? [
-                                          <SelectItem key={endpoint.slug} value={endpoint.slug}>
-                                              {endpoint.name || endpoint.slug}
-                                          </SelectItem>,
-                                      ]
-                                    : [],
-                            )
-                        )}
-                        <SelectSeparator />
-                        <SelectItem value={CONNECT}>
-                            <span className="flex items-center gap-2">
-                                <PlusIcon aria-hidden />
-                                {t("common.connect")}
-                            </span>
-                        </SelectItem>
-                    </SelectContent>
-                </Select>
+                            </SelectItem>
+                        </SelectContent>
+                    </Select>
+                )}
             </Field>
-            <ListGroup aria-label={t("entityUi.mcpViews.server")} lines={2}>
-                <ListRow
-                    mark={<McpServerMark />}
-                    title={t("entityUi.mcpViews.server")}
-                    meta={
-                        (requirement && needsSetupReasonText(requirement.reason)) ||
-                        selected?.data.route.base_url ||
-                        (gone
-                            ? t("entityUi.mcpViews.noConnection")
-                            : t("entityUi.mcpViews.noConnectionSelected"))
-                    }
-                    end={
-                        requirement && {
-                            kind: "badge",
-                            badge: {kind: "status", tone: "warning", label: needsSetupLabel()},
+            {unread ? (
+                <ListGroupSkeleton rows={1} lines={2} />
+            ) : (
+                <ListGroup aria-label={t("entityUi.mcpViews.server")} lines={2}>
+                    <ListRow
+                        mark={<McpServerMark />}
+                        title={t("entityUi.mcpViews.server")}
+                        meta={
+                            (requirement && needsSetupReasonText(requirement.reason)) ||
+                            selected?.data.route.base_url ||
+                            (gone
+                                ? t("entityUi.mcpViews.noConnection")
+                                : t("entityUi.mcpViews.noConnectionSelected"))
                         }
-                    }
-                />
-            </ListGroup>
+                        end={
+                            requirement && {
+                                kind: "badge",
+                                badge: {kind: "status", tone: "warning", label: needsSetupLabel()},
+                            }
+                        }
+                    />
+                </ListGroup>
+            )}
             <Field
                 label={t("entityUi.mcpViews.toolPrefix")}
                 tooltip={t("entityUi.mcpViews.toolPrefixHint")}
@@ -229,7 +247,7 @@ const McpRepairViewBody = ({params, target, nav}: ViewProps<McpRepairViewParams>
             >
                 <Input
                     className="font-mono"
-                    value={selected && prefix ? `${prefix}_` : ""}
+                    value={(selected || unread) && prefix ? `${prefix}_` : ""}
                     readOnly
                     disabled
                 />
@@ -239,7 +257,7 @@ const McpRepairViewBody = ({params, target, nav}: ViewProps<McpRepairViewParams>
                     <Button
                         variant="outline"
                         size="sm"
-                        disabled={writer.readOnly || Boolean(permissionsOff)}
+                        disabled={writer.readOnly || unread || Boolean(permissionsOff)}
                         onClick={() => void nav.push?.(mcpPermissionsView, {entry: params}, target)}
                     >
                         <ShieldCheckIcon data-icon="inline-start" />

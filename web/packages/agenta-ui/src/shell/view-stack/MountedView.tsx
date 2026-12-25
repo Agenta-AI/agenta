@@ -1,18 +1,24 @@
-import {useEffect, useMemo, useRef} from "react"
+import {useContext, useEffect, useMemo, useRef, type Dispatch, type SetStateAction} from "react"
 
 import {cn} from "../../foundation/utils/cn"
+import {PaneFooterSlotContext} from "../pane"
 
 import {ViewEntryContext, ViewFooterStartContext, type ViewEntryApi} from "./context"
 import type {ViewNav, ViewPush} from "./types"
 import type {EntryMap, ViewEntry, ViewStackNav} from "./useViewStackNav"
 import {viewEnterClass, type ViewDirection} from "./ViewStep"
 
-const withEntry = <T,>(prev: EntryMap<T>, key: number, value: T | null) => {
-    if (value !== null) return prev[key] === value ? prev : {...prev, [key]: value}
-    if (!(key in prev)) return prev
-    const next = {...prev}
-    delete next[key]
-    return next
+type SetEntries<T> = Dispatch<SetStateAction<EntryMap<T>>>
+
+/** Sets what this view reports; the result removes exactly that report. */
+const report = <T,>(setEntries: SetEntries<T>, key: number, value: T) => {
+    setEntries((prev) => ({...prev, [key]: value}))
+    return () =>
+        setEntries((prev) => {
+            if (prev[key] !== value) return prev
+            const {[key]: _, ...rest} = prev
+            return rest
+        })
 }
 
 /** One open view. It stays mounted, hidden, while a child covers it. */
@@ -42,10 +48,11 @@ export const MountedView = ({
     const api = useMemo<ViewEntryApi>(
         () => ({
             apply,
-            setStep: (step) => setSteps((prev) => withEntry(prev, key, step)),
-            setForm: (form) => setForms((prev) => withEntry(prev, key, form)),
-            setTitle: (title) => setTitles((prev) => withEntry(prev, key, title)),
-            setHeader: (header) => setHeaders((prev) => withEntry(prev, key, header)),
+            setStep: (step) => report(setSteps, key, step),
+            setForm: (form) => report(setForms, key, form),
+            setTitle: (title) =>
+                setTitles((prev) => (prev[key] === title ? prev : {...prev, [key]: title})),
+            setHeader: (header) => report(setHeaders, key, header),
             setParams: (params) => setParams(key, params),
         }),
         [key, apply, setForms, setSteps, setTitles, setHeaders, setParams],
@@ -62,6 +69,8 @@ export const MountedView = ({
             save: () => save(key),
         }
     }, [canPush, key, push, replace, back, cancel, finish, save])
+    // A covered view draws nothing at the foot: that place is the top view's.
+    const footerSlot = useContext(PaneFooterSlotContext)
     const Component = entry.view.Component
     const ref = useRef<HTMLDivElement>(null)
     const openedOnTop = useRef(isTop)
@@ -88,14 +97,16 @@ export const MountedView = ({
             aria-busy={isTop && saving}
         >
             <ViewEntryContext.Provider value={api}>
-                <ViewFooterStartContext.Provider value={footerStart}>
-                    <Component
-                        params={entry.params}
-                        target={entry.target}
-                        nav={nav}
-                        readOnly={readOnly || undefined}
-                    />
-                </ViewFooterStartContext.Provider>
+                <PaneFooterSlotContext.Provider value={isTop ? footerSlot : null}>
+                    <ViewFooterStartContext.Provider value={footerStart}>
+                        <Component
+                            params={entry.params}
+                            target={entry.target}
+                            nav={nav}
+                            readOnly={readOnly || undefined}
+                        />
+                    </ViewFooterStartContext.Provider>
+                </PaneFooterSlotContext.Provider>
             </ViewEntryContext.Provider>
         </div>
     )

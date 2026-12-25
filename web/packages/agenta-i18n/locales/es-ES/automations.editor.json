@@ -36,9 +36,9 @@
     "groupDay": "Día",
     "groupNone": "Ninguno",
     "searchFilters": "Buscar filtros y agrupación…",
-    "noMatchTerm": "Nada coincide con «{{term}}»",
+    "noMatchTerm": "Ninguna automatización coincide con «{{term}}»",
     "noMatchFilters": "Ninguna automatización coincide con estos filtros",
-    "noMatchTermBody": "Prueba con una búsqueda más corta o revisa los filtros: también reducen esta lista.",
+    "noMatchTermBody": "Prueba con una búsqueda más corta o borra los filtros.",
     "noMatchFiltersBody": "Los filtros de esta lista ocultan todas las automatizaciones.",
     "clearSearch": "Borrar búsqueda",
     "resetFilters": "Restablecer filtros",
@@ -46,7 +46,7 @@
     "noRuns": "Aún no hay ejecuciones",
     "noRunsFilteredBody": "Restablece los filtros para ver todo lo que ha hecho esta automatización.",
     "noRunsBody": "Cada ejecución aparece aquí con su chat, después de la primera vez que se ejecute la automatización.",
-    "loadRunsFailed": "No se pudieron cargar las ejecuciones de esta automatización.",
+    "loadRunsFailed": "No se pudieron cargar las ejecuciones de esta automatización",
     "noConversation": "Esta ejecución no tiene chat",
     "noConversationBody": "Esta ejecución no llegó a iniciar uno.",
     "conversationUnavailable": "No se puede abrir este chat",
@@ -93,5 +93,8 @@
     "noEventsMatch": "Ningún evento coincide con «{{query}}»",
     "searchOnlyApp": "Esta búsqueda solo mira en {{app}}.",
     "apps": "Aplicaciones",
-    "changesSaved": "Cambios guardados"
+    "changesSaved": "Cambios guardados",
+    "helperSchedule": "Se ejecuta a estas horas, en UTC.",
+    "fromLastEvent": "Del último evento",
+    "noEventReceived": "Aún no se ha recibido ningún evento"
 }

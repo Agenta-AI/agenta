@@ -19,11 +19,11 @@
     font-size: 16px;
 }
 
-/* The pane's toasts (`PaneToaster`): at its foot, 12px in, and above the footer on screen. */
+/* The toasts of a pane or its page (`PaneToaster`): 12px in, above what is fixed at the foot. */
 [data-pane-toaster] {
     position: absolute;
     right: 12px;
-    bottom: calc(var(--ag-pane-footer-h, 0px) + 12px);
+    bottom: calc(max(var(--ag-pane-foot, 0px), env(safe-area-inset-bottom, 0px)) + 12px);
     left: 12px;
     /* Under the pane's dialogs: a toast that stays must not cover their buttons. */
     z-index: 40;
@@ -40,9 +40,43 @@
     transform: none;
 }
 
+/* A toast rises 8px and fades in 200ms; it leaves with a 120ms fade. */
+[data-pane-toaster] [data-sonner-toast]:not([data-mounted="true"]) {
+    --y: translateY(8px);
+}
+
+[data-pane-toaster] [data-sonner-toast]:not([data-swiping="true"]) {
+    transition:
+        transform 200ms var(--ease-out),
+        opacity 200ms var(--ease-out),
+        height 200ms var(--ease-out);
+}
+
+[data-pane-toaster] [data-sonner-toast][data-removed="true"][data-swipe-out="false"] {
+    transition: opacity 120ms ease-in;
+}
+
+[data-pane-toaster]
+    [data-sonner-toast][data-removed="true"][data-front="true"][data-swipe-out="false"] {
+    --y: translateY(0);
+}
+
 /* Reduced motion keeps opacity only: a spinner of the pane, or of its dialogs, breathes in place. */
 @media (prefers-reduced-motion: reduce) {
     :is([data-pane], .ag-pane) .animate-spin {
         animation: ag-pane-skeleton 1.2s var(--ease-in-out) infinite;
+    }
+
+    [data-pane-toaster] [data-sonner-toast]:not([data-mounted="true"]) {
+        --y: translateY(0);
+    }
+
+    /* Sonner turns every transition off here with !important. */
+    [data-pane-toaster] [data-sonner-toast] {
+        transition: opacity 200ms var(--ease-out) !important;
+    }
+
+    [data-pane-toaster] [data-sonner-toast][data-removed="true"] {
+        transition: opacity 120ms ease-in !important;
     }
 }

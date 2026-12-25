@@ -10,7 +10,7 @@ import {agentDisplayNameAtomFamily} from "@agenta/navigation"
 import {useAgentVersionFollow} from "@agenta/playground-ui/agent-version-history"
 import {composerPrefillRequestAtom} from "@agenta/shared/state"
 import {ErrorBlock, PageToolbar, Segmented} from "@agenta/ui/composed"
-import {PanePage, PaneRoot, usePaneSaveToast} from "@agenta/ui/pane"
+import {PanePage, PaneRoot, PaneSaveToast, PaneToastProvider} from "@agenta/ui/pane"
 import {PhoneScreenHeader, useIsPhone} from "@agenta/ui/phone"
 import {
     ReportOpenViewItemContext,
@@ -68,7 +68,7 @@ export const AgentConfigurationScreen = ({
         if (prefill) openBuilder?.(true)
     }, [prefill, openBuilder])
     const agentName = useAtomValue(agentDisplayNameAtomFamily(agentId))
-    usePaneSaveToast(useConfigSaveStatus(revisionId))
+    const saveStatus = useConfigSaveStatus(revisionId)
     // An automation's "Test run" starts a new session of this agent, as from the panel.
     useTriggerTestRun({entityId: revisionId, agentId, base})
     // The builder reads the open tab and the item an open view shows.
@@ -137,94 +137,98 @@ export const AgentConfigurationScreen = ({
     const fill = !screen && viewsOpen
     // One tree on every width, so a resize or a section keeps the open views and their edits.
     return (
-        <ViewRequestContext.Provider value={requestView}>
-            <PageLayout
-                workspaceId={workspaceId}
-                projectId={projectId}
-                width="md"
-                title={configuration}
-                description={t("agentPages.page.configurationDescription")}
-                actions={
-                    <>
-                        <AgentBuilderButton />
-                        <AgentMenu
-                            trigger="more"
-                            agentId={agentId}
-                            name={agentName ?? ""}
-                            projectId={projectId}
-                            base={base}
-                            phone={phone}
-                            update={update}
-                        />
-                    </>
-                }
-                screen={screen}
-                // An open view or the Automations list fills the page and scrolls inside it.
-                fillBody={fill}
-                // Inside an item its own crumb and footer are the header (no page head over it).
-                headClassName={viewsOpen ? "hidden" : undefined}
-                toolbar={
-                    viewsOpen ? undefined : (
-                        <PageToolbar
-                            actions={
-                                <Segmented
-                                    aria-label={configuration}
-                                    value={tab}
-                                    onChange={(next) => {
-                                        if (isConfigurationTab(next)) openTab(next)
-                                    }}
-                                    options={CONFIGURATION_TABS.map((key) => ({
-                                        value: key,
-                                        label: t(`agentLayout.panel.${key}`),
-                                    }))}
-                                />
-                            }
-                        />
-                    )
-                }
-            >
-                {/* The pane's 12px inset sits on the page column's line. */}
-                <div
-                    className={
-                        screen
-                            ? "flex min-h-0 flex-1 flex-col"
-                            : fill
-                              ? "-mx-3 flex min-h-0 flex-1 flex-col"
-                              : "-mx-3"
-                    }
-                    aria-busy={tab !== "access" && !revisionId && !failed}
-                >
-                    <ReportOpenViewItemContext.Provider value={setItem}>
-                        <PanePage phone={phone} features={PANE_FEATURES.agentPage}>
-                            <AgentConfigHost
+        <PaneToastProvider>
+            <ViewRequestContext.Provider value={requestView}>
+                <PaneSaveToast status={saveStatus} />
+                <PageLayout
+                    paneToasts
+                    workspaceId={workspaceId}
+                    projectId={projectId}
+                    width="md"
+                    title={configuration}
+                    description={t("agentPages.page.configurationDescription")}
+                    actions={
+                        <>
+                            <AgentBuilderButton />
+                            <AgentMenu
+                                trigger="more"
                                 agentId={agentId}
-                                revisionId={revisionId}
+                                name={agentName ?? ""}
                                 projectId={projectId}
-                                readChannels={tab === "agent"}
-                                rootTitle={t(`agentLayout.panel.${tab}`)}
-                                sectionScreen={sectionScreen}
-                                onWorkflowRevisionCommitted={pin}
-                                guardRef={guard}
-                            >
-                                {() => (
-                                    <>
-                                        <ReportViewsOpen onChange={setViewsOpen} />
-                                        {phoneSection && revisionId ? (
-                                            <PaneRoot>
-                                                <ConfigPane entityId={revisionId} />
-                                            </PaneRoot>
-                                        ) : (
-                                            body
-                                        )}
-                                    </>
-                                )}
-                            </AgentConfigHost>
-                        </PanePage>
-                    </ReportOpenViewItemContext.Provider>
-                </div>
-            </PageLayout>
-            {/* The automation and catalog drawers the tabs open. */}
-            <SessionWorkspaceDrawers />
-        </ViewRequestContext.Provider>
+                                base={base}
+                                phone={phone}
+                                update={update}
+                            />
+                        </>
+                    }
+                    screen={screen}
+                    // An open view or the Automations list fills the page and scrolls inside it.
+                    fillBody={fill}
+                    // Inside an item its own crumb and footer are the header (no page head over it).
+                    headClassName={viewsOpen ? "hidden" : undefined}
+                    toolbar={
+                        viewsOpen ? undefined : (
+                            <PageToolbar
+                                actions={
+                                    <Segmented
+                                        aria-label={configuration}
+                                        value={tab}
+                                        onChange={(next) => {
+                                            if (isConfigurationTab(next)) openTab(next)
+                                        }}
+                                        options={CONFIGURATION_TABS.map((key) => ({
+                                            value: key,
+                                            label: t(`agentLayout.panel.${key}`),
+                                        }))}
+                                    />
+                                }
+                            />
+                        )
+                    }
+                >
+                    {/* The pane's 12px inset sits on the page column's line. */}
+                    <div
+                        className={
+                            screen
+                                ? "flex min-h-0 flex-1 flex-col"
+                                : fill
+                                  ? "-mx-3 flex min-h-0 flex-1 flex-col"
+                                  : "-mx-3"
+                        }
+                        aria-busy={tab !== "access" && !revisionId && !failed}
+                    >
+                        <ReportOpenViewItemContext.Provider value={setItem}>
+                            <PanePage phone={phone} features={PANE_FEATURES.agentPage}>
+                                <AgentConfigHost
+                                    agentId={agentId}
+                                    revisionId={revisionId}
+                                    projectId={projectId}
+                                    readChannels={tab === "agent"}
+                                    rootTitle={configuration}
+                                    sectionScreen={sectionScreen}
+                                    onWorkflowRevisionCommitted={pin}
+                                    guardRef={guard}
+                                >
+                                    {() => (
+                                        <>
+                                            <ReportViewsOpen onChange={setViewsOpen} />
+                                            {phoneSection && revisionId ? (
+                                                <PaneRoot>
+                                                    <ConfigPane entityId={revisionId} />
+                                                </PaneRoot>
+                                            ) : (
+                                                body
+                                            )}
+                                        </>
+                                    )}
+                                </AgentConfigHost>
+                            </PanePage>
+                        </ReportOpenViewItemContext.Provider>
+                    </div>
+                </PageLayout>
+                {/* The automation and catalog drawers the tabs open. */}
+                <SessionWorkspaceDrawers />
+            </ViewRequestContext.Provider>
+        </PaneToastProvider>
     )
 }

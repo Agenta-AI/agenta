@@ -33,6 +33,7 @@ import {PaneSessionList} from "./PaneSessionList"
 import {PaneSessionMenuRows} from "./PaneSessionMenuRows"
 import type {PaneSessionRequest} from "./paneSessionRequest"
 import {PaneSessions, usePaneSessionPick} from "./PaneSessions"
+import {ReportPaneView} from "./ReportPaneView"
 
 /** The pane tabs of an agent tab (B03): the Configuration tabs, then Drives and Sessions. */
 const PANE_TABS = ["agent", "automations", "channels", "access", "drives", "sessions"] as const
@@ -248,7 +249,12 @@ export const AgentPane = ({
                 agentId={agentId}
                 workspaceId={workspaceId}
                 projectId={projectId}
-                onOpenChannels={() => void openTab("channels")}
+                onOpenChannels={() =>
+                    void openTab("channels").then(() =>
+                        // The button that asked for it is gone.
+                        document.getElementById(paneTabId(AGENT_PANE_BODY_ID, "channels"))?.focus(),
+                    )
+                }
             />
         )
     else if (tab === "drives") body = <PaneDrives agentId={agentId} revisionId={revisionId} />
@@ -363,6 +369,7 @@ export const AgentPane = ({
                             aria-labelledby={paneTabId(AGENT_PANE_BODY_ID, tab)}
                             className="ag-pane-swap flex min-h-0 flex-1 flex-col"
                         >
+                            <ReportPaneView section={tab === "agent" && section.shown !== null} />
                             <ConfigSectionScreen
                                 section={tab === "agent" ? section.shown : null}
                                 rootTitle={label("agent")}

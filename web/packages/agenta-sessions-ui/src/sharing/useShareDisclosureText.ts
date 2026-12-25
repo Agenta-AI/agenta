@@ -3,7 +3,7 @@ import type {DisclosedConnection, ShareDisclosure} from "@agenta/entities/sharin
 import {useAtomValue} from "jotai"
 
 import {shareDisclosureCopy as copy} from "./copy"
-import {disclosureAccountNames, disclosurePersonalAccountNames} from "./result"
+import {disclosureAccountNames, disclosurePersonalAccounts} from "./result"
 
 /** Who the change shares with. The UI ignores `trace_readers_can_read` on purpose. */
 export type ShareDisclosureTarget =
@@ -23,7 +23,10 @@ const bodyOf = (
     opensDrive: boolean,
 ) => {
     if (target.kind === "agent") {
-        if (accounts.length) return copy.bodyAgent(target.projectName, accounts)
+        if (accounts.length)
+            return opensDrive
+                ? copy.bodyAgentDrive(target.projectName, accounts)
+                : copy.bodyAgent(target.projectName, accounts)
         return opensDrive
             ? copy.bodyAgentNoAccountsDrive(target.projectName)
             : copy.bodyAgentNoAccounts(target.projectName)
@@ -43,7 +46,7 @@ export const useShareDisclosureText = (
     const personalOff = useAtomValue(personalAccountsAccessAtom) === "off"
     const personalAccounts = personalOff
         ? []
-        : disclosurePersonalAccountNames(disclosure, providerLabel)
+        : disclosurePersonalAccounts(disclosure, providerLabel)
     return {
         title: titleOf(target),
         body: bodyOf(target, accounts, Boolean(disclosure?.private_drives?.length)),

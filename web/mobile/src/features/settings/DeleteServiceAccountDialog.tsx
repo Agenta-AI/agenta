@@ -4,6 +4,7 @@ import type {ServiceAccount} from "@agenta/entities/serviceAccount"
 import {useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import settingsServiceAccountsCatalog from "@agenta/i18n/catalogs/settings.serviceAccounts"
+import {serverErrorMessage} from "@agenta/shared/utils"
 import {
     AlertDialog,
     AlertDialogAction,
@@ -15,8 +16,6 @@ import {
     AlertDialogTitle,
     Button,
 } from "@agenta/ui/ui"
-
-import {apiErrorMessage} from "./apiErrorMessage"
 
 /** "Delete service account": says how many keys stop working, then deletes it with its keys. */
 export const DeleteServiceAccountDialog = ({
@@ -82,7 +81,9 @@ export const DeleteServiceAccountDialog = ({
                                 try {
                                     await onDelete(account)
                                 } catch (cause) {
-                                    setError(apiErrorMessage(cause, t("common.thatDidNotWork")))
+                                    setError(
+                                        serverErrorMessage(cause) ?? t("common.thatDidNotWork"),
+                                    )
                                 } finally {
                                     setBusy(false)
                                 }

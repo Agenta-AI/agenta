@@ -86,12 +86,18 @@ export function ListGroupSkeleton({rows, label = false, ...row}: ListGroupSkelet
     )
 }
 
-/** The loading shape of a form field: its label and its control. */
-export function FieldSkeleton({control = "input"}: {control?: "input" | "scope" | "area"}) {
+/** The loading shape of a form field: its label, as text when it is known, and its control. */
+export function FieldSkeleton({
+    label,
+    control = "input",
+}: {
+    label?: string
+    control?: "input" | "scope" | "area"
+}) {
     return (
         <div aria-hidden className="flex flex-col gap-1">
-            <span className="flex h-5 items-center">
-                <SkeletonBlock className="h-3 w-20" />
+            <span className="flex h-5 items-center text-label font-medium text-foreground">
+                {label ?? <SkeletonBlock className="h-3 w-20" />}
             </span>
             <SkeletonBlock
                 shape="soft"
@@ -99,7 +105,7 @@ export function FieldSkeleton({control = "input"}: {control?: "input" | "scope" 
                     control === "input"
                         ? "h-control in-data-[part-size=phone]:h-11"
                         : control === "scope"
-                          ? "h-18 in-data-[part-size=phone]:h-39"
+                          ? "h-18.5 in-data-[part-size=phone]:h-39"
                           : "h-24"
                 }
             />

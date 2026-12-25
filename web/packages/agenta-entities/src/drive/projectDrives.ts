@@ -6,6 +6,7 @@
 import {getMountsClient} from "@agenta/sdk/resources"
 import {getHostQueryClient} from "@agenta/shared/api"
 import {projectIdAtom} from "@agenta/shared/state"
+import {SINGLE_ATTEMPT} from "@agenta/shared/utils"
 import {atomWithQuery} from "jotai-tanstack-query"
 
 import {mountSchema, projectScopedRequest, type Mount} from "@agenta/entities/session"
@@ -82,7 +83,7 @@ export const createMount = async ({
 }: MountFields & {projectId: string; slug: string}): Promise<Mount> => {
     const data = await getMountsClient().createMount(
         {mount: {slug, name, description}},
-        projectScopedRequest(projectId),
+        {...projectScopedRequest(projectId), ...SINGLE_ATTEMPT},
     )
     await refreshMountRecords(projectId)
     return parseMount(data, "[createMount]")
@@ -97,7 +98,7 @@ export const editMount = async ({
 }: MountFields & {projectId: string; mountId: string}): Promise<Mount> => {
     const data = await getMountsClient().editMount(
         {mount_id: mountId, mount: {id: mountId, name, description}},
-        projectScopedRequest(projectId),
+        {...projectScopedRequest(projectId), ...SINGLE_ATTEMPT},
     )
     await refreshMountRecords(projectId)
     return parseMount(data, "[editMount]")
@@ -111,6 +112,9 @@ export const archiveMount = async ({
     projectId: string
     mountId: string
 }): Promise<void> => {
-    await getMountsClient().archiveMount({mount_id: mountId}, projectScopedRequest(projectId))
+    await getMountsClient().archiveMount(
+        {mount_id: mountId},
+        {...projectScopedRequest(projectId), ...SINGLE_ATTEMPT},
+    )
     await refreshMountRecords(projectId)
 }

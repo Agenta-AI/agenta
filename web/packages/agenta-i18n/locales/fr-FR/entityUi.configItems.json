@@ -4,7 +4,6 @@
     "other": "Autre",
     "oldFormatTag": "Ancien format",
     "noIntegrationsYet": "Connectez une application que l’agent peut utiliser.",
-    "saveOrDiscardDraft": "Enregistrer vos modifications dans ce brouillon d’agent ou les annuler ?",
     "openAgent": "Ouvrir l’agent",
     "loadingAgentConfig": "Chargement de la configuration de l’agent",
     "removeName": "Retirer {{name}}",

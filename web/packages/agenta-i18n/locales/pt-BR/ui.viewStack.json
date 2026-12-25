@@ -2,8 +2,10 @@
     "cancel": "Cancelar",
     "discard": "Descartar",
     "keepEditing": "Continuar editando",
+    "leaveLoses": "Se você descartá-las, suas alterações em {{name}} serão perdidas.",
+    "leaveSaveFailed": "Não foi possível salvar suas alterações. Salve-as novamente ou descarte-as.",
     "save": "Salvar",
     "saveChanges": "Salvar alterações",
-    "saveFailed": "Não foi possível salvar a alteração. Tente novamente.",
+    "saveFailed": "Não foi possível salvar suas alterações.",
     "unsavedChanges": "Você tem alterações não salvas"
 }

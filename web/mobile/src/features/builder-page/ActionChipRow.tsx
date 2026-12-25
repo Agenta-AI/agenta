@@ -10,7 +10,10 @@ export const ActionChip = (props: ComponentProps<typeof Button>) => (
     <Button variant="secondary" size="sm" className="shrink-0" {...props} />
 )
 
-/** The chips over the composer of a new builder chat; "More ideas" always stays in view. */
+/**
+ * The chips over the composer of a new builder chat; "More ideas" always stays in view. In a narrow
+ * column they wrap; in the narrowest they keep one scrolling line over "More ideas".
+ */
 export const ActionChipRow = ({
     children,
     onMoreIdeas,
@@ -30,7 +33,7 @@ export const ActionChipRow = ({
         >
             <div
                 ref={row}
-                className="ag-scroll-fade-x -m-1 flex min-w-0 gap-2 overflow-x-auto p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden @max-[390px]/builder-chat:contents"
+                className="ag-scroll-fade-x -m-1 flex min-w-0 gap-2 overflow-x-auto p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden @max-[390px]/builder-chat:@min-[341px]/builder-chat:contents @max-[340px]/builder-chat:basis-full"
             >
                 {children}
             </div>

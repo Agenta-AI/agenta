@@ -76,6 +76,7 @@ describe("querySessionsPage", () => {
         expect(options).toEqual({
             queryParams: {project_id: "project-1"},
             abortSignal: undefined,
+            maxRetries: 1,
         })
     })
 

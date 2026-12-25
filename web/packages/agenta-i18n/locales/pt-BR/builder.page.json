@@ -24,7 +24,7 @@
     "readyCheck": "Procure problemas nos meus agentes e automações. Analise os últimos 7 dias: sessões com falha, execuções que pararam antes do fim, automações que não iniciaram e conexões que estão faltando ou expiraram. Para cada problema, diga o que quebrou, por quê e como corrigir. Corrija depois que eu aprovar.",
     "readyOptimize": "Otimize {{agent}}. Escreva 3 solicitações de teste a partir das sessões recentes, execute-as e verifique as respostas. Depois execute as mesmas solicitações com um modelo mais barato ou mais rápido e diga se as respostas continuam tão boas. Mostre o custo e as respostas lado a lado antes de mudar o modelo.",
     "pickAgent": "Qual agente?",
-    "agentsFailed": "Não foi possível carregar os agentes.",
+    "agentsFailed": "Não foi possível carregar os agentes",
     "searchIdeas": "Buscar ideias",
     "noIdeaMatches": "Nenhuma ideia corresponde a “{{query}}”",
     "catAll": "Todas",
@@ -74,7 +74,9 @@
     "openItems": "Itens abertos",
     "hideOpenItems": "Ocultar o painel lateral",
     "privateAgent": "Só você pode ver e usar no Agenta.",
-    "noAccess": "Você não pode abrir este item",
+    "agentDeleted": "Este agente foi excluído",
+    "agentDeletedLine": "Feche esta aba para voltar.",
+    "noAccess": "Você não tem mais acesso a este agente",
     "drives": "Volumes",
     "sessions": "Sessões",
     "noSessions": "Este agente ainda não tem sessões.",
@@ -113,7 +115,7 @@
     "stepConnectApp": "Conectar um app",
     "noAgentsYet": "Ainda não há agentes.",
     "itemNotShownLine": "Abra-o na página dele.",
-    "noAccessLine": "Ele foi excluído ou você não tem mais acesso.",
+    "noAccessLine": "Sua função não pode abrir este agente. Peça acesso a um proprietário do espaço de trabalho.",
     "sessionRunning": "Em execução",
     "tryAnotherWord": "Tente outra palavra.",
     "noChatMatches": "Nenhum chat corresponde a “{{query}}”",
@@ -126,5 +128,6 @@
     "deleteBody": "Excluir “{{name}}”? Não é possível desfazer.",
     "deleteUnnamed": "Excluir este chat? Não é possível desfazer.",
     "noLink": "Este chat ainda não tem link.",
-    "chatName": "Nome do chat"
+    "chatName": "Nome do chat",
+    "chatActions": "Ações do chat"
 }

@@ -68,6 +68,6 @@ export const PartFieldSkeleton = () => (
 
 export const PartToolsSkeleton = () => (
     <Loading>
-        <ToolPermissionSkeleton />
+        <ToolPermissionSkeleton ownTools />
     </Loading>
 )

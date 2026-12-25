@@ -10,7 +10,6 @@ import {
 } from "@agenta/entity-ui/drive"
 import {useT} from "@agenta/i18n"
 import agentLayoutHeaderCatalog from "@agenta/i18n/catalogs/agentLayout.header"
-import agentLayoutPhoneCatalog from "@agenta/i18n/catalogs/agentLayout.phone"
 import builderPageCatalog from "@agenta/i18n/catalogs/builder.page"
 import {userAtom} from "@agenta/shared/state"
 import {composerPrefillRequestAtom} from "@agenta/shared/state"
@@ -21,7 +20,6 @@ import {
     PaneFrame,
     PaneShell,
     paneTabId,
-    PaneViewHeader,
     usePaneMode,
     type PaneTab,
 } from "@agenta/ui/pane"
@@ -32,13 +30,11 @@ import {
     type ViewRequest,
 } from "@agenta/ui/view-stack"
 import {useAtom, useAtomValue, useStore, type ExtractAtomValue} from "jotai"
-import dynamic from "next/dynamic"
 import {useRouter} from "next/router"
 
+import {LazyBuilderPanel} from "../builder/LazyBuilderPanel"
 import type {BuilderSubject} from "../builder/pageContext"
 import {useBuilderSplitMenu} from "../builder/useBuilderSplitMenu"
-import {ChatLoading} from "../chat/states/ChatStates"
-import {ConfigPaneLoading} from "../chat/states/ConfigPaneLoading"
 import {useDriveUrlSync} from "../chat/useDriveUrlSync"
 import {viewFormDirtyAtom} from "../chat/viewFormDirty"
 
@@ -51,19 +47,11 @@ import {
     panelStateKey,
     type PanelContent,
 } from "./agentPanelState"
+import {LazyConfigurationContent} from "./LazyConfigurationContent"
 import {useConfirmLeave} from "./LeaveGuardProvider"
 import {PANE_FEATURES} from "./paneFeatures"
+import {PanelPhoneHeader} from "./PanelPhoneHeader"
 import {useConfigSaveStatus} from "./useConfigSaveStatus"
-
-// Each content loads on first use, so the session page does not carry it.
-const ConfigurationContent = dynamic(
-    () => import("./ConfigurationContent").then((m) => m.ConfigurationContent),
-    {ssr: false, loading: ConfigPaneLoading},
-)
-const BuilderPanel = dynamic(() => import("../builder/BuilderPanel").then((m) => m.BuilderPanel), {
-    ssr: false,
-    loading: ChatLoading,
-})
 
 /** The session column beside a docked panel: the agent's name, the session and the icons. */
 const SESSION_COLUMN_MIN = 360
@@ -105,7 +93,7 @@ const AgentLayout = ({
     header,
     conversation,
 }: AgentLayoutProps) => {
-    const t = useT(agentLayoutPhoneCatalog, agentLayoutHeaderCatalog, builderPageCatalog)
+    const t = useT(agentLayoutHeaderCatalog, builderPageCatalog)
     const confirmLeave = useConfirmLeave()
     const user = useAtomValue(userAtom)
     const panelKey = panelStateKey(user?.id ?? "anonymous", projectId)
@@ -438,20 +426,7 @@ const AgentLayout = ({
         <>
             {mounted.has("files") || isFiles ? (
                 <div className={isFiles ? "ag-pane-swap flex h-full min-h-0 flex-col" : "hidden"}>
-                    {/* On a phone Files covers the session: the phone header returns to it. */}
-                    {phone ? (
-                        <PaneViewHeader
-                            crumbs={[
-                                {
-                                    key: "session",
-                                    title: {kind: "text", text: t("agentLayout.phone.session")},
-                                    onSelect: () => void close(),
-                                },
-                                {key: "files", title: {kind: "text", text: label("files")}},
-                            ]}
-                            onBack={() => void close()}
-                        />
-                    ) : null}
+                    <PanelPhoneHeader title={label("files")} />
                     <div className="min-h-0 flex-1">
                         <DriveLinkContext.Provider value={driveLink.links}>
                             <SessionFilesPane
@@ -469,7 +444,7 @@ const AgentLayout = ({
                 <div
                     className={shown === "configuration" ? "ag-pane-swap h-full min-h-0" : "hidden"}
                 >
-                    <ConfigurationContent
+                    <LazyConfigurationContent
                         key={agentId}
                         agentId={agentId!}
                         revisionId={revisionId!}
@@ -482,7 +457,7 @@ const AgentLayout = ({
             {available.builder && (mounted.has("builder") || content === "builder") ? (
                 <div className={shown === "builder" ? "ag-pane-swap h-full min-h-0" : "hidden"}>
                     {/* No page session id goes into the builder: it runs its own chat. */}
-                    <BuilderPanel
+                    <LazyBuilderPanel
                         subject={builderSubject}
                         workspaceId={workspaceId}
                         projectId={projectId}

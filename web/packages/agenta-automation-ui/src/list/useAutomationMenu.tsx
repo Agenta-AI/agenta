@@ -28,6 +28,7 @@ export const useAutomationMenu = (
             key: "runNow",
             label: t("automations.panel.runNow"),
             icon: <Play aria-hidden />,
+            opensPicker: automation.kind === "event" && host.runNow.kind === "playground",
             onSelect: onRunNow,
         },
         runHistory: {

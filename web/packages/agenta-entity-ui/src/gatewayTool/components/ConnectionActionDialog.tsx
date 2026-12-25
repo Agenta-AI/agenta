@@ -2,6 +2,7 @@ import {useState} from "react"
 
 import {useT, type CatalogKey} from "@agenta/i18n"
 import integrationDrawerCatalog from "@agenta/i18n/catalogs/entityUi.integrationDrawer"
+import {serverErrorMessage} from "@agenta/shared/utils"
 import {PaneConfirmDialog} from "@agenta/ui/pane"
 
 export type ConnectionAction = "revoke" | "delete"
@@ -39,7 +40,7 @@ export function ConnectionActionDialog({
     onClose: () => void
 }) {
     const t = useT(integrationDrawerCatalog)
-    const [problem, setProblem] = useState<string>()
+    const [problem, setProblem] = useState<string | null>(null)
     const copy = COPY[action]
     return (
         <PaneConfirmDialog
@@ -54,11 +55,11 @@ export function ConnectionActionDialog({
                     await onConfirm()
                     return true
                 } catch (cause) {
-                    setProblem(cause instanceof Error ? cause.message : undefined)
+                    setProblem(serverErrorMessage(cause))
                     return false
                 }
             }}
-            errorText={problem || t(copy.failed)}
+            errorText={problem ?? t(copy.failed)}
         />
     )
 }

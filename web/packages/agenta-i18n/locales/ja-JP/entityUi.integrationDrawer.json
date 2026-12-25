@@ -39,6 +39,7 @@
     "addAccount": "アカウントを追加",
     "addAsAnotherAccount": "別のアカウントとして追加",
     "pickAnotherCategory": "別のカテゴリを選んでください。",
-    "noCategoriesMatch": "一致するカテゴリがありません",
-    "oldFormat": "旧形式"
+    "noCategoriesMatch": "「{{query}}」に一致するカテゴリはありません",
+    "oldFormat": "旧形式",
+    "searchCategories": "カテゴリを検索"
 }

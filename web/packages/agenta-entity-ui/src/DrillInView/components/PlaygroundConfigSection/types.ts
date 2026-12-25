@@ -86,6 +86,9 @@ export interface PlaygroundConfigSectionProps {
      * of floating 48px down into the editor content.
      */
     stickyHeaderTop?: number
-    /** For a host that knows what it shows (an agent's sections): its own loading and empty states. */
+    /**
+     * For an agent's sections, which its schema draws: its own loading and empty states. Empty
+     * also stands for a schema that could not be read.
+     */
     fallbacks?: {loading: React.ReactNode; empty: React.ReactNode}
 }

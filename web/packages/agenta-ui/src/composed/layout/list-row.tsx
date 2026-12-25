@@ -1,5 +1,7 @@
-import {useId, type ComponentProps, type MouseEvent, type ReactNode} from "react"
+import {useId, useState, type ComponentProps, type MouseEvent, type ReactNode} from "react"
 
+import {useT} from "@agenta/i18n"
+import uiControlsCatalog from "@agenta/i18n/catalogs/ui.controls"
 import {
     CaretRightIcon,
     CircleNotchIcon,
@@ -27,10 +29,9 @@ import {useListLines} from "./list-group"
 import {PART} from "./part-metrics"
 
 export type ListRowEnd =
-    /** `wideOnly`: not drawn at the phone size (a person's email). */
+    /** `wideOnly`: a person's email. It gives its room to a long name, and is not drawn at the phone size. */
     | {kind: "value"; text: string; mono?: boolean; wideOnly?: boolean; badge?: RowBadge}
-    /** `hoverAction` takes the badge's place on hover and focus, and shows beside it on touch. */
-    | {kind: "badge"; badge: RowBadge; hoverAction?: ListRowAction}
+    | {kind: "badge"; badge: RowBadge}
     | {
           kind: "switch"
           label: string
@@ -55,7 +56,7 @@ export type ListRowEnd =
     | {kind: "error"; text: string; action?: {label: string; onSelect: () => void; busy?: boolean}}
     | {kind: "locked"; reason: string}
 
-/** A 24px icon at the row's end, on hover and focus; always on touch. */
+/** A 24px icon in its own place at the row's end (see `RowSlot`). */
 export interface ListRowAction {
     key: string
     label: string
@@ -100,6 +101,7 @@ export type ListRowProps = ListRowPress & {
     actions?: readonly ListRowAction[]
     /** Rows of a ··· button after `actions`. `panel`: what one of its rows opens, at the button. */
     menu?: {
+        /** The button's name for a screen reader; its tooltip is always "More actions". */
         label: string
         items: readonly RowMenuItem[]
         disabledReason?: string
@@ -228,8 +230,15 @@ export function ListRow({
                     {mark}
                 </span>
             ) : null}
-            <SimpleTooltip title={hint}>
-                <div className={cn("flex min-w-0 flex-1 flex-col", inactive && "opacity-50")}>
+            {/* Below the row: above the first row it covers the label's search field. */}
+            <SimpleTooltip title={hint} side="bottom">
+                <div
+                    className={cn(
+                        "flex min-w-0 flex-col",
+                        end?.kind === "value" && end.wideOnly ? "flex-auto" : "flex-1",
+                        inactive && "opacity-50",
+                    )}
+                >
                     {titleChip ? (
                         <span className="flex min-w-0 items-center gap-1.5">
                             {name}
@@ -264,27 +273,7 @@ export function ListRow({
                 <RowAction key={action.key} action={action} />
             ))}
             {menu?.panel}
-            {menu && menu.items.length > 0 ? (
-                <DropdownMenu>
-                    <SimpleTooltip title={menu.label}>
-                        <span className="relative z-1 inline-flex shrink-0">
-                            <DropdownMenuTrigger asChild>
-                                <Button
-                                    variant="ghost"
-                                    size="icon-compact"
-                                    className="size-control-xs"
-                                    aria-label={menu.label}
-                                >
-                                    <DotsIcon aria-hidden />
-                                </Button>
-                            </DropdownMenuTrigger>
-                        </span>
-                    </SimpleTooltip>
-                    <DropdownMenuContent align="end">
-                        <RowMenuItems items={menu.items} disabledReason={menu.disabledReason} />
-                    </DropdownMenuContent>
-                </DropdownMenu>
-            ) : null}
+            {menu && menu.items.length > 0 ? <RowMenu {...menu} /> : null}
             {onOpen && !disabledReason ? (
                 <CaretRightIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
             ) : null}
@@ -302,14 +291,58 @@ export function ListRow({
     )
 }
 
-const REVEAL =
-    "opacity-0 transition-opacity duration-[var(--duration-fast)] focus-within:opacity-100 group-hover/row:opacity-100 group-focus-within/row:opacity-100 has-[[aria-busy=true]]:opacity-100 pointer-coarse:opacity-100 motion-reduce:transition-none"
-
-function RowAction({action, className}: {action: ListRowAction; className?: string}) {
+/**
+ * The place of a bin or a ···: it always takes its width, and what it holds shows on hover and
+ * focus, on touch, at the phone size, while it works and while its menu is open.
+ */
+function RowSlot({always = false, children}: {always?: boolean; children: ReactNode}) {
     return (
         <span
-            className={cn("relative z-1 inline-flex shrink-0", !action.always && REVEAL, className)}
+            className={cn(
+                "relative z-1 inline-flex shrink-0",
+                !always &&
+                    "opacity-0 transition-opacity duration-[var(--duration-fast)] group-hover/row:opacity-100 group-focus-within/row:opacity-100 has-[[aria-busy=true]]:opacity-100 has-[[aria-expanded=true]]:opacity-100 pointer-coarse:opacity-100 in-data-[part-size=phone]:opacity-100 motion-reduce:transition-none",
+            )}
         >
+            {children}
+        </span>
+    )
+}
+
+function RowMenu({label, items, disabledReason}: NonNullable<ListRowProps["menu"]>) {
+    const t = useT(uiControlsCatalog)
+    const [open, setOpen] = useState(false)
+    return (
+        <RowSlot>
+            <DropdownMenu open={open} onOpenChange={setOpen}>
+                <SimpleTooltip
+                    title={t("ui.controls.moreActions")}
+                    className={open ? "hidden" : undefined}
+                >
+                    <span className="inline-flex">
+                        <DropdownMenuTrigger asChild>
+                            <Button
+                                variant="ghost"
+                                size="icon-compact"
+                                className="size-control-xs"
+                                aria-label={label}
+                            >
+                                <DotsIcon aria-hidden />
+                            </Button>
+                        </DropdownMenuTrigger>
+                    </span>
+                </SimpleTooltip>
+                <DropdownMenuContent align="end">
+                    <RowMenuItems items={items} disabledReason={disabledReason} />
+                </DropdownMenuContent>
+            </DropdownMenu>
+        </RowSlot>
+    )
+}
+
+function RowAction({action}: {action: ListRowAction}) {
+    return (
+        <RowSlot always={action.always}>
             <LoadingButton
                 variant="ghost"
                 size="icon-compact"
@@ -322,7 +355,7 @@ function RowAction({action, className}: {action: ListRowAction; className?: stri
             >
                 {action.icon}
             </LoadingButton>
-        </span>
+        </RowSlot>
     )
 }
 
@@ -343,9 +376,11 @@ function RowEnd({end}: {end: ListRowEnd | undefined}) {
                     <span
                         title={end.text}
                         className={cn(
-                            "min-w-0 max-w-[50%] truncate text-label text-muted-foreground",
+                            "truncate text-label text-muted-foreground",
                             end.mono && "font-mono text-code-sm",
-                            end.wideOnly && "in-data-[part-size=phone]:hidden",
+                            end.wideOnly
+                                ? "min-w-12 shrink-[999] in-data-[part-size=phone]:hidden"
+                                : "min-w-0 max-w-[50%]",
                         )}
                     >
                         {end.text}
@@ -354,16 +389,7 @@ function RowEnd({end}: {end: ListRowEnd | undefined}) {
                 </>
             )
         case "badge":
-            if (!end.hoverAction) return <EndBadge badge={end.badge} />
-            return (
-                // One cell for both, so the row does not move when they swap.
-                <span className="grid shrink-0 items-center justify-items-end pointer-coarse:flex pointer-coarse:gap-1">
-                    <span className="col-start-1 row-start-1 transition-opacity duration-[var(--duration-fast)] group-hover/row:opacity-0 group-focus-within/row:opacity-0 pointer-coarse:!opacity-100 motion-reduce:transition-none">
-                        <EndBadge badge={end.badge} />
-                    </span>
-                    <RowAction action={end.hoverAction} className="col-start-1 row-start-1" />
-                </span>
-            )
+            return <EndBadge badge={end.badge} />
         case "switch":
             return (
                 <>

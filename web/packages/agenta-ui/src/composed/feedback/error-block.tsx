@@ -38,7 +38,7 @@ export function ErrorBlock({title, description, onRetry, retrying}: ErrorBlockPr
             {onRetry ? (
                 <EmptyContent>
                     <LoadingButton variant="outline" size="sm" loading={retrying} onClick={onRetry}>
-                        {t("common.tryAgain")}
+                        {t("common.retry")}
                     </LoadingButton>
                 </EmptyContent>
             ) : null}

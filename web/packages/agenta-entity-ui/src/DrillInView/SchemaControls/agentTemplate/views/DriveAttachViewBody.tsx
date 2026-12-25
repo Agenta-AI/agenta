@@ -18,7 +18,8 @@ import commonCatalog from "@agenta/i18n/catalogs/common"
 import agentDrivesCatalog from "@agenta/i18n/catalogs/entityUi.agentDrives"
 import integrationViewsCatalog from "@agenta/i18n/catalogs/entityUi.integrationViews"
 import settingsDrivesCatalog from "@agenta/i18n/catalogs/settings.drives"
-import {ChoiceSwitch, ScopeChip} from "@agenta/ui/composed"
+import {firstReadFailed} from "@agenta/shared/utils"
+import {ChoiceSwitch, ErrorBlock, ScopeChip} from "@agenta/ui/composed"
 import {PaneBody, PaneConfirmDialog, usePaneFeatures} from "@agenta/ui/pane"
 import {
     Field,
@@ -86,6 +87,7 @@ const DriveAttachViewBody = ({params, target, nav}: ViewProps<DriveAttachViewPar
     const [removing, setRemoving] = useState(false)
     const access = pickedAccess ?? editing?.access ?? "read"
     const mounts = projectMounts.data ?? []
+    const mountsFailed = !params.slug && firstReadFailed(projectMounts)
     const {names, loading: namesLoading} = useDriveNames(mounts)
     const shown = params.slug ? editing : picked
     const loading = params.slug ? drives.loading : projectMounts.isPending || namesLoading
@@ -144,14 +146,15 @@ const DriveAttachViewBody = ({params, target, nav}: ViewProps<DriveAttachViewPar
           : undefined
 
     const missingPick = picked && !homeUnknown ? null : t("entityUi.agentDrives.selectDrive")
+    const listProblem = mountsFailed ? t("settings.drives.loadFailed") : missingPick
     useViewForm({
         dirty,
-        blocked: params.slug ? null : (blockedReason ?? missingPick),
+        blocked: params.slug ? null : (blockedReason ?? listProblem),
         leaveDescription: t("entityUi.agentDrives.attachLeaveDescription"),
         saveLabel: params.slug ? undefined : t("entityUi.agentDrives.attach"),
         actionRow: removed || writer.readOnly ? false : undefined,
         save: async () =>
-            writer.update((agent) => {
+            writer.save((agent) => {
                 if (editing) return setAgentDriveAccess(agent, editing.slug, access)
                 if (!picked) return agent
                 return attachAgentDrive(
@@ -179,6 +182,17 @@ const DriveAttachViewBody = ({params, target, nav}: ViewProps<DriveAttachViewPar
         const option = options.find(({slug}) => slug === value)
         if (option) setPicked({slug: option.slug, name: names[option.mount.id] || option.slug})
     }
+
+    if (mountsFailed)
+        return (
+            <PaneBody>
+                <ErrorBlock
+                    title={t("settings.drives.loadFailed")}
+                    onRetry={() => void projectMounts.refetch()}
+                    retrying={projectMounts.isFetching}
+                />
+            </PaneBody>
+        )
 
     return (
         <PaneBody>

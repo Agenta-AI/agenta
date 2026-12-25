@@ -10,7 +10,8 @@ import {beforeEach, describe, expect, it, vi} from "vitest"
 const lists = vi.hoisted(() => ({
     automations: [] as unknown[],
     isLoading: false,
-    isFetching: false,
+    failed: false,
+    retrying: false,
     error: null as unknown,
     refetch: vi.fn(),
     agentNames: new Map<string, string>(),
@@ -50,6 +51,8 @@ beforeEach(() => {
     Object.assign(lists, {
         automations: [row],
         isLoading: false,
+        failed: false,
+        retrying: false,
         error: null,
         resolveAgentId: () => null,
         bindingFailed: () => false,
@@ -75,11 +78,16 @@ describe("an open automation", () => {
 
     it("tells a failed list, a refused one and a deleted automation apart", () => {
         lists.automations = []
-        lists.error = new Error("503")
-        expect(load().kind).toBe("error")
+        lists.failed = true
+        // The first retry puts the read back to pending.
+        lists.isLoading = true
+        lists.retrying = true
+        expect(load()).toMatchObject({kind: "error", retrying: true})
+        lists.isLoading = false
         lists.error = Object.assign(new Error("403"), {response: {status: 403}})
         expect(load().kind).toBe("no-access")
         lists.error = null
+        lists.failed = false
         expect(load()).toEqual({kind: "ready", value: null})
     })
 })

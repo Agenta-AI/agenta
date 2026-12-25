@@ -9,6 +9,7 @@ import {useT} from "@agenta/i18n"
 import agentLayoutPhoneCatalog from "@agenta/i18n/catalogs/agentLayout.phone"
 import builderAskCatalog from "@agenta/i18n/catalogs/builder.ask"
 import builderPanelCatalog from "@agenta/i18n/catalogs/builder.panel"
+import {firstReadFailed} from "@agenta/shared/utils"
 import {useSystemBack} from "@agenta/ui/view-stack"
 import {useQueryClient} from "@tanstack/react-query"
 import {atom, useAtomValue, useSetAtom, useStore} from "jotai"
@@ -273,9 +274,10 @@ export const BuilderChat = ({
     const readyRequests = isUnlinked ? (
         <QuickActions subject={subject} onPick={fillComposer} />
     ) : null
+    // No builder in this project shows the same line as a read that failed.
+    const unreachable = firstReadFailed(builder) || (!builder.isPending && !builderRevisionId)
     let body
-    if (builder.isPending || !builderSessionId) body = <BuilderChatLoading />
-    else if (!builderRevisionId)
+    if (unreachable)
         body = (
             <ChatUnreachable
                 title={t("builder.panel.unreachable")}
@@ -283,6 +285,7 @@ export const BuilderChat = ({
                 retrying={builder.isFetching}
             />
         )
+    else if (!builderRevisionId || !builderSessionId) body = <BuilderChatLoading />
     else
         body = (
             // The builder chat's own drive: its file cards never read the page session's drive.

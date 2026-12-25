@@ -21,7 +21,7 @@
     "updateAvailable": "Update available",
     "updateAvailableTip": "This skill is pinned and the registry has a newer version. Re-add it pinned to update, or switch the reference to Latest.",
     "noModelSelected": "No model is selected.",
-    "integrationMissingName": "An integration is missing its name.",
+    "integrationMissingName": "This integration is missing its name.",
     "model": "Model",
     "instructions": "Instructions",
     "integrations": "Integrations",

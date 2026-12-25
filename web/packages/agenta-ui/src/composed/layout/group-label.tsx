@@ -21,7 +21,14 @@ import {PART} from "./part-metrics"
 export type GroupLabelAction =
     | {kind: "add"; label: string; onSelect: () => void; disabledReason?: string}
     /** A "+" that opens a menu; `children` are `DropdownMenuItem` rows. */
-    | {kind: "add-menu"; label: string; children: ReactNode; disabledReason?: string}
+    | {
+          kind: "add-menu"
+          label: string
+          children: ReactNode
+          disabledReason?: string
+          /** The menu is gone. Prevent the event to keep the focus off the "+". */
+          onCloseAutoFocus?: (event: Event) => void
+      }
     | {
           kind: "text"
           label: string
@@ -72,7 +79,9 @@ export function GroupLabel({
             <Heading
                 id={id}
                 className={cn(
-                    "m-0 min-w-0 truncate font-[inherit] text-meta font-medium text-muted-foreground",
+                    "m-0 min-w-0 font-[inherit] text-meta font-medium text-muted-foreground",
+                    // Alone on its line it wraps; beside a control it is cut.
+                    (search || action) && "truncate",
                     text && "sr-only",
                 )}
             >
@@ -85,7 +94,10 @@ export function GroupLabel({
             {search ? (
                 <SearchInput
                     size="compact-search"
-                    className={cn("min-w-0", text === "hidden" ? "flex-1" : "w-40")}
+                    className={cn(
+                        "min-w-0",
+                        text === "hidden" ? "flex-1" : "w-40 in-data-[part-size=phone]:w-48",
+                    )}
                     value={search.value}
                     onValueChange={search.onChange}
                     placeholder={search.placeholder}
@@ -133,7 +145,9 @@ function LabelAction({action}: {action: GroupLabelAction}) {
                             </DropdownMenuTrigger>
                         </span>
                     </SimpleTooltip>
-                    <DropdownMenuContent align="end">{action.children}</DropdownMenuContent>
+                    <DropdownMenuContent align="end" onCloseAutoFocus={action.onCloseAutoFocus}>
+                        {action.children}
+                    </DropdownMenuContent>
                 </DropdownMenu>
             )
         case "text":

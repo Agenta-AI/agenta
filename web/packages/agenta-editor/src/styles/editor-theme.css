@@ -925,6 +925,16 @@ pre::-webkit-scrollbar-thumb {
     tab-size: 2;
     overflow-x: auto;
 }
+/* In a form the picker sits on the first code line, which runs around it. */
+.md-prose[data-in-form] .editor-input:not(.markdown-view) .editor-code {
+    padding: 10px 12px;
+}
+.md-prose[data-in-form] .editor-input:not(.markdown-view) .editor-code::before {
+    content: "";
+    float: right;
+    width: calc(var(--spacing) * 28);
+    height: 1lh;
+}
 .md-prose .editor-link {
     color: var(--link);
     text-decoration: underline;

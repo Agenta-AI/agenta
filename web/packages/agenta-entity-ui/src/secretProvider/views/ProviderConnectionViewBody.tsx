@@ -97,7 +97,6 @@ const ConnectionForm = ({
     useViewForm({
         dirty: card?.dirty ?? false,
         blocked: card?.blocked ?? null,
-        leaveDescription: t("entityUi.providerList.formLeaveDescription"),
         saveLabel: t("entityUi.providerList.saveConnection"),
         saveErrorText: t("entityUi.providerConnection.couldNotSave", {provider: title}),
         actionRow: organization?.readOnly ? false : undefined,

@@ -6,7 +6,7 @@ import agentLayoutHeaderCatalog from "@agenta/i18n/catalogs/agentLayout.header"
 import agentsListCatalog from "@agenta/i18n/catalogs/agents.list"
 import uiControlsCatalog from "@agenta/i18n/catalogs/ui.controls"
 import {agentVersionHistoryView} from "@agenta/playground-ui/agent-version-history"
-import {InlineRenameInput} from "@agenta/sessions-ui"
+import {InlineRenameInput, useDeferredMenuSelect} from "@agenta/sessions-ui"
 import {SimpleTooltip} from "@agenta/ui/composed"
 import {DotsIcon} from "@agenta/ui/icons"
 import {BottomSheetMenu} from "@agenta/ui/phone"
@@ -91,6 +91,10 @@ export const AgentMenu = ({
         startFromMenu,
         handleCloseAutoFocus,
     } = useAgentInlineRename({id: agentId, name})
+    const openHistory = () =>
+        void openView(agentVersionHistoryView, {workflowId: agentId}, {kind: "project"})
+    // The view takes the focus, so it opens after the menu closes too.
+    const historyFromMenu = useDeferredMenuSelect(() => openHistory)
     const more = trigger === "more"
     const entries: AgentMenuEntry[] = [
         ...(update
@@ -107,8 +111,7 @@ export const AgentMenu = ({
             key: "history",
             label: t("agentLayout.header.history"),
             icon: <ClockCounterClockwise />,
-            onSelect: () =>
-                void openView(agentVersionHistoryView, {workflowId: agentId}, {kind: "project"}),
+            onSelect: phone ? openHistory : () => historyFromMenu.handleSelect("history"),
         },
         ...(canEdit
             ? [
@@ -193,7 +196,7 @@ export const AgentMenu = ({
             {leave}
             {dialog}
             {/* The icon (it opens the icon picker), then the name and the arrow as one button. */}
-            {more ? null : <AgentKindBadge workflowId={agentId} />}
+            {more ? null : <AgentKindBadge workflowId={agentId} editable={canEdit} />}
             {inline.renaming ? (
                 <InlineRenameInput
                     rename={inline}
@@ -227,7 +230,10 @@ export const AgentMenu = ({
                     <DropdownMenuContent
                         align={more ? "end" : "start"}
                         className="w-52"
-                        onCloseAutoFocus={handleCloseAutoFocus}
+                        onCloseAutoFocus={(event) => {
+                            historyFromMenu.handleCloseAutoFocus(event)
+                            handleCloseAutoFocus(event)
+                        }}
                     >
                         {entries.map((entry) => (
                             <Fragment key={entry.key}>

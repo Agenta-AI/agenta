@@ -35,7 +35,7 @@ export interface ViewDef<P, R = void> {
     actionRow?: false
     /** An "on_save" view that hands its result to the form under it: that form stays as it is. */
     keepsParents?: true
-    /** The body. Use a `next/dynamic` component so the code loads on first open. */
+    /** The body. Use `lazyPaneContent`, so the code loads on first open and a failed load can retry. */
     Component: ComponentType<ViewProps<P, R>>
 }
 
@@ -106,7 +106,7 @@ export interface ViewForm {
      * with no change, or with a change undone, must not count: leaving a dirty form asks.
      */
     dirty: boolean
-    /** Why Save cannot run, or null. The footer and the leave dialog show it. */
+    /** Why Save cannot run, or null: its tooltip (on a phone a line), and the leave dialog. */
     blocked: string | null
     /**
      * Write the edits. Resolve true on success. From Save the stack then goes back; before a
@@ -119,11 +119,11 @@ export interface ViewForm {
      * person on the view, as "Keep editing" does.
      */
     save: () => Promise<ViewSaveResult>
-    /** Text of the unsaved-changes dialog for this view (it names what Save writes). */
+    /** The line of the unsaved-changes dialog, in place of "your changes to {title} are lost". */
     leaveDescription?: string
     /** The Save button's label when the view names its action (for example "Connect"). */
     saveLabel?: string
-    /** The toast after a Save that did not land, and the line in the leave dialog. */
+    /** The toast after a Save that did not land. */
     saveErrorText?: string
     /**
      * `false`: no action row for now, for a step whose own controls go on (a choice of cards).
@@ -139,6 +139,11 @@ export interface ViewForm {
     leaveTitle?: string
     /** `false`: the unsaved-changes dialog offers only Keep editing and Discard. */
     leaveCanSave?: false
+    /**
+     * The step waits for something outside the pane (a sign-in window): Save spins and is off, and
+     * the rest stays on. It is not a save that runs.
+     */
+    busy?: true
     /** Save stays enabled while the form is clean (a "Done" that only closes). */
     saveWhenClean?: true
     /** `false`: the view stays open after its Save lands. "Save changes" in the dialog still leaves. */

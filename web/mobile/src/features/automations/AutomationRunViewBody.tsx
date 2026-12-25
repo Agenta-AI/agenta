@@ -17,9 +17,11 @@ const AutomationRunViewBody = ({
 }: ViewProps<AutomationRunViewParams>) => {
     const t = useT(automationsRunHistoryCatalog)
     const router = useRouter()
-    const {delivery, isLoading, refetch} = useTriggerDelivery(runId)
+    const {delivery, isLoading, failed, retrying, refetch} = useTriggerDelivery(runId)
     const run = delivery ?? listed
-    useViewTitle(run ? runLabel(run) : isLoading ? null : t("automations.runHistory.run"))
+    useViewTitle(
+        run ? runLabel(run) : isLoading && !failed ? null : t("automations.runHistory.run"),
+    )
     const sessionId = run ? runSessionId(run) : null
     const base = `/w/${workspaceId}/p/${projectId}`
     useViewHeader({
@@ -59,13 +61,15 @@ const AutomationRunViewBody = ({
                 />
             </PaneBody>
         )
-    const load: PaneLoad<never> = isLoading
-        ? {kind: "loading"}
-        : {
-              kind: "error",
-              title: t("automations.runHistory.loadRunFailed"),
-              onRetry: () => void refetch(),
-          }
+    const load: PaneLoad<never> =
+        isLoading && !failed
+            ? {kind: "loading"}
+            : {
+                  kind: "error",
+                  title: t("automations.runHistory.loadRunFailed"),
+                  onRetry: () => void refetch(),
+                  retrying,
+              }
     return (
         <PaneBody>
             <PaneLoadView

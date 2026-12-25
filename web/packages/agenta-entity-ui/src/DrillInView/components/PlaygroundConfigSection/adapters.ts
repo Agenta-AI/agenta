@@ -58,8 +58,10 @@ function buildWorkflowMoleculeAdapter(): ConfigSectionMoleculeAdapter {
                         const q = get(workflowMolecule.selectors.query(id))
                         const rawSchema = get(workflowMolecule.selectors.parametersSchema(id))
                         const schema = isEntitySchema(rawSchema) ? rawSchema : null
+                        // A revision saved without its schemas gets them from inspect.
+                        const inspect = schema ? null : get(workflowMolecule.atoms.inspect(id))
                         return {
-                            isPending: q.isPending,
+                            isPending: q.isPending || Boolean(inspect?.isLoading),
                             isError: q.isError,
                             error: q.error as Error | null,
                             data: {agConfigSchema: schema},

@@ -16,5 +16,7 @@
     "readOnlyAgent": "Du kannst diesen Agent ansehen, aber nicht ändern.",
     "oldFormat": "Altes Format",
     "oldFormatFix": "Entferne sie und füge jedes Konto neu hinzu.",
-    "accountNameAddHelp": "Der Agent wählt das Konto über diesen Namen."
+    "accountNameAddHelp": "Der Agent wählt das Konto über diesen Namen.",
+    "oldFormatConvert": "Umwandeln",
+    "oldFormatConvertHint": "Wandle sie um, um für jedes Tool eine Berechtigung festzulegen."
 }

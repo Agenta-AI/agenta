@@ -22,9 +22,10 @@ const tEditor = createT(automationsEditorCatalog)
 /** The window the run-history caption counts over, and the only one this screen claims. */
 export const RUN_WINDOW_DAYS = 30
 
-/** Newest first — the order every surface here reads deliveries in. */
+/** Newest first, the order every surface here reads deliveries in; one with no readable date is last. */
 export function sortRuns(deliveries: TriggerDelivery[]): TriggerDelivery[] {
-    return [...deliveries].sort((a, b) => (b.created_at ?? "").localeCompare(a.created_at ?? ""))
+    const at = ({created_at}: TriggerDelivery) => Date.parse(created_at ?? "") || 0
+    return [...deliveries].sort((a, b) => at(b) - at(a))
 }
 
 /** How many of these ran inside the caption's window. */

@@ -43,7 +43,7 @@ export const integrationsSection = ({
     const otherTools = selectPlainTools(tools, integrationRows)
     const empty = integrationRows.length + otherTools.length === 0
     const onAdd = disabled ? undefined : openAddIntegration
-    if (!hasTools || (empty && !onAdd)) return false
+    if (!hasTools || (empty && !openAddIntegration)) return false
     return {
         key: "tools",
         icon: <PlugsIcon />,

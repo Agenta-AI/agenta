@@ -4,6 +4,7 @@ import type {ReactNode} from "react"
 import {vaultSecretsQueryAtom, type ProviderConnection} from "@agenta/entities/secret"
 import {useT} from "@agenta/i18n"
 import providerListCatalog from "@agenta/i18n/catalogs/entityUi.providerList"
+import {firstReadFailed} from "@agenta/shared/utils"
 import {FieldSkeleton, ListGroupSkeleton} from "@agenta/ui/composed"
 import {PaneBody, PaneLoadView, type PaneLoad} from "@agenta/ui/pane"
 import {useViewForm} from "@agenta/ui/view-stack"
@@ -35,10 +36,12 @@ export const SavedConnectionGate = ({
 }) => {
     const t = useT(providerListCatalog)
     const vault = useAtomValue(vaultSecretsQueryAtom)
+    const failed = firstReadFailed(vault)
+    const loading = vault.isPending && !failed
     const connection = connections.find((candidate) => candidate.id === connectionId) ?? null
     // A new connection waits for the vault too: the owner may hold that subscription already.
-    if (connection || (!connectionId && !vault.isPending)) return children(connection)
-    if (!vault.isPending && !vault.isError)
+    if (connection || (!connectionId && !loading)) return children(connection)
+    if (!loading && !failed)
         return (
             <>
                 {hasForm ? <NoActionRow /> : null}
@@ -49,7 +52,7 @@ export const SavedConnectionGate = ({
                 />
             </>
         )
-    const load: PaneLoad<never> = vault.isPending
+    const load: PaneLoad<never> = loading
         ? {kind: "loading"}
         : {
               kind: "error",

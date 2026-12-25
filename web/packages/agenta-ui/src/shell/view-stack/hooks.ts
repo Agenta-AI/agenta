@@ -23,13 +23,12 @@ export const useViewForm = (form: ViewForm): void => {
     // In the commit: a form that got its child's result says so before the leave question reads it.
     useLayoutEffect(() => {
         const {save: _, cancel: hasCancel, ...rest} = latest.current
-        setForm({
+        return setForm({
             ...rest,
             save: () => latest.current.save(),
             cancel: hasCancel ? () => latest.current.cancel?.() : undefined,
         })
     }, [setForm, signature])
-    useEffect(() => () => setForm(null), [setForm])
 }
 
 /** The step inside the view that shows now, or null: a crumb after the view's, with its own Back. */
@@ -39,9 +38,9 @@ export const useViewStep = (step: ViewInnerStep | null): void => {
     latest.current = step
     const title = step?.title ?? null
     useEffect(() => {
-        setStep(title === null ? null : {title, onBack: () => latest.current?.onBack()})
+        if (title === null) return
+        return setStep({title, onBack: () => latest.current?.onBack()})
     }, [setStep, title])
-    useEffect(() => () => setStep(null), [setStep])
 }
 
 /** The view reports its breadcrumb title; null while it loads. A renamed item updates the crumb at once. */
@@ -60,10 +59,12 @@ export const useViewHeader = (header: ViewHeader): void => {
     const signature = JSON.stringify([
         header.actions?.map(({icon: _, onSelect: _run, ...data}) => data),
         header.menu?.map(({icon: _, onSelect: _run, ...data}) => data),
+        header.menuDisabledReason,
     ])
     useEffect(() => {
-        const {actions, menu} = latest.current
-        setHeader({
+        const {actions, menu, menuDisabledReason} = latest.current
+        return setHeader({
+            menuDisabledReason,
             actions: actions?.map((action, index) => ({
                 ...action,
                 onSelect: () => latest.current.actions?.[index]?.onSelect(),
@@ -74,7 +75,6 @@ export const useViewHeader = (header: ViewHeader): void => {
             })),
         })
     }, [setHeader, signature])
-    useEffect(() => () => setHeader(null), [setHeader])
 }
 
 /**

@@ -3,6 +3,7 @@
  * schemas before the screens read them.
  */
 import {getAccountChoicesClient} from "@agenta/sdk/resources"
+import {SINGLE_ATTEMPT} from "@agenta/shared/utils"
 
 import {safeParseWithLogging} from "../shared"
 
@@ -14,7 +15,10 @@ import {
     type ItemAccount,
 } from "./schema"
 
-const projectScopedRequest = (projectId: string) => ({queryParams: {project_id: projectId}})
+const projectScopedRequest = (projectId: string) => ({
+    queryParams: {project_id: projectId},
+    ...SINGLE_ATTEMPT,
+})
 
 /** The one account the asker picked: exactly one of the two ids. */
 export type AccountPick = {secretId: string} | {gatewayConnectionId: string}

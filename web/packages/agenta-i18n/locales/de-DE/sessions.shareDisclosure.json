@@ -9,5 +9,6 @@
     "share": "Freigeben",
     "titleAgent": "{{agent}} mit dem Projekt teilen?",
     "titlePeople": "Mit {{names}} teilen?",
-    "titleProject": "Mit allen in {{project}} teilen?"
+    "titleProject": "Mit allen in {{project}} teilen?",
+    "bodyAgentDrive": "Alle in {{project}} können diesen Agent ausführen, ihn die verbundenen Konten ({{accounts}}) nutzen lassen und die Dateien in seinem Volume öffnen."
 }

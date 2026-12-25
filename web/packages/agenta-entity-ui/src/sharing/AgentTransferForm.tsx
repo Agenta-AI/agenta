@@ -5,7 +5,7 @@ import {useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import sharingCatalog from "@agenta/i18n/catalogs/entityUi.sharing"
 import {MemberPicker, personName, type SharingPerson} from "@agenta/sessions-ui/sharing"
-import {Banner} from "@agenta/ui/composed"
+import {Banner, LoadingButton} from "@agenta/ui/composed"
 import {PaneConfirmDialog, isFreeEscape} from "@agenta/ui/pane"
 import {Button} from "@agenta/ui/ui"
 
@@ -16,6 +16,7 @@ export interface MemberSearch {
     onSearch: (text: string) => void
     status: "loading" | "failed" | "ready"
     onRetry: () => void
+    retrying?: boolean
 }
 
 export interface AgentTransferFormProps {
@@ -47,6 +48,7 @@ export const AgentTransferForm = ({
     const [confirming, setConfirming] = useState(false)
     const name = personName(target)
     const invalid = target !== null && target.user_id === invalidTargetId
+    const invalidText = t("entityUi.sharing.transferInvalid", {name})
     const rootRef = useRef<HTMLDivElement>(null)
     useEffect(() => {
         rootRef.current?.querySelector("input")?.focus()
@@ -80,25 +82,28 @@ export const AgentTransferForm = ({
                 loading={members.status === "loading"}
                 error={members.status === "failed"}
                 onRetry={members.onRetry}
+                retrying={members.retrying}
                 disabled={saving}
                 placeholder={t("entityUi.sharing.transferPickerPlaceholder")}
             />
             {invalid ? (
                 <p role="alert" className="m-0 text-meta text-destructive">
-                    {t("entityUi.sharing.transferInvalid", {name})}
+                    {invalidText}
                 </p>
             ) : null}
             <div className="flex justify-end gap-2 in-data-[part-size=phone]:*:flex-1">
                 <Button size="sm" variant="ghost" disabled={saving} onClick={onCancel}>
                     {t("common.cancel")}
                 </Button>
-                <Button
+                <LoadingButton
                     size="sm"
-                    disabled={!target || invalid || saving}
+                    disabled={!target || saving}
+                    // Off but focusable: the closed question gives the focus back to it.
+                    disabledReason={invalid ? invalidText : undefined}
                     onClick={() => setConfirming(true)}
                 >
                     {t("entityUi.sharing.transferShort")}
-                </Button>
+                </LoadingButton>
             </div>
             <PaneConfirmDialog
                 open={confirming && target !== null}

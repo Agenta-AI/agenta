@@ -17,7 +17,7 @@ const tNow = createT(customProviderFormCatalog)
 type FormKey = CatalogKey<typeof customProviderFormCatalog>
 
 /** Display text per field key. The field config in @agenta/entities keeps English only as data. */
-const FIELD_TEXT: Record<string, {label: FormKey; placeholder: FormKey}> = {
+const FIELD_TEXT: Record<string, {label: FormKey; placeholder?: FormKey}> = {
     name: {
         label: "entityUi.customProviderForm.nameLabel",
         placeholder: "entityUi.customProviderForm.namePlaceholder",
@@ -32,23 +32,18 @@ const FIELD_TEXT: Record<string, {label: FormKey; placeholder: FormKey}> = {
     },
     version: {
         label: "entityUi.customProviderForm.versionLabel",
-        placeholder: "entityUi.customProviderForm.versionPlaceholder",
     },
     region: {
         label: "entityUi.customProviderForm.regionLabel",
-        placeholder: "entityUi.customProviderForm.regionPlaceholder",
     },
     vertexProject: {
         label: "entityUi.customProviderForm.vertexProjectLabel",
-        placeholder: "entityUi.customProviderForm.vertexProjectPlaceholder",
     },
     vertexLocation: {
         label: "entityUi.customProviderForm.vertexLocationLabel",
-        placeholder: "entityUi.customProviderForm.vertexLocationPlaceholder",
     },
     vertexCredentials: {
         label: "entityUi.customProviderForm.vertexCredentialsLabel",
-        placeholder: "entityUi.customProviderForm.vertexCredentialsPlaceholder",
     },
     bearerToken: {
         label: "entityUi.customProviderForm.bearerTokenLabel",
@@ -66,6 +61,18 @@ const FIELD_TEXT: Record<string, {label: FormKey; placeholder: FormKey}> = {
         label: "entityUi.customProviderForm.sessionTokenLabel",
         placeholder: "entityUi.customProviderForm.sessionTokenPlaceholder",
     },
+}
+
+/** A value that shows the form of the answer, by `<field>/<provider kind>` first, then by field. */
+const EXAMPLE_VALUE: Record<string, string> = {
+    "apiBaseUrl/azure": "https://YOUR-RESOURCE.openai.azure.com",
+    "apiBaseUrl/vertex_ai": "https://us-central1-aiplatform.googleapis.com",
+    "apiBaseUrl/custom": "https://llm.example.com/v1",
+    version: "2025-04-01-preview",
+    region: "us-east-1",
+    vertexProject: "acme-support",
+    vertexLocation: "us-central1",
+    vertexCredentials: '{ "type": "service_account", … }',
 }
 
 /** A field's hint, by `<field>/<provider kind>` first, then by field. */
@@ -90,7 +97,7 @@ const PROTOCOL_OPTION_TEXT: Record<LlmEndpointProtocol, FormKey> = {
     anthropic: "entityUi.customProviderForm.protocolAnthropic",
 }
 
-const textFor = (map: Record<string, FormKey>, keys: string[]): FormKey | undefined => {
+const textFor = <T extends string>(map: Record<string, T>, keys: string[]): T | undefined => {
     const key = keys.find((candidate) => Object.hasOwn(map, candidate))
     return key ? map[key] : undefined
 }
@@ -111,7 +118,9 @@ export const translateProviderField = (
     return {
         ...field,
         label: kindLabel ? tNow(kindLabel) : text ? tNow(text.label) : field.label,
-        placeholder: text ? tNow(text.placeholder) : field.placeholder,
+        placeholder:
+            textFor(EXAMPLE_VALUE, [`${field.key}/${kind}`, field.key]) ??
+            (text?.placeholder ? tNow(text.placeholder) : field.placeholder),
         note: noteKey ? tNow(noteKey) : field.note,
     }
 }

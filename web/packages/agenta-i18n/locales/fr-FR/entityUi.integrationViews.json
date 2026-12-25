@@ -16,5 +16,7 @@
     "readOnlyAgent": "Vous pouvez consulter cet agent, pas le modifier.",
     "oldFormat": "Ancien format",
     "oldFormatFix": "Retirez-la et ajoutez à nouveau chaque compte.",
-    "accountNameAddHelp": "L’agent choisit le compte d’après ce nom."
+    "accountNameAddHelp": "L’agent choisit le compte d’après ce nom.",
+    "oldFormatConvert": "Convertir",
+    "oldFormatConvertHint": "Convertissez-la pour définir une autorisation par outil."
 }

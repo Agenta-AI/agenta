@@ -19,6 +19,8 @@ export interface SecretFieldProps extends Pick<
     onChange: (next: string) => void
     placeholder: string
     disabled?: boolean
+    /** A value with no line breaks (a token): one line that scrolls sideways. */
+    singleLine?: boolean
     fieldRef?: Ref<HTMLTextAreaElement>
 }
 
@@ -31,6 +33,7 @@ export function SecretField({
     onChange,
     placeholder,
     disabled,
+    singleLine = false,
     fieldRef,
     ...field
 }: SecretFieldProps) {
@@ -52,13 +55,23 @@ export function SecretField({
                 {...field}
                 data-masked={!shown || undefined}
                 rows={1}
+                wrap={singleLine ? "off" : undefined}
                 className={cn(
-                    "max-h-24 min-h-control flex-1 resize-none py-1.5 pr-9 [field-sizing:content]",
+                    "min-h-control flex-1 resize-none py-1.5 pr-9",
+                    singleLine
+                        ? "h-control overflow-y-hidden [field-sizing:fixed] [scrollbar-width:none]"
+                        : "max-h-24 [field-sizing:content]",
                     shown ? "font-mono text-code-sm" : "[-webkit-text-security:disc]",
                 )}
                 placeholder={placeholder}
                 value={value}
-                onChange={(event) => onChange(event.target.value)}
+                onChange={(event) =>
+                    onChange(
+                        singleLine
+                            ? event.target.value.replace(/[\r\n]+/g, "")
+                            : event.target.value,
+                    )
+                }
                 onPaste={pasteTrimmed}
                 autoComplete="off"
                 autoCorrect="off"

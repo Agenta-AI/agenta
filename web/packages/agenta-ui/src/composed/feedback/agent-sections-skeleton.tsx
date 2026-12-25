@@ -1,7 +1,3 @@
-import {cn} from "../../foundation/utils/cn"
-import {SkeletonBlock} from "../../primitives/skeleton"
-import {PART} from "../layout/part-metrics"
-
 import {ListGroupSkeleton, type ListGroupSkeletonProps} from "./row-skeletons"
 
 export type AgentSectionKey =
@@ -54,24 +50,7 @@ export function AgentSectionsSkeleton({
     sections = AGENT_SECTION_ORDER,
     layout = "groups",
 }: AgentSectionsSkeletonProps) {
-    if (layout === "rows")
-        return (
-            <div aria-hidden className="flex flex-col">
-                {sections.map((section) => (
-                    <div key={section} className={cn("flex items-center gap-3 px-2", PART.row[2])}>
-                        <SkeletonBlock shape="mark" className="size-8 shrink-0" />
-                        <div className="flex min-w-0 flex-1 flex-col">
-                            <span className="flex h-5 items-center">
-                                <SkeletonBlock className="h-3.5 w-20" />
-                            </span>
-                            <span className="flex h-4 items-center">
-                                <SkeletonBlock className="h-3 w-28" />
-                            </span>
-                        </div>
-                    </div>
-                ))}
-            </div>
-        )
+    if (layout === "rows") return <ListGroupSkeleton rows={sections.length} lines={2} />
     return (
         <div aria-hidden className="flex flex-col gap-4">
             {sections.map((section) => (

@@ -2,6 +2,7 @@ import type {CSSProperties, ReactNode, RefObject, UIEventHandler} from "react"
 
 import type {SidebarScope} from "@agenta/navigation"
 import {useIsExpandedWindow} from "@agenta/ui/hooks"
+import {PaneToaster} from "@agenta/ui/pane"
 
 import {PageTitle} from "@/components/PageTitle"
 import {ScreenScaffold} from "@/components/ScreenScaffold"
@@ -62,6 +63,8 @@ export interface PageLayoutProps {
     screen?: {header?: ReactNode}
     /** The body fills the page and scrolls itself: an open view pins its header and footer. */
     fillBody?: boolean
+    /** The page holds a pane's content: the pane's toasts show at its foot (`PaneToastProvider`). */
+    paneToasts?: boolean
     children: ReactNode
 }
 
@@ -92,6 +95,7 @@ export const PageLayout = ({
     scrollClassName,
     screen,
     fillBody = false,
+    paneToasts = false,
     children,
 }: PageLayoutProps) => {
     const expanded = useIsExpandedWindow()
@@ -151,6 +155,7 @@ export const PageLayout = ({
                     scrollStyle={scrollStyle}
                     scrollClassName={scrollClassName}
                     fill={Boolean(screen) || fillBody}
+                    scrollOverlay={paneToasts ? <PaneToaster /> : undefined}
                 >
                     {/* The same elements in every mode, so the body keeps its state. */}
                     <div

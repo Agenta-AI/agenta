@@ -2,7 +2,6 @@ import {useState, type ReactElement} from "react"
 
 import {stableStringify} from "@agenta/entities/workflow/commitDiff"
 import {useT, type CatalogKey} from "@agenta/i18n"
-import configItemsCatalog from "@agenta/i18n/catalogs/entityUi.configItems"
 import toolFormCatalog from "@agenta/i18n/catalogs/entityUi.toolForm"
 import {AutosizeTextarea, IconTile, ItemHero, ListGroup, ListRow} from "@agenta/ui/composed"
 import {PaneBody} from "@agenta/ui/pane"
@@ -45,7 +44,7 @@ const toolsOf = (agent: Record<string, unknown>): unknown[] =>
     Array.isArray(agent.tools) ? agent.tools : []
 
 const ConfigItemViewBody = ({params, target, nav}: ViewProps<ConfigItemViewParams>) => {
-    const t = useT(toolFormCatalog, configItemsCatalog)
+    const t = useT(toolFormCatalog)
     const writer = useAgentConfigWriter(target.kind === "agent_draft" ? target.revisionId : "")
     const tools = toolsOf(writer.agent)
     // A function tool is addressed by its name, so a saved rename moves the address.
@@ -65,10 +64,9 @@ const ConfigItemViewBody = ({params, target, nav}: ViewProps<ConfigItemViewParam
     useViewForm({
         dirty,
         blocked: missing ? t("entityUi.toolForm.fillField", {field: labelOf(missing)}) : null,
-        leaveDescription: t("entityUi.configItems.saveOrDiscardDraft"),
         save: async () => {
             let found = false
-            const written = writer.update((agent) => {
+            const landed = await writer.save((agent) => {
                 const list = toolsOf(agent)
                 const index = toolItemIndex(list, item)
                 const current = asObj(list[index])
@@ -78,7 +76,8 @@ const ConfigItemViewBody = ({params, target, nav}: ViewProps<ConfigItemViewParam
                 setItem(toolItemRef(next, index))
                 return {...agent, tools: list.map((entry, i) => (i === index ? next : entry))}
             })
-            return written && found
+            if (!landed) setItem(item)
+            return landed && found
         },
         ...(saved && !writer.readOnly ? {} : {actionRow: false as const}),
     })

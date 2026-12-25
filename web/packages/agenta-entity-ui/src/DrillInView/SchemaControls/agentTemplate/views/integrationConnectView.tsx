@@ -1,10 +1,10 @@
-import {FieldSkeleton} from "@agenta/ui/composed"
 import {PaneBody} from "@agenta/ui/pane"
 import {defineView} from "@agenta/ui/view-stack"
 
 import type {ConnectionOwner} from "../../../../accounts/OwnerScopeField"
 import type {CreatedConnection} from "../../../../gatewayTool/components/ConnectForm"
 
+import {ConnectFormSkeleton} from "./ConnectFormSkeleton"
 import {lazyView} from "./lazyView"
 
 export interface IntegrationConnectViewParams {
@@ -29,8 +29,10 @@ export const integrationConnectView = defineView<IntegrationConnectViewParams>({
     section: "integrations",
     Component: lazyView(
         () => import("./IntegrationConnectViewBody"),
-        <PaneBody>
-            <FieldSkeleton />
-        </PaneBody>,
+        ({params}) => (
+            <PaneBody>
+                <ConnectFormSkeleton askOwner={(params.owners?.length ?? 0) > 1} />
+            </PaneBody>
+        ),
     ),
 })

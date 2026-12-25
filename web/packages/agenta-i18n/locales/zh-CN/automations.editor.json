@@ -34,9 +34,9 @@
     "groupDay": "按日",
     "groupNone": "不分组",
     "searchFilters": "搜索筛选和分组…",
-    "noMatchTerm": "没有与“{{term}}”匹配的内容",
+    "noMatchTerm": "没有与“{{term}}”匹配的自动化",
     "noMatchFilters": "没有符合这些筛选条件的自动化",
-    "noMatchTermBody": "试试更短的搜索词，或检查筛选条件，它们同样会缩小这个列表的范围。",
+    "noMatchTermBody": "试试更短的搜索词，或清除筛选条件。",
     "noMatchFiltersBody": "这个列表上的筛选条件隐藏了所有自动化。",
     "clearSearch": "清除搜索",
     "resetFilters": "重置筛选",
@@ -44,7 +44,7 @@
     "noRuns": "还没有运行记录",
     "noRunsFilteredBody": "重置筛选条件，查看这个自动化做过的所有事情。",
     "noRunsBody": "自动化首次运行后，每次运行都会连同其聊天显示在这里。",
-    "loadRunsFailed": "无法加载这个自动化的运行记录。",
+    "loadRunsFailed": "无法加载这个自动化的运行记录",
     "noConversation": "此次运行没有聊天",
     "noConversationBody": "此次运行未能开始聊天。",
     "conversationUnavailable": "无法打开此聊天",
@@ -91,5 +91,8 @@
     "noEventsMatch": "没有与“{{query}}”匹配的事件",
     "searchOnlyApp": "此搜索仅限于 {{app}}。",
     "apps": "应用",
-    "changesSaved": "更改已保存"
+    "changesSaved": "更改已保存",
+    "helperSchedule": "在这些时间运行（UTC）。",
+    "fromLastEvent": "来自上一个事件",
+    "noEventReceived": "尚未收到事件"
 }

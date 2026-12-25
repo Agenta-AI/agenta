@@ -1,4 +1,4 @@
-import {memo, useId, useMemo, useRef, useState} from "react"
+import {memo, useMemo, useRef, useState} from "react"
 
 import {filePathProblem, readTextFiles, type FilePathProblem} from "@agenta/entity-ui/drill-in"
 import {useT} from "@agenta/i18n"
@@ -7,6 +7,7 @@ import type {SkillFile} from "@agenta/skills"
 import {
     Banner,
     DropOverlay,
+    EmptyRow,
     FileTree,
     GroupLabel,
     type FileTreeEdit,
@@ -14,8 +15,8 @@ import {
 } from "@agenta/ui/composed"
 import {COARSE_POINTER_QUERY, useWindowMatch} from "@agenta/ui/hooks"
 import {useIsPanePhone} from "@agenta/ui/pane"
-import {DropdownMenuItem, Switch} from "@agenta/ui/ui"
-import {FileCodeIcon, FilePlusIcon, UploadSimpleIcon} from "@phosphor-icons/react"
+import {DropdownMenuItem} from "@agenta/ui/ui"
+import {FileCodeIcon, FileIcon, FilePlusIcon, UploadSimpleIcon} from "@phosphor-icons/react"
 
 import {baseOf, dirOf, isMarkdownPath} from "./skillDraft"
 import {useSkippedFilesText, type LeftOutFile} from "./useSkippedFilesText"
@@ -68,7 +69,6 @@ export interface SkillFilesPanelProps {
     onRemove: (path: string) => void
     /** Applies a change to the latest files, so a stale list never overwrites a newer one. */
     onFiles: (update: (files: SkillFile[]) => SkillFile[]) => void
-    onAllowExecutable: (allow: boolean) => void
 }
 
 /** The files of a skill. Memoized with stable callbacks, so typing elsewhere skips it. */
@@ -81,7 +81,6 @@ export const SkillFilesPanel = memo(function SkillFilesPanel({
     onMove,
     onRemove,
     onFiles,
-    onAllowExecutable,
 }: SkillFilesPanelProps) {
     const t = useT(skillsEditorCatalog)
     const skippedText = useSkippedFilesText()
@@ -90,8 +89,8 @@ export const SkillFilesPanel = memo(function SkillFilesPanel({
     const [edit, setEdit] = useState<FileTreeEdit | null>(null)
     const [notice, setNotice] = useState<FilesNotice | null>(null)
     const pickerRef = useRef<HTMLInputElement>(null)
-    const switchId = useId()
-    const hintId = useId()
+    // "New file" was picked: its field opens once the menu is gone, or the menu takes the focus back.
+    const newFile = useRef(false)
 
     const treeFiles = useMemo<FileTreeFile[]>(
         () => [
@@ -200,10 +199,18 @@ export const SkillFilesPanel = memo(function SkillFilesPanel({
                             : {
                                   kind: "add-menu",
                                   label: t("skills.editor.addFiles"),
+                                  onCloseAutoFocus: (event) => {
+                                      if (!newFile.current) return
+                                      newFile.current = false
+                                      event.preventDefault()
+                                      setEdit({kind: "new", folder: ""})
+                                  },
                                   children: (
                                       <>
                                           <DropdownMenuItem
-                                              onSelect={() => setEdit({kind: "new", folder: ""})}
+                                              onSelect={() => {
+                                                  newFile.current = true
+                                              }}
                                           >
                                               <FilePlusIcon aria-hidden />
                                               {t("skills.editor.newFile")}
@@ -228,36 +235,17 @@ export const SkillFilesPanel = memo(function SkillFilesPanel({
                 >
                     {tree}
                     {files.length === 0 && !edit ? (
-                        <p className="m-0 px-2 py-3 text-meta text-muted-foreground">
-                            {readOnly
-                                ? t("skills.editor.noFilesReadOnly")
-                                : touch || phone
-                                  ? t("skills.editor.noFilesNoDrop")
-                                  : t("skills.editor.noFiles")}
-                        </p>
+                        <EmptyRow icon={<FileIcon aria-hidden />}>
+                            {t(
+                                readOnly
+                                    ? "skills.editor.noFilesReadOnly"
+                                    : touch || phone
+                                      ? "skills.editor.noFilesNoDrop"
+                                      : "skills.editor.noFiles",
+                            )}
+                        </EmptyRow>
                     ) : null}
                 </DropOverlay>
-            </div>
-            <div className="flex items-center gap-3 rounded-lg bg-muted px-3 py-3">
-                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <label
-                        htmlFor={switchId}
-                        className="cursor-pointer text-label font-medium text-foreground"
-                    >
-                        {t("skills.editor.allowPrograms")}
-                    </label>
-                    <span id={hintId} className="text-meta text-muted-foreground">
-                        {t("skills.editor.allowProgramsHint")}
-                    </span>
-                </span>
-                <Switch
-                    id={switchId}
-                    size="sm"
-                    aria-describedby={hintId}
-                    checked={allowExecutable}
-                    disabled={readOnly}
-                    onCheckedChange={onAllowExecutable}
-                />
             </div>
             <input
                 ref={pickerRef}

@@ -2,6 +2,7 @@ import {describe, expect, it} from "vitest"
 
 import {
     extractApiErrorMessage,
+    serverErrorMessage,
     preserveResponseStatus,
 } from "../../src/utils/extractApiErrorMessage"
 import {
@@ -66,6 +67,24 @@ describe("extractApiErrorMessage — Fern client errors", () => {
             body: {detail: [{type: "value_error", msg: "Value error, repo_url is invalid"}]},
         })
         expect(extractApiErrorMessage(error)).toBe("repo_url is invalid")
+    })
+})
+
+describe("serverErrorMessage", () => {
+    it("gives the server's sentence, from either client", () => {
+        const refused = {detail: "The provider refused."}
+        expect(
+            serverErrorMessage(Object.assign(new Error("Status code: 400"), {body: refused})),
+        ).toBe("The provider refused.")
+        expect(serverErrorMessage({message: "Request failed", response: {data: refused}})).toBe(
+            "The provider refused.",
+        )
+    })
+
+    it("gives nothing for the client's own text or an HTML page", () => {
+        expect(serverErrorMessage(new Error("Request failed with status code 400"))).toBeNull()
+        expect(serverErrorMessage({response: {data: "<html>502</html>"}})).toBeNull()
+        expect(serverErrorMessage({body: "<html>502</html>"})).toBeNull()
     })
 })
 

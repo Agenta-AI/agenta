@@ -7,6 +7,7 @@ import {useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import skillsAgentCatalog from "@agenta/i18n/catalogs/skills.agent"
 import skillsEditorCatalog from "@agenta/i18n/catalogs/skills.editor"
+import {firstReadFailed} from "@agenta/shared/utils"
 import {skillsResolveDataAtom, skillsResolveQueryAtom} from "@agenta/skills/state"
 import {SkillMark} from "@agenta/ui/agent-icon"
 import {Banner, EmptyBlock, ListGroup, ListRow, PART, SearchInput} from "@agenta/ui/composed"
@@ -86,7 +87,8 @@ export function AddSkillsBody({addedSlugs, onAdd, onRemove, onNewSkill}: AddSkil
         </Button>
     ) : null
 
-    if (query.isPending)
+    const failed = query.isError || firstReadFailed(query)
+    if (query.isPending && !failed)
         return (
             <PaneBody>
                 <div
@@ -98,7 +100,7 @@ export function AddSkillsBody({addedSlugs, onAdd, onRemove, onNewSkill}: AddSkil
                 </div>
             </PaneBody>
         )
-    if (query.isError && registry.length === 0)
+    if (failed && registry.length === 0)
         return (
             <PaneBody>
                 <Banner

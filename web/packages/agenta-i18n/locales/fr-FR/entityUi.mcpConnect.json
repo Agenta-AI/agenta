@@ -59,5 +59,6 @@
     "onThisAgent": "Sur cet agent",
     "tryAnotherName": "Essayez un autre nom.",
     "reachable": "Joignable",
-    "copied": "Copié"
+    "copied": "Copié",
+    "hideResponse": "Masquer la réponse"
 }

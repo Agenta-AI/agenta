@@ -40,7 +40,7 @@ globalThis.ResizeObserver ??= class {
     disconnect() {}
 }
 
-const {writer, listeners, endpoints, access, toolReads, deletes} = vi.hoisted(() => ({
+const {writer, listeners, endpoints, needs, access, toolReads, deletes} = vi.hoisted(() => ({
     access: {value: "on"},
     deletes: [] as string[],
     toolReads: {
@@ -49,7 +49,8 @@ const {writer, listeners, endpoints, access, toolReads, deletes} = vi.hoisted(()
         failWith: null as string | null,
     },
     listeners: new Set<() => void>(),
-    endpoints: {rows: [] as unknown[]},
+    endpoints: {rows: [] as unknown[] | undefined},
+    needs: {items: null as unknown[] | null},
     writer: {
         agent: {} as Record<string, unknown>,
         schema: null,
@@ -58,6 +59,9 @@ const {writer, listeners, endpoints, access, toolReads, deletes} = vi.hoisted(()
         update: null as unknown as (
             next: (agent: Record<string, unknown>) => Record<string, unknown>,
         ) => boolean,
+        save: async (
+            next: (agent: Record<string, unknown>) => Record<string, unknown>,
+        ): Promise<boolean> => writer.update(next),
     },
 }))
 
@@ -123,10 +127,17 @@ vi.mock("../../src/DrillInView/SchemaControls/agentTemplate/accounts/useRunsWith
     useRunsWithoutPerson: () => false,
 }))
 
-vi.mock("@agenta/entities/workflow", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@agenta/entities/workflow")>()),
-    invalidateAgentRequirements: () => undefined,
-}))
+vi.mock("@agenta/entities/workflow", async (importOriginal) => {
+    const {atom: jotaiAtom} = await import("jotai")
+    const forRevision = jotaiAtom(() => needs.items)
+    const none = jotaiAtom(() => null)
+    return {
+        ...(await importOriginal<typeof import("@agenta/entities/workflow")>()),
+        invalidateAgentRequirements: () => undefined,
+        agentRequirementsAtomFamily: (revisionId: string) =>
+            revisionId === "rev-1" ? forRevision : none,
+    }
+})
 
 // The connect step stands in for itself: it shows what it was opened with, and its buttons
 // finish the connection as each owner would.
@@ -241,6 +252,7 @@ beforeEach(() => {
     endpoints.rows = [endpoint("linear", "healthy"), endpoint("docs-search", "healthy")]
     writer.agent = {mcps: [linear]}
     writer.readOnly = false
+    needs.items = null
     deletes.length = 0
     access.value = "on"
     toolReads.failWith = null
@@ -543,6 +555,29 @@ describe("MCP server repair view", () => {
         expect((await permissions()).disabled).toBe(false)
         await choose(connectionSelect(), "docs-search")
         expect((await permissions()).disabled).toBe(true)
+    })
+
+    it("does not call the connection gone while the servers load", async () => {
+        endpoints.rows = undefined
+        writer.agent = {mcps: [linear]}
+        await openIn(mcpRepairView, {item: mcpItemRef(linear, [linear])!})
+        await findByText("Tool prefix")
+        expect(document.body.textContent).not.toContain("no longer available")
+        expect(connectionSelect()).toBeNull()
+    })
+
+    it("says why the saved connection needs setup", async () => {
+        needs.items = [
+            {
+                kind: "mcp_server",
+                reason: "needs_sign_in",
+                blocks_run: false,
+                reference: {slug: "linear"},
+            },
+        ]
+        writer.agent = {mcps: [linear]}
+        await openIn(mcpRepairView, {item: mcpItemRef(linear, [linear])!})
+        await findByText("Needs setup")
     })
 
     it("removes an entry with no key on a phone, by its place", async () => {

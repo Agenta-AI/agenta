@@ -5,7 +5,7 @@ import {useAtomValue} from "jotai"
 
 import {BuilderChat} from "./BuilderChat"
 import {subjectKey, type BuilderSubject} from "./pageContext"
-import {BuilderChatLoading} from "./states/BuilderChatLoading"
+import {BuilderPanelLoading} from "./states/BuilderPanelLoading"
 
 export interface BuilderPanelProps {
     /** What the builder chat is about: the agent, skill or automation of the screen, or its list. */
@@ -38,6 +38,6 @@ export const BuilderPanel = memo(function BuilderPanel(props: BuilderPanelProps)
             {...props}
         />
     ) : (
-        <BuilderChatLoading />
+        <BuilderPanelLoading phone={props.phone} onClose={props.onClose} />
     )
 })

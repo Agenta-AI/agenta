@@ -57,5 +57,6 @@
     "onThisAgent": "在此 Agent 上",
     "tryAnotherName": "请尝试其他名称。",
     "reachable": "可访问",
-    "copied": "已复制"
+    "copied": "已复制",
+    "hideResponse": "隐藏响应"
 }

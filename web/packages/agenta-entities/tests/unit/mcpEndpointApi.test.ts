@@ -1,9 +1,5 @@
-import {beforeEach, describe, expect, it, vi} from "vitest"
-
 import {axios} from "@agenta/shared/api"
-
-import {McpProtocolError} from "../../src/mcpEndpoint/core/mcpRpc"
-import {gatewayRefusalCode} from "../../src/mcpEndpoint/core/refusal"
+import {beforeEach, describe, expect, it, vi} from "vitest"
 
 import {
     beginMcpConnect,
@@ -13,6 +9,8 @@ import {
     listMcpTools,
     queryMcpEndpoints,
 } from "../../src/mcpEndpoint/api/api"
+import {McpProtocolError} from "../../src/mcpEndpoint/core/mcpRpc"
+import {gatewayRefusalCode} from "../../src/mcpEndpoint/core/refusal"
 
 vi.mock("@agenta/shared/api", () => ({
     axios: {get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn()},
@@ -173,7 +171,10 @@ describe("listMcpTools", () => {
         vi.clearAllMocks()
     })
 
-    type Answer = {data: unknown; headers?: Record<string, string>}
+    interface Answer {
+        data: unknown
+        headers?: Record<string, string>
+    }
 
     /** A server that answers each method from `answers`, after the credential mint. */
     const server = (answers: Record<string, Answer | Answer[] | Error>) => {
@@ -229,7 +230,7 @@ describe("listMcpTools", () => {
 
         expect(issueGatewayCredentials).toHaveBeenCalledWith(
             {},
-            {queryParams: {project_id: "project-1"}},
+            {queryParams: {project_id: "project-1"}, maxRetries: 0},
         )
         for (const [, , config] of sent()) {
             expect((config as {params?: unknown}).params).toEqual({project_id: "project-1"})
@@ -244,7 +245,7 @@ describe("listMcpTools", () => {
         // The credential names the item; the server resolves the caller's own account for it.
         expect(issueGatewayCredentials).toHaveBeenCalledWith(
             {item_keys: ["mcp_server:user/acme"]},
-            {queryParams: {project_id: "project-1"}},
+            {queryParams: {project_id: "project-1"}, maxRetries: 0},
         )
         expect(sent()).toHaveLength(3)
         for (const [, , config] of sent()) {

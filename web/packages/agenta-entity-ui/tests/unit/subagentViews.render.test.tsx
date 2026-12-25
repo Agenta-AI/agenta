@@ -37,6 +37,9 @@ const {writer, listeners} = vi.hoisted(() => ({
         update: null as unknown as (
             next: (agent: Record<string, unknown>) => Record<string, unknown>,
         ) => boolean,
+        save: async (
+            next: (agent: Record<string, unknown>) => Record<string, unknown>,
+        ): Promise<boolean> => writer.update(next),
     },
 }))
 
@@ -64,9 +67,11 @@ const empty = atom("")
 const currentName = atom("Email writer")
 const nameOf = (workflowId: string) => (workflowId === "wf-email" ? currentName : empty)
 const noIcon = atom(null)
+const loaded = atom({isPending: false})
 vi.mock("@agenta/entities/workflow", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@agenta/entities/workflow")>()),
     agentIconAtomFamily: () => noIcon,
+    workflowArtifactQueryAtomFamily: () => loaded,
     workflowMolecule: {
         selectors: {artifactName: (id: string) => nameOf(id), workflowId: () => empty},
     },
@@ -80,15 +85,20 @@ const AGENTS = [
     {id: "wf-week", slug: "weekly-report", name: "Weekly report", description: ""},
 ]
 
-const retries = {catalog: 0, detail: 0}
+const retries = {catalog: 0, detail: 0, list: 0}
 /** Every slug set the catalog was asked for: one set is one cached batch. */
 const catalogKeys = new Set<string>()
 
-const bridge = (options: {failedSlugs?: string[]; detailFailed?: boolean} = {}) =>
+const bridge = (
+    options: {failedSlugs?: string[]; detailFailed?: boolean; listFailed?: boolean} = {},
+) =>
     ({
         enabled: true,
-        workflows: AGENTS,
+        workflows: options.listFailed ? [] : AGENTS,
         workflowsLoading: false,
+        workflowsFailure: options.listFailed
+            ? {retrying: false, onRetry: () => void (retries.list += 1)}
+            : null,
         activate: () => undefined,
         resolveInputSchema: async () => ({type: "object", properties: {q: {type: "string"}}}),
         // Stable per set of slugs, as the real query atoms are.
@@ -203,6 +213,7 @@ beforeEach(() => {
     })
     retries.catalog = 0
     retries.detail = 0
+    retries.list = 0
 })
 
 afterEach(async () => {
@@ -227,6 +238,14 @@ describe("Add subagents view", () => {
         await waitFor(() => expect(tools().map((tool) => tool.slug)).toEqual(["email-writer"]))
         // A picker: no Save (the header's back leaves).
         expect(byText("Save")).toBeUndefined()
+    })
+
+    it("a failed agent list is an error with Retry, not No agents yet", async () => {
+        await openIn(subagentAddView, {}, bridge({listFailed: true}))
+        await findByText("Could not load agents.")
+        expect(byText("No agents yet")).toBeUndefined()
+        await click(byText("Retry"))
+        expect(retries.list).toBe(1)
     })
 
     it("says how many agents could not load, and Retry loads again", async () => {

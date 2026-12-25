@@ -2,6 +2,7 @@ import {createT} from "@agenta/i18n"
 import channelsActionsCatalog from "@agenta/i18n/catalogs/channels.actions"
 import channelsLabelsCatalog from "@agenta/i18n/catalogs/channels.labels"
 import channelsTeamsCatalog from "@agenta/i18n/catalogs/channels.teams"
+import {SINGLE_ATTEMPT} from "@agenta/shared/utils"
 
 import {hasChannels, platformLabel} from "./helpers"
 import type {
@@ -39,7 +40,7 @@ const t = createT(channelsActionsCatalog, channelsLabelsCatalog, channelsTeamsCa
  * `@agenta/sdk/resources`.
  */
 
-export type Scope = {queryParams: {project_id: string}} | undefined
+export type Scope = {queryParams: {project_id: string}; maxRetries: number} | undefined
 
 const MEMBER_CACHE_MS = 60_000
 
@@ -532,7 +533,7 @@ export const buildAgentChannelsActions = ({
 }: AgentChannelsActionsOptions): ChannelsActions => {
     const scope = (): Scope => {
         const id = projectId()
-        return id ? {queryParams: {project_id: id}} : undefined
+        return id ? {queryParams: {project_id: id}, ...SINGLE_ATTEMPT} : undefined
     }
 
     const references = () => ({application: {id: appId}})

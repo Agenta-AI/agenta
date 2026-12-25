@@ -26,5 +26,6 @@
     "theCustomEndpoint": "le point de terminaison compatible OpenAI",
     "keyHelp": "Agenta vérifie la clé dès que vous la collez. Elle est chiffrée au repos.",
     "secretHelp": "Chiffré au repos.",
-    "stopped": "La vérification est arrêtée."
+    "stopped": "La vérification est arrêtée.",
+    "pasteEndpointKey": "Collez la clé du point de terminaison"
 }

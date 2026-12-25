@@ -4,6 +4,7 @@
  * backend has no move endpoint (so folders can't be renamed here).
  */
 import {getMountsClient} from "@agenta/sdk/resources"
+import {SINGLE_ATTEMPT} from "@agenta/shared/utils"
 import {type QueryClient} from "@tanstack/react-query"
 
 import {type Mount, projectScopedRequest} from "@agenta/entities/session"
@@ -49,7 +50,7 @@ export async function createMountFolder({mount, path, projectId}: DriveWriteTarg
     try {
         await getMountsClient().createMountFolder(
             {mount_id: mount.id, path},
-            projectScopedRequest(projectId),
+            {...projectScopedRequest(projectId), ...SINGLE_ATTEMPT},
         )
     } catch (error) {
         rethrow(error, "Couldn't create the folder")
@@ -60,7 +61,7 @@ export async function deleteMountPath({mount, path, projectId}: DriveWriteTarget
     try {
         await getMountsClient().deleteMountFile(
             {mount_id: mount.id, path},
-            projectScopedRequest(projectId),
+            {...projectScopedRequest(projectId), ...SINGLE_ATTEMPT},
         )
     } catch (error) {
         rethrow(error, "Couldn't delete")

@@ -1004,7 +1004,7 @@ describe("probeProvider", () => {
 
         expect(fernProbeProvider).toHaveBeenCalledWith(
             {kind: "openai", provider: {key: "sk-one"}},
-            {queryParams: {project_id: "proj-1"}},
+            {queryParams: {project_id: "proj-1"}, maxRetries: 0},
         )
         expect(result?.credential.status).toBe("valid")
         expect(result?.discovery.models).toEqual(["gpt-5.5"])
@@ -1026,7 +1026,7 @@ describe("probeProvider", () => {
         })
         expect(fernProbeProvider).toHaveBeenLastCalledWith(
             {provider: {url: "https://llm.example.com/v1"}, secret_id: "sec-1"},
-            {queryParams: {project_id: "proj-1"}},
+            {queryParams: {project_id: "proj-1"}, maxRetries: 0},
         )
         // Absent, not empty: the stored row names its own kind, and a disagreeing one is a 422.
         expect(fernProbeProvider.mock.lastCall?.[0]).not.toHaveProperty("kind")
@@ -1057,7 +1057,11 @@ describe("probeProvider", () => {
         })
         expect(fernProbeProvider).toHaveBeenLastCalledWith(
             {kind: "openai", provider: {key: "sk-one"}},
-            {queryParams: {project_id: "proj-1"}, abortSignal: controller.signal},
+            {
+                queryParams: {project_id: "proj-1"},
+                maxRetries: 0,
+                abortSignal: controller.signal,
+            },
         )
         controller.abort()
 

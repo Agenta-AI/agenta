@@ -2,7 +2,7 @@ import {useEffect, useRef, type ReactNode} from "react"
 
 import {useT} from "@agenta/i18n"
 import automationsScreensCatalog from "@agenta/i18n/catalogs/automations.screens"
-import {PanePage} from "@agenta/ui/pane"
+import {PanePage, PaneToastProvider} from "@agenta/ui/pane"
 import {useIsPhone} from "@agenta/ui/phone"
 import {useViewStack, type ViewStack} from "@agenta/ui/view-stack"
 
@@ -36,26 +36,29 @@ export const AutomationPage = ({
     const guard = useRef<PageViewStackGuardApi | null>(null)
     const title = t("automations.screens.pageTitle")
     return (
-        <PageLayout
-            workspaceId={workspaceId}
-            projectId={projectId}
-            width="md"
-            title={title}
-            documentContext={documentContext}
-            // Below lg the view's own path is the heading.
-            headClassName="max-lg:hidden"
-            actions={actions}
-            fillBody
-        >
-            {/* The view's own inset sits on the page column's line. */}
-            <div className="-mx-4 flex min-h-0 flex-1 flex-col">
-                <PanePage phone={phone} features={PANE_FEATURES.agentPage}>
-                    <PaneViewStack rootTitle={title} projectId={projectId} guardRef={guard}>
-                        <PageView open={open} onLeave={onLeave} />
-                    </PaneViewStack>
-                </PanePage>
-            </div>
-        </PageLayout>
+        <PaneToastProvider>
+            <PageLayout
+                workspaceId={workspaceId}
+                projectId={projectId}
+                width="md"
+                title={title}
+                documentContext={documentContext}
+                // Below lg the view's own path is the heading.
+                headClassName="max-lg:hidden"
+                actions={actions}
+                fillBody
+                paneToasts
+            >
+                {/* The view's own inset sits on the page column's line. */}
+                <div className="-mx-3 flex min-h-0 flex-1 flex-col">
+                    <PanePage phone={phone} features={PANE_FEATURES.agentPage}>
+                        <PaneViewStack rootTitle={title} projectId={projectId} guardRef={guard}>
+                            <PageView open={open} onLeave={onLeave} />
+                        </PaneViewStack>
+                    </PanePage>
+                </div>
+            </PageLayout>
+        </PaneToastProvider>
     )
 }
 

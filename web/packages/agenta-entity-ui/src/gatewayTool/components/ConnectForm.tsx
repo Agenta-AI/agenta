@@ -41,8 +41,10 @@ export interface ConnectFormInput {
      * is used without asking. Absent, the connection is the project's.
      */
     owners?: ConnectionOwner[]
-    /** The connection exists (its sign-in may still be running): its slug and who owns it. */
+    /** The connection exists and its sign-in, when it has one, ended: its slug and who owns it. */
     onCreated?: (created: CreatedConnection) => void
+    /** The sign-in in the provider's window ended, and the connection is usable. */
+    onSignedIn: () => void
 }
 
 /** The connection a connect form made. */
@@ -64,13 +66,17 @@ function resolveAvailableModes(authSchemes: string[]): AuthMode[] {
     return modes
 }
 
-/** The form state and the connect step. `submit` resolves true once the connection is made. */
+/**
+ * The form state and the connect step. `submit` resolves true once the connection is made, or
+ * "stay" when the provider's window opened: `signingIn` is then true until that window is done.
+ */
 export function useConnectForm({
     integrationKey,
     integrationName,
     authSchemes,
     owners,
     onCreated,
+    onSignedIn,
 }: ConnectFormInput) {
     const toast = usePaneToast()
     const [initialOwner] = useState<ConnectionOwner>(owners?.[0] ?? "project")
@@ -99,7 +105,14 @@ export function useConnectForm({
     const [nameTouched, setNameTouched] = useState(false)
     // An open auth popup's listener and poll; stopped if the form unmounts first.
     const popupCleanupRef = useRef<(() => void) | null>(null)
-    useEffect(() => () => popupCleanupRef.current?.(), [])
+    const mounted = useRef(true)
+    useEffect(() => {
+        mounted.current = true
+        return () => {
+            mounted.current = false
+            popupCleanupRef.current?.()
+        }
+    }, [])
     const [typedName, setTypedName] = useState("")
     // The seed follows the connections count until the author types a name of their own.
     const name = nameTouched ? typedName : seedName
@@ -117,6 +130,29 @@ export function useConnectForm({
         setTypedName(next)
     }, [])
 
+    const latest = useRef({onCreated, onSignedIn})
+    latest.current = {onCreated, onSignedIn}
+    const afterSignIn = useCallback(
+        async (connectionId: string | null | undefined, created: CreatedConnection) => {
+            popupCleanupRef.current = null
+            // A read that fails says nothing about the sign-in; the list shows what it became.
+            const read = connectionId
+                ? await fetchToolConnection(connectionId).catch(() => null)
+                : null
+            invalidateToolConnections()
+            if (!mounted.current) return
+            if (!read?.connection || isConnectionValid(read.connection)) {
+                latest.current.onCreated?.(created)
+                latest.current.onSignedIn()
+                return
+            }
+            // Cancelled: that connection stays pending, so the next try needs a slug of its own.
+            slugSuffixRef.current = randomAlphanumeric(3)
+            setSigningIn(false)
+        },
+        [],
+    )
+
     const submit = useCallback(async (): Promise<ViewSaveResult> => {
         try {
             const result = await createToolConnection(
@@ -132,34 +168,29 @@ export function useConnectForm({
                 owner,
             )
             invalidateToolConnections()
-            onCreated?.({slug, owner})
 
             const redirectUrl = result.connection?.data?.redirect_url
-            if (typeof redirectUrl !== "string" || !redirectUrl) return true
+            if (typeof redirectUrl !== "string" || !redirectUrl) {
+                latest.current.onCreated?.({slug, owner})
+                return true
+            }
             // The provider runs the sign-in (OAuth and API key) in its own window. The form waits
             // until that window is done, then the connection is read once more.
             const connectionId = result.connection?.id
-            const finished = await new Promise<boolean>((resolve) => {
-                popupCleanupRef.current = openToolAuthPopup(redirectUrl, () => resolve(true), toast)
-                // Popup blocked: the sign-in continues in this tab, which leaves the page.
-                if (popupCleanupRef.current) setSigningIn(true)
-                else resolve(false)
-            })
-            popupCleanupRef.current = null
-            setSigningIn(false)
-            if (!finished || !connectionId) return true
-            // A read that fails says nothing about the sign-in; the list shows what it became.
-            const read = await fetchToolConnection(connectionId).catch(() => null)
-            invalidateToolConnections()
-            if (!read?.connection || isConnectionValid(read.connection)) return true
-            // Cancelled: that connection stays pending, so the next try needs a slug of its own.
-            slugSuffixRef.current = randomAlphanumeric(3)
+            popupCleanupRef.current = openToolAuthPopup(
+                redirectUrl,
+                () => void afterSignIn(connectionId, {slug, owner}),
+                toast,
+            )
+            // Popup blocked: the sign-in continues in this tab, which leaves the page.
+            if (!popupCleanupRef.current) return true
+            setSigningIn(true)
             return "stay"
         } catch (error) {
             console.error("[ConnectForm] create connection failed", error)
             return false
         }
-    }, [slug, name, selectedMode, integrationKey, owner, onCreated, toast])
+    }, [slug, name, selectedMode, integrationKey, owner, afterSignIn, toast])
 
     return {
         name,
@@ -229,11 +260,6 @@ export function ConnectFormFields({form}: {form: ConnectFormState}) {
                         </SelectContent>
                     </Select>
                 </Field>
-            ) : null}
-            {form.signingIn ? (
-                <p role="status" className="m-0 text-label text-muted-foreground">
-                    {t("entityUi.connectForm.finishInPopup")}
-                </p>
             ) : null}
         </>
     )

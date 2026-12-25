@@ -48,5 +48,6 @@
     "pickEvent": "イベントのソースを選択",
     "deleteUnnamed": "この自動化は実行されなくなり、一覧から消えます。過去の実行は履歴に残ります。",
     "lastRunAgo": "最終実行 {{time}}",
-    "neverRan": "未実行"
+    "neverRan": "未実行",
+    "new": "新規"
 }

@@ -37,6 +37,8 @@ export interface AgentEditor {
     hasChannel?: boolean
     /** Save the draft as a new version now, through auto-save's own checks. Resolves to whether it saved. */
     saveDraft?: () => Promise<boolean>
+    /** Run one write and save it as a new version at once. False when it did not land, and the write is undone. */
+    saveEdit?: (write: () => boolean) => Promise<boolean>
     /** What the pane may show and change, for an agent whose code owns part of it (the builder). */
     scope?: AgentConfigScope
 }
@@ -63,6 +65,8 @@ export interface AgentConfigWriter {
      * whether it was written: a view's save returns it, so a lost write never closes the view.
      */
     update: (next: (agent: Config) => Config) => boolean
+    /** The Save of a form: `update`, then wait until it is saved. False: the form keeps its edits. */
+    save: (next: (agent: Config) => Config) => Promise<boolean>
 }
 
 export const useAgentConfigWriter = (targetRevisionId: string): AgentConfigWriter => {
@@ -98,5 +102,12 @@ export const useAgentConfigWriter = (targetRevisionId: string): AgentConfigWrite
         },
         [store, editor, revisionId, readOnly],
     )
-    return {agent, schema, revisionId, loaded: Boolean(shown), readOnly, update}
+    const save = useCallback(
+        async (next: (agent: Config) => Config) => {
+            const write = () => update(next)
+            return editor?.saveEdit ? editor.saveEdit(write) : write()
+        },
+        [editor, update],
+    )
+    return {agent, schema, revisionId, loaded: Boolean(shown), readOnly, update, save}
 }

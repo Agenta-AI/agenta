@@ -277,6 +277,24 @@ describe("the answers", () => {
         expect(canSave()).toBe(true)
     })
 
+    it("Update keeps the form of a new connection: its models, its key line and Save", async () => {
+        await render("openai")
+        await paste(field("Paste your OpenAI API key"), "sk-good")
+        const refresh = deferredProbe()
+        await click(button("Update"))
+
+        expect(text()).toContain("Updating the list…")
+        expect(text()).toContain("gpt-5.5")
+        expect(text()).toContain("The key works")
+        expect(text()).not.toContain("Checking the key")
+        expect(canSave()).toBe(true)
+
+        await refresh.resolve(null)
+        expect(text()).toContain("The saved list stays.")
+        expect(text()).toContain("gpt-5.5")
+        expect(canSave()).toBe(true)
+    })
+
     it("a rejected key says so with Check again, and keeps Save disabled", async () => {
         probeMutation.mutateAsync.mockResolvedValueOnce(answer("invalid"))
         await render("openai")
@@ -362,12 +380,12 @@ describe("AWS Bedrock", () => {
             false,
         )
 
-        await type(field("Enter Bedrock API key"), "bedrock-key")
-        await blur(field("Enter Bedrock API key"))
+        await type(field("Paste your Bedrock API key"), "bedrock-key")
+        await blur(field("Paste your Bedrock API key"))
         expect(canSave()).toBe(false)
 
-        await type(field("Enter AWS region"), "us-east-1")
-        await blur(field("Enter AWS region"))
+        await type(field("us-east-1"), "us-east-1")
+        await blur(field("us-east-1"))
         expect(canSave()).toBe(true)
         await act(async () => {
             await saveState?.submit()

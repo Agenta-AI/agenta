@@ -39,6 +39,7 @@
     "addAccount": "Ajouter le compte",
     "addAsAnotherAccount": "Ajouter comme autre compte",
     "pickAnotherCategory": "Choisissez une autre catégorie.",
-    "noCategoriesMatch": "Aucune catégorie ne correspond",
-    "oldFormat": "Ancien format"
+    "noCategoriesMatch": "Aucune catégorie ne correspond à « {{query}} »",
+    "oldFormat": "Ancien format",
+    "searchCategories": "Rechercher des catégories"
 }

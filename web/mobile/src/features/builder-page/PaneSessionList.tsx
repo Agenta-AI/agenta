@@ -2,7 +2,7 @@ import {useT} from "@agenta/i18n"
 import agentSidebarCatalog from "@agenta/i18n/catalogs/agentSidebar"
 import builderPageCatalog from "@agenta/i18n/catalogs/builder.page"
 import {sessionRowVm} from "@agenta/sessions/row"
-import {timeAgo} from "@agenta/shared/utils"
+import {timeAgo, firstReadFailed} from "@agenta/shared/utils"
 import {EmptyRow, IconTile, ListGroup, ListRow, ListRowSkeleton} from "@agenta/ui/composed"
 import {PaneBody, PaneInnerView} from "@agenta/ui/pane"
 import {ChatCircle, Plus, WarningCircle} from "@phosphor-icons/react"
@@ -30,11 +30,11 @@ export const PaneSessionList = ({
     const t = useT(builderPageCatalog, agentSidebarCatalog)
     const {query, sessions} = pick
     let rows
-    if (sessions.length === 0 && query.isPending)
+    if (sessions.length === 0 && query.isPending && !firstReadFailed(query))
         rows = Array.from({length: SKELETON_ROWS}, (_, index) => (
             <ListRowSkeleton key={index} index={index} />
         ))
-    else if (sessions.length === 0 && query.isError)
+    else if (sessions.length === 0 && (query.isError || firstReadFailed(query)))
         rows = (
             <ListRow
                 mark={<WarningCircle aria-hidden />}

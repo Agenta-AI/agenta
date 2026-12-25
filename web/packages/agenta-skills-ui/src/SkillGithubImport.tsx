@@ -1,6 +1,7 @@
 import {useT} from "@agenta/i18n"
 import skillsEditorCatalog from "@agenta/i18n/catalogs/skills.editor"
 import {Banner, EmptyBlock, InputAffix, ListGroupSkeleton, LoadingButton} from "@agenta/ui/composed"
+import {cn} from "@agenta/ui/styles"
 import {Field} from "@agenta/ui/ui"
 import {CompassIcon, GithubLogoIcon, ShieldCheckIcon} from "@phosphor-icons/react"
 
@@ -22,7 +23,10 @@ export function SkillGithubImport({flow}: {flow: GithubImport}) {
           )
         : []
     return (
-        <div className="flex min-w-0 flex-col gap-4" inert={importing}>
+        <div
+            className={cn("flex min-w-0 flex-col gap-4", importing && "opacity-50")}
+            inert={importing}
+        >
             <form
                 className="flex flex-col gap-2"
                 onSubmit={(event) => {
@@ -32,6 +36,7 @@ export function SkillGithubImport({flow}: {flow: GithubImport}) {
             >
                 <Field
                     label={t("skills.editor.repoLink")}
+                    tooltip={t("skills.editor.repoLinkHint")}
                     error={scan.kind === "invalid" ? t("skills.editor.notARepo") : undefined}
                 >
                     <InputAffix

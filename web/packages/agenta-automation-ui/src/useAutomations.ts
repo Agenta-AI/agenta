@@ -13,8 +13,10 @@ import {
     workflowRevisionsQueryAtomFamily,
     type Workflow,
 } from "@agenta/entities/workflow"
+import {firstReadFailed} from "@agenta/shared/utils"
 import {atom, useAtomValue} from "jotai"
 
+import {matchesAutomationSearch} from "./automationListView"
 import {agentBindingLookup, toAutomation, type Automation} from "./automationModel"
 
 /**
@@ -32,14 +34,16 @@ export const useAutomations = (search?: string) => {
     const {
         schedules,
         isLoading: schedulesLoading,
-        isFetching: schedulesFetching,
+        failed: schedulesFailed,
+        retrying: schedulesRetrying,
         error: schedulesError,
         refetch: refetchSchedules,
     } = useTriggerSchedules()
     const {
         subscriptions,
         isLoading: subscriptionsLoading,
-        isFetching: subscriptionsFetching,
+        failed: subscriptionsFailed,
+        retrying: subscriptionsRetrying,
         error: subscriptionsError,
         refetch: refetchSubscriptions,
     } = useTriggerSubscriptions()
@@ -72,14 +76,10 @@ export const useAutomations = (search?: string) => {
             }))
             .sort((a, b) => (b.raw.created_at ?? "").localeCompare(a.raw.created_at ?? ""))
 
-        const term = search?.trim().toLowerCase()
+        const term = search?.trim()
         if (!term) return merged
         return merged.filter((automation) =>
-            [
-                automation.name,
-                automation.description,
-                agentNames.get(automation.agentId ?? "") ?? "",
-            ].some((field) => field.toLowerCase().includes(term)),
+            matchesAutomationSearch(automation, term, agentNames.get(automation.agentId ?? "")),
         )
     }, [agentNames, resolveAgentId, schedules, search, subscriptions])
 
@@ -92,7 +92,9 @@ export const useAutomations = (search?: string) => {
     return {
         automations,
         isLoading: schedulesLoading || subscriptionsLoading,
-        isFetching: schedulesFetching || subscriptionsFetching,
+        /** A list did not load. Stays true while Retry runs, so test it before `isLoading`. */
+        failed: schedulesFailed || subscriptionsFailed,
+        retrying: schedulesRetrying || subscriptionsRetrying || bindings.retrying,
         error: schedulesError ?? subscriptionsError,
         refetch,
         agentNames,
@@ -135,12 +137,14 @@ function useBoundAgentIds(schedules: TriggerSchedule[], subscriptions: TriggerSu
                 const ids = new Map<string, string | null>()
                 const failed = new Map<string, () => unknown>()
                 let pending = false
+                let retrying = false
                 for (const {kind, id} of lookups.values()) {
                     let revisionId: string | null = id
                     if (kind === "variant") {
                         const query = get(workflowRevisionsQueryAtomFamily(id))
-                        if (query.isError) {
+                        if (query.isError || firstReadFailed(query)) {
                             failed.set(id, query.refetch)
+                            retrying ||= query.isFetching
                             continue
                         }
                         if (query.isPending) {
@@ -155,8 +159,9 @@ function useBoundAgentIds(schedules: TriggerSchedule[], subscriptions: TriggerSu
                         }
                     }
                     const revision = get(workflowQueryAtomFamily(revisionId))
-                    if (revision.isError) {
+                    if (revision.isError || firstReadFailed(revision)) {
                         failed.set(id, revision.refetch)
+                        retrying ||= revision.isFetching
                         continue
                     }
                     if (revision.isPending) {
@@ -165,7 +170,7 @@ function useBoundAgentIds(schedules: TriggerSchedule[], subscriptions: TriggerSu
                     }
                     ids.set(id, revision.data?.workflow_id ?? null)
                 }
-                return {ids, failed, pending}
+                return {ids, failed, pending, retrying}
             }),
         [lookups],
     )
@@ -188,6 +193,7 @@ function useBoundAgentIds(schedules: TriggerSchedule[], subscriptions: TriggerSu
         resolveAgentId,
         pending: resolved.pending,
         failed: failed.size > 0,
+        retrying: resolved.retrying,
         hasFailed,
         retry,
     }

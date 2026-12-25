@@ -222,8 +222,8 @@ const SecretRow = ({
                 title={envVar}
                 mono
                 tooltip={perPerson ? undefined : secretName}
-                end={badge ? {kind: "badge", badge, hoverAction: remove} : undefined}
-                actions={!badge && remove ? [remove] : undefined}
+                end={badge && {kind: "badge", badge}}
+                actions={remove && [remove]}
                 disabledReason={editable ? blockedReason : undefined}
                 onOpen={editable ? () => openAttach(envVar) : undefined}
             />

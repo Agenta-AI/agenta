@@ -15,6 +15,7 @@ import {
     isUserSecretBinding,
     personalAccountsAccessAtom,
     personalNamedSecretsAtom,
+    personalSecretsQueryAtom,
     useVaultSecret,
     type AgentSecretBinding,
     type NamedSecretRow,
@@ -24,7 +25,9 @@ import {useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import accountsCatalog from "@agenta/i18n/catalogs/entityUi.accounts"
 import secretAttachmentCatalog from "@agenta/i18n/catalogs/entityUi.secretAttachment"
+import settingsSecretsCatalog from "@agenta/i18n/catalogs/settings.secrets"
 import type {OwnerKind} from "@agenta/shared/types"
+import {firstReadFailed} from "@agenta/shared/utils"
 import {useAtomValue} from "jotai"
 
 import {personalTextSecrets} from "../../accounts/personalAccounts"
@@ -39,6 +42,7 @@ import {
     suggestedAgentSecretEnv,
     type AgentSecretRequestSeed,
 } from "../agentSecretRules"
+import {credentialsErrorText} from "../credentialsErrorText"
 import {useSecretForm, type SavedSecret, type SecretFormController} from "../SecretForm"
 
 import {
@@ -93,9 +97,17 @@ export interface SecretAttachFormOptions {
     onAttached?: (result: {credential: AgentSecretBinding; revisionId: string}) => void
 }
 
+/** The list could not load: nothing of it ("all"), or only the person's own secrets ("own"). */
+export interface SecretListFailure {
+    missing: "all" | "own"
+    retrying: boolean
+    onRetry: () => void
+}
+
 export interface SecretAttachForm {
     entries: SecretListEntry[]
     loading: boolean
+    listFailure: SecretListFailure | null
     /** The opening choice waits for the vault: the skeleton to draw meanwhile, else null. */
     skeleton: {creating: boolean; owner: boolean} | null
     selected: string
@@ -139,10 +151,11 @@ export const useSecretAttachForm = ({
     commitBinding,
     onAttached,
 }: SecretAttachFormOptions): SecretAttachForm => {
-    const t = useT(secretAttachmentCatalog, accountsCatalog, commonCatalog)
-    const {namedSecrets, loading, mutate: refetchVault} = useVaultSecret()
+    const t = useT(secretAttachmentCatalog, accountsCatalog, commonCatalog, settingsSecretsCatalog)
+    const {namedSecrets, loading, loadFailed, fetching, mutate: refetchVault} = useVaultSecret()
     const access = useAtomValue(personalAccountsAccessAtom)
     const ownRows = useAtomValue(personalNamedSecretsAtom)
+    const ownQuery = useAtomValue(personalSecretsQueryAtom)
     // The vault list holds the project's and the organization's secrets: both are "Everyone".
     const projectSecrets = useMemo(
         () =>
@@ -306,13 +319,14 @@ export const useSecretAttachForm = ({
     // Opening choice, once the vault has loaded: the matching secret, else a new one when there
     // is nothing to pick from.
     useEffect(() => {
-        if (!open || loading || !vaultFresh || choiceMade.current || editingOwn) return
+        if (!open || loading || loadFailed || !vaultFresh || choiceMade.current || editingOwn)
+            return
         const match = matchRequestedSecret(projectSecrets, request)
         if (match?.slug) selectValue(sharedSecretValue(match.slug), false)
         else if (canCreate && projectSecrets.length === 0 && ownSecrets.length === 0)
             selectValue(NEW_SECRET, false)
         else choiceMade.current = true
-    }, [open, loading, vaultFresh, projectSecrets, ownSecrets])
+    }, [open, loading, loadFailed, vaultFresh, projectSecrets, ownSecrets])
 
     const choice = readSecretChoice(selected)
     const creating = choice.kind === "new"
@@ -345,9 +359,7 @@ export const useSecretAttachForm = ({
             return "attached"
         } catch (cause) {
             const reason =
-                cause instanceof Error
-                    ? cause.message
-                    : t("entityUi.secretAttachment.couldNotAttach")
+                credentialsErrorText(cause) ?? t("entityUi.secretAttachment.couldNotAttach")
             setFailure({kind: "attach", reason, saved})
             return "failed"
         }
@@ -372,6 +384,7 @@ export const useSecretAttachForm = ({
     })
 
     const missingReason = (): string | null => {
+        if (loadFailed) return t("settings.secrets.loadFailed")
         if (creating && createController.blocked !== null) return createController.blocked
         if (choice.kind === "none") return t("entityUi.secretAttachment.selectSecret")
         if (envError === "invalid") return t("entityUi.secretAttachment.envInvalid")
@@ -419,16 +432,30 @@ export const useSecretAttachForm = ({
     // With nothing cached to pick from, the opening choice is most likely a new secret.
     const guessCreating = canCreate && entries.length === 0
     const skeleton =
-        open && !choiceMade.current && !editingOwn && (loading || !vaultFresh)
+        open && !loadFailed && !choiceMade.current && !editingOwn && (loading || !vaultFresh)
             ? {
                   creating: guessCreating,
                   owner: guessCreating && (owners?.length ?? 0) > 1,
               }
             : null
 
+    const listFailure = (): SecretListFailure | null => {
+        if (loadFailed)
+            return {missing: "all", retrying: fetching, onRetry: () => void refetchVault()}
+        // With no right to own secrets the read is refused, which is not a failure.
+        if (access === "error" || (access === "loading" && firstReadFailed(ownQuery)))
+            return {
+                missing: "own",
+                retrying: ownQuery.isFetching,
+                onRetry: () => void ownQuery.refetch(),
+            }
+        return null
+    }
+
     return {
         entries,
         loading,
+        listFailure: listFailure(),
         skeleton,
         selected,
         choice,

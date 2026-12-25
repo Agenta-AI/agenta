@@ -240,7 +240,7 @@ export function useSecretForm(options: UseSecretFormOptions): SecretFormControll
     const duplicateKeys = duplicateRowKeys(kvRows)
     const blockedReason = (): string | null => {
         if (!name.trim()) return t("entityUi.secretForm.missingName")
-        if (slugError) return t("entityUi.secretForm.nameTaken")
+        if (slugError) return slugError
         if (!isText && duplicateKeys.size > 0) return t("entityUi.secretForm.duplicateKeys")
         if (!isText && kvRows.some(isNumberMissing)) return t("entityUi.secretForm.invalidNumber")
         if (value.kind === "incomplete") return t("entityUi.secretForm.missingValue")
@@ -283,10 +283,9 @@ export function useSecretForm(options: UseSecretFormOptions): SecretFormControll
             const status = (error as {statusCode?: number})?.statusCode
             console.error("Secret save failed", {status})
             if (status !== 409) return {kind: "failed"}
-            const reason = extractApiErrorMessage(error)
             // A taken slug is the one refusal the person can fix here: show it on the slug (#6928).
-            if (isEditing) return {kind: "failed", reason}
-            setSlugError(reason)
+            if (isEditing) return {kind: "failed", reason: extractApiErrorMessage(error)}
+            setSlugError(t("entityUi.secretForm.nameTaken"))
             return {kind: "slug-taken"}
         } finally {
             setSaving(false)

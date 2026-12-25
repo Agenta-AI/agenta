@@ -30,6 +30,7 @@ const ENTRY = {
 const DESCRIPTION = 'textarea[placeholder="When the agent should use this skill"]'
 
 const onReplace = vi.fn((_next: Record<string, unknown>) => true)
+const onSave = vi.fn(async (_next: Record<string, unknown>) => true)
 
 const view = defineView<Pick<AgentOnlySkillBodyProps, "entry">>({
     id: "test.skill",
@@ -40,6 +41,7 @@ const view = defineView<Pick<AgentOnlySkillBodyProps, "entry">>({
             title="Skill"
             access="edit"
             onReplace={onReplace}
+            onSave={onSave}
         />
     ),
 })
@@ -61,6 +63,7 @@ const open = async (entry: Record<string, unknown> = ENTRY) => {
 
 beforeEach(() => {
     onReplace.mockClear()
+    onSave.mockClear()
     createSkill.mockReset()
 })
 
@@ -68,7 +71,7 @@ it("Save writes the changed field and keeps every key the editor does not show",
     await open()
     await type(DESCRIPTION, "Triage every new ticket")
     await press("Save")
-    expect(onReplace).toHaveBeenCalledExactlyOnceWith({
+    expect(onSave).toHaveBeenCalledExactlyOnceWith({
         ...ENTRY,
         description: "Triage every new ticket",
     })

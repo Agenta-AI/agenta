@@ -96,6 +96,7 @@ export function subagentBridge(options: SubagentBridgeOptions = {}): WorkflowRef
         enabled: true,
         workflows: AGENTS,
         workflowsLoading: false,
+        workflowsFailure: null,
         activate: noop,
         resolveInputSchema: async () => null,
         // Stable per set of slugs, as the real query atoms are.

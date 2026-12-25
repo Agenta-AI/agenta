@@ -2,7 +2,7 @@ import {Suspense, useCallback, useRef, useState} from "react"
 
 import {useT, type CatalogKey} from "@agenta/i18n"
 import channelsPanelCatalog from "@agenta/i18n/catalogs/channels.panel"
-import {message} from "@agenta/ui/app-message"
+import {usePaneToast} from "@agenta/ui/pane"
 import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Spinner} from "@agenta/ui/ui"
 import {ViewStep} from "@agenta/ui/view-stack"
 import {Broadcast, ChatCircleText, Code} from "@phosphor-icons/react"
@@ -184,6 +184,7 @@ export const useChannelPanel = ({
     onAgentChange,
 }: UseChannelPanelOptions) => {
     const t = useT(channelsPanelCatalog)
+    const toast = usePaneToast()
     const agentName = agentNameOption ?? t("channels.panel.yourAgent")
     const workspaceName = workspaceNameOption ?? t("channels.panel.yourWorkspace")
     const [stack, setStack] = useState<ChannelsRoute[]>([])
@@ -331,7 +332,10 @@ export const useChannelPanel = ({
                 !agentConnectionsOf(next, platform).some((c) => c.connectionId === connectionId)
             if (!gone) throw failure
         }
-        message.success(t("channels.panel.disconnected", {platform: platformLabel(platform)}))
+        toast.show({
+            kind: "success",
+            text: t("channels.panel.disconnected", {platform: platformLabel(platform)}),
+        })
         if (stack.length > 1) {
             setDirection(-1)
             setStack((s) => s.slice(0, -1))

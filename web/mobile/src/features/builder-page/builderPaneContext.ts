@@ -11,6 +11,8 @@ export interface BuilderPaneApi {
      * other link, which stays the browser's.
      */
     openLink: (href: string) => (() => void) | null
+    /** A view covers the tab on screen, or left it. */
+    onViewOpen: (open: boolean) => void
 }
 
 export const BuilderPaneContext = createContext<BuilderPaneApi | null>(null)

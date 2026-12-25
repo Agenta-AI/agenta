@@ -93,13 +93,14 @@ export const AutomationRunsSection = ({
                     end={{kind: "control", node: <AutomationRunStatusBadge delivery={newest} />}}
                     onOpen={() => onOpenRun(newest)}
                 />
-            ) : recent.isLoading ? (
-                <ListRowSkeleton lines={2} end />
-            ) : recent.error ? (
+            ) : recent.failed ? (
                 <LoadErrorRow
                     text={t("automations.editor.loadLastRunFailed")}
                     onRetry={() => void recent.refetch()}
+                    retrying={recent.retrying}
                 />
+            ) : recent.isLoading ? (
+                <ListRowSkeleton lines={2} end />
             ) : null}
             <ListRow
                 mark={

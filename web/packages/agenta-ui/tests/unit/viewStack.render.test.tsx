@@ -408,7 +408,7 @@ describe("ViewStackHost", () => {
         type("skill", "edited")
         answer("Save")
         // The failure is a toast that stays, with Retry.
-        await screen.findByText("Couldn't save the change. Try again.")
+        await screen.findByText("Could not save your changes.")
         expect((screen.getByLabelText("field skill") as HTMLInputElement).value).toBe("edited")
         ok = true
         answer("Retry")
@@ -555,8 +555,8 @@ describe("ViewStackHost", () => {
             false,
         )
         type("skill", "invalid")
-        expect((screen.getByRole("button", {name: "Save"}) as HTMLButtonElement).disabled).toBe(
-            true,
+        expect(screen.getByRole("button", {name: "Save"}).getAttribute("aria-disabled")).toBe(
+            "true",
         )
     })
 
@@ -637,6 +637,10 @@ describe("ViewStackHost", () => {
         type("automation", "edited again")
         fireEvent.click(crumb("Agent"))
         await screen.findByTestId("unsaved-changes-dialog")
+        // Without a line of its own, the dialog names the view.
+        expect(
+            screen.getByText("If you discard them, your changes to automation are lost."),
+        ).toBeTruthy()
         answer("Save changes")
         await waitFor(() => expect(screen.queryByLabelText("field automation")).toBeNull())
         expect(save).toHaveBeenCalledTimes(2)

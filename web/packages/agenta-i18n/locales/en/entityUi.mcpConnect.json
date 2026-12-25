@@ -58,5 +58,6 @@
     "onThisAgent": "On this agent",
     "tryAnotherName": "Try another name.",
     "reachable": "Reachable",
-    "copied": "Copied"
+    "copied": "Copied",
+    "hideResponse": "Hide response"
 }

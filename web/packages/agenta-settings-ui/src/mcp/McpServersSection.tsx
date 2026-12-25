@@ -38,6 +38,7 @@ import settingsMcpCatalog from "@agenta/i18n/catalogs/settings.mcp"
 import settingsSharedCatalog from "@agenta/i18n/catalogs/settings.shared"
 import {getSettingsSidebarIcon} from "@agenta/settings"
 import {projectIdAtom} from "@agenta/shared/state"
+import {serverErrorMessage} from "@agenta/shared/utils"
 import {McpServerMark} from "@agenta/ui/agent-icon"
 import {message} from "@agenta/ui/app-message"
 import {StatusIndicator} from "@agenta/ui/components/presentational"
@@ -321,7 +322,7 @@ export default function McpServersSection({
                     await disconnect(endpoint.id as string)
                 } catch (error) {
                     message.error(
-                        (error as Error)?.message || tNow("settings.mcp.disconnectFailed"),
+                        serverErrorMessage(error) ?? tNow("settings.mcp.disconnectFailed"),
                     )
                 }
             }
@@ -352,7 +353,7 @@ export default function McpServersSection({
                     await deleteEndpoint(endpoint.id as string)
                     setViewing(null)
                 } catch (error) {
-                    message.error((error as Error)?.message || tNow("settings.mcp.removeFailed"))
+                    message.error(serverErrorMessage(error) ?? tNow("settings.mcp.removeFailed"))
                 }
             }
             if (!confirm) return void run()

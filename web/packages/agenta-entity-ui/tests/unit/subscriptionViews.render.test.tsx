@@ -24,6 +24,7 @@ import {
     findCurrentCrumb,
     keyDown,
     waitFor,
+    isOff,
 } from "./domHelpers"
 
 const fx = vi.hoisted(() => ({
@@ -413,11 +414,11 @@ describe("Claude token view", {timeout: 30_000}, () => {
             expect(text).toContain(part)
         }
         const field = document.querySelector("textarea") as HTMLTextAreaElement
-        expect(button("Connect")?.disabled).toBe(true)
+        expect(isOff(button("Connect"))).toBe(true)
         await change(field, "sk-ant-api03-abc")
-        expect(button("Connect")?.disabled).toBe(true)
+        expect(isOff(button("Connect"))).toBe(true)
         await change(field, "sk-ant-oat01-abc")
-        await waitFor(() => expect(button("Connect")?.disabled).toBe(false))
+        await waitFor(() => expect(isOff(button("Connect"))).toBe(false))
         // Enter stores nothing: Connect is the one save path.
         await keyDown(field, "Enter")
         expect(fx.tokens).toEqual([])

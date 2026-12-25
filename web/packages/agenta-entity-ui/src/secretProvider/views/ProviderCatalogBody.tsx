@@ -20,6 +20,7 @@ import commonCatalog from "@agenta/i18n/catalogs/common"
 import providerDrawerCatalog from "@agenta/i18n/catalogs/entityUi.providerDrawer"
 import providerListCatalog from "@agenta/i18n/catalogs/entityUi.providerList"
 import settingsProvidersCatalog from "@agenta/i18n/catalogs/settings.providers"
+import {firstReadFailed} from "@agenta/shared/utils"
 import {
     Banner,
     EmptyBlock,
@@ -83,7 +84,8 @@ export const ProviderCatalogBody = ({
         () => buildModelProviderList({connections, builtinEndpoints, promptsOnly}),
         [connections, builtinEndpoints, promptsOnly],
     )
-    const failed = vault.isError && !connections.length
+    const readFailed = firstReadFailed(vault)
+    const failed = readFailed && !connections.length
     const term = query.trim()
 
     const groups = useMemo(() => {
@@ -161,7 +163,7 @@ export const ProviderCatalogBody = ({
             .filter((group) => group.rows.length)
     }, [connections, list, open, promptsOnly, term, t])
 
-    if (vault.isPending) return <ProviderCatalogSkeleton />
+    if (vault.isPending && !readFailed) return <ProviderCatalogSkeleton />
 
     const search: GroupLabelSearch = {
         value: query,

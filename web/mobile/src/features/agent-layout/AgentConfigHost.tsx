@@ -13,7 +13,7 @@ import {useT, type CatalogKey} from "@agenta/i18n"
 import agentDrivesCatalog from "@agenta/i18n/catalogs/entityUi.agentDrives"
 import agentTemplateCatalog from "@agenta/i18n/catalogs/entityUi.agentTemplate"
 import secretViewsCatalog from "@agenta/i18n/catalogs/entityUi.secretViews"
-import {flushAgentAutoCommitAtom} from "@agenta/playground/agent-auto-commit"
+import {flushAgentAutoCommitAtom, saveAgentEditAtom} from "@agenta/playground/agent-auto-commit"
 import {useIsPanePhone} from "@agenta/ui/pane"
 import {useSystemBack, ViewStackHost, type ViewSectionCrumb} from "@agenta/ui/view-stack"
 import {useSetAtom} from "jotai"
@@ -100,6 +100,7 @@ export const AgentConfigHost = ({
         currentRevision.current = revisionId
     }, [revisionId])
     const flushAutoCommit = useSetAtom(flushAgentAutoCommitAtom)
+    const saveEdit = useSetAtom(saveAgentEditAtom)
     const editor = useMemo<AgentEditor | null>(
         () =>
             revisionId
@@ -110,10 +111,12 @@ export const AgentConfigHost = ({
                       currentRevisionId: () => currentRevision.current ?? revisionId,
                       saveDraft: () =>
                           flushAutoCommit({revisionId: currentRevision.current ?? revisionId}),
+                      saveEdit: (write) =>
+                          saveEdit({revisionId: currentRevision.current ?? revisionId, write}),
                       ...(scope ? {scope} : {}),
                   }
                 : null,
-        [revisionId, readOnly, hasChannel, scope, flushAutoCommit],
+        [revisionId, readOnly, hasChannel, scope, flushAutoCommit, saveEdit],
     )
     const t = useT(agentTemplateCatalog, secretViewsCatalog, agentDrivesCatalog)
     const rootRef = useRef<HTMLDivElement>(null)

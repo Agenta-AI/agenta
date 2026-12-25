@@ -31,8 +31,8 @@ export interface SubagentOption {
 export type SubagentLoad =
     | {kind: "loading"}
     | {kind: "ready"}
-    /** `failed` agents are not in the list; with an empty list, none loaded. */
-    | {kind: "partial"; failed: number; onRetry: () => void}
+    /** These agents are not in the list; "all": the list itself did not load. */
+    | {kind: "failed"; agents: number | "all"; retrying?: boolean; onRetry: () => void}
 
 export interface AddSubagentListProps {
     /** Every agent in the project, minus the one being edited. */
@@ -161,17 +161,23 @@ export function AddSubagentList({options, load, onAdd, onRemove}: AddSubagentLis
     const others = visible.filter((option) => !option.added)
     const noMatch = !loading && options.length > 0 && visible.length === 0
     const showAdded = !loading && added.length > 0
-    const partial = load.kind === "partial" ? load : null
+    const failure = load.kind === "failed" ? load : null
 
-    const notice = partial ? (
+    const notice = failure ? (
         <div className="pb-2">
             <Banner
                 tone="warning"
-                actions={[{label: t("common.retry"), onSelect: partial.onRetry}]}
+                actions={[
+                    {
+                        label: t("common.retry"),
+                        busy: failure.retrying,
+                        onSelect: failure.onRetry,
+                    },
+                ]}
             >
-                {options.length === 0
+                {failure.agents === "all" || options.length === 0
                     ? t("entityUi.addSubagent.noneLoaded")
-                    : t("entityUi.addSubagent.agentsNotLoaded", {count: partial.failed})}
+                    : t("entityUi.addSubagent.agentsNotLoaded", {count: failure.agents})}
             </Banner>
         </div>
     ) : null

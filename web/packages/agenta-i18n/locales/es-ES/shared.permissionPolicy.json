@@ -1,10 +1,10 @@
 {
     "allowAll": "Permitir todo",
-    "allowAllHelp": "Todas las herramientas se ejecutan sin preguntar",
+    "allowAllHelp": "Todas las herramientas se ejecutan sin preguntar.",
     "allowReads": "Permitir lecturas",
-    "allowReadsHelp": "Las lecturas se ejecutan; las escrituras preguntan",
-    "ask": "Preguntar",
-    "askHelp": "Una persona aprueba cada llamada a herramienta",
+    "allowReadsHelp": "Las lecturas se ejecutan. Las escrituras preguntan antes.",
     "denyAll": "Denegar todo",
-    "denyAllHelp": "Se rechaza cada llamada a herramienta"
+    "denyAllHelp": "Se rechaza cada llamada a una herramienta.",
+    "askAll": "Preguntar en todas",
+    "askAllHelp": "Apruebas cada llamada a una herramienta."
 }

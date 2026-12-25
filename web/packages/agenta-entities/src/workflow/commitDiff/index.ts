@@ -12,7 +12,7 @@ export {
     parseGatewayConnectionItemKey,
     type AgentItemKind,
 } from "./identity"
-export {hasUnnamedGatewayAccount} from "./gatewayAccounts"
+export {unnamedGatewayAccounts} from "./gatewayAccounts"
 export {classifyAgentChanges} from "./classify"
 export {
     applyRevisionDelta,

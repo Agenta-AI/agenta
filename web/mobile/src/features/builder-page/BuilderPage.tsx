@@ -13,6 +13,7 @@ import agentLayoutHeaderCatalog from "@agenta/i18n/catalogs/agentLayout.header"
 import builderPageCatalog from "@agenta/i18n/catalogs/builder.page"
 import builderPanelCatalog from "@agenta/i18n/catalogs/builder.panel"
 import {userAtom} from "@agenta/shared/state"
+import {firstReadFailed} from "@agenta/shared/utils"
 import {
     PaneBar,
     PaneFeaturesProvider,
@@ -29,6 +30,8 @@ import {
 import {ArrowSquareOut, ArrowsLeftRight, Eye, EyeSlash, SidebarSimple} from "@phosphor-icons/react"
 import type {UIMessage} from "ai"
 import {useAtomValue, useStore} from "jotai"
+
+import {PageTitle} from "@/components/PageTitle"
 
 import {PANE_FEATURES} from "../agent-layout/paneFeatures"
 import {useConfigSaveStatus} from "../agent-layout/useConfigSaveStatus"
@@ -82,8 +85,6 @@ import type {BuilderSettingsSection} from "./SettingsTabRoot"
 import {TabMark} from "./tabKindIcons"
 import {useBuilderTabs} from "./useBuilderTabs"
 import {usePrivateAgents} from "./usePrivateAgents"
-
-import {PageTitle} from "@/components/PageTitle"
 
 /** The chat keeps at least this width beside the pane, in px. */
 const CHAT_MIN_WIDTH = 320
@@ -257,9 +258,7 @@ const BuilderPageBody = ({
     const title = (routeChatId && header.data?.name?.trim()) || t("builder.page.newChat")
 
     let chat
-    if (builder.isPending || !userId)
-        chat = routeChatId ? <ChatLoading /> : <BuilderChatLoading actions="chips" />
-    else if (!builderRevisionId)
+    if (firstReadFailed(builder) || (!builder.isPending && !builderRevisionId))
         chat = (
             <ChatUnreachable
                 title={t("builder.panel.unreachable")}
@@ -267,6 +266,8 @@ const BuilderPageBody = ({
                 retrying={builder.isFetching}
             />
         )
+    else if (!builderRevisionId || !userId)
+        chat = routeChatId ? <ChatLoading /> : <BuilderChatLoading actions="chips" />
     else
         chat = (
             <BuilderPageChat
@@ -304,6 +305,7 @@ const BuilderPageBody = ({
         if (homeFor.sessionId !== sessionId || tabs.state.active) setPaneHome(false)
     }
     const showHome = paneHome || !activeTab
+    const home = useRef<HTMLDivElement>(null)
     const paneOpen = (Boolean(activeTab) || paneHome) && (phone ? phonePane : !layout.hidden)
     const paneKind = usePaneMode({full: paneOpen && !phone && layout.fullScreen && !showHome})
     const paneFull = paneKind === "page"
@@ -426,6 +428,8 @@ const BuilderPageBody = ({
     useEffect(() => {
         if (fileRequest) void openFilesRef.current()
     }, [fileRequest])
+    // On a phone an open view is a screen of its own: its header is the only one.
+    const [viewOpen, setViewOpen] = useState(false)
     const paneApi = useMemo<BuilderPaneApi>(
         () => ({
             openModelProviders: (section?: BuilderSettingsSection) =>
@@ -436,6 +440,7 @@ const BuilderPageBody = ({
                 const agentId = agentIdOfLink(href, projectId, window.location.origin)
                 return agentId ? () => void showAgentRef.current({id: agentId, name: ""}) : null
             },
+            onViewOpen: setViewOpen,
         }),
         [projectId],
     )
@@ -495,8 +500,11 @@ const BuilderPageBody = ({
             onCloseTab={async (key) => {
                 if (key === shownKey && !(await leaveActiveTab())) return
                 // The last tab closed: the pane stays open on its home list.
-                if (tabs.state.tabs.length === 1) setPaneHome(true)
+                const last = tabs.state.tabs.length === 1
+                if (last) setPaneHome(true)
                 tabs.close(key)
+                if (last)
+                    requestAnimationFrame(() => home.current?.querySelector("button")?.focus())
             }}
             add={
                 showHome
@@ -593,9 +601,9 @@ const BuilderPageBody = ({
     )
 
     const pane = (
-        <PaneShell bar={bar}>
+        <PaneShell bar={phone && viewOpen ? null : bar}>
             {showHome || !activeTab ? (
-                <div className="ag-pane-swap min-h-0 flex-1">
+                <div ref={home} className="ag-pane-swap min-h-0 flex-1">
                     <BuilderPaneHome
                         tabs={tabs.state.tabs}
                         label={label}

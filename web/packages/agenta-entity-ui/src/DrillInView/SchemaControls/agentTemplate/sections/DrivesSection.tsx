@@ -20,7 +20,9 @@ import commonCatalog from "@agenta/i18n/catalogs/common"
 import agentDrivesCatalog from "@agenta/i18n/catalogs/entityUi.agentDrives"
 import configItemsCatalog from "@agenta/i18n/catalogs/entityUi.configItems"
 import integrationViewsCatalog from "@agenta/i18n/catalogs/entityUi.integrationViews"
+import settingsDrivesCatalog from "@agenta/i18n/catalogs/settings.drives"
 import {
+    Banner,
     EmptyRow,
     IconTile,
     ListRow,
@@ -38,7 +40,7 @@ import {usePhoneSections} from "../phoneSections"
 import {loadingRows} from "./loadingRows"
 import type {SectionResult} from "./types"
 
-const tNow = createT(commonCatalog, agentDrivesCatalog)
+const tNow = createT(commonCatalog, agentDrivesCatalog, settingsDrivesCatalog)
 const DOCS_HREF = "https://docs.agenta.ai/reference/agents/files-and-attachments"
 
 /** One drive the agent lists. `mount` is null while it loads and when it is not available. */
@@ -59,6 +61,8 @@ export interface AgentDriveRows {
     /** The home drive of a configuration without a `drives` list, which the first attach keeps:
      * null when it has none, undefined while the lookup is in flight or failed. */
     legacyHomeSlug: string | null | undefined
+    /** The home drive of a legacy configuration did not load, so the rows are unknown. */
+    failure: {retrying: boolean; onRetry: () => void} | null
 }
 
 /** The rows of the agent's drives, the home drive first when the configuration names one. */
@@ -91,6 +95,10 @@ export const useAgentDriveRows = (
                 : [],
             loading: state.isPending || namesLoading,
             legacyHomeSlug: state.isPending || state.isError ? undefined : (home?.slug ?? null),
+            failure:
+                state.isError && !home
+                    ? {retrying: state.isFetching, onRetry: state.refetch}
+                    : null,
         }
     }
     const known = !state.isPending && !state.isError
@@ -106,7 +114,7 @@ export const useAgentDriveRows = (
     })
     // The home drive first, as the files pane shows it.
     rows.sort((a, b) => Number(b.home) - Number(a.home))
-    return {rows, loading: state.isPending || namesLoading, legacyHomeSlug: null}
+    return {rows, loading: state.isPending || namesLoading, legacyHomeSlug: null, failure: null}
 }
 
 export interface DrivesSectionParams {
@@ -156,6 +164,22 @@ type DriveRowsParams = Pick<DrivesSectionParams, "drives" | "openAttach" | "remo
 
 const driveRows = ({drives, ...rest}: DriveRowsParams): ReactNode => {
     if (drives.loading) return loadingRows(Math.max(drives.rows.length, 1), tNow("common.loading"))
+    if (drives.failure)
+        return [
+            <Banner
+                key="failed"
+                tone="destructive"
+                actions={[
+                    {
+                        label: tNow("common.retry"),
+                        busy: drives.failure.retrying,
+                        onSelect: drives.failure.onRetry,
+                    },
+                ]}
+            >
+                {tNow("settings.drives.loadFailed")}
+            </Banner>,
+        ]
     if (drives.rows.length === 0)
         return [
             <EmptyRow key="empty" icon={<HardDrive />} docsHref={DOCS_HREF}>
@@ -194,7 +218,6 @@ const DriveRow = ({
                   tone: "destructive",
                   label: t("entityUi.agentDrives.notAvailable"),
               },
-              hoverAction: remove,
           }
         : onPhone
           ? {
@@ -232,7 +255,7 @@ const DriveRow = ({
                     </>
                 }
                 end={end}
-                actions={!missing && remove ? [remove] : undefined}
+                actions={remove && [remove]}
                 onOpen={opens ? () => openAttach(slug) : undefined}
             />
             <PaneConfirmDialog

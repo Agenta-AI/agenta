@@ -52,7 +52,7 @@ export const fetchToolIntegrations = async (
     // param — pass it through alongside the `project_id` scope.
     const scope = projectScopedRequest()
     const requestOptions = params?.category
-        ? {queryParams: {...(scope?.queryParams ?? {}), category: params.category}}
+        ? {...scope, queryParams: {...(scope?.queryParams ?? {}), category: params.category}}
         : scope
     const client = params?.lowPriority ? getLowPriorityToolsClient() : getToolsClient()
     return client.listToolIntegrations(
@@ -133,7 +133,7 @@ export const fetchToolActions = async (
             limit: params?.limit,
             cursor: params?.cursor,
         },
-        {queryParams},
+        {...scope, queryParams},
     )
 }
 

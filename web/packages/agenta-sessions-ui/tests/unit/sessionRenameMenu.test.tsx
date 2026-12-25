@@ -6,9 +6,9 @@
  * the key reaches the surface, and the surface keeps the caret it just claimed.
  */
 import {act, createElement, type ReactNode} from "react"
-import {createRoot, type Root} from "react-dom/client"
 
 import {atom} from "jotai"
+import {createRoot, type Root} from "react-dom/client"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 
 vi.mock("@agenta/entities/session", () => ({

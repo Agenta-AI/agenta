@@ -1,3 +1,5 @@
+import {useEffect, useLayoutEffect, useRef, useState} from "react"
+
 import {useT} from "@agenta/i18n"
 import paneCatalog from "@agenta/i18n/catalogs/ui.pane"
 import {CaretDownIcon} from "@phosphor-icons/react"
@@ -52,7 +54,24 @@ const CRUMB_BUTTON =
 /** The path of a view: "Agent / Integrations / Zendesk". */
 export function PaneBreadcrumb({crumbs}: {crumbs: readonly PaneCrumb[]}) {
     const t = useT(paneCatalog)
-    const {head, folded, tail} = foldCrumbs(crumbs, visibleLevels(usePaneLayout()))
+    const list = useRef<HTMLOListElement>(null)
+    const [width, setWidth] = useState(0)
+    useEffect(() => {
+        const box = list.current?.parentElement?.parentElement
+        if (!box || typeof ResizeObserver === "undefined") return
+        const observer = new ResizeObserver(() => setWidth(box.offsetWidth))
+        observer.observe(box)
+        return () => observer.disconnect()
+    }, [])
+    // The middle levels fold before the current title gives up room.
+    const path = `${width}/${crumbs.map(({key, title}) => crumbText(title) ?? key).join("/")}`
+    const [crowded, setCrowded] = useState<string | null>(null)
+    useLayoutEffect(() => {
+        const title = list.current?.querySelector('[aria-current="page"]')
+        if (title && title.scrollWidth > title.clientWidth) setCrowded(path)
+    }, [path])
+    const levels = visibleLevels(usePaneLayout())
+    const {head, folded, tail} = foldCrumbs(crumbs, crowded === path ? Math.min(2, levels) : levels)
     // A control of its own (a menu, a name field) cannot be a row of the "…" menu: it stays.
     const inMenu = folded.filter(({title}) => title.kind === "text" || title.kind === "loading")
     const kept = folded.filter((item) => !inMenu.includes(item))
@@ -62,7 +81,7 @@ export function PaneBreadcrumb({crumbs}: {crumbs: readonly PaneCrumb[]}) {
     )
     return (
         <Breadcrumb className="min-w-0">
-            <BreadcrumbList className="min-w-0 flex-nowrap">
+            <BreadcrumbList ref={list} className="min-w-0 flex-nowrap">
                 {head.map((item, index) => crumb(item, index === 0))}
                 {inMenu.length > 0 ? (
                     <>
@@ -103,7 +122,7 @@ function CrumbItem({crumb, first, current}: {crumb: PaneCrumb; first: boolean; c
     return (
         <>
             {first ? null : <Separator />}
-            <BreadcrumbItem className={cn("min-w-0", current ? "shrink" : "shrink-[4]")}>
+            <BreadcrumbItem className={current ? "min-w-0" : "shrink-0"}>
                 <CrumbTitle crumb={crumb} current={current} />
             </BreadcrumbItem>
         </>

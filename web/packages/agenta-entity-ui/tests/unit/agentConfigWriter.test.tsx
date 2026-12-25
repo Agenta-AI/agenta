@@ -140,4 +140,25 @@ describe("useAgentConfigWriter", () => {
         expect(writer.loaded).toBe(false)
         expect(writer.agent).toEqual({})
     })
+
+    it("a form's save answers false when its write does not land", async () => {
+        const saveEdit = vi.fn(async (write: () => boolean) => write() && false)
+        await act(async () =>
+            root.render(
+                createElement(
+                    Provider,
+                    {store},
+                    createElement(
+                        AgentEditorContext.Provider,
+                        {value: {revisionId: "rev-1", readOnly: false, saveEdit}},
+                        createElement(Probe, {revisionId: "rev-1"}),
+                    ),
+                ),
+            ),
+        )
+        await act(async () => {
+            expect(await writer.save((agent) => ({...agent, tools: []}))).toBe(false)
+        })
+        expect(saveEdit).toHaveBeenCalledOnce()
+    })
 })

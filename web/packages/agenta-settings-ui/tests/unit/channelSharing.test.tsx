@@ -264,7 +264,7 @@ describe("channel actions", () => {
                     flags: {is_default: true, is_active: true},
                 },
             },
-            {queryParams: {project_id: "project-1"}},
+            {queryParams: {project_id: "project-1"}, maxRetries: 0},
         )
     })
 

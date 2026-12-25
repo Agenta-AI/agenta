@@ -4,17 +4,10 @@ import {useT} from "@agenta/i18n"
 import builderAskCatalog from "@agenta/i18n/catalogs/builder.ask"
 import {COMPACT_WINDOW_QUERY, useWindowMatch} from "@agenta/ui/hooks"
 import {RightPane} from "@agenta/ui/pane"
-import dynamic from "next/dynamic"
 
+import {LazyBuilderPanel} from "./LazyBuilderPanel"
 import type {BuilderSubject} from "./pageContext"
-import {BuilderChatLoading} from "./states/BuilderChatLoading"
 import {useBuilderSplitMenu} from "./useBuilderSplitMenu"
-
-// No builder code loads on a page until Ask Builder opens it.
-const BuilderPanel = dynamic(() => import("./BuilderPanel").then((m) => m.BuilderPanel), {
-    ssr: false,
-    loading: () => <BuilderChatLoading />,
-})
 
 /** The Builder in the layout's right pane (LAYOUT-04), under the pane's bar. */
 export const BuilderAskPane = ({
@@ -54,7 +47,7 @@ export const BuilderAskPane = ({
             // The composer takes the focus itself once it shows (FORM-03).
             focusOnOpen={false}
         >
-            <BuilderPanel
+            <LazyBuilderPanel
                 subject={subject}
                 workspaceId={workspaceId}
                 projectId={projectId}

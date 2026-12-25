@@ -8,16 +8,21 @@ import type {ViewApply, ViewForm, ViewInnerStep, ViewRequest, ViewStack} from ".
 export interface ViewHeader {
     actions?: readonly PaneAction[]
     menu?: readonly PaneMenuItem[]
+    /** The ··· shows with or without rows, off, with this tooltip. */
+    menuDisabledReason?: string
 }
 
-/** Internal: what a mounted view reports to its host. */
+/**
+ * Internal: what a mounted view reports to its host. A report gives back its own removal, which
+ * leaves alone what another part of the view reported in the meantime.
+ */
 export interface ViewEntryApi {
     apply: ViewApply
-    setStep: (step: ViewInnerStep | null) => void
-    setForm: (form: ViewForm | null) => void
+    setStep: (step: ViewInnerStep) => () => void
+    setForm: (form: ViewForm) => () => void
     /** Null while the title loads. */
     setTitle: (title: string | null) => void
-    setHeader: (header: ViewHeader | null) => void
+    setHeader: (header: ViewHeader) => () => void
     setParams: (params: unknown) => void
 }
 

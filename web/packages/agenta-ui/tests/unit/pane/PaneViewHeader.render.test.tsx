@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import {useState} from "react"
+
 import {cleanup, fireEvent, screen, waitFor} from "@testing-library/react"
 import {afterEach, describe, expect, it, vi} from "vitest"
 
@@ -6,7 +8,10 @@ import {PaneInnerView, PaneRoot, PaneViewHeader, type PaneCrumb} from "../../../
 
 import {crumb, here, renderInPane} from "./paneTestUtils"
 
-afterEach(cleanup)
+afterEach(() => {
+    cleanup()
+    vi.unstubAllGlobals()
+})
 
 const crumbs = (...names: string[]): PaneCrumb[] =>
     names.map((name, index) => ({
@@ -75,5 +80,34 @@ describe("PaneViewHeader", () => {
         cleanup()
         renderInPane(view(false))
         expect(screen.getByText("segments")).toBeTruthy()
+    })
+
+    it("the ··· that a pick turns off stays, off, and gets the focus back", async () => {
+        vi.stubGlobal(
+            "ResizeObserver",
+            class {
+                observe() {}
+                unobserve() {}
+                disconnect() {}
+            },
+        )
+        const Header = () => {
+            const [busy, setBusy] = useState(false)
+            return (
+                <PaneViewHeader
+                    crumbs={crumbs("Agent", "Skill")}
+                    menu={busy ? [] : [{key: "p", label: "Publish", onSelect: () => setBusy(true)}]}
+                    menuDisabledReason={busy ? "Publishing" : undefined}
+                />
+            )
+        }
+        renderInPane(<Header />)
+        const more = screen.getByRole("button", {name: "More actions"})
+        fireEvent.keyDown(more, {key: "Enter"})
+        fireEvent.click(await screen.findByRole("menuitem", {name: "Publish"}))
+        await waitFor(() => expect(document.activeElement).toBe(more))
+        expect(more.getAttribute("aria-disabled")).toBe("true")
+        fireEvent.keyDown(more, {key: "Enter"})
+        expect(screen.queryByRole("menu")).toBeNull()
     })
 })

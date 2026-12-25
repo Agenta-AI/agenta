@@ -9,6 +9,16 @@ import {
 import {cleanup, fireEvent, render, renderHook, screen} from "@testing-library/react"
 import {afterEach, describe, expect, it, vi} from "vitest"
 
+vi.stubGlobal(
+    "ResizeObserver",
+    class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+    },
+)
+Element.prototype.scrollIntoView = () => undefined
+
 const summaryOf = (cron: string) =>
     renderHook(() => useScheduleBuilder(cron, () => undefined)).result.current.summary
 
@@ -28,19 +38,31 @@ describe("the schedule summary", () => {
     })
 })
 
-describe("a time that needs a second schedule", () => {
+describe("the run times", () => {
     afterEach(cleanup)
 
-    it("is refused with the reason, and the schedule keeps its times", () => {
+    const show = (cron: string) => {
         const onChange = vi.fn()
-        const cron = "0 9,17 * * *"
         const Panel = () => (
             <ScheduleBuilderPanel value={cron} controls={useScheduleBuilder(cron, onChange)} />
         )
         render(<Panel />)
-        // The first free slot, 09:05, would also run at 17:05.
+        return onChange
+    }
+
+    it("Add picks a time that fits the schedule", () => {
+        const onChange = show("0 9,17 * * *")
         fireEvent.click(screen.getByRole("button", {name: "Add"}))
-        expect(screen.getByRole("alert").textContent).toContain("09:05")
+        expect(onChange).toHaveBeenCalledWith("0 9,10,17 * * *")
+        expect(screen.queryByRole("alert")).toBeNull()
+    })
+
+    it("refuse a time that needs a second schedule, with the reason", () => {
+        const onChange = show("0 9,17 * * *")
+        fireEvent.click(screen.getByRole("button", {name: /^Run time 17:00/}))
+        // 17:25 beside 09:00 would also run at 09:25 and 17:00.
+        fireEvent.click(screen.getByRole("button", {name: "25"}))
+        expect(screen.getByRole("alert").textContent).toContain("17:25")
         expect(onChange).not.toHaveBeenCalled()
     })
 })

@@ -16,7 +16,7 @@ import {
 export interface PermissionPolicyOption {
     value: string
     title: string
-    /** The tooltip of the option. */
+    /** The tooltip of the option, or its second line (`helpLines`). */
     help?: string
     separatorBefore?: boolean
     /** Shown as the value, not pickable ("Custom", which only per-tool rules produce). */
@@ -33,11 +33,13 @@ export interface PermissionPolicySelectProps {
     /** "row": a borderless word at the end of a list row. "group": the one line of a `ListGroup`. */
     variant?: "field" | "row" | "group"
     tone?: "default" | "destructive"
+    /** Each option shows its help as a second line, for the agent's own policy and Agenta's tools. */
+    helpLines?: boolean
     "aria-label"?: string
     "aria-describedby"?: string
 }
 
-/** What the agent may do on its own: one word per choice, its help in a tooltip. */
+/** What the agent may do on its own: one word per choice, with its help. */
 export function PermissionPolicySelect({
     id,
     value,
@@ -46,6 +48,7 @@ export function PermissionPolicySelect({
     disabled,
     variant = "field",
     tone = "default",
+    helpLines = false,
     "aria-label": ariaLabel,
     "aria-describedby": describedBy,
 }: PermissionPolicySelectProps) {
@@ -63,8 +66,9 @@ export function PermissionPolicySelect({
                         PART.touch,
                     ],
                     row &&
-                        "h-control-sm w-auto gap-2 px-2 font-medium focus-ring hover:bg-accent disabled:bg-transparent",
-                    tone === "destructive" && "text-destructive [&_.ag-caret]:text-destructive",
+                        "h-control-sm w-auto gap-2 px-2 font-medium focus-ring hover:bg-accent disabled:hover:bg-transparent",
+                    tone === "destructive" &&
+                        "text-destructive disabled:text-destructive [&_.ag-caret]:text-destructive",
                 )}
                 aria-describedby={describedBy}
                 aria-label={
@@ -77,13 +81,17 @@ export function PermissionPolicySelect({
             </SelectTrigger>
             <SelectContent
                 align={row ? "end" : undefined}
-                className={row ? "w-auto min-w-40" : undefined}
+                className={row ? cn("w-auto min-w-40", helpLines && "max-w-60") : undefined}
             >
                 {options.map((option) => (
                     <Fragment key={option.value}>
                         {option.separatorBefore ? <SelectSeparator /> : null}
-                        <SimpleTooltip title={option.help} side="left">
-                            <SelectItem value={option.value} disabled={option.disabled}>
+                        <SimpleTooltip title={helpLines ? undefined : option.help} side="left">
+                            <SelectItem
+                                value={option.value}
+                                disabled={option.disabled}
+                                description={helpLines ? option.help : undefined}
+                            >
                                 {option.title}
                             </SelectItem>
                         </SimpleTooltip>

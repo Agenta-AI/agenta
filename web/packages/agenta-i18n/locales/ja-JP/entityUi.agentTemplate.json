@@ -21,7 +21,7 @@
     "updateAvailable": "更新があります",
     "updateAvailableTip": "このスキルは固定されていますが、レジストリに新しいバージョンがあります。更新するには固定したまま追加し直すか、参照を最新に切り替えてください。",
     "noModelSelected": "モデルが選択されていません。",
-    "integrationMissingName": "インテグレーションの名前がありません。",
+    "integrationMissingName": "このインテグレーションには名前がありません。",
     "model": "モデル",
     "instructions": "指示",
     "integrations": "インテグレーション",

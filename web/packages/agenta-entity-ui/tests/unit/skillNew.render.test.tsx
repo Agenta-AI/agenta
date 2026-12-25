@@ -12,15 +12,27 @@ import {ViewStackHost, useViewStack} from "@agenta/ui/view-stack"
 import {createRoot, type Root} from "react-dom/client"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 
-import {isReadOnlySkill} from "../../src/DrillInView/SchemaControls/agentTemplate/agentConfigScope"
+import {
+    BUILDER_CONFIG_SCOPE,
+    isReadOnlySkill,
+    type AgentConfigScope,
+} from "../../src/DrillInView/SchemaControls/agentTemplate/agentConfigScope"
 import {skillsSection} from "../../src/DrillInView/SchemaControls/agentTemplate/sections/SkillsSection"
 import {
     restoreSkill,
     takeSkill,
+    useSkillRemoval,
 } from "../../src/DrillInView/SchemaControls/agentTemplate/useSkillRemoval"
 import {skillAddView} from "../../src/DrillInView/SchemaControls/agentTemplate/views/skillAddView"
 
 import {byText, click, crumb, currentCrumb, findByText} from "./domHelpers"
+
+// jsdom has none; a tooltip on the focused button uses it.
+globalThis.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+}
 
 const {writer} = vi.hoisted(() => ({
     writer: {
@@ -192,24 +204,30 @@ describe("Add skills", () => {
 })
 
 describe("Skills section remove", () => {
-    const section = () => {
+    const Section = ({scope}: {scope: AgentConfigScope | null}) => {
+        const removeSkill = useSkillRemoval("rev-1")
         const result = skillsSection({
             t: ((key: string) => key) as never,
             hasSkills: true,
             fieldTitle: (_f, fallback) => fallback,
             skills: writer.agent.skills as unknown[],
-            revisionId: "rev-1",
+            removeSkill,
             handleAddSkill: () => undefined,
             openSkillItem: () => undefined,
-            readOnlySkill: (skill) => isReadOnlySkill(skill, null),
+            readOnlySkill: (skill) => isReadOnlySkill(skill, scope),
         })
         if (!result) throw new Error("no section")
         return (
-            <PaneShell layout={{kind: "docked", size: "regular"}}>
-                <ListGroup aria-label="Skills">{result.content}</ListGroup>
-            </PaneShell>
+            <ListGroup aria-label="Skills" foldKey={result.foldKey}>
+                {result.content}
+            </ListGroup>
         )
     }
+    const section = (scope: AgentConfigScope | null = null) => (
+        <PaneShell layout={{kind: "docked", size: "regular"}}>
+            <Section scope={scope} />
+        </PaneShell>
+    )
 
     it("removes at once, and Undo puts the whole entry back at its place", async () => {
         await render(section())
@@ -217,6 +235,36 @@ describe("Skills section remove", () => {
         expect(writer.agent.skills).toEqual([INLINE])
         await click(await findByText("Undo"))
         expect(writer.agent.skills).toEqual([TRIAGE, INLINE])
+    })
+
+    it("a skill that the agent's code owns has the Agenta tag and no remove", async () => {
+        writer.agent = {
+            skills: [
+                embed("__ag__build-an-agent", "build-an-agent"),
+                {name: "builder-notes"},
+                INLINE,
+            ],
+        }
+        await render(section(BUILDER_CONFIG_SCOPE))
+        const tagged = [...document.querySelectorAll("[data-group-row]")].map((row) =>
+            row.textContent?.includes("Agenta"),
+        )
+        expect(tagged).toEqual([true, true, false])
+        const removes = document.querySelectorAll('[aria-label^="Remove "]')
+        expect([...removes].map((each) => each.getAttribute("aria-label"))).toEqual([
+            "Remove ticket-labels",
+        ])
+    })
+
+    it("gives the focus to the next row when the row that has it leaves", async () => {
+        await render(section())
+        const trash = document.querySelector<HTMLElement>('[aria-label="Remove ticket-triage"]')
+        await act(async () => trash?.focus())
+        await click(trash)
+        await render(section())
+        expect(document.activeElement?.closest("[data-group-row]")?.textContent).toContain(
+            "ticket-labels",
+        )
     })
 
     it("Undo adds nothing when the same registry skill is on the agent again", () => {

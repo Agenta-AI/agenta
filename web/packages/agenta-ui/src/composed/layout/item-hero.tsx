@@ -2,11 +2,12 @@ import * as React from "react"
 
 import {cn} from "../../foundation/utils/cn"
 import {SkeletonBlock} from "../../primitives/skeleton"
+import {SimpleTooltip} from "../feedback/simple-tooltip"
 
-/** The name as a field: the title's own text style, a hover fill, and the field's focus ring. */
+/** The name as a field as wide as its text: an outline on hover, and the field's focus ring. */
 export type ItemHeroEditable = Omit<
     React.InputHTMLAttributes<HTMLInputElement>,
-    "value" | "onChange" | "className"
+    "value" | "onChange" | "className" | "title"
 > & {
     value: string
     onChange: (next: string) => void
@@ -15,6 +16,8 @@ export type ItemHeroEditable = Omit<
     /** One click that fixes the error ("Use weekly-report"), at the end of its line. */
     errorAction?: {label: string; onSelect: () => void}
     inputRef?: React.Ref<HTMLInputElement>
+    /** Beside the name on hover ("Rename"). */
+    tooltip?: string
 }
 
 export interface ItemHeroProps {
@@ -44,25 +47,28 @@ export function ItemHero({mark, title, editable, meta, status, actions, classNam
             error: _error,
             errorAction: _errorAction,
             inputRef,
+            tooltip,
             ...input
         } = editable
         name = (
-            // Hangs 4px left, so the typed text stays where the read-only name sits.
-            <input
-                ref={inputRef}
-                {...input}
-                value={value}
-                onChange={(event) => onChange(event.target.value)}
-                aria-invalid={error ? true : input["aria-invalid"]}
-                aria-describedby={error ? errorId : input["aria-describedby"]}
-                className={cn(
-                    "-mx-1 box-border h-6 min-w-0 flex-1 truncate rounded-sm border border-solid bg-transparent px-1 py-0 font-[inherit] text-title font-semibold text-foreground",
-                    "transition-colors duration-[var(--duration-fast)] motion-reduce:transition-none",
-                    "placeholder:font-medium placeholder:text-muted-foreground focus-ring-field disabled:opacity-60",
-                    error ? "border-destructive" : "border-transparent",
-                    !input.disabled && "hover:bg-accent",
-                )}
-            />
+            <SimpleTooltip title={input.disabled ? undefined : tooltip} side="right">
+                {/* Hangs 4px left, so the typed text stays where the read-only name sits. */}
+                <input
+                    ref={inputRef}
+                    {...input}
+                    value={value}
+                    onChange={(event) => onChange(event.target.value)}
+                    aria-invalid={error ? true : input["aria-invalid"]}
+                    aria-describedby={error ? errorId : input["aria-describedby"]}
+                    className={cn(
+                        "-mx-1 box-border h-6 min-w-0 max-w-full truncate rounded-sm border border-solid bg-transparent px-1 py-0 font-[inherit] text-title font-semibold text-foreground [field-sizing:content]",
+                        "transition-colors duration-[var(--duration-fast)] motion-reduce:transition-none",
+                        "placeholder:font-medium placeholder:text-muted-foreground focus-ring-field disabled:opacity-60",
+                        error ? "border-destructive" : "border-transparent",
+                        !error && !input.disabled && "hover:border-border",
+                    )}
+                />
+            </SimpleTooltip>
         )
     } else {
         name = (

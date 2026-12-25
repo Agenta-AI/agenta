@@ -20,6 +20,7 @@ import {useCallback, useEffect, useMemo} from "react"
 
 import {userAtom} from "@agenta/shared/state"
 import type {LlmProvider} from "@agenta/shared/types"
+import {firstReadFailed} from "@agenta/shared/utils"
 import {useAtom, useAtomValue, useSetAtom} from "jotai"
 
 import type {NamedSecretRow} from "../core/types"
@@ -115,17 +116,20 @@ export const useVaultSecret = () => {
 
     const mutate = useCallback(() => vaultQuery.refetch(), [vaultQuery])
 
+    const loadFailed = firstReadFailed(vaultQuery)
+
     // "Not migrated yet" is not a loading state: the migration only moves legacy localStorage
     // keys into the vault, and a failed or never-run migration must not hold every secret
     // picker on "Loading" (#6733 follow-up). The server list is the source of truth.
     const loading = useMemo(() => {
-        return vaultQuery.isPending || migrationStatus.migrating
-    }, [vaultQuery.isPending, migrationStatus.migrating])
+        return (vaultQuery.isPending && !loadFailed) || migrationStatus.migrating
+    }, [vaultQuery.isPending, loadFailed, migrationStatus.migrating])
 
     return {
         loading,
         /** The list read failed and there is nothing cached to show. */
-        loadFailed: vaultQuery.isError && !vaultQuery.data,
+        loadFailed,
+        fetching: vaultQuery.isFetching,
         secrets: standardSecrets,
         customRowSecrets: customSecrets,
         namedSecrets,

@@ -53,6 +53,7 @@ export function SkillMarkdownFrame({
                     placeholder={placeholder}
                     disabled={readOnly}
                     toolbarContainer={tools}
+                    inForm
                     // The rendered view only: no switch to the Markdown source.
                     view="rendered"
                     grow={fill}

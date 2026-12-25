@@ -1,6 +1,6 @@
 {
     "addMembers": "Add members",
-    "error": "Could not load project members.",
+    "error": "Could not load project members",
     "footer": "You can only add members of this project.",
     "hasAccess": "Has access",
     "heading": "Members of this project",

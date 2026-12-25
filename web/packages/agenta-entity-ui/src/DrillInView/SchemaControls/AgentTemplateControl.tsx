@@ -23,8 +23,8 @@ import {
 } from "@agenta/entities/workflow"
 import {
     agentItemIdentity,
-    hasUnnamedGatewayAccount,
     stableStringify,
+    unnamedGatewayAccounts,
 } from "@agenta/entities/workflow/commitDiff"
 import {getActiveLanguage, useT, type CatalogKey} from "@agenta/i18n"
 import agentDrivesCatalog from "@agenta/i18n/catalogs/entityUi.agentDrives"
@@ -88,6 +88,7 @@ import {selectPlainTools, selectSubagentTools} from "./agentTemplate/toolSelecti
 import {AgentEditorContext, type AgentEditor} from "./agentTemplate/useAgentConfigWriter"
 import {useAgentTools} from "./agentTemplate/useAgentTools"
 import {useModelHarness} from "./agentTemplate/useModelHarness"
+import {useSkillRemoval} from "./agentTemplate/useSkillRemoval"
 import {advancedView} from "./agentTemplate/views/advancedViews"
 import {configItemView} from "./agentTemplate/views/configItemView"
 import {driveAttachView} from "./agentTemplate/views/driveAttachView"
@@ -209,7 +210,7 @@ export const AgentTemplateControl = memo(function AgentTemplateControl({
         revisionId,
         normalizeSandbox: true,
     })
-    const {tools, integrationRows, migrateIntegrationEntries} = useAgentTools({config, onChange})
+    const {tools, integrationRows} = useAgentTools({config, onChange})
     const mcpServers = useMemo(() => listOf(config.mcps), [config.mcps])
     const skills = useMemo(() => listOf(config.skills), [config.skills])
     const subagentTools = useMemo(
@@ -217,6 +218,7 @@ export const AgentTemplateControl = memo(function AgentTemplateControl({
         [tools, integrationRows],
     )
     const drives = useAgentDriveRows(config, revisionId ?? "")
+    const removeSkill = useSkillRemoval(revisionId ?? "")
     const bindings = useMemo(() => readSecretBindings(config), [config])
 
     // What the server says is not ready. Null until it answers; a person's own sign-in is not here.
@@ -241,15 +243,8 @@ export const AgentTemplateControl = memo(function AgentTemplateControl({
         setRequested(null)
     }, [requested, open, openModel, setRequested])
 
-    const openIntegrationRow = (row: IntegrationRow) => {
-        // Old entries are folded into one on this click, never by looking at the agent.
-        migrateIntegrationEntries({
-            provider: row.provider,
-            integration: row.integration,
-            account: row.account,
-        })
+    const openIntegrationRow = (row: IntegrationRow) =>
         open(integrationView, {item: integrationItemRef(row)})
-    }
 
     // ── Row badges ────────────────────────────────────────────────────────────
     const changes = useAgentSectionChanges(revisionId, config)
@@ -323,7 +318,15 @@ export const AgentTemplateControl = memo(function AgentTemplateControl({
             [gatewayEntries, gatewayTools?.enabled],
         ),
     )
+    const unnamedAccounts = useMemo(() => unnamedGatewayAccounts(tools), [tools])
     const toolStatusFor = (item: unknown, index: number): ItemRowStatus | undefined => {
+        // Auto-save waits for the name of an account beside another one of its app.
+        if (unnamedAccounts.has(index))
+            return {
+                tone: "invalid",
+                label: t("entityUi.agentTemplate.invalid"),
+                tooltip: t("entityUi.agentTemplate.integrationMissingName"),
+            }
         const status = statusOf("tool", item, index)
         const entry = gatewayEntries.get(index)
         if (status?.tone === "invalid" || !entry) return status
@@ -442,14 +445,6 @@ export const AgentTemplateControl = memo(function AgentTemplateControl({
                 tone: "warning",
                 label: needsSetupLabel(),
                 tooltip: modelNeedsSetupMessage(),
-            }
-        // Auto-save waits for the name of an account beside another one of its app.
-        if (key === "tools" && hasUnnamedGatewayAccount(tools))
-            return {
-                kind: "status",
-                tone: "destructive",
-                label: t("entityUi.agentTemplate.invalid"),
-                tooltip: t("entityUi.agentTemplate.integrationMissingName"),
             }
         const rows = onPhone ? worstStatus(rowStatusesOf(key))?.status : undefined
         if (rows?.tone === "invalid" || rows?.tone === "incomplete") return statusBadge(rows)
@@ -580,7 +575,7 @@ export const AgentTemplateControl = memo(function AgentTemplateControl({
             disabled,
             readOnlySkill: (skill: unknown) => isReadOnlySkill(skill, scope),
             skills,
-            revisionId: revisionId ?? "",
+            removeSkill,
             handleAddSkill: () => open(skillAddView, {}),
             openSkillItem: (index: number) => open(skillView, {item: skillItemRef(skills, index)}),
             skillStatusFor,

@@ -95,7 +95,7 @@ describe("retrieveWorkflowRevision — request shaping", () => {
         expect(fernRetrieve).toHaveBeenCalledTimes(1)
         const [body, opts] = fernRetrieve.mock.calls[0]
         expect(body).toEqual({workflow_ref: {id: "wf-1"}})
-        expect(opts).toEqual({queryParams: {project_id: "proj-42"}})
+        expect(opts).toEqual({queryParams: {project_id: "proj-42"}, maxRetries: 0})
     })
 
     it("includes every supplied ref in the body, snake-cased", async () => {

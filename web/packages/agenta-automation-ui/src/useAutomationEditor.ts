@@ -4,12 +4,12 @@ import type {TriggerSubscription} from "@agenta/entities/gatewayTrigger"
 import {createT, useT} from "@agenta/i18n"
 import automationsEditorCatalog from "@agenta/i18n/catalogs/automations.editor"
 import automationsScreensCatalog from "@agenta/i18n/catalogs/automations.screens"
+import {errorStatus} from "@agenta/shared/utils"
 import type {PaneLoad} from "@agenta/ui/pane"
 
 import {buildAutomationEdit} from "./automationEdit"
 import type {AgentFact} from "./AutomationFacts"
 import {agentBindingLookup, agentLabel, useAutomationText, type Automation} from "./automationModel"
-import {errorStatus} from "./lib/errorStatus"
 import {useAutomationRowActions} from "./list/useAutomationRowActions"
 import {lacksFilters, useBoundEvent} from "./pickers/eventConfig"
 import {useAutomation} from "./useAutomation"
@@ -42,7 +42,8 @@ export const useAutomationEditor = (automationId: string) => {
     const {
         automations,
         isLoading: listLoading,
-        isFetching,
+        failed: listFailed,
+        retrying,
         error: listError,
         refetch,
         agentNames,
@@ -92,11 +93,12 @@ export const useAutomationEditor = (automationId: string) => {
             kind: "error",
             title: t("automations.screens.loadOneFailed"),
             onRetry: refetch,
-            retrying: isFetching,
+            retrying,
         }
         if (row) return bound && bindingFailed(bound.id) ? failure : {kind: "loading"}
+        if (errorStatus(listError) === 403) return {kind: "no-access"}
+        if (listFailed) return failure
         if (listLoading) return {kind: "loading"}
-        if (listError) return errorStatus(listError) === 403 ? {kind: "no-access"} : failure
         // Both lists answered and neither has it: it was deleted.
         return {kind: "ready", value: null}
     })()

@@ -1,4 +1,12 @@
-import {useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode} from "react"
+import {
+    useEffect,
+    useId,
+    useMemo,
+    useRef,
+    useState,
+    type KeyboardEvent,
+    type ReactNode,
+} from "react"
 
 import type {ProjectMemberProfile} from "@agenta/entities/sharing"
 import {Banner} from "@agenta/ui/composed"
@@ -41,6 +49,8 @@ export interface MemberPickerProps {
     loading?: boolean
     error?: boolean
     onRetry?: () => void
+    /** The list loads again after an error. */
+    retrying?: boolean
     /** Opens the project's members page; the empty list offers it. */
     onAddMembers?: () => void
     /** A control at the field's end (the invite role), inside its border. */
@@ -65,6 +75,7 @@ export const MemberPicker = ({
     loading = false,
     error = false,
     onRetry,
+    retrying = false,
     onAddMembers,
     end,
     placeholder = memberPickerCopy.placeholder,
@@ -74,6 +85,7 @@ export const MemberPicker = ({
     const listId = useId()
     const fieldRef = useRef<HTMLDivElement | null>(null)
     const inputRef = useRef<HTMLInputElement | null>(null)
+    const listRef = useRef<HTMLDivElement | null>(null)
     const [open, setOpen] = useState(false)
     const [active, setActive] = useState(0)
 
@@ -98,14 +110,31 @@ export const MemberPicker = ({
         inputRef.current?.focus()
     }
 
+    /** Moves the highlight by keyboard, and scrolls the list to it. */
+    const moveTo = (index: number) => {
+        setActive(index)
+        listRef.current?.children[index]?.scrollIntoView({block: "nearest"})
+    }
+
+    // The search and the chip of a single pick take each other's place: the focus moves along.
+    const hadInput = useRef(showInput)
+    useEffect(() => {
+        if (hadInput.current === showInput) return
+        hadInput.current = showInput
+        if (document.activeElement !== document.body) return
+        const next = showInput ? inputRef.current : fieldRef.current?.querySelector("button")
+        next?.focus({preventScroll: true})
+    }, [showInput])
+
     const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
         if (event.key === "ArrowDown") {
             event.preventDefault()
             setOpen(true)
-            setActive((index) => Math.min(index + 1, Math.max(options.length - 1, 0)))
+            // The first press opens the list on its first member.
+            moveTo(open ? Math.min(active + 1, Math.max(options.length - 1, 0)) : 0)
         } else if (event.key === "ArrowUp") {
             event.preventDefault()
-            setActive((index) => Math.max(index - 1, 0))
+            moveTo(Math.max(active - 1, 0))
         } else if (event.key === "Enter") {
             const member = options[active]
             if (open && member) {
@@ -210,7 +239,7 @@ export const MemberPicker = ({
             </PopoverAnchor>
             <PopoverContent
                 align="start"
-                className="flex w-[var(--radix-popover-trigger-width)] flex-col gap-0.5 p-1"
+                className="flex max-h-[min(20rem,var(--radix-popover-content-available-height))] w-[var(--radix-popover-trigger-width)] flex-col gap-0.5 p-1"
                 onOpenAutoFocus={(event) => event.preventDefault()}
                 onInteractOutside={(event) => {
                     if (fieldRef.current?.contains(event.target as Node)) event.preventDefault()
@@ -221,7 +250,13 @@ export const MemberPicker = ({
                         {memberPickerCopy.heading()}
                     </span>
                 )}
-                <div id={listId} role="listbox" aria-label={memberPickerCopy.heading()}>
+                <div
+                    ref={listRef}
+                    id={listId}
+                    role="listbox"
+                    aria-label={memberPickerCopy.heading()}
+                    className="min-h-0 overflow-y-auto overscroll-contain"
+                >
                     {loading ? (
                         <div aria-busy>
                             {["w-40", "w-28", "w-32"].map((width) => (
@@ -237,7 +272,13 @@ export const MemberPicker = ({
                                 tone="destructive"
                                 actions={
                                     onRetry
-                                        ? [{label: memberPickerCopy.retry, onSelect: onRetry}]
+                                        ? [
+                                              {
+                                                  label: memberPickerCopy.retry,
+                                                  busy: retrying,
+                                                  onSelect: onRetry,
+                                              },
+                                          ]
                                         : undefined
                                 }
                             >

@@ -12,6 +12,7 @@ import {
     IconTile,
     ListGroup,
     ListRow,
+    PART,
     type GroupLabelAction,
     type GroupLabelProps,
 } from "@agenta/ui/composed"
@@ -161,6 +162,8 @@ const PhoneSections = ({
     )
 }
 
+const PHONE_ADD_CLASS = cn("gap-2", PART.touch)
+
 /** The section's "+" as the one button at the foot of its phone screen. */
 const PhoneAdd = ({add, notice}: {add: SectionAdd; notice?: ReactNode}) => {
     const disabled = Boolean(add.disabledReason)
@@ -180,13 +183,13 @@ const PhoneAdd = ({add, notice}: {add: SectionAdd; notice?: ReactNode}) => {
             }
         >
             {add.kind === "action" ? (
-                <Button disabled={disabled} onClick={add.onSelect}>
+                <Button disabled={disabled} onClick={add.onSelect} className={PHONE_ADD_CLASS}>
                     {label}
                 </Button>
             ) : (
                 <DropdownMenu>
                     <DropdownMenuTrigger asChild disabled={disabled}>
-                        <Button>{label}</Button>
+                        <Button className={PHONE_ADD_CLASS}>{label}</Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="center">{add.children}</DropdownMenuContent>
                 </DropdownMenu>
