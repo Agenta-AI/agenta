@@ -945,7 +945,7 @@ kubectl -n agenta logs -l app.kubernetes.io/component=api --prefix
 Common causes:
 - Public URLs incorrect: check `agenta.webUrl`, `agenta.apiUrl`, and `agenta.servicesUrl`
 - Redis not ready: check Redis pod status
-- `The API cannot reach the services container.` in the API or worker log: a NetworkPolicy blocks the API and worker pods, or `agenta.servicesInternalUrl` has a wrong value. See [Allow the API and the workers to reach the services pods](/self-host/deploy/kubernetes-production#allow-api-to-services)
+- `This container cannot reach the services container.` in the API or worker log: a NetworkPolicy blocks the API and worker pods, or `agenta.servicesInternalUrl` has a wrong value. See [Allow the API and the workers to reach the services pods](/self-host/deploy/kubernetes-production#allow-api-to-services)
 
 ### The API URL must include `/api`
 

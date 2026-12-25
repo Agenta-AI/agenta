@@ -30,7 +30,7 @@ PUBLIC = "http://agenta.example.com/services"
 INTERNAL = "http://services:8080"
 CREDENTIAL = "Secret credential-marker"
 PROJECT_ID = UUID("019d952f-0000-0000-0000-000000000000")
-WARNING = "The API cannot reach the services container"
+WARNING = "This container cannot reach the services container"
 PROXY_NAMES = ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY")
 
 

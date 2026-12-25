@@ -644,7 +644,7 @@ def service_dial_mounts() -> Dict[str, None]:
 
 def log_services_unreachable(dialled: httpx.URL, error: Exception) -> None:
     log.warning(
-        "[services] The API cannot reach the services container. Set "
+        "[services] This container cannot reach the services container. Set "
         "AGENTA_SERVICES_INTERNAL_URL to an address this container can open.",
         host=dialled.host,
         port=dialled.port,

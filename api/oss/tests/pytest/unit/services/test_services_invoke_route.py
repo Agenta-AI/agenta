@@ -1390,7 +1390,9 @@ async def test_invoke_maps_upstream_transport_errors(
 
     assert response.status_code == expected_status
     assert closed == [True]
-    assert ("The API cannot reach the services container" in caplog.text) is unreachable
+    assert (
+        "This container cannot reach the services container" in caplog.text
+    ) is unreachable
 
 
 async def _post_invoke(app, *, query=""):
@@ -1519,7 +1521,7 @@ async def test_invoke_does_not_retry_a_failed_dial_on_the_public_address(
     assert response.status_code == 503
     assert response.json() == {"detail": "Services unavailable."}
     assert dialled == [("agenta-internal", 9090)]
-    assert caplog.text.count("The API cannot reach the services container") == 1
+    assert caplog.text.count("This container cannot reach the services container") == 1
     assert "host=agenta-internal port=9090 " in caplog.text
     assert "query-marker" not in caplog.text
     assert "Secret " not in caplog.text

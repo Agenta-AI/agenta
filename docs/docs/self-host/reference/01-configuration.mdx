@@ -581,9 +581,10 @@ and SDK clients keep using `AGENTA_SERVICES_URL`.
 - **Outbound proxy.** Calls to the internal address do not go through a proxy set with `HTTP_PROXY`,
   `HTTPS_PROXY` or `ALL_PROXY`.
 
-If the API cannot open a connection to the services container, runs fail. A run that a user starts
-shows `Services unavailable.` or `Services request timed out.`, and the API log has a line with
-`The API cannot reach the services container.` and the host and port that it called. See
+If the API or a worker cannot open a connection to the services container, runs fail. A run that a
+user starts shows `Services unavailable.` or `Services request timed out.`. The log of the API or the
+worker has a line with `This container cannot reach the services container.` and the host and port
+that it called. See
 [Private networks and access gateways](/self-host/reference/networking#private-networks-and-access-gateways).
 
 `AGENTA_SERVICES_PATH_PREFIX` is the public path prefix the services backend strips from an inbound
