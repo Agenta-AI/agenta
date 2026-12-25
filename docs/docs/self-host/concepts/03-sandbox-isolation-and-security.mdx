@@ -82,10 +82,11 @@ container, so its keys stay inside your own deployment instead of travelling to 
 
 ### What local runs share with each other
 
-Every local run executes in the same runner container. The runner hides the working directory and
-the drives of every other session from an agent, so a command such as `rm -rf` on a wrong path
-cannot delete another session's files. This protects against accidents. It is not a security
-boundary: the agents run as the same user and share the container's processes, network, `/tmp`,
+Every local run executes in the same runner container. The runner hides the session folder
+and the drives of every other session from an agent, so a command such as `rm -rf` on a wrong path
+cannot delete another session's saved files. A run without a session folder works in a scratch folder
+under `/tmp`, which stays shared. This protects against accidents. It is not a security boundary:
+the agents run as the same user and share the container's processes, network, `/tmp`,
 environment, and mounts, so an agent that sets out to reach another session's files still can.
 
 Hiding the files needs the `SYS_ADMIN` capability, which the shipped Compose files and the Helm chart
