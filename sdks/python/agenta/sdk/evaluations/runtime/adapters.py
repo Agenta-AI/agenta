@@ -207,6 +207,15 @@ class SDKTraceFetcher:
 
 
 def _normalize_service_response(response: Any) -> WorkflowExecutionResult:
+    # A failed handler answers with a status and no data, so read the status first or its
+    # error is reported as a streaming response.
+    status = getattr(response, "status", None)
+    if getattr(status, "code", None) not in (None, 200):
+        return WorkflowExecutionResult(
+            status=EvaluationStatus.FAILURE,
+            error=status.model_dump(mode="json", exclude_none=True),
+        )
+
     if not response or not getattr(response, "data", None):
         return WorkflowExecutionResult(
             status=EvaluationStatus.FAILURE,

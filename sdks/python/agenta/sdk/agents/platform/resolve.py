@@ -150,7 +150,9 @@ async def resolve_mcp(
             )
 
     return await MCPResolver(
-        secret_provider=secret_provider or AgentaNamedSecretProvider(),
+        secret_provider=(
+            secret_provider or AgentaNamedSecretProvider(platform_connection)
+        ),
         missing_secret_policy=missing_secret_policy,
         gateway_base_url=platform_connection.gateway_base_url(),
         gateway_credentials_value=gateway_credentials_value,
