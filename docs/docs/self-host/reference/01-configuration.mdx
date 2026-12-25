@@ -161,7 +161,8 @@ uses the first `X-Forwarded-For` entry, which a client can set. The API reads `C
 only when `AGENTA_ACCESS_TRUST_CLOUDFLARE_IP` is `true`. Turn it on only when Cloudflare proxies
 every request to the API. This is not the case when `AGENTA_API_INTERNAL_URL` is set, as it is by
 default in Docker Compose and in the Helm chart: a run that a user starts then goes from services to the API inside
-the deployment, and not through Cloudflare.
+the deployment, and not through Cloudflare. In that case, turn the setting on only when Cloudflare also
+proxies the public services address.
 
 `AGENTA_ACCESS_PERSONAL_ACCOUNTS_ENABLED` defaults to `true`. People can then store their own
 accounts (custom secrets, Composio connections, MCP sign-ins), and an agent's `user` items use

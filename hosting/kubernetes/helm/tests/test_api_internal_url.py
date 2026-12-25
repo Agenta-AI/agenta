@@ -6,8 +6,8 @@
 
 The default is the API Service of the release. The chart gives no default when it does not
 create the API, and none to the services pod when the operator names the runner or sets the
-address of the runner pod. A value for one
-pod replaces the chart's entry for that pod, so the name never appears twice in a container.
+address of the runner pod. A value for one pod replaces the chart's entry for that pod, so the
+name never appears twice in a container.
 
 Run: uv run hosting/kubernetes/helm/tests/test_api_internal_url.py
 Requires the `helm` binary on PATH.

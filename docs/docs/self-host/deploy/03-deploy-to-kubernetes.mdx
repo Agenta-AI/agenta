@@ -193,7 +193,7 @@ keys, if any of the three resolves to empty.
 #### API address inside the cluster {#api-internal-url}
 
 The chart gives each pod the address of the API Service as `AGENTA_API_INTERNAL_URL`, so calls
-between the pods do not pass your Ingress. The default changes in these cases:
+from these pods to the API do not pass your Ingress. The default changes in these cases:
 
 - With `api.enabled: false`, no pod gets a default. The pods call `agenta.apiUrl`.
 - The services pod gets no default when the chart's runner is off, or when you set the runner's
@@ -203,7 +203,9 @@ between the pods do not pass your Ingress. The default changes in these cases:
   `agentRunner.env` or `agentRunner.extraEnv`. Services then calls `agenta.apiUrl`.
 
 A value in `agenta.apiInternalUrl` applies to every pod. To change one pod, set
-`AGENTA_API_INTERNAL_URL` in that pod's `env`, for example `services.env`.
+`AGENTA_API_INTERNAL_URL` in that pod's `env`, for example `services.env`. If you change it for the
+runner pod and also set `agenta.apiInternalUrl`, set the same value, or the public address, in
+`services.env`.
 
 ### Secrets {#secrets}
 
