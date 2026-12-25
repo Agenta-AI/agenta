@@ -777,19 +777,23 @@ script what your release contains, so that it reports a missing policy as a fail
   `--not-deployed seaweedfs`.
 - `--postgresql`: also check the bundled PostgreSQL, after you restrict it as shown above.
 - `--extra-blocked-cidrs`: the ranges in `networkPolicy.egress.extraBlockedCidrs`. With
-  `--mode egress`, the script fails when an egress policy does not block one of them. Without
-  this option, the script cannot see that a policy lost such a range.
+  `--mode egress`, the script fails when an egress policy does not block one of them, also when
+  your own rule in `extraRules` or `dnsRules` opens it. Without this option, the script cannot
+  see that a policy lost such a range.
 
-The script finds the chart's policies by their labels and compares nothing in them but the
-blocked ranges, so do not put the chart's component labels on your own policy.
+The script finds the chart's policies by their labels, so do not put the chart's component
+labels on your own policy. It compares only the ranges in `--extra-blocked-cidrs` with a policy.
+`test_network_policy.py` compares the chart's default ranges when it renders the chart.
 
 Your `kubectl` user needs these permissions:
 
-- In the namespace of the release: list pods, Deployments, StatefulSets, NetworkPolicies and
-  Services, and run `exec` in pods.
-- In the cluster: create and delete a namespace, and create, read and `exec` into a pod in it.
-- For `--mode egress`: read the Service and the EndpointSlices of `kubernetes` in the namespace
-  `default`.
+- In the namespace of the release: `get` and `list` on pods, `list` on Deployments, StatefulSets
+  and NetworkPolicies, and `create` on `pods/exec`.
+- In the cluster: `create` and `delete` on namespaces.
+- In the new namespace `<release>-policy-check`: `create`, `get`, `list` and `watch` on pods, and
+  `create` on `pods/exec`.
+- For `--mode egress`: `list` on Services in the namespace of the release, and `get` on Services
+  and `list` on EndpointSlices in the namespace `default`.
 
 The first lines of the script explain the results and the exit codes.
 
