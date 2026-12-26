@@ -344,10 +344,12 @@ requests open, with no bytes sent, until the other agent finishes its turn, for 
 - the api's `POST /services/<workflow>/invoke` to services.
 
 The first hop stays inside the cluster: the chart points the runner at the api's in-cluster
-address. The second hop goes through the ingress unless the services URL is internal. The usual response timeouts in front of them
-are 30 to 60 seconds, so the call fails after that time. Raise the response timeout to
-1820 seconds on those two routes. The api answers by 30 minutes, and the runner gives up
-at 30 minutes and 10 seconds.
+address. The second hop also stays inside the cluster by default: the chart points the api and the
+workers at the services Service (`agenta.servicesInternalUrl`). A hop passes the ingress when you
+set its address to a public one, for example `agenta.servicesInternalUrl` equal to
+`agenta.servicesUrl`. The usual response timeouts there are 30 to 60 seconds, so the call fails
+after that time. In that case, raise the response timeout to 1820 seconds on the route. The api
+answers by 30 minutes, and the runner gives up at 30 minutes and 10 seconds.
 
 The chart does not set this for you, because the setting belongs to the ingress
 controller or the load balancer:

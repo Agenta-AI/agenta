@@ -1056,6 +1056,19 @@ failureThreshold: 3
 {{- end -}}
 {{- end }}
 
+{{/* Where the api and the workers dial the services container. Empty when the chart
+     does not create the services Service and no value is set: the api then dials
+     AGENTA_SERVICES_URL. */}}
+{{- define "agenta.servicesInternalUrlEffective" -}}
+{{- $values := include "agenta.values" . | fromYaml -}}
+{{- $agenta := default dict $values.agenta -}}
+{{- if $agenta.servicesInternalUrl -}}
+{{- $agenta.servicesInternalUrl -}}
+{{- else if eq (include "agenta.services.enabled" .) "true" -}}
+{{- printf "http://%s-services:%v" (include "agenta.fullname" .) (include "agenta.services.port" .) -}}
+{{- end -}}
+{{- end }}
+
 {{/* ================================================================
    SMTP email delivery. Emitted only when smtp.host is set. The web pod
    gets only agenta.smtpWebEnv: its entrypoint needs host, port and sender
@@ -1422,6 +1435,11 @@ failureThreshold: 3
   value: {{ include "agenta.webUrlEffective" . | quote }}
 - name: AGENTA_SERVICES_URL
   value: {{ include "agenta.servicesUrlEffective" . | quote }}
+{{- $servicesInternalUrl := include "agenta.servicesInternalUrlEffective" . }}
+{{- if $servicesInternalUrl }}
+- name: AGENTA_SERVICES_INTERNAL_URL
+  value: {{ $servicesInternalUrl | quote }}
+{{- end }}
 - name: AGENTA_API_URL
   value: {{ include "agenta.apiUrlEffective" . | quote }}
 {{- if $agenta.apiInternalUrl }}

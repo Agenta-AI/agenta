@@ -199,6 +199,7 @@ Most optional variables can be left empty. A few are worth calling out:
 
 | Variable | Description |
 |----------|-------------|
+| `AGENTA_SERVICES_INTERNAL_URL` | Address at which the API and the workers call the services container (default: `http://services:8080`). Set it when the services container runs outside this stack. |
 | `AGENTA_SERVICES_ALLOWED_ORIGINS` | Comma-separated web origins that may call the services API. Set this when the development web app runs on a different origin from `AGENTA_SERVICES_URL`, for example `http://localhost:3000,http://192.0.2.10:8680`. Recreate the `services` container after changing it. |
 
 The example file lists all variables with descriptions, grouped by category.

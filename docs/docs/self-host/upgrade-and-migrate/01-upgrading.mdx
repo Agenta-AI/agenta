@@ -15,6 +15,22 @@ Agenta follows semantic versioning with new releases every week. Stay updated by
 The multi-organization release flips OSS from invite-only to open signup. If your instance is reachable beyond a trusted network, set `AGENTA_ACCESS_ALLOWED_OWNER_EMAILS` (and optionally `AGENTA_ACCESS_ALLOWED_DOMAINS`) before upgrading. See [Migrate to Multi-Organization OSS](/self-host/upgrade-and-migrate/multi-org-migration).
 :::
 
+## Upgrading past 0.133.9: the API calls the services container inside the network {#upgrading-services-internal-url}
+
+From this release, the API and the workers call the services container at `AGENTA_SERVICES_INTERNAL_URL` (Helm: `agenta.servicesInternalUrl`). Before, they called the public address in `AGENTA_SERVICES_URL`. The Compose files, the Helm chart and the Railway scripts set the new address for you. Browsers and SDK clients still use `AGENTA_SERVICES_URL`.
+
+Check each item that applies to your deployment:
+
+- **Kubernetes with your own network policies.** Before you upgrade, allow the API, `worker-streams` and `worker-queues` pods to reach the services pods. In a cluster that denies connections by default, runs fail until the rule exists. See [the example policy](/self-host/deploy/kubernetes-production#allow-api-to-services).
+- **A services container that this install does not run.** If `AGENTA_SERVICES_URL` points to a services container that you run elsewhere, set `AGENTA_SERVICES_INTERNAL_URL` to the address at which the API reaches it. With Helm, set `agenta.servicesInternalUrl` if `agenta.servicesUrl` points to another deployment and `services.enabled` is still `true`.
+- **Rules on your proxy or ingress.** Blocked routes, rate limits, body size limits, access rules and access logs on the proxy no longer apply to calls from the API and the workers to the services container. They still apply to browsers and SDK clients. Agenta checks permissions as before.
+- **Encryption inside the network.** These calls use plain HTTP between the containers by default, and each one carries a credential for the run. If you must encrypt this traffic, set an `https` internal address that the services container or a proxy in front of it serves, or use a service mesh.
+- **Your own copy of a Compose file.** Add `AGENTA_SERVICES_INTERNAL_URL=${AGENTA_SERVICES_INTERNAL_URL:-http://services:8080}` to the `environment` of `api`, `worker-streams` and `worker-queues`. Without it, they call the public address as before.
+
+To keep the calls on the public address, set `AGENTA_SERVICES_INTERNAL_URL` to the same value as `AGENTA_SERVICES_URL`. With Helm, set `agenta.servicesInternalUrl` to the same value as `agenta.servicesUrl`.
+
+If you set `AGENTA_SERVICES_FORWARD_USER_RUNS=false` only because the API could not open the public services address, you can remove it.
+
 ## Upgrading past 0.133.8: the private port and its two keys {#upgrading-private-port-keys}
 
 From this release, the API serves its admin and maintenance routes on a second port, the private port (`8001`). It needs two new keys, and it does not start without them:
