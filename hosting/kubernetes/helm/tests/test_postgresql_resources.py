@@ -7,7 +7,7 @@
 The Bitnami default (`nano`, 192Mi) let Kubernetes stop the database for lack of memory. The chart
 sets the preset `small`. It sets a preset and not `resources`, so that every setting of the operator
 still wins: `resources` in full, without values of the chart merged into it, and any other preset.
-The rest of the StatefulSet stays as it was, so an upgrade keeps the volume.
+The preset changes nothing else in the StatefulSet, such as the volume.
 
 Run: uv run hosting/kubernetes/helm/tests/test_postgresql_resources.py
 Requires the `helm` binary on PATH.

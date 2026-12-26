@@ -615,17 +615,7 @@ supertokens:
 
 # ================================================================== #
 # === extraObjects — arbitrary Kubernetes resources ===
-# The example is a Traefik v3 StripPrefix Middleware.  Agenta does not need it.
-# To use it, name it in ingress.annotations:
-#   traefik.ingress.kubernetes.io/router.middlewares: <namespace>-strip-prefixes@kubernetescrd
+# A list of manifests that the chart applies with the release, for example a
+# Traefik Middleware or a PriorityClass.
 # ================================================================== #
-# extraObjects:
-#   - apiVersion: traefik.io/v1alpha1
-#     kind: Middleware
-#     metadata:
-#       name: strip-prefixes
-#       namespace: "{{ .Release.Namespace }}"
-#     spec:
-#       stripPrefix:
-#         prefixes:
-#           - /services
+# extraObjects: []

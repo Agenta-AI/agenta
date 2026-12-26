@@ -111,7 +111,7 @@ This applies to Helm installs that use the bundled PostgreSQL. The chart used to
 | Now (`small`) | 500m | 750m | 512Mi | 768Mi |
 
 - **The database restarts once.** The upgrade replaces the PostgreSQL pod, and requests fail until the new pod is ready. The volume and the data stay as they are.
-- **Your node needs room.** The pod needs 400m CPU and 384Mi of memory more than before. If no node that can mount the volume has that much free, the new pod stays `Pending` and the database stays down. Check the free capacity first, or set `postgresql.primary.resources` to values that fit.
+- **Your node needs room.** The pod needs 400m CPU and 384Mi of memory more than before. If no node that can mount the volume has that much free, the new pod stays `Pending` and the database stays down. Check the free capacity first, or set `postgresql.primary.resources` to values that fit. If the pod is already `Pending`, set smaller values, run the upgrade again, and then delete the pod `<release>-postgresql-0`. Kubernetes does not replace a `Pending` pod by itself. The volume stays.
 - **Your own settings stay.** If you set `postgresql.primary.resources`, or a `postgresql.primary.resourcesPreset` of your own, nothing changes and the database does not restart for this reason.
 - **`helm upgrade --reuse-values` and `hosting/kubernetes/run.sh` keep the old limit.** Both reuse the defaults of the installed chart. Add the new preset to your values file:
 
