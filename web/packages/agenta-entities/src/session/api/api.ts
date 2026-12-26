@@ -624,6 +624,7 @@ export interface QuerySessionsParams {
     includeArchived?: boolean
     /** Only archived sessions. Wins over `includeArchived` server-side. */
     archivedOnly?: boolean
+    includeTotal?: boolean
     search?: string
     flags?: {is_alive?: boolean; is_running?: boolean; is_attached?: boolean}
     sessionIds?: string[]
@@ -737,6 +738,7 @@ export async function querySessionsFlatPage({
     includeEnded = true,
     includeArchived = true,
     archivedOnly,
+    includeTotal,
     search,
     flags,
     sessionIds,
@@ -779,6 +781,7 @@ export async function querySessionsFlatPage({
         includeEnded,
         includeArchived,
         archivedOnly,
+        includeTotal,
         windowing:
             limit !== undefined ||
             next !== undefined ||
