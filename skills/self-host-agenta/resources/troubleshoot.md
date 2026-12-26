@@ -65,8 +65,8 @@ The line contains `host=` and `port=`, the address that the container called.
 - **The line names `AGENTA_SERVICES_URL`.** The version is 0.133.9. It always calls the public
   address. Upgrade, or follow the page below.
 - **There is no such line.** Check the version first. Versions before 0.133.9 have the same limit but do
-  not log it. On newer versions: An access gateway in front of the public address can answer the call and
-  ask for a sign-in. Step 3 of the sanity check in [test.md](test.md) then does not print
+  not log it. On a newer version, an access gateway in front of the public address can answer the call
+  and ask for a sign-in. Step 3 of the sanity check in [test.md](test.md) then does not print
   `{"status":"ok"}`.
 
 **Fix.** Remove your own `AGENTA_SERVICES_INTERNAL_URL` from the env file, so the default

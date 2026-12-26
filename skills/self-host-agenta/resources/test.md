@@ -103,9 +103,9 @@ another error, search [troubleshoot.md](troubleshoot.md) for the text.
 
 1. Ask the agent to run a shell command, for example `echo hello > note.txt`. The shell tool is on by
    default. Confirm that the chat shows the tool call and the run finishes without error.
-2. Confirm the file store is healthy, then prove persistence: send
-   another message in the same session: "Run `cat note.txt`". Restart the runner first, because a session
-   keeps its files for a short time even without the store.
+2. Confirm that the file store is healthy, and restart the runner. Without the restart, a session keeps
+   its files for a short time even if the store does not work.
+3. Send another message in the same session: "Run `cat note.txt`". Confirm that the file is still there.
 
 ```bash
 docker compose -p agenta-oss-gh ps seaweedfs   # STATUS shows "healthy"
