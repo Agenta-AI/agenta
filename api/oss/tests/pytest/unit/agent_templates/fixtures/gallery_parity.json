@@ -1747,7 +1747,7 @@
     "triggerDescription": "Run manually whenever you want a fresh, research-backed job shortlist.",
     "seedMessage": "Build a job-hunt research assistant that finds matching openings, verifies them, researches the companies, and saves a dated report.",
     "builderMessage": "Build a job-hunt research assistant that finds matching openings, verifies them, researches the companies, and saves a dated report.",
-    "model": "gpt-5",
+    "model": "gpt-5.6-luna",
     "connections": [
       {
         "key": "telegram",
@@ -1802,7 +1802,7 @@
     "triggerDescription": "Start in chat or send a saved editorial-workspace request. No schedules are active by default.",
     "seedMessage": "Build an SEO content agent that researches my website, recommends a small content plan, and drafts approved briefs.",
     "builderMessage": "Build an SEO content agent that researches my website, recommends a small content plan, and drafts approved briefs.",
-    "model": "gpt-5",
+    "model": "gpt-5.6-luna",
     "connections": [
       {
         "key": "composio-search",
