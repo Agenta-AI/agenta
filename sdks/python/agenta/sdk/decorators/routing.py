@@ -32,6 +32,7 @@ from starlette.types import Receive, Scope, Send
 import agenta as ag
 from agenta.sdk.utils.header_masking import mask_header_values
 from agenta.sdk.utils.exceptions import suppress
+from agenta.sdk.utils.http_clients import async_api_http_client
 from agenta.sdk.utils.logging import get_module_logger
 from agenta.sdk.models.workflows import (
     details_of,
@@ -331,8 +332,8 @@ async def record_inband_approval_answers(
         return False
     accepted = False
     try:
-        async with httpx.AsyncClient(
-            timeout=connection.timeout, cookies=cookies
+        async with async_api_http_client(
+            api_base, timeout=connection.timeout, cookies=cookies
         ) as client:
             response = await client.post(
                 f"{api_base}/sessions/interactions/query",
@@ -469,7 +470,9 @@ async def admit_session_input(
     if idempotency_key:
         headers["Idempotency-Key"] = idempotency_key
     try:
-        async with httpx.AsyncClient(timeout=connection.timeout) as client:
+        async with async_api_http_client(
+            api_base, timeout=connection.timeout
+        ) as client:
             response = await client.post(
                 f"{api_base}/sessions/control/inputs/admit",
                 headers=headers,
@@ -568,8 +571,9 @@ class _NoCookieJar(CookieJar):
         return None
 
 
-def _default_forward_client_factory() -> httpx.AsyncClient:
-    return httpx.AsyncClient(
+def _default_forward_client_factory(url: str) -> httpx.AsyncClient:
+    return async_api_http_client(
+        url,
         timeout=httpx.Timeout(connect=30.0, read=None, write=30.0, pool=30.0),
         follow_redirects=False,
         cookies=_NoCookieJar(),
@@ -818,7 +822,7 @@ async def forward_user_invoke(
     req: Request,
     parsed_request: WorkflowInvokeRequest,
     *,
-    client_factory: Optional[Callable[[], httpx.AsyncClient]] = None,
+    client_factory: Optional[Callable[[str], httpx.AsyncClient]] = None,
 ) -> Response:
     raw_body = await req.body()
     parsed_copy = parsed_request.model_copy(deep=True)
@@ -862,7 +866,7 @@ async def forward_user_invoke(
 
     outbound_headers = forward_request_headers(req)
     factory = client_factory or _default_forward_client_factory
-    client = factory()
+    client = factory(url)
 
     handed_off = False
     upstream_response: Optional[httpx.Response] = None

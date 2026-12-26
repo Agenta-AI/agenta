@@ -182,7 +182,7 @@ Configuration is done through Helm values. Defaults live in `hosting/kubernetes/
 | `agenta.apiUrl` | Public API URL | derived from `ingress.host`, plus `/api` |
 | `agenta.servicesUrl` | Public services URL | derived from `ingress.host`, plus `/services` |
 | `agenta.servicesInternalUrl` | Services address inside the cluster. The API and the workers call the services pods here. Set it to the value of `agenta.servicesUrl` to use the public address instead | `http://<fullname>-services:<services port>`, or unset when `services.enabled` is `false` |
-| `agenta.apiInternalUrl` | API address inside the cluster. The runner calls the LLM gateway here for a run on the local sandbox | `http://<fullname>-api:8000` for the runner |
+| `agenta.apiInternalUrl` | API address inside the cluster, for calls from services, the web app, the cron jobs and the runner. The runner also calls the LLM gateway here for a run on the local sandbox. See [API address inside the cluster](#api-internal-url) | `http://<fullname>-api:<api port>` |
 | `global.imagePullSecrets` | Image pull secrets (Bitnami subchart convention) | `[]` |
 
 The three URLs have no fixed default. The chart derives each one from `ingress.host` when
@@ -190,6 +190,23 @@ The three URLs have no fixed default. The chart derives each one from `ingress.h
 the Ingress uses is not used for the URLs. The chart uses `https` when `ingress.tls` is a non-empty
 list. Otherwise, or with ingress disabled, set all three yourself. The chart fails the install, with a message naming the
 keys, if any of the three resolves to empty.
+
+#### API address inside the cluster {#api-internal-url}
+
+The chart gives each pod the address of the API Service as `AGENTA_API_INTERNAL_URL`, so calls
+from these pods to the API do not pass your Ingress. The default changes in these cases:
+
+- With `api.enabled: false`, no pod gets a default. The pods call `agenta.apiUrl`.
+- The services pod gets no default when the chart's runner is off, or when you set the runner's
+  address with `agentRunner.externalUrl`, `services.env` or `services.extraEnv`. Services sends its
+  API address to the runner, and a runner outside the cluster cannot open an address inside it.
+- The services pod also gets no default when you set `AGENTA_API_INTERNAL_URL` for the runner pod in
+  `agentRunner.env` or `agentRunner.extraEnv`. Services then calls `agenta.apiUrl`.
+
+A value in `agenta.apiInternalUrl` applies to every pod. To change one pod, set
+`AGENTA_API_INTERNAL_URL` in that pod's `env`, for example `services.env`. If you change it for the
+runner pod and also set `agenta.apiInternalUrl`, set the same value, or the public address, in
+`services.env`.
 
 ### Secrets {#secrets}
 

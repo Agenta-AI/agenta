@@ -117,8 +117,7 @@ the install. The API and the services container also have a public address, for 
 | Browser, SDK client | API | `AGENTA_API_URL` | `agenta.apiUrl` |
 | Browser, SDK client | Services container | `AGENTA_SERVICES_URL` | `agenta.servicesUrl` |
 | API, workers | Services container | `AGENTA_SERVICES_INTERNAL_URL`, default `http://services:8080` | `agenta.servicesInternalUrl`, default the services Service |
-| Services container, web server | API | `AGENTA_API_INTERNAL_URL`, default `http://api:8000` | `agenta.apiInternalUrl`. When it is unset, `agenta.apiUrl` |
-| Runner, cron | API | `AGENTA_API_INTERNAL_URL`, default `http://api:8000` | `agenta.apiInternalUrl`, default the API Service |
+| Services container, web server, runner, cron | API | `AGENTA_API_INTERNAL_URL`, default `http://api:8000` | `agenta.apiInternalUrl`, default the API Service. See [the exceptions](/self-host/deploy/deploy-to-kubernetes#api-internal-url) |
 | API, services container | Runner | `AGENTA_RUNNER_INTERNAL_URL`, default `http://runner:8765` | Set from `agentRunner.*` |
 | Daytona sandbox | API | `AGENTA_API_URL` | `agenta.apiUrl` |
 
@@ -137,7 +136,7 @@ These variables control how external users access Agenta:
 | `AGENTA_WEB_URL` | Frontend URL | `http://localhost` | External frontend URL |
 | `AGENTA_SERVICES_URL` | Services URL | `http://localhost/services` | External services URL template |
 | `AGENTA_SERVICES_INTERNAL_URL` | Internal services URL between the API, the workers and the services container | `http://services:8080` | Internal services URL |
-| `AGENTA_API_INTERNAL_URL` | Internal API URL between services and backend | `http://api:8000` | Internal API URL |
+| `AGENTA_API_INTERNAL_URL` | API address for calls inside the deployment | `http://api:8000` | Services connects to this address directly and never through `HTTP_PROXY`, `HTTPS_PROXY` or `ALL_PROXY`. To make services call the public address, set it to the same value as `AGENTA_API_URL` for the `services` container only: in Docker Compose, in the `environment` of `services` in an override file; in Helm, in `services.env`. The Compose env file and `agenta.apiInternalUrl` also change it for the runner, the web app and the cron jobs |
 | `DOCKER_NETWORK_MODE` | Docker network mode hint for runtime URL logic | `bridge` | Should be `bridge` for compose-based deployments |
 
 ### Internal Service Communication
@@ -153,7 +152,7 @@ These variables configure how containers communicate internally. Use `REDIS_URI`
 | `REDIS_URI_VOLATILE` | Redis for caches/channels | `redis://redis-volatile:6379/0` | Falls back to `REDIS_URI` |
 | `REDIS_URI_DURABLE` | Redis for queues/streams | `redis://redis-durable:6381/0` | Falls back to `REDIS_URI` |
 | `SUPERTOKENS_CONNECTION_URI` | Auth service | `http://supertokens:3567` | SuperTokens service URL |
-| `AGENTA_RUNNER_INTERNAL_URL` | Runner URL | `http://runner:8765` | Points the Services API (runs) and the platform API (Stop, kill) at the agent runner; default in compose, generated from `agentRunner.*` in Helm |
+| `AGENTA_RUNNER_INTERNAL_URL` | Runner URL | `http://runner:8765` | Points the Services API (runs) and the platform API (Stop, kill) at the agent runner; default in compose, generated from `agentRunner.*` in Helm. Services, the API and the workers connect to the runner directly and never through `HTTP_PROXY`, `HTTPS_PROXY` or `ALL_PROXY` |
 
 :::note Daytona sandboxes and the store tunnel
 Compose deployments using Daytona remote sandboxes require the `with-tunnel` compose profile, which starts an ngrok tunnel (it needs an `NGROK_AUTHTOKEN`). The remote sandbox mounts durable storage over the public internet, so the store endpoint must be reachable. Railway and Kubernetes deployments expose the store endpoint publicly and do not need ngrok.
@@ -254,7 +253,7 @@ docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml \
 
 The answer is `200`.
 
-**Helm.** The runner calls `agenta.apiInternalUrl`. When it is unset, the chart sets `http://<fullname>-api:8000` (`http://agenta-api:8000` for release `agenta`). Test it from the runner pod (release `agenta`, namespace `agenta`):
+**Helm.** The runner calls `agenta.apiInternalUrl`. When it is unset, the chart sets `http://<fullname>-api:<api port>` (`http://agenta-api:8000` for release `agenta`). With `api.enabled: false`, the runner calls `agenta.apiUrl`. Test it from the runner pod (release `agenta`, namespace `agenta`):
 
 ```bash
 kubectl -n agenta exec deploy/agenta-runner -- \
@@ -328,8 +327,7 @@ This section applies when your containers cannot open the public address of the 
 - Only your company's DNS server knows the public name.
 
 Browsers use the public address. The containers call each other at their internal addresses, so they
-do not need to resolve or open the public address. With Helm, this is true only after you set
-`agenta.apiInternalUrl`, as described below.
+do not need to resolve or open the public address.
 
 ### Settings to check
 
@@ -345,21 +343,11 @@ docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml \
 
 The answer is `200`.
 
-**Helm.** The API and the workers call the services Service by default. The services container and
-the web server call the API at `agenta.apiUrl` until you set `agenta.apiInternalUrl`. For release
-`agenta`, set:
-
-```yaml
-agenta:
-  apiInternalUrl: "http://agenta-api:8000"
-```
-
-Check two conditions before you set it:
-
-- If the services pod has an outbound proxy (`HTTP_PROXY`), add the API host, `agenta-api` in this
-  example, to its `NO_PROXY`. Otherwise the calls to the API go to the proxy.
-- If the runner is outside the cluster, do not set it. The runner would receive an address that it
-  cannot open.
+**Helm.** The defaults are the internal addresses. Leave `agenta.servicesInternalUrl` and
+`agenta.apiInternalUrl` unset. With a runner outside the cluster, the services pods call the API
+at `agenta.apiUrl` and must be able to open the public address. The other cases in which a pod calls
+the public address are in
+[API address inside the cluster](/self-host/deploy/deploy-to-kubernetes#api-internal-url).
 
 Test the call from the API to the services container (release `agenta`, namespace `agenta`):
 
@@ -371,8 +359,6 @@ kubectl -n agenta exec deploy/agenta-api -- \
 The answer is `200`.
 
 ### Checklist per network type
-
-With Helm, the last column is true only after you set `agenta.apiInternalUrl`.
 
 | Network | Public URLs (`AGENTA_WEB_URL`, `AGENTA_API_URL`, `AGENTA_SERVICES_URL`) | Containers |
 |---------|------------|------------|

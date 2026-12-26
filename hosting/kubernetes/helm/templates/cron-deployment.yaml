@@ -1,12 +1,5 @@
 {{- $values := include "agenta.values" . | fromYaml -}}
 {{- $cron := default dict $values.cron -}}
-{{- $agenta := default dict $values.agenta -}}
-{{- $apiUrlConfigured := or $agenta.apiInternalUrl (hasKey (default dict $cron.env) "AGENTA_API_INTERNAL_URL") -}}
-{{- range $cron.extraEnv -}}
-  {{- if eq .name "AGENTA_API_INTERNAL_URL" -}}
-    {{- $apiUrlConfigured = true -}}
-  {{- end -}}
-{{- end -}}
 {{- if eq (include "agenta.cron.enabled" .) "true" }}
 apiVersion: apps/v1
 kind: Deployment
@@ -74,9 +67,11 @@ spec:
           {{- include "agenta.secretAccess.validate" (dict "ctx" . "component" "cron" "section" "cron" "extraEnv" $cron.extraEnv "envFrom" $cron.envFrom) }}
           env:
             {{- include "agenta.secretAccess.filter" (dict "ctx" . "component" "cron" "env" (include "agenta.commonEnv" .)) | nindent 12 }}
-            {{- if not $apiUrlConfigured }}
+            {{- /* Without an in-cluster address the cron scripts call http://api:8000, a name that
+                   does not exist here, so give them the public address. */}}
+            {{- if not (or (include "agenta.apiInternalUrlEffective" .) (include "agenta.operatorSetsEnv" (dict "ctx" . "component" "cron" "name" "AGENTA_API_INTERNAL_URL"))) }}
             - name: AGENTA_API_INTERNAL_URL
-              value: {{ printf "http://%s-api:%s" (include "agenta.fullname" .) (include "agenta.api.port" .) | quote }}
+              value: {{ include "agenta.apiUrlEffective" . | quote }}
             {{- end }}
             {{- range $key, $val := $cron.env }}
             - name: {{ $key }}

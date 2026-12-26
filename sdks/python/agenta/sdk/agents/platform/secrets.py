@@ -21,6 +21,7 @@ from urllib.parse import quote
 
 import httpx
 
+from agenta.sdk.utils.http_clients import async_api_http_client
 from agenta.sdk.utils.logging import get_module_logger
 
 from ..capabilities import PROVIDER_ENV_VARS
@@ -90,7 +91,7 @@ async def resolve_named_secrets(
             return None
 
     # One read per name, up to `_READ_CONCURRENCY` at once: each one swallows its own failure.
-    async with httpx.AsyncClient(timeout=connection.timeout) as client:
+    async with async_api_http_client(api_base, timeout=connection.timeout) as client:
         values = await asyncio.gather(*(_read(client, name) for name in requested))
     resolved: Dict[str, str] = {
         name: value for name, value in zip(requested, values) if value is not None
@@ -117,7 +118,9 @@ async def resolve_user_secrets(
     if not api_base:
         return {}
     try:
-        async with httpx.AsyncClient(timeout=connection.timeout) as client:
+        async with async_api_http_client(
+            api_base, timeout=connection.timeout
+        ) as client:
             response = await client.post(
                 f"{api_base}/secrets/resolve",
                 headers=connection.headers(),
@@ -203,7 +206,9 @@ async def resolve_provider_keys(
         return {}
 
     try:
-        async with httpx.AsyncClient(timeout=connection.timeout) as client:
+        async with async_api_http_client(
+            api_base, timeout=connection.timeout
+        ) as client:
             response = await client.get(
                 f"{api_base}/secrets/", headers=connection.headers()
             )

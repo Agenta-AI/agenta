@@ -1,8 +1,8 @@
 """Fixtures for the platform-adapter tests: a fake httpx client and a pinned connection.
 
 These tests exercise the real adapter code against a mocked HTTP boundary (no live backend,
-no respx/pytest-httpx dependency). ``fake_http`` patches ``httpx.AsyncClient`` on a given
-adapter module and returns a ``capture`` dict the test asserts the outgoing request against.
+no respx/pytest-httpx dependency). ``fake_http`` patches ``httpx.AsyncClient`` for
+the whole process and returns a ``capture`` dict the test asserts the outgoing request against.
 The base URL and authorization are supplied by injecting a :class:`PlatformConnection`, not
 by patching module globals, which is the adapter's real seam.
 """
@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 from typing import Any, Dict, Optional
 
+import httpx
 import pytest
 
 from agenta.sdk.agents.platform import PlatformConnection
@@ -98,7 +99,6 @@ def _fake_async_client(*, response, raises, capture: Dict[str, Any]):
 @pytest.fixture
 def fake_http(monkeypatch):
     def _install(
-        module,
         *,
         status: int = 200,
         payload: Any = None,
@@ -108,7 +108,7 @@ def fake_http(monkeypatch):
         capture: Dict[str, Any] = {}
         response = _FakeResponse(status, payload, text)
         monkeypatch.setattr(
-            module.httpx,
+            httpx,
             "AsyncClient",
             _fake_async_client(response=response, raises=raises, capture=capture),
         )

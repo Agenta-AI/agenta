@@ -11,8 +11,7 @@ from __future__ import annotations
 
 from typing import Optional, Sequence, Set
 
-import httpx
-
+from agenta.sdk.utils.http_clients import async_api_http_client
 from agenta.sdk.utils.logging import get_module_logger
 
 from ..mcp import MCPGatewayConnection, MCPServerConfig
@@ -60,7 +59,9 @@ async def unready_mcp_servers(
         }
     }
     try:
-        async with httpx.AsyncClient(timeout=connection.timeout) as client:
+        async with async_api_http_client(
+            api_base, timeout=connection.timeout
+        ) as client:
             response = await client.post(
                 f"{api_base}/workflows/revisions/requirements/query",
                 headers=connection.headers(),

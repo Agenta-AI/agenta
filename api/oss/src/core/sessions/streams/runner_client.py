@@ -21,6 +21,8 @@ from typing import NamedTuple, Optional
 
 import httpx
 
+from agenta.sdk.utils.http_clients import async_runner_http_client
+
 from oss.src.utils.env import env
 from oss.src.utils.logging import get_module_logger
 
@@ -45,7 +47,9 @@ async def kill_runner_sandbox(*, project_id: str, session_id: str) -> bool:
 
     url = base_url.rstrip("/") + "/kill"
     try:
-        async with httpx.AsyncClient(timeout=_KILL_TIMEOUT_SECONDS) as client:
+        async with async_runner_http_client(
+            url, timeout=_KILL_TIMEOUT_SECONDS
+        ) as client:
             response = await client.post(
                 url,
                 json={"sessionId": session_id, "projectId": project_id},
@@ -180,7 +184,7 @@ async def cancel_runner_execution(
 
     url = target.rstrip("/") + "/cancel"
     try:
-        async with httpx.AsyncClient(timeout=timeout) as client:
+        async with async_runner_http_client(url, timeout=timeout) as client:
             if base_url and not await runner_address_is_replica(
                 client, address=base_url, replica_id=runner_replica_id
             ):

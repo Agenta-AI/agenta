@@ -12,6 +12,7 @@ import os
 from contextlib import AsyncExitStack
 from typing import Any, AsyncIterator, Dict, Optional, Sequence
 
+from agenta.sdk.utils.http_clients import async_runner_http_client
 from agenta.sdk.utils.logging import get_module_logger
 
 # AGENTA_RUNNER_TIMEOUT_SECONDS is an IDLE timeout on the streaming transports: it bounds the
@@ -86,10 +87,8 @@ async def deliver_http_result(
     timeout: float = RUNNER_TIMEOUT_SECONDS,
 ) -> Dict[str, Any]:
     """POST ``/run`` to a running runner and return the parsed JSON body. DEV-ONLY (unused)."""
-    import httpx  # local import: only the HTTP transport needs it
-
     url = base_url.rstrip("/") + "/run"
-    async with httpx.AsyncClient(timeout=timeout) as client:
+    async with async_runner_http_client(base_url, timeout=timeout) as client:
         response = await client.post(url, json=payload, headers=_runner_auth_headers())
     # A run failure comes back as HTTP 500 with a runner *result* body (``{"ok": false,
     # "error": <concise message>}``; see ``server.ts``). That ``error`` is the actionable,
@@ -202,13 +201,13 @@ async def deliver_http_stream(
     runner turns that disconnect into cancellation for request-owned runs, while an explicitly
     detached session run continues under session ownership.
     """
-    import httpx  # local import: only the HTTP transport needs it
-
     headers = {"Accept": "application/x-ndjson", **_runner_auth_headers()}
     saw_result = False
     # httpx applies `timeout` as a per-read timeout on a stream — i.e. an idle (between-record)
     # bound, not a total wall-clock cap — matching the subprocess transport's per-line reset.
-    async with httpx.AsyncClient(timeout=timeout) as client:
+    async with async_runner_http_client(
+        base_url, runner_address, timeout=timeout
+    ) as client:
         async with AsyncExitStack() as stack:
             response = await _open_run_stream(
                 stack,

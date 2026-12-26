@@ -10,8 +10,9 @@ agenta:
   webUrl: "http://localhost"
   servicesUrl: "http://localhost/services"
   apiUrl: "http://localhost/api"
-  # The runner calls the LLM gateway at the in-cluster API address for a run
-  # on the local sandbox. Unset, the runner gets http://<fullname>-api:8000.
+  # Services, the web app, the cron jobs and the runner call the API at this
+  # in-cluster address. Unset, it is http://<fullname>-api:<api port>.
+  # See "API address inside the cluster" in the Kubernetes guide for the exceptions.
   # A Daytona sandbox calls apiUrl instead, so a localhost apiUrl works only
   # with the local sandbox: set a public https address to use Daytona.
   # apiInternalUrl:

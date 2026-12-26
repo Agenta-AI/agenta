@@ -11,6 +11,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
+from agenta.sdk.utils.http_clients import async_api_http_client
 from agenta.sdk.utils.logging import get_module_logger
 from agenta.sdk.utils.exceptions import display_exception
 from agenta.sdk.utils.cache import TTLLRUCache
@@ -560,7 +561,7 @@ async def get_credentials(
                 return credentials
 
         try:
-            async with httpx.AsyncClient() as client:
+            async with async_api_http_client(host) as client:
                 try:
                     response = await client.get(
                         f"{host}/api/access/permissions/check",
@@ -726,7 +727,7 @@ async def check_permission(
             params["configuration_digest"] = configuration_digest
 
         # No cache: a role change must take effect on the next code run.
-        async with httpx.AsyncClient() as client:
+        async with async_api_http_client(host) as client:
             response = await client.get(
                 f"{host}/api/access/permissions/check",
                 headers=headers,
