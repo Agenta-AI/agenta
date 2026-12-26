@@ -16,6 +16,7 @@ bottom.
 - `clients/`, `sdks/` — SDKs and client codegen.
 - `docs/` — documentation (Docusaurus).
 - `examples/`, `services/` — example apps and supporting services.
+- `skills/` — skills we publish to users. Skills for contributors are in `.agents/skills/`.
 
 ## Where conventions live
 
@@ -117,6 +118,11 @@ file and the `run.sh` flags always agree:
 - For API configuration, add new environment variables to `api/oss/src/utils/env.py` and
   consume them via the shared `env` object. Do not call `os.getenv(...)` directly for
   application config. Full detail: `api/AGENTS.md`.
+- **Self-hosting changes update the self-host skill.** Users install `skills/self-host-agenta/`
+  to set up Agenta. When a pull request changes how people self-host (an environment variable or
+  its default, a required secret, a port, a compose service, a `run.sh` flag, a startup check, or
+  a page under `docs/docs/self-host/`), search that folder for the old name or behavior and update
+  it in the same pull request. Add a new step or a new startup error if a user will meet one.
 
 ## Testing
 
