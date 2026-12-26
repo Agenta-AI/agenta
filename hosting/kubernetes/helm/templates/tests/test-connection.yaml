@@ -6,6 +6,7 @@ metadata:
   name: {{ include "agenta.fullname" . }}-test-connection
   labels:
     {{- include "agenta.labels" . | nindent 4 }}
+    app.kubernetes.io/component: test-connection
   annotations:
     helm.sh/hook: test
 spec:

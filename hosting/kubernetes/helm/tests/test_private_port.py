@@ -378,6 +378,9 @@ def test_private_port_must_differ_from_the_public_port() -> None:
     assert "api.privatePort (9000) must differ" in refusal(
         "api.port=9000", "api.privatePort=9000"
     )
+    # The manifests hold api.port without quotes, so all of these are the port 8001.
+    for port in ("8001 ", "8_001", "08001", "+8001", "0x1f41", "8001 # public"):
+        assert "api.privatePort (8001) must differ" in refusal(f"api.port={port}"), port
     # A value that is not a plain port number does not get past the comparison.
     result = subprocess.run(
         ["helm", "template", RELEASE, str(CHART_DIR)]
