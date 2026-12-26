@@ -57,3 +57,28 @@ Rule: single trusted operator -> local is fine. Anyone else can reach it -> Dayt
 What it changes: the URL env vars, and whether requests come through a proxy. A proxy in
 front is the case that produces `http://` redirects unless you set the forwarded-header vars
 (troubleshoot.md entry 2).
+
+### Public and internal addresses
+
+The rule: browsers and clients outside the install use the public addresses. The API and the two
+workers call the `services` container at an internal address, so the public name does not have to
+resolve inside them.
+
+`AGENTA_SERVICES_URL` is the public address of the `services` container, which serves the runs.
+`AGENTA_SERVICES_INTERNAL_URL` (Helm: `agenta.servicesInternalUrl`) is the address at which the API
+and the two workers call it. This is a setting to check, not a question for the user.
+
+- **Leave it unset** *(default)*: the Compose files fill in `http://services:8080`. The Helm chart
+  fills in its services Service, `http://<fullname>-services:<port>`. The Railway scripts set the
+  private address of the services service.
+- **Set it by hand** when the services container runs outside this install. If you keep your own copy
+  of a Compose file, add the variable to `api`, `worker-streams` and `worker-queues`.
+- **Keep the calls on the public address**: set it to the same value as `AGENTA_SERVICES_URL`. An empty
+  value does not do this in Compose or Helm, because they fill in the default.
+
+The value is an `http` or `https` URL without a user name, password, query or fragment. The API and
+the workers do not start with any other value. Older versions do not have this setting. Search the
+Compose files or the chart of your checkout for its name, and upgrade first if it is absent.
+
+What it changes: whether chats, schedules and evaluations work when the containers cannot open the
+public address (troubleshoot.md entry 15).

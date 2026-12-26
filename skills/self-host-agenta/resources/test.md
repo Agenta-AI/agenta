@@ -9,7 +9,7 @@ the port if you changed `TRAEFIK_PORT`.
 
 ## Sanity check (always run, about a minute)
 
-This proves the stack is alive. Run all three.
+This proves the stack is alive. Run all four.
 
 ### 1. API health -> 200
 
@@ -48,7 +48,24 @@ Each prints `http://runner:8765`. An empty line from `services` means runs fail 
 entry 1). An empty line from `api` means runs work but Stop never lands (troubleshoot.md entry 14);
 the `gh.local` and `gh.ssl` files before v0.115.3 have this gap.
 
-### 3. Sign up and reach the studio
+### 3. Services reachable from the API container
+
+The API and the workers call the `services` container at `AGENTA_SERVICES_INTERNAL_URL`. Read the
+value, then open the health route at that address from inside the API container:
+
+```bash
+docker compose exec api printenv AGENTA_SERVICES_INTERNAL_URL
+docker compose exec api sh -c 'curl -fsS --max-time 10 "$AGENTA_SERVICES_INTERNAL_URL/health"'
+```
+
+The first command prints `http://services:8080`, unless you set another address. The second prints
+`{"status":"ok"}`. If it fails, chats and schedules fail too (troubleshoot.md entry 15). Run
+`printenv` in `worker-queues` and `worker-streams` as well. All three containers need the same value.
+
+If the first command prints nothing, the version may not have the setting (decisions.md, "Public and
+internal addresses").
+
+### 4. Sign up and reach the studio
 
 Open `http://localhost` (or your host URL) in a browser, sign up, and land in the studio. The first
 account gets its own organization. If sign-up loops or redirects to `http://` behind a proxy, that is
