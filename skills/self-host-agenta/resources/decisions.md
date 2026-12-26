@@ -39,8 +39,8 @@ This is the safety decision.
   container. Fast, no extra credentials, but not isolated: runs share the container and its
   mounted credentials. Fine for a single trusted user. How-to:
   https://agenta.ai/docs/self-host/agents/run-agents-locally.md
-- **Daytona**: each run executes in its own cloud sandbox, isolated from the host and from
-  other runs. Use it whenever more than one person can start runs. How-to:
+- **Daytona**: the agent's commands run in a cloud sandbox, isolated from the host and from
+  other sessions. Use it whenever more than one person can start runs. How-to:
   https://agenta.ai/docs/self-host/agents/daytona.md
 
 Daytona needs all of these. The page has a step for each:

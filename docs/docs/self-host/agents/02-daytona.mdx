@@ -178,8 +178,8 @@ behind a path prefix.
 
 To verify, run an agent on Daytona (step 6) and write a file. The runner logs
 `remote mounted ... (verified alive)` for the session, and the file is still there on the next turn. If
-the sandbox cannot reach the store, the runner logs `mount SKIPPED`, `remote mount not alive` or
-`remote mount failed` instead.
+the sandbox cannot reach the store, the runner logs `mount SKIPPED`, `remote mount not alive`,
+`remote mount failed` or `drive could not be mounted` instead.
 
 **Point the store at an external S3 endpoint.** Use an external S3-compatible bucket (AWS S3
 or MinIO) that is already reachable from the internet, and set the store endpoint to its URL.
@@ -257,7 +257,7 @@ runner daytona target=eu artifact=snapshot:agenta-agent-sandbox-v10
 runner inprocess sandbox_start=on-first-tool-call artifact=snapshot:agenta-agent-sandbox-v10 max_running_sandboxes=40 max_sessions=200
 ```
 
-The first run creates a sandbox in your Daytona account. Later turns reuse a warm sandbox until it
+The first tool call creates a sandbox in your Daytona account. Later turns reuse a warm sandbox until it
 stops or is deleted. See
 [warm sessions and scale](/self-host/reference/configuration#warm-sessions-and-scale).
 

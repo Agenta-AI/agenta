@@ -104,10 +104,12 @@ another error, search [troubleshoot.md](troubleshoot.md) for the text.
 1. Ask the agent to run a shell command, for example `echo hello > note.txt`. The shell tool is on by
    default. Confirm that the chat shows the tool call and the run finishes without error.
 2. Confirm the file store is healthy, then prove persistence: send
-   another message in the same session that asks for the content of `note.txt`.
+   another message in the same session: "Run `cat note.txt`". Restart the runner first, because a session
+   keeps its files for a short time even without the store.
 
 ```bash
 docker compose -p agenta-oss-gh ps seaweedfs   # STATUS shows "healthy"
+docker compose -p agenta-oss-gh restart runner
 ```
 
 A `503 Mount storage backend is not configured` or a file that is gone in the next run means the
@@ -118,11 +120,11 @@ store is missing or not reachable ([troubleshoot.md](troubleshoot.md)).
 Search the runner log for the file store mount:
 
 ```bash
-docker compose -p agenta-oss-gh logs runner | grep -E ' mounted | mount (failed|SKIPPED|degraded|not alive|exit)|no /dev/fuse'
+docker compose -p agenta-oss-gh logs runner | grep -E ' mounted | mount (failed|SKIPPED|degraded|not alive|exit)|no /dev/fuse|drive could not be mounted'
 ```
 
 - **Local sandbox:** the log shows `mounted ... (verified alive)`.
-- **Daytona:** the first tool call creates a sandbox in your Daytona account, and Daytona stops and
+- **Daytona:** the log shows `remote mounted ... (verified alive)` after the first tool call. That call creates a sandbox in your Daytona account, and Daytona stops and
   deletes it after the idle time. The Pi harness runs in the runner container and uses the sandbox only
   for its commands. Claude Code and Codex run in the sandbox. Smoke test:
   https://agenta.ai/docs/self-host/agents/daytona.md

@@ -20,8 +20,8 @@ In the table, each page is under `https://agenta.ai/docs/self-host/`.
 | `permission denied` on `/var/run/docker.sock` | `quick-start.md` | Permission denied on docker.sock |
 | `cannot expose privileged port 80`, or the port is in use | `quick-start.md` | Use another port. Rootless Docker needs a port of 1024 or higher |
 | An image is `not found`, or `manifest unknown` | `quick-start.md` | An image is not found |
-| `Missing or conflicting selected-file inputs` or `Missing or conflicting Compose inputs`. The line names the keys that are missing, still `replace-me`, or also set to another value in your shell | `quick-start.md` | Install and start Agenta, steps 3 and 4 |
-| `Cannot resolve Compose configuration`. `run.sh` hides the cause. Run `docker compose -f <compose file> --env-file <env file> config --quiet` to see it | `quick-start.md` | Install and start Agenta |
+| `Missing or conflicting selected-file inputs` or `Missing or conflicting Compose inputs`. The line names the keys that are missing, still `replace-me`, not in the right format, or also set to another value in your shell | `quick-start.md` | Install and start Agenta, steps 3 and 4. For `AGENTA_RUNNER_DAYTONA_API_KEY`, see `agents/daytona.md` |
+| `Cannot resolve Compose configuration`. `run.sh` hides the cause. Run `docker compose -f <compose file> --env-file <env file> config --quiet` to see it, with one `-f` for each file that `run.sh` lists under `Compose files` | `quick-start.md` | Install and start Agenta |
 | The API does not start after an upgrade | `upgrade-and-migrate/upgrading.md` | The section for your version |
 | `error gathering device information while adding custom device "/dev/fuse"` | `agents/run-agents-locally.md` | Troubleshooting |
 | `AGENTA_RUNNER_TOKEN is required`, or another error at runner startup | `reference/configuration.md` | Startup validation |
@@ -40,7 +40,7 @@ In the table, each page is under `https://agenta.ai/docs/self-host/`.
 | A mounted login works, then stops about a day later | `agents/use-your-own-subscription.md` | 3. Mount the login into the runner. Mount the real directory, not a copy |
 | `The agent could not use the mounted Pi login directory` | `agents/use-your-own-subscription.md` | 2. Check that the runner can read it, and 3. Mount the login into the runner. The mount must be `rw` |
 | Local sandbox: files are gone in the next turn, or `mount failed` in the runner log | `agents/run-agents-locally.md` | Working directories do not persist across turns |
-| Daytona: files are gone in the next turn, `The agent's files could not be attached in the command sandbox`, or `mount SKIPPED`, `remote mount failed` or `remote mount not alive` in the runner log | `agents/daytona.md` | 4. Make the store reachable from the sandbox |
+| Daytona: files are gone in the next turn, `The agent's files could not be attached in the command sandbox`, or `mount SKIPPED`, `remote mount failed`, `remote mount not alive` or `drive could not be mounted` in the runner log | `agents/daytona.md` | 4. Make the store reachable from the sandbox |
 | Daytona: any other error | `agents/daytona.md` | Troubleshooting |
 | `Services unavailable.` or `Services request timed out.` | This file | A chat does not continue |
 | Any other error of an agent run | `reference/networking.md` | Agent run errors |
@@ -62,9 +62,10 @@ The line contains `host=` and `port=`, the address that the container called.
   because only a VPN or a private DNS knows it. The browser still can, so the rest of the app works.
 - **The host is an internal name.** The value has a wrong host or port, or the `services` container is
   down.
-- **The line names `AGENTA_SERVICES_URL`.** The version is 0.133.9 or older. It always calls the public
+- **The line names `AGENTA_SERVICES_URL`.** The version is 0.133.9. It always calls the public
   address. Upgrade, or follow the page below.
-- **There is no such line.** An access gateway in front of the public address can answer the call and
+- **There is no such line.** Check the version first. Versions before 0.133.9 have the same limit but do
+  not log it. On newer versions: An access gateway in front of the public address can answer the call and
   ask for a sign-in. Step 3 of the sanity check in [test.md](test.md) then does not print
   `{"status":"ok"}`.
 
@@ -93,7 +94,8 @@ https://agenta.ai/docs/self-host/reference/configuration.md, section "Store (dur
 **Cause.** The runner installs a small component into a Pi directory for each run. It could not install
 it, so it stopped the run instead of running tools without your policy. The runner log has the cause:
 `pi extension bundle missing` means that the image does not contain the component, and
-`pi extension install skipped` means that the runner could not write the file.
+`pi extension install skipped` means that the runner could not write the file, and the rest of the line
+gives the reason, for example a full disk.
 
 **Fix.** Use the published runner image. If you build the image, build it from the Dockerfile in
 `services/runner/docker/`, which adds the component.
