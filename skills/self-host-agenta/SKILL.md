@@ -34,11 +34,11 @@ read. Be concise.
    https://github.com/Agenta-AI/agenta; `run.sh` resolves paths relative to its root.
 
 4. **Test in levels, and let the user pick the depth.** Always run the quick sanity check
-   (API health, runner reachable, sign-up reaches the studio). Then ask whether they want to
-   go further: a quick functional check (run one prompt, a few minutes) or a full end-to-end
-   check (tool call, durable mounts, and where the run executed, about 15 to 20 minutes). Do
-   not run the deeper levels without asking. Troubleshoot and retry on any failure. Steps:
-   [resources/test.md](resources/test.md).
+   (API health, runner and services reachable, sign-up reaches the studio). Then ask whether
+   they want to go further: a quick functional check (run one prompt, a few minutes) or a
+   full end-to-end check (tool call, durable mounts, and where the run executed, about 15 to
+   20 minutes). Do not run the deeper levels without asking. Troubleshoot and retry on any
+   failure. Steps: [resources/test.md](resources/test.md).
 
 5. **Point out folder mounts (local sandbox only).** Once setup is done, and only if they
    chose the local sandbox, tell them in one sentence that they can give an agent access to a

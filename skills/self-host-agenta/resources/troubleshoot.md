@@ -355,3 +355,77 @@ block, next to `SCRIPT_NAME`:
 
 Or upgrade to v0.115.3 or later, whose Compose files carry them. Press Stop on a new turn: the
 turn ends within a second and the `cannot be delivered` line does not appear.
+
+## 15. A chat does not continue after an approval or a second message
+
+**Symptom.** One or more of these:
+
+- A chat starts, but it does not continue after you answer an approval or send a second message.
+- A chat does not start, and shows `Services unavailable.` or `Services request timed out.`
+- Schedules or evaluations fail.
+
+The log of the API or of a worker has this warning. It ends with the address that the container called:
+
+```
+[WARN.] [services] This container cannot reach the services container. Set AGENTA_SERVICES_INTERNAL_URL to an address this container can open. ... host=services port=9999 error=ConnectError
+```
+
+Search all three logs for it:
+
+```bash
+docker compose logs api worker-streams worker-queues | grep 'cannot reach the services container'
+```
+
+**Cause.** The API and the workers start runs, and deliver approval answers and queued messages, by
+calling the `services` container. The connection to the address in the warning fails. The host in the
+warning tells you which case you have:
+
+- **It is your public host name.** The containers cannot open the public address. For example, the
+  name exists only in a private DNS or a VPN. The browser can still open it, so the rest of the app
+  works.
+- **It is an internal name.** `AGENTA_SERVICES_INTERNAL_URL` has a wrong host or port, or the services
+  container is down. Agenta does not try the public address after a failure.
+- **It is the services Service of a Kubernetes cluster.** The value can be correct while a
+  NetworkPolicy (a rule that limits connections between pods) blocks the call. This happens in a
+  cluster that denies connections by default and has no rule for this path.
+
+The warning appears only when the connection fails. If the containers use the public address and an
+access gateway asks every caller to sign in, the gateway answers and the log has no warning. Step 3
+of test.md then does not print `{"status":"ok"}`. The fix is the same.
+
+**Fix.** On Compose, remove your own `AGENTA_SERVICES_INTERNAL_URL` from the env file so that the
+default `http://services:8080` applies. If the services container runs outside the install, set an
+address that the API container can open. Then recreate the three callers and rerun step 3 of test.md:
+
+```bash
+docker compose up -d --force-recreate api worker-streams worker-queues
+```
+
+The Compose files read this variable through **interpolation**, so pass the env file with `--env-file`
+or use `run.sh` (entries 8 and 13). If you keep your own copy of a Compose file, add this line to the
+`environment` block of all three services:
+
+```yaml
+- AGENTA_SERVICES_INTERNAL_URL=${AGENTA_SERVICES_INTERNAL_URL:-http://services:8080}
+```
+
+On Kubernetes, test the path first (release `agenta`, namespace `agenta`). The answer is `200`:
+
+```bash
+kubectl -n agenta exec deploy/agenta-api -- \
+  curl -sS --max-time 10 -o /dev/null -w '%{http_code}\n' http://agenta-services:80/health
+```
+
+If it fails while the services pods are ready, allow the `api`, `worker-streams` and `worker-queues`
+pods to reach the services pods. If you also deny outgoing connections, allow the path in the egress
+policy of the three callers. If the path works, correct `agenta.servicesInternalUrl`. Example policy:
+https://docs.agenta.ai/self-host/deploy/kubernetes-production .
+
+If the API and the workers do not start, look for `AGENTA_SERVICES_INTERNAL_URL must` or
+`AGENTA_SERVICES_INTERNAL_URL is not a valid URL` in their logs. The value is not valid, and the line
+names the rule that it breaks.
+
+Older versions do not have this setting and always call `AGENTA_SERVICES_URL`. On those versions the
+log line can be `The API cannot reach AGENTA_SERVICES_URL`, or absent. Upgrade, or make the public name
+reach your proxy from inside the containers:
+https://docs.agenta.ai/self-host/infrastructure/networking .
