@@ -160,7 +160,10 @@ that append to `X-Forwarded-For`, so the API reads the IP those proxies saw and 
 client adds itself. When it is set, the access log uses the same rule for `client_ip`. The bundled Traefik and nginx setups need `1`. When it is unset, the API
 uses the first `X-Forwarded-For` entry, which a client can set. The API reads `CF-Connecting-IP`
 only when `AGENTA_ACCESS_TRUST_CLOUDFLARE_IP` is `true`. Turn it on only when Cloudflare proxies
-every request to the API.
+every request to the API. This is not the case when `AGENTA_API_INTERNAL_URL` is set, as it is by
+default in Docker Compose and in the Helm chart: a run that a user starts then goes from services to the API inside
+the deployment, and not through Cloudflare. In that case, turn the setting on only when Cloudflare also
+proxies the public services address.
 
 `AGENTA_ACCESS_PERSONAL_ACCOUNTS_ENABLED` defaults to `true`. People can then store their own
 accounts (custom secrets, Composio connections, MCP sign-ins), and an agent's `user` items use
@@ -722,7 +725,7 @@ same runner HTTP surface, not routed through Services, so both containers need b
 
 | Variable | Role | Read by | Default | Secret | Helm |
 |---|---|---|---|---|---|
-| `AGENTA_RUNNER_INTERNAL_URL` | Runner locator | Services API and the platform API (both caller-side) | Compose: `http://runner:8765` on both callers (the `gh.local` and `gh.ssl` files set it on `api` from v0.115.3) | no | `agentRunner.externalUrl`, else derived from `agentRunner.enabled` |
+| `AGENTA_RUNNER_INTERNAL_URL` | Runner locator | Services API and the platform API (both caller-side) | Compose: `http://runner:8765` on both callers (the `gh.local` and `gh.ssl` files set it on `api` from v0.115.3). Services, the API and the workers connect to the runner directly and never through `HTTP_PROXY`, `HTTPS_PROXY` or `ALL_PROXY` | no | `agentRunner.externalUrl`, else derived from `agentRunner.enabled` |
 | `AGENTA_RUNNER_TOKEN` | Shared request credential | Services and the platform API send it; runner verifies it | **Required — no default** | yes | `agenta.runnerToken`, or `agentRunner.auth.tokenSecretRef` to source it from your own Secret |
 | `AGENTA_RUNNER_TIMEOUT_SECONDS` | Idle timeout the caller allows on the run request | Services API and SDK (caller-side) | `1980` | no | n/a |
 

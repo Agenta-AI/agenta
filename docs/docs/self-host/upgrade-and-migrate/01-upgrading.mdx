@@ -31,6 +31,54 @@ To keep the calls on the public address, set `AGENTA_SERVICES_INTERNAL_URL` to t
 
 If you set `AGENTA_SERVICES_FORWARD_USER_RUNS=false` only because the API could not open the public services address, you can remove it.
 
+## Upgrading past 0.133.9: calls inside the deployment skip the outbound proxy {#upgrading-direct-internal-calls}
+
+This applies to you if you set `HTTP_PROXY`, `HTTPS_PROXY` or `ALL_PROXY` on the `services` or `api` container or on a worker. Otherwise, you don't need to do anything.
+
+From this release, three kinds of calls connect directly and never use that proxy:
+
+- The calls from the API and the workers to the services container at `AGENTA_SERVICES_INTERNAL_URL`.
+- The calls from services to the API at `AGENTA_API_INTERNAL_URL`.
+- The calls from services, the API and the workers to the runner at `AGENTA_RUNNER_INTERNAL_URL`.
+
+You no longer need to list these three addresses in `NO_PROXY`. Calls to every other address, such as a model provider or Daytona, still use your proxy.
+
+If a container can reach one of the three addresses only through the proxy, the calls to that address fail after the upgrade:
+
+- **The runner,** for example one outside the cluster that you set with `agentRunner.externalUrl`. Give the containers a direct route to it before you upgrade.
+- **The services container.** Give the API and the workers a direct route to it, or set `AGENTA_SERVICES_INTERNAL_URL` to the same value as `AGENTA_SERVICES_URL`. The API and the workers then call the public address and use your proxy.
+- **The API.** Give services a direct route to it, or set `AGENTA_API_INTERNAL_URL` to the same value as `AGENTA_API_URL` for the `services` container only: in Docker Compose, in the `environment` of `services` in an override file; in Helm, in `services.env`. Services then calls the public address and uses your proxy. Do not use the Compose env file or `agenta.apiInternalUrl` for this, because they also change the address for the runner, the web app and the cron jobs.
+
+## Upgrading past 0.133.9 with Helm: services and the web app call the API inside the cluster {#upgrading-helm-api-internal-url}
+
+This applies to Helm installs that do not set `agenta.apiInternalUrl`. Docker Compose works this way already.
+
+The services pod and the web pod used to call the API at its public address, through your Ingress. The chart now sets `AGENTA_API_INTERNAL_URL` to the API Service, `http://<fullname>-api:<api port>`, so these calls stay inside the cluster. The runner and the cron jobs used the API Service before and still do.
+
+The services pod keeps the public address when you set the runner's address yourself (`agentRunner.externalUrl`, or `AGENTA_RUNNER_INTERNAL_URL` in `services.env` or `services.extraEnv`) and when the chart's runner is off. It also keeps the public address when you set `AGENTA_API_INTERNAL_URL` for the runner pod in `agentRunner.env` or `agentRunner.extraEnv`. No pod gets the default when `api.enabled` is `false`.
+
+Check these points before you upgrade:
+
+- **Your own network policies.** Allow the services pods and the web pods to reach the API pods on the port of the API Service. In a cluster that denies connections between pods by default, their calls fail until the rule exists.
+- **Rules on the public API route.** A rule on your Ingress or load balancer, such as a rate limit, no longer applies to calls from these two pods.
+- **Encryption between pods.** These calls use plain HTTP and carry credentials, as in Docker Compose. If traffic between your pods must be encrypted, set `agenta.apiInternalUrl` to an `https` address or use a service mesh.
+- **`AGENTA_ACCESS_TRUSTED_PROXY_HOPS`.** A run that a user starts goes to services, and services sends it to the API. The request used to pass your Ingress twice and now passes it once. Set the value to the number of proxies in front of the API. If you raised it to count the second pass, lower it again.
+- **`AGENTA_ACCESS_TRUST_CLOUDFLARE_IP`.** This setting needs Cloudflare in front of every request to the API. A run that a user starts now goes from services to the API inside the cluster. If the setting is `true`, put your public services address behind Cloudflare too, or turn the setting off.
+- **An API from another deployment.** If `agenta.apiUrl` points to an API that this release does not run, and `api.enabled` is `true`, set `agenta.apiInternalUrl` to the address of that API.
+
+To keep a pod on the public address, set the variable for that pod to the same value as `agenta.apiUrl`:
+
+```yaml
+services:
+  env:
+    AGENTA_API_INTERNAL_URL: "https://agenta.example.com/api"
+webMobile:
+  env:
+    AGENTA_API_INTERNAL_URL: "https://agenta.example.com/api"
+```
+
+Do not use `agenta.apiInternalUrl` for this, because it also moves the runner and the cron jobs to the public address. A value in `envFrom` has no effect, because Kubernetes uses the chart's entry first.
+
 ## Upgrading past 0.133.8: the private port and its two keys {#upgrading-private-port-keys}
 
 From this release, the API serves its admin and maintenance routes on a second port, the private port (`8001`). It needs two new keys, and it does not start without them:

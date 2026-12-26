@@ -33,6 +33,7 @@ from agenta.sdk.agents.tools import (
     UnsupportedToolProviderError,
     compile_gateway_permissions,
 )
+from agenta.sdk.utils.http_clients import async_api_http_client
 from agenta.sdk.utils.logging import get_module_logger
 
 from .connection import PlatformConnection
@@ -267,7 +268,9 @@ class AgentaGatewayToolResolver:
         ref_count = len(references)
         headers = self._connection.headers(authorization=authorization)
         try:
-            async with httpx.AsyncClient(timeout=self._connection.timeout) as client:
+            async with async_api_http_client(
+                api_base, timeout=self._connection.timeout
+            ) as client:
                 response = await client.post(
                     f"{api_base}/tools/resolve",
                     # A connection that is missing, turned off or signed out (and a

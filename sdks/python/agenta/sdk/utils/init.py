@@ -2,18 +2,22 @@ from importlib.metadata import version
 from os import getenv
 from typing import Any, Callable, Optional
 
-import httpx
 from agenta.client import AgentaApi, AsyncAgentaApi
 from agenta.sdk.engines.tracing import Tracing
 from agenta.sdk.utils.globals import set_global
 from agenta.sdk.utils.helpers import (
+    api_internal_url,
     parse_url,
     strip_query_and_fragment,
     strip_trailing_api_segment,
 )
+from agenta.sdk.utils.http_clients import api_http_client, async_api_http_client
 from agenta.sdk.utils.logging import get_module_logger
 
 log = get_module_logger(__name__)
+
+# The timeout and the redirect setting that the generated client gives its own httpx client.
+_API_CLIENT_OPTIONS = {"timeout": 60, "follow_redirects": True}
 
 
 class AgentaSingleton:
@@ -93,7 +97,7 @@ class AgentaSingleton:
         _api_url = (
             api_url
             #
-            or getenv("AGENTA_API_INTERNAL_URL")
+            or api_internal_url()
             or getenv("AGENTA_API_URL")
             or None  # NO FALLBACK
         )
@@ -160,11 +164,13 @@ class AgentaSingleton:
         self.api = AgentaApi(
             base_url=self.api_url,
             api_key=self.api_key if self.api_key else "",
+            httpx_client=api_http_client(self.api_url, **_API_CLIENT_OPTIONS),
         )
 
         self.async_api = AsyncAgentaApi(
             base_url=self.api_url,
             api_key=self.api_key if self.api_key else "",
+            httpx_client=async_api_http_client(self.api_url, **_API_CLIENT_OPTIONS),
         )
 
         # Reset cached scope info on re-init
@@ -186,7 +192,7 @@ class AgentaSingleton:
             return None
 
         try:
-            with httpx.Client() as client:
+            with api_http_client(self.api_url) as client:
                 response = client.get(
                     f"{self.api_url}/projects/current",
                     headers={"Authorization": f"ApiKey {self.api_key}"},

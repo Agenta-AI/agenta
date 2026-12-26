@@ -22,6 +22,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field, field_serializer, model_validator
 
+from agenta.sdk.utils.helpers import parse_url, url_origin
+
 from ..accounts import AccountSource
 
 # How a credential connection is named in the agent config. A connection is a portable
@@ -61,24 +63,12 @@ def _is_loopback(hostname: Optional[str]) -> bool:
     return (hostname or "").strip("[]").lower() in _LOOPBACK_HOSTNAMES
 
 
-_DEFAULT_PORTS = {"http": 80, "https": 443}
-
-
 def _origin(url: Optional[str]) -> Optional[Tuple[str, str, Optional[int]]]:
-    """``(scheme, host, port)`` of ``url``, or None when it has no host or carries user info."""
-    parsed = urlparse(url or "")
-    if (
-        not parsed.hostname
-        or parsed.username is not None
-        or parsed.password is not None
-    ):
+    """:func:`url_origin`, but ``None`` also when ``url`` carries user info."""
+    origin = url_origin(url)
+    if origin is None or "@" in urlparse(url or "").netloc:
         return None
-    scheme = parsed.scheme.lower()
-    try:
-        port = parsed.port or _DEFAULT_PORTS.get(scheme)
-    except ValueError:
-        return None
-    return scheme, parsed.hostname.lower(), port
+    return origin
 
 
 def _own_api_origin() -> Optional[Tuple[str, str, Optional[int]]]:
@@ -91,8 +81,6 @@ def _own_api_origin() -> Optional[Tuple[str, str, Optional[int]]]:
     public = (os.getenv("AGENTA_API_URL") or "").strip()
     if not public:
         return None
-    from agenta.sdk.utils.helpers import parse_url
-
     return _origin(parse_url(url=public))
 
 

@@ -49,15 +49,14 @@ itself. In Docker Compose, add this line to the env file:
 AGENTA_API_INTERNAL_URL=http://api:8000
 ```
 
-On Helm, set `agenta.apiInternalUrl`. The chart passes it to the `web-mobile` pod as
-`AGENTA_API_INTERNAL_URL`:
+On Helm, the chart sets `AGENTA_API_INTERNAL_URL` on the `web-mobile` pod to the API Service. If you
+turned the chart's API off with `api.enabled: false`, set `agenta.apiInternalUrl` to an address that
+the pod can reach:
 
 ```yaml
 agenta:
-  apiInternalUrl: http://<release>-api:8000
+  apiInternalUrl: http://api.example.internal:8000
 ```
-
-Replace `<release>-api` with the name of the API service in your cluster.
 
 When the fetch fails, the widget shows **This chat is not available.** The page then sends
 `frame-ancestors *`, so the host page shows this notice instead of a blocked frame. The notice

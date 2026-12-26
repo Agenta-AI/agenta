@@ -1045,6 +1045,57 @@ failureThreshold: 3
 {{- end -}}
 {{- end }}
 
+{{/* The address at which the pods of the release reach the API, for AGENTA_API_INTERNAL_URL.
+   agenta.apiInternalUrl wins; without it, the API Service that this chart creates. Empty when
+   the chart does not create the API: the pods then use the public address. */}}
+{{- define "agenta.apiInternalUrlEffective" -}}
+{{- $agenta := default dict (include "agenta.values" . | fromYaml).agenta -}}
+{{- if $agenta.apiInternalUrl -}}
+{{- $agenta.apiInternalUrl -}}
+{{- else if eq (include "agenta.api.enabled" .) "true" -}}
+{{- printf "http://%s-api:%s" (include "agenta.fullname" .) (include "agenta.api.port" .) -}}
+{{- end -}}
+{{- end }}
+
+{{/* "true" when the operator sets the variable `name` in the `env` or the `extraEnv` of
+   `component`, else empty. The chart then leaves out its own entry: a name that appears twice
+   in one container stops a server-side apply. */}}
+{{- define "agenta.operatorSetsEnv" -}}
+{{- $settings := default dict (get (include "agenta.values" .ctx | fromYaml) .component) -}}
+{{- $set := hasKey (default dict $settings.env) .name -}}
+{{- $name := .name -}}
+{{- range $settings.extraEnv -}}
+  {{- if eq .name $name -}}
+    {{- $set = true -}}
+  {{- end -}}
+{{- end -}}
+{{- if $set -}}true{{- end -}}
+{{- end }}
+
+{{/* The env list `env` without the entries that the operator sets for `component` in `env` or
+   `extraEnv`. The rule covers AGENTA_API_INTERNAL_URL. Other names keep the chart's entry, and
+   the operator's entry comes after it. */}}
+{{- define "agenta.withoutOperatorEntries" -}}
+{{- $kept := list -}}
+{{- range $entry := (default list (.env | fromYamlArray)) -}}
+{{- if not (and (eq (toString $entry.name) "AGENTA_API_INTERNAL_URL") (include "agenta.operatorSetsEnv" (dict "ctx" $.ctx "component" $.component "name" $entry.name))) -}}
+{{- $kept = append $kept $entry -}}
+{{- end -}}
+{{- end -}}
+{{- if $kept -}}
+{{ toYaml $kept }}
+{{- end -}}
+{{- end }}
+
+{{/* The AGENTA_API_INTERNAL_URL entry, or nothing without an address. A pod renders it through
+   agenta.secretAccess.filter, which leaves it out when the operator sets its own. */}}
+{{- define "agenta.apiInternalUrlEnv" -}}
+{{- with include "agenta.apiInternalUrlEffective" . }}
+- name: AGENTA_API_INTERNAL_URL
+  value: {{ . | quote }}
+{{- end }}
+{{- end }}
+
 {{- define "agenta.servicesUrlEffective" -}}
 {{- $values := include "agenta.values" . | fromYaml -}}
 {{- $agenta := default dict $values.agenta -}}
@@ -1222,8 +1273,20 @@ failureThreshold: 3
    email secrets. The LLM provider keys stay, from llm.* and from
    secrets.llmProviders. A name added to commonEnv that services needs
    must also be added here.
+
+   Services sends its API address to the runner with each run, for tool callbacks and
+   traces. So the default of AGENTA_API_INTERNAL_URL is left out when the operator names the
+   runner, which may be outside the cluster, and when the operator sets another API address
+   for the runner pod.
    ================================================================ */}}
 {{- define "agenta.servicesCommonEnv" -}}
+{{- $agenta := default dict (include "agenta.values" . | fromYaml).agenta -}}
+{{- $runnerUsesDefault := and
+  (eq (include "agenta.agentRunner.enabled" .) "true")
+  (not (default dict .Values.agentRunner).externalUrl)
+  (not (include "agenta.operatorSetsEnv" (dict "ctx" . "component" "services" "name" "AGENTA_RUNNER_INTERNAL_URL")))
+  (not (include "agenta.operatorSetsEnv" (dict "ctx" . "component" "agentRunner" "name" "AGENTA_API_INTERNAL_URL")))
+-}}
 {{- $allowed := list
   "AGENTA_LICENSE"
   "AGENTA_API_URL"
@@ -1255,6 +1318,9 @@ failureThreshold: 3
   "XAI_API_KEY"
 -}}
 {{- $allowed = concat $allowed (keys (default dict (default dict .Values.secrets).llmProviders)) -}}
+{{- if not (or $agenta.apiInternalUrl $runnerUsesDefault) -}}
+{{- $allowed = without $allowed "AGENTA_API_INTERNAL_URL" -}}
+{{- end -}}
 {{- $kept := list -}}
 {{- range (include "agenta.commonEnv" . | fromYamlArray) -}}
 {{- if has .name $allowed -}}
@@ -1442,10 +1508,7 @@ failureThreshold: 3
 {{- end }}
 - name: AGENTA_API_URL
   value: {{ include "agenta.apiUrlEffective" . | quote }}
-{{- if $agenta.apiInternalUrl }}
-- name: AGENTA_API_INTERNAL_URL
-  value: {{ $agenta.apiInternalUrl | quote }}
-{{- end }}
+{{- include "agenta.apiInternalUrlEnv" . }}
 - name: POSTGRES_URI_CORE
   value: {{ $core | quote }}
 - name: POSTGRES_URI_TRACING
@@ -2122,6 +2185,9 @@ failureThreshold: 3
      REDIS_URI_VOLATILE follow REDIS_VOLATILE_PASSWORD, REDIS_URI_DURABLE
      follows REDIS_DURABLE_PASSWORD. An operator URI can hold the password
      as plain text, so the rule does not look at the value.
+     Before that, agenta.withoutOperatorEntries drops AGENTA_API_INTERNAL_URL
+     when the operator sets it for the workload in env or extraEnv, so the
+     name appears once in the container. This rule is not about secrets.
    * agenta.secretAccess.validate fails the render when the operator's
      extraEnv reads a platform Secret key that is not on the list, when
      envFrom pulls the whole platform Secret, or when env or extraEnv sets
@@ -2252,7 +2318,7 @@ AGENTA_ADMIN_KEY
 {{- $allowed := include "agenta.secretAccess.list" . | fromJsonArray -}}
 {{- $uriPasswordKeys := include "agenta.secretAccess.uriPasswordKeys" . | fromJson -}}
 {{- $kept := list -}}
-{{- range $entry := (default list (.env | fromYamlArray)) -}}
+{{- range $entry := (default list (include "agenta.withoutOperatorEntries" . | fromYamlArray)) -}}
 {{- $key := include "agenta.secretAccess.refKey" (dict "ref" (dig "valueFrom" "secretKeyRef" dict $entry) "secretNames" $secretNames) -}}
 {{- $name := toString (default "" $entry.name) -}}
 {{- if and $key (not (has $key $allowed)) -}}

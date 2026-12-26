@@ -182,7 +182,6 @@ async def test_the_live_gateway_namespace_sets_the_marker(
     fake_http, connection, namespace, name, expected
 ):
     fake_http(
-        connections,
         payload={
             "connection": {
                 "namespace": namespace,
@@ -208,7 +207,6 @@ async def test_a_live_bedrock_resolve_is_marked_not_custom(
     fake_http, connection, namespace, custom_provider
 ):
     fake_http(
-        connections,
         payload={
             "connection": {
                 "namespace": namespace,

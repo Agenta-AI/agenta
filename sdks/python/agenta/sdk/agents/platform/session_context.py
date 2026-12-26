@@ -37,6 +37,7 @@ from urllib.parse import quote
 import httpx
 
 from agenta.sdk.agents.dtos import SessionContext, SessionOrigin
+from agenta.sdk.utils.http_clients import async_api_http_client
 from agenta.sdk.utils.logging import get_module_logger
 
 from .connection import PlatformConnection
@@ -238,7 +239,7 @@ async def _resolve(
 
     # The per-operation timeout is capped by the same budget, so no single read can outlive
     # the whole operation even before `wait_for` fires.
-    async with httpx.AsyncClient(timeout=budget) as client:
+    async with async_api_http_client(api_base, timeout=budget) as client:
         (agent_name, agent_slug), session_facts = await asyncio.gather(
             _read_agent(
                 client,
