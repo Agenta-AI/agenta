@@ -98,10 +98,10 @@ CODEX_VOICE_DIR = (
 
 # Claude ACP adapter. Same disease and cure as Codex: the `-full` base bakes an unpinned,
 # stale Claude adapter (its bundled @anthropic-ai/claude-agent-sdk model table predates
-# Opus 5.5). Pin it to the SAME @agentclientprotocol/claude-agent-acp version the runner
+# Opus 5.6). Pin it to the SAME @agentclientprotocol/claude-agent-acp version the runner
 # pins (`services/runner/package.json`), so local and Daytona sandboxes serve the same
 # Claude model set. Keep this version in agreement with the runner.
-CLAUDE_ACP_VERSION = "0.109.0"
+CLAUDE_ACP_VERSION = "0.119.2"
 CLAUDE_ACP_PACKAGE_JSON = f"{PI_ACP_INSTALL_DIR}/claude/node_modules/@agentclientprotocol/claude-agent-acp/package.json"
 
 # The pi-ai provider-cost patch (harness cost issue H1) is single-sourced with the runner image,
@@ -575,11 +575,11 @@ def build_snapshot(daytona: Daytona, name: str) -> None:
             # The bundled SDK binary must actually carry the models the published Claude
             # catalog's aliases resolve to; fail the build otherwise.
             f"RUN BIN=$(find {PI_ACP_INSTALL_DIR}/claude -type f -name claude | head -1) "
-            '&& test -n "$BIN" && grep -aq claude-opus-5-5 "$BIN" '
-            '&& grep -aq claude-sonnet-5-5 "$BIN" '
+            '&& test -n "$BIN" && grep -aq claude-opus-5-6 "$BIN" '
+            '&& grep -aq claude-sonnet-5-6 "$BIN" '
             '&& grep -aq claude-fable-5-2 "$BIN" '
             '&& grep -aq claude-haiku-5-5 "$BIN" '
-            "&& echo claude-model-table-has-opus-5-5-sonnet-5-5-fable-5-2-and-haiku-5-5",
+            "&& echo claude-model-table-has-opus-5-6-sonnet-5-6-fable-5-2-and-haiku-5-5",
         ]
     )
 
