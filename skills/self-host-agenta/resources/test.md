@@ -118,7 +118,7 @@ store is missing or not reachable ([troubleshoot.md](troubleshoot.md)).
 Search the runner log for the file store mount:
 
 ```bash
-docker compose -p agenta-oss-gh logs runner | grep -iE 'mounted|mount (failed|skipped|degraded|not alive)|/dev/fuse'
+docker compose -p agenta-oss-gh logs runner | grep -E ' mounted | mount (failed|SKIPPED|degraded|not alive|exit)|no /dev/fuse'
 ```
 
 - **Local sandbox:** the log shows `mounted ... (verified alive)`.
