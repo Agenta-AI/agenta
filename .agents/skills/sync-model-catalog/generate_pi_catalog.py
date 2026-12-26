@@ -86,35 +86,7 @@ RUNNER_KEYS = (
 # Prices the catalog keeps at a reviewed value instead of the upstream one, keyed by catalog id.
 # `cost` replaces the base rates of Pi's entry; any long-prompt tiers stay Pi's. Remove an entry
 # once the upstream price is right again.
-HELD_PRICES: Dict[str, Dict[str, Any]] = {
-    "openrouter/moonshotai/kimi-k3.1-pro": {
-        "cost": {"input": 2, "output": 10, "cacheRead": 0.2, "cacheWrite": 0},
-        "reason": (
-            "pi-ai 1.7.0 cut the input price from $2 to $0.2403 per million tokens (88% "
-            "lower) while the output price barely moved ($10 to $8.4023). OpenRouter's own API "
-            "listed $0.253 input, $8.80 output and $0.18 cache read on 2026-12-02. Held at the "
-            "pi-ai 1.5.2 price until the price is checked again."
-        ),
-    },
-    "gemini/gemini-4-argon": {
-        "cost": {"input": 4, "output": 20, "cacheRead": 0.2, "cacheWrite": 0},
-        "reason": (
-            "Google's price is $4 input, $0.20 cached input and $20 output per million tokens "
-            "starting December 1, 2026 (aistudio.google.com/docs/pricing, read 2026-12-01), "
-            "and the rate card bills that price. pi-ai 1.7.0 still lists the earlier $2 / "
-            "$0.10 / $10."
-        ),
-    },
-    "gemini/gemini-4-carbon": {
-        "cost": {"input": 4, "output": 20, "cacheRead": 0.2, "cacheWrite": 0},
-        "reason": (
-            "Google's price is $4 input, $0.20 cached input and $20 output per million tokens "
-            "starting December 1, 2026 (aistudio.google.com/docs/pricing, read 2026-12-01), "
-            "and the rate card bills that price. pi-ai 1.7.0 still lists the earlier $2 / "
-            "$0.10 / $10."
-        ),
-    },
-}
+HELD_PRICES: Dict[str, Dict[str, Any]] = {}
 
 PRICE_FIELDS = (
     ("input", "input_per_mtok"),
