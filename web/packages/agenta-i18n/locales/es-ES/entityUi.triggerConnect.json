@@ -1,6 +1,6 @@
 {
     "addAppTrigger": "Añadir un disparador de aplicación",
-    "searchIntegrations": "Buscar integraciones…",
+    "searchIntegrations": "Buscar integraciones",
     "connectTo": "Conectar con {{name}}",
     "name": "Nombre",
     "namePlaceholder": "p. ej., Mi cuenta de {{name}}",
@@ -12,11 +12,11 @@
     "addAccount": "Añadir cuenta",
     "connectFirst": "Conecta {{name}} primero",
     "noAppsMatch": "Ninguna aplicación coincide con «{{query}}»",
-    "loadAppsFailed": "No se pudieron cargar las aplicaciones",
-    "loadConnectionsFailed": "No se pudieron cargar tus conexiones",
+    "loadAppsFailed": "No se pudieron cargar las aplicaciones.",
+    "loadConnectionsFailed": "No se pudieron cargar tus conexiones.",
     "nameMissing": "Ponle un nombre a esta conexión.",
     "signInHint": "Conectar abre el inicio de sesión de {{name}} en una ventana nueva.",
-    "signInOpen": "Termina el inicio de sesión de {{name}} en la ventana que se abrió.",
+    "signInOpen": "Termina de iniciar sesión en {{name}} en la ventana que se abrió.",
     "connectFailed": "No se pudo conectar con {{name}}.",
     "tryAnotherName": "Prueba con otro nombre."
 }

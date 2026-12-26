@@ -3,13 +3,14 @@ import {useState} from "react"
 import {useDrillInUI} from "@agenta/editor/drill-in"
 import {useT} from "@agenta/i18n"
 import skillViewCatalog from "@agenta/i18n/catalogs/entityUi.skillView"
+import {useIsPanePhone} from "@agenta/ui/pane"
 import {useViewForm, useViewTitle, type ViewProps} from "@agenta/ui/view-stack"
 import {CompassIcon} from "@phosphor-icons/react"
 
 import {isReadOnlySkill, useAgentConfigScope} from "../agentConfigScope"
 import {describeSkill, isEmbedRefSkill, staticEmbedSlug} from "../itemDescriptors"
 import {useAgentConfigWriter} from "../useAgentConfigWriter"
-import {skillsOf} from "../useSkillRemoval"
+import {skillsOf, useSkillRemoval} from "../useSkillRemoval"
 
 import {RemovedItemState} from "./RemovedItemState"
 import {openedSkillIndex, skillIndexOf, type SkillViewParams} from "./skillView"
@@ -19,7 +20,10 @@ import {openedSkillIndex, skillIndexOf, type SkillViewParams} from "./skillView"
  * puts another skill here, and Save never writes over another one. The skills bridge has both bodies.
  */
 const SkillViewBody = ({params, target, nav, readOnly}: ViewProps<SkillViewParams>) => {
-    const writer = useAgentConfigWriter(target.kind === "agent_draft" ? target.revisionId : "")
+    const revisionId = target.kind === "agent_draft" ? target.revisionId : ""
+    const writer = useAgentConfigWriter(revisionId)
+    const removeSkill = useSkillRemoval(revisionId)
+    const phone = useIsPanePhone()
     const scope = useAgentConfigScope()
     const {skills: bridge} = useDrillInUI()
     const {key} = params.item
@@ -42,6 +46,15 @@ const SkillViewBody = ({params, target, nav, readOnly}: ViewProps<SkillViewParam
                 onBack={nav.cancel}
             />
         )
+    const locked = isReadOnlySkill(entry, scope)
+    // The rows of a phone have no trash.
+    const onRemove =
+        phone && !writer.readOnly && !locked
+            ? () => {
+                  removeSkill(skills.indexOf(found), found)
+                  nav.cancel()
+              }
+            : undefined
     const noEdit = Boolean(readOnly) || writer.readOnly
     if (slug !== null)
         return (
@@ -50,6 +63,7 @@ const SkillViewBody = ({params, target, nav, readOnly}: ViewProps<SkillViewParam
                 target={target}
                 nav={nav}
                 readOnly={noEdit || undefined}
+                onRemove={onRemove}
             />
         )
     /** The opened entry becomes `next`; `done` is false when another writer took it away. */
@@ -71,7 +85,8 @@ const SkillViewBody = ({params, target, nav, readOnly}: ViewProps<SkillViewParam
         <bridge.AgentOnlySkillBody
             entry={entry}
             title={describeSkill(entry).name}
-            access={noEdit ? "read_only" : isReadOnlySkill(entry, scope) ? "locked" : "edit"}
+            access={noEdit ? "read_only" : locked ? "locked" : "edit"}
+            onRemove={onRemove}
             onReplace={(next) => {
                 const swap = replaceWith(next)
                 writer.update(swap.write)

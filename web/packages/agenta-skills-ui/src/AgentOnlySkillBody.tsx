@@ -2,24 +2,24 @@
 import {useRef, useState} from "react"
 
 import type {AgentOnlySkillBodyProps} from "@agenta/editor/drill-in"
-import {hasBadFilePath, type SkippedFile} from "@agenta/entity-ui/drill-in"
+import {hasBadFilePath} from "@agenta/entity-ui/drill-in"
 import {useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import skillsEditorCatalog from "@agenta/i18n/catalogs/skills.editor"
 import {Banner} from "@agenta/ui/composed"
 import {useIsPanePhone, usePaneToast, type PaneAction, type PaneMenuItem} from "@agenta/ui/pane"
-import {useViewForm, useViewTitle} from "@agenta/ui/view-stack"
-import {BooksIcon, CircleNotchIcon} from "@phosphor-icons/react"
+import {useViewForm, useViewTitle, type ViewForm} from "@agenta/ui/view-stack"
+import {CircleNotchIcon, UploadSimpleIcon} from "@phosphor-icons/react"
 
 import {publishInlineSkill} from "./publishInlineSkill"
-import {mergeSkillDraft, toSkillDraft, type SkillDraft} from "./skillDraft"
+import {mergeSkillDraft, toSkillDraft} from "./skillDraft"
 import {SkillHero} from "./SkillHero"
 import {SkillPaneEditor} from "./SkillPaneEditor"
-import {SkillUploadStep} from "./SkillUploadStep"
 import {SkippedFilesBanner} from "./SkippedFilesBanner"
 import {useSkillMenu} from "./useSkillMenu"
 import {useSkillPaste} from "./useSkillPaste"
 import {useSkillProblem} from "./useSkillProblem"
+import {useSkillUpload} from "./useSkillUpload"
 
 type PublishState =
     | {kind: "idle"}
@@ -27,80 +27,50 @@ type PublishState =
     /** The registry does not take this skill as it is; a retry would say the same. */
     | {kind: "refused"; reason: string}
 
-export function AgentOnlySkillBody(props: AgentOnlySkillBodyProps) {
-    const {entry, title} = props
-    // The skill as the view opened it. A builder save meanwhile does not reset the person's edits.
-    const [original] = useState(entry)
-    const [draft, setDraft] = useState(() => toSkillDraft(original))
-    const [uploading, setUploading] = useState(false)
-    const [skipped, setSkipped] = useState<SkippedFile[]>([])
-    const dirty = JSON.stringify(draft) !== JSON.stringify(toSkillDraft(original))
-    useViewTitle(draft.name || title)
-
-    if (uploading)
-        return (
-            <SkillUploadStep
-                draft={draft}
-                dirty={dirty}
-                onClose={() => setUploading(false)}
-                onApply={(next, left) => {
-                    setDraft(next)
-                    setSkipped(left)
-                    setUploading(false)
-                }}
-            />
-        )
-    return (
-        <Editor
-            {...props}
-            original={original}
-            draft={draft}
-            setDraft={setDraft}
-            dirty={dirty}
-            skipped={skipped}
-            onUpload={() => setUploading(true)}
-        />
-    )
-}
-
-function Editor({
+export function AgentOnlySkillBody({
+    entry,
+    title,
     access,
     onReplace,
     onSave,
-    original,
-    draft,
-    setDraft,
-    dirty,
-    skipped,
-    onUpload,
-}: AgentOnlySkillBodyProps & {
-    original: Record<string, unknown>
-    draft: SkillDraft
-    setDraft: (next: SkillDraft) => void
-    dirty: boolean
-    skipped: SkippedFile[]
-    onUpload: () => void
-}) {
+    onRemove,
+}: AgentOnlySkillBodyProps) {
     const t = useT(skillsEditorCatalog, commonCatalog)
     const toast = usePaneToast()
     const phone = useIsPanePhone()
+    // The skill as the view opened it. A builder save meanwhile does not reset the person's edits.
+    const [original] = useState(entry)
+    const [draft, setDraft] = useState(() => toSkillDraft(original))
+    const dirty = JSON.stringify(draft) !== JSON.stringify(toSkillDraft(original))
+    useViewTitle(draft.name || title)
+    const upload = useSkillUpload({draft, dirty, onApply: setDraft})
+    const [saving, setSaving] = useState(false)
     const [publish, setPublish] = useState<PublishState>({kind: "idle"})
     const publishing = publish.kind === "publishing"
     const canEdit = access === "edit"
     const problem = useSkillProblem(draft)
     const value = mergeSkillDraft(original, draft)
 
-    useViewForm({
+    const form: ViewForm = {
         dirty: canEdit && dirty,
         blocked: publishing ? t("skills.editor.publishing") : problem,
         actionRow: canEdit ? undefined : false,
         leaveDescription: t("skills.editor.leaveAgentOnly"),
         saveErrorText: t("skills.editor.saveFailed"),
-        save: () => onSave(value),
-    })
-    useSkillPaste(draft, setDraft, canEdit && !publishing)
+        save: async () => {
+            setSaving(true)
+            try {
+                return await onSave(value)
+            } finally {
+                setSaving(false)
+            }
+        },
+    }
+    useViewForm(upload.step?.form ?? form)
+    useSkillPaste(draft, setDraft, canEdit && !publishing && !saving && !upload.step)
 
     const runPublish = async () => {
+        upload.close()
         setPublish({kind: "publishing"})
         const outcome = await publishInlineSkill(value)
         switch (outcome.kind) {
@@ -132,21 +102,19 @@ function Editor({
     const publishItem: PaneMenuItem = {
         key: "publish",
         label: t("skills.editor.publish"),
-        icon: <BooksIcon aria-hidden />,
+        icon: <UploadSimpleIcon aria-hidden />,
         onSelect: () => void runPublish(),
         // The same checks as Save: the registry must not store what the editor blocks.
         disabledReason: problem ?? undefined,
     }
-    const menu = useSkillMenu(value, canEdit ? onUpload : undefined)
+    const menu = useSkillMenu(value, canEdit ? upload.open : undefined, onRemove)
     const actions: PaneAction[] = publishing
         ? [
               {
                   key: "publishing",
                   label: t("skills.editor.publishing"),
-                  icon: <CircleNotchIcon aria-hidden className="animate-spin" />,
-                  display: "button",
-                  // A status, not a control.
-                  disabledReason: t("skills.editor.publishing"),
+                  icon: <CircleNotchIcon aria-hidden />,
+                  display: "status",
                   onSelect: () => undefined,
               },
           ]
@@ -154,9 +122,12 @@ function Editor({
 
     return (
         <SkillPaneEditor
+            key={upload.applied}
+            upload={upload.step}
             draft={draft}
             onChange={setDraft}
             readOnly={!canEdit}
+            saving={saving}
             busyReason={publishing ? t("skills.editor.publishing") : undefined}
             // Save is off while the skill is invalid, so the fields say why at once.
             showMissing={canEdit && problem !== null}
@@ -175,7 +146,7 @@ function Editor({
                     {canEdit && hasBadFilePath(draft.files) ? (
                         <Banner tone="destructive">{t("skills.editor.badPath")}</Banner>
                     ) : null}
-                    <SkippedFilesBanner files={skipped} />
+                    <SkippedFilesBanner files={upload.skipped} />
                 </>
             }
             // A phone shows the skill to read only: its name is in the bar.
@@ -187,7 +158,7 @@ function Editor({
                             canEdit
                                 ? {
                                       onChange: (name) => setDraft({...draft, name}),
-                                      disabled: publishing,
+                                      disabled: publishing || saving,
                                       showMissing: true,
                                   }
                                 : undefined

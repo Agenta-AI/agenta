@@ -2,7 +2,7 @@
  * An OpenAI-compatible endpoint that needs no key at all.
  *
  * The provider card treats such an endpoint as a complete connection: its base URL is what is
- * required, its key field is labelled "API key — if the endpoint requires one", and the
+ * required, its key field says "Optional", and the
  * providers table reports the saved row as active. The API agrees, registering it as an active
  * LLM gateway endpoint. The agent's model picker did not, dropping every connection with no
  * stored secret, so the endpoint was never selectable and the agent went on asking for a key

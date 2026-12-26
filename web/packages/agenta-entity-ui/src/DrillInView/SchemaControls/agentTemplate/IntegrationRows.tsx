@@ -68,12 +68,13 @@ export function IntegrationRows({
                 />
             ))}
             {otherTools.map((index) => {
-                const {name, icon} = describeTool(tools[index])
+                const {name, icon, unknown} = describeTool(tools[index])
                 return (
                     <ListRow
                         key={`tool-${index}`}
                         mark={<IconTile>{icon}</IconTile>}
                         title={name}
+                        mutedTitle={unknown}
                         end={statusEnd(statusFor(tools[index], index))}
                         onOpen={() => onOpenTool(index, tools[index])}
                     />

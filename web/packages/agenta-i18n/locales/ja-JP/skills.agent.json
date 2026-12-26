@@ -21,10 +21,13 @@
     "reading": "{{name}} を読み取っています",
     "addNamed": "{{name}} を追加",
     "search": "スキルを検索",
-    "loadFailed": "スキルを読み込めませんでした",
+    "loadFailed": "スキルを読み込めませんでした。",
     "noSkills": "スキルはまだありません",
     "noSkillsHint": "スキルを作成してください。このエージェントとスキルレジストリに追加されます。",
     "noMatch": "検索に一致するスキルはありません",
     "noMatchHint": "別の名前をお試しください。",
-    "byAgenta": "Agenta"
+    "builtIn": "組み込み",
+    "onThisAgent": "このエージェント",
+    "removeFromAgent": "エージェントから削除",
+    "moreActionsFor": "{{name}} のその他の操作"
 }

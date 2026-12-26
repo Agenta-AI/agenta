@@ -44,7 +44,7 @@
     "moreLines_other": "再显示 {{count}} 行",
     "mcpOne": "{{name}} 未连接",
     "mcpSignIn": "{{name}} 需要重新登录",
-    "mcpMany_other": "{{count}} 个 MCP 未连接",
+    "mcpMany_other": "{{count}} 个 MCP 服务器未连接",
     "mcpOneDetail": "未使用其工具作答。",
     "mcpManyDetail": "未使用它们作答。",
     "reconnect": "重新连接",

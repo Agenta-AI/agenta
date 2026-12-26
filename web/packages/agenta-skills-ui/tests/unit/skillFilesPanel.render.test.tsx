@@ -45,6 +45,7 @@ const Editor = () => {
                 <SkillFilesPanel
                     files={draft.files}
                     allowExecutable={false}
+                    onAllowExecutable={state.setAllowExecutable}
                     readOnly={false}
                     openPath={open}
                     onOpen={setOpenPath}

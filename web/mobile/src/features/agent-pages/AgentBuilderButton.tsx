@@ -7,7 +7,7 @@ import {BuilderAskPane} from "../builder/BuilderAskPane"
 import type {BuilderSubject} from "../builder/pageContext"
 
 /** An agent page's title action: Ask Builder about this agent, in the layout's right pane. */
-export const AgentBuilderButton = () => {
+export const AgentBuilderButton = ({iconOnly}: {iconOnly?: boolean}) => {
     const builder = useAgentPageBuilder()
     const agentId = builder?.agentId ?? ""
     const {row} = useAgentRow(agentId)
@@ -19,10 +19,11 @@ export const AgentBuilderButton = () => {
     if (!builder) return null
     return (
         <>
-            <AskBuilderButton pressed={builder.open} onClick={builder.toggle} />
+            <AskBuilderButton pressed={builder.open} onClick={builder.toggle} iconOnly={iconOnly} />
             <BuilderAskPane
                 open={builder.open}
                 onOpenChange={builder.setOpen}
+                viewsRef={builder.viewsRef}
                 subject={subject}
                 workspaceId={builder.workspaceId}
                 projectId={builder.projectId}

@@ -48,6 +48,7 @@ export const providerListView = defineView<ProviderListViewParams>({
 
 export const providerAddView = defineView<ProviderAddViewParams>({
     id: "project.modelProviders.add",
+    parentCrumbOnly: true,
     apply: "immediate",
     actionRow: false,
     Component: lazyView(() => import("./ProviderAddViewBody"), createElement(ProviderAddLoading)),
@@ -55,6 +56,7 @@ export const providerAddView = defineView<ProviderAddViewParams>({
 
 export const providerConnectionView = defineView<ProviderConnectionViewParams>({
     id: "project.modelProviders.connection",
+    parentCrumbOnly: true,
     apply: "on_save",
     Component: lazyView(
         () => import("./ProviderConnectionViewBody"),
@@ -64,6 +66,7 @@ export const providerConnectionView = defineView<ProviderConnectionViewParams>({
 
 export const builtinModelsView = defineView<BuiltinModelsViewParams>({
     id: "project.modelProviders.builtin",
+    parentCrumbOnly: true,
     apply: "immediate",
     actionRow: false,
     Component: lazyView(

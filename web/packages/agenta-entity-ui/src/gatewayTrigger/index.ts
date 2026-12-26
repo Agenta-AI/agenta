@@ -10,6 +10,7 @@ export {TriggerConnectDialog} from "./drawers/TriggerConnectDialog"
 export {default as TriggerDeliveriesDrawer} from "./drawers/TriggerDeliveriesDrawer"
 
 export {
+    ChipRow,
     PickerChip,
     ScheduleBuilderField,
     ScheduleBuilderPanel,

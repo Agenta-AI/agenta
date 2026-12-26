@@ -3,7 +3,7 @@
     "me": "自分のみ",
     "project": "プロジェクト",
     "organization": "組織",
-    "meNote": "あなただけが見て使えます。",
+    "meNote": "あなただけが使えます。",
     "projectNote": "このプロジェクトの全員が使えます。",
     "organizationNote": "組織の全員が使えます。",
     "change": "{{scope}}。使える人を変更"

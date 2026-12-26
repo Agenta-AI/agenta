@@ -24,7 +24,7 @@
     "readyCheck": "Recherche les problèmes dans mes agents et mes automatisations. Examine les 7 derniers jours : sessions en échec, exécutions arrêtées trop tôt, automatisations qui n’ont pas démarré, et connexions manquantes ou expirées. Pour chaque problème, dis-moi ce qui ne marche pas, pourquoi, et comment le corriger. Corrige-le après mon accord.",
     "readyOptimize": "Optimise {{agent}}. Écris 3 requêtes de test à partir de ses sessions récentes, exécute-les et vérifie les réponses. Puis exécute les mêmes requêtes avec un modèle moins cher ou plus rapide et dis-moi si les réponses restent aussi bonnes. Montre-moi le coût et les réponses côte à côte avant de changer le modèle.",
     "pickAgent": "Quel agent ?",
-    "agentsFailed": "Impossible de charger les agents",
+    "agentsFailed": "Impossible de charger les agents.",
     "searchIdeas": "Rechercher des idées",
     "noIdeaMatches": "Aucune idée ne correspond à « {{query}} »",
     "catAll": "Toutes",
@@ -100,8 +100,8 @@
     "homeNothingOpen": "Rien n’est encore ouvert.",
     "homeYourAgents": "Vos agents",
     "homeSearchAgents_one": "Rechercher parmi {{count}} agent",
-    "homeSearchAgents_many": "Rechercher parmi les {{count}} agents",
-    "homeSearchAgents_other": "Rechercher parmi les {{count}} agents",
+    "homeSearchAgents_many": "Rechercher parmi {{count}} agents",
+    "homeSearchAgents_other": "Rechercher parmi {{count}} agents",
     "homeThisChat": "Ce chat",
     "swapWithChat": "Échanger avec le chat",
     "openAgentInNewTab": "Ouvrir {{agent}} dans un nouvel onglet",
@@ -131,5 +131,6 @@
     "chatName": "Nom du chat",
     "chatActions": "Actions du chat",
     "linkCopied": "Lien de partage copié.",
-    "copyFailed": "Impossible de copier le lien."
+    "copyFailed": "Impossible de copier le lien.",
+    "configurationFailed": "Impossible de charger la configuration de l’agent."
 }

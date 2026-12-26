@@ -44,11 +44,11 @@ export const useViewStep = (step: ViewInnerStep | null): void => {
 }
 
 /** The view reports its breadcrumb title; null while it loads. A renamed item updates the crumb at once. */
-export const useViewTitle = (title: string | null): void => {
+export const useViewTitle = (title: string | null, {mono = false}: {mono?: boolean} = {}): void => {
     const {setTitle} = useViewEntry("useViewTitle")
     useEffect(() => {
-        setTitle(title)
-    }, [setTitle, title])
+        setTitle(title === null ? null : {text: title, mono})
+    }, [setTitle, title, mono])
 }
 
 /** The header actions and the ··· rows of this view. New arrays with the same data send nothing. */

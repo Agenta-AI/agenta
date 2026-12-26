@@ -4,6 +4,7 @@ import {useState} from "react"
 import type {McpConnectionStatus} from "@agenta/entities/mcpEndpoint"
 import {useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
+import addSubagentCatalog from "@agenta/i18n/catalogs/entityUi.addSubagent"
 import integrationDrawerCatalog from "@agenta/i18n/catalogs/entityUi.integrationDrawer"
 import integrationViewsCatalog from "@agenta/i18n/catalogs/entityUi.integrationViews"
 import mcpConnectCatalog from "@agenta/i18n/catalogs/entityUi.mcpConnect"
@@ -13,13 +14,12 @@ import {McpServerMark} from "@agenta/ui/agent-icon"
 import {
     EmptyBlock,
     ErrorBlock,
+    GroupLabel,
     ListGroup,
     ListGroupSkeleton,
     ListRow,
-    SearchInput,
     type RowMenuItem,
 } from "@agenta/ui/composed"
-import {Button} from "@agenta/ui/ui"
 import {
     ArrowClockwiseIcon,
     MagnifyingGlassIcon,
@@ -46,6 +46,8 @@ export interface McpAddServerListProps {
     options: McpConnectionOption[]
     load: "loading" | "failed" | "ready"
     retrying: boolean
+    /** The server that is being added: the rest waits. */
+    adding?: {slug: string; name: string} | null
     /** Reads the servers again. */
     onRefresh: () => void
     onConnectServer: () => void
@@ -63,6 +65,7 @@ export function McpAddServerList({
     options,
     load,
     retrying,
+    adding = null,
     onRefresh,
     onConnectServer,
     onAdd,
@@ -77,6 +80,7 @@ export function McpAddServerList({
         integrationDrawerCatalog,
         integrationViewsCatalog,
         commonCatalog,
+        addSubagentCatalog,
     )
     const [search, setSearch] = useState("")
 
@@ -88,6 +92,7 @@ export function McpAddServerList({
                 description={t("entityUi.mcpConnect.noServersYetBody")}
                 action={{
                     label: t("entityUi.mcpConnect.connect"),
+                    icon: <PlusIcon />,
                     tone: "primary",
                     onSelect: onConnectServer,
                 }}
@@ -151,6 +156,10 @@ export function McpAddServerList({
     const row = (option: McpConnectionOption) => {
         const fix = option.status === "connected" ? null : MCP_STATUS_FIX[option.status]
         const canAdd = !option.added && !fix
+        const busyLabel = adding
+            ? t("entityUi.addSubagent.addingName", {name: adding.name})
+            : undefined
+        const busy = adding?.slug === option.slug
         return (
             <ListRow
                 key={option.slug}
@@ -158,17 +167,20 @@ export function McpAddServerList({
                 title={option.name}
                 tooltip={option.host}
                 end={
-                    fix
-                        ? {
-                              kind: "action",
-                              label: t(fix.action),
-                              onSelect: () => onReconnect(option),
-                              badge: {kind: "status", tone: "warning", label: t(fix.reason)},
-                          }
-                        : undefined
+                    busy && busyLabel
+                        ? {kind: "busy", label: busyLabel}
+                        : fix
+                          ? {
+                                kind: "action",
+                                label: t(fix.action),
+                                onSelect: () => onReconnect(option),
+                                disabledReason: busyLabel,
+                                badge: {kind: "status", tone: "warning", label: t(fix.reason)},
+                            }
+                          : undefined
                 }
                 actions={
-                    canAdd
+                    canAdd && !adding
                         ? [
                               {
                                   key: "add",
@@ -180,40 +192,55 @@ export function McpAddServerList({
                         : []
                 }
                 menu={
-                    fix && !option.added
+                    busy || (fix && !option.added)
                         ? undefined
                         : {
                               label: t("entityUi.integrationDrawer.connectionActions"),
                               items: menuItems(option),
+                              disabledReason: busyLabel,
                           }
                 }
                 onPick={canAdd ? () => onAdd(option) : undefined}
+                disabledReason={busy ? undefined : busyLabel}
             />
         )
     }
 
+    const loading = load === "loading"
+    const noMatch = load === "ready" && groups.length === 0
     return (
-        <>
-            <div className="flex items-center gap-2">
-                <SearchInput
-                    className="min-w-0 flex-1"
-                    placeholder={t("entityUi.mcpConnect.searchServers")}
-                    aria-label={t("entityUi.mcpConnect.searchServers")}
-                    value={search}
-                    onValueChange={setSearch}
-                    disabled={load !== "ready"}
-                />
-                <Button variant="outline" onClick={onConnectServer}>
-                    <PlusIcon data-icon="inline-start" />
-                    {t("entityUi.mcpConnect.connect")}
-                </Button>
+        // Spaced by the labels, not by a gap, so the search keeps its place while the groups change.
+        <div className="flex min-w-0 flex-col">
+            <div className="pb-1">
+                <GroupLabel
+                    text={loading ? "loading" : groups.length === 0 ? "hidden" : undefined}
+                    search={{
+                        value: search,
+                        onChange: setSearch,
+                        placeholder: t("entityUi.mcpConnect.searchServers"),
+                        disabled: load === "failed" || Boolean(adding),
+                    }}
+                >
+                    {groups[0]?.label ?? t("entityUi.mcpConnect.onThisAgent")}
+                </GroupLabel>
             </div>
-            {groups.map((group) => (
-                <ListGroup key={group.key} label={{children: group.label}} menusAtRest>
-                    {group.rows.map(row)}
-                </ListGroup>
+            {loading ? (
+                <div role="status" aria-busy aria-label={t("common.loading")}>
+                    <ListGroupSkeleton rows={3} />
+                </div>
+            ) : null}
+            {groups.map((group, index) => (
+                <div key={group.key} className="flex min-w-0 flex-col">
+                    {index > 0 ? (
+                        <div className="pb-1 pt-4">
+                            <GroupLabel>{group.label}</GroupLabel>
+                        </div>
+                    ) : null}
+                    <ListGroup aria-label={group.label} menusAtRest>
+                        {group.rows.map(row)}
+                    </ListGroup>
+                </div>
             ))}
-            {load === "loading" ? <ListGroupSkeleton rows={3} label mark /> : null}
             {load === "failed" ? (
                 <ErrorBlock
                     title={t("entityUi.mcpConnect.serversUnavailable")}
@@ -221,14 +248,14 @@ export function McpAddServerList({
                     retrying={retrying}
                 />
             ) : null}
-            {load === "ready" && groups.length === 0 ? (
+            {noMatch ? (
                 <EmptyBlock
                     icon={<MagnifyingGlassIcon />}
                     title={t("entityUi.mcpConnect.noServersMatch", {query: search.trim()})}
                     description={t("entityUi.mcpConnect.tryAnotherName")}
-                    action={{label: t("common.clearSearch"), onSelect: () => setSearch("")}}
+                    action={{clearSearch: () => setSearch("")}}
                 />
             ) : null}
-        </>
+        </div>
     )
 }

@@ -164,7 +164,7 @@ function NameAccountForm({
     )?.entry
     const existingName = existing && connectionNameOf(existing.connection)
     return (
-        <div className="flex flex-col gap-2 bg-muted p-3">
+        <div className="m-2 flex flex-col gap-2 rounded-md bg-muted p-3">
             <AccountNameField
                 autoFocus
                 value={draft}

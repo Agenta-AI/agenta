@@ -14,13 +14,12 @@ import automationsEditorCatalog from "@agenta/i18n/catalogs/automations.editor"
 import automationsPanelCatalog from "@agenta/i18n/catalogs/automations.panel"
 import automationsScreensCatalog from "@agenta/i18n/catalogs/automations.screens"
 import uiControlsCatalog from "@agenta/i18n/catalogs/ui.controls"
-import {SimpleTooltip} from "@agenta/ui/composed"
+import {LoadingButton, SimpleTooltip} from "@agenta/ui/composed"
 import {useFilterMenuView} from "@agenta/ui/filter-menu"
-import {ListTableViewToggle} from "@agenta/ui/list-table"
 import {PanePage, PaneRoot, PaneToastProvider} from "@agenta/ui/pane"
 import {useIsPhone} from "@agenta/ui/phone"
 import {Button} from "@agenta/ui/ui"
-import {Plus} from "@phosphor-icons/react"
+import {GridFourIcon, ListBulletsIcon, Plus} from "@phosphor-icons/react"
 
 import {AgentConfigHost} from "../agent-layout/AgentConfigHost"
 import {AutomationsTab} from "../agent-layout/AutomationsTab"
@@ -31,7 +30,7 @@ import {useStartAutomationRun} from "../automations/useAutomationRunNow"
 import {useBindProjectContext} from "../context/useBindProjectContext"
 import {useProjectPermissionState} from "../context/useProjectPermission"
 import {HowThisWorksButton} from "../education/HowThisWorksButton"
-import {PAGE_GUTTERS_BLEED} from "../page-layout/pageFrame"
+import {PANE_INSET_BLEED} from "../page-layout/pageFrame"
 import {PageLayout} from "../page-layout/PageLayout"
 
 import {AgentBuilderButton} from "./AgentBuilderButton"
@@ -78,6 +77,10 @@ const AutomationsPage = ({workspaceId, projectId, agentId}: AgentAutomationsScre
         fallback: DEFAULT_AUTOMATION_LIST_VIEW,
         persist: ["group", "mode"],
     })
+    const otherMode = view.mode === "grid" ? "list" : "grid"
+    const modeLabel = t(
+        otherMode === "grid" ? "automations.screens.showAsCards" : "automations.screens.showAsList",
+    )
     const page: AutomationListPage = {
         search,
         onSearchChange: setSearch,
@@ -122,10 +125,15 @@ const AutomationsPage = ({workspaceId, projectId, agentId}: AgentAutomationsScre
                             </SimpleTooltip>
                             {/* A phone's list has no cards. */}
                             {phone ? null : (
-                                <ListTableViewToggle
-                                    value={view.mode}
-                                    onChange={(mode) => setView({...view, mode})}
-                                />
+                                <LoadingButton
+                                    variant="ghost"
+                                    size="icon"
+                                    aria-label={modeLabel}
+                                    tooltip={modeLabel}
+                                    onClick={() => setView({...view, mode: otherMode})}
+                                >
+                                    {otherMode === "grid" ? <GridFourIcon /> : <ListBulletsIcon />}
+                                </LoadingButton>
                             )}
                             {/* Hidden on a phone, where the title needs the width. */}
                             <HowThisWorksButton
@@ -135,7 +143,7 @@ const AutomationsPage = ({workspaceId, projectId, agentId}: AgentAutomationsScre
                             />
                         </>
                     )}
-                    <AgentBuilderButton />
+                    <AgentBuilderButton iconOnly />
                     {/* The empty state has its own button; a phone has one at the bottom. */}
                     {empty || phone || !(editAccess.pending || editAccess.allowed) ? null : (
                         <SimpleTooltip
@@ -160,14 +168,11 @@ const AutomationsPage = ({workspaceId, projectId, agentId}: AgentAutomationsScre
             fillBody={viewsOpen || phone}
             headClassName={viewsOpen ? "hidden" : undefined}
         >
-            {/* The pane's 12px inset sits on the page column's line; phone rows run edge to edge. */}
             <div
                 className={
                     screen
                         ? "flex min-h-0 flex-1 flex-col"
-                        : phone
-                          ? `${PAGE_GUTTERS_BLEED} flex min-h-0 flex-1 flex-col`
-                          : "-mx-3 flex min-h-0 flex-1 flex-col"
+                        : `${PANE_INSET_BLEED} flex min-h-0 flex-1 flex-col`
                 }
             >
                 <PanePage phone={phone} features={PANE_FEATURES.agentPage}>

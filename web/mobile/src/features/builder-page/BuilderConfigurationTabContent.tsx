@@ -6,9 +6,10 @@ import {
 } from "@agenta/entities/workflow"
 import {AgentConfigSkeleton, BUILDER_CONFIG_SCOPE} from "@agenta/entity-ui/drill-in"
 import {useT} from "@agenta/i18n"
-import agentLayoutHeaderCatalog from "@agenta/i18n/catalogs/agentLayout.header"
+import agentLayoutPanelCatalog from "@agenta/i18n/catalogs/agentLayout.panel"
 import schemaControlsCatalog from "@agenta/i18n/catalogs/entityUi.schemaControls"
 import {firstReadFailed} from "@agenta/shared/utils"
+import {ErrorBlock} from "@agenta/ui/composed"
 import {PaneBody, PaneRoot} from "@agenta/ui/pane"
 import {useAtomValue} from "jotai"
 
@@ -17,7 +18,7 @@ import type {PageViewStackGuardApi} from "../agent-pages/PageViewStackGuard"
 import {ConfigPane} from "../chat/ConfigPane"
 
 import {ConfigSectionScreen} from "./ConfigSectionScreen"
-import {PaneLoadFailed} from "./PaneLoadFailed"
+import {PaneRequestedView, type PaneViewRequest} from "./PaneRequestedView"
 import {ReportPaneView} from "./ReportPaneView"
 
 /**
@@ -38,11 +39,15 @@ export const builderConfigLoadFailed = (query: {
 export const BuilderConfigurationTabContent = ({
     guardRef,
     projectId,
+    viewRequest,
+    onViewRequestTaken,
 }: {
     guardRef: MutableRefObject<PageViewStackGuardApi | null>
     projectId: string
+    viewRequest: PaneViewRequest | null
+    onViewRequestTaken: () => void
 }) => {
-    const t = useT(agentLayoutHeaderCatalog)
+    const t = useT(agentLayoutPanelCatalog)
     const tControls = useT(schemaControlsCatalog)
     const builder = useAtomValue(builderAgentRevisionIdQueryAtom)
     const agentId = useAtomValue(builderAgentWorkflowIdAtom)
@@ -50,11 +55,13 @@ export const BuilderConfigurationTabContent = ({
 
     if (builderConfigLoadFailed(builder))
         return (
-            <PaneLoadFailed
-                text={tControls("entityUi.schemaControls.configCouldNotLoad")}
-                onRetry={() => void builder.refetch()}
-                retrying={builder.isFetching}
-            />
+            <PaneBody>
+                <ErrorBlock
+                    title={tControls("entityUi.schemaControls.configCouldNotLoad")}
+                    onRetry={() => void builder.refetch()}
+                    retrying={builder.isFetching}
+                />
+            </PaneBody>
         )
     return (
         <AgentConfigHost
@@ -62,7 +69,7 @@ export const BuilderConfigurationTabContent = ({
             revisionId={revisionId}
             projectId={projectId}
             readChannels={false}
-            rootTitle={t("agentLayout.header.configuration")}
+            rootTitle={t("agentLayout.panel.agent")}
             // A save of the builder reads the builder again (its revision query is invalidated).
             onWorkflowRevisionCommitted={() => void builder.refetch()}
             guardRef={guardRef}
@@ -71,10 +78,11 @@ export const BuilderConfigurationTabContent = ({
             {(section) =>
                 revisionId ? (
                     <PaneRoot>
+                        <PaneRequestedView asked={viewRequest} onTaken={onViewRequestTaken} />
                         <ReportPaneView section={section.shown !== null} />
                         <ConfigSectionScreen
                             section={section.shown}
-                            rootTitle={t("agentLayout.header.configuration")}
+                            rootTitle={t("agentLayout.panel.agent")}
                             onBack={section.close}
                         >
                             <ConfigPane entityId={revisionId} />

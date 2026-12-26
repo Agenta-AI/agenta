@@ -40,8 +40,6 @@ export interface IntegrationHeroProps {
     connectionSlug: string
     /** Its tools are saved one by one, so it has no permissions to show. */
     oldFormat: boolean
-    /** Each person's own account, and the viewer has none. */
-    noOwnAccount: boolean
     /** The needs-setup check: its words, null when nothing is wrong, undefined until it answers. */
     attention: string | null | undefined
 }
@@ -51,7 +49,6 @@ export function IntegrationHero({
     target,
     connectionSlug,
     oldFormat,
-    noOwnAccount,
     attention,
 }: IntegrationHeroProps) {
     const t = useT(integrationViewsCatalog, integrationDrawerCatalog, commonCatalog)
@@ -64,7 +61,7 @@ export function IntegrationHero({
 
     const problem: IntegrationProblem = oldFormat
         ? "old_format"
-        : noOwnAccount || missing
+        : missing
           ? "not_connected"
           : attention
             ? {reason: attention}

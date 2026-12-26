@@ -1,10 +1,12 @@
-import {useCallback, useState} from "react"
+import {useCallback, useState, type MutableRefObject} from "react"
 
 import {useT} from "@agenta/i18n"
 import builderAskCatalog from "@agenta/i18n/catalogs/builder.ask"
 import {COMPACT_WINDOW_QUERY, useWindowMatch} from "@agenta/ui/hooks"
 import {RightPane} from "@agenta/ui/pane"
 import {Robot} from "@phosphor-icons/react"
+
+import type {PageViewStackGuardApi} from "../agent-pages/PageViewStackGuard"
 
 import {LazyBuilderPanel} from "./LazyBuilderPanel"
 import type {BuilderSubject} from "./pageContext"
@@ -18,9 +20,12 @@ export const BuilderAskPane = ({
     workspaceId,
     projectId,
     autoFocus = true,
+    viewsRef,
 }: {
     open: boolean
+    /** From `useAskPaneState`, with its `viewsRef`: a close asks first when a view has edits. */
     onOpenChange: (open: boolean) => void
+    viewsRef: MutableRefObject<PageViewStackGuardApi | null>
     /** Kept by value by the caller: a new object renders the chat again. */
     subject: BuilderSubject
     workspaceId: string
@@ -57,6 +62,7 @@ export const BuilderAskPane = ({
                 onPageHref={setPageHref}
                 phone={compact}
                 autoFocus={autoFocus}
+                viewsRef={viewsRef}
             />
         </RightPane>
     )

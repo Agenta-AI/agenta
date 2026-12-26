@@ -27,13 +27,13 @@ import {useCustomEndpoints, useReconnect} from "./useMcpEndpoints"
 
 const McpPermissionsViewBody = ({params, target, nav}: ViewProps<McpPermissionsViewParams>) => {
     const t = useT(mcpViewsCatalog)
-    const {entry: address} = params
+    const {entry: address, picked} = params
     const writer = useAgentConfigWriter(target.kind === "agent_draft" ? target.revisionId : "")
     const mcps = mcpsOf(writer.agent)
     const found = mcps[mcpEntryIndex(mcps, address)]
     const entry: Record<string, unknown> | null =
         found && typeof found === "object" ? {...found} : null
-    const slug = entry ? (readMcpConnectionSlug(entry) ?? undefined) : undefined
+    const slug = picked?.slug ?? (entry ? readMcpConnectionSlug(entry) : undefined) ?? undefined
     const endpoints = useCustomEndpoints()
     const endpoint = slug ? findCustomMcpEndpoint(endpoints, slug) : undefined
     const reconnect = useReconnect(endpoint, nav)
@@ -80,7 +80,9 @@ const McpPermissionsViewBody = ({params, target, nav}: ViewProps<McpPermissionsV
             <McpHero
                 name={endpoint?.name || slug || ""}
                 endpoint={endpoint}
-                toolPrefix={typeof entry.name === "string" ? entry.name : undefined}
+                toolPrefix={
+                    picked?.prefix ?? (typeof entry.name === "string" ? entry.name : undefined)
+                }
                 status={shownStatus}
                 onReconnect={writer.readOnly ? undefined : reconnect}
             />

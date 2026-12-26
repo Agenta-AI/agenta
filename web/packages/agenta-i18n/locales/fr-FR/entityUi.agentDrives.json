@@ -14,7 +14,7 @@
     "createNewDrive": "Créer un nouveau volume",
     "access": "Accès",
     "attach": "Associer",
-    "attachLeaveDescription": "Enregistrer vos modifications pour associer ce volume à l’agent, ou les abandonner ?",
+    "attachLeaveDescription": "Associer ce volume à l’agent, ou l’abandonner ?",
     "removedState": "Ce volume n’est plus dans l’agent.",
     "empty": "Conservez les fichiers de l’agent entre les exécutions.",
     "projectDrives": "Volumes du projet",

@@ -21,6 +21,8 @@ export interface SkillFieldsProps {
     readOnly: boolean
     /** Paints empty required fields once a save was tried. */
     showMissing: boolean
+    /** Keeps a line for the error of the Description, so a failed create moves nothing. */
+    reserveError?: boolean
     /** "content": the Instructions grow with the text and the host scrolls. */
     size: "fill" | "content"
     /** For a page that measures the height of the Instructions box. */
@@ -28,7 +30,15 @@ export interface SkillFieldsProps {
 }
 
 /** Description and Instructions: the text of SKILL.md. */
-export function SkillFields({draft, onChange, readOnly, showMissing, size, box}: SkillFieldsProps) {
+export function SkillFields({
+    draft,
+    onChange,
+    readOnly,
+    showMissing,
+    reserveError = false,
+    size,
+    box,
+}: SkillFieldsProps) {
     const t = useT(skillsEditorCatalog)
     const fill = size === "fill"
     const longDescription = overLimit(draft.description, SKILL_DESCRIPTION_MAX)
@@ -37,20 +47,21 @@ export function SkillFields({draft, onChange, readOnly, showMissing, size, box}:
     // The editor reports text after a short delay; typing clears the error at once.
     const [bodyTyped, setBodyTyped] = useState(false)
     const missingBody = showMissing && !draft.body.trim() && !bodyTyped
+    const descriptionError = longDescription
+        ? t("skills.editor.descriptionTooLong")
+        : missingDescription
+          ? t("skills.editor.descriptionMissing")
+          : undefined
     return (
         <>
             <Field
                 label={t("skills.editor.description")}
-                // A phone has no tooltip.
-                tooltip={fill ? t("skills.editor.descriptionHint") : undefined}
+                // The phone's read-only view has no help to write one.
+                tooltip={fill || !readOnly ? t("skills.editor.descriptionHint") : undefined}
                 counter={longDescription}
-                error={
-                    longDescription
-                        ? t("skills.editor.descriptionTooLong")
-                        : missingDescription
-                          ? t("skills.editor.descriptionMissing")
-                          : undefined
-                }
+                error={descriptionError}
+                // The gap and the line of the error: the box above it grows with its text.
+                className={reserveError && !descriptionError ? "pb-5.5" : undefined}
             >
                 <Textarea
                     rows={1}
@@ -60,8 +71,8 @@ export function SkillFields({draft, onChange, readOnly, showMissing, size, box}:
                     onChange={(event) => onChange({description: event.target.value})}
                     // Three whole lines, then it scrolls; on a phone it grows with the text.
                     className={cn(
-                        "field-sizing-content min-h-0 resize-none",
-                        fill && "max-h-19.5 overflow-y-auto",
+                        "field-sizing-content min-h-0 resize-none py-1.25",
+                        fill && "max-h-18 overflow-y-auto",
                     )}
                 />
             </Field>
@@ -75,7 +86,10 @@ export function SkillFields({draft, onChange, readOnly, showMissing, size, box}:
                           ? t("skills.editor.instructionsMissing")
                           : undefined
                 }
-                className={fill && !box ? "flex-1" : undefined}
+                className={cn(
+                    fill && "[&_[data-slot=field-label-row]]:min-h-6",
+                    fill && !box && "flex-1",
+                )}
             >
                 <div
                     ref={box?.ref}

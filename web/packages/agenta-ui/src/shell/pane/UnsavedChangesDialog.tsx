@@ -4,15 +4,19 @@ import {useT} from "@agenta/i18n"
 import viewStackCatalog from "@agenta/i18n/catalogs/ui.viewStack"
 
 import {LoadingButton} from "../../composed/controls/loading-button"
+import {Banner} from "../../composed/feedback/banner"
 import {Button} from "../../primitives/button"
 
+import {usePaneLayout} from "./layoutContext"
 import {PaneDialog} from "./PaneDialog"
 
 export type LeaveAnswer = "keep" | "discard" | "save"
 
 export type LeaveProblem =
     /** Save is off, and why ("Add a client ID"). */
-    {kind: "invalid"; reason: string} | {kind: "save-failed"}
+    | {kind: "invalid"; reason: string}
+    /** `text` is in the toast that shows with the question. */
+    | {kind: "save-failed"; text: string}
 
 export interface LeaveQuestion {
     title?: string
@@ -35,6 +39,7 @@ export interface UnsavedChangesDialogProps {
 /** Leaving a view with edits. The ×, Escape, a click outside and a swipe down keep editing. */
 export function UnsavedChangesDialog({question, saving, onAnswer}: UnsavedChangesDialogProps) {
     const t = useT(viewStackCatalog)
+    const phone = usePaneLayout().kind === "phone"
     // The words stay while the dialog fades out.
     const last = useRef<LeaveQuestion | null>(null)
     if (question) last.current = question
@@ -43,20 +48,17 @@ export function UnsavedChangesDialog({question, saving, onAnswer}: UnsavedChange
         if (question && !saving) onAnswer(next)
     }
     const problem = shown?.problem
-    // Why it cannot save, or did not, takes the place of the description.
-    const reason =
-        problem?.kind === "invalid"
-            ? problem.reason
-            : problem?.kind === "save-failed"
-              ? t("ui.viewStack.leaveSaveFailed")
-              : undefined
+    const failed = problem?.kind === "save-failed" ? problem.text : undefined
     return (
         <PaneDialog
             open={question !== null}
             onClose={() => answer("keep")}
             testId="unsaved-changes-dialog"
             title={shown?.title ?? t("ui.viewStack.unsavedChanges")}
-            description={reason ?? shown?.description}
+            description={shown?.description}
+            // A sheet covers the place of the toast.
+            failure={phone ? failed : undefined}
+            toastOnTop={!phone && failed !== undefined}
             dismiss={{label: t("ui.viewStack.keepEditing"), disabled: saving}}
             footer={
                 <>
@@ -78,6 +80,8 @@ export function UnsavedChangesDialog({question, saving, onAnswer}: UnsavedChange
                     ) : null}
                 </>
             }
-        />
+        >
+            {problem?.kind === "invalid" ? <Banner tone="warning">{problem.reason}</Banner> : null}
+        </PaneDialog>
     )
 }

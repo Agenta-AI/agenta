@@ -6,7 +6,6 @@
     "harnesses": "Harnesses",
     "incompatible": "Nicht mit diesem Anbieter kompatibel",
     "selectAll": "Alle auswählen",
-    "addTerm": "{{term}} hinzufügen",
     "enterKey": "Eingabe",
     "noModelsYet": "Noch keine Modelle.",
     "recommended": "Empfohlen",
@@ -22,9 +21,10 @@
     "gateName": "Geben Sie zum Speichern einen Namen ein.",
     "gateCredential": "Fügen Sie zum Speichern einen gültigen Schlüssel ein.",
     "gateFields": "Füllen Sie zum Speichern die Pflichtfelder aus.",
-    "gateChecking": "Warten Sie zum Speichern auf die Schlüsselprüfung.",
     "gateKeyMustWork": "Der Schlüssel muss vor dem Speichern funktionieren.",
     "gateModel": "Wählen Sie mindestens ein Modell aus.",
     "apiKeyPlaceholder": "{{provider}}-API-Schlüssel",
-    "gateNotChecked": "Der API-Schlüssel ist noch nicht geprüft."
+    "gateNotChecked": "Der API-Schlüssel ist noch nicht geprüft.",
+    "replaceAccessKeyId": "Zugriffsschlüssel-ID ersetzen",
+    "replaceSecretAccessKey": "Geheimen Zugriffsschlüssel ersetzen"
 }

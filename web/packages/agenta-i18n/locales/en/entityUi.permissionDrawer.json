@@ -19,5 +19,7 @@
     "tryAnotherName": "Try another name.",
     "retry": "Retry",
     "loadingTools": "Loading tools",
-    "noTools": "No tools"
+    "noTools": "No tools",
+    "presetWithChanges_one": "{{label}} · {{count}} change",
+    "presetWithChanges_other": "{{label}} · {{count}} changes"
 }

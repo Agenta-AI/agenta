@@ -1,9 +1,10 @@
 import {useT} from "@agenta/i18n"
 import advancedViewCatalog from "@agenta/i18n/catalogs/entityUi.advancedView"
 import buildKitCatalog from "@agenta/i18n/catalogs/entityUi.buildKit"
-import {EmptyRow, ListGroup, ListRow} from "@agenta/ui/composed"
+import {Banner, EmptyRow, ListGroup, ListRow} from "@agenta/ui/composed"
 import {PaneBody} from "@agenta/ui/pane"
 import {useViewTitle, type ViewProps} from "@agenta/ui/view-stack"
+import {InfoIcon} from "@phosphor-icons/react"
 
 import {ToolPermissionBody} from "../ToolPermissionBody"
 import {isPickedPreset, toolChoiceOptions, toolPresetOptions} from "../toolPresets"
@@ -43,6 +44,7 @@ const BuildKitViewBody = ({target}: ViewProps<AdvancedViewParams>) => {
                         empty: {title: t("entityUi.buildKit.noBuildKitTools")},
                     }}
                     ownTools
+                    searchable={false}
                     disabled={off}
                     toolsDisabled={!state.enabled}
                     valueOf={(row) => {
@@ -72,9 +74,9 @@ const BuildKitViewBody = ({target}: ViewProps<AdvancedViewParams>) => {
                 </ListGroup>
             ) : null}
             {present && !state.enabled ? (
-                <p className="m-0 px-0.5 text-meta text-muted-foreground">
+                <Banner tone="neutral" icon={<InfoIcon />}>
                     {t("entityUi.buildKit.buildKitOff")}
-                </p>
+                </Banner>
             ) : null}
         </PaneBody>
     )

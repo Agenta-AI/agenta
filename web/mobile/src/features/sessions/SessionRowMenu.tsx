@@ -65,7 +65,7 @@ export const SessionRowMenu = ({
             </DropdownMenuTrigger>
             <DropdownMenuContent
                 align={align}
-                className="w-popover-sm"
+                className={align === "start" ? "w-55" : "w-popover-sm"}
                 onCloseAutoFocus={handleCloseAutoFocus}
             >
                 {entries.map((entry, index) =>

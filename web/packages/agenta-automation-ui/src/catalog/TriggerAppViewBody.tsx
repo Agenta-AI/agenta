@@ -9,7 +9,7 @@ import {TriggerConnectDialog} from "@agenta/entity-ui/gatewayTrigger"
 import {useT} from "@agenta/i18n"
 import automationsEditorCatalog from "@agenta/i18n/catalogs/automations.editor"
 import triggerConnectCatalog from "@agenta/i18n/catalogs/entityUi.triggerConnect"
-import {GroupLabel, IconTile, ItemHero, PART} from "@agenta/ui/composed"
+import {GroupLabel, ItemHero, PART} from "@agenta/ui/composed"
 import {PaneBody} from "@agenta/ui/pane"
 import {Button, cn, SkeletonBlock} from "@agenta/ui/ui"
 import {useViewTitle, type ViewProps} from "@agenta/ui/view-stack"
@@ -43,22 +43,18 @@ const TriggerAppViewBody = ({
     return (
         <PaneBody>
             <ItemHero
-                mark={
-                    <IconTile size={40}>
-                        <AppIcon logo={integration.logo} label={integration.name} />
-                    </IconTile>
-                }
+                mark={<AppIcon size={40} logo={integration.logo} label={integration.name} />}
                 title={integration.name}
                 actions={
                     isLoading ? (
                         <SkeletonBlock className="h-control-sm w-24" />
                     ) : account ? (
-                        <Button variant="ghost" size="compact" onClick={() => setConnecting(true)}>
+                        <Button variant="ghost" size="sm" onClick={() => setConnecting(true)}>
                             <Plus aria-hidden data-icon="inline-start" />
                             {t("entityUi.triggerConnect.addAccount")}
                         </Button>
                     ) : (
-                        <Button size="compact" onClick={() => setConnecting(true)}>
+                        <Button size="sm" onClick={() => setConnecting(true)}>
                             {t("entityUi.triggerConnect.connect")}
                         </Button>
                     )

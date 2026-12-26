@@ -9,8 +9,6 @@
     "refused": "服务器返回 {{status}}：{{message}}",
     "noToolsYetBody": "此服务器不提供任何工具。",
     "signInExpired": "登录已过期",
-    "notSignedIn": "未登录",
     "unreachable": "无法访问",
-    "inheritValue": "继承（{{value}}）",
     "rulesMakeOthersAsk": "只要有一个工具设置了规则，其他所有工具都会询问。"
 }

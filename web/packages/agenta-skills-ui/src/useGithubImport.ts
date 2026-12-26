@@ -113,10 +113,15 @@ const readScan = (url: string, response: Awaited<ReturnType<typeof scanSkillSour
             continue
         }
         if (!c.valid) {
+            const issue = c.issues?.find((each) => each.code || each.message)
             found.unavailable.push({
                 ...row,
-                reason: tNow("skills.editor.notValid"),
-                detail: issueText(c.issues?.find((issue) => issue.code || issue.message)),
+                reason: tNow(
+                    issue?.code?.startsWith("name_")
+                        ? "skills.editor.nameNotValid"
+                        : "skills.editor.notValid",
+                ),
+                detail: issueText(issue),
             })
             continue
         }

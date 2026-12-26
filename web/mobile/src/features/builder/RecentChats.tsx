@@ -1,8 +1,8 @@
 import {useT} from "@agenta/i18n"
 import builderPanelCatalog from "@agenta/i18n/catalogs/builder.panel"
-import {ListGroup} from "@agenta/ui/composed"
+import {ListGroup, LoadErrorRow} from "@agenta/ui/composed"
 
-import {ChatRows, ChatsFailedRow} from "./ChatRows"
+import {ChatRows} from "./ChatRows"
 import type {BuilderChatRow} from "./useBuilderChatList"
 
 const RECENT_CHATS = 3
@@ -36,7 +36,7 @@ export const RecentChats = ({
                 }}
             >
                 {failed ? (
-                    <ChatsFailedRow
+                    <LoadErrorRow
                         text={t("builder.panel.recentFailed")}
                         onRetry={onRetry}
                         retrying={retrying}

@@ -78,6 +78,7 @@ export type {
     DrillInUIComponents,
     DrillInUIProviderProps,
     GatewayToolsBridge,
+    RegistrySkillBodyProps,
     RegistrySkillParams,
     SkillsBridge,
     AddSkillsBodyProps,

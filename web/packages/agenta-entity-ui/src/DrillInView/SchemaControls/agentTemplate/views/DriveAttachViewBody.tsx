@@ -19,7 +19,7 @@ import agentDrivesCatalog from "@agenta/i18n/catalogs/entityUi.agentDrives"
 import integrationViewsCatalog from "@agenta/i18n/catalogs/entityUi.integrationViews"
 import settingsDrivesCatalog from "@agenta/i18n/catalogs/settings.drives"
 import {firstReadFailed} from "@agenta/shared/utils"
-import {ChoiceSwitch, ErrorBlock, ScopeChip} from "@agenta/ui/composed"
+import {ChoiceSwitch, LoadErrorBanner, ScopeChip} from "@agenta/ui/composed"
 import {PaneBody, PaneConfirmDialog, usePaneFeatures} from "@agenta/ui/pane"
 import {
     Field,
@@ -37,6 +37,7 @@ import {useViewForm, useViewHeader, useViewTitle, type ViewProps} from "@agenta/
 import {HardDrive, Plus, Robot, Trash} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
+import {AgentGlyph} from "../../../../agent/agentIcon"
 import {DriveFormDialog} from "../../../../drive/DriveFormDialog"
 import {useDriveNames} from "../../../../drive/useDriveNames"
 import {useAgentDriveRows} from "../sections/DrivesSection"
@@ -150,7 +151,9 @@ const DriveAttachViewBody = ({params, target, nav}: ViewProps<DriveAttachViewPar
     useViewForm({
         dirty,
         blocked: params.slug ? null : (blockedReason ?? listProblem),
-        leaveDescription: t("entityUi.agentDrives.attachLeaveDescription"),
+        leaveDescription: params.slug
+            ? undefined
+            : t("entityUi.agentDrives.attachLeaveDescription"),
         saveLabel: params.slug ? undefined : t("entityUi.agentDrives.attach"),
         actionRow: removed || writer.readOnly ? false : undefined,
         save: async () =>
@@ -186,8 +189,8 @@ const DriveAttachViewBody = ({params, target, nav}: ViewProps<DriveAttachViewPar
     if (mountsFailed)
         return (
             <PaneBody>
-                <ErrorBlock
-                    title={t("settings.drives.loadFailed")}
+                <LoadErrorBanner
+                    text={t("settings.drives.loadFailed")}
                     onRetry={() => void projectMounts.refetch()}
                     retrying={projectMounts.isFetching}
                 />
@@ -233,7 +236,13 @@ const DriveAttachViewBody = ({params, target, nav}: ViewProps<DriveAttachViewPar
                                             className={ITEM_CLASS}
                                         >
                                             {mount.agent_id ? (
-                                                <Robot {...GLYPH} />
+                                                <AgentGlyph
+                                                    workflowId={mount.agent_id}
+                                                    size={12}
+                                                    bare={false}
+                                                    fallback={<Robot size={12} />}
+                                                    className="size-5 shrink-0 justify-center rounded-sm"
+                                                />
                                             ) : (
                                                 <HardDrive {...GLYPH} />
                                             )}

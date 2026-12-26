@@ -89,11 +89,10 @@ describe("DriveFormDialog", () => {
         await change(nameInput(), "Price lists")
         await click(byText("Create volume", "button"))
         expect(nameInput().value).toBe("Price lists")
-        // In the dialog: a toast is behind the modal layer, where a press closes the dialog.
-        const banner = document.querySelector('[role="dialog"] [role="alert"]')
-        expect(banner?.textContent).toContain("Could not save your changes.")
-        await click(banner?.querySelector("button"))
-        expect(document.querySelector('[role="dialog"] [role="alert"]')).toBeNull()
+        // In the dialog: outside it a press closes the dialog.
+        const toast = document.querySelector('[role="dialog"] [data-pane-toaster]')
+        await vi.waitFor(() => expect(toast?.textContent).toContain("Could not save your changes."))
+        await click(byText("Retry", "button"))
         expect(writes.createMount).toHaveBeenCalledTimes(2)
         expect(onSaved).toHaveBeenCalledTimes(1)
     })
@@ -101,12 +100,12 @@ describe("DriveFormDialog", () => {
     it("opens the slug field when the name gives no slug", async () => {
         await show()
         await change(nameInput(), "研究資料")
-        expect(document.querySelectorAll("input")).toHaveLength(2)
+        expect(document.querySelectorAll("input")).toHaveLength(3)
         expect(byText("Create volume", "button")?.hasAttribute("disabled")).toBe(true)
         const slugInput = document.querySelectorAll("input")[1] as HTMLInputElement
         await change(slugInput, "r")
         await change(slugInput, "research")
-        expect(document.querySelectorAll("input")).toHaveLength(2)
+        expect(document.querySelectorAll("input")).toHaveLength(3)
         expect(slugInput.value).toBe("research")
         expect(byText("Create volume", "button")?.hasAttribute("disabled")).toBe(false)
     })

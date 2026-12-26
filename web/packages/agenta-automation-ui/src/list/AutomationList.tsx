@@ -5,9 +5,9 @@ import automationsPanelCatalog from "@agenta/i18n/catalogs/automations.panel"
 import automationsScreensCatalog from "@agenta/i18n/catalogs/automations.screens"
 import {
     EmptyBlock,
-    ErrorBlock,
     GroupLabel,
     ListGroup,
+    LoadErrorBanner,
     type GroupLabelAction,
 } from "@agenta/ui/composed"
 import {useSwapsIn} from "@agenta/ui/hooks"
@@ -55,9 +55,10 @@ export const AutomationList = ({load, onAdd, page, ...row}: AutomationListProps)
     const host: AutomationRowHost = {...row, actions, onDelete: setDeleting}
     const {schedules, events} = load
 
-    // On a phone the button at the bottom adds; a viewer adds nothing.
+    const nothing = isEmpty(schedules) && isEmpty(events)
+    // On a phone the button under the list adds, and the "+" when there is no list.
     const add = (kind: AutomationKind): GroupLabelAction | undefined =>
-        host.canEdit && !phone
+        host.canEdit && (!phone || (nothing && !page))
             ? {
                   kind: "add",
                   label: t("automations.panel.addAutomation"),
@@ -75,8 +76,6 @@ export const AutomationList = ({load, onAdd, page, ...row}: AutomationListProps)
 
     // Its groups are other components than the skeleton, so they fade in together.
     const eventsSwapIn = useSwapsIn(events.kind === "loading")
-
-    const nothing = isEmpty(schedules) && isEmpty(events)
 
     const groups = page ? (
         nothing ? null : (
@@ -111,12 +110,16 @@ export const AutomationList = ({load, onAdd, page, ...row}: AutomationListProps)
             ) : null}
         </>
     )
-    // One read under both lists (the agent) is asked for once.
-    const retries = [
-        ...new Set(
-            [schedules, events].flatMap((each) => (each.kind === "error" ? [each.onRetry] : [])),
-        ),
-    ]
+    // Without the agent neither list can be read: one line says so.
+    const agentFailed =
+        schedules.kind === "error" &&
+        events.kind === "error" &&
+        schedules.onRetry === events.onRetry
+            ? schedules
+            : null
+    const retries = [schedules, events].flatMap((each) =>
+        each.kind === "error" ? [each.onRetry] : [],
+    )
     const emptyBlock = {
         icon: <Lightning />,
         title: t("automations.panel.noAutomations"),
@@ -125,10 +128,15 @@ export const AutomationList = ({load, onAdd, page, ...row}: AutomationListProps)
 
     return (
         <>
-            {schedulesFailed && eventsFailed && page && retries.length ? (
-                // The lists are the whole page.
-                <ErrorBlock
-                    title={t("automations.screens.loadFailed")}
+            {agentFailed ? (
+                <LoadErrorBanner
+                    text={agentFailed.title}
+                    onRetry={agentFailed.onRetry}
+                    retrying={agentFailed.retrying}
+                />
+            ) : schedulesFailed && eventsFailed && page && retries.length ? (
+                <LoadErrorBanner
+                    text={t("automations.screens.loadFailed")}
                     onRetry={() => retries.forEach((retry) => retry())}
                     retrying={isRetrying([schedules, events])}
                 />
@@ -162,7 +170,7 @@ export const AutomationList = ({load, onAdd, page, ...row}: AutomationListProps)
                     <EmptyBlock {...emptyBlock} />
                 </div>
             )}
-            {phone && host.canEdit ? (
+            {phone && host.canEdit && (!nothing || page) ? (
                 <PanePinnedAction
                     icon={<Plus aria-hidden />}
                     label={t("automations.panel.addAutomation")}

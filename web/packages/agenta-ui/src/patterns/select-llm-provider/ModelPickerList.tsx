@@ -12,6 +12,7 @@ import {CheckIcon, MagnifyingGlassIcon} from "@phosphor-icons/react"
 
 import {SearchInput} from "../../composed/controls/input-affix"
 import {Banner} from "../../composed/feedback/banner"
+import {EmptyBlock} from "../../composed/feedback/empty-block"
 import {IconTile} from "../../composed/layout/icon-tile"
 import {cn} from "../../foundation/utils/cn"
 import {Button} from "../../primitives/button"
@@ -102,7 +103,7 @@ const ModelPickerList = ({
     return (
         <div className="flex min-h-0 flex-1 flex-col">
             {searchable ? (
-                <div className="shrink-0 p-3">
+                <div className="shrink-0 px-4 pt-3 pb-4">
                     <SearchInput
                         placeholder={t("ui.llmProvider.searchModels")}
                         aria-label={t("ui.llmProvider.searchModels")}
@@ -117,8 +118,8 @@ const ModelPickerList = ({
                 ref={listRef}
                 data-testid="model-picker-list"
                 className={cn(
-                    "flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 pb-3",
-                    !searchable && "pt-3",
+                    "flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-4",
+                    searchable ? "pt-2.5" : "pt-3",
                 )}
             >
                 {state.kind === "loading" ? (
@@ -146,18 +147,22 @@ const ModelPickerList = ({
                     ))
                 )}
                 {state.kind === "ready" && groups.length === 0 ? (
-                    <p className="m-0 flex items-center gap-2 px-2 text-label text-muted-foreground">
-                        <MagnifyingGlassIcon aria-hidden className="size-4 shrink-0" />
-                        {t("ui.llmProvider.noModelsMatch", {query: search.trim()})}
-                    </p>
+                    <EmptyBlock
+                        icon={<MagnifyingGlassIcon aria-hidden />}
+                        title={t("ui.llmProvider.noModelsMatch", {query: search.trim()})}
+                    />
                 ) : null}
                 {notice && state.kind === "ready" ? (
-                    <p className="m-0 px-2 text-meta text-warning">{notice}</p>
+                    <p className="m-0 px-2.5 text-meta text-warning">{notice}</p>
                 ) : null}
             </GlideList>
         </div>
     )
 }
+
+/** The line over the models of a connection, or of one harness: its text is on the rows' line. */
+const HEAD =
+    "flex min-h-5 min-w-0 items-center gap-1.5 px-2.5 text-meta font-normal text-muted-foreground"
 
 const ModelGroup = ({
     group,
@@ -171,44 +176,49 @@ const ModelGroup = ({
     onPick: (option: ProviderOption) => void
 }) => {
     const sections = sectionsOf(group)
+    const dimmed = (disabled || group.disabled) && "opacity-50"
     return (
-        <section className="flex flex-col gap-0.5">
-            <div className="flex min-h-7 min-w-0 items-center gap-1.5 px-2 text-meta text-muted-foreground">
-                <span className="truncate">{group.label}</span>
-                {group.tag ? <span className="shrink-0">{group.tag}</span> : null}
+        <section className="flex flex-col gap-2">
+            <div className={HEAD}>
+                <span className={cn("truncate", dimmed)}>{group.label}</span>
+                {group.tag ? <span className={cn("shrink-0", dimmed)}>{group.tag}</span> : null}
                 {group.action ? (
                     <Button
                         variant="outline"
                         size="xs"
-                        className="ml-auto"
+                        className="-my-0.5 ml-auto"
                         onClick={group.action.onSelect}
                     >
                         {group.action.label}
                     </Button>
                 ) : null}
             </div>
-            {sections.map((section) => (
-                <div key={section.key} className="flex flex-col">
-                    {sections.length > 1 && section.label ? (
-                        <div className="px-2 py-1 text-meta text-muted-foreground">
-                            {section.label}
+            {sections.length ? (
+                <div className="flex flex-col gap-1.5">
+                    {sections.map((section) => (
+                        <div key={section.key} className="flex flex-col gap-1.5">
+                            {sections.length > 1 && section.label ? (
+                                <div className={cn(HEAD, dimmed)}>{section.label}</div>
+                            ) : null}
+                            <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
+                                {section.options.map((option) => (
+                                    <li key={option.key ?? option.value}>
+                                        <ModelRow
+                                            option={option}
+                                            iconKey={
+                                                providerOf(option) ?? group.iconKey ?? group.label
+                                            }
+                                            picked={isPicked(option)}
+                                            disabled={disabled || Boolean(group.disabled)}
+                                            onPick={() => onPick(option)}
+                                        />
+                                    </li>
+                                ))}
+                            </ul>
                         </div>
-                    ) : null}
-                    <ul className="m-0 flex list-none flex-col gap-0.5 p-0">
-                        {section.options.map((option) => (
-                            <li key={option.key ?? option.value}>
-                                <ModelRow
-                                    option={option}
-                                    iconKey={providerOf(option) ?? group.iconKey ?? group.label}
-                                    picked={isPicked(option)}
-                                    disabled={disabled || Boolean(group.disabled)}
-                                    onPick={() => onPick(option)}
-                                />
-                            </li>
-                        ))}
-                    </ul>
+                    ))}
                 </div>
-            ))}
+            ) : null}
         </section>
     )
 }
@@ -240,10 +250,10 @@ const ModelRow = ({
             onClick={onPick}
             className={cn(
                 MENU_ITEM,
-                "focus-ring-inset border-0 bg-transparent text-left font-[inherit] text-foreground disabled:cursor-not-allowed disabled:opacity-50",
+                "focus-ring-inset border-0 bg-transparent px-2.5 text-left font-[inherit] text-body-sm text-foreground disabled:cursor-not-allowed disabled:opacity-50",
             )}
         >
-            {icon ? <IconTile>{createElement(icon)}</IconTile> : null}
+            {icon ? <IconTile>{createElement(icon, {className: "size-3.5"})}</IconTile> : null}
             <span className="min-w-0 truncate">{option.label}</span>
             {option.hint ? (
                 <span className="shrink-0 text-meta text-muted-foreground">{option.hint}</span>
@@ -255,18 +265,23 @@ const ModelRow = ({
 
 /** The shape of two groups. */
 const ModelPickerSkeleton = ({label}: {label: string}) => (
-    <div role="status" aria-busy aria-label={label} className="flex flex-col gap-3">
+    <div role="status" aria-busy aria-label={label} className="flex flex-col gap-4">
         {[3, 2].map((rows, group) => (
-            <div key={group} className="flex flex-col gap-0.5">
-                <div className="flex h-7 items-center px-2">
+            <div key={group} className="flex flex-col gap-2">
+                <div className={HEAD}>
                     <SkeletonBlock className="h-3 w-20" />
                 </div>
-                {Array.from({length: rows}, (_, row) => (
-                    <div key={row} className="flex h-8 items-center gap-2 px-2">
-                        <SkeletonBlock shape="mark" className="size-6" />
-                        <SkeletonBlock className="h-3 w-36" />
-                    </div>
-                ))}
+                <div className="flex flex-col gap-1.5">
+                    {Array.from({length: rows}, (_, row) => (
+                        <div
+                            key={row}
+                            className="flex h-8 items-center gap-2 px-2.5 in-data-[part-size=phone]:h-11"
+                        >
+                            <SkeletonBlock shape="mark" className="size-6" />
+                            <SkeletonBlock className="h-3 w-36" />
+                        </div>
+                    ))}
+                </div>
             </div>
         ))}
     </div>

@@ -219,7 +219,7 @@ describe("ViewForm step fields", () => {
         expect(primary.disabled).toBe(false)
     })
 
-    it("a blocked primary says why in its tooltip, and on a phone in a line", async () => {
+    it("a blocked primary says why in its tooltip, and has no line on a phone", async () => {
         vi.stubGlobal(
             "ResizeObserver",
             class {
@@ -237,7 +237,7 @@ describe("ViewForm step fields", () => {
         expect((await screen.findByRole("tooltip")).textContent).toBe("Pick a file")
         cleanup()
         await openIn(view, "phone")
-        expect(screen.getByText("Pick a file")).toBeTruthy()
+        expect(screen.queryByText("Pick a file")).toBeNull()
     })
 
     it("only the top view draws a footer of its own, and Back gives it back", async () => {

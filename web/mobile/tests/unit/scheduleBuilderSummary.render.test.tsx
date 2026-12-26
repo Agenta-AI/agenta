@@ -27,7 +27,7 @@ const summaryOf = (cron: string) =>
 describe("the schedule summary", () => {
     it("describes a cron the builder cannot show, as the automation row does", () => {
         const summary = summaryOf("*/15 * * * *")
-        expect(summary).toBe("Every 15 minutes (UTC)")
+        expect(summary).toBe("Every 15 minutes")
         expect(summary).toBe(describeSchedule("*/15 * * * *", scheduleTextNow()))
     })
 

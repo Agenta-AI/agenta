@@ -5,7 +5,7 @@
     "transferButton": "所有権を移転",
     "transferShort": "移譲",
     "makePrivateTitle": "{{agent}} を非公開にしますか？",
-    "makePrivateBody": "他のメンバーは Agenta でこのエージェントを閲覧・実行できなくなります。既存のチャットは引き続き読めます。接続済みのチャネルは引き続き全員に応答します。",
+    "makePrivateBody": "他のメンバーは Agenta でこのエージェントを閲覧・実行できなくなります。既存のチャットは引き続き読めます。",
     "makePrivate": "非公開にする",
     "transferPrivateWarning": "このエージェントは非公開です。移転後は {{name}} だけが閲覧でき、あなたはアクセスできなくなります。この操作は元に戻せません。",
     "transferPrivateChats": "このエージェントとのチャットは引き続きあなたのものです。読むことはできますが、送信はできません。",
@@ -31,8 +31,16 @@
     "ownerYou": "{{name}}（あなた）",
     "noOwnerRow": "オーナーなし",
     "noteProjectUnnamed": "プロジェクトの全員が見て使えます。",
-    "theProject": "プロジェクト",
     "yourAgent": "あなたのエージェント",
     "ownAccounts": "各自が自分のアカウントでサインインします：",
-    "loading": "アクセス設定を読み込んでいます"
+    "loading": "アクセス設定を読み込んでいます",
+    "statusPrivate": "非公開",
+    "statusShared": "共有中",
+    "accessTitle": "アクセス",
+    "change": "変更",
+    "chatsStayPrivate": "このエージェントとのチャットは非公開のままです。チャットごとの「共有」ボタンから共有できます。",
+    "ownerRow": "{{name}}（オーナー）",
+    "ownerRowYou": "{{name}}（あなた、オーナー）",
+    "loadErrorLine": "アクセス設定を読み込めませんでした。",
+    "noteMe": "あなただけが閲覧・使用できます。"
 }

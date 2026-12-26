@@ -99,8 +99,8 @@ afterEach(async () => {
 describe("the account switch", () => {
     it("offers Only me and Project, and writes the pick at once", async () => {
         await render({source: "agent"})
-        expect(text()).toContain("Everyone uses their own linear sign-in.")
-        expect(text()).toContain("Everyone uses the sign-in of the project.")
+        expect(text()).toContain("Only you can use it.")
+        expect(text()).toContain("Everyone in this project can use it.")
         expect(radio("Project")?.getAttribute("aria-checked")).toBe("true")
         await act(async () => radio("Only me")!.click())
         expect(onChange).toHaveBeenCalledWith("user")

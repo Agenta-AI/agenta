@@ -1,10 +1,7 @@
 {
-    "secretHelpHeader": "プロジェクトシークレットを選択するか作成してください。値はエージェントの実行時にこのヘッダーとして送信され、再表示されることはありません。",
-    "secretHelpQuery": "プロジェクトシークレットを選択するか作成してください。値はエージェントの実行時にこのクエリパラメータとして送信され、再表示されることはありません。",
-    "secretHelpUrl": "プロジェクトシークレットを選択するか作成してください。値はエージェントの実行時にアドレスに挿入され、再表示されることはありません。",
     "urlSecretSetSendAs": "この URL には <code>{{placeholder}}</code> が含まれています。送信方法を「URL 内」に設定してください。",
     "notAnMcpServer": "このアドレスは MCP サーバーではありません。",
-    "unsupportedTransport": "古い SSE トランスポートを使っています。/mcp を試してください。",
+    "unsupportedTransport": "古い SSE トランスポートを使っています。<code>/mcp</code> を試してください。",
     "keyRejected": "サーバーがこのキーを拒否しました。",
     "keyRejectedStatus": "サーバーがこのキーを拒否しました（{{status}}）。",
     "refusedWithoutKey": "このサーバーにはキーが必要です。",
@@ -13,7 +10,7 @@
     "unreachable": "このサーバーに接続できませんでした。",
     "serverUrl": "サーバー URL",
     "urlHelp": "サーバーの HTTP エンドポイントです。Agenta がチェックし、OAuth、API キーのどれが必要か、または何も不要かを検出します。",
-    "legacyTransportWarning": "このサーバーは古い SSE トランスポートを使っている可能性があります。ツールを読み込めない場合は /mcp のアドレスを試してください。",
+    "legacyTransportWarning": "このサーバーは古い SSE トランスポートを使っている可能性があります。ツールを読み込めない場合は <code>/mcp</code> のアドレスを試してください。",
     "name": "名前",
     "projectSecret": "プロジェクトシークレット",
     "waitingFor": "{{name}} を待っています…",
@@ -36,8 +33,7 @@
     "missingProjectSecret": "プロジェクトのシークレットを選んでください",
     "missingClient": "クライアント ID とシークレットを追加してください",
     "missingClientSecret": "クライアントシークレットを選んでください",
-    "keyExpected": "{{format}} が必要です。",
-    "urlPlaceholder": "サーバー URL を貼り付け",
+    "keyExpected": "<code>key</code> が必要です。",
     "noProjectSecretsHint": "このサーバーに送るシークレットを作成します。",
     "secretsUnavailable": "シークレットを読み込めませんでした。"
 }

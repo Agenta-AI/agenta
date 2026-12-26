@@ -14,7 +14,7 @@ import {EmptyRow, InputAffix, ListGroup} from "@agenta/ui/composed"
 import {PaneBody} from "@agenta/ui/pane"
 import {Field} from "@agenta/ui/ui"
 import {useViewTitle, type ViewProps} from "@agenta/ui/view-stack"
-import {Cube, LockSimple} from "@phosphor-icons/react"
+import {Cpu, LockSimple} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
 import {modelDisplayName} from "../../DrillInView/SchemaControls/connectionUtils"
@@ -53,11 +53,15 @@ const BuiltinModelsViewBody = ({params}: ViewProps<BuiltinModelsViewParams>) => 
                 <InputAffix disabled value={locked} prefix={<LockSimple aria-hidden />} />
             </Field>
             <ListGroup
-                label={{children: t("entityUi.providerConnection.activeModels")}}
+                label={{
+                    children: t("entityUi.providerConnection.activeModels"),
+                    tone: "field",
+                }}
                 capped={models.length > 0}
             >
                 {models.length ? (
                     <ModelRows
+                        namesOnly
                         options={models.map((id) => ({
                             id,
                             name: modelDisplayName(capabilities, running[0], id),
@@ -69,7 +73,7 @@ const BuiltinModelsViewBody = ({params}: ViewProps<BuiltinModelsViewParams>) => 
                         lockedReason={locked}
                     />
                 ) : (
-                    <EmptyRow icon={<Cube aria-hidden />}>
+                    <EmptyRow icon={<Cpu aria-hidden />}>
                         {t("entityUi.providerList.noBuiltinModels")}
                     </EmptyRow>
                 )}

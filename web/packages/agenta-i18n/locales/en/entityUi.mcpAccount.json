@@ -1,9 +1,5 @@
 {
-    "chooseWhose": "Choose whose {{name}} sign-in the agent uses",
-    "eachPersonsOwnNote": "Everyone uses their own {{name}} sign-in.",
-    "oneSharedNote": "Everyone uses the sign-in of the project.",
     "yourSignIn": "Your sign-in",
-    "yourSignInNote": "The {{name}} sign-in your own runs use",
     "notSignedInYet": "Not signed in yet",
     "signedIn": "Signed in",
     "yourToken": "Your token",

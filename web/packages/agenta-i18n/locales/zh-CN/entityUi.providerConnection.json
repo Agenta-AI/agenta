@@ -6,7 +6,6 @@
     "harnesses": "运行框架",
     "incompatible": "与此供应商不兼容",
     "selectAll": "全选",
-    "addTerm": "添加 {{term}}",
     "enterKey": "Enter",
     "noModelsYet": "还没有模型。",
     "recommended": "推荐",
@@ -21,9 +20,10 @@
     "gateName": "输入名称后即可保存。",
     "gateCredential": "粘贴可用的密钥后即可保存。",
     "gateFields": "填写必填字段后即可保存。",
-    "gateChecking": "密钥检查完成后即可保存。",
     "gateKeyMustWork": "密钥可用后才能保存。",
     "gateModel": "至少勾选一个模型。",
     "apiKeyPlaceholder": "{{provider}} API 密钥",
-    "gateNotChecked": "API 密钥尚未检查。"
+    "gateNotChecked": "API 密钥尚未检查。",
+    "replaceAccessKeyId": "替换访问密钥 ID",
+    "replaceSecretAccessKey": "替换秘密访问密钥"
 }

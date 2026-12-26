@@ -71,8 +71,8 @@
     "readUploadFailed": "No se pudo leer la subida",
     "fieldInvalid": "Revisa el campo {{field}}.",
     "createFailed": "No se pudo crear la skill.",
-    "folderHasFile": "{{dir}} ya tiene un archivo llamado {{name}}. Cambia el nombre del archivo y luego muévelo.",
-    "topLevelHasFile": "El nivel superior ya tiene un archivo llamado {{name}}. Cambia el nombre del archivo y luego muévelo.",
+    "folderHasFile": "<code>{{dir}}</code> ya tiene un archivo llamado <code>{{name}}</code>. Cambia el nombre del archivo y luego muévelo.",
+    "topLevelHasFile": "El nivel superior ya tiene un archivo llamado <code>{{name}}</code>. Cambia el nombre del archivo y luego muévelo.",
     "created": "Skill creada.",
     "issueDescriptionTooLong": "La descripción tiene más de 1024 caracteres.",
     "noFilesNoDrop": "Añade los archivos que usa esta skill.",
@@ -90,9 +90,9 @@
     "badPath": "Una ruta de archivo no es válida. Corrígela primero.",
     "builderManages": "El builder gestiona esta skill. No puedes editarla.",
     "builtinReadOnly": "No puedes editar esta skill.",
-    "loadFailed": "No se pudo cargar esta skill",
+    "loadFailed": "No se pudo cargar esta skill.",
     "saveFailed": "No se pudieron guardar los cambios.",
-    "leaveAgentOnly": "¿Guardar los cambios de esta skill o descartarlos?",
+    "leaveAgentOnly": "¿Guardar los cambios en este borrador del agente o descartarlos?",
     "leaveRegistry": "¿Guardar los cambios de esta skill en el registro de skills o descartarlos?",
     "publish": "Publicar en el registro de skills",
     "publishing": "Publicando",
@@ -145,5 +145,9 @@
     "archiveUsed_other": "{{count}} agentes usan esta skill. Sus ejecuciones fallan hasta que la restaures.",
     "archiveFailed": "No se pudo archivar la skill.",
     "restored": "Skill restaurada.",
-    "restoreFailed": "No se pudo restaurar la skill."
+    "restoreFailed": "No se pudo restaurar la skill.",
+    "nameNotValid": "Nombre no válido",
+    "repoLinkIntro": "Pega el enlace de un repositorio público. Encontramos todas las skills de sus carpetas.",
+    "adding": "Añadiendo",
+    "importing": "Importando"
 }

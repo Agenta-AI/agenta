@@ -5,7 +5,7 @@
     "transferButton": "Transférer la propriété",
     "transferShort": "Transférer",
     "makePrivateTitle": "Rendre {{agent}} privé ?",
-    "makePrivateBody": "Les autres membres ne pourront plus voir ni exécuter cet agent dans Agenta. Ils pourront toujours lire les chats qu’ils ont déjà eus avec lui. Un canal connecté continue de répondre à tout le monde.",
+    "makePrivateBody": "Les autres membres ne pourront plus voir ni exécuter cet agent dans Agenta. Ils pourront toujours lire les chats qu’ils ont déjà eus avec lui.",
     "makePrivate": "Rendre privé",
     "transferPrivateWarning": "Cet agent est privé. Après le transfert, seul {{name}} pourra le voir et vous perdrez l’accès. Vous ne pourrez pas annuler cela.",
     "transferPrivateChats": "Vos chats avec cet agent restent les vôtres. Vous pouvez les lire, mais pas y envoyer de messages.",
@@ -31,8 +31,16 @@
     "ownerYou": "{{name}} (vous)",
     "noOwnerRow": "Aucun propriétaire",
     "noteProjectUnnamed": "Tous les membres du projet peuvent le voir et l’utiliser.",
-    "theProject": "le projet",
     "yourAgent": "votre agent",
     "ownAccounts": "Chaque personne se connecte avec son propre compte :",
-    "loading": "Chargement de l’accès"
+    "loading": "Chargement de l’accès",
+    "statusPrivate": "Privé",
+    "statusShared": "Partagé",
+    "accessTitle": "Accès",
+    "change": "Modifier",
+    "chatsStayPrivate": "Les chats avec lui restent privés : partagez chaque chat depuis son propre bouton Partager.",
+    "ownerRow": "{{name}}, propriétaire",
+    "ownerRowYou": "{{name}} (vous), propriétaire",
+    "loadErrorLine": "Impossible de charger l’accès.",
+    "noteMe": "Vous seul pouvez le voir et l’utiliser."
 }

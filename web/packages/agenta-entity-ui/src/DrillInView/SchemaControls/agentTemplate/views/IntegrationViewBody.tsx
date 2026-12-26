@@ -1,8 +1,7 @@
 import {useCallback, useMemo, useRef, useState} from "react"
 
 import {USER_ACCOUNT_SOURCE} from "@agenta/entities/accountChoice"
-import {usePersonalToolConnections, useToolIntegrationDetail} from "@agenta/entities/gatewayTool"
-import {personalAccountsAccessAtom} from "@agenta/entities/secret"
+import {useToolIntegrationDetail} from "@agenta/entities/gatewayTool"
 import {agentRequirementsAtomFamily, requirementForItem} from "@agenta/entities/workflow"
 import {useT} from "@agenta/i18n"
 import integrationViewsCatalog from "@agenta/i18n/catalogs/entityUi.integrationViews"
@@ -12,7 +11,6 @@ import {useSetViewParams, useViewTitle, type ViewProps} from "@agenta/ui/view-st
 import {PlugsIcon} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
-import {personalConnectionsFor} from "../../../../accounts/personalAccounts"
 import {
     accountNameProblem,
     findIntegrationRow,
@@ -90,8 +88,6 @@ const IntegrationViewBody = ({params, target, nav}: ViewProps<IntegrationViewPar
         () => ({revisionId: writer.revisionId, agent: writer.agent}),
         [writer.revisionId, writer.agent],
     )
-    const access = useAtomValue(personalAccountsAccessAtom)
-    const {connections: personal} = usePersonalToolConnections()
     // The server's needs-setup check, read as the section row reads it, so both say one state.
     const requirements = useAtomValue(agentRequirementsAtomFamily(writer.revisionId))
     const {push} = nav
@@ -167,23 +163,17 @@ const IntegrationViewBody = ({params, target, nav}: ViewProps<IntegrationViewPar
         : requirement
           ? (needsSetupReasonText(requirement.reason) ?? needsSetupLabel())
           : null
-    const noOwnAccount =
-        eachPerson &&
-        access === "on" &&
-        personal !== null &&
-        personalConnectionsFor(personal, integrationTarget).length === 0
     const {entry} = row
     const convert = entry || writer.readOnly ? undefined : conversionOf(integrationTarget)
     return (
         <PaneBody>
-            {writer.readOnly ? <ReadOnlyAgentBanner /> : null}
             <IntegrationHero
                 target={integrationTarget}
                 connectionSlug={eachPerson ? "" : connectionSlug}
                 oldFormat={!entry}
-                noOwnAccount={noOwnAccount}
                 attention={attention}
             />
+            {writer.readOnly ? <ReadOnlyAgentBanner /> : null}
             {entry ? (
                 <>
                     {row.account || siblingRows.length > 0 ? (
@@ -229,11 +219,7 @@ const IntegrationViewBody = ({params, target, nav}: ViewProps<IntegrationViewPar
                         ]
                     }
                 >
-                    {t(
-                        convert
-                            ? "entityUi.integrationViews.oldFormatConvertHint"
-                            : "entityUi.integrationViews.oldFormatFix",
-                    )}
+                    {t("entityUi.integrationViews.oldFormatFix")}
                 </Banner>
             )}
             {removeDialog}

@@ -5,10 +5,9 @@ import type {BuilderItemKind, BuilderListKind, BuilderSubject} from "./pageConte
 
 type AskKey = CatalogKey<typeof builderAskCatalog>
 
-/** A ready request of a new chat: its title, the line under it and the text it puts in the composer. */
+/** A ready request of a new chat: its title and the text it puts in the composer. */
 export interface AskRequest {
     title: AskKey
-    line: AskKey
     request: AskKey
 }
 
@@ -20,7 +19,6 @@ interface SubjectCopy {
 
 const request = (title: AskKey): AskRequest => ({
     title,
-    line: `${title}Line` as AskKey,
     request: `${title}Request` as AskKey,
 })
 

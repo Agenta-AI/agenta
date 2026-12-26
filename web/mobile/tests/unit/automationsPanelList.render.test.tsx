@@ -156,6 +156,16 @@ describe("the groups", () => {
         expect(onRetry).toHaveBeenCalledTimes(1)
     })
 
+    it("says once that the agent did not load", () => {
+        const onRetry = vi.fn()
+        const failed = {kind: "error" as const, title: "Could not load this agent.", onRetry}
+        show({schedules: failed, events: failed})
+        expect(screen.getAllByRole("alert")).toHaveLength(1)
+        expect(screen.getByText("Could not load this agent.")).toBeTruthy()
+        fireEvent.click(screen.getByRole("button", {name: "Retry"}))
+        expect(onRetry).toHaveBeenCalledTimes(1)
+    })
+
     it("says no access, with no Retry, when the server refused", () => {
         show({schedules: {kind: "no-access"}, events: ready([event])})
         expect(screen.getByText("You don’t have access")).toBeTruthy()
@@ -242,6 +252,17 @@ describe("on a phone", () => {
 
     it("adds from one button at the bottom", () => {
         const {onAdd} = show({schedules: ready([schedule])}, {phone: true})
+        fireEvent.click(screen.getByRole("button", {name: "Add automation"}))
+        expect(onAdd).toHaveBeenCalledWith("schedule")
+    })
+
+    it("has only the switch at the end of an editor's row", () => {
+        show({schedules: ready([schedule])}, {phone: true})
+        expect(screen.queryByRole("button", {name: /More actions/})).toBeNull()
+    })
+
+    it("adds from the label of an empty list, with no button at the bottom", () => {
+        const {onAdd} = show({}, {phone: true})
         fireEvent.click(screen.getByRole("button", {name: "Add automation"}))
         expect(onAdd).toHaveBeenCalledWith("schedule")
     })

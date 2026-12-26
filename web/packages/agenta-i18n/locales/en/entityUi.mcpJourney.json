@@ -1,10 +1,7 @@
 {
-    "secretHelpHeader": "Pick a project secret or create one. The value is sent as this header when the agent runs and is never shown again.",
-    "secretHelpQuery": "Pick a project secret or create one. The value is sent as this query parameter when the agent runs and is never shown again.",
-    "secretHelpUrl": "Pick a project secret or create one. The value is put into the address when the agent runs and is never shown again.",
     "urlSecretSetSendAs": "This URL contains <code>{{placeholder}}</code>. Set Send as to In the URL.",
     "notAnMcpServer": "This address is not an MCP server.",
-    "unsupportedTransport": "Uses the older SSE transport. Try /mcp.",
+    "unsupportedTransport": "Uses the older SSE transport. Try <code>/mcp</code>.",
     "keyRejected": "The server rejected this key.",
     "keyRejectedStatus": "The server rejected this key ({{status}}).",
     "refusedWithoutKey": "The server needs a key.",
@@ -13,7 +10,7 @@
     "unreachable": "Could not reach this server.",
     "serverUrl": "Server URL",
     "urlHelp": "The server's HTTP endpoint. Agenta checks it and detects whether it needs OAuth, an API key, or nothing.",
-    "legacyTransportWarning": "This server may use the older SSE transport. If tools fail to load, try the /mcp address.",
+    "legacyTransportWarning": "This server may use the older SSE transport. If tools fail to load, try the <code>/mcp</code> address.",
     "name": "Name",
     "projectSecret": "Project secret",
     "waitingFor": "Waiting for {{name}}…",
@@ -36,8 +33,7 @@
     "missingProjectSecret": "Pick a project secret",
     "missingClient": "Add a client ID and secret",
     "missingClientSecret": "Pick a client secret",
-    "keyExpected": "It expects {{format}}.",
-    "urlPlaceholder": "Paste the server URL",
+    "keyExpected": "It expects <code>key</code>.",
     "noProjectSecretsHint": "Create one to send with this server.",
     "secretsUnavailable": "Could not load secrets."
 }

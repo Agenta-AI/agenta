@@ -15,7 +15,7 @@ import {EmptyRow, ItemHero, ListGroup, ListGroupSkeleton} from "@agenta/ui/compo
 import {PaneBody, PaneLoadView} from "@agenta/ui/pane"
 import {Badge} from "@agenta/ui/ui"
 import {useViewTitle, type ViewProps} from "@agenta/ui/view-stack"
-import {Cube} from "@phosphor-icons/react"
+import {Cpu} from "@phosphor-icons/react"
 import {useAtomValue, useSetAtom} from "jotai"
 
 import {RemovedItemState} from "../../DrillInView/SchemaControls/agentTemplate/views/RemovedItemState"
@@ -56,7 +56,7 @@ const MountedSubscriptionViewBody = ({params, nav}: ViewProps<MountedSubscriptio
     if (!pair)
         return (
             <RemovedItemState
-                icon={<Cube aria-hidden />}
+                icon={<Cpu aria-hidden />}
                 message={t("entityUi.providerList.connectionRemoved")}
                 onBack={() => void nav.back()}
             />
@@ -104,7 +104,7 @@ const MountedSubscriptionViewBody = ({params, nav}: ViewProps<MountedSubscriptio
                         }
                     />
                 ) : (
-                    <EmptyRow icon={<Cube aria-hidden />}>
+                    <EmptyRow icon={<Cpu aria-hidden />}>
                         {t("entityUi.providerDrawer.noModelsForPlan", {name: pair.name})}
                     </EmptyRow>
                 )}

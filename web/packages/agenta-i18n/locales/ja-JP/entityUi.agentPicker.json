@@ -10,5 +10,5 @@
     "pickAnAgent": "エージェントを選択",
     "agent": "エージェント",
     "startBlank": "空白から開始",
-    "loadFailed": "エージェントを読み込めませんでした"
+    "loadFailed": "エージェントを読み込めませんでした。"
 }

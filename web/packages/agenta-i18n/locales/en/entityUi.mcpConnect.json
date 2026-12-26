@@ -45,7 +45,6 @@
     "clientSecret": "Client secret",
     "clientAuthentication": "Client authentication",
     "scopes": "Scopes",
-    "scopesHelp": "Uncheck a scope to ask for less.",
     "addToAgent": "Add to this agent",
     "reconnect": "Reconnect",
     "addMcpServer": "Add MCP server",
@@ -60,6 +59,5 @@
     "reachable": "Reachable",
     "copied": "Copied",
     "hideResponse": "Hide response",
-    "connectMcpServer": "Connect MCP server",
-    "reconnectName": "Reconnect {{name}}"
+    "oauthApp": "OAuth app"
 }

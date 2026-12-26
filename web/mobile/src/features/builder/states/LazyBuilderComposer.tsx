@@ -5,13 +5,15 @@ import builderPanelCatalog from "@agenta/i18n/catalogs/builder.panel"
 
 import {ContentRail} from "@/components/ContentRail"
 
-import {COMPOSER_INSET} from "../../chat/composerInset"
+import {BUILDER_COMPOSER_INSET} from "../../chat/composerInset"
 
-/** The composer's empty box, so nothing moves when the composer arrives. */
+import {ContextChipLoading} from "./ContextChipLoading"
+
+/** The composer's empty box with room for the chip, so nothing moves when the composer arrives. */
 const ComposerBox = () => (
-    <div aria-hidden className={COMPOSER_INSET}>
+    <div aria-hidden className={BUILDER_COMPOSER_INSET}>
         <ContentRail>
-            <div className="ag-composer-shell h-20.5 rounded-lg bg-background" />
+            <div className="ag-composer-shell h-28.5 rounded-lg bg-background" />
         </ContentRail>
     </div>
 )
@@ -29,7 +31,10 @@ export const LazyBuilderComposer = () => {
     const t = useT(builderPanelCatalog)
     return (
         <Suspense fallback={<ComposerBox />}>
-            <Composer placeholder={t("builder.panel.placeholder")} />
+            <Composer
+                placeholder={t("builder.panel.placeholder")}
+                header={<ContextChipLoading />}
+            />
         </Suspense>
     )
 }

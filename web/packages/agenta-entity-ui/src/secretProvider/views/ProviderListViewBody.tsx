@@ -3,7 +3,7 @@ import {useEffect} from "react"
 import {useT} from "@agenta/i18n"
 import providerDrawerCatalog from "@agenta/i18n/catalogs/entityUi.providerDrawer"
 import providerListCatalog from "@agenta/i18n/catalogs/entityUi.providerList"
-import {useIsPanePhone} from "@agenta/ui/pane"
+import {usePaneLayout} from "@agenta/ui/pane"
 import {
     useOptionalViewStack,
     useViewHeader,
@@ -42,20 +42,25 @@ const ProviderListViewBody = ({params, target, nav}: ViewProps<ProviderListViewP
     const openChild = <P,>(view: ViewDef<P>, params: P) =>
         void (nav.push ?? nav.replace)(view, params, target)
     const add = () => openChild(providerAddView, {runs: params.runs})
-    const phone = useIsPanePhone()
+    const layout = usePaneLayout()
+    // A narrow pane draws only the icon, so its tooltip says all of it.
+    const iconOnly = layout.kind === "docked" && layout.size === "narrow"
     // A phone pins the button at the bottom.
     useViewHeader({
-        actions: phone
-            ? []
-            : [
-                  {
-                      key: "add",
-                      label: t("entityUi.providerList.addProvider"),
-                      icon: <Plus aria-hidden />,
-                      display: "button",
-                      onSelect: add,
-                  },
-              ],
+        actions:
+            layout.kind === "phone"
+                ? []
+                : [
+                      {
+                          key: "add",
+                          label: iconOnly
+                              ? t("entityUi.providerList.addProviderOrSubscription")
+                              : t("entityUi.providerList.addProvider"),
+                          icon: <Plus aria-hidden />,
+                          display: "button",
+                          onSelect: add,
+                      },
+                  ],
     })
     return (
         <ProviderListBody

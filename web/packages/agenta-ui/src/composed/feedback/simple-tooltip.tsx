@@ -35,7 +35,7 @@ export interface SimpleTooltipProps {
     /** Tooltip body. Empty/undefined renders the child bare — antd `Tooltip title` semantics. */
     title?: React.ReactNode
     side?: React.ComponentProps<typeof TooltipContent>["side"]
-    /** Keyboard shortcut printed after `title` as `Kbd` caps, e.g. `["⌘", "K"]`. */
+    /** Keyboard shortcut printed after `title`, e.g. `["⌘", "K"]`. */
     shortcut?: TooltipShortcut
     /** Repeats a text of the child: it opens only while that text is cut. */
     onlyWhenCut?: boolean

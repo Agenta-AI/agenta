@@ -4,7 +4,7 @@ import automationsScreensCatalog from "@agenta/i18n/catalogs/automations.screens
 import {GroupLabel, PART, type GroupLabelAction} from "@agenta/ui/composed"
 import {useListTableFits} from "@agenta/ui/list-table"
 import {useIsPanePhone, type PaneLoad} from "@agenta/ui/pane"
-import {cn} from "@agenta/ui/ui"
+import {cn, SkeletonBlock} from "@agenta/ui/ui"
 
 import {
     deriveAutomationList,
@@ -119,18 +119,28 @@ export const AutomationPageGroups = ({
     const foldKey = JSON.stringify([term, view])
 
     return (
-        <div ref={ref} className={cn("flex min-w-0 flex-col", cards ? "gap-4" : PART.labelGap)}>
+        <div
+            ref={ref}
+            className={cn(
+                "flex min-w-0 flex-col",
+                loading ? "gap-5" : cards ? "gap-4" : PART.labelGap,
+            )}
+        >
             {/* One label for the first group in every state, so the search keeps its focus. */}
-            <GroupLabel
-                {...(first?.label ?? {children: t("automations.panel.automations")})}
-                text={first ? undefined : "hidden"}
-                search={{
-                    value: search,
-                    onChange: onSearchChange,
-                    placeholder: t("automations.screens.searchPlaceholder"),
-                }}
-            />
-            <div className="flex min-w-0 flex-col gap-4">
+            {loading ? (
+                <SkeletonBlock className="h-control in-data-[part-size=phone]:h-11" />
+            ) : (
+                <GroupLabel
+                    {...(first?.label ?? {children: t("automations.panel.automations")})}
+                    text={first ? undefined : "hidden"}
+                    search={{
+                        value: search,
+                        onChange: onSearchChange,
+                        placeholder: t("automations.screens.searchPlaceholder"),
+                    }}
+                />
+            )}
+            <div className={cn("flex min-w-0 flex-col", loading ? "gap-5" : "gap-4")}>
                 {nothing ? (
                     <AutomationNoMatch
                         term={term}
@@ -147,8 +157,9 @@ export const AutomationPageGroups = ({
                           <AutomationGroup
                               key={section.key}
                               load={section.load}
+                              loadingRows={section.key === "event" ? 1 : 2}
                               label={section.label}
-                              labelAbove={section === first}
+                              labelAbove={!loading && section === first}
                               failedText={section.failedText}
                               foldKey={foldKey}
                               host={pageHost}

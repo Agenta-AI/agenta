@@ -1,6 +1,5 @@
 import {ListGroupSkeleton} from "@agenta/ui/composed"
 import {PaneBody} from "@agenta/ui/pane"
-import {SkeletonBlock} from "@agenta/ui/ui"
 import {defineView} from "@agenta/ui/view-stack"
 
 import {lazyView} from "./lazyView"
@@ -18,8 +17,7 @@ export const mcpAddView = defineView<McpAddViewParams>({
     Component: lazyView(
         () => import("./McpAddViewBody"),
         <PaneBody>
-            <SkeletonBlock className="h-control w-full rounded-control" />
-            <ListGroupSkeleton rows={3} label mark />
+            <ListGroupSkeleton rows={3} label />
         </PaneBody>,
     ),
 })

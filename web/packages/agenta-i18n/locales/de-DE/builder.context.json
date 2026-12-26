@@ -1,6 +1,5 @@
 {
-    "title": "Das sieht der Builder",
-    "remove": "Kontext entfernen",
+    "remove": "Aus dem Kontext entfernen",
     "add": "Diese Seite als Kontext hinzufügen",
     "configuration": "Konfiguration",
     "noAgent": "Kein Agent",

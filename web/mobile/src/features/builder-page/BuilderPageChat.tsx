@@ -189,7 +189,7 @@ export const BuilderPageChat = ({
                             aboveComposer={
                                 isNew ? (
                                     <div className="@container/builder-chat">
-                                        <div className="px-2 pb-2 md:px-4">
+                                        <div className="px-4 pb-2">
                                             <ContentRail>
                                                 {newAgent ? (
                                                     <NewAgentIdeas

@@ -14,7 +14,7 @@ import {ArrowClockwiseIcon} from "@phosphor-icons/react"
 
 const STATUS_TEXT = {
     login_expired: "entityUi.mcpPermissions.signInExpired",
-    not_signed_in: "entityUi.mcpPermissions.notSignedIn",
+    not_signed_in: "common.notConnected",
     unreachable: "entityUi.mcpPermissions.unreachable",
 } as const
 

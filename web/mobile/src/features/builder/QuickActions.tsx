@@ -23,25 +23,18 @@ export const QuickActions = ({
             ? READY_REQUESTS.map((entry) => ({
                   key: entry.title,
                   title: t(entry.title),
-                  line: t(entry.line),
                   request: () => t(entry.request, {agent: name}),
               }))
             : SUBJECT_COPY[subject.kind].requests.map((entry) => ({
                   key: entry.title,
                   title: tAsk(entry.title),
-                  line: tAsk(entry.line),
                   request: () => tAsk(entry.request, {name}),
               }))
     return (
         <div data-testid="builder-ready-requests">
             <ListGroup label={{children: t("builder.panel.readyRequests")}}>
                 {rows.map((row) => (
-                    <ListRow
-                        key={row.key}
-                        title={row.title}
-                        tooltip={row.line}
-                        onPick={() => onPick(row.request())}
-                    />
+                    <ListRow key={row.key} title={row.title} onPick={() => onPick(row.request())} />
                 ))}
             </ListGroup>
         </div>

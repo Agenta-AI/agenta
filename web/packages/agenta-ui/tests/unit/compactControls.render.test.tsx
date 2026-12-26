@@ -9,7 +9,7 @@ import {Select, SelectTrigger, SelectValue} from "../../src/primitives/select"
 
 /**
  * The canvas draws form fields at 34px, search fields at 30px and selects at the control height, all radius 6
- * and the field text style (14px). `compact` and `compact-search` are opt-in; the default sizes
+ * and the field text style (13px). `compact` and `compact-search` are opt-in; the default sizes
  * do not change.
  */
 afterEach(cleanup)

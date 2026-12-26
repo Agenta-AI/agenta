@@ -2,20 +2,28 @@ import {formatList, useT} from "@agenta/i18n"
 import skillsAgentCatalog from "@agenta/i18n/catalogs/skills.agent"
 import skillsEditorCatalog from "@agenta/i18n/catalogs/skills.editor"
 import {SkillMark} from "@agenta/ui/agent-icon"
-import {EmptyRow, ListRow, type ListRowAction, type RowBadge} from "@agenta/ui/composed"
+import {
+    EmptyRow,
+    ListRow,
+    RowBadgeView,
+    type ListRowAction,
+    type ListRowEnd,
+} from "@agenta/ui/composed"
 import {CompassIcon, TrashIcon} from "@phosphor-icons/react"
 
+import {SKILLS_DOCS_HREF} from "../../skillFiles"
 import {describeSkill, skillCommandName} from "../itemDescriptors"
+import {usePhoneSections} from "../phoneSections"
 import {statusBadge, type ItemRowStatus} from "../statusBadge"
 
 import type {AgentTemplateT, SectionResult} from "./types"
-
-const DOCS_HREF = "https://docs.agenta.ai/guides/manage-skills"
 
 interface SkillRowsParams {
     disabled?: boolean
     /** A skill that shows read-only and has no remove (see `isReadOnlySkill`). */
     readOnlySkill: (skill: unknown) => boolean
+    /** One of those that the agent's code owns: it does not open. */
+    ownedSkill: (skill: unknown) => boolean
     skills: unknown[]
     /** Removes at once, with Undo. */
     removeSkill: (index: number, skill: unknown) => void
@@ -82,7 +90,7 @@ const skillKeys = (skills: unknown[]): string[] => {
 function NoSkills() {
     const t = useT(skillsAgentCatalog)
     return (
-        <EmptyRow icon={<CompassIcon />} docsHref={DOCS_HREF}>
+        <EmptyRow icon={<CompassIcon />} docsHref={SKILLS_DOCS_HREF}>
             {t("skills.agent.emptySection")}
         </EmptyRow>
     )
@@ -93,19 +101,25 @@ function SkillRow({
     index,
     disabled,
     readOnlySkill,
+    ownedSkill,
     removeSkill,
     openSkillItem,
     skillStatusFor,
 }: Omit<SkillRowsParams, "skills"> & {skill: unknown; index: number}) {
     const t = useT(skillsAgentCatalog, skillsEditorCatalog)
-    const {name, description} = describeSkill(skill)
-    // Agenta's own skills and the ones the agent's code owns: they open read only.
+    const {name} = describeSkill(skill)
+    const onPhone = usePhoneSections() !== null
     const readOnly = readOnlySkill(skill)
-    const badge: RowBadge | undefined = readOnly
-        ? {kind: "status", tone: "default", label: t("skills.agent.byAgenta")}
-        : statusBadge(skillStatusFor?.(skill, index))
+    const badge = readOnly ? undefined : statusBadge(skillStatusFor?.(skill, index))
+    const locked = t("skills.editor.builtinReadOnly")
+    const end: ListRowEnd | undefined = badge
+        ? {kind: "badge", badge}
+        : readOnly && !onPhone
+          ? {kind: "locked", reason: locked}
+          : undefined
+    // On a phone the Add skills list, or the skill itself, removes a skill.
     const trash: ListRowAction | undefined =
-        disabled || readOnly
+        disabled || readOnly || onPhone
             ? undefined
             : {
                   key: "remove",
@@ -117,8 +131,20 @@ function SkillRow({
         <ListRow
             mark={<SkillMark size={24} />}
             title={name}
-            meta={description}
-            end={badge && {kind: "badge", badge}}
+            titleChip={
+                // A phone has no tooltip on the lock.
+                readOnly && onPhone ? (
+                    <RowBadgeView
+                        badge={{
+                            kind: "status",
+                            tone: "default",
+                            label: t("skills.agent.builtIn"),
+                        }}
+                    />
+                ) : undefined
+            }
+            end={end}
+            disabledReason={ownedSkill(skill) ? locked : undefined}
             actions={trash && [trash]}
             onOpen={disabled ? undefined : () => openSkillItem(index, skill)}
         />

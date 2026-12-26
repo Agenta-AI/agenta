@@ -7,6 +7,7 @@ import {
 } from "@agenta/entities/workflow"
 import type {MarkableSectionKey} from "@agenta/entity-ui/drill-in"
 import {useT} from "@agenta/i18n"
+import automationsEditorCatalog from "@agenta/i18n/catalogs/automations.editor"
 import builderPageCatalog from "@agenta/i18n/catalogs/builder.page"
 import {errorStatus, firstReadFailed} from "@agenta/shared/utils"
 import {useAtomValue} from "jotai"
@@ -51,7 +52,7 @@ export const AgentTabContent = ({
     tabRequest: PaneTabRequest | null
     onTabRequestDone: () => void
 }) => {
-    const t = useT(builderPageCatalog)
+    const t = useT(automationsEditorCatalog, builderPageCatalog)
     const agents = useAtomValue(agentWorkflowsListQueryStateAtom)
     const sharing = useAtomValue(agentSharingQueryAtomFamily(agentId))
     const listed = (agents.data ?? []).find((agent) => agent.id === agentId)
@@ -63,12 +64,12 @@ export const AgentTabContent = ({
         </AgentPaneFrame>
     )
     if (agents.isError && !agents.data?.length)
-        return blocked(
+        return (
             <PaneLoadFailed
                 text={t("builder.page.agentsFailed")}
                 onRetry={() => void invalidateWorkflowsListCache()}
                 retrying={agents.isFetching}
-            />,
+            />
         )
     // The agent list does not hold it: its access read says why.
     if (!agents.isPending && !listed && (sharing.isError || firstReadFailed(sharing)))
@@ -80,7 +81,7 @@ export const AgentTabContent = ({
             default:
                 return blocked(
                     <PaneLoadFailed
-                        text={t("builder.page.agentsFailed")}
+                        text={t("automations.editor.errAgentLoadFailed")}
                         onRetry={() => void sharing.refetch()}
                         retrying={sharing.isFetching}
                     />,

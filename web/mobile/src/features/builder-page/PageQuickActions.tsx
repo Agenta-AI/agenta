@@ -44,7 +44,7 @@ export const PageQuickActions = ({
                 trigger={
                     <ActionChip>
                         {t("builder.page.quickOptimize")}
-                        <CaretDown size={12} aria-hidden className="ag-caret" />
+                        <CaretDown aria-hidden className="ag-caret size-3 text-muted-foreground" />
                     </ActionChip>
                 }
             />

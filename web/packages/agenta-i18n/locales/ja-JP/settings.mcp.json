@@ -2,7 +2,7 @@
     "apiKey": "API キー",
     "apiKeyPrefix": "API キー ·",
     "auth": "認証",
-    "connect": "MCP を接続",
+    "connect": "MCP サーバーを接続",
     "connectionName": "接続名",
     "disconnectFailed": "MCP サーバーとの接続を解除できませんでした。",
     "disconnectMessage": "このサーバーを使用しているエージェントは、そのツールを使用できなくなります",

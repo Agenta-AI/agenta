@@ -2,7 +2,7 @@
     "apiKey": "Clé API",
     "apiKeyPrefix": "Clé API ·",
     "auth": "Authentification",
-    "connect": "Connecter un MCP",
+    "connect": "Connecter un serveur MCP",
     "connectionName": "Nom de la connexion",
     "disconnectFailed": "Impossible de déconnecter le serveur MCP.",
     "disconnectMessage": "Les agents qui utilisent ce serveur perdent ses outils",

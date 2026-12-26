@@ -237,7 +237,7 @@ function EventInstruction({
             label={t("automations.editor.instruction")}
             helper={t("entityUi.triggerShared.sentEachEvent")}
         >
-            <div className="flex flex-col gap-2">
+            <div className="flex flex-col gap-4">
                 <EventMessageComposer
                     inputsText={inputsText}
                     onChange={onChange}
@@ -246,8 +246,9 @@ function EventInstruction({
                     insertApi={insertApi}
                 />
                 <EventFieldTags fields={fields} used={used} onInsert={onInsert} />
-                <label className="flex cursor-pointer items-center gap-2 text-label text-foreground">
+                <label className="flex cursor-pointer items-start gap-2 text-label font-medium leading-5 text-foreground">
                     <Checkbox
+                        className="mt-0.5"
                         checked={includeEvent}
                         onCheckedChange={(checked) => onChangeIncludeEvent(checked === true)}
                     />
@@ -269,7 +270,7 @@ const AgentGetsRow = ({preview, hasEvent}: {preview: string; hasEvent: boolean})
         <ListGroup lines={2} aria-label={t("automations.editor.whatAgentGets")}>
             <ListRow
                 mark={
-                    <IconTile aria-hidden>
+                    <IconTile tone="muted" aria-hidden>
                         <Eye />
                     </IconTile>
                 }
@@ -295,11 +296,11 @@ const AgentGetsRow = ({preview, hasEvent}: {preview: string; hasEvent: boolean})
                 expand={{
                     open,
                     children: preview ? (
-                        <p className="m-0 max-h-80 overflow-y-auto whitespace-pre-wrap break-words rounded-b-lg bg-muted px-3 py-2 text-label text-foreground">
+                        <p className="m-0 max-h-80 overflow-y-auto whitespace-pre-wrap break-words bg-muted p-3 text-body font-normal leading-5 text-foreground">
                             {preview}
                         </p>
                     ) : (
-                        <p className="m-0 px-2 py-2 text-label text-muted-foreground">
+                        <p className="m-0 px-2 pb-3 pt-1 text-meta font-normal text-muted-foreground">
                             {t("automations.editor.nothingSent")}
                         </p>
                     ),

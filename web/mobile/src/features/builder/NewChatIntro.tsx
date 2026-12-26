@@ -13,7 +13,7 @@ export const NewChatIntro = ({subject}: {subject: BuilderSubject}) => {
     const copy = subject.kind === "agent" ? null : SUBJECT_COPY[subject.kind]
     return (
         <div className="flex flex-col items-center text-center" data-testid="builder-new-chat">
-            <h2 className="m-0 text-body font-medium text-foreground">
+            <h2 className="m-0 text-body font-medium leading-5 text-foreground">
                 {copy
                     ? tAsk(copy.question, {name})
                     : t("builder.panel.question", {

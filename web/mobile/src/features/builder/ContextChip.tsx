@@ -1,3 +1,5 @@
+import {useRef} from "react"
+
 import {ComposerChip} from "@agenta/chat/composer-chip"
 import {AgentChip} from "@agenta/entity-ui/agent"
 import {useT} from "@agenta/i18n"
@@ -24,20 +26,25 @@ export const ContextChip = ({projectId, subject}: {projectId: string; subject: B
     const part = usePagePart(projectId)
     const [picked, setPicked] = useAtom(pickedPagePartAtom)
     const touch = useIsTouch()
+    const composerRef = useRef<HTMLElement | null>(null)
     const markFor = (kind: BuilderSubject["kind"] | BuilderItemKind, id?: string) => {
         if (kind === "agent" && id) return <AgentChip workflowId={id} size={16} />
         const Icon = subjectIcon(kind)
-        return (
-            <span className="flex size-4 items-center justify-center text-muted-foreground">
-                <Icon aria-hidden size={12} />
-            </span>
-        )
+        return <Icon aria-hidden size={12} className="text-muted-foreground" />
     }
 
-    if (isListSubject(subject) && LIST_COPY[subject.kind].pick) {
+    const pickCopy = isListSubject(subject) ? LIST_COPY[subject.kind].pick : undefined
+    if (isListSubject(subject) && pickCopy) {
         const name = text(subject, part.page)
+        const all = tAsk("builder.ask.askAboutAll")
         return (
-            <span data-testid="builder-context-chip" className="flex min-w-0">
+            <span
+                ref={(node) => {
+                    composerRef.current = node?.closest<HTMLElement>(".ag-composer-shell") ?? null
+                }}
+                data-testid="builder-context-chip"
+                className="flex min-w-0"
+            >
                 <ComposerChip
                     mark={
                         picked ? markFor(picked.item.kind, picked.item.id) : markFor(subject.kind)
@@ -45,20 +52,22 @@ export const ContextChip = ({projectId, subject}: {projectId: string; subject: B
                     name={name}
                     touch={touch}
                     menu={{
-                        label: `${t("builder.context.title")}: ${name}`,
+                        label: `${name}: ${tAsk(pickCopy.heading)}`,
                         wrap: (trigger) => (
                             <ContextPicker
                                 list={subject.kind}
                                 pickedId={picked?.item.id ?? null}
                                 onPick={(item) => setPicked(item ? {kind: "pick", item} : null)}
                                 trigger={trigger}
+                                anchorRef={composerRef}
                             />
                         ),
                     }}
                     remove={
                         picked
                             ? {
-                                  label: tAsk("builder.ask.askAboutAll"),
+                                  label: all,
+                                  tip: all,
                                   onRemove: () => setPicked(null),
                               }
                             : undefined
@@ -84,16 +93,16 @@ export const ContextChip = ({projectId, subject}: {projectId: string; subject: B
             </button>
         )
     const label = text(subject, part.page)
+    const remove = t("builder.context.remove")
     return (
         <span data-testid="builder-context-chip" className="flex min-w-0">
             <ComposerChip
                 mark={markFor(subject.kind, "id" in subject ? subject.id : undefined)}
                 name={label}
-                nameTip={`${t("builder.context.title")}: ${label}`}
                 touch={touch}
                 remove={
                     part.page && part.page.kind !== "pick"
-                        ? {label: t("builder.context.remove"), onRemove: part.remove}
+                        ? {label: remove, tip: remove, onRemove: part.remove}
                         : undefined
                 }
             />

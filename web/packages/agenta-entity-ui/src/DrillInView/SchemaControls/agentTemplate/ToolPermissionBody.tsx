@@ -51,7 +51,7 @@ export interface PermissionPresetOption {
 export interface PermissionPresetSource {
     options: PermissionPresetOption[]
     value: PermissionPresetValue
-    /** Per-tool rules, shown next to "Custom". */
+    /** Per-tool rules, shown next to "Custom" as the value. */
     overrideCount: number
     onPick: (preset: PermissionPresetValue) => void
     /** Which preset this is needs the tool list: a skeleton shows. */
@@ -72,9 +72,11 @@ export interface ToolPermissionBodyProps {
     staleLabel?: string
     /**
      * Agenta's own tools (Agenta tools, Build kit). "deny" means off there, so it is not red; a row
-     * is one line where a pointer can hover for the description; a choice shows its help.
+     * is one line where a pointer can hover for the description; a default shows its help.
      */
     ownTools?: boolean
+    /** False for a short list. */
+    searchable?: boolean
     /** The controls are off; the search works. */
     disabled?: boolean
     /** Only the tools are off; the default permission can still change (it is on "Off"). */
@@ -100,6 +102,7 @@ export function ToolPermissionBody({
     optionsOf = allOptions,
     staleLabel,
     ownTools = false,
+    searchable = true,
     disabled = false,
     toolsDisabled = false,
     blocked = false,
@@ -114,7 +117,9 @@ export function ToolPermissionBody({
         >
             <Field
                 label={t("entityUi.permissionDrawer.defaultPermission")}
-                tooltip={t("entityUi.permissionDrawer.defaultPermissionNote")}
+                tooltip={
+                    ownTools ? undefined : t("entityUi.permissionDrawer.defaultPermissionNote")
+                }
             >
                 {presets.pending ? (
                     <SkeletonBlock
@@ -122,11 +127,7 @@ export function ToolPermissionBody({
                         className="h-control in-data-[part-size=phone]:h-11"
                     />
                 ) : (
-                    <DefaultPermissionSelect
-                        presets={presets}
-                        disabled={off}
-                        helpLines={ownTools}
-                    />
+                    <DefaultPermissionSelect presets={presets} disabled={off} ownTools={ownTools} />
                 )}
             </Field>
             {catalog.kind === "unread" ? null : catalog.kind === "failed" ? (
@@ -154,6 +155,7 @@ export function ToolPermissionBody({
                     optionsOf={optionsOf}
                     staleLabel={staleLabel ?? t("entityUi.permissionDrawer.notInCatalog")}
                     ownTools={ownTools}
+                    searchable={searchable}
                     disabled={off || toolsDisabled}
                     searchDisabled={ownTools && disabled}
                 />
@@ -167,13 +169,13 @@ function DefaultPermissionSelect({
     id,
     presets,
     disabled,
-    helpLines,
+    ownTools,
 }: {
     /** From the `Field` around it. */
     id?: string
     presets: PermissionPresetSource
     disabled: boolean
-    helpLines: boolean
+    ownTools: boolean
 }) {
     const t = useT(permissionDrawerCatalog)
     const {options, value, overrideCount, onPick, note} = presets
@@ -185,6 +187,9 @@ function DefaultPermissionSelect({
         if (note && note !== saidNote.current) announce(note)
         saidNote.current = note
     }, [announce, note])
+    const custom = options.find((option) => option.value === "custom")
+    const changed = custom && value === "custom" && overrideCount > 0
+    const count = {label: custom?.label ?? "", count: overrideCount}
     const select = (
         <PermissionPolicySelect
             id={id}
@@ -194,18 +199,16 @@ function DefaultPermissionSelect({
                 const picked = options.find((option) => option.value === next)
                 if (picked) onPick(picked.value)
             }}
-            options={options.map(({label, ...option}) => ({
-                ...option,
-                title:
-                    option.value === "custom" && option.value === value && overrideCount > 0
-                        ? t("entityUi.permissionDrawer.presetWithOverrides", {
-                              label,
-                              count: overrideCount,
-                          })
-                        : label,
-            }))}
+            valueText={
+                changed
+                    ? ownTools
+                        ? t("entityUi.permissionDrawer.presetWithChanges", count)
+                        : t("entityUi.permissionDrawer.presetWithOverrides", count)
+                    : undefined
+            }
+            options={options.map(({label, ...option}) => ({...option, title: label}))}
             disabled={disabled}
-            helpLines={helpLines}
+            helpLines={ownTools}
         />
     )
     return (
@@ -222,13 +225,19 @@ function DefaultPermissionSelect({
 
 function ToolGroups({
     catalog,
+    searchable = true,
     searchDisabled,
     ...row
 }: {
     catalog: Extract<ToolCatalog, {kind: "loading" | "ready"}>
 } & Required<
     Pick<ToolPermissionBodyProps, "valueOf" | "onChangeTool" | "optionsOf" | "staleLabel">
-> & {ownTools: boolean; disabled: boolean; searchDisabled?: boolean}) {
+> & {
+        ownTools: boolean
+        disabled: boolean
+        searchable?: boolean
+        searchDisabled?: boolean
+    }) {
     const t = useT(permissionDrawerCatalog)
     const phone = useIsPanePhone()
     const lines = useToolRowLines(row.ownTools)
@@ -257,15 +266,16 @@ function ToolGroups({
         disabled: searchDisabled,
     }
     // A phone has no room for it next to the label.
-    const searchRow = phone ? (
-        <SearchInput
-            value={query}
-            onValueChange={setQuery}
-            placeholder={search.placeholder}
-            aria-label={search.placeholder}
-            disabled={searchDisabled}
-        />
-    ) : null
+    const searchRow =
+        searchable && phone ? (
+            <SearchInput
+                value={query}
+                onValueChange={setQuery}
+                placeholder={search.placeholder}
+                aria-label={search.placeholder}
+                disabled={searchDisabled}
+            />
+        ) : null
 
     const needle = query.trim().toLowerCase()
     const none = tools !== null && needle !== "" && !tools.some((tool) => matches(tool, needle))
@@ -287,7 +297,7 @@ function ToolGroups({
                     <div key={index} className="flex min-w-0 flex-col gap-1">
                         <GroupLabel
                             text={tools ? undefined : "loading"}
-                            search={index === 0 && !phone ? search : undefined}
+                            search={searchable && index === 0 && !phone ? search : undefined}
                         >
                             {label}
                         </GroupLabel>
@@ -323,7 +333,7 @@ function ToolGroups({
                                         />
                                     ))
                                 ) : (
-                                    <EmptyRow icon={<MagnifyingGlassIcon />}>
+                                    <EmptyRow>
                                         {t("entityUi.permissionDrawer.noMatchesInGroup")}
                                     </EmptyRow>
                                 )}
@@ -383,7 +393,6 @@ const ToolPermissionRow = memo(function ToolPermissionRow({
                         options={options}
                         disabled={disabled}
                         tone={!ownTools && permission === "deny" ? "destructive" : "default"}
-                        helpLines={ownTools}
                         aria-label={t("entityUi.permissionDrawer.permissionFor", {tool: name})}
                     />
                 ),
@@ -398,8 +407,20 @@ const useToolRowLines = (ownTools: boolean) => {
     return ownTools && !phone ? 1 : 2
 }
 
+/** The shape of Agenta's own tools while their view loads. */
+export function OwnToolsSkeleton() {
+    const lines = useToolRowLines(true)
+    return (
+        <>
+            <FieldSkeleton />
+            <ListGroupSkeleton label rows={3} lines={lines} mark={false} end />
+            <ListGroupSkeleton label rows={2} lines={lines} mark={false} end />
+        </>
+    )
+}
+
 /** The shape of the body while its view loads. */
-export function ToolPermissionSkeleton({ownTools = false}: {ownTools?: boolean}) {
+export function ToolPermissionSkeleton() {
     return (
         <>
             <FieldSkeleton />
@@ -410,7 +431,7 @@ export function ToolPermissionSkeleton({ownTools = false}: {ownTools?: boolean})
                     onChangeTool={() => undefined}
                     optionsOf={allOptions}
                     staleLabel=""
-                    ownTools={ownTools}
+                    ownTools={false}
                     disabled
                 />
             </div>

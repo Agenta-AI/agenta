@@ -7,8 +7,8 @@ import {Button, inferIconSize, type ButtonProps} from "../../primitives/button"
 import {SteadyTooltip} from "../feedback/simple-tooltip"
 
 /**
- * A Button with a busy state that keeps its idle width, colours and name: the spinner sits over
- * the hidden label. It blocks its own activation, so a busy submit cannot fire twice.
+ * A Button with a busy state that keeps its idle width and name: a little dimmed. The spinner
+ * takes the place of the icon before the label, or stands over the hidden label when there is none. It blocks its own activation, so a busy submit cannot fire twice.
  */
 export interface LoadingButtonProps extends Omit<ButtonProps, "asChild"> {
     loading?: boolean
@@ -36,6 +36,13 @@ export function LoadingButton({
         onClick?.(event)
     }
 
+    const [icon, ...label] = React.Children.toArray(children)
+    const overIcon = React.isValidElement(icon) && label.some((part) => typeof part === "string")
+    const spinner = (
+        <span aria-hidden className="absolute inset-0 flex items-center justify-center">
+            <CircleNotchIcon className="size-3.5 animate-spin" />
+        </span>
+    )
     const button = (
         <Button
             data-slot="loading-button"
@@ -43,23 +50,25 @@ export function LoadingButton({
             aria-disabled={loading || Boolean(disabledReason) || undefined}
             onClick={handleClick}
             className={cn(
-                loading && "pointer-events-none relative",
+                loading && "pointer-events-none relative opacity-80",
                 disabledReason && "opacity-50",
                 className,
             )}
             {...props}
             size={props.size ?? (loading ? inferIconSize(children) : undefined)}
         >
-            {loading ? (
-                <span className="inline-flex items-center gap-[inherit] opacity-0">{children}</span>
-            ) : (
+            {!loading ? (
                 children
-            )}
-            {loading ? (
-                <span aria-hidden className="absolute inset-0 flex items-center justify-center">
-                    <CircleNotchIcon className="animate-spin" />
+            ) : overIcon ? (
+                <span className="relative inline-flex">
+                    <span className="inline-flex opacity-0">{icon}</span>
+                    {spinner}
                 </span>
-            ) : null}
+            ) : (
+                <span className="inline-flex items-center gap-[inherit] opacity-0">{children}</span>
+            )}
+            {/* Beside the first one: a button with one child takes the size of an icon button. */}
+            {loading ? (overIcon ? label : spinner) : null}
         </Button>
     )
     return <SteadyTooltip title={disabledReason ?? tooltip}>{button}</SteadyTooltip>

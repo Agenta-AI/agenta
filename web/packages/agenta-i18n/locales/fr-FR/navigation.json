@@ -74,7 +74,7 @@
     "settings.integrationsLabel": "Intégrations",
     "settings.license": "Licence",
     "settings.llms": "Fournisseurs d’IA",
-    "settings.mcpEndpoints": "MCP",
+    "settings.mcpEndpoints": "Serveurs MCP",
     "settings.organization": "Accès et sécurité",
     "settings.organizationGeneral": "Organisations",
     "settings.preferences": "Préférences",

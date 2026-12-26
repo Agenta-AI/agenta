@@ -30,9 +30,8 @@ export const saveBlocked = ({
         return keyOnly
             ? t("entityUi.providerConnection.gateCredential")
             : t("entityUi.providerConnection.gateFields")
-    if (checking) return t("entityUi.providerConnection.gateChecking")
-    if (!done.enabled)
-        return done.note === "testFirst" && keyOnly
+    if (checking || !done.enabled)
+        return checking || (done.note === "testFirst" && keyOnly)
             ? t("entityUi.providerConnection.gateNotChecked")
             : t("entityUi.providerConnection.gateKeyMustWork")
     // An endpoint that lists no models saves with none.

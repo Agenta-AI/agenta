@@ -7,7 +7,7 @@ import {useEffect, useRef, useState, type ReactElement} from "react"
 import type {MCPTokenEndpointAuthMethod} from "@agenta/entities/mcpEndpoint"
 import {useT, type CatalogKey} from "@agenta/i18n"
 import mcpConnectCatalog from "@agenta/i18n/catalogs/entityUi.mcpConnect"
-import {Banner, Disclosure} from "@agenta/ui/composed"
+import {Banner, Disclosure, GroupLabel} from "@agenta/ui/composed"
 import {usePaneToast} from "@agenta/ui/pane"
 import {Button, Checkbox, Field, Input} from "@agenta/ui/ui"
 import {copyToClipboard} from "@agenta/ui/utils"
@@ -89,7 +89,12 @@ export const OAuthAdvancedFields = ({
                         >
                             {redirectUri}
                         </code>
-                        <Button variant="ghost" size="xs" onClick={() => void copyCallback()}>
+                        <Button
+                            variant="ghost"
+                            size="xs"
+                            className="text-label font-normal text-muted-foreground"
+                            onClick={() => void copyCallback()}
+                        >
                             {copied ? <CheckIcon data-icon="inline-start" /> : null}
                             {t(copied ? "entityUi.mcpConnect.copied" : "entityUi.mcpConnect.copy")}
                         </Button>
@@ -98,12 +103,12 @@ export const OAuthAdvancedFields = ({
             ) : null}
             <Field
                 label={t("entityUi.mcpConnect.clientId")}
-                required={needsOwnApp}
                 optional={!needsOwnApp}
                 tooltip={needsOwnApp ? undefined : t("entityUi.mcpConnect.clientHelp")}
             >
                 <Input
-                    className="font-mono"
+                    className="font-mono placeholder:font-sans"
+                    placeholder={needsOwnApp ? t("entityUi.mcpConnect.clientId") : undefined}
                     value={clientId}
                     disabled={disabled}
                     onChange={(event) => onClientIdChange(event.target.value)}
@@ -124,32 +129,23 @@ export const OAuthAdvancedFields = ({
                 </Field>
             ) : null}
             {hasClient && authMethod === "none" ? null : (
-                <Field
-                    label={t("entityUi.mcpConnect.clientSecret")}
-                    required={needsOwnApp}
-                    optional={!needsOwnApp}
-                >
-                    {clientSecret}
-                </Field>
+                <Field label={t("entityUi.mcpConnect.clientSecret")}>{clientSecret}</Field>
             )}
         </>
     )
 
     const scopes =
         scopesOffered.length > 0 ? (
-            <Field
-                label={t("entityUi.mcpConnect.scopes")}
-                tooltip={t("entityUi.mcpConnect.scopesHelp")}
-            >
+            <Field label={t("entityUi.mcpConnect.scopes")}>
                 <div
                     role="group"
                     aria-label={t("entityUi.mcpConnect.scopes")}
-                    className="flex flex-col gap-2"
+                    className="flex flex-col"
                 >
                     {scopesOffered.map((scope) => (
                         <label
                             key={scope}
-                            className="flex cursor-pointer items-center gap-2 font-mono text-code-sm text-foreground"
+                            className="flex min-h-9 cursor-pointer items-center gap-2 font-mono text-label font-normal text-foreground"
                         >
                             <Checkbox
                                 checked={scopesSelected.includes(scope)}
@@ -167,8 +163,11 @@ export const OAuthAdvancedFields = ({
         <>
             {needsOwnApp ? (
                 <>
-                    <Banner tone="warning">{t("entityUi.mcpConnect.ownOauthAppNotice")}</Banner>
-                    {appFields}
+                    <Banner tone="info">{t("entityUi.mcpConnect.ownOauthAppNotice")}</Banner>
+                    <div className="flex flex-col gap-1">
+                        <GroupLabel>{t("entityUi.mcpConnect.oauthApp")}</GroupLabel>
+                        <div className="flex flex-col gap-4">{appFields}</div>
+                    </div>
                 </>
             ) : null}
             {/* With nothing optional left, Advanced is not drawn. */}

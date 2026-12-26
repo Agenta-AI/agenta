@@ -12,16 +12,6 @@ const weekday = (day: number, locale: string, width: "short" | "long") =>
         Date.UTC(1970, 0, 4 + day),
     )
 
-// English keeps the wording it had before translation: "1st" and "a, b and c"
-// (no serial comma, which is what en-GB lists give).
-const ENGLISH_ORDINAL_SUFFIX: Record<string, string> = {
-    one: "st",
-    two: "nd",
-    few: "rd",
-    other: "th",
-}
-const englishOrdinals = new Intl.PluralRules("en-US", {type: "ordinal"})
-
 /** The day of a planned run: "Fri, Nov 20". */
 export const nextRunDate = (date: Date) =>
     new Intl.DateTimeFormat(formatLocale() ?? "en-US", {
@@ -38,39 +28,23 @@ const buildScheduleText = (t: ScheduleT, locale: string | undefined): ScheduleTe
     const list = new Intl.ListFormat(locale ?? "en-GB", {type: "conjunction"})
     const plainList = new Intl.ListFormat(locale ?? "en-GB", {type: "conjunction", style: "narrow"})
     return {
-        everyHours: (hours, minute) => t("entityUi.scheduleText.everyHours", {hours, minute}),
-        daily: t("entityUi.scheduleText.daily"),
+        everyHours: (count, minute) => t("entityUi.scheduleText.everyHours", {count, minute}),
         everyDay: t("entityUi.scheduleText.everyDay"),
         weekdays: t("entityUi.scheduleText.weekdays"),
-        monthlyOn: (days) => t("entityUi.scheduleText.monthlyOn", {days}),
-        ordinal: locale
-            ? (day) => t("entityUi.scheduleText.dayOfMonth", {day})
-            : (day) => `${day}${ENGLISH_ORDINAL_SUFFIX[englishOrdinals.select(day)]}`,
+        everyWeekday: (day) => t("entityUi.scheduleText.everyWeekday", {day}),
+        onDays: (days) => t("entityUi.scheduleText.onDays", {days}),
+        dayOfMonth: (day) => t("entityUi.scheduleText.dayOfMonth", {day}),
         dayShort: (day) => weekday(day, intlLocale, "short"),
         dayLong: (day) => weekday(day, intlLocale, "long"),
         join: (items) => list.format(items),
         enumerate: (items) => plainList.format(items),
         atTimesUtc: (cadence, times) => t("entityUi.scheduleText.atTimesUtc", {cadence, times}),
-        utc: (cadence) => t("entityUi.scheduleText.utc", {cadence}),
-        nextRun: (date, time, relativeText) =>
-            t("entityUi.scheduleText.nextRun", {
-                date: nextRunDate(date),
-                time,
-                relative: relativeText,
-            }),
+        nextRun: (date, time) =>
+            t("entityUi.scheduleText.nextRun", {date: nextRunDate(date), time}),
         relative: (value, unit) => relative.format(value, unit),
-        runsPerDay: (line, count) => t("entityUi.scheduleText.runsPerDay", {line, count}),
-        cronEveryMinute: t("entityUi.scheduleText.cronEveryMinute"),
-        cronEveryMinutes: (minutes) => t("entityUi.scheduleText.cronEveryMinutes", {minutes}),
-        cronEveryHour: t("entityUi.scheduleText.cronEveryHour"),
-        cronEveryHourAt: (minute) => t("entityUi.scheduleText.cronEveryHourAt", {minute}),
-        cronEveryHoursAt: (hours, minute) =>
-            t("entityUi.scheduleText.cronEveryHoursAt", {hours, minute}),
-        cronEveryDayAt: (time) => t("entityUi.scheduleText.cronEveryDayAt", {time}),
-        cronEveryWeekdayAt: (day, time) =>
-            t("entityUi.scheduleText.cronEveryWeekdayAt", {day, time}),
-        cronDaysAt: (days, time) => t("entityUi.scheduleText.cronDaysAt", {days, time}),
-        cronRaw: (expression) => t("entityUi.scheduleText.cronRaw", {expression}),
+        everyMinute: t("entityUi.scheduleText.everyMinute"),
+        everyMinutes: (minutes) => t("entityUi.scheduleText.everyMinutes", {minutes}),
+        raw: (expression) => t("entityUi.scheduleText.raw", {expression}),
     }
 }
 

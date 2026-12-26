@@ -460,7 +460,7 @@ describe("Attach a secret: Save and attach", () => {
         expect(fx.saved[0]).toMatchObject({name: "CRM_TOKEN", content: "crm-value"})
         expect(fx.saved[0]!.ownerKind).toBeUndefined()
         expect(fx.commits[0]!.bindings).toEqual([
-            {secret: {slug: "crm_token"}, binding: {type: "env", name: "CRM_TOKEN"}},
+            {secret: {slug: "crm-token"}, binding: {type: "env", name: "CRM_TOKEN"}},
         ])
     })
 
@@ -487,7 +487,7 @@ describe("Attach a secret: Save and attach", () => {
         await waitFor(() => expect(fx.commits).toHaveLength(1))
         expect(fx.saved).toHaveLength(1)
         expect(fx.commits[0]!.bindings).toEqual([
-            {secret: {slug: "crm_token"}, binding: {type: "env", name: "CRM_TOKEN"}},
+            {secret: {slug: "crm-token"}, binding: {type: "env", name: "CRM_TOKEN"}},
         ])
     })
 })
@@ -575,7 +575,7 @@ describe("an agent that changes while Remove is open", () => {
         await click(document.querySelector('button[aria-label="Remove K"]'))
         await act(async () => fx.setDirty(true))
         await click(saveButton("Remove"))
-        await findByText("Save or discard the agent changes first.")
+        await findByText("Save or discard the agent changes first")
         expect(document.body.textContent).toContain("Remove K from this agent?")
         expect(fx.commits).toHaveLength(0)
     })
@@ -625,11 +625,10 @@ describe("The secret dialog of Settings", () => {
         await show({secretId: "s1"})
         await change(document.querySelector("textarea")!, "new-value")
         await click(saveButton("Save"))
-        await findByText("Retry")
-        const alert = document.querySelector('[role="dialog"] [role="alert"]')
+        const retry = await findByText("Retry", "[role=dialog] button")
         expect(document.querySelector("textarea")!.value).toBe("new-value")
         fx.saveStatus = null
-        await click(alert?.querySelector("button"))
+        await click(retry)
         await waitFor(() => expect(fx.saved).toHaveLength(1))
     })
 
@@ -648,7 +647,7 @@ describe("The secret dialog of Settings", () => {
 })
 
 describe("Attach a secret from the chat", () => {
-    it("a failed attach says so on top of the form, which stays, and Retry sends it again", async () => {
+    it("a failed attach says so in a toast over the form, which stays, and Retry sends it again", async () => {
         const commitBinding = vi
             .fn<AgentSecretAttachmentModalProps["commitBinding"]>()
             .mockRejectedValueOnce(
@@ -671,12 +670,9 @@ describe("Attach a secret from the chat", () => {
         await change(envField(), "BILLING")
         await click(saveButton("Attach"))
         await findByText("conflict")
-        const failure = document.querySelector("[data-pane-dialog] [data-dialog-failure]")
-        expect(failure?.textContent).toContain("conflict")
-        expect(failure?.previousElementSibling).toBeNull()
         expect(envField().value).toBe("BILLING")
         expect(onClose).not.toHaveBeenCalled()
-        await click(failure?.querySelector("button"))
+        await click(byText("Retry", "button"))
         expect(commitBinding).toHaveBeenCalledTimes(2)
         expect(onClose).toHaveBeenCalledOnce()
     })

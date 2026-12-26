@@ -1,6 +1,6 @@
 import * as React from "react"
 
-import {useT} from "@agenta/i18n"
+import {formatNumber, useT} from "@agenta/i18n"
 import uiControlsCatalog from "@agenta/i18n/catalogs/ui.controls"
 import {cva, type VariantProps} from "class-variance-authority"
 
@@ -25,7 +25,7 @@ import {Label} from "./label"
  * errored control — so a field that refuses an entry says so to more than the eye.
  *
  * Parity target is the current `LabeledField` rendering: label `font-medium` + `text-foreground`
- * (colorText), 12px at the default size, 4px gap to the control; asterisk `text-destructive`
+ * (colorText), 13/20 at the default size, 6px gap to the control; asterisk `text-destructive`
  * (colorError); info icon in `colorTextDescription`; description in `colorTextDescription`.
  * Colour/geometry come from tokens — no raw hex, no raw px (bar the noted icon size).
  */
@@ -34,7 +34,7 @@ import {Label} from "./label"
 const fieldLabelVariants = cva("font-medium", {
     variants: {
         size: {
-            xs: "text-label",
+            xs: "text-label leading-5",
             sm: "text-body",
             md: "text-title",
         },
@@ -42,9 +42,9 @@ const fieldLabelVariants = cva("font-medium", {
     defaultVariants: {size: "xs"},
 })
 
-// Outer gap (vertical direction) — mirrors LabeledField's gap="xs"|"sm"|"md" → gap-1/2/3.
+// Between the label and the control.
 const GAP_CLASS = {
-    xs: "gap-1",
+    xs: "gap-1.5",
     sm: "gap-2",
     md: "gap-3",
 } as const
@@ -77,7 +77,7 @@ export interface FieldProps extends VariantProps<typeof fieldLabelVariants> {
     invalid?: boolean
     /** Layout direction. `vertical` (default) stacks; `horizontal` puts the label beside the control. */
     direction?: "vertical" | "horizontal"
-    /** Gap between label block and control (vertical only). Defaults to `xs` (4px). */
+    /** Gap between label block and control (vertical only). Defaults to `xs` (6px). */
     gap?: keyof typeof GAP_CLASS
     /** Associates the label with the control. Omit to auto-generate + inject an id into the child. */
     htmlFor?: string
@@ -151,7 +151,11 @@ function Field({
     const isHorizontal = direction === "horizontal"
 
     const errorLine = error != null && (
-        <span id={errorId} data-slot="field-error" className="text-meta text-destructive">
+        <span
+            id={errorId}
+            data-slot="field-error"
+            className="text-meta font-normal text-destructive"
+        >
             {error}
         </span>
     )
@@ -175,7 +179,7 @@ function Field({
                                 // A word, not a red asterisk: status needs a word (COLOR-03).
                                 <span
                                     data-slot={required ? "field-required" : "field-optional"}
-                                    className="ml-1.5 text-meta font-normal text-muted-foreground"
+                                    className="ml-1 text-label font-normal text-muted-foreground"
                                 >
                                     {required
                                         ? t("ui.controls.required")
@@ -193,14 +197,9 @@ function Field({
                     {counter ? (
                         <span
                             data-slot="field-counter"
-                            className={cn(
-                                "ml-auto shrink-0 text-meta tabular-nums",
-                                counter.value > counter.max
-                                    ? "text-destructive"
-                                    : "text-muted-foreground",
-                            )}
+                            className="ml-auto shrink-0 text-meta font-normal text-muted-foreground tabular-nums"
                         >
-                            {counter.value}/{counter.max}
+                            {formatNumber(counter.value)} / {formatNumber(counter.max)}
                         </span>
                     ) : null}
                 </div>
@@ -209,7 +208,7 @@ function Field({
                 <span
                     id={descriptionId}
                     data-slot="field-description"
-                    className="text-meta text-muted-foreground"
+                    className="text-meta font-normal text-muted-foreground"
                 >
                     {description}
                 </span>
@@ -240,7 +239,7 @@ function Field({
             className={cn(
                 "flex flex-col",
                 GAP_CLASS[gap],
-                reserveError && "min-h-18 in-data-[part-size=phone]:min-h-21",
+                reserveError && "min-h-20 in-data-[part-size=phone]:min-h-23",
                 className,
             )}
         >

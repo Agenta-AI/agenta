@@ -1,5 +1,5 @@
 {
-    "popupBlocked": "弹出窗口被拦截。正在当前标签页中跳转。",
+    "popupBlocked": "弹出窗口被拦截。将在此标签页中打开登录。",
     "connectName": "连接 {{name}}",
     "name": "名称",
     "required": "请输入此连接的名称。",

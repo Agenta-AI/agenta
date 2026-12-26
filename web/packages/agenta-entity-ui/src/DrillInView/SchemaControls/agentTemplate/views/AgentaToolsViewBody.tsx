@@ -15,6 +15,7 @@ import {
 } from "../agentaToolEdits"
 import {
     agentaToolOptions,
+    agentaToolsChanges,
     agentaToolsOf,
     agentaToolsPreset,
     shownAgentaTool,
@@ -60,7 +61,7 @@ const AgentaToolsViewBody = ({target}: ViewProps<AdvancedViewParams>) => {
 
     switch (load.kind) {
         case "loading":
-            return <PartToolsSkeleton />
+            return <PartToolsSkeleton part="agentaTools" />
         case "error":
             return (
                 <PaneBody>
@@ -110,7 +111,7 @@ const AgentaToolsViewBody = ({target}: ViewProps<AdvancedViewParams>) => {
                     presets={{
                         options: toolPresetOptions({fixed}),
                         value: agentaToolsPreset(shown, access),
-                        overrideCount: 0,
+                        overrideCount: agentaToolsChanges(shown, access),
                         onPick: (preset) => {
                             if (isPickedPreset(preset)) change(agentaToolsOf(preset, access))
                         },

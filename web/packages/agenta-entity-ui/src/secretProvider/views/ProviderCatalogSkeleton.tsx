@@ -9,7 +9,7 @@ export const ProviderCatalogSkeleton = () => {
     const t = useT(providerDrawerCatalog)
     return (
         <PaneBody>
-            <div className="flex min-w-0 flex-col gap-1">
+            <div className="flex min-w-0 flex-col gap-1.5">
                 <GroupLabel
                     text="loading"
                     search={{

@@ -1,11 +1,21 @@
-import {createContext, useCallback, useContext, useMemo, useState, type ReactNode} from "react"
+import {
+    createContext,
+    useCallback,
+    useContext,
+    useMemo,
+    useState,
+    type MutableRefObject,
+    type ReactNode,
+} from "react"
 
 import {userAtom} from "@agenta/shared/state"
 import {COMPACT_WINDOW_QUERY, useWindowMatch} from "@agenta/ui/hooks"
 import {useSystemBack} from "@agenta/ui/view-stack"
 import {useAtom, useAtomValue} from "jotai"
 
+import type {PageViewStackGuardApi} from "../agent-pages/PageViewStackGuard"
 import {PageAskContext} from "../builder/pageAsk"
+import {useAskPaneState} from "../builder/useAskPaneState"
 
 import {AgentPanelContext, type AgentPanelApi} from "./agentPanelContext"
 import {agentPanelStateAtomFamily, panelStateKey, type PanelContent} from "./agentPanelState"
@@ -22,7 +32,9 @@ export interface AgentPageBuilder {
     workspaceId: string
     projectId: string
     open: boolean
+    /** A close asks first when a view over the chat has edits. */
     setOpen: (open: boolean) => void
+    viewsRef: MutableRefObject<PageViewStackGuardApi | null>
     /** The press of an Ask button. */
     toggle: () => void
     /** A press opened it: the composer takes the focus. A stored open pane leaves it (FORM-03). */
@@ -70,14 +82,11 @@ export const AgentPageBuilderHost = ({
         [setState],
     )
     const [pressed, setPressed] = useState(false)
+    const {viewsRef, close, onOpenChange, toggle: togglePane} = useAskPaneState(open, setOpen)
     const toggle = useCallback(() => {
         setPressed(true)
-        setOpen(!open)
-    }, [open, setOpen])
-    const close = useCallback(async () => {
-        setOpen(false)
-        return true
-    }, [setOpen])
+        togglePane()
+    }, [togglePane])
     // On a phone the pane covers the page: the browser back closes it, as its back arrow does.
     useSystemBack(phone && open ? 1 : 0, "panel", close)
 
@@ -86,7 +95,8 @@ export const AgentPageBuilderHost = ({
             content: open ? "builder" : null,
             toggle: async (content) => {
                 if (content !== "builder") return false
-                setOpen(!open)
+                if (open) return close()
+                setOpen(true)
                 return true
             },
             close,
@@ -98,8 +108,17 @@ export const AgentPageBuilderHost = ({
         [open, setOpen, close, state.configTab, setState, phone],
     )
     const builder = useMemo<AgentPageBuilder>(
-        () => ({agentId, workspaceId, projectId, open, setOpen, toggle, pressed}),
-        [agentId, workspaceId, projectId, open, setOpen, toggle, pressed],
+        () => ({
+            agentId,
+            workspaceId,
+            projectId,
+            open,
+            setOpen: onOpenChange,
+            viewsRef,
+            toggle,
+            pressed,
+        }),
+        [agentId, workspaceId, projectId, open, onOpenChange, viewsRef, toggle, pressed],
     )
 
     return (

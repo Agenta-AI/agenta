@@ -13,7 +13,6 @@ import type {SkillDraft} from "./skillDraft"
 import {SkillFields} from "./SkillFields"
 import {SkillFilesPanel} from "./SkillFilesPanel"
 import {SkillFileView} from "./SkillFileView"
-import {SkillProgramsSwitch} from "./SkillProgramsSwitch"
 import {useFillPageHeight} from "./useFillPageHeight"
 import {useSkillFiles, type OpenSkillFile} from "./useSkillFiles"
 
@@ -121,17 +120,13 @@ export function SkillEditor({
                     <SkillFilesPanel
                         files={draft.files}
                         allowExecutable={draft.allowExecutable}
+                        onAllowExecutable={files.setAllowExecutable}
                         readOnly={readOnly}
                         openPath={current?.path ?? null}
                         onOpen={openFile}
                         onMove={files.move}
                         onRemove={files.remove}
                         onFiles={files.updateFiles}
-                    />
-                    <SkillProgramsSwitch
-                        checked={draft.allowExecutable}
-                        onChange={files.setAllowExecutable}
-                        disabled={readOnly}
                     />
                 </PaneBody>
             </RightPane>

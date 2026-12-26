@@ -29,6 +29,7 @@ import {
     type SkillDraft,
 } from "@agenta/skills-ui"
 import {message} from "@agenta/ui/app-message"
+import {UnsavedChangesDialog} from "@agenta/ui/pane"
 import {Alert, Button, SkeletonBlock} from "@agenta/ui/ui"
 import {useQuery, useQueryClient} from "@tanstack/react-query"
 import {useAtomValue} from "jotai"
@@ -145,7 +146,10 @@ export const SkillPageScreen = ({
         [dirty, name, registry, workflowId],
     )
 
-    const {confirmDialog: leaveDialog} = useSkillLeaveGuard(dirty, t("skills.page.discardBody"))
+    const {dialog: leaveDialog} = useSkillLeaveGuard({
+        dirty,
+        description: t("skills.page.discardBody"),
+    })
     usePublishPageDraft(dirty)
     const ask = useAskBuilder(
         {
@@ -433,7 +437,7 @@ export const SkillPageScreen = ({
                 {body}
             </PageLayout>
             <ConfirmModalDialog dialog={confirmDialog} />
-            <ConfirmModalDialog dialog={leaveDialog} />
+            <UnsavedChangesDialog {...leaveDialog} />
         </>
     )
 }

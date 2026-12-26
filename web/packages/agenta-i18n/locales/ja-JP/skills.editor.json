@@ -63,8 +63,8 @@
     "readUploadFailed": "アップロードを読み取れませんでした",
     "fieldInvalid": "{{field}} 欄を確認してください。",
     "createFailed": "スキルを作成できませんでした。",
-    "folderHasFile": "{{dir}} には {{name}} という名前のファイルがすでにあります。ファイル名を変えてから移動してください。",
-    "topLevelHasFile": "最上位には {{name}} という名前のファイルがすでにあります。ファイル名を変えてから移動してください。",
+    "folderHasFile": "<code>{{dir}}</code> には <code>{{name}}</code> という名前のファイルがすでにあります。ファイル名を変えてから移動してください。",
+    "topLevelHasFile": "最上位には <code>{{name}}</code> という名前のファイルがすでにあります。ファイル名を変えてから移動してください。",
     "created": "スキルを作成しました。",
     "issueDescriptionTooLong": "説明が 1,024 文字を超えています。",
     "noFilesNoDrop": "このスキルが使うファイルを追加してください。",
@@ -82,9 +82,9 @@
     "badPath": "ファイルパスの 1 つが無効です。先に修正してください。",
     "builderManages": "このスキルはビルダーが管理しています。編集できません。",
     "builtinReadOnly": "このスキルは編集できません。",
-    "loadFailed": "このスキルを読み込めませんでした",
+    "loadFailed": "このスキルを読み込めませんでした。",
     "saveFailed": "変更を保存できませんでした。",
-    "leaveAgentOnly": "このスキルの変更を保存しますか、それとも破棄しますか?",
+    "leaveAgentOnly": "変更をこのエージェントの下書きに保存しますか、それとも破棄しますか?",
     "leaveRegistry": "このスキルの変更をスキルレジストリに保存しますか、それとも破棄しますか?",
     "publish": "スキルレジストリに公開",
     "publishing": "公開しています",
@@ -127,5 +127,9 @@
     "archiveUsed_other": "{{count}} 個のエージェントがこのスキルを使用しています。復元するまで実行は失敗します。",
     "archiveFailed": "スキルをアーカイブできませんでした。",
     "restored": "スキルを復元しました。",
-    "restoreFailed": "スキルを復元できませんでした。"
+    "restoreFailed": "スキルを復元できませんでした。",
+    "nameNotValid": "名前が無効です",
+    "repoLinkIntro": "公開リポジトリのリンクを貼り付けてください。フォルダー内のすべてのスキルを見つけます。",
+    "adding": "追加中",
+    "importing": "インポート中"
 }

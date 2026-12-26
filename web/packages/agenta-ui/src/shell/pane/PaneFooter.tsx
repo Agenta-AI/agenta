@@ -4,6 +4,7 @@ import {createPortal} from "react-dom"
 
 import {cn} from "../../foundation/utils/cn"
 
+import {useIsPanePhone} from "./layoutContext"
 import {PANE} from "./pane-metrics"
 import {usePaneFoot} from "./PaneToaster"
 
@@ -21,23 +22,29 @@ export interface PaneFooterProps {
     children?: ReactNode
     /** One menu row over the whole width, in place of all of the above. */
     row?: ReactNode
+    /** No line over it: one button under a list. */
+    plain?: boolean
 }
 
 /** The one footer. From inside a `PaneRoot` it draws at the pane's foot, wherever it is rendered. */
-export function PaneFooter({notice, hint, start, children, row}: PaneFooterProps) {
+export function PaneFooter({notice, hint, start, children, row, plain}: PaneFooterProps) {
     const slot = useContext(PaneFooterSlotContext)
     const ref = usePaneFoot()
+    const phone = useIsPanePhone()
     if (slot === null) return null
     const footer = (
         <div
             ref={ref}
             data-slot="pane-footer"
-            className={cn("shrink-0 bg-background pb-[env(safe-area-inset-bottom,0px)]", PANE.line)}
+            className={cn(
+                "shrink-0 bg-background pb-[env(safe-area-inset-bottom,0px)]",
+                !plain && PANE.line,
+            )}
         >
             {notice ? (
                 <div
                     data-slot="pane-footer-notice"
-                    className={cn("box-border px-3 pt-2.5", PANE.column)}
+                    className={cn("box-border pt-2.5", phone ? "px-4" : "px-3", PANE.column)}
                 >
                     {notice}
                 </div>
@@ -52,7 +59,7 @@ export function PaneFooter({notice, hint, start, children, row}: PaneFooterProps
                         // Full-width buttons at the phone size; in a sheet one over the other (`pane.css`).
                         "in-data-[part-size=phone]:flex-wrap",
                         PANE.column,
-                        PANE.footer,
+                        phone ? PANE.footerPhone : PANE.footer,
                     )}
                 >
                     {hint ? (

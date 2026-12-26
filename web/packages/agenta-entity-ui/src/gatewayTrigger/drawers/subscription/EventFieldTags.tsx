@@ -32,14 +32,12 @@ export function EventFieldTags({
                                     ? `${field.label}: ${field.description}`
                                     : field.label
                             }
-                            className={`inline-flex cursor-pointer items-center gap-1 rounded-md border border-solid border-border bg-muted px-1.5 py-0.5 font-[inherit] text-label font-medium text-foreground transition-colors hover:border-primary ${
-                                isUsed ? "opacity-60" : ""
-                            }`}
+                            className="focus-ring inline-flex h-control-xs cursor-pointer items-center gap-1.5 rounded-md border-0 bg-secondary px-2 py-0 font-[inherit] text-meta font-medium text-foreground outline-none transition-colors hover:bg-accent in-data-[part-size=phone]:h-9"
                         >
                             {isUsed ? (
-                                <Check aria-hidden className="size-3 text-primary" />
+                                <Check aria-hidden className="size-3" />
                             ) : (
-                                <Plus aria-hidden className="size-3 text-muted-foreground" />
+                                <Plus aria-hidden className="size-3" />
                             )}
                             {field.label}
                         </button>

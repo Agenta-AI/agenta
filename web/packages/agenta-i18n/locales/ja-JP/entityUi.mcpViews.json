@@ -22,5 +22,5 @@
     "setPermissions": "権限を設定",
     "fixIntro": "エージェントが使う前に、これらのサーバーの対応が必要です。",
     "connecting": "接続中…",
-    "saveConnectionFirst": "先に接続を保存してください"
+    "signInExpired": "サインインの有効期限が切れました"
 }

@@ -35,7 +35,7 @@ export function SecretForm({controller, nameHelp}: SecretFormProps) {
             <div>
                 <Field label={t("entityUi.secretForm.name")} tooltip={nameHelp}>
                     <Input
-                        className="font-mono"
+                        className="font-mono placeholder:font-sans"
                         autoFocus={!isEditing}
                         autoComplete="off"
                         placeholder={t("entityUi.secretForm.namePlaceholder")}
@@ -59,6 +59,7 @@ export function SecretForm({controller, nameHelp}: SecretFormProps) {
             <div className="flex flex-col gap-2">
                 <Segmented
                     block
+                    size="sm"
                     aria-label={t("entityUi.secretForm.format")}
                     options={formats}
                     value={format}
@@ -101,7 +102,7 @@ export function SecretForm({controller, nameHelp}: SecretFormProps) {
                         }
                     >
                         <Input
-                            className="font-mono"
+                            className="font-mono placeholder:font-sans"
                             placeholder={t("entityUi.secretForm.envPlaceholder")}
                             value={controller.defaultEnvVar}
                             onChange={(event) => controller.setDefaultEnvVar(event.target.value)}

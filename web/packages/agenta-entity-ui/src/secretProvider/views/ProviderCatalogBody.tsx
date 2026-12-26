@@ -22,11 +22,11 @@ import providerListCatalog from "@agenta/i18n/catalogs/entityUi.providerList"
 import settingsProvidersCatalog from "@agenta/i18n/catalogs/settings.providers"
 import {firstReadFailed} from "@agenta/shared/utils"
 import {
-    Banner,
     EmptyBlock,
     GroupLabel,
     ListGroup,
     ListRow,
+    LoadErrorBanner,
     type GroupLabelSearch,
 } from "@agenta/ui/composed"
 import {PaneBody} from "@agenta/ui/pane"
@@ -170,40 +170,35 @@ export const ProviderCatalogBody = ({
         onChange: setQuery,
         placeholder: t("entityUi.providerDrawer.searchProviders"),
     }
-    const [first, ...rest] = groups
+    // The search stands on the first label, or alone over the failed load and an empty result.
+    const first = failed ? undefined : groups[0]
     return (
         <PaneBody>
-            {failed ? (
-                <Banner
-                    tone="destructive"
-                    actions={[
-                        {
-                            label: t("common.retry"),
-                            busy: vault.isFetching,
-                            onSelect: () => void vault.refetch(),
-                        },
-                    ]}
-                >
-                    {t("entityUi.providerList.connectionsLoadFailed")}
-                </Banner>
-            ) : null}
             {/* One label line for the search whatever matches, so typing keeps the focus. */}
-            <div className="flex min-w-0 flex-col gap-1">
+            <div className="flex min-w-0 flex-col gap-1.5">
                 <GroupLabel text={first ? undefined : "hidden"} search={search}>
                     {first?.label ?? t("entityUi.providerDrawer.modelProviders")}
                 </GroupLabel>
                 {first ? (
                     <CatalogGroup label={first.label} rows={first.rows} labelled={false} />
-                ) : (
-                    <EmptyBlock
-                        icon={<MagnifyingGlass aria-hidden />}
-                        title={t("entityUi.providerList.noMatchTitle", {query: term})}
-                        description={t("entityUi.providerList.noMatchDescription")}
-                        action={{clearSearch: () => setQuery("")}}
-                    />
-                )}
+                ) : null}
             </div>
-            {rest.map((group) => (
+            {failed ? (
+                <LoadErrorBanner
+                    text={t("entityUi.providerList.connectionsLoadFailed")}
+                    retrying={vault.isFetching}
+                    onRetry={() => void vault.refetch()}
+                />
+            ) : null}
+            {groups.length ? null : (
+                <EmptyBlock
+                    icon={<MagnifyingGlass aria-hidden />}
+                    title={t("entityUi.providerList.noMatchTitle", {query: term})}
+                    description={t("entityUi.providerList.noMatchDescription")}
+                    action={{clearSearch: () => setQuery("")}}
+                />
+            )}
+            {(first ? groups.slice(1) : groups).map((group) => (
                 <CatalogGroup key={group.label} label={group.label} rows={group.rows} labelled />
             ))}
         </PaneBody>

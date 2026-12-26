@@ -271,8 +271,9 @@ export const AgentTemplateControl = memo(function AgentTemplateControl({
     ): ItemRowStatus | undefined => {
         if (isIncomplete(kind, item))
             return {
-                tone: "invalid",
-                label: t("entityUi.agentTemplate.invalid"),
+                ...(kind === "skill"
+                    ? {tone: "incomplete", label: t("entityUi.agentTemplate.incomplete")}
+                    : {tone: "invalid", label: t("entityUi.agentTemplate.invalid")}),
                 tooltip: t(INCOMPLETE_TIP[kind]),
             }
         if (!committed) return undefined
@@ -378,16 +379,17 @@ export const AgentTemplateControl = memo(function AgentTemplateControl({
             : undefined
     }
 
+    const plainTools = scope?.ownsPlainTools ? [] : selectPlainTools(tools, integrationRows)
+
     // ── The rows of a list section, as its one row on a phone ─────────────────
     const tDrives = useT(agentDrivesCatalog)
     const onPhone = usePhoneSections() !== null
     const rowStatusesOf = (key: ConfigSectionKey): (ItemRowStatus | undefined)[] => {
         switch (key) {
             case "tools":
-                return [
-                    ...integrationRows.flatMap(integrationRowIndices),
-                    ...selectPlainTools(tools, integrationRows),
-                ].map((index) => toolStatusFor(tools[index], index))
+                return [...integrationRows.flatMap(integrationRowIndices), ...plainTools].map(
+                    (index) => toolStatusFor(tools[index], index),
+                )
             case "subagents":
                 return subagentTools.map(({item, index}) => toolStatusFor(item, index))
             case "mcp":
@@ -542,6 +544,7 @@ export const AgentTemplateControl = memo(function AgentTemplateControl({
                 : undefined,
             tools,
             integrationRows,
+            otherTools: plainTools,
             toolStatusFor,
             gatewayToolsEnabled: Boolean(gatewayTools?.enabled),
             openIntegrationRow,
@@ -575,6 +578,7 @@ export const AgentTemplateControl = memo(function AgentTemplateControl({
             fieldTitle,
             disabled,
             readOnlySkill: (skill: unknown) => isReadOnlySkill(skill, scope),
+            ownedSkill: (skill: unknown) => Boolean(scope?.isOwnedSkill(skill)),
             skills,
             removeSkill,
             handleAddSkill: () => open(skillAddView, {}),

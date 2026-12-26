@@ -10,7 +10,14 @@ import skillsEditorCatalog from "@agenta/i18n/catalogs/skills.editor"
 import {firstReadFailed} from "@agenta/shared/utils"
 import {skillsResolveDataAtom, skillsResolveQueryAtom} from "@agenta/skills/state"
 import {SkillMark} from "@agenta/ui/agent-icon"
-import {EmptyBlock, ErrorBlock, ListGroup, ListRow, PART, SearchInput} from "@agenta/ui/composed"
+import {
+    EmptyBlock,
+    ListGroup,
+    ListRow,
+    LoadErrorBanner,
+    PART,
+    SearchInput,
+} from "@agenta/ui/composed"
 import {PaneBody, useIsPanePhone} from "@agenta/ui/pane"
 import {Button, cn} from "@agenta/ui/ui"
 import {useViewHeader} from "@agenta/ui/view-stack"
@@ -92,8 +99,8 @@ export function AddSkillsBody({addedSlugs, onAdd, onRemove, onNewSkill}: AddSkil
     if (failed && registry.length === 0)
         return (
             <PaneBody>
-                <ErrorBlock
-                    title={t("skills.agent.loadFailed")}
+                <LoadErrorBanner
+                    text={t("skills.agent.loadFailed")}
                     onRetry={() => void query.refetch()}
                     retrying={query.isFetching}
                 />
@@ -119,22 +126,34 @@ export function AddSkillsBody({addedSlugs, onAdd, onRemove, onNewSkill}: AddSkil
     }
     const addedRows = onAgent.map((option) => {
         const name = skillTitle(option)
+        const remove = {
+            key: "remove",
+            icon: <TrashIcon aria-hidden />,
+            onSelect: () => {
+                onRemove(option.slug)
+            },
+        }
         return (
             <ListRow
                 key={option.id}
                 mark={<SkillMark size={24} />}
                 title={name}
-                meta={option.description?.trim() || undefined}
-                actions={[
-                    {
-                        key: "remove",
-                        label: t("skills.editor.removeNamed", {name}),
-                        icon: <TrashIcon aria-hidden />,
-                        onSelect: () => {
-                            onRemove(option.slug)
-                        },
-                    },
-                ]}
+                {...(phone
+                    ? {
+                          menu: {
+                              label: t("skills.agent.moreActionsFor", {name}),
+                              items: [
+                                  {
+                                      ...remove,
+                                      label: t("skills.agent.removeFromAgent"),
+                                      tone: "destructive",
+                                  },
+                              ],
+                          },
+                      }
+                    : {
+                          actions: [{...remove, label: t("skills.editor.removeNamed", {name})}],
+                      })}
             />
         )
     })
@@ -161,7 +180,11 @@ export function AddSkillsBody({addedSlugs, onAdd, onRemove, onNewSkill}: AddSkil
             />
         )
     })
-    const added = {key: "added", label: t("skills.agent.addedGroup"), rows: addedRows}
+    const added = {
+        key: "added",
+        label: t(phone ? "skills.agent.onThisAgent" : "skills.agent.addedGroup"),
+        rows: addedRows,
+    }
     const all = {key: "all", label: t("skills.agent.allSkills"), rows: otherRows}
     // The search field keeps its group, and its focus, when the search hides the added skills.
     const searchAt = options.some((option) => option.added) ? 0 : 1

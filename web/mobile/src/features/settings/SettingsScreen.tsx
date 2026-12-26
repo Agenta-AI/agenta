@@ -190,6 +190,7 @@ export const SettingsScreen = ({
                         <div className="flex flex-col pb-4 text-body">
                             <SettingsTabContent
                                 tab={active}
+                                title={getMobileSettingsTabLabel(active, access)}
                                 workspaceId={workspaceId}
                                 projectId={projectId}
                             />
@@ -222,7 +223,12 @@ export const SettingsScreen = ({
                 video={video}
             >
                 <LicenseNotices projectId={projectId} />
-                <SettingsTabContent tab={active} workspaceId={workspaceId} projectId={projectId} />
+                <SettingsTabContent
+                    tab={active}
+                    title={getMobileSettingsTabLabel(active, access)}
+                    workspaceId={workspaceId}
+                    projectId={projectId}
+                />
             </SettingsPageShell>
         </div>
     )

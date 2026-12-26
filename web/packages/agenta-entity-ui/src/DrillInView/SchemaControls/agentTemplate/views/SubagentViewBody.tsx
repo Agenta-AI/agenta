@@ -107,6 +107,7 @@ const SubagentViewBody = ({params, target, nav}: ViewProps<SubagentViewParams>) 
                                 <AutosizeTextarea
                                     id={DESCRIPTION_ID}
                                     autoSize={{minRows: 2}}
+                                    className="leading-4.5"
                                     value={draft}
                                     disabled={readOnly}
                                     onChange={(event) => setDraft(event.target.value)}

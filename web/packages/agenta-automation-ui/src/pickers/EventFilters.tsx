@@ -5,8 +5,7 @@ import {SchemaForm, type SchemaFormHandle} from "@agenta/entity-ui/gatewayTool"
 import {useSchemaFormInstance} from "@agenta/entity-ui/gatewayTrigger"
 import {useT} from "@agenta/i18n"
 import automationsEditorCatalog from "@agenta/i18n/catalogs/automations.editor"
-import {FieldSkeleton, ListGroup, LoadErrorRow, LoadingButton} from "@agenta/ui/composed"
-import {Button} from "@agenta/ui/ui"
+import {FieldSkeleton, IconTile, LoadErrorBanner, LoadingButton} from "@agenta/ui/composed"
 import {ArrowLeft} from "@phosphor-icons/react"
 
 import {eventLabel} from "./connectedApps"
@@ -63,21 +62,21 @@ export const EventFilters = ({
     return (
         <>
             <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
-                <Button
+                <button
                     type="button"
-                    variant="ghost"
-                    size="compact"
-                    className="-ml-1 min-w-0 self-start"
                     onClick={onBack}
+                    className="focus-ring group/back flex h-9 min-w-0 shrink-0 cursor-pointer items-center gap-2 self-start rounded-md border-0 bg-transparent p-0 font-[inherit] text-body font-normal text-foreground outline-none in-data-[part-size=phone]:h-11"
                 >
-                    <ArrowLeft aria-hidden data-icon="inline-start" />
+                    <IconTile aria-hidden className="transition-colors group-hover/back:bg-accent">
+                        <ArrowLeft />
+                    </IconTile>
                     <span className="truncate">
                         {appLabel
                             ? t("automations.editor.allAppEvents", {app: appLabel})
                             : t("automations.editor.allConnectedEvents")}
                     </span>
-                </Button>
-                <span className="min-w-0 truncate text-label font-medium text-foreground">
+                </button>
+                <span className="min-w-0 shrink-0 truncate text-body font-medium leading-5 text-foreground">
                     {eventLabel(event?.name, eventKey)}
                 </span>
                 {loading ? (
@@ -87,13 +86,11 @@ export const EventFilters = ({
                         <FieldSkeleton />
                     </>
                 ) : failed && !event ? (
-                    <ListGroup aria-label={t("automations.editor.event")}>
-                        <LoadErrorRow
-                            text={t("automations.editor.loadEventsFailed")}
-                            onRetry={() => void refetch()}
-                            retrying={retrying}
-                        />
-                    </ListGroup>
+                    <LoadErrorBanner
+                        text={t("automations.editor.loadEventsFailed")}
+                        onRetry={() => void refetch()}
+                        retrying={retrying}
+                    />
                 ) : schema ? (
                     <SchemaForm
                         ref={formRef}
@@ -103,7 +100,7 @@ export const EventFilters = ({
                         onValuesChange={setValues}
                     />
                 ) : (
-                    <p className="m-0 text-label text-muted-foreground">
+                    <p className="m-0 text-body-sm text-muted-foreground">
                         {t("automations.editor.noFilters")}
                     </p>
                 )}
@@ -111,6 +108,8 @@ export const EventFilters = ({
             <div className="flex shrink-0 justify-end p-3 pt-0">
                 <LoadingButton
                     type="button"
+                    size="sm"
+                    className="in-data-[part-size=phone]:h-11 in-data-[part-size=phone]:w-full"
                     loading={checking}
                     // Without the event's detail nobody knows which filters it needs.
                     disabled={!event || !complete}

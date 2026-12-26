@@ -2,7 +2,7 @@
     "apiKey": "API 密钥",
     "apiKeyPrefix": "API 密钥 ·",
     "auth": "认证",
-    "connect": "连接 MCP",
+    "connect": "连接 MCP 服务器",
     "connectionName": "连接名称",
     "disconnectFailed": "断开 MCP 服务器连接失败。",
     "disconnectMessage": "使用此服务器的 Agent 将失去它的工具",

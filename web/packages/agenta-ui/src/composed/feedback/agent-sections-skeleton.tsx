@@ -15,14 +15,14 @@ export type AgentSectionKey =
 const SHAPE: Record<AgentSectionKey, ListGroupSkeletonProps> = {
     model: {rows: 1, label: true},
     instructions: {rows: 1, label: true, preview: true},
-    integrations: {rows: 2, label: "add", end: true},
-    mcp: {rows: 1, label: "add", end: true},
-    skills: {rows: 2, label: "add"},
-    secrets: {rows: 1, label: "add"},
-    subagents: {rows: 1, label: "add"},
-    volumes: {rows: 1, label: "add"},
-    permissions: {rows: 1, label: true, end: true},
-    advanced: {rows: 1},
+    integrations: {rows: 2, label: true, end: true},
+    mcp: {rows: 1, label: true, end: true},
+    skills: {rows: 2, label: true},
+    secrets: {rows: 1, label: true},
+    subagents: {rows: 1, label: true},
+    volumes: {rows: 1, label: true},
+    permissions: {rows: 1, label: true, end: true, mark: false},
+    advanced: {rows: 1, label: true},
 }
 
 /** Every section, in the one order of the Agent tab. */

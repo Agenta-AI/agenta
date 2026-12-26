@@ -29,7 +29,10 @@ export interface AgentSharingWritesOptions {
     onTakeOwnership: () => Promise<SharingWriteResult>
     /** Reads the state again after the server refused a change. */
     onReload?: () => void
-    onSaved: (write: AgentSharingWrite) => void
+    openingNotice?: AgentSharingNotice | null
+    /** The server refused a change, and the person must read why. */
+    onNotice?: (notice: AgentSharingNotice) => void
+    onSaved?: (write: AgentSharingWrite) => void
 }
 
 const startUpper = (text: string) => text.charAt(0).toLocaleUpperCase() + text.slice(1)
@@ -43,11 +46,13 @@ export const useAgentSharingWrites = ({
     onTransfer,
     onTakeOwnership,
     onReload,
+    openingNotice = null,
+    onNotice,
     onSaved,
 }: AgentSharingWritesOptions) => {
     const t = useT(sharingCatalog, commonCatalog)
     const toast = usePaneToast(agentId)
-    const [notice, setNotice] = useState<AgentSharingNotice | null>(null)
+    const [notice, setNotice] = useState<AgentSharingNotice | null>(openingNotice)
     const [saving, setSaving] = useState<AgentSharingWrite["kind"] | null>(null)
     const [invalidTargetId, setInvalidTargetId] = useState<string | null>(null)
 
@@ -91,11 +96,12 @@ export const useAgentSharingWrites = ({
                     kind: "success",
                     text: named ? savedText(write) : startUpper(savedText(write)),
                 })
-                onSaved(write)
+                onSaved?.(write)
                 return
             case "conflict":
             case "owner_active":
                 setNotice(result)
+                onNotice?.(result)
                 onReload?.()
                 return
             case "invalid_grantee":

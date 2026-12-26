@@ -74,8 +74,9 @@ const AgentVersionHistoryViewBody = ({params, nav}: ViewProps<AgentVersionHistor
     const previous = rows[index + 1]
 
     useViewTitle(t("playground.versionHistory.title"))
+    // Off a phone the path stays on the view, and Cancel goes back to the list.
     useViewStep(
-        showsChanges && selected
+        phone && showsChanges && selected
             ? {
                   title: t("playground.versionHistory.version", {version: selected.version}),
                   onBack: () => setShowsChanges(false),
@@ -249,17 +250,19 @@ const AgentVersionHistoryViewBody = ({params, nav}: ViewProps<AgentVersionHistor
                     <>
                         {/* A phone names the version in its bar. */}
                         {phone ? null : (
-                            <h2 className="m-0 text-title font-semibold text-foreground">
-                                {t("playground.versionHistory.whatVersionChanged", {
-                                    version: selected.version,
-                                })}
-                            </h2>
+                            <>
+                                <h2 className="m-0 text-title font-semibold text-foreground">
+                                    {t("playground.versionHistory.whatVersionChanged", {
+                                        version: selected.version,
+                                    })}
+                                </h2>
+                                {selected.message ? (
+                                    <p className="m-0 text-body-sm text-muted-foreground">
+                                        {selected.message}
+                                    </p>
+                                ) : null}
+                            </>
                         )}
-                        {selected.message ? (
-                            <p className="m-0 text-label text-muted-foreground">
-                                {selected.message}
-                            </p>
-                        ) : null}
                         {changesLoading ? (
                             <ChangesSkeleton label={t("playground.versionHistory.loading")} />
                         ) : (
@@ -273,7 +276,11 @@ const AgentVersionHistoryViewBody = ({params, nav}: ViewProps<AgentVersionHistor
             {hasFooter ? (
                 <PaneFooter>
                     {phone ? null : (
-                        <Button variant="ghost" disabled={reverting} onClick={nav.cancel}>
+                        <Button
+                            variant="ghost"
+                            disabled={reverting}
+                            onClick={changesOpen ? () => setShowsChanges(false) : nav.cancel}
+                        >
                             {t("common.cancel")}
                         </Button>
                     )}

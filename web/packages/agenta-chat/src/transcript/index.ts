@@ -12,6 +12,7 @@ export {
 export {FloatingRunBar} from "./FloatingRunBar"
 export {
     ChildSessionsContext,
+    TranscriptHostContext,
     useTranscriptHost,
     type TranscriptHost,
     type TranscriptParts,

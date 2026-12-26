@@ -72,7 +72,8 @@ function Textarea({className, variant, size, rows = 3, ...props}: TextareaProps)
             rows={rows}
             className={cn(
                 inputVariants({variant, size}),
-                "h-auto min-h-16 resize-y py-2",
+                "h-auto resize-y py-1.5",
+                rows > 2 ? "min-h-22" : "min-h-13",
                 className,
             )}
             {...props}

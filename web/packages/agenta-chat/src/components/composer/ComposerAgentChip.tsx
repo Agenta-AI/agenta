@@ -95,6 +95,7 @@ export function ComposerAgentChip({
                 remove={{
                     label: t("chat.chatComposer.removeAgent"),
                     tip: t("chat.chatComposer.removeAgentTip"),
+                    tipKeys: ["⌫"],
                     onRemove: agent.onRemove,
                 }}
             />

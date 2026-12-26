@@ -6,7 +6,6 @@
     "harnesses": "Harnesses",
     "incompatible": "Incompatible avec ce fournisseur",
     "selectAll": "Tout sélectionner",
-    "addTerm": "Ajouter {{term}}",
     "enterKey": "Entrée",
     "noModelsYet": "Aucun modèle pour l’instant.",
     "recommended": "Recommandé",
@@ -23,9 +22,10 @@
     "gateName": "Saisissez un nom pour enregistrer.",
     "gateCredential": "Collez une clé valide pour enregistrer.",
     "gateFields": "Remplissez les champs obligatoires pour enregistrer.",
-    "gateChecking": "Attendez la fin de la vérification pour enregistrer.",
     "gateKeyMustWork": "La clé doit fonctionner avant l’enregistrement.",
     "gateModel": "Cochez au moins un modèle.",
     "apiKeyPlaceholder": "Clé API {{provider}}",
-    "gateNotChecked": "La clé API n’est pas encore vérifiée."
+    "gateNotChecked": "La clé API n’est pas encore vérifiée.",
+    "replaceAccessKeyId": "Remplacer l’ID de clé d’accès",
+    "replaceSecretAccessKey": "Remplacer la clé d’accès secrète"
 }

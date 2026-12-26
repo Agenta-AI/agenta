@@ -27,6 +27,8 @@ export interface PermissionPolicySelectProps {
     /** Set by a `Field` around it. */
     id?: string
     value: string
+    /** What the closed select says, when it says more than the option ("Custom · 2 changes"). */
+    valueText?: string
     onChange: (value: string) => void
     options: readonly PermissionPolicyOption[]
     disabled?: boolean
@@ -43,6 +45,7 @@ export interface PermissionPolicySelectProps {
 export function PermissionPolicySelect({
     id,
     value,
+    valueText,
     onChange,
     options,
     disabled,
@@ -63,7 +66,7 @@ export function PermissionPolicySelect({
                 className={cn(
                     variant === "group" && ["w-full rounded-md px-2", PART.row[1], PART.rowTitle],
                     row &&
-                        "h-control-sm w-auto gap-2 px-2 font-medium focus-ring hover:bg-accent disabled:hover:bg-transparent",
+                        "h-control-sm w-auto gap-2 px-2 text-label font-medium leading-5 focus-ring hover:bg-accent disabled:hover:bg-transparent",
                     tone === "destructive" &&
                         "text-destructive disabled:text-destructive [&_.ag-caret]:text-destructive",
                 )}
@@ -73,12 +76,12 @@ export function PermissionPolicySelect({
                 }
             >
                 <SelectValue>
-                    {options.find((option) => option.value === value)?.title ?? value}
+                    {valueText ?? options.find((option) => option.value === value)?.title ?? value}
                 </SelectValue>
             </SelectTrigger>
             <SelectContent
                 align={row ? "end" : undefined}
-                className={row ? cn("w-auto min-w-40", helpLines && "max-w-60") : undefined}
+                className={row ? "w-auto min-w-40" : undefined}
             >
                 {options.map((option) => (
                     <Fragment key={option.value}>

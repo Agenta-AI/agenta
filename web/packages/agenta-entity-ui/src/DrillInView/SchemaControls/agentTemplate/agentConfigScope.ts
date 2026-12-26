@@ -27,6 +27,8 @@ export interface AgentConfigScope {
     agentaToolsFixed: boolean
     /** A skill that belongs to the agent's code: it shows read-only and cannot be removed. */
     isOwnedSkill: (skill: unknown) => boolean
+    /** The tools that are not an app belong to the agent's code: Integrations leaves them out. */
+    ownsPlainTools: boolean
 }
 
 /** The builder's code-owned items carry this reserved name prefix (decision 3). */
@@ -43,6 +45,7 @@ export const BUILDER_CONFIG_SCOPE: AgentConfigScope = {
     advancedParts: new Set(["agentaTools"]),
     agentaToolsFixed: true,
     isOwnedSkill: (skill) => skillName(skill).startsWith(BUILDER_OWNED_PREFIX),
+    ownsPlainTools: true,
 }
 
 /** The one place the row, the item drawer and the view decide a skill is read-only. */

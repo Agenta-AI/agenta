@@ -17,6 +17,8 @@ const router = vi.hoisted(() => ({
     events: {on: vi.fn(), off: vi.fn(), emit: vi.fn()},
 }))
 
+const opened = vi.hoisted(() => ({results: [] as boolean[]}))
+
 vi.mock("next/router", () => ({
     default: router,
     useRouter: () => ({...router, basePath: "/m", query: {}, asPath: "/"}),
@@ -128,7 +130,26 @@ vi.mock("@/features/builder-page/AutomationTabContent", async () => {
 vi.mock("@/features/builder-page/BuilderChatTitle", () => ({BuilderChatTitle: () => null}))
 vi.mock("@/features/builder-page/BuilderPageChat", async () => {
     const {SavedAgentChanges} = await import("@/features/chat/SavedAgentChanges")
-    return {BuilderPageChat: () => <SavedAgentChanges parts={[]} finished latest />}
+    const {defineView, useViewOpener} = await import("@agenta/ui/view-stack")
+    const keyView = defineView<object>({
+        id: "test.key",
+        apply: "immediate",
+        Component: () => <p data-testid="key-view">Key</p>,
+    })
+    const Chat = () => {
+        const {open, dialog} = useViewOpener()
+        const connect = async () => {
+            opened.results.push(await open(keyView, {}, {kind: "project"}))
+        }
+        return (
+            <>
+                <SavedAgentChanges parts={[]} finished latest />
+                <button onClick={() => void connect()}>Connect</button>
+                {dialog}
+            </>
+        )
+    }
+    return {BuilderPageChat: Chat}
 })
 
 import {PANE_FEATURES} from "@/features/agent-layout/paneFeatures"
@@ -207,6 +228,19 @@ it("opens the version history of the changed agent in the pane", async () => {
     expect(pane.dataset.state).toBe("open")
     expect(store.get(builderTabsAtomFamily("chat-1")).active).toBe("agent:support")
     expect(screen.queryByRole("dialog")).toBeNull()
+})
+
+it("opens a view that the chat asks for in the pane's Settings tab, never in a dialog", async () => {
+    opened.results = []
+    const {store, pane} = await openPage({hidden: true})
+
+    await act(async () => void fireEvent.click(screen.getByRole("button", {name: "Connect"})))
+
+    await waitFor(() => expect(within(pane).getByTestId("key-view")).toBeTruthy())
+    expect(pane.dataset.state).toBe("open")
+    expect(store.get(builderTabsAtomFamily("chat-1")).active).toMatch(/^settings/)
+    expect(screen.queryByRole("dialog")).toBeNull()
+    expect(opened.results).toEqual([true])
 })
 
 it.each([true, false])("features %s: the full page and following the builder", async (on) => {

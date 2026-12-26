@@ -1,5 +1,6 @@
 import {createContext, useContext, useEffect} from "react"
 
+import type {ViewTitle} from "./context"
 import type {ConfigItemRef} from "./types"
 
 /** The configuration item an open view shows, with the title the view reports. */
@@ -27,7 +28,7 @@ const itemOfParams = (params: unknown): ConfigItemRef | null => {
 /** Internal: a stack host reports the item of its open views to the nearest page. */
 export const useReportOpenViewItem = (
     entries: readonly {key: number; params: unknown}[],
-    titles: Record<number, string | null>,
+    titles: Record<number, ViewTitle | null>,
 ) => {
     const report = useContext(ReportOpenViewItemContext)
     // The deepest open view that shows an item names it (a picker over it does not).
@@ -38,7 +39,7 @@ export const useReportOpenViewItem = (
     }
     const list = open?.item.list
     const key = open?.item.key
-    const name = open ? titles[open.key] : undefined
+    const name = open ? titles[open.key]?.text : undefined
     useEffect(() => {
         if (!report) return
         // Until the view reports its title nothing is named (never the bare key, never the

@@ -17,17 +17,15 @@ import {
     type ImportedSkill,
 } from "@agenta/skills-ui"
 import {IconTile, LoadingButton} from "@agenta/ui/composed"
-import {usePaneToast} from "@agenta/ui/pane"
-import {cn} from "@agenta/ui/styles"
+import {GitHubMark} from "@agenta/ui/icons"
+import {UnsavedChangesDialog, usePaneToast} from "@agenta/ui/pane"
 import {Alert, Button} from "@agenta/ui/ui"
-import {GithubLogo} from "@phosphor-icons/react"
 import {useAtom} from "jotai"
 import Link from "next/link"
 import {useRouter} from "next/router"
 
 import {useBindProjectContext} from "../context/useBindProjectContext"
 import {PageLayout} from "../page-layout/PageLayout"
-import {ConfirmModalDialog} from "../settings/ConfirmModalDialog"
 
 import {pendingSkillUploadAtom} from "./pendingSkillUpload"
 import {skillPageHref, skillsListHref} from "./skillRoutes"
@@ -105,10 +103,15 @@ export const SkillCreateScreen = ({
             showAdded(skills)
         },
     })
-    const {leave, confirmDialog, discardThen} = useSkillLeaveGuard(
-        flow.dirty && !flow.busy,
-        t("skills.page.discardNewBody"),
-    )
+    const {leave, dialog, discardThen} = useSkillLeaveGuard({
+        dirty: flow.dirty && !flow.busy,
+        description: t("skills.page.discardNewBody"),
+        save: {
+            label: t("skills.page.createSkill"),
+            failedText: t("skills.editor.createFailed"),
+            run: flow.create,
+        },
+    })
     leaveRef.current = leave
 
     const create = async () => {
@@ -165,6 +168,7 @@ export const SkillCreateScreen = ({
             <SkillEditor
                 draft={flow.draft}
                 onChange={flow.setDraft}
+                readOnly={flow.busy}
                 showMissing={flow.attempted}
                 filesToggleSlot={filesSlot}
                 notices={
@@ -197,9 +201,7 @@ export const SkillCreateScreen = ({
         const {picked, importing} = github
         body = (
             <div className="flex flex-col gap-4">
-                <div className={importing ? "opacity-50" : undefined}>
-                    <SkillGithubImport flow={github} />
-                </div>
+                <SkillGithubImport flow={github} />
                 {github.scan.kind === "found" && github.scan.found.candidates.length ? (
                     <PageStepFooter>
                         <LoadingButton
@@ -222,15 +224,13 @@ export const SkillCreateScreen = ({
                 {stepHeading(t("skills.page.uploadTitle"), t("skills.page.uploadHint"))}
                 <div className="flex flex-col gap-3">
                     <SkippedFilesBanner files={flow.skipped} />
-                    <div
-                        className={cn("flex flex-col gap-4", flow.busy && "opacity-50")}
-                        inert={flow.busy}
-                    >
+                    <div className="flex flex-col gap-4">
                         <SkillCandidateList
                             label={t("skills.editor.skillsInUpload")}
                             candidates={flow.uploadCandidates}
                             picked={flow.picked}
                             onPick={flow.setPicked}
+                            disabledReason={flow.busy ? t("skills.editor.adding") : undefined}
                         />
                     </div>
                     {errorAlert}
@@ -275,7 +275,7 @@ export const SkillCreateScreen = ({
                                 size={32}
                                 className="shrink-0 bg-foreground/10 text-foreground"
                             >
-                                <GithubLogo />
+                                <GitHubMark />
                             </IconTile>
                             <h1 className="m-0 min-w-0 truncate text-heading text-foreground">
                                 {t("skills.page.importTitle")}
@@ -334,7 +334,7 @@ export const SkillCreateScreen = ({
                     {body}
                 </div>
             </PageLayout>
-            <ConfirmModalDialog dialog={confirmDialog} />
+            <UnsavedChangesDialog {...dialog} />
         </>
     )
 }

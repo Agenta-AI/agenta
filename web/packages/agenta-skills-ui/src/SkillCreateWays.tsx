@@ -4,7 +4,8 @@ import {useT} from "@agenta/i18n"
 import skillsAgentCatalog from "@agenta/i18n/catalogs/skills.agent"
 import {BuilderIcon} from "@agenta/ui/agent-icon"
 import {IconTile, ListGroup, ListRow, useFileDrop} from "@agenta/ui/composed"
-import {GithubLogoIcon, PencilSimpleIcon, UploadSimpleIcon} from "@phosphor-icons/react"
+import {GitHubMark} from "@agenta/ui/icons"
+import {PencilSimpleIcon, UploadSimpleIcon} from "@phosphor-icons/react"
 
 import {startSkillUpload, type PendingSkillUpload, type SkillUploadRead} from "./useSkillUploadRead"
 
@@ -86,7 +87,7 @@ export function SkillCreateWays({
                 <ListRow
                     mark={
                         <IconTile size={24}>
-                            <GithubLogoIcon />
+                            <GitHubMark />
                         </IconTile>
                     }
                     title={t("skills.agent.importTitle")}

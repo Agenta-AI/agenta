@@ -55,6 +55,7 @@ import {sentContextDivider} from "./SentContextDivider"
 import {BuilderChatLoading} from "./states/BuilderChatLoading"
 import {BuilderComposerLoading} from "./states/BuilderComposerLoading"
 import {keepChatBesideAgent, swapToAgent} from "./swapToAgent"
+import {giveTypedDraft} from "./typedWhileLoading"
 import {builderChatLinkVersionAtom, useBuilderChatList} from "./useBuilderChatList"
 
 /** The builder's agent is the platform's: its `/` commands are not the person's to change. */
@@ -114,8 +115,14 @@ export const BuilderChat = ({
     // panel showed a chat, the last shown chat wins, so a remount on the same page keeps it.
     const [builderSessionId, setBuilderSessionId] = useState<string | null>(() => {
         const last = readLastShownChat(userId, projectId)
-        if (last?.subject === key) return last.builderSessionId
-        return givenSubject.kind === "agent" ? readBuilderChatParam() : null
+        const known =
+            last?.subject === key
+                ? last.builderSessionId
+                : givenSubject.kind === "agent"
+                  ? readBuilderChatParam()
+                  : null
+        if (known) giveTypedDraft(known)
+        return known
     })
     const [view, setView] = useState<"chat" | "history">("chat")
     useSystemBack(phone && view === "history" ? 1 : 0, "view", () => setView("chat"))
@@ -146,10 +153,11 @@ export const BuilderChat = ({
     const ruleReady = builderSessionId === null && !recent.pending && !liveness.isLoading
     useEffect(() => {
         if (!ruleReady) return
-        setBuilderSessionId(
+        const opens =
             (!recent.failed && sessionToOpen(recent.rows, Date.now(), isRunning)) ||
-                newBuilderSessionId(),
-        )
+            newBuilderSessionId()
+        giveTypedDraft(opens)
+        setBuilderSessionId(opens)
     }, [ruleReady, recent.failed, recent.rows, isRunning])
     useEffect(() => {
         if (builderSessionId) setLastShownChat(userId, projectId, key, builderSessionId)
@@ -193,13 +201,12 @@ export const BuilderChat = ({
     useEffect(() => onPageHref(pageHref), [pageHref, onPageHref])
 
     const header = useSessionHeader(projectId, isUnlinked ? "" : builderSessionId)
-    const title =
-        (!isUnlinked &&
-            (header.data?.name?.trim() ||
-                recent.rows
-                    .find((entry) => entry.session_id === builderSessionId)
-                    ?.name?.trim())) ||
-        t("builder.panel.newChat")
+    const storedName = isUnlinked
+        ? undefined
+        : header.data?.name?.trim() ||
+          recent.rows.find((entry) => entry.session_id === builderSessionId)?.name?.trim()
+    const nameLoading = !builderSessionId || (!isUnlinked && !storedName && header.isPending)
+    const title = storedName || (nameLoading ? null : t("builder.panel.newChat"))
 
     const liveStream = useMemo(
         () => liveness.data?.find((stream) => stream.session_id === builderSessionId),
@@ -217,15 +224,18 @@ export const BuilderChat = ({
     const openAgent = useMemo<OpenAgent | null>(
         () =>
             builderSessionId
-                ? (agent) =>
-                      void swapToAgent({
-                          store,
-                          userId,
-                          projectId,
-                          workspaceId,
-                          chatId: builderSessionId,
-                          agentId: agent.id,
-                      })
+                ? // A view of the agent (its version history) opens over the chat.
+                  (agent, view) =>
+                      view
+                          ? undefined
+                          : void swapToAgent({
+                                store,
+                                userId,
+                                projectId,
+                                workspaceId,
+                                chatId: builderSessionId,
+                                agentId: agent.id,
+                            })
                 : null,
         [builderSessionId, projectId, store, userId, workspaceId],
     )
@@ -275,6 +285,7 @@ export const BuilderChat = ({
     const readyRequests = isUnlinked ? (
         <QuickActions subject={subject} onPick={fillComposer} />
     ) : null
+    const contextChip = <ContextChip projectId={projectId} subject={subject} />
     // No builder in this project shows the same line as a read that failed.
     const unreachable = firstReadFailed(builder) || (!builder.isPending && !builderRevisionId)
     let body
@@ -289,7 +300,13 @@ export const BuilderChat = ({
     else if (!builderRevisionId || !builderSessionId)
         body = (
             <BuilderChatLoading
-                composer={<BuilderComposerLoading placeholder={t("builder.panel.placeholder")} />}
+                composer={
+                    <BuilderComposerLoading
+                        placeholder={t("builder.panel.placeholder")}
+                        sessionId={builderSessionId ?? undefined}
+                        header={contextChip}
+                    />
+                }
             />
         )
     else
@@ -312,10 +329,10 @@ export const BuilderChat = ({
                     inputRef={inputRef}
                     composerFeatures={NO_SLASH}
                     composerPlaceholder={t("builder.panel.placeholder")}
-                    composerHeaderExtra={<ContextChip projectId={projectId} subject={subject} />}
+                    composerHeaderExtra={contextChip}
                     emptyState={
-                        <div className="flex flex-col gap-4 pt-10">
-                            <div className="pb-6">
+                        <div className="flex flex-col gap-4 pt-8">
+                            <div className="pb-5">
                                 <NewChatIntro subject={subject} />
                             </div>
                             {readyRequests}

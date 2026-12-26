@@ -1,13 +1,13 @@
 import {useT} from "@agenta/i18n"
 import automationsEditorCatalog from "@agenta/i18n/catalogs/automations.editor"
-import automationsPanelCatalog from "@agenta/i18n/catalogs/automations.panel"
 import commonCatalog from "@agenta/i18n/catalogs/common"
-import {Banner, GroupLabel, ItemHero} from "@agenta/ui/composed"
+import {Banner, ItemHero} from "@agenta/ui/composed"
 
 import {AutomationAgentField} from "./AutomationAgentField"
 import {AutomationInstructionField} from "./AutomationInstructionField"
 import {AutomationMark} from "./AutomationMark"
 import {AutomationRunsWhenField} from "./AutomationRunsWhenField"
+import {AutomationSettings} from "./AutomationSettings"
 import type {AutomationCreateState} from "./useAutomationCreate"
 
 /** The form of an automation that does not exist yet: a saved one's head and settings. */
@@ -22,7 +22,7 @@ export const AutomationCreateBody = ({
     /** Opens the catalog, for an app that is not connected yet. */
     onConnectApp: () => void
 }) => {
-    const t = useT(automationsEditorCatalog, automationsPanelCatalog, commonCatalog)
+    const t = useT(automationsEditorCatalog, commonCatalog)
     const {draft, preview, agentName, errors, generatedName} = state
     return (
         <>
@@ -45,8 +45,7 @@ export const AutomationCreateBody = ({
                     "aria-label": t("automations.editor.namePlaceholder"),
                 }}
             />
-            <section className="flex min-w-0 flex-col gap-3">
-                <GroupLabel>{t("automations.panel.settings")}</GroupLabel>
+            <AutomationSettings>
                 {showAgentField ? (
                     <AutomationAgentField
                         agentId={draft.agentId}
@@ -75,7 +74,7 @@ export const AutomationCreateBody = ({
                     // No delivery exists yet: the preview shows the labels.
                     automation={null}
                 />
-            </section>
+            </AutomationSettings>
         </>
     )
 }

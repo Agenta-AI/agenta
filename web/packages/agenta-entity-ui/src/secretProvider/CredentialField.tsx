@@ -5,8 +5,10 @@ import {useT} from "@agenta/i18n"
 import providerConnectionCatalog from "@agenta/i18n/catalogs/entityUi.providerConnection"
 import providerKeyFormCatalog from "@agenta/i18n/catalogs/entityUi.providerKeyForm"
 import {PASSWORD_MANAGER_OPT_OUT, SecretField} from "@agenta/ui/composed"
-import {Field, Input, Textarea} from "@agenta/ui/ui"
+import {useIsPanePhone} from "@agenta/ui/pane"
+import {cn, Field, Input, Textarea} from "@agenta/ui/ui"
 
+import {AwsRegionSelect} from "./AwsRegionSelect"
 import {translateProviderField} from "./providerFieldText"
 
 /** A field whose value is a secret: the vault never returns it. */
@@ -22,8 +24,10 @@ export interface CredentialFieldProps {
     /** One key is the whole credential: Agenta checks it on paste. */
     isStandard: boolean
     value: string
-    /** `pasted`: the change came from a paste, which starts the check at once. */
+    /** `pasted`: a paste or a pick, which starts the check at once. */
     onChange: (next: string, pasted: boolean) => void
+    /** What the form opened with. */
+    openedWith: string
     /** The focus left the field. */
     onSettled: () => void
     /** The saved record holds a value the browser never gets: the field replaces it. */
@@ -36,13 +40,55 @@ export interface CredentialFieldProps {
     autoFocus: boolean
 }
 
-/** One field of a provider's credential, with its help in the "?" beside the label. */
+/** What a stored secret's field asks for: the vault never shows the value it replaces. */
+const useStoredText = (field: ProviderFieldConfig, keyPreview: string | null | undefined) => {
+    const t = useT(providerConnectionCatalog, providerKeyFormCatalog)
+    const newKey = keyPreview
+        ? t("entityUi.providerKeyForm.replaceKeyPlaceholder", {preview: keyPreview})
+        : t("entityUi.providerKeyForm.pasteNewKey")
+    const keep = t("entityUi.providerConnection.savedValueKeep")
+    switch (field.key) {
+        case "apiKey":
+            return {
+                label: t("entityUi.providerConnection.replaceKey"),
+                placeholder: newKey,
+                help: t("entityUi.providerKeyForm.leaveBlank"),
+            }
+        case "accessKeyId":
+            return {
+                label: t("entityUi.providerConnection.replaceAccessKeyId"),
+                placeholder: newKey,
+                help: keep,
+            }
+        case "accessKey":
+            return {
+                label: t("entityUi.providerConnection.replaceSecretAccessKey"),
+                placeholder: t("entityUi.providerKeyForm.pasteNewSecret"),
+                help: keep,
+            }
+        case "vertexCredentials":
+            return {
+                label: t("entityUi.providerConnection.replaceField", {field: field.label}),
+                placeholder: t("entityUi.providerKeyForm.pasteNewCredentials"),
+                help: keep,
+            }
+        default:
+            return {
+                label: t("entityUi.providerConnection.replaceField", {field: field.label}),
+                placeholder: newKey,
+                help: keep,
+            }
+    }
+}
+
+/** One field of a provider's credential. Help is in the "?"; a phone has the key's as a line. */
 export const CredentialField = ({
     field: declared,
     kind,
     title,
     isStandard,
     value,
+    openedWith,
     onChange,
     onSettled,
     stored,
@@ -51,40 +97,31 @@ export const CredentialField = ({
     disabled,
     autoFocus,
 }: CredentialFieldProps) => {
-    const t = useT(providerConnectionCatalog, providerKeyFormCatalog)
-    const field = translateProviderField(declared, kind, {perKindLabels: true})
+    const t = useT(providerKeyFormCatalog)
+    const phone = useIsPanePhone()
+    const field = translateProviderField(declared, kind)
     const secret = isSecretField(field)
     const isKey = field.key === "apiKey"
-    const block =
-        field.attributes?.kind === "json" || field.attributes?.kind === "textarea"
-            ? field.attributes
-            : null
-    const label = stored
-        ? isKey
-            ? t("entityUi.providerConnection.replaceKey")
-            : t("entityUi.providerConnection.replaceField", {field: field.label})
-        : isKey && kind === "custom"
-          ? t("entityUi.providerKeyForm.apiKeyOptional")
-          : field.key === "accessKey"
-            ? t("entityUi.providerKeyForm.secretAccessKey")
-            : field.label
-    const placeholder =
-        isKey && stored && keyPreview
-            ? t("entityUi.providerKeyForm.replaceKeyPlaceholder", {preview: keyPreview})
-            : isKey && !stored
-              ? kind === "custom"
-                  ? t("entityUi.providerKeyForm.pasteEndpointKey")
-                  : t("entityUi.providerKeyForm.pasteKey", {provider: title})
-              : (field.placeholder ?? "")
-    const help = stored
-        ? isKey
-            ? t("entityUi.providerKeyForm.leaveBlank")
-            : t("entityUi.providerConnection.savedValueKeep")
-        : secret
-          ? isStandard
-              ? t("entityUi.providerKeyForm.keyHelp")
-              : t("entityUi.providerKeyForm.secretHelp")
-          : field.note
+    const storedText = useStoredText(field, keyPreview)
+    const text = stored
+        ? storedText
+        : {
+              label:
+                  field.key === "accessKey"
+                      ? t("entityUi.providerKeyForm.secretAccessKey")
+                      : field.label,
+              placeholder: !isKey
+                  ? (field.placeholder ?? "")
+                  : kind === "custom"
+                    ? t("entityUi.providerKeyForm.pasteEndpointKey")
+                    : t("entityUi.providerKeyForm.pasteKey", {provider: title}),
+              help: !secret
+                  ? field.note
+                  : isStandard && !phone
+                    ? t("entityUi.providerKeyForm.keyHelp")
+                    : undefined,
+          }
+    const keyHelpLine = phone && !stored && isStandard && secret
 
     const pasted = useRef(false)
     const change = (next: string) => {
@@ -92,22 +129,38 @@ export const CredentialField = ({
         pasted.current = false
         onChange(next, fromPaste)
     }
-    const input = {value, placeholder, disabled, "aria-describedby": rejectedBy}
+    const input = {
+        value,
+        placeholder: text.placeholder,
+        disabled,
+        "aria-describedby": rejectedBy,
+        "aria-invalid": rejectedBy ? true : undefined,
+    }
     return (
-        <div onPasteCapture={() => (pasted.current = true)} onBlur={onSettled}>
-            <Field label={label} tooltip={help} invalid={Boolean(rejectedBy)}>
-                {block ? (
+        <div
+            className="flex min-w-0 flex-col gap-1.5"
+            onPasteCapture={() => (pasted.current = true)}
+            onBlur={onSettled}
+        >
+            <Field label={text.label} optional={isKey && kind === "custom"} tooltip={text.help}>
+                {field.key === "region" ? (
+                    <AwsRegionSelect
+                        value={value}
+                        saved={openedWith}
+                        disabled={disabled}
+                        onChange={(next) => onChange(next, true)}
+                    />
+                ) : field.attributes?.kind === "json" && !stored ? (
                     <Textarea
                         {...input}
                         {...PASSWORD_MANAGER_OPT_OUT}
-                        rows={10}
-                        className="ph-no-capture font-mono text-code-sm"
+                        className={cn("ph-no-capture h-40 resize-none", value && "font-mono")}
                         spellCheck={false}
                         autoComplete="off"
                         autoFocus={autoFocus}
                         onChange={(event) => change(event.target.value)}
                     />
-                ) : secret ? (
+                ) : secret && field.key !== "accessKeyId" ? (
                     <SecretField {...input} autoFocus={autoFocus} onChange={change} />
                 ) : (
                     <Input
@@ -119,6 +172,11 @@ export const CredentialField = ({
                     />
                 )}
             </Field>
+            {keyHelpLine ? (
+                <span className="text-meta font-normal text-muted-foreground">
+                    {t("entityUi.providerKeyForm.keyHelpLine")}
+                </span>
+            ) : null}
         </div>
     )
 }

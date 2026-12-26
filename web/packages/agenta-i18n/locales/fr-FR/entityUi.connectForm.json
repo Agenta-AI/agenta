@@ -1,5 +1,5 @@
 {
-    "popupBlocked": "Fenêtre contextuelle bloquée. Redirection dans cet onglet.",
+    "popupBlocked": "Fenêtre contextuelle bloquée. La connexion s’ouvre dans cet onglet.",
     "connectName": "Connecter {{name}}",
     "name": "Nom",
     "required": "Saisissez un nom pour cette connexion.",

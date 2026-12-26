@@ -1,16 +1,18 @@
 import {cn} from "@agenta/ui/styles"
 import {SkeletonBlock} from "@agenta/ui/ui"
 
-/** The tools as `MarkdownToolbar` draws them in a pane: the style menu, then the icon groups. */
-export function MarkdownToolbarSkeleton({className}: {className?: string}) {
+const ToolDivider = () => <span className="mx-1 h-4 w-px shrink-0 bg-border-muted" />
+
+/** The tools of a document: the style menu, then the icon groups. */
+function MarkdownToolbarSkeleton() {
     return (
-        <div aria-hidden className={cn("flex items-center gap-1 overflow-hidden", className)}>
-            <SkeletonBlock className="h-4 w-16 shrink-0" />
+        <div aria-hidden className="flex items-center gap-0.5 overflow-hidden">
+            <SkeletonBlock className="ml-2.5 mr-2 h-4 w-16 shrink-0" />
             {[4, 2, 2].map((count, group) => (
-                <span key={group} className="flex shrink-0 items-center gap-1">
-                    <span className="mx-1 h-4 w-px bg-border-muted" />
+                <span key={group} className="flex shrink-0 items-center gap-0.5">
+                    <ToolDivider />
                     {Array.from({length: count}, (_, i) => (
-                        <span key={i} className="flex size-6 items-center justify-center">
+                        <span key={i} className="flex size-7 items-center justify-center">
                             <SkeletonBlock shape="mark" className="size-4" />
                         </span>
                     ))}
@@ -24,18 +26,17 @@ export function MarkdownToolbarSkeleton({className}: {className?: string}) {
 export function MarkdownEditorSkeleton() {
     return (
         <div aria-busy className="flex min-h-0 flex-1 flex-col overflow-hidden">
-            <div className="flex min-h-10 shrink-0 items-center border-0 border-b border-solid border-border-muted px-3 py-1.5">
+            <div className="flex shrink-0 items-center border-0 border-b border-solid border-border-muted px-1.5 pb-1 pt-2">
                 <MarkdownToolbarSkeleton />
             </div>
-            <MarkdownBodySkeleton />
+            <MarkdownBodySkeleton className="px-4 py-5" />
         </div>
     )
 }
 
-/** The text lines alone, for a host that draws its own toolbar band. */
-export function MarkdownBodySkeleton() {
+function MarkdownBodySkeleton({className}: {className?: string}) {
     return (
-        <div aria-busy className="flex flex-col gap-3 p-3">
+        <div aria-busy className={cn("flex flex-col gap-3 p-3", className)}>
             <SkeletonBlock className="h-5 w-2/5" />
             <SkeletonBlock className="h-3" />
             <SkeletonBlock className="h-3 w-4/5" />

@@ -97,7 +97,6 @@ import {modal} from "@agenta/ui/app-message"
 import {IconTile, LoadingButton} from "@agenta/ui/composed"
 import {useIsTouch} from "@agenta/ui/hooks"
 import {usePaneFoot} from "@agenta/ui/pane"
-import {cn} from "@agenta/ui/styles"
 import {useViewOpener} from "@agenta/ui/view-stack"
 import {ChatsCircle} from "@phosphor-icons/react"
 import {useQueryClient} from "@tanstack/react-query"
@@ -970,6 +969,7 @@ export const LiveConversation = ({
             onReload: revalidate,
             onReply: canSendWords ? sendWords : undefined,
             messageAccessory: readUserMessageAccessory,
+            compact: builderChat && role === "embedded",
         }),
         [
             sessionId,
@@ -983,6 +983,8 @@ export const LiveConversation = ({
             canSendWords,
             sendWords,
             readUserMessageAccessory,
+            builderChat,
+            role,
         ],
     )
     // The last turn failed because the agent needs setup: the banner reads the server again.
@@ -1054,11 +1056,14 @@ export const LiveConversation = ({
                         key={unread ? "unread" : "read"}
                         opening={
                             <>
-                                <ChatOriginLine
-                                    projectId={projectId}
-                                    base={`/w/${workspaceId}/p/${projectId}`}
-                                    sessionId={sessionId}
-                                />
+                                {/* A Builder chat says what each part is about. */}
+                                {builderChat ? null : (
+                                    <ChatOriginLine
+                                        projectId={projectId}
+                                        base={`/w/${workspaceId}/p/${projectId}`}
+                                        sessionId={sessionId}
+                                    />
+                                )}
                                 {conversation.historyUnavailable ? <HistoryGap /> : null}
                             </>
                         }
@@ -1280,16 +1285,7 @@ export const LiveConversation = ({
                         {/* Docked with the other strips, directly above the composer it disables —
                         the same place the desktop banner sits. */}
                         {hideComposer ? null : (
-                            <div
-                                className={cn(
-                                    "shrink-0 px-4",
-                                    // Under the builder's quick actions the composer has no top
-                                    // padding on a desktop: the banner keeps 8 px.
-                                    newChat &&
-                                        Boolean(aboveComposer) &&
-                                        "md:has-[[role=status]]:pb-2",
-                                )}
-                            >
+                            <div className="shrink-0 px-4">
                                 <ContentRail>
                                     {modelProviders.drawerOpen ? (
                                         <ProvidersDrawer
@@ -1373,7 +1369,6 @@ export const LiveConversation = ({
                                           ? modelSetupPlaceholder()
                                           : composerPlaceholder
                                 }
-                                hasTurns={!conversation.isEmpty}
                                 waitingOnUser={parkedOnUser}
                                 streaming={shouldShowStopControl({
                                     busy: streamingHere,

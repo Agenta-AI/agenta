@@ -20,10 +20,12 @@
     "updatingList": "正在更新列表…",
     "unreachable": "Agenta 无法连接到 {{provider}}。已保存的列表保持不变。",
     "secretAccessKey": "秘密访问密钥",
-    "apiKeyOptional": "API 密钥（可选）",
     "theCustomEndpoint": "OpenAI 兼容端点",
     "keyHelp": "粘贴后 Agenta 会立即检查密钥。密钥会加密存储。",
-    "secretHelp": "加密存储。",
     "stopped": "检查已停止。",
-    "pasteEndpointKey": "粘贴端点密钥"
+    "pasteEndpointKey": "粘贴端点密钥",
+    "pasteNewKey": "粘贴新密钥以替换已保存的密钥",
+    "pasteNewSecret": "粘贴新的秘密值以替换已保存的值",
+    "pasteNewCredentials": "粘贴新凭据",
+    "keyHelpLine": "粘贴后 Agenta 会立即检查密钥。"
 }

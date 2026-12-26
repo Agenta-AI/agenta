@@ -1,6 +1,6 @@
 {
     "addAppTrigger": "App-Auslöser hinzufügen",
-    "searchIntegrations": "Integrationen durchsuchen…",
+    "searchIntegrations": "Integrationen durchsuchen",
     "connectTo": "Mit {{name}} verbinden",
     "name": "Name",
     "namePlaceholder": "z. B. Mein {{name}}-Konto",
@@ -12,8 +12,8 @@
     "addAccount": "Konto hinzufügen",
     "connectFirst": "Verbinde zuerst {{name}}",
     "noAppsMatch": "Keine Apps passen zu „{{query}}“",
-    "loadAppsFailed": "Die Apps konnten nicht geladen werden",
-    "loadConnectionsFailed": "Deine Verbindungen konnten nicht geladen werden",
+    "loadAppsFailed": "Die Apps konnten nicht geladen werden.",
+    "loadConnectionsFailed": "Deine Verbindungen konnten nicht geladen werden.",
     "nameMissing": "Gib dieser Verbindung einen Namen.",
     "signInHint": "„Verbinden“ öffnet die Anmeldung von {{name}} in einem neuen Fenster.",
     "signInOpen": "Schließe die Anmeldung bei {{name}} im geöffneten Fenster ab.",

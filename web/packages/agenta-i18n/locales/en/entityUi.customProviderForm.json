@@ -1,6 +1,5 @@
 {
     "openaiCompatibleEndpoint": "OpenAI-compatible endpoint",
-    "secretNote": "This secret will be encrypted in transit and at rest.",
     "nameLabel": "Name",
     "namePlaceholder": "Enter unique name",
     "apiKeyLabel": "API key",
@@ -22,7 +21,6 @@
     "accessKeyPlaceholder": "Enter secret access key",
     "sessionTokenLabel": "Session token",
     "sessionTokenPlaceholder": "Enter session token",
-    "apiKeyLabelCustom": "API key — if the endpoint requires one",
     "protocolLabel": "Protocol",
     "protocolOpenai": "OpenAI-compatible",
     "protocolAnthropic": "Anthropic Messages"

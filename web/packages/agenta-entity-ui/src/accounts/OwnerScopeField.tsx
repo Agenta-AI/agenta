@@ -16,20 +16,17 @@ export const OwnerScopeField = ({
     owners,
     value,
     onChange,
-    notes,
     disabled,
 }: {
     owners: readonly ConnectionOwner[]
     value: ConnectionOwner
     onChange: (next: ConnectionOwner) => void
-    notes?: {me: string; project: string}
     disabled?: boolean
 }) => (
     <ScopeSwitch
         value={SCOPE_OF_OWNER[value]}
         levels={owners.map((owner) => SCOPE_OF_OWNER[owner])}
         onChange={(next) => onChange(next === "me" ? "user" : "project")}
-        notes={notes}
         disabled={disabled}
     />
 )

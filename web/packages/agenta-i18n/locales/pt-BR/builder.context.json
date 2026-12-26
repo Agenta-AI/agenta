@@ -1,6 +1,5 @@
 {
-    "title": "O Builder vê isto",
-    "remove": "Remover o contexto",
+    "remove": "Remover do contexto",
     "add": "Adicionar esta página como contexto",
     "configuration": "Configuração",
     "noAgent": "Nenhum agente",

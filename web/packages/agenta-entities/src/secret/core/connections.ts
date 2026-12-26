@@ -392,8 +392,7 @@ export const hasRequiredCredential = (
  *
  * True only for a kind that requires no secret material at all, and only once that kind's own
  * required fields are there. The OpenAI-compatible endpoint is the one such kind: its base URL
- * is the address and its key is conditional, which the card states in the field's own label
- * ("API key — if the endpoint requires one") and in `REQUIRED_FIELDS_BY_KIND`. A self-hosted
+ * is the address and its key is optional, as `REQUIRED_FIELDS_BY_KIND` says. A self-hosted
  * gateway that authorizes by network position is a complete connection with nothing to store.
  *
  * Every other kind requires a secret, as a required field (`apiKey`, `vertexCredentials`) or in

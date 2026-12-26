@@ -10,5 +10,5 @@
     "pickAnAgent": "Elige un agente",
     "agent": "Agente",
     "startBlank": "empezar desde cero",
-    "loadFailed": "No se pudieron cargar los agentes"
+    "loadFailed": "No se pudieron cargar los agentes."
 }

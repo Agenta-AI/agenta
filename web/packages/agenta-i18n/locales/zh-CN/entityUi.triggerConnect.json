@@ -1,6 +1,6 @@
 {
     "addAppTrigger": "添加应用触发器",
-    "searchIntegrations": "搜索集成…",
+    "searchIntegrations": "搜索集成",
     "connectTo": "连接到 {{name}}",
     "name": "名称",
     "namePlaceholder": "例如：我的 {{name}} 账户",
@@ -12,8 +12,8 @@
     "addAccount": "添加账户",
     "connectFirst": "请先连接 {{name}}",
     "noAppsMatch": "没有与“{{query}}”匹配的应用",
-    "loadAppsFailed": "无法加载应用",
-    "loadConnectionsFailed": "无法加载你的连接",
+    "loadAppsFailed": "无法加载应用。",
+    "loadConnectionsFailed": "无法加载你的连接。",
     "nameMissing": "请为此连接命名。",
     "signInHint": "点击“连接”后，将在新窗口中打开 {{name}} 登录页面。",
     "signInOpen": "请在打开的窗口中完成 {{name}} 登录。",

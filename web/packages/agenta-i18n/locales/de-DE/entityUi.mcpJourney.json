@@ -1,10 +1,7 @@
 {
-    "secretHelpHeader": "Wählen Sie ein Projekt-Secret oder erstellen Sie eines. Der Wert wird bei der Ausführung des Agents als dieser Header gesendet und nie wieder angezeigt.",
-    "secretHelpQuery": "Wählen Sie ein Projekt-Secret oder erstellen Sie eines. Der Wert wird bei der Ausführung des Agents als dieser Abfrageparameter gesendet und nie wieder angezeigt.",
-    "secretHelpUrl": "Wählen Sie ein Projekt-Secret oder erstellen Sie eines. Der Wert wird bei der Ausführung des Agents in die Adresse eingesetzt und nie wieder angezeigt.",
     "urlSecretSetSendAs": "Diese URL enthält <code>{{placeholder}}</code>. Stelle „Senden als“ auf „In der URL“.",
     "notAnMcpServer": "Diese Adresse ist kein MCP-Server.",
-    "unsupportedTransport": "Nutzt den älteren SSE-Transport. Versuche /mcp.",
+    "unsupportedTransport": "Nutzt den älteren SSE-Transport. Versuche <code>/mcp</code>.",
     "keyRejected": "Der Server hat diesen Schlüssel abgelehnt.",
     "keyRejectedStatus": "Der Server hat diesen Schlüssel abgelehnt ({{status}}).",
     "refusedWithoutKey": "Der Server braucht einen Schlüssel.",
@@ -13,7 +10,7 @@
     "unreachable": "Dieser Server ist nicht erreichbar.",
     "serverUrl": "Server-URL",
     "urlHelp": "Der HTTP-Endpunkt des Servers. Agenta prüft ihn und erkennt, ob er OAuth, einen API-Schlüssel oder nichts benötigt.",
-    "legacyTransportWarning": "Dieser Server nutzt vielleicht den älteren SSE-Transport. Wenn Tools nicht laden, versuche die /mcp-Adresse.",
+    "legacyTransportWarning": "Dieser Server nutzt vielleicht den älteren SSE-Transport. Wenn Tools nicht laden, versuche die <code>/mcp</code>-Adresse.",
     "name": "Name",
     "projectSecret": "Projekt-Secret",
     "waitingFor": "Warten auf {{name}}…",
@@ -36,8 +33,7 @@
     "missingProjectSecret": "Projekt-Secret auswählen",
     "missingClient": "Client-ID und Secret hinzufügen",
     "missingClientSecret": "Client-Secret auswählen",
-    "keyExpected": "Er erwartet {{format}}.",
-    "urlPlaceholder": "Server-URL einfügen",
+    "keyExpected": "Er erwartet <code>key</code>.",
     "noProjectSecretsHint": "Erstelle eines, das mit diesem Server gesendet wird.",
     "secretsUnavailable": "Secrets konnten nicht geladen werden."
 }

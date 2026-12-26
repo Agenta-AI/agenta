@@ -99,6 +99,8 @@ export interface AutomationRunViewParams {
     runId: string
     /** The run as a list has it, to show at once. */
     run?: TriggerDelivery
+    /** The automation it belongs to, when the opener knows it before the run is read. */
+    automationId?: string
     /** The agent it ran, when the opener knows: the run's chat may have no turn that names it. */
     agentId: string | null
     workspaceId: string

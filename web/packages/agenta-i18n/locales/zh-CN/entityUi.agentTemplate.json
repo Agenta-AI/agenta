@@ -46,5 +46,6 @@
     "nothingSetUp": "尚未设置任何内容",
     "nothingSetUpBody": "此智能体还没有指令或设置。",
     "couldNotLoadAgent": "无法加载这个 Agent",
-    "couldNotLoadMcpServers": "无法加载 MCP 服务器"
+    "couldNotLoadMcpServers": "无法加载 MCP 服务器",
+    "incomplete": "不完整"
 }

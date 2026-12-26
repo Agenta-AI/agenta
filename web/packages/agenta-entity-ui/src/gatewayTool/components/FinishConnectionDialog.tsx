@@ -1,4 +1,4 @@
-import {useState} from "react"
+import {useRef, useState} from "react"
 
 import {useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
@@ -6,6 +6,7 @@ import toolConnectionsCatalog from "@agenta/i18n/catalogs/entityUi.toolConnectio
 import {LoadingButton} from "@agenta/ui/composed"
 import {PaneDialog} from "@agenta/ui/pane"
 import {Button} from "@agenta/ui/ui"
+import {ArrowSquareOutIcon} from "@phosphor-icons/react"
 
 /** A pending connection was never completed; this finishes its sign-in or deletes it. */
 export const FinishConnectionDialog = ({
@@ -27,17 +28,21 @@ export const FinishConnectionDialog = ({
 }) => {
     const t = useT(toolConnectionsCatalog, commonCatalog)
     const [authorizing, setAuthorizing] = useState(false)
+    // The end of a sign-in never closes what opened after Cancel.
+    const left = useRef(false)
+    const close = () => {
+        if (left.current) return
+        left.current = true
+        onClose()
+    }
     const authorize = async () => {
         setAuthorizing(true)
         try {
             await onAuthorize()
-            onClose()
+            close()
         } catch {
             setAuthorizing(false)
         }
-    }
-    const close = () => {
-        if (!authorizing) onClose()
     }
     return (
         <PaneDialog
@@ -54,21 +59,22 @@ export const FinishConnectionDialog = ({
                     {onDelete ? (
                         <Button
                             variant="ghost"
-                            className="mr-auto text-destructive hover:text-destructive"
+                            className="text-destructive hover:text-destructive"
                             disabled={authorizing}
                             onClick={() => {
-                                onClose()
+                                close()
                                 onDelete()
                             }}
                         >
                             {t("entityUi.toolConnections.delete")}
                         </Button>
                     ) : null}
-                    <Button variant="ghost" disabled={authorizing} onClick={close}>
+                    <Button variant="ghost" onClick={close}>
                         {t("common.cancel")}
                     </Button>
                     {apiKey ? null : (
                         <LoadingButton loading={authorizing} onClick={() => void authorize()}>
+                            <ArrowSquareOutIcon data-icon="inline-start" />
                             {t("entityUi.toolConnections.authorize")}
                         </LoadingButton>
                     )}

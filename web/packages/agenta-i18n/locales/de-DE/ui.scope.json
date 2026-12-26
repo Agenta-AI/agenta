@@ -3,7 +3,7 @@
     "me": "Nur ich",
     "project": "Projekt",
     "organization": "Organisation",
-    "meNote": "Nur Sie können es sehen und verwenden.",
+    "meNote": "Nur Sie können es verwenden.",
     "projectNote": "Alle in diesem Projekt können es verwenden.",
     "organizationNote": "Alle in der Organisation können es verwenden.",
     "change": "{{scope}}. Ändern, wer es verwenden kann"

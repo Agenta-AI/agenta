@@ -15,6 +15,7 @@ export const ModelRows = ({
     onToggle,
     lockedReason,
     resetKey = "",
+    namesOnly = false,
 }: {
     options: readonly ModelOption[]
     onToggle: (id: string, checked: boolean) => void
@@ -22,6 +23,8 @@ export const ModelRows = ({
     lockedReason?: string
     /** A new search starts from the first page. */
     resetKey?: string
+    /** No ID beside a name. */
+    namesOnly?: boolean
 }) => {
     const t = useT(providerConnectionCatalog)
     const [mounted, setMounted] = useState(PAGE)
@@ -33,7 +36,7 @@ export const ModelRows = ({
                     key={option.id}
                     title={option.name ?? option.id}
                     titleChip={
-                        option.name && option.name !== option.id ? (
+                        !namesOnly && option.name && option.name !== option.id ? (
                             <span className="min-w-0 truncate font-mono text-code-sm text-muted-foreground">
                                 {option.id}
                             </span>

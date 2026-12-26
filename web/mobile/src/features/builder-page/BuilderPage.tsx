@@ -32,6 +32,7 @@ import {
     type PaneTab,
 } from "@agenta/ui/pane"
 import {Spinner} from "@agenta/ui/ui"
+import {ViewRequestContext, type ViewRequest} from "@agenta/ui/view-stack"
 import {ArrowSquareOut, ArrowsLeftRight, Eye, EyeSlash, SidebarSimple} from "@phosphor-icons/react"
 import type {UIMessage} from "ai"
 import {useAtomValue, useStore} from "jotai"
@@ -86,6 +87,7 @@ import {
 import {OpenAgentContext, type OpenAgent} from "./openAgent"
 import {PaneAddMenu} from "./PaneAddMenu"
 import type {AgentRef} from "./paneAgent"
+import type {PaneViewRequest} from "./PaneRequestedView"
 import type {PaneSessionRequest} from "./paneSessionRequest"
 import type {BuilderSettingsSection} from "./SettingsTabRoot"
 import {TabMark} from "./tabKindIcons"
@@ -280,8 +282,13 @@ const BuilderPageBody = ({
             <ChatLoading />
         ) : (
             <BuilderChatLoading
-                actions="chips"
-                composer={<BuilderComposerLoading placeholder={t("builder.page.placeholderNew")} />}
+                place="page"
+                composer={
+                    <BuilderComposerLoading
+                        placeholder={t("builder.page.placeholderNew")}
+                        sessionId={sessionId}
+                    />
+                }
             />
         )
     else
@@ -335,6 +342,20 @@ const BuilderPageBody = ({
         if (phone) setPhonePane(false)
         else setLayout({hidden: true, fullScreen: false})
     }
+    // A view that the chat opens (a provider's key, an integration, a secret), over its tab.
+    const [viewRequest, setViewRequest] = useState<(PaneViewRequest & {tabKey: string}) | null>(
+        null,
+    )
+    // Another tab before the view opened: it did not open.
+    const viewLost =
+        viewRequest !== null && (showHome || viewRequest.tabKey !== tabs.state.active)
+            ? viewRequest
+            : null
+    useEffect(() => {
+        if (!viewLost) return
+        viewLost.resolve(false)
+        setViewRequest((held) => (held === viewLost ? null : held))
+    }, [viewLost])
     // The section the Settings tab opens on, set by Manage model providers or the model banner's Set up.
     const [settingsRequest, setSettingsRequest] = useState<BuilderSettingsSection | null>(null)
     // A session the agent tab shows in its Sessions tab ("View", following, "Test it").
@@ -357,6 +378,23 @@ const BuilderPageBody = ({
         if (phone) setPhonePane(true)
         else setLayout({hidden: false})
     }
+    /** The Builder's own draft is on the Configuration tab; the project's things are in Settings. */
+    const showView = async (request: ViewRequest) => {
+        const tab = request.target.kind === "agent_draft" ? CONFIGURATION_TAB : SETTINGS_TAB
+        if (!(await openTab(tab))) return false
+        if (phone) setPhonePane(true)
+        else setLayout({hidden: false})
+        return new Promise<boolean>((resolve) =>
+            setViewRequest((waiting) => {
+                // The newer request wins; the one before it did not open.
+                waiting?.resolve(false)
+                return {request, resolve, tabKey: builderTabKey(tab)}
+            }),
+        )
+    }
+    const showViewRef = useRef(showView)
+    showViewRef.current = showView
+    const requestView = useCallback((request: ViewRequest) => showViewRef.current(request), [])
     // One stable value, so the composer does not render again with each page render.
     const openModelProvidersRef = useRef(openModelProviders)
     openModelProvidersRef.current = openModelProviders
@@ -617,7 +655,9 @@ const BuilderPageBody = ({
                     <ChildSessionsContext.Provider value={childSessions.view}>
                         <OpenAgentContext.Provider value={openAgent}>
                             <NextStepsContext.Provider value={nextSteps}>
-                                {chat}
+                                <ViewRequestContext.Provider value={requestView}>
+                                    {chat}
+                                </ViewRequestContext.Provider>
                             </NextStepsContext.Provider>
                         </OpenAgentContext.Provider>
                     </ChildSessionsContext.Provider>
@@ -664,6 +704,8 @@ const BuilderPageBody = ({
                         projectId={projectId}
                         settingsRequest={settingsRequest}
                         onSettingsRequestDone={() => setSettingsRequest(null)}
+                        viewRequest={viewRequest}
+                        onViewRequestTaken={() => setViewRequest(null)}
                         following={following}
                         sessionRequest={sessionRequest}
                         onSessionRequestDone={() => setSessionRequest(null)}
@@ -710,8 +752,9 @@ const BuilderPageBody = ({
                     />
                 </div>
             </AppShell>
-            {/* The automation and catalog drawers the pane's views open. */}
-            <SessionWorkspaceDrawers />
+            <ViewRequestContext.Provider value={requestView}>
+                <SessionWorkspaceDrawers />
+            </ViewRequestContext.Provider>
         </BuilderPaneContext.Provider>
     )
 }

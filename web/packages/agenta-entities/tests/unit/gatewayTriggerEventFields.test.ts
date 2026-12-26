@@ -65,18 +65,18 @@ describe("eventFieldsFromSchema", () => {
     it("gives seven fields for the GitHub pull request schema, in schema order", () => {
         const fields = eventFieldsFromSchema(GITHUB_PULL_REQUEST_SCHEMA)
         expect(fields.map((f) => f.label)).toEqual([
-            "Action",
-            "Created at",
-            "Created by",
-            "Description",
-            "Number",
-            "Title",
-            "URL",
+            "action",
+            "created at",
+            "created by",
+            "description",
+            "number",
+            "title",
+            "url",
         ])
         expect(fields[5]).toEqual({
             key: "title",
             selector: "$.event.attributes.title",
-            label: "Title",
+            label: "title",
             description: "The pull request title",
         })
         expect(fields[6].description).toBeNull()
@@ -85,11 +85,11 @@ describe("eventFieldsFromSchema", () => {
     it("gives one field per child of a nested object; deeper objects and arrays are one field", () => {
         const fields = eventFieldsFromSchema(LINEAR_SCHEMA)
         expect(fields.map((f) => [f.label, f.selector])).toEqual([
-            ["Action", "$.event.attributes.action"],
-            ["Data title", "$.event.attributes.data.title"],
-            ["Data assignee", "$.event.attributes.data.assignee"],
-            ["Data labels", "$.event.attributes.data.labels"],
-            ["URL", "$.event.attributes.url"],
+            ["action", "$.event.attributes.action"],
+            ["title", "$.event.attributes.data.title"],
+            ["assignee", "$.event.attributes.data.assignee"],
+            ["labels", "$.event.attributes.data.labels"],
+            ["url", "$.event.attributes.url"],
         ])
     })
 
@@ -100,10 +100,10 @@ describe("eventFieldsFromSchema", () => {
 })
 
 describe("labels and selectors", () => {
-    it("humanizes camelCase keys and keeps acronyms", () => {
-        expect(fieldLabel(["createdBy"])).toBe("Created by")
-        expect(fieldLabel(["htmlUrl"])).toBe("Html URL")
-        expect(fieldLabel(["url"])).toBe("URL")
+    it("writes a field in small words, without the object that wraps it", () => {
+        expect(fieldLabel(["createdBy"])).toBe("created by")
+        expect(fieldLabel(["htmlUrl"])).toBe("html url")
+        expect(fieldLabel(["data", "createdBy"])).toBe("created by")
     })
 
     it("uses bracket form for a key that is not letters, digits and underscores, or starts with a digit", () => {
@@ -118,8 +118,8 @@ describe("labels and selectors", () => {
     it("labels a pill from its path, the same label its tag shows", () => {
         const fields = eventFieldsFromSchema(GITHUB_PULL_REQUEST_SCHEMA)
         for (const field of fields) expect(selectorLabel(field.selector)).toBe(field.label)
-        expect(selectorLabel("$.event.attributes.headRef")).toBe("Head ref")
-        expect(selectorLabel('$.event.attributes["a.b"]')).toBe("A.b")
+        expect(selectorLabel("$.event.attributes.headRef")).toBe("head ref")
+        expect(selectorLabel('$.event.attributes["a.b"]')).toBe("a.b")
     })
 })
 
@@ -161,7 +161,7 @@ describe("renderMessagePreview", () => {
     })
 
     it("shows labels in square brackets without an event", () => {
-        expect(renderMessagePreview(template, null, true)).toBe("Review [Title] (#[Number])")
+        expect(renderMessagePreview(template, null, true)).toBe("Review [title] (#[number])")
     })
 
     it("fills an absent field with nothing and a quoted key whole", () => {

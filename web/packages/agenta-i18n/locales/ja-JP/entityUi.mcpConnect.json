@@ -44,7 +44,6 @@
     "clientSecret": "クライアントシークレット",
     "clientAuthentication": "クライアント認証",
     "scopes": "スコープ",
-    "scopesHelp": "スコープのチェックを外すと、要求する権限を減らせます。",
     "addToAgent": "このエージェントに追加",
     "reconnect": "再接続",
     "addMcpServer": "MCP サーバーを追加",
@@ -59,6 +58,5 @@
     "reachable": "到達可能",
     "copied": "コピーしました",
     "hideResponse": "レスポンスを非表示",
-    "connectMcpServer": "MCP サーバーを接続",
-    "reconnectName": "{{name}} を再接続"
+    "oauthApp": "OAuth アプリ"
 }

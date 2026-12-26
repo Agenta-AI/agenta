@@ -81,7 +81,7 @@ export const PickerOverlay = ({
                 className={cn(
                     "flex w-[var(--radix-popover-trigger-width)] flex-col gap-0 overflow-hidden p-0",
                     phone
-                        ? "max-h-[85dvh] rounded-b-none rounded-t-xl px-1 pb-[calc(12px+env(safe-area-inset-bottom))] pt-5"
+                        ? "max-h-[85dvh] rounded-b-none rounded-t-xl px-2 pb-[calc(12px+env(safe-area-inset-bottom))] pt-5"
                         : // The height left at the field; the panel scrolls inside it.
                           "max-h-[calc(var(--radix-popover-content-available-height)-16px)]",
                 )}

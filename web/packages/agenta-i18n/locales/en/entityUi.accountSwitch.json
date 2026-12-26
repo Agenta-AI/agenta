@@ -1,15 +1,11 @@
 {
-    "chooseWhose": "Choose whose {{name}} account the agent uses",
-    "eachPersonsOwnNote": "Everyone uses their own {{name}} account.",
-    "oneSharedNote": "Everyone uses the account you pick.",
     "yourAccount": "Your account",
     "yourAccountNote": "The {{name}} account your own runs use",
     "sharedAccount": "Shared account",
     "sharedAccountNote": "Every run uses this account, whoever starts it",
     "useMyDefault": "Use my default",
-    "noAccountYet": "No account yet.",
-    "connectApp": "Connect {{name}}",
-    "noSharedAccountYet": "No shared account yet.",
+    "noAccountYet": "No account yet",
+    "noSharedAccountYet": "No shared account yet",
     "notInProject": "Not in project",
     "accountsUnavailable": "Could not load accounts."
 }

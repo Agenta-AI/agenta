@@ -33,6 +33,7 @@ import {ConfigPane} from "../chat/ConfigPane"
 import {SessionWorkspaceDrawers} from "../chat/SessionWorkspaceDrawers"
 import {useTriggerTestRun} from "../chat/useTriggerTestRun"
 import {useBindProjectContext} from "../context/useBindProjectContext"
+import {PANE_INSET_BLEED} from "../page-layout/pageFrame"
 import {PageLayout} from "../page-layout/PageLayout"
 
 import {AgentBuilderButton} from "./AgentBuilderButton"
@@ -63,7 +64,8 @@ export const AgentConfigurationScreen = ({
     const base = `/w/${workspaceId}/p/${projectId}`
     // "Create with AI" writes in the Builder's composer.
     const prefill = useAtomValue(composerPrefillRequestAtom)
-    const openBuilder = useAgentPageBuilder()?.setOpen
+    const builder = useAgentPageBuilder()
+    const openBuilder = builder?.setOpen
     useEffect(() => {
         if (prefill) openBuilder?.(true)
     }, [prefill, openBuilder])
@@ -189,12 +191,11 @@ export const AgentConfigurationScreen = ({
                         )
                     }
                 >
-                    {/* The pane's 12px inset sits on the page column's line. */}
                     <div
                         className={
                             screen
                                 ? "flex min-h-0 flex-1 flex-col"
-                                : "-mx-3 flex min-h-0 flex-1 flex-col"
+                                : `${PANE_INSET_BLEED} flex min-h-0 flex-1 flex-col`
                         }
                         aria-busy={tab !== "access" && !revisionId && !failed}
                     >
@@ -227,8 +228,8 @@ export const AgentConfigurationScreen = ({
                         </ReportOpenViewItemContext.Provider>
                     </div>
                 </PageLayout>
-                {/* The automation and catalog drawers the tabs open. */}
-                <SessionWorkspaceDrawers />
+                {/* An open Builder pane has its own. */}
+                {builder?.open ? null : <SessionWorkspaceDrawers />}
             </ViewRequestContext.Provider>
         </PaneToastProvider>
     )

@@ -7,7 +7,6 @@ import commonCatalog from "@agenta/i18n/catalogs/common"
 import driveFormCatalog from "@agenta/i18n/catalogs/entityUi.driveForm"
 import {projectIdAtom} from "@agenta/shared/state"
 import {slugifyBase} from "@agenta/shared/utils"
-import {AutosizeTextarea} from "@agenta/ui/composed"
 import {Field, Input} from "@agenta/ui/ui"
 import {useAtomValue} from "jotai"
 
@@ -57,6 +56,7 @@ export const DriveFormDialog = ({mount, onSaved, onClosed}: DriveFormDialogProps
     const save = async () => {
         if (!canSave) return
         setSaving(true)
+        setFailure(null)
         const fields = {name: trimmedName, description: trimmedDescription}
         try {
             const saved = mount
@@ -67,7 +67,7 @@ export const DriveFormDialog = ({mount, onSaved, onClosed}: DriveFormDialogProps
         } catch (cause) {
             const slugTaken = !editing && isConflictError(cause)
             if (slugTaken) setSlugError(t("entityUi.driveForm.slugTaken"))
-            setFailure(slugTaken ? null : t("entityUi.driveForm.saveFailed"))
+            else setFailure(t("entityUi.driveForm.saveFailed"))
         } finally {
             setSaving(false)
         }
@@ -97,7 +97,7 @@ export const DriveFormDialog = ({mount, onSaved, onClosed}: DriveFormDialogProps
                 <div>
                     <Field
                         label={t("entityUi.driveForm.name")}
-                        tooltip={slug ? t("entityUi.driveForm.nameHelp", {slug}) : undefined}
+                        tooltip={t("entityUi.driveForm.nameHelp", {slug: slug || "…"})}
                     >
                         <Input
                             autoFocus={!editing}
@@ -122,8 +122,7 @@ export const DriveFormDialog = ({mount, onSaved, onClosed}: DriveFormDialogProps
                     />
                 </div>
                 <Field label={t("entityUi.driveForm.description")} optional>
-                    <AutosizeTextarea
-                        autoSize={{minRows: 1}}
+                    <Input
                         value={description}
                         onChange={(event) => setDescription(event.target.value)}
                     />

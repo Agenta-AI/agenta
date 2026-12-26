@@ -1,7 +1,7 @@
-import {ErrorBlock} from "@agenta/ui/composed"
+import {LoadErrorBanner} from "@agenta/ui/composed"
 import {PaneBody} from "@agenta/ui/pane"
 
-/** A pane tab whose content did not load. */
+/** A pane tab whose content did not load: one line with Retry over an empty body. */
 export const PaneLoadFailed = ({
     text,
     onRetry,
@@ -12,6 +12,6 @@ export const PaneLoadFailed = ({
     retrying?: boolean
 }) => (
     <PaneBody>
-        <ErrorBlock title={text} onRetry={onRetry} retrying={retrying} />
+        <LoadErrorBanner text={text} onRetry={onRetry} retrying={retrying} />
     </PaneBody>
 )

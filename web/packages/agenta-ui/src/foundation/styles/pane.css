@@ -58,6 +58,17 @@
     background: transparent;
 }
 
+/* A sheet has the title of a dialog. */
+[data-pane-sheet] [data-slot="phone-screen-header"] {
+    height: var(--header-h);
+}
+
+[data-pane-sheet] [data-slot="phone-screen-title"] {
+    font-size: var(--text-title);
+    font-weight: var(--text-title--font-weight);
+    line-height: var(--text-title--line-height);
+}
+
 [data-pane-sheet] [data-slot="pane-footer-row"] {
     padding-block: 0 20px;
 }
@@ -89,12 +100,19 @@
     height: 0;
 }
 
+/* A question whose Save did not work: its toast is over the scrim, and Retry takes the pointer. */
+:has(> [data-slot="alert-dialog-positioner"] > [data-toast-on-top]) [data-pane-toaster] {
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 12px);
+    z-index: 60;
+    pointer-events: auto;
+}
+
 [data-pane-toaster] [data-sonner-toaster][data-y-position][data-x-position] {
     position: absolute;
     right: 0;
     bottom: 0;
     left: 0;
-    width: min(100%, 24rem);
+    width: min(100%, var(--content-md));
     margin-inline: auto;
     transform: none;
 }

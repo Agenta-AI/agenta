@@ -1,14 +1,12 @@
-import {createElement, type ReactNode} from "react"
+import type {ReactNode} from "react"
 
 import {getMessageChildUpdate} from "@agenta/chat/assets"
-import {AgentMark} from "@agenta/chat/dock"
 import {parseTraceTime} from "@agenta/chat/model"
 import {messageCreatedAtAtomFamily} from "@agenta/chat/state"
 import {workflowMolecule} from "@agenta/entities/workflow"
 import {richText, useT} from "@agenta/i18n"
 import builderContextCatalog from "@agenta/i18n/catalogs/builder.context"
 import agentPickerCatalog from "@agenta/i18n/catalogs/entityUi.agentPicker"
-import {IconTile} from "@agenta/ui/composed"
 import type {UIMessage} from "ai"
 import {useAtomValue} from "jotai"
 
@@ -22,7 +20,6 @@ import {
     type PagePart,
 } from "./pageContext"
 import {sentAtLabel} from "./sentAtLabel"
-import {subjectIcon} from "./subjectIcon"
 
 interface SentContext {
     subject: BuilderSubject
@@ -66,10 +63,12 @@ const useSentAt = (message: UIMessage, startedAt: string | null): number | undef
     return typeof stored === "number" ? stored : (turnStart ?? seen)
 }
 
+/** A name in the divider's words. */
+const Name = ({children}: {children: ReactNode}) => <b className="font-medium">{children}</b>
+
 /**
- * The divider over a group: the mark, "About" and the name (an agent by its name alone, any other
- * subject as the chip showed it), then when the group started. A group sent with no subject is
- * "No agent", with no mark.
+ * The divider over a group: "About" and the name (an agent by its name alone, any other subject as
+ * the chip showed it), then when the group started. A group sent with no subject is "No agent".
  */
 export const SentContextDivider = ({
     context,
@@ -91,7 +90,13 @@ export const SentContextDivider = ({
     const at = sentAt ? sentAtLabel(sentAt) : undefined
     if (!context) {
         const none = t("builder.context.noAgent")
-        return <ContextDivider label={none} at={at} fullLabel={at ? `${none} · ${at}` : none} />
+        return (
+            <ContextDivider
+                label={<Name>{none}</Name>}
+                at={at}
+                fullLabel={at ? `${none} · ${at}` : none}
+            />
+        )
     }
     const name =
         context.subject.kind === "agent"
@@ -100,25 +105,12 @@ export const SentContextDivider = ({
               agentSlug ||
               t("entityUi.agentPicker.untitledAgent")
             : text(context.subject, context.page)
-    // The mark of the picked item when there is one, else of the subject.
-    const kind = context.page?.kind === "pick" ? context.page.item.kind : context.subject.kind
-    const mark =
-        kind === "agent" ? (
-            <AgentMark workflowId={agentId} size={16} />
-        ) : (
-            <IconTile size={16} aria-hidden>
-                {createElement(subjectIcon(kind))}
-            </IconTile>
-        )
     const about = t("builder.context.about", {name})
     return (
         <ContextDivider
-            mark={mark}
-            label={richText(about, {
-                name: (words) => <b className="font-medium text-foreground">{words}</b>,
-            })}
+            label={richText(about, {name: (words) => <Name>{words}</Name>})}
             at={at}
-            fullLabel={`${t("builder.context.title")}: ${name}${at ? ` · ${at}` : ""}`}
+            fullLabel={`${about.replace(/<\/?name>/g, "")}${at ? ` · ${at}` : ""}`}
         />
     )
 }

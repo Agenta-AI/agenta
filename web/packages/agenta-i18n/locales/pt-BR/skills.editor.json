@@ -71,8 +71,8 @@
     "readUploadFailed": "Não foi possível ler o envio",
     "fieldInvalid": "Confira o campo {{field}}.",
     "createFailed": "Não foi possível criar a habilidade.",
-    "folderHasFile": "{{dir}} já tem um arquivo chamado {{name}}. Renomeie o arquivo e depois mova-o.",
-    "topLevelHasFile": "O nível superior já tem um arquivo chamado {{name}}. Renomeie o arquivo e depois mova-o.",
+    "folderHasFile": "<code>{{dir}}</code> já tem um arquivo chamado <code>{{name}}</code>. Renomeie o arquivo e depois mova-o.",
+    "topLevelHasFile": "O nível superior já tem um arquivo chamado <code>{{name}}</code>. Renomeie o arquivo e depois mova-o.",
     "created": "Habilidade criada.",
     "issueDescriptionTooLong": "A descrição tem mais de 1.024 caracteres.",
     "noFilesNoDrop": "Adicione os arquivos que esta habilidade usa.",
@@ -90,9 +90,9 @@
     "badPath": "Um caminho de arquivo não é válido. Corrija-o primeiro.",
     "builderManages": "O builder gerencia esta habilidade. Você não pode editá-la.",
     "builtinReadOnly": "Você não pode editar esta habilidade.",
-    "loadFailed": "Não foi possível carregar esta habilidade",
+    "loadFailed": "Não foi possível carregar esta habilidade.",
     "saveFailed": "Não foi possível salvar suas alterações.",
-    "leaveAgentOnly": "Salvar suas alterações nesta habilidade ou descartá-las?",
+    "leaveAgentOnly": "Salvar suas alterações neste rascunho do agente ou descartá-las?",
     "leaveRegistry": "Salvar suas alterações nesta habilidade no registro de habilidades ou descartá-las?",
     "publish": "Publicar no registro de habilidades",
     "publishing": "Publicando",
@@ -145,5 +145,9 @@
     "archiveUsed_other": "{{count}} agentes usam esta habilidade. As execuções deles falham até você restaurá-la.",
     "archiveFailed": "Não foi possível arquivar a habilidade.",
     "restored": "Habilidade restaurada.",
-    "restoreFailed": "Não foi possível restaurar a habilidade."
+    "restoreFailed": "Não foi possível restaurar a habilidade.",
+    "nameNotValid": "Nome inválido",
+    "repoLinkIntro": "Cole o link de um repositório público. Encontramos todas as habilidades nas pastas.",
+    "adding": "Adicionando",
+    "importing": "Importando"
 }

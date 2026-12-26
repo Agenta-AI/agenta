@@ -18,6 +18,7 @@ import {
 import {useConnectionApps} from "../pickers/useConnectionApps"
 import {EventRunPicker} from "../runs/EventRunPicker"
 import {scheduleRunText, usePlaygroundRun} from "../runs/playgroundRun"
+import {runCountShort} from "../runModel"
 import {useRecentAutomationRuns} from "../useAutomationRuns"
 import {useMinuteTick} from "../useMinuteTick"
 
@@ -132,9 +133,10 @@ const RowFrame = ({
         : {kind: "status", tone: "default", label: automationStatusLabel("paused")}
     const toggle = () => void host.actions.setActive(automation, !automation.isActive)
 
+    // On a phone the switch says the state; the view it opens holds every action.
+    const switchOnly = phone && host.canEdit && Boolean(automation.id)
     const end = ((): ListRowEnd | undefined => {
-        // On a phone the switch says the state and changes it.
-        if (phone && host.canEdit && automation.id)
+        if (switchOnly)
             return {
                 kind: "switch",
                 label: text.title,
@@ -152,7 +154,7 @@ const RowFrame = ({
                       kind: "value",
                       text:
                           lastRun.kind === "ran"
-                              ? `${lastRun.when} · ${lastRun.count}`
+                              ? [lastRun.when, lastRun.count].filter(Boolean).join(" · ")
                               : t("automations.editor.never"),
                       badge: paused,
                   }
@@ -191,11 +193,13 @@ const RowFrame = ({
         focusKey: automation.id,
         meta,
         end,
-        menu: {
-            label: t("automations.editor.moreActionsFor", {name: text.title}),
-            ...menu,
-            panel,
-        },
+        menu: switchOnly
+            ? undefined
+            : {
+                  label: t("automations.editor.moreActionsFor", {name: text.title}),
+                  ...menu,
+                  panel,
+              },
     }
     // A viewer has the run history only: the row itself opens nothing.
     return host.canEdit ? (
@@ -208,14 +212,19 @@ const RowFrame = ({
 export type LastRun =
     | {kind: "loading"}
     | {kind: "never"}
-    | {kind: "ran"; when: string; count: string}
+    | {kind: "ran"; when: string; count: string | null}
 
 /** Reads nothing for null: the pane's rows show no last run. */
 export const useLastRun = (automation: Automation | null): LastRun => {
-    const {runs, caption, isLoading} = useRecentAutomationRuns(automation)
+    const {runs, recentCount, counted, isLoading} = useRecentAutomationRuns(automation)
     if (isLoading) return {kind: "loading"}
     const newest = runs[0]
     if (!newest) return {kind: "never"}
     const at = Date.parse(newest.created_at ?? "")
-    return {kind: "ran", when: Number.isFinite(at) ? timeAgo(at) : "—", count: caption}
+    return {
+        kind: "ran",
+        when: Number.isFinite(at) ? timeAgo(at) : "—",
+        // No run in the last 30 days: only the age.
+        count: counted && recentCount > 0 ? runCountShort(recentCount) : null,
+    }
 }

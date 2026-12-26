@@ -1,5 +1,3 @@
-import {useState} from "react"
-
 import {useT} from "@agenta/i18n"
 import automationsEditorCatalog from "@agenta/i18n/catalogs/automations.editor"
 import {ListGroup, ListRow} from "@agenta/ui/composed"
@@ -11,20 +9,16 @@ import {automationStatusLabel, useAutomationText} from "./automationModel"
 /** "On" with its switch. It saves at once, outside the footer's Save. */
 export const AutomationOnRow = ({
     active,
+    switching,
     onChange,
 }: {
     active: boolean
-    /** Resolves when the server answered. */
-    onChange: (next: boolean) => Promise<unknown>
+    /** The server has not answered yet. */
+    switching: boolean
+    onChange: (next: boolean) => void
 }) => {
     const t = useT(automationsEditorCatalog)
     useAutomationText()
-    const [switching, setSwitching] = useState(false)
-    const change = async (next: boolean) => {
-        setSwitching(true)
-        await onChange(next)
-        setSwitching(false)
-    }
     return (
         <ListGroup aria-label={t("automations.editor.state")}>
             <ListRow
@@ -32,14 +26,13 @@ export const AutomationOnRow = ({
                 tooltip={active ? undefined : t("automations.editor.helperPaused")}
                 end={{
                     kind: "control",
-                    badge:
-                        active || switching
-                            ? undefined
-                            : {
-                                  kind: "status",
-                                  tone: "default",
-                                  label: automationStatusLabel("paused"),
-                              },
+                    badge: active
+                        ? undefined
+                        : {
+                              kind: "status",
+                              tone: "default",
+                              label: automationStatusLabel("paused"),
+                          },
                     node: (
                         <span className="flex items-center gap-2">
                             {switching ? (
@@ -53,7 +46,7 @@ export const AutomationOnRow = ({
                                 checked={active}
                                 disabled={switching}
                                 aria-busy={switching || undefined}
-                                onCheckedChange={(next) => void change(next)}
+                                onCheckedChange={onChange}
                                 // The setting, not the action: the switch role says the state.
                                 aria-label={t("automations.editor.on")}
                             />

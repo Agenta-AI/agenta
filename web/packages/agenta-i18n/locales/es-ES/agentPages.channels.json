@@ -1,5 +1,5 @@
 {
-    "addChannel": "Añadir un canal",
-    "connected": "Conectado",
-    "intro": "Las personas chatean con {{agent}} en las apps que usan."
+    "intro": "Las personas escriben a tu agente desde las apps que usan.",
+    "alwaysOn": "Siempre activa",
+    "notSetUp": "Sin configurar"
 }

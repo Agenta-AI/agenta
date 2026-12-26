@@ -1,15 +1,11 @@
 {
-    "chooseWhose": "Choisissez le compte {{name}} que l'agent utilise",
-    "eachPersonsOwnNote": "Chacun utilise son propre compte {{name}}.",
-    "oneSharedNote": "Tout le monde utilise le compte que vous choisissez.",
     "yourAccount": "Votre compte",
     "yourAccountNote": "Le compte {{name}} qu'utilisent vos propres exécutions",
     "sharedAccount": "Compte partagé",
     "sharedAccountNote": "Chaque exécution utilise ce compte, quelle que soit la personne qui la lance",
     "useMyDefault": "Utiliser mon compte par défaut",
-    "noAccountYet": "Aucun compte pour l’instant.",
-    "connectApp": "Connecter {{name}}",
-    "noSharedAccountYet": "Aucun compte partagé pour l’instant.",
+    "noAccountYet": "Aucun compte pour l’instant",
+    "noSharedAccountYet": "Aucun compte partagé pour l’instant",
     "notInProject": "Absent du projet",
     "accountsUnavailable": "Impossible de charger les comptes."
 }

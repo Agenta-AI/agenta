@@ -173,6 +173,7 @@ export {
     useDrillInUI,
     type DrillInUIComponents,
     type GatewayToolsBridge,
+    type RegistrySkillBodyProps,
     type RegistrySkillParams,
     type SkillsBridge,
     type AddSkillsBodyProps,

@@ -50,6 +50,8 @@ export interface GroupLabelSearch {
 export interface GroupLabelProps {
     id?: string
     children: string
+    /** "field": the dark text of a field's label. Default: muted. */
+    tone?: "field"
     /** The text waits for data, or gives its place to the search field (no result). */
     text?: "loading" | "hidden"
     badge?: RowBadge
@@ -64,6 +66,7 @@ export interface GroupLabelProps {
 export function GroupLabel({
     id,
     children,
+    tone,
     text,
     badge,
     help,
@@ -80,7 +83,8 @@ export function GroupLabel({
             <Heading
                 id={id}
                 className={cn(
-                    "m-0 min-w-0 font-[inherit] text-label font-medium text-muted-foreground",
+                    "m-0 min-w-0 font-[inherit] text-label font-medium",
+                    tone === "field" ? "text-foreground" : "text-muted-foreground",
                     // Alone on its line it wraps; beside a control it is cut.
                     (search || action) && "truncate",
                     text && "sr-only",
@@ -94,8 +98,8 @@ export function GroupLabel({
             {text === "hidden" ? null : <span className="min-w-2 flex-1" />}
             {search ? (
                 <SearchInput
-                    size="compact-search"
-                    className={cn("min-w-0", text === "hidden" ? "flex-1" : "w-48")}
+                    size={text === "hidden" ? undefined : "compact-search"}
+                    className={cn("min-w-0", text === "hidden" ? "flex-1" : "w-50")}
                     value={search.value}
                     onValueChange={search.onChange}
                     placeholder={search.placeholder}

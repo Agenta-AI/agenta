@@ -384,12 +384,11 @@ describe("AWS Bedrock", () => {
             false,
         )
 
-        await type(field("Paste your Bedrock API key"), "bedrock-key")
-        await blur(field("Paste your Bedrock API key"))
+        expect(host.querySelector('[role="combobox"]')?.textContent).toContain("us-east-1")
         expect(canSave()).toBe(false)
 
-        await type(field("us-east-1"), "us-east-1")
-        await blur(field("us-east-1"))
+        await type(field("Paste your Bedrock API key"), "bedrock-key")
+        await blur(field("Paste your Bedrock API key"))
         expect(canSave()).toBe(true)
         await act(async () => {
             await saveState?.submit()
@@ -431,7 +430,7 @@ describe("why Save is off", () => {
 
         const probe = deferredProbe()
         await paste(field("Paste your OpenAI API key"), "sk-pasted")
-        expect(saveState?.blocked).toBe("Wait for the key check to save.")
+        expect(saveState?.blocked).toBe("The API key is not checked yet.")
         await probe.resolve(answer("invalid"))
         expect(saveState?.blocked).toBe("The key must work before you save.")
 

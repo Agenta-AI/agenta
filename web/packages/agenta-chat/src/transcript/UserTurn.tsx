@@ -1,6 +1,7 @@
 import {useMemo, type ReactNode} from "react"
 
 import {playgroundInspectorEnabledAtom} from "@agenta/shared/state"
+import {cn} from "@agenta/ui/ui"
 import {useAtomValue} from "jotai"
 
 import {getMessageChildUpdate} from "../assets"
@@ -40,14 +41,20 @@ const UserMessage = ({
     last: boolean
     arrives: boolean
 }) => {
-    const {UserText, Files = AttachmentChips} = useTranscriptHost().parts
+    const {parts: slots, compact} = useTranscriptHost()
+    const {UserText, Files = AttachmentChips} = slots
     // Read in order: each quote, its note, then the message.
     const parts = useMemo(() => quotedMessageParts(text), [text])
     return (
         <TurnFrame from="user" arrives={arrives} live={last}>
             {files.length ? <Files files={files} align="end" /> : null}
             {parts.length ? (
-                <div className="min-w-0 max-w-[88%] rounded-lg bg-secondary px-3 outline outline-transparent -outline-offset-1 py-2 text-body text-foreground wrap-anywhere @[608px]:max-w-[80%]">
+                <div
+                    className={cn(
+                        "min-w-0 max-w-[88%] bg-secondary px-3 outline outline-transparent -outline-offset-1 py-2 text-foreground wrap-anywhere @[608px]:max-w-[80%]",
+                        compact ? "rounded-xl text-body-sm" : "rounded-lg text-body",
+                    )}
+                >
                     <CollapsibleMessageBody stateKey={messageBodyKey(id)}>
                         <div className="flex min-w-0 flex-col gap-2">
                             {parts.map((part, at) =>

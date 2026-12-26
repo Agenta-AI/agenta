@@ -23,13 +23,14 @@ import {
 import {SkeletonBlock} from "../../primitives/skeleton"
 
 import {usePaneLayout} from "./layoutContext"
+import {isNarrowPane} from "./paneMode"
 import type {PaneCrumb, PaneCrumbTitle, PaneLayout} from "./types"
 
-/** How many levels show before the middle ones fold into "…". */
+/** How many levels show before some fold into "…". */
 const visibleLevels = (layout: PaneLayout): number => {
     switch (layout.kind) {
         case "docked":
-            return layout.size === "narrow" ? 2 : 3
+            return 3
         case "page":
             return 4
         case "phone":
@@ -37,12 +38,12 @@ const visibleLevels = (layout: PaneLayout): number => {
     }
 }
 
-/** The first level and the last ones stay; what is between them folds. */
-const foldCrumbs = <T,>(crumbs: readonly T[], max: number) => {
-    if (crumbs.length <= max) return {head: crumbs, folded: [], tail: []}
-    const head = crumbs.slice(0, 1)
-    const tail = crumbs.slice(crumbs.length - Math.max(1, max - 1))
-    return {head, folded: crumbs.slice(1, crumbs.length - tail.length), tail}
+/** The levels between the first one and the last ones fold; with little room, the first one too. */
+const foldCrumbs = <T,>(crumbs: readonly T[], levels: number, last: number, tight: boolean) => {
+    if (crumbs.length <= levels) return {head: crumbs, folded: [], tail: []}
+    const head = crumbs.slice(0, tight ? 0 : 1)
+    const tail = crumbs.slice(-last)
+    return {head, folded: crumbs.slice(head.length, crumbs.length - tail.length), tail}
 }
 
 export const crumbText = (title: PaneCrumbTitle): string | null =>
@@ -63,15 +64,20 @@ export function PaneBreadcrumb({crumbs}: {crumbs: readonly PaneCrumb[]}) {
         observer.observe(box)
         return () => observer.disconnect()
     }, [])
-    // The middle levels fold before the current title gives up room.
+    // Levels fold before the current title gives up room.
     const path = `${width}/${crumbs.map(({key, title}) => crumbText(title) ?? key).join("/")}`
     const [crowded, setCrowded] = useState<string | null>(null)
     useLayoutEffect(() => {
         const title = list.current?.querySelector('[aria-current="page"]')
         if (title && title.scrollWidth > title.clientWidth) setCrowded(path)
     }, [path])
-    const levels = visibleLevels(usePaneLayout())
-    const {head, folded, tail} = foldCrumbs(crumbs, crowded === path ? Math.min(2, levels) : levels)
+    const layout = usePaneLayout()
+    const levels = visibleLevels(layout)
+    const few = Math.min(2, levels)
+    const {head, folded, tail} =
+        crowded === path
+            ? foldCrumbs(crumbs, few, few, true)
+            : foldCrumbs(crumbs, levels, Math.max(1, levels - 1), isNarrowPane(layout))
     // A control of its own (a menu, a name field) cannot be a row of the "…" menu: it stays.
     const inMenu = folded.filter(({title}) => title.kind === "text" || title.kind === "loading")
     const kept = folded.filter((item) => !inMenu.includes(item))
@@ -85,7 +91,7 @@ export function PaneBreadcrumb({crumbs}: {crumbs: readonly PaneCrumb[]}) {
                 {head.map((item, index) => crumb(item, index === 0))}
                 {inMenu.length > 0 ? (
                     <>
-                        <Separator />
+                        {head.length > 0 ? <Separator /> : null}
                         <BreadcrumbItem className="shrink-0">
                             <DropdownMenu>
                                 <DropdownMenuTrigger
@@ -107,8 +113,7 @@ export function PaneBreadcrumb({crumbs}: {crumbs: readonly PaneCrumb[]}) {
                         </BreadcrumbItem>
                     </>
                 ) : null}
-                {kept.map((item) => crumb(item, false))}
-                {tail.map((item) => crumb(item, false))}
+                {[...kept, ...tail].map((item) => crumb(item, false))}
             </BreadcrumbList>
         </Breadcrumb>
     )
@@ -164,9 +169,12 @@ function CrumbTitle({crumb, current}: {crumb: PaneCrumb; current: boolean}) {
                                 )}
                             >
                                 <span className="min-w-0 truncate">{title.text}</span>
-                                <CaretDownIcon aria-hidden className="ag-caret size-3 shrink-0" />
+                                <CaretDownIcon
+                                    aria-hidden
+                                    className="size-3 shrink-0 text-muted-foreground"
+                                />
                             </DropdownMenuTrigger>
-                            <DropdownMenuContent align="start" className="max-h-90">
+                            <DropdownMenuContent align="start" className="max-h-90 w-55">
                                 {title.children}
                             </DropdownMenuContent>
                         </DropdownMenu>
@@ -177,11 +185,20 @@ function CrumbTitle({crumb, current}: {crumb: PaneCrumb; current: boolean}) {
             return (
                 <FullName text={title.text}>
                     {onSelect && !current ? (
-                        <button type="button" onClick={onSelect} className={CRUMB_BUTTON}>
+                        <button
+                            type="button"
+                            onClick={onSelect}
+                            className={cn(CRUMB_BUTTON, title.mono && "font-mono")}
+                        >
                             {title.text}
                         </button>
                     ) : (
-                        <BreadcrumbPage className="h-auto min-w-0 truncate text-label font-normal leading-5 text-foreground">
+                        <BreadcrumbPage
+                            className={cn(
+                                "h-auto min-w-0 truncate text-label font-normal leading-5 text-foreground",
+                                title.mono && "font-mono",
+                            )}
+                        >
                             {title.text}
                         </BreadcrumbPage>
                     )}

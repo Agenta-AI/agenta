@@ -34,6 +34,7 @@ export function MessageComposer({
                 onChange={(e) =>
                     onChange(setScheduleMessage(inputsText, e.target.value, isChat, primaryKey))
                 }
+                className="min-h-22"
                 autoSize={{minRows: 3, maxRows: 8}}
                 disabled={disabled}
             />

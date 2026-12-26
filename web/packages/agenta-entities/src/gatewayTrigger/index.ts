@@ -73,7 +73,6 @@ export {
     triggerSubscriptionsResponseSchema,
 } from "./core"
 export {
-    describeCron,
     MIN_CRON_INTERVAL_MINUTES,
     nextCronRuns,
     smallestCronGapMinutes,
@@ -86,10 +85,8 @@ export {
     cronToBuilder,
     describeSchedule,
     defaultBuilderState,
-    describeCadence,
     formatNextRun,
     nextRunTime,
-    suggestScheduleName,
     summarizeSchedule,
     timesFormCleanGrid,
     DEFAULT_TIME,

@@ -47,8 +47,8 @@ export type PaneLoad<T> =
     | {kind: "ready"; value: T}
 
 export type PaneCrumbTitle =
-    /** `hidden`: on a phone the title is for screen readers only (the root of Configuration). */
-    | {kind: "text"; text: string; hidden?: boolean}
+    /** `mono`: the title is a name of code (an environment variable). */
+    | {kind: "text"; text: string; mono?: boolean}
     | {kind: "loading"}
     /** The crumb opens a menu; `children` are `DropdownMenuItem` rows. */
     | {kind: "menu"; text: string; label: string; children: ReactNode}
@@ -67,7 +67,8 @@ export interface PaneAction {
     key: string
     label: string
     icon: ReactNode
-    display: "icon" | "button"
+    /** "status": what runs now, as a badge with a spinner and no press. */
+    display: "icon" | "button" | "status"
     onSelect: () => void
     pressed?: boolean
     busy?: boolean

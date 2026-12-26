@@ -3,7 +3,7 @@ import {memo, useEffect, type ReactNode} from "react"
 import {useT} from "@agenta/i18n"
 import navigationCatalog from "@agenta/i18n/catalogs/navigation"
 import commandPaletteCatalog from "@agenta/i18n/catalogs/shell.commandPalette"
-import {EmptyBlock, LoadingButton} from "@agenta/ui/composed"
+import {EmptyBlock, IconTile, LoadingButton} from "@agenta/ui/composed"
 import {
     CommandDialog,
     CommandEmpty,
@@ -12,6 +12,7 @@ import {
     CommandItem,
     CommandList,
     CommandSeparator,
+    CommandShortcut,
     SkeletonBlock,
 } from "@agenta/ui/ui"
 import {MagnifyingGlass, WarningCircle} from "@phosphor-icons/react"
@@ -113,14 +114,16 @@ const CommandPalette = ({
                 loading={loading}
                 autoFocus
             />
-            <CommandList>
+            <CommandList className="mt-3">
                 {shown.length > 0 ? null : failed ? (
-                    <div role="alert" className="flex items-center gap-2 p-1 pl-3 text-label">
-                        <WarningCircle aria-hidden size={16} className="shrink-0" />
+                    <div role="alert" className="m-1 flex h-9 items-center gap-2 px-2 text-body">
+                        <IconTile aria-hidden>
+                            <WarningCircle />
+                        </IconTile>
                         <span className="min-w-0 flex-1 truncate">{failed.text}</span>
                         <LoadingButton
                             variant="ghost"
-                            size="sm"
+                            size="compact"
                             loading={failed.retrying}
                             onClick={failed.onRetry}
                         >
@@ -134,8 +137,8 @@ const CommandPalette = ({
                         aria-label={t("shell.commandPalette.searching")}
                         className="p-1"
                     >
-                        {["w-40", "w-28", "w-48"].map((width) => (
-                            <span key={width} className="flex h-8 items-center px-2">
+                        {["w-40", "w-28", "w-48", "w-36"].map((width) => (
+                            <span key={width} className="mt-0.5 flex h-9 items-center px-2">
                                 <SkeletonBlock className={`h-3 ${width}`} />
                             </span>
                         ))}
@@ -161,6 +164,7 @@ const CommandPalette = ({
                                     key={entry.key}
                                     // Keys, not labels: two sessions can share a name.
                                     value={`${group.key}:${entry.key}`}
+                                    className="min-h-9 text-body leading-5"
                                     onSelect={() => pick(entry)}
                                 >
                                     {entry.icon ? (
@@ -171,9 +175,9 @@ const CommandPalette = ({
                                     <span className="min-w-0 flex-1 truncate">{entry.label}</span>
                                     {entry.hint ? (
                                         // Capped, or on a phone the agent name ate the session's title.
-                                        <span className="ml-auto max-w-[40%] shrink-0 truncate text-meta text-muted-foreground">
+                                        <CommandShortcut className="max-w-[40%] shrink-0 truncate text-label font-normal tracking-normal group-data-[selected=true]/command-item:text-muted-foreground">
                                             {entry.hint}
-                                        </span>
+                                        </CommandShortcut>
                                     ) : null}
                                 </CommandItem>
                             ))}

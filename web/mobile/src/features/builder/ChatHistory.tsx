@@ -45,7 +45,10 @@ export const ChatHistory = ({
             <ChatHistoryList
                 rows={list.rows}
                 // A new search with no rows on screen yet loads, rather than saying nothing matches.
-                pending={list.pending || (list.refreshing && list.rows.length === 0)}
+                pending={
+                    list.pending ||
+                    (list.rows.length === 0 && (list.refreshing || query !== search))
+                }
                 searching={list.refreshing}
                 failed={list.failed}
                 retrying={list.retrying}

@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 /**
- * The Channels page of an agent (A07, A08): connected channels first, then the ones to add.
- * "Manage" and "Connect" open the production views in place under "Channels › <platform>", and
- * "Channels" in the breadcrumb returns to the list. API and Embed open the same way.
+ * The Channels page of an agent: one list, the connected channels first, then API and Embed.
+ * A row opens the production view in place under "Channels › <platform>", and "Channels" in the
+ * breadcrumb returns to the list.
  */
 import React, {act} from "react"
 
@@ -34,6 +34,13 @@ import {
     telegramRevoked,
 } from "../../src/channels/storyFixtures"
 import type {ChannelConnections} from "../../src/channels/types"
+
+// The pane watches its size; jsdom has no ResizeObserver.
+globalThis.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+}
 
 let root: Root
 let container: HTMLDivElement
@@ -67,52 +74,32 @@ const render = async (connections: ChannelConnections, extra = {}) => {
     )
 }
 
-const row = (platform: string) =>
-    container.querySelector<HTMLElement>(`[data-testid="agent-channels-${platform}"]`)!
-const groups = () => [...container.querySelectorAll("h2, h3")].map((h) => h.textContent)
-// A desktop row names its problem beside the platform name.
-const problem = (platform: string) => row(platform).querySelector(".text-warning")?.textContent
-// A desktop row to add draws a "+" that says what it does.
-const connectMark = (platform: string) =>
-    row(platform).querySelector('[role="img"]')?.getAttribute("aria-label")
+const row = (channel: string) =>
+    container.querySelector<HTMLElement>(`[data-focus-key="${channel}"]`)!
+const press = (channel: string) => row(channel).querySelector<HTMLElement>("[data-row-press]")!
+const order = () =>
+    [...container.querySelectorAll("[data-focus-key]")].map((el) =>
+        el.getAttribute("data-focus-key"),
+    )
 
 describe("AgentChannelsView", () => {
-    it("lists the connected channel first and the others under Add a channel", async () => {
+    it("lists every channel in one group, the connected one first", async () => {
         await render({...EMPTY_CONNECTIONS, slack: slackHere})
-        expect(container.textContent).toContain(
-            `Let people chat with ${AGENT_NAME} in the apps they use.`,
-        )
-        expect(groups()).toEqual(["Connected", "Add a channel"])
-        expect(problem("slack")).toBeUndefined()
-        // Every desktop row is one button; a channel to add draws a "+" named Connect.
-        expect(row("slack").getAttribute("role")).toBe("button")
-        expect(connectMark("slack")).toBeUndefined()
-        expect(row("telegram").getAttribute("role")).toBe("button")
-        expect(connectMark("telegram")).toBe("Connect")
+        expect(container.querySelectorAll("h2, h3")).toHaveLength(0)
+        expect(order()[0]).toBe("slack")
+        expect(row("slack").textContent).not.toContain("Not connected")
+        expect(row("telegram").textContent).toContain("Not connected")
     })
 
-    it("says your agent while the agent name is not known", async () => {
-        await render(EMPTY_CONNECTIONS, {agentName: undefined})
-        expect(container.textContent).toContain(
-            "Let people chat with your agent in the apps they use.",
-        )
-    })
-
-    it("shows only Add a channel when nothing is connected", async () => {
-        await render(EMPTY_CONNECTIONS)
-        expect(groups()).toEqual(["Add a channel"])
-    })
-
-    it("names the problem of a broken channel and says to reconnect", async () => {
+    it("marks a broken channel", async () => {
         await render({...EMPTY_CONNECTIONS, slack: slackRevoked})
-        expect(problem("slack")).toContain("reconnect")
+        expect(row("slack").textContent).toContain("Needs attention")
     })
 
     it("marks a channel whose bot was removed from a chat, and opens its manage view", async () => {
         await render({...EMPTY_CONNECTIONS, telegram: telegramBotRemoved})
-        expect(problem("telegram")).toContain("Bot removed")
-        expect(problem("telegram")).not.toContain("reconnect")
-        await act(async () => row("telegram").click())
+        expect(row("telegram").textContent).toContain("Needs attention")
+        await act(async () => press("telegram").click())
         expect(container.querySelector('[data-testid="inner-view"]')?.textContent).toBe("telegram")
     })
 
@@ -128,7 +115,7 @@ describe("AgentChannelsView", () => {
                 teams: [],
             },
         })
-        expect(problem("slack")).toContain("reconnect")
+        expect(row("slack").textContent).toContain("Needs attention")
     })
 
     it("lists a platform with a working connection as connected even when a link is pending", async () => {
@@ -143,9 +130,9 @@ describe("AgentChannelsView", () => {
                 teams: [],
             },
         })
-        expect(groups()).toEqual(["Connected", "Add a channel"])
-        expect(problem("telegram")).toBeTruthy()
-        await act(async () => row("telegram").click())
+        expect(order()[0]).toBe("telegram")
+        expect(row("telegram").textContent).toContain("Needs attention")
+        await act(async () => press("telegram").click())
         // The existing connection's manage view, not the hosted setup.
         expect(container.querySelector('[data-testid="inner-view"]')?.textContent).toBe("telegram")
         expect(container.querySelector("nav")?.textContent).toContain("Telegram")
@@ -154,8 +141,8 @@ describe("AgentChannelsView", () => {
 
     it("opens the manage view in place and returns with the breadcrumb", async () => {
         await render({...EMPTY_CONNECTIONS, slack: slackHere})
-        row("slack").focus()
-        await act(async () => row("slack").click())
+        press("slack").focus()
+        await act(async () => press("slack").click())
         expect(container.querySelector('[data-testid="agent-channels-open-view"]')).not.toBeNull()
         expect(container.querySelector("nav")?.textContent).toContain("Channels")
         expect(container.querySelector("nav")?.textContent).toContain("Slack")
@@ -166,14 +153,14 @@ describe("AgentChannelsView", () => {
         crumb.focus()
         await act(async () => crumb.click())
         expect(container.querySelector('[data-testid="agent-channels-open-view"]')).toBeNull()
-        expect(document.activeElement).toBe(row("slack"))
-        expect(groups()).toEqual(["Connected", "Add a channel"])
+        expect(document.activeElement).toBe(press("slack"))
+        expect(order()[0]).toBe("slack")
     })
 
     it("on a phone covers the screen, keeps focus inside, and Escape goes back to the list", async () => {
         phone.value = true
         await render({...EMPTY_CONNECTIONS, slack: slackHere}, {page: true})
-        await act(async () => row("slack").click())
+        await act(async () => press("slack").click())
         const layer = document.querySelector<HTMLElement>(
             '[data-testid="agent-channels-open-view-phone"]',
         )!
@@ -184,23 +171,18 @@ describe("AgentChannelsView", () => {
             layer.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true}))
         })
         expect(document.querySelector('[data-testid="agent-channels-open-view-phone"]')).toBeNull()
-        expect(groups()).toEqual(["Connected", "Add a channel"])
+        expect(order()[0]).toBe("slack")
     })
 
-    it("lists API and Embed after the channels to add, and opens each in place", async () => {
+    it("lists API and Embed after the channels, and opens each in place", async () => {
         const embed = vi.fn(({connectionId}: {connectionId: string | null}) => (
             <div data-testid="embed-view">{connectionId ?? "list"}</div>
         ))
         await render(EMPTY_CONNECTIONS, {api: <div data-testid="api-view" />, embed})
-        const rows = [...container.querySelectorAll("[data-testid^=agent-channels-]")].map((el) =>
-            el.getAttribute("data-testid"),
-        )
-        expect(rows.slice(-2)).toEqual(["agent-channels-api", "agent-channels-embed"])
-        expect(row("api").getAttribute("role")).toBe("button")
-        expect(row("api").textContent).toContain("Always on for saved versions")
-        expect(row("embed").textContent).toContain("A chat on your website")
+        expect(order().slice(-2)).toEqual(["api", "embed"])
+        expect(row("api").textContent).toContain("Always on")
 
-        await act(async () => row("api").click())
+        await act(async () => press("api").click())
         let view = container.querySelector('[data-testid="agent-channels-open-view"]')!
         expect(container.querySelector("nav")?.textContent).toContain("API")
         expect(view.querySelector('[data-testid="api-view"]')).not.toBeNull()
@@ -209,7 +191,7 @@ describe("AgentChannelsView", () => {
         ) as HTMLButtonElement
         await act(async () => crumb.click())
 
-        await act(async () => row("embed").click())
+        await act(async () => press("embed").click())
         view = container.querySelector('[data-testid="agent-channels-open-view"]')!
         expect(container.querySelector("nav")?.textContent).toContain("Embed")
         expect(view.querySelector('[data-testid="embed-view"]')?.textContent).toBe("list")
@@ -217,14 +199,24 @@ describe("AgentChannelsView", () => {
 
     it("lists neither API nor Embed when the host does not give them", async () => {
         await render(EMPTY_CONNECTIONS)
-        expect(container.querySelector('[data-testid="agent-channels-api"]')).toBeNull()
-        expect(container.querySelector('[data-testid="agent-channels-embed"]')).toBeNull()
+        expect(row("api")).toBeNull()
+        expect(row("embed")).toBeNull()
+    })
+
+    it("says which embeds the agent has once they are known", async () => {
+        const embed = () => null
+        await render(EMPTY_CONNECTIONS, {embed})
+        expect(row("embed").textContent).toBe("Embed")
+        await render(EMPTY_CONNECTIONS, {embed, embedNames: []})
+        expect(row("embed").textContent).toContain("Not set up")
+        await render(EMPTY_CONNECTIONS, {embed, embedNames: ["Help center"]})
+        expect(row("embed").textContent).toContain("Help center")
     })
 
     it("on a phone opens API over the screen", async () => {
         phone.value = true
         await render(EMPTY_CONNECTIONS, {page: true, api: <div data-testid="api-view" />})
-        await act(async () => row("api").click())
+        await act(async () => press("api").click())
         const layer = document.querySelector<HTMLElement>(
             '[data-testid="agent-channels-open-view-phone"]',
         )!
@@ -236,20 +228,18 @@ describe("AgentChannelsView", () => {
         await render(EMPTY_CONNECTIONS, {...extra, loading: true})
         expect(row("api")).not.toBeNull()
         expect(row("embed")).not.toBeNull()
-        expect(container.querySelector('[data-testid="agent-channels-slack"]')).toBeNull()
+        expect(row("slack")).toBeNull()
         await render(EMPTY_CONNECTIONS, {...extra, loadError: "Could not load channels"})
-        expect(container.textContent).toContain("Try again")
-        await act(async () => row("api").click())
+        expect(container.textContent).toContain("Retry")
+        await act(async () => press("api").click())
         expect(container.querySelector('[data-testid="api-view"]')).not.toBeNull()
     })
 
-    it("shows skeleton rows while loading and Try again on a load error", async () => {
+    it("shows skeleton rows while loading and Retry on a load error", async () => {
         await render(EMPTY_CONNECTIONS, {loading: true})
-        // The heading of the rows to add stays; its rows are skeletons, no platform yet.
-        expect(groups()).toEqual(["Add a channel"])
-        expect(container.querySelector('[data-testid="agent-channels-slack"]')).toBeNull()
+        expect(row("slack")).toBeNull()
         await render(EMPTY_CONNECTIONS, {loadError: "Could not load channels"})
         expect(container.textContent).toContain("Could not load channels")
-        expect(container.textContent).toContain("Try again")
+        expect(container.textContent).toContain("Retry")
     })
 })

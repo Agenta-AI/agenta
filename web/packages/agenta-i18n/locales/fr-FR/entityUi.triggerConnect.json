@@ -1,6 +1,6 @@
 {
     "addAppTrigger": "Ajouter un déclencheur d’application",
-    "searchIntegrations": "Rechercher des intégrations…",
+    "searchIntegrations": "Rechercher des intégrations",
     "connectTo": "Se connecter à {{name}}",
     "name": "Nom",
     "namePlaceholder": "par ex. Mon compte {{name}}",
@@ -12,11 +12,11 @@
     "addAccount": "Ajouter un compte",
     "connectFirst": "Connectez d’abord {{name}}",
     "noAppsMatch": "Aucune application ne correspond à « {{query}} »",
-    "loadAppsFailed": "Impossible de charger les applications",
-    "loadConnectionsFailed": "Impossible de charger vos connexions",
+    "loadAppsFailed": "Impossible de charger les applications.",
+    "loadConnectionsFailed": "Impossible de charger vos connexions.",
     "nameMissing": "Donnez un nom à cette connexion.",
     "signInHint": "Connecter ouvre la connexion à {{name}} dans une nouvelle fenêtre.",
-    "signInOpen": "Terminez la connexion à {{name}} dans la fenêtre ouverte.",
+    "signInOpen": "Terminez la connexion à {{name}} dans la fenêtre qui s’est ouverte.",
     "connectFailed": "Impossible de se connecter à {{name}}.",
     "tryAnotherName": "Essayez un autre nom."
 }

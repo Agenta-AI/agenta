@@ -57,5 +57,5 @@ it.each([
     [1512, 1],
 ])("at %ipx", (width, count) => {
     showAt(width)
-    expect(screen.queryAllByLabelText("Cards")).toHaveLength(count)
+    expect(screen.queryAllByLabelText("Show as cards")).toHaveLength(count)
 })

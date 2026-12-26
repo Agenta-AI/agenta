@@ -6,6 +6,7 @@ import {
     useMemo,
     useRef,
     useState,
+    type ReactNode,
 } from "react"
 
 import {Editor} from "@agenta/editor/editor"
@@ -26,6 +27,7 @@ import {
     CaretLeft,
     CaretRight,
     Check,
+    Minus,
     MinusCircle,
     Plus,
     SlidersHorizontal,
@@ -101,8 +103,8 @@ interface Props {
     jsonMode?: boolean
     /**
      * What the optional-fields collapse calls itself, given the count. Defaults to
-     * "Optional (N)" — a host whose optional fields are something more specific than "fields"
-     * (event filters, say) passes its own wording.
+     * A host whose optional fields are something more specific than "fields" (event filters) passes
+     * its own words, and gets an "add" button in place of the "Optional (N)" heading.
      */
     optionalLabel?: (count: number) => string
     /** Render optional fields inline instead of behind an "Optional (N)" collapse. */
@@ -460,60 +462,68 @@ const SchemaForm = forwardRef<SchemaFormHandle, Props>(
 
                         {/* The collapse de-emphasizes optional EXTRAS below required fields; with no
                     required fields there is nothing to de-emphasize, so render inline. */}
-                        {flat || requiredFields.length === 0
-                            ? optionalFields.map((field) => (
-                                  <SchemaFormField
-                                      key={field.name}
-                                      field={field}
-                                      disabled={disabled}
-                                  />
-                              ))
-                            : optionalFields.length > 0 && (
-                                  <Accordion type="multiple" variant="ghost" className="-mx-4">
-                                      <AccordionItem value="optional">
-                                          {/* Caret at the end, so the row reads label-first like
+                        {flat || requiredFields.length === 0 ? (
+                            optionalFields.map((field) => (
+                                <SchemaFormField
+                                    key={field.name}
+                                    field={field}
+                                    disabled={disabled}
+                                />
+                            ))
+                        ) : optionalFields.length === 0 ? null : optionalLabel ? (
+                            <OptionalFields label={optionalLabel(optionalFields.length)}>
+                                {optionalFields.map((field) => (
+                                    <SchemaFormField
+                                        key={field.name}
+                                        field={field}
+                                        disabled={disabled}
+                                    />
+                                ))}
+                            </OptionalFields>
+                        ) : (
+                            <Accordion type="multiple" variant="ghost" className="-mx-4">
+                                <AccordionItem value="optional">
+                                    {/* Caret at the end, so the row reads label-first like
                                               every other heading in this form. The sliders name
                                               what is behind it: extras that tune the event, not
                                               more of the fields above. */}
-                                          <AccordionTrigger
-                                              caret="end"
-                                              className="items-center gap-1.5 py-2 text-meta"
-                                          >
-                                              <span className="flex h-[22px] shrink-0 items-center">
-                                                  <SlidersHorizontal
-                                                      aria-hidden
-                                                      size={13}
-                                                      className="text-muted-foreground"
-                                                  />
-                                              </span>
-                                              <span className="text-meta text-muted-foreground">
-                                                  {optionalLabel
-                                                      ? optionalLabel(optionalFields.length)
-                                                      : t("entityUi.schemaForm.optionalCount", {
-                                                            count: optionalFields.length,
-                                                        })}
-                                              </span>
-                                          </AccordionTrigger>
-                                          {/* forceMount: collapsed fields must stay registered
+                                    <AccordionTrigger
+                                        caret="end"
+                                        className="items-center gap-1.5 py-2 text-meta"
+                                    >
+                                        <span className="flex h-[22px] shrink-0 items-center">
+                                            <SlidersHorizontal
+                                                aria-hidden
+                                                size={13}
+                                                className="text-muted-foreground"
+                                            />
+                                        </span>
+                                        <span className="text-meta text-muted-foreground">
+                                            {t("entityUi.schemaForm.optionalCount", {
+                                                count: optionalFields.length,
+                                            })}
+                                        </span>
+                                    </AccordionTrigger>
+                                    {/* forceMount: collapsed fields must stay registered
                                               (schema defaults) — an untouched submit would
                                               silently drop every collapsed default otherwise. */}
-                                          <AccordionContent
-                                              forceMount
-                                              className="data-[state=closed]:hidden"
-                                          >
-                                              <div className="flex flex-col gap-4">
-                                                  {optionalFields.map((field) => (
-                                                      <SchemaFormField
-                                                          key={field.name}
-                                                          field={field}
-                                                          disabled={disabled}
-                                                      />
-                                                  ))}
-                                              </div>
-                                          </AccordionContent>
-                                      </AccordionItem>
-                                  </Accordion>
-                              )}
+                                    <AccordionContent
+                                        forceMount
+                                        className="data-[state=closed]:hidden"
+                                    >
+                                        <div className="flex flex-col gap-4">
+                                            {optionalFields.map((field) => (
+                                                <SchemaFormField
+                                                    key={field.name}
+                                                    field={field}
+                                                    disabled={disabled}
+                                                />
+                                            ))}
+                                        </div>
+                                    </AccordionContent>
+                                </AccordionItem>
+                            </Accordion>
+                        )}
                     </div>
                 )}
             </Form>
@@ -980,6 +990,28 @@ function ChoiceCards({
                 </div>
                 {options.length < 9 && <DigitBadge digit={options.length + 1} />}
             </div>
+        </div>
+    )
+}
+
+/** "+ Add optional filters (2)". The fields stay mounted, so their defaults are in the values. */
+function OptionalFields({label, children}: {label: string; children: ReactNode}) {
+    const [open, setOpen] = useState(false)
+    const Icon = open ? Minus : Plus
+    return (
+        <div className="flex flex-col gap-4">
+            <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                aria-expanded={open}
+                onClick={() => setOpen(!open)}
+                className="-my-1 -ml-1 gap-1.5 self-start px-2"
+            >
+                <Icon aria-hidden className="size-3.5" />
+                {label}
+            </Button>
+            <div className={open ? "flex flex-col gap-4" : "hidden"}>{children}</div>
         </div>
     )
 }

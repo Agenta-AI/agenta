@@ -17,6 +17,5 @@
     "oldFormat": "Formato antiguo",
     "oldFormatFix": "Quítala y vuelve a añadir cada cuenta.",
     "accountNameAddHelp": "El agente elige la cuenta por este nombre.",
-    "oldFormatConvert": "Convertir",
-    "oldFormatConvertHint": "Conviértela para definir un permiso por herramienta."
+    "oldFormatConvert": "Convertir"
 }

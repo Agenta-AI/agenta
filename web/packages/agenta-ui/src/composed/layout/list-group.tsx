@@ -103,8 +103,8 @@ function ListGroupBox({
                         : cn(
                               PART.group,
                               // One line of help is a muted block, not a boxed row.
-                              "has-[>*>[data-slot=empty-row]]:bg-muted has-[>*>[data-slot=empty-row]]:shadow-none",
-                              "has-[>*>[data-fold]>[data-slot=empty-row]]:bg-muted has-[>*>[data-fold]>[data-slot=empty-row]]:shadow-none",
+                              "has-[>*>[data-slot=empty-row]]:shadow-none",
+                              "has-[>*>[data-fold]>[data-slot=empty-row]]:shadow-none",
                           ),
                 )}
             >

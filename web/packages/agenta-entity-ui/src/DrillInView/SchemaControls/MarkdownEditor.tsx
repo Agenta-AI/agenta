@@ -70,6 +70,8 @@ export interface MarkdownEditorProps {
     toolbarContainer?: HTMLElement | null
     /** "end": the tools sit at the end of the host's row. */
     toolbarAlign?: "start" | "end"
+    /** "field": the few tools of a text box in a form. */
+    toolbarVariant?: "document" | "field"
     /** Shown while the editor loads, in place of the bar and the text. */
     loadingSkeleton?: ReactNode
     /** Fires once the Lexical editor has taken the requested view (the first paint may precede it). */
@@ -206,6 +208,7 @@ export function MarkdownEditor({
     view,
     toolbarContainer,
     toolbarAlign,
+    toolbarVariant,
     loadingSkeleton,
     onViewApplied,
     grow = false,
@@ -279,12 +282,16 @@ export function MarkdownEditor({
     )
 
     const tools = (
-        <MarkdownToolbar disabled={Boolean(disabled) || markdownView} align={toolbarAlign} />
+        <MarkdownToolbar
+            disabled={Boolean(disabled) || markdownView}
+            align={toolbarAlign}
+            variant={toolbarVariant}
+        />
     )
     const toolbar =
         toolbarContainer === undefined ? (
             // The style button's own inset puts its label on the text's edge.
-            <div className="flex min-h-10 shrink-0 items-center border-0 border-b border-solid border-border-muted px-1 py-1.5">
+            <div className="flex shrink-0 items-center border-0 border-b border-solid border-border-muted px-1.5 pb-1 pt-2">
                 {tools}
             </div>
         ) : toolbarContainer ? (

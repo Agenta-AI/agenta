@@ -4,11 +4,10 @@
  * Each tag is one event field the user can drop into the instruction as a pill. The pill is
  * stored as a selector into the dispatcher's event context: `$.event.attributes.<key>`.
  */
-import {humanizeActionKey} from "@agenta/shared/utils"
-
 import {selectorPath} from "./selectorPreview"
 
 const EVENT_ATTRIBUTES = "$.event.attributes"
+const WRAPPERS = new Set(["data", "payload"])
 
 export interface EventField {
     key: string
@@ -18,10 +17,16 @@ export interface EventField {
     description: string | null
 }
 
-/** `["data", "createdBy"]` → "Data created by". Splits camelCase, then `humanizeActionKey`. */
+const words = (path: string[]) =>
+    path
+        .map((segment) => segment.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/_+/g, " "))
+        .join(" ")
+        .trim()
+        .toLowerCase()
+
+/** `["data", "createdBy"]` → "created by": the object that only wraps the event is left out. */
 export function fieldLabel(path: string[]): string {
-    const words = path.map((segment) => segment.replace(/([a-z0-9])([A-Z])/g, "$1_$2")).join("_")
-    return humanizeActionKey(words)
+    return words(path.length > 1 && WRAPPERS.has(path[0]) ? path.slice(1) : path)
 }
 
 // Dot form only for a name the backend's JSONPath parser reads: a digit cannot come first.
@@ -69,12 +74,18 @@ function field(path: string[], property: Record<string, unknown>): EventField {
 /**
  * One field per property of `payload.properties`, in schema order. An object with its own
  * `properties` gives one field per child, labelled with the object's name first; deeper
- * objects and arrays are one field.
+ * objects and arrays are one field. Two fields with the same label both show their whole path.
  */
 export function eventFieldsFromSchema(payloadSchema: unknown): EventField[] {
-    return propertiesOf(payloadSchema).flatMap(([key, property]) => {
+    const fields = propertiesOf(payloadSchema).flatMap(([key, property]) => {
         const children = property.type === "object" ? propertiesOf(property) : []
         if (!children.length) return [field([key], property)]
         return children.map(([child, value]) => field([key, child], value))
     })
+    const labels = fields.map(({label}) => label)
+    return fields.map((each) =>
+        labels.indexOf(each.label) === labels.lastIndexOf(each.label)
+            ? each
+            : {...each, label: words(each.key.split("."))},
+    )
 }

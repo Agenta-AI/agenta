@@ -1,6 +1,5 @@
 {
     "openaiCompatibleEndpoint": "Endpoint compatible con OpenAI",
-    "secretNote": "Este secreto se cifrará en tránsito y en reposo.",
     "nameLabel": "Nombre",
     "namePlaceholder": "Introduce un nombre único",
     "apiKeyLabel": "Clave de API",
@@ -22,7 +21,6 @@
     "accessKeyPlaceholder": "Introduce la clave de acceso secreta",
     "sessionTokenLabel": "Token de sesión",
     "sessionTokenPlaceholder": "Introduce el token de sesión",
-    "apiKeyLabelCustom": "Clave de API (si el endpoint la requiere)",
     "protocolLabel": "Protocolo",
     "protocolOpenai": "Compatible con OpenAI",
     "protocolAnthropic": "Anthropic Messages"

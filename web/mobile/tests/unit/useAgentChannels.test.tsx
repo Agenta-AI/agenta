@@ -78,7 +78,7 @@ describe("useAgentChannels", () => {
         await act(async () => root.render(<Probe />))
         await act(async () => vi.advanceTimersByTimeAsync(1000))
         expect(latest.loading).toBe(false)
-        expect(latest.loadError).toBe("Could not load Channels. Try again.")
+        expect(latest.loadError).toBe("Could not load channels.")
 
         await act(async () => vi.advanceTimersByTimeAsync(60_000))
         expect(reload).toHaveBeenCalledTimes(2)

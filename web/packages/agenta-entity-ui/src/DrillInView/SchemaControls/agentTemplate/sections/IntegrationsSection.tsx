@@ -5,7 +5,6 @@ import {PlugsIcon} from "@phosphor-icons/react"
 import {distinctIntegrationRows, type IntegrationRow} from "../../toolUtils"
 import {IntegrationName, IntegrationRows, type IntegrationRowsProps} from "../IntegrationRows"
 import {describeTool} from "../itemDescriptors"
-import {selectPlainTools} from "../toolSelection"
 
 import type {AgentTemplateT, SectionResult} from "./types"
 
@@ -17,6 +16,8 @@ export interface IntegrationsSectionParams {
     openAddIntegration: (() => void) | undefined
     tools: unknown[]
     integrationRows: IntegrationRow[]
+    /** Function and built-in tools, by their place in `tools`. */
+    otherTools: readonly number[]
     toolStatusFor: IntegrationRowsProps["statusFor"]
     gatewayToolsEnabled: boolean
     openIntegrationRow: (row: IntegrationRow) => void
@@ -34,13 +35,13 @@ export const integrationsSection = ({
     openAddIntegration,
     tools,
     integrationRows,
+    otherTools,
     toolStatusFor,
     gatewayToolsEnabled,
     openIntegrationRow,
     openToolItem,
     askRemoveIntegration,
 }: IntegrationsSectionParams): SectionResult => {
-    const otherTools = selectPlainTools(tools, integrationRows)
     const empty = integrationRows.length + otherTools.length === 0
     const onAdd = disabled ? undefined : openAddIntegration
     if (!hasTools || (empty && !openAddIntegration)) return false

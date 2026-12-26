@@ -1,8 +1,5 @@
 {
     "back": "Atrás",
-    "bodyAgent": "Todos en {{project}} podrán ejecutar este agente y hacer que use sus cuentas conectadas: {{accounts}}.",
-    "bodyAgentNoAccounts": "Todos en {{project}} podrán ver y ejecutar este agente.",
-    "bodyAgentNoAccountsDrive": "Todos en {{project}} podrán ver y ejecutar este agente, y abrir los archivos de su volumen.",
     "bodySession": "Verán todo lo de este chat, y cualquiera que pueda enviar puede hacer que el agente use sus cuentas conectadas: {{accounts}}.",
     "bodySessionNoAccounts": "Verán todo lo de este chat.",
     "personalAccount": "La cuenta de {{account}} de cada persona",
@@ -10,5 +7,12 @@
     "titleAgent": "¿Compartir {{agent}} con el proyecto?",
     "titlePeople": "¿Compartir con {{names}}?",
     "titleProject": "¿Compartir con todos en {{project}}?",
-    "bodyAgentDrive": "Todos en {{project}} podrán ejecutar este agente, hacer que use sus cuentas conectadas ({{accounts}}) y abrir los archivos de su volumen."
+    "bodyAgent_one": "Los miembros pueden ejecutar este agente con su cuenta compartida de {{accounts}}.",
+    "bodyAgent_other": "Los miembros pueden ejecutar este agente con sus cuentas compartidas de {{accounts}}.",
+    "bodyAgent_many": "Los miembros pueden ejecutar este agente con sus cuentas compartidas de {{accounts}}.",
+    "bodyAgentDrive_one": "Los miembros pueden ejecutar este agente con su cuenta compartida de {{accounts}} y abrir los archivos de su volumen.",
+    "bodyAgentDrive_other": "Los miembros pueden ejecutar este agente con sus cuentas compartidas de {{accounts}} y abrir los archivos de su volumen.",
+    "bodyAgentDrive_many": "Los miembros pueden ejecutar este agente con sus cuentas compartidas de {{accounts}} y abrir los archivos de su volumen.",
+    "bodyAgentNoAccounts": "Los miembros pueden ejecutar este agente.",
+    "bodyAgentNoAccountsDrive": "Los miembros pueden ejecutar este agente y abrir los archivos de su volumen."
 }

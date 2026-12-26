@@ -40,6 +40,7 @@ vi.mock("@agenta/automation-ui", async (importOriginal) => {
         AutomationDetailBody: () => null,
         AutomationDeleteDialog: () => null,
         useRunPersonNotice: () => false,
+        useAutomationRowActions: () => ({refresh: vi.fn(), revoke: vi.fn()}),
         useAutomationEditor: () => ({
             ...editor,
             load: editor.load ?? load,
@@ -98,7 +99,7 @@ describe("saving", () => {
         expect(viewForm.last).toMatchObject({dirty: true, blocked: null})
         expect(await save()).toBe(true)
         expect(editor.save).toHaveBeenCalledTimes(1)
-        expect(toast.show).toHaveBeenCalledWith({kind: "success", text: "Changes saved"})
+        expect(toast.show).toHaveBeenCalledWith({kind: "success", text: "Changes saved."})
         toast.show.mockReset()
         editor.save.mockResolvedValue(false)
         expect(await save()).toBe(false)

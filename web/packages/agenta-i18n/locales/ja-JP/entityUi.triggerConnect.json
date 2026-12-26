@@ -1,6 +1,6 @@
 {
     "addAppTrigger": "アプリのトリガーを追加",
-    "searchIntegrations": "インテグレーションを検索…",
+    "searchIntegrations": "インテグレーションを検索",
     "connectTo": "{{name}} に接続",
     "name": "名前",
     "namePlaceholder": "例：自分の {{name}} アカウント",
@@ -12,11 +12,11 @@
     "addAccount": "アカウントを追加",
     "connectFirst": "先に {{name}} を接続してください",
     "noAppsMatch": "「{{query}}」に一致するアプリはありません",
-    "loadAppsFailed": "アプリを読み込めませんでした",
-    "loadConnectionsFailed": "接続を読み込めませんでした",
+    "loadAppsFailed": "アプリを読み込めませんでした。",
+    "loadConnectionsFailed": "接続を読み込めませんでした。",
     "nameMissing": "この接続に名前を付けてください。",
     "signInHint": "「接続」を押すと、{{name}} のサインインが新しいウィンドウで開きます。",
-    "signInOpen": "開いたウィンドウで {{name}} のサインインを完了してください。",
+    "signInOpen": "開いたウィンドウで {{name}} へのサインインを完了してください。",
     "connectFailed": "{{name}} に接続できませんでした。",
     "tryAnotherName": "別の名前をお試しください。"
 }

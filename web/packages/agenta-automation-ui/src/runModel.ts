@@ -48,6 +48,13 @@ export function runCountCaption(count: number): string {
         : tEditor("automations.editor.runsIn30Days", {count})
 }
 
+/** "24 runs", beside when the last one ran. */
+export function runCountShort(count: number): string {
+    return count > RECENT_TRIGGER_DELIVERIES_LIMIT
+        ? tEditor("automations.editor.runsCountOver", {limit: RECENT_TRIGGER_DELIVERIES_LIMIT})
+        : tEditor("automations.editor.runsCount", {count})
+}
+
 /** One run of rows under one heading — a day by default, whatever the view groups by otherwise. */
 export interface RunDayGroup {
     /** Stable key ("2026-09-08", "ok", "scheduled"), and the list's React key. */

@@ -6,7 +6,6 @@
     "harnesses": "Harnesses",
     "incompatible": "Incompatible with this provider",
     "selectAll": "Select all",
-    "addTerm": "Add {{term}}",
     "enterKey": "Enter",
     "noModelsYet": "No models yet.",
     "recommended": "Recommended",
@@ -22,9 +21,10 @@
     "gateName": "Enter a name to save.",
     "gateCredential": "Paste a key that works to save.",
     "gateFields": "Fill in the required fields to save.",
-    "gateChecking": "Wait for the key check to save.",
     "gateKeyMustWork": "The key must work before you save.",
     "gateModel": "Check at least one model.",
     "apiKeyPlaceholder": "{{provider}} API key",
-    "gateNotChecked": "The API key is not checked yet."
+    "gateNotChecked": "The API key is not checked yet.",
+    "replaceAccessKeyId": "Replace access key ID",
+    "replaceSecretAccessKey": "Replace secret access key"
 }

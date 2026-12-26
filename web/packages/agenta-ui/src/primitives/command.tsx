@@ -2,7 +2,7 @@ import * as React from "react"
 
 import {useT} from "@agenta/i18n"
 import uiControlsCatalog from "@agenta/i18n/catalogs/ui.controls"
-import {CheckIcon, CircleNotchIcon, MagnifyingGlassIcon} from "@phosphor-icons/react"
+import {CheckIcon, CircleNotchIcon, MagnifyingGlassIcon, XIcon} from "@phosphor-icons/react"
 import {Command as CommandPrimitive} from "cmdk"
 
 import {cn} from "../foundation/utils/cn"
@@ -82,7 +82,13 @@ function CommandDialog({
                     input.focus()
                 }}
             >
-                <Command shouldFilter={shouldFilter}>{children}</Command>
+                <Command
+                    shouldFilter={shouldFilter}
+                    // The field is 16px from the dialog's edge.
+                    className="[&_[data-slot=command-input-wrapper]]:px-3 [&_[data-slot=command-input-wrapper]]:pt-2"
+                >
+                    {children}
+                </Command>
             </DialogContent>
         </Dialog>
     )
@@ -91,28 +97,63 @@ function CommandDialog({
 function CommandInput({
     className,
     loading = false,
+    look = "field",
+    value,
+    onValueChange,
     ...props
 }: React.ComponentProps<typeof CommandPrimitive.Input> & {
-    /** A search runs: a spinner takes the place of the glass. */
+    /** A search runs: a spinner at the end. */
     loading?: boolean
+    /** "field": a box in the panel's gutter. "line": the menu's first row, over a line. */
+    look?: "field" | "line"
 }) {
-    // Nova's field: a low, filled input group sitting in the panel's own gutter.
+    const t = useT(uiControlsCatalog)
+    const field = React.useRef<HTMLInputElement>(null)
+    const line = look === "line"
     return (
-        <div data-slot="command-input-wrapper" className="p-1 pb-0">
-            <div className="flex h-8 in-data-[part-size=phone]:h-11 items-center gap-2 rounded-control bg-secondary pl-2 pr-3 ring-1 ring-inset ring-border transition-[box-shadow] focus-ring-field">
-                {loading ? (
-                    <CircleNotchIcon className="size-4 shrink-0 animate-spin opacity-50" />
-                ) : (
-                    <MagnifyingGlassIcon className="size-4 shrink-0 opacity-50" />
+        <div data-slot="command-input-wrapper" className={line ? undefined : "p-1 pb-0"}>
+            <div
+                className={cn(
+                    "flex in-data-[part-size=phone]:h-11 items-center gap-2",
+                    line
+                        ? "h-9 border-0 border-b border-solid border-border-muted px-3"
+                        : "h-8 rounded-control bg-popover px-2.5 ring-1 ring-inset ring-border transition-[box-shadow] focus-ring-field",
                 )}
-                <CommandPrimitive.Input
-                    data-slot="command-input"
+            >
+                <MagnifyingGlassIcon
                     className={cn(
-                        "box-border h-full w-full min-w-0 border-0 bg-transparent p-0 font-[inherit] text-body text-foreground outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50",
+                        "size-4 shrink-0",
+                        line ? "text-muted-foreground" : "text-foreground",
+                    )}
+                />
+                <CommandPrimitive.Input
+                    ref={field}
+                    data-slot="command-input"
+                    value={value}
+                    onValueChange={onValueChange}
+                    className={cn(
+                        "box-border h-full w-full min-w-0 border-0 bg-transparent p-0 font-[inherit] text-body-sm text-foreground outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50",
                         className,
                     )}
                     {...props}
                 />
+                {loading ? (
+                    <CircleNotchIcon className="size-3.5 shrink-0 animate-spin text-muted-foreground" />
+                ) : null}
+                {value && onValueChange ? (
+                    <button
+                        type="button"
+                        tabIndex={-1}
+                        aria-label={t("ui.controls.clearInput")}
+                        onClick={() => {
+                            onValueChange("")
+                            field.current?.focus()
+                        }}
+                        className="flex shrink-0 cursor-pointer items-center border-0 bg-transparent p-0 text-muted-foreground hover:text-foreground"
+                    >
+                        <XIcon className="size-3.5" />
+                    </button>
+                ) : null}
             </div>
         </div>
     )

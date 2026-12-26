@@ -22,10 +22,10 @@ export const NewBuilderChat = ({heroState}: {heroState: HeroState}) => {
             <div className="flex h-59 items-center justify-center">
                 <BuilderHero state={heroState} className="size-45" />
             </div>
-            <h1 className="m-0 mt-1.5 text-body font-medium text-foreground">
+            <h1 className="m-0 mt-1.5 text-body font-medium leading-5 text-foreground">
                 {t("builder.page.heroTitle")}
             </h1>
-            <p className="m-0 mt-1 max-w-105 text-body text-muted-foreground">
+            <p className="m-0 mt-1 max-w-105 text-body-sm text-muted-foreground">
                 {t("builder.page.heroLine")}
             </p>
         </div>

@@ -1,6 +1,11 @@
 import {useRef, useState} from "react"
 
-import {ScheduleBuilderPanel, useScheduleBuilder} from "@agenta/entity-ui/gatewayTrigger"
+import {
+    ChipRow,
+    PickerChip,
+    ScheduleBuilderPanel,
+    useScheduleBuilder,
+} from "@agenta/entity-ui/gatewayTrigger"
 import {useT} from "@agenta/i18n"
 import automationsEditorCatalog from "@agenta/i18n/catalogs/automations.editor"
 import automationsModelCatalog from "@agenta/i18n/catalogs/automations.model"
@@ -16,6 +21,21 @@ import {AppIcon} from "./pickers/AppIcon"
 import {EventPickerPanel, type EventSelection} from "./pickers/EventPickerPanel"
 import {PickerOverlay} from "./pickers/PickerOverlay"
 import {useConnectionApps} from "./pickers/useConnectionApps"
+
+const KINDS = [
+    {
+        kind: "schedule",
+        Icon: CalendarBlank,
+        label: "automations.editor.kindSchedule",
+        shortLabel: "automations.editor.kindScheduleShort",
+    },
+    {
+        kind: "event",
+        Icon: Lightning,
+        label: "automations.editor.kindEvent",
+        shortLabel: "automations.editor.kindEventShort",
+    },
+] as const
 
 /**
  * When the automation runs, in one field: a schedule, or an event of a connected app. A new
@@ -71,6 +91,28 @@ export const AutomationRunsWhenField = ({
           : schedule.validation.error
     const fieldError = error ?? scheduleError
 
+    const kindChoice = !onChangeKind ? null : phone ? (
+        <ChipRow aria-label={t("automations.editor.runsWhen")} fill>
+            {KINDS.map(({kind, Icon, shortLabel}) => (
+                <PickerChip
+                    key={kind}
+                    active={automation.kind === kind}
+                    onClick={() => onChangeKind(kind)}
+                >
+                    <Icon aria-hidden className="size-3" />
+                    {t(shortLabel)}
+                </PickerChip>
+            ))}
+        </ChipRow>
+    ) : (
+        <ChoiceSwitch<AutomationKind>
+            aria-label={t("automations.editor.runsWhen")}
+            value={automation.kind}
+            onChange={onChangeKind}
+            choices={KINDS.map(({kind, label}) => ({value: kind, label: t(label)}))}
+        />
+    )
+
     return (
         <AutomationField
             label={t("automations.editor.runsWhen")}
@@ -113,7 +155,13 @@ export const AutomationRunsWhenField = ({
                             {!isSchedule && automation.connectionId ? (
                                 <BoundAppIcon connectionId={automation.connectionId} />
                             ) : null}
-                            <span className="min-w-0 truncate">
+                            <span
+                                className={cn(
+                                    "min-w-0 truncate",
+                                    // What was typed, not words.
+                                    isSchedule && !schedule.validation.valid && "font-mono",
+                                )}
+                            >
                                 {isSchedule
                                     ? schedule.summary
                                     : unset
@@ -123,58 +171,30 @@ export const AutomationRunsWhenField = ({
                         </span>
                         <CaretDownIcon
                             aria-hidden
-                            className="size-3 shrink-0 text-muted-foreground transition-transform group-data-[state=open]/trigger:rotate-180 motion-reduce:transition-none"
+                            className="size-3.5 shrink-0 text-muted-foreground transition-transform group-data-[state=open]/trigger:rotate-180 motion-reduce:transition-none"
                         />
                     </button>
                 }
             >
-                <div className="flex min-h-0 flex-1 flex-col">
-                    {onChangeKind ? (
-                        <div className="shrink-0 p-3 pb-0">
-                            <ChoiceSwitch<AutomationKind>
-                                aria-label={t("automations.editor.runsWhen")}
-                                value={automation.kind}
-                                onChange={onChangeKind}
-                                choices={[
-                                    {
-                                        value: "schedule",
-                                        icon: <CalendarBlank aria-hidden />,
-                                        label: phone
-                                            ? t("automations.editor.kindScheduleShort")
-                                            : t("automations.editor.kindSchedule"),
-                                    },
-                                    {
-                                        value: "event",
-                                        icon: <Lightning aria-hidden />,
-                                        label: phone
-                                            ? t("automations.editor.kindEventShort")
-                                            : t("automations.editor.kindEvent"),
-                                    },
-                                ]}
-                            />
-                        </div>
-                    ) : null}
-                    {isSchedule ? (
-                        <div className="min-h-0 overflow-y-auto p-3">
-                            <ScheduleBuilderPanel
-                                value={automation.cron ?? ""}
-                                controls={schedule}
-                            />
-                        </div>
-                    ) : (
-                        <EventPickerPanel
-                            automation={automation}
-                            onConnectApp={() => {
-                                setOpen(false)
-                                onConnectApp()
-                            }}
-                            onDone={(selection) => {
-                                setOpen(false)
-                                onSelectEvent(selection)
-                            }}
-                        />
-                    )}
-                </div>
+                {isSchedule ? (
+                    <div className="flex min-h-0 flex-col gap-3 overflow-y-auto p-3 in-data-[part-size=phone]:gap-4">
+                        {kindChoice}
+                        <ScheduleBuilderPanel value={automation.cron ?? ""} controls={schedule} />
+                    </div>
+                ) : (
+                    <EventPickerPanel
+                        automation={automation}
+                        kindChoice={kindChoice}
+                        onConnectApp={() => {
+                            setOpen(false)
+                            onConnectApp()
+                        }}
+                        onDone={(selection) => {
+                            setOpen(false)
+                            onSelectEvent(selection)
+                        }}
+                    />
+                )}
             </PickerOverlay>
         </AutomationField>
     )
@@ -183,5 +203,5 @@ export const AutomationRunsWhenField = ({
 /** Mounted only for an event: it reads the integrations catalog. */
 const BoundAppIcon = ({connectionId}: {connectionId: string}) => {
     const app = useConnectionApps()(connectionId)
-    return app ? <AppIcon logo={app.logo} label={app.label} /> : null
+    return app ? <AppIcon size={20} logo={app.logo} label={app.label} /> : null
 }

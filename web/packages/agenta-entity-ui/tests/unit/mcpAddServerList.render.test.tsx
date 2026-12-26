@@ -77,15 +77,13 @@ describe("McpAddServerList", () => {
         expect(onReconnect).toHaveBeenCalledWith(OPTIONS[2])
     })
 
-    it("finds a server by its host, and keeps Connect when nothing matches", async () => {
-        const {onConnectServer} = await render()
+    it("finds a server by its host, and clears a search that finds nothing", async () => {
+        await render()
         await change(search(), "logs.")
         expect(row("Axiom")).toBeTruthy()
         expect(row("Linear")).toBeUndefined()
 
         await change(search(), "zzz")
-        await click(byText("Connect"))
-        expect(onConnectServer).toHaveBeenCalledTimes(1)
         await click(byText("Clear search"))
         expect(row("Linear")).toBeTruthy()
     })

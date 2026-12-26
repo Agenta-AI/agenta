@@ -1,7 +1,7 @@
 /** Add skills: typing never loses the search field, and the last row of a group hands its focus on. */
 import {act, useState} from "react"
 
-import {PaneShell} from "@agenta/ui/pane"
+import {PaneShell, type PaneLayout} from "@agenta/ui/pane"
 import {defineView, useViewStack, ViewStackHost} from "@agenta/ui/view-stack"
 import {atom, Provider} from "jotai"
 import {expect, it, vi} from "vitest"
@@ -47,11 +47,11 @@ const Opener = () => {
     const stack = useViewStack()
     return <button onClick={() => void stack.open(view, {}, {kind: "project"})}>open</button>
 }
-const open = async (shown = "Add beta") => {
+const open = async (shown = "Add beta", layout: PaneLayout = {kind: "docked", size: "regular"}) => {
     await render(
         // A new store: the registry is read again.
         <Provider>
-            <PaneShell layout={{kind: "docked", size: "regular"}}>
+            <PaneShell layout={layout}>
                 <ViewStackHost rootTitle="Agent">
                     <Opener />
                 </ViewStackHost>
@@ -80,12 +80,22 @@ it("moves the focus to the other group when the last row of a group leaves", asy
     expect(document.activeElement?.closest("[data-group-row]")?.textContent).toContain("beta")
 })
 
-it("a registry that did not load is the centred error, and Retry reads it again", async () => {
+it("a registry that did not load is one line with Retry, and Retry reads it again", async () => {
     load.failed = true
     await open("Retry")
-    const error = document.querySelector('[role="alert"][data-slot="empty"]')
-    expect(error?.textContent).toContain("Could not load skills")
+    const error = [...document.querySelectorAll('[role="alert"]')].map((each) => each.textContent)
+    expect(error.join()).toContain("Could not load skills.")
+    expect(button("New")).toBeDefined()
     await press("Retry")
     expect(load.refetch).toHaveBeenCalledOnce()
     load.failed = false
+})
+
+it("on a phone an added skill leaves from its menu", async () => {
+    await open("Add beta", {kind: "phone"})
+    expect(document.body.textContent).toContain("On this agent")
+    expect(button("Remove alpha")).toBeUndefined()
+    await press("More actions for alpha")
+    await press("Remove from agent")
+    await until(() => button("Add alpha"))
 })

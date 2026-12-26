@@ -6,7 +6,6 @@
     "harnesses": "ハーネス",
     "incompatible": "このプロバイダーとは互換性がありません",
     "selectAll": "すべて選択",
-    "addTerm": "{{term}} を追加",
     "enterKey": "Enter",
     "noModelsYet": "モデルはまだありません。",
     "recommended": "おすすめ",
@@ -21,9 +20,10 @@
     "gateName": "保存するには名前を入力してください。",
     "gateCredential": "保存するには有効なキーを貼り付けてください。",
     "gateFields": "保存するには必須項目を入力してください。",
-    "gateChecking": "保存するにはキーの確認が終わるまでお待ちください。",
     "gateKeyMustWork": "保存する前にキーが有効である必要があります。",
     "gateModel": "モデルを 1 つ以上選択してください。",
     "apiKeyPlaceholder": "{{provider}} API キー",
-    "gateNotChecked": "API キーはまだ確認されていません。"
+    "gateNotChecked": "API キーはまだ確認されていません。",
+    "replaceAccessKeyId": "アクセスキー ID を置き換える",
+    "replaceSecretAccessKey": "シークレットアクセスキーを置き換える"
 }

@@ -20,10 +20,10 @@ export const SUBSCRIPTION_HINT: Record<SubscriptionProduct, ProvidersKey> = {
     claude: "settings.providers.claudeHint",
 }
 
-/** Providers that take one API key. */
+/** Providers that take one API key, by name. */
 export const MODEL_PROVIDERS = PROVIDER_CATALOG.filter(
     (entry) => entry.secretKind === SecretKind.ProviderKey,
-)
+).sort((one, other) => one.title.localeCompare(other.title))
 
 /** Providers whose form asks for more than a key (cloud platforms, a custom endpoint). */
 export const CLOUD_PLATFORMS = PROVIDER_CATALOG.filter(

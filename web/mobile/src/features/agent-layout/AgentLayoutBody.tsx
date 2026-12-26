@@ -337,6 +337,7 @@ const AgentLayout = ({
         () => ({kind: "agent", id: agentId ?? "", name: ""}),
         [agentId],
     )
+    const saveStatus = useConfigSaveStatus([canConfigure ? revisionId : null])
     const api = useMemo<AgentPanelApi>(
         () => ({
             content,
@@ -348,6 +349,7 @@ const AgentLayout = ({
             viewRequest,
             takeViewRequest,
             available,
+            saveStatus,
         }),
         [
             content,
@@ -359,6 +361,7 @@ const AgentLayout = ({
             viewRequest,
             takeViewRequest,
             available,
+            saveStatus,
         ],
     )
     const closeBuilder = useCallback(() => void close(), [close])
@@ -378,7 +381,6 @@ const AgentLayout = ({
     const shown = content ?? lastContent
 
     const formDirty = useAtomValue(viewFormDirtyAtom)
-    const saveStatus = useConfigSaveStatus([canConfigure ? revisionId : null])
     const label = (tab: PanelContent) => t(`agentLayout.header.${tab}`)
     const bar = (
         <PaneBar

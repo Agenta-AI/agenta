@@ -36,23 +36,30 @@ export const shownAgentaTool = (tools: AgentaToolsMap, op: string): ToolChoice =
     return value === "ask" && ALWAYS_ALLOW_AGENTA_TOOLS.has(op) ? "allow" : value
 }
 
-/** The preset the tools' permissions match, or "custom". */
-export function agentaToolsPreset(tools: AgentaToolsMap, access: AgentaToolsAccess): ToolPreset {
+/** The presets with the number of tools that each one would change. */
+const presetChanges = (tools: AgentaToolsMap, access: AgentaToolsAccess) => {
     // An on/off tool says nothing about the agent-wide preset, except that Off means all off.
     const entries = Object.entries(access).filter(([op]) => !ALWAYS_ALLOW_AGENTA_TOOLS.has(op))
     const onOffToolOn = Object.keys(access).some(
         (op) => ALWAYS_ALLOW_AGENTA_TOOLS.has(op) && shownAgentaTool(tools, op) === "allow",
     )
-    return (
-        (["deny_all", "allow_all", "always_ask", "ask_writes"] as const).find(
-            (value) =>
-                !(value === "deny_all" && onOffToolOn) &&
-                entries.every(
-                    ([op, kind]) => tools[op] === presetValue(value, op, kind === "read"),
-                ),
-        ) ?? "custom"
-    )
+    return (["deny_all", "allow_all", "always_ask", "ask_writes"] as const)
+        .filter((preset) => !(preset === "deny_all" && onOffToolOn))
+        .map((preset) => ({
+            preset,
+            count: entries.filter(
+                ([op, kind]) => tools[op] !== presetValue(preset, op, kind === "read"),
+            ).length,
+        }))
 }
+
+/** The preset the tools' permissions match, or "custom". */
+export const agentaToolsPreset = (tools: AgentaToolsMap, access: AgentaToolsAccess): ToolPreset =>
+    presetChanges(tools, access).find(({count}) => count === 0)?.preset ?? "custom"
+
+/** How many tools differ from the nearest preset. */
+export const agentaToolsChanges = (tools: AgentaToolsMap, access: AgentaToolsAccess): number =>
+    Math.min(...presetChanges(tools, access).map(({count}) => count))
 
 /** Every tool set as the preset says. */
 export const agentaToolsOf = (preset: PickedPreset, access: AgentaToolsAccess): AgentaToolsMap => {

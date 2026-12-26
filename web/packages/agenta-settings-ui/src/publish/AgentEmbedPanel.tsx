@@ -22,11 +22,12 @@ export interface AgentEmbedPanelProps extends EmbedViewProps {
     widgetUrl: (embedId: string) => string
 }
 
-/** Publish > Embed: the agent's embeds and "Create embed", or one embed's settings. */
-export const AgentEmbedPanel = (props: AgentEmbedPanelProps) => {
-    const {client, projectId, agentId, agentName, connectionId, onOpen} = props
-    const t = useT(commonCatalog, publishCatalog)
-    const queryClient = useQueryClient()
+/** The agent's embeds, read once for every surface that names them. */
+export const useAgentEmbeds = ({
+    client,
+    projectId,
+    agentId,
+}: Pick<AgentEmbedPanelProps, "client" | "projectId" | "agentId">) => {
     const scope = {queryParams: {project_id: projectId}, ...SINGLE_ATTEMPT}
     const queryKey = ["channels", "embeds", projectId, agentId]
     const embeds = useQuery({
@@ -34,6 +35,15 @@ export const AgentEmbedPanel = (props: AgentEmbedPanelProps) => {
         queryFn: () => listAgentEmbeds(client, scope, agentId),
         refetchOnWindowFocus: false,
     })
+    return {embeds, queryKey, scope}
+}
+
+/** Publish > Embed: the agent's embeds and "Create embed", or one embed's settings. */
+export const AgentEmbedPanel = (props: AgentEmbedPanelProps) => {
+    const {client, projectId, agentId, agentName, connectionId, onOpen} = props
+    const t = useT(commonCatalog, publishCatalog)
+    const queryClient = useQueryClient()
+    const {embeds, queryKey, scope} = useAgentEmbeds({client, projectId, agentId})
 
     // A new embed is named after the agent and open to any site; the owner edits it in its settings.
     const create = useMutation({

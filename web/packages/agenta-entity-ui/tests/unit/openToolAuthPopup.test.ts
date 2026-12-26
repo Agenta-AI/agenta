@@ -9,7 +9,7 @@ it("warns that the sign-in goes on in this tab when the browser blocks its windo
     expect(openToolAuthPopup("#sign-in", vi.fn(), toast)).toBeNull()
     expect(toast.show).toHaveBeenCalledWith({
         kind: "warning",
-        text: "Popup blocked. Redirecting in this tab.",
+        text: "Popup blocked. Opening sign-in in this tab.",
     })
     expect(window.location.hash).toBe("#sign-in")
 })

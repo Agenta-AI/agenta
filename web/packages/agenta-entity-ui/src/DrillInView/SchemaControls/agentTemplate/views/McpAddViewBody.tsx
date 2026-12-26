@@ -13,11 +13,13 @@ import {
 } from "@agenta/entities/mcpEndpoint"
 import {personalAccountsAccessAtom} from "@agenta/entities/secret"
 import {useT} from "@agenta/i18n"
+import commonCatalog from "@agenta/i18n/catalogs/common"
+import addSubagentCatalog from "@agenta/i18n/catalogs/entityUi.addSubagent"
 import integrationViewsCatalog from "@agenta/i18n/catalogs/entityUi.integrationViews"
 import mcpConnectCatalog from "@agenta/i18n/catalogs/entityUi.mcpConnect"
 import {firstReadFailed} from "@agenta/shared/utils"
-import {PaneBody} from "@agenta/ui/pane"
-import {useViewTitle, type ViewProps} from "@agenta/ui/view-stack"
+import {PaneBody, usePaneToast} from "@agenta/ui/pane"
+import {useViewHeader, useViewTitle, type ViewProps} from "@agenta/ui/view-stack"
 import {useAtomValue, useSetAtom} from "jotai"
 
 import {ConnectionActionDialog} from "../../../../gatewayTool/components/ConnectionActionDialog"
@@ -31,11 +33,13 @@ import {mcpServerView} from "./mcpServerView"
 import {RemoveFromAgentDialog} from "./RemoveFromAgentDialog"
 import {useCustomEndpoints} from "./useMcpEndpoints"
 
+const ADD_FAILED = "mcp-add"
+
 const slugOf = (item: unknown): string | null =>
     item && typeof item === "object" ? (readMcpConnectionSlug({...item}) ?? null) : null
 
 const McpAddViewBody = ({target, nav}: ViewProps<McpAddViewParams>) => {
-    const t = useT(mcpConnectCatalog, integrationViewsCatalog)
+    const t = useT(mcpConnectCatalog, integrationViewsCatalog, addSubagentCatalog, commonCatalog)
     useViewTitle(t("entityUi.mcpConnect.addMcpServer"))
     const writer = useAgentConfigWriter(target.kind === "agent_draft" ? target.revisionId : "")
     const query = useAtomValue(mcpEndpointsQueryAtom)
@@ -71,25 +75,42 @@ const McpAddViewBody = ({target, nav}: ViewProps<McpAddViewParams>) => {
     }, [endpoints, mcps, failed])
 
     const {push, replace} = nav
+    const toast = usePaneToast()
+    const [adding, setAdding] = useState<{slug: string; name: string} | null>(null)
     /**
      * Adds the server to the agent, then opens its view in place of this one. A server signed in
      * with "Only me" starts on each person's own sign-in, the one it has.
      */
     const add = useCallback(
-        (option: {slug: string; name: string; owner?: McpSignInOwner}) => {
+        async (option: {slug: string; name: string; owner?: McpSignInOwner}) => {
             const built = buildMcpAgentItem(option)
             const item =
                 option.owner === "user" ? withMcpAccountSource(built, USER_ACCOUNT_SOURCE) : built
             // The writer skips a write while the configuration loads, or without the edit right.
             const written: {mcps: unknown[] | null} = {mcps: null}
-            writer.update((agent) => {
+            toast.dismiss(ADD_FAILED)
+            setAdding(option)
+            const saved = await writer.save((agent) => {
                 written.mcps = [...mcpsOf(agent), item]
                 return {...agent, mcps: written.mcps}
             })
+            setAdding(null)
+            if (!saved) {
+                toast.show({
+                    id: ADD_FAILED,
+                    kind: "error",
+                    text: t("entityUi.addSubagent.addFailed", {name: option.name}),
+                    action: {
+                        label: t("common.retry"),
+                        onSelect: () => void addRef.current(option),
+                    },
+                })
+                return
+            }
             const ref = written.mcps ? mcpItemRef(item, written.mcps) : null
             if (ref) void replace(mcpServerView, {item: ref}, target)
         },
-        [writer, replace, target],
+        [writer, replace, target, toast, t],
     )
     // Auto-save may have moved the revision during the sign-in: call this view's add as it is then.
     const addRef = useRef(add)
@@ -103,10 +124,29 @@ const McpAddViewBody = ({target, nav}: ViewProps<McpAddViewParams>) => {
             mcpConnectView,
             {
                 owners: askOwner ? ["user", "project"] : undefined,
-                onConnected: (endpoint) => addRef.current(endpoint),
+                onConnected: (endpoint) => void addRef.current(endpoint),
             },
             {kind: "project"},
         )
+    const load = failed ? "failed" : query.isPending ? "loading" : "ready"
+    // An empty project has the button in its own block.
+    const empty = load === "ready" && options.length === 0
+    useViewHeader({
+        actions: empty
+            ? []
+            : [
+                  {
+                      key: "connect",
+                      label: t("entityUi.mcpConnect.connect"),
+                      icon: null,
+                      display: "button",
+                      onSelect: connect,
+                      disabledReason: adding
+                          ? t("entityUi.addSubagent.addingName", {name: adding.name})
+                          : undefined,
+                  },
+              ],
+    })
     const reconnect = (option: McpConnectionOption) => {
         const reconnectTarget = mcpReconnectTarget(findCustomMcpEndpoint(endpoints, option.slug))
         if (!reconnectTarget) return
@@ -115,7 +155,7 @@ const McpAddViewBody = ({target, nav}: ViewProps<McpAddViewParams>) => {
             mcpConnectView,
             {
                 reconnect: reconnectTarget,
-                onConnected: option.added ? undefined : (endpoint) => addRef.current(endpoint),
+                onConnected: option.added ? undefined : (endpoint) => void addRef.current(endpoint),
             },
             {kind: "project"},
         )
@@ -138,11 +178,12 @@ const McpAddViewBody = ({target, nav}: ViewProps<McpAddViewParams>) => {
         <PaneBody>
             <McpAddServerList
                 options={options}
-                load={failed ? "failed" : query.isPending ? "loading" : "ready"}
+                load={load}
+                adding={adding}
                 retrying={query.isFetching}
                 onRefresh={() => void query.refetch()}
                 onConnectServer={connect}
-                onAdd={add}
+                onAdd={(option) => void add(option)}
                 onReconnect={reconnect}
                 onDelete={(option) => setQuestion({kind: "delete", option})}
                 onRemoveFromAgent={

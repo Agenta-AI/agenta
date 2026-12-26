@@ -6,7 +6,7 @@ import {useT} from "@agenta/i18n"
 import integrationDrawerCatalog from "@agenta/i18n/catalogs/entityUi.integrationDrawer"
 import {PaneSearchMenu} from "@agenta/ui/pane"
 import {cn, selectTriggerVariants, SkeletonBlock} from "@agenta/ui/ui"
-import {CaretDownIcon, FunnelSimpleIcon} from "@phosphor-icons/react"
+import {CaretDownIcon, FunnelIcon} from "@phosphor-icons/react"
 
 import {categoryLabel, type CategorySelection} from "./integrationCatalogFilters"
 
@@ -66,7 +66,7 @@ export function CategorySelect({
                     aria-label={`${title}: ${shown}`}
                     className={cn(selectTriggerVariants(), "gap-2 in-data-[part-size=phone]:h-11")}
                 >
-                    <FunnelSimpleIcon aria-hidden />
+                    <FunnelIcon aria-hidden />
                     <span className="min-w-0 flex-1 truncate">{shown}</span>
                     <CaretDownIcon aria-hidden className="ag-caret size-3 text-muted-foreground" />
                 </button>

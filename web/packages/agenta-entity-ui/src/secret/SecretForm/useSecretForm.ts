@@ -96,6 +96,9 @@ interface OpeningFields {
     kvRows: KvRow[]
 }
 
+/** "sentry-api-key" for "SENTRY_API_KEY". */
+const slugOfName = (name: string) => slugifyBase(name.replace(/_/g, "-"))
+
 const openingFields = ({
     initialSecret,
     initialName = "",
@@ -113,7 +116,7 @@ const openingFields = ({
           }
         : {
               name: initialName,
-              slug: slugifyBase(initialName),
+              slug: slugOfName(initialName),
               format: CustomSecretFormat.Text,
               textValue: initialValue,
               defaultEnvVar: initialDefaultEnvVar,
@@ -179,7 +182,7 @@ export function useSecretForm(options: UseSecretFormOptions): SecretFormControll
     const onChangeName = (next: string) => {
         setName(next)
         if (!isEditing && !slugTouched) {
-            setSlug(slugifyBase(next))
+            setSlug(slugOfName(next))
             setSlugError(null)
         }
     }
@@ -253,7 +256,7 @@ export function useSecretForm(options: UseSecretFormOptions): SecretFormControll
         if (!canSave) return {kind: "failed"}
         const savedName = name.trim()
         // Slug is immutable: only sent on create, and handed back as it was sent.
-        const createSlug = slug.trim() || slugifyBase(savedName)
+        const createSlug = slug.trim() || slugOfName(savedName)
         const savedDefaultEnvVar = isText ? defaultEnvVar.trim() || undefined : undefined
         setSaving(true)
         try {

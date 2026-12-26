@@ -1,11 +1,11 @@
-import {useState, type ReactElement} from "react"
+import {useState, type ReactElement, type RefObject} from "react"
 
 import {AgentChip} from "@agenta/entity-ui/agent"
 import {useT} from "@agenta/i18n"
 import builderAskCatalog from "@agenta/i18n/catalogs/builder.ask"
 import builderPanelCatalog from "@agenta/i18n/catalogs/builder.panel"
 import {IconTile} from "@agenta/ui/composed"
-import {PaneSearchMenu, type SearchMenuList} from "@agenta/ui/pane"
+import {PaneSearchMenu, useIsPanePhone, type SearchMenuList} from "@agenta/ui/pane"
 import {Asterisk} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
@@ -19,15 +19,20 @@ export const ContextPicker = ({
     list,
     pickedId,
     trigger,
+    anchorRef,
     onPick,
 }: {
     list: BuilderListKind
     /** The item the chip names now: its row wears the check. */
     pickedId: string | null
     trigger: ReactElement
+    /** The composer: the popover sits on it, edge to edge. */
+    anchorRef: RefObject<HTMLElement | null>
     onPick: (item: {kind: BuilderItemKind; id: string; name: string} | null) => void
 }) => {
     const t = useT(builderAskCatalog, builderPanelCatalog)
+    const phone = useIsPanePhone()
+    const markSize = phone ? 24 : 16
     const [open, setOpen] = useState(false)
     const offered = useAtomValue(pickOptionsAtom)
     const copy = LIST_COPY[list].pick
@@ -55,9 +60,9 @@ export const ContextPicker = ({
                         label: option.name,
                         mark:
                             copy.item === "agent" ? (
-                                <AgentChip workflowId={option.id} size={20} />
+                                <AgentChip workflowId={option.id} size={markSize} />
                             ) : (
-                                <IconTile size={20}>
+                                <IconTile size={markSize}>
                                     <Icon aria-hidden />
                                 </IconTile>
                             ),
@@ -72,6 +77,7 @@ export const ContextPicker = ({
             open={open}
             onOpenChange={setOpen}
             trigger={trigger}
+            anchorRef={anchorRef}
             title={t(copy.heading)}
             heading={t(copy.heading)}
             placeholder={t(copy.search)}
@@ -79,7 +85,7 @@ export const ContextPicker = ({
             noMatchText={(query) => t(copy.noMatch, {query})}
             list={rows}
             lastAction={
-                pickedId
+                pickedId || phone
                     ? {
                           label: t("builder.ask.askAboutAll"),
                           icon: <Asterisk aria-hidden />,

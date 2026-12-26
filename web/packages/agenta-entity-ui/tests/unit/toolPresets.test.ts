@@ -3,6 +3,7 @@ import type {BuildKitUiState} from "@agenta/entities/workflow"
 import {describe, expect, it} from "vitest"
 
 import {
+    agentaToolsChanges,
     agentaToolsOf,
     agentaToolsPreset,
     withAgentaTool,
@@ -51,6 +52,13 @@ describe("Agenta tools", () => {
         expect(agentaToolsPreset({}, access)).toBe("deny_all")
         expect(agentaToolsPreset({suggest_replies: "allow"}, access)).toBe("custom")
         expect(agentaToolsPreset({suggest_replies: "ask"}, access)).toBe("custom")
+    })
+
+    it("counts the changes from the nearest preset", () => {
+        const all = {...access, set_name: "write"} as const
+        const tools = agentaToolsOf("always_ask", all)
+        expect(agentaToolsChanges(tools, all)).toBe(0)
+        expect(agentaToolsChanges({...tools, set_name: "allow"}, all)).toBe(1)
     })
 })
 

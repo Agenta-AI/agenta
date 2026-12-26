@@ -24,7 +24,8 @@ export const BuilderHeader = ({
     onNewChat,
     back,
 }: {
-    title: string
+    /** Null while the chat loads. */
+    title: string | null
     /** The chat on screen: its row wears the check. */
     sessionId: string | null
     menuRows: readonly BuilderChatRow[]
@@ -44,11 +45,7 @@ export const BuilderHeader = ({
         <>
             <DropdownMenuRadioGroup value={sessionId ?? ""} onValueChange={onOpenChat}>
                 {menuRows.map((row) => (
-                    <DropdownMenuRadioItem
-                        key={row.session_id}
-                        value={row.session_id}
-                        className="max-w-popover-md"
-                    >
+                    <DropdownMenuRadioItem key={row.session_id} value={row.session_id}>
                         <span className="flex min-w-0 items-center gap-4">
                             <span className="min-w-0 flex-1 truncate">
                                 {row.name?.trim() || t("builder.panel.untitledChat")}
@@ -73,12 +70,15 @@ export const BuilderHeader = ({
                 ...page,
                 {
                     key: "chat",
-                    title: {
-                        kind: "menu",
-                        text: title,
-                        label: `${title}: ${t("builder.panel.recentChats")}`,
-                        children: menu,
-                    },
+                    title:
+                        title === null
+                            ? {kind: "loading"}
+                            : {
+                                  kind: "menu",
+                                  text: title,
+                                  label: `${title}: ${t("builder.panel.recentChats")}`,
+                                  children: menu,
+                              },
                 },
             ]}
             onBack={back?.onBack}

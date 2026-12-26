@@ -149,13 +149,13 @@ export const PROVIDER_LABELS: Record<string, string> = {
     deepinfra: "DeepInfra",
     alephalpha: "Aleph Alpha",
     groq: "Groq",
-    mistral: "Mistral AI",
-    mistralai: "Mistral AI",
+    mistral: "Mistral",
+    mistralai: "Mistral",
     anthropic: "Anthropic",
     perplexityai: "Perplexity AI",
     together_ai: "Together AI",
     openrouter: "OpenRouter",
-    gemini: "Google Gemini",
+    gemini: "Gemini",
     vertex_ai: "Google Vertex AI",
     bedrock: "AWS Bedrock",
     sagemaker: "AWS SageMaker",
@@ -178,6 +178,9 @@ export const PROVIDER_KINDS: Record<string, string> = {
     ),
     // Normalize legacy "mistralai" slug to canonical "mistral"
     mistralai: "mistral",
+    // The titles in `llmAvailableProviders`, longer than the labels.
+    "mistral ai": "mistral",
+    "google gemini": "gemini",
 }
 
 /**

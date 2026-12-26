@@ -53,14 +53,14 @@ export function PillEditor({
             span.dataset.token = inner
             span.contentEditable = "false"
             span.className =
-                "mx-0.5 inline-flex select-none items-center gap-1 rounded-md border border-solid border-border bg-muted px-1.5 py-0.5 text-label font-medium text-foreground"
+                "group/pill mx-0.5 inline-flex h-5 select-none items-center gap-1 rounded-sm bg-secondary px-1.5 align-middle text-meta font-medium text-foreground"
             span.appendChild(document.createTextNode(label))
             const remove = document.createElement("button")
             remove.type = "button"
             remove.dataset.remove = ""
             remove.ariaLabel = tNow("entityUi.triggerShared.removeLabel", {label})
             remove.className =
-                "cursor-pointer border-0 bg-transparent p-0 text-meta leading-none text-inherit opacity-70 hover:opacity-100"
+                "hidden cursor-pointer border-0 bg-transparent p-0 text-meta leading-none text-inherit group-hover/pill:inline focus-visible:inline pointer-coarse:inline"
             remove.textContent = "×"
             span.appendChild(remove)
             return span
@@ -244,7 +244,7 @@ export function PillEditor({
             {placeholder && !value ? (
                 <span
                     aria-hidden
-                    className="pointer-events-none absolute inset-x-3 top-2 truncate text-body leading-relaxed text-muted-foreground"
+                    className="pointer-events-none absolute inset-x-2.5 top-2 truncate text-body-sm leading-6 text-muted-foreground in-data-[part-size=phone]:text-field-lg"
                 >
                     {placeholder}
                 </span>
@@ -263,7 +263,7 @@ export function PillEditor({
                 onCut={onCut}
                 onKeyDown={onKeyDown}
                 onClick={onClick}
-                className="box-border max-h-70 min-h-22 w-full overflow-y-auto whitespace-pre-wrap break-words px-3 py-2 text-body leading-relaxed text-foreground outline-none"
+                className="box-border max-h-70 min-h-21.5 w-full overflow-y-auto whitespace-pre-wrap break-words px-2.5 py-1.75 text-body-sm leading-6 text-foreground outline-none in-data-[part-size=phone]:text-field-lg"
             />
         </div>
     )

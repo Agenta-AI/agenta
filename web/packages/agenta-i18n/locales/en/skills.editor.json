@@ -67,8 +67,8 @@
     "readUploadFailed": "Could not read the upload",
     "fieldInvalid": "Check the {{field}} field.",
     "createFailed": "Could not create the skill.",
-    "folderHasFile": "{{dir}} already has a file named {{name}}. Rename the file, then move it.",
-    "topLevelHasFile": "The top level already has a file named {{name}}. Rename the file, then move it.",
+    "folderHasFile": "<code>{{dir}}</code> already has a file named <code>{{name}}</code>. Rename the file, then move it.",
+    "topLevelHasFile": "The top level already has a file named <code>{{name}}</code>. Rename the file, then move it.",
     "created": "Skill created.",
     "issueDescriptionTooLong": "The description is longer than 1,024 characters.",
     "noFilesNoDrop": "Add the files this skill uses.",
@@ -86,9 +86,9 @@
     "badPath": "One file path is not valid. Fix it first.",
     "builderManages": "The builder manages this skill. You cannot edit it.",
     "builtinReadOnly": "You cannot edit this skill.",
-    "loadFailed": "Could not load this skill",
+    "loadFailed": "Could not load this skill.",
     "saveFailed": "Could not save your changes.",
-    "leaveAgentOnly": "Save your changes to this skill, or discard them?",
+    "leaveAgentOnly": "Save your changes to this agent draft, or discard them?",
     "leaveRegistry": "Save your changes to this skill in the skill registry, or discard them?",
     "publish": "Publish to skill registry",
     "publishing": "Publishing",
@@ -136,5 +136,9 @@
     "archiveUsed_other": "{{count}} agents use this skill. Their runs fail until you restore it.",
     "archiveFailed": "Could not archive the skill.",
     "restored": "Skill restored.",
-    "restoreFailed": "Could not restore the skill."
+    "restoreFailed": "Could not restore the skill.",
+    "nameNotValid": "Name not valid",
+    "repoLinkIntro": "Paste a public repository link. We find every skill in its folders.",
+    "adding": "Adding",
+    "importing": "Importing"
 }

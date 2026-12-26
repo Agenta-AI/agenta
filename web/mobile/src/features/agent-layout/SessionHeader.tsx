@@ -7,12 +7,12 @@ import chatMobileScreenCatalog from "@agenta/i18n/catalogs/chat.mobileScreen"
 import uiControlsCatalog from "@agenta/i18n/catalogs/ui.controls"
 import {agentDisplayNameAtomFamily} from "@agenta/navigation"
 import {useAgentVersionFollow} from "@agenta/playground-ui/agent-version-history"
-import {shortcutAria} from "@agenta/shared/utils"
+import {getShortcut, shortcutAria, shortcutFaces} from "@agenta/shared/utils"
 import {BuilderIcon} from "@agenta/ui/agent-icon"
 import {SimpleTooltip} from "@agenta/ui/composed"
 import {DotsIcon} from "@agenta/ui/icons"
-import {PaneSaveIndicator} from "@agenta/ui/pane"
-import {KeyboardShortcutsSheet, ShortcutKeys, useShortcutsSheetHotkey} from "@agenta/ui/shortcuts"
+import {PaneSaveIndicator, usePaneFeatures} from "@agenta/ui/pane"
+import {KeyboardShortcutsSheet, useShortcutsSheetHotkey} from "@agenta/ui/shortcuts"
 import {cn} from "@agenta/ui/styles"
 import {Button} from "@agenta/ui/ui"
 import {Folder, LockSimpleIcon, SlidersHorizontal} from "@phosphor-icons/react"
@@ -21,6 +21,7 @@ import {useAtomValue} from "jotai"
 import {PageTitle} from "@/components/PageTitle"
 import {sharingCopy} from "@/lib/sharingCopy"
 
+import {AgentAccessButton} from "../agents/AgentAccessButton"
 import {heldCommitAtomFamily} from "../chat/selectedRevision"
 import {SessionSharingControl} from "../chat/SessionSharingControl"
 import {useSessionHeader} from "../chat/useSessionHeader"
@@ -76,6 +77,7 @@ export const SessionHeader = ({
 }: SessionHeaderProps) => {
     const t = useT(agentLayoutHeaderCatalog)
     const panel = useAgentPanel()
+    const features = usePaneFeatures()
     const base = `/w/${workspaceId}/p/${projectId}`
     const tScreen = useT(chatMobileScreenCatalog)
     const tControls = useT(uiControlsCatalog)
@@ -96,18 +98,9 @@ export const SessionHeader = ({
 
     const icon = (content: PanelContent, label: string, glyph: ReactNode) => {
         const shortcut = PANEL_SHORTCUTS[content]
+        const chord = shortcut ? getShortcut(shortcut) : undefined
         return (
-            <SimpleTooltip
-                title={
-                    shortcut ? (
-                        <span className="flex items-center gap-1.5">
-                            {label} <ShortcutKeys id={shortcut} tone="inverse" />
-                        </span>
-                    ) : (
-                        label
-                    )
-                }
-            >
+            <SimpleTooltip title={label} shortcut={chord && shortcutFaces(chord)}>
                 <Button
                     id={`agent-panel-icon-${content}`}
                     variant="ghost"
@@ -290,6 +283,18 @@ export const SessionHeader = ({
             {/* A 1px line sets the session picker off from Share and the panel icons. */}
             <span aria-hidden className="h-4 w-px shrink-0 bg-border" />
             <div className="flex shrink-0 items-center gap-1">
+                {showAgentActions && agentId && features.accessButton ? (
+                    <AgentAccessButton
+                        agentId={agentId}
+                        workspaceId={workspaceId}
+                        projectId={projectId}
+                        onOpenChannels={() => {
+                            panel.setConfigTab("channels")
+                            if (panel.content !== "configuration")
+                                void panel.toggle("configuration")
+                        }}
+                    />
+                ) : null}
                 {sharing}
                 {showAgentActions && panel.available.configuration
                     ? icon(

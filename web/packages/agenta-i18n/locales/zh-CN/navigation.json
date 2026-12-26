@@ -74,7 +74,7 @@
     "settings.integrationsLabel": "集成",
     "settings.license": "许可证",
     "settings.llms": "AI 供应商",
-    "settings.mcpEndpoints": "MCP",
+    "settings.mcpEndpoints": "MCP 服务器",
     "settings.organization": "访问与安全",
     "settings.organizationGeneral": "组织",
     "settings.preferences": "偏好设置",

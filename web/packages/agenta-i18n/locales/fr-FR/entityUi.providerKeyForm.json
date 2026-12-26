@@ -22,10 +22,12 @@
     "updatingList": "Mise à jour de la liste…",
     "unreachable": "Agenta n’a pas pu joindre {{provider}}. La liste enregistrée est conservée.",
     "secretAccessKey": "Clé d’accès secrète",
-    "apiKeyOptional": "Clé API (facultative)",
     "theCustomEndpoint": "le point de terminaison compatible OpenAI",
     "keyHelp": "Agenta vérifie la clé dès que vous la collez. Elle est chiffrée au repos.",
-    "secretHelp": "Chiffré au repos.",
     "stopped": "La vérification est arrêtée.",
-    "pasteEndpointKey": "Collez la clé du point de terminaison"
+    "pasteEndpointKey": "Collez la clé du point de terminaison",
+    "pasteNewKey": "Collez une nouvelle clé pour remplacer celle enregistrée",
+    "pasteNewSecret": "Collez un nouveau secret pour remplacer celui enregistré",
+    "pasteNewCredentials": "Collez de nouveaux identifiants",
+    "keyHelpLine": "Agenta vérifie la clé dès que vous la collez."
 }

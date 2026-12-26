@@ -9,8 +9,6 @@
     "refused": "Der Server antwortete mit {{status}}: {{message}}",
     "noToolsYetBody": "Dieser Server bietet keine Tools an.",
     "signInExpired": "Anmeldung abgelaufen",
-    "notSignedIn": "Nicht angemeldet",
     "unreachable": "Nicht erreichbar",
-    "inheritValue": "Übernehmen ({{value}})",
     "rulesMakeOthersAsk": "Sobald ein Tool eine Regel hat, fragen alle anderen Tools nach."
 }

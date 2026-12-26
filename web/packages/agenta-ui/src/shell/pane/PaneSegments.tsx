@@ -5,6 +5,7 @@ import {cn} from "../../foundation/utils/cn"
 import {Badge} from "../../primitives/badge"
 import {Tabs, TabsList, TabsTrigger} from "../../primitives/tabs"
 
+import {usePaneLayout} from "./layoutContext"
 import {PANE} from "./pane-metrics"
 import {paneTabId} from "./PaneTabButton"
 
@@ -33,6 +34,8 @@ export function PaneSegments<Id extends string>({
     onChange,
 }: PaneSegmentsProps<Id>) {
     const ref = useRef<HTMLDivElement>(null)
+    // On a full page each one keeps its own width; in a pane they share the column.
+    const full = usePaneLayout().kind === "page"
     useScrollFadeEdges(ref, {axis: "x"})
     return (
         <Tabs
@@ -46,7 +49,10 @@ export function PaneSegments<Id extends string>({
         >
             <div
                 ref={ref}
-                className="ag-scroll-fade-x overflow-x-auto rounded-lg [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                className={cn(
+                    "ag-scroll-fade-x overflow-x-auto rounded-lg [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+                    full && "w-fit max-w-full",
+                )}
             >
                 <TabsList
                     variant="track"

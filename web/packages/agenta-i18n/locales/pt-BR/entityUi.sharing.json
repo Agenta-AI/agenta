@@ -5,7 +5,7 @@
     "transferButton": "Transferir a propriedade",
     "transferShort": "Transferir",
     "makePrivateTitle": "Tornar {{agent}} privado?",
-    "makePrivateBody": "Os outros membros não poderão mais ver nem executar este agente no Agenta. Eles ainda podem ler os chats que já tinham com ele. Um canal conectado continua respondendo a todos.",
+    "makePrivateBody": "Os outros membros não poderão mais ver nem executar este agente no Agenta. Eles ainda podem ler os chats que já tinham com ele.",
     "makePrivate": "Tornar privado",
     "transferPrivateWarning": "Este agente é privado. Após a transferência, somente {{name}} poderá vê-lo e você perderá o acesso. Você não pode desfazer isso.",
     "transferPrivateChats": "Seus chats com este agente continuam sendo seus. Você pode lê-los, mas não pode enviar mensagens neles.",
@@ -31,8 +31,16 @@
     "ownerYou": "{{name}} (você)",
     "noOwnerRow": "Sem proprietário",
     "noteProjectUnnamed": "Todos no projeto podem ver e usar.",
-    "theProject": "o projeto",
     "yourAgent": "seu agente",
     "ownAccounts": "Cada pessoa entra com a própria conta:",
-    "loading": "Carregando o acesso"
+    "loading": "Carregando o acesso",
+    "statusPrivate": "Privado",
+    "statusShared": "Compartilhado",
+    "accessTitle": "Acesso",
+    "change": "Alterar",
+    "chatsStayPrivate": "Os chats com ele continuam privados: compartilhe cada chat pelo próprio botão Compartilhar.",
+    "ownerRow": "{{name}}, proprietário",
+    "ownerRowYou": "{{name}} (você), proprietário",
+    "loadErrorLine": "Não foi possível carregar o acesso.",
+    "noteMe": "Só você pode ver e usar."
 }

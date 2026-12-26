@@ -461,7 +461,7 @@ describe("Integration view", () => {
         await openGithub()
         await findByText("Shared account")
         expect(document.body.textContent).not.toContain("Not in project")
-        expect(document.body.textContent).not.toContain("No shared account yet.")
+        expect(document.body.textContent).not.toContain("No shared account yet")
     })
 
     it("offers Retry when the accounts did not load", async () => {

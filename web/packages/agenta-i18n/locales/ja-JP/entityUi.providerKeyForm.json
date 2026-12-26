@@ -20,10 +20,12 @@
     "updatingList": "リストを更新しています…",
     "unreachable": "Agenta は {{provider}} に接続できませんでした。保存済みのリストはそのままです。",
     "secretAccessKey": "シークレットアクセスキー",
-    "apiKeyOptional": "API キー（任意）",
     "theCustomEndpoint": "OpenAI 互換エンドポイント",
     "keyHelp": "キーを貼り付けると Agenta がすぐに確認します。キーは暗号化して保存されます。",
-    "secretHelp": "暗号化して保存されます。",
     "stopped": "確認を停止しました。",
-    "pasteEndpointKey": "エンドポイントのキーを貼り付けてください"
+    "pasteEndpointKey": "エンドポイントのキーを貼り付けてください",
+    "pasteNewKey": "保存済みのキーを置き換える新しいキーを貼り付けてください",
+    "pasteNewSecret": "保存済みのシークレットを置き換える新しいシークレットを貼り付けてください",
+    "pasteNewCredentials": "新しい認証情報を貼り付けてください",
+    "keyHelpLine": "キーを貼り付けると Agenta がすぐに確認します。"
 }

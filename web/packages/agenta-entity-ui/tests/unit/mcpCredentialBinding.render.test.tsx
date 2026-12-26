@@ -161,7 +161,7 @@ describe("the binding fields", () => {
 
         expect(labelled("Header name")?.value).toBe("Authorization")
         expect(labelled("Prefix")?.textContent).toBe("Bearer")
-        expect(text()).toContain("Sent as Authorization: Bearer ••••")
+        expect(text()).toContain("Sent as Bearer ••••")
     })
 
     it("fills Basic, explains it, and shows the helper", async () => {
@@ -170,7 +170,7 @@ describe("the binding fields", () => {
 
         expect(labelled("Header name")?.value).toBe("Authorization")
         expect(labelled("Prefix")?.textContent).toBe("Basic")
-        expect(text()).toContain("Sent as Authorization: Basic ••••")
+        expect(text()).toContain("Sent as Basic ••••")
         expect(labelled("Username")).toBeTruthy()
         // The server asked for Bearer and the prefix now says Basic, so the screen says so.
         expect(text()).toContain("This server asked for the Bearer scheme.")
@@ -189,7 +189,7 @@ describe("the binding fields", () => {
 
         await type(labelled("Header name"), "CONTEXT7_API_KEY")
 
-        expect(text()).toContain("Sent as CONTEXT7_API_KEY: ••••")
+        expect(text()).toContain("Sent as ••••")
     })
 
     it("sends a query parameter, named as one", async () => {

@@ -72,20 +72,22 @@ export function PaneViewChrome({
 }: PaneViewChromeProps) {
     const t = useT(viewStackCatalog, commonCatalog)
     const [slot, setSlot] = useState<HTMLElement | null>(null)
-    // Why the primary is off: its tooltip. Touch has no tooltip, and a wait is no fault: a line.
+    // Why the primary is off: its tooltip. A wait is no fault: a line.
     const phone = useIsPanePhone()
     const reason = (footer.kind === "form" && footer.form?.blocked) || undefined
-    const close: PaneAction[] = onClose
-        ? [
-              {
-                  key: "close",
-                  label: t("common.close"),
-                  icon: <XIcon aria-hidden />,
-                  display: "icon",
-                  onSelect: onClose,
-              },
-          ]
-        : []
+    // A phone sheet with Cancel has its way out.
+    const close: PaneAction[] =
+        onClose && !(phone && footer.kind === "form")
+            ? [
+                  {
+                      key: "close",
+                      label: t("common.close"),
+                      icon: <XIcon aria-hidden />,
+                      display: "icon",
+                      onSelect: onClose,
+                  },
+              ]
+            : []
     const start = <span ref={footerStartRef} data-footer-start="" className="contents" />
     return (
         <div data-slot="pane-view" className="flex h-full min-h-0 min-w-0 flex-col">
@@ -110,10 +112,7 @@ export function PaneViewChrome({
                             <PaneFooter start={start} />
                         </div>
                     ) : (
-                        <PaneFooter
-                            start={start}
-                            hint={footer.form?.busy || phone ? reason : undefined}
-                        >
+                        <PaneFooter start={start} hint={footer.form?.busy ? reason : undefined}>
                             <Button variant="ghost" disabled={saving} onClick={onCancel}>
                                 {t("ui.viewStack.cancel")}
                             </Button>

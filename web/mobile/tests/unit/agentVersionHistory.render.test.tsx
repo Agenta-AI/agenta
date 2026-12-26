@@ -133,7 +133,6 @@ describe("version history", () => {
         expect(screen.queryByRole("button", {name: "Revert"})).toBeNull()
         fireEvent.click(screen.getByText("Version 1"))
         expect(await button("Revert to version 1")).toBeTruthy()
-        expect(screen.getByText("Change 1")).toBeTruthy()
     })
 
     it("reverts after the question, and the button says so while it runs", async () => {

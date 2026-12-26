@@ -1,6 +1,5 @@
 {
     "openaiCompatibleEndpoint": "OpenAI 兼容端点",
-    "secretNote": "此密钥在传输和存储时都会加密。",
     "nameLabel": "名称",
     "namePlaceholder": "输入唯一名称",
     "apiKeyLabel": "API 密钥",
@@ -22,7 +21,6 @@
     "accessKeyPlaceholder": "输入秘密访问密钥",
     "sessionTokenLabel": "会话令牌",
     "sessionTokenPlaceholder": "输入会话令牌",
-    "apiKeyLabelCustom": "API 密钥（如果端点需要）",
     "protocolLabel": "协议",
     "protocolOpenai": "OpenAI 兼容",
     "protocolAnthropic": "Anthropic Messages"

@@ -833,8 +833,7 @@
         "openFailed": "619868b8cfe7"
     },
     "builder.context": {
-        "title": "566371cf9415",
-        "remove": "f22eff75e1c0",
+        "remove": "f0557c6bcef6",
         "add": "cfa204fbb099",
         "configuration": "b332c3492d5e",
         "about": "b358fb03a888"
@@ -951,16 +950,12 @@
         "ageHours": "8bcd44e526fa",
         "ageDays": "b027089fe51e",
         "suggest": "2985703e35d9",
-        "suggestLine": "4393ad244c43",
         "suggestRequest": "cc541b720f20",
         "check": "eab5237661c0",
-        "checkLine": "4b855772cc66",
         "checkRequest": "f69c75cccb5b",
         "optimize": "aa5f530acb50",
-        "optimizeLine": "2b2c5474c8b6",
         "optimizeRequest": "7dc1310d825c",
         "explain": "87aaa34110b8",
-        "explainLine": "75ad6a9a2482",
         "explainRequest": "9bd0a39890f1"
     },
     "channels.actions": {
@@ -3151,7 +3146,6 @@
         "enterModelName": "76d29c6913d5",
         "removeModel": "1ab8f6b302e3",
         "openaiCompatibleEndpoint": "be400a6edf75",
-        "secretNote": "3543933200d2",
         "nameLabel": "dcd1d5223f73",
         "namePlaceholder": "cc4a92e04938",
         "apiKeyLabel": "16f0ee47f993",
@@ -4078,7 +4072,6 @@
         "incompatible": "a87d5b527ddd",
         "harnessAddsModels": "a43882030dae",
         "selectAll": "1fc9a387654d",
-        "addTerm": "cf20d91dbe0a",
         "enterKey": "dc8659db6d41",
         "noModelsYet": "3e511f8cbff3",
         "recommended": "d70604e84304",
@@ -4098,7 +4091,9 @@
         "savedUntested": "6b1a7a916978",
         "testBeforeSaving": "aef3492f92a5",
         "searchModels_one": "52044178c926",
-        "searchModels_other": "f548d145bfe2"
+        "searchModels_other": "f548d145bfe2",
+        "replaceAccessKeyId": "feb276a585e0",
+        "replaceSecretAccessKey": "32d1ced5fda6"
     },
     "entityUi.providerCredentials": {
         "openaiCompatible": "be400a6edf75",
@@ -4181,8 +4176,11 @@
         "updatingList": "f57444063784",
         "unreachable": "5d4693b28159",
         "secretAccessKey": "3de6b754f572",
-        "apiKeyOptional": "c52dc612ce3a",
-        "theCustomEndpoint": "ae20e223c36d"
+        "theCustomEndpoint": "ae20e223c36d",
+        "pasteNewKey": "0a6c9c640950",
+        "pasteNewSecret": "cbb9c0ae25ca",
+        "pasteNewCredentials": "4ab200b9a7a7",
+        "keyHelpLine": "bf22aaed2757"
     },
     "entityUi.revisionDrawer": {
         "noParameters": "8697dadde1db",
@@ -4642,7 +4640,6 @@
         "waitingForSignIn": "5e858d72a925",
         "expiresIn": "d12833a5a926",
         "readyPickModel": "a5f967e0c37b",
-        "lostTrack": "248809ec9e32",
         "remove": "c3812fc4acb8",
         "cancel": "19766ed6ccb2",
         "signInAgain": "51fbe1dc8a73",
@@ -4668,7 +4665,7 @@
         "notSignedIn": "491fc91cd76e",
         "signInNoLongerValid": "a0e77a3d3254",
         "signInNeedsRenewal": "0a3933388a0d",
-        "attemptLost": "e7963b22a9df",
+        "attemptLost": "eaa6d37dbe00",
         "attemptInvalidLogin": "ab2dc286feaa",
         "attemptDeclined": "4fd8789f9154",
         "attemptIncomplete": "a14f2fb7660d",

@@ -76,7 +76,7 @@ const list = (search: string) => {
             <EventList
                 integrationKey="github"
                 appLabel="GitHub"
-                place={{kind: "picker"}}
+                place={{kind: "picker", searchField: null}}
                 search={search}
                 onPick={vi.fn()}
             />

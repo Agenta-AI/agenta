@@ -74,7 +74,7 @@
     "settings.integrationsLabel": "インテグレーション",
     "settings.license": "ライセンス",
     "settings.llms": "AI プロバイダー",
-    "settings.mcpEndpoints": "MCP",
+    "settings.mcpEndpoints": "MCP サーバー",
     "settings.organization": "アクセスとセキュリティ",
     "settings.organizationGeneral": "組織",
     "settings.preferences": "ユーザー設定",

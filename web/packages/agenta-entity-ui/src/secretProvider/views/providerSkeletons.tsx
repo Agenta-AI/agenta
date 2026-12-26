@@ -79,7 +79,7 @@ export const SubscriptionSignInLoading = ({provider}: SubscriptionViewParams) =>
     return (
         <PaneBody>
             <ItemHeroSkeleton />
-            <SkeletonBlock shape="soft" className="h-control-sm w-32" />
+            <SkeletonBlock shape="soft" className="h-control w-32" />
         </PaneBody>
     )
 }

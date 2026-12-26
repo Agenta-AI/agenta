@@ -16,16 +16,12 @@
     "ageHours": "{{value}} h",
     "ageDays": "{{value}} d",
     "suggest": "Sugerir mejoras",
-    "suggestLine": "Leo sus sesiones y propongo los cambios más útiles",
     "suggestRequest": "Revisa las sesiones recientes de {{agent}}. Sugiere los cambios que más ayudarían, del más útil al menos útil, y pregúntame antes de cambiar nada.",
     "check": "Buscar problemas",
-    "checkLine": "Busco ejecuciones fallidas y conexiones que faltan",
     "checkRequest": "Busca problemas en {{agent}} en los últimos 7 días: sesiones fallidas, ejecuciones que se detuvieron antes de tiempo y conexiones que faltan. Dime qué falló y cómo arreglarlo.",
     "optimize": "Optimizar",
-    "optimizeLine": "Lo pruebo y pruebo un modelo más barato",
     "optimizeRequest": "Optimiza {{agent}}. Escribe 3 solicitudes de prueba a partir de sus sesiones recientes, ejecútalas, luego prueba un modelo más barato o más rápido y muéstrame el coste y las respuestas lado a lado.",
     "explain": "Explicar cómo funciona",
-    "explainLine": "Resumo sus instrucciones, herramientas y automatizaciones",
     "explainRequest": "Explica qué hace {{agent}}, qué herramientas y automatizaciones usa y dónde puede fallar.",
     "swapWithChat": "Intercambiar con el chat",
     "openBuilderInNewTab": "Abrir el Builder en una pestaña nueva",
@@ -34,6 +30,5 @@
     "loading": "Cargando el chat",
     "unreachable": "No se pudo conectar con el builder",
     "recentFailed": "No se pudieron cargar los chats recientes.",
-    "retry": "Reintentar",
     "tryAnotherWord": "Prueba con otra palabra."
 }

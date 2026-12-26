@@ -33,7 +33,7 @@ export const SlugField = ({
                         <>
                             <span className="min-w-0 truncate" title={slug}>
                                 {t("entityUi.secretForm.slug")}:{" "}
-                                <span className="font-mono">{slug}</span>
+                                <span className="font-mono text-label font-normal">{slug}</span>
                             </span>
                             {onChange ? (
                                 <>
@@ -42,7 +42,7 @@ export const SlugField = ({
                                         type="button"
                                         variant="link"
                                         size="sm"
-                                        className="h-auto shrink-0 p-0 text-meta text-muted-foreground"
+                                        className="h-auto shrink-0 p-0 text-meta font-normal text-muted-foreground no-underline"
                                         aria-label={t("entityUi.secretForm.editSlug")}
                                         onClick={() => setOpened(true)}
                                     >

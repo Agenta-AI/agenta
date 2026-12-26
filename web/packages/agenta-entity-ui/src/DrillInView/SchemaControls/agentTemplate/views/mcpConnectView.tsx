@@ -15,8 +15,6 @@ export interface McpConnectViewParams {
      * it". Absent, the sign-in is the project's.
      */
     owners?: ConnectionOwner[]
-    /** Nothing above the view names the server (a dialog of its own), so the title does. */
-    standalone?: boolean
     /** The connection, once it is made, and whose sign-in it stored. The view has left by then. */
     onConnected?: (endpoint: McpConnectedEndpoint) => void
     /** The person left with no connection. */

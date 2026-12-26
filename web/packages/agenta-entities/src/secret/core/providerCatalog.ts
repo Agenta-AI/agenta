@@ -132,14 +132,7 @@ const REQUIRED_FIELDS_BY_KIND: Record<string, string[]> = {
  */
 const FIELD_ORDER_BY_KIND: Record<string, string[]> = {
     custom: ["apiBaseUrl", "apiKey"],
-}
-
-/**
- * Per-kind label overrides. Only where a shared label would state something untrue of the kind:
- * an OpenAI-compatible endpoint may legitimately need no key at all.
- */
-const FIELD_LABELS_BY_KIND: Record<string, Record<string, string>> = {
-    custom: {apiKey: "API key — if the endpoint requires one"},
+    sagemaker: ["accessKeyId", "accessKey", "region"],
 }
 
 /**
@@ -161,12 +154,10 @@ const ENCRYPTION_NOTE = "This secret will be encrypted in transit and at rest."
  * `toProviderCredentials` / `buildConnectionPayload` rather than at each call site.
  */
 export const credentialFieldsForKind = (kind: string): ProviderFieldConfig[] => {
-    const labels = FIELD_LABELS_BY_KIND[kind] ?? {}
     const dress = (field: ProviderFieldConfig, required: boolean): ProviderFieldConfig => {
         const note = fieldNoteForKind(field, kind)
         return {
             ...field,
-            ...(labels[field.key] ? {label: labels[field.key]} : {}),
             // A field whose hint only holds for some kinds resolves it here, so every renderer
             // reads one `note`.
             note: note === ENCRYPTION_NOTE ? undefined : note,

@@ -4,9 +4,10 @@ import {PART} from "../layout/part-metrics"
 
 export interface ListRowSkeletonProps {
     lines?: 1 | 2
-    mark?: boolean
-    /** A bar at the row's end (a value, a badge). */
-    end?: boolean
+    /** "checkbox": a list that picks with check boxes. */
+    mark?: boolean | "checkbox"
+    /** A bar at the row's end: a value or a badge, or "short" for an age. */
+    end?: boolean | "short"
     preview?: boolean
     /** Varies the bar widths down a list. */
     index?: number
@@ -34,7 +35,11 @@ export function ListRowSkeleton({
                 {mark ? (
                     <SkeletonBlock
                         shape="mark"
-                        className={cn(PART.mark, "shrink-0", preview && "self-start")}
+                        className={cn(
+                            mark === "checkbox" ? "size-4 rounded-sm" : PART.mark,
+                            "shrink-0",
+                            preview && "self-start",
+                        )}
                     />
                 ) : null}
                 <div className={cn("flex min-w-0 flex-1 flex-col", preview && "pt-0.75")}>
@@ -59,7 +64,11 @@ export function ListRowSkeleton({
                           ))
                         : null}
                 </div>
-                {end ? <SkeletonBlock className="h-3 w-14 shrink-0" /> : null}
+                {end ? (
+                    <SkeletonBlock
+                        className={cn("h-3 shrink-0", end === "short" ? "w-5" : "w-14")}
+                    />
+                ) : null}
             </div>
         </div>
     )
@@ -67,8 +76,8 @@ export function ListRowSkeleton({
 
 export interface ListGroupSkeletonProps extends Omit<ListRowSkeletonProps, "index"> {
     rows: number
-    /** The label line over the group, and its "+". */
-    label?: boolean | "add"
+    /** The label line over the group. */
+    label?: boolean
 }
 
 /** The loading shape of `ListGroup`. */
@@ -76,9 +85,8 @@ export function ListGroupSkeleton({rows, label = false, ...row}: ListGroupSkelet
     return (
         <div aria-hidden className={cn("flex min-w-0 flex-col", PART.labelGap)}>
             {label ? (
-                <div className={cn("flex items-center justify-between", PART.label)}>
+                <div className={cn("flex items-center", PART.label)}>
                     <SkeletonBlock className="h-3 w-20" />
-                    {label === "add" ? <SkeletonBlock className="size-3.5" /> : null}
                 </div>
             ) : null}
             <div className={cn("flex flex-col", PART.group, PART.rowLines)}>
@@ -95,7 +103,7 @@ type FieldSkeletonControl = "input" | "scope" | "choice" | "area"
 const CONTROL_HEIGHT: Record<FieldSkeletonControl, string> = {
     input: "h-control in-data-[part-size=phone]:h-11",
     scope: "h-18.5 @max-[360px]/choices:h-28.5",
-    choice: "h-18.5",
+    choice: "h-14.5",
     area: "h-24",
 }
 
@@ -109,7 +117,7 @@ export function FieldSkeleton({
     control?: FieldSkeletonControl
 }) {
     return (
-        <div aria-hidden className="flex flex-col gap-1">
+        <div aria-hidden className="flex flex-col gap-1.5">
             <span className="flex h-5 items-center text-label font-medium text-foreground">
                 {label ?? <SkeletonBlock className="h-3 w-20" />}
             </span>

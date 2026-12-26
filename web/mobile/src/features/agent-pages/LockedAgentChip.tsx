@@ -14,10 +14,8 @@ import {useAgentRow} from "../agent-layout/useAgentRow"
  * The Agent filter of a page locked to one agent (the Sessions and Analytics pages of an agent,
  * and the Builder's Analytics page). It names the agent and cannot be removed.
  *
- * - `toolbar` (Analytics): a 28 px chip beside the toolbar buttons: the agent's mark and name,
- *   then the lock.
- * - `inline` (Sessions): a quiet 24 px tag after the filter button, the lock first, then
- *   "Agent: name".
+ * - `toolbar` (Analytics): the selected fill, with the agent's mark and name.
+ * - `inline` (Sessions): a quiet tag after the filter button, the lock first, then "Agent: name".
  */
 export const LockedAgentChip = ({
     agentId,
@@ -38,9 +36,9 @@ export const LockedAgentChip = ({
             {variant === "inline" ? (
                 <span
                     data-testid="locked-agent-chip"
-                    className="inline-flex h-6 min-w-0 items-center gap-1 rounded-sm bg-secondary px-2 text-meta text-muted-foreground"
+                    className="inline-flex h-6 min-w-0 items-center gap-1.5 rounded-control-sm bg-secondary px-2 text-meta font-medium text-foreground"
                 >
-                    <LockSimple size={12} aria-hidden className="shrink-0" />
+                    <LockSimple size={12} aria-hidden className="shrink-0 text-muted-foreground" />
                     <span className="max-w-65 truncate">
                         {t("agentPages.lockedFilter.agentNamed", {name})}
                     </span>
@@ -48,13 +46,10 @@ export const LockedAgentChip = ({
             ) : (
                 <span
                     data-testid="locked-agent-chip"
-                    className="inline-flex h-7 min-w-0 items-center gap-1.5 rounded-md bg-muted px-1 text-label"
+                    className="inline-flex h-6 min-w-0 items-center gap-1.5 rounded-control-sm bg-selected px-2 text-meta font-medium text-foreground"
                 >
-                    <AgentMark workflowId={agentId} size={20} />
+                    <AgentMark workflowId={agentId} size={16} />
                     <span className="max-w-55 truncate">{name}</span>
-                    <span className="grid size-5 shrink-0 place-items-center text-muted-foreground">
-                        <LockSimple size={12} aria-hidden />
-                    </span>
                 </span>
             )}
         </SimpleTooltip>

@@ -11,6 +11,7 @@ import type {PageViewStackGuardApi} from "../agent-pages/PageViewStackGuard"
 import {usePublishPageDraft} from "../builder/pageDraft"
 import {PaneViewStack} from "../builder-page/PaneViewStack"
 import {useBindProjectContext} from "../context/useBindProjectContext"
+import {PANE_INSET_BLEED} from "../page-layout/pageFrame"
 import {PageLayout} from "../page-layout/PageLayout"
 
 /** A page that is one view: a saved automation, or a new one. Leaving the view leaves the page. */
@@ -49,8 +50,7 @@ export const AutomationPage = ({
                 fillBody
                 holdsPane
             >
-                {/* The view's own inset sits on the page column's line. */}
-                <div className="-mx-3 flex min-h-0 flex-1 flex-col">
+                <div className={`${PANE_INSET_BLEED} flex min-h-0 flex-1 flex-col`}>
                     <PanePage phone={phone} features={PANE_FEATURES.agentPage}>
                         <PaneViewStack rootTitle={title} projectId={projectId} guardRef={guard}>
                             <PageView open={open} onLeave={onLeave} />

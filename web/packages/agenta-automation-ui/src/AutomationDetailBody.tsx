@@ -1,7 +1,7 @@
+import {useState} from "react"
+
 import type {TriggerDelivery} from "@agenta/entities/gatewayTrigger"
-import {useT} from "@agenta/i18n"
-import automationsPanelCatalog from "@agenta/i18n/catalogs/automations.panel"
-import {GroupLabel, ItemHero} from "@agenta/ui/composed"
+import {ItemHero} from "@agenta/ui/composed"
 import {PaneMoreMenu, type PaneMenuItem} from "@agenta/ui/pane"
 
 import {AutomationAgentField} from "./AutomationAgentField"
@@ -12,6 +12,7 @@ import {AutomationMark} from "./AutomationMark"
 import {AutomationOnRow} from "./AutomationOnRow"
 import {AutomationRunsSection, type RunNowControl} from "./AutomationRunsSection"
 import {AutomationRunsWhenField} from "./AutomationRunsWhenField"
+import {AutomationSettings} from "./AutomationSettings"
 import type {AutomationEditor, OpenAutomation} from "./useAutomationEditor"
 import {useRecentAutomationRuns} from "./useAutomationRuns"
 import {useAutomationTitle} from "./useAutomationTitle"
@@ -44,9 +45,16 @@ export const AutomationDetailBody = ({
     /** The ··· at the end of the hero, for a view with no header of its own. */
     menu?: readonly PaneMenuItem[]
 }) => {
-    const t = useT(automationsPanelCatalog)
     const title = useAutomationTitle({name: automation.name, onRename: editor.rename})
     const recent = useRecentAutomationRuns(automation)
+    // The list changes at once: "On" and "Next run" keep what they said until the server answers.
+    const [held, setHeld] = useState<boolean | null>(null)
+    const active = held ?? automation.isActive
+    const switchTo = async (next: boolean) => {
+        setHeld(automation.isActive)
+        await editor.setActive(automation, next)
+        setHeld(null)
+    }
     return (
         <>
             <AutomationFailureBanner automation={automation} lastRun={recent.runs[0]} />
@@ -58,18 +66,18 @@ export const AutomationDetailBody = ({
                 actions={menu ? <PaneMoreMenu items={menu} /> : undefined}
             />
             <AutomationOnRow
-                active={automation.isActive}
-                onChange={(next) => editor.setActive(automation, next)}
+                active={active}
+                switching={held !== null}
+                onChange={(next) => void switchTo(next)}
             />
             <AutomationRunsSection
-                automation={automation}
+                automation={{...automation, isActive: active}}
                 recent={recent}
                 runNow={runNow}
                 onOpenRun={onOpenRun}
                 onOpenHistory={onOpenHistory}
             />
-            <section className="flex min-w-0 flex-col gap-3">
-                <GroupLabel>{t("automations.panel.settings")}</GroupLabel>
+            <AutomationSettings>
                 {canRebind ? (
                     <AutomationAgentField
                         agentId={preview.agentId}
@@ -95,7 +103,7 @@ export const AutomationDetailBody = ({
                     onChangeIncludeEvent={editor.setIncludeEvent}
                     automation={automation}
                 />
-            </section>
+            </AutomationSettings>
         </>
     )
 }

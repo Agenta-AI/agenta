@@ -16,12 +16,12 @@ import {copyToClipboard} from "@agenta/ui/utils"
 import {
     ArchiveIcon,
     ArrowSquareOutIcon,
+    ExportIcon,
     LinkSimpleIcon,
     PencilSimpleIcon,
     PushPinIcon,
     PushPinSlashIcon,
     TrashIcon,
-    UsersThreeIcon,
 } from "@phosphor-icons/react"
 import {useQueryClient} from "@tanstack/react-query"
 import {useAtomValue, useSetAtom} from "jotai"
@@ -345,7 +345,7 @@ export const useSessionActions = ({
                           {
                               key: "share",
                               label: tNow("sessions.rows.share"),
-                              icon: <UsersThreeIcon size={14} />,
+                              icon: <ExportIcon size={14} />,
                           },
                       ]
                     : []

@@ -1,9 +1,5 @@
 {
-    "chooseWhose": "エージェントが使う{{name}}のサインインを選択",
-    "eachPersonsOwnNote": "全員が自分の{{name}}のサインインを使います。",
-    "oneSharedNote": "全員がプロジェクトのサインインを使います。",
     "yourSignIn": "あなたのサインイン",
-    "yourSignInNote": "あなた自身の実行で使う{{name}}のサインイン",
     "notSignedInYet": "まだサインインしていません",
     "signedIn": "サインイン済み",
     "yourToken": "あなたのトークン",

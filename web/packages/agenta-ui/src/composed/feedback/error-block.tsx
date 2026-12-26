@@ -1,6 +1,6 @@
 import {useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
-import {WarningCircleIcon} from "@phosphor-icons/react"
+import {ArrowClockwiseIcon, WarningCircleIcon} from "@phosphor-icons/react"
 
 import {usePassesFocusOut} from "../../foundation/hooks/usePassesFocusOut"
 import {
@@ -27,9 +27,9 @@ export function ErrorBlock({title, description, onRetry, retrying}: ErrorBlockPr
     const t = useT(commonCatalog)
     const ref = usePassesFocusOut<HTMLDivElement>()
     return (
-        <Empty ref={ref} role="alert" className="gap-3 py-10">
-            <EmptyHeader className="max-w-70">
-                <EmptyMedia variant="icon" className="mb-1">
+        <Empty ref={ref} role="alert" className="gap-4 px-4 py-8">
+            <EmptyHeader className="max-w-70 gap-1">
+                <EmptyMedia variant="icon" className="bg-muted">
                     <WarningCircleIcon />
                 </EmptyMedia>
                 <EmptyTitle className="text-body font-medium leading-5">{title}</EmptyTitle>
@@ -42,6 +42,7 @@ export function ErrorBlock({title, description, onRetry, retrying}: ErrorBlockPr
             {onRetry ? (
                 <EmptyContent>
                     <LoadingButton variant="outline" size="sm" loading={retrying} onClick={onRetry}>
+                        <ArrowClockwiseIcon aria-hidden data-icon="inline-start" />
                         {t("common.retry")}
                     </LoadingButton>
                 </EmptyContent>

@@ -66,34 +66,36 @@ const CardBody = ({automation, host, logo}: AutomationRowProps & {logo?: string 
                     </DropdownMenu>
                 </span>
             </span>
-            <span className="flex min-w-0 items-center gap-1.5">
-                <span
-                    className="min-w-0 truncate text-body font-medium text-foreground"
-                    title={automation.name}
-                >
-                    {automation.name}
-                </span>
-                {automation.isActive ? null : (
-                    <RowBadgeView
-                        badge={{
-                            kind: "status",
-                            tone: "default",
-                            label: automationStatusLabel("paused"),
-                        }}
-                    />
-                )}
-            </span>
-            <span className="flex min-w-0 items-center text-label text-muted-foreground">
-                <span className="truncate" title={runsWhen}>
-                    {runsWhen}
-                </span>
-                {lastRun.kind === "loading" ? (
-                    <SkeletonBlock className="ml-1.5 h-3 w-14 shrink-0" />
-                ) : (
-                    <span className="shrink-0 whitespace-pre">
-                        {` · ${lastRun.kind === "never" ? t("automations.editor.never") : lastRun.when}`}
+            <span className="flex min-w-0 flex-col">
+                <span className="flex min-w-0 items-center gap-1.5">
+                    <span
+                        className="min-w-0 truncate text-label font-medium leading-5 text-foreground"
+                        title={automation.name}
+                    >
+                        {automation.name}
                     </span>
-                )}
+                    {automation.isActive ? null : (
+                        <RowBadgeView
+                            badge={{
+                                kind: "status",
+                                tone: "default",
+                                label: automationStatusLabel("paused"),
+                            }}
+                        />
+                    )}
+                </span>
+                <span className="flex min-w-0 items-center text-meta font-normal text-muted-foreground">
+                    <span className="truncate" title={runsWhen}>
+                        {runsWhen}
+                    </span>
+                    {lastRun.kind === "loading" ? (
+                        <SkeletonBlock className="ml-1.5 h-3 w-14 shrink-0" />
+                    ) : (
+                        <span className="shrink-0 whitespace-pre">
+                            {` · ${lastRun.kind === "never" ? t("automations.editor.never") : lastRun.when}`}
+                        </span>
+                    )}
+                </span>
             </span>
             {agentName ? (
                 <span className="mt-auto flex min-w-0 items-center gap-1.5 pt-1">

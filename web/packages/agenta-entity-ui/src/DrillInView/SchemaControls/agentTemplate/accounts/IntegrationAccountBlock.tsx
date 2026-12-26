@@ -12,7 +12,7 @@ import {useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import accountsCatalog from "@agenta/i18n/catalogs/entityUi.accounts"
 import accountSwitchCatalog from "@agenta/i18n/catalogs/entityUi.accountSwitch"
-import {ListGroup, ListRow, LoadErrorRow, ScopeSwitch} from "@agenta/ui/composed"
+import {ListGroup, LoadErrorRow, ScopeSwitch} from "@agenta/ui/composed"
 import {usePaneToast} from "@agenta/ui/pane"
 import {Field, SkeletonBlock} from "@agenta/ui/ui"
 import {UserIcon, UsersThreeIcon} from "@phosphor-icons/react"
@@ -111,11 +111,6 @@ export function IntegrationAccountBlock({
                     value={scope}
                     levels={["me", "project"]}
                     onChange={pickScope}
-                    help={t("entityUi.accountSwitch.chooseWhose", {name})}
-                    notes={{
-                        me: t("entityUi.accountSwitch.eachPersonsOwnNote", {name}),
-                        project: t("entityUi.accountSwitch.oneSharedNote"),
-                    }}
                     disabled={disabled}
                 />
             ) : null}
@@ -144,14 +139,6 @@ export function IntegrationAccountBlock({
                     label={t("entityUi.accountSwitch.sharedAccount")}
                     help={t("entityUi.accountSwitch.sharedAccountNote")}
                 />
-            ) : shared.length === 0 ? (
-                <MissingAccount
-                    label={t("entityUi.accountSwitch.sharedAccount")}
-                    help={t("entityUi.accountSwitch.sharedAccountNote")}
-                    text={t("entityUi.accountSwitch.noSharedAccountYet")}
-                    appName={name}
-                    onConnect={disabled ? undefined : () => onConnect("project")}
-                />
             ) : (
                 <Field
                     label={t("entityUi.accountSwitch.sharedAccount")}
@@ -159,6 +146,7 @@ export function IntegrationAccountBlock({
                 >
                     <AccountSelect
                         icon={<UsersThreeIcon />}
+                        placeholder={t("entityUi.accountSwitch.noSharedAccountYet")}
                         value={savedAccount}
                         options={shared.map((option) => ({
                             value: option.slug,
@@ -213,39 +201,6 @@ function FailedAccount({
     )
 }
 
-/** In the place of the account select while there is no account to pick. */
-function MissingAccount({
-    label,
-    help,
-    text,
-    appName,
-    onConnect,
-}: {
-    label: string
-    help: string
-    text: string
-    appName: string
-    onConnect?: () => void
-}) {
-    const t = useT(accountSwitchCatalog)
-    return (
-        <Field label={label} tooltip={help}>
-            <ListGroup aria-label={label}>
-                <ListRow
-                    title={text}
-                    end={
-                        onConnect && {
-                            kind: "action",
-                            label: t("entityUi.accountSwitch.connectApp", {name: appName}),
-                            onSelect: onConnect,
-                        }
-                    }
-                />
-            </ListGroup>
-        </Field>
-    )
-}
-
 /** The account that the viewer's own runs use. */
 function YourAccount({
     target,
@@ -280,16 +235,6 @@ function YourAccount({
         )
     if (personal === null || accountRead.loading)
         return <PendingAccount label={label} help={help} />
-    if (yours.length === 0)
-        return (
-            <MissingAccount
-                label={label}
-                help={help}
-                text={t("entityUi.accountSwitch.noAccountYet")}
-                appName={name}
-                onConnect={onConnect}
-            />
-        )
 
     const pick = async (value: string) => {
         if (value === yourAccountValue(account)) return
@@ -310,13 +255,18 @@ function YourAccount({
         <Field label={label} tooltip={help}>
             <AccountSelect
                 icon={<UserIcon />}
-                value={yourAccountValue(account)}
+                placeholder={t("entityUi.accountSwitch.noAccountYet")}
+                value={yours.length > 0 ? yourAccountValue(account) : ""}
                 options={[
-                    {
-                        value: USE_MY_DEFAULT,
-                        label: t("entityUi.accountSwitch.useMyDefault"),
-                        meta: fallback?.name || fallback?.slug || undefined,
-                    },
+                    ...(yours.length > 0
+                        ? [
+                              {
+                                  value: USE_MY_DEFAULT,
+                                  label: t("entityUi.accountSwitch.useMyDefault"),
+                                  meta: fallback?.name || fallback?.slug || undefined,
+                              },
+                          ]
+                        : []),
                     ...yours.flatMap((connection) =>
                         connection.id
                             ? [

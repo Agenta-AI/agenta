@@ -8,6 +8,7 @@ import type {EventSelection} from "../pickers/EventPickerPanel"
 /** "Add an app trigger": the connected apps, then every app. It hands back the picked event. */
 export const triggerCatalogView = defineView<Record<string, never>, EventSelection>({
     id: "automations.catalog",
+    coversOpener: true,
     apply: "immediate",
     actionRow: false,
     Component: dynamic(() => import("./TriggerCatalogViewBody"), {
@@ -15,7 +16,6 @@ export const triggerCatalogView = defineView<Record<string, never>, EventSelecti
         loading: () => (
             <PaneBody>
                 <ListGroupSkeleton rows={3} label />
-                <ListGroupSkeleton rows={6} label />
             </PaneBody>
         ),
     }),

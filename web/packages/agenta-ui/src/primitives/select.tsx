@@ -43,14 +43,12 @@ const selectTriggerVariants = cva(
         // slot: a bare `[&>span]` also stretched the trailing adornment span (Combobox/Cascader wrap
         // their chevron + clear in one), floating the chevron mid-trigger instead of at its edge.
         "[&>[data-slot=select-value]]:min-w-0 [&>[data-slot=select-value]]:flex-1 [&>[data-slot=select-value]]:truncate",
-        "cursor-pointer disabled:cursor-not-allowed disabled:bg-secondary disabled:text-muted-foreground disabled:border-border-muted",
+        "cursor-pointer disabled:cursor-not-allowed disabled:opacity-50",
         // antd greys only the placeholder TEXT; the root keeps the foreground colour.
         "[&[data-placeholder]_[data-slot=select-value]]:text-muted-foreground",
         // antd's error state colours the border AND the text/arrow/placeholder; no glow (FORM-02).
-        "aria-[invalid=true]:border-destructive aria-[invalid=true]:text-destructive",
+        "aria-[invalid=true]:border-destructive aria-[invalid=true]:data-[state=open]:border-destructive aria-[invalid=true]:text-destructive",
         "[&_svg]:pointer-events-none [&_svg]:shrink-0",
-        // Below md, 16px like Input (iOS Safari zooms the page on a smaller focused control), so
-        // a phone form does not mix two text sizes. The size variants set the desktop ramp.
     ],
     {
         variants: {
@@ -58,11 +56,11 @@ const selectTriggerVariants = cva(
                 // Focus glow (the neutral ring) on: Radix Select button (focus / data-open)
                 // AND the Combobox div-trigger (has a focused input inside).
                 default:
-                    "bg-background border-border focus-ring-field data-[state=open]:border-foreground",
-                filled: "bg-muted border-transparent hover:bg-accent focus:bg-background focus-ring-field data-[state=open]:border-foreground",
+                    "bg-background border-border focus-ring-field data-[state=open]:border-foreground disabled:bg-border/50 in-data-[part-size=phone]:text-field-lg",
+                filled: "bg-muted border-transparent hover:bg-accent focus:bg-background focus-ring-field data-[state=open]:border-foreground in-data-[part-size=phone]:text-field-lg",
                 // Transparent, not `border-0`: antd keeps a 1px transparent border so the
                 // content box stays identical to the outlined variant.
-                ghost: "bg-transparent border-transparent disabled:border-transparent disabled:bg-transparent disabled:text-foreground disabled:opacity-50",
+                ghost: "bg-transparent border-transparent",
             },
             size: {
                 // antd's small Select keeps the default height and type ramp and only
@@ -70,8 +68,7 @@ const selectTriggerVariants = cva(
                 sm: "h-control px-input-sm text-field-md rounded-control-sm",
                 default: "h-control px-input text-field-md rounded-control",
                 lg: "h-control-lg px-input-lg text-field-lg rounded-control-lg",
-                // The canvas select: control height, radius 6, 13px, an up-down icon. A button does not
-                // make iOS zoom, so 14px below md, as the phone design draws it.
+                // The canvas select: an up-down icon.
                 compact: "h-control px-2.5 text-field-md rounded-control",
             },
         },
@@ -105,7 +102,13 @@ function SelectTrigger({className, variant, size, icon, children, ...props}: Sel
         size === "compact" ? (
             <CaretUpDown aria-hidden size={14} className="text-muted-foreground" />
         ) : (
-            <CaretDownIcon className="ag-caret size-3 text-muted-foreground" />
+            // Beside a borderless value the caret is part of the text.
+            <CaretDownIcon
+                className={cn(
+                    "ag-caret",
+                    variant === "ghost" ? "size-3" : "size-3.5 text-muted-foreground",
+                )}
+            />
         )
     return (
         <SelectPrimitive.Trigger
@@ -205,6 +208,7 @@ function SelectItem({
             className={cn(
                 MENU_ITEM,
                 "justify-between",
+                description && "py-2.5",
                 // Radix's ItemText span doesn't take a className, so shrink it from here —
                 // without this a long option overflows the panel instead of truncating.
                 "[&>span]:min-w-0 [&>span]:flex-1",
@@ -215,7 +219,10 @@ function SelectItem({
             {description ? (
                 <span className="flex flex-col">
                     <SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>
-                    <span id={descriptionId} className="text-meta text-muted-foreground">
+                    <span
+                        id={descriptionId}
+                        className="text-label font-normal text-muted-foreground"
+                    >
                         {description}
                     </span>
                 </span>

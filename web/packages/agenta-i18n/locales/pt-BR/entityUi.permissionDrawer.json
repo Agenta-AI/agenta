@@ -21,5 +21,8 @@
     "tryAnotherName": "Tente outro nome.",
     "retry": "Tentar novamente",
     "loadingTools": "Carregando ferramentas",
-    "noTools": "Nenhuma ferramenta"
+    "noTools": "Nenhuma ferramenta",
+    "presetWithChanges_one": "{{label}} · {{count}} alteração",
+    "presetWithChanges_many": "{{label}} · {{count}} alterações",
+    "presetWithChanges_other": "{{label}} · {{count}} alterações"
 }

@@ -1,15 +1,11 @@
 {
-    "chooseWhose": "エージェントが使う{{name}}アカウントを選択",
-    "eachPersonsOwnNote": "全員が自分の{{name}}アカウントを使います。",
-    "oneSharedNote": "全員があなたが選んだアカウントを使います。",
     "yourAccount": "あなたのアカウント",
     "yourAccountNote": "あなた自身の実行で使う{{name}}アカウント",
     "sharedAccount": "共有アカウント",
     "sharedAccountNote": "誰が開始しても、すべての実行でこのアカウントを使います",
     "useMyDefault": "デフォルトを使用",
-    "noAccountYet": "アカウントはまだありません。",
-    "connectApp": "{{name}}を接続",
-    "noSharedAccountYet": "共有アカウントはまだありません。",
+    "noAccountYet": "アカウントはまだありません",
+    "noSharedAccountYet": "共有アカウントはまだありません",
     "notInProject": "プロジェクトにありません",
     "accountsUnavailable": "アカウントを読み込めませんでした。"
 }

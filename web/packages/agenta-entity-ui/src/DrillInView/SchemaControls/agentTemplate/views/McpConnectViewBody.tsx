@@ -10,14 +10,15 @@ import {useT} from "@agenta/i18n"
 import mcpConnectCatalog from "@agenta/i18n/catalogs/entityUi.mcpConnect"
 import mcpJourneyCatalog from "@agenta/i18n/catalogs/entityUi.mcpJourney"
 import mcpViewsCatalog from "@agenta/i18n/catalogs/entityUi.mcpViews"
-import {PaneBody} from "@agenta/ui/pane"
-import {useViewForm, useViewTitle, type ViewProps} from "@agenta/ui/view-stack"
+import {PaneBody, useIsPanePhone} from "@agenta/ui/pane"
+import {useViewForm, useViewTitle, ViewFooterStart, type ViewProps} from "@agenta/ui/view-stack"
 import {useAtomValue} from "jotai"
 
 import {OwnerScopeField, type ConnectionOwner} from "../../../../accounts/OwnerScopeField"
 import {useMcpConnectScreens} from "../../../../mcpEndpoint/McpConnectJourney"
 import {secretFormView} from "../../../../secret/views/secretFormView"
 
+import {FooterReason} from "./FooterReason"
 import type {McpConnectViewParams} from "./mcpConnectView"
 
 /** Whether this code runs inside a press the browser still counts (it then allows a window). */
@@ -60,14 +61,7 @@ const McpConnectViewBody = ({params, nav}: ViewProps<McpConnectViewParams>) => {
                   void push(secretFormView, seed, {kind: "project"}, ({slug}) => onSaved(slug))
             : undefined,
     })
-    const title = params.standalone
-        ? reconnect
-            ? t("entityUi.mcpConnect.reconnectName", {name: reconnect.name})
-            : t("entityUi.mcpConnect.connectMcpServer")
-        : reconnect
-          ? t("entityUi.mcpConnect.reconnect")
-          : t("entityUi.mcpJourney.connect")
-    useViewTitle(title)
+    useViewTitle(reconnect ? t("entityUi.mcpConnect.reconnect") : t("entityUi.mcpJourney.connect"))
 
     const done = connected !== null || journey.state.status === "connected"
     const {sealed, settingUp} = screens
@@ -144,7 +138,18 @@ const McpConnectViewBody = ({params, nav}: ViewProps<McpConnectViewParams>) => {
         [],
     )
 
-    return <PaneBody>{screens.body}</PaneBody>
+    // A phone says what is missing over its button already.
+    const phone = useIsPanePhone()
+    return (
+        <PaneBody>
+            {screens.body}
+            {phone || done || !screens.confirmBlockedReason ? null : (
+                <ViewFooterStart>
+                    <FooterReason>{screens.confirmBlockedReason}</FooterReason>
+                </ViewFooterStart>
+            )}
+        </PaneBody>
+    )
 }
 
 export default McpConnectViewBody

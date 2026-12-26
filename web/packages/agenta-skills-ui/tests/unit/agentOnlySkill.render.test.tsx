@@ -150,3 +150,15 @@ it("an upload with only skipped files names them, and Upload is off", async () =
     await until(() => zone?.textContent?.includes("1 file read") || undefined)
     expect(button("Upload")?.getAttribute("aria-disabled")).toBe(null)
 })
+
+it("an upload keeps the header of the skill, and Files closes it", async () => {
+    await open()
+    await press("More actions")
+    await press("Upload into skill")
+    await until(() => button("Browse files"))
+    expect(document.querySelector("nav")?.textContent).toContain("ticket-triage")
+    await press("Files")
+    await until(() => button("Add files"))
+    expect(button("Browse files")).toBeUndefined()
+    expect(button("Save")).toBeDefined()
+})

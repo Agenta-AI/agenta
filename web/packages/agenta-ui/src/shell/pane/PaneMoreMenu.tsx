@@ -47,7 +47,7 @@ export function PaneMoreMenu({
                     </PaneIconButton>
                 </DropdownMenuTrigger>
             </span>
-            <DropdownMenuContent align="end">
+            <DropdownMenuContent align="end" className="min-w-50">
                 <RowMenuItems items={items} />
             </DropdownMenuContent>
         </DropdownMenu>

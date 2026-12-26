@@ -12,6 +12,12 @@ export interface ViewHeader {
     menuDisabledReason?: string
 }
 
+/** `mono`: the title is a name of code (an environment variable). */
+export interface ViewTitle {
+    text: string
+    mono: boolean
+}
+
 /**
  * Internal: what a mounted view reports to its host. A report gives back its own removal, which
  * leaves alone what another part of the view reported in the meantime.
@@ -21,7 +27,7 @@ export interface ViewEntryApi {
     setStep: (step: ViewInnerStep) => () => void
     setForm: (form: ViewForm) => () => void
     /** Null while the title loads. */
-    setTitle: (title: string | null) => void
+    setTitle: (title: ViewTitle | null) => void
     setHeader: (header: ViewHeader) => () => void
     setParams: (params: unknown) => void
 }

@@ -1,9 +1,5 @@
 {
-    "chooseWhose": "Escolha de quem é o login do {{name}} que o agente usa",
-    "eachPersonsOwnNote": "Cada pessoa usa o próprio login do {{name}}.",
-    "oneSharedNote": "Todos usam o login do projeto.",
     "yourSignIn": "Seu login",
-    "yourSignInNote": "O login do {{name}} que suas próprias execuções usam",
     "notSignedInYet": "Ainda não conectado",
     "signedIn": "Conectado",
     "yourToken": "Seu token",

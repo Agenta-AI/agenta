@@ -70,6 +70,32 @@ describe("PaneViewHeader", () => {
         expect(screen.getByRole("button", {name: "Show the levels between"})).toBeTruthy()
     })
 
+    it("a narrow pane shows three levels, and folds the first ones of a longer path", () => {
+        const narrow = {kind: "docked", size: "narrow"} as const
+        renderInPane(<PaneViewHeader crumbs={crumbs("Agent", "Secrets", "KEY")} />, narrow)
+        expect(crumb("Agent")).toBeTruthy()
+        cleanup()
+        renderInPane(
+            <PaneViewHeader crumbs={crumbs("Agent", "Automations", "Digest", "Run")} />,
+            narrow,
+        )
+        expect(screen.queryByText("Agent")).toBeNull()
+        expect(crumb("Digest")).toBeTruthy()
+        expect(screen.getByRole("button", {name: "Show the levels between"})).toBeTruthy()
+    })
+
+    it("folds the first level when the current title is cut", () => {
+        const cut = vi.spyOn(Element.prototype, "scrollWidth", "get").mockReturnValue(500)
+        renderInPane(<PaneViewHeader crumbs={crumbs("Agent", "Integrations", "Zendesk")} />, {
+            kind: "docked",
+            size: "regular",
+        })
+        cut.mockRestore()
+        expect(screen.queryByText("Agent")).toBeNull()
+        expect(crumb("Integrations")).toBeTruthy()
+        expect(screen.getByText("Zendesk")).toBeTruthy()
+    })
+
     it("a narrow pane keeps one action; the others go in the menu", () => {
         const action = (key: string) =>
             ({key, label: key, icon: null, display: "icon", onSelect: () => undefined}) as const

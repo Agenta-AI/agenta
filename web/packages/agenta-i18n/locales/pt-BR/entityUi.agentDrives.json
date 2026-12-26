@@ -14,7 +14,7 @@
     "createNewDrive": "Criar novo volume",
     "access": "Acesso",
     "attach": "Anexar",
-    "attachLeaveDescription": "Salvar suas alterações para anexar este volume ao agente ou descartá-las?",
+    "attachLeaveDescription": "Anexar este volume ao agente ou descartá-lo?",
     "removedState": "Este volume não está mais no agente.",
     "empty": "Mantenha os arquivos do agente entre as execuções.",
     "projectDrives": "Volumes do projeto",

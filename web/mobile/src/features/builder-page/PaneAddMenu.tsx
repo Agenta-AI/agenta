@@ -79,7 +79,7 @@ export const PaneAddMenu = ({
         <GlideList
             role="menu"
             aria-label={t("builder.page.openItem")}
-            className="flex min-w-40 flex-col p-1"
+            className="flex w-55 flex-col p-1"
             onKeyDown={moveInMenu}
         >
             <button
@@ -94,7 +94,7 @@ export const PaneAddMenu = ({
             >
                 {TAB_KIND_ICONS.agent}
                 <span className="min-w-0 flex-1 truncate">{t("builder.page.homeAgents")}</span>
-                <CaretRight aria-hidden className="text-muted-foreground" />
+                <CaretRight aria-hidden className="size-3.5 text-muted-foreground" />
             </button>
             {rows.map((row) => (
                 <button

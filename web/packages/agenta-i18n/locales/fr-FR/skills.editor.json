@@ -71,8 +71,8 @@
     "readUploadFailed": "Impossible de lire le téléversement",
     "fieldInvalid": "Vérifiez le champ {{field}}.",
     "createFailed": "Impossible de créer le skill.",
-    "folderHasFile": "{{dir}} contient déjà un fichier nommé {{name}}. Renommez le fichier, puis déplacez-le.",
-    "topLevelHasFile": "Le niveau supérieur contient déjà un fichier nommé {{name}}. Renommez le fichier, puis déplacez-le.",
+    "folderHasFile": "<code>{{dir}}</code> contient déjà un fichier nommé <code>{{name}}</code>. Renommez le fichier, puis déplacez-le.",
+    "topLevelHasFile": "Le niveau supérieur contient déjà un fichier nommé <code>{{name}}</code>. Renommez le fichier, puis déplacez-le.",
     "created": "Skill créé.",
     "issueDescriptionTooLong": "La description dépasse 1 024 caractères.",
     "noFilesNoDrop": "Ajoutez les fichiers que ce skill utilise.",
@@ -90,9 +90,9 @@
     "badPath": "Un chemin de fichier n’est pas valide. Corrigez-le d’abord.",
     "builderManages": "Le builder gère ce skill. Vous ne pouvez pas le modifier.",
     "builtinReadOnly": "Vous ne pouvez pas modifier ce skill.",
-    "loadFailed": "Impossible de charger ce skill",
+    "loadFailed": "Impossible de charger ce skill.",
     "saveFailed": "Impossible d’enregistrer vos modifications.",
-    "leaveAgentOnly": "Enregistrer vos modifications de ce skill, ou les abandonner ?",
+    "leaveAgentOnly": "Enregistrer vos modifications dans ce brouillon d'agent, ou les abandonner ?",
     "leaveRegistry": "Enregistrer vos modifications de ce skill dans le registre de skills, ou les abandonner ?",
     "publish": "Publier dans le registre de skills",
     "publishing": "Publication",
@@ -145,5 +145,9 @@
     "archiveUsed_other": "{{count}} agents utilisent ce skill. Leurs exécutions échouent jusqu’à ce que vous le restauriez.",
     "archiveFailed": "Impossible d’archiver le skill.",
     "restored": "Skill restauré.",
-    "restoreFailed": "Impossible de restaurer le skill."
+    "restoreFailed": "Impossible de restaurer le skill.",
+    "nameNotValid": "Nom non valide",
+    "repoLinkIntro": "Collez le lien d'un dépôt public. Nous trouvons chaque skill dans ses dossiers.",
+    "adding": "Ajout en cours",
+    "importing": "Importation en cours"
 }

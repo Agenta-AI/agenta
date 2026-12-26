@@ -5,7 +5,7 @@
     "transferButton": "转移所有权",
     "transferShort": "转让",
     "makePrivateTitle": "将 {{agent}} 设为私有？",
-    "makePrivateBody": "其他成员将无法再在 Agenta 中查看或运行此 Agent。他们仍可阅读已有的与它的对话。已连接的渠道会继续回复所有人。",
+    "makePrivateBody": "其他成员将无法再在 Agenta 中查看或运行此 Agent。他们仍可阅读已有的与它的对话。",
     "makePrivate": "设为私有",
     "transferPrivateWarning": "此 Agent 是私有的。转移后只有 {{name}} 可以查看它，你将失去访问权限。你无法撤销此操作。",
     "transferPrivateChats": "你与此 Agent 的对话仍归你所有。你可以阅读它们，但无法在其中发送消息。",
@@ -31,8 +31,16 @@
     "ownerYou": "{{name}}（你）",
     "noOwnerRow": "没有所有者",
     "noteProjectUnnamed": "项目中的每个人都可以查看和使用。",
-    "theProject": "项目",
     "yourAgent": "你的 Agent",
     "ownAccounts": "每个人使用自己的账户登录：",
-    "loading": "正在加载访问权限"
+    "loading": "正在加载访问权限",
+    "statusPrivate": "私有",
+    "statusShared": "已共享",
+    "accessTitle": "访问",
+    "change": "更改",
+    "chatsStayPrivate": "与它的对话仍为私有：请通过每个对话自己的“共享”按钮进行共享。",
+    "ownerRow": "{{name}}，所有者",
+    "ownerRowYou": "{{name}}（你），所有者",
+    "loadErrorLine": "无法加载访问权限。",
+    "noteMe": "只有你可以查看和使用。"
 }

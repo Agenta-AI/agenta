@@ -46,5 +46,6 @@
     "nothingSetUp": "まだ何も設定されていません",
     "nothingSetUpBody": "このエージェントには、まだ指示も設定もありません。",
     "couldNotLoadAgent": "このエージェントを読み込めませんでした",
-    "couldNotLoadMcpServers": "MCP サーバーを読み込めませんでした"
+    "couldNotLoadMcpServers": "MCP サーバーを読み込めませんでした",
+    "incomplete": "未完成"
 }

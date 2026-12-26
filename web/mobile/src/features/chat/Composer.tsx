@@ -36,9 +36,8 @@ import {cn} from "@/lib/utils"
 import {useProjectPermission} from "../context/useProjectPermission"
 
 import {useIsBuilderChat} from "./builderChat"
-import {COMPOSER_INSET} from "./composerInset"
+import {BUILDER_COMPOSER_INSET, COMPOSER_INSET} from "./composerInset"
 import {ownsShortcutAt} from "./conversationFocus"
-import {useConversationRole} from "./conversationRole"
 import {useManageModelProviders} from "./useManageModelProviders"
 
 // Loaded on the first "Add a model provider" that the pane cannot take.
@@ -75,7 +74,6 @@ export const Composer = ({
     modelPickerRef,
     placeholder,
     agentName,
-    hasTurns,
     onNewSession,
     header,
     notice,
@@ -110,8 +108,6 @@ export const Composer = ({
     modelPickerRef?: MutableRefObject<(() => void) | null>
     placeholder?: string
     agentName?: string | null
-    /** The session has turns: the builder page's new chat sits lower. */
-    hasTurns?: boolean
     /** Starts a fresh session: the `/` list offers no /new without it. */
     onNewSession?: () => void
     /** Inside the composer, above the field (the builder's context chip). */
@@ -128,8 +124,6 @@ export const Composer = ({
 }) => {
     const t = useT(chatMobileComposerCatalog)
     const builderChat = useIsBuilderChat()
-    const role = useConversationRole()
-    const pageNewChat = builderChat && role === "page" && !hasTurns
     const ownInputRef = useRef<RichChatInputHandle | null>(null)
     const richInputRef = inputRef ?? ownInputRef
     const ownModelRef = useRef<(() => void) | null>(null)
@@ -216,7 +210,7 @@ export const Composer = ({
     }, [])
 
     return (
-        <div className={cn(COMPOSER_INSET, pageNewChat && "md:pb-6 md:pt-0", className)}>
+        <div className={cn(builderChat ? BUILDER_COMPOSER_INSET : COMPOSER_INSET, className)}>
             <ContentRail>
                 {/* Rounded as the shell, so the drop layer keeps its corners. */}
                 <div ref={dropHostRef} className="relative rounded-lg">

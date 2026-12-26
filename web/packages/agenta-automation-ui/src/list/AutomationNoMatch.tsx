@@ -19,7 +19,7 @@ export const AutomationNoMatch = ({
             icon={<MagnifyingGlass />}
             title={t("automations.editor.noMatchTerm", {term})}
             description={t("automations.editor.noMatchTermBody")}
-            action={{label: t("automations.editor.clearSearch"), onSelect: onClearSearch}}
+            action={{clearSearch: onClearSearch}}
         />
     ) : (
         <EmptyBlock

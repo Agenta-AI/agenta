@@ -3,7 +3,7 @@
     "me": "仅我自己",
     "project": "项目",
     "organization": "组织",
-    "meNote": "只有你可以查看和使用。",
+    "meNote": "只有你可以使用。",
     "projectNote": "此项目中的每个人都可以使用。",
     "organizationNote": "组织中的每个人都可以使用。",
     "change": "{{scope}}。更改谁可以使用"

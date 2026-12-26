@@ -9,8 +9,6 @@
     "refused": "El servidor respondió {{status}}: {{message}}",
     "noToolsYetBody": "Este servidor no ofrece ninguna herramienta.",
     "signInExpired": "Sesión caducada",
-    "notSignedIn": "Sin sesión iniciada",
     "unreachable": "No accesible",
-    "inheritValue": "Heredar ({{value}})",
     "rulesMakeOthersAsk": "Cuando una herramienta tiene una regla, todas las demás preguntan."
 }

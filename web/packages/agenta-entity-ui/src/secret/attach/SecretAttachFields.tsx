@@ -2,12 +2,11 @@
 import {useRef} from "react"
 
 import {richText, useT} from "@agenta/i18n"
-import commonCatalog from "@agenta/i18n/catalogs/common"
 import accountsCatalog from "@agenta/i18n/catalogs/entityUi.accounts"
 import secretAttachmentCatalog from "@agenta/i18n/catalogs/entityUi.secretAttachment"
 import secretViewsCatalog from "@agenta/i18n/catalogs/entityUi.secretViews"
 import settingsSecretsCatalog from "@agenta/i18n/catalogs/settings.secrets"
-import {Banner, ErrorBlock, ScopeChip} from "@agenta/ui/composed"
+import {Banner, LoadErrorBanner, ScopeChip} from "@agenta/ui/composed"
 import {usePaneFeatures} from "@agenta/ui/pane"
 import {
     Field,
@@ -49,7 +48,6 @@ export function SecretAttachFields({
         secretViewsCatalog,
         accountsCatalog,
         settingsSecretsCatalog,
-        commonCatalog,
     )
     const {scopeChip} = usePaneFeatures()
     const nameRef = useRef<HTMLInputElement>(null)
@@ -71,8 +69,8 @@ export function SecretAttachFields({
     const {listFailure} = form
     if (listFailure?.missing === "all")
         return (
-            <ErrorBlock
-                title={t("settings.secrets.loadFailed")}
+            <LoadErrorBanner
+                text={t("settings.secrets.loadFailed")}
                 onRetry={listFailure.onRetry}
                 retrying={listFailure.retrying}
             />
@@ -91,18 +89,12 @@ export function SecretAttachFields({
             ) : null}
 
             {listFailure ? (
-                <Banner
+                <LoadErrorBanner
                     tone="warning"
-                    actions={[
-                        {
-                            label: t("common.retry"),
-                            busy: listFailure.retrying,
-                            onSelect: listFailure.onRetry,
-                        },
-                    ]}
-                >
-                    {t("entityUi.secretAttachment.ownNotLoaded")}
-                </Banner>
+                    text={t("entityUi.secretAttachment.ownNotLoaded")}
+                    onRetry={listFailure.onRetry}
+                    retrying={listFailure.retrying}
+                />
             ) : null}
 
             <Field label={t("entityUi.secretAttachment.secret")} htmlFor={SECRET_FIELD_ID}>
@@ -204,7 +196,7 @@ export function SecretAttachFields({
             >
                 <Input
                     id={ENV_FIELD_ID}
-                    className="font-mono"
+                    className="font-mono placeholder:font-sans"
                     value={form.envVar}
                     placeholder={t("entityUi.secretAttachment.envPlaceholder")}
                     onChange={(event) => form.setEnvVar(event.target.value)}

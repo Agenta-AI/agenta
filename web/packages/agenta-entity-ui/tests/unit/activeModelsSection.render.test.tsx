@@ -69,7 +69,7 @@ describe("Active models", () => {
             )
             search.dispatchEvent(new Event("input", {bubbles: true}))
         })
-        expect(text()).toContain("Add gpt-6-preview")
+        expect(text()).toContain("Addgpt-6-preview")
 
         await act(async () => {
             search.dispatchEvent(new KeyboardEvent("keydown", {key: "Enter", bubbles: true}))

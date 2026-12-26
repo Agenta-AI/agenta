@@ -10,10 +10,11 @@ import {
     ListGroupSkeleton,
 } from "@agenta/ui/composed"
 import {PaneBody, useIsPanePhone} from "@agenta/ui/pane"
+import {useViewTitle} from "@agenta/ui/view-stack"
 import {CubeIcon, HammerIcon, WrenchIcon} from "@phosphor-icons/react"
 
 import type {AdvancedPartKey} from "../agentConfigScope"
-import {ToolPermissionSkeleton} from "../ToolPermissionBody"
+import {OwnToolsSkeleton} from "../ToolPermissionBody"
 
 /** One icon per part: its row in the list and the Mark of its view. */
 export const PART_ICON: Record<AdvancedPartKey, ReactNode> = {
@@ -25,19 +26,29 @@ export const PART_ICON: Record<AdvancedPartKey, ReactNode> = {
 /** The head of a part's view: its Mark, its name and what it is for. */
 export const PartHero = ({part}: {part: AdvancedPartKey}) => {
     const t = useT(advancedViewCatalog)
+    const hint = t(`entityUi.advancedView.${part}Hint`)
     // A phone has the name in its bar.
-    if (useIsPanePhone()) return null
+    if (useIsPanePhone()) return <p className="m-0 text-meta text-muted-foreground">{hint}</p>
     return (
         <ItemHero
             mark={<IconTile size={40}>{PART_ICON[part]}</IconTile>}
             title={t(`entityUi.advancedView.${part}`)}
-            meta={t(`entityUi.advancedView.${part}Hint`)}
+            meta={hint}
         />
     )
 }
 
-const Loading = ({hero = true, children}: {hero?: boolean; children: ReactNode}) => {
+const Loading = ({
+    part,
+    hero = true,
+    children,
+}: {
+    part: AdvancedPartKey | "advanced"
+    hero?: boolean
+    children: ReactNode
+}) => {
     const t = useT(advancedViewCatalog)
+    useViewTitle(t(`entityUi.advancedView.${part}`))
     const phone = useIsPanePhone()
     return (
         <PaneBody>
@@ -55,19 +66,19 @@ const Loading = ({hero = true, children}: {hero?: boolean; children: ReactNode})
 }
 
 export const AdvancedSkeleton = () => (
-    <Loading hero={false}>
+    <Loading part="advanced" hero={false}>
         <ListGroupSkeleton rows={3} end />
     </Loading>
 )
 
-export const PartFieldSkeleton = () => (
-    <Loading>
+export const SandboxSkeleton = () => (
+    <Loading part="sandbox">
         <FieldSkeleton />
     </Loading>
 )
 
-export const PartToolsSkeleton = () => (
-    <Loading>
-        <ToolPermissionSkeleton ownTools />
+export const PartToolsSkeleton = ({part}: {part: "agentaTools" | "buildKit"}) => (
+    <Loading part={part}>
+        <OwnToolsSkeleton />
     </Loading>
 )

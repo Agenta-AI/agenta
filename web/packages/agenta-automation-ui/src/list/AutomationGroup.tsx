@@ -46,6 +46,7 @@ export const AutomationGroup = ({
     label,
     labelAbove = false,
     failedText,
+    loadingRows = 2,
     foldKey,
     host,
 }: {
@@ -55,6 +56,7 @@ export const AutomationGroup = ({
     labelAbove?: boolean
     /** Of a read that failed. */
     failedText?: string
+    loadingRows?: 1 | 2
     /** See `ListGroup`: a new value swaps the rows at once. */
     foldKey: string
     host: AutomationRowHost
@@ -85,7 +87,9 @@ export const AutomationGroup = ({
                   ))
                 : [
                       <ListRowSkeleton key="first" lines={2} />,
-                      <ListRowSkeleton key="second" lines={2} index={1} />,
+                      loadingRows === 2 ? (
+                          <ListRowSkeleton key="second" lines={2} index={1} />
+                      ) : null,
                       <div
                           key="status"
                           role="status"

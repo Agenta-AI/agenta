@@ -1,10 +1,6 @@
 import {useState} from "react"
 
-import {
-    MarkdownBodySkeleton,
-    MarkdownEditor,
-    MarkdownToolbarSkeleton,
-} from "@agenta/entity-ui/drill-in"
+import {MarkdownEditor, SkillTextSkeleton} from "@agenta/entity-ui/drill-in"
 import {cn} from "@agenta/ui/styles"
 
 /** One bordered markdown box: the formatting tools in a band, then the text. */
@@ -34,21 +30,22 @@ export function SkillMarkdownFrame({
         <div
             aria-invalid={invalid || undefined}
             className={cn(
-                "md-doc flex min-w-0 flex-col rounded-control border border-solid",
+                "md-doc flex min-w-0 flex-col rounded-lg border border-solid",
                 !readOnly && "focus-ring-field",
                 fill && "h-full min-h-0 overflow-hidden",
                 invalid ? "border-destructive" : "border-input",
+                // The whole box is dim, as an off field; a phone's read-only text stays easy to read.
+                readOnly && fill && "border-input/50",
             )}
         >
-            <div className="relative flex min-h-10 min-w-0 shrink-0 items-center border-0 border-b border-solid border-border-muted px-2">
-                <div ref={setTools} className="peer min-w-0 flex-1" />
-                {/* The tools' shape holds the place until the editor puts them in. */}
-                <MarkdownToolbarSkeleton className="absolute inset-y-0 left-2 hidden peer-empty:flex" />
+            <div className="box-border flex h-8.75 min-w-0 shrink-0 items-center border-0 border-b border-solid border-border-muted px-0.75">
+                <div ref={setTools} className="min-w-0 flex-1" />
             </div>
             <div
                 className={cn(
                     "flex flex-col",
                     fill ? "min-h-0 flex-1" : "min-h-60 [&_.md-prose]:min-h-60",
+                    readOnly && fill && "opacity-50",
                 )}
             >
                 <MarkdownEditor
@@ -59,11 +56,12 @@ export function SkillMarkdownFrame({
                     placeholder={placeholder}
                     disabled={readOnly}
                     toolbarContainer={tools}
+                    toolbarVariant="field"
                     inForm
                     // The rendered view only: no switch to the Markdown source.
                     view="rendered"
                     grow={fill}
-                    loadingSkeleton={<MarkdownBodySkeleton />}
+                    loadingSkeleton={<SkillTextSkeleton />}
                 />
             </div>
         </div>

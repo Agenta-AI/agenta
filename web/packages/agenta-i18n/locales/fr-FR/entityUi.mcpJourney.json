@@ -1,10 +1,7 @@
 {
-    "secretHelpHeader": "Choisissez un secret de projet ou créez-en un. La valeur est envoyée comme cet en-tête lors de l’exécution de l’agent et n’est plus jamais affichée.",
-    "secretHelpQuery": "Choisissez un secret de projet ou créez-en un. La valeur est envoyée comme ce paramètre de requête lors de l’exécution de l’agent et n’est plus jamais affichée.",
-    "secretHelpUrl": "Choisissez un secret de projet ou créez-en un. La valeur est insérée dans l’adresse lors de l’exécution de l’agent et n’est plus jamais affichée.",
     "urlSecretSetSendAs": "Cette URL contient <code>{{placeholder}}</code>. Réglez « Envoyer comme » sur « Dans l’URL ».",
     "notAnMcpServer": "Cette adresse n’est pas un serveur MCP.",
-    "unsupportedTransport": "Utilise l’ancien transport SSE. Essayez /mcp.",
+    "unsupportedTransport": "Utilise l’ancien transport SSE. Essayez <code>/mcp</code>.",
     "keyRejected": "Le serveur a refusé cette clé.",
     "keyRejectedStatus": "Le serveur a refusé cette clé ({{status}}).",
     "refusedWithoutKey": "Le serveur demande une clé.",
@@ -13,7 +10,7 @@
     "unreachable": "Impossible de joindre ce serveur.",
     "serverUrl": "URL du serveur",
     "urlHelp": "Le point de terminaison HTTP du serveur. Agenta le vérifie et détecte s’il nécessite OAuth, une clé API ou rien.",
-    "legacyTransportWarning": "Ce serveur utilise peut-être l’ancien transport SSE. Si les outils ne se chargent pas, essayez l’adresse /mcp.",
+    "legacyTransportWarning": "Ce serveur utilise peut-être l’ancien transport SSE. Si les outils ne se chargent pas, essayez l’adresse <code>/mcp</code>.",
     "name": "Nom",
     "projectSecret": "Secret du projet",
     "waitingFor": "En attente de {{name}}…",
@@ -36,8 +33,7 @@
     "missingProjectSecret": "Choisissez un secret du projet",
     "missingClient": "Ajoutez un ID client et un secret",
     "missingClientSecret": "Choisissez un secret client",
-    "keyExpected": "Il attend {{format}}.",
-    "urlPlaceholder": "Collez l’URL du serveur",
+    "keyExpected": "Il attend <code>key</code>.",
     "noProjectSecretsHint": "Créez-en un à envoyer avec ce serveur.",
     "secretsUnavailable": "Impossible de charger les secrets."
 }

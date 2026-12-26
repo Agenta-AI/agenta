@@ -2,8 +2,8 @@
 import type {MCPAuthMode} from "@agenta/entities/mcpEndpoint"
 import {useT, type CatalogKey} from "@agenta/i18n"
 import mcpConnectCatalog from "@agenta/i18n/catalogs/entityUi.mcpConnect"
-import {ChoiceSwitch} from "@agenta/ui/composed"
-import {Field} from "@agenta/ui/ui"
+import {Segmented} from "@agenta/ui/composed"
+import {Badge, Field} from "@agenta/ui/ui"
 
 type McpConnectKey = CatalogKey<typeof mcpConnectCatalog>
 
@@ -50,17 +50,31 @@ export const AuthModeSelector = ({
     return (
         <div className="flex flex-col gap-1" data-testid="mcp-auth-mode">
             <Field label={t("entityUi.mcpConnect.authentication")}>
-                <ChoiceSwitch<MCPAuthMode>
+                <Segmented
                     aria-label={t("entityUi.mcpConnect.authentication")}
+                    size="sm"
+                    block
                     value={value}
                     disabled={disabled}
-                    onChange={onChange}
-                    choices={ORDER.map((mode) => ({
+                    onChange={(next) => {
+                        const mode = ORDER.find((choice) => choice === next)
+                        if (mode && mode !== value) onChange(mode)
+                    }}
+                    options={ORDER.map((mode) => ({
                         value: mode,
-                        label: t(MCP_AUTH_MODE_LABEL[mode]),
-                        tag: mode === detected ? t("entityUi.mcpConnect.detected") : undefined,
-                        disabledReason:
-                            mode === "oauth" && !oauthSelectable ? t(OAUTH_UNAVAILABLE) : undefined,
+                        className: "basis-auto font-medium disabled:opacity-60",
+                        // Why OAuth is off stands under the control.
+                        disabled: mode === "oauth" && !oauthSelectable,
+                        label: (
+                            <span className="flex items-center gap-1.5">
+                                {t(MCP_AUTH_MODE_LABEL[mode])}
+                                {mode === detected ? (
+                                    <Badge variant="info">
+                                        {t("entityUi.mcpConnect.detected")}
+                                    </Badge>
+                                ) : null}
+                            </span>
+                        ),
                     }))}
                 />
             </Field>

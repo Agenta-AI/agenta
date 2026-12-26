@@ -127,20 +127,23 @@ export const CredentialBindingFields = ({
                             onChange={(choice) => onChange({...value, prefix: prefixFor(choice)})}
                         />
                     </Field>
-                    {prefixChoice === "custom" ? (
+                    {prefixChoice === "custom" ? null : sentAs}
+                </div>
+            ) : value.kind === "query" ? (
+                sentAs
+            ) : null}
+            {value.kind === "header" && prefixChoice === "custom" ? (
+                <div className="flex flex-col gap-1">
+                    <Field label={t("entityUi.mcpConnect.customPrefix")}>
                         <Input
                             className="font-mono"
                             value={value.prefix ?? ""}
                             disabled={disabled}
-                            aria-label={t("entityUi.mcpConnect.customPrefix")}
-                            placeholder={t("entityUi.mcpConnect.customPrefix")}
                             onChange={(event) => onChange({...value, prefix: event.target.value})}
                         />
-                    ) : null}
+                    </Field>
                     {sentAs}
                 </div>
-            ) : value.kind === "query" ? (
-                sentAs
             ) : null}
         </>
     )

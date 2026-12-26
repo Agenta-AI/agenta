@@ -58,7 +58,7 @@ describe("UnsavedChangesDialog", () => {
         expect(document.activeElement).toBe(button("Keep editing"))
     })
 
-    it("an invalid form: Save is off, the reason is the description, and it opens centred", () => {
+    it("an invalid form: Save is off, a warning says why under the description, and it opens centred", () => {
         ask({
             description: "Zendesk has changes.",
             problem: {kind: "invalid", reason: "Add a client ID"},
@@ -66,17 +66,18 @@ describe("UnsavedChangesDialog", () => {
         // Its place is the positioner's: an own offset put the first open at the top edge.
         expect(screen.getByRole("alertdialog").style.cssText).not.toMatch(/margin|align/)
         expect(button("Save changes")?.disabled).toBe(true)
-        expect(described()).toBe("Add a client ID")
-        expect(screen.queryByText("Zendesk has changes.")).toBeNull()
+        expect(described()).toBe("Zendesk has changes.")
+        expect(screen.getByText("Add a client ID").closest('[data-tone="warning"]')).toBeTruthy()
     })
 
-    it("a failed save takes the place of the description, and Save works again", () => {
+    it("a failed save leaves the question as it was, and Save works again", () => {
         const onAnswer = ask({
             description: "Zendesk has changes.",
-            problem: {kind: "save-failed"},
+            problem: {kind: "save-failed", text: "Could not save your changes."},
         })
-        expect(described()).toBe("Could not save your changes. Save them again, or discard them.")
-        expect(screen.queryByText("Zendesk has changes.")).toBeNull()
+        expect(described()).toBe("Zendesk has changes.")
+        // Its text is in the toast.
+        expect(screen.queryByText("Could not save your changes.")).toBeNull()
         fireEvent.click(button("Save changes")!)
         expect(onAnswer).toHaveBeenCalledWith("save")
     })

@@ -1,9 +1,9 @@
 /**
  * Display text for the provider credential fields that `@agenta/entities` declares.
  *
- * The field config keeps English only as data; the forms that render it (the custom-provider form
- * and the connection card) read the active language from here, by field key. Read on every
- * render, so the text follows the language and a catalog that loads after the form opens.
+ * The field config keeps English only as data; the connection card reads the active language from
+ * here, by field key. Read on every render, so the text follows the language and a catalog that
+ * loads after the form opens.
  */
 import type {
     LlmEndpointProtocol,
@@ -69,7 +69,6 @@ const EXAMPLE_VALUE: Record<string, string> = {
     "apiBaseUrl/vertex_ai": "https://us-central1-aiplatform.googleapis.com",
     "apiBaseUrl/custom": "https://llm.example.com/v1",
     version: "2025-04-01-preview",
-    region: "us-east-1",
     vertexProject: "acme-support",
     vertexLocation: "us-central1",
     vertexCredentials: '{ "type": "service_account", … }',
@@ -79,16 +78,6 @@ const EXAMPLE_VALUE: Record<string, string> = {
 const NOTE_TEXT: Record<string, FormKey> = {
     "apiBaseUrl/custom": "entityUi.customProviderForm.apiBaseUrlNoteCustom",
     "apiBaseUrl/azure": "entityUi.customProviderForm.apiBaseUrlNoteAzure",
-    apiKey: "entityUi.customProviderForm.secretNote",
-    vertexCredentials: "entityUi.customProviderForm.secretNote",
-    accessKeyId: "entityUi.customProviderForm.secretNote",
-    accessKey: "entityUi.customProviderForm.secretNote",
-    sessionToken: "entityUi.customProviderForm.secretNote",
-}
-
-/** Label overrides by `<field>/<provider kind>`, for the card's per-kind labels. */
-const CARD_LABEL_TEXT: Record<string, FormKey> = {
-    "apiKey/custom": "entityUi.customProviderForm.apiKeyLabelCustom",
 }
 
 /** The protocol options' labels, by protocol value. */
@@ -104,20 +93,17 @@ const textFor = <T extends string>(map: Record<string, T>, keys: string[]): T | 
 
 /**
  * A field in the active language. `note` is the field's resolved hint for `kind` (or none);
- * a field this module has no text for keeps its own. `perKindLabels` reads the card's per-kind
- * label overrides, which the custom-provider form does not use.
+ * a field this module has no text for keeps its own.
  */
 export const translateProviderField = (
     field: ProviderFieldConfig,
     kind: string,
-    {perKindLabels = false}: {perKindLabels?: boolean} = {},
 ): ProviderFieldConfig => {
     const text = Object.hasOwn(FIELD_TEXT, field.key) ? FIELD_TEXT[field.key] : undefined
-    const kindLabel = perKindLabels ? textFor(CARD_LABEL_TEXT, [`${field.key}/${kind}`]) : undefined
     const noteKey = field.note ? textFor(NOTE_TEXT, [`${field.key}/${kind}`, field.key]) : undefined
     return {
         ...field,
-        label: kindLabel ? tNow(kindLabel) : text ? tNow(text.label) : field.label,
+        label: text ? tNow(text.label) : field.label,
         placeholder:
             textFor(EXAMPLE_VALUE, [`${field.key}/${kind}`, field.key]) ??
             (text?.placeholder ? tNow(text.placeholder) : field.placeholder),

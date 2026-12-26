@@ -43,7 +43,10 @@ const ProviderConnectionViewBody = ({params, nav}: ViewProps<ProviderConnectionV
                 : owner.connections.filter((candidate) => !isOrganizationConnection(candidate)),
         [owner],
     )
-    useViewTitle(providerDisplayTitle(params.kind, providerTitleForKind(params.kind)))
+    const saved = own.find((connection) => connection.id === params.connectionId)
+    useViewTitle(
+        saved?.name ?? providerDisplayTitle(params.kind, providerTitleForKind(params.kind)),
+    )
     return (
         <SavedConnectionGate
             connectionId={params.connectionId}
@@ -82,8 +85,6 @@ const ConnectionForm = ({
     const refreshVault = useSetAtom(refreshVaultSecretsAtom)
     const store = useStore()
     const stackOpen = useOptionalViewStack()?.open
-    const title = providerDisplayTitle(kind, providerTitleForKind(kind))
-    useViewTitle(connection?.name ?? title)
 
     const [card, setCard] = useState<ProviderCardSaveState | null>(null)
     // The id the save stored, for the model picker's follow-up.

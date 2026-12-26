@@ -9,8 +9,6 @@
     "refused": "The server answered {{status}}: {{message}}",
     "noToolsYetBody": "This server does not offer any tools.",
     "signInExpired": "Sign-in expired",
-    "notSignedIn": "Not signed in",
     "unreachable": "Unreachable",
-    "inheritValue": "Inherit ({{value}})",
     "rulesMakeOthersAsk": "Once one tool has a rule, all other tools ask."
 }

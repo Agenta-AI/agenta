@@ -65,6 +65,7 @@ describe("rows of the Agent tab while names load", () => {
                     openAddIntegration: undefined,
                     tools,
                     integrationRows: buildIntegrationRows(tools),
+                    otherTools: [],
                     toolStatusFor: () => undefined,
                     gatewayToolsEnabled: true,
                     openIntegrationRow,

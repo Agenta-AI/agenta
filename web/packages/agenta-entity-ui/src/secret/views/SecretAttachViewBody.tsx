@@ -11,12 +11,13 @@ import secretFormCatalog from "@agenta/i18n/catalogs/entityUi.secretForm"
 import secretViewsCatalog from "@agenta/i18n/catalogs/entityUi.secretViews"
 import paneCatalog from "@agenta/i18n/catalogs/ui.pane"
 import {Banner} from "@agenta/ui/composed"
-import {PaneBody, PaneFooter, usePaneToast} from "@agenta/ui/pane"
+import {PaneBody, PaneFooter, useIsPanePhone, usePaneToast} from "@agenta/ui/pane"
 import {Button} from "@agenta/ui/ui"
 import {
     useViewForm,
     useViewHeader,
     useViewTitle,
+    ViewFooterStart,
     type ViewProps,
     type ViewSaveResult,
 } from "@agenta/ui/view-stack"
@@ -24,6 +25,7 @@ import {Trash, Vault} from "@phosphor-icons/react"
 import {useAtomValue, useSetAtom} from "jotai"
 
 import {useAgentConfigWriter} from "../../DrillInView/SchemaControls/agentTemplate/useAgentConfigWriter"
+import {FooterReason} from "../../DrillInView/SchemaControls/agentTemplate/views/FooterReason"
 import {RemovedItemState} from "../../DrillInView/SchemaControls/agentTemplate/views/RemovedItemState"
 import {SecretAttachFields} from "../attach/SecretAttachFields"
 import {
@@ -54,6 +56,7 @@ const SecretAttachViewBody = ({params, target, nav}: ViewProps<SecretAttachViewP
         paneCatalog,
     )
     const toast = usePaneToast()
+    const phone = useIsPanePhone()
     const writer = useAgentConfigWriter(target.kind === "agent_draft" ? target.revisionId : "")
     const {permissions, onWorkflowRevisionCommitted} = useDrillInUI()
     const canEditSecrets = permissions?.canEditSecrets ?? false
@@ -96,7 +99,9 @@ const SecretAttachViewBody = ({params, target, nav}: ViewProps<SecretAttachViewP
     })
     const creating = form.choice.kind === "new"
 
-    useViewTitle(params.envVar ?? t("entityUi.secretAttachment.attachTitle"))
+    useViewTitle(params.envVar ?? t("entityUi.secretAttachment.attachTitle"), {
+        mono: params.envVar !== undefined,
+    })
     useViewHeader({
         menu:
             editing && committed && !locked
@@ -161,6 +166,11 @@ const SecretAttachViewBody = ({params, target, nav}: ViewProps<SecretAttachViewP
     return (
         <PaneBody>
             <SecretAttachFields form={form} request={params.request} />
+            {showDirtyHint && !phone ? (
+                <ViewFooterStart>
+                    <FooterReason>{t("entityUi.agentSecrets.saveOrDiscardFirst")}</FooterReason>
+                </ViewFooterStart>
+            ) : null}
             <RemoveSecretDialog
                 open={removing}
                 onOpenChange={setRemoving}

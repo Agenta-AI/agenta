@@ -1,13 +1,12 @@
 /** The ChatGPT sign-in, drawn from its state; a story draws each one without a running sign-in. */
 import {subscriptionProviderFamily, subscriptionProviderName} from "@agenta/entities/secret"
 import {useT} from "@agenta/i18n"
-import commonCatalog from "@agenta/i18n/catalogs/common"
 import subscriptionSignInCatalog from "@agenta/i18n/catalogs/entityUi.subscriptionSignIn"
 import subscriptionViewsCatalog from "@agenta/i18n/catalogs/entityUi.subscriptionViews"
 import {Banner, ItemHero} from "@agenta/ui/composed"
 import {PaneFooter} from "@agenta/ui/pane"
 import {Badge, Button, SkeletonBlock} from "@agenta/ui/ui"
-import {ArrowSquareOut, Check} from "@phosphor-icons/react"
+import {ArrowUpRight} from "@phosphor-icons/react"
 
 import {ProviderMark} from "../ProviderMark"
 import {StatusLine} from "../StatusLine"
@@ -46,7 +45,7 @@ export const SubscriptionSignInCard = ({
     onCancel,
     onConnect,
 }: SubscriptionSignInCardProps) => {
-    const t = useT(subscriptionSignInCatalog, commonCatalog)
+    const t = useT(subscriptionSignInCatalog)
     const product = subscriptionProviderName(provider)
     const connected = state.phase === "connected"
     return (
@@ -68,18 +67,10 @@ export const SubscriptionSignInCard = ({
                 }
             />
             {state.phase === "idle" && state.lost ? (
-                <Banner tone="warning">
-                    {t("entityUi.subscriptionSignIn.lostTrack", {name: product})}
-                </Banner>
+                <Banner tone="warning">{t("entityUi.subscriptionSignIn.attemptLost")}</Banner>
             ) : null}
-            {error ? (
-                <Banner
-                    tone="destructive"
-                    actions={[{label: t("common.retry"), onSelect: onConnect}]}
-                >
-                    {error}
-                </Banner>
-            ) : null}
+            {/* Connect, right under it, is the retry. */}
+            {error ? <Banner tone="destructive">{error}</Banner> : null}
             <SignInStep state={state} name={name} onCopy={onCopy} onConnect={onConnect} />
             {state.phase === "waiting" ? (
                 <PaneFooter>
@@ -102,7 +93,7 @@ const SignInStep = ({
     switch (state.phase) {
         case "idle":
             return (
-                <Button size="compact" className="self-start" onClick={onConnect}>
+                <Button size="compact" className="h-control self-start" onClick={onConnect}>
                     {t("entityUi.subscriptionSignIn.connectName", {name})}
                 </Button>
             )
@@ -114,26 +105,23 @@ const SignInStep = ({
             )
         case "busy":
             return (
-                <div aria-busy className="flex flex-col gap-2">
-                    <SkeletonBlock className="h-4 w-2/5" />
+                <div aria-busy className="flex flex-col gap-4">
+                    <span className="flex h-4 items-center">
+                        <SkeletonBlock className="h-2.5 w-11/12" />
+                    </span>
                     <SkeletonBlock shape="soft" className="h-26 w-full" />
                 </div>
             )
         case "waiting": {
             const {attempt, now, copied} = state
             return (
-                <div className="flex flex-col gap-2">
+                <div className="flex flex-col gap-4">
                     <StatusLine tone="progress">
                         {copied
                             ? t("entityUi.subscriptionViews.waitingToConfirm", {name})
                             : t("entityUi.subscriptionSignIn.waitingForSignIn")}
                     </StatusLine>
-                    {copied ? (
-                        <p className="m-0 text-meta text-muted-foreground">
-                            {t("entityUi.subscriptionViews.waitingToConfirmBody", {name})}
-                        </p>
-                    ) : null}
-                    <div className="flex flex-col gap-2 rounded-lg bg-muted p-3 text-label">
+                    <div className="flex flex-col gap-2 rounded-md bg-muted p-3 text-meta font-normal">
                         <span className="text-foreground">
                             {t("entityUi.subscriptionSignIn.openChatgptEnterCode")}
                         </span>
@@ -143,7 +131,7 @@ const SignInStep = ({
                             label={t("entityUi.subscriptionSignIn.copySignInCode")}
                             onCopy={() => onCopy(attempt.userCode)}
                         />
-                        <span className="flex flex-wrap items-center gap-x-1.5 text-meta text-muted-foreground">
+                        <span className="flex flex-wrap items-center gap-x-1 text-muted-foreground">
                             <a
                                 href={attempt.verificationUri}
                                 target="_blank"
@@ -153,7 +141,11 @@ const SignInStep = ({
                                 {t("entityUi.subscriptionSignIn.openName", {
                                     name: subscriptionProviderName("chatgpt"),
                                 })}
-                                <ArrowSquareOut aria-hidden size={12} />
+                                <ArrowUpRight
+                                    aria-hidden
+                                    size={12}
+                                    className="text-muted-foreground"
+                                />
                             </a>
                             {attempt.expiresAt ? (
                                 <span className="tabular-nums">
@@ -185,8 +177,8 @@ export const CopyLine = ({
 }) => {
     const t = useT(subscriptionSignInCatalog)
     return (
-        <div className="flex min-h-control min-w-0 items-center justify-between gap-2 rounded-md border border-solid border-border bg-background py-0.5 pl-2.5 pr-1">
-            <code className="min-w-0 select-all truncate font-mono text-code-sm text-foreground">
+        <div className="flex min-h-control min-w-0 items-center justify-between gap-2 rounded-md border border-solid border-border bg-background py-0.5 pl-2.5 pr-0.5">
+            <code className="min-w-0 select-all truncate font-mono text-code text-foreground">
                 {text}
             </code>
             <Button
@@ -194,9 +186,8 @@ export const CopyLine = ({
                 variant="ghost"
                 aria-label={copied ? undefined : label}
                 onClick={onCopy}
-                className="shrink-0 text-muted-foreground"
+                className="shrink-0 text-label font-normal text-muted-foreground"
             >
-                {copied ? <Check aria-hidden /> : null}
                 {copied
                     ? t("entityUi.subscriptionSignIn.copied")
                     : t("entityUi.subscriptionSignIn.copy")}

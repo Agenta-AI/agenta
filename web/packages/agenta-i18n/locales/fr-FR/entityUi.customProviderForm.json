@@ -1,6 +1,5 @@
 {
     "openaiCompatibleEndpoint": "Point de terminaison compatible OpenAI",
-    "secretNote": "Ce secret sera chiffré en transit et au repos.",
     "nameLabel": "Nom",
     "namePlaceholder": "Saisissez un nom unique",
     "apiKeyLabel": "Clé API",
@@ -22,7 +21,6 @@
     "accessKeyPlaceholder": "Saisissez la clé d’accès secrète",
     "sessionTokenLabel": "Jeton de session",
     "sessionTokenPlaceholder": "Saisissez le jeton de session",
-    "apiKeyLabelCustom": "Clé API (si le point de terminaison en exige une)",
     "protocolLabel": "Protocole",
     "protocolOpenai": "Compatible OpenAI",
     "protocolAnthropic": "Anthropic Messages"

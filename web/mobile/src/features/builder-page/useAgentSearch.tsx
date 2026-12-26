@@ -6,7 +6,7 @@ import {AgentChip} from "@agenta/entity-ui/agent"
 import {useT} from "@agenta/i18n"
 import builderPageCatalog from "@agenta/i18n/catalogs/builder.page"
 import agentPickerCatalog from "@agenta/i18n/catalogs/entityUi.agentPicker"
-import type {PaneSearchListProps, SearchMenuList} from "@agenta/ui/pane"
+import {useIsPanePhone, type PaneSearchListProps, type SearchMenuList} from "@agenta/ui/pane"
 import {useAtomValue} from "jotai"
 
 import type {AgentRef} from "./paneAgent"
@@ -19,6 +19,7 @@ export const useAgentSearch = (
     const t = useT(builderPageCatalog, agentPickerCatalog)
     const query = useAtomValue(agentWorkflowsListQueryStateAtom)
     const agents = query.data ?? []
+    const markSize = useIsPanePhone() ? 24 : 16
 
     let list: SearchMenuList
     if (!agents.length && query.isPending) list = {kind: "loading"}
@@ -41,7 +42,7 @@ export const useAgentSearch = (
                             key: agent.id,
                             label: name || t("entityUi.agentPicker.untitledAgent"),
                             keywords: agent.description ?? undefined,
-                            mark: <AgentChip workflowId={agent.id} size={20} />,
+                            mark: <AgentChip workflowId={agent.id} size={markSize} />,
                             checked: agent.id === selectedId,
                             onSelect: () => onPick({id: agent.id, name}),
                         }

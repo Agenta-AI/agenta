@@ -6,11 +6,13 @@ import {
     AutomationViewSkeleton,
     triggerCatalogView,
     useAutomationEditor,
+    useAutomationRowActions,
     useRunPersonNotice,
 } from "@agenta/automation-ui"
 import type {TriggerDelivery} from "@agenta/entities/gatewayTrigger"
 import {useT} from "@agenta/i18n"
 import automationsEditorCatalog from "@agenta/i18n/catalogs/automations.editor"
+import automationsPanelCatalog from "@agenta/i18n/catalogs/automations.panel"
 import automationsScreensCatalog from "@agenta/i18n/catalogs/automations.screens"
 import {PaneBody, PaneLoadView, usePaneToast, type PaneMenuItem} from "@agenta/ui/pane"
 import {
@@ -20,7 +22,7 @@ import {
     ViewFooterStart,
     type ViewProps,
 } from "@agenta/ui/view-stack"
-import {Trash} from "@phosphor-icons/react"
+import {ArrowClockwise, Prohibit, Trash} from "@phosphor-icons/react"
 
 import {AutomationDeleted} from "./AutomationDeleted"
 import {
@@ -32,10 +34,11 @@ import {useReportOpenAutomation} from "./openAutomation"
 import {useAutomationRunNow} from "./useAutomationRunNow"
 
 const AutomationViewBody = ({params, target, nav}: ViewProps<AutomationViewParams>) => {
-    const t = useT(automationsScreensCatalog, automationsEditorCatalog)
+    const t = useT(automationsScreensCatalog, automationsEditorCatalog, automationsPanelCatalog)
     const {automationId, workspaceId, projectId, place} = params
     const toast = usePaneToast()
     const editor = useAutomationEditor(automationId)
+    const actions = useAutomationRowActions()
     const {load, dirty} = editor
     const open = load.kind === "ready" ? load.value : null
     const automation = open?.automation ?? null
@@ -52,6 +55,23 @@ const AutomationViewBody = ({params, target, nav}: ViewProps<AutomationViewParam
     )
     const menu: PaneMenuItem[] = automation
         ? [
+              // On a phone the row has no menu, so these are here too.
+              ...(automation.kind === "event"
+                  ? [
+                        {
+                            key: "refresh",
+                            label: t("automations.panel.refresh"),
+                            icon: <ArrowClockwise aria-hidden />,
+                            onSelect: () => void actions.refresh(automation),
+                        },
+                        {
+                            key: "revoke",
+                            label: t("automations.panel.revoke"),
+                            icon: <Prohibit aria-hidden />,
+                            onSelect: () => void actions.revoke(automation),
+                        },
+                    ]
+                  : []),
               {
                   key: "delete",
                   label: t("automations.screens.deleteAutomation"),
@@ -109,6 +129,7 @@ const AutomationViewBody = ({params, target, nav}: ViewProps<AutomationViewParam
         <PaneBody>
             <PaneLoadView
                 load={load}
+                failed="line"
                 label={t("automations.screens.loadingOne")}
                 skeleton={<AutomationViewSkeleton />}
             >

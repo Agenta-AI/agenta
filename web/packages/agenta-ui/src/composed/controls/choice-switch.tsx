@@ -7,8 +7,6 @@ import {SimpleTooltip} from "../feedback/simple-tooltip"
 export interface ChoiceSwitchOption<Value extends string> {
     value: Value
     label: string
-    /** A short muted word on the label's line, after it ("Detected"). */
-    tag?: string
     /** One short sentence under the label. */
     note?: string
     /** Shown but not choosable (for example, not on this plan); arrow keys skip it. */
@@ -46,8 +44,7 @@ export function ChoiceSwitch<Value extends string>({
     const disabled = disabledProp || saving
     const off = (choice: ChoiceSwitchOption<Value>) =>
         Boolean(choice.disabled || choice.disabledReason)
-    // Label-only choices read as a segmented control: centered, as Segmented draws them.
-    const centered = !choices.some((choice) => choice.note)
+    const labelsOnly = !choices.some((choice) => choice.note)
     const refs = useRef<(HTMLButtonElement | null)[]>([])
     const trackRef = useRef<HTMLDivElement>(null)
     const selectedIndex = Math.max(
@@ -158,11 +155,9 @@ export function ChoiceSwitch<Value extends string>({
                             if (!selected && !off(choice)) onChange(choice.value)
                         }}
                         className={cn(
-                            "flex flex-1 cursor-pointer flex-col gap-0.5 rounded-md border-0 px-2.5 py-2 font-[inherit] outline-none transition-colors duration-[var(--duration-fast)]",
+                            "flex flex-1 cursor-pointer flex-col items-start gap-0.5 text-left rounded-md border-0 px-2.5 py-2 font-[inherit] outline-none transition-colors duration-[var(--duration-fast)]",
                             // Equal shares, but never less than the words of a label-only choice.
-                            centered
-                                ? "min-w-fit items-center text-center"
-                                : "min-w-0 items-start text-left",
+                            labelsOnly ? "min-w-fit" : "min-w-0",
                             "focus-ring",
                             "disabled:cursor-not-allowed",
                             // While saving, the track carries the 60%.
@@ -188,21 +183,9 @@ export function ChoiceSwitch<Value extends string>({
                                 </span>
                             ) : null}
                             {choice.label}
-                            {choice.tag ? (
-                                <span className="ml-1.5 text-meta font-normal text-muted-foreground">
-                                    {choice.tag}
-                                </span>
-                            ) : null}
                         </span>
                         {choice.note ? (
-                            <span
-                                className={cn(
-                                    // 12/16, two lines tall: every choice card is one height (70 px).
-                                    "min-h-8 text-meta text-muted-foreground",
-                                    stacked === "always" && "min-h-0",
-                                    stacked === "auto" && "@max-[360px]/choices:min-h-0",
-                                )}
-                            >
+                            <span className="text-meta font-normal text-muted-foreground">
                                 {choice.note}
                             </span>
                         ) : null}

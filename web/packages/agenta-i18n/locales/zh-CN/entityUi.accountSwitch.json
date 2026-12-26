@@ -1,15 +1,11 @@
 {
-    "chooseWhose": "选择 Agent 使用谁的 {{name}} 账号",
-    "eachPersonsOwnNote": "每个人都使用自己的 {{name}} 账号。",
-    "oneSharedNote": "所有人都使用你选择的账号。",
     "yourAccount": "你的账号",
     "yourAccountNote": "你自己的运行所使用的 {{name}} 账号",
     "sharedAccount": "共享账号",
     "sharedAccountNote": "无论谁发起，每次运行都使用此账号",
     "useMyDefault": "使用我的默认账号",
-    "noAccountYet": "还没有账号。",
-    "connectApp": "连接 {{name}}",
-    "noSharedAccountYet": "还没有共享账号。",
+    "noAccountYet": "还没有账号",
+    "noSharedAccountYet": "还没有共享账号",
     "notInProject": "不在项目中",
     "accountsUnavailable": "无法加载账户。"
 }

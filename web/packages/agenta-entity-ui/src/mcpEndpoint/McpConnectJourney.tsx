@@ -50,6 +50,7 @@ import {
 import {usePaneToast} from "@agenta/ui/pane"
 import {
     Button,
+    cn,
     Field,
     Input,
     Select,
@@ -80,6 +81,8 @@ import {
 const tNow = createT(mcpJourneyCatalog)
 type JourneyKey = CatalogKey<typeof mcpJourneyCatalog>
 
+const MONO = {code: (text: string) => <span className="font-mono">{text}</span>}
+
 /** How long the address field waits after the last keystroke before it checks the address. */
 const URL_CHECK_DELAY_MS = 700
 
@@ -89,13 +92,6 @@ const CREATE_SECRET = "__create__"
 /** The boxes that say why, which the refused fields point at. */
 const URL_PROBLEM_ID = "mcp-url-problem"
 const KEY_PROBLEM_ID = "mcp-key-problem"
-
-const SECRET_HELP: Record<MCPCredentialBinding["kind"], JourneyKey> = {
-    header: "entityUi.mcpJourney.secretHelpHeader",
-    query: "entityUi.mcpJourney.secretHelpQuery",
-    url: "entityUi.mcpJourney.secretHelpUrl",
-}
-const secretHelpFor = (kind: MCPCredentialBinding["kind"]): string => tNow(SECRET_HELP[kind])
 
 /** What a failed check is told, by what the probe found rather than by what it returned. */
 const FAILURE_HEADLINES: Record<string, JourneyKey> = {
@@ -564,7 +560,7 @@ export function useMcpConnectScreens({
                   t("entityUi.mcpJourney.urlSecretSetSendAs", {
                       placeholder: MCP_URL_SECRET_PLACEHOLDER,
                   }),
-                  {code: (text) => <span className="font-mono">{text}</span>},
+                  MONO,
               )
             : urlProblem
 
@@ -612,6 +608,11 @@ export function useMcpConnectScreens({
     // The key screen draws its own address field where the key goes into the address.
     const keyScreenUrl =
         screen === "api_key" && (binding.kind === "url" || hasUrlSecretPlaceholder(state.url))
+    /** A saved key is renewed on its own fields, unless the check says the server wants another sign-in. */
+    const savedKey =
+        reconnect && screen === "api_key" && (!detected || detected === "api_key")
+            ? reconnect
+            : null
     const addressStep = screen === "url" || screen === "url_failed"
     const showUrlField = addressStep || (changingUrl && screen !== "waiting" && !keyScreenUrl)
     const formStep = screen === "oauth" || screen === "api_key" || screen === "no_auth"
@@ -677,11 +678,14 @@ export function useMcpConnectScreens({
                 <Field
                     label={t("entityUi.mcpJourney.serverUrl")}
                     tooltip={t("entityUi.mcpJourney.urlHelp")}
+                    reserveError
                 >
                     <InputAffix
                         autoFocus
-                        className="font-mono"
-                        placeholder={t("entityUi.mcpJourney.urlPlaceholder")}
+                        className="font-mono [&_input::placeholder]:font-sans"
+                        // How an address starts, not words to translate.
+                        // eslint-disable-next-line agenta-i18n/no-hardcoded-text
+                        placeholder="https://"
                         value={state.url}
                         // No typing during a connect; typing during a check drops its answer.
                         readOnly={busy && state.status !== "checking_url"}
@@ -721,7 +725,10 @@ export function useMcpConnectScreens({
 
                 {screen === "url_failed"
                     ? error(
-                          t(failureHeadlineKey ?? "entityUi.mcpJourney.unreachable"),
+                          richText(
+                              t(failureHeadlineKey ?? "entityUi.mcpJourney.unreachable"),
+                              MONO,
+                          ),
                           failureText,
                           URL_PROBLEM_ID,
                           // An unknown cause: the response is the only thing that says why.
@@ -730,7 +737,7 @@ export function useMcpConnectScreens({
                     : null}
 
                 {/* A `{secret}` address is checked with its key, so it sits by the key. */}
-                {formStep && !showUrlField && (state.probe || reconnect) ? (
+                {formStep && !showUrlField && !savedKey && (state.probe || reconnect) ? (
                     <ListGroup aria-label={t("entityUi.mcpJourney.serverUrl")} lines={2}>
                         <ListRow
                             mark={
@@ -757,7 +764,7 @@ export function useMcpConnectScreens({
                 {(screen === "oauth" || screen === "api_key") &&
                 state.probe?.legacy_transport_suspected ? (
                     <Banner tone="warning">
-                        {t("entityUi.mcpJourney.legacyTransportWarning")}
+                        {richText(t("entityUi.mcpJourney.legacyTransportWarning"), MONO)}
                     </Banner>
                 ) : null}
 
@@ -771,17 +778,23 @@ export function useMcpConnectScreens({
                                 onChange={(event) => journey.setName(event.target.value)}
                             />
                         </Field>
-                        <AuthModeSelector
-                            value={path}
-                            detected={reconnect ? null : detected}
-                            oauthSelectable={state.oauthOffered}
-                            disabled={
-                                busy ||
-                                state.savedOauthConfig === "loading" ||
-                                state.savedOauthConfig === "failed"
-                            }
-                            onChange={journey.selectAuthMode}
-                        />
+                        {savedKey ? (
+                            <Field label={t("entityUi.mcpJourney.serverUrl")}>
+                                <Input className="font-mono" value={savedKey.url} disabled />
+                            </Field>
+                        ) : (
+                            <AuthModeSelector
+                                value={path}
+                                detected={reconnect ? null : detected}
+                                oauthSelectable={state.oauthOffered}
+                                disabled={
+                                    busy ||
+                                    state.savedOauthConfig === "loading" ||
+                                    state.savedOauthConfig === "failed"
+                                }
+                                onChange={journey.selectAuthMode}
+                            />
+                        )}
                     </>
                 ) : null}
 
@@ -847,7 +860,7 @@ export function useMcpConnectScreens({
 
                 {screen === "api_key" ? (
                     <>
-                        {keyScreenUrl ? (
+                        {keyScreenUrl && !savedKey ? (
                             <Field label={t("entityUi.mcpJourney.serverUrl")} error={urlError}>
                                 <Input
                                     className="font-mono"
@@ -872,10 +885,7 @@ export function useMcpConnectScreens({
                                 onCreateSecret={(value) => createSecret("key", value)}
                             />
                         ) : null}
-                        <Field
-                            label={t("entityUi.mcpJourney.projectSecret")}
-                            tooltip={secretHelpFor(binding.kind)}
-                        >
+                        <Field label={t("entityUi.mcpJourney.projectSecret")}>
                             {secretSelect({
                                 value: secretSlug,
                                 onChange: setSecretSlug,
@@ -890,16 +900,25 @@ export function useMcpConnectScreens({
                     ? error(
                           <>
                               {withStatus("keyRejected", refusedStatus)}
-                              {challengeScheme && binding.kind === "header"
-                                  ? ` ${t("entityUi.mcpJourney.keyExpected", {format: `${challengeScheme} <key>`})}`
-                                  : null}
+                              {challengeScheme && binding.kind === "header" ? (
+                                  <>
+                                      {" "}
+                                      {richText(t("entityUi.mcpJourney.keyExpected"), {
+                                          code: () => (
+                                              <span className="font-mono">
+                                                  {`${challengeScheme} <key>`}
+                                              </span>
+                                          ),
+                                      })}
+                                  </>
+                              ) : null}
                           </>,
-                          state.error,
+                          null,
                           KEY_PROBLEM_ID,
                       )
                     : null}
                 {screen === "no_auth" && failedKey
-                    ? error(withStatus("refusedWithoutKey", refusedStatus), state.error)
+                    ? error(withStatus("refusedWithoutKey", refusedStatus))
                     : null}
                 {screen === "oauth" && isConsentRefusal(state.status)
                     ? error(
@@ -920,13 +939,13 @@ export function useMcpConnectScreens({
                             <Spinner aria-hidden />
                         </IconTile>
                         <div className="flex flex-col gap-1">
-                            <span className="text-label font-medium text-foreground">
+                            <span className="text-body font-medium leading-5 text-foreground">
                                 {settingUp
                                     ? t("entityUi.mcpJourney.savingBody")
                                     : t("entityUi.mcpJourney.waitingFor", {name: state.name})}
                             </span>
                             {settingUp ? null : (
-                                <span className="text-label text-muted-foreground">
+                                <span className="text-label font-normal leading-5 text-muted-foreground">
                                     {t("entityUi.mcpJourney.waitingBody")}
                                 </span>
                             )}
@@ -1044,7 +1063,7 @@ const SecretSelect = ({
         >
             <SelectTrigger
                 id={id}
-                className="w-full font-mono"
+                className={cn("w-full aria-[invalid=true]:text-foreground", value && "font-mono")}
                 disabled={disabled}
                 aria-describedby={describedBy}
                 aria-invalid={invalid || undefined}

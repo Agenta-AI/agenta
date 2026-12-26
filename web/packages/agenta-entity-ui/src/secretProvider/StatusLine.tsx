@@ -1,7 +1,7 @@
 import type {ReactNode} from "react"
 
 import {Button, cn, Spinner} from "@agenta/ui/ui"
-import {CheckCircle, Clock, Info, Warning, WarningCircle} from "@phosphor-icons/react"
+import {CheckCircle, Clock, Info, WarningCircle} from "@phosphor-icons/react"
 
 export type StatusLineTone = "progress" | "success" | "neutral" | "warning" | "error" | "time"
 
@@ -9,7 +9,7 @@ const TONE: Record<StatusLineTone, {icon: ReactNode; className: string}> = {
     progress: {icon: <Spinner size="small" />, className: "text-muted-foreground"},
     success: {icon: <CheckCircle aria-hidden />, className: "text-success"},
     neutral: {icon: <Info aria-hidden />, className: "text-muted-foreground"},
-    warning: {icon: <Warning aria-hidden />, className: "text-warning"},
+    warning: {icon: <WarningCircle aria-hidden />, className: "text-warning"},
     error: {icon: <WarningCircle aria-hidden />, className: "text-destructive"},
     time: {icon: <Clock aria-hidden />, className: "text-muted-foreground"},
 }
@@ -29,7 +29,7 @@ export const StatusLine = ({
 }) => (
     <div
         role={tone === "error" ? "alert" : "status"}
-        className="flex min-w-0 items-start gap-1.5 text-meta text-muted-foreground"
+        className="flex min-w-0 items-start gap-1.5 text-meta font-normal text-foreground"
     >
         <span
             className={cn("flex h-4 shrink-0 items-center [&_svg]:size-3.5", TONE[tone].className)}
@@ -45,7 +45,7 @@ export const StatusLine = ({
                         type="button"
                         variant="link"
                         size="sm"
-                        className="inline h-auto px-0 text-meta text-foreground underline underline-offset-2"
+                        className="inline h-auto px-0 text-meta font-normal text-foreground underline underline-offset-2"
                         onClick={action.onSelect}
                     >
                         {action.label}

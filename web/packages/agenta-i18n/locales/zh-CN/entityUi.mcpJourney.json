@@ -1,10 +1,7 @@
 {
-    "secretHelpHeader": "选择或创建一个项目密钥。Agent 运行时，该值会作为此请求头发送，且不会再次显示。",
-    "secretHelpQuery": "选择或创建一个项目密钥。Agent 运行时，该值会作为此查询参数发送，且不会再次显示。",
-    "secretHelpUrl": "选择或创建一个项目密钥。Agent 运行时，该值会被放入地址中，且不会再次显示。",
     "urlSecretSetSendAs": "此 URL 包含 <code>{{placeholder}}</code>。请将发送方式设为“在 URL 中”。",
     "notAnMcpServer": "此地址不是 MCP 服务器。",
-    "unsupportedTransport": "使用较旧的 SSE 传输。请尝试 /mcp。",
+    "unsupportedTransport": "使用较旧的 SSE 传输。请尝试 <code>/mcp</code>。",
     "keyRejected": "服务器拒绝了此密钥。",
     "keyRejectedStatus": "服务器拒绝了此密钥（{{status}}）。",
     "refusedWithoutKey": "服务器需要密钥。",
@@ -13,7 +10,7 @@
     "unreachable": "无法连接到此服务器。",
     "serverUrl": "服务器 URL",
     "urlHelp": "服务器的 HTTP 端点。Agenta 会检查它，并检测它需要 OAuth、API 密钥，还是什么都不需要。",
-    "legacyTransportWarning": "此服务器可能使用较旧的 SSE 传输。如果工具加载失败，请尝试 /mcp 地址。",
+    "legacyTransportWarning": "此服务器可能使用较旧的 SSE 传输。如果工具加载失败，请尝试 <code>/mcp</code> 地址。",
     "name": "名称",
     "projectSecret": "项目密钥",
     "waitingFor": "正在等待 {{name}}…",
@@ -36,8 +33,7 @@
     "missingProjectSecret": "选择一个项目密钥",
     "missingClient": "添加客户端 ID 和密钥",
     "missingClientSecret": "选择客户端密钥",
-    "keyExpected": "它需要 {{format}}。",
-    "urlPlaceholder": "粘贴服务器 URL",
+    "keyExpected": "它需要 <code>key</code>。",
     "noProjectSecretsHint": "创建一个以便随此服务器发送。",
     "secretsUnavailable": "无法加载密钥。"
 }

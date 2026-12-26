@@ -14,7 +14,7 @@
     "createNewDrive": "Create new volume",
     "access": "Access",
     "attach": "Attach",
-    "attachLeaveDescription": "Save your changes to attach this volume to the agent, or discard them?",
+    "attachLeaveDescription": "Attach this volume to the agent, or discard it?",
     "removedState": "This volume is no longer in the agent.",
     "empty": "Keep the agent's files between runs.",
     "projectDrives": "Project volumes",

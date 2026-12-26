@@ -22,10 +22,12 @@
     "updatingList": "Atualizando a lista…",
     "unreachable": "O Agenta não conseguiu acessar {{provider}}. A lista salva continua.",
     "secretAccessKey": "Chave de acesso secreta",
-    "apiKeyOptional": "Chave de API (opcional)",
     "theCustomEndpoint": "o endpoint compatível com OpenAI",
     "keyHelp": "O Agenta verifica a chave assim que você a cola. Ela é criptografada em repouso.",
-    "secretHelp": "Criptografado em repouso.",
     "stopped": "A verificação foi interrompida.",
-    "pasteEndpointKey": "Cole a chave do endpoint"
+    "pasteEndpointKey": "Cole a chave do endpoint",
+    "pasteNewKey": "Cole uma nova chave para substituir a salva",
+    "pasteNewSecret": "Cole um novo segredo para substituir o salvo",
+    "pasteNewCredentials": "Cole novas credenciais",
+    "keyHelpLine": "O Agenta verifica a chave assim que você a cola."
 }

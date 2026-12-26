@@ -9,7 +9,7 @@ import {disclosureAccountNames, disclosurePersonalAccounts} from "./result"
 export type ShareDisclosureTarget =
     | {kind: "session-people"; names: readonly string[]}
     | {kind: "session-project"; projectName: string}
-    | {kind: "agent"; agentName: string; projectName: string}
+    | {kind: "agent"; agentName: string}
 
 const titleOf = (target: ShareDisclosureTarget) => {
     if (target.kind === "session-people") return copy.titlePeople(target.names)
@@ -24,12 +24,8 @@ const bodyOf = (
 ) => {
     if (target.kind === "agent") {
         if (accounts.length)
-            return opensDrive
-                ? copy.bodyAgentDrive(target.projectName, accounts)
-                : copy.bodyAgent(target.projectName, accounts)
-        return opensDrive
-            ? copy.bodyAgentNoAccountsDrive(target.projectName)
-            : copy.bodyAgentNoAccounts(target.projectName)
+            return opensDrive ? copy.bodyAgentDrive(accounts) : copy.bodyAgent(accounts)
+        return opensDrive ? copy.bodyAgentNoAccountsDrive : copy.bodyAgentNoAccounts
     }
     return accounts.length ? copy.bodySession(accounts) : copy.bodySessionNoAccounts
 }

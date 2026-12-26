@@ -9,8 +9,6 @@
     "refused": "サーバーの応答 {{status}}：{{message}}",
     "noToolsYetBody": "このサーバーはツールを提供していません。",
     "signInExpired": "サインインの期限切れ",
-    "notSignedIn": "未サインイン",
     "unreachable": "到達不能",
-    "inheritValue": "継承 ({{value}})",
     "rulesMakeOthersAsk": "1 つのツールにルールがあると、ほかのすべてのツールは確認を求めます。"
 }

@@ -35,13 +35,15 @@ const AutomationRunHistoryViewBody = ({
     const load = useSavedAutomation(automationId)
     const automation = load.kind === "ready" ? load.value : null
     const runNow = useAutomationRunNow(automation, base, {dirty: unsavedSettings})
-    const hasRuns = useRecentAutomationRuns(automation).runs.length > 0
+    const recent = useRecentAutomationRuns(automation)
+    // Only a history that is known to be empty has nothing to open.
+    const empty = recent.counted && recent.runs.length === 0
     const [openedId, setOpenedId] = useState<string | null>(null)
     // A new tab needs the app's base path.
     const pageHref = `${router.basePath}${base}/automations/${encodeURIComponent(automationId)}?view=runs`
     useViewHeader({
         actions:
-            place === "page" || !hasRuns
+            place === "page" || empty
                 ? []
                 : [
                       {
@@ -57,6 +59,7 @@ const AutomationRunHistoryViewBody = ({
         <PaneBody>
             <PaneLoadView
                 load={load}
+                failed="line"
                 label={t("automations.screens.loadingOne")}
                 skeleton={<AutomationRunHistorySkeleton />}
             >

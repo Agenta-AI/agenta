@@ -114,7 +114,6 @@ const AgentServer = ({
 
     return (
         <PaneBody>
-            {writer.readOnly ? <ReadOnlyAgentBanner /> : null}
             <McpHero
                 name={name}
                 endpoint={endpoint}
@@ -122,6 +121,7 @@ const AgentServer = ({
                 status={status}
                 onReconnect={writer.readOnly ? undefined : onReconnect}
             />
+            {writer.readOnly ? <ReadOnlyAgentBanner /> : null}
             <McpAccountBlock
                 endpoint={endpoint}
                 source={personal ? USER_ACCOUNT_SOURCE : "agent"}

@@ -14,7 +14,7 @@
     "createNewDrive": "Neues Volume erstellen",
     "access": "Zugriff",
     "attach": "Zuordnen",
-    "attachLeaveDescription": "Änderungen speichern, um dieses Volume dem Agenten zuzuordnen, oder verwerfen?",
+    "attachLeaveDescription": "Dieses Volume dem Agenten zuordnen oder verwerfen?",
     "removedState": "Dieses Volume ist nicht mehr im Agenten.",
     "empty": "Behalten Sie die Dateien des Agents zwischen den Ausführungen.",
     "projectDrives": "Projekt-Volumes",

@@ -67,8 +67,8 @@
     "readUploadFailed": "Der Upload konnte nicht gelesen werden",
     "fieldInvalid": "Prüfe das Feld {{field}}.",
     "createFailed": "Der Skill konnte nicht erstellt werden.",
-    "folderHasFile": "{{dir}} enthält bereits eine Datei namens {{name}}. Benenne die Datei um und verschiebe sie dann.",
-    "topLevelHasFile": "Die oberste Ebene enthält bereits eine Datei namens {{name}}. Benenne die Datei um und verschiebe sie dann.",
+    "folderHasFile": "<code>{{dir}}</code> enthält bereits eine Datei namens <code>{{name}}</code>. Benenne die Datei um und verschiebe sie dann.",
+    "topLevelHasFile": "Die oberste Ebene enthält bereits eine Datei namens <code>{{name}}</code>. Benenne die Datei um und verschiebe sie dann.",
     "created": "Skill erstellt.",
     "issueDescriptionTooLong": "Die Beschreibung ist länger als 1.024 Zeichen.",
     "noFilesNoDrop": "Füge die Dateien hinzu, die dieser Skill verwendet.",
@@ -86,9 +86,9 @@
     "badPath": "Ein Dateipfad ist ungültig. Korrigiere ihn zuerst.",
     "builderManages": "Der Builder verwaltet diesen Skill. Du kannst ihn nicht bearbeiten.",
     "builtinReadOnly": "Du kannst diesen Skill nicht bearbeiten.",
-    "loadFailed": "Dieser Skill konnte nicht geladen werden",
+    "loadFailed": "Dieser Skill konnte nicht geladen werden.",
     "saveFailed": "Deine Änderungen konnten nicht gespeichert werden.",
-    "leaveAgentOnly": "Änderungen an diesem Skill speichern oder verwerfen?",
+    "leaveAgentOnly": "Änderungen in diesem Agentenentwurf speichern oder verwerfen?",
     "leaveRegistry": "Änderungen an diesem Skill in der Skill-Registry speichern oder verwerfen?",
     "publish": "In Skill-Registry veröffentlichen",
     "publishing": "Wird veröffentlicht",
@@ -136,5 +136,9 @@
     "archiveUsed_other": "{{count}} Agents verwenden diesen Skill. Ihre Runs schlagen fehl, bis du ihn wiederherstellst.",
     "archiveFailed": "Der Skill konnte nicht archiviert werden.",
     "restored": "Skill wiederhergestellt.",
-    "restoreFailed": "Der Skill konnte nicht wiederhergestellt werden."
+    "restoreFailed": "Der Skill konnte nicht wiederhergestellt werden.",
+    "nameNotValid": "Name ungültig",
+    "repoLinkIntro": "Füge den Link eines öffentlichen Repositorys ein. Wir finden jeden Skill in den Ordnern.",
+    "adding": "Wird hinzugefügt",
+    "importing": "Wird importiert"
 }

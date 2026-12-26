@@ -471,7 +471,7 @@ describe("BuilderPanel: page context", () => {
     it("removes the chip, sends the agent only, and adds the page back", async () => {
         onSession()
         await render()
-        await click(container.querySelector('[aria-label="Remove the context"]'))
+        await click(container.querySelector('[aria-label="Remove from context"]'))
         expect(byTestId("builder-context-chip")).toBeNull()
         expect(byTestId("builder-context-add")?.textContent).toBe("Add this page as context")
         let sent = ""
@@ -485,7 +485,7 @@ describe("BuilderPanel: page context", () => {
     it("shows the chip again for another agent on the same page part", async () => {
         store.set(pageContextAtom, configuration)
         await render("agent-1")
-        await click(container.querySelector('[aria-label="Remove the context"]'))
+        await click(container.querySelector('[aria-label="Remove from context"]'))
         expect(byTestId("builder-context-chip")).toBeNull()
         await render("agent-2")
         expect(byTestId("builder-context-chip")?.textContent).toBe("Support triage · ticket-triage")
@@ -494,7 +494,7 @@ describe("BuilderPanel: page context", () => {
     it("shows the chip again after a removal on another page", async () => {
         onSession()
         await render()
-        await click(container.querySelector('[aria-label="Remove the context"]'))
+        await click(container.querySelector('[aria-label="Remove from context"]'))
         headers.rows.s2 = {name: "Login fails on Safari"}
         await act(async () => switchSession("s2"))
         expect(byTestId("builder-context-chip")?.textContent).toBe(

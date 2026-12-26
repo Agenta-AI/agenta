@@ -17,5 +17,6 @@
     "tryAnotherName": "別の名前をお試しください。",
     "retry": "再試行",
     "loadingTools": "ツールを読み込んでいます",
-    "noTools": "ツールがありません"
+    "noTools": "ツールがありません",
+    "presetWithChanges_other": "{{label}} · {{count}} 件の変更"
 }

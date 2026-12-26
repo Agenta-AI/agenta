@@ -80,9 +80,9 @@ describe("provider catalog", () => {
 
         expect(secretKindForProviderKind("sagemaker")).toBe(SecretKind.CustomProvider)
         expect(credentialFieldsForKind("sagemaker").map((field) => field.key)).toEqual([
-            "region",
             "accessKeyId",
             "accessKey",
+            "region",
         ])
         expect(
             toProviderConnections([
@@ -124,11 +124,19 @@ describe("provider catalog", () => {
         ])
     })
 
-    it("says the endpoint's key is conditional, because an open endpoint needs none", () => {
+    it("requires no key of an endpoint, because an open endpoint needs none", () => {
         const apiKey = credentialFieldsForKind("custom").find((field) => field.key === "apiKey")
 
-        expect(apiKey?.label).toBe("API key — if the endpoint requires one")
-        expect(credentialFieldsForKind("openai")[0].label).toBe("API key")
+        expect(apiKey?.required).toBeFalsy()
+        expect(credentialFieldsForKind("openai")[0].required).toBe(true)
+    })
+
+    it("asks a saved SageMaker connection for its keys before the region", () => {
+        expect(credentialFieldsForKind("sagemaker").map((field) => field.key)).toEqual([
+            "accessKeyId",
+            "accessKey",
+            "region",
+        ])
     })
 
     it("drops the per-field encryption disclaimer the card states once", () => {

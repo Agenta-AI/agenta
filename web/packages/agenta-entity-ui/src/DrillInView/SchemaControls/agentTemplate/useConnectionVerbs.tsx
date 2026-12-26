@@ -6,7 +6,7 @@ import {useT} from "@agenta/i18n"
 import integrationDrawerCatalog from "@agenta/i18n/catalogs/entityUi.integrationDrawer"
 import integrationViewsCatalog from "@agenta/i18n/catalogs/entityUi.integrationViews"
 import type {RowMenuItem} from "@agenta/ui/composed"
-import {ArrowClockwiseIcon, LinkBreakIcon, MinusCircleIcon, TrashIcon} from "@phosphor-icons/react"
+import {ArrowClockwiseIcon, MinusCircleIcon, ProhibitIcon, TrashIcon} from "@phosphor-icons/react"
 
 import {
     ConnectionActionDialog,
@@ -66,7 +66,7 @@ export function useConnectionVerbs({
                           {
                               key: "revoke",
                               label: t("entityUi.integrationDrawer.revoke"),
-                              icon: <LinkBreakIcon />,
+                              icon: <ProhibitIcon />,
                               onSelect: () => ask("revoke", connection, label),
                           },
                       ]

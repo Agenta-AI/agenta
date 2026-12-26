@@ -70,12 +70,21 @@ describe("FinishConnectionDialog", () => {
             return {work, onClose}
         }
 
-        it("Escape, Cancel and Delete do nothing, and it closes once the window is open", async () => {
+        it("Delete does nothing, and it closes once the window is open", async () => {
             const {work, onClose} = await running()
-            await escape()
-            await press("Cancel")
             await press("Delete")
             expect(onClose).not.toHaveBeenCalled()
+            await act(async () => work.resolve())
+            expect(onClose).toHaveBeenCalledOnce()
+        })
+
+        it.each([
+            ["Cancel", () => press("Cancel")],
+            ["Escape", escape],
+        ])("%s leaves, and the open window does not close it twice", async (_, leave) => {
+            const {work, onClose} = await running()
+            await leave()
+            expect(onClose).toHaveBeenCalledOnce()
             await act(async () => work.resolve())
             expect(onClose).toHaveBeenCalledOnce()
         })

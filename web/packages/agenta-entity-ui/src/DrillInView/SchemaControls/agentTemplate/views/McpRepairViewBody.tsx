@@ -14,7 +14,7 @@ import commonCatalog from "@agenta/i18n/catalogs/common"
 import mcpViewsCatalog from "@agenta/i18n/catalogs/entityUi.mcpViews"
 import {McpServerMark} from "@agenta/ui/agent-icon"
 import {Banner, ListGroup, ListGroupSkeleton, ListRow, SimpleTooltip} from "@agenta/ui/composed"
-import {PaneBody} from "@agenta/ui/pane"
+import {PaneBody, useIsPanePhone} from "@agenta/ui/pane"
 import {
     Button,
     Field,
@@ -38,7 +38,6 @@ import {useAgentConfigWriter} from "../useAgentConfigWriter"
 import {mcpConnectView} from "./mcpConnectView"
 import {mcpPermissionsView} from "./mcpPermissionsView"
 import type {McpRepairViewParams} from "./mcpRepairView"
-import {ReadOnlyAgentBanner} from "./ReadOnlyAgentBanner"
 import {RemovedItemState} from "./RemovedItemState"
 import {useCustomEndpoints} from "./useMcpEndpoints"
 import {useRemoveFromAgent} from "./useRemoveFromAgent"
@@ -87,8 +86,10 @@ const McpRepairViewBody = ({params, target, nav}: ViewProps<McpRepairViewParams>
 
     const name = selected?.name || savedPrefix || slug || t("entityUi.mcpViews.server")
     useViewTitle(name)
+    // On the desktop the server's row has the bin.
+    const phone = useIsPanePhone()
     const removeDialog = useRemoveFromAgent({
-        enabled: Boolean(entry) && !writer.readOnly,
+        enabled: phone && Boolean(entry) && !writer.readOnly,
         name,
         onRemove: () => {
             writer.update((agent) => {
@@ -102,7 +103,7 @@ const McpRepairViewBody = ({params, target, nav}: ViewProps<McpRepairViewParams>
     })
     useViewForm({
         dirty: unsaved,
-        saveWhenClean: (legacy && !unread) || undefined,
+        saveWhenClean: (legacy && !unread && !writer.readOnly) || undefined,
         blocked: unread
             ? null
             : !selected
@@ -110,7 +111,7 @@ const McpRepairViewBody = ({params, target, nav}: ViewProps<McpRepairViewParams>
               : reserved
                 ? t("entityUi.mcpViews.prefixReserved")
                 : null,
-        ...(entry && !writer.readOnly ? {} : {actionRow: false as const}),
+        ...(entry ? {} : {actionRow: false as const}),
         // Only these two fields: the permissions view can write the policy while this form is open.
         save: async () => {
             if (!next) return true
@@ -141,22 +142,23 @@ const McpRepairViewBody = ({params, target, nav}: ViewProps<McpRepairViewParams>
         setPicked({slug: server.slug, prefix: toolPrefixFromName(server.name) ?? server.slug})
     const connect = () =>
         void nav.push?.(mcpConnectView, {owners: ["project"], onConnected: pick}, {kind: "project"})
+    const problem =
+        requirement?.reason === "needs_sign_in"
+            ? t("entityUi.mcpViews.signInExpired")
+            : (needsSetupReasonText(requirement?.reason) ?? undefined)
     const gone = Boolean(slug) && !selected && !unread
     const permissionsOff =
         !selected && !unread
             ? t("entityUi.mcpViews.selectConnectionFirst")
-            : unsaved || legacy
-              ? t("entityUi.mcpViews.saveConnectionFirst")
-              : reserved
-                ? t("entityUi.mcpViews.prefixReserved")
-                : // Any other problem shows in the permissions view, as a badge.
-                  requirement?.reason === "needs_sign_in"
-                  ? (needsSetupReasonText(requirement.reason) ?? undefined)
-                  : undefined
+            : reserved
+              ? t("entityUi.mcpViews.prefixReserved")
+              : // Any other problem shows in the permissions view, as a badge.
+                requirement?.reason === "needs_sign_in"
+                ? problem
+                : undefined
 
     return (
         <PaneBody>
-            {writer.readOnly ? <ReadOnlyAgentBanner /> : null}
             {legacy ? <Banner tone="info">{t("entityUi.mcpViews.legacyServer")}</Banner> : null}
             <Field
                 label={t("entityUi.mcpViews.connection")}
@@ -227,9 +229,9 @@ const McpRepairViewBody = ({params, target, nav}: ViewProps<McpRepairViewParams>
                         mark={<McpServerMark />}
                         title={t("entityUi.mcpViews.server")}
                         meta={
-                            (requirement && needsSetupReasonText(requirement.reason)) ||
+                            problem ||
                             selected?.data.route.base_url ||
-                            (gone
+                            (gone && !legacy
                                 ? t("entityUi.mcpViews.noConnection")
                                 : t("entityUi.mcpViews.noConnectionSelected"))
                         }
@@ -246,6 +248,7 @@ const McpRepairViewBody = ({params, target, nav}: ViewProps<McpRepairViewParams>
                 label={t("entityUi.mcpViews.toolPrefix")}
                 tooltip={t("entityUi.mcpViews.toolPrefixHint")}
                 error={reserved ? t("entityUi.mcpViews.prefixReserved") : null}
+                reserveError
             >
                 <Input
                     className="font-mono"
@@ -260,7 +263,13 @@ const McpRepairViewBody = ({params, target, nav}: ViewProps<McpRepairViewParams>
                         variant="outline"
                         size="sm"
                         disabled={writer.readOnly || unread || Boolean(permissionsOff)}
-                        onClick={() => void nav.push?.(mcpPermissionsView, {entry: params}, target)}
+                        onClick={() =>
+                            void nav.push?.(
+                                mcpPermissionsView,
+                                {entry: params, picked: next ?? undefined},
+                                target,
+                            )
+                        }
                     >
                         <ShieldCheckIcon data-icon="inline-start" />
                         {t("entityUi.mcpViews.setPermissions")}

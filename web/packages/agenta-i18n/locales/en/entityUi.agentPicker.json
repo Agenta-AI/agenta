@@ -10,5 +10,5 @@
     "pickAnAgent": "Pick an agent",
     "agent": "Agent",
     "startBlank": "start blank",
-    "loadFailed": "Could not load agents"
+    "loadFailed": "Could not load agents."
 }

@@ -1,10 +1,16 @@
 import {useT} from "@agenta/i18n"
 import builderPanelCatalog from "@agenta/i18n/catalogs/builder.panel"
-import {EmptyBlock, ListGroup, ListGroupSkeleton, SearchInput} from "@agenta/ui/composed"
+import {
+    EmptyBlock,
+    ListGroup,
+    ListGroupSkeleton,
+    LoadErrorRow,
+    SearchInput,
+} from "@agenta/ui/composed"
 import {PaneBody} from "@agenta/ui/pane"
-import {ChatCircle, MagnifyingGlass} from "@phosphor-icons/react"
+import {ChatCircle, MagnifyingGlass, Plus} from "@phosphor-icons/react"
 
-import {ChatRows, ChatsFailedRow} from "./ChatRows"
+import {ChatRows} from "./ChatRows"
 import type {BuilderChatRow} from "./useBuilderChatList"
 
 interface ChatHistoryListProps {
@@ -38,25 +44,27 @@ export const ChatHistoryList = ({
 }: ChatHistoryListProps) => {
     const t = useT(builderPanelCatalog)
 
+    const noChats = !failed && !pending && rows.length === 0 && !search.trim()
+
     let body
     if (failed)
         body = (
             <ListGroup aria-label={t("builder.panel.chatHistory")}>
-                <ChatsFailedRow
+                <LoadErrorRow
                     text={t("builder.panel.listFailed")}
                     onRetry={onRetry}
                     retrying={retrying}
                 />
             </ListGroup>
         )
-    else if (pending) body = <ListGroupSkeleton rows={6} mark={false} end />
+    else if (pending) body = <ListGroupSkeleton rows={6} mark={false} end="short" />
     else if (rows.length > 0)
         body = (
             <ListGroup aria-label={t("builder.panel.chatHistory")}>
                 <ChatRows rows={rows} onOpen={onOpen} />
             </ListGroup>
         )
-    else if (search.trim())
+    else if (!noChats)
         body = (
             <EmptyBlock
                 icon={<MagnifyingGlass aria-hidden />}
@@ -70,22 +78,28 @@ export const ChatHistoryList = ({
             <EmptyBlock
                 icon={<ChatCircle aria-hidden />}
                 title={emptyText}
-                action={{label: t("builder.panel.newChat"), onSelect: onNewChat}}
+                action={{
+                    label: t("builder.panel.newChat"),
+                    icon: <Plus aria-hidden />,
+                    onSelect: onNewChat,
+                }}
             />
         )
 
     return (
         <div className="flex min-h-0 flex-1 flex-col" data-testid="builder-chat-history">
             <PaneBody>
-                <SearchInput
-                    value={search}
-                    onChange={(event) => onSearch(event.target.value)}
-                    placeholder={t("builder.panel.searchChats")}
-                    aria-label={t("builder.panel.searchChats")}
-                    loading={searching}
-                    // A failed search stays editable, so the person can change it.
-                    disabled={failed && !search}
-                />
+                {noChats ? null : (
+                    <SearchInput
+                        value={search}
+                        onValueChange={onSearch}
+                        placeholder={t("builder.panel.searchChats")}
+                        aria-label={t("builder.panel.searchChats")}
+                        loading={searching}
+                        // A failed search stays editable, so the person can change it.
+                        disabled={failed && !search}
+                    />
+                )}
                 {body}
             </PaneBody>
         </div>

@@ -5,7 +5,7 @@
     "transferButton": "Transfer ownership",
     "transferShort": "Transfer",
     "makePrivateTitle": "Make {{agent}} private?",
-    "makePrivateBody": "Other members will no longer see or run this agent in Agenta. They can still read the chats they already had with it. A connected channel keeps answering everyone there.",
+    "makePrivateBody": "Other members will no longer see or run this agent in Agenta. They can still read the chats they already had with it.",
     "makePrivate": "Make private",
     "transferPrivateWarning": "This agent is private. After the transfer only {{name}} can see it, and you lose access. You cannot undo this.",
     "transferPrivateChats": "Your chats with this agent stay yours. You can read them, but you cannot send to them.",
@@ -31,8 +31,16 @@
     "ownerYou": "{{name}} (you)",
     "noOwnerRow": "No owner",
     "noteProjectUnnamed": "Everyone in the project can see and use it.",
-    "theProject": "the project",
     "yourAgent": "your agent",
     "ownAccounts": "Each person signs in with their own account:",
-    "loading": "Loading access"
+    "loading": "Loading access",
+    "statusPrivate": "Private",
+    "statusShared": "Shared",
+    "accessTitle": "Access",
+    "change": "Change",
+    "chatsStayPrivate": "Chats with it stay private: share each chat from its own Share button.",
+    "ownerRow": "{{name}}, owner",
+    "ownerRowYou": "{{name}} (you), owner",
+    "loadErrorLine": "Could not load access.",
+    "noteMe": "Only you can see and use it."
 }

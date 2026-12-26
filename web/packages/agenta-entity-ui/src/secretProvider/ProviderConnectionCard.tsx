@@ -43,6 +43,7 @@ import providerKeyFormCatalog from "@agenta/i18n/catalogs/entityUi.providerKeyFo
 import {projectIdAtom} from "@agenta/shared/state"
 import {
     Banner,
+    GroupLabel,
     PASSWORD_MANAGER_OPT_OUT,
     ScopeChip,
     ScopeSwitch,
@@ -57,6 +58,7 @@ import {useAtomValue, useSetAtom} from "jotai"
 import {harnessMetaFor, selectableHarnesses} from "../DrillInView/SchemaControls/harnessMeta"
 
 import ActiveModelsSection, {type ModelListStatus} from "./ActiveModelsSection"
+import {DEFAULT_AWS_REGION} from "./AwsRegionSelect"
 import {CredentialField, isSecretField} from "./CredentialField"
 import HarnessesSection, {type HarnessChoice} from "./HarnessesSection"
 import {KeyCheckLine} from "./KeyCheckLine"
@@ -178,7 +180,12 @@ const ProviderConnectionCard = ({
         () =>
             connection
                 ? credentialValuesFor(connection)
-                : Object.fromEntries(fields.map((field) => [field.key, ""])),
+                : Object.fromEntries(
+                      fields.map((field) => [
+                          field.key,
+                          field.key === "region" ? DEFAULT_AWS_REGION : "",
+                      ]),
+                  ),
         [connection, fields],
     )
 
@@ -584,23 +591,23 @@ const ProviderConnectionCard = ({
     return (
         <>
             {refusal ? <Banner tone="destructive">{refusal}</Banner> : null}
-            {/* A member cannot rename an organization connection, so the field is not offered. */}
-            {readOnly ? (
-                <span className="flex">
-                    <ScopeChip value="organization" tooltip={lockedReason} />
-                </span>
-            ) : (
-                <Field label={t("entityUi.providerKeyForm.name")}>
-                    <Input
-                        autoComplete="off"
-                        {...PASSWORD_MANAGER_OPT_OUT}
-                        value={nameValue}
-                        onChange={(event) => setName(event.target.value)}
-                    />
-                </Field>
-            )}
-
             <div className="flex flex-col gap-3">
+                {/* A member cannot rename an organization connection, so the field is not offered. */}
+                {readOnly ? (
+                    <span className="flex">
+                        <ScopeChip value="organization" tooltip={lockedReason} />
+                    </span>
+                ) : (
+                    <Field label={t("entityUi.providerKeyForm.name")}>
+                        <Input
+                            autoComplete="off"
+                            {...PASSWORD_MANAGER_OPT_OUT}
+                            value={nameValue}
+                            onChange={(event) => setName(event.target.value)}
+                        />
+                    </Field>
+                )}
+
                 {fields.map((field) => (
                     <CredentialField
                         key={field.key}
@@ -609,6 +616,7 @@ const ProviderConnectionCard = ({
                         title={displayTitle}
                         isStandard={isStandard}
                         value={credential[field.key] ?? ""}
+                        openedWith={storedCredential[field.key] ?? ""}
                         onChange={(next, pasted) => setField(field.key, next, pasted)}
                         onSettled={() => {
                             clearTimeout(settleTimer.current ?? undefined)
@@ -621,43 +629,43 @@ const ProviderConnectionCard = ({
                         autoFocus={!connection && field.key === focusField}
                     />
                 ))}
-
-                {protocolText ? (
-                    <Field label={protocolText.label}>
-                        <Segmented
-                            aria-label={protocolText.label}
-                            className="self-start"
-                            disabled={readOnly}
-                            options={protocolText.options}
-                            // An undeclared record shows the default without having declared it;
-                            // pressing an option is what makes the statement.
-                            value={protocol ?? DEFAULT_ENDPOINT_PROTOCOL}
-                            onChange={(next) => changeProtocol(next as LlmEndpointProtocol)}
-                        />
-                    </Field>
-                ) : null}
-
-                <KeyCheckLine
-                    state={
-                        // A new key that passed keeps its line while the list updates.
-                        checkMode === "refresh" &&
-                        listed &&
-                        !storedCredentialUnchanged &&
-                        !keyRejected
-                            ? {phase: "done", signature: "", result: listed}
-                            : checkState
-                    }
-                    mode={storedCredentialUnchanged ? "refresh" : "key"}
-                    onStop={keyCheck.stop}
-                    kind={kind}
-                    title={displayTitle}
-                    sentenceTitle={sentenceTitle}
-                    takesBaseUrl={takesBaseUrl}
-                    keyTyped={Boolean((credential.apiKey ?? "").trim())}
-                    onCheckAgain={() => runCheck(credential)}
-                    textId={statusId}
-                />
             </div>
+
+            {protocolText ? (
+                <div className="flex min-w-0 flex-col gap-1.5">
+                    <GroupLabel tone="field">{protocolText.label}</GroupLabel>
+                    <Segmented
+                        aria-label={protocolText.label}
+                        block
+                        size="compact"
+                        className="shadow-none in-data-[part-size=phone]:h-11"
+                        disabled={readOnly}
+                        options={protocolText.options}
+                        // An undeclared record shows the default without having declared it;
+                        // pressing an option is what makes the statement.
+                        value={protocol ?? DEFAULT_ENDPOINT_PROTOCOL}
+                        onChange={(next) => changeProtocol(next as LlmEndpointProtocol)}
+                    />
+                </div>
+            ) : null}
+
+            <KeyCheckLine
+                state={
+                    // A new key that passed keeps its line while the list updates.
+                    checkMode === "refresh" && listed && !storedCredentialUnchanged && !keyRejected
+                        ? {phase: "done", signature: "", result: listed}
+                        : checkState
+                }
+                mode={storedCredentialUnchanged ? "refresh" : "key"}
+                onStop={keyCheck.stop}
+                kind={kind}
+                title={displayTitle}
+                sentenceTitle={sentenceTitle}
+                takesBaseUrl={takesBaseUrl}
+                keyTyped={Boolean((credential.apiKey ?? "").trim())}
+                onCheckAgain={() => runCheck(credential)}
+                textId={statusId}
+            />
 
             {ownerChoice ? (
                 <ScopeSwitch value={owner} levels={PROVIDER_OWNERS} onChange={setOwner} />

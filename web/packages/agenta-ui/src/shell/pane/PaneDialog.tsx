@@ -34,6 +34,7 @@ export function PaneDialog({
     dismiss,
     failure,
     children,
+    toastOnTop,
     footer,
     testId,
 }: {
@@ -48,6 +49,8 @@ export function PaneDialog({
     failure?: string
     /** What stays under the description and the failure (a warning). */
     children?: ReactNode
+    /** The pane's toast belongs to the question: it shows over the scrim (`pane.css`). */
+    toastOnTop?: boolean
     /** Buttons in reading order; the primary last. A sheet shows the primary first. */
     footer: ReactNode
     testId?: string
@@ -63,6 +66,7 @@ export function PaneDialog({
                 {...sheet}
                 ref={dialog}
                 data-testid={testId}
+                data-toast-on-top={toastOnTop || undefined}
                 onOutsideClick={onClose}
                 showCloseButton={false}
                 onFocusLost={keeper?.restore}
@@ -80,10 +84,12 @@ export function PaneDialog({
                 )}
             >
                 {handle}
-                <AlertDialogHeader className={dismiss && !phone ? "pr-6" : undefined}>
-                    <AlertDialogTitle>{title}</AlertDialogTitle>
+                <AlertDialogHeader>
+                    <AlertDialogTitle className={dismiss && !phone ? "pr-6" : undefined}>
+                        {title}
+                    </AlertDialogTitle>
                     {description ? (
-                        // Live: the reason why the action is off can take its place.
+                        // Live: it can change while the question is open.
                         <div aria-live="assertive">
                             {typeof description === "string" ? (
                                 <AlertDialogDescription className={DESCRIPTION}>

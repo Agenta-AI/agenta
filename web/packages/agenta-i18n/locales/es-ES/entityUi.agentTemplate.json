@@ -46,5 +46,6 @@
     "nothingSetUp": "Aún no hay nada configurado",
     "nothingSetUpBody": "Este agente aún no tiene instrucciones ni ajustes.",
     "couldNotLoadAgent": "No se pudo cargar este agente",
-    "couldNotLoadMcpServers": "No se pudieron cargar los servidores MCP"
+    "couldNotLoadMcpServers": "No se pudieron cargar los servidores MCP",
+    "incomplete": "Incompleto"
 }

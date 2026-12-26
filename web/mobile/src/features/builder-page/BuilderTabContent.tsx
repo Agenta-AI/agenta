@@ -15,6 +15,7 @@ import {BuilderConfigurationTabContent} from "./BuilderConfigurationTabContent"
 import type {BuilderTab} from "./builderTabs"
 import {FilesTabContent} from "./FilesTabContent"
 import type {PaneTabRequest} from "./nextSteps"
+import type {PaneViewRequest} from "./PaneRequestedView"
 import type {PaneSessionRequest} from "./paneSessionRequest"
 import {SettingsTabContent} from "./SettingsTabContent"
 import type {BuilderSettingsSection} from "./SettingsTabRoot"
@@ -38,6 +39,8 @@ export const BuilderTabContent = ({
     projectId,
     settingsRequest,
     onSettingsRequestDone,
+    viewRequest,
+    onViewRequestTaken,
     following,
     sessionRequest,
     onSessionRequestDone,
@@ -58,6 +61,9 @@ export const BuilderTabContent = ({
     /** A section the Settings tab opens on. */
     settingsRequest: BuilderSettingsSection | null
     onSettingsRequestDone: () => void
+    /** A view the chat asks for, over the Settings or the Configuration tab. */
+    viewRequest: PaneViewRequest | null
+    onViewRequestTaken: () => void
     /** "Following the builder" is on. */
     following: boolean
     /** A session the agent tab shows in its Sessions tab. */
@@ -106,10 +112,19 @@ export const BuilderTabContent = ({
                 projectId={projectId}
                 request={settingsRequest}
                 onRequestDone={onSettingsRequestDone}
+                viewRequest={viewRequest}
+                onViewRequestTaken={onViewRequestTaken}
             />
         )
     if (tab.kind === "configuration")
-        return <BuilderConfigurationTabContent guardRef={guardRef} projectId={projectId} />
+        return (
+            <BuilderConfigurationTabContent
+                guardRef={guardRef}
+                projectId={projectId}
+                viewRequest={viewRequest}
+                onViewRequestTaken={onViewRequestTaken}
+            />
+        )
     return (
         <PaneBody>
             <EmptyBlock

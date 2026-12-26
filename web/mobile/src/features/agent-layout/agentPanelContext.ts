@@ -1,5 +1,6 @@
 import {createContext, useContext} from "react"
 
+import type {PaneSaveStatus} from "@agenta/ui/pane"
 import type {ViewRequest} from "@agenta/ui/view-stack"
 
 import type {ConfigTab, PanelContent} from "./agentPanelState"
@@ -26,6 +27,8 @@ export interface AgentPanelApi {
     takeViewRequest?: () => void
     /** The contents this screen can show; the header offers an icon only for these. */
     available: Record<PanelContent, boolean>
+    /** The saves of the configuration, for a phone: its header is the only bar there. */
+    saveStatus?: PaneSaveStatus
 }
 
 export const AgentPanelContext = createContext<AgentPanelApi | null>(null)

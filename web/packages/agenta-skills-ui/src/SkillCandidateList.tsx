@@ -1,6 +1,5 @@
 import {useT} from "@agenta/i18n"
 import skillsEditorCatalog from "@agenta/i18n/catalogs/skills.editor"
-import {SkillMark} from "@agenta/ui/agent-icon"
 import {ListGroup, ListRow} from "@agenta/ui/composed"
 
 export interface SkillCandidate {
@@ -26,12 +25,15 @@ export function SkillCandidateList({
     picked,
     onPick,
     unavailable = [],
+    disabledReason,
 }: {
     label: string
     candidates: SkillCandidate[]
     picked: ReadonlySet<string>
     onPick: (next: Set<string>) => void
     unavailable?: UnavailableSkill[]
+    /** The picked skills are being added. */
+    disabledReason?: string
 }) {
     const t = useT(skillsEditorCatalog)
     const all = candidates.length > 0 && picked.size === candidates.length
@@ -45,13 +47,14 @@ export function SkillCandidateList({
         <>
             {candidates.length ? (
                 <ListGroup
-                    lines={2}
+                    lines="phone-2"
                     label={{
                         children: label,
                         action:
                             candidates.length > 1
                                 ? {
                                       kind: "text",
+                                      disabledReason,
                                       label: all
                                           ? t("skills.editor.clearAll")
                                           : t("skills.editor.selectAll"),
@@ -68,6 +71,8 @@ export function SkillCandidateList({
                                 checked: picked.has(candidate.key),
                                 onChange: (on) => toggle(candidate.key, on),
                             }}
+                            selected={picked.has(candidate.key)}
+                            disabledReason={disabledReason}
                             title={candidate.title}
                             meta={candidate.description ?? undefined}
                             end={
@@ -91,7 +96,6 @@ export function SkillCandidateList({
                     {unavailable.map((item) => (
                         <ListRow
                             key={item.key}
-                            mark={<SkillMark size={24} />}
                             title={item.title}
                             disabledReason={item.detail ?? item.reason}
                             end={{kind: "value", text: item.reason}}

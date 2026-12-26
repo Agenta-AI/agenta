@@ -59,14 +59,14 @@ export const AgentTransferForm = ({
             ref={rootRef}
             role="group"
             aria-labelledby={titleId}
-            className="mt-2 flex flex-col gap-2 rounded-lg bg-muted p-2.5"
+            className="mt-4 flex flex-col gap-2 rounded-md bg-muted p-3"
             onKeyDown={(event) => {
                 if (!isFreeEscape(event)) return
                 event.stopPropagation()
                 onCancel()
             }}
         >
-            <span id={titleId} className="text-label font-medium text-foreground">
+            <span id={titleId} className="text-label font-medium leading-5 text-foreground">
                 {t("entityUi.sharing.transferButton")}
             </span>
             <MemberPicker

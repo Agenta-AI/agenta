@@ -24,7 +24,7 @@
     "readyCheck": "Procure problemas nos meus agentes e automações. Analise os últimos 7 dias: sessões com falha, execuções que pararam antes do fim, automações que não iniciaram e conexões que estão faltando ou expiraram. Para cada problema, diga o que quebrou, por quê e como corrigir. Corrija depois que eu aprovar.",
     "readyOptimize": "Otimize {{agent}}. Escreva 3 solicitações de teste a partir das sessões recentes, execute-as e verifique as respostas. Depois execute as mesmas solicitações com um modelo mais barato ou mais rápido e diga se as respostas continuam tão boas. Mostre o custo e as respostas lado a lado antes de mudar o modelo.",
     "pickAgent": "Qual agente?",
-    "agentsFailed": "Não foi possível carregar os agentes",
+    "agentsFailed": "Não foi possível carregar os agentes.",
     "searchIdeas": "Buscar ideias",
     "noIdeaMatches": "Nenhuma ideia corresponde a “{{query}}”",
     "catAll": "Todas",
@@ -100,8 +100,8 @@
     "homeNothingOpen": "Nada aberto ainda.",
     "homeYourAgents": "Seus agentes",
     "homeSearchAgents_one": "Pesquisar {{count}} agente",
-    "homeSearchAgents_many": "Pesquisar todos os {{count}} agentes",
-    "homeSearchAgents_other": "Pesquisar todos os {{count}} agentes",
+    "homeSearchAgents_many": "Pesquisar {{count}} agentes",
+    "homeSearchAgents_other": "Pesquisar {{count}} agentes",
     "homeThisChat": "Este chat",
     "swapWithChat": "Trocar com o chat",
     "openAgentInNewTab": "Abrir {{agent}} em uma nova aba",
@@ -131,5 +131,6 @@
     "chatName": "Nome do chat",
     "chatActions": "Ações do chat",
     "linkCopied": "Link de compartilhamento copiado.",
-    "copyFailed": "Não foi possível copiar o link."
+    "copyFailed": "Não foi possível copiar o link.",
+    "configurationFailed": "Não foi possível carregar a configuração do agente."
 }

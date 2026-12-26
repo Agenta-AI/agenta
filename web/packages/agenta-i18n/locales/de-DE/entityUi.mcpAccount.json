@@ -1,9 +1,5 @@
 {
-    "chooseWhose": "Wähle, wessen {{name}}-Anmeldung der Agent verwendet",
-    "eachPersonsOwnNote": "Alle verwenden ihre eigene {{name}}-Anmeldung.",
-    "oneSharedNote": "Alle verwenden die Anmeldung des Projekts.",
     "yourSignIn": "Deine Anmeldung",
-    "yourSignInNote": "Die {{name}}-Anmeldung, die deine eigenen Ausführungen verwenden",
     "notSignedInYet": "Noch nicht angemeldet",
     "signedIn": "Angemeldet",
     "yourToken": "Dein Token",

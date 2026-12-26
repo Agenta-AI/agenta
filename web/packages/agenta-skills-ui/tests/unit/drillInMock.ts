@@ -8,11 +8,17 @@ import * as skillUpload from "../../../agenta-entity-ui/src/DrillInView/SchemaCo
 
 const nothing = () => null
 /** The real one is a Lexical editor; a textarea stands in for it. */
-const MarkdownEditor = (props: {"aria-label": string; value: string; autoFocus?: boolean}) =>
+const MarkdownEditor = (props: {
+    "aria-label": string
+    value: string
+    onChange: (next: string) => void
+    autoFocus?: boolean
+}) =>
     createElement("textarea", {
         "aria-label": props["aria-label"],
         autoFocus: props.autoFocus,
         defaultValue: props.value,
+        onChange: (event: {target: HTMLTextAreaElement}) => props.onChange(event.target.value),
     })
 
 export const drillInMock = {
@@ -21,10 +27,9 @@ export const drillInMock = {
     ...skillName,
     ...skillUpload,
     AddSkillsListSkeleton: nothing,
-    MarkdownBodySkeleton: nothing,
     MarkdownEditor,
-    MarkdownToolbarSkeleton: nothing,
     SkillFieldsSkeleton: nothing,
+    SkillTextSkeleton: nothing,
     SkillViewSkeleton: nothing,
     useSkillLoadingHeader: nothing,
 }

@@ -3,10 +3,11 @@ import {useMemo, useState} from "react"
 
 import type {ModelOption} from "@agenta/entities/secret"
 import {useT} from "@agenta/i18n"
+import commonCatalog from "@agenta/i18n/catalogs/common"
 import providerConnectionCatalog from "@agenta/i18n/catalogs/entityUi.providerConnection"
 import providerKeyFormCatalog from "@agenta/i18n/catalogs/entityUi.providerKeyForm"
 import {EmptyRow, GroupLabel, IconTile, ListGroup, ListRow, SearchInput} from "@agenta/ui/composed"
-import {Cube, Plus} from "@phosphor-icons/react"
+import {Cpu, Plus} from "@phosphor-icons/react"
 
 import {ModelRows} from "./ModelRows"
 import {relativeFetchTime} from "./providerCardText"
@@ -44,7 +45,7 @@ const ActiveModelsSection = ({
     onRefresh,
     lockedReason,
 }: ActiveModelsSectionProps) => {
-    const t = useT(providerConnectionCatalog, providerKeyFormCatalog)
+    const t = useT(commonCatalog, providerConnectionCatalog, providerKeyFormCatalog)
     const [search, setSearch] = useState("")
     const term = search.trim()
     const label = t("entityUi.providerConnection.activeModels")
@@ -72,8 +73,9 @@ const ActiveModelsSection = ({
     const update = {label: t("entityUi.providerKeyForm.update"), onSelect: onRefresh}
 
     return (
-        <section className="flex min-w-0 flex-col gap-1">
+        <section className="flex min-w-0 flex-col gap-1.5">
             <GroupLabel
+                tone="field"
                 action={
                     lockedReason || !options.length
                         ? undefined
@@ -86,7 +88,7 @@ const ActiveModelsSection = ({
             >
                 {label}
             </GroupLabel>
-            <div className="flex min-w-0 flex-col gap-2">
+            <div className="flex min-w-0 flex-col gap-4">
                 {lockedReason ? null : (
                     <SearchInput
                         placeholder={
@@ -114,7 +116,10 @@ const ActiveModelsSection = ({
                                     <Plus aria-hidden />
                                 </IconTile>
                             }
-                            title={t("entityUi.providerConnection.addTerm", {term})}
+                            title={t("common.add")}
+                            titleChip={
+                                <span className="min-w-0 truncate font-mono text-code">{term}</span>
+                            }
                             onPick={addTerm}
                             end={{
                                 kind: "value",
@@ -131,7 +136,7 @@ const ActiveModelsSection = ({
                             resetKey={term}
                         />
                     ) : canAdd ? null : (
-                        <EmptyRow icon={<Cube aria-hidden />}>
+                        <EmptyRow icon={<Cpu aria-hidden />}>
                             {t("entityUi.providerConnection.noModelsYet")}
                         </EmptyRow>
                     )}
@@ -149,6 +154,7 @@ const ActiveModelsSection = ({
                         {t("entityUi.providerKeyForm.listUpdated", {
                             time: relativeFetchTime(status.at),
                         })}
+                        {" ·"}
                     </StatusLine>
                 ) : null}
             </div>

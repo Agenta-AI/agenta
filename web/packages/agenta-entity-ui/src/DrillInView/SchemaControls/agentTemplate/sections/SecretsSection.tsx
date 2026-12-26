@@ -150,14 +150,15 @@ export const useSecretsSection = ({
         title: t("entityUi.secretViews.secrets"),
         phoneSummary:
             bindings.map((binding) => binding.binding.name).join(", ") || t("common.none"),
-        add: editable
-            ? {
-                  kind: "action",
-                  label: t("entityUi.secretAttachment.attachTitle"),
-                  disabledReason: blockedReason,
-                  onSelect: () => openAttach(),
-              }
-            : undefined,
+        add:
+            editable && !showsLoading
+                ? {
+                      kind: "action",
+                      label: t("entityUi.secretAttachment.attachTitle"),
+                      disabledReason: blockedReason,
+                      onSelect: () => openAttach(),
+                  }
+                : undefined,
         notice: notice(),
         foldKey: showsLoading ? "loading" : "secrets",
         content: rows(),

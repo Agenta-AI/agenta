@@ -191,7 +191,7 @@ describe("settings sidebar scopes", () => {
 
     it("exposes separate LLM and MCP pages", () => {
         expect(getSettingsTabLabel("llms", baseAccess)).toBe("AI providers")
-        expect(getSettingsTabLabel("mcpEndpoints", baseAccess)).toBe("MCPs")
+        expect(getSettingsTabLabel("mcpEndpoints", baseAccess)).toBe("MCP servers")
     })
 })
 

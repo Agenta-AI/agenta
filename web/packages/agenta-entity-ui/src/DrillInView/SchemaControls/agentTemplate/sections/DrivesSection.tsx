@@ -152,7 +152,7 @@ export const drivesSection = ({
                       disabledReason: full ? tNow("entityUi.agentDrives.limitReached") : undefined,
                       onSelect: () => openAttach(),
                   },
-        lines: "phone-2",
+        lines: onPhone ? 2 : 1,
         foldKey: drives.loading ? "loading" : "volumes",
         content: driveRows({drives, disabled, openAttach, removeDrive}),
     }
@@ -219,12 +219,7 @@ const DriveRow = ({
                   label: t("entityUi.agentDrives.notAvailable"),
               },
           }
-        : onPhone
-          ? {
-                kind: "value",
-                text: accessWord,
-            }
-          : undefined
+        : {kind: "value", text: onPhone ? accessWord : path}
     // A volume that is not available opens on a phone, where its menu has the remove.
     const opens = !disabled && !home && (!missing || onPhone)
     return (
@@ -247,7 +242,7 @@ const DriveRow = ({
                         />
                     ) : undefined
                 }
-                meta={<span className="font-mono">{path}</span>}
+                meta={onPhone ? <span className="font-mono">{path}</span> : undefined}
                 tooltip={
                     <>
                         <span className="font-mono">{path}</span>

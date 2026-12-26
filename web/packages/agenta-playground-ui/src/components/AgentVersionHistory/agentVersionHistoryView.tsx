@@ -17,7 +17,7 @@ export const agentVersionHistoryView = defineView<AgentVersionHistoryParams>({
     id: "agent.versionHistory",
     apply: "immediate",
     Component: (props: ViewProps<AgentVersionHistoryParams>) => (
-        <Suspense fallback={<VersionHistorySkeleton />}>
+        <Suspense fallback={<VersionHistorySkeleton nav={props.nav} />}>
             <Body {...props} />
         </Suspense>
     ),

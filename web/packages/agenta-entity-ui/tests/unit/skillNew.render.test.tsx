@@ -215,6 +215,7 @@ describe("Skills section remove", () => {
             handleAddSkill: () => undefined,
             openSkillItem: () => undefined,
             readOnlySkill: (skill) => isReadOnlySkill(skill, scope),
+            ownedSkill: (skill) => Boolean(scope?.isOwnedSkill(skill)),
         })
         if (!result) throw new Error("no section")
         return (
@@ -237,7 +238,7 @@ describe("Skills section remove", () => {
         expect(writer.agent.skills).toEqual([TRIAGE, INLINE])
     })
 
-    it("a skill that the agent's code owns has the Agenta tag and no remove", async () => {
+    it("a skill that the agent's code owns has a lock and no remove", async () => {
         writer.agent = {
             skills: [
                 embed("__ag__build-an-agent", "build-an-agent"),
@@ -246,10 +247,10 @@ describe("Skills section remove", () => {
             ],
         }
         await render(section(BUILDER_CONFIG_SCOPE))
-        const tagged = [...document.querySelectorAll("[data-group-row]")].map((row) =>
-            row.textContent?.includes("Agenta"),
+        const locks = [...document.querySelectorAll("[data-group-row]")].map((row) =>
+            Boolean(row.querySelector('[aria-label="You cannot edit this skill."]')),
         )
-        expect(tagged).toEqual([true, true, false])
+        expect(locks).toEqual([true, true, false])
         const removes = document.querySelectorAll('[aria-label^="Remove "]')
         expect([...removes].map((each) => each.getAttribute("aria-label"))).toEqual([
             "Remove ticket-labels",

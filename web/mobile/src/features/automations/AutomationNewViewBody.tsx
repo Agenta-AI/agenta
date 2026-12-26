@@ -55,8 +55,7 @@ const AutomationNewViewBody = ({
             }
         },
         saveErrorText: t("automations.editor.createFailed"),
-        leaveTitle: t("automations.screens.leaveNewTitle"),
-        leaveDescription: t("automations.screens.leaveNewMessage"),
+        leaveDescription: t("automations.screens.leaveMessage"),
         saveLabel: t("automations.screens.createAutomation"),
     })
     return (

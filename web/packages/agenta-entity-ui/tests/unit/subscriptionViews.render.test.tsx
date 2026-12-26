@@ -308,7 +308,7 @@ describe("ChatGPT device code view", {timeout: 30_000}, () => {
         fx.refreshFails = true
 
         await act(async () => store.set(fx.atoms.attemptState, "succeeded"))
-        await findByText("Agenta lost track of that sign-in. Check ChatGPT, then sign in again.")
+        await findByText("Sign-in was lost. Sign in again.")
         expect(currentCrumb("ChatGPT")).toBeTruthy()
     })
 

@@ -61,7 +61,7 @@ export const RemoveSecretDialog = ({
             onOpenChange={onOpenChange}
             title={richText(
                 t("entityUi.integrationViews.removeTitle", {name: `<name>${envVar}</name>`}),
-                {name: (text) => <span className="break-all font-mono">{text}</span>},
+                {name: (text) => <span className="break-all font-mono text-label">{text}</span>},
             )}
             description={t("entityUi.agentSecrets.removeBody")}
             confirmLabel={t("common.remove")}

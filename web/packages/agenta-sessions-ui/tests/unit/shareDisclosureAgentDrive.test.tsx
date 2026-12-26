@@ -24,7 +24,7 @@ const base: ShareDisclosure = {
 
 const Body = ({disclosure}: {disclosure: ShareDisclosure}) => {
     const text = useShareDisclosureText(
-        {kind: "agent", agentName: "Docs Q&A", projectName: "Default"},
+        {kind: "agent", agentName: "Docs Q&A"},
         disclosure,
         () => "Gmail",
     )
@@ -52,15 +52,13 @@ const bodyFor = (disclosure: ShareDisclosure) => {
 describe("agent share confirm", () => {
     it("names the volume when the agent has a private volume and no accounts", () => {
         expect(bodyFor({...base, private_drives: ["docs-qa-files"]})).toBe(
-            "Everyone in Default will be able to see and run this agent, and open the files in its volume.",
+            "Members can run this agent and open the files in its volume.",
         )
     })
 
     it("keeps the short sentence when the agent has no private volume", () => {
-        expect(bodyFor({...base, private_drives: []})).toBe(
-            "Everyone in Default will be able to see and run this agent.",
-        )
-        expect(bodyFor(base)).toBe("Everyone in Default will be able to see and run this agent.")
+        expect(bodyFor({...base, private_drives: []})).toBe("Members can run this agent.")
+        expect(bodyFor(base)).toBe("Members can run this agent.")
     })
 
     it("names the accounts and the volume when the agent has both", () => {
@@ -71,7 +69,7 @@ describe("agent share confirm", () => {
                 private_drives: ["docs-qa-files"],
             }),
         ).toBe(
-            "Everyone in Default will be able to run this agent, make it use its connected accounts (Gmail), and open the files in its volume.",
+            "Members can run this agent with its shared Gmail account and open the files in its volume.",
         )
     })
 })

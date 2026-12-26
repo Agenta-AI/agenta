@@ -3,7 +3,7 @@ import {Fragment, useEffect, useState} from "react"
 import {richText, useT} from "@agenta/i18n"
 import subscriptionSignInCatalog from "@agenta/i18n/catalogs/entityUi.subscriptionSignIn"
 import {SecretField} from "@agenta/ui/composed"
-import {Field} from "@agenta/ui/ui"
+import {cn, Field} from "@agenta/ui/ui"
 import {copyToClipboard} from "@agenta/ui/utils"
 
 import type {SubscriptionTokenState} from "./useSubscriptionToken"
@@ -46,17 +46,18 @@ const WithCode = ({text}: {text: string}) => (
     </>
 )
 
-const STEP = "text-label font-medium leading-5 text-foreground"
+/** The label of a group in a form: 24px. */
+const STEP = "flex min-h-6 items-center text-label font-medium text-foreground"
 
 /** The three steps that turn `claude setup-token` into a stored token. */
 export const SubscriptionTokenSteps = ({token}: {token: SubscriptionTokenState}) => {
     const t = useT(subscriptionSignInCatalog)
     return (
-        <ol className="m-0 flex list-none flex-col gap-4 p-0">
-            <li className="flex flex-col gap-1">
+        <ol className="m-0 flex list-none flex-col p-0">
+            <li className="flex flex-col gap-1.5">
                 <span className={STEP}>1 {t("entityUi.subscriptionSignIn.runCommand")}</span>
                 <CopyCommand />
-                <span className="text-meta text-muted-foreground">
+                <span className="mt-2.5 text-meta font-normal text-muted-foreground">
                     {richText(t("entityUi.subscriptionSignIn.youNeedInstalled"), {
                         link: (text) => (
                             <a
@@ -71,8 +72,10 @@ export const SubscriptionTokenSteps = ({token}: {token: SubscriptionTokenState})
                     })}
                 </span>
             </li>
-            <li className={STEP}>2 {t("entityUi.subscriptionSignIn.signInToClaude")}</li>
-            <li>
+            <li className={cn(STEP, "mt-4")}>
+                2 {t("entityUi.subscriptionSignIn.signInToClaude")}
+            </li>
+            <li className="mt-2">
                 <Field
                     label={`3 ${t("entityUi.subscriptionSignIn.pasteTokenPrints")}`}
                     tooltip={t("entityUi.subscriptionSignIn.tokenWorksOneYear")}

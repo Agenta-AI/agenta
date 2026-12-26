@@ -231,15 +231,9 @@ export function useMcpPermissionSource({
         const given = TOOL_PERMISSION_OPTIONS.find((o) => o.value === permissions.default)
         if (!given || given.value === "inherit") return TOOL_PERMISSION_OPTIONS
         return TOOL_PERMISSION_OPTIONS.map((option) =>
-            option.value === "inherit"
-                ? {
-                      value: option.value,
-                      title: t("entityUi.mcpPermissions.inheritValue", {value: given.title}),
-                      help: given.help,
-                  }
-                : option,
+            option.value === "inherit" ? {...option, help: given.help} : option,
         )
-    }, [permissions.default, t])
+    }, [permissions.default])
 
     return {
         catalog,

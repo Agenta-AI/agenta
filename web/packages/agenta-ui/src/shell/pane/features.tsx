@@ -13,6 +13,8 @@ export interface PaneFeatures {
     addTab: boolean
     followBuilder: boolean
     undoRemove: boolean
+    /** Private, Shared or Access in the session header. */
+    accessButton: boolean
 }
 
 const DEFAULT_PANE_FEATURES: Readonly<PaneFeatures> = {
@@ -25,6 +27,7 @@ const DEFAULT_PANE_FEATURES: Readonly<PaneFeatures> = {
     addTab: true,
     followBuilder: true,
     undoRemove: true,
+    accessButton: true,
 }
 
 const PaneFeaturesContext = createContext<Readonly<PaneFeatures>>(DEFAULT_PANE_FEATURES)

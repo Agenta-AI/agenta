@@ -17,5 +17,6 @@
     "tryAnotherName": "请尝试其他名称。",
     "retry": "重试",
     "loadingTools": "正在加载工具",
-    "noTools": "没有工具"
+    "noTools": "没有工具",
+    "presetWithChanges_other": "{{label}} · {{count}} 项更改"
 }

@@ -23,10 +23,13 @@
     "reading": "Lendo {{name}}",
     "addNamed": "Adicionar {{name}}",
     "search": "Buscar habilidades",
-    "loadFailed": "Não foi possível carregar as habilidades",
+    "loadFailed": "Não foi possível carregar as habilidades.",
     "noSkills": "Nenhuma habilidade ainda",
     "noSkillsHint": "Crie uma habilidade. Ela é adicionada a este agente e ao registro de habilidades.",
     "noMatch": "Nenhuma habilidade corresponde à sua pesquisa",
     "noMatchHint": "Tente outro nome.",
-    "byAgenta": "Agenta"
+    "builtIn": "Integrada",
+    "onThisAgent": "Neste agente",
+    "removeFromAgent": "Remover do agente",
+    "moreActionsFor": "Mais ações para {{name}}"
 }

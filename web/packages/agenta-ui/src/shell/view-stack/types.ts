@@ -37,6 +37,10 @@ export interface ViewDef<P, R = void> {
     actionRow?: false
     /** An "on_save" view that hands its result to the form under it: that form stays as it is. */
     keepsParents?: true
+    /** The path leaves out the view under it ("Automations > Add an app trigger"). Back still goes there. */
+    coversOpener?: true
+    /** The path is only the level above and this view ("Model providers > OpenAI"). */
+    parentCrumbOnly?: true
     /** The body. Use `lazyPaneContent`, so the code loads on first open and a failed load can retry. */
     Component: ComponentType<ViewProps<P, R>>
 }

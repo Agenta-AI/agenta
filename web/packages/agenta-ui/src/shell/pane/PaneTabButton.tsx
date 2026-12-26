@@ -129,7 +129,7 @@ export function PaneTabButton<Id extends string>({
                                         "[@media(hover:hover)]:group-hover/tab:hidden [@media(hover:hover)]:group-has-[button:focus-visible]/tab:hidden",
                                 )}
                             >
-                                <span className="size-1.5 rounded-round bg-warning" />
+                                <span className="size-1.5 rounded-round bg-foreground" />
                             </span>
                         </SimpleTooltip>
                     ) : null}

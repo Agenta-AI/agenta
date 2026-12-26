@@ -465,7 +465,7 @@ describe("MCP server view", () => {
         expect(byText("Reconnect")).toBeUndefined()
     })
 
-    it("says Always ask, and Inherit (Ask), for a saved allow whose rules have no floor", async () => {
+    it("says Always ask, and Inherit, for a saved allow whose rules have no floor", async () => {
         const item = {
             ...linear,
             policy: {permission: "allow", tool_permissions: {list_issues: "deny"}},
@@ -473,7 +473,7 @@ describe("MCP server view", () => {
         writer.agent = {mcps: [item]}
         await openIn(mcpServerView, {item: mcpItemRef(item, [item])!})
         await findByText("Create issue")
-        expect(permissionOf("Create issue")?.textContent).toBe("Inherit (Ask)")
+        expect(permissionOf("Create issue")?.textContent).toBe("Inherit")
         expect(defaultPermission()?.textContent).toBe("Always ask")
         expect(byText(OTHERS_ASK)).toBeTruthy()
     })
@@ -487,9 +487,9 @@ describe("MCP server view", () => {
         await choose(permissionOf("Create issue"), "Deny")
         expect(defaultPermission()?.textContent).toBe("Always ask")
         expect(byText(OTHERS_ASK)).toBeTruthy()
-        expect(permissionOf("List issues")?.textContent).toBe("Inherit (Ask)")
+        expect(permissionOf("List issues")?.textContent).toBe("Inherit")
 
-        await choose(permissionOf("Create issue"), "Inherit (Ask)")
+        await choose(permissionOf("Create issue"), "Inherit")
         expect(defaultPermission()?.textContent).toBe("Follow agent policy")
         expect(byText(OTHERS_ASK)).toBeUndefined()
         expect(mcps()).toEqual([linear])
@@ -547,14 +547,17 @@ describe("MCP server repair view", () => {
         )
     })
 
-    it("sets permissions only for the connection that is saved", async () => {
+    it("sets permissions for the picked connection before it is saved", async () => {
         writer.agent = {mcps: [linear]}
         await openIn(mcpRepairView, {item: mcpItemRef(linear, [linear])!})
         const permissions = async () =>
             (await findByText("Set permissions")).closest("button") as HTMLButtonElement
         expect((await permissions()).disabled).toBe(false)
         await choose(connectionSelect(), "docs-search")
-        expect((await permissions()).disabled).toBe(true)
+        expect((await permissions()).disabled).toBe(false)
+        await click(await permissions())
+        await findCurrentCrumb("Permissions")
+        expect(mcps()).toEqual([linear])
     })
 
     it("does not call the connection gone while the servers load", async () => {

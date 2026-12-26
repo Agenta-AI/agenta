@@ -30,6 +30,8 @@ export const AutomationAgentField = ({
                 onChange={(next) => onSelectAgent?.(next)}
                 disabled={!onSelectAgent}
                 fallbackName={agentName}
+                // As wide as the field, and the menu's 4px on each side.
+                contentClassName="-ml-1 w-[calc(var(--radix-popover-trigger-width)+0.5rem)]"
             />
         </AutomationField>
     )

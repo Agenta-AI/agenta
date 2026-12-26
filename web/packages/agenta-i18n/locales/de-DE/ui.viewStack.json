@@ -3,7 +3,6 @@
     "discard": "Verwerfen",
     "keepEditing": "Weiter bearbeiten",
     "leaveLoses": "Wenn Sie sie verwerfen, gehen Ihre Änderungen an {{name}} verloren.",
-    "leaveSaveFailed": "Ihre Änderungen konnten nicht gespeichert werden. Speichern Sie sie erneut oder verwerfen Sie sie.",
     "save": "Speichern",
     "saveChanges": "Änderungen speichern",
     "saveFailed": "Ihre Änderungen konnten nicht gespeichert werden.",

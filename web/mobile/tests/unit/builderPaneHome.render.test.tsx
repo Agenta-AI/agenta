@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * The pane home in three sections (design D14): the chat's tabs or the empty state, the three most
- * recently updated agents and "Search all N agents", and the chat's Files and Settings, and the
+ * recently updated agents with a search on their label, and the chat's Files and Settings, and the
  * builder's own Configuration.
  */
 import {cleanup, fireEvent, render, screen} from "@testing-library/react"
@@ -63,7 +63,7 @@ Element.prototype.scrollIntoView ??= () => undefined
 afterEach(cleanup)
 
 describe("BuilderPaneHome", () => {
-    it("shows the empty state, the three latest agents, the search of all 7, Files and Settings", () => {
+    it("shows the empty state, the three latest agents, the search of 7, Files and Settings", () => {
         list.agents = [
             agent(1, "2026-11-01T00:00:00Z"),
             agent(2, "2026-11-30T00:00:00Z"),
@@ -80,7 +80,7 @@ describe("BuilderPaneHome", () => {
             .map((button) => button.textContent)
             .filter((text) => text?.startsWith("Agent "))
         expect(agentRows).toEqual(["Agent 2", "Agent 4", "Agent 6"])
-        expect(screen.getByText("Search all 7 agents")).toBeTruthy()
+        expect(screen.getByPlaceholderText("Search 7 agents")).toBeTruthy()
     })
 
     it("opens an agent row as a tab, and Files and Settings as their tabs", () => {
@@ -110,11 +110,11 @@ describe("BuilderPaneHome", () => {
         expect(props.onOpenTab).toHaveBeenCalledWith(tab)
     })
 
-    it("shows no agent rows and no search row when the project has no agents", () => {
+    it("shows no agent rows and no search when the project has no agents", () => {
         list.agents = []
         home()
         expect(screen.getByText(/No agents yet\./)).toBeTruthy()
-        expect(screen.queryByText(/Search/)).toBeNull()
+        expect(screen.queryByPlaceholderText(/Search/)).toBeNull()
     })
 
     it("says that the agents did not load, and not that there are none", () => {
@@ -127,17 +127,17 @@ describe("BuilderPaneHome", () => {
         expect(list.retried).toBe(1)
     })
 
-    it("searches names and descriptions, and clears a search with no match", () => {
-        list.agents = [agent(1, "2026-11-01T00:00:00Z"), agent(2, "2026-11-02T00:00:00Z")]
+    it("searches names and descriptions, and says when nothing matches", () => {
+        list.agents = [1, 2, 3, 4].map((n) => agent(n, `2026-11-0${n}T00:00:00Z`))
         const props = home()
-        fireEvent.click(screen.getByText("Search all 2 agents"))
-        const field = screen.getByPlaceholderText("Search agents")
+        const field = screen.getByPlaceholderText("Search 4 agents")
         fireEvent.change(field, {target: {value: "zz"}})
-        fireEvent.click(screen.getByRole("button", {name: "Clear search"}))
-        fireEvent.change(field, {target: {value: "job 2"}})
-        const options = screen.getAllByRole("option")
-        expect(options.map((option) => option.textContent)).toEqual(["Agent 2"])
-        fireEvent.click(options[0])
-        expect(props.onOpenAgent).toHaveBeenCalledWith({id: "agent-2", name: "Agent 2"})
+        expect(screen.getByText(/No agents match/).textContent).toContain("zz")
+        // The oldest one is not in the list of three.
+        expect(screen.queryByText("Agent 1")).toBeNull()
+        fireEvent.change(field, {target: {value: "job 1"}})
+        expect(screen.queryByText("Agent 4")).toBeNull()
+        fireEvent.click(screen.getByText("Agent 1"))
+        expect(props.onOpenAgent).toHaveBeenCalledWith({id: "agent-1", name: "Agent 1"})
     })
 })

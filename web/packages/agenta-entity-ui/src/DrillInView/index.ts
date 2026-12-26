@@ -395,10 +395,10 @@ export type {CatalogListRowProps} from "./SchemaControls/agentTemplate/CatalogLi
 export {CatalogRowSkeleton} from "./SchemaControls/agentTemplate/CatalogRowSkeleton"
 export {AddSubagentList} from "./SchemaControls/agentTemplate/AddSubagentList"
 export type {SubagentOption} from "./SchemaControls/agentTemplate/AddSubagentList"
-export {MarkdownBodySkeleton, MarkdownToolbarSkeleton} from "./SchemaControls/DrawerSkeletons"
 export {
     AddSkillsListSkeleton,
     SkillFieldsSkeleton,
+    SkillTextSkeleton,
     SkillViewSkeleton,
     useSkillLoadingHeader,
 } from "./SchemaControls/SkillSkeletons"
@@ -421,7 +421,12 @@ export {
     downloadSkill,
     skillDownloadKind,
 } from "./SchemaControls/skillDownload"
-export {filePathProblem, hasBadFilePath, type FilePathProblem} from "./SchemaControls/skillFiles"
+export {
+    filePathProblem,
+    hasBadFilePath,
+    SKILLS_DOCS_HREF,
+    type FilePathProblem,
+} from "./SchemaControls/skillFiles"
 export {
     SKILL_BODY_MAX,
     SKILL_DESCRIPTION_MAX,

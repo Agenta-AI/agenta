@@ -10,11 +10,10 @@ import {
 } from "@agenta/entities/secret"
 import {builtinModelEndpointsQueryAtom} from "@agenta/entities/workflow"
 import {useT} from "@agenta/i18n"
-import commonCatalog from "@agenta/i18n/catalogs/common"
 import providerListCatalog from "@agenta/i18n/catalogs/entityUi.providerList"
 import settingsProvidersCatalog from "@agenta/i18n/catalogs/settings.providers"
 import {firstReadFailed} from "@agenta/shared/utils"
-import {Banner, EmptyBlock, ListGroup, ListRow} from "@agenta/ui/composed"
+import {EmptyBlock, ListGroup, ListRow, LoadErrorBanner} from "@agenta/ui/composed"
 import {PaneBody, PaneFooter, useIsPanePhone} from "@agenta/ui/pane"
 import {Button} from "@agenta/ui/ui"
 import {Cpu, Plus} from "@phosphor-icons/react"
@@ -46,7 +45,7 @@ export const ProviderListBody = ({
     onOpenBuiltin,
     onOpenMounted,
 }: ProviderListBodyProps) => {
-    const t = useT(providerListCatalog, settingsProvidersCatalog, commonCatalog)
+    const t = useT(providerListCatalog, settingsProvidersCatalog)
     const phone = useIsPanePhone()
     const connections = useAtomValue(providerConnectionsAtom)
     const vault = useAtomValue(vaultSecretsQueryAtom)
@@ -87,18 +86,11 @@ export const ProviderListBody = ({
             ) : (
                 <>
                     {failed ? (
-                        <Banner
-                            tone="destructive"
-                            actions={[
-                                {
-                                    label: t("common.retry"),
-                                    busy: vault.isFetching,
-                                    onSelect: () => void vault.refetch(),
-                                },
-                            ]}
-                        >
-                            {t("entityUi.providerList.loadFailed")}
-                        </Banner>
+                        <LoadErrorBanner
+                            text={t("entityUi.providerList.loadFailed")}
+                            retrying={vault.isFetching}
+                            onRetry={() => void vault.refetch()}
+                        />
                     ) : null}
                     {list.builtin ? (
                         <div className="animate-in fade-in duration-[var(--duration-fast)] motion-reduce:animate-none">

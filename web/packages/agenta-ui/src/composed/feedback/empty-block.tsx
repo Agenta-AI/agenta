@@ -1,6 +1,7 @@
 import type {ReactNode} from "react"
 
 import {usePassesFocusOut} from "../../foundation/hooks/usePassesFocusOut"
+import {cn} from "../../foundation/utils/cn"
 import {
     Empty,
     EmptyContent,
@@ -29,21 +30,26 @@ export interface ClearSearchAction {
 }
 
 export interface EmptyBlockProps {
-    icon: ReactNode
+    /** None for a result under a form: the text sits right below it. */
+    icon?: ReactNode
     title: string
     description?: string
     action?: BlockAction | ClearSearchAction
 }
 
-/** An empty view: a 40px Mark, a title, one line and at most one button. */
+/** An empty view: a 40px Mark, a title, one line and at most one button. A search with no result sits under its field. */
 export function EmptyBlock({icon, title, description, action}: EmptyBlockProps) {
     const ref = usePassesFocusOut<HTMLDivElement>()
+    // 36px under the search field (16px of the body and its own 20px), not in the middle.
+    const below = !icon || Boolean(action && "clearSearch" in action)
     return (
-        <Empty ref={ref} className="gap-3 py-10">
-            <EmptyHeader className="max-w-70">
-                <EmptyMedia variant="icon" className="mb-1">
-                    {icon}
-                </EmptyMedia>
+        <Empty ref={ref} className={cn("gap-4 px-4", below ? "flex-none pt-5 pb-8" : "py-8")}>
+            <EmptyHeader className="max-w-70 gap-1">
+                {icon ? (
+                    <EmptyMedia variant="icon" className="bg-muted">
+                        {icon}
+                    </EmptyMedia>
+                ) : null}
                 <EmptyTitle className="text-body font-medium leading-5">{title}</EmptyTitle>
                 {description ? (
                     <EmptyDescription className="text-label font-normal leading-5">
@@ -63,7 +69,11 @@ export function EmptyBlock({icon, title, description, action}: EmptyBlockProps) 
                             disabledReason={action.disabledReason}
                             onClick={action.onSelect}
                         >
-                            {action.icon}
+                            {action.icon ? (
+                                <span data-icon="inline-start" className="flex">
+                                    {action.icon}
+                                </span>
+                            ) : null}
                             {action.label}
                         </LoadingButton>
                     )}

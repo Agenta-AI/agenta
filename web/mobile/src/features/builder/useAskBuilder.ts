@@ -6,6 +6,7 @@ import {useAtom} from "jotai"
 
 import {builderAskOpenAtom} from "./askPane"
 import {subjectKey, type BuilderSubject} from "./pageContext"
+import {useAskPaneState} from "./useAskPaneState"
 
 /** Ask Builder on a page about `subject`: open per subject, so it shows again when its page does. */
 export const useAskBuilder = (subject: BuilderSubject, workspaceId: string, projectId: string) => {
@@ -24,20 +25,21 @@ export const useAskBuilder = (subject: BuilderSubject, workspaceId: string, proj
     )
     // Only an open from the button or menu row takes the focus (FORM-03).
     const [clicked, setClicked] = useState(false)
+    const {viewsRef, close, onOpenChange, toggle: togglePane} = useAskPaneState(open, setOpen)
     const toggle = useCallback(() => {
         setClicked(true)
-        setOpen(!open)
-    }, [open, setOpen])
+        togglePane()
+    }, [togglePane])
     // On a compact window the pane covers the page: Back closes it (LAYOUT-06).
     const compact = useWindowMatch(COMPACT_WINDOW_QUERY)
-    const close = useCallback(() => setOpen(false), [setOpen])
     useSystemBack(compact && open ? 1 : 0, "panel", close)
     return {
         open,
         toggle,
         pane: {
             open,
-            onOpenChange: setOpen,
+            onOpenChange,
+            viewsRef,
             subject: stable,
             workspaceId,
             projectId,

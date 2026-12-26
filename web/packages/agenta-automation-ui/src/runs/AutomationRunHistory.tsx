@@ -7,11 +7,11 @@ import automationsModelCatalog from "@agenta/i18n/catalogs/automations.model"
 import automationsPanelCatalog from "@agenta/i18n/catalogs/automations.panel"
 import {
     EmptyBlock,
-    ErrorBlock,
     ListGroup,
     ListGroupSkeleton,
     ListRow,
     ListRowSkeleton,
+    LoadErrorBanner,
     LoadErrorRow,
 } from "@agenta/ui/composed"
 import {useFilterMenuView} from "@agenta/ui/filter-menu"
@@ -78,8 +78,8 @@ export const AutomationRunHistory = ({
 
     if (failed && !runs.length)
         return (
-            <ErrorBlock
-                title={t("automations.editor.loadRunsFailed")}
+            <LoadErrorBanner
+                text={t("automations.editor.loadRunsFailed")}
                 onRetry={retry}
                 retrying={retrying}
             />
@@ -104,7 +104,7 @@ export const AutomationRunHistory = ({
     return (
         <>
             <div className="flex min-h-5 items-center gap-2">
-                <p className="m-0 min-w-0 flex-1 truncate text-label text-muted-foreground">
+                <p className="m-0 min-w-0 flex-1 truncate text-meta font-normal text-muted-foreground">
                     {counted ? caption : <SkeletonBlock className="h-3 w-24" />}
                 </p>
                 {canFilter ? <AutomationRunFilterMenu view={view} onChange={setView} /> : null}

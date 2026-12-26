@@ -26,6 +26,7 @@ vi.mock("@/features/agent-layout/AgentConfigHost", () => ({
         children({shown: {key: "skills", title: "Skills"}, close: () => undefined}),
 }))
 vi.mock("@/features/builder-page/ReportPaneView", () => ({ReportPaneView: () => null}))
+vi.mock("@/features/builder-page/PaneRequestedView", () => ({PaneRequestedView: () => null}))
 vi.mock("@/features/chat/ConfigPane", async () => {
     const {PanePinnedAction} = await import("@agenta/ui/pane")
     return {
@@ -40,7 +41,12 @@ import {BuilderConfigurationTabContent} from "@/features/builder-page/BuilderCon
 it("pins the section's action under the list, out of what scrolls", async () => {
     render(
         <Provider store={createStore()}>
-            <BuilderConfigurationTabContent guardRef={{current: null}} projectId="p" />
+            <BuilderConfigurationTabContent
+                guardRef={{current: null}}
+                projectId="p"
+                viewRequest={null}
+                onViewRequestTaken={() => undefined}
+            />
         </Provider>,
     )
     const add = await screen.findByRole("button", {name: "Add skill"})

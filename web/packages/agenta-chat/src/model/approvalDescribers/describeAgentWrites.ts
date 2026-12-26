@@ -4,7 +4,7 @@
  * names its agent by the slug or id the model passed, so the card asks the host to look the agent
  * up (`agentRef`, as `start_session` does) and describes the call again with the agent's name.
  */
-import {describeCron} from "@agenta/entities/gatewayTrigger"
+import {describeSchedule} from "@agenta/entities/gatewayTrigger"
 import {scheduleTextNow} from "@agenta/entity-ui/schedule-text"
 import {createT, getActiveLanguage} from "@agenta/i18n"
 import approvalCardCatalog from "@agenta/i18n/catalogs/chat.approvalCard"
@@ -38,9 +38,15 @@ const firstMessage = (data: Record<string, unknown> | null): string | undefined 
     return undefined
 }
 
-/** "Every day at 08:00 UTC" inside a sentence. German keeps its capital (it may be a noun). */
-const inSentence = (phrase: string): string =>
-    getActiveLanguage() === "de-DE" ? phrase : phrase.charAt(0).toLowerCase() + phrase.slice(1)
+/** "every day at 08:00 UTC" inside a sentence. A day name keeps its capital, and so does German. */
+const whenInSentence = (cron: string): string => {
+    const text = scheduleTextNow()
+    const phrase = describeSchedule(cron, text)
+    const startsWithDay = [0, 1, 2, 3, 4, 5, 6].some((day) => phrase.startsWith(text.dayShort(day)))
+    return startsWithDay || getActiveLanguage() === "de-DE"
+        ? phrase
+        : phrase.charAt(0).toLowerCase() + phrase.slice(1)
+}
 
 export const describeCreateAgentSchedule = (
     input: unknown,
@@ -63,8 +69,8 @@ export const describeCreateAgentSchedule = (
     return {
         sentence: tNow("chat.approvalCard.createAgentSchedule", {
             agent: agentLabel(agentName, agentRef),
-            // An expression `describeCron` cannot word comes back as it is.
-            when: inSentence(describeCron(cron, scheduleTextNow())),
+            // An expression `describeSchedule` cannot word comes back as it is.
+            when: whenInSentence(cron),
         }),
         items,
         agentRef,

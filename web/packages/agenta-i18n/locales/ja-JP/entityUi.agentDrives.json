@@ -14,7 +14,7 @@
     "createNewDrive": "新しいボリュームを作成",
     "access": "アクセス",
     "attach": "添付",
-    "attachLeaveDescription": "変更を保存してこのボリュームをエージェントに添付しますか？それとも破棄しますか？",
+    "attachLeaveDescription": "このボリュームをエージェントに添付しますか？それとも破棄しますか？",
     "removedState": "このボリュームはエージェントにもうありません。",
     "empty": "実行間でエージェントのファイルを保持します。",
     "projectDrives": "プロジェクトのボリューム",

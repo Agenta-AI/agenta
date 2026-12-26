@@ -10,7 +10,6 @@ import {useT} from "@agenta/i18n"
 import agentSidebarCatalog from "@agenta/i18n/catalogs/agentSidebar"
 import automationsEditorCatalog from "@agenta/i18n/catalogs/automations.editor"
 import builderPageCatalog from "@agenta/i18n/catalogs/builder.page"
-import schemaControlsCatalog from "@agenta/i18n/catalogs/entityUi.schemaControls"
 import {sessionRowVm} from "@agenta/sessions/row"
 import {PaneBody, PaneInnerView} from "@agenta/ui/pane"
 import {Plus} from "@phosphor-icons/react"
@@ -85,12 +84,7 @@ export const AgentPane = ({
     tabRequest?: PaneTabRequest | null
     onTabRequestDone?: () => void
 }) => {
-    const t = useT(
-        builderPageCatalog,
-        agentSidebarCatalog,
-        schemaControlsCatalog,
-        automationsEditorCatalog,
-    )
+    const t = useT(builderPageCatalog, agentSidebarCatalog, automationsEditorCatalog)
     const label = usePaneTabLabel()
     const [tab, setTab] = useState<PaneTab>(initialTab)
     const {revisionId, pin, failed, retry, retrying} = useConfigurationRevision(agentId)
@@ -221,7 +215,7 @@ export const AgentPane = ({
                 text={
                     tab === "automations"
                         ? t("automations.editor.errAgentLoadFailed")
-                        : t("entityUi.schemaControls.configCouldNotLoad")
+                        : t("builder.page.configurationFailed")
                 }
                 onRetry={retry}
                 retrying={retrying}

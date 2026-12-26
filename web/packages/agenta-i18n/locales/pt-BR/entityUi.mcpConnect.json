@@ -46,7 +46,6 @@
     "clientSecret": "Segredo do cliente",
     "clientAuthentication": "Autenticação do cliente",
     "scopes": "Escopos",
-    "scopesHelp": "Desmarque um escopo para pedir menos.",
     "addToAgent": "Adicionar a este agente",
     "reconnect": "Reconectar",
     "addMcpServer": "Adicionar servidor MCP",
@@ -61,6 +60,5 @@
     "reachable": "Acessível",
     "copied": "Copiado",
     "hideResponse": "Ocultar resposta",
-    "connectMcpServer": "Conectar servidor MCP",
-    "reconnectName": "Reconectar {{name}}"
+    "oauthApp": "App OAuth"
 }

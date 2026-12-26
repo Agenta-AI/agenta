@@ -133,10 +133,15 @@ export const SessionWorkspace = ({
                             />
                         </>
                     }
-                    conversation={<div className="min-h-0 flex-1">{chat}</div>}
+                    conversation={
+                        <>
+                            <div className="min-h-0 flex-1">{chat}</div>
+                            {/* Inside the layout, so the view it opens finds the right pane. */}
+                            <SessionWorkspaceDrawers />
+                        </>
+                    }
                 />
             </div>
-            <SessionWorkspaceDrawers />
         </DriveSessionProvider>
     )
 

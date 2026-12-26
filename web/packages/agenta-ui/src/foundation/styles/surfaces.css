@@ -857,9 +857,9 @@
 /* Phone sizes, also in a pane under 360px: sizes only, sheets and touch are for a phone. */
 [data-part-size="phone"] {
     --row-single: 44px;
-    --row-double: 56px;
+    --row-double: 52px;
     --spacing-row-single: 44px;
-    --spacing-row-double: 56px;
+    --spacing-row-double: 52px;
     --menu-row: 44px;
 }
 

@@ -11,7 +11,7 @@ export const AgentConfigSectionsSkeleton = () => {
             role="status"
             aria-busy
             aria-label={t("chat.mobileConfig.loadingConfiguration")}
-            className="p-3"
+            className="px-4 pb-4 pt-3"
         >
             <AgentSectionsSkeleton layout={useIsPhone() ? "rows" : "groups"} />
         </div>

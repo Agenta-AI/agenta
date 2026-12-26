@@ -22,10 +22,13 @@
     "reading": "{{name}} wird gelesen",
     "addNamed": "{{name}} hinzufügen",
     "search": "Skills suchen",
-    "loadFailed": "Skills konnten nicht geladen werden",
+    "loadFailed": "Skills konnten nicht geladen werden.",
     "noSkills": "Noch keine Skills",
     "noSkillsHint": "Erstelle einen Skill. Er wird diesem Agent und der Skill-Registry hinzugefügt.",
     "noMatch": "Kein Skill passt zu Ihrer Suche",
     "noMatchHint": "Versuchen Sie einen anderen Namen.",
-    "byAgenta": "Agenta"
+    "builtIn": "Integriert",
+    "onThisAgent": "In diesem Agenten",
+    "removeFromAgent": "Aus dem Agenten entfernen",
+    "moreActionsFor": "Weitere Aktionen für {{name}}"
 }

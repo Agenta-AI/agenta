@@ -3,7 +3,6 @@ import {useCallback, useEffect, useRef, useState} from "react"
 import {eventName} from "@agenta/entities/gatewayTrigger"
 import {useT} from "@agenta/i18n"
 import automationsPanelCatalog from "@agenta/i18n/catalogs/automations.panel"
-import commonCatalog from "@agenta/i18n/catalogs/common"
 import {usePaneToast, type PaneLoad} from "@agenta/ui/pane"
 
 import type {Automation} from "../automationModel"
@@ -30,7 +29,7 @@ export const EventRunPicker = ({
     onClose: () => void
     onWaitAgain: () => void
 }) => {
-    const t = useT(automationsPanelCatalog, commonCatalog)
+    const t = useT(automationsPanelCatalog)
     const toast = usePaneToast()
     const start = usePlaygroundRun(revisionId)
     const {id, eventKey} = automation
@@ -77,7 +76,7 @@ export const EventRunPicker = ({
                 toast.show({
                     kind: "info",
                     text: t("automations.panel.noEventYet"),
-                    action: {label: t("common.retry"), onSelect: onWaitAgain},
+                    action: {label: t("automations.panel.tryAgain"), onSelect: onWaitAgain},
                 })
             },
             () => {

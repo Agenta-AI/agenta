@@ -34,9 +34,10 @@ import {UserIcon} from "@phosphor-icons/react"
 
 import {ProviderLogo} from "../DrillInView/SchemaControls/sectionGroups"
 
+import {ownerNameOf, ownershipOf, useNoOwnerText, type Ownership} from "./agentOwnership"
 import {AgentPrivacySkeleton} from "./AgentPrivacySkeleton"
 import {AgentTransferForm, type MemberSearch} from "./AgentTransferForm"
-import {useAgentSharingWrites} from "./useAgentSharingWrites"
+import {useAgentSharingWrites, type AgentSharingNotice} from "./useAgentSharingWrites"
 
 /** An agent is private to its owner or shared with its project: two of the three scope levels. */
 type AgentScope = "me" | "project"
@@ -65,26 +66,8 @@ export interface AgentPrivacyProps {
     onTakeOwnership: () => Promise<SharingWriteResult>
     /** Reads the sharing state again after a refused write. */
     onReload?: () => void
-}
-
-/** Who the reader is to this agent, and whether anyone owns it. */
-type Ownership =
-    | {kind: "mine"; ownerId: string}
-    | {kind: "someone-else"; ownerName: string}
-    | {kind: "none"; canTake: boolean}
-    | {kind: "left"; ownerName: string; canTake: boolean}
-
-/** The owner as the texts name them: an owner who is not in the roster keeps their id. */
-const ownerNameOf = (state: AgentSharingState, owner: SharingPerson | null): string =>
-    personName(owner) || state.policy.owner_user_id || ""
-
-const ownershipOf = (state: AgentSharingState, owner: SharingPerson | null): Ownership => {
-    const ownerId = state.policy.owner_user_id
-    const canTake = state.can_take_ownership
-    if (!ownerId) return {kind: "none", canTake}
-    const ownerName = ownerNameOf(state, owner)
-    if (!state.owner_is_active) return {kind: "left", ownerName, canTake}
-    return state.my_role === "owner" ? {kind: "mine", ownerId} : {kind: "someone-else", ownerName}
+    /** What a refused change elsewhere said, shown when the panel opens. */
+    openingNotice?: AgentSharingNotice | null
 }
 
 /**
@@ -137,6 +120,7 @@ export const AgentPrivacyPanel = ({
     onTransfer,
     onTakeOwnership,
     onReload,
+    openingNotice,
 }: AgentPrivacyProps) => {
     const t = useT(sharingCatalog, commonCatalog)
     const agentName = givenName || t("entityUi.sharing.yourAgent")
@@ -152,6 +136,7 @@ export const AgentPrivacyPanel = ({
         onTransfer,
         onTakeOwnership,
         onReload,
+        openingNotice,
         onSaved: (write) => {
             if (write.kind === "transfer") setTransfer((prev) => ({...prev, open: false}))
         },
@@ -166,7 +151,7 @@ export const AgentPrivacyPanel = ({
         setTransfer((prev) => ({...prev, open: false}))
     }
     const disclosure = useShareDisclosureText(
-        {kind: "agent", agentName, projectName: projectName || t("entityUi.sharing.theProject")},
+        {kind: "agent", agentName},
         sharing?.disclosure,
         providerLabel,
     )
@@ -329,6 +314,7 @@ export const AgentPrivacyPanel = ({
                                     levels={["me", "project"]}
                                     value={SCOPE_OF[state.policy.visibility]}
                                     notes={{
+                                        me: t("entityUi.sharing.noteMe"),
                                         project: projectName
                                             ? t("entityUi.sharing.noteProject", {
                                                   project: projectName,
@@ -396,24 +382,11 @@ const PersonalAppRow = ({app}: {app: PersonalAccountApp}) => {
 /** Why the reader cannot change who sees the agent. The owner gets no banner. */
 const OwnershipBanner = ({ownership}: {ownership: Ownership}) => {
     const t = useT(sharingCatalog)
-    switch (ownership.kind) {
-        case "mine":
-            return null
-        case "someone-else":
-            return (
-                <Banner tone="neutral">
-                    {t("entityUi.sharing.notOwner", {owner: ownership.ownerName})}
-                </Banner>
-            )
-        case "none":
-            return <Banner tone="info">{t("entityUi.sharing.noOwner")}</Banner>
-        case "left":
-            return (
-                <Banner tone="info">
-                    {ownership.canTake
-                        ? t("entityUi.sharing.ownerLeft", {owner: ownership.ownerName})
-                        : t("entityUi.sharing.ownerLeftAskAdmin", {owner: ownership.ownerName})}
-                </Banner>
-            )
-    }
+    const noOwner = useNoOwnerText(ownership)
+    if (noOwner) return <Banner tone="info">{noOwner}</Banner>
+    return ownership.kind === "someone-else" ? (
+        <Banner tone="neutral">
+            {t("entityUi.sharing.notOwner", {owner: ownership.ownerName})}
+        </Banner>
+    ) : null
 }

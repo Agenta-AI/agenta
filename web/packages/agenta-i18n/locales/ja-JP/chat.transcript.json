@@ -44,7 +44,7 @@
     "moreLines_other": "あと {{count}} 行を表示",
     "mcpOne": "{{name}} は接続されていません",
     "mcpSignIn": "{{name}} は再サインインが必要です",
-    "mcpMany_other": "{{count}} 件の MCP が未接続",
+    "mcpMany_other": "{{count}} 件の MCP サーバーが未接続",
     "mcpOneDetail": "そのツールなしで回答しました。",
     "mcpManyDetail": "それらなしで回答しました。",
     "reconnect": "再接続",

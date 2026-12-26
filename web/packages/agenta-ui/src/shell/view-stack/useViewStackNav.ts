@@ -14,7 +14,7 @@ import {
     type LeaveQuestion,
 } from "../pane"
 
-import type {ViewHeader} from "./context"
+import type {ViewHeader, ViewTitle} from "./context"
 import {eraseView} from "./eraseView"
 import type {ViewDef, ViewForm, ViewInnerStep, ViewSaveResult, ViewStack, ViewTarget} from "./types"
 import type {ViewDirection} from "./ViewStep"
@@ -39,7 +39,8 @@ export const MAX_DEPTH = 4
 /** The view that is asked about, by key: the words come from what it reports now. */
 interface PendingQuestion {
     key: number
-    saveFailed: boolean
+    /** The text of the Save that did not work. */
+    saveFailed: string | null
     resolve: (answer: LeaveAnswer) => void
 }
 
@@ -88,10 +89,12 @@ export const useViewStackNav = () => {
     const [entries, setEntries] = useState<ViewEntry[]>([])
     const [forms, setForms] = useState<EntryMap<ViewForm>>({})
     const [steps, setSteps] = useState<EntryMap<ViewInnerStep>>({})
-    const [titles, setTitles] = useState<EntryMap<string | null>>({})
+    const [titles, setTitles] = useState<EntryMap<ViewTitle | null>>({})
     const [headers, setHeaders] = useState<EntryMap<ViewHeader>>({})
     const [saving, setSaving] = useState(false)
     const [pending, setPending] = useState<PendingQuestion | null>(null)
+    const pendingRef = useRef(pending)
+    pendingRef.current = pending
     // Each view that asks gets a dialog of its own, so the focus starts on "Keep editing" again.
     const [asking, setAsking] = useState(0)
     // Which way the last navigation went: the view that shows enters from that side.
@@ -152,7 +155,7 @@ export const useViewStackNav = () => {
     )
 
     const ask = useCallback(
-        (key: number, saveFailed: boolean) =>
+        (key: number, saveFailed: string | null) =>
             new Promise<LeaveAnswer>((resolve) => {
                 setPending({
                     key,
@@ -175,7 +178,7 @@ export const useViewStackNav = () => {
         // While its Save runs the form may block itself; the question stays as it was asked.
         const blocked = saving ? null : (form?.blocked ?? null)
         const problem: LeaveProblem | undefined = saveFailed
-            ? {kind: "save-failed"}
+            ? {kind: "save-failed", text: saveFailed}
             : blocked === null
               ? undefined
               : {kind: "invalid", reason: blocked}
@@ -218,11 +221,39 @@ export const useViewStackNav = () => {
         [clearFailure],
     )
 
+    const saveRef = useRef<(entryKey: number) => Promise<void>>(async () => undefined)
+    /** The toast of a Save that did not work; returns its text. */
+    const showFailure = useCallback(
+        (entryKey: number) => {
+            const text = formsRef.current[entryKey]?.saveErrorText ?? t("ui.viewStack.saveFailed")
+            failedRef.current = {
+                key: entryKey,
+                toast: showToast({
+                    id: `view-save-${entryKey}`,
+                    kind: "error",
+                    text,
+                    action: {
+                        label: t("common.retry"),
+                        onSelect: () => {
+                            const question = pendingRef.current
+                            // While the question of this view is open, Retry is its Save.
+                            if (question?.key === entryKey) question.resolve("save")
+                            else void saveRef.current(entryKey)
+                        },
+                    },
+                    pinned: true,
+                }),
+            }
+            return text
+        },
+        [showToast, t],
+    )
+
     /** Settles the edits of one view. False: the person kept editing. */
     const settleView = useCallback(
         async (key: number): Promise<boolean> => {
             setAsking(key)
-            let saveFailed = false
+            let saveFailed: string | null = null
             for (;;) {
                 // Defensive: the navigation lock keeps the view in place while the dialog asks.
                 if (!formsRef.current[key]) return true
@@ -231,7 +262,7 @@ export const useViewStackNav = () => {
                 if (answer === "discard") return true
                 const result = await runSave(key)
                 if (result === false) {
-                    saveFailed = true
+                    saveFailed = showFailure(key)
                     continue
                 }
                 setPending(null)
@@ -239,7 +270,7 @@ export const useViewStackNav = () => {
                 return result === true
             }
         },
-        [ask, runSave],
+        [ask, runSave, showFailure],
     )
 
     /** Asks for every dirty form of `scope`, from the top down. False: stop. Else the settled keys. */
@@ -397,7 +428,6 @@ export const useViewStackNav = () => {
         setEntries(next)
     }, [])
 
-    const saveRef = useRef<(entryKey: number) => Promise<void>>(async () => undefined)
     const save = useCallback(
         async (entryKey: number) => {
             const form = formsRef.current[entryKey]
@@ -410,24 +440,10 @@ export const useViewStackNav = () => {
                 if (index >= 0) setStack(entriesRef.current.slice(0, index))
                 return
             }
-            if (result === false && !savingRef.current) {
-                failedRef.current = {
-                    key: entryKey,
-                    toast: showToast({
-                        id: `view-save-${entryKey}`,
-                        kind: "error",
-                        text: form.saveErrorText ?? t("ui.viewStack.saveFailed"),
-                        action: {
-                            label: t("common.retry"),
-                            onSelect: () => void saveRef.current(entryKey),
-                        },
-                        pinned: true,
-                    }),
-                }
-            }
+            if (result === false && !savingRef.current) showFailure(entryKey)
             flushDeferredCancel()
         },
-        [runSave, setStack, flushDeferredCancel, showToast, t],
+        [runSave, setStack, flushDeferredCancel, showFailure],
     )
     saveRef.current = save
 
@@ -441,10 +457,11 @@ export const useViewStackNav = () => {
     }, [back])
 
     const top = entries.at(-1)
-    const question = pending && leaveQuestion(pending, forms[pending.key], titles[pending.key])
+    const question =
+        pending && leaveQuestion(pending, forms[pending.key], titles[pending.key]?.text)
     const dirty = saving || entries.some((entry) => hasUnsavedEdits(entry, forms))
     const depth = entries.length
-    const title = (top && titles[top.key]) || null
+    const title = (top && titles[top.key]?.text) || null
     const stack = useMemo<ViewStack>(
         () => ({open, closeAll, back: goBack, dirty, depth, title}),
         [open, closeAll, goBack, dirty, depth, title],

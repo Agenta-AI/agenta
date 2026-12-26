@@ -16,7 +16,7 @@ export interface RowMenuItem {
     icon?: ReactNode
     tone?: "default" | "destructive"
     onSelect: () => void
-    /** Off, with this line under the label. */
+    /** Off, and why, as a tooltip. */
     disabledReason?: string
     shortcut?: readonly string[]
     /** It opens one more list, not an action at once: a caret at its end. */
@@ -34,26 +34,33 @@ export function RowMenuItems({
 }) {
     const safe = items.filter((item) => item.tone !== "destructive")
     const destructive = items.filter((item) => item.tone === "destructive")
-    const row = (item: RowMenuItem) => (
+    const option = (item: RowMenuItem) => (
         <DropdownMenuItem
             key={item.key}
+            aria-description={item.disabledReason}
             variant={item.tone}
             disabled={Boolean(disabledReason ?? item.disabledReason)}
             onSelect={item.onSelect}
         >
             {item.icon}
-            <span className="flex min-w-0 flex-1 flex-col">
-                <span className="truncate">{item.label}</span>
-                {item.disabledReason ? (
-                    <span className="text-meta">{item.disabledReason}</span>
-                ) : null}
-            </span>
+            <span className="min-w-0 flex-1 truncate">{item.label}</span>
             {item.shortcut ? (
                 <DropdownMenuShortcut>{item.shortcut.join("")}</DropdownMenuShortcut>
             ) : null}
             {item.opensPicker ? <CaretRightIcon aria-hidden className="ml-auto size-3.5" /> : null}
         </DropdownMenuItem>
     )
+    const row = (item: RowMenuItem) =>
+        item.disabledReason && !disabledReason ? (
+            // An item that is off takes no pointer, so what is around it has the tooltip.
+            <SimpleTooltip key={item.key} title={item.disabledReason} side="bottom">
+                <div className="[&+.ag-menu-row]:mt-0.5 [.ag-menu-row+&]:mt-0.5">
+                    {option(item)}
+                </div>
+            </SimpleTooltip>
+        ) : (
+            option(item)
+        )
     const rows = (
         <>
             {safe.map(row)}

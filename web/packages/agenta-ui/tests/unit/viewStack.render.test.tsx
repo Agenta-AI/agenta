@@ -304,8 +304,8 @@ describe("ViewStackHost", () => {
         fireEvent.click(crumb("Agent"))
         await screen.findByTestId("unsaved-changes-dialog")
         answer("Save changes")
-        // The failure shows in the dialog, which asks again; the view keeps its edits.
-        await within(dialog()!).findByText(/^Could not save your changes\./)
+        // The failure is a toast; the dialog asks again, and the view keeps its edits.
+        await screen.findByText("Could not save your changes.")
         expect(dialog()).toBeTruthy()
         expect((screen.getByLabelText("field skill") as HTMLInputElement).value).toBe("edited")
 
@@ -342,7 +342,7 @@ describe("ViewStackHost", () => {
         fireEvent.click(crumb("Agent"))
         await screen.findByTestId("unsaved-changes-dialog")
         answer("Save changes")
-        await within(dialog()!).findByText(/^Could not save your changes\./)
+        await screen.findByText("Could not save your changes.")
         answer("Keep editing")
         await waitFor(() => expect(dialog()).toBeNull())
         expect(screen.getByText("picker picker")).toBeTruthy()
@@ -439,6 +439,24 @@ describe("ViewStackHost", () => {
         ok = true
         answer("Retry")
         await waitFor(() => expect(screen.queryByLabelText("field skill")).toBeNull())
+    })
+
+    it("a failed Save of the leave question shows the toast, and its Retry leaves", async () => {
+        let ok = false
+        saveImpl = async () => ok
+        renderHost()
+        fireEvent.click(screen.getByText("open skill"))
+        await screen.findByLabelText("field skill")
+        type("skill", "edited")
+        fireEvent.click(crumb("Agent"))
+        await screen.findByTestId("unsaved-changes-dialog")
+        answer("Save changes")
+        await screen.findByText("Could not save your changes.")
+        expect(dialog()).toBeTruthy()
+        ok = true
+        fireEvent.click(screen.getByRole("button", {name: "Retry", hidden: true}))
+        await waitFor(() => expect(screen.queryByLabelText("field skill")).toBeNull())
+        expect(dialog()).toBeNull()
     })
 
     it('a step that resolves "stay" keeps the view, shows no failure and takes input again', async () => {

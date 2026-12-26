@@ -52,6 +52,7 @@ export const SecretFormDialog = ({secretId, owners, onClosed}: SecretFormDialogP
     })
 
     const save = async () => {
+        setFailure(null)
         const result = await form.submit()
         switch (result.kind) {
             case "saved":
@@ -62,7 +63,6 @@ export const SecretFormDialog = ({secretId, owners, onClosed}: SecretFormDialogP
                 setFailure(result.reason ?? t("entityUi.secretForm.saveFailed"))
                 return
             case "slug-taken":
-                setFailure(null)
                 return
         }
     }
@@ -89,15 +89,7 @@ export const SecretFormDialog = ({secretId, owners, onClosed}: SecretFormDialogP
                     nameHelp={t("settings.secretFormSheet.description")}
                 />
                 {!secret && owners && owners.length > 1 ? (
-                    <OwnerScopeField
-                        owners={owners}
-                        value={owner}
-                        onChange={setOwner}
-                        notes={{
-                            me: t("settings.secretFormSheet.onlyMeNote"),
-                            project: t("settings.secretFormSheet.everyoneNote"),
-                        }}
-                    />
+                    <OwnerScopeField owners={owners} value={owner} onChange={setOwner} />
                 ) : null}
             </div>
         </FormDialog>

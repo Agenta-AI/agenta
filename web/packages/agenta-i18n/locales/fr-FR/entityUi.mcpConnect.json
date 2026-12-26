@@ -46,7 +46,6 @@
     "clientSecret": "Secret client",
     "clientAuthentication": "Authentification du client",
     "scopes": "Portées",
-    "scopesHelp": "Décochez une portée pour en demander moins.",
     "addToAgent": "Ajouter à cet agent",
     "reconnect": "Reconnecter",
     "addMcpServer": "Ajouter un serveur MCP",
@@ -61,6 +60,5 @@
     "reachable": "Joignable",
     "copied": "Copié",
     "hideResponse": "Masquer la réponse",
-    "connectMcpServer": "Connecter un serveur MCP",
-    "reconnectName": "Reconnecter {{name}}"
+    "oauthApp": "Application OAuth"
 }

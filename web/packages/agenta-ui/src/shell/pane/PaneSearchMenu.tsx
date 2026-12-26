@@ -1,4 +1,4 @@
-import {useState, type ReactElement, type ReactNode} from "react"
+import {useState, type ReactElement, type ReactNode, type RefObject} from "react"
 
 import {useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
@@ -18,7 +18,7 @@ import {
     CommandSeparator,
 } from "../../primitives/command"
 import {MenuSheet} from "../../primitives/menu-sheet"
-import {Popover, PopoverContent, PopoverTrigger} from "../../primitives/popover"
+import {Popover, PopoverAnchor, PopoverContent, PopoverTrigger} from "../../primitives/popover"
 import {SkeletonBlock} from "../../primitives/skeleton"
 
 import {useIsPanePhone} from "./layoutContext"
@@ -67,7 +67,13 @@ export interface PaneSearchMenuProps extends PaneSearchListProps {
     trigger: ReactElement
     /** The popover is as wide as the button, as the menu of a select is. */
     matchTrigger?: boolean
+    /** It opens at this element, not at the button: 300px wide and with no gap. */
+    anchorRef?: RefObject<HTMLElement | null>
 }
+
+/** Its rows end at the menu's edge; the heading is 24px. */
+const GROUP =
+    "p-0 [&_[cmdk-group-heading]]:h-6 [&_[cmdk-group-heading]]:px-1.5 [&_[cmdk-group-heading]]:py-1"
 
 /** The search and its rows, for a popover that is already open (a "+" menu). */
 export function PaneSearchList({
@@ -107,22 +113,23 @@ export function PaneSearchList({
     const shown = groups.filter((group) => group.rows.length > 0)
 
     return (
-        <Command shouldFilter={false} label={title} className="h-auto">
+        <Command shouldFilter={false} label={title} className="h-auto rounded-lg p-0">
             <CommandInput
+                look="line"
                 value={query}
                 onValueChange={setQuery}
                 placeholder={placeholder}
                 // A phone's keyboard would cover the list it opens.
                 autoFocus={!phone}
             />
-            <CommandList className={phone ? "max-h-[60svh]" : undefined}>
+            <CommandList className={cn("p-1", phone && "max-h-[60svh]")}>
                 {heading ? (
-                    <p className="m-0 px-3 pt-2.5 pb-1 text-meta font-medium text-muted-foreground">
+                    <p className="m-0 flex h-6 items-center px-1.5 text-meta font-medium text-muted-foreground">
                         {heading}
                     </p>
                 ) : null}
                 {list.kind === "loading" ? (
-                    <div role="status" aria-busy aria-label={title} className="p-1">
+                    <div role="status" aria-busy aria-label={title}>
                         {["w-28", "w-36", "w-24"].map((width) => (
                             <span
                                 key={width}
@@ -135,12 +142,9 @@ export function PaneSearchList({
                     </div>
                 ) : list.kind === "error" ? (
                     // As high as three rows, like the other states.
-                    <div role="alert" className="min-h-24 p-1 text-label">
+                    <div role="alert" className="min-h-24 text-label text-muted-foreground">
                         <div className={cn("flex min-h-8 items-center gap-2 pl-2", PART.touch)}>
-                            <WarningCircleIcon
-                                aria-hidden
-                                className="size-4 shrink-0 text-destructive"
-                            />
+                            <WarningCircleIcon aria-hidden className="size-4 shrink-0" />
                             <span className="min-w-0 flex-1">{list.text}</span>
                             <LoadingButton
                                 variant="ghost"
@@ -155,23 +159,30 @@ export function PaneSearchList({
                 ) : shown.length === 0 ? (
                     <div
                         role="status"
-                        className="flex min-h-24 flex-col items-center justify-center gap-2 px-3 py-2 text-center text-label"
+                        className="flex min-h-24 flex-col items-center justify-center gap-1 px-2 py-4 text-center text-body-sm text-muted-foreground"
                     >
-                        <span className="max-w-full min-w-0 break-words">
+                        <span
+                            className={cn(
+                                "max-w-full min-w-0 break-words",
+                                needle && !noMatchHint && "font-medium text-foreground",
+                            )}
+                        >
                             {!needle && emptyText
                                 ? emptyText
                                 : (noMatchText?.(query.trim()) ??
                                   t("ui.pane.noMatch", {query: query.trim()}))}
                         </span>
-                        {needle && noMatchHint ? (
-                            <span className="text-muted-foreground">{noMatchHint}</span>
-                        ) : needle ? (
-                            <ClearSearchButton variant="secondary" onClear={() => setQuery("")} />
-                        ) : null}
+                        {!needle ? null : noMatchHint ? (
+                            <span>{noMatchHint}</span>
+                        ) : (
+                            <span className="mt-2">
+                                <ClearSearchButton onClear={() => setQuery("")} />
+                            </span>
+                        )}
                     </div>
                 ) : (
                     shown.map((group) => (
-                        <CommandGroup key={group.key} heading={group.label}>
+                        <CommandGroup key={group.key} heading={group.label} className={GROUP}>
                             {group.rows.map((row) => (
                                 <CommandItem
                                     key={row.key}
@@ -188,8 +199,8 @@ export function PaneSearchList({
                 )}
                 {lastAction ? (
                     <>
-                        <CommandSeparator alwaysRender />
-                        <CommandGroup>
+                        <CommandSeparator alwaysRender className="my-1" />
+                        <CommandGroup className="p-0">
                             <CommandItem
                                 value="last-action"
                                 onSelect={() => pick(lastAction.onSelect)}
@@ -211,6 +222,7 @@ export function PaneSearchMenu({
     onOpenChange,
     trigger,
     matchTrigger = false,
+    anchorRef,
     ...list
 }: PaneSearchMenuProps) {
     const phone = useIsPanePhone()
@@ -230,10 +242,18 @@ export function PaneSearchMenu({
     return (
         <Popover open={open} onOpenChange={onOpenChange}>
             <PopoverTrigger asChild>{trigger}</PopoverTrigger>
+            {anchorRef ? <PopoverAnchor virtualRef={anchorRef as RefObject<HTMLElement>} /> : null}
             <PopoverContent
                 collisionPadding={8}
                 aria-label={list.title}
-                className={matchTrigger ? "w-(--radix-popover-trigger-width)" : "w-popover-md"}
+                sideOffset={anchorRef ? 0 : undefined}
+                className={
+                    anchorRef
+                        ? "w-75"
+                        : matchTrigger
+                          ? "w-(--radix-popover-trigger-width)"
+                          : "w-popover-md"
+                }
             >
                 {body}
             </PopoverContent>

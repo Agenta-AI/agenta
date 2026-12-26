@@ -2,10 +2,10 @@
 export const PART = {
     /** The label over a group: 24px, 13/18 medium. */
     label: "min-h-6 text-label font-medium text-muted-foreground",
-    /** 40px and 52px; 44px and 56px on a phone or in a narrow pane. */
+    /** 40px and 52px; one line is 44px on a phone or in a narrow pane. */
     row: {
         1: "min-h-10 in-data-[part-size=phone]:min-h-11",
-        2: "min-h-13 in-data-[part-size=phone]:min-h-14",
+        2: "min-h-13",
     },
     rowPad: "px-2 py-1 gap-2",
     /** A row with a block of text under its title. */
@@ -29,8 +29,8 @@ export const PART = {
     ].join(" "),
     /** Between a label and its group. */
     labelGap: "gap-1.5",
-    /** 28px, 44px on a phone or in a narrow pane. */
-    treeRow: "min-h-row-dense in-data-[part-size=phone]:min-h-11",
+    /** 30px, 44px on a phone or in a narrow pane. */
+    treeRow: "min-h-7.5 in-data-[part-size=phone]:min-h-11",
     /** 44px on a phone or in a narrow pane, for a kit control in a body. */
     touch: "in-data-[part-size=phone]:min-h-11",
 } as const

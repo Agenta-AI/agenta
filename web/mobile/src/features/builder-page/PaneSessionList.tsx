@@ -3,9 +3,16 @@ import agentSidebarCatalog from "@agenta/i18n/catalogs/agentSidebar"
 import builderPageCatalog from "@agenta/i18n/catalogs/builder.page"
 import {sessionRowVm} from "@agenta/sessions/row"
 import {timeAgo, firstReadFailed} from "@agenta/shared/utils"
-import {EmptyRow, IconTile, ListGroup, ListRow, ListRowSkeleton} from "@agenta/ui/composed"
+import {
+    EmptyRow,
+    IconTile,
+    ListGroup,
+    ListRow,
+    ListRowSkeleton,
+    LoadErrorRow,
+} from "@agenta/ui/composed"
 import {PaneBody, PaneInnerView} from "@agenta/ui/pane"
-import {ChatCircle, Plus, WarningCircle} from "@phosphor-icons/react"
+import {ChatCircle, Plus} from "@phosphor-icons/react"
 
 import type {PaneSessionPick} from "./PaneSessions"
 
@@ -36,15 +43,10 @@ export const PaneSessionList = ({
         ))
     else if (sessions.length === 0 && (query.isError || firstReadFailed(query)))
         rows = (
-            <ListRow
-                mark={<WarningCircle aria-hidden />}
-                title={t("builder.page.sessionsFailed")}
-                end={{
-                    kind: "action",
-                    label: t("builder.page.retry"),
-                    onSelect: () => void query.refetch(),
-                    busy: query.isFetching,
-                }}
+            <LoadErrorRow
+                text={t("builder.page.sessionsFailed")}
+                onRetry={() => void query.refetch()}
+                retrying={query.isFetching}
             />
         )
     else if (sessions.length === 0)

@@ -7,20 +7,19 @@ import {Button} from "@agenta/ui/ui"
 
 import {cn} from "@/lib/utils"
 
-/** One chip of the row: a pick fills the composer. */
-export const ActionChip = (props: ComponentProps<typeof Button>) => (
+/** One chip of the row, and of the categories of "More ideas". */
+export const ActionChip = ({className, ...props}: ComponentProps<typeof Button>) => (
     <Button
         variant="secondary"
-        size="sm"
-        // In the narrowest chat column the quick actions still take two lines.
-        className="shrink-0 @max-[350px]/builder-chat:px-1.5 @max-[350px]/builder-chat:text-meta"
+        size="xs"
+        className={cn("shrink-0 rounded-md text-meta font-medium", className)}
         {...props}
     />
 )
 
 /**
- * The chips over the composer of a new builder chat; "More ideas" always stays in view. In a narrow
- * column short chips wrap, and long ones keep one scrolling line over "More ideas".
+ * The chips over the composer of a new builder chat, on one line that scrolls beside "More ideas".
+ * In a narrow column short chips wrap, and long ones keep one scrolling line over "More ideas".
  */
 export const ActionChipRow = ({
     children,
@@ -39,13 +38,13 @@ export const ActionChipRow = ({
     useScrollFadeEdges(row, {axis: "x"})
     return (
         <div
-            className="flex items-center gap-2 @max-[390px]/builder-chat:flex-wrap @max-[350px]/builder-chat:gap-1.5"
+            className="flex items-center gap-1 @max-[390px]/builder-chat:flex-wrap"
             data-testid={testId}
         >
             <div
                 ref={row}
                 className={cn(
-                    "ag-scroll-fade-x -m-1 flex min-w-0 gap-2 overflow-x-auto p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+                    "ag-scroll-fade-x -m-1 flex min-w-0 flex-1 gap-1 overflow-x-auto p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
                     long
                         ? "@max-[390px]/builder-chat:basis-full"
                         : "@max-[390px]/builder-chat:contents",

@@ -22,5 +22,5 @@
     "setPermissions": "Definir permisos",
     "fixIntro": "Estos servidores necesitan atención antes de que el agente pueda usarlos.",
     "connecting": "Conectando…",
-    "saveConnectionFirst": "Guarda primero la conexión"
+    "signInExpired": "El inicio de sesión caducó"
 }

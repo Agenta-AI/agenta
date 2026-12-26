@@ -1,7 +1,12 @@
 import {memo, useMemo, useRef, useState} from "react"
 
-import {filePathProblem, readTextFiles, type FilePathProblem} from "@agenta/entity-ui/drill-in"
-import {useT} from "@agenta/i18n"
+import {
+    filePathProblem,
+    readTextFiles,
+    SKILLS_DOCS_HREF,
+    type FilePathProblem,
+} from "@agenta/entity-ui/drill-in"
+import {richText, useT} from "@agenta/i18n"
 import skillsEditorCatalog from "@agenta/i18n/catalogs/skills.editor"
 import type {SkillFile} from "@agenta/skills"
 import {
@@ -10,15 +15,18 @@ import {
     EmptyRow,
     FileTree,
     GroupLabel,
+    PART,
     type FileTreeEdit,
     type FileTreeFile,
 } from "@agenta/ui/composed"
 import {COARSE_POINTER_QUERY, useWindowMatch} from "@agenta/ui/hooks"
 import {useIsPanePhone} from "@agenta/ui/pane"
+import {cn} from "@agenta/ui/styles"
 import {DropdownMenuItem} from "@agenta/ui/ui"
 import {FileCodeIcon, FileIcon, FilePlusIcon, UploadSimpleIcon} from "@phosphor-icons/react"
 
-import {baseOf, dirOf, isMarkdownPath} from "./skillDraft"
+import {baseOf, dirOf} from "./skillDraft"
+import {SkillProgramsSwitch} from "./SkillProgramsSwitch"
 import {SkippedFilesBanner, type LeftOutFile} from "./SkippedFilesBanner"
 import type {OpenSkillFile} from "./useSkillFiles"
 
@@ -61,6 +69,7 @@ async function readUploads(list: File[], taken: ReadonlySet<string>) {
 export interface SkillFilesPanelProps {
     files: SkillFile[]
     allowExecutable: boolean
+    onAllowExecutable: (allow: boolean) => void
     readOnly: boolean
     /** The open file; null is SKILL.md. */
     openPath: string | null
@@ -76,6 +85,7 @@ export interface SkillFilesPanelProps {
 export const SkillFilesPanel = memo(function SkillFilesPanel({
     files,
     allowExecutable,
+    onAllowExecutable,
     readOnly,
     openPath,
     onOpen,
@@ -98,7 +108,7 @@ export const SkillFilesPanel = memo(function SkillFilesPanel({
             ...files.map(
                 (file): FileTreeFile => ({
                     path: file.path,
-                    icon: isMarkdownPath(file.path) ? undefined : <FileCodeIcon aria-hidden />,
+                    icon: file.executable ? <FileCodeIcon aria-hidden /> : <FileIcon aria-hidden />,
                     meta: file.executable
                         ? {
                               text: t("skills.editor.program"),
@@ -137,6 +147,7 @@ export const SkillFilesPanel = memo(function SkillFilesPanel({
         onOpen(path, {focus: true})
     }
 
+    const onlyInstructions = readOnly && files.length === 0
     const tree = (
         <FileTree
             aria-label={t("skills.editor.files")}
@@ -181,16 +192,19 @@ export const SkillFilesPanel = memo(function SkillFilesPanel({
     )
 
     return (
-        <div className="flex min-w-0 flex-col gap-3">
+        <div className="flex min-w-0 flex-col gap-4">
             {notice?.kind === "skipped" ? <SkippedFilesBanner files={notice.files} /> : null}
             {notice?.kind === "clash" ? (
                 <Banner tone="warning">
-                    {notice.dir
-                        ? t("skills.editor.folderHasFile", notice)
-                        : t("skills.editor.topLevelHasFile", {name: notice.name})}
+                    {richText(
+                        notice.dir
+                            ? t("skills.editor.folderHasFile", notice)
+                            : t("skills.editor.topLevelHasFile", {name: notice.name}),
+                        {code: (name) => <code className="font-mono text-code">{name}</code>},
+                    )}
                 </Banner>
             ) : null}
-            <div className="flex min-w-0 flex-col gap-1">
+            <div className={cn("flex min-w-0 flex-col", PART.labelGap)}>
                 <GroupLabel
                     action={
                         readOnly
@@ -232,18 +246,33 @@ export const SkillFilesPanel = memo(function SkillFilesPanel({
                     onFiles={(list) => void addFiles(list)}
                     disabled={readOnly}
                 >
-                    {tree}
-                    {files.length === 0 && !edit ? (
-                        <EmptyRow icon={<FileIcon aria-hidden />}>
-                            {t(
-                                readOnly
-                                    ? "skills.editor.noFilesReadOnly"
-                                    : touch || phone
-                                      ? "skills.editor.noFilesNoDrop"
-                                      : "skills.editor.noFiles",
-                            )}
+                    {onlyInstructions ? (
+                        <EmptyRow icon={<FileIcon aria-hidden />} docsHref={SKILLS_DOCS_HREF}>
+                            {t("skills.editor.noFilesReadOnly")}
                         </EmptyRow>
+                    ) : (
+                        tree
+                    )}
+                    {files.length === 0 && !readOnly && !edit ? (
+                        // As wide as the rows of the tree.
+                        <div className="-mx-2 mt-0.5">
+                            <EmptyRow icon={<FileIcon aria-hidden />}>
+                                {t(
+                                    touch || phone
+                                        ? "skills.editor.noFilesNoDrop"
+                                        : "skills.editor.noFiles",
+                                )}
+                            </EmptyRow>
+                        </div>
                     ) : null}
+                    {/* Under the drop cover too, so it hides while files are over the list. */}
+                    <div className="mt-4">
+                        <SkillProgramsSwitch
+                            checked={allowExecutable}
+                            onChange={onAllowExecutable}
+                            disabled={readOnly}
+                        />
+                    </div>
                 </DropOverlay>
             </div>
             <input

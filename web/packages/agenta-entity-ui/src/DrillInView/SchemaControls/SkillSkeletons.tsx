@@ -3,33 +3,41 @@ import {useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import skillsAgentCatalog from "@agenta/i18n/catalogs/skills.agent"
 import skillsEditorCatalog from "@agenta/i18n/catalogs/skills.editor"
-import {
-    FieldSkeleton,
-    ItemHeroSkeleton,
-    ListGroupSkeleton,
-    ListRowSkeleton,
-} from "@agenta/ui/composed"
+import {ItemHeroSkeleton, ListGroupSkeleton, ListRowSkeleton} from "@agenta/ui/composed"
 import {PaneBody, useIsPanePhone, usePaneFeatures, type PaneAction} from "@agenta/ui/pane"
 import {SkeletonBlock} from "@agenta/ui/ui"
 import {useViewHeader, useViewTitle} from "@agenta/ui/view-stack"
 import {FolderIcon, PlusIcon} from "@phosphor-icons/react"
 
-import {MarkdownBodySkeleton, MarkdownToolbarSkeleton} from "./DrawerSkeletons"
+/** The text of an Instructions box while its editor loads. */
+export function SkillTextSkeleton() {
+    return (
+        <div aria-hidden className="flex flex-col gap-2 p-2.75">
+            <SkeletonBlock className="h-2.5 w-11/12" />
+            <SkeletonBlock className="h-2.5 w-5/6" />
+            <SkeletonBlock className="h-2.5" />
+            <SkeletonBlock className="h-2.5 w-3/5" />
+        </div>
+    )
+}
 
-/** Description, then the Instructions box with its tools. */
+/** Description, then the Instructions box with its empty tool band. */
 export function SkillFieldsSkeleton() {
     return (
         <div className="flex min-w-0 flex-1 flex-col gap-4">
-            <FieldSkeleton control="area" />
-            <div className="flex flex-1 flex-col gap-1">
+            <div className="flex flex-col gap-1.5">
                 <span className="flex h-5 items-center">
-                    <SkeletonBlock className="h-3 w-20" />
+                    <SkeletonBlock className="h-2.5 w-20" />
                 </span>
-                <div className="flex min-h-70 flex-1 flex-col rounded-control border border-solid border-input">
-                    <div className="flex min-h-10 items-center overflow-hidden border-0 border-b border-solid border-border-muted px-2">
-                        <MarkdownToolbarSkeleton />
-                    </div>
-                    <MarkdownBodySkeleton />
+                <SkeletonBlock shape="soft" className="h-13" />
+            </div>
+            <div className="flex flex-1 flex-col gap-1.5">
+                <span className="flex h-6 items-center">
+                    <SkeletonBlock className="h-2.5 w-20" />
+                </span>
+                <div className="flex min-h-70 flex-1 flex-col rounded-lg border border-solid border-input">
+                    <div className="box-border h-8.75 shrink-0 border-0 border-b border-solid border-border-muted" />
+                    <SkillTextSkeleton />
                 </div>
             </div>
         </div>
@@ -80,7 +88,7 @@ export function SkillViewSkeleton({meta = false}: {meta?: boolean}) {
 export function AddSkillsListSkeleton() {
     return (
         <>
-            <ListGroupSkeleton rows={1} label="add" />
+            <ListGroupSkeleton rows={1} label />
             <ListGroupSkeleton rows={3} label />
         </>
     )

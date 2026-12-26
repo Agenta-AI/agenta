@@ -17,6 +17,7 @@ import {
     ListRowSkeleton,
     LoadErrorRow,
     PART,
+    SearchInput,
 } from "@agenta/ui/composed"
 import {PaneBody} from "@agenta/ui/pane"
 import {cn} from "@agenta/ui/ui"
@@ -62,13 +63,9 @@ const TriggerCatalogViewBody = ({
     for (const {integration_key: key} of accounts) perApp.set(key, (perApp.get(key) ?? 0) + 1)
 
     const term = search.trim().toLowerCase()
-    // Until the connections are read, any app can be a connected one.
-    const loading = catalog.isLoading || connections.isLoading
-    const apps = connections.isLoading
-        ? []
-        : integrations.filter(
-              ({name, key}) => !perApp.has(key) && `${name} ${key}`.toLowerCase().includes(term),
-          )
+    const apps = integrations.filter(
+        ({name, key}) => !perApp.has(key) && `${name} ${key}`.toLowerCase().includes(term),
+    )
     const more = catalog.hasNextPage && !catalog.failed
     const end = useLoadAtEnd(more && !catalog.isFetchingNextPage, requestMore)
     const hasConnections = connections.isLoading || connections.failed || accounts.length > 0
@@ -96,7 +93,7 @@ const TriggerCatalogViewBody = ({
                             return (
                                 <ListRow
                                     key={connection.id}
-                                    mark={<AppIcon logo={logo} label={name} />}
+                                    mark={<AppIcon size={24} logo={logo} label={name} />}
                                     title={name}
                                     // Two accounts of one app: which one it is.
                                     end={
@@ -123,64 +120,64 @@ const TriggerCatalogViewBody = ({
                     )}
                 </ListGroup>
             ) : null}
-            <div className={cn("flex min-w-0 flex-col", PART.labelGap)}>
-                <GroupLabel
-                    search={{
-                        value: search,
-                        onChange: setSearch,
-                        placeholder: t("entityUi.triggerConnect.searchIntegrations"),
-                        loading: catalog.isFetchingNextPage && Boolean(term),
-                    }}
-                >
-                    {newApps}
-                </GroupLabel>
-                {!apps.length && !loading && !catalog.failed && !more ? (
-                    <EmptyBlock
-                        icon={<MagnifyingGlass />}
-                        title={t("entityUi.triggerConnect.noAppsMatch", {query: search.trim()})}
-                        description={t("entityUi.triggerConnect.tryAnotherName")}
-                        action={{
-                            label: t("automations.editor.clearSearch"),
-                            onSelect: () => setSearch(""),
-                        }}
-                    />
-                ) : (
-                    <ListGroup aria-label={newApps}>
-                        {apps.map((app) => (
-                            <ListRow
-                                key={app.key}
-                                mark={<AppIcon logo={app.logo} label={app.name} />}
-                                title={app.name}
-                                tooltip={app.description ?? undefined}
-                                onOpen={() =>
-                                    openApp({
-                                        integration: {
-                                            key: app.key,
-                                            name: app.name,
-                                            logo: app.logo ?? null,
-                                        },
-                                    })
-                                }
-                            />
-                        ))}
-                        {catalog.failed ? (
-                            <LoadErrorRow
-                                text={t("entityUi.triggerConnect.loadAppsFailed")}
-                                onRetry={() => void catalog.retry()}
-                                retrying={catalog.retrying}
-                            />
-                        ) : loading ? (
-                            [0, 1, 2, 3, 4, 5].map((index) => (
-                                <ListRowSkeleton key={index} index={index} />
-                            ))
-                        ) : more ? (
-                            <div ref={end} data-group-row="">
-                                <ListRowSkeleton index={1} />
-                            </div>
-                        ) : null}
-                    </ListGroup>
-                )}
-            </div>
+            {/* Until the connections are read, any app can be a connected one. */}
+            {connections.isLoading ? null : (
+                <div className="flex min-w-0 flex-col gap-4">
+                    <div className={cn("flex min-w-0 flex-col", PART.labelGap)}>
+                        <GroupLabel>{newApps}</GroupLabel>
+                        <SearchInput
+                            value={search}
+                            onValueChange={setSearch}
+                            placeholder={t("entityUi.triggerConnect.searchIntegrations")}
+                            aria-label={t("entityUi.triggerConnect.searchIntegrations")}
+                            loading={catalog.isFetchingNextPage && Boolean(term)}
+                        />
+                    </div>
+                    {!apps.length && !catalog.isLoading && !catalog.failed && !more ? (
+                        <EmptyBlock
+                            icon={<MagnifyingGlass />}
+                            title={t("entityUi.triggerConnect.noAppsMatch", {query: search.trim()})}
+                            description={t("entityUi.triggerConnect.tryAnotherName")}
+                            action={{clearSearch: () => setSearch("")}}
+                        />
+                    ) : (
+                        <ListGroup aria-label={newApps}>
+                            {apps.map((app) => (
+                                <ListRow
+                                    key={app.key}
+                                    mark={<AppIcon size={24} logo={app.logo} label={app.name} />}
+                                    title={app.name}
+                                    tooltip={app.description ?? undefined}
+                                    onOpen={() =>
+                                        openApp({
+                                            integration: {
+                                                key: app.key,
+                                                name: app.name,
+                                                logo: app.logo ?? null,
+                                            },
+                                        })
+                                    }
+                                />
+                            ))}
+                            {catalog.failed ? (
+                                <LoadErrorRow
+                                    text={t("entityUi.triggerConnect.loadAppsFailed")}
+                                    onRetry={() => void catalog.retry()}
+                                    retrying={catalog.retrying}
+                                />
+                            ) : catalog.isLoading ? (
+                                [0, 1, 2, 3, 4, 5].map((index) => (
+                                    <ListRowSkeleton key={index} index={index} />
+                                ))
+                            ) : more ? (
+                                <div ref={end} data-group-row="">
+                                    <ListRowSkeleton index={1} />
+                                </div>
+                            ) : null}
+                        </ListGroup>
+                    )}
+                </div>
+            )}
         </PaneBody>
     )
 }

@@ -22,5 +22,5 @@
     "setPermissions": "Set permissions",
     "fixIntro": "These servers need attention before the agent can use them.",
     "connecting": "Connecting…",
-    "saveConnectionFirst": "Save the connection first"
+    "signInExpired": "The sign-in expired"
 }

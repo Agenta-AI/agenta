@@ -1,6 +1,9 @@
 /** The bundled files of a skill: the one path rule, and how a stored value is read. Pure, no React. */
 import type {SkillFileEntry} from "./skillUpload"
 
+/** The guide that an empty Skills section and a skill without files link to. */
+export const SKILLS_DOCS_HREF = "https://docs.agenta.ai/guides/manage-skills"
+
 const PATH_MAX = 255
 
 export type FilePathProblem =

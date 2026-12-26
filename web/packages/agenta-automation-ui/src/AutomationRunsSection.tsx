@@ -6,15 +6,15 @@ import {createT, textVersionAtom, useT} from "@agenta/i18n"
 import automationsEditorCatalog from "@agenta/i18n/catalogs/automations.editor"
 import automationsPanelCatalog from "@agenta/i18n/catalogs/automations.panel"
 import automationsScreensCatalog from "@agenta/i18n/catalogs/automations.screens"
+import commonCatalog from "@agenta/i18n/catalogs/common"
 import {
     type GroupLabelAction,
     IconTile,
     ListGroup,
     ListRow,
     ListRowSkeleton,
-    LoadErrorRow,
 } from "@agenta/ui/composed"
-import {CalendarBlank, ClockCounterClockwise, Play} from "@phosphor-icons/react"
+import {Clock, ClockCounterClockwise, Play, WarningCircle} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
 import type {Automation} from "./automationModel"
@@ -39,7 +39,7 @@ const useRunNowAction = ({onRun, busy, blockedReason}: RunNowControl): GroupLabe
     return {
         kind: "text",
         label: t("automations.screens.runNow"),
-        icon: <Play aria-hidden />,
+        icon: <Play aria-hidden className="size-3.5" />,
         onSelect: onRun,
         busy,
         tooltip: t("automations.screens.runNowTitle"),
@@ -64,7 +64,7 @@ export const AutomationRunsSection = ({
     onOpenRun: (run: TriggerDelivery) => void
     onOpenHistory: () => void
 }) => {
-    const t = useT(automationsPanelCatalog, automationsEditorCatalog)
+    const t = useT(automationsPanelCatalog, automationsEditorCatalog, commonCatalog)
     const action = useRunNowAction(runNow)
     const nextRun = useNextRun(automation)
     const newest = recent.runs[0]
@@ -73,8 +73,8 @@ export const AutomationRunsSection = ({
             {nextRun ? (
                 <ListRow
                     mark={
-                        <IconTile aria-hidden>
-                            <CalendarBlank />
+                        <IconTile tone="muted" aria-hidden>
+                            <Clock />
                         </IconTile>
                     }
                     title={t("automations.editor.nextRunLabel")}
@@ -84,7 +84,7 @@ export const AutomationRunsSection = ({
             {newest ? (
                 <ListRow
                     mark={
-                        <IconTile aria-hidden>
+                        <IconTile tone="muted" aria-hidden>
                             <Play />
                         </IconTile>
                     }
@@ -94,21 +94,31 @@ export const AutomationRunsSection = ({
                     onOpen={() => onOpenRun(newest)}
                 />
             ) : recent.failed ? (
-                <LoadErrorRow
-                    text={t("automations.editor.loadLastRunFailed")}
-                    onRetry={() => void recent.refetch()}
-                    retrying={recent.retrying}
+                <ListRow
+                    mark={
+                        <IconTile tone="muted" aria-hidden>
+                            <WarningCircle />
+                        </IconTile>
+                    }
+                    title={t("automations.editor.loadLastRunFailed")}
+                    end={{
+                        kind: "action",
+                        label: t("common.retry"),
+                        onSelect: () => void recent.refetch(),
+                        busy: recent.retrying,
+                    }}
                 />
             ) : recent.isLoading ? (
                 <ListRowSkeleton lines={2} end />
             ) : null}
             <ListRow
                 mark={
-                    <IconTile aria-hidden>
+                    <IconTile tone="muted" aria-hidden>
                         <ClockCounterClockwise />
                     </IconTile>
                 }
                 title={t("automations.panel.history")}
+                lines={1}
                 onOpen={onOpenHistory}
             />
         </ListGroup>

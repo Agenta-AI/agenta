@@ -1,13 +1,39 @@
-import type {ReactNode} from "react"
+import {useEffect, useRef, type ReactNode} from "react"
 
 import {useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
-import {Banner, LoadingButton} from "@agenta/ui/composed"
-import {PaneBody, PaneDialogFrame, PaneFooter, PaneViewHeader} from "@agenta/ui/pane"
+import {LoadingButton} from "@agenta/ui/composed"
+import {
+    PaneBody,
+    PaneDialogFrame,
+    PaneFooter,
+    PaneToaster,
+    PaneToastProvider,
+    usePaneToast,
+} from "@agenta/ui/pane"
 import {Button} from "@agenta/ui/ui"
-import {XIcon} from "@phosphor-icons/react"
 
-/** A short form in a dialog, as the view dialogs look, or a bottom sheet on a phone. */
+const FAILED = "form-dialog-failed"
+
+/** The save toast with Retry. */
+const FailureToast = ({text, onRetry}: {text: string; onRetry: () => void}) => {
+    const t = useT(commonCatalog)
+    const toast = usePaneToast()
+    const retry = useRef(onRetry)
+    retry.current = onRetry
+    useEffect(() => {
+        toast.show({
+            id: FAILED,
+            kind: "error",
+            text,
+            action: {label: t("common.retry"), onSelect: () => retry.current()},
+        })
+        return () => toast.dismiss(FAILED)
+    }, [toast, text, t])
+    return null
+}
+
+/** A short form in a dialog, or a bottom sheet on a phone. */
 export const FormDialog = ({
     open,
     title,
@@ -25,7 +51,7 @@ export const FormDialog = ({
     saveLabel: string
     saving: boolean
     canSave: boolean
-    /** Why the save failed. A toast would be behind the dialog. It stays until the next answer. */
+    /** Why the save failed; null while a save runs. */
     failure?: string | null
     onSave: () => void
     onClose: () => void
@@ -40,39 +66,23 @@ export const FormDialog = ({
     }
     return (
         <PaneDialogFrame open={open} title={title} onClose={close} onClosed={onClosed}>
-            <PaneViewHeader
-                crumbs={[{key: "form", title: {kind: "text", text: title}}]}
-                actions={[
-                    {
-                        key: "close",
-                        label: t("common.close"),
-                        icon: <XIcon aria-hidden />,
-                        display: "icon",
-                        onSelect: close,
-                    },
-                ]}
-            />
-            <PaneBody>
-                {failure ? (
-                    <div data-dialog-failure>
-                        <Banner
-                            tone="destructive"
-                            actions={[{label: t("common.retry"), busy: saving, onSelect: onSave}]}
-                        >
-                            {failure}
-                        </Banner>
-                    </div>
-                ) : null}
-                {children}
-            </PaneBody>
-            <PaneFooter>
-                <Button variant="ghost" disabled={saving} onClick={close}>
-                    {t("common.cancel")}
-                </Button>
-                <LoadingButton loading={saving} disabled={!canSave && !saving} onClick={onSave}>
-                    {saveLabel}
-                </LoadingButton>
-            </PaneFooter>
+            {/* Its own toasts: the page's are behind the dialog, where a press closes it. */}
+            <PaneToastProvider>
+                <h2 aria-hidden className="m-0 px-4 pt-4 text-title text-foreground">
+                    {title}
+                </h2>
+                <PaneBody>{children}</PaneBody>
+                <PaneFooter>
+                    <Button variant="ghost" disabled={saving} onClick={close}>
+                        {t("common.cancel")}
+                    </Button>
+                    <LoadingButton loading={saving} disabled={!canSave && !saving} onClick={onSave}>
+                        {saveLabel}
+                    </LoadingButton>
+                </PaneFooter>
+                {failure ? <FailureToast text={failure} onRetry={onSave} /> : null}
+                <PaneToaster />
+            </PaneToastProvider>
         </PaneDialogFrame>
     )
 }

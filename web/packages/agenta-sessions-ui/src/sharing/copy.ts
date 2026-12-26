@@ -231,12 +231,20 @@ export const shareDisclosureCopy = {
     },
 
     titleAgent: (agent: string) => t("sessions.shareDisclosure.titleAgent", {agent}),
-    bodyAgent: (project: string, accounts: readonly string[]) =>
-        t("sessions.shareDisclosure.bodyAgent", {project, accounts: joinNames(accounts)}),
-    bodyAgentDrive: (project: string, accounts: readonly string[]) =>
-        t("sessions.shareDisclosure.bodyAgentDrive", {project, accounts: joinNames(accounts)}),
-    bodyAgentNoAccounts: (project: string) =>
-        t("sessions.shareDisclosure.bodyAgentNoAccounts", {project}),
-    bodyAgentNoAccountsDrive: (project: string) =>
-        t("sessions.shareDisclosure.bodyAgentNoAccountsDrive", {project}),
+    bodyAgent: (accounts: readonly string[]) =>
+        t("sessions.shareDisclosure.bodyAgent", {
+            accounts: joinNames(accounts),
+            count: accounts.length,
+        }),
+    bodyAgentDrive: (accounts: readonly string[]) =>
+        t("sessions.shareDisclosure.bodyAgentDrive", {
+            accounts: joinNames(accounts),
+            count: accounts.length,
+        }),
+    get bodyAgentNoAccounts() {
+        return t("sessions.shareDisclosure.bodyAgentNoAccounts")
+    },
+    get bodyAgentNoAccountsDrive() {
+        return t("sessions.shareDisclosure.bodyAgentNoAccountsDrive")
+    },
 }

@@ -45,10 +45,10 @@ describe("the composer chip", () => {
             <ComposerChip
                 mark={mark}
                 name="Skills"
-                remove={{label: "Remove the context", onRemove}}
+                remove={{label: "Remove from context", onRemove}}
             />,
         )
-        const tile = screen.getByRole("button", {name: "Remove the context"})
+        const tile = screen.getByRole("button", {name: "Remove from context"})
         expect(tile.contains(screen.getByTestId("mark"))).toBe(true)
         fireEvent.click(tile)
         rerender(
@@ -56,10 +56,10 @@ describe("the composer chip", () => {
                 mark={mark}
                 name="Skills"
                 touch
-                remove={{label: "Remove the context", onRemove}}
+                remove={{label: "Remove from context", onRemove}}
             />,
         )
-        const x = screen.getByRole("button", {name: "Remove the context"})
+        const x = screen.getByRole("button", {name: "Remove from context"})
         expect(x.contains(screen.getByTestId("mark"))).toBe(false)
         fireEvent.click(x)
         expect(onRemove).toHaveBeenCalledTimes(2)

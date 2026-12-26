@@ -1,7 +1,7 @@
 import {useCallback, useMemo} from "react"
 
 import {
-    describeCron,
+    describeSchedule,
     eventName,
     nextCronRuns,
     triggerBoundAgentId,
@@ -112,7 +112,7 @@ export const useUpcomingTriggers = ({agentId, agentNames}: UseUpcomingTriggersAr
             .map((schedule, index): UpcomingTrigger => {
                 const expression = schedule.data?.schedule ?? ""
                 const [next] = nextCronRuns(expression, 1)
-                const cadence = describeCron(expression, scheduleTextNow())
+                const cadence = describeSchedule(expression, scheduleTextNow())
                 const agent = describeAgent(schedule.data?.references)
                 return {
                     id: schedule.id ?? `schedule-${index}`,

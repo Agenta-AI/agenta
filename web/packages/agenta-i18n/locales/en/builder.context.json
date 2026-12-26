@@ -1,6 +1,5 @@
 {
-    "title": "The builder sees this",
-    "remove": "Remove the context",
+    "remove": "Remove from context",
     "add": "Add this page as context",
     "configuration": "Configuration",
     "noAgent": "No agent",

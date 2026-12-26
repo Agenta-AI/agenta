@@ -88,26 +88,24 @@ export function DropZone({
             data-state={over ? "over" : state.kind}
             aria-busy={state.kind === "busy" || undefined}
             className={cn(
-                "box-border flex min-h-36 min-w-0 flex-col items-center justify-center gap-2 rounded-lg border px-4 py-5 text-center transition-colors duration-[var(--duration-fast)] motion-reduce:transition-none",
-                over
-                    ? "border-dashed border-ring bg-muted"
-                    : state.kind === "idle"
-                      ? "border-dashed border-border-strong"
-                      : "border-solid border-border",
+                "box-border flex min-h-36.5 min-w-0 flex-col items-center justify-center gap-2 rounded-md border px-4 py-5 text-center transition-colors duration-[var(--duration-fast)] motion-reduce:transition-none",
+                over ? "border-dashed border-ring bg-muted" : "border-solid border-border",
                 disabled && "opacity-50",
             )}
             {...handlers}
         >
-            <StateIcon kind={over ? "idle" : state.kind} />
+            <StateIcon kind={over ? "idle" : state.kind} className="size-4" />
             <span
                 id={lineId}
                 role={state.kind === "error" ? "alert" : "status"}
                 className="flex max-w-full flex-col gap-1 break-words"
             >
-                <span className="text-label text-foreground">{over ? overLabel : state.title}</span>
+                <span className="text-label font-medium leading-5 text-foreground">
+                    {over ? overLabel : state.title}
+                </span>
                 <span
                     className={cn(
-                        "min-h-4 text-meta",
+                        "min-h-4 text-meta font-normal",
                         state.kind === "error" ? "text-destructive" : "text-muted-foreground",
                         over && "invisible",
                     )}
@@ -150,11 +148,8 @@ const STATE_ICON: Record<DropZoneState["kind"], ReactNode> = {
     error: <WarningCircleIcon />,
 }
 
-const StateIcon = ({kind}: {kind: DropZoneState["kind"]}) => (
-    <span
-        aria-hidden
-        className="flex size-5 items-center justify-center text-muted-foreground [&_svg]:size-5"
-    >
+const StateIcon = ({kind, className}: {kind: DropZoneState["kind"]; className: string}) => (
+    <span aria-hidden className={cn("flex text-muted-foreground [&_svg]:size-full", className)}>
         {STATE_ICON[kind]}
     </span>
 )
@@ -167,15 +162,15 @@ export interface DropOverlayProps {
     children: ReactNode
 }
 
-/** Lets a list take files: a cover with the upload icon and one line shows while they are over it. */
+/** Lets a list take files: a cover takes its place while they are over it, and the list keeps its room. */
 export function DropOverlay({label, onFiles, disabled = false, children}: DropOverlayProps) {
     const {over, handlers} = useFileDrop(filesOf(onFiles), !disabled)
     return (
         <div className="relative min-w-0" {...handlers}>
-            {children}
+            <div className={over ? "invisible" : undefined}>{children}</div>
             {over ? (
-                <div className="ag-drop pointer-events-none absolute inset-x-0 top-0 z-10 box-border flex min-h-[max(100%,calc(var(--spacing)*30))] flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-ring bg-muted text-label text-foreground">
-                    <StateIcon kind="idle" />
+                <div className="ag-drop pointer-events-none absolute inset-x-0 top-0 z-10 box-border flex h-30 flex-col items-center justify-center gap-2 rounded-md border border-dashed border-ring bg-muted text-meta font-medium text-foreground">
+                    <StateIcon kind="idle" className="size-5" />
                     {label}
                 </div>
             ) : null}

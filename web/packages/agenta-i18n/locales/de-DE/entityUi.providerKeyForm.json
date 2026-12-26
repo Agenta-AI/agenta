@@ -21,10 +21,12 @@
     "updatingList": "Liste wird aktualisiert…",
     "unreachable": "Agenta konnte {{provider}} nicht erreichen. Die gespeicherte Liste bleibt.",
     "secretAccessKey": "Geheimer Zugriffsschlüssel",
-    "apiKeyOptional": "API-Schlüssel (optional)",
     "theCustomEndpoint": "den OpenAI-kompatiblen Endpunkt",
     "keyHelp": "Agenta prüft den Schlüssel, sobald Sie ihn einfügen. Er wird verschlüsselt gespeichert.",
-    "secretHelp": "Verschlüsselt gespeichert.",
     "stopped": "Die Prüfung wurde gestoppt.",
-    "pasteEndpointKey": "Fügen Sie den Schlüssel des Endpunkts ein"
+    "pasteEndpointKey": "Fügen Sie den Schlüssel des Endpunkts ein",
+    "pasteNewKey": "Fügen Sie einen neuen Schlüssel ein, um den gespeicherten zu ersetzen",
+    "pasteNewSecret": "Fügen Sie ein neues Secret ein, um das gespeicherte zu ersetzen",
+    "pasteNewCredentials": "Fügen Sie neue Anmeldedaten ein",
+    "keyHelpLine": "Agenta prüft den Schlüssel, sobald Sie ihn einfügen."
 }

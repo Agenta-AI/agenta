@@ -44,15 +44,16 @@ export function SkillFileView({
     const placeholder = t(readOnly ? "skills.editor.fileEmpty" : "skills.editor.filePlaceholder")
     return (
         <>
+            <p
+                title={file.path}
+                className="m-0 flex min-w-0 gap-1 text-meta font-normal text-muted-foreground"
+            >
+                {dir ? <span className="min-w-0 shrink-[3] truncate">{dir} /</span> : null}
+                <span className="min-w-0 truncate font-medium">{baseOf(file.path)}</span>
+            </p>
             {file.executable && !allowExecutable ? (
                 <Banner tone="warning">{t("skills.editor.turnOnPrograms")}</Banner>
             ) : null}
-            <p title={file.path} className="m-0 flex min-w-0 gap-1 text-meta text-muted-foreground">
-                {dir ? <span className="min-w-0 shrink-[3] truncate">{dir} /</span> : null}
-                <span className="min-w-0 truncate font-medium text-foreground">
-                    {baseOf(file.path)}
-                </span>
-            </p>
             <div
                 ref={box?.ref}
                 style={box?.style}

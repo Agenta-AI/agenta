@@ -21,10 +21,12 @@
     "updatingList": "Updating the list…",
     "unreachable": "Agenta could not reach {{provider}}. The saved list stays.",
     "secretAccessKey": "Secret access key",
-    "apiKeyOptional": "API key (optional)",
     "theCustomEndpoint": "the OpenAI-compatible endpoint",
     "keyHelp": "Agenta checks the key as soon as you paste it. It is encrypted at rest.",
-    "secretHelp": "Encrypted at rest.",
     "stopped": "The check stopped.",
-    "pasteEndpointKey": "Paste the endpoint key"
+    "pasteEndpointKey": "Paste the endpoint key",
+    "pasteNewKey": "Paste a new key to replace the saved one",
+    "pasteNewSecret": "Paste a new secret to replace the saved one",
+    "pasteNewCredentials": "Paste new credentials",
+    "keyHelpLine": "Agenta checks the key as soon as you paste it."
 }

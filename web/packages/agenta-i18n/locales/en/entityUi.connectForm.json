@@ -1,5 +1,5 @@
 {
-    "popupBlocked": "Popup blocked. Redirecting in this tab.",
+    "popupBlocked": "Popup blocked. Opening sign-in in this tab.",
     "connectName": "Connect {{name}}",
     "name": "Name",
     "required": "Enter a name for this connection.",

@@ -5,13 +5,12 @@
  */
 import {useMemo, useRef, useState} from "react"
 
-import type {RegistrySkillParams} from "@agenta/editor/drill-in"
+import type {RegistrySkillBodyProps} from "@agenta/editor/drill-in"
 import {
     hasBadFilePath,
     SkillFieldsSkeleton,
     SkillViewSkeleton,
     useSkillLoadingHeader,
-    type SkippedFile,
 } from "@agenta/entity-ui/drill-in"
 import {useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
@@ -29,7 +28,7 @@ import {
     unarchiveSkill,
 } from "@agenta/skills"
 import {invalidateSkillsListCache} from "@agenta/skills/state"
-import {Banner, ErrorBlock, RowBadgeView, type RowBadge} from "@agenta/ui/composed"
+import {Banner, LoadErrorBanner, RowBadgeView, type RowBadge} from "@agenta/ui/composed"
 import {
     PaneBody,
     useIsPanePhone,
@@ -38,13 +37,7 @@ import {
     type PaneMenuItem,
 } from "@agenta/ui/pane"
 import {SkeletonBlock} from "@agenta/ui/ui"
-import {
-    useViewForm,
-    useViewHeader,
-    useViewTitle,
-    type ViewForm,
-    type ViewProps,
-} from "@agenta/ui/view-stack"
+import {useViewForm, useViewHeader, useViewTitle, type ViewForm} from "@agenta/ui/view-stack"
 import {ArchiveIcon, ArrowCounterClockwiseIcon} from "@phosphor-icons/react"
 import {useQuery} from "@tanstack/react-query"
 import {useAtomValue} from "jotai"
@@ -62,7 +55,6 @@ import {
 import {SkillHero} from "./SkillHero"
 import {SkillPaneEditor} from "./SkillPaneEditor"
 import {skillTitle} from "./skillTitle"
-import {SkillUploadStep} from "./SkillUploadStep"
 import {SkillUsedBy} from "./SkillUsedBy"
 import {SkippedFilesBanner} from "./SkippedFilesBanner"
 import type {SkillListItem} from "./types"
@@ -70,6 +62,7 @@ import {useRegistrySkill} from "./useRegistrySkill"
 import {useSkillMenu} from "./useSkillMenu"
 import {useSkillPaste} from "./useSkillPaste"
 import {useSkillProblem} from "./useSkillProblem"
+import {useSkillUpload} from "./useSkillUpload"
 
 const NO_HEADER = {}
 const NOTHING_TO_SAVE: ViewForm = {
@@ -79,7 +72,7 @@ const NOTHING_TO_SAVE: ViewForm = {
     save: async () => false,
 }
 
-const RegistrySkillViewBody = ({params, nav, readOnly}: ViewProps<RegistrySkillParams>) => {
+const RegistrySkillViewBody = ({params, nav, readOnly, onRemove}: RegistrySkillBodyProps) => {
     const projectId = useAtomValue(projectIdAtom) ?? ""
     const {item, query} = useRegistrySkill(params.slug)
     useViewTitle(item ? skillTitle(item) : params.slug)
@@ -93,7 +86,7 @@ const RegistrySkillViewBody = ({params, nav, readOnly}: ViewProps<RegistrySkillP
     return item.origin === "builtin" ? (
         <BuiltinSkill key={item.id} {...shared} />
     ) : (
-        <ProjectSkill key={item.id} {...shared} nav={nav} />
+        <ProjectSkill key={item.id} {...shared} nav={nav} onRemove={onRemove} />
     )
 }
 
@@ -103,7 +96,11 @@ function LoadFailed({busy, onRetry}: {busy: boolean; onRetry: () => void}) {
     useViewForm(NOTHING_TO_SAVE)
     return (
         <PaneBody>
-            <ErrorBlock title={t("skills.editor.loadFailed")} onRetry={onRetry} retrying={busy} />
+            <LoadErrorBanner
+                text={t("skills.editor.loadFailed")}
+                onRetry={onRetry}
+                retrying={busy}
+            />
         </PaneBody>
     )
 }
@@ -134,6 +131,9 @@ interface BodyProps {
     /** The host gives no edit: a phone, or a viewer. */
     readOnly: boolean
 }
+
+/** What the agent of the view gives it. */
+type AgentSkillProps = Pick<RegistrySkillBodyProps, "nav" | "onRemove">
 
 /** A skill that Agenta ships: its text comes from the static catalogue, by its reserved slug. */
 function BuiltinSkill({skill, projectId}: BodyProps) {
@@ -166,8 +166,8 @@ function ProjectSkill({
     skill,
     projectId,
     readOnly: hostReadOnly,
-    nav,
-}: BodyProps & Pick<ViewProps<RegistrySkillParams>, "nav">) {
+    ...agent
+}: BodyProps & AgentSkillProps) {
     const revisions = useQuery({
         queryKey: skillRevisionsQueryKey(projectId, skill.id),
         queryFn: () => fetchSkillRevisions({projectId, workflowId: skill.id}),
@@ -194,7 +194,7 @@ function ProjectSkill({
                 base={base}
                 refetchBase={refetchBase}
                 hostReadOnly={hostReadOnly}
-                nav={nav}
+                {...agent}
             />
         )
     return (revisions.isPending && !firstReadFailed(revisions)) || head ? (
@@ -211,78 +211,22 @@ function ProjectSkillEditor({
     refetchBase,
     hostReadOnly,
     nav,
-}: {
+    onRemove,
+}: AgentSkillProps & {
     skill: SkillListItem
     projectId: string
     base: SkillBase
     /** Moves the base to the newest revision. */
     refetchBase: () => Promise<SkillBase | null>
     hostReadOnly: boolean
-    nav: ViewProps<RegistrySkillParams>["nav"]
-}) {
-    const [draft, setDraft] = useState(base.draft)
-    const [uploading, setUploading] = useState(false)
-    const [skipped, setSkipped] = useState<SkippedFile[]>([])
-    const dirty = JSON.stringify(draft) !== JSON.stringify(base.draft)
-    if (uploading)
-        return (
-            <SkillUploadStep
-                draft={draft}
-                dirty={dirty}
-                onClose={() => setUploading(false)}
-                onApply={(next, left) => {
-                    setDraft(next)
-                    setSkipped(left)
-                    setUploading(false)
-                }}
-            />
-        )
-    return (
-        <ProjectSkillFields
-            skill={skill}
-            projectId={projectId}
-            base={base}
-            refetchBase={refetchBase}
-            hostReadOnly={hostReadOnly}
-            nav={nav}
-            draft={draft}
-            setDraft={setDraft}
-            dirty={dirty}
-            skipped={skipped}
-            onUpload={() => setUploading(true)}
-        />
-    )
-}
-
-function ProjectSkillFields({
-    skill,
-    projectId,
-    base,
-    refetchBase,
-    hostReadOnly,
-    nav,
-    draft,
-    setDraft,
-    dirty,
-    skipped,
-    onUpload,
-}: {
-    skill: SkillListItem
-    projectId: string
-    base: SkillBase
-    /** Moves the base to the newest revision. */
-    refetchBase: () => Promise<SkillBase | null>
-    hostReadOnly: boolean
-    nav: ViewProps<RegistrySkillParams>["nav"]
-    draft: SkillDraft
-    setDraft: (next: SkillDraft) => void
-    dirty: boolean
-    skipped: SkippedFile[]
-    onUpload: () => void
 }) {
     const t = useT(skillsEditorCatalog, commonCatalog)
     const toast = usePaneToast()
     const phone = useIsPanePhone()
+    const [draft, setDraft] = useState(base.draft)
+    const dirty = JSON.stringify(draft) !== JSON.stringify(base.draft)
+    const upload = useSkillUpload({draft, dirty, onApply: setDraft})
+    const [saving, setSaving] = useState(false)
     const archived = Boolean(skill.archived)
     const readOnly = hostReadOnly || archived
     // Read only shows the saved skill, never a draft typed before the view turned read only.
@@ -307,44 +251,53 @@ function ProjectSkillFields({
         [usage.data],
     )
 
-    useViewForm({
+    const save = async () => {
+        const parsed = skillContentSchema.safeParse(fromSkillDraft(draft))
+        if (!parsed.success) return false
+        setRefused(null)
+        try {
+            await commitSkillRevision({
+                projectId,
+                workflowId: skill.id,
+                skill: parsed.data,
+                // A commit landed meanwhile conflicts instead of silently overwriting it.
+                baseRevisionId: base.id,
+            })
+        } catch (error) {
+            if (isRevisionConflict(error)) {
+                // Retry then saves these edits on top of what the other person saved.
+                const next = await refetchBase()
+                if (next) setDraft(rebaseSkillDraft(base.draft, draft, next.draft))
+                return false
+            }
+            const reason = refusalOf(error)
+            setRefused(reason)
+            return reason ? "stay" : false
+        }
+        invalidateSkillsListCache()
+        // The next open loads the new head.
+        void getHostQueryClient().invalidateQueries({
+            queryKey: skillRevisionsQueryKey(projectId, skill.id),
+        })
+        return true
+    }
+    const form: ViewForm = {
         dirty: !readOnly && dirty,
         blocked: problem,
         actionRow: readOnly ? false : undefined,
         leaveDescription: t("skills.editor.leaveRegistry"),
         saveErrorText: t("skills.editor.saveFailed"),
         save: async () => {
-            const parsed = skillContentSchema.safeParse(fromSkillDraft(draft))
-            if (!parsed.success) return false
-            setRefused(null)
+            setSaving(true)
             try {
-                await commitSkillRevision({
-                    projectId,
-                    workflowId: skill.id,
-                    skill: parsed.data,
-                    // A commit landed meanwhile conflicts instead of silently overwriting it.
-                    baseRevisionId: base.id,
-                })
-            } catch (error) {
-                if (isRevisionConflict(error)) {
-                    // Retry then saves these edits on top of what the other person saved.
-                    const next = await refetchBase()
-                    if (next) setDraft(rebaseSkillDraft(base.draft, draft, next.draft))
-                    return false
-                }
-                const reason = refusalOf(error)
-                setRefused(reason)
-                return reason ? "stay" : false
+                return await save()
+            } finally {
+                setSaving(false)
             }
-            invalidateSkillsListCache()
-            // The next open loads the new head.
-            void getHostQueryClient().invalidateQueries({
-                queryKey: skillRevisionsQueryKey(projectId, skill.id),
-            })
-            return true
         },
-    })
-    useSkillPaste(draft, setDraft, !readOnly)
+    }
+    useViewForm(upload.step?.form ?? form)
+    useSkillPaste(draft, setDraft, !readOnly && !saving && !upload.step)
 
     const archive = async () => {
         await archiveSkill({projectId, workflowId: skill.id})
@@ -373,7 +326,8 @@ function ProjectSkillFields({
 
     const menu: PaneMenuItem[] = useSkillMenu(
         fromSkillDraft(shown),
-        readOnly ? undefined : onUpload,
+        readOnly ? undefined : upload.open,
+        archived ? onRemove : undefined,
     )
     const archiveItem: PaneMenuItem = {
         key: "archive",
@@ -404,9 +358,14 @@ function ProjectSkillFields({
     return (
         <>
             <SkillPaneEditor
+                key={upload.applied}
+                upload={upload.step}
                 draft={shown}
                 onChange={setDraft}
                 readOnly={readOnly}
+                saving={saving}
+                // An archived skill is there to restore or to download.
+                hasFiles={!archived}
                 showMissing={problem !== null}
                 actions={actions}
                 menu={readOnly ? menu : [...menu, archiveItem]}
@@ -416,7 +375,7 @@ function ProjectSkillFields({
                         {!readOnly && hasBadFilePath(draft.files) ? (
                             <Banner tone="destructive">{t("skills.editor.badPath")}</Banner>
                         ) : null}
-                        <SkippedFilesBanner files={skipped} />
+                        <SkippedFilesBanner files={upload.skipped} />
                     </>
                 }
                 hero={
@@ -426,7 +385,7 @@ function ProjectSkillFields({
                             name={readOnly ? skillTitle(skill) : draft.name}
                             status={archived ? <RowBadgeView badge={archivedBadge} /> : undefined}
                             meta={
-                                usage.isPending ? (
+                                archived ? undefined : usage.isPending ? (
                                     <SkeletonBlock className="my-0.5 h-3 w-28" />
                                 ) : agents.length ? (
                                     <SkillUsedBy agents={agents} />
@@ -437,6 +396,7 @@ function ProjectSkillFields({
                                     ? undefined
                                     : {
                                           onChange: (name) => setDraft({...draft, name}),
+                                          disabled: saving,
                                           showMissing: true,
                                       }
                             }

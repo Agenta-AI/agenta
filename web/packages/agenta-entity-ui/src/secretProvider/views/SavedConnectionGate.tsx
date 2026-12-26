@@ -59,6 +59,7 @@ export const SavedConnectionGate = ({
             {saveLabel ? <PendingForm saveLabel={saveLabel} /> : null}
             <PaneLoadView
                 load={load}
+                failed="line"
                 label={t("entityUi.providerList.connectionLoading")}
                 skeleton={<ConnectionFormSkeleton saved />}
             >

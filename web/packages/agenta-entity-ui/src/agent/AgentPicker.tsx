@@ -83,9 +83,11 @@ const AgentPickerNote = ({
     title: string
     body?: string
 }) => (
-    <div role={role} className="flex flex-col gap-1 px-3 py-5 text-center text-label">
-        <span className="min-w-0 break-words font-medium text-foreground">{title}</span>
-        {body ? <span className="text-muted-foreground">{body}</span> : null}
+    <div role={role} className="flex flex-col gap-1 px-3 py-5 text-center">
+        <span className="min-w-0 break-words text-body font-medium leading-5 text-foreground">
+            {title}
+        </span>
+        {body ? <span className="text-body-sm text-muted-foreground">{body}</span> : null}
     </div>
 )
 
@@ -112,7 +114,7 @@ const AgentPickerAction = ({
         )}
     >
         {/* The Mark's slot, so the label lines up with the names. */}
-        <span className="flex size-5 shrink-0 items-center justify-center text-muted-foreground">
+        <span className="flex size-4 shrink-0 items-center justify-center">
             {busy ? <Spinner size="small" /> : icon}
         </span>
         <span className="min-w-0 truncate">{label}</span>
@@ -197,7 +199,7 @@ const AgentPickerRow = ({
             "focus-ring-inset appearance-none border-0 bg-transparent text-left font-[inherit] text-foreground",
         ].join(" ")}
     >
-        <AgentChip workflowId={String(agent.id)} size={20} />
+        <AgentChip workflowId={String(agent.id)} size={16} />
         {/* One weight down the column: the check says which one is bound. */}
         <span className="min-w-0 flex-1 truncate" title={agentDescription(agent) || undefined}>
             {agentLabel(agent)}
@@ -294,12 +296,8 @@ export const AgentPickerPanel = ({
 
     return (
         <>
-            {/* A 20px box, not the rows' 28px chip width: a 14px glass centred in 28px read
-                as a gap between icon and field, and a search field is not a row. */}
-            <label className="flex items-center gap-2 border-0 border-b border-solid border-border-muted px-3 py-2">
-                <span className="flex w-5 shrink-0 items-center justify-center">
-                    <MagnifyingGlass size={14} aria-hidden className="text-muted-foreground" />
-                </span>
+            <label className="flex h-9 items-center gap-2 border-0 border-b border-solid border-border-muted px-3">
+                <MagnifyingGlass size={16} aria-hidden className="shrink-0 text-foreground" />
                 <input
                     ref={searchRef}
                     value={query}
@@ -307,7 +305,7 @@ export const AgentPickerPanel = ({
                     placeholder={searchPlaceholder}
                     aria-label={searchPlaceholder}
                     onKeyDown={onSearchKeyDown}
-                    className="box-border w-full appearance-none border-0 bg-transparent p-0 font-[inherit] text-label text-foreground outline-none placeholder:text-muted-foreground"
+                    className="box-border w-full appearance-none border-0 bg-transparent p-0 font-[inherit] text-body-sm text-foreground outline-none placeholder:text-muted-foreground"
                 />
             </label>
 
@@ -324,7 +322,7 @@ export const AgentPickerPanel = ({
                     <div role="status" aria-busy aria-label={searchPlaceholder}>
                         {["w-28", "w-36", "w-24"].map((width) => (
                             <span key={width} className="flex h-8 items-center gap-2 px-2">
-                                <SkeletonBlock shape="mark" className="size-5 shrink-0" />
+                                <SkeletonBlock shape="mark" className="size-4 shrink-0" />
                                 <SkeletonBlock className={`h-3 ${width}`} />
                             </span>
                         ))}

@@ -37,6 +37,7 @@ export interface MountedSubscriptionViewParams {
 
 export const subscriptionSignInView = defineView<SubscriptionViewParams>({
     id: "project.modelProviders.subscriptionSignIn",
+    parentCrumbOnly: true,
     apply: "immediate",
     actionRow: false,
     Component: lazyView(
@@ -47,6 +48,7 @@ export const subscriptionSignInView = defineView<SubscriptionViewParams>({
 
 export const subscriptionTokenView = defineView<SubscriptionViewParams>({
     id: "project.modelProviders.subscriptionToken",
+    parentCrumbOnly: true,
     apply: "on_save",
     Component: lazyView(
         () => import("./SubscriptionTokenViewBody"),
@@ -56,6 +58,7 @@ export const subscriptionTokenView = defineView<SubscriptionViewParams>({
 
 export const mountedSubscriptionView = defineView<MountedSubscriptionViewParams>({
     id: "project.modelProviders.mountedSubscription",
+    parentCrumbOnly: true,
     apply: "immediate",
     actionRow: false,
     Component: lazyView(

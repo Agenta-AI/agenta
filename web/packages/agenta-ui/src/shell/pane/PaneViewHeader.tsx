@@ -6,6 +6,7 @@ import {ArrowLeftIcon, CircleNotchIcon} from "@phosphor-icons/react"
 
 import {LoadingButton} from "../../composed/controls/loading-button"
 import {cn} from "../../foundation/utils/cn"
+import {Badge} from "../../primitives/badge"
 import {SkeletonBlock} from "../../primitives/skeleton"
 import {PhoneScreenHeader} from "../phone/PhoneScreenHeader"
 
@@ -15,7 +16,8 @@ import {crumbText, PaneBreadcrumb} from "./PaneBreadcrumb"
 import {PaneIconButton} from "./PaneIconButton"
 import {isNarrowPane} from "./paneMode"
 import {asMenuItem, PaneMoreMenu} from "./PaneMoreMenu"
-import type {PaneAction, PaneCrumb, PaneCrumbTitle, PaneMenuItem} from "./types"
+import {PaneSaveIndicator} from "./PaneSaveIndicator"
+import type {PaneAction, PaneCrumb, PaneCrumbTitle, PaneMenuItem, PaneSaveStatus} from "./types"
 
 export interface PaneViewHeaderProps {
     /** Root first; the last one is the current view. */
@@ -26,6 +28,8 @@ export interface PaneViewHeaderProps {
     menu?: readonly PaneMenuItem[]
     /** The ··· shows with or without rows, off, with this tooltip. */
     menuDisabledReason?: string
+    /** On a phone, where no bar shows it: before the actions. */
+    saveStatus?: PaneSaveStatus
 }
 
 /** The one header of a view: back, the path, then its actions and its ··· menu. */
@@ -35,6 +39,7 @@ export function PaneViewHeader({
     actions = [],
     menu = [],
     menuDisabledReason,
+    saveStatus,
 }: PaneViewHeaderProps) {
     const t = useT(paneCatalog)
     const layout = usePaneLayout()
@@ -50,12 +55,23 @@ export function PaneViewHeader({
     const iconLast = more || narrow || shown.at(-1)?.display === "icon"
     const tools =
         shown.length > 0 || more ? (
-            <div className={cn(PANE.icons, "ml-auto", iconLast && "-mr-1")}>
+            <div
+                className={cn(
+                    PANE.icons,
+                    "ml-auto",
+                    // 44px from icon to icon.
+                    layout.kind === "phone" ? "gap-5" : iconLast && "-mr-1",
+                )}
+            >
                 {shown.map((action) => (
                     // No room for a label in a narrow pane.
                     <HeaderAction
                         key={action.key}
-                        action={narrow && action.icon ? {...action, display: "icon"} : action}
+                        action={
+                            narrow && action.icon && action.display !== "status"
+                                ? {...action, display: "icon"}
+                                : action
+                        }
                     />
                 ))}
                 {more ? <PaneMoreMenu items={rows} disabledReason={menuDisabledReason} /> : null}
@@ -67,11 +83,17 @@ export function PaneViewHeader({
         return (
             <PhoneScreenHeader
                 title={current ? <PhoneTitle title={current.title} /> : null}
-                hideTitle={current?.title.kind === "text" && current.title.hidden}
                 backTitle={parentName ?? undefined}
                 backLabel={backLabel}
                 onBack={onBack}
-                trailing={tools}
+                trailing={
+                    saveStatus || tools ? (
+                        <>
+                            {saveStatus ? <PaneSaveIndicator status={saveStatus} /> : null}
+                            {tools}
+                        </>
+                    ) : null
+                }
             />
         )
     return (
@@ -109,6 +131,16 @@ function PhoneTitle({title}: {title: PaneCrumbTitle}): ReactNode {
 
 function HeaderAction({action}: {action: PaneAction}) {
     switch (action.display) {
+        case "status":
+            return (
+                <Badge
+                    role="status"
+                    variant="default"
+                    icon={<CircleNotchIcon aria-hidden className="animate-spin" />}
+                >
+                    {action.label}
+                </Badge>
+            )
         case "icon":
             return (
                 <PaneIconButton
@@ -130,6 +162,7 @@ function HeaderAction({action}: {action: PaneAction}) {
                 <LoadingButton
                     variant="ghost"
                     size="compact"
+                    className="text-foreground [&_svg:not([class*='size-'])]:size-3.5"
                     aria-pressed={action.pressed}
                     disabledReason={action.disabledReason}
                     loading={action.busy}

@@ -14,28 +14,22 @@ export interface PhoneScreenHeaderProps {
      * that has its own way out).
      */
     onBack?: () => void
-    /**
-     * The name of the screen the back arrow returns to, shown beside the arrow ("Session") and
-     * read as "Back to Session". Without it the arrow shows alone and reads "Back".
-     */
+    /** The screen the back arrow returns to, for a screen reader ("Back to Session"). */
     backTitle?: string
     /** The back arrow's accessible name when "Back to {backTitle}" does not read well. */
     backLabel?: string
     /** Controls at the right end of the row (the kit's compact icon buttons). */
     trailing?: ReactNode
-    /** The title stays for screen readers only: the back arrow and the content say where you are. */
-    hideTitle?: boolean
     className?: string
 }
 
-/** The top bar of a full screen view on a phone: one 44px bar, the kit Back, the title, trailing controls (COMPACT-02). */
+/** The top bar of a full screen view on a phone: one 52px bar, the back arrow, the title, trailing controls. */
 export const PhoneScreenHeader = ({
     title,
     onBack,
     backTitle,
     backLabel,
     trailing,
-    hideTitle = false,
     className,
 }: PhoneScreenHeaderProps) => {
     const t = useT(phoneCatalog)
@@ -44,7 +38,7 @@ export const PhoneScreenHeader = ({
             data-slot="phone-screen-header"
             data-testid="phone-screen-header"
             className={cn(
-                "box-border flex h-header min-w-0 shrink-0 items-center gap-2 border-0 border-b border-solid border-border-muted bg-background px-4",
+                "box-border flex h-13 min-w-0 shrink-0 items-center gap-1.5 border-0 border-b border-solid border-border-muted bg-background px-4",
                 className,
             )}
         >
@@ -55,24 +49,19 @@ export const PhoneScreenHeader = ({
                         backLabel ??
                         (backTitle ? t("ui.phone.backTo", {title: backTitle}) : t("ui.phone.back"))
                     }
-                    // The screen before gets up to 60% of the row, the title the rest.
-                    className="max-w-[60%] shrink-0"
+                    // A 40px target with its 16px arrow on the 16px line.
+                    className="-ml-3 w-10 shrink-0 justify-center text-muted-foreground"
                     onClick={onBack}
-                >
-                    {backTitle ? <span className="min-w-0 truncate">{backTitle}</span> : null}
-                </BackLink>
+                />
             ) : null}
             <h1
-                className={cn(
-                    "m-0 min-w-0 truncate text-title text-foreground",
-                    hideTitle && "sr-only",
-                )}
+                data-slot="phone-screen-title"
+                className="m-0 min-w-0 truncate text-label font-medium leading-5 text-foreground"
             >
                 {title}
             </h1>
             <div className="min-w-0 flex-1" />
-            {/* -6px: the trailing glyph sits on the 16px line. */}
-            {trailing ? <div className="-mr-1.5 flex shrink-0 items-center">{trailing}</div> : null}
+            {trailing ? <div className="flex shrink-0 items-center gap-3">{trailing}</div> : null}
         </div>
     )
 }

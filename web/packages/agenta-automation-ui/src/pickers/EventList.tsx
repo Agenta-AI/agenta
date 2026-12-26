@@ -1,4 +1,4 @@
-import {useEffect, useMemo} from "react"
+import {useEffect, useMemo, type ReactNode} from "react"
 
 import {
     triggerEventsSearchAtom,
@@ -8,15 +8,23 @@ import {
 import {useT} from "@agenta/i18n"
 import automationsEditorCatalog from "@agenta/i18n/catalogs/automations.editor"
 import {EmptyBlock, ListGroup, ListRow, ListRowSkeleton, LoadErrorRow} from "@agenta/ui/composed"
+import {cn} from "@agenta/ui/ui"
 import {ArrowRightIcon, CheckIcon, Lightning, MagnifyingGlass} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
 import {useLoadAtEnd} from "../useLoadAtEnd"
 
 import {eventLabel} from "./connectedApps"
+import {PickerNote} from "./PickerNote"
 
 /** In the picker of "Runs when", or a group of an app's own view. */
-type EventListPlace = {kind: "picker"} | {kind: "view"; onClearSearch: () => void}
+type EventListPlace =
+    | {kind: "picker"; searchField: ReactNode}
+    | {kind: "view"; onClearSearch: () => void}
+
+/** A picker's rows are 36px, 44px on a phone. */
+export const PICKER_ROWS =
+    "[&_[data-slot=list-row]]:min-h-9 in-data-[part-size=phone]:[&_[data-slot=list-row]]:min-h-11"
 
 /** One app's events that match `search`. A search loads every page before it says "No events match". */
 export const EventList = ({
@@ -66,29 +74,35 @@ export const EventList = ({
         [events, term],
     )
 
-    if (!isLoading && !more && !failed && shown.length === 0)
+    const none = !isLoading && !more && !failed && shown.length === 0
+    const noMatch = t("automations.editor.noEventsMatch", {query: search.trim()})
+    const noMatchHint = t("automations.editor.searchOnlyApp", {app: appLabel})
+    const noEvents = t("automations.editor.noEventsBody", {app: appLabel})
+    if (none && !inView)
+        return term ? (
+            <>
+                {place.searchField}
+                <PickerNote title={noMatch}>{noMatchHint}</PickerNote>
+            </>
+        ) : (
+            <PickerNote title={t("automations.editor.noEventsTitle")}>{noEvents}</PickerNote>
+        )
+    if (none && inView)
         return term ? (
             <EmptyBlock
                 icon={<MagnifyingGlass />}
-                title={t("automations.editor.noEventsMatch", {query: search.trim()})}
-                description={t("automations.editor.searchOnlyApp", {app: appLabel})}
-                action={
-                    inView
-                        ? {
-                              label: t("automations.editor.clearSearch"),
-                              onSelect: place.onClearSearch,
-                          }
-                        : undefined
-                }
+                title={noMatch}
+                description={noMatchHint}
+                action={{clearSearch: place.onClearSearch}}
             />
         ) : (
             <EmptyBlock
                 icon={<Lightning />}
                 title={t("automations.editor.noEventsTitle")}
-                description={t("automations.editor.noEventsBody", {app: appLabel})}
+                description={noEvents}
             />
         )
-    return (
+    const list = (
         <ListGroup
             variant={inView ? "bordered" : "flat"}
             aria-label={t("automations.editor.event")}
@@ -141,5 +155,14 @@ export const EventList = ({
                 </div>
             ) : null}
         </ListGroup>
+    )
+    if (inView) return list
+    return (
+        <>
+            {place.searchField}
+            <div className={cn("-mx-2 min-h-0 flex-1 overflow-y-auto px-2", PICKER_ROWS)}>
+                {list}
+            </div>
+        </>
     )
 }

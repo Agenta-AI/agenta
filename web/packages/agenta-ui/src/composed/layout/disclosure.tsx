@@ -4,8 +4,6 @@ import {CollapseCaret} from "../../primitives/collapse-caret"
 import {HeightCollapse} from "../../primitives/height-collapse"
 import {RowBadgeView, type RowBadge} from "../feedback/row-badge"
 
-import {PART} from "./part-metrics"
-
 export interface DisclosureProps {
     label: string
     badge?: RowBadge
@@ -39,10 +37,10 @@ export function Disclosure({
                         setInner(!open)
                         onOpenChange?.(!open)
                     }}
-                    className={`-mx-1 flex min-w-0 cursor-pointer items-center gap-1 rounded-sm border-0 bg-transparent px-1 font-[inherit] hover:text-foreground focus-ring in-data-[part-size=phone]:min-h-11 ${PART.label}`}
+                    className="-mx-1 flex min-w-0 cursor-pointer items-center gap-1 rounded-sm border-0 bg-transparent px-1 font-[inherit] text-body-sm text-muted-foreground hover:text-foreground focus-ring in-data-[part-size=phone]:min-h-11"
                 >
-                    <CollapseCaret open={open} />
                     <span className="truncate">{label}</span>
+                    <CollapseCaret open={open} />
                 </button>
                 {badge ? <RowBadgeView badge={badge} roomy /> : null}
             </div>

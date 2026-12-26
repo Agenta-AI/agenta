@@ -22,10 +22,12 @@
     "updatingList": "Actualizando la lista…",
     "unreachable": "Agenta no ha podido conectar con {{provider}}. La lista guardada se mantiene.",
     "secretAccessKey": "Clave de acceso secreta",
-    "apiKeyOptional": "Clave de API (opcional)",
     "theCustomEndpoint": "el endpoint compatible con OpenAI",
     "keyHelp": "Agenta comprueba la clave en cuanto la pegas. Se guarda cifrada.",
-    "secretHelp": "Cifrado en reposo.",
     "stopped": "La comprobación se ha detenido.",
-    "pasteEndpointKey": "Pega la clave del endpoint"
+    "pasteEndpointKey": "Pega la clave del endpoint",
+    "pasteNewKey": "Pega una clave nueva para reemplazar la guardada",
+    "pasteNewSecret": "Pega un secreto nuevo para reemplazar el guardado",
+    "pasteNewCredentials": "Pega credenciales nuevas",
+    "keyHelpLine": "Agenta comprueba la clave en cuanto la pegas."
 }

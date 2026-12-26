@@ -1,10 +1,8 @@
-import type {ComponentType, ReactNode} from "react"
+import type {ComponentType} from "react"
 
 import {useT} from "@agenta/i18n"
 import scopeCatalog from "@agenta/i18n/catalogs/ui.scope"
 import {Buildings, Lock, UsersThree, type IconProps} from "@phosphor-icons/react"
-
-import {FieldHelp} from "../../primitives/field-help"
 
 import {ChoiceSwitch, type ChoiceSwitchProps} from "./choice-switch"
 
@@ -33,8 +31,6 @@ export interface ScopeSwitchProps<Level extends ScopeLevel = ScopeLevel> {
     /** The visible label and the group's name. Default "Who can use it". */
     label?: string
     hideLabel?: boolean
-    /** The "?" beside the label. */
-    help?: ReactNode
     /** Replaces the default sentence of a level. */
     notes?: Partial<Record<Level, string>>
     /** A level that shows and cannot be picked, and why. */
@@ -52,7 +48,6 @@ export function ScopeSwitch<Level extends ScopeLevel>({
     onChange,
     label: labelProp,
     hideLabel = false,
-    help,
     notes,
     blocked,
     saving,
@@ -66,12 +61,9 @@ export function ScopeSwitch<Level extends ScopeLevel>({
         (levels as readonly ScopeLevel[]).includes(level),
     )
     return (
-        <div data-slot="scope-switch" className="flex min-w-0 flex-col gap-1">
+        <div data-slot="scope-switch" className="flex min-w-0 flex-col gap-1.5">
             {hideLabel ? null : (
-                <div className="flex min-h-5 items-center gap-1 text-label font-medium text-foreground">
-                    {label}
-                    {help ? <FieldHelp label={label}>{help}</FieldHelp> : null}
-                </div>
+                <div className="text-label font-medium leading-5 text-foreground">{label}</div>
             )}
             <ChoiceSwitch
                 value={value}

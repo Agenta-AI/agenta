@@ -1,7 +1,6 @@
 import {AgentPrivacySkeleton} from "@agenta/entity-ui/sharing"
 import {useT} from "@agenta/i18n"
 import chatMobileConfigCatalog from "@agenta/i18n/catalogs/chat.mobileConfig"
-import {SettingsCatalogSkeleton} from "@agenta/settings-ui"
 import {AgentSectionsSkeleton, ListGroupSkeleton} from "@agenta/ui/composed"
 import {PaneBody, useIsPanePhone} from "@agenta/ui/pane"
 
@@ -32,12 +31,12 @@ const TabSkeleton = ({tab}: {tab: ConfigTab}) => {
         case "automations":
             return (
                 <>
-                    <ListGroupSkeleton rows={2} lines={2} label="add" />
-                    <ListGroupSkeleton rows={2} lines={2} label="add" />
+                    <ListGroupSkeleton rows={2} lines={2} label />
+                    <ListGroupSkeleton rows={2} lines={2} label />
                 </>
             )
         case "channels":
-            return <SettingsCatalogSkeleton rows={5} list />
+            return <ListGroupSkeleton rows={7} end />
         case "access":
             return <AgentPrivacySkeleton />
     }

@@ -1,6 +1,6 @@
 {
     "addAppTrigger": "Adicionar um gatilho de app",
-    "searchIntegrations": "Pesquisar integrações…",
+    "searchIntegrations": "Pesquisar integrações",
     "connectTo": "Conectar ao {{name}}",
     "name": "Nome",
     "namePlaceholder": "ex.: Minha conta do {{name}}",
@@ -12,11 +12,11 @@
     "addAccount": "Adicionar conta",
     "connectFirst": "Conecte {{name}} primeiro",
     "noAppsMatch": "Nenhum app corresponde a “{{query}}”",
-    "loadAppsFailed": "Não foi possível carregar os apps",
-    "loadConnectionsFailed": "Não foi possível carregar suas conexões",
+    "loadAppsFailed": "Não foi possível carregar os apps.",
+    "loadConnectionsFailed": "Não foi possível carregar suas conexões.",
     "nameMissing": "Dê um nome a esta conexão.",
     "signInHint": "Conectar abre o login de {{name}} em uma nova janela.",
-    "signInOpen": "Conclua o login de {{name}} na janela que foi aberta.",
+    "signInOpen": "Conclua o login em {{name}} na janela que foi aberta.",
     "connectFailed": "Não foi possível conectar ao {{name}}.",
     "tryAnotherName": "Tente outro nome."
 }

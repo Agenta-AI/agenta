@@ -12,10 +12,10 @@ import {
 } from "react"
 
 import {
-    FilePlusIcon,
     FileTextIcon,
     FolderIcon,
     PencilSimpleIcon,
+    PlusIcon,
     TrashIcon,
 } from "@phosphor-icons/react"
 
@@ -74,7 +74,7 @@ export interface FileTreeProps {
     editing?: FileTreeEditing
 }
 
-const INDENT = 18
+const INDENT = 24
 
 const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1)
 const folderOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf("/")))
@@ -288,7 +288,7 @@ export function FileTree({
                         }}
                         style={{paddingLeft: 8 + row.depth * INDENT}}
                         className={cn(
-                            "ag-menu-row group/file relative box-border flex min-w-0 cursor-pointer select-none items-center gap-1.5 rounded-md pr-1 text-foreground outline-none focus-ring-inset",
+                            "ag-menu-row group/file relative box-border flex min-w-0 cursor-pointer select-none items-center gap-1 rounded-md pr-2 text-foreground outline-none focus-ring-inset",
                             PART.treeRow,
                             PART.rowTitle,
                             isSelected && "bg-selected",
@@ -300,7 +300,7 @@ export function FileTree({
                             <span
                                 aria-hidden
                                 className="absolute -inset-y-px w-px bg-border-muted"
-                                style={{left: 13 + (row.depth - 1) * INDENT}}
+                                style={{left: 17 + (row.depth - 1) * INDENT}}
                             />
                         ) : null}
                         <span aria-hidden className="flex w-3 shrink-0 justify-center">
@@ -308,7 +308,7 @@ export function FileTree({
                         </span>
                         <span
                             aria-hidden
-                            className="flex shrink-0 text-muted-foreground [&_svg]:size-4"
+                            className="flex size-5 shrink-0 items-center justify-center text-muted-foreground [&_svg]:size-3.5"
                         >
                             {row.kind === "folder" ? (
                                 <FolderIcon />
@@ -324,7 +324,7 @@ export function FileTree({
                                 className="size-1.5 shrink-0 rounded-round bg-warning"
                             />
                         ) : null}
-                        <RowTail row={row} editing={editing} />
+                        {drag?.path === row.path ? null : <RowTail row={row} editing={editing} />}
                     </div>
                 )
                 if (row.kind === "folder" && edit?.kind === "new" && edit.folder === row.path)
@@ -348,7 +348,7 @@ function RowTail({row, editing}: {row: FileTreeRow; editing: FileTreeEditing | u
                     {
                         key: "new",
                         label: labels.newFileIn(row.path),
-                        icon: <FilePlusIcon />,
+                        icon: <PlusIcon />,
                         run: () => editing.onEdit({kind: "new", folder: row.path}),
                     },
                 ]
@@ -375,7 +375,7 @@ function RowTail({row, editing}: {row: FileTreeRow; editing: FileTreeEditing | u
                 <SimpleTooltip title={meta.tooltip}>
                     <span
                         className={cn(
-                            "col-start-1 row-start-1 px-1 text-meta font-normal text-muted-foreground",
+                            "col-start-1 row-start-1 text-label font-normal text-muted-foreground",
                             actions.length > 0 &&
                                 "group-hover/file:opacity-0 group-focus-within/file:opacity-0 pointer-coarse:hidden",
                         )}
@@ -485,7 +485,7 @@ function NameField({
         <div
             data-tree-field=""
             className="flex min-w-0 flex-col"
-            style={{paddingLeft: 26 + depth * INDENT}}
+            style={{paddingLeft: 24 + depth * INDENT}}
         >
             <input
                 ref={inputRef}
@@ -514,8 +514,7 @@ function NameField({
                     onEnd(sent ?? (edit.kind === "rename" ? edit.path : null))
                 }}
                 className={cn(
-                    "box-border w-full min-w-0 rounded-md border border-solid bg-transparent px-2 py-0 font-[inherit] text-label text-foreground placeholder:text-muted-foreground focus-ring-field",
-                    PART.treeRow,
+                    "box-border h-8 w-full min-w-0 rounded-md border border-solid bg-transparent px-2 py-0 font-mono text-body-sm text-foreground placeholder:text-muted-foreground focus-ring-field in-data-[part-size=phone]:h-11",
                     error ? "border-destructive" : "border-input",
                 )}
             />

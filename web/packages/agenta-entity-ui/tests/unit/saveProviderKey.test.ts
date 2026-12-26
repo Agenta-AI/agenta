@@ -32,7 +32,7 @@ describe("saving one API key without the drawer", () => {
         expect(KEY_PROVIDERS.slice(0, 3).map((entry) => entry.title)).toEqual([
             "OpenAI",
             "Anthropic",
-            "Google Gemini",
+            "Gemini",
         ])
         expect(KEY_PROVIDERS.map((entry) => entry.kind)).not.toContain("azure")
         expect(KEY_PROVIDERS).toHaveLength(13)

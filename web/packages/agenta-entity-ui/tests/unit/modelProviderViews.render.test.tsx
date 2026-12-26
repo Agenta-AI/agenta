@@ -255,12 +255,12 @@ describe("Model providers list", {timeout: 30_000}, () => {
         await openList()
         await openAdd()
         const text = document.body.textContent ?? ""
-        expect(text.indexOf("ChatGPT")).toBeLessThan(text.indexOf("Mistral AI"))
+        expect(text.indexOf("ChatGPT")).toBeLessThan(text.indexOf("Mistral"))
         expect(text).toContain("OpenAI-compatible endpoint")
 
         await pickCatalogRow("OpenAI")
         await findCurrentCrumb("OpenAI")
-        // The form took the add view's place: the crumb goes Agent › Model providers › OpenAI.
+        // The form took the add view's place: the path is Model providers › OpenAI.
         expect(crumb("Model providers")).toBeTruthy()
         expect(document.querySelector('input[placeholder="Search providers"]')).toBeNull()
         await change(await findByText("", 'input[aria-label="key openai"]'), "sk-test")

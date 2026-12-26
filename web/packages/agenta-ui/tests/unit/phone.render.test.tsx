@@ -134,7 +134,8 @@ describe("PhoneScreenHeader", () => {
             />,
         )
         const back = screen.getByRole("button", {name: "Back to the chat"})
-        expect(back.textContent).toContain("Chat")
+        expect(back.textContent).toBe("")
+        expect(screen.getByRole("heading", {name: "Chat history"})).toBeTruthy()
     })
 
     it("has no back arrow without onBack", () => {

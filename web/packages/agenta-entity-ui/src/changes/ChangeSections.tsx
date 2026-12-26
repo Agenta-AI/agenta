@@ -463,7 +463,7 @@ export const summaryLines = (
 /** Every changed line of a text diff, in one quiet box. */
 function SummaryText({hunks}: {hunks: ExtendedDiffLine[]}) {
     return (
-        <div className="rounded-lg bg-muted px-3 py-2 font-mono text-code-sm text-foreground">
+        <div className="rounded-lg bg-muted px-3 py-2.5 font-mono text-code text-foreground">
             {summaryLines(hunks).map((line, i) => (
                 <div key={i} className="flex">
                     {/* Its own column, so a removed Markdown bullet does not read as "− -". */}

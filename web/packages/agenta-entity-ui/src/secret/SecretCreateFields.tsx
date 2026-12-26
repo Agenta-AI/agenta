@@ -45,7 +45,7 @@ export function SecretCreateFields({
                     id={NAME_FIELD_ID}
                     ref={nameRef}
                     autoFocus={!focusValue}
-                    className="font-mono"
+                    className="font-mono placeholder:font-sans"
                     placeholder={t("entityUi.secretForm.attachNamePlaceholder")}
                     autoComplete="off"
                     spellCheck={false}

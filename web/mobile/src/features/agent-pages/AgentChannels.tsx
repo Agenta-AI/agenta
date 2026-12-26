@@ -1,4 +1,5 @@
-import {AgentChannelsView} from "@agenta/settings-ui"
+import {getChannelsClient} from "@agenta/sdk/resources"
+import {AgentChannelsView, useAgentEmbeds} from "@agenta/settings-ui"
 
 import {useAgentRow} from "../agent-layout/useAgentRow"
 import {useAgentChannels} from "../agents/useAgentChannels"
@@ -18,7 +19,7 @@ export const AgentChannels = ({
     agentId: string
     workspaceId: string
     projectId: string
-    /** The Channels page: its description holds the intro. */
+    /** The Channels page. */
     page?: boolean
     /** A channel view opened or closed in place of the list. */
     onOpenViewChange?: (open: boolean) => void
@@ -30,6 +31,7 @@ export const AgentChannels = ({
         resolveAgentName,
     })
     const {api, embed} = useAgentPublishViews({agentId, agentName, projectId, workspaceId})
+    const {embeds} = useAgentEmbeds({client: getChannelsClient(), projectId, agentId})
     return (
         <AgentChannelsView
             key={agentId}
@@ -42,6 +44,7 @@ export const AgentChannels = ({
             actions={actions}
             api={api}
             embed={embed}
+            embedNames={embeds.data?.map(({name}) => name)}
             page={page}
             onOpenViewChange={onOpenViewChange}
         />

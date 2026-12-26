@@ -13,7 +13,7 @@ import {AutomationRunConversation} from "./AutomationRunConversation"
 import type {AutomationRunViewParams} from "./automationView"
 
 const AutomationRunViewBody = ({
-    params: {runId, run: listed, agentId, workspaceId, projectId},
+    params: {runId, run: listed, automationId, agentId, workspaceId, projectId},
 }: ViewProps<AutomationRunViewParams>) => {
     const t = useT(automationsRunHistoryCatalog)
     const router = useRouter()
@@ -24,8 +24,13 @@ const AutomationRunViewBody = ({
     )
     const sessionId = run ? runSessionId(run) : null
     const base = `/w/${workspaceId}/p/${projectId}`
+    // A run with no chat opens in its automation's run history.
+    const owner = automationId ?? run?.schedule_id ?? run?.subscription_id
+    const href = sessionId
+        ? sessionRoutePath(base, sessionId)
+        : owner && `${base}/automations/${encodeURIComponent(owner)}?view=runs`
     useViewHeader({
-        actions: sessionId
+        actions: href
             ? [
                   {
                       key: "open",
@@ -34,11 +39,7 @@ const AutomationRunViewBody = ({
                       icon: <ArrowSquareOut aria-hidden />,
                       // A new tab needs the app's base path.
                       onSelect: () =>
-                          window.open(
-                              `${router.basePath}${sessionRoutePath(base, sessionId)}`,
-                              "_blank",
-                              "noopener",
-                          ),
+                          window.open(`${router.basePath}${href}`, "_blank", "noopener"),
                   },
               ]
             : [],
@@ -74,6 +75,7 @@ const AutomationRunViewBody = ({
         <PaneBody>
             <PaneLoadView
                 load={load}
+                failed="line"
                 label={t("automations.runHistory.loadingRun")}
                 skeleton={<ItemHeroSkeleton />}
             >

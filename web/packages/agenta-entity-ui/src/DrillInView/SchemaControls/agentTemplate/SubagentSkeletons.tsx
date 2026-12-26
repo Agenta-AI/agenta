@@ -56,7 +56,7 @@ export const SubagentViewSkeleton = () => {
                 label={t("entityUi.subagentViews.description")}
                 tooltip={t("entityUi.subagentViews.descriptionHint")}
             >
-                <SkeletonBlock shape="soft" className="h-15" />
+                <SkeletonBlock shape="soft" className="h-13.5" />
             </Field>
             <SubagentDetailSkeleton />
         </PaneBody>

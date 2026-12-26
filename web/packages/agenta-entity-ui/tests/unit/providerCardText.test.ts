@@ -120,7 +120,7 @@ describe("provider card text in English", () => {
 
     it("says what happened to a sign-in attempt", () => {
         expect(subscriptionAttemptErrorSentence("attempt not found; try again")).toBe(
-            "Agenta lost track of that sign-in. Start it again.",
+            "Sign-in was lost. Sign in again.",
         )
         expect(subscriptionAttemptErrorSentence("invalid_login")).toBe(
             "ChatGPT returned a sign-in Agenta cannot use. Try again.",

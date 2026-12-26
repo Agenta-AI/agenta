@@ -51,13 +51,12 @@ describe("chatAge", () => {
 })
 
 describe("the ready requests of the panel", () => {
-    it("are four, each with a title, a line and a request that names the agent", () => {
+    it("are four, each with a title and a request that names the agent", () => {
         const en = builderPanelCatalog.en as Record<string, string>
         const text = (key: string) => en[key.replace("builder.panel.", "")]
         expect(READY_REQUESTS).toHaveLength(4)
-        for (const {title, line, request} of READY_REQUESTS) {
+        for (const {title, request} of READY_REQUESTS) {
             expect(text(title)).toBeTruthy()
-            expect(text(line)).toBeTruthy()
             expect(text(request)).toContain("{{agent}}")
         }
     })

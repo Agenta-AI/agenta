@@ -50,8 +50,7 @@ export const MountedView = ({
             apply,
             setStep: (step) => report(setSteps, key, step),
             setForm: (form) => report(setForms, key, form),
-            setTitle: (title) =>
-                setTitles((prev) => (prev[key] === title ? prev : {...prev, [key]: title})),
+            setTitle: (title) => setTitles((prev) => ({...prev, [key]: title})),
             setHeader: (header) => report(setHeaders, key, header),
             setParams: (params) => setParams(key, params),
         }),
@@ -89,8 +88,7 @@ export const MountedView = ({
             // From the right when it opens; from the left when a child gives back its place.
             className={cn(
                 isTop && viewEnterClass(direction),
-                "flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto outline-none transition-opacity duration-[var(--duration-fast)]",
-                isTop && saving && "opacity-50",
+                "flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto outline-none",
             )}
             style={isTop ? undefined : {display: "none"}}
             // No input while its Save runs: an edit made then would not be in the request.

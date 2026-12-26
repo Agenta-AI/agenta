@@ -252,6 +252,8 @@ export interface AgentOnlySkillBodyProps {
     onReplace: (next: Record<string, unknown>) => boolean
     /** Save: as `onReplace`, once it is saved. False: it did not land, and nothing changed. */
     onSave: (next: Record<string, unknown>) => Promise<boolean>
+    /** Takes the skill off the agent and closes the view; set on a phone, whose rows have no trash. */
+    onRemove?: () => void
 }
 
 /**
@@ -260,6 +262,11 @@ export interface AgentOnlySkillBodyProps {
  */
 export interface RegistrySkillParams {
     slug: string
+}
+
+export interface RegistrySkillBodyProps extends ViewProps<RegistrySkillParams> {
+    /** As in `AgentOnlySkillBodyProps`. The Add skills list does not hold an archived skill. */
+    onRemove?: () => void
 }
 
 /**
@@ -285,7 +292,7 @@ export interface SkillsBridge {
     AgentOnlySkillBody: ComponentType<AgentOnlySkillBodyProps>
     /** The body of the skill view for a registry skill, addressed by its embed slug. The agent's
      * skill view renders it for an `@ag.embed` entry. */
-    RegistrySkillBody: ComponentType<ViewProps<RegistrySkillParams>>
+    RegistrySkillBody: ComponentType<RegistrySkillBodyProps>
 }
 
 /**

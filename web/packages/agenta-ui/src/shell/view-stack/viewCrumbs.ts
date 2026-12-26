@@ -1,5 +1,6 @@
 import type {PaneCrumb} from "../pane"
 
+import type {ViewTitle} from "./context"
 import type {ViewInnerStep, ViewSectionCrumb} from "./types"
 import type {EntryMap, ViewEntry} from "./useViewStackNav"
 
@@ -16,8 +17,8 @@ export const viewCrumbs = ({
 }: {
     rootTitle: string | undefined
     section: ViewSectionCrumb | null
-    entries: readonly Pick<ViewEntry, "key">[]
-    titles: EntryMap<string | null>
+    entries: readonly Pick<ViewEntry, "key" | "view">[]
+    titles: EntryMap<ViewTitle | null>
     step: ViewInnerStep | undefined
     onRoot: () => void
     /** Go back to the first `count` views. */
@@ -34,14 +35,15 @@ export const viewCrumbs = ({
             onSelect: section.onSelect,
         })
     entries.forEach((entry, index) => {
+        if (entries[index + 1]?.view.coversOpener) return
         const title = titles[entry.key]
         const covered = index < entries.length - 1
         crumbs.push({
             key: String(entry.key),
-            title: title ? {kind: "text", text: title} : {kind: "loading"},
+            title: title ? {kind: "text", ...title} : {kind: "loading"},
             onSelect: covered ? () => onView(index + 1) : step ? onStepBack : undefined,
         })
     })
     if (step) crumbs.push({key: "step", title: {kind: "text", text: step.title}})
-    return crumbs
+    return entries.at(-1)?.view.parentCrumbOnly ? crumbs.slice(-2) : crumbs
 }

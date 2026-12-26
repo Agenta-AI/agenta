@@ -140,15 +140,14 @@ it("keeps the rows of one kind and names the failure of the other, in every view
     }
 })
 
-it("shows one centred block when nothing loaded, and Retry reads each failed thing once", () => {
+it("shows one line when nothing loaded, and Retry reads each failed thing once", () => {
     const failed = (onRetry: () => void) => ({kind: "error" as const, title: "", onRetry})
     const [schedules, events, agent] = [vi.fn(), vi.fn(), vi.fn()]
     const {rerender} = render(
         <Page load={{schedules: failed(schedules), events: failed(events)}} />,
     )
-    const block = () => screen.getByRole("alert")
-    expect(block().dataset.slot).toBe("empty")
-    expect(block().textContent).toContain("Could not load automations")
+    expect(screen.getAllByRole("alert")).toHaveLength(1)
+    expect(screen.getByText("Could not load automations.")).toBeTruthy()
     expect(screen.queryByRole("textbox")).toBeNull()
     fireEvent.click(screen.getByRole("button", {name: "Retry"}))
     expect(schedules).toHaveBeenCalledTimes(1)

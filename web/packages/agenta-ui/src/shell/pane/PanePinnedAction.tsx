@@ -45,6 +45,7 @@ export function PanePinnedAction({
     )
     return (
         <PaneFooter
+            plain
             notice={
                 notice ??
                 (disabledReason ? (

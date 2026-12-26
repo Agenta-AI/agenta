@@ -3,6 +3,7 @@ import {useMemo} from "react"
 import {useTriggerSchedules, useTriggerSubscriptions} from "@agenta/entities/gatewayTrigger"
 import {useAgentTriggers} from "@agenta/entity-ui/drill-in"
 import {useT} from "@agenta/i18n"
+import automationsEditorCatalog from "@agenta/i18n/catalogs/automations.editor"
 import automationsPanelCatalog from "@agenta/i18n/catalogs/automations.panel"
 import {errorStatus} from "@agenta/shared/utils"
 import type {PaneLoad} from "@agenta/ui/pane"
@@ -44,7 +45,7 @@ export const useAgentAutomations = (
     /** Without the agent neither list can be read. */
     agentFailure: AgentReadFailure | null = null,
 ) => {
-    const t = useT(automationsPanelCatalog)
+    const t = useT(automationsPanelCatalog, automationsEditorCatalog)
     const {scopedSchedules, scopedSubscriptions, defaultReferences} = useAgentTriggers(revisionId)
     const schedulesRead = useTriggerSchedules()
     const subscriptionsRead = useTriggerSubscriptions()
@@ -57,21 +58,23 @@ export const useAgentAutomations = (
         [scopedSubscriptions],
     )
     const noAgent: PaneLoad<Automation[]> = agentFailure
-        ? {kind: "error", title: t("automations.panel.loadSchedulesFailed"), ...agentFailure}
+        ? {kind: "error", title: t("automations.editor.errAgentLoadFailed"), ...agentFailure}
         : {kind: "loading"}
-    const load: AutomationListLoad = !revisionId
-        ? {schedules: noAgent, events: noAgent}
-        : {
-              schedules: listLoad(
-                  schedulesRead,
-                  schedules,
-                  t("automations.panel.loadSchedulesFailed"),
-              ),
-              events: listLoad(
-                  subscriptionsRead,
-                  events,
-                  t("automations.panel.loadTriggersFailed"),
-              ),
-          }
+    // Its triggers are found by the agent's own id, which comes with the revision.
+    const load: AutomationListLoad =
+        !revisionId || !defaultReferences.application
+            ? {schedules: noAgent, events: noAgent}
+            : {
+                  schedules: listLoad(
+                      schedulesRead,
+                      schedules,
+                      t("automations.panel.loadSchedulesFailed"),
+                  ),
+                  events: listLoad(
+                      subscriptionsRead,
+                      events,
+                      t("automations.panel.loadTriggersFailed"),
+                  ),
+              }
     return {load, references: defaultReferences}
 }

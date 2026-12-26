@@ -114,6 +114,7 @@ describe("an empty Integrations section", () => {
             disabled,
             openAddIntegration,
             tools: [],
+            otherTools: [],
             integrationRows: [],
             toolStatusFor: () => undefined,
             gatewayToolsEnabled: true,

@@ -75,7 +75,13 @@ export const SessionMenu = ({
                 setOpen(false)
                 void openView(
                     automationRunView,
-                    {runId, agentId: row.agentId, workspaceId, projectId},
+                    {
+                        runId,
+                        agentId: row.agentId,
+                        automationId: row.automation?.id,
+                        workspaceId,
+                        projectId,
+                    },
                     {kind: "project"},
                 )
             },

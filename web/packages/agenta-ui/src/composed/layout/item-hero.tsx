@@ -4,8 +4,6 @@ import {cn} from "../../foundation/utils/cn"
 import {SkeletonBlock} from "../../primitives/skeleton"
 import {SimpleTooltip} from "../feedback/simple-tooltip"
 
-import {PART} from "./part-metrics"
-
 /** The name as a field as wide as its text: an outline on hover, and the field's focus ring. */
 export type ItemHeroEditable = Omit<
     React.InputHTMLAttributes<HTMLInputElement>,
@@ -68,9 +66,9 @@ export function ItemHero({mark, title, editable, meta, status, actions, classNam
                         aria-describedby={error ? errorId : input["aria-describedby"]}
                         className={cn(
                             NAME_BOX,
-                            "h-6 min-w-0 max-w-full truncate bg-transparent font-[inherit] font-semibold text-foreground [field-sizing:content]",
+                            "-my-px h-6 min-w-0 max-w-full truncate bg-transparent font-[inherit] font-semibold text-foreground [field-sizing:content]",
                             "transition-colors duration-[var(--duration-fast)] motion-reduce:transition-none",
-                            "placeholder:font-medium placeholder:text-transparent focus-ring-field disabled:opacity-60",
+                            "placeholder:text-transparent focus-ring-field",
                             error ? "border-destructive" : "border-transparent",
                             !error && !input.disabled && "hover:border-border",
                         )}
@@ -82,8 +80,7 @@ export function ItemHero({mark, title, editable, meta, status, actions, classNam
                         aria-hidden
                         className={cn(
                             NAME_BOX,
-                            "pointer-events-none absolute inset-0 flex items-center border-transparent font-medium text-muted-foreground",
-                            input.disabled && "opacity-60",
+                            "pointer-events-none absolute inset-0 flex items-center border-transparent font-semibold text-muted-foreground",
                         )}
                     >
                         <span className="truncate">{input.placeholder}</span>
@@ -102,20 +99,22 @@ export function ItemHero({mark, title, editable, meta, status, actions, classNam
         )
     }
     const hero = (
-        <div data-slot="item-hero" className={cn("flex min-w-0 items-center gap-3", className)}>
+        <div data-slot="item-hero" className={cn("flex min-w-0 items-start gap-3", className)}>
             <span aria-hidden className="flex shrink-0">
                 {mark}
             </span>
             <div className="flex min-w-0 flex-1 flex-col">
-                <div className="flex min-h-6 min-w-0 items-center gap-2">
+                <div className="flex min-h-5.5 min-w-0 items-center gap-2">
                     {name}
                     {status}
                 </div>
                 {meta ? (
-                    <div className={cn("min-w-0 text-muted-foreground", PART.rowMeta)}>{meta}</div>
+                    <div className="min-w-0 text-body-sm text-muted-foreground">{meta}</div>
                 ) : null}
             </div>
-            {actions ? <span className="flex shrink-0 items-center gap-1.5">{actions}</span> : null}
+            {actions ? (
+                <span className="flex shrink-0 items-center gap-1.5 self-center">{actions}</span>
+            ) : null}
         </div>
     )
     if (!editable) return hero
@@ -155,14 +154,14 @@ export function ItemHeroSkeleton({
     className?: string
 }) {
     return (
-        <div data-slot="item-hero" className={cn("flex min-w-0 items-center gap-3", className)}>
+        <div data-slot="item-hero" className={cn("flex min-w-0 items-start gap-3", className)}>
             <SkeletonBlock shape="mark" className="size-10 shrink-0" />
             <div className="flex min-w-0 flex-1 flex-col">
-                <div className="flex h-6 items-center">
+                <div className="flex h-5.5 items-center">
                     <SkeletonBlock className="h-3.5 w-32" />
                 </div>
                 {meta ? (
-                    <div className="flex h-4 items-center">
+                    <div className="flex h-5 items-center">
                         <SkeletonBlock className="h-3 w-3/5" />
                     </div>
                 ) : null}

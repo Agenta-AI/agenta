@@ -1,6 +1,6 @@
 {
     "addAppTrigger": "Add an app trigger",
-    "searchIntegrations": "Search integrations…",
+    "searchIntegrations": "Search integrations",
     "connectTo": "Connect to {{name}}",
     "name": "Name",
     "namePlaceholder": "e.g. My {{name}} Account",
@@ -12,11 +12,11 @@
     "addAccount": "Add account",
     "connectFirst": "Connect {{name}} first",
     "noAppsMatch": "No apps match “{{query}}”",
-    "loadAppsFailed": "Could not load the apps",
-    "loadConnectionsFailed": "Could not load your connections",
+    "loadAppsFailed": "Could not load the apps.",
+    "loadConnectionsFailed": "Could not load your connections.",
     "nameMissing": "Give this connection a name.",
     "signInHint": "Connect opens the {{name}} sign-in in a new window.",
-    "signInOpen": "Finish the {{name}} sign-in in the window that opened.",
+    "signInOpen": "Finish signing in to {{name}} in the window that opened.",
     "connectFailed": "Could not connect to {{name}}.",
     "tryAnotherName": "Try another name."
 }

@@ -6,6 +6,7 @@
 import type {ReactElement} from "react"
 
 import {createT} from "@agenta/i18n"
+import configItemsCatalog from "@agenta/i18n/catalogs/entityUi.configItems"
 import itemDescriptorsCatalog from "@agenta/i18n/catalogs/entityUi.itemDescriptors"
 import {humanizeActionKey, stripStaticSkillPrefix} from "@agenta/shared/utils"
 import {CodeIcon, GlobeIcon, GraphIcon, PlugsIcon, WrenchIcon} from "@phosphor-icons/react"
@@ -13,7 +14,7 @@ import {CodeIcon, GlobeIcon, GraphIcon, PlugsIcon, WrenchIcon} from "@phosphor-i
 import {SKILL_NAME_PATTERN} from "../skillName"
 import {parseGatewayEntry, type ToolObj} from "../toolUtils"
 
-const tNow = createT(itemDescriptorsCatalog)
+const tNow = createT(configItemsCatalog, itemDescriptorsCatalog)
 
 /** What a config item is called, and the tags that tell two alike items apart. */
 export interface ItemDescriptor {
@@ -25,6 +26,8 @@ export interface ItemDescriptor {
 export interface ToolDescriptor extends ItemDescriptor {
     /** The glyph of its row and of its view. */
     icon: ReactElement
+    /** The entry names no app. */
+    unknown?: boolean
 }
 
 /** Read the function name of a tool object (the gateway slug for Composio tools). */
@@ -115,6 +118,15 @@ export function describeTool(tool: unknown): ToolDescriptor {
             icon: <PlugsIcon />,
         }
     }
+
+    // An integration entry that names no app.
+    if (t.type === "gateway_connection")
+        return {
+            name: tNow("entityUi.configItems.other"),
+            tags: [],
+            icon: <PlugsIcon />,
+            unknown: true,
+        }
 
     // Built-in / provider tool: a bare `type` with no editable `function`.
     if (!fn) {

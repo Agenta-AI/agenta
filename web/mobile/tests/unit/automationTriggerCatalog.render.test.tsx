@@ -86,7 +86,7 @@ it("shows a connected app only under the connections", async () => {
 it("keeps the failed line, with a busy Retry, while the apps load again", async () => {
     Object.assign(read.catalog, {integrations: [], failed: true, isLoading: true, retrying: true})
     await show()
-    expect(screen.getByText("Could not load the apps")).toBeTruthy()
+    expect(screen.getByText("Could not load the apps.")).toBeTruthy()
     expect(screen.getByRole("button", {name: "Retry"}).getAttribute("aria-busy")).toBe("true")
 })
 

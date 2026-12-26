@@ -44,7 +44,6 @@
     "clientSecret": "客户端密钥",
     "clientAuthentication": "客户端认证",
     "scopes": "权限范围",
-    "scopesHelp": "取消勾选某个权限范围即可申请更少的权限。",
     "addToAgent": "添加到此 Agent",
     "reconnect": "重新连接",
     "addMcpServer": "添加 MCP 服务器",
@@ -59,6 +58,5 @@
     "reachable": "可访问",
     "copied": "已复制",
     "hideResponse": "隐藏响应",
-    "connectMcpServer": "连接 MCP 服务器",
-    "reconnectName": "重新连接 {{name}}"
+    "oauthApp": "OAuth 应用"
 }

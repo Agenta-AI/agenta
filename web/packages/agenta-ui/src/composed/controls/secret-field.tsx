@@ -1,4 +1,4 @@
-import {useState, type ClipboardEvent, type Ref} from "react"
+import {useState, type ClipboardEvent, type ReactNode, type Ref} from "react"
 
 import {useT} from "@agenta/i18n"
 import uiControlsCatalog from "@agenta/i18n/catalogs/ui.controls"
@@ -23,6 +23,8 @@ export interface SecretFieldProps extends Pick<
     /** A value with no line breaks (a token): one line that scrolls sideways. */
     singleLine?: boolean
     fieldRef?: Ref<HTMLTextAreaElement>
+    /** After the eye, inside the field: a small Save, or its spinner. */
+    trailing?: ReactNode
 }
 
 /**
@@ -36,6 +38,7 @@ export function SecretField({
     disabled,
     singleLine = false,
     fieldRef,
+    trailing,
     ...field
 }: SecretFieldProps) {
     const t = useT(uiControlsCatalog)
@@ -67,7 +70,7 @@ export function SecretField({
                         ? "overflow-y-hidden [field-sizing:fixed] [scrollbar-width:none]"
                         : "max-h-24 [field-sizing:content]",
                     // One look for the dots and the text, so the eye does not change the height.
-                    value && "break-all text-code-sm font-mono leading-5",
+                    value && "break-all font-mono text-body-sm",
                     !shown && "[-webkit-text-security:disc]",
                 )}
                 placeholder={placeholder}
@@ -96,8 +99,13 @@ export function SecretField({
                 onClick={() => setShown((prev) => !prev)}
                 className="my-0.75 mr-1 shrink-0 self-start text-muted-foreground disabled:opacity-100 in-data-[part-size=phone]:my-2.25"
             >
-                {shown ? <EyeSlash /> : <Eye />}
+                {shown ? <EyeSlash className="size-4" /> : <Eye className="size-4" />}
             </Button>
+            {trailing ? (
+                <span className="mr-0.5 flex h-7.5 shrink-0 items-center self-start in-data-[part-size=phone]:h-11">
+                    {trailing}
+                </span>
+            ) : null}
         </InputGroup>
     )
 }

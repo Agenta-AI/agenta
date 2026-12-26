@@ -99,6 +99,8 @@ export type ListRowProps = ListRowPress & {
     /** The title says what to do, not what is set ("Choose a model"). */
     mutedTitle?: boolean
     mono?: boolean
+    /** 1: a one-line row in a two-line list. */
+    lines?: 1
     /** The second line. In a one-line list it is the row's tooltip. */
     meta?: ReactNode
     /** Up to three clamped lines under the title (AGENTS.md). */
@@ -134,6 +136,7 @@ export function ListRow({
     titleChip,
     mutedTitle,
     mono,
+    lines: ownLines,
     meta,
     preview,
     tooltip,
@@ -151,7 +154,8 @@ export function ListRow({
     expand,
 }: ListRowProps) {
     const t = useT(commonCatalog)
-    const lines = useListLines()
+    const listLines = useListLines()
+    const lines = ownLines ?? listLines
     const nameSwapsIn = useSwapsIn(nameLoading)
     const checkboxId = useId()
     const busy = end?.kind === "busy"
@@ -169,7 +173,7 @@ export function ListRow({
     // A value or a badge gives its place to the buttons and the caret while the row is hovered.
     const gives =
         !atRest && (end?.kind === "value" || end?.kind === "badge") && !canPress(end.badge)
-    const caret = opens && !atRest && (gives || !end)
+    const caret = opens && !atRest && !preview && (gives || !end)
     const swaps = gives && (actions.length > 0 || hasMenu || caret)
     const hidden = swaps ? tooltipOf(end?.badge) : undefined
     const hint = disabledReason ?? tooltip ?? hidden ?? (lines === 2 ? undefined : meta)
@@ -229,8 +233,8 @@ export function ListRow({
                 "in-data-[variant=flat]:rounded-md",
                 preview ? PART.rowPadPreview : PART.rowPad,
                 PART.row[lines === 2 ? 2 : 1],
-                lines === "phone-2" && "in-data-[part-size=phone]:min-h-14",
-                pressable && "ag-menu-row",
+                lines === "phone-2" && "in-data-[part-size=phone]:min-h-13",
+                (pressable || actions.length > 0 || hasMenu) && "ag-menu-row",
                 selected && "bg-selected",
                 dropOver && "bg-accent ring-2 ring-inset ring-ring",
                 disabledReason && "opacity-50",
@@ -242,7 +246,8 @@ export function ListRow({
                     checked={checkbox.checked}
                     disabled={Boolean(disabledReason)}
                     onCheckedChange={(next) => checkbox.onChange(next === true)}
-                    className="relative z-1 shrink-0"
+                    // The row is dimmed already.
+                    className="relative z-1 shrink-0 disabled:data-[state=checked]:opacity-100"
                 />
             ) : null}
             {mark ? (
@@ -443,7 +448,7 @@ function RowMenu({label, items, disabledReason}: NonNullable<ListRowProps["menu"
                         </DropdownMenuTrigger>
                     </span>
                 </SimpleTooltip>
-                <DropdownMenuContent align="end">
+                <DropdownMenuContent align="end" className="min-w-50">
                     <RowMenuItems items={items} disabledReason={disabledReason} />
                 </DropdownMenuContent>
             </DropdownMenu>
@@ -477,6 +482,9 @@ function EndBadge({badge}: {badge: RowBadge | undefined}) {
         </span>
     ) : null
 }
+
+/** A 28px button in the row's line; its 44px on a phone does not make the row higher. */
+const ROW_BUTTON = "relative z-1 -mr-0.5 shrink-0 in-data-[part-size=phone]:-my-1"
 
 function RowEnd({end}: {end: ListRowEnd | undefined}) {
     if (!end) return null
@@ -530,8 +538,8 @@ function RowEnd({end}: {end: ListRowEnd | undefined}) {
                     <EndBadge badge={end.badge} />
                     <LoadingButton
                         variant="ghost"
-                        size="xs"
-                        className="relative z-1 shrink-0"
+                        size="sm"
+                        className={ROW_BUTTON}
                         loading={end.busy}
                         disabledReason={end.disabledReason}
                         onClick={end.onSelect}
@@ -550,22 +558,20 @@ function RowEnd({end}: {end: ListRowEnd | undefined}) {
                 />
             )
         case "error":
-            return (
+            return end.action ? (
                 <>
                     <WarningCircleIcon aria-hidden className="size-3.5 shrink-0 text-destructive" />
-                    {end.action ? (
-                        <LoadingButton
-                            variant="ghost"
-                            size="xs"
-                            className="relative z-1 shrink-0"
-                            loading={end.action.busy}
-                            onClick={end.action.onSelect}
-                        >
-                            {end.action.label}
-                        </LoadingButton>
-                    ) : null}
+                    <LoadingButton
+                        variant="ghost"
+                        size="sm"
+                        className={ROW_BUTTON}
+                        loading={end.action.busy}
+                        onClick={end.action.onSelect}
+                    >
+                        {end.action.label}
+                    </LoadingButton>
                 </>
-            )
+            ) : null
         case "locked":
             return (
                 <SimpleTooltip title={end.reason}>

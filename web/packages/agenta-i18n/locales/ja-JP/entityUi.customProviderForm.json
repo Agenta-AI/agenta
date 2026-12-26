@@ -1,6 +1,5 @@
 {
     "openaiCompatibleEndpoint": "OpenAI 互換エンドポイント",
-    "secretNote": "このシークレットは転送中も保存時も暗号化されます。",
     "nameLabel": "名前",
     "namePlaceholder": "一意の名前を入力",
     "apiKeyLabel": "API キー",
@@ -22,7 +21,6 @@
     "accessKeyPlaceholder": "シークレットアクセスキーを入力",
     "sessionTokenLabel": "セッショントークン",
     "sessionTokenPlaceholder": "セッショントークンを入力",
-    "apiKeyLabelCustom": "API キー（エンドポイントで必要な場合）",
     "protocolLabel": "プロトコル",
     "protocolOpenai": "OpenAI 互換",
     "protocolAnthropic": "Anthropic Messages"

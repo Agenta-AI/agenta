@@ -24,7 +24,7 @@
     "readyCheck": "私のエージェントと自動化に問題がないか確認して。過去 7 日間について、失敗したセッション、途中で止まった実行、開始しなかった自動化、存在しないか期限切れの接続を調べて。問題ごとに、何が壊れたか、その理由、直し方を教えて。私が承認したら修正して。",
     "readyOptimize": "{{agent}} を最適化して。最近のセッションからテストリクエストを 3 つ作り、実行して回答を確認して。次に、同じリクエストをより安いか速いモデルで実行し、回答の質が同じかどうか教えて。モデルを変更する前に、コストと回答を並べて見せて。",
     "pickAgent": "どのエージェントですか？",
-    "agentsFailed": "エージェントを読み込めませんでした",
+    "agentsFailed": "エージェントを読み込めませんでした。",
     "searchIdeas": "アイデアを検索",
     "noIdeaMatches": "「{{query}}」に一致するアイデアはありません",
     "catAll": "すべて",
@@ -99,7 +99,7 @@
     "homeOpenInChat": "このチャットで開いている項目",
     "homeNothingOpen": "まだ何も開いていません。",
     "homeYourAgents": "あなたのエージェント",
-    "homeSearchAgents_other": "{{count}} 件のエージェントをすべて検索",
+    "homeSearchAgents_other": "{{count}} 件のエージェントを検索",
     "homeThisChat": "このチャット",
     "swapWithChat": "チャットと入れ替える",
     "openAgentInNewTab": "{{agent}} を新しいタブで開く",
@@ -129,5 +129,6 @@
     "chatName": "チャット名",
     "chatActions": "チャットの操作",
     "linkCopied": "共有リンクをコピーしました。",
-    "copyFailed": "リンクをコピーできませんでした。"
+    "copyFailed": "リンクをコピーできませんでした。",
+    "configurationFailed": "エージェントの設定を読み込めませんでした。"
 }

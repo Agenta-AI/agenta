@@ -10,5 +10,5 @@
     "pickAnAgent": "选择 Agent",
     "agent": "Agent",
     "startBlank": "从空白开始",
-    "loadFailed": "无法加载智能体"
+    "loadFailed": "无法加载智能体。"
 }

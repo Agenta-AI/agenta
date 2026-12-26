@@ -47,10 +47,6 @@ export interface SettingsCatalogGroup {
     onToggle?: () => void
     /** Shown with no rows too, e.g. a heading that is also the project switch. */
     keepWhenEmpty?: boolean
-    /** One row per line, like a table, in place of two columns. */
-    list?: boolean
-    /** One line under the heading that says what the group is for. */
-    description?: ReactNode
 }
 
 const FOCUS_RING = "outline-none focus-ring"
@@ -154,10 +150,10 @@ const skeletonRows = (count: number) =>
     Array.from({length: count}, (_, index) => <SkeletonRow key={`skeleton-${index}`} />)
 
 /** The loading shape of one catalog group: its heading, then its rows. */
-export const SettingsCatalogSkeleton = ({rows, list = false}: {rows: number; list?: boolean}) => (
+const SettingsCatalogSkeleton = ({rows}: {rows: number}) => (
     <section className="flex flex-col gap-3" aria-hidden>
         <SkeletonBlock active className="h-4.5 w-24 rounded-sm" />
-        <div className={list ? "flex flex-col gap-2" : ROW_GRID}>{skeletonRows(rows)}</div>
+        <div className={ROW_GRID}>{skeletonRows(rows)}</div>
     </section>
 )
 
@@ -178,20 +174,8 @@ export const SettingsCatalogSection = ({
             onToggle={group.onToggle}
             action={group.action}
         />
-        {group.description ? (
-            <p className="-mt-1.5 m-0 text-body-sm text-muted-foreground">{group.description}</p>
-        ) : null}
         {group.collapsed ? null : group.items.length || group.pendingRows ? (
-            <GlideList
-                // ROW-04: two-line rows 8 px apart, one-line rows 4 px.
-                className={
-                    group.list
-                        ? group.pendingRows || group.items.some((item) => item.description)
-                            ? "flex flex-col gap-2"
-                            : "flex flex-col gap-1"
-                        : ROW_GRID
-                }
-            >
+            <GlideList className={ROW_GRID}>
                 {group.items.map((item) => (
                     <CatalogRow key={item.key} item={item} />
                 ))}

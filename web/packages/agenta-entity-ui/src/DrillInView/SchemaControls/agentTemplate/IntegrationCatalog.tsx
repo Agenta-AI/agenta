@@ -216,7 +216,7 @@ export function IntegrationCatalog({adding, onConnect}: IntegrationCatalogProps)
                     {others}
                 </ListGroup>
             ) : connectionsPending && !filtering ? (
-                <ListGroupSkeleton rows={3} label mark end />
+                <ListGroupSkeleton rows={3} label mark />
             ) : null}
             {nothingFound ? (
                 <EmptyBlock

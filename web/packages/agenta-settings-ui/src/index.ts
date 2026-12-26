@@ -203,6 +203,7 @@ export {
     AgentPublish,
     AgentApiPanel,
     AgentEmbedPanel,
+    useAgentEmbeds,
     AGENT_INVOKE_DOCS_URL,
     agentHostFromApiUrl,
     buildAgentSnippets,
@@ -234,4 +235,3 @@ export {
     type ServiceAccountDetailProps,
 } from "./serviceAccounts/ServiceAccountDetail"
 export {ServiceAccountIcon} from "./serviceAccounts/ServiceAccountIcon"
-export {SettingsCatalogSkeleton} from "./shared/SettingsCatalog"

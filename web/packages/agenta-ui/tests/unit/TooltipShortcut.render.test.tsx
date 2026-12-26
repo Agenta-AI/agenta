@@ -22,14 +22,14 @@ globalThis.ResizeObserver ??= StubResizeObserver as unknown as typeof ResizeObse
 afterEach(cleanup)
 
 describe("Tooltip shortcut", () => {
-    it("renders caps inside the forced-open content", () => {
+    it("prints the keys as plain text after the label", () => {
         render(
             <TooltipProvider>
                 <Tooltip open>
                     <TooltipTrigger asChild>
                         <button type="button">go</button>
                     </TooltipTrigger>
-                    <TooltipContent shortcut="Esc">Close</TooltipContent>
+                    <TooltipContent shortcut={["⌥", "O"]}>Files</TooltipContent>
                 </Tooltip>
             </TooltipProvider>,
         )
@@ -37,8 +37,8 @@ describe("Tooltip shortcut", () => {
         expect(content).not.toBeNull()
         expect(content!.className).toContain("text-meta")
         expect(content!.className).not.toContain("text-field-md")
-        const caps = content!.querySelectorAll('[data-slot="kbd"]')
-        expect(Array.from(caps).map((c) => c.textContent)).toEqual(["Esc"])
+        expect(content!.querySelector('[data-slot="tooltip-shortcut"]')?.textContent).toBe("⌥O")
+        expect(content!.querySelector('[data-slot="kbd"]')).toBeNull()
     })
 
     it("prints nothing for an empty chord", () => {

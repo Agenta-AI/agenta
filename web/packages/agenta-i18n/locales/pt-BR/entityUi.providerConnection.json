@@ -6,7 +6,6 @@
     "harnesses": "Harnesses",
     "incompatible": "Incompatível com este provedor",
     "selectAll": "Selecionar tudo",
-    "addTerm": "Adicionar {{term}}",
     "enterKey": "Enter",
     "noModelsYet": "Ainda não há modelos.",
     "recommended": "Recomendado",
@@ -23,9 +22,10 @@
     "gateName": "Digite um nome para salvar.",
     "gateCredential": "Cole uma chave válida para salvar.",
     "gateFields": "Preencha os campos obrigatórios para salvar.",
-    "gateChecking": "Aguarde a verificação da chave para salvar.",
     "gateKeyMustWork": "A chave precisa funcionar antes de salvar.",
     "gateModel": "Marque pelo menos um modelo.",
     "apiKeyPlaceholder": "Chave de API do {{provider}}",
-    "gateNotChecked": "A chave de API ainda não foi verificada."
+    "gateNotChecked": "A chave de API ainda não foi verificada.",
+    "replaceAccessKeyId": "Substituir ID da chave de acesso",
+    "replaceSecretAccessKey": "Substituir chave de acesso secreta"
 }

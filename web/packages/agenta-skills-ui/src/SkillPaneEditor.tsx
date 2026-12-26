@@ -19,6 +19,7 @@ import {SkillFilesPanel} from "./SkillFilesPanel"
 import {SkillFileView} from "./SkillFileView"
 import {SkillProgramsSwitch} from "./SkillProgramsSwitch"
 import {useSkillFiles, type OpenSkillFile} from "./useSkillFiles"
+import type {SkillUploadStep} from "./useSkillUpload"
 
 /** The `672px` container query below, less the view's 12px at each side. */
 const FILES_COLUMN_FROM = 648
@@ -27,9 +28,13 @@ export interface SkillPaneEditorProps {
     draft: SkillDraft
     onChange: (next: SkillDraft) => void
     readOnly?: boolean
-    /** A write runs: everything is off, and the header says what runs. */
+    /** A save runs: the fields are off, the header stays on. */
+    saving?: boolean
+    /** A publish runs: everything is off, and the header says what runs. */
     busyReason?: string
     showMissing?: boolean
+    /** A skill that is not created yet. */
+    isNew?: boolean
     /** Above the hero (banners). */
     notices?: ReactNode
     /** The skill's name; hidden while Files or a file is open. */
@@ -39,6 +44,8 @@ export interface SkillPaneEditorProps {
     /** Header actions before Files. */
     actions?: readonly PaneAction[]
     menu?: readonly PaneMenuItem[]
+    /** The upload form takes the place of the fields; Files closes it. */
+    upload?: SkillUploadStep | null
 }
 
 /** The skill editor of a pane view. Files is a column, or takes the fields' place when narrow. */
@@ -46,13 +53,16 @@ export function SkillPaneEditor({
     draft,
     onChange,
     readOnly = false,
+    saving = false,
     busyReason,
     showMissing = false,
+    isNew = false,
     notices,
     hero,
     hasFiles = true,
     actions = [],
     menu = [],
+    upload = null,
 }: SkillPaneEditorProps) {
     const t = useT(skillsEditorCatalog)
     const {fileTree, wideLayout} = usePaneFeatures()
@@ -62,7 +72,8 @@ export function SkillPaneEditor({
     const [filesOpen, setFilesOpen] = useState(false)
     const rowRef = useRef<HTMLDivElement>(null)
     const showFiles = hasFiles && fileTree
-    const off = readOnly || Boolean(busyReason)
+    const filesShown = showFiles && filesOpen && !upload
+    const off = readOnly || saving || Boolean(busyReason)
 
     const openFile = useCallback<OpenSkillFile>(
         (path, options) => {
@@ -78,9 +89,12 @@ export function SkillPaneEditor({
         label: t("skills.editor.files"),
         icon: <FolderIcon aria-hidden />,
         display: "icon",
-        pressed: filesOpen,
+        pressed: filesShown,
         disabledReason: busyReason,
-        onSelect: () => setFilesOpen((open) => !open),
+        onSelect: () => {
+            upload?.close()
+            setFilesOpen(!filesShown)
+        },
     }
     // On a phone a menu of one row is that row as a button.
     const single = phone && menu.length === 1 ? menu[0] : undefined
@@ -104,21 +118,14 @@ export function SkillPaneEditor({
 
     const size = phone ? "content" : "fill"
     const column = wideLayout && "@min-[672px]/pane-view:flex"
-    const programs = (
-        <SkillProgramsSwitch
-            checked={draft.allowExecutable}
-            onChange={files.setAllowExecutable}
-            disabled={off}
-        />
-    )
     return (
         <PaneBody>
             <span role="status" className="sr-only">
                 {busyReason}
             </span>
-            {notices}
+            {upload ? null : notices}
             <div ref={rowRef} className="flex min-w-0 flex-1 gap-4">
-                {showFiles && filesOpen ? (
+                {filesShown ? (
                     <aside
                         className={cn(
                             "ag-view-enter flex min-w-0 flex-1 flex-col gap-3",
@@ -129,6 +136,7 @@ export function SkillPaneEditor({
                         <SkillFilesPanel
                             files={draft.files}
                             allowExecutable={draft.allowExecutable}
+                            onAllowExecutable={files.setAllowExecutable}
                             readOnly={off}
                             openPath={current?.path ?? null}
                             onOpen={openFile}
@@ -136,18 +144,19 @@ export function SkillPaneEditor({
                             onRemove={files.remove}
                             onFiles={files.updateFiles}
                         />
-                        {phone ? null : programs}
                     </aside>
                 ) : null}
                 <ViewStep
-                    step={current?.path ?? "skill"}
-                    index={current ? 1 : 0}
+                    step={upload ? "upload" : (current?.path ?? "skill")}
+                    index={upload || current ? 1 : 0}
                     className={cn(
                         "min-w-0 flex-1 flex-col gap-4",
-                        showFiles && filesOpen ? cn("hidden", column) : "flex",
+                        filesShown ? cn("hidden", column) : "flex",
                     )}
                 >
-                    {current ? (
+                    {upload ? (
+                        upload.body
+                    ) : current ? (
                         <SkillFileView
                             file={current}
                             autoFocus={files.focusOpen}
@@ -158,15 +167,22 @@ export function SkillPaneEditor({
                         />
                     ) : (
                         <>
-                            {showFiles && filesOpen ? null : hero}
+                            {filesShown ? null : hero}
                             <SkillFields
                                 draft={draft}
                                 onChange={files.set}
                                 readOnly={off}
                                 showMissing={showMissing}
+                                reserveError={isNew && !phone}
                                 size={size}
                             />
-                            {showFiles && phone ? programs : null}
+                            {showFiles && phone && draft.files.length > 0 ? (
+                                <SkillProgramsSwitch
+                                    checked={draft.allowExecutable}
+                                    onChange={files.setAllowExecutable}
+                                    disabled={off}
+                                />
+                            ) : null}
                         </>
                     )}
                 </ViewStep>

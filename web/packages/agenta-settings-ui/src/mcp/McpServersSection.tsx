@@ -294,7 +294,6 @@ export default function McpServersSection({
                 mcpConnectView,
                 {
                     reconnect: mcpReconnectTarget(reconnect),
-                    standalone: true,
                     onConnected: () => void refresh(),
                 },
                 {kind: "project"},

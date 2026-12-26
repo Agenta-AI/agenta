@@ -5,7 +5,7 @@
     "transferButton": "Eigentum übertragen",
     "transferShort": "Übertragen",
     "makePrivateTitle": "{{agent}} privat machen?",
-    "makePrivateBody": "Andere Mitglieder können diesen Agent in Agenta nicht mehr sehen oder ausführen. Ihre bisherigen Chats mit ihm können sie weiterhin lesen. Ein verbundener Kanal antwortet dort weiterhin allen.",
+    "makePrivateBody": "Andere Mitglieder können diesen Agent in Agenta nicht mehr sehen oder ausführen. Ihre bisherigen Chats mit ihm können sie weiterhin lesen.",
     "makePrivate": "Privat machen",
     "transferPrivateWarning": "Dieser Agent ist privat. Nach der Übertragung kann nur {{name}} ihn sehen, und Sie verlieren den Zugriff. Sie können dies nicht rückgängig machen.",
     "transferPrivateChats": "Ihre Chats mit diesem Agent bleiben Ihre. Sie können sie lesen, aber nicht darin senden.",
@@ -31,8 +31,16 @@
     "ownerYou": "{{name}} (Sie)",
     "noOwnerRow": "Kein Eigentümer",
     "noteProjectUnnamed": "Alle im Projekt können ihn sehen und verwenden.",
-    "theProject": "dem Projekt",
     "yourAgent": "Ihr Agent",
     "ownAccounts": "Jede Person meldet sich mit dem eigenen Konto an:",
-    "loading": "Zugriff wird geladen"
+    "loading": "Zugriff wird geladen",
+    "statusPrivate": "Privat",
+    "statusShared": "Freigegeben",
+    "accessTitle": "Zugriff",
+    "change": "Ändern",
+    "chatsStayPrivate": "Chats mit ihm bleiben privat: Geben Sie jeden Chat über seine eigene Schaltfläche „Freigeben“ frei.",
+    "ownerRow": "{{name}}, Eigentümer",
+    "ownerRowYou": "{{name}} (Sie), Eigentümer",
+    "loadErrorLine": "Der Zugriff konnte nicht geladen werden.",
+    "noteMe": "Nur Sie können ihn sehen und nutzen."
 }

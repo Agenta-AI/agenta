@@ -165,7 +165,7 @@ export const MemberPicker = ({
                 <div
                     ref={fieldRef}
                     className={cn(
-                        "focus-ring-field box-border flex min-h-control in-data-[part-size=phone]:min-h-11 flex-1 flex-wrap items-center gap-1 rounded-control border border-solid border-border bg-background px-2 py-0.5",
+                        "focus-ring-field box-border flex min-h-8 in-data-[part-size=phone]:min-h-11 flex-1 flex-wrap items-center gap-1 rounded-control border border-solid border-border bg-background px-0.75 py-0.75",
                         invalidUserIds.some((id) => selectedIds.has(id)) && "border-error",
                         disabled && "opacity-50",
                         className,
@@ -174,8 +174,7 @@ export const MemberPicker = ({
                 >
                     {showInput && selected.length === 0 ? (
                         <MagnifyingGlassIcon
-                            size={14}
-                            className="shrink-0 text-muted-foreground"
+                            className="ml-1.5 mr-1 size-4 shrink-0 text-foreground"
                             aria-hidden
                         />
                     ) : null}
@@ -185,9 +184,9 @@ export const MemberPicker = ({
                             <span
                                 key={person.user_id}
                                 data-invalid={invalid || undefined}
-                                className="inline-flex items-center gap-1 rounded-sm bg-secondary py-0.5 pl-0.5 pr-1.5 text-label"
+                                className="inline-flex h-6 items-center gap-1.5 rounded-control bg-selected px-2 text-meta font-medium"
                             >
-                                <PersonAvatar person={person} />
+                                <PersonAvatar person={person} size={16} />
                                 {personName(person)}
                                 <button
                                     type="button"
@@ -197,7 +196,7 @@ export const MemberPicker = ({
                                         event.stopPropagation()
                                         onRemove(person.user_id)
                                     }}
-                                    className="relative flex cursor-pointer items-center border-0 bg-transparent p-0 text-current in-data-[part-size=phone]:after:absolute in-data-[part-size=phone]:after:-inset-3.5 in-data-[part-size=phone]:after:content-['']"
+                                    className="relative flex cursor-pointer items-center border-0 bg-transparent p-0 text-muted-foreground hover:text-foreground in-data-[part-size=phone]:after:absolute in-data-[part-size=phone]:after:-inset-3.5 in-data-[part-size=phone]:after:content-['']"
                                 >
                                     <XIcon size={12} aria-hidden />
                                 </button>
@@ -225,7 +224,7 @@ export const MemberPicker = ({
                             // A click, typing or the arrow key opens it.
                             onClick={() => setOpen(true)}
                             onKeyDown={onKeyDown}
-                            className="min-w-20 flex-1 border-0 bg-transparent p-0 text-field-md text-foreground outline-none [font-family:inherit] placeholder:text-muted-foreground"
+                            className="min-w-20 flex-1 border-0 bg-transparent px-1 py-0 text-field-md text-foreground in-data-[part-size=phone]:text-field-lg outline-none [font-family:inherit] placeholder:text-muted-foreground"
                         />
                     ) : null}
                     {end ? (
@@ -248,7 +247,7 @@ export const MemberPicker = ({
                 }}
             >
                 {noMembers || noMatch || error ? null : (
-                    <span className="px-2.5 pb-1 pt-1.5 text-meta text-muted-foreground">
+                    <span className="px-1.5 pb-1 pt-1 text-meta font-medium text-muted-foreground">
                         {memberPickerCopy.heading()}
                     </span>
                 )}
@@ -262,8 +261,8 @@ export const MemberPicker = ({
                     {loading ? (
                         <div aria-busy>
                             {["w-40", "w-28", "w-32"].map((width) => (
-                                <div key={width} className="flex items-center gap-2 px-2.5 py-1.5">
-                                    <SkeletonBlock shape="mark" className="size-6 shrink-0" />
+                                <div key={width} className="flex h-8 items-center gap-2 px-2">
+                                    <SkeletonBlock shape="mark" className="size-4 shrink-0" />
                                     <SkeletonBlock className={cn("h-3", width)} />
                                 </div>
                             ))}
@@ -289,10 +288,10 @@ export const MemberPicker = ({
                         </div>
                     ) : noMatch ? (
                         <div role="status" className="flex flex-col gap-1 px-2.5 py-4 text-center">
-                            <span className="text-label font-medium">
+                            <span className="text-body font-medium">
                                 {memberPickerCopy.noMatch(query)}
                             </span>
-                            <span className="text-label text-muted-foreground">
+                            <span className="text-body-sm text-muted-foreground">
                                 {memberPickerCopy.noMatchHint}
                             </span>
                         </div>
@@ -331,17 +330,17 @@ export const MemberPicker = ({
                                     onMouseEnter={() => setActive(index)}
                                     onClick={() => pick(member)}
                                     className={cn(
-                                        "ag-menu-row relative flex items-center gap-2 rounded-sm px-2.5 py-1.5",
+                                        "ag-menu-row relative flex items-center gap-2 rounded-sm px-2 py-1.5",
                                         enabled ? "cursor-pointer" : "cursor-default opacity-60",
                                     )}
                                 >
-                                    <PersonAvatar person={member} />
+                                    <PersonAvatar person={member} size={16} />
                                     <span className="min-w-0 flex-1 truncate text-label font-medium">
                                         {personName(member)}
                                     </span>
                                     {enabled ? (
                                         member.name ? (
-                                            <span className="min-w-0 max-w-1/2 truncate text-label text-muted-foreground">
+                                            <span className="min-w-0 max-w-1/2 truncate text-meta font-medium leading-4.5 text-muted-foreground">
                                                 {member.email}
                                             </span>
                                         ) : null

@@ -9,16 +9,19 @@ import commonCatalog from "@agenta/i18n/catalogs/common"
 import mcpAccountCatalog from "@agenta/i18n/catalogs/entityUi.mcpAccount"
 import {getInitials} from "@agenta/ui/components/presentational"
 import {
+    EmptyRow,
+    GroupLabel,
     IconTile,
     ListGroup,
     ListRow,
     LoadingButton,
+    PART,
     ScopeSwitch,
     SecretField,
     type ListRowEnd,
 } from "@agenta/ui/composed"
-import {Field} from "@agenta/ui/ui"
-import {UserIcon} from "@phosphor-icons/react"
+import {cn, Field} from "@agenta/ui/ui"
+import {SignInIcon} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
 import type {ItemAccountContext} from "../../../../accounts/useItemAccount"
@@ -49,7 +52,6 @@ export function McpAccountBlock({
 }: McpAccountBlockProps) {
     const t = useT(mcpAccountCatalog)
     const access = useAtomValue(personalAccountsAccessAtom)
-    const name = endpoint?.name || endpoint?.slug || ""
     const perPerson = source === USER_ACCOUNT_SOURCE
     // A server that takes no sign-in has no account to name.
     if (!perPerson && endpoint?.auth_mode === "none") return null
@@ -65,11 +67,6 @@ export function McpAccountBlock({
                 value={perPerson ? "me" : "project"}
                 levels={["me", "project"]}
                 onChange={(next) => onChange(next === "me" ? USER_ACCOUNT_SOURCE : "agent")}
-                help={t("entityUi.mcpAccount.chooseWhose", {name})}
-                notes={{
-                    me: t("entityUi.mcpAccount.eachPersonsOwnNote", {name}),
-                    project: t("entityUi.mcpAccount.oneSharedNote"),
-                }}
                 blocked={
                     block === null
                         ? undefined
@@ -92,7 +89,6 @@ export function McpAccountBlock({
                 ) : (
                     <YourSignIn
                         endpoint={endpoint}
-                        name={name}
                         refused={signInRefused}
                         onSignedIn={onSignedIn}
                     />
@@ -101,6 +97,9 @@ export function McpAccountBlock({
         </>
     )
 }
+
+/** "SR" for "sam.rivera@example.com" and for "Sam Rivera". */
+const initialsOf = (account: string) => getInitials(account.split("@")[0].replace(/[._-]+/g, " "))
 
 /** The viewer's sign-in, which says when an attempt has worked. */
 function useSignIn(onSignedIn: (() => void) | undefined) {
@@ -119,12 +118,10 @@ function useSignIn(onSignedIn: (() => void) | undefined) {
 /** The viewer's own sign-in: signed in, expired, or not yet. */
 function YourSignIn({
     endpoint,
-    name,
     refused,
     onSignedIn,
 }: {
     endpoint: MCPEndpoint
-    name: string
     refused: boolean
     onSignedIn?: () => void
 }) {
@@ -137,31 +134,47 @@ function YourSignIn({
         onSelect: () => (ready ? void signOut(endpoint) : signIn(endpoint)),
         busy: Boolean(endpoint.id) && pendingId === endpoint.id,
     }
+    const button = (
+        <LoadingButton variant="ghost" size="sm" loading={action.busy} onClick={action.onSelect}>
+            {action.label}
+        </LoadingButton>
+    )
+    const label = t("entityUi.mcpAccount.yourSignIn")
+    if (!own && !error)
+        return (
+            <div className={cn("flex min-w-0 flex-col", PART.labelGap)}>
+                <GroupLabel>{label}</GroupLabel>
+                <div className="flex min-w-0 items-center rounded-md bg-muted pr-1">
+                    <div className="min-w-0 flex-1">
+                        <EmptyRow icon={<SignInIcon />}>
+                            {t("entityUi.mcpAccount.notSignedInYet")}
+                        </EmptyRow>
+                    </div>
+                    {button}
+                </div>
+            </div>
+        )
     const end: ListRowEnd = error
         ? {kind: "error", text: error, action}
-        : {
-              kind: "action",
-              ...action,
-              badge:
-                  own && !ready
-                      ? {
-                            kind: "status",
-                            tone: "warning",
-                            label: t("entityUi.mcpAccount.expired"),
-                        }
-                      : undefined,
-          }
+        : ready
+          ? {kind: "action", ...action}
+          : {
+                kind: "control",
+                node: (
+                    <span className="flex items-center gap-1">
+                        <span className={cn("text-muted-foreground", PART.rowValue)}>
+                            {t("entityUi.mcpAccount.expired")}
+                        </span>
+                        {button}
+                    </span>
+                ),
+            }
     return (
-        <ListGroup
-            label={{
-                children: t("entityUi.mcpAccount.yourSignIn"),
-                help: t("entityUi.mcpAccount.yourSignInNote", {name}),
-            }}
-        >
+        <ListGroup label={{children: label}}>
             <ListRow
                 mark={
                     <IconTile>
-                        {own?.account_name ? getInitials(own.account_name) : <UserIcon />}
+                        {own?.account_name ? initialsOf(own.account_name) : <SignInIcon />}
                     </IconTile>
                 }
                 title={
@@ -185,26 +198,25 @@ function YourToken({endpoint, onSignedIn}: {endpoint: MCPEndpoint; onSignedIn?: 
     const value = token.trim()
     return (
         <Field label={label} htmlFor={id} error={error}>
-            <div className="flex items-start gap-1">
-                <div className="min-w-0 flex-1">
-                    <SecretField
-                        id={id}
-                        value={token}
-                        onChange={setToken}
-                        placeholder={label}
-                        aria-invalid={error ? true : undefined}
-                        aria-describedby={error ? `${id}-error` : undefined}
-                    />
-                </div>
-                <LoadingButton
-                    variant="ghost"
-                    disabled={!value}
-                    loading={Boolean(endpoint.id) && pendingId === endpoint.id}
-                    onClick={() => void signInWithToken(endpoint, value)}
-                >
-                    {t("common.save")}
-                </LoadingButton>
-            </div>
+            <SecretField
+                id={id}
+                value={token}
+                onChange={setToken}
+                placeholder={label}
+                aria-invalid={error ? true : undefined}
+                aria-describedby={error ? `${id}-error` : undefined}
+                trailing={
+                    <LoadingButton
+                        variant="ghost"
+                        size="sm"
+                        disabled={!value}
+                        loading={Boolean(endpoint.id) && pendingId === endpoint.id}
+                        onClick={() => void signInWithToken(endpoint, value)}
+                    >
+                        {t("common.save")}
+                    </LoadingButton>
+                }
+            />
         </Field>
     )
 }

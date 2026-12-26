@@ -17,7 +17,7 @@ import {
 } from "./pageContext"
 
 /**
- * The page part the person removed with "Remove the context", by its key. It counts only on the
+ * The page part the person removed with "Remove from context", by its key. It counts only on the
  * page it was removed on: another page shows its chip again.
  */
 export const removedPagePartAtom = atom<string | null>(null)

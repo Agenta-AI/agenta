@@ -116,6 +116,7 @@ export {
 export {ClearSearchButton} from "./controls/clear-search-button"
 export {EmptyBlock, type BlockAction, type EmptyBlockProps} from "./feedback/empty-block"
 export {ErrorBlock, type ErrorBlockProps} from "./feedback/error-block"
+export {LoadErrorBanner, type LoadErrorBannerProps} from "./feedback/load-error-banner"
 export {LoadErrorRow, type LoadErrorRowProps} from "./feedback/load-error-row"
 export {Banner, type BannerAction, type BannerProps, type BannerTone} from "./feedback/banner"
 export {RowBadgeView, type BadgeTone, type RowBadge} from "./feedback/row-badge"

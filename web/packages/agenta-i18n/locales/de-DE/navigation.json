@@ -74,7 +74,7 @@
     "settings.integrationsLabel": "Integrationen",
     "settings.license": "Lizenz",
     "settings.llms": "KI-Anbieter",
-    "settings.mcpEndpoints": "MCPs",
+    "settings.mcpEndpoints": "MCP-Server",
     "settings.organization": "Zugriff & Sicherheit",
     "settings.organizationGeneral": "Organisationen",
     "settings.preferences": "Voreinstellungen",

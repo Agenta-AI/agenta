@@ -103,7 +103,7 @@ const renderedValue = (binding: MCPCredentialBinding, secret: string): string =>
 }
 
 /**
- * What the relay sends, with the secret masked: `Authorization: Basic ••••`, or
+ * The value the relay sends, with the secret masked: `Basic ••••` for a header, or
  * `?exaApiKey=••••`. Null while the binding has no name, because nothing is sent then, and
  * for a url binding, whose address the screen shows instead.
  */
@@ -111,7 +111,7 @@ export function credentialBindingPreview(binding: MCPCredentialBinding): string 
     const name = binding.kind === "url" ? "" : (binding.name?.trim() ?? "")
     if (!name) return null
     const value = renderedValue(binding, MASKED_CREDENTIAL)
-    return binding.kind === "query" ? `?${name}=${value}` : `${name}: ${value}`
+    return binding.kind === "query" ? `?${name}=${value}` : value
 }
 
 /**
