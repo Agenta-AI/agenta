@@ -263,6 +263,25 @@ describe("per-step output budget", () => {
     );
   });
 
+  it.each(["AGENTA_RUNNER_OUTPUT_MAX_BYTES", "AGENTA_RUNNER_OUTPUT_MAX_TURN_BYTES"])(
+    "charges every piece of a command's streamed output in full (%s)",
+    (limit) => {
+      vi.stubEnv(limit, "16384");
+      const exceeded = vi.fn();
+      const run = createSandboxAgentOtel({ emitSpans: false, onOutputLimit: exceeded });
+      run.handleUpdate(toolCall("exec-1"));
+      // Pieces of the same size: the tracer joins them, so 100 of them hold ~100 KB.
+      for (let i = 0; i < 100; i++) {
+        run.handleUpdate({
+          sessionUpdate: "tool_call_update",
+          toolCallId: "exec-1",
+          _meta: { terminal_output_delta: { data: "x".repeat(1000), terminal_id: "exec-1" } },
+        });
+      }
+      expect(exceeded).toHaveBeenCalledTimes(1);
+    },
+  );
+
   it("records the final result of a tool that streamed many progress copies", () => {
     vi.stubEnv("AGENTA_RUNNER_OUTPUT_MAX_BYTES", "65536");
     const exceeded = vi.fn();

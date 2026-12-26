@@ -1898,8 +1898,9 @@ export async function runTurn(
       // Codex may leave its shell child running inside the sandbox we are about to park (codex-acp
       // 2.18.0 kills it on cancel, 2.8.0 did not); Pi and Claude kill theirs. Reap it here, never
       // in the bridge: the Codex shell is a child of a vendored Rust binary the JS bridge holds no
-      // pid for, and a bridge patch would ship only through a Daytona snapshot rebuild. This cleanup is best effort; the stopped TTL bounds
-      // leftovers without changing the harness-confirmed park and continuity decision.
+      // pid for, and a bridge patch would ship only through a Daytona snapshot rebuild. This cleanup
+      // is best effort; the stopped TTL bounds leftovers without changing the harness-confirmed park
+      // and continuity decision.
       if (cancel.settled && plan.acpAgent === "codex") {
         let reapError: unknown;
         const reap = await reapLeakedExecChildren({
