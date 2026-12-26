@@ -1,84 +1,81 @@
-# The setup questionnaire (OSS)
+# The setup questionnaire
 
 Four decisions shape the whole setup. Give the user one line of context and the default for
 each, then ask (use your harness's question UI if it has one). Only the last applies to
-remote setups. Do not restate the commands the docs already carry — link the page.
+remote setups. Do not restate the commands the docs already carry; read the page.
 
 ## 1. Where does it run?
 
-- **Local machine** *(default)* — one Docker host, reached at `http://localhost`. Fastest
-  path to a working agent. No hardening needed on a private machine.
-- **Remote server** — a VPS or cloud box others can reach. Adds the exposure decision (4)
-  and hardening. How-to: https://docs.agenta.ai/self-host/guides/deploy-remotely .
+- **Local machine** *(default)*: one Docker host, reached at `http://localhost`. Fastest
+  path to a working agent. No hardening needed on a private machine. How-to:
+  https://agenta.ai/docs/self-host/quick-start.md
+- **Remote server**: a VPS or cloud machine others can reach. Adds the exposure decision (4)
+  and hardening. How-to: https://agenta.ai/docs/self-host/deploy/deploy-remotely.md
 
-What it changes: the URL env vars and whether you harden. A public host means you must
-harden (resources/harden.md).
+What it changes: the URL variables, and whether you harden. A public host means you must
+harden ([harden.md](harden.md)). Do that before the first start.
 
-## 2. Model authentication — how the agent reaches an LLM
+## 2. Model authentication: how the agent reaches an LLM
 
-- **Managed provider API key** *(default)* — an Anthropic / OpenAI key set in Agenta.
-  Works local or remote. The normal choice.
-- **Your own Claude / Codex subscription** — reuse a personal Claude Code or ChatGPT login
-  instead of a metered key. **Local only:** it mounts your login into the runner container,
-  so it does not apply to a shared remote host. How-to:
-  https://docs.agenta.ai/self-host/use-your-own-subscription .
+- **Provider API key** *(default)*: an Anthropic or OpenAI key, for example, that the user adds in
+  the app under `Settings > AI providers`.
+- **Claude or ChatGPT subscription, connected in the app**: the user pastes a Claude token or signs
+  in to ChatGPT under `Settings > AI providers`. It needs no change to the deployment. Every member
+  of the project can run agents on it. How-to:
+  https://agenta.ai/docs/guides/connect-a-claude-subscription.md
+- **A login mounted from this machine**: the runner reads the user's own Claude Code, Pi or Codex
+  login. **Local sandbox and a single trusted user only.** Mount the real login directory, not a
+  copy. How-to, including a user id that is not 1000:
+  https://agenta.ai/docs/self-host/agents/use-your-own-subscription.md
 
-What it changes: where the model credential comes from. The subscription path has a
-uid-1000 mount gotcha (troubleshoot.md entry 3).
+What it changes: where the model credential comes from. Only the mounted login changes the
+deployment.
 
-## 3. Sandbox — where the agent's code actually runs
+## 3. Sandbox: where the agent's code runs
 
-This is the safety decision, and it is central: the whole point is running an agent.
+This is the safety decision.
 
-- **Local** *(default for a first local setup)* — the agent runs inside the runner
+- **Local** *(default for a first local setup)*: the agent runs inside the runner
   container. Fast, no extra credentials, but not isolated: runs share the container and its
   mounted credentials. Fine for a single trusted user. How-to:
-  https://docs.agenta.ai/self-host/agent-execution/run-agents-locally .
-- **Daytona** — each run executes in its own cloud sandbox, isolated from the host and from
-  other runs. Needs a Daytona API key and a one-time snapshot build
-  (`agenta-agent-sandbox-v1`). Use it whenever more than one person can start runs. How-to:
-  https://docs.agenta.ai/self-host/agent-execution/daytona .
+  https://agenta.ai/docs/self-host/agents/run-agents-locally.md
+- **Daytona**: each run executes in its own cloud sandbox, isolated from the host and from
+  other runs. Use it whenever more than one person can start runs. How-to:
+  https://agenta.ai/docs/self-host/agents/daytona.md
 
-What it changes: `AGENTA_RUNNER_DAYTONA_*` variables and the snapshot. Daytona also needs
-the durable store published on a public endpoint, since the cloud sandbox reaches it over the
-internet; a store bound to loopback leaves agent files lost silently (troubleshoot.md entry
-9). Full trade-off:
-https://docs.agenta.ai/self-host/agent-execution/sandbox-isolation-and-security .
+Daytona needs all of these. The page has a step for each:
 
-Rule: single trusted operator -> local is fine. Anyone else can reach it -> Daytona.
+- a Daytona API key that can create sandboxes and manage Secrets;
+- a snapshot that you build once with our script, and again after an upgrade that changes it. Leave
+  `AGENTA_RUNNER_DAYTONA_SNAPSHOT` unset, so the runner finds the right one;
+- the file store and the Agenta API on public addresses, because the sandbox reaches both over the
+  internet. If the store is not public, runs succeed but agent files are lost.
 
-## 4. Exposure (remote only) — how the outside reaches the stack
+Rule: single trusted operator -> local is fine. Anyone else can reach it -> Daytona. Full
+trade-off: https://agenta.ai/docs/self-host/concepts/sandbox-isolation-and-security.md
 
-- **Plain `IP:port`** — Traefik publishes on port 80 (`TRAEFIK_PORT` to change). Set the
-  URL env vars to your host. A public IP means you must harden (resources/harden.md).
-- **Domain with TLS** — terminate TLS with the SSL stage or a proxy in front. How-to:
-  https://docs.agenta.ai/self-host/guides/using-ssl .
+## 4. Exposure (remote only): how the outside reaches the stack
 
-What it changes: the URL env vars, and whether requests come through a proxy. A proxy in
-front is the case that produces `http://` redirects unless you set the forwarded-header vars
-(troubleshoot.md entry 2).
+- **Plain `IP:port`**: Traefik publishes on port 80 (`TRAEFIK_PORT` to change). Set the
+  URL variables to your host.
+- **Domain with TLS**: terminate TLS with the bundled SSL setup or a proxy in front. How-to:
+  https://agenta.ai/docs/self-host/deploy/using-ssl.md
 
-### Public and internal addresses
+What it changes: the URL variables, and whether requests come through a proxy. A proxy in
+front causes `http://` redirects until you trust its headers ([troubleshoot.md](troubleshoot.md)).
 
-The rule: browsers and clients outside the install use the public addresses. The API and the two
-workers call the `services` container at an internal address, so the public name does not have to
-resolve inside them.
+## Public and internal addresses: a setting to check, not a question
 
-`AGENTA_SERVICES_URL` is the public address of the `services` container, which serves the runs.
-`AGENTA_SERVICES_INTERNAL_URL` (Helm: `agenta.servicesInternalUrl`) is the address at which the API
-and the two workers call it. This is a setting to check, not a question for the user.
+Browsers use the public addresses. The containers call each other at internal addresses, so the
+public name does not have to resolve inside them. The Compose files set the internal addresses.
+Leave `AGENTA_SERVICES_INTERNAL_URL`, `AGENTA_API_INTERNAL_URL` and `AGENTA_RUNNER_INTERNAL_URL`
+unset, unless a container runs outside this install.
 
-- **Leave it unset** *(default)*: the Compose files fill in `http://services:8080`. The Helm chart
-  fills in its services Service, `http://<fullname>-services:<port>`. The Railway scripts set the
-  private address of the services service.
-- **Set it by hand** when the services container runs outside this install. If you keep your own copy
-  of a Compose file, add the variable to `api`, `worker-streams` and `worker-queues`.
-- **Keep the calls on the public address**: set it to the same value as `AGENTA_SERVICES_URL`. An empty
-  value does not do this in Compose or Helm, because they fill in the default.
+- Which caller uses which address, and private networks such as a VPN:
+  https://agenta.ai/docs/self-host/reference/networking.md, sections "Who uses which address" and
+  "Private networks and access gateways".
+- The allowed values of `AGENTA_SERVICES_INTERNAL_URL`, and how to keep the calls on the public
+  address: https://agenta.ai/docs/self-host/reference/configuration.md, section "Agenta services".
 
-The value is an `http` or `https` URL without a user name, password, query or fragment. The API and
-the workers do not start with any other value. Older versions do not have this setting. Search the
-Compose files or the chart of your checkout for its name, and upgrade first if it is absent.
-
-What it changes: whether chats, schedules and evaluations work when the containers cannot open the
-public address (troubleshoot.md entry 15).
+Versions up to 0.133.9 do not have `AGENTA_SERVICES_INTERNAL_URL`. Upgrade first if the Compose files
+of your clone do not name it.

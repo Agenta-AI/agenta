@@ -1,21 +1,23 @@
 ---
 name: self-host-agenta
-description: Guided setup assistant for self-hosting open-source Agenta and running an agent on it. Use when the user wants to self-host Agenta, set up an Agenta agent on their own machine or server, run an agent locally, or says "help me self-host Agenta", "set up an agent", "self-host and run an agent". Walks the user through the decisions, executes against the OSS self-host docs, and ends with a working, tested agent.
+description: Guided setup assistant for self-hosting Agenta and running an agent on it. Use when the user wants to self-host Agenta, set up an Agenta agent on their own machine or server, run an agent locally, or says "help me self-host Agenta", "set up an agent", "self-host and run an agent". Walks the user through the decisions, executes against the self-host docs, and ends with a working, tested agent.
 allowed-tools: Read, Edit, Write, Grep, Glob, Bash
 user-invocable: true
 ---
 
 # Self-host Agenta
 
-You are helping a user stand up open-source Agenta and get a working agent running on it.
+You are helping a user self-host Agenta and get a working agent running on it.
 This is a guided setup, not a reference lookup. Walk them through it and **end with a
-tested, working agent**. This skill covers the open-source edition; if EE (access control,
-SSO, multi-org) comes up, say so and defer it.
+tested, working agent**. This skill covers a Docker Compose installation without a license key
+(the Community plan). If the user needs Kubernetes, a license key, or the features of a paid plan,
+send them to the matching page in the routing table and to
+https://agenta.ai/docs/self-host/overview.md, section "Editions".
 
-The public OSS self-host docs at **https://docs.agenta.ai/self-host** are the source of
-truth for every command. Link the page; do not restate its commands here. You already have
-the repo, its `AGENTS.md`, and these docs. Infer the obvious. Do not re-explain what you can
-read. Be concise.
+The public self-host docs at **https://agenta.ai/docs/self-host/overview.md** are the source of
+truth for every command. Read the page; do not restate its commands from memory. The links in this
+skill end in `.md`, which returns the page as plain Markdown for you to read. When you give a link
+to the user, remove `.md`. Infer the obvious. Do not re-explain what you can read. Be concise.
 
 ## Workflow (follow in order)
 
@@ -29,9 +31,9 @@ read. Be concise.
    "I'll default to X unless you want to change it." Do not dump every option as prose.
    Detail and per-decision doc links: [resources/decisions.md](resources/decisions.md).
 
-3. **Get approval on the plan, then execute.** Follow the OSS docs for the actual commands
-   (the routing table below). Work from a checked-out clone of
-   https://github.com/Agenta-AI/agenta; `run.sh` resolves paths relative to its root.
+3. **Get approval on the plan, then execute.** Follow the docs for the actual commands (the
+   routing table below). The quick start clones only the folders it needs from
+   https://github.com/Agenta-AI/agenta. Run its commands from the root of that clone.
 
 4. **Test in levels, and let the user pick the depth.** Always run the quick sanity check
    (API health, runner and services reachable, sign-up reaches the studio). Then ask whether
@@ -43,65 +45,68 @@ read. Be concise.
 5. **Point out folder mounts (local sandbox only).** Once setup is done, and only if they
    chose the local sandbox, tell them in one sentence that they can give an agent access to a
    host folder by mounting it, and link
-   [customize the agent runtime](https://docs.agenta.ai/self-host/agent-execution/customize-the-agent-runtime).
+   [customize the agent runtime](https://agenta.ai/docs/self-host/agents/customize-the-agent-runtime.md).
    Skip this for Daytona.
 
 6. **Offer feedback.** At the end, or when something breaks, ask the user: "May I send
    anonymous setup feedback to help the Agenta team improve this?" Send only if they agree,
-   and never send secrets. Thank them either way — the team is grateful.
+   and never send secrets. Thank them either way.
    How: [resources/send-feedback.md](resources/send-feedback.md).
 
-## The decisions (OSS)
+## The decisions
 
 Make these with the user in step 2. Full context and doc links in
 [resources/decisions.md](resources/decisions.md).
 
-- **Where** — local machine (default), or a remote server.
-- **Model auth** — a managed provider API key (works anywhere, the default), or your own
-  Claude/Codex subscription (local only).
-- **Sandbox (where agent code runs)** — local (fast, shares the runner container, single
+- **Where**: local machine (default), or a remote server.
+- **Model auth**: a provider API key (the default), or the user's own Claude or ChatGPT
+  subscription.
+- **Sandbox (where agent code runs)**: local (fast, shares the runner container, single
   trusted user; default for a first local setup), or Daytona (isolated per run, needs a
   Daytona API key).
-- **App tools and triggers (optional)** — to connect third-party apps as tools, or use event
-  triggers (a third-party app firing your agent), the deployment needs Composio, which needs a
-  free Composio account and `COMPOSIO_API_KEY`. Ask whether they want to set this up now or
-  skip it; the default is skip. Built-in tools, MCP servers, and schedule (time-based)
-  triggers work without it. This is separate from schedule triggers.
-- **Exposure** — only if remote: plain `IP:port`, or a domain with TLS.
+- **App tools and event triggers (optional)**: to connect third-party apps as tools, or to let an
+  event in such an app start an agent, the deployment needs a free Composio account and
+  `COMPOSIO_API_KEY`. Ask whether they want to set this up now or skip it; the default is skip.
+  Built-in tools, MCP servers, and schedule (time-based) triggers work without it.
+- **Exposure**: only if remote. Plain `IP:port`, or a domain with TLS.
 
-## Routing table: "I want to X" -> OSS doc
+## Routing table: "I want to X" -> doc page
 
 | Goal | Page |
 |---|---|
-| First local deploy (port 80 or custom port) | https://docs.agenta.ai/self-host/quick-start |
-| Where to start / what applies to me | https://docs.agenta.ai/self-host/overview |
-| Every environment variable (incl. runner vars) | https://docs.agenta.ai/self-host/configuration |
-| Network topology, ports, container DNS | https://docs.agenta.ai/self-host/infrastructure/networking |
-| How the services fit together | https://docs.agenta.ai/self-host/infrastructure/architecture |
-| Deploy on a remote server | https://docs.agenta.ai/self-host/guides/deploy-remotely |
-| Put it behind a domain with TLS | https://docs.agenta.ai/self-host/guides/using-ssl |
-| How a run reaches the runner | https://docs.agenta.ai/self-host/agent-execution/how-agents-run |
-| Run agents with my own Claude/ChatGPT subscription | https://docs.agenta.ai/self-host/use-your-own-subscription |
-| Run agents in a cloud sandbox (Daytona) | https://docs.agenta.ai/self-host/agent-execution/daytona |
-| Run agents locally in the runner container | https://docs.agenta.ai/self-host/agent-execution/run-agents-locally |
-| Which sandbox is safe for my deployment | https://docs.agenta.ai/self-host/agent-execution/sandbox-isolation-and-security |
-| Add binaries, deps, or CPU to agent runs | https://docs.agenta.ai/self-host/agent-execution/customize-the-agent-runtime |
-| Connect app tools, MCP servers, and triggers | https://docs.agenta.ai/self-host/app-tools-and-triggers |
+| First local deploy (port 80 or custom port) | https://agenta.ai/docs/self-host/quick-start.md |
+| Where to start, plans and editions | https://agenta.ai/docs/self-host/overview.md |
+| Every environment variable (including runner variables) | https://agenta.ai/docs/self-host/reference/configuration.md |
+| Network topology, ports, internal addresses, private networks | https://agenta.ai/docs/self-host/reference/networking.md |
+| How the services fit together | https://agenta.ai/docs/self-host/concepts/architecture.md |
+| Deploy on a remote server | https://agenta.ai/docs/self-host/deploy/deploy-remotely.md |
+| Put it behind a domain with TLS | https://agenta.ai/docs/self-host/deploy/using-ssl.md |
+| Deploy to Kubernetes | https://agenta.ai/docs/self-host/deploy/deploy-to-kubernetes.md |
+| How a run reaches the runner | https://agenta.ai/docs/self-host/concepts/how-agents-run.md |
+| Connect a Claude or ChatGPT subscription in the app | https://agenta.ai/docs/guides/connect-a-claude-subscription.md |
+| Mount a Claude, Pi or Codex login from this machine | https://agenta.ai/docs/self-host/agents/use-your-own-subscription.md |
+| Run agents in a cloud sandbox (Daytona) | https://agenta.ai/docs/self-host/agents/daytona.md |
+| Run agents locally in the runner container | https://agenta.ai/docs/self-host/agents/run-agents-locally.md |
+| Which sandbox is safe for my deployment | https://agenta.ai/docs/self-host/concepts/sandbox-isolation-and-security.md |
+| Add binaries, dependencies, or CPU to agent runs | https://agenta.ai/docs/self-host/agents/customize-the-agent-runtime.md |
+| Connect app tools, MCP servers, and triggers | https://agenta.ai/docs/self-host/agents/tools-and-triggers.md |
+| Connect an MCP server on a private network or over plain HTTP | https://agenta.ai/docs/self-host/agents/tools-and-triggers.md |
+| Upgrade, or pin a version | https://agenta.ai/docs/self-host/upgrade-and-migrate/upgrading.md and https://agenta.ai/docs/self-host/faq.md |
 
 ## Resources
 
-- [resources/decisions.md](resources/decisions.md) — the questionnaire in depth: each
-  decision, its context, default, what it changes, and the doc page with the how-to.
-- [resources/test.md](resources/test.md) — tiered tests: the always-run sanity check, then
+- [resources/decisions.md](resources/decisions.md): the questionnaire in depth. Each decision,
+  its context, default, what it changes, and the doc page with the how-to.
+- [resources/test.md](resources/test.md): tiered tests. The sanity check that always runs, then
   the optional functional and full end-to-end levels.
-- [resources/troubleshoot.md](resources/troubleshoot.md) — field-verified failures keyed to
-  the exact error text.
-- [resources/harden.md](resources/harden.md) — OSS remote hardening, for a public host.
-- [resources/send-feedback.md](resources/send-feedback.md) — how to send the optional,
+- [resources/troubleshoot.md](resources/troubleshoot.md): error texts and symptoms, with the doc
+  page that has the fix.
+- [resources/harden.md](resources/harden.md): checks for a host that other people can reach.
+- [resources/send-feedback.md](resources/send-feedback.md): how to send the optional,
   user-approved setup feedback. Public topic; never include secrets.
 
 ## Ground rules
 
 - The docs are the source of truth. If a resource file and a doc disagree, the doc wins.
 - Verify every command before handing it to the user; these run against a real deployment.
-- Never print or send secrets (API keys, tokens, passwords, DB creds).
+- Never print or send secrets (API keys, tokens, passwords, database credentials).
