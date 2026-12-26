@@ -10,7 +10,8 @@ type Step = { bytes: number; events: number; snapshot: number };
  * A running tool resends its whole output so far on every progress update and only the last copy
  * is kept, so a progress update is charged only for the bytes it adds over its largest earlier
  * copy. An update that carries tool arguments is charged in full: the tracer records each new
- * set of arguments as its own event.
+ * set of arguments as its own event. So is a piece of a command's output that Codex streams: the
+ * tracer keeps every piece, not only the last one.
  * Counts wire bytes rather than claiming to measure heap use.
  * The transport has already decoded a single frame here; this is not a frame-size firewall.
  */
@@ -55,6 +56,7 @@ export function createOutputBudget(
             status?: unknown;
             type?: unknown;
             id?: unknown;
+            _meta?: { terminal_output_delta?: unknown };
           }
         | null
         | undefined;
@@ -78,6 +80,7 @@ export function createOutputBudget(
         acpToolId != null &&
         v.status !== "completed" &&
         v.status !== "failed" &&
+        v._meta?.terminal_output_delta === undefined &&
         !hasToolArgs(v.rawInput);
       const charge = progress ? Math.max(0, size - step.snapshot) : size;
 

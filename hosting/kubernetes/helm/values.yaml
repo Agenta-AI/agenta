@@ -123,6 +123,8 @@ agenta:
   # fails the install if any of the three resolves to empty — that catches
   # the common "ingress disabled, URLs not set" misconfiguration as well as
   # partial overrides (e.g. setting only webUrl with ingress disabled).
+  #
+  # servicesInternalUrl: ""              # AGENTA_SERVICES_INTERNAL_URL; empty uses the services Service
 
   # ================================================================ #
   # Agenta — Secrets (REPLACE in production!)
