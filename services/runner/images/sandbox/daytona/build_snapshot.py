@@ -87,7 +87,7 @@ PI_ACP_UPDATE_CHECK_GATE = (
 # runner image applies (D-008 amendment). Both matter: without the pin, model sets diverge;
 # without the patch, a Daytona Codex run silently keeps COLD tool approvals while a local run
 # parks warm. Keep this version in agreement with the runner image.
-CODEX_ACP_VERSION = "2.8.0"
+CODEX_ACP_VERSION = "2.18.0"
 CODEX_ACP_PACKAGE_JSON = f"{PI_ACP_INSTALL_DIR}/codex/node_modules/@agentclientprotocol/codex-acp/package.json"
 # The Codex package ships a voice host (about 51 MB) for in-app voice, which an ACP run never
 # starts. The snapshot drops it to stay under the size budget.
