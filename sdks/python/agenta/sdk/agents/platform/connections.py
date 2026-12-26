@@ -76,20 +76,21 @@ _CLAUDE_ALIASES: Set[str] = {alias.lower() for alias in CLAUDE_MODEL_ALIASES}
 
 
 def _build_catalog_provider_index() -> Dict[str, str]:
-    """Invert ``supported_llm_models`` to ``{model_id: provider}`` for unambiguous ids only.
+    """Invert the supported and retired lists to ``{model_id: provider}``, unambiguous ids only.
 
     A model id offered by more than one provider (e.g. the same open-weight model on two
     gateways) is dropped: inference must never guess between providers. Both the bare id and any
     provider-prefixed form map to the same provider so either spelling resolves.
     """
-    from agenta.sdk.utils.assets import supported_llm_models
+    from agenta.sdk.utils.assets import retired_llm_models, supported_llm_models
 
     owners: Dict[str, Set[str]] = {}
-    for provider, models in supported_llm_models.items():
-        for entry in models:
-            bare = entry.split("/", 1)[1] if "/" in entry else entry
-            for key in {entry.lower(), bare.lower()}:
-                owners.setdefault(key, set()).add(provider)
+    for catalog in (supported_llm_models, retired_llm_models):
+        for provider, models in catalog.items():
+            for entry in models:
+                bare = entry.split("/", 1)[1] if "/" in entry else entry
+                for key in {entry.lower(), bare.lower()}:
+                    owners.setdefault(key, set()).add(provider)
     return {key: next(iter(prov)) for key, prov in owners.items() if len(prov) == 1}
 
 
@@ -106,8 +107,8 @@ def infer_provider_from(model: ModelRef) -> Optional[str]:
        live outside any model catalog, so they can only be matched by name.
     2. The ``claude-*`` structural prefix — Anthropic's dated-id naming convention, which resolves
        newer ids the shared catalog has not been updated with yet.
-    3. The shared ``supported_llm_models`` catalog — every other known model id, when it maps to
-       exactly one provider.
+    3. The shared ``supported_llm_models`` and ``retired_llm_models`` lists — every other known
+       model id, when it maps to exactly one provider.
 
     Returns ``None`` for an unknown or cross-provider-ambiguous id, which then fails loud (F-017)
     rather than resolving mis-credentialed.

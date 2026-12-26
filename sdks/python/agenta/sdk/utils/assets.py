@@ -5,7 +5,8 @@ from litellm import cost_calculator
 
 # A model is listed here once its provider still serves it. Ids whose provider has already
 # retired them are removed, because the picker offering a dead model only buys the user a failed
-# call.
+# call. Move a removed id to `retired_llm_models` below, so that saved prompts still find their
+# provider.
 #
 # Cost metadata comes from litellm's table, and litellm 1.92.0 (the version this SDK pins) has no
 # pricing for a handful of the OpenRouter, Together AI, and MiniMax ids below. Gateways add models
@@ -123,27 +124,11 @@ supported_llm_models = {
         "gpt-5.2-pro",
         "gpt-5.2",
         "gpt-5.1",
-        "gpt-5-pro",
-        "gpt-5-mini",
-        "gpt-5-nano",
         "gpt-5-chat",
-        "gpt-5",
-        "o4-mini",
-        "o3-pro",
-        "o3",
-        "o3-mini",
-        "o1-pro",
-        "o1",
-        "gpt-4.1-nano",
         "gpt-4.1-mini",
         "gpt-4.1",
-        "gpt-4-turbo",
         "gpt-4o-mini",
         "gpt-4o",
-        "gpt-4-1106-preview",
-        "gpt-4",
-        "gpt-3.5-turbo-1106",
-        "gpt-3.5-turbo",
         "gpt-6.3-astra",
     ],
     # Set by audit_provider_models.py on 2026-12-25: the 10 most used OpenRouter models with
@@ -208,6 +193,33 @@ supported_llm_models = {
         "xai/grok-4.3",
         "xai/grok-4.20-0309-reasoning",
         "xai/grok-4.20-0309-non-reasoning",
+    ],
+}
+
+# Ids that no picker offers, because their provider has shut them down. Saved prompts, evaluators
+# and agents can still name one without a connection. This list gives them the provider, so the
+# call uses the right key and the user sees the provider's own error, not a missing-key error.
+retired_llm_models = {
+    "openai": [
+        # Shut down on 2026-12-11.
+        "gpt-5",
+        "gpt-5-mini",
+        "gpt-5-nano",
+        "gpt-5-pro",
+        "o3",
+        "o3-pro",
+        # Shut down on 2026-10-23.
+        "o4-mini",
+        "o3-mini",
+        "o1",
+        "o1-pro",
+        "gpt-4.1-nano",
+        "gpt-4",
+        "gpt-4-turbo",
+        "gpt-4-1106-preview",
+        "gpt-3.5-turbo",
+        # Shut down on 2026-09-28.
+        "gpt-3.5-turbo-1106",
     ],
 }
 
@@ -333,6 +345,7 @@ model_metadata = _build_model_metadata()
 
 model_to_provider_mapping = {
     model: provider
-    for provider, models in supported_llm_models.items()
+    for catalog in (retired_llm_models, supported_llm_models)
+    for provider, models in catalog.items()
     for model in models
 }
