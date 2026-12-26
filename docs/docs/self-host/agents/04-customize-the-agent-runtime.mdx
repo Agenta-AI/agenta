@@ -152,8 +152,9 @@ it.
      services/runner
    ```
 
-4. Point the `runner` service at your image with a Compose override file
-   (`docker-compose.override.yml`), then recreate it:
+4. Point the `runner` service at your image with a Compose override file. `run.sh` loads
+   `hosting/docker-compose/oss/docker-compose.gh.runner.local.yml` by itself (with `--ssl`, name it
+   `docker-compose.gh.ssl.runner.local.yml`). Then run your `run.sh` command again:
 
    ```yaml
    services:
@@ -172,7 +173,7 @@ it.
 
 ### Add folders
 
-Mount the folder into the runner container with a Compose override. For example, to let agents work
+Mount the folder into the runner container with the same Compose override file. For example, to let agents work
 on a repository checkout that lives on the host:
 
 ```yaml

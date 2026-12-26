@@ -49,7 +49,7 @@ Daytona needs all of these. The page has a step for each:
 - a snapshot that you build once with our script, and again after an upgrade that changes it. Leave
   `AGENTA_RUNNER_DAYTONA_SNAPSHOT` unset, so the runner finds the right one;
 - the file store and the Agenta API on public addresses, because the sandbox reaches both over the
-  internet. If the store is not public, runs succeed but agent files are lost.
+  internet. If the store is not public, agent files are lost or tool calls fail.
 
 Rule: single trusted operator -> local is fine. Anyone else can reach it -> Daytona. Full
 trade-off: https://agenta.ai/docs/self-host/concepts/sandbox-isolation-and-security.md
@@ -77,5 +77,6 @@ unset, unless a container runs outside this install.
 - The allowed values of `AGENTA_SERVICES_INTERNAL_URL`, and how to keep the calls on the public
   address: https://agenta.ai/docs/self-host/reference/configuration.md, section "Agenta services".
 
-Versions up to 0.133.9 do not have `AGENTA_SERVICES_INTERNAL_URL`. Upgrade first if the Compose files
-of your clone do not name it.
+Versions up to 0.133.9 do not have `AGENTA_SERVICES_INTERNAL_URL`. The app shows its version next to
+`Settings`. The Compose files and the images must both be newer than 0.133.9. A new Compose file with
+older images sets the variable, but nothing reads it.

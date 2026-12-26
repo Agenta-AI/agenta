@@ -22,7 +22,7 @@ Sections 1 to 4 are one pull request in this repository. Sections 2 and 3 can ru
 ## 3. Published pages
 
 - [x] 3.1 Change the command in the four READMEs, `sdks/python/README.md`, and the two self-host docs pages.
-- [ ] 3.2 Change it in `SelfHost.astro` (the visible text and the copied text), `productSelfHost.ts` and the blog post. Check both website terminals at phone width, because the new command is longer.
+- [x] 3.2 Change it in `SelfHost.astro` (the visible text and the copied text), `productSelfHost.ts` and the blog post. Check both website terminals at phone width, because the new command is longer.
 - [x] 3.3 Correct the `POSTGRES_PORT` step and the text above it in `docs/docs/self-host/deploy/01-deploy-remotely.mdx`.
 - [x] 3.4 Change the Docker Compose tab in `productSelfHost.ts` to match the quick start: the number of keys and the `run.sh` command.
 - [x] 3.5 Change the Daytona snapshot version from 8 to 10 in `agents/02-daytona.mdx` and `reference/01-configuration.mdx`. In `02-daytona.mdx`, add `git sparse-checkout add services/runner` before the build command, because the quick start clone does not contain the script. In `hosting/`, remove version 4 from the comments in the four example env files, delete the sample line in `kubernetes/helm/values.yaml`, and change `README.md` to say that the runner finds the snapshot without a setting.
@@ -30,8 +30,8 @@ Sections 1 to 4 are one pull request in this repository. Sections 2 and 3 can ru
 
 ## 4. Test
 
-- [ ] 4.1 Install the skill from the branch into an empty folder without prompts. Confirm that it is the only skill there.
-- [ ] 4.2 Start a coding agent with no other Agenta context, on a machine or container with no earlier Agenta stack. Let it set up Agenta with the skill and the docs, sign up, and run one agent. Fix what stops it, then remove the stack.
+- [x] 4.1 Install the skill from the branch into an empty folder without prompts. Confirm that it is the only skill there.
+- [x] 4.2 Start a coding agent with no other Agenta context, on a machine or container with no earlier Agenta stack. Let it set up Agenta with the skill and the docs, sign up, and run one agent. Fix what stops it, then remove the stack.
 
 ## 5. Retire `agenta-skills` (after section 4 is on `main`)
 

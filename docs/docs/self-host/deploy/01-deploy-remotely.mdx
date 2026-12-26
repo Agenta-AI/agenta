@@ -96,7 +96,7 @@ For more advanced settings like SSL, authentication, or custom ports, see our [c
 
 ## Step 3: Secure the Deployment
 
-The Compose file publishes PostgreSQL on `127.0.0.1` only, so other machines cannot reach it. The stack falls back to the credentials `username` / `password`, which are in our repository, when you do not set your own. The example env file sets most secret keys to the placeholder `replace-me`, and Agenta does not start until you replace them.
+The Compose file publishes PostgreSQL on `127.0.0.1` only, so other machines cannot reach it. The stack falls back to the credentials `username` / `password`, which are in our repository, when you do not set your own. The example env file sets most secret keys to the placeholder `replace-me`. Replace all of them. Agenta checks most of them when it starts, but it starts with `AGENTA_RUNNER_TOKEN=replace-me`, which anyone can read in our repository.
 
 :::warning Change these before the first start
 PostgreSQL applies `POSTGRES_USER` and `POSTGRES_PASSWORD` when it initializes its data volume. Setting them after the first start does not change an existing database.
@@ -117,7 +117,7 @@ AGENTA_RUNNER_TOKEN=<a random string>
 SUPERTOKENS_API_KEY=<a random hex string>
 ```
 
-If your env file has `POSTGRES_PORT=127.0.0.1:5432` from an older version of this guide, change it to `POSTGRES_PORT=5432`. The Compose file now adds the address itself, and Docker Compose stops with `invalid IP address` on the old form.
+If your env file has `POSTGRES_PORT=127.0.0.1:5432` from an older version of this guide, change it to `POSTGRES_PORT=5432`. The Compose file now adds the address itself, and with the old form `run.sh` stops with `Cannot resolve Compose configuration`.
 
 Generate each key with:
 

@@ -55,8 +55,8 @@ to the user, remove `.md`. Infer the obvious. Do not re-explain what you can rea
 
 ## The decisions
 
-Make these with the user in step 2. Full context and doc links in
-[resources/decisions.md](resources/decisions.md).
+Make these with the user in step 2. The first three and the last are
+explained in [resources/decisions.md](resources/decisions.md).
 
 - **Where**: local machine (default), or a remote server.
 - **Model auth**: a provider API key (the default), or the user's own Claude or ChatGPT
@@ -67,7 +67,9 @@ Make these with the user in step 2. Full context and doc links in
 - **App tools and event triggers (optional)**: to connect third-party apps as tools, or to let an
   event in such an app start an agent, the deployment needs a free Composio account and
   `COMPOSIO_API_KEY`. Ask whether they want to set this up now or skip it; the default is skip.
-  Built-in tools, MCP servers, and schedule (time-based) triggers work without it.
+  Built-in tools, MCP servers, and schedule (time-based) triggers work without it. Event triggers
+  also need a public `https` address for the API. How-to:
+  https://agenta.ai/docs/self-host/agents/tools-and-triggers.md
 - **Exposure**: only if remote. Plain `IP:port`, or a domain with TLS.
 
 ## Routing table: "I want to X" -> doc page
@@ -91,6 +93,7 @@ Make these with the user in step 2. Full context and doc links in
 | Add binaries, dependencies, or CPU to agent runs | https://agenta.ai/docs/self-host/agents/customize-the-agent-runtime.md |
 | Connect app tools, MCP servers, and triggers | https://agenta.ai/docs/self-host/agents/tools-and-triggers.md |
 | Connect an MCP server on a private network or over plain HTTP | https://agenta.ai/docs/self-host/agents/tools-and-triggers.md |
+| What Agenta sends as telemetry, and how to turn it off | https://agenta.ai/docs/self-host/reference/telemetry.md |
 | Upgrade, or pin a version | https://agenta.ai/docs/self-host/upgrade-and-migrate/upgrading.md and https://agenta.ai/docs/self-host/faq.md |
 
 ## Resources
