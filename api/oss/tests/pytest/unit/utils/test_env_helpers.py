@@ -10,6 +10,7 @@ import logging
 import os
 import subprocess
 import sys
+import traceback
 from uuid import uuid4
 
 import pytest
@@ -256,6 +257,92 @@ def test_validate_required_env_vars_passes_with_real_keys(monkeypatch):
     _configure_required_vars(monkeypatch)
 
     validate_required_env_vars()
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        None,
+        "",
+        "http://services:8080",
+        "http://agenta-services:80/",
+        "https://services.example.com/base",
+        "http://10.0.0.5:8080",
+        "http://[fd00::5]:8080",
+        # The public address counts as unset, so it is not checked.
+        "localhost/services/",
+    ],
+)
+def test_a_good_services_internal_url_starts(monkeypatch, value):
+    _configure_required_vars(monkeypatch)
+    monkeypatch.setattr(env.agenta, "services_url", "localhost/services")
+    monkeypatch.setattr(env.agenta, "services_internal_url", value)
+
+    validate_required_env_vars()
+
+
+@pytest.mark.parametrize(
+    ("value", "rule"),
+    [
+        ("http://user:marker@services:8080", "a user name or a password"),
+        ("http://marker@services:8080", "a user name or a password"),
+        ("http://services:8080?token=marker", "a query"),
+        ("http://services:8080/marker?", "a query"),
+        ("http://services:8080#marker", "a fragment"),
+        ("ftp://services:8080/marker", "http:// or https://"),
+        ("services:8080/marker", "http:// or https://"),
+        ("/", "http:// or https://"),
+        ("http://:8080/marker", "must contain a host"),
+        ("http://ser vices/marker", "a valid host"),
+        ("http://services\\marker", "a valid host"),
+        ("http://services:marker", "is not a valid URL"),
+        ("http://user:marker@services:port", "is not a valid URL"),
+        ("http://services:80\n80/marker", "is not a valid URL"),
+        ("http://services:99999/marker", "a port between 1 and 65535"),
+    ],
+)
+def test_a_bad_services_internal_url_stops_the_start(monkeypatch, caplog, value, rule):
+    _configure_required_vars(monkeypatch)
+    monkeypatch.setattr(env.agenta, "services_internal_url", value)
+
+    with caplog.at_level(logging.DEBUG), pytest.raises(RuntimeError) as raised:
+        validate_required_env_vars()
+
+    message = str(raised.value)
+    assert "AGENTA_SERVICES_INTERNAL_URL" in message
+    assert rule in message
+    shown = "".join(traceback.format_exception(raised.value)) + caplog.text
+    assert "marker" not in shown.replace(__file__, "")
+    assert raised.value.__context__ is None
+
+
+@pytest.mark.parametrize(
+    ("configured", "expected"),
+    [(None, None), ("", None), ("  ", None), (" http://a:1 ", "http://a:1")],
+)
+def test_an_empty_services_internal_url_counts_as_unset(configured, expected):
+    child_env = {
+        key: value
+        for key, value in os.environ.items()
+        if key != "AGENTA_SERVICES_INTERNAL_URL"
+    }
+    if configured is not None:
+        child_env["AGENTA_SERVICES_INTERNAL_URL"] = configured
+
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "from oss.src.utils.env import env; "
+            "print(repr(env.agenta.services_internal_url))",
+        ],
+        env=child_env,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+
+    assert result.stdout.strip().splitlines()[-1] == repr(expected)
 
 
 def test_unset_auth_and_crypt_keys_do_not_default_to_placeholder():

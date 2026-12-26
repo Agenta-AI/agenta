@@ -19,6 +19,7 @@ import httpx
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from agenta.sdk.agents import HarnessKind
+from agenta.sdk.utils.http_clients import async_runner_http_client
 from agenta.sdk.utils.logging import get_module_logger
 
 from oss.src.agent.config import runner_token, runner_url
@@ -176,9 +177,9 @@ def _status(
     )
 
 
-def _client() -> httpx.AsyncClient:
+def _client(base_url: str) -> httpx.AsyncClient:
     """The HTTP client for the runner hop; tests swap this for a mock transport."""
-    return httpx.AsyncClient(timeout=_TIMEOUT_SECONDS)
+    return async_runner_http_client(base_url, timeout=_TIMEOUT_SECONDS)
 
 
 async def fetch_subscription_status() -> SubscriptionStatusResponse:
@@ -191,7 +192,7 @@ async def fetch_subscription_status() -> SubscriptionStatusResponse:
         return _status(UNAVAILABLE)
 
     try:
-        async with _client() as client:
+        async with _client(base_url) as client:
             response = await client.get(
                 base_url.rstrip("/") + "/subscription-status",
                 headers={"Authorization": f"Bearer {token}"},

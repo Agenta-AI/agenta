@@ -75,6 +75,7 @@ import {
   type AcpPromptBlock,
 } from "./attachments.ts";
 import { describeCodexSubscriptionAuthFault } from "./codex-assets.ts";
+import { codexNoticeText, isCodexTurnFailure } from "./codex-frames.ts";
 import { driveAppendix } from "./platform-guidance.ts";
 import {
   agentMountAppendix,
@@ -883,6 +884,8 @@ export async function runTurn(
     // and, while it waits, lets only usage updates through (see `handleUpdate`).
     let coldPauseCancelSent = false;
     let coldPauseSettling = false;
+    // The last message codex-acp itself wrote: the reason, when the turn then fails.
+    let codexNotice: string | undefined;
     const pause = new PendingApprovalPauseController(() => {
       // Do NOT force-settle open tool calls here, at first pause. With concurrent approvals a
       // second gated call may still be in flight (its permission request lands a tick after the
@@ -1007,6 +1010,7 @@ export async function runTurn(
         ) {
           return;
         }
+        if (plan.acpAgent === "codex") codexNotice = codexNoticeText(update) ?? codexNotice;
         const codexMcpFailure = codexMcpStartupFailure(plan.harness, update);
         if (codexMcpFailure) {
           // Never as a tool call (it is synthetic), always as the notice. Skipped when the
@@ -1711,7 +1715,15 @@ export async function runTurn(
       Promise.race([
         pending.then(
           (value) => value,
-          (err) => (signal?.aborted ? CANCELLED : Promise.reject(err)),
+          (err) => {
+            if (signal?.aborted) return CANCELLED;
+            if (codexNotice && isCodexTurnFailure(err)) {
+              // A gateway refusal takes the folded-refusal path below, which strips its marker.
+              if (carriesGatewayRefusalMarker(codexNotice)) return { stopReason: "end_turn" };
+              throw new Error(codexNotice, { cause: err });
+            }
+            throw err;
+          },
         ),
         pause.signal.then(() => PAUSED),
         runLimitTripped.then(() => RUN_LIMIT_TRIPPED),
@@ -1883,11 +1895,12 @@ export async function runTurn(
           resolveColdPauseUsageSettleMs(),
         );
       }
-      // Codex leaves its shell child running inside the sandbox we are about to park; Pi and
-      // Claude kill theirs. Reap it here, never in the bridge: the Codex shell is a child of a
-      // vendored Rust binary the JS bridge holds no pid for, and a bridge patch would ship only
-      // through a Daytona snapshot rebuild. This cleanup is best effort; the stopped TTL bounds
-      // leftovers without changing the harness-confirmed park and continuity decision.
+      // Codex may leave its shell child running inside the sandbox we are about to park (codex-acp
+      // 2.18.0 kills it on cancel, 2.8.0 did not); Pi and Claude kill theirs. Reap it here, never
+      // in the bridge: the Codex shell is a child of a vendored Rust binary the JS bridge holds no
+      // pid for, and a bridge patch would ship only through a Daytona snapshot rebuild. This cleanup
+      // is best effort; the stopped TTL bounds leftovers without changing the harness-confirmed park
+      // and continuity decision.
       if (cancel.settled && plan.acpAgent === "codex") {
         let reapError: unknown;
         const reap = await reapLeakedExecChildren({
@@ -2007,7 +2020,8 @@ export async function runTurn(
         : undefined;
     // A harness that folded the gateway's refusal into its ANSWER rather than raising it.
     //
-    // OR28: Codex ends such a turn `end_turn` with the refusal as the assistant's only message,
+    // OR28: Codex reports the refusal as the assistant's only message. codex-acp 2.18.0 then
+    // rejects the prompt, which `racePrompt` turns back into this ending; 2.8.0 ended `end_turn`,
     // so the run was reported as a SUCCESS — HTTP 200, `stop_reason: end_turn`, the refusal
     // sitting in the transcript as if the model had said it. That is the worst of the three
     // harnesses: Pi and Claude at least fail. The marker the gateway stamps into every typed

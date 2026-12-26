@@ -349,3 +349,6 @@ e4bd75902cfcbaa16e0d3db5e3262b57b991b1ff:web/packages/agenta-entities/tests/fixt
 # Fake sample keys in the agent export scanner tests (PR 8981); the file now builds them at run time.
 68725d422c49cc2208a69a87c1ac65a0f298c39a:api/oss/tests/pytest/unit/agent_templates/test_export_scanner.py:generic-api-key:16
 68725d422c49cc2208a69a87c1ac65a0f298c39a:api/oss/tests/pytest/unit/agent_templates/test_export_scanner.py:slack-bot-token:19
+
+# URL fixture, not a credential, in the internal address tests of the SDK.
+b7bf38bd8f4494b58379f4e03c00b45dba30bb86:sdks/python/oss/tests/pytest/unit/test_http_clients.py:generic-api-key:64

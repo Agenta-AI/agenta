@@ -486,6 +486,8 @@ main() {
     agent_runner_host_ref='${{runner.RAILWAY_PRIVATE_DOMAIN}}'
     local agent_runner_url
     agent_runner_url="http://${agent_runner_host_ref}:8765"
+    local services_internal_url
+    services_internal_url='http://${{services.RAILWAY_PRIVATE_DOMAIN}}:8080'
 
     local seaweedfs_host_ref
     seaweedfs_host_ref='${{seaweedfs.RAILWAY_PRIVATE_DOMAIN}}'
@@ -532,6 +534,7 @@ main() {
         AGENTA_WEB_URL="https://${public_domain_ref}" \
         AGENTA_API_URL="https://${public_domain_ref}/api" \
         AGENTA_SERVICES_URL="https://${public_domain_ref}/services" \
+        AGENTA_SERVICES_INTERNAL_URL="$services_internal_url" \
         AGENTA_AUTH_KEY="$AGENTA_AUTH_KEY" \
         AGENTA_API_PRIVATE_PORT=8001 \
         AGENTA_ADMIN_KEY="$AGENTA_ADMIN_KEY" \
@@ -634,6 +637,7 @@ main() {
     set_vars worker-streams \
         AGENTA_WEB_URL="https://${public_domain_ref}" \
         AGENTA_SERVICES_URL="https://${public_domain_ref}/services" \
+        AGENTA_SERVICES_INTERNAL_URL="$services_internal_url" \
         AGENTA_AUTH_KEY="$AGENTA_AUTH_KEY" \
         AGENTA_CRYPT_KEY="$AGENTA_CRYPT_KEY" \
         POSTGRES_URI_CORE="$pg_async_core" \
@@ -649,6 +653,7 @@ main() {
     set_vars worker-queues \
         AGENTA_WEB_URL="https://${public_domain_ref}" \
         AGENTA_SERVICES_URL="https://${public_domain_ref}/services" \
+        AGENTA_SERVICES_INTERNAL_URL="$services_internal_url" \
         AGENTA_AUTH_KEY="$AGENTA_AUTH_KEY" \
         AGENTA_CRYPT_KEY="$AGENTA_CRYPT_KEY" \
         POSTGRES_URI_CORE="$pg_async_core" \

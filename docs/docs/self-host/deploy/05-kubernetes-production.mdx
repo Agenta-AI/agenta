@@ -330,18 +330,17 @@ With the `local` sandbox provider, agent code runs inside the runner pod. Evalua
 the services pod by default. A second switch limits which connections these two pods can open:
 
 ```yaml
-agenta:
-  apiInternalUrl: http://<fullname>-api:8000
 networkPolicy:
   enabled: true
   egress:
     enabled: true
 ```
 
-`<fullname>` is the release name when it contains `agenta`, and `<release>-agenta` when it does not.
-The switch needs an internal API address on the services pods, and `agenta.apiInternalUrl` sets one.
-The render stops when the services pods have none.
-The chart checks only that the pods get an address. The policy admits the API Service of the release, as in the example. For another address on a private range or in another namespace, add a rule in `networkPolicy.egress.extraRules.services`.
+The switch needs an internal API address on the services pods. By default, the chart gives them the
+address of the API Service, so leave `agenta.apiInternalUrl` unset. The render stops when the services
+pods have no internal address. [API address inside the cluster](/self-host/deploy/deploy-to-kubernetes#api-internal-url)
+lists the cases without a default.
+The chart checks only that the pods get an address. The policy admits the API Service of the release. For another address on a private range or in another namespace, add a rule in `networkPolicy.egress.extraRules.services`.
 
 The two pods can then connect only to the pods they call, to the cluster's name server and to
 internet addresses. They cannot connect to other private addresses, such as Redis, PostgreSQL, other
@@ -395,6 +394,48 @@ postgresql:
 `allowExternal: false` narrows the subchart's rule to its own pods and to pods labelled
 `<release>-postgresql-client: "true"`, which the Agenta workloads do not carry. The `extraIngress`
 entry above lets the five pods that use the database back in.
+
+## Allow the API and the workers to reach the services pods {#allow-api-to-services}
+
+This applies when you have your own network policies. The API, `worker-streams` and `worker-queues`
+pods open connections to the services pods inside the cluster.
+
+You don't need the example below when you set both `networkPolicy.enabled` and
+`networkPolicy.ingressControllerFrom`, because the chart then admits these callers. With
+`networkPolicy.enabled` alone, the chart renders no ingress policy for the services pods. See
+[Close the ports that the Ingress serves](#close-the-ports-that-the-ingress-serves).
+
+If your policies deny connections by default, add this rule (release `agenta`, namespace `agenta`):
+
+```yaml
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-api-to-services
+  namespace: agenta
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/instance: agenta
+      app.kubernetes.io/component: services
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/instance: agenta
+            matchExpressions:
+              - key: app.kubernetes.io/component
+                operator: In
+                values: [api, worker-streams, worker-queues]
+      ports:
+        - port: http
+```
+
+This policy also blocks every source that no policy lists. Keep a rule that lets your ingress
+controller reach the services pods.
+
+If you also deny outgoing connections, allow the same path in the egress policy of the three callers.
 
 ## Secret keys per workload
 

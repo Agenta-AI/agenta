@@ -15,6 +15,8 @@ from typing import Any, Dict, Optional
 import httpx
 from pydantic import BaseModel, ConfigDict
 
+from agenta.sdk.utils.http_clients import async_runner_http_client
+
 from oss.src.core.secrets.types import (
     SubscriptionLoginRunnerNotConfigured,
     SubscriptionLoginRunnerUnavailable,
@@ -131,7 +133,9 @@ class SubscriptionLoginRunnerClient:
         project's row (`project_id`), or an organization's row (`organization_id`, M5)."""
         url = self._url("/subscription-login/attempts")
         try:
-            async with httpx.AsyncClient(timeout=_START_TIMEOUT_SECONDS) as client:
+            async with async_runner_http_client(
+                url, timeout=_START_TIMEOUT_SECONDS
+            ) as client:
                 response = await client.post(
                     url,
                     json={
@@ -180,7 +184,9 @@ class SubscriptionLoginRunnerClient:
 
         timeout = httpx.Timeout(_DELETE_TIMEOUT_SECONDS)
         try:
-            async with httpx.AsyncClient(timeout=timeout) as client:
+            async with async_runner_http_client(
+                self._base_url, base_url, timeout=timeout
+            ) as client:
                 target = self._base_url
                 if base_url and await runner_address_is_replica(
                     client, address=base_url, replica_id=runner_replica_id

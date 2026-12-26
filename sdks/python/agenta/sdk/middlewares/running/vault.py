@@ -4,6 +4,7 @@ from typing import Callable, Dict, Optional, List, Any
 
 import httpx
 
+from agenta.sdk.utils.http_clients import async_api_http_client
 from agenta.sdk.utils.logging import get_module_logger
 from agenta.sdk.utils.constants import TRUTHY
 from agenta.sdk.utils.cache import TTLLRUCache
@@ -386,7 +387,7 @@ async def _allow_local_secrets(
                 raise access
 
         try:
-            async with httpx.AsyncClient() as client:
+            async with async_api_http_client(host) as client:
                 try:
                     response = await client.get(
                         f"{host}/api/access/permissions/check",
@@ -542,7 +543,7 @@ async def get_secrets(
     vault_secrets: List[Dict[str, Any]] = []
 
     try:
-        async with httpx.AsyncClient() as client:
+        async with async_api_http_client(api_url) as client:
             response = await client.get(
                 f"{api_url}/secrets/",
                 headers=headers,

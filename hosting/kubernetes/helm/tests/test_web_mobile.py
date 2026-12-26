@@ -126,8 +126,8 @@ def main() -> int:
     assert root_path["pathType"] == "Prefix"
     assert root_path["backend"]["service"]["name"].endswith("-web-mobile")
 
-    # The embed widget page reads AGENTA_API_INTERNAL_URL; it is set only when configured.
-    assert env_value(mobile_deployment, "AGENTA_API_INTERNAL_URL") is None
+    # The embed widget page reads AGENTA_API_INTERNAL_URL; tests/test_api_internal_url.py
+    # covers its default.
     internal_docs = render(["--set", "agenta.apiInternalUrl=http://agenta-api:8000"])
     assert (
         env_value(

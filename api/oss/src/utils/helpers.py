@@ -1,4 +1,4 @@
-from typing import List, Dict
+from typing import List, Dict, Optional
 from uuid import UUID
 import os
 import sys
@@ -7,6 +7,7 @@ import re
 from urllib.parse import urlparse
 
 import click
+import httpx
 
 from oss.src.utils.env import PLACEHOLDER_KEY, env, is_unconfigured_key
 from oss.src.utils.logging import get_module_logger
@@ -124,6 +125,22 @@ def parse_url(url: str) -> str:
         "0.0.0.0",
         "host.docker.internal",
     )
+
+
+def effective_services_internal_url() -> Optional[str]:
+    """The internal address of the services container, without a trailing slash.
+
+    None when `AGENTA_SERVICES_INTERNAL_URL` is unset or equal to `AGENTA_SERVICES_URL`.
+    The calls to the services container then use the public address.
+    """
+    internal = env.agenta.services_internal_url
+    if not internal:
+        return None
+
+    internal = internal.rstrip("/")
+    if internal == env.agenta.services_url.strip().rstrip("/"):
+        return None
+    return internal
 
 
 def warn_deprecated_env_vars():
@@ -331,6 +348,52 @@ def validate_run_credential_deadline():
     )
 
 
+_HOST_PATTERN = re.compile(rb"[A-Za-z0-9._-]+|[0-9A-Fa-f:.]+")
+
+
+def _internal_url_problem(value: str) -> Optional[str]:
+    """The rule that `value` breaks as an internal address, or None. The text names the
+    rule and never contains the value."""
+    try:
+        url = httpx.URL(value)
+    except httpx.InvalidURL:
+        return "is not a valid URL"
+
+    if url.scheme not in ("http", "https"):
+        return "must start with http:// or https://"
+    if "@" in value.partition("://")[2].partition("/")[0]:
+        return "must not contain a user name or a password"
+    if "?" in value:
+        return "must not contain a query"
+    if "#" in value:
+        return "must not contain a fragment"
+    if not url.raw_host:
+        return "must contain a host"
+    if not _HOST_PATTERN.fullmatch(url.raw_host):
+        return "must contain a valid host"
+    if url.port is not None and not 1 <= url.port <= 65535:
+        return "must have a port between 1 and 65535"
+    return None
+
+
+def validate_services_internal_url():
+    """Stop startup on a bad `AGENTA_SERVICES_INTERNAL_URL`, so it does not fail later on
+    the first call to the services container."""
+    internal = effective_services_internal_url()
+    if internal is None:
+        return
+
+    problem = _internal_url_problem(internal)
+    if problem is None:
+        return
+
+    raise RuntimeError(
+        f"AGENTA_SERVICES_INTERNAL_URL {problem}. Set it to the address at which the API "
+        "and the workers reach the services container, for example http://services:8080, "
+        "or set it to the value of AGENTA_SERVICES_URL to use the public address."
+    )
+
+
 def _validate_bundled_store_keys():
     """Check the four keys of the bundled store (AGENTA_STORE_SIGNING_KEY set). Each needs
     a value of this installation: the access key, the secret key and the signing key are
@@ -388,6 +451,7 @@ def validate_required_env_vars():
         )
 
     _validate_bundled_store_keys()
+    validate_services_internal_url()
 
     required = {
         "AGENTA_API_URL": env.agenta.api_url,

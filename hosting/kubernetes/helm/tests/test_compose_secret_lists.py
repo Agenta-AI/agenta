@@ -13,6 +13,7 @@ fails when:
   and its list does not have the password key of that string;
 - a container loads the env file whole with env_file;
 - a compose service has no row in WORKLOADS, so a new container cannot skip the rule;
+- a container that calls the runner or the services container has no default address for it;
 - the api container does not get a setting that api/oss/src/utils/env.py reads, apart from the
   model provider keys, which only services gets;
 - API code reads a model provider key;
@@ -216,7 +217,7 @@ def isolation_errors(name: str, fields: dict, folder: Path) -> list[str]:
     return errors
 
 
-def has_runner_default(value: str | None) -> bool:
+def has_address_default(value: str | None) -> bool:
     # Follow nested Compose defaults with all variables unset.
     while value and (match := re.fullmatch(r"\$\{\w+:-(.*)\}", value)):
         value = match[1]
@@ -283,10 +284,16 @@ def check_file(path: Path) -> list[str]:
                 f"{rel}: {name} {error}"
                 for error in isolation_errors(name, fields, path.parent)
             )
-        if name in {"worker-streams", "worker-queues"} and not has_runner_default(
+        if name in {"worker-streams", "worker-queues"} and not has_address_default(
             service["environment"].get("AGENTA_RUNNER_INTERNAL_URL")
         ):
             failures.append(f"{rel}: {name} lacks a runner address default")
+        if name in {"api", "worker-streams", "worker-queues"} and not (
+            has_address_default(
+                service["environment"].get("AGENTA_SERVICES_INTERNAL_URL")
+            )
+        ):
+            failures.append(f"{rel}: {name} lacks a services address default")
         if service["env_file"]:
             failures.append(f"{rel}: {name} loads the env file whole (env_file)")
         # ${...} in command, entrypoint, healthcheck, labels, build args and the other fields.
@@ -403,6 +410,9 @@ def self_check() -> list[str]:
         "worker-streams mounts the Docker socket",
         "worker-streams lacks a runner address default",
         "worker-queues lacks a runner address default",
+        "api lacks a services address default",
+        "worker-streams lacks a services address default",
+        "worker-queues lacks a services address default",
         "worker-streams loads the env file whole",
         "worker-streams.COMPOSIO_API_KEY reads COMPOSIO_API_KEY",
         "postgres.(other fields) reads AGENTA_AUTH_KEY, not on its list",

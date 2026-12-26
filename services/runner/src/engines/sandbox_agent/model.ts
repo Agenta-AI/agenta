@@ -41,9 +41,9 @@ const baseModelId = (id: string) => stripContextHint(id.slice(id.indexOf("/") + 
 /**
  * Model-id prefixes mapped to the tier alias the Claude harness names them by. Claude Code
  * selects by tier alias, and which concrete ids a build also lists depends on the account:
- * claude-agent-acp 0.109.0 lists `default`, `opus`, `fable`, `sonnet` and `haiku` for an API key,
- * and adds older concrete ids such as `claude-fable-5-1` for a subscription, but lists no
- * `claude-fable-5-2` or `claude-haiku-5-5` for either. A concrete id the build does not list runs
+ * claude-agent-acp 0.119.2 lists `default`, `opus`, `fable`, `sonnet` and `haiku`, and a
+ * subscription can add older concrete ids such as `claude-fable-5-1`, but it lists no id that a
+ * tier alias already runs, such as `claude-opus-5-6`. A concrete id the build does not list runs
  * on its tier alias rather than failing. Mirrors the tier entries of the SDK's
  * `MODEL_ID_ALIASES` (sdks/python/agenta/sdk/agents/capabilities.py), which a unit test holds
  * equal.

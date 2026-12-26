@@ -284,7 +284,7 @@ decision). The tiers, in list order:
 | Provider | Order of the list (first is the default) |
 | --- | --- |
 | `anthropic` | Sonnet (balanced), Fable, Opus, Haiku: the newest active model of each line |
-| `gemini` | newest Flash that is not Lite (balanced; the newest by release date, also when it is of an older generation than the largest models), largest (Pro, Argon, Carbon), Neon, Hydrogen, Flash Lite |
+| `gemini` | newest Flash that is not Lite (balanced; the newest by release date, also when it is of an older generation than the largest models), largest (Pro, Argon, Carbon), Neon, Helium (or Hydrogen), Flash Lite |
 | `openai` | middle tier, today Terra (balanced), Astra (largest), Sol (large), Luna or mini (small) |
 | `openrouter` | the 10 most used; a `:free` id is never in the list. The order is stable: today's first model stays first while it is among the 3 most used non-free models that the Pi catalog lists, else the most used of those is first; the others keep today's order when the 10 models are the same, else they follow usage order |
 
@@ -295,7 +295,7 @@ decision). The tiers, in list order:
 - `not_in_catalog`, `skipped_preview`: report only.
 
 Drafts. For each model that enters a recommended list and has no overlay entry with a
-description and ratings, write `$RUN/drafts.json` (`{"<model id>": {"label", "description",
+description and ratings, write `$RUN/drafts.json` (`{"<model id>": {"label", "tagline", "description",
 "ratings": {"cost", "intelligence", "speed"}}}`). Read the description from the source in this
 table, never from memory, and name the URL in the drafts table:
 

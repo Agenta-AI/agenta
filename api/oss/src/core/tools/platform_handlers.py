@@ -263,6 +263,7 @@ async def handle_test_run(
     effective_timeout_ms = min(timeout_ms, TEST_RUN_SERVER_TIMEOUT_CEILING_MS)
     response = await _invoke_child_workflow(
         workflows_service=workflows_service,
+        project_id=project_id,
         service_url=service_url,
         credentials=credentials,
         request=workflow_request,
@@ -403,6 +404,7 @@ async def _build_test_workflow_request(
 async def _invoke_child_workflow(
     *,
     workflows_service: WorkflowsService,
+    project_id: UUID,
     service_url: str,
     credentials: str,
     request: WorkflowServiceRequest,
@@ -410,6 +412,7 @@ async def _invoke_child_workflow(
 ) -> WorkflowServiceBatchResponse:
     payload = request.model_dump(mode="json", exclude_none=True)
     timeout_s = max(timeout_ms / 1000, 0.001)
+    url = f"{service_url}/invoke"
     headers = inject(
         {
             "Authorization": credentials,
@@ -418,9 +421,13 @@ async def _invoke_child_workflow(
         }
     )
     try:
-        target_url, target_headers, extensions = await WorkflowsService._open_service(
-            url=f"{service_url}/invoke",
-            headers=headers,
+        (
+            target_url,
+            target_headers,
+            extensions,
+            mounts,
+        ) = await WorkflowsService._open_service(
+            url=url, headers=headers, project_id=project_id
         )
     except EgressRefusedError as e:
         return WorkflowServiceBatchResponse(
@@ -436,6 +443,7 @@ async def _invoke_child_workflow(
             timeout=httpx.Timeout(timeout_s),
             follow_redirects=False,
             cookies=no_cookie_jar(),
+            mounts=mounts,
         ) as client:
             raw_response = await client.post(
                 target_url,
@@ -443,7 +451,8 @@ async def _invoke_child_workflow(
                 headers=target_headers,
                 extensions=extensions,
             )
-    except httpx.TimeoutException:
+    except httpx.TimeoutException as e:
+        WorkflowsService._log_connect_failure(url=url, target_url=target_url, error=e)
         return WorkflowServiceBatchResponse(
             status=WorkflowServiceStatus(
                 code=504,
@@ -451,6 +460,7 @@ async def _invoke_child_workflow(
             )
         )
     except httpx.HTTPError as e:
+        WorkflowsService._log_connect_failure(url=url, target_url=target_url, error=e)
         return WorkflowServiceBatchResponse(
             status=WorkflowServiceStatus(
                 code=502, message=f"test_run invoke failed: {e}"

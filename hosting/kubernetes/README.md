@@ -344,10 +344,12 @@ requests open, with no bytes sent, until the other agent finishes its turn, for 
 - the api's `POST /services/<workflow>/invoke` to services.
 
 The first hop stays inside the cluster: the chart points the runner at the api's in-cluster
-address. The second hop goes through the ingress unless the services URL is internal. The usual response timeouts in front of them
-are 30 to 60 seconds, so the call fails after that time. Raise the response timeout to
-1820 seconds on those two routes. The api answers by 30 minutes, and the runner gives up
-at 30 minutes and 10 seconds.
+address. The second hop also stays inside the cluster by default: the chart points the api and the
+workers at the services Service (`agenta.servicesInternalUrl`). A hop passes the ingress when you
+set its address to a public one, for example `agenta.servicesInternalUrl` equal to
+`agenta.servicesUrl`. The usual response timeouts there are 30 to 60 seconds, so the call fails
+after that time. In that case, raise the response timeout to 1820 seconds on the route. The api
+answers by 30 minutes, and the runner gives up at 30 minutes and 10 seconds.
 
 The chart does not set this for you, because the setting belongs to the ingress
 controller or the load balancer:
@@ -372,7 +374,7 @@ gateway relay paths:
 
 A model can send nothing for minutes while it thinks. The api waits up to 600 seconds
 between two parts of an answer. A run on the local sandbox calls the api inside the
-cluster (`AGENTA_API_INTERNAL_URL`, which defaults to `http://<fullname>-api:<port>`), so
+cluster (`AGENTA_API_INTERNAL_URL`, which defaults to `http://<fullname>-api:<api port>`), so
 it does not pass the ingress. A Daytona run calls the public `agenta.apiUrl`, so it does.
 Raise the response timeout on the relay paths to 1820 seconds with the same ingress
 annotation or load balancer setting as above. ingress-nginx cuts a response after 60
@@ -615,14 +617,12 @@ networkPolicy:
   enabled: true
   egress:
     enabled: true
-agenta:
-  apiInternalUrl: http://<fullname>-api:8000
 ```
 
-`<fullname>` is the release name when it contains `agenta`, and `<release>-agenta` when it
-does not. The egress policies need an internal api address on the services pods, and
-`agenta.apiInternalUrl` sets one. The chart checks only that the pods get an address. The policy
-admits the api Service of the release on its public port, as in the example. For another
+The egress policies need an internal api address on the services pods. By default, the chart
+gives them the address of the api Service, so leave `agenta.apiInternalUrl` unset. "The API
+address inside the cluster" lists the cases without a default. The chart checks only that the
+pods get an address. The policy admits the api Service of the release on its public port. For another
 address on a private range or in another namespace, add a rule in
 `networkPolicy.egress.extraRules.services`. Without it, the calls from the services pods to the
 api fail.
@@ -706,7 +706,8 @@ networkPolicy:
 ```
 
 After you turn the switch on, look up a name from a runner pod first. When `dnsRules` does not
-match your name server, every lookup of the two pods fails:
+match your name server, every lookup of the two pods fails. `<fullname>` is the release name
+when it contains `agenta`, and `<release>-agenta` when it does not:
 
 ```bash
 kubectl exec deploy/<fullname>-runner -n <namespace> -- \
@@ -874,6 +875,31 @@ required once you enable it. The advertised `store.endpointUrl` must use HTTPS;
 configure TLS with `ingress.tls` or controller-specific annotations. Compose
 does the same thing with `AGENTA_STORE_TRAEFIK_ENABLE` and
 `AGENTA_STORE_DOMAIN`.
+
+## The API address inside the cluster
+
+Services, the web app, the cron jobs and the runner call the api at its Service,
+`http://<fullname>-api:<api port>`. The chart sets this address as `AGENTA_API_INTERNAL_URL`.
+`agenta.apiInternalUrl` replaces it on every pod.
+
+The chart leaves the default out in these cases, and the pod then calls the public
+`agenta.apiUrl`:
+
+- on every pod, when `api.enabled` is `false`;
+- on services, when the chart's runner is off or you set the runner's address yourself
+  (`agentRunner.externalUrl`, or `AGENTA_RUNNER_INTERNAL_URL` in `services.env` or
+  `services.extraEnv`). Services sends its api address to the runner, and a runner
+  outside the cluster cannot open a Service name;
+- on services, when you set `AGENTA_API_INTERNAL_URL` for the runner pod in
+  `agentRunner.env` or `agentRunner.extraEnv`.
+
+To keep one pod on the public address, set the variable in that pod's `env`:
+
+```yaml
+services:
+  env:
+    AGENTA_API_INTERNAL_URL: "https://agenta.example.com/api"   # same as agenta.apiUrl
+```
 
 ## Extra environment variables
 

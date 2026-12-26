@@ -127,9 +127,9 @@ Probe live sessions by reading the model config options (the same `getConfigOpti
 session's set blindly. Account entitlements and promotions can add or remove context-hinted variants
 such as `claude-fable-5-1[1m]` while keeping the same model family.
 
-Publish the values that every session shape lists. claude-agent-acp 0.109.0 lists the tier
+Publish the values that every session shape lists. claude-agent-acp 0.119.2 lists the tier
 aliases `default`, `opus`, `fable`, `sonnet` and `haiku` for both an API key and a subscription
-login, and a subscription login also lists older concrete ids (`claude-fable-5-1`,
+login, and a subscription login can also list older concrete ids (`claude-fable-5-1`,
 `claude-haiku-4-5-20251001`). Neither lists the current concrete ids (`claude-fable-5-2`,
 `claude-haiku-5-5`), so the catalog publishes the tier aliases and records the model each one
 runs as `resolved_id`. API tracing prices alias runs by `resolved_id`, and
@@ -148,7 +148,7 @@ locally. Requires an authenticated Claude login for the subscription shape, so t
 manual/periodic step, not a CI gate.
 
 Without a running runner, `probe_claude_models.mjs` (job 0) shows which models the pinned build
-offers. Its `value` column holds the SDK's names. claude-agent-acp 0.109.0 lists the tier aliases
+offers. Its `value` column holds the SDK's names. claude-agent-acp 0.119.2 lists the tier aliases
 under those same names, but an adapter build can rename a value (for example to a concrete id such
 as `claude-fable-5-2`), so read the claude-agent-acp source for the exact values the picker sends.
 

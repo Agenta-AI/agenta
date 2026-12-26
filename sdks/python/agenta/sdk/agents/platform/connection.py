@@ -27,6 +27,7 @@ from typing import Dict, Optional
 
 import httpx
 
+from agenta.sdk.utils.http_clients import async_api_http_client
 from agenta.sdk.utils.logging import get_module_logger
 
 log = get_module_logger(__name__)
@@ -241,7 +242,7 @@ class PlatformConnection:
             return None
 
         try:
-            async with httpx.AsyncClient(timeout=self.timeout) as client:
+            async with async_api_http_client(api_base, timeout=self.timeout) as client:
                 response = await client.post(
                     f"{api_base}/gateways/credentials",
                     headers=self.headers(authorization=authorization),

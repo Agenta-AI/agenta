@@ -36,11 +36,13 @@ def _fresh_pricing_caches():
         ("opus", MODEL_ALIASES["opus"]),
         ("haiku", MODEL_ALIASES["haiku"]),
         # Current Claude 5 family ids, in the spellings harnesses and OpenRouter send.
+        ("claude-opus-5-6", "claude-opus-5-6"),
         ("claude-opus-5-5", "claude-opus-5-5"),
         ("claude-opus-5-5[1m]", "claude-opus-5-5"),
         ("anthropic/claude-opus-5.5", "claude-opus-5-5"),
         ("claude-opus-5", "claude-opus-5"),
         ("claude-sonnet-5", "claude-sonnet-5"),
+        ("claude-sonnet-5-6", "claude-sonnet-5-6"),
         ("claude-sonnet-5-5", "claude-sonnet-5-5"),
         ("claude-sonnet-5-5[1m]", "claude-sonnet-5-5"),
         ("anthropic/claude-sonnet-5-5", "claude-sonnet-5-5"),
@@ -82,9 +84,11 @@ def test_every_claude_alias_prices_at_its_resolved_model(entry):
     "model, input_rate, output_rate",
     [
         # Anthropic list prices, USD per million tokens.
+        ("claude-opus-5-6", 4.0, 20.0),
         ("claude-opus-5-5", 4.0, 20.0),
         ("claude-opus-5", 5.0, 25.0),
         ("claude-sonnet-5", 2.0, 10.0),
+        ("claude-sonnet-5-6", 2.0, 10.0),
         ("claude-sonnet-5-5", 2.0, 10.0),
         ("sonnet", 2.0, 10.0),
         ("claude-fable-5-1", 10.0, 50.0),
