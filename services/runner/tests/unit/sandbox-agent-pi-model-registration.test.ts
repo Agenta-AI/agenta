@@ -456,7 +456,7 @@ describe("Pi's real built-in registry (the table the pinned harness runs)", () =
     // A model the catalog offers stays Pi's own.
     assert.equal(
       buildPiModelRegistrationPlan(
-        piRequest("openrouter/tencent/hy3"),
+        piRequest("openrouter/tencent/hy4-flash"),
         registry,
       ),
       undefined,
@@ -620,7 +620,7 @@ describe("models the runner file lists (the newest Pi list)", () => {
   });
 
   // Pi 1.5.2 listed these models and Pi 1.7.0 does not. An agent saved with one of them must still
-  // run: the runner registers the id, and Pi 1.7.0's own models.json reader accepts the entry.
+  // run: the runner registers the id, and the installed Pi's own models.json reader accepts the entry.
   it("registers a model Pi 1.7.0 dropped, so a saved agent still selects it", async () => {
     const harness = realpathSync(join(PKG_ROOT, "node_modules", "@earendil-works", "pi-coding-agent"));
     const { ModelConfig } = (await import(

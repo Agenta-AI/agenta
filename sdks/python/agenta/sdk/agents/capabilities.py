@@ -88,6 +88,7 @@ PI_SUBSCRIPTION_MODELS: Dict[str, List[str]] = {
     "openai-codex": [
         # GPT-6.1 Sol stays first, the ChatGPT default.
         "gpt-6.1-sol",
+        "gpt-6.3-astra",
         "gpt-6.2-sol",
         "gpt-6.2-astra",
         "gpt-6.1-terra",
