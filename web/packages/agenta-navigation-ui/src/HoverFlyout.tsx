@@ -9,7 +9,7 @@ import {
     type ReactNode,
 } from "react"
 
-import {Popover, PopoverAnchor, PopoverContent} from "@agenta/ui/ui"
+import {cn, Popover, PopoverAnchor, PopoverContent} from "@agenta/ui/ui"
 
 /** Long enough that a pass across the rail opens nothing. */
 const OPEN_DELAY_MS = 150
@@ -25,8 +25,11 @@ const LONG_PRESS_MS = 450
  */
 export const HoverFlyout = ({
     content,
+    className = "w-popover-md",
     children,
 }: {
+    /** The panel's width. */
+    className?: string
     /** `close` always closes; `hold(true)` blocks hover-out and outside-click dismissal. */
     content: (close: () => void, hold: (held: boolean) => void) => ReactNode
     children: ReactNode
@@ -143,7 +146,7 @@ export const HoverFlyout = ({
                 ref={contentRef}
                 side="right"
                 align="start"
-                className="flex w-popover-md flex-col gap-0 p-0"
+                className={cn("flex flex-col gap-0 p-0", className)}
                 // Hover must not steal the caret; a keyboard open moves it into the flyout.
                 onOpenAutoFocus={(event) => {
                     if (!byKeyboard.current) event.preventDefault()

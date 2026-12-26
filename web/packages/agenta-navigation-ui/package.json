@@ -12,7 +12,9 @@
         "check": "pnpm run types:check && pnpm run lint"
     },
     "exports": {
-        ".": "./src/index.ts"
+        ".": "./src/index.ts",
+        "./sidebar": "./src/sidebar/index.ts",
+        "./sidebar.css": "./src/sidebar/sidebar.css"
     },
     "dependencies": {
         "@agenta/i18n": "workspace:../agenta-i18n",
