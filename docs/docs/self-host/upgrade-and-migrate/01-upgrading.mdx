@@ -43,6 +43,10 @@ From this release, three kinds of calls connect directly and never use that prox
 
 You no longer need to list these three addresses in `NO_PROXY`. Calls to every other address, such as a model provider or Daytona, still use your proxy.
 
+:::warning Keep SuperTokens in `NO_PROXY`
+The calls from the API to SuperTokens still use your proxy. If the proxy cannot reach SuperTokens, nobody can sign in: the API answers sign-in requests with status `500`. Keep the host name of SuperTokens in `NO_PROXY` on the API: `supertokens` with Docker Compose, `<fullname>-supertokens` with Helm (`agenta-supertokens` for the release `agenta`).
+:::
+
 If a container can reach one of the three addresses only through the proxy, the calls to that address fail after the upgrade:
 
 - **The runner,** for example one outside the cluster that you set with `agentRunner.externalUrl`. Give the containers a direct route to it before you upgrade.
@@ -96,6 +100,26 @@ If you set `networkPolicy.enabled: true`, the chart now admits only the pods tha
 During the upgrade, a services pod of the old version that Kubernetes has to create again can stay in `Init` until the rollout replaces it, because it still waits for the stores and the new policies refuse it. The other old pods keep serving until the new ones are ready.
 
 Two new values, `networkPolicy.ingressControllerFrom` and `networkPolicy.egress.enabled`, are off until you set them. See [Restrict connections between the pods](/self-host/deploy/kubernetes-production#lock-down-the-bundled-data-stores).
+
+## Upgrading past 0.133.9 with Helm: more memory for the bundled PostgreSQL {#upgrading-helm-postgresql-memory}
+
+This applies to Helm installs that use the bundled PostgreSQL. The chart used to limit it to 192Mi of memory, and Kubernetes could stop the database for lack of memory. The new default is the preset `small`:
+
+| | CPU request | CPU limit | Memory request | Memory limit |
+|---|---|---|---|---|
+| Before (`nano`) | 100m | 150m | 128Mi | 192Mi |
+| Now (`small`) | 500m | 750m | 512Mi | 768Mi |
+
+- **The database restarts once.** The upgrade replaces the PostgreSQL pod, and requests fail until the new pod is ready. The volume and the data stay as they are.
+- **Your node needs room.** The pod needs 400m CPU and 384Mi of memory more than before. If no node that can mount the volume has that much free, the new pod stays `Pending` and the database stays down. Check the free capacity first, or set `postgresql.primary.resources` to values that fit.
+- **Your own settings stay.** If you set `postgresql.primary.resources`, or a `postgresql.primary.resourcesPreset` of your own, nothing changes and the database does not restart for this reason.
+- **`helm upgrade --reuse-values` and `hosting/kubernetes/run.sh` keep the old limit.** Both reuse the defaults of the installed chart. Add the new preset to your values file:
+
+```yaml
+postgresql:
+  primary:
+    resourcesPreset: small
+```
 
 ## Upgrading past 0.133.8: the private port and its two keys {#upgrading-private-port-keys}
 

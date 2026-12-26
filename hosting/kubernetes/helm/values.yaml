@@ -274,6 +274,12 @@ releases:
 #    and the Agenta connection URIs expect
 #  - primary.persistence.size: pinned so the Bitnami default never
 #    floats (volumeClaimTemplates is immutable on a StatefulSet)
+#  - primary.resourcesPreset: the Bitnami default, `nano`, stops the server at
+#    192Mi. PostgreSQL holds 128MB of shared_buffers plus several MB per
+#    connection, so a small install runs out of memory. `small` requests 500m
+#    CPU and 512Mi, and limits at 750m and 768Mi. Keep the default here a
+#    preset: a default in `primary.resources` would override a preset that the
+#    operator sets, and would merge with a partial `resources` block.
 #  - primary.initdb.scriptsConfigMap: points Bitnami at the chart-
 #    managed initdb ConfigMap that creates agenta_{core,tracing,supertokens}.
 #    The single-quoted tpl expression is rendered by the Bitnami subchart
@@ -299,6 +305,7 @@ postgresql:
   auth:
     username: "agenta"
   primary:
+    resourcesPreset: "small"
     initdb:
       scriptsConfigMap: '{{ printf "%s-postgresql-initdb" .Release.Name }}'
     persistence:
