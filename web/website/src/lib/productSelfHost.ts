@@ -22,7 +22,7 @@ export interface TermTab {
 }
 
 const agentPrompt = [
-  "npx skills add Agenta-AI/agenta-skills",
+  "npx skills add Agenta-AI/agenta/skills/self-host-agenta",
   "Help me self-host Agenta with this repository.",
 ];
 
@@ -51,7 +51,7 @@ export const DEPLOY_TABS: TermTab[] = [
     lines: [
       {
         kind: "comment",
-        text: "# Clone hosting files, set the four keys in .env.oss.gh, start the stack",
+        text: "# Clone hosting files, set the eight keys in .env.oss.gh, start the stack",
       },
       {
         kind: "command",
@@ -71,7 +71,7 @@ export const DEPLOY_TABS: TermTab[] = [
       {
         kind: "command",
         prompt: "$",
-        text: "docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml --env-file hosting/docker-compose/oss/.env.oss.gh --profile with-traefik up -d",
+        text: "bash hosting/docker-compose/run.sh --oss --gh --env-file .env.oss.gh --no-tunnel --up",
       },
       { kind: "output", text: "→ Agenta ready at http://localhost" },
     ],

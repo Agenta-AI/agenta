@@ -189,7 +189,7 @@ Agenta 从第一天起就为专业工作场景而设计。这意味着：
 将以下内容粘贴到你的智能体中，它会引导你完成安装和测试：
 
 ```text
-1. Install the Agenta self-hosting skill: npx skills add Agenta-AI/agenta-skills
+1. Install the Agenta self-hosting skill: npx skills add Agenta-AI/agenta/skills/self-host-agenta
 2. Help me self-host Agenta with its repository.
 ```
 
