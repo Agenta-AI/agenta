@@ -549,19 +549,54 @@ redisDurable:
 #                                # take ten minutes or more.
 
 # ================================================================== #
-# networkPolicy — lock the bundled data stores down to this release.
-# Off by default. When on, the chart renders one NetworkPolicy per
-# bundled store it deploys (redis-volatile, redis-durable, seaweedfs).
-# The bundled PostgreSQL is not covered; the Bitnami subchart owns its
-# own policy. See hosting/kubernetes/README.md.
+# networkPolicy: which connections the pods accept and open.
+# Off by default. When on, each pod that other pods of this release call
+# accepts connections only from those pods. The three ports that the Ingress serves
+# (api, services, web-mobile) stay open until ingressControllerFrom is set.
+# egress.enabled also limits what the services pods and the runner pods may
+# open. The bundled PostgreSQL is not covered; the Bitnami subchart owns its
+# own policy. The table of callers and the limits are in
+# hosting/kubernetes/README.md, "Restricting connections between the pods".
 # ================================================================== #
 # networkPolicy:
 #   enabled: false
-#   extraIngressFrom:            # raw NetworkPolicy `from:` entries
+#   extraIngressFrom:            # more sources for the bundled stores only
 #     - ipBlock:
-#         cidr: 130.211.0.0/22   # Google Cloud health checkers
+#         cidr: 130.211.0.0/22   # Google Cloud load balancers and their health checks
 #     - ipBlock:
 #         cidr: 35.191.0.0/16
+#   ingressControllerFrom:       # where the Ingress controller or load balancer connects
+#                                # from. One entry closes the three ports to all others.
+#     - namespaceSelector:       # both selectors in one entry
+#         matchLabels:
+#           kubernetes.io/metadata.name: traefik
+#       podSelector:
+#         matchLabels:
+#           app.kubernetes.io/name: traefik
+#   egress:
+#     enabled: false             # needs networkPolicy.enabled and an internal api address on
+#                                # the services pods (agenta.apiInternalUrl or services.env
+#                                # sets one)
+#     dnsRules:                  # replaces the default below
+#       - to:
+#           - namespaceSelector:
+#               matchLabels:
+#                 kubernetes.io/metadata.name: kube-system
+#             podSelector:
+#               matchExpressions:
+#                 - {key: k8s-app, operator: In, values: [kube-dns, node-local-dns]}
+#         ports:
+#           - {port: 53, protocol: UDP}
+#           - {port: 53, protocol: TCP}
+#     extraRules:                # complete egress rules, for private destinations
+#       services: []
+#       runner:
+#         - to:
+#             - ipBlock:
+#                 cidr: 10.20.0.15/32
+#           ports:
+#             - {port: 9000, protocol: TCP}
+#     extraBlockedCidrs: []      # more IPv4 ranges that the internet rule refuses
 
 # ================================================================== #
 # Availability under disruption

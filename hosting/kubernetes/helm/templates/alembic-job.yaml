@@ -50,8 +50,9 @@ spec:
              the Job never starts a pod, and `helm install` sits in pending-install until it
              times out.
 
-             The migration talks to PostgreSQL only and needs no Kubernetes API access, so on
-             that one install the Job names no ServiceAccount at all. The pod lands on the
+             The migration talks to PostgreSQL, and to the volatile Redis when a migration takes
+             a lock. It needs no Kubernetes API access, so on that one install the Job names no
+             ServiceAccount at all. The pod lands on the
              namespace's default ServiceAccount, which Kubernetes creates with the namespace,
              and mounts no token.
 

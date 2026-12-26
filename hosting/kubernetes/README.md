@@ -455,65 +455,287 @@ redisVolatile:
 The placeholders cost what any pod with the same requests costs. The block in `values.yaml` under
 "Pod priority and spare capacity" explains each key.
 
-## Restricting the bundled data stores
+## Restricting connections between the pods
 
-Nothing stops one pod in the namespace from reaching the bundled Redis instances
-or the bundled SeaweedFS, because by default no NetworkPolicy selects them. Turn
-one on per store:
+A Kubernetes NetworkPolicy lists which connections a pod may accept or open. The chart has
+two groups of them, and both are off by default:
+
+- `networkPolicy.enabled`: each target in the table below accepts connections only from the
+  pods that call it.
+- `networkPolicy.egress.enabled`: the services pods and the runner pods, which can run code
+  that users write, open connections only to the pods they call, to the cluster's name
+  server and to internet addresses.
+
+The network plugin of the cluster enforces the policies. A plugin without support accepts
+the objects and ignores them, with no event and no warning. On GKE, turn on network policy
+enforcement or Dataplane V2.
+
+**Network plugin of the live test: flannel v0.28.4 (vxlan), policy controller kube-router
+v2.6.3-k3s1, Kubernetes v1.33.13+k3s2 (k3s, one node).** One node cannot show how the policies
+treat traffic between nodes. Other plugins can differ in how they translate addresses and how
+they treat traffic from the node.
+
+Policies are additive. When two policies select the same pod, the pod gets the union of
+their rules, so a namespace-wide allow policy still lets its own sources in. The chart's
+policies can also widen a narrower policy of your own for the same pods. Compare them
+before you turn a switch on.
+
+Kubernetes does not log a connection that a policy refuses. If you want a record of refused
+connections, turn on the policy logging of your network plugin. To prove that the rules work,
+run the script under "Checking the policies on a cluster".
+
+### Which pods may connect to which pods
 
 ```yaml
 networkPolicy:
   enabled: true
 ```
 
-The chart then renders one NetworkPolicy per bundled store it deploys:
-`redis-volatile`, `redis-durable` and `seaweedfs`. Each policy selects that
-store's pods and allows ingress only from pods of this release, in the same
-namespace, on that store's port. Selecting a pod turns off its default
-allow-everything, so that single rule is also the deny for every other source
-and port. Egress is left alone.
+The chart then admits these callers, each on the listed port only. The table shows the
+default ports.
 
-Policies are additive, so this deny holds only while no other policy selects the
-same pods. A namespace-wide allow policy, which is a common way to start, still
-lets its own sources in. These policies take nothing away from one that is
-already there. Check what else selects the store pods before you count the store
-as locked down.
+| Target, port | Callers |
+| --- | --- |
+| `redis-volatile`, 6379 | `api`, `worker-queues`, `worker-streams`, `alembic` |
+| `redis-durable`, 6381 | `api`, `worker-queues`, `worker-streams` |
+| `seaweedfs`, 8333 | `api`, `worker-queues`, `worker-streams`, `runner` |
+| `supertokens`, 3567 | `api`, `test-connection` (the pod of `helm test`) |
+| `runner`, 8765 | `services`, `api`, `worker-queues` |
+| `services`, 80 | `api`, `worker-queues`, `worker-streams` |
+| `api` public port, 8000 | `services`, `runner`, `cron`, `web-mobile`, `seaweedfs`, `test-connection` |
+| `api` private port, 8001 | `cron` |
+| `web-mobile`, 3000 | `test-connection` |
 
-With `networkPolicy.enabled` the chart also renders a policy for the api pods. The
-api's public port stays open to every source. Its private port (`api.privatePort`,
-default 8001), which serves the admin routes and the routes of the scheduled jobs,
-takes connections only from the cron pods of this release. `extraIngressFrom` does
-not apply to that port. `kubectl port-forward` to the Service `<fullname>-api-private`
-does not pass through the pod network, so the policy does not block it.
+A pod that is not a target in the table gets no ingress policy, and neither does a target that
+the chart does not deploy. The names are the values of the label `app.kubernetes.io/component`.
+The chart reads the table from the helper `agenta.networkPolicy.callers` in
+`helm/templates/_helpers.tpl`. A change that adds a call between two pods updates that helper,
+`helm/tests/test_network_policy.py`, `helm/tests/check_network_policies.py` and this table.
 
-Read the policies back before you trust them. A cluster whose CNI does not
-implement NetworkPolicy accepts the objects and ignores them, with no event and
-no warning. GKE needs network policy enforcement or Dataplane V2 turned on for
-the cluster.
+The rows of `services`, the public port of the `api` and `web-mobile` apply only when
+`networkPolicy.ingressControllerFrom` is set (see the next section). Without it those three
+ports accept every source.
 
-To let in a client the release does not own, add raw `from:` entries. They are
-appended to every store policy, on that store's port:
+The bundled stores take more sources in `extraIngressFrom`, a list of raw `from:` entries.
+Use it for a pod that you added to the release and that uses a store, and for the load
+balancer when you publish the bundled store through an Ingress (see the SeaweedFS section
+below):
 
 ```yaml
 networkPolicy:
   enabled: true
   extraIngressFrom:
     - ipBlock:
-        cidr: 130.211.0.0/22   # Google Cloud load balancer health checkers
+        cidr: 130.211.0.0/22   # Google Cloud load balancers and their health checks
     - ipBlock:
         cidr: 35.191.0.0/16
 ```
 
-Those two ranges are the ones to add when you publish the bundled store through
-an Ingress, as in the SeaweedFS section below: the health check comes from the
-load balancer, not from a pod. Health probes from the kubelet are a different
-thing. They start on the node, and the common CNIs let node traffic through
-regardless of pod policy.
+`extraIngressFrom` applies to no other pod. If another release uses this release's runner
+through `agentRunner.externalUrl`, add a NetworkPolicy of your own that admits the `services`,
+`api` and `worker-queues` pods of the other release to the runner pods.
 
-The bundled PostgreSQL is not covered. The Bitnami subchart renders its own
-NetworkPolicy, and that one allows every source on port 5432. Policies are
-additive, so a narrower policy from this chart would take nothing away. Restrict
-it through the subchart's own values instead:
+Health probes start on the node, in the kubelet. The common network plugins let node traffic
+through whatever the policies say. `kubectl port-forward` does not pass through the pod
+network, so the policies do not block it.
+
+### The ports that the Ingress serves
+
+The chart cannot know from which address your Ingress controller or load balancer connects.
+Name that source in `networkPolicy.ingressControllerFrom`, a list of NetworkPolicy peers.
+
+- Empty (the default): the public port of the `api`, the `services` port and the `web-mobile`
+  port accept every source.
+- One entry or more: the three ports accept only these entries and the callers in the table.
+
+An Ingress controller that runs in the cluster. Put both selectors in one entry. An entry
+with only a `namespaceSelector` admits every pod of that namespace:
+
+```yaml
+networkPolicy:
+  enabled: true
+  ingressControllerFrom:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: traefik
+      podSelector:
+        matchLabels:
+          app.kubernetes.io/name: traefik
+```
+
+An Ingress controller on the host network connects from its node, so name the address range
+of the nodes. This admits every process on these nodes that uses the node's address:
+
+```yaml
+networkPolicy:
+  enabled: true
+  ingressControllerFrom:
+    - ipBlock:
+        cidr: 10.0.0.0/24   # the address range of your nodes
+```
+
+A cloud load balancer that connects to the pods directly. Google Cloud's external
+Application Load Balancer sends requests and health checks from these two ranges:
+
+```yaml
+networkPolicy:
+  enabled: true
+  ingressControllerFrom:
+    - ipBlock:
+        cidr: 130.211.0.0/22
+    - ipBlock:
+        cidr: 35.191.0.0/16
+```
+
+Check these points before you set the value:
+
+- The list must cover the requests and the health checks. They can come from different
+  addresses. A list with only the health check ranges shows healthy backends and blocks every
+  request.
+- The entry must match the address that the pod sees. Some network setups replace the source
+  address with the node's address first.
+- Write the narrowest range that covers the source, here and in `extraIngressFrom`. The chart
+  refuses some notations that mean every address, but it does not check how wide a range is.
+- An `ipBlock` that contains the pod range or the node range admits every pod or every node.
+  Some network plugins do not match an `ipBlock` against pod addresses at all.
+- A monitoring system in another namespace, or a runner outside the release that calls the
+  `api` pods directly, needs an entry too.
+
+After the upgrade, open `/api/health`, `/services/health` and `/m` through the public address.
+Each one has its own backend, so one can fail while the others work.
+
+A new or changed policy applies to new connections. Depending on the network plugin,
+connections that are already open can continue, so a wrong value can seem to work at first.
+Test again after a few minutes, or restart the pods of the Ingress controller first.
+
+### What the services pods and the runner pods may open
+
+```yaml
+networkPolicy:
+  enabled: true
+  egress:
+    enabled: true
+agenta:
+  apiInternalUrl: http://<fullname>-api:8000
+```
+
+`<fullname>` is the release name when it contains `agenta`, and `<release>-agenta` when it
+does not. The egress policies need an internal api address on the services pods, and
+`agenta.apiInternalUrl` sets one. The chart checks only that the pods get an address. The policy
+admits the api Service of the release on its public port, as in the example. For another
+address on a private range or in another namespace, add a rule in
+`networkPolicy.egress.extraRules.services`. Without it, the calls from the services pods to the
+api fail.
+
+The chart then renders one egress policy for the services pods and one for the runner pods.
+Each one allows:
+
+- The pods it calls. For the services pods, the public port of the `api` pods and the runner
+  pods. For the runner pods, the public port of the `api` pods and the bundled `seaweedfs`
+  pods.
+- The name server, from `networkPolicy.egress.dnsRules`. The default is port 53 of the pods
+  with the label `k8s-app: kube-dns` or `k8s-app: node-local-dns` in the namespace
+  `kube-system`.
+- Internet addresses: every IPv4 address except the private, loopback, link-local, shared,
+  reserved and documentation ranges and `168.63.129.16/32`, a platform address on Azure. Add
+  ranges with `networkPolicy.egress.extraBlockedCidrs`.
+- More destinations, from `networkPolicy.egress.extraRules.services` and
+  `networkPolicy.egress.extraRules.runner`.
+
+The policies refuse every other address, for the pods and for the code of users in them. In a
+cluster whose pods and Services use private ranges, that includes PostgreSQL, Redis,
+SuperTokens, the private port of the `api`, pods of other namespaces and the metadata address
+`169.254.169.254`. The runner can still connect to the bundled SeaweedFS, because it mounts
+files from it.
+
+The render stops with a message in these cases:
+
+- `networkPolicy.enabled` is off.
+- The runner of the services pods is not the chart's own: `agentRunner.externalUrl` is set, or
+  `services.env` or `services.extraEnv` sets `AGENTA_RUNNER_INTERNAL_URL`. The egress switch
+  does not support a runner outside the release.
+- The services pods get no `AGENTA_API_INTERNAL_URL`, or an empty one. They would then call the
+  api through the Ingress, and the policy can block that route. Set `agenta.apiInternalUrl`, or
+  set the name in `services.env`. An entry in `services.env` or `services.extraEnv` wins over
+  `agenta.apiInternalUrl`, also when it is empty.
+- `services.extraEnv` reads `AGENTA_API_INTERNAL_URL` with `valueFrom`. The chart cannot check
+  such a value. Set a literal value.
+
+Add a rule for each destination on a private address that agents, evaluators or the two pods
+use: a model provider, an MCP server, a webhook target, a tracing endpoint, an external file
+store or the API of a sandbox provider. A rule is a complete egress rule with `to` and
+`ports`. The chart refuses a rule without `ports`, because Kubernetes reads it as every port. To
+open every TCP port on purpose, write `port: 1` and `endPort: 65535`. The two lists are
+separate, so an entry for the runner does not open the address for evaluator code:
+
+```yaml
+networkPolicy:
+  egress:
+    extraRules:
+      runner:
+        - to:
+            - ipBlock:
+                cidr: 10.20.0.15/32   # a file store on the private network
+          ports:
+            - port: 9000
+              protocol: TCP
+```
+
+These routes go through the release's own Ingress and can need a rule too:
+
+- a bundled file store that you publish through an Ingress (`store.endpointUrl`): the runner
+  mounts it at the public address;
+- a services pod or runner pod that gets the public address as `AGENTA_API_INTERNAL_URL`, from
+  `agenta.apiInternalUrl` or from its own `env` or `extraEnv`.
+
+A cluster with another name server replaces `dnsRules`. For a node-local cache at a fixed
+address:
+
+```yaml
+networkPolicy:
+  egress:
+    dnsRules:
+      - to:
+          - ipBlock:
+              cidr: 169.254.20.10/32
+        ports:
+          - port: 53
+            protocol: UDP
+          - port: 53
+            protocol: TCP
+```
+
+After you turn the switch on, look up a name from a runner pod first. When `dnsRules` does not
+match your name server, every lookup of the two pods fails:
+
+```bash
+kubectl exec deploy/<fullname>-runner -n <namespace> -- \
+  node -e 'require("dns").lookup("example.com", console.log)'
+```
+
+The egress policies do not cover these cases:
+
+- **The pod's own node.** The Kubernetes documentation describes traffic between a pod and the
+  node it runs on as always allowed. Some network plugins refuse the connections that a pod
+  opens to its node. Do not rely on the policy here. Protect the node's services with kubelet
+  authentication and host firewall rules.
+- **A node or a control plane with an internet address.** It stays open unless
+  `extraBlockedCidrs` lists it. Some network plugins translate the address of the `kubernetes`
+  Service to the control plane's address before they apply the policy.
+- **A pod range or Service range outside the blocked ranges.** Add it to `extraBlockedCidrs`.
+- **Sending data to the internet.** Internet addresses stay open.
+- **IPv6 internet addresses.** The internet rule lists only IPv4, so none is allowed.
+- **The pods that the two pods call.** The `api`, the runner and the bundled store stay open to
+  the code of users as well.
+
+In a namespace that refuses outgoing connections by default, you also need egress rules for
+every other pod of the release. The chart writes egress rules only for these two.
+
+### The bundled PostgreSQL
+
+`networkPolicy.enabled` does not cover the bundled PostgreSQL. The Bitnami subchart renders
+its own NetworkPolicy, and that one allows every source on port 5432. A narrower policy from
+this chart would take nothing away. Restrict it through the subchart's own values:
 
 ```yaml
 postgresql:
@@ -526,14 +748,61 @@ postgresql:
           from:
             - podSelector:
                 matchLabels:
+                  app.kubernetes.io/name: agenta   # the value of nameOverride, if you set it
                   app.kubernetes.io/instance: '{{ .Release.Name }}'
+                matchExpressions:
+                  - key: app.kubernetes.io/component
+                    operator: In
+                    values: [api, worker-queues, worker-streams, alembic, supertokens]
 ```
 
-`allowExternal: false` narrows the subchart's rule to pods labelled
-`<release>-postgresql-client: "true"`, which the Agenta workloads do not carry.
-The `extraIngress` entry above is what lets them back in. The subchart renders
-that value as a template, so the quoted `.Release.Name` expression resolves to
-the release name.
+`allowExternal: false` narrows the subchart's rule to its own pods and to pods labelled
+`<release>-postgresql-client: "true"`, which the Agenta workloads do not carry. The
+`extraIngress` entry above lets the five callers back in. The subchart renders that value as a
+template, so the quoted `.Release.Name` expression resolves to the release name.
+
+### Checking the policies on a cluster
+
+`helm/tests/check_network_policies.py` opens connections from the pods of a release and from a
+pod in another namespace, and compares the results with this section. Run it once with only
+`networkPolicy.enabled`, because an egress policy can hide an ingress policy that does
+nothing:
+
+```bash
+uv run hosting/kubernetes/helm/tests/check_network_policies.py \
+  --namespace <namespace> --release <release> --mode ingress \
+  --ingress-controller-from set --public-url https://agenta.example.com
+```
+
+Run it again with `networkPolicy.egress.enabled` and `--mode egress`. These options tell the
+script what your release contains, so that it reports a missing policy as a failure:
+
+- `--ingress-controller-from`: `set` when `networkPolicy.ingressControllerFrom` has an entry,
+  `empty` when it has none.
+- `--not-deployed`: the components that the release does not deploy, any of `redis-volatile`,
+  `redis-durable`, `seaweedfs` and `supertokens`. With the default `store.enabled: false`, use
+  `--not-deployed seaweedfs`.
+- `--postgresql`: also check the bundled PostgreSQL, after you restrict it as shown above.
+- `--extra-blocked-cidrs`: the ranges in `networkPolicy.egress.extraBlockedCidrs`. With
+  `--mode egress`, the script fails when an egress policy does not block one of them, also when
+  your own rule in `extraRules` or `dnsRules` opens it. Without this option, the script cannot
+  see that a policy lost such a range.
+
+The script finds the chart's policies by their labels, so do not put the chart's component
+labels on your own policy. It compares only the ranges in `--extra-blocked-cidrs` with a policy.
+`test_network_policy.py` compares the chart's default ranges when it renders the chart.
+
+Your `kubectl` user needs these permissions:
+
+- In the namespace of the release: `get` and `list` on pods, `list` on Deployments, StatefulSets
+  and NetworkPolicies, and `create` on `pods/exec`.
+- In the cluster: `create` and `delete` on namespaces.
+- In the new namespace `<release>-policy-check`: `create`, `get`, `list` and `watch` on pods, and
+  `create` on `pods/exec`.
+- For `--mode egress`: `list` on Services in the namespace of the release, and `get` on Services
+  and `list` on EndpointSlices in the namespace `default`.
+
+The first lines of the script explain the results and the exit codes.
 
 ## GKE Autopilot
 

@@ -263,7 +263,7 @@ In this section, `<fullname>` is the name that the chart gives its resources: th
 | Value | Purpose | Default |
 |-------|---------|---------|
 | `api.privatePort` | The private port of the API container and of the Service `<fullname>-api-private`. Must differ from `api.port`. | `8001` |
-| `networkPolicy.enabled` | Also renders a NetworkPolicy for the API pods: the public port stays open, and only the cron pods of the release reach the private port. | `false` |
+| `networkPolicy.enabled` | Renders NetworkPolicies for the pods of the release. For the API pods, only the cron pods of the release reach the private port, and the public port stays open until you set `networkPolicy.ingressControllerFrom`. See [Restrict connections between the pods](/self-host/deploy/kubernetes-production#lock-down-the-bundled-data-stores). | `false` |
 
 The chart keeps the private port away from the internet in three ways:
 
@@ -493,7 +493,7 @@ Each instance runs one pod and holds state, so losing the pod takes that compone
 too.
 
 :::caution
-By default both Redis instances run without authentication. In shared or multi-tenant clusters, set passwords for both instances or use Kubernetes NetworkPolicies to restrict access to the Agenta namespace.
+By default both Redis instances run without authentication. In shared or multi-tenant clusters, set passwords for both instances and set `networkPolicy.enabled: true`, which lets in only the pods of the release that use Redis. See [Restrict connections between the pods](/self-host/deploy/kubernetes-production#lock-down-the-bundled-data-stores).
 :::
 
 ### Alembic (Database Migrations)

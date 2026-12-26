@@ -2325,3 +2325,166 @@ AGENTA_ADMIN_KEY
 {{- include (print .Template.BasePath "/secrets.yaml") . | sha256sum -}}
 {{- end -}}
 {{- end }}
+
+{{/* ================================================================
+   Network policies.
+
+   agenta.networkPolicy.callers is the table of who connects to whom
+   inside the release, and the only copy of it: per target the
+   component, the port, the chart value that sets the port and the
+   components that call it. Every row gets an ingress policy that admits
+   its callers. The egress policies allow the targets that name the
+   services pods or the runner pods as a caller. A target that the chart
+   does not deploy has no row.
+
+   `sources` names the networkPolicy value whose entries the row admits
+   next to its callers. A row with `sources: ingressControllerFrom` is a
+   port that the Ingress serves: it stays open until that value is set.
+
+   A change that adds a call between two pods adds the caller here.
+   ================================================================ */}}
+{{- define "agenta.networkPolicy.callers" -}}
+{{- if eq (include "agenta.redisVolatile.enabled" .) "true" }}
+redis-volatile:
+  component: redis-volatile
+  port: {{ include "agenta.redisVolatile.port" . }}
+  portValue: redisVolatile.port
+  {{- /* alembic: two migrations take a lock. */}}
+  callers: [api, worker-queues, worker-streams, alembic]
+  sources: extraIngressFrom
+{{- end }}
+{{- if eq (include "agenta.redisDurable.enabled" .) "true" }}
+redis-durable:
+  component: redis-durable
+  port: {{ include "agenta.redisDurable.port" . }}
+  portValue: redisDurable.port
+  callers: [api, worker-queues, worker-streams]
+  sources: extraIngressFrom
+{{- end }}
+{{- if eq (include "agenta.seaweedfs.enabled" .) "true" }}
+seaweedfs:
+  component: seaweedfs
+  port: {{ include "agenta.seaweedfs.port" . }}
+  portValue: store.seaweedfs.port
+  callers: [api, worker-queues, worker-streams, runner]
+  sources: extraIngressFrom
+{{- end }}
+{{- if eq (include "agenta.supertokens.enabled" .) "true" }}
+supertokens:
+  component: supertokens
+  port: {{ include "agenta.supertokens.port" . }}
+  portValue: supertokens.port
+  callers: [api, test-connection]
+{{- end }}
+{{- if eq (include "agenta.agentRunner.enabled" .) "true" }}
+runner:
+  component: runner
+  port: {{ include "agenta.agentRunner.port" . }}
+  portValue: agentRunner.port
+  callers: [services, api, worker-queues]
+{{- end }}
+{{- if eq (include "agenta.services.enabled" .) "true" }}
+services:
+  component: services
+  port: {{ include "agenta.services.port" . }}
+  portValue: services.port
+  callers: [api, worker-queues, worker-streams]
+  sources: ingressControllerFrom
+{{- end }}
+{{- if eq (include "agenta.api.enabled" .) "true" }}
+api:
+  component: api
+  port: {{ include "agenta.api.port" . }}
+  portValue: api.port
+  {{- /* seaweedfs: it reads the signing keys of the store tokens. */}}
+  callers: [services, runner, cron, web-mobile, seaweedfs, test-connection]
+  sources: ingressControllerFrom
+api-private:
+  component: api
+  port: {{ include "agenta.api.privatePort" . }}
+  portValue: api.privatePort
+  callers: [cron]
+{{- end }}
+web-mobile:
+  component: web-mobile
+  port: {{ include "agenta.webMobile.port" . }}
+  portValue: webMobile.port
+  callers: [test-connection]
+  sources: ingressControllerFrom
+{{- end }}
+
+{{- /* A NetworkPolicy peer for the pods of one component. A podSelector with no
+       namespaceSelector means "this namespace only".
+       Arguments: root (the chart context), component. */ -}}
+{{- define "agenta.networkPolicy.peer" -}}
+- podSelector:
+    matchLabels:
+      {{- include "agenta.selectorLabels" .root | nindent 6 }}
+      app.kubernetes.io/component: {{ .component }}
+{{- end }}
+
+{{- /* The egress rules for the cluster's name server when networkPolicy.egress.dnsRules
+       is not set. */ -}}
+{{- define "agenta.networkPolicy.defaultDnsRules" -}}
+- to:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: kube-system
+      podSelector:
+        matchExpressions:
+          - key: k8s-app
+            operator: In
+            values: [kube-dns, node-local-dns]
+  ports:
+    - port: 53
+      protocol: UDP
+    - port: 53
+      protocol: TCP
+{{- end }}
+
+{{- /* The ranges that the internet rule of the egress policies always leaves out
+       (networkPolicy.egress.extraBlockedCidrs adds to them): the IPv4 list
+       of services/runner/src/tools/ssrf-guard-ranges.generated.json, which the runner's
+       outbound address guard uses, and a platform address on Azure. A chart cannot read a
+       file outside its directory, so tests/test_network_policy.py compares the two lists. */ -}}
+{{- define "agenta.networkPolicy.defaultBlockedCidrs" -}}
+- 0.0.0.0/8
+- 10.0.0.0/8
+- 100.64.0.0/10
+- 127.0.0.0/8
+- 169.254.0.0/16
+- 172.16.0.0/12
+- 192.0.0.0/24
+- 192.0.2.0/24
+- 192.168.0.0/16
+- 198.18.0.0/15
+- 198.51.100.0/24
+- 203.0.113.0/24
+- 224.0.0.0/3
+- 168.63.129.16/32
+{{- end }}
+
+{{- /* "true" when the services pod gets an internal API address, else "false". This reads the
+       same sources in the same order as the env list in services-deployment.yaml, and the last
+       entry wins: agenta.servicesCommonEnv, services.env, services.extraEnv. It reads the first
+       list before agenta.secretAccess.filter, which never drops a literal entry of this name.
+       Only a literal value counts: the render cannot see what a valueFrom entry resolves to. */ -}}
+{{- define "agenta.services.hasApiInternalUrl" -}}
+{{- $values := include "agenta.values" . | fromYaml -}}
+{{- $services := default dict $values.services -}}
+{{- $url := "" -}}
+{{- range (include "agenta.servicesCommonEnv" . | fromYamlArray) -}}
+{{- if eq .name "AGENTA_API_INTERNAL_URL" -}}
+{{- $url = .value -}}
+{{- end -}}
+{{- end -}}
+{{- if hasKey (default dict $services.env) "AGENTA_API_INTERNAL_URL" -}}
+{{- $url = get $services.env "AGENTA_API_INTERNAL_URL" -}}
+{{- end -}}
+{{- range $services.extraEnv -}}
+{{- if eq .name "AGENTA_API_INTERNAL_URL" -}}
+{{- $url = .value -}}
+{{- end -}}
+{{- end -}}
+{{- if trim (default "" $url | toString) -}}true{{- else -}}false{{- end -}}
+{{- end }}
