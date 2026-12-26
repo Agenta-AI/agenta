@@ -336,7 +336,21 @@
        "price": 1.5,
        "cache": {
         "read": 0.075
-       }
+       },
+       "overrides": [
+        {
+         "when": {
+          "date": {
+           "gte": "2027-01-12"
+          }
+         },
+         "price": 1.5,
+         "cache": {
+          "read": 0.075,
+          "write": 1.875
+         }
+        }
+       ]
       },
       "output": {
        "price": 7.5
@@ -347,7 +361,21 @@
        "price": 1.5,
        "cache": {
         "read": 0.075
-       }
+       },
+       "overrides": [
+        {
+         "when": {
+          "date": {
+           "gte": "2027-01-12"
+          }
+         },
+         "price": 1.5,
+         "cache": {
+          "read": 0.075,
+          "write": 1.875
+         }
+        }
+       ]
       }
      },
      "web_search": {
@@ -528,7 +556,21 @@
        "price": 3,
        "cache": {
         "read": 0.15
-       }
+       },
+       "overrides": [
+        {
+         "when": {
+          "date": {
+           "gte": "2027-01-12"
+          }
+         },
+         "price": 3,
+         "cache": {
+          "read": 0.15,
+          "write": 3.75
+         }
+        }
+       ]
       },
       "output": {
        "price": 15
@@ -539,7 +581,21 @@
        "price": 3,
        "cache": {
         "read": 0.15
-       }
+       },
+       "overrides": [
+        {
+         "when": {
+          "date": {
+           "gte": "2027-01-12"
+          }
+         },
+         "price": 3,
+         "cache": {
+          "read": 0.15,
+          "write": 3.75
+         }
+        }
+       ]
       }
      },
      "web_search": {
