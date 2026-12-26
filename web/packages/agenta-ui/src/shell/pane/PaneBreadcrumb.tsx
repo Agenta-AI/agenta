@@ -157,14 +157,14 @@ function CrumbTitle({crumb, current}: {crumb: PaneCrumb; current: boolean}) {
             return (
                 <FullName text={title.text}>
                     {/* The span keeps the tooltip's trigger and the menu's trigger apart. */}
-                    <span className="inline-flex max-w-full min-w-0">
+                    <span className="-mx-1 inline-flex max-w-[calc(100%+8px)] min-w-0">
                         <DropdownMenu>
                             <DropdownMenuTrigger
                                 aria-label={title.label}
                                 aria-current={current ? "page" : undefined}
                                 className={cn(
                                     CRUMB_BUTTON,
-                                    "flex max-w-full items-center gap-1",
+                                    "mx-0 flex max-w-full items-center gap-1",
                                     current && "text-foreground",
                                 )}
                             >
