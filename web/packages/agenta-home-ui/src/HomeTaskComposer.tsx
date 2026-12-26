@@ -1,18 +1,13 @@
 import {useRef, type ReactNode, type RefObject} from "react"
 
-import {
-    ChatComposer,
-    MicPermissionNotice,
-    RecordingBar,
-    VoiceInputButton,
-} from "@agenta/chat/components"
-import {useVoiceComposer, type useComposerAttachments} from "@agenta/chat/hooks"
+import {ChatComposer, type ComposerFeatures} from "@agenta/chat/components"
+import type {useComposerAttachments} from "@agenta/chat/hooks"
 import type {RichChatInputHandle} from "@agenta/editor/rich-chat-input"
 import {AgentPicker} from "@agenta/entity-ui/agent"
 import {useT} from "@agenta/i18n"
 import composerCatalog from "@agenta/i18n/catalogs/home.composer"
 import {Button} from "@agenta/ui/ui"
-import {XIcon} from "@phosphor-icons/react"
+import {Robot, XIcon} from "@phosphor-icons/react"
 
 /** What the composer is for right now: running a task, or describing an agent to create. */
 export type HomeComposerMode = "task" | "create"
@@ -69,8 +64,8 @@ export interface HomeTaskComposerProps {
     /** The input itself, for a host that needs to put the caret in it (switching to create). */
     inputRef?: RefObject<RichChatInputHandle | null>
     /**
-     * Offer dictation and voice messages. OFF by default: this composer is shared, and a mic on a
-     * surface that never asked for one is a control its host cannot explain.
+     * Offer dictation. OFF by default: this composer is shared, and a mic on a surface that never
+     * asked for one is a control its host cannot explain.
      */
     voice?: boolean
     /** Seeds the input once, on mount. */
@@ -85,6 +80,16 @@ export interface HomeTaskComposerProps {
      */
     ring?: boolean
 }
+
+/** Home sends a task to an agent: files and dictation, no chat-only parts. */
+const HOME_FEATURES: Partial<ComposerFeatures> = {
+    quotes: false,
+    agentChip: false,
+    modelPicker: false,
+    slash: false,
+    mention: false,
+}
+const HOME_FEATURES_NO_MIC: Partial<ComposerFeatures> = {...HOME_FEATURES, dictation: false}
 
 /** What the composer is aimed at, named under the input. One shape for an agent and a template —
  * only the tile differs, and two copies of this row is how they stop matching. */
@@ -159,18 +164,11 @@ export const HomeTaskComposer = ({
     const creating = mode === "create"
     const ringed = creating && ring
 
-    // Voice needs a handle whether or not the host asked for one.
     const ownInputRef = useRef<RichChatInputHandle | null>(null)
+    const dockRef = useRef<HTMLDivElement>(null)
+    // No agent bound and nothing to create: the composer is off, and the hint says the next step.
+    const needsAgent = !creating && !effectiveAgentId
     const richInputRef = inputRef ?? ownInputRef
-
-    // A take here is always an ATTACHMENT, never a message of its own: there is no conversation to
-    // send it into — the composer's text is what gets sent, with the clip riding along.
-    const voice = useVoiceComposer({
-        richInputRef,
-        stagedCount: attachments.files.length,
-        onAttach: (file) => attachments.addFiles([file]),
-        onSendVoiceMessage: (file) => attachments.addFiles([file]),
-    })
 
     // A blank create cannot be cleared: the composer always sends somewhere, and "aimed at
     // nothing" is not a state it can be in. Binding one of the rows below is what replaces it. A
@@ -215,12 +213,19 @@ export const HomeTaskComposer = ({
 
     return (
         <div className="relative flex flex-col">
-            {voiceEnabled ? (
-                <MicPermissionNotice
-                    open={!!voice.micError && !voice.voiceRecorder.active}
-                    message={voice.micError}
-                    onDismiss={voice.dismissMicError}
-                />
+            {needsAgent && onAgentChange && !hideDock && !fixedAgentId ? (
+                // STATE-01: one next step above the off composer; no sentence repeats it.
+                <div className="mb-2 flex items-center">
+                    <Button
+                        size="xs"
+                        variant="outline"
+                        // Opens the dock's own agent list, the one place an agent is chosen.
+                        onClick={() => dockRef.current?.querySelector("button")?.click()}
+                    >
+                        <Robot size={12} aria-hidden />
+                        {t("home.composer.chooseAgent")}
+                    </Button>
+                </div>
             ) : null}
             {/* Lifted, so the dock behind it stays behind it. The ring lives HERE and not around
                 the whole thing: it marks the box you are typing in, and sweeping the dock too made
@@ -251,9 +256,8 @@ export const HomeTaskComposer = ({
                 >
                     <ChatComposer
                         inputRef={richInputRef}
+                        features={voiceEnabled ? HOME_FEATURES : HOME_FEATURES_NO_MIC}
                         sending={sending}
-                        dictating={voiceEnabled && voice.dictating}
-                        dictationAnalyserRef={voiceEnabled ? voice.dictationAnalyserRef : undefined}
                         onSubmit={async (text) => {
                             // `RichChatInput` neither awaits nor catches this, so a rejecting host
                             // would surface as an unhandled rejection and nothing else. Both hosts
@@ -280,48 +284,23 @@ export const HomeTaskComposer = ({
                         }
                         initialMarkdown={initialMarkdown}
                         onChange={onChange}
-                        disabled={!creating && !effectiveAgentId}
+                        disabled={needsAgent}
                         maxHeightClassName={maxHeightClassName}
-                        extraPrefix={
-                            voiceEnabled ? (
-                                <VoiceInputButton
-                                    inputRef={richInputRef}
-                                    onStartAudio={voice.startVoiceMessage}
-                                    audioSupported={voice.voiceRecorder.supported}
-                                    audioPending={voice.voiceRecorder.pending}
-                                    // This surface reads no model catalogue, so it makes no claim
-                                    // about whether the agent can hear — the menu stays neutral.
-                                    audioPerceivable={null}
-                                    attachmentsFull={attachments.atMax}
-                                    onDictationError={voice.setDictationError}
-                                    onDictatingChange={voice.setDictating}
-                                    stopRef={voice.dictationStopRef}
-                                />
-                            ) : null
-                        }
-                        // While the ring is running it IS the border. The composer's own edge —
-                        // and the focus edge the autofocus fires — paint over the ring's 1px rim
-                        // and hide the very thing the mode exists to show. `!`, because
-                        // RichChatInput composes with clsx, so a plain class would be left to
-                        // stylesheet order against its own `focus-within:border-*`.
+                        // While the ring runs it is the border; the shell's edge would cover it.
                         className={
-                            ringed ? "!border-transparent" : creating ? "!bg-background" : undefined
+                            ringed
+                                ? "[&_.ag-composer-shell]:border-transparent [&_.ag-composer-shell]:shadow-none"
+                                : undefined
                         }
                     />
                 </div>
-                {voiceEnabled && voice.voiceRecorder.takeoverVisible ? (
-                    <div className="pointer-events-none absolute inset-0 flex justify-center">
-                        <RecordingBar
-                            recorder={voice.voiceRecorder}
-                            willSend={voice.voiceWillSend}
-                            className="h-full w-full"
-                        />
-                    </div>
-                ) : null}
             </div>
             {/* Docked under the composer, 1px wider on each side so its edges meet the composer's outer edge. */}
             {dock ? (
-                <div className="-mt-6 flex items-center gap-2 rounded-b-lg border border-t-0 border-solid border-border-muted bg-transparent px-2.5 pb-1 pt-7">
+                <div
+                    ref={dockRef}
+                    className="-mt-6 flex items-center gap-2 rounded-b-lg border border-t-0 border-solid border-border-muted bg-transparent px-2.5 pb-1 pt-7"
+                >
                     {dock}
                 </div>
             ) : null}

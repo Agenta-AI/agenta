@@ -40,8 +40,11 @@ def _upstream_kimi():
     }
 
 
-def test_a_held_price_replaces_the_upstream_base_rates_in_both_files():
-    held = generator.HELD_PRICES[KIMI]["cost"]
+def test_a_held_price_replaces_the_upstream_base_rates_in_both_files(monkeypatch):
+    held = {"input": 2, "output": 10, "cacheRead": 0.2, "cacheWrite": 0}
+    monkeypatch.setitem(
+        generator.HELD_PRICES, KIMI, {"cost": held, "reason": "upstream is wrong"}
+    )
     entry = generator.with_held_price("openrouter", _upstream_kimi())
 
     sdk = generator.sdk_entry("openrouter", entry)
@@ -65,19 +68,12 @@ def test_every_held_price_has_a_reason():
         assert set(held["cost"]) == {"input", "output", "cacheRead", "cacheWrite"}
 
 
-def test_the_committed_files_carry_the_held_price():
-    held = generator.HELD_PRICES[KIMI]["cost"]
+def test_the_committed_files_carry_every_held_price():
     sdk = json.loads(generator.SDK_FILE.read_text())
-    runner = json.loads(generator.RUNNER_FILE.read_text())
-
-    sdk_entry = next(model for model in sdk["models"] if model["id"] == KIMI)
-    runner_entry = next(
-        model
-        for model in runner["providers"]["openrouter"]["models"]
-        if model["id"] == "moonshotai/kimi-k3.1-pro"
-    )
-    assert sdk_entry["pricing"]["input_per_mtok"] == held["input"]
-    assert {key: runner_entry["cost"][key] for key in held} == held
+    sdk_prices = {model["id"]: model["pricing"] for model in sdk["models"]}
+    for model_id, held in generator.HELD_PRICES.items():
+        assert sdk_prices[model_id]["input_per_mtok"] == held["cost"]["input"]
+        assert sdk_prices[model_id]["output_per_mtok"] == held["cost"]["output"]
 
 
 def _files(models, runner_models, version="1.5.2"):

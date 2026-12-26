@@ -15,6 +15,10 @@ agenta:
   # A Daytona sandbox calls apiUrl instead, so a localhost apiUrl works only
   # with the local sandbox: set a public https address to use Daytona.
   # apiInternalUrl:
+  # The API and the workers call the services container here. Unset, they use
+  # http://<fullname>-services:80 (services.port). Set it when the services
+  # container is not part of this release.
+  # servicesInternalUrl:
 
   # --- Secrets (REPLACE in production!) ---
   authKey: "replace-me"

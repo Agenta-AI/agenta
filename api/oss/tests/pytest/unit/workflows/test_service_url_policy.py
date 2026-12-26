@@ -18,6 +18,7 @@ from oss.src.core.workflows.dtos import WorkflowServiceRequest
 from oss.src.core.workflows.service import WorkflowsService
 from oss.src.core.workflows.types import (
     WorkflowDetachedStartNeverSent,
+    WorkflowSandboxRefused,
     invoke_never_dispatched,
 )
 from oss.src.middlewares.auth import (
@@ -114,7 +115,7 @@ async def _prepared_signing_kwargs(monkeypatch, *, revision_url):
     credentials, service_url = await service._prepare_invoke(
         project_id=uuid4(),
         user_id=uuid4(),
-        request=SimpleNamespace(session_id=None, meta=None),
+        request=SimpleNamespace(session_id=None, meta=None, data=None),
         envelope=make_envelope(),
     )
 
@@ -140,6 +141,73 @@ async def test_the_services_url_gets_the_grant(monkeypatch):
     assert signed["grants"] == [SECRET_RESOLVE_GRANT]
     assert signed["audience"] is None
     assert signed["gateway_run_id"] is not None
+
+
+_INTERNAL_SERVICES_URL = "http://services:8080"
+
+
+async def test_a_tenant_url_on_the_internal_address_gets_no_grant(monkeypatch):
+    monkeypatch.setattr(
+        workflows_service_module.env.agenta,
+        "services_internal_url",
+        _INTERNAL_SERVICES_URL,
+    )
+
+    signed = await _prepared_signing_kwargs(
+        monkeypatch, revision_url=f"{_INTERNAL_SERVICES_URL}/agent/v0"
+    )
+
+    assert signed["grants"] is None
+    assert signed["audience"] == SERVICE_CALLBACK_TOKEN_AUDIENCE
+    assert signed["gateway_run_id"] is None
+    assert signed["run_accounts"] is None
+
+
+@pytest.mark.parametrize(
+    "revision_url", [f"{_SERVICES_URL}/agent/v0", "https://other.example/agent"]
+)
+async def test_the_internal_address_does_not_change_the_credential(
+    monkeypatch, revision_url
+):
+    per_run = {"user_id", "project_id", "organization_id", "gateway_run_id", "envelope"}
+    claims = []
+    for internal in (None, _INTERNAL_SERVICES_URL):
+        monkeypatch.setattr(
+            workflows_service_module.env.agenta, "services_internal_url", internal
+        )
+        signed = await _prepared_signing_kwargs(monkeypatch, revision_url=revision_url)
+        claims.append(
+            {
+                **{key: value for key, value in signed.items() if key not in per_run},
+                "has_gateway_run_id": signed["gateway_run_id"] is not None,
+            }
+        )
+
+    assert claims[0] == claims[1]
+
+
+@pytest.mark.parametrize("internal", [None, _INTERNAL_SERVICES_URL])
+@pytest.mark.parametrize(
+    ("path", "refused"),
+    [("agent/v0", True), ("code/v0", True), ("nothing/v0", True), ("chat/v0", False)],
+)
+async def test_the_internal_address_does_not_change_the_sandbox_refusal(
+    monkeypatch, internal, path, refused
+):
+    settings = workflows_service_module.env
+    monkeypatch.setattr(settings.agenta, "services_internal_url", internal)
+    monkeypatch.setattr(settings.agenta, "unsandboxed_code_allowed", False)
+    monkeypatch.setattr(settings.agenta.services.code, "sandbox_runner", "local")
+    monkeypatch.setattr(settings.runner, "default_sandbox_provider", "local")
+
+    prepared = _prepared_signing_kwargs(
+        monkeypatch, revision_url=f"{_SERVICES_URL}/{path}"
+    )
+    if refused:
+        with pytest.raises(WorkflowSandboxRefused):
+            await prepared
+    else:
+        assert (await prepared)["grants"] == [SECRET_RESOLVE_GRANT]
 
 
 def _through(transport):
@@ -266,6 +334,7 @@ async def test_a_refused_child_invoke_answers_400_without_dialling(monkeypatch):
     with _through(httpx.MockTransport(handle)):
         response = await _invoke_child_workflow(
             workflows_service=WorkflowsService(workflows_dao=AsyncMock()),
+            project_id=uuid4(),
             service_url="https://10.0.0.5/agent/v0",
             credentials="Secret tok",
             request=WorkflowServiceRequest(),

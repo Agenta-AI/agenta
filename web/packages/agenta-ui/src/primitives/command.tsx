@@ -8,6 +8,7 @@ import {Command as CommandPrimitive} from "cmdk"
 import {cn} from "../foundation/utils/cn"
 
 import {Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle} from "./dialog"
+import {MenuGlide} from "./menu-glide"
 import {MENU_ITEM} from "./menu-item"
 
 /**
@@ -106,7 +107,11 @@ function CommandInput({className, ...props}: React.ComponentProps<typeof Command
     )
 }
 
-function CommandList({className, ...props}: React.ComponentProps<typeof CommandPrimitive.List>) {
+function CommandList({
+    className,
+    children,
+    ...props
+}: React.ComponentProps<typeof CommandPrimitive.List>) {
     return (
         <CommandPrimitive.List
             data-slot="command-list"
@@ -115,7 +120,10 @@ function CommandList({className, ...props}: React.ComponentProps<typeof CommandP
                 className,
             )}
             {...props}
-        />
+        >
+            <MenuGlide />
+            {children}
+        </CommandPrimitive.List>
     )
 }
 
@@ -166,7 +174,7 @@ function CommandItem({
             className={cn(
                 MENU_ITEM,
                 // cmdk marks rows with data-selected / data-disabled="true", not Radix's attributes.
-                "group/command-item data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground",
+                "group/command-item not-in-[.ag-glide-list]:data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground",
                 "data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50",
                 className,
             )}

@@ -7,11 +7,13 @@ import {
     countUserMessages,
     durableUserTurnIds,
     echoedDockInputIds,
+    failedSendsOf,
     nextPendingSendCoverage,
     pendingSendEchoMessages,
     pendingSendsInFlight,
     retirePendingSendEchoes,
     showsInDock,
+    type FailedSend,
     type PendingSendEcho,
 } from "../assets/pendingSendEchoes"
 import {
@@ -25,6 +27,7 @@ import type {QueuedMessage} from "./useAgentChatQueue"
 export interface PendingSendEchoInput {
     id: string
     text: string
+    executionText?: string
     fileParts?: PendingSendEcho["fileParts"]
     policy?: PendingSendEcho["policy"]
     docked?: boolean
@@ -33,6 +36,8 @@ export interface PendingSendEchoInput {
 export interface PendingSendEchoes {
     /** Disposable user rows to render between the saved transcript and the live answer. */
     rows: UIMessage[]
+    /** Messages that were not sent, until the person sends them again or takes them back. */
+    failedSends: FailedSend[]
     /** A send left the composer and the runner has neither named its turn's row nor refused it. */
     inFlight: boolean
     /** Durable input ids a live echo already shows — the dock leaves these out (see
@@ -51,12 +56,11 @@ export interface PendingSendEchoes {
     /** The server parked it; from here it retires when the dock is OBSERVED to list that input. */
     markParked: (id: string, inputId: string) => void
     /**
-     * The send failed after the composer cleared. The row STAYS, flagged, so no text is lost.
-     * Pass the message to re-create a row the count rule has already retired: a refusal that
-     * arrives after that would otherwise leave neither a row nor a restored draft.
+     * The send failed: it moves to `failedSends`, so no text is lost. Pass the message to bring
+     * back one the count rule has already retired.
      */
-    markFailed: (id: string, recreate?: PendingSendEchoInput) => void
-    /** The caller will restore the text itself, so the row can go. */
+    markFailed: (id: string, reason: string, recreate?: PendingSendEchoInput) => void
+    /** Take the message off the screen. */
     drop: (id: string) => void
 }
 
@@ -126,6 +130,7 @@ export const usePendingSendEchoes = ({
                 {
                     id: input.id,
                     text: input.text,
+                    executionText: input.executionText,
                     fileParts: input.fileParts,
                     policy: input.policy,
                     docked: input.docked,
@@ -173,25 +178,24 @@ export const usePendingSendEchoes = ({
         [mark],
     )
     const markFailed = useCallback(
-        (id: string, recreate?: PendingSendEchoInput) => {
+        (id: string, reason: string, recreate?: PendingSendEchoInput) => {
             setEchoes((current) => {
                 const index = current.findIndex((item) => item.id === id)
                 if (index >= 0) {
-                    if (current[index].failed) return current
+                    if (current[index].failure !== undefined) return current
                     const next = [...current]
-                    next[index] = {...current[index], failed: true}
+                    next[index] = {...current[index], failure: reason}
                     return next
                 }
                 if (!recreate) return current
-                // Retired already, and now refused. The row is the only place this message can
-                // still be seen, so put it back rather than lose it.
                 return [
                     ...current,
                     {
                         id: recreate.id,
                         text: recreate.text,
+                        executionText: recreate.executionText,
                         fileParts: recreate.fileParts,
-                        failed: true,
+                        failure: reason,
                         coveredAtUserCount: Number.POSITIVE_INFINITY,
                     },
                 ]
@@ -201,9 +205,13 @@ export const usePendingSendEchoes = ({
     )
 
     const rows = useMemo(
-        () => pendingSendEchoMessages(visible.filter((item) => !showsInDock(item))),
+        () =>
+            pendingSendEchoMessages(
+                visible.filter((item) => !showsInDock(item) && item.failure === undefined),
+            ),
         [visible],
     )
+    const failedSends = useMemo(() => failedSendsOf(visible), [visible])
     const dockRows = useMemo(
         () =>
             visible.filter(showsInDock).map(
@@ -223,7 +231,7 @@ export const usePendingSendEchoes = ({
         const live = new Set(visible.map((item) => item.id))
         for (const item of echoes) {
             const parked = item.parkedInputId
-            if (!parked || item.failed || live.has(item.id)) continue
+            if (!parked || item.failure !== undefined || live.has(item.id)) continue
             // A queued echo that retired because the dock lists it was handed to the dock.
             if (item.policy !== "steer" && dockedInputIds.has(parked)) continue
             ids.add(parked)
@@ -234,6 +242,7 @@ export const usePendingSendEchoes = ({
 
     return {
         rows,
+        failedSends,
         inFlight,
         dockCoveredIds,
         dockRows,

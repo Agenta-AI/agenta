@@ -13,7 +13,7 @@ import {generateId} from "@agenta/shared/utils"
 import type {FileUIPart, UIMessage} from "ai"
 
 import type {ChildUpdate} from "../assets/childUpdate"
-import {countUserMessages, durableUserTurnIds} from "../assets/pendingSendEchoes"
+import {countUserMessages, durableUserTurnIds, type FailedSend} from "../assets/pendingSendEchoes"
 import {
     applyQueueOps,
     pruneQueueOps,
@@ -23,8 +23,8 @@ import {
     type QueueRowError,
     type QueueRowErrors,
 } from "../assets/queueOverlay"
+import {sendFailureReason} from "../model/error"
 
-import type {ComposerAttachment} from "./useComposerAttachments"
 import {usePendingSendEchoes} from "./usePendingSendEchoes"
 
 export interface QueuedMessage {
@@ -32,7 +32,6 @@ export interface QueuedMessage {
     text: string
     executionText?: string
     fileParts?: FileUIPart[]
-    stagedFiles?: ComposerAttachment[]
     attachmentCount?: number
     policy?: "queue" | "steer"
     source?: "local" | "server"
@@ -113,15 +112,6 @@ interface UseAgentChatQueueArgs {
      * reads as settled.
      */
     continuationExecutionId?: string | null
-    /**
-     * Hand a refused send back to the composer. Reports whether the composer took it: if it did,
-     * the message lives there and its echo row goes; if it could not (no mounted editor), the row
-     * stays as the one place the text survives.
-     *
-     * May answer later than the call. A rich text editor commits a write on a following tick, so a
-     * host that reads its own composer back cannot always answer in this one.
-     */
-    restoreRefusedSend?: (message: QueuedMessage) => boolean | Promise<boolean>
     /** A durable send was admitted: the turn it started, or `null` for a parked input. */
     onSendAccepted?: (message: QueuedMessage, executionId: string | null) => void
     /** A durable send will never become a turn: rejected before it left (with the error that
@@ -163,7 +153,6 @@ export const useAgentChatQueue = ({
     messages,
     stopped,
     continuationExecutionId = null,
-    restoreRefusedSend,
     onSendAccepted,
     onSendFailed,
     server,
@@ -217,8 +206,6 @@ export const useAgentChatQueue = ({
     const hitlPendingRef = useRef(hitlPending)
     hitlPendingRef.current = hitlPending
 
-    const restoreRefusedSendRef = useRef(restoreRefusedSend)
-    restoreRefusedSendRef.current = restoreRefusedSend
     const onSendAcceptedRef = useRef(onSendAccepted)
     onSendAcceptedRef.current = onSendAccepted
     const onSendFailedRef = useRef(onSendFailed)
@@ -466,7 +453,8 @@ export const useAgentChatQueue = ({
                 serverBusyRef.current ||
                 runActiveRef.current ||
                 echoes.inFlight ||
-                admittingRef.current > 0
+                admittingRef.current > 0 ||
+                after !== undefined
             echoes.add({...message, policy, docked: policy === "queue" && busy})
             const waiting = admittingRef.current > 0
             admittingRef.current += 1
@@ -496,46 +484,19 @@ export const useAgentChatQueue = ({
                         }
                         echoes.markParked(message.id, inputId)
                     },
-                    // One event, one recovery. A refusal that arrives after the promise resolved
-                    // goes back to the composer exactly like one that rejected it, so there is a
-                    // single place the message lives and a single wording for it. The row is the
-                    // fallback only when no composer can take the text.
                     onFailed: () => {
                         nameTurn()
-                        // Removed by the user: nothing to give back.
-                        if (forgetDeferredRemoval(message.id)) {
-                            echoes.drop(message.id)
-                            onSendFailedRef.current?.(message)
-                            return
-                        }
-                        // The row goes up FIRST and comes down only once the composer confirms it
-                        // took the text. It is the safe side to fail to: the message must never be
-                        // in neither place, and a host cannot always answer in this tick, because
-                        // its editor commits a write on a following one. Deciding on a same-tick
-                        // answer left a refused message in the transcript AND the composer, where
-                        // it could be sent twice (staging, `66ed5a6c57`).
-                        //
-                        // Passing the message re-creates the row when the count rule has already
-                        // retired it, so a late refusal always has somewhere to be.
-                        echoes.markFailed(message.id, message)
                         onSendFailedRef.current?.(message)
-                        const restoring = restoreRefusedSendRef.current?.(message)
-                        if (!restoring) return
-                        void Promise.resolve(restoring).then((taken) => {
-                            if (taken) echoes.drop(message.id)
-                        })
+                        // Removed by the user: nothing to keep.
+                        if (forgetDeferredRemoval(message.id)) echoes.drop(message.id)
+                        else echoes.markFailed(message.id, sendFailureReason(null), message)
                     },
                     // The turn ended and its records were re-read. An echo still on screen is one
                     // whose row was never persisted, so it stops waiting silently; a row that
                     // arrives later still retires it.
-                    // Settlement never touches the composer. It only marks an echo that is STILL
-                    // waiting, and marking one that has already retired is a no-op. Restoring
-                    // here would write a delivered message back into the input under "wasn't
-                    // sent", which is the normal accepted path: row adopted, echo retired, stream
-                    // ends.
                     onSettled: () => {
                         nameTurn()
-                        echoes.markFailed(message.id)
+                        echoes.markFailed(message.id, sendFailureReason(null))
                     },
                 })
             // A failed `after` means the message never left, so it is not a failed send.
@@ -561,10 +522,9 @@ export const useAgentChatQueue = ({
                     echoes.markStarted(message.id)
                 },
                 (error: unknown) => {
-                    echoes.drop(message.id)
                     if (!blocked) onSendFailedRef.current?.(message, error)
-                    if (forgetDeferredRemoval(message.id)) return
-                    throw error
+                    if (forgetDeferredRemoval(message.id)) echoes.drop(message.id)
+                    else echoes.markFailed(message.id, sendFailureReason(error), message)
                 },
             )
         },
@@ -572,18 +532,16 @@ export const useAgentChatQueue = ({
     )
 
     const submit = useCallback(
-        (item: {
-            text: string
-            executionText?: string
-            fileParts?: FileUIPart[]
-            stagedFiles?: ComposerAttachment[]
-        }) => {
+        (
+            item: {text: string; executionText?: string; fileParts?: FileUIPart[]},
+            options?: {after?: Promise<unknown>},
+        ) => {
             const message: QueuedMessage = {
                 ...item,
                 id: generateId(),
                 ...(item.executionText !== undefined ? {editable: false} : {}),
             }
-            return submitDurable(message, "queue")
+            return submitDurable(message, "queue", options?.after)
         },
         [submitDurable],
     )
@@ -659,7 +617,6 @@ export const useAgentChatQueue = ({
                 text: string
                 executionText?: string
                 fileParts?: FileUIPart[]
-                stagedFiles?: ComposerAttachment[]
             },
             options?: {after?: Promise<unknown>},
         ) => {
@@ -710,14 +667,14 @@ export const useAgentChatQueue = ({
         return draft
     }, [])
 
-    // A refused send the composer cannot take back (a newer draft is there) stays as a flagged row.
-    const {markFailed} = echoes
-    const keepRefusedSend = useCallback(
-        (item: {text: string; fileParts?: FileUIPart[]}) => {
-            const id = generateId()
-            markFailed(id, {id, ...item})
+    /** Take a failed send off the screen, to send it again or to edit it. */
+    const takeFailedSend = useCallback(
+        (id: string): FailedSend | null => {
+            const failed = echoes.failedSends.find((item) => item.id === id) ?? null
+            if (failed) echoes.drop(id)
+            return failed
         },
-        [markFailed],
+        [echoes],
     )
 
     /** Close the session without touching the message. Returns the draft to restore. */
@@ -731,7 +688,7 @@ export const useAgentChatQueue = ({
     const saveEdit = useCallback(
         (
             id: string,
-            item: {text: string; fileParts?: FileUIPart[]; stagedFiles?: ComposerAttachment[]},
+            item: {text: string; fileParts?: FileUIPart[]},
             save: NonNullable<ServerQueueAdapter["edit"]>,
         ) => {
             const token = setOp(id, {
@@ -752,10 +709,14 @@ export const useAgentChatQueue = ({
                     })
                     return
                 }
-                const recovery: QueuedMessage = {...item, id: `edit-${id}`}
-                void Promise.resolve(restoreRefusedSendRef.current?.(recovery)).then((taken) => {
-                    if (!taken) echoes.markFailed(recovery.id, recovery)
-                })
+                const lost = `edit-${id}`
+                echoes.markFailed(
+                    lost,
+                    outcome === "conflict"
+                        ? tNow("chat.messages.editAboutToRun")
+                        : tNow("chat.messages.editFailed"),
+                    {id: lost, ...item},
+                )
             }
             void save(id, {text: item.text, fileParts: item.fileParts})
                 .then(({outcome, settledSeq}) =>
@@ -778,12 +739,7 @@ export const useAgentChatQueue = ({
      * so the text the session displaced has to come back here too or it is lost for good.
      */
     const commitEdit = useCallback(
-        (item: {
-            text: string
-            executionText?: string
-            fileParts?: FileUIPart[]
-            stagedFiles?: ComposerAttachment[]
-        }) => {
+        (item: {text: string; executionText?: string; fileParts?: FileUIPart[]}) => {
             const id = editingId
             const editSession = editSessionRef.current
             const serverOwnsInput =
@@ -827,6 +783,7 @@ export const useAgentChatQueue = ({
         beginEdit,
         cancelEdit,
         commitEdit,
-        keepRefusedSend,
+        failedSends: echoes.failedSends,
+        takeFailedSend,
     }
 }

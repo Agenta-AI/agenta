@@ -1,5 +1,7 @@
 import type {ReactNode} from "react"
 
+import {Check} from "@phosphor-icons/react"
+
 import {cn} from "../../foundation/utils/cn"
 import {MENU_ITEM} from "../../primitives/menu-item"
 
@@ -17,6 +19,8 @@ export interface BottomSheetMenuItem {
     onSelect: () => void
     disabled?: boolean
     destructive?: boolean
+    /** A choice of one: the row reads as a radio item and shows a check when on. */
+    checked?: boolean
 }
 
 export interface BottomSheetMenuProps {
@@ -65,7 +69,8 @@ export const BottomSheetMenu = ({
                     <button
                         key={item.key}
                         type="button"
-                        role="menuitem"
+                        role={item.checked === undefined ? "menuitem" : "menuitemradio"}
+                        aria-checked={item.checked}
                         disabled={item.disabled}
                         className={cn(
                             MENU_ITEM,
@@ -103,6 +108,13 @@ export const BottomSheetMenu = ({
                                 </span>
                             ) : null}
                         </span>
+                        {item.checked ? (
+                            <Check
+                                size={16}
+                                aria-hidden
+                                className="ml-auto shrink-0 text-foreground"
+                            />
+                        ) : null}
                     </button>
                 ))}
             </div>

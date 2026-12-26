@@ -6,7 +6,7 @@
  */
 import {act, type ReactNode} from "react"
 
-import {sessionMessagesAtom} from "@agenta/chat/state"
+import {sessionMessagesAtom, setSessionStatusAtom} from "@agenta/chat/state"
 import {clearSessionFresh, isSessionFresh} from "@agenta/entities/session"
 import {QueryClientProvider} from "@tanstack/react-query"
 import {createStore, Provider} from "jotai"
@@ -209,6 +209,18 @@ describe("Pane Sessions (B04)", () => {
         act(() =>
             jotaiStore.set(sessionMessagesAtom, {"blank-1": [{id: "m1", role: "user", parts: []}]}),
         )
+        await act(async () => newSession().click())
+        expect(minted.count).toBe(2)
+        expect(byId("conversation")?.textContent).toBe("blank-2")
+    })
+
+    it("starts another blank session once the first ran, also after its cached messages are evicted", async () => {
+        await render(<Pane />)
+        await act(async () => newSession().click())
+        act(() => {
+            jotaiStore.set(setSessionStatusAtom, {id: "blank-1", status: "running"})
+            jotaiStore.set(setSessionStatusAtom, {id: "blank-1", status: "idle"})
+        })
         await act(async () => newSession().click())
         expect(minted.count).toBe(2)
         expect(byId("conversation")?.textContent).toBe("blank-2")

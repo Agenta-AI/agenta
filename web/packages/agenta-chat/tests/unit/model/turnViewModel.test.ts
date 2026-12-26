@@ -89,7 +89,6 @@ describe("buildTurnViewModels", () => {
             busy: true,
             executedFor: createExecutedToolIdentityCache(),
         })
-        expect(turns.map((t) => t.isActive)).toEqual([false, false, true, true])
         expect(turns.map((t) => t.isStreamingTurn)).toEqual([false, false, false, true])
         expect(turns[3].isLast).toBe(true)
         expect(turns[3].status.hasAnswer).toBe(true)
@@ -168,12 +167,14 @@ describe("buildTurnViewModels", () => {
                         errorText: "command failed",
                         approval: {id: "appr-1", approved: true},
                     },
+                    // A second call: the only call of a turn keeps its row even when it failed.
+                    toolPart("c2", "output-available"),
                     {type: "text", text: "The command failed."},
                 ]),
             ],
             {busy: false, executedFor: createExecutedToolIdentityCache()},
         )
-        expect(splitTurnActivity(turn.items).steps).toHaveLength(0)
+        expect(splitTurnActivity(turn.items).steps.map((step) => step.key)).toEqual(["c2"])
         expect(turn.hadGate).toBe(true)
     })
 

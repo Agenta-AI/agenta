@@ -8,7 +8,11 @@ export type AgentaToolsMap = Record<string, "allow" | "ask">
 export const DEFAULT_AGENTA_TOOLS: AgentaToolsMap = {
     get_current_session: "allow",
     rename_session: "allow",
+    suggest_replies: "allow",
 }
+
+/** Tools the server never asks about: on means "allow". Mirrors `always_allow` in the SDK catalog. */
+export const ALWAYS_ALLOW_AGENTA_TOOLS: ReadonlySet<string> = new Set(["suggest_replies"])
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
     typeof value === "object" && value !== null && !Array.isArray(value)

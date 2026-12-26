@@ -28,6 +28,16 @@ const prefixFor = (cwd: string): string => {
 
 const basename = (path: string): string => path.split("/").pop() ?? path
 
+const SCRATCH_NAME = /^(\.|__)|~$|\.(tmp|temp|swp|swo)$/i
+
+/** Hidden, agent-internal (`__ag__…`) or temporary: files the agent keeps for itself, not the user. */
+export const isScratchPath = (path: string): boolean =>
+    cleanPath(path)
+        .split("/")
+        .some((segment) => SCRATCH_NAME.test(segment))
+
+const listable = (path: string): boolean => isListableDrivePath(path) && !isScratchPath(path)
+
 /** Folders above files, then alphabetical — the order every drive surface lists in. */
 const byFolderThenName = (a: PaletteFileRow, b: PaletteFileRow): number =>
     Number(b.isFolder) - Number(a.isFolder) || a.name.localeCompare(b.name)
@@ -55,7 +65,7 @@ export function browseRows(files: MountFile[], cwd: string): PaletteFileRow[] {
         if (!rest) continue
         // Judge the LISTING entry, not the folder it implies: the bare `agent-files` marker is
         // unlistable, but the agent files under it fold into a folder that very much is.
-        if (!isListableDrivePath(rel)) continue
+        if (!listable(rel)) continue
         const cut = rest.indexOf("/")
         const path = cut < 0 ? rel : prefix + rest.slice(0, cut)
         const isFolder = cut >= 0 || Boolean(file.is_folder)
@@ -87,7 +97,7 @@ export function searchRows(
     const rows: PaletteFileRow[] = []
     for (const file of files) {
         const rel = cleanPath(file.path)
-        if (!rel.startsWith(prefix) || !isListableDrivePath(rel)) continue
+        if (!rel.startsWith(prefix) || !listable(rel)) continue
         if (!rel.toLowerCase().includes(q)) continue
         rows.push(rowFor(file, rel, Boolean(file.is_folder)))
     }
@@ -103,7 +113,7 @@ export function recentRows(
     for (const file of recents) {
         if (rows.length >= limit) break
         const rel = cleanPath(file.path)
-        if (!isListableDrivePath(rel) || file.is_folder) continue
+        if (!listable(rel) || file.is_folder) continue
         rows.push({...rowFor(file, rel, false), touchedAt: file.touchedAt})
     }
     return rows

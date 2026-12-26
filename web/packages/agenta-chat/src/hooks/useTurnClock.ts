@@ -19,6 +19,12 @@ export const formatElapsed = (ms: number, {live}: {live: boolean}): string => {
     return minutes ? `${minutes} m ${seconds} s` : `${seconds} s`
 }
 
+/** One call's time: a short one keeps a decimal ("0.4 s"). */
+export const formatStepTime = (ms: number): string => {
+    if (ms < 50) return "<0.1 s"
+    return ms < 9950 ? `${(ms / 1000).toFixed(1)} s` : formatElapsed(ms, {live: false})
+}
+
 /**
  * The turn's working time, clocked locally; null for a turn this client never saw live.
  *
@@ -48,6 +54,8 @@ export const useTurnClock = (
 
     useEffect(() => {
         if (!live) return
+        // The turn may have been on screen for a while before its run was found.
+        setNow(Date.now())
         const id = setInterval(() => setNow(Date.now()), 1000)
         return () => clearInterval(id)
     }, [live])

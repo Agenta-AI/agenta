@@ -53,6 +53,7 @@ API reads it.
 | `AGENTA_WEB_URL` | `agenta.web_url` | `agenta.webUrl` |
 | `AGENTA_APP_ORIGINS` | `agenta.app_origins` | n/a |
 | `AGENTA_SERVICES_URL` | `agenta.services_url` | `agenta.servicesUrl` |
+| `AGENTA_SERVICES_INTERNAL_URL` | `agenta.services_internal_url` | `agenta.servicesInternalUrl` |
 | `AGENTA_API_URL` | `agenta.api_url` | `agenta.apiUrl` |
 | `AGENTA_API_INTERNAL_URL` | `agenta.api_internal_url` | `agenta.apiInternalUrl` |
 | `AGENTA_AUTH_KEY` | `agenta.auth_key` | `agenta.authKey` |
@@ -564,12 +565,27 @@ sends the run to the API route `POST /api/services/invoke/...`, and the API chec
 starts the run. With `false`, it checks the user with the API and runs the request itself. The
 container reads the value once, at start, so recreate it after a change.
 
-With `true`, the API container must reach the address in `AGENTA_SERVICES_URL`. If it cannot, for
-example because the published port listens only on `127.0.0.1`, a firewall blocks the container, or
-the API does not trust the TLS certificate, user runs fail with `Services unavailable.` or
-`Services request timed out.`, and the API log has a line with
-`The API cannot reach AGENTA_SERVICES_URL`. Make the address reachable from the API container, or
-set `AGENTA_SERVICES_FORWARD_USER_RUNS=false`.
+`AGENTA_SERVICES_INTERNAL_URL` is the address at which the API and the two workers call the services
+container. They use it to start runs and to deliver approval answers and queued messages. Browsers
+and SDK clients keep using `AGENTA_SERVICES_URL`.
+
+- **Default.** The Docker Compose files set `http://services:8080`. The Helm chart sets the address
+  of its services Service, `http://<fullname>-services:<port>`, and sets nothing when
+  `services.enabled` is `false`. The Railway scripts set the private address of the services service.
+- **Allowed values.** An `http` or `https` URL with a host, an optional port and an optional path.
+  It cannot contain a user name, a password, a query or a fragment. The API and the workers do not
+  start with any other value.
+- **Unset, or equal to `AGENTA_SERVICES_URL`.** The API and the workers call the public address.
+  Because the Compose files and the chart fill in an empty value, set the variable to the same value
+  as `AGENTA_SERVICES_URL` to get this behavior there.
+- **Outbound proxy.** Calls to the internal address do not go through a proxy set with `HTTP_PROXY`,
+  `HTTPS_PROXY` or `ALL_PROXY`.
+
+If the API or a worker cannot open a connection to the services container, runs fail. A run that a
+user starts shows `Services unavailable.` or `Services request timed out.`. The log of the API or the
+worker has a line with `This container cannot reach the services container.` and the host and port
+that it called. See
+[Private networks and access gateways](/self-host/reference/networking#private-networks-and-access-gateways).
 
 `AGENTA_SERVICES_PATH_PREFIX` is the public path prefix the services backend strips from an inbound
 request. The default is `/services`. The backend strips it in a loop, so a request arrives correctly

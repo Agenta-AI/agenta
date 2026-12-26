@@ -479,3 +479,80 @@ async def test_refused_approval_resume_promotes_the_queued_input(command_scope):
 
     assert [c.data["input_id"] for c in delivered] == [str(queued.id)]
     assert delivered[0].run_envelope == alice
+
+
+async def test_a_message_queued_after_a_half_approved_turn_runs_after_the_approved_action(
+    command_scope,  # noqa: F811
+    monkeypatch,
+):
+    """Approve one step, deny the other, then queue: the approved run is not cancelled
+    and its end releases the message."""
+
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    from oss.src.core.sessions.commands import service as commands_module
+    from oss.src.core.sessions.inputs.service import SessionInputsService
+    from oss.tests.pytest.utils.principals import any_approval
+
+    monkeypatch.setattr(commands_module, "reconcile_stopped_turn", AsyncMock())
+    monkeypatch.setattr(commands_module, "forget_turn_admissions", AsyncMock())
+    scope = {
+        "project_id": command_scope["project_id"],
+        "session_id": command_scope["session_id"],
+    }
+    resumed, released = [], []
+
+    async def _resume(command):
+        resumed.append(command)
+
+    async def _release(command):
+        released.append(command)
+
+    commands = _service_with(
+        command_scope, continue_input=_release, continue_interaction=_resume
+    )
+    approve_id = await _interaction(
+        command_scope, envelope=make_envelope(run_id="turn-A"), token="half-a"
+    )
+    deny_id = await _interaction(
+        command_scope, envelope=make_envelope(run_id="turn-A"), token="half-b"
+    )
+    for interaction_id, approved in ((approve_id, True), (deny_id, False)):
+        assert resumed == []
+        await commands.respond_interaction(
+            project_id=scope["project_id"],
+            user_id=command_scope["user_id"],
+            interaction_id=interaction_id,
+            answer={"approved": approved},
+            expected_execution_id=None,
+            idempotency_key=f"answer-{interaction_id}",
+            approved_by=any_approval(),
+        )
+    assert len(resumed) == 1
+    assert set(resumed[0].data["interaction_ids"]) == {str(approve_id), str(deny_id)}
+
+    engine = command_scope["engine"]
+    header = SimpleNamespace(turn_id="turn-A", flags=SimpleNamespace(is_running=False))
+    admitted = await SessionInputsService(
+        inputs_dao=SessionInputsDAO(engine=engine),
+        streams_service=SimpleNamespace(fetch_header=AsyncMock(return_value=header)),
+        executions_dao=SessionExecutionsDAO(engine=engine),
+        interactions_dao=SessionInteractionsDAO(engine=engine),
+        continuation_resumer=commands.resume_recoverable_continuation,
+    ).admit(
+        **scope,
+        user_id=command_scope["user_id"],
+        content={"message": "then this"},
+        policy="queue",
+        idempotency_key="after-half",
+        envelope=make_envelope(),
+    )
+    continuation_id = resumed[0].target_turn_id
+    assert admitted.action == "pending"
+    assert admitted.execution_id == continuation_id
+    assert released == []
+
+    await commands.settle_execution_ended(**scope, execution_id=continuation_id)
+
+    assert [c.data["input_id"] for c in released] == [str(admitted.input.id)]

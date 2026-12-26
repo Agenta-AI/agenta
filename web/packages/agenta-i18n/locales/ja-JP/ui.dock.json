@@ -1,0 +1,11 @@
+{
+    "scopeLabel": "使用できる人",
+    "scopeProject": "プロジェクト",
+    "scopeProjectConnection": "ここのエージェントは全員に対してあなたのアカウントとして動作します",
+    "scopeProjectSecret": "このエージェントを実行する全員があなたのキーを使用します",
+    "scopeProjectTip": "このプロジェクトのメンバー全員が使用できます",
+    "scopeUser": "自分のみ",
+    "scopeUserConnection": "自分のチャットだけがあなたのアカウントを使用します",
+    "scopeUserSecret": "自分のチャットだけが使用します",
+    "scopeUserTip": "自分だけが使用できます。他の人は各自で追加します"
+}

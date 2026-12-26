@@ -81,12 +81,17 @@ export const useChatAccess = ({
     const owner = ownerName || sharingCopy.ownerFallback
     // Subscribed so the notice is read again when the language or a catalog load changes it.
     useAtomValue(textVersionAtom)
-    const notice = reason ? sessionReadOnlyText(reason, owner) : null
+    const copy = reason ? sessionReadOnlyText(reason, owner) : null
+    const text = copy?.text ?? null
+    const ask = copy?.ask ?? null
     const approvalNote =
         reason && reason !== "access_unknown" ? sharingCopy.approvalWaiting(owner) : null
     const readOnly = useMemo<SessionReadOnly | null>(
-        () => (reason && notice ? {reason, notice, approvalNote} : null),
-        [reason, notice, approvalNote],
+        () =>
+            reason && text
+                ? {reason, text, ask, notice: ask ? `${text} ${ask}` : text, approvalNote}
+                : null,
+        [reason, text, ask, approvalNote],
     )
     const canSend = !blocked && !readOnly && known
     // The row read has not answered yet. "No row" is an answer: a chat with no turns has none.
@@ -94,6 +99,8 @@ export const useChatAccess = ({
     // The recheck's clock: the agent's visibility is re-read on the same beat.
     const checkedAt = Math.max(query.dataUpdatedAt ?? 0, query.errorUpdatedAt ?? 0)
     return {
+        /** Reads the sharing state again (the notice's Try again). */
+        retry: query.refetch,
         blocked,
         readOnly,
         canSend,

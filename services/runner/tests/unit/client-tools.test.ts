@@ -154,6 +154,23 @@ describe("createToolCallCorrelationIndex", () => {
     );
   });
 
+  it("indexes under the frame's own tool name when the title is display text", () => {
+    // claude-agent-acp 0.119.2 titles an MCP call `<server>: <tool>` and names it in `_meta`.
+    const index = createToolCallCorrelationIndex();
+    index.record({
+      sessionUpdate: "tool_call",
+      toolCallId: "acp-real-1",
+      title: "agenta-tools: request_connection",
+      rawInput: { integration: "slack" },
+      _meta: { claudeCode: { toolName: "mcp__agenta-tools__request_connection" } },
+    });
+    assert.equal(
+      index.lookup("request_connection", { integration: "slack" }),
+      "acp-real-1",
+      "the lookup uses the harness's tool name, not the title",
+    );
+  });
+
   it("prefix normalization survives a tool name that itself contains __", () => {
     const index = createToolCallCorrelationIndex();
     index.record({

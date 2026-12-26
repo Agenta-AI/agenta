@@ -106,7 +106,9 @@ describe("AgentConfigSummaryCard", () => {
             expect(section.textContent).toBe(`${title}${summary}`)
             expect(section.className).toBe("flex flex-col")
             expect(section.firstElementChild!.className).not.toMatch(/-mx-4|px-4|bg-/)
-            const body = section.querySelector<HTMLElement>(".overflow-hidden > div > div")!
+            const body = section.querySelector<HTMLElement>(
+                '[data-slot="height-collapse"] > div > div',
+            )!
             expect(body).not.toBeNull()
             expect(body.childElementCount).toBe(0)
             expect(body.className).toBe("")
@@ -143,7 +145,7 @@ describe("AgentConfigSummaryCard", () => {
             const trigger = section.querySelector<HTMLElement>('[role="button"]')!
             expect(trigger.tabIndex).toBe(0)
             expect(trigger.hasAttribute("aria-expanded")).toBe(false)
-            expect(section.querySelector(".overflow-hidden")).toBeNull()
+            expect(section.querySelector('[data-slot="height-collapse"]')).toBeNull()
             await act(async () => trigger.click())
             await act(async () =>
                 trigger.dispatchEvent(new KeyboardEvent("keydown", {key: "Enter", bubbles: true})),
@@ -162,7 +164,7 @@ describe("AgentConfigSummaryCard", () => {
             )
             const section = row("Instructions")
             const trigger = section.querySelector<HTMLElement>('[role="button"]')!
-            const collapse = section.querySelector<HTMLElement>(".overflow-hidden")!
+            const collapse = section.querySelector<HTMLElement>('[data-slot="height-collapse"]')!
             expect(trigger.getAttribute("aria-expanded")).toBe("false")
             expect(collapse.getAttribute("aria-hidden")).toBe("true")
             expect(collapse.hasAttribute("inert")).toBe(true)

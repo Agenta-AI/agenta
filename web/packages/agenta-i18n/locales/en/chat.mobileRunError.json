@@ -12,7 +12,6 @@
     "higherPlanRaises": "A higher plan raises this limit.",
     "keyHeadline": "The model provider rejected {{key}}.",
     "keyRemedy": "Check the key in the agent's settings, then try again.",
-    "messageNotSent": "Message not sent",
     "modelKey": "the model key",
     "openAiProviders": "Open AI providers",
     "openProvider": "Open {{provider}}",
@@ -26,7 +25,6 @@
     "rateRemedy": "Wait a moment, then try again.",
     "reconnectSubscription": "Reconnect your subscription",
     "replaceRejectedKey": "Replace the key the provider rejected.",
-    "runStopped": "Run stopped",
     "seePlans": "See plans",
     "signInAgain": "Sign in again or paste a new token.",
     "topUpAtProvider": "Top up at the provider, or swap the key.",
@@ -35,5 +33,6 @@
     "updateKey": "Update key",
     "upgradeAndKey": "Upgrade your plan, or add your own provider key to keep going.",
     "upgradeToContinue": "Upgrade your plan to keep going.",
-    "useOwnKey": "Use your own provider key"
+    "useOwnKey": "Use your own provider key",
+    "askOwner": "Ask an owner of this project to check the key."
 }

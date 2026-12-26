@@ -2,8 +2,8 @@
   "schema_version": "1",
   "_curation": {
     "harness": "claude",
-    "note": "Hand-curated. `id` is the stable Claude Code request value (model_selection = alias). label/description/ratings written by a human from the current lineup. claude-agent-acp 0.109.0 (Claude Code 2.1.328) lists the tier aliases `default`, `opus`, `fable`, `sonnet` and `haiku` for both an API key and a subscription login, so the catalog publishes those. `fable` resolves to Claude Fable 5.2 and `haiku` to Claude Haiku 5.5; neither session lists `claude-fable-5-2` or `claude-haiku-5-5` as a value. `resolved_id` records the concrete model each tier alias runs in that build; API tracing prices alias runs by it and the Daytona snapshot build checks the Claude binary for it. Current lineup: Claude Fable 5.2 is the frontier, Claude Opus 5.5 is the recommended default one tier below it, then Sonnet 5.5 and Haiku 5.5. Ratings: 1-5, higher is better; `cost` is cost-efficiency (5 = cheapest).",
-    "sources": "@agentclientprotocol/claude-agent-acp@0.109.0 session/new model config options (API key and subscription login, probed 2026-11-20); Anthropic models overview, Fable 5.2 overview and pricing pages, checked 2026-11-20."
+    "note": "Hand-curated. `id` is the stable Claude Code request value (model_selection = alias). label/description/ratings written by a human from the current lineup. claude-agent-acp 0.119.2 (Claude Code 2.1.355) lists the tier aliases `default`, `opus`, `fable`, `sonnet` and `haiku` for both an API key and a subscription login, so the catalog publishes those. `fable` resolves to Claude Fable 5.2 and `haiku` to Claude Haiku 5.5; neither session lists `claude-fable-5-2` or `claude-haiku-5-5` as a value. `resolved_id` records the concrete model each tier alias runs in that build; API tracing prices alias runs by it and the Daytona snapshot build checks the Claude binary for it. Current lineup: Claude Fable 5.2 is the frontier, Claude Opus 5.6 is the recommended default one tier below it, then Sonnet 5.6 and Haiku 5.5. Ratings: 1-5, higher is better; `cost` is cost-efficiency (5 = cheapest).",
+    "sources": "@agentclientprotocol/claude-agent-acp@0.119.2 session/new model config options (placeholder API key and placeholder subscription login, probed 2026-12-25); Anthropic models overview and pricing pages, checked 2026-12-25."
   },
   "models": [
     {
@@ -18,6 +18,7 @@
         "image"
       ],
       "label": "Default",
+      "tagline": "Claude Code's own pick",
       "description": "The harness's recommended default model. Resolves to whatever the Claude Code build selects.",
       "ratings": null
     },
@@ -25,7 +26,7 @@
       "id": "sonnet",
       "provider": "anthropic",
       "source": "curated",
-      "name": "Claude Sonnet 5.5",
+      "name": "Claude Sonnet 5.6",
       "pricing": {
         "input_per_mtok": 2.0,
         "output_per_mtok": 10.0,
@@ -38,8 +39,9 @@
         "text",
         "image"
       ],
-      "resolved_id": "claude-sonnet-5-5",
-      "label": "Sonnet 5.5",
+      "resolved_id": "claude-sonnet-5-6",
+      "label": "Sonnet 5.6",
+      "tagline": "Balanced for daily work",
       "description": "The best balance of speed and intelligence for everyday agentic work, cheaper than Opus.",
       "ratings": {
         "cost": 4,
@@ -66,6 +68,7 @@
       ],
       "resolved_id": "claude-haiku-5-5",
       "label": "Haiku 5.5",
+      "tagline": "Fastest and cheapest",
       "description": "The fastest, cheapest tier for high-volume, latency-sensitive tasks. Prompts over 100K tokens cost five times the listed price.",
       "ratings": {
         "cost": 5,
@@ -77,7 +80,7 @@
       "id": "opus",
       "provider": "anthropic",
       "source": "curated",
-      "name": "Claude Opus 5.5",
+      "name": "Claude Opus 5.6",
       "pricing": {
         "input_per_mtok": 4.0,
         "output_per_mtok": 20.0,
@@ -90,9 +93,10 @@
         "text",
         "image"
       ],
-      "resolved_id": "claude-opus-5-5",
-      "label": "Opus 5.5",
-      "description": "The recommended default: strong reasoning and long-running agentic coding at a mid-tier price, with a 1M-token context window.",
+      "resolved_id": "claude-opus-5-6",
+      "label": "Opus 5.6",
+      "tagline": "Long-running agent work",
+      "description": "The recommended default: long-running agentic coding and knowledge work at a mid-tier price, with a 1M-token context window.",
       "ratings": {
         "cost": 3,
         "intelligence": 4,
@@ -118,6 +122,7 @@
       ],
       "resolved_id": "claude-fable-5-2",
       "label": "Fable 5.2",
+      "tagline": "Most capable",
       "description": "The current Anthropic frontier (Fable 5.2): the strongest model for demanding reasoning and long-horizon agentic work, at twice the price of Opus.",
       "ratings": {
         "cost": 2,

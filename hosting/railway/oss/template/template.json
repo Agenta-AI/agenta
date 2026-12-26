@@ -154,6 +154,7 @@
         "AGENTA_WEB_URL": "https://${{gateway.RAILWAY_PUBLIC_DOMAIN}}",
         "AGENTA_API_URL": "https://${{gateway.RAILWAY_PUBLIC_DOMAIN}}/api",
         "AGENTA_SERVICES_URL": "https://${{gateway.RAILWAY_PUBLIC_DOMAIN}}/services",
+        "AGENTA_SERVICES_INTERNAL_URL": "http://${{services.RAILWAY_PRIVATE_DOMAIN}}:8080",
         "AGENTA_AUTH_KEY": {
           "secret": "AGENTA_AUTH_KEY"
         },
@@ -301,6 +302,7 @@
       "variables": {
         "AGENTA_WEB_URL": "https://${{gateway.RAILWAY_PUBLIC_DOMAIN}}",
         "AGENTA_SERVICES_URL": "https://${{gateway.RAILWAY_PUBLIC_DOMAIN}}/services",
+        "AGENTA_SERVICES_INTERNAL_URL": "http://${{services.RAILWAY_PRIVATE_DOMAIN}}:8080",
         "AGENTA_AUTH_KEY": {
           "secret": "AGENTA_AUTH_KEY"
         },
@@ -332,6 +334,7 @@
       "variables": {
         "AGENTA_WEB_URL": "https://${{gateway.RAILWAY_PUBLIC_DOMAIN}}",
         "AGENTA_SERVICES_URL": "https://${{gateway.RAILWAY_PUBLIC_DOMAIN}}/services",
+        "AGENTA_SERVICES_INTERNAL_URL": "http://${{services.RAILWAY_PRIVATE_DOMAIN}}:8080",
         "AGENTA_AUTH_KEY": {
           "secret": "AGENTA_AUTH_KEY"
         },

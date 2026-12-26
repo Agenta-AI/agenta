@@ -1,4 +1,9 @@
 {
     "connectLeaveDescription": "¿Guardar los cambios para conectar el servidor en este proyecto o descartarlos?",
-    "removedState": "Este servidor MCP ya no está en el agente."
+    "removedState": "Este servidor MCP ya no está en el agente.",
+    "fixTitle": "Servidores MCP",
+    "fixNotSetUp": "Sin configurar en este proyecto",
+    "fixDidNotConnect": "No se conectó",
+    "fixConnected": "Conectado",
+    "fixTryAgain": "Reintentar"
 }

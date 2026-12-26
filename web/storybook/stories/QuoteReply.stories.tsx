@@ -1,4 +1,4 @@
-import {ComposerQuotes} from "@agenta/chat/components"
+import {ComposerQuotes, QuoteReplyBox} from "@agenta/chat/components"
 import {QuoteNote, QuoteToolbar} from "@agenta/editor/quote-selection"
 import type {Quote} from "@agenta/shared/quotes"
 import type {Meta, StoryObj} from "@storybook/nextjs"
@@ -131,23 +131,21 @@ export const Note: Story = {
         <>
             <Stage label="Note box on a file quote" height={260}>
                 <QuoteNote
-                    quote={fileQuote}
                     anchor={{top: 8, left: 240, bottom: 24}}
                     bounds={{width: 520, height: 260}}
-                    onStage={() => {}}
-                    onSend={() => {}}
                     onCancel={() => {}}
-                />
+                >
+                    <QuoteReplyBox quote={fileQuote} onStage={() => {}} onSend={() => {}} />
+                </QuoteNote>
             </Stage>
             <Stage label="Note box on a message quote" height={260}>
                 <QuoteNote
-                    quote={messageQuote}
                     anchor={{top: 8, left: 240, bottom: 24}}
                     bounds={{width: 520, height: 260}}
-                    onStage={() => {}}
-                    onSend={() => {}}
                     onCancel={() => {}}
-                />
+                >
+                    <QuoteReplyBox quote={messageQuote} onStage={() => {}} onSend={() => {}} />
+                </QuoteNote>
             </Stage>
         </>
     ),

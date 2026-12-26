@@ -1779,8 +1779,8 @@ function jsonText(value: unknown): string {
 }
 
 /**
- * Text of an OBJECT `rawOutput`. codex-acp never sends a `content` array on the update that
- * completes a tool call — it sends a plain object whose shape depends on the tool: shell/exec
+ * Text of an OBJECT `rawOutput`. codex-acp sends no `content` array on the update that
+ * completes most tool calls — it sends a plain object whose shape depends on the tool: shell/exec
  * `{formatted_output, exit_code}`, an MCP call `{result, error}` (result being an MCP
  * CallToolResult carrying `content[]`), the unified exec path `{output}`. `acpToolContentText`
  * reads none of those and returns "", which is why every codex tool result — successes and
@@ -1807,6 +1807,21 @@ function acpRawOutputText(raw: any): string {
     }
   }
   return jsonText(raw);
+}
+
+/**
+ * A piece of a running command's output. codex-acp streams the output here, and the update
+ * that completes the call repeats it only when a piece is missing.
+ */
+function acpStreamedOutput(update: any): string {
+  const data = update?._meta?.terminal_output_delta?.data;
+  return typeof data === "string" ? data : "";
+}
+
+/** The exit code of a finished command, so a command that printed nothing is not silently empty. */
+function acpExitCodeText(update: any): string {
+  const code = update?._meta?.terminal_exit?.exit_code;
+  return typeof code === "number" ? JSON.stringify({ exit_code: code }) : "";
 }
 
 /**
@@ -2079,7 +2094,7 @@ export function createSandboxAgentOtel(
   // `tool_call_update` can refresh the recorded args whenever they genuinely change.
   const toolSpans = new Map<
     string,
-    { span?: Span; name: string; inputJson?: string }
+    { span?: Span; name: string; inputJson?: string; streamedOutput?: string }
   >();
   // Tool-call ids the runner replied `reject` to for a HITL deny. The harness closes such a call
   // as a FAILED tool call (`isError`), indistinguishable on the wire from a real breakage, so the
@@ -2519,12 +2534,16 @@ export function createSandboxAgentOtel(
     if (!id) return;
     const entry = toolSpans.get(id);
     if (!entry) return;
+    const streamed = acpStreamedOutput(update);
+    if (streamed) entry.streamedOutput = (entry.streamedOutput ?? "") + streamed;
     const status = update?.status;
     if (status !== "completed" && status !== "failed") return;
     const out =
       acpToolContentText(update.content) ||
+      entry.streamedOutput ||
       acpToolContentText(update.rawOutput) ||
-      acpRawOutputText(update.rawOutput);
+      acpRawOutputText(update.rawOutput) ||
+      acpExitCodeText(update);
     if (entry.span) {
       setOutput(entry.span, out, capture);
       if (status === "failed")

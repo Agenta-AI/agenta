@@ -80,10 +80,11 @@ _MOCK_RATES = TokenRates(
 VENDOR_MARKUP = Decimal("1.05")
 
 # Our models: Gemini on Agenta's Vertex AI account, global endpoint.
-# Source: cloud.google.com/gemini-enterprise-agent-platform/generative-ai/pricing. Vertex's
-# implicit cache has no per-token write charge, so a write is priced as fresh input. The
-# gateway calls the `global` location; a non-global location lists 10% higher and is not
-# priced here.
+# Source: cloud.google.com/gemini-enterprise-agent-platform/generative-ai/pricing. A cache
+# write is priced as fresh input where Vertex lists no write price. From 2027-01-12 Vertex
+# lists one, 1.25x input, for Gemini 4 Hydrogen and later models; it lists none ("N/A") for
+# the older Argon and Carbon (read 2026-12-25). The gateway calls the `global` location; a
+# non-global location lists 10% higher and is not priced here.
 
 # Gemini 3.7 Flash and 3.8 Flash, per million tokens: $0.75 input, $0.075 cached input,
 # $3.75 output (response and reasoning) "through December 31, 2026" (read 2026-10-02), and
@@ -110,7 +111,8 @@ _GEMINI_FLASH_ROWS = [
 ]
 
 # Gemini 4 Hydrogen, read 2026-11-19: $1.50 input, $0.075 cached input, $7.50 output
-# (response and reasoning) per million tokens.
+# (response and reasoning) per million tokens. Cache write $1.875 "effective January 12,
+# 2027" (read 2026-12-25).
 _GEMINI_HYDROGEN_ROWS = [
     DatedVendorRates(
         effective_from=date(2026, 11, 19),
@@ -121,10 +123,20 @@ _GEMINI_HYDROGEN_ROWS = [
             output_musd_per_million=7_500_000,
         ),
     ),
+    DatedVendorRates(
+        effective_from=date(2027, 1, 12),
+        vendor_rates=TokenRates(
+            input_musd_per_million=1_500_000,
+            cache_read_musd_per_million=75_000,
+            cache_write_musd_per_million=1_875_000,
+            output_musd_per_million=7_500_000,
+        ),
+    ),
 ]
 
 # Gemini 4 Neon, read 2026-11-19: $3 input, $0.15 cached input, $15 output (response and
-# reasoning) per million tokens.
+# reasoning) per million tokens. Cache write $3.75 "effective January 12, 2027" (read
+# 2026-12-25).
 _GEMINI_NEON_ROWS = [
     DatedVendorRates(
         effective_from=date(2026, 11, 19),
@@ -132,6 +144,15 @@ _GEMINI_NEON_ROWS = [
             input_musd_per_million=3_000_000,
             cache_read_musd_per_million=150_000,
             cache_write_musd_per_million=3_000_000,  # priced as input
+            output_musd_per_million=15_000_000,
+        ),
+    ),
+    DatedVendorRates(
+        effective_from=date(2027, 1, 12),
+        vendor_rates=TokenRates(
+            input_musd_per_million=3_000_000,
+            cache_read_musd_per_million=150_000,
+            cache_write_musd_per_million=3_750_000,
             output_musd_per_million=15_000_000,
         ),
     ),

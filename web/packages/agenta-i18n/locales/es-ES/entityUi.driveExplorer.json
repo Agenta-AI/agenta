@@ -8,7 +8,6 @@
     "downloadAsZip": "Descargar como zip",
     "downloadName": "Descargar {{name}}",
     "openName": "Abrir {{name}}",
-    "updated": "Actualizado",
     "tryLoadingAgain": "Volver a cargar los archivos",
     "someFilesFailed": "No se han podido cargar algunos archivos",
     "someFilesFailedRetry": "No se han podido cargar algunos archivos; ábrelo para reintentarlo",

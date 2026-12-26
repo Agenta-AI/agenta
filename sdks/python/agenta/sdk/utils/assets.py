@@ -29,6 +29,8 @@ supported_llm_models = {
         "anthropic/claude-sonnet-4-5",
         "anthropic/claude-haiku-5-5",
         "anthropic/claude-haiku-4-5",
+        "anthropic/claude-sonnet-5-6",
+        "anthropic/claude-opus-5-6",
     ],
     "cohere": [
         "cohere/command-a-03-2025",
@@ -71,6 +73,7 @@ supported_llm_models = {
         "gemini/gemini-2.5-flash",
         "gemini/gemini-2.5-flash-lite",
         "gemini/gemini-3.8-flash",
+        "gemini/gemini-helium",
     ],
     "groq": [
         "groq/openai/gpt-oss-120b",
@@ -141,21 +144,22 @@ supported_llm_models = {
         "gpt-4",
         "gpt-3.5-turbo-1106",
         "gpt-3.5-turbo",
+        "gpt-6.3-astra",
     ],
-    # Set by audit_provider_models.py on 2026-12-07: the 10 most used OpenRouter models with
+    # Set by audit_provider_models.py on 2026-12-25: the 10 most used OpenRouter models with
     # tools that the Pi catalog lists, from GET
     # /api/v1/models?sort=most-popular&supported_parameters=tools&output_modalities=text.
     "openrouter": [
         "openrouter/deepseek/deepseek-v4.1-flash-1017",
-        "openrouter/tencent/hy4-flash",
+        "openrouter/deepseek/deepseek-v4.1-flash-1214",
         "openrouter/deepseek/deepseek-v4.1-flash",
+        "openrouter/openai/gpt-6-luna",
         "openrouter/z-ai/glm-5.3-flash",
         "openrouter/anthropic/claude-opus-5.5",
-        "openrouter/openai/gpt-6-luna",
-        "openrouter/minimax/minimax-m3.1-flash",
+        "openrouter/meta/muse-ember-1.1",
+        "openrouter/tencent/hy4-flash",
         "openrouter/moonshotai/kimi-k3.1-pro",
-        "openrouter/google/gemini-4-neon",
-        "openrouter/z-ai/glm-5.3",
+        "openrouter/upstage/solar-mini-4-5",
     ],
     # NOTE: provider kind must match Secrets API enums ("perplexityai").
     # Models remain "perplexity/..." but the provider key is used to match secrets.

@@ -12,5 +12,6 @@ export interface ChannelPendingChoice {
     choices: AgentaApi.ChannelPendingChoiceItem[];
     posted_at: string;
     interaction_id?: (string | null) | undefined;
+    interaction_token?: (string | null) | undefined;
     outbox_event_id?: (string | null) | undefined;
 }

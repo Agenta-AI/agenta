@@ -106,6 +106,26 @@ def test_pi_overlay_merges_without_overwriting_facts():
     assert entry.context_window == 1000000
 
 
+def test_every_described_entry_has_a_short_tagline():
+    # The model menu shows the tagline as one short second line; the description is the long text.
+    catalogs = [pi_model_catalog(), claude_model_catalog(), codex_model_catalog()]
+    for entry in (e for catalog in catalogs for e in catalog.models):
+        if entry.description is not None:
+            assert entry.tagline, f"{entry.id} has a description but no tagline"
+        if not entry.tagline:
+            continue
+        assert len(entry.tagline) <= 32, (
+            f"{entry.id} tagline is too long: {entry.tagline}"
+        )
+
+
+def test_pi_overlay_merges_the_tagline():
+    entry = next(
+        e for e in pi_model_catalog().models if e.id == "anthropic/claude-fable-5-2"
+    )
+    assert entry.tagline == "Most capable"
+
+
 def test_uncurated_pi_entry_is_valid_with_absent_curated_fields():
     # Optionality is real: an uncurated Pi model is a valid entry with no label/description/ratings.
     uncurated = [
@@ -126,8 +146,8 @@ def test_gemini_3_7_flash_is_published_with_its_display_name():
     assert entry["provider"] == "gemini"
     assert entry["source"] == "pi_generated"
     assert entry["context_window"] == 1048576
-    assert entry["pricing"]["input_per_mtok"] == 0.75
-    assert entry["pricing"]["output_per_mtok"] == 3.75
+    assert entry["pricing"]["input_per_mtok"] == 1.5
+    assert entry["pricing"]["output_per_mtok"] == 7.5
 
 
 def test_gemini_3_6_flash_is_published_with_its_display_name():
@@ -230,9 +250,9 @@ def test_every_claude_tier_alias_records_the_model_it_runs():
     resolved = {e.id: e.resolved_id for e in claude_model_catalog().models}
     assert resolved == {
         "default": None,
-        "sonnet": "claude-sonnet-5-5",
+        "sonnet": "claude-sonnet-5-6",
         "haiku": "claude-haiku-5-5",
-        "opus": "claude-opus-5-5",
+        "opus": "claude-opus-5-6",
         "fable": "claude-fable-5-2",
     }
 
@@ -547,9 +567,9 @@ def test_sonnet_5_5_is_a_prompt_model_a_default_and_a_pi_generated_model():
     assert entry.pricing is not None
     assert (entry.pricing.input_per_mtok, entry.pricing.output_per_mtok) == (2, 10)
     assert entry.context_window == 1_000_000
-    # Claude names the tier: the pinned Claude Code build resolves `sonnet` to Sonnet 5.5.
+    # Claude names the tier: the pinned Claude Code build resolves `sonnet` to Sonnet 5.6.
     sonnet = next(e for e in claude_model_catalog().models if e.id == "sonnet")
-    assert sonnet.name == "Claude Sonnet 5.5"
+    assert sonnet.name == "Claude Sonnet 5.6"
 
 
 @pytest.mark.parametrize("model", ["argon", "carbon", "hydrogen", "neon"])

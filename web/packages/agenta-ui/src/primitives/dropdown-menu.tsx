@@ -5,7 +5,8 @@ import * as DropdownMenuPrimitive from "@radix-ui/react-dropdown-menu"
 
 import {cn} from "../foundation/utils/cn"
 
-import {MENU_ITEM, MENU_ITEM_INSET} from "./menu-item"
+import {MenuGlide} from "./menu-glide"
+import {MENU_ITEM, MENU_ITEM_INSET, MENU_SURFACE} from "./menu-item"
 
 /**
  * DropdownMenu — the shadcn dropdown menu on Radix, styled through the token bridge.
@@ -47,6 +48,7 @@ function DropdownMenuContent({
     className,
     sideOffset = 4,
     container,
+    children,
     ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Content> & {
     /** Portal target. Defaults to document.body; pass an element to render inline. */
@@ -59,13 +61,16 @@ function DropdownMenuContent({
                 sideOffset={sideOffset}
                 className={cn(
                     // font-portal: portalled to <body>, outside the app font scope; box-border: preflight off.
-                    "relative z-50 box-border min-w-32 max-h-96 overflow-y-auto overflow-x-hidden bg-popover text-popover-foreground shadow-overlay font-portal",
-                    "rounded-lg p-1",
+                    "relative z-50 min-w-32 max-h-96 overflow-y-auto overflow-x-hidden p-1",
+                    MENU_SURFACE,
                     MENU_MOTION,
                     className,
                 )}
                 {...props}
-            />
+            >
+                <MenuGlide />
+                {children}
+            </DropdownMenuPrimitive.Content>
         </DropdownMenuPrimitive.Portal>
     )
 }
@@ -214,6 +219,7 @@ function DropdownMenuSubTrigger({
 function DropdownMenuSubContent({
     className,
     container,
+    children,
     ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.SubContent> & {
     /** Portal target. Defaults to document.body; pass an element to render inline. */
@@ -225,13 +231,16 @@ function DropdownMenuSubContent({
                 data-slot="dropdown-menu-sub-content"
                 className={cn(
                     // Same panel as DropdownMenuContent.
-                    "relative z-50 box-border min-w-32 max-h-96 overflow-y-auto overflow-x-hidden bg-popover text-popover-foreground shadow-overlay font-portal",
-                    "rounded-lg p-1",
+                    "relative z-50 min-w-32 max-h-96 overflow-y-auto overflow-x-hidden p-1",
+                    MENU_SURFACE,
                     MENU_MOTION,
                     className,
                 )}
                 {...props}
-            />
+            >
+                <MenuGlide />
+                {children}
+            </DropdownMenuPrimitive.SubContent>
         </DropdownMenuPrimitive.Portal>
     )
 }
