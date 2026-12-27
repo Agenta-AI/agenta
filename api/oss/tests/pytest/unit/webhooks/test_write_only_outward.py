@@ -20,6 +20,7 @@ from oss.src.core.webhooks.types import (
 )
 from oss.tests.pytest.utils.organization_secrets import (
     load_effective_from_list,
+    open_plain_effective,
     owner_scope,
 )
 
@@ -30,6 +31,7 @@ USER_ID = uuid4()
 
 class _FakeSecretsDAO:
     load_effective = load_effective_from_list
+    open_effective = open_plain_effective
 
     def __init__(self):
         self.records: dict = {}
@@ -39,6 +41,7 @@ class _FakeSecretsDAO:
         *,
         owner,
         create_secret_dto,
+        also_write=None,
         **_kwargs,
     ):
         project_id, organization_id = owner_scope(owner)
@@ -51,6 +54,8 @@ class _FakeSecretsDAO:
             write_only=bool(create_secret_dto.write_only),
         )
         self.records[record.id] = record
+        if also_write is not None:
+            await also_write(None, record.id)
         return record
 
     async def get_by_id(
@@ -372,3 +377,42 @@ async def test_toggle_changes_only_the_active_flag(services, monkeypatch):
 
     assert paused.flags.is_active is False
     assert str(paused.data.url) == "https://example.com/other"
+
+
+@pytest.mark.asyncio
+async def test_an_edit_that_was_rolled_back_does_not_count_as_stored(
+    services, monkeypatch
+):
+    # The write of a secret can run twice, when the data key changes in between. Here the
+    # first one is rolled back, and the second one finds that the secret was deleted.
+    webhooks_service, vault_service = services
+    created = await webhooks_service.create_subscription(
+        project_id=PROJECT_ID,
+        user_id=USER_ID,
+        subscription=_subscription_create(),
+    )
+    subscriptions = webhooks_service.dao.subscriptions
+    former = subscriptions[created.id]
+
+    async def update(*, secret_id, also_write, **_kwargs):
+        await also_write(None, secret_id)
+        subscriptions[created.id] = former
+        return None
+
+    monkeypatch.setattr(vault_service.secrets_dao, "update", update)
+
+    edited = await webhooks_service.edit_subscription(
+        project_id=PROJECT_ID,
+        user_id=USER_ID,
+        subscription=WebhookSubscriptionEdit(
+            id=created.id,
+            name="notify",
+            data=WebhookSubscriptionData(url="https://new.example.com/hook"),
+            secret="whsec_new_value_12345",
+        ),
+    )
+
+    stored = subscriptions[created.id]
+    assert stored.secret_id == edited.secret_id != former.secret_id
+    assert str(stored.data.url) == "https://new.example.com/hook"
+    assert await _signing_value(webhooks_service, created.id) == "whsec_new_value_12345"

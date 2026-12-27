@@ -3,14 +3,18 @@ from datetime import datetime, timezone
 from typing import Callable, List, Optional
 from uuid import UUID
 
-from sqlalchemy import String, and_, func, literal, select, type_coerce
-from sqlalchemy.dialects.postgresql import BYTEA, insert
-from sqlalchemy.exc import DBAPIError
+from sqlalchemy import and_, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from oss.src.core.secrets.context import set_crypt_key
+from oss.src.core.secrets.dtos import SecretOwner
+from oss.src.core.secrets.enums import SecretOwnerKind
 from oss.src.core.secrets.types import (
-    SecretNotReadable,
-    SecretTemporarilyNotReadable,
+    MasterKeyRefused,
+    MasterKeyUnavailable,
+    SecretDoesNotOpen,
+    SecretStorageError,
 )
 from oss.src.core.shared.dtos import Windowing
 from oss.src.core.webhooks.types import (
@@ -25,7 +29,8 @@ from oss.src.core.webhooks.types import (
 from oss.src.core.webhooks.exceptions import WebhookSecretNotReadableError
 from oss.src.core.webhooks.interfaces import WebhooksDAOInterface
 
-from oss.src.dbs.postgres.secrets.dbes import SecretsDBE
+from oss.src.dbs.postgres.secrets.dao import ROW_ORGANIZATION_ID, SecretsDAO
+from oss.src.dbs.postgres.secrets.dbes import SecretDataKeyDBE, SecretsDBE
 from oss.src.dbs.postgres.shared.engine import (
     TransactionsEngine,
     get_transactions_engine,
@@ -47,15 +52,13 @@ from oss.src.utils.logging import get_module_logger
 
 log = get_module_logger(__name__)
 
-# SQLSTATE of `pgp_sym_decrypt` for a wrong key or a damaged value.
-_DOES_NOT_OPEN = "39000"
-
 
 class WebhooksDAO(WebhooksDAOInterface):
     def __init__(self, engine: TransactionsEngine = None):
         if engine is None:
             engine = get_transactions_engine()
         self.engine = engine
+        self._secrets_dao = SecretsDAO(engine=engine)
 
     # --- SUBSCRIPTIONS ------------------------------------------------------ #
 
@@ -121,21 +124,23 @@ class WebhooksDAO(WebhooksDAOInterface):
         subscription_id: UUID,
     ) -> Optional[WebhookSubscription]:
         async with self.engine.session() as session:
-            # The stored bytes, not the opened value: a secret that does not open must not
-            # hide the subscription.
             stmt = (
                 select(
                     WebhookSubscriptionDBE,
-                    type_coerce(SecretsDBE.encrypted_data, BYTEA).label(
-                        "stored_secret"
-                    ),
+                    SecretsDBE,
+                    SecretDataKeyDBE,
+                    ROW_ORGANIZATION_ID,
                 )
+                .select_from(WebhookSubscriptionDBE)
                 .outerjoin(
                     SecretsDBE,
                     and_(
                         SecretsDBE.id == WebhookSubscriptionDBE.secret_id,
                         SecretsDBE.project_id == WebhookSubscriptionDBE.project_id,
                     ),
+                )
+                .outerjoin(
+                    SecretDataKeyDBE, SecretDataKeyDBE.id == SecretsDBE.data_key_id
                 )
                 .where(
                     WebhookSubscriptionDBE.project_id == project_id,
@@ -145,65 +150,59 @@ class WebhooksDAO(WebhooksDAOInterface):
 
             row = (await session.execute(stmt)).one_or_none()
 
-            if row is None:
-                return None
+        if row is None:
+            return None
 
-            subscription_dbe, stored_secret = row
-            subscription = map_subscription_dbe_to_dto(
-                subscription_dbe=subscription_dbe,
-            )
+        subscription_dbe, secrets_dbe, *data_key = row
+        subscription = map_subscription_dbe_to_dto(
+            subscription_dbe=subscription_dbe,
+        )
 
-            if stored_secret is None:
-                if subscription.secret_id is not None:
-                    log.error(
-                        "[WEBHOOKS DAO] The secret of a subscription is not in its "
-                        f"project project={project_id} subscription={subscription_id}"
-                    )
-                return subscription
-
-            try:
-                secret = await self._open_secret(session, stored_secret)
-            except SecretNotReadable as error:
-                raise WebhookSecretNotReadableError(
-                    subscription=subscription,
-                    temporary=isinstance(error, SecretTemporarilyNotReadable),
-                ) from None
-
-            return subscription.model_copy(update={"secret": secret})
-
-    @staticmethod
-    async def _open_secret(
-        session: AsyncSession, stored_secret: bytes
-    ) -> Optional[str]:
-        try:
-            opened = await session.scalar(
-                select(
-                    func.pgp_sym_decrypt(
-                        literal(stored_secret, BYTEA),
-                        literal(env.agenta.crypt_key, String),
-                    )
+        if secrets_dbe is None:
+            if subscription.secret_id is not None:
+                log.error(
+                    "[WEBHOOKS DAO] The secret of a subscription is not in its "
+                    f"project project={project_id} subscription={subscription_id}"
                 )
-            )
-        except DBAPIError as error:
-            # `from None`: the driver error quotes the key.
-            sqlstate = getattr(error.orig, "sqlstate", None)
-            if sqlstate == _DOES_NOT_OPEN:
-                raise SecretNotReadable() from None
-            log.warning(
-                "[WEBHOOKS DAO] The database did not open a secret "
-                f"error={type(error.orig).__name__} sqlstate={sqlstate}"
-            )
-            raise SecretTemporarilyNotReadable() from None
+            return subscription
 
         try:
-            key = json.loads(opened)["provider"]["key"]
+            secret = await self._open_secret(secrets_dbe, *data_key)
+        except (MasterKeyUnavailable, SecretStorageError):
+            raise WebhookSecretNotReadableError(
+                subscription=subscription, temporary=True
+            ) from None
+        except (SecretDoesNotOpen, MasterKeyRefused):
+            raise WebhookSecretNotReadableError(
+                subscription=subscription, temporary=False
+            ) from None
+
+        return subscription.model_copy(update={"secret": secret})
+
+    async def _open_secret(
+        self,
+        secrets_dbe: SecretsDBE,
+        key_dbe: Optional[SecretDataKeyDBE],
+        organization_id: Optional[UUID],
+    ) -> Optional[str]:
+        # The worker reads without the vault service, which sets the key elsewhere.
+        with set_crypt_key(crypt_key=env.agenta.crypt_key):
+            await self._secrets_dao.open_rows(
+                [(secrets_dbe, key_dbe, organization_id)],
+                owner=SecretOwner(
+                    kind=SecretOwnerKind.PROJECT, id=secrets_dbe.project_id
+                ),
+            )
+
+        try:
+            key = json.loads(secrets_dbe.data)["provider"]["key"]
             if key is not None:
                 # Not text, or text that has no UTF-8 form: no delivery could use it.
                 key.encode()
         except (ValueError, KeyError, TypeError, AttributeError):
             log.warning("[WEBHOOKS DAO] An opened value is not a webhook secret")
             # `from None`: the error quotes the value.
-            raise SecretNotReadable() from None
+            raise SecretDoesNotOpen() from None
 
         return key or None
 

@@ -1,6 +1,7 @@
 """Webhook deliveries through the real dispatcher, queue, worker loop and database.
 
-Only the HTTP call to the receiver is replaced. Needs a reachable Redis at
+Only the HTTP call to the receiver is replaced. Every test runs with a secret in the old
+format and with one in the new format. Needs a reachable Redis at
 `REDIS_URI_DURABLE` (or `REDIS_URI`); skipped without one. Each test uses its own queue.
 """
 
@@ -9,23 +10,21 @@ import hashlib
 import hmac
 from datetime import datetime, timezone
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
 from uuid import UUID, uuid4
 
 import httpx
 import pytest
 from redis.asyncio import Redis
 from sqlalchemy import text
-from sqlalchemy.exc import DBAPIError
 from taskiq.receiver import Receiver
 
 from oss.src.core.events.dtos import Event
 from oss.src.core.events.types import EventType, RequestType
+from oss.src.core.secrets.dtos import SecretOwner
+from oss.src.core.secrets.enums import SecretKind, SecretOwnerKind
+from oss.src.core.secrets.sealing import KEY_BYTES, DataKey, close_value
 from oss.src.core.secrets.services import VaultService
-from oss.src.core.secrets.types import (
-    SecretNotReadable,
-    SecretTemporarilyNotReadable,
-)
+from oss.src.core.secrets.types import MasterKeyUnavailable, SecretDoesNotOpen
 from oss.src.core.secrets.headers import (
     MaskedHeaderValueError,
     mask_header_values,
@@ -57,6 +56,7 @@ from oss.src.tasks.taskiq.webhooks import tasks
 from oss.src.tasks.taskiq.webhooks.worker import WebhooksWorker
 from oss.src.utils import caching
 from oss.src.utils.env import env
+from oss.tests.pytest.utils.data_keys import add_local_data_key
 
 pytestmark = pytest.mark.integration
 
@@ -68,7 +68,9 @@ CONSUMER_GROUP = "worker-webhooks"
 class _Pipeline:
     """The two processes of a delivery: a producer with the dispatcher, and a worker."""
 
-    def __init__(self, *, scope, redis, queue_name):
+    def __init__(self, *, scope, redis, queue_name, data_key):
+        # None: the organization stores its secrets in the old format.
+        self.data_key = data_key
         self.project_id = scope["project_id"]
         self.user_id = scope["user_id"]
         self.engine = scope["engine"]
@@ -106,6 +108,12 @@ class _Pipeline:
                 secret=secret,
             ),
         )
+        async with self.engine.session() as session:
+            data_key_id = await session.scalar(
+                text("SELECT data_key_id FROM secrets WHERE id = :id"),
+                {"id": created.secret_id},
+            )
+        assert data_key_id == (self.data_key.id if self.data_key else None)
         return created
 
     async def edit(self, subscription_id, *, url, secret=None, headers=None):
@@ -122,15 +130,40 @@ class _Pipeline:
             ),
         )
 
-    async def damage_secret(self, subscription):
+    async def store_value(self, subscription, value, *, right_key=True):
+        """Replace the stored value, in the format of the organization."""
+        if self.data_key is None:
+            statement = "UPDATE secrets SET data = pgp_sym_encrypt(:value, :key) "
+            values = {
+                "value": value,
+                "key": env.agenta.crypt_key if right_key else "another key",
+            }
+        else:
+            data_key = self.data_key
+            if not right_key:
+                data_key = DataKey(
+                    id=data_key.id,
+                    organization_id=data_key.organization_id,
+                    key=bytes(KEY_BYTES),
+                )
+            statement = "UPDATE secrets SET data = :value "
+            values = {
+                "value": close_value(
+                    data_key=data_key,
+                    secret_id=subscription.secret_id,
+                    owner=SecretOwner(kind=SecretOwnerKind.PROJECT, id=self.project_id),
+                    kind=SecretKind.WEBHOOK_PROVIDER,
+                    value=value,
+                )
+            }
         async with self.engine.session() as session:
             await session.execute(
-                text(
-                    "UPDATE secrets SET data = pgp_sym_encrypt('{}', 'another key') "
-                    "WHERE id = :id"
-                ),
-                {"id": subscription.secret_id},
+                text(statement + "WHERE id = :id"),
+                {**values, "id": subscription.secret_id},
             )
+
+    async def damage_secret(self, subscription):
+        await self.store_value(subscription, "{}", right_key=False)
 
     async def dispatch(self, event):
         await self.dispatcher.dispatch(
@@ -187,8 +220,8 @@ class _Pipeline:
         )
 
 
-@pytest.fixture
-async def pipeline(secrets_scope, monkeypatch):  # noqa: F811
+@pytest.fixture(params=["old format", "new format"])
+async def pipeline(request, secrets_scope, monkeypatch):  # noqa: F811
     if not env.redis.uri_durable or not env.redis.uri_volatile:
         pytest.skip("no Redis configured")
     redis = Redis.from_url(env.redis.uri_durable, socket_connect_timeout=0.5)
@@ -208,7 +241,20 @@ async def pipeline(secrets_scope, monkeypatch):  # noqa: F811
     )
     monkeypatch.setattr(tasks, "SECRET_RETRY_DELAYS", (0.01, 0.01, 0.01))
 
+    data_key = None
+    if request.param == "new format":
+        engine = secrets_scope["engine"]
+        async with engine.session() as session:
+            organization_id = await session.scalar(
+                text("SELECT organization_id FROM projects WHERE id = :id"),
+                {"id": secrets_scope["project_id"]},
+            )
+        data_key = await add_local_data_key(
+            engine, organization_id=organization_id, crypt_key=env.agenta.crypt_key
+        )
+
     result = _Pipeline(
+        data_key=data_key,
         scope=secrets_scope,
         redis=redis,
         queue_name=f"test:webhooks:{uuid4().hex}",
@@ -289,18 +335,18 @@ def break_secret(request, pipeline, monkeypatch):
             await pipeline.damage_secret(subscription)
             counter.expected_tries = 1
 
-        async def _open(session, stored):
+        async def _open(self, *stored):
             try:
-                opened = await open_secret(session, stored)
-            except SecretNotReadable:
+                opened = await open_secret(self, *stored)
+            except SecretDoesNotOpen:
                 counter.tries += 1
                 raise
             if opened != value:
                 return opened
             counter.tries += 1
-            raise SecretTemporarilyNotReadable()
+            raise MasterKeyUnavailable()
 
-        monkeypatch.setattr(WebhooksDAO, "_open_secret", staticmethod(_open))
+        monkeypatch.setattr(WebhooksDAO, "_open_secret", _open)
         return counter
 
     return apply
@@ -365,13 +411,13 @@ async def test_the_worker_sends_when_the_secret_opens_on_a_later_try(
     open_secret = WebhooksDAO._open_secret
     tries = []
 
-    async def _open(session, stored):
+    async def _open(self, *stored):
         tries.append(1)
         if len(tries) < 3:
-            raise SecretTemporarilyNotReadable()
-        return await open_secret(session, stored)
+            raise MasterKeyUnavailable()
+        return await open_secret(self, *stored)
 
-    monkeypatch.setattr(WebhooksDAO, "_open_secret", staticmethod(_open))
+    monkeypatch.setattr(WebhooksDAO, "_open_secret", _open)
 
     await pipeline.queue_event(subscription, _event())
     await pipeline.run_worker()
@@ -628,18 +674,7 @@ async def test_a_value_of_another_shape_stops_only_its_own_subscription(
     ):
         broken = await pipeline.subscribe(secret="broken-secret", url=NEW_URL)
         changed.append(broken.id)
-        async with pipeline.engine.session() as session:
-            await session.execute(
-                text(
-                    "UPDATE secrets SET data = pgp_sym_encrypt(:value, :key) "
-                    "WHERE id = :id"
-                ),
-                {
-                    "value": value,
-                    "key": env.agenta.crypt_key,
-                    "id": broken.secret_id,
-                },
-            )
+        await pipeline.store_value(broken, value)
 
     await pipeline.dispatch(_event())
     await pipeline.run_worker()
@@ -859,27 +894,15 @@ async def test_a_test_delivery_refuses_an_unreadable_secret(
 
 
 async def test_an_error_while_opening_names_neither_the_key_nor_the_value(pipeline):
-    async with pipeline.engine.session() as session:
-        with pytest.raises(SecretNotReadable) as raised:
-            await WebhooksDAO._open_secret(session, b"damaged-bytes")
-        await session.rollback()
+    subscription = await pipeline.subscribe(secret="stored-secret")
+    await pipeline.damage_secret(subscription)
 
-    assert not isinstance(raised.value, SecretTemporarilyNotReadable)
-    assert raised.value.__suppress_context__
-    assert env.agenta.crypt_key not in str(raised.value)
+    with pytest.raises(WebhookSecretNotReadableError) as raised:
+        await pipeline.dao.fetch_subscription_with_secret(
+            project_id=pipeline.project_id, subscription_id=subscription.id
+        )
 
-
-async def test_another_database_error_while_opening_is_temporary():
-    error = DBAPIError(
-        "SELECT pgp_sym_decrypt($1, $2)",
-        ("value", env.agenta.crypt_key),
-        SimpleNamespace(sqlstate="57P01"),
-    )
-    session = SimpleNamespace(scalar=AsyncMock(side_effect=error))
-
-    with pytest.raises(SecretTemporarilyNotReadable) as raised:
-        await WebhooksDAO._open_secret(session, b"stored")
-
+    assert not raised.value.temporary
     assert raised.value.__suppress_context__
     assert env.agenta.crypt_key not in str(raised.value)
 

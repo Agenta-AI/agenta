@@ -6,6 +6,7 @@ database of their own, with the tables of the models. Google Cloud KMS is a stan
 
 import asyncio
 import json
+import traceback
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -17,9 +18,17 @@ from sqlalchemy import event, text
 from sqlalchemy.engine import make_url
 
 import oss.src.core.secrets.security_log as security_log
+import oss.src.dbs.postgres.secrets.dao as secrets_dao_module
 import oss.src.core.secrets.services as services_module
 import oss.src.utils.caching as caching
+from agenta.sdk.agents.accounts import UserItem
 from oss.src.core.access.context import clear_request_memo
+from oss.src.core.account_choices.exceptions import (
+    AccountDataUnreadable,
+    AccountStorageError,
+)
+from oss.src.core.account_choices.service import AccountChoicesService
+from oss.src.core.gateways.mcps.oauth.storage import grant_slug
 from oss.src.core.secrets.context import set_crypt_key
 from oss.src.core.secrets.data_keys import DataKeyRing
 from oss.src.core.secrets.dtos import (
@@ -40,6 +49,12 @@ from oss.src.core.secrets.types import (
     MasterKeyMisconfigured,
     MasterKeyUnavailable,
 )
+from oss.src.core.webhooks.exceptions import WebhookSecretNotReadableError
+from oss.src.dbs.postgres.account_choices.dao import AccountChoicesDAO
+from oss.src.dbs.postgres.account_choices.dbes import AccountChoiceDBE
+from oss.src.dbs.postgres.folders.dbes import FolderDBE
+from oss.src.dbs.postgres.gateway.connections.dbes import ConnectionDBE
+from oss.src.dbs.postgres.gateways.mcps.dbes import MCPEndpointDBE
 from oss.src.dbs.postgres.secrets.dao import SecretsDAO
 from oss.src.dbs.postgres.secrets.data_keys import check_data_keys
 from oss.src.dbs.postgres.secrets.dbes import (
@@ -50,9 +65,13 @@ from oss.src.dbs.postgres.secrets.dbes import (
 from oss.src.dbs.postgres.shared.base import Base
 from oss.src.dbs.postgres.shared.engine import TransactionsEngine
 from oss.src.dbs.redis.shared.engine import get_cache_engine
+from oss.src.dbs.postgres.webhooks.dao import WebhooksDAO
+from oss.src.dbs.postgres.webhooks.dbes import WebhookSubscriptionDBE
+from oss.src.dbs.postgres.workflows.dbes import WorkflowArtifactDBE
 from oss.src.models.db_models import OrganizationDB, ProjectDB, UserDB
 from oss.src.utils.env import env
 from oss.src.utils.exceptions import intercept_exceptions
+from oss.tests.pytest.utils.data_keys import add_local_data_key, insert_data_key
 from oss.tests.pytest.utils.fake_kms import KMS_NAME, FakeKms, kms_error
 from oss.tests.pytest.utils.organization_secrets import org_secret_payload
 from oss.tests.pytest.utils.postgres import require_core_uri
@@ -72,6 +91,12 @@ _TABLES = [
         SecretDataKeyDBE,
         SecretsDBE,
         SecretProjectDBE,
+        FolderDBE,
+        WorkflowArtifactDBE,
+        ConnectionDBE,
+        AccountChoiceDBE,
+        MCPEndpointDBE,
+        WebhookSubscriptionDBE,
     )
 ]
 
@@ -100,7 +125,10 @@ async def engine(database, monkeypatch):
     monkeypatch.setattr(env.postgres, "uri_core", database)
     engine = TransactionsEngine()
     async with engine.transaction() as connection:
-        await connection.execute(text("CREATE EXTENSION IF NOT EXISTS pgcrypto"))
+        for extension in ("pgcrypto", "ltree"):
+            await connection.execute(
+                text(f"CREATE EXTENSION IF NOT EXISTS {extension}")
+            )
         await connection.run_sync(Base.metadata.create_all, tables=_TABLES)
     yield engine
     async with engine.transaction() as connection:
@@ -194,27 +222,16 @@ class World:
 
     async def add_local_data_key(self) -> DataKey:
         """A data key under the local master key, for an install without KMS."""
-        local = await DataKeyRing(crypt_key=CRYPT_KEY)._local_master_key()
-        data_key = DataKey(id=uuid4(), organization_id=self.organization, key=bytes(32))
-        await self.insert_data_key(
-            data_key,
-            await local.wrap(
-                key=data_key.key,
-                organization_id=self.organization,
-                data_key_id=data_key.id,
-            ),
-            local.name,
+        return await add_local_data_key(
+            self.engine, organization_id=self.organization, crypt_key=CRYPT_KEY
         )
-        return data_key
 
     async def insert_data_key(self, data_key, wrapped_key, master_key_name):
-        await self.run(
-            "INSERT INTO secret_data_keys "
-            "(id, organization_id, wrapped_key, master_key_name) VALUES (:i, :o, :w, :n)",
-            i=data_key.id,
-            o=data_key.organization_id,
-            w=wrapped_key,
-            n=master_key_name,
+        await insert_data_key(
+            self.engine,
+            data_key,
+            wrapped_key=wrapped_key,
+            master_key_name=master_key_name,
         )
 
     async def new_kms_data_key(self):
@@ -972,6 +989,214 @@ async def test_a_failure_of_kms_deletes_nothing(world, failure, expected):
             owner=owner, secret_id=created.id, authorize_delete=_refuse_managed
         )
     assert len(await world.rows()) == 1
+
+
+# -- the readers outside of the vault ------------------------------------------------------
+
+
+class WebhookReader:
+    """The webhook worker, which reads a subscription and its secret in one statement."""
+
+    owner_kind = "project"
+    kind = SecretKind.WEBHOOK_PROVIDER
+
+    def __init__(self, world):
+        self.world = world
+
+    async def store(self, dao):
+        created = await dao.create(
+            owner=self.world.owner("project"),
+            create_secret_dto=CreateSecretDTO.model_validate(
+                {
+                    "header": {"name": "webhook"},
+                    "secret": {
+                        "kind": "webhook_provider",
+                        "data": {"provider": {"key": VALUE}},
+                    },
+                }
+            ),
+        )
+        self.subscription = uuid4()
+        await self.world.run(
+            "INSERT INTO webhook_subscriptions (id, project_id, secret_id, data, flags) "
+            "VALUES (:id, :p, :s, CAST(:data AS json), '{}')",
+            id=self.subscription,
+            p=self.world.project,
+            s=created.id,
+            data='{"url": "https://example.com/hook"}',
+        )
+        return created
+
+    async def read(self, dao):
+        webhooks = WebhooksDAO(engine=self.world.engine)
+        webhooks._secrets_dao = dao
+        found = await webhooks.fetch_subscription_with_secret(
+            project_id=self.world.project, subscription_id=self.subscription
+        )
+        return found.secret
+
+    @staticmethod
+    def check_refusal(error, *, temporary):
+        assert isinstance(error, WebhookSecretNotReadableError)
+        assert error.temporary is temporary
+
+
+class SignInReader:
+    """The check whether a person's sign-in to an MCP server is ready."""
+
+    owner_kind = "user"
+    kind = SecretKind.OAUTH_GRANT
+
+    def __init__(self, world):
+        self.world = world
+
+    async def store(self, dao):
+        endpoint = uuid4()
+        await self.world.run(
+            "INSERT INTO mcps_endpoints (id, project_id, slug, auth_mode) "
+            "VALUES (:id, :p, 'linear', 'OAUTH')",
+            id=endpoint,
+            p=self.world.project,
+        )
+        return await dao.create(
+            owner=self.world.owner("user"),
+            create_secret_dto=CreateSecretDTO.model_validate(
+                {
+                    "slug": grant_slug(endpoint),
+                    "header": {"name": "linear"},
+                    "secret": {
+                        "kind": "oauth_grant",
+                        "data": {
+                            "grant": {
+                                "server": "https://mcp.example.com",
+                                "scopes": [],
+                                "access_token": "a",
+                                "account_name": VALUE,
+                            }
+                        },
+                    },
+                }
+            ),
+        )
+
+    async def read(self, dao):
+        choices = AccountChoicesDAO(engine=self.world.engine)
+        choices._secrets_dao = dao
+        [account] = await AccountChoicesService(account_choices_dao=choices).resolve(
+            organization_id=self.world.organization,
+            project_id=self.world.project,
+            artifact_id=None,
+            user_id=self.world.user,
+            items=[
+                UserItem(
+                    item_key="mcp_server:user/linear",
+                    kind="mcp_server",
+                    match_text="linear",
+                    paths=[],
+                )
+            ],
+        )
+        assert account.is_ready
+        return account.name
+
+    @staticmethod
+    def check_refusal(error, *, temporary):
+        # Only a sign-in that is lost may ask the person to sign in again.
+        expected = (
+            (MasterKeyUnavailable, MasterKeyRefused, AccountStorageError)
+            if temporary
+            else AccountDataUnreadable
+        )
+        assert isinstance(error, expected)
+
+
+@pytest.fixture(params=[WebhookReader, SignInReader])
+def reader(request, world, monkeypatch):
+    monkeypatch.setattr(env.agenta, "crypt_key", CRYPT_KEY)
+    return request.param(world)
+
+
+@pytest.mark.parametrize("state", STATES)
+async def test_a_reader_outside_of_the_vault_opens_every_format(world, reader, state):
+    process = await _process(world, state)
+    await reader.store(process())
+    [[_, _, data_key_id]] = await world.rows()
+    assert (data_key_id is None) == state.startswith("old")
+    assert await reader.read(process()) == VALUE
+
+
+async def test_a_reader_outside_of_the_vault_refuses_what_the_vault_refuses(
+    world, reader, refusals
+):
+    # An old value, when only KMS counts.
+    created = await reader.store(world.dao(kms=False))
+    with pytest.raises(Exception) as caught:
+        await reader.read(world.dao())
+    reader.check_refusal(caught.value, temporary=False)
+    assert refusals[-1]["secret_ids"] == [str(created.id)]
+
+    # The value of another row, under the right data key.
+    await world.dao(local_key_allowed=True).update(
+        owner=world.owner(reader.owner_kind),
+        secret_id=created.id,
+        update_secret_dto=HEADER_UPDATE,
+    )
+    wrapped, data_key = await world.new_kms_data_key()
+    await world.run("UPDATE secrets SET data = NULL, data_key_id = NULL")
+    await world.run("DELETE FROM secret_data_keys")
+    await world.insert_data_key(data_key, wrapped.wrapped_key, KMS_NAME)
+    await world.run(
+        "UPDATE secrets SET data = :value, data_key_id = :key",
+        value=close_value(
+            data_key=data_key,
+            secret_id=uuid4(),
+            owner=world.owner(reader.owner_kind),
+            kind=reader.kind,
+            value="{}",
+        ),
+        key=data_key.id,
+    )
+    with pytest.raises(Exception) as caught:
+        await reader.read(world.dao())
+    reader.check_refusal(caught.value, temporary=False)
+    assert refusals[-1]["secret_id"] == str(created.id)
+
+    # The data key of another organization.
+    other, _ = await world.new_organization()
+    await world.run("UPDATE secret_data_keys SET organization_id = :o", o=other)
+    with pytest.raises(Exception) as caught:
+        await reader.read(world.dao())
+    reader.check_refusal(caught.value, temporary=False)
+    assert "another organization" in refusals[-1]["reason"]
+
+
+async def test_a_reader_outside_of_the_vault_during_a_failure_of_kms(world, reader):
+    await reader.store(world.dao())
+    world.kms.failure = kms_error(503, "UNAVAILABLE")
+    with pytest.raises(Exception) as caught:
+        await reader.read(world.dao())
+    reader.check_refusal(caught.value, temporary=True)
+
+    world.kms.failure = kms_error(403, "PERMISSION_DENIED")
+    with pytest.raises(Exception) as caught:
+        await reader.read(world.dao())
+    # A later delivery does not help a webhook, and the person's sign-in is not lost.
+    reader.check_refusal(caught.value, temporary=isinstance(reader, SignInReader))
+
+
+async def test_a_reader_outside_of_the_vault_hides_the_key_of_a_failed_statement(
+    world, reader, monkeypatch
+):
+    await reader.store(world.dao(kms=False))
+    monkeypatch.setattr(
+        secrets_dao_module,
+        "_DECRYPT_OLD_FORMAT_SQL",
+        "SELECT CAST(:key AS text), CAST(:values AS bytea[]) FROM no_such_table",
+    )
+    with pytest.raises(Exception) as caught:
+        await reader.read(world.dao(kms=False))
+    reader.check_refusal(caught.value, temporary=True)
+    assert CRYPT_KEY not in "".join(traceback.format_exception(caught.value))
 
 
 # -- the cache -------------------------------------------------------------------------

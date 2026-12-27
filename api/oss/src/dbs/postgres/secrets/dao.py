@@ -26,7 +26,7 @@ agent names the one it uses by scope and slug, so no write checks one against th
 from contextlib import asynccontextmanager
 from types import SimpleNamespace
 from datetime import datetime, timezone
-from typing import Any, Awaitable, Callable, List, Optional, Sequence, TypeVar
+from typing import Any, Awaitable, Callable, List, Optional, Sequence, Tuple, TypeVar
 from uuid import UUID
 
 import uuid_utils.compat as uuid
@@ -196,7 +196,7 @@ _SELECTED_PROJECT_IDS = func.array(
 _projects = table("projects", column("id"), column("organization_id"))
 
 # The organization that a row belongs to, for the check of its data key.
-_ORGANIZATION_ID = func.coalesce(
+ROW_ORGANIZATION_ID = func.coalesce(
     SecretsDBE.organization_id,
     select(_projects.c.organization_id)
     .where(_projects.c.id == SecretsDBE.project_id)
@@ -355,6 +355,12 @@ class SecretsDAO(SecretsDAOInterface):
             texts = [row[0] for row in result.all()]
         except DBAPIError as error:
             if _sqlstate(error) != _DOES_NOT_DECRYPT:
+                # Only the type and the code: the driver error quotes the key.
+                log.warning(
+                    "[secrets] the database did not decrypt a value",
+                    error=type(error.orig).__name__,
+                    sqlstate=_sqlstate(error),
+                )
                 raise SecretStorageError() from None
             texts = [None]
         if None in texts:
@@ -381,7 +387,7 @@ class SecretsDAO(SecretsDAOInterface):
     ) -> List[SecretResponseDTO]:
         """The owner's rows, opened after the session closes: no connection waits for the
         key service."""
-        columns = [SecretsDBE, SecretDataKeyDBE, _ORGANIZATION_ID]
+        columns = [SecretsDBE, SecretDataKeyDBE, ROW_ORGANIZATION_ID]
         if shareable:
             columns.append(_SELECTED_PROJECT_IDS)
         async with self.engine.session() as session:
@@ -395,31 +401,40 @@ class SecretsDAO(SecretsDAOInterface):
             )
             rows = result.all()
 
-        await self._decrypt_old_rows(
-            [row[0] for row in rows],
-            place={
-                **_owner_place(owner),
-                "organization_id": rows[0][2] if rows else None,
-            },
-        )
-        for secrets_dbe, key_dbe, organization_id, *_ in rows:
-            if secrets_dbe.data_key_id is None:
-                continue
-            if key_dbe is None or key_dbe.organization_id != organization_id:
-                raise _refused_data_key(secrets_dbe, organization_id=organization_id)
-            self._open(
-                secrets_dbe,
-                owner=owner,
-                data_key=await self._ring.unwrap(
-                    WrappedDataKey.model_validate(key_dbe, from_attributes=True)
-                ),
-            )
+        await self.open_rows([row[:3] for row in rows], owner=owner)
         return [
             _shareable_dto(row[0], row[3])
             if shareable
             else map_secrets_dbe_to_dto(secrets_dbe=row[0])
             for row in rows
         ]
+
+    async def open_rows(
+        self, rows: Sequence[Tuple[Any, Any, Optional[UUID]]], *, owner: SecretOwner
+    ) -> None:
+        """Set `data` on rows of either format that a statement returned: the row, its data
+        key, and the organization the row belongs to. Every read outside of the project
+        cache opens values here. Call it after the session closes, inside `set_crypt_key`.
+        """
+        await self._decrypt_old_rows(
+            [row for row, *_ in rows],
+            place={
+                **_owner_place(owner),
+                "organization_id": rows[0][2] if rows else None,
+            },
+        )
+        for row, key, organization_id in rows:
+            if row.data_key_id is None:
+                continue
+            if key is None or key.organization_id != organization_id:
+                raise _refused_data_key(row, organization_id=organization_id)
+            self._open(
+                row,
+                owner=owner,
+                data_key=await self._ring.unwrap(
+                    WrappedDataKey.model_validate(key, from_attributes=True)
+                ),
+            )
 
     @staticmethod
     def _open(secrets_dbe: SecretsDBE, *, owner: SecretOwner, data_key: DataKey):

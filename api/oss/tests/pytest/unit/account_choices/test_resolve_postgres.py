@@ -17,7 +17,7 @@ from sqlalchemy import event, text
 
 from agenta.sdk.agents.accounts import UserItem, user_item_key
 
-import oss.src.dbs.postgres.account_choices.dao as dao_module
+import oss.src.dbs.postgres.secrets.dao as secrets_dao_module
 import oss.src.dbs.postgres.shared.engine as engine_module
 import oss.src.models.db_models  # noqa: F401
 from oss.src.core.account_choices.claims import run_accounts_claim
@@ -41,12 +41,15 @@ from oss.src.core.gateway.connections.dtos import (
 )
 from oss.src.core.gateways.mcps.oauth.storage import grant_slug, token_slug
 from oss.src.core.secrets.dtos import CreateSecretDTO, SecretOwner
+from oss.src.core.secrets.enums import SecretKind
+from oss.src.core.secrets.sealing import KEY_BYTES, DataKey, close_value
 from oss.src.core.secrets.services import VaultService
 from oss.src.dbs.postgres.account_choices.dao import AccountChoicesDAO
 from oss.src.dbs.postgres.gateway.connections.dao import ConnectionsDAO
 from oss.src.dbs.postgres.secrets.dao import SecretsDAO
 from oss.src.dbs.postgres.shared.engine import get_transactions_engine
 from oss.src.utils.env import env
+from oss.tests.pytest.utils.data_keys import add_local_data_key
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.integration]
 
@@ -86,8 +89,8 @@ def item(kind: str, match_text: str) -> UserItem:
     )
 
 
-@pytest_asyncio.fixture
-async def world():
+@pytest_asyncio.fixture(params=["old format", "new format"])
+async def world(request):
     engine = get_transactions_engine()
     alice, bob = uuid.uuid4(), uuid.uuid4()
     organization_id, workspace_id, project_id = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
@@ -148,7 +151,16 @@ async def world():
             )
         await session.commit()
 
+    data_keys = {}
+    if request.param == "new format":
+        for organization in (organization_id, other_organization_id):
+            data_keys[organization] = await add_local_data_key(
+                engine, organization_id=organization, crypt_key=env.agenta.crypt_key
+            )
+
     yield dict(
+        # Empty: the organizations store their secrets in the old format.
+        data_keys=data_keys,
         alice=alice,
         bob=bob,
         organization_id=organization_id,
@@ -280,10 +292,11 @@ async def test_the_chain_of_every_kind_in_one_read(world):
             user_id=world["alice"],
             items=items,
         )
-    # One read, and one decryption of the bytes it returned.
-    read, decrypt = statements
+    # One read. Postgres decrypts the bytes it returned only in the old format.
+    read, *decrypt = statements
     assert "pgp_sym_decrypt" not in read
-    assert "pgp_sym_decrypt" in decrypt and "secrets" not in decrypt
+    assert len(decrypt) == (0 if world["data_keys"] else 1)
+    assert all("pgp_sym_decrypt" in s and "secrets" not in s for s in decrypt)
 
     by_key = {entry.item_key: entry for entry in resolved}
     assert [entry.item_key for entry in resolved] == [i.item_key for i in items]
@@ -521,20 +534,43 @@ async def _store_grant(
     """Alice's sign-in to the OAuth server, stored as given: the vault would refuse a
     malformed value."""
     secret_id = uuid.uuid4()
+    organization_id = organization_id or world["organization_id"]
+    data_key = world["data_keys"].get(organization_id)
+    if data_key is None:
+        data = "pgp_sym_encrypt(:value, :key)"
+        values = {"value": value, "key": key or env.agenta.crypt_key}
+    else:
+        used = data_key
+        if key is not None:
+            used = DataKey(
+                id=data_key.id, organization_id=organization_id, key=bytes(KEY_BYTES)
+            )
+        data = ":value"
+        values = {
+            "value": close_value(
+                data_key=used,
+                secret_id=secret_id,
+                owner=SecretOwner.for_user(
+                    organization_id=organization_id, user_id=world["alice"]
+                ),
+                kind=SecretKind.OAUTH_GRANT,
+                value=value,
+            )
+        }
     async with get_transactions_engine().session() as session:
         await session.execute(
             text(
-                "INSERT INTO secrets (id, organization_id, user_id, slug, kind, data) "
-                "VALUES (:id, :o, :u, :slug, 'OAUTH_GRANT', "
-                "pgp_sym_encrypt(:value, :key))"
+                "INSERT INTO secrets "
+                "(id, organization_id, user_id, slug, kind, data, data_key_id) "
+                f"VALUES (:id, :o, :u, :slug, 'OAUTH_GRANT', {data}, :data_key_id)"
             ),
             {
                 "id": secret_id,
-                "o": organization_id or world["organization_id"],
+                "o": organization_id,
                 "u": world["alice"],
                 "slug": grant_slug(world["oauth_server"]),
-                "value": value,
-                "key": key or env.agenta.crypt_key,
+                "data_key_id": data_key.id if data_key else None,
+                **values,
             },
         )
         await session.commit()
@@ -653,13 +689,13 @@ async def test_a_grant_that_does_not_open_is_unreadable(world, value, key):
     _shows_no_secret(raised.value)
 
 
+@pytest.mark.parametrize("world", ["old format"], indirect=True)
 async def test_a_failed_decryption_statement_hides_the_key(world, monkeypatch):
     await _store_grant(world, '{"grant": {}}')
     monkeypatch.setattr(
-        dao_module,
-        "_DECRYPT_GRANTS_SQL",
-        "SELECT CAST(:key AS text), CAST(:ids AS uuid[]), CAST(:grants AS bytea[]) "
-        "FROM no_such_table",
+        secrets_dao_module,
+        "_DECRYPT_OLD_FORMAT_SQL",
+        "SELECT CAST(:key AS text), CAST(:values AS bytea[]) FROM no_such_table",
     )
     with pytest.raises(AccountStorageError) as raised:
         await _resolve_linear(world)

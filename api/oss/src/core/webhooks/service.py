@@ -431,8 +431,9 @@ class WebhooksService:
         )
 
         try:
+            updated = None
             if existing.secret_id is not None:
-                await self.vault_service.update_secret(
+                updated = await self.vault_service.update_secret(
                     secret_id=existing.secret_id,
                     project_id=project_id,
                     update_secret_dto=UpdateSecretDTO(
@@ -444,7 +445,8 @@ class WebhooksService:
                     also_write=edit_with_secret,
                 )
 
-            if result is None:
+            # Not `result`: a write that is rolled back and runs again sets it too.
+            if updated is None:
                 # No secret yet, or it was deleted since the read above.
                 await self.vault_service.create_secret(
                     project_id=project_id,

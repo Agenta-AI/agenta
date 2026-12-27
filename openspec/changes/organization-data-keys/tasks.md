@@ -4,16 +4,16 @@ Each numbered group is one pull request. Groups 1, 2 and 3 can be built at the s
 
 ## 1. Webhook worker reads the subscription when it sends (release one)
 
-- [ ] 1.1 The worker accepts a message with the subscription id and the event. It reads the subscription and its secret in one statement. It still accepts the message of today, which the dispatcher still sends.
-- [ ] 1.2 An edit of a subscription writes the address and the secret in one transaction. It clears the cache key of today and the one of release two.
-- [ ] 1.3 The test delivery passes the value in memory, without encryption.
-- [ ] 1.4 The dispatcher, the worker and the test delivery tell "no secret" apart from "could not open".
-- [ ] 1.5 Tests, against the real worker loop: a secret that does not open and KMS unavailable, each with a delivery record and with deliveries for the other subscriptions; address and secret changed together, deleted and inactive subscription, both messages.
+- [x] 1.1 The worker accepts a message with the subscription id and the event. It reads the subscription and its secret in one statement. It still accepts the message of today, which the dispatcher still sends.
+- [x] 1.2 An edit of a subscription writes the address and the secret in one transaction. It clears the cache key of today and the one of release two.
+- [x] 1.3 The test delivery passes the value in memory, without encryption.
+- [x] 1.4 The dispatcher, the worker and the test delivery tell "no secret" apart from "could not open".
+- [x] 1.5 Tests, against the real worker loop: a secret that does not open and KMS unavailable, each with a delivery record and with deliveries for the other subscriptions; address and secret changed together, deleted and inactive subscription, both messages.
 
 ## 2. Sign-in readiness decided in the API (release one)
 
-- [ ] 2.1 `account_choices/dao.py` returns the value of the person's sign-ins, and the service decides whether each one is ready. Still one query for the choices. A row in the old format is decrypted as in decision 3.
-- [ ] 2.2 Tests with the cases of today: no expiry, expired, malformed expiry, refresh token, no name.
+- [x] 2.1 `account_choices/dao.py` returns the value of the person's sign-ins, and the service decides whether each one is ready. Still one query for the choices. A row in the old format is decrypted as in decision 3.
+- [x] 2.2 Tests with the cases of today: no expiry, expired, malformed expiry, refresh token, no name.
 
 ## 3. Data keys, both formats readable (release one)
 
