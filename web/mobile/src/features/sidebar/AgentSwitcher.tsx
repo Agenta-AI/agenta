@@ -48,6 +48,7 @@ export const AgentSwitcher = ({
             onOpenChange={setOpen}
             title={t("sidebar.page.agents")}
             side={collapsed ? "right" : "bottom"}
+            matchTrigger={!collapsed}
             trigger={
                 collapsed ? (
                     <SidebarIconButton label={name} side="right" className="ag-sb-rail-button">

@@ -143,13 +143,15 @@ export interface SidebarMenuProps {
     align?: "start" | "end"
     alignOffset?: number
     sideOffset?: number
+    /** As wide as the row that opens it, so it follows the sidebar's width. */
+    matchTrigger?: boolean
     className?: string
     /** Where the focus returns when no trigger takes it. */
     returnFocus?: RefObject<HTMLElement | null>
     children: ReactNode
 }
 
-/** Every menu of the sidebar: a 224px popover beside a pointer, a bottom sheet on a phone. */
+/** Every menu of the sidebar: a popover beside a pointer, 224px unless it matches its row, a bottom sheet on a phone. */
 export const SidebarMenu = ({
     id,
     open,
@@ -163,6 +165,7 @@ export const SidebarMenu = ({
     align = "start",
     alignOffset,
     sideOffset,
+    matchTrigger = false,
     className,
     returnFocus,
     children,
@@ -234,7 +237,11 @@ export const SidebarMenu = ({
                 collisionPadding={beside ? 18 : 8}
                 aria-label={title}
                 onCloseAutoFocus={onCloseAutoFocus}
-                className={cn(MENU_CLASS, "w-56", className)}
+                className={cn(
+                    MENU_CLASS,
+                    matchTrigger ? "w-[var(--radix-popover-trigger-width)]" : "w-56",
+                    className,
+                )}
             >
                 {body}
             </PopoverContent>

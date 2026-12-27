@@ -125,6 +125,7 @@ export const AppSwitcher = ({projectURL, appId}: {projectURL: string; appId: str
             onOpenChange={setOpen}
             title={name}
             side={collapsed ? "right" : "bottom"}
+            matchTrigger={!collapsed}
             trigger={
                 collapsed ? (
                     <SidebarIconButton label={name} side="right" className="ag-sb-rail-button">
