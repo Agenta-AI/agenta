@@ -82,6 +82,14 @@
           "type": "boolean",
           "description": "False by default. True makes the install strict: the chart renders AGENTA_UNSANDBOXED_CODE_ALLOWED=false into the API, services, workers, cron, alembic and runner containers and refuses agenta.unsandboxedCodeAllowed: true. The services container and the runner then refuse to start with a code runner or a provider that runs user code outside a sandbox. Agenta Cloud sets it."
         },
+        "secretsKmsKeyName": {
+          "type": "string",
+          "description": "AGENTA_SECRETS_KMS_KEY_NAME. The Google Cloud KMS key that wraps the data keys of the stored secrets, as projects/<project>/locations/<location>/keyRings/<ring>/cryptoKeys/<key>. Unset by default: a key derived from AGENTA_CRYPT_KEY does it. Rendered into the API, workers, cron and alembic containers."
+        },
+        "secretsLocalKeyAllowed": {
+          "type": "boolean",
+          "description": "AGENTA_SECRETS_LOCAL_KEY_ALLOWED. False by default. True only while stored secrets move to or from KMS: secrets that depend on AGENTA_CRYPT_KEY are then accepted next to KMS. Rendered into the API, workers, cron and alembic containers."
+        },
         "runCredential": {
           "type": "object",
           "additionalProperties": false,

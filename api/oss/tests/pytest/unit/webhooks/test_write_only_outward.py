@@ -20,6 +20,7 @@ from oss.src.core.webhooks.types import (
 )
 from oss.tests.pytest.utils.organization_secrets import (
     load_effective_from_list,
+    open_plain_effective,
     owner_scope,
 )
 
@@ -30,6 +31,7 @@ USER_ID = uuid4()
 
 class _FakeSecretsDAO:
     load_effective = load_effective_from_list
+    open_effective = open_plain_effective
 
     def __init__(self):
         self.records: dict = {}

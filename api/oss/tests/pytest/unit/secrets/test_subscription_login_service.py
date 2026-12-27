@@ -39,6 +39,7 @@ from oss.src.dbs.postgres.secrets.mappings import (
 )
 from oss.tests.pytest.utils.organization_secrets import (
     load_effective_from_list,
+    open_plain_effective,
     owner_scope,
 )
 
@@ -88,6 +89,7 @@ class _FakeSecretsDAO:
     """Stores rows the way the postgres DAO does: mapped, encrypted-shaped, JSON."""
 
     load_effective = load_effective_from_list
+    open_effective = open_plain_effective
 
     def __init__(self):
         self.rows: dict = {}

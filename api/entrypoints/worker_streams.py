@@ -45,6 +45,7 @@ from oss.src.core.sessions.records.streaming import (
 )
 from oss.src.core.sessions.turns.service import SessionTurnsService
 from oss.src.core.tracing.service import TracingService
+from oss.src.dbs.postgres.secrets.data_keys import check_data_keys
 from oss.src.dbs.postgres.channels.dao import ChannelsDAO
 from oss.src.dbs.postgres.events.dao import EventsDAO
 from oss.src.dbs.postgres.secrets.dao import SecretsDAO
@@ -293,6 +294,7 @@ async def main_async() -> int:
         )
 
         validate_cloud_license()
+        await check_data_keys(workload="worker-streams")
         bootstrap_entitlements_services()
 
         bootstrap_access()

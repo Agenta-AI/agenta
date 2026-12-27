@@ -18,7 +18,7 @@ from oss.src.core.account_choices.exceptions import (
     ChoiceNotSupported,
 )
 from oss.src.core.account_choices.interfaces import AccountChoicesDAOInterface
-from oss.src.core.secrets.context import set_data_encryption_key
+from oss.src.core.secrets.context import set_crypt_key
 from oss.src.core.secrets.enums import SecretKind
 from oss.src.core.shared.dtos import Windowing
 from oss.src.utils.env import env
@@ -50,7 +50,7 @@ class AccountChoicesService:
         if user_id is None:
             return [ItemAccount(item_key=item.item_key) for item in items]
         # The statement decrypts an MCP grant's expiry to tell whether it is ready.
-        with set_data_encryption_key(data_encryption_key=env.agenta.crypt_key):
+        with set_crypt_key(crypt_key=env.agenta.crypt_key):
             return await self.account_choices_dao.resolve(
                 organization_id=organization_id,
                 project_id=project_id,

@@ -1,8 +1,19 @@
+from base64 import b64decode, b64encode
 from re import sub
-from typing import Any, Dict, List, Literal, Optional, Union
+from typing import Annotated, Any, Dict, List, Literal, Optional, Union
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Discriminator,
+    Field,
+    PlainSerializer,
+    Tag,
+    field_validator,
+    model_validator,
+)
 
 from oss.src.core.secrets.managed import (
     PublicSecretManagementDTO,
@@ -883,19 +894,92 @@ class PublicSecretResponseDTO(_SecretResponseBaseDTO):
     value_status: SecretValueStatus
 
 
+# Encrypted bytes. The cache holds JSON, so they are base64 text there.
+_EncryptedBytes = Annotated[
+    bytes,
+    BeforeValidator(
+        lambda value: b64decode(value, validate=True)
+        if isinstance(value, str)
+        else value
+    ),
+    PlainSerializer(lambda value: b64encode(value).decode(), when_used="json"),
+]
+
+
+class WrappedDataKey(BaseModel):
+    """A row of `secret_data_keys`: the data key of one organization, encrypted with the
+    master key that `master_key_name` names."""
+
+    model_config = ConfigDict(frozen=True, hide_input_in_errors=True)
+
+    id: UUID
+    organization_id: UUID
+    wrapped_key: _EncryptedBytes
+    master_key_name: str
+
+
+class SealedSecretDTO(BaseModel):
+    """A stored secret whose value is still encrypted. It names no owner: whoever opens it
+    says which owner the request is for."""
+
+    model_config = ConfigDict(hide_input_in_errors=True)
+
+    id: UUID
+    slug: Optional[str] = None
+    kind: SecretKind
+    name: Optional[str] = None
+    description: Optional[str] = None
+    created_at: str
+    updated_at: str
+    availability: SecretAvailability
+    sealed: _EncryptedBytes
+
+
+def _cached_secret_format(value: Any) -> str:
+    if isinstance(value, dict):
+        return "sealed" if "sealed" in value else "plain"
+    return "sealed" if isinstance(value, SealedSecretDTO) else "plain"
+
+
+_CachedSecret = Annotated[
+    Union[
+        Annotated[SealedSecretDTO, Tag("sealed")],
+        Annotated[SecretResponseDTO, Tag("plain")],
+    ],
+    Discriminator(_cached_secret_format),
+]
+
+
 class CachedEffectiveSecrets(BaseModel):
     """The cache value of one project's credentials (`effective_secrets`).
 
     `project_id` is the FULL project id: a read whose id differs is a miss. `secrets` are
     the project's own rows. `organization` are the shareable organization rows AVAILABLE to
     this project (availability is applied in SQL), so the entry never names another
-    project. An agent uses an organization row only when it names it by scope and slug.
+    project.
+
+    A row in the new format stays encrypted here, with `data_key` as its wrapped data key.
+    A row in the old format is plain until it moves. `EffectiveSecrets` is the opened form.
     """
 
     model_config = ConfigDict(hide_input_in_errors=True)
 
     project_id: UUID
     # The project row's organization; None when the project was not found.
+    organization_id: Optional[UUID] = None
+    secrets: List[_CachedSecret] = []
+    organization: List[_CachedSecret] = []
+    # Set when at least one row is encrypted with it.
+    data_key: Optional[WrappedDataKey] = None
+
+
+class EffectiveSecrets(BaseModel):
+    """One project's credentials with every value open, for one request. Never cached. An
+    agent uses an organization row only when it names it by scope and slug."""
+
+    model_config = ConfigDict(hide_input_in_errors=True)
+
+    project_id: UUID
     organization_id: Optional[UUID] = None
     secrets: List[SecretResponseDTO] = []
     organization: List[SecretResponseDTO] = []

@@ -34,6 +34,7 @@ from oss.src.core.secrets.services import VaultService
 from oss.src.core.shared.dtos import Header
 from oss.tests.pytest.utils.organization_secrets import (
     load_effective_from_list,
+    open_plain_effective,
     owner_scope,
 )
 from oss.src.core.secrets.dtos import SecretOwner
@@ -42,6 +43,7 @@ from oss.src.core.secrets.enums import SecretOwnerKind
 
 class _FakeSecretsDAO:
     load_effective = load_effective_from_list
+    open_effective = open_plain_effective
 
     def __init__(self) -> None:
         self.records: List[Tuple[UUID, SecretResponseDTO]] = []

@@ -24,7 +24,7 @@ from oss.src.core.account_choices.exceptions import (
     AccountStorageError,
 )
 from oss.src.core.account_choices.interfaces import AccountChoicesDAOInterface
-from oss.src.core.secrets.context import get_data_encryption_key
+from oss.src.core.secrets.context import get_crypt_key
 from oss.src.core.secrets.enums import SecretKind
 from oss.src.core.shared.dtos import Windowing
 from oss.src.dbs.postgres.account_choices.dbes import AccountChoiceDBE
@@ -348,7 +348,7 @@ class AccountChoicesDAO(AccountChoicesDAOInterface):
             "project_id": project_id,
             "artifact_id": artifact_id,
             "user_id": user_id,
-            "key": get_data_encryption_key() or "",
+            "key": get_crypt_key() or "",
         }
         try:
             async with self.engine.session() as session:

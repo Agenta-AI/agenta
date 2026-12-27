@@ -7,49 +7,72 @@ sees a person's row, and a person's read sees only that person's rows.
 
 Two rules hold for every write here:
 
-- Errors carry no values. A secrets write binds the plaintext JSON as a parameter of
-  `pgp_sym_encrypt`, so a driver error (and its traceback) quotes the credential. Every
-  `DBAPIError` becomes a domain error raised `from None`.
+- Errors carry no values. A write in the old format binds the plaintext JSON as a
+  parameter of `pgp_sym_encrypt`, and a read of it binds `AGENTA_CRYPT_KEY`, so a driver
+  error (and its traceback) quotes them. Every such `DBAPIError` becomes a domain error
+  raised `from None`.
 - An organization connection is addressed with `shareable=True`
   (`kind IN ORGANIZATION_SECRET_KINDS AND project_id IS NULL`), so an SSO row is never
   listed, read, changed or deleted as one.
+
+A value has one of two formats. `data_key_id` names the data key that encrypted it (the new
+format, `core/secrets/sealing.py`), or is NULL (the old one, which Postgres decrypts). A
+write uses the new format when the organization has a data key.
 
 A project row and an organization row with the same slug are two separate connections. An
 agent names the one it uses by scope and slug, so no write checks one against the other.
 """
 
+from contextlib import asynccontextmanager
 from types import SimpleNamespace
 from datetime import datetime, timezone
-from typing import Callable, List, Optional, Sequence
+from typing import Any, Awaitable, Callable, List, Optional, Sequence, TypeVar
 from uuid import UUID
 
-from sqlalchemy import delete, func, or_, select, text
+import uuid_utils.compat as uuid
+from sqlalchemy import column, delete, func, or_, select, table, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from oss.src.core.secrets.context import get_data_encryption_key
+from oss.src.core.secrets.context import get_crypt_key
+from oss.src.core.secrets.data_keys import DataKeyRing, get_data_key_ring
 from oss.src.core.secrets.dtos import (
     CachedEffectiveSecrets,
     CreateSecretDTO,
+    EffectiveSecrets,
+    SealedSecretDTO,
     SecretOwner,
     SecretResponseDTO,
     UpdateSecretDTO,
+    WrappedDataKey,
 )
 from oss.src.core.secrets.enums import (
     ORGANIZATION_SECRET_KINDS,
     SIGN_IN_SECRET_KINDS,
     SecretAvailability,
+    SecretKind,
     SecretOwnerKind,
 )
 from oss.src.core.secrets.interfaces import SecretsDAOInterface
 from oss.src.core.secrets.managed import SecretManagementDTO
+from oss.src.core.secrets.sealing import DataKey, close_value, open_value
+from oss.src.core.secrets.security_log import log_refusal, log_unchecked_delete
 from oss.src.core.secrets.types import (
+    DataKeyDoesNotOpen,
+    MasterKeyNotAccepted,
     ProjectNotInOrganization,
+    SecretDoesNotOpen,
     SecretSlugConflict,
     SecretStorageError,
 )
-from oss.src.dbs.postgres.secrets.dbes import SecretProjectDBE, SecretsDBE
+from oss.src.dbs.postgres.secrets.data_keys import SecretDataKeysDAO
+from oss.src.dbs.postgres.secrets.dbes import (
+    SecretDataKeyDBE,
+    SecretProjectDBE,
+    SecretsDBE,
+)
 from oss.src.dbs.postgres.secrets.mappings import (
+    map_secrets_dbe_to_deleted_dto,
     map_secrets_dbe_to_dto,
     map_secrets_dto_to_dbe,
     map_secrets_dto_to_dbe_update,
@@ -68,18 +91,21 @@ _ORGANIZATION_KIND_LABELS = ", ".join(
 )
 
 _COLUMNS = (
-    "s.id, s.slug, s.kind::text AS kind, pgp_sym_decrypt(s.data, CAST(:key AS TEXT)) AS data, "
+    "s.id, s.slug, s.kind::text AS kind, s.data AS encrypted_data, s.data_key_id, "
     "s.project_id, s.organization_id, s.name, s.description, s.created_at, "
     "s.updated_at, s.availability"
 )
 
-# ONE statement: the project row's organization, the project's rows, and the shareable
-# organization rows available to the project. An unknown project returns no row.
+# ONE statement: the project row's organization and its data key, the project's rows, and
+# the shareable organization rows available to the project. An unknown project returns no
+# row.
 # No ORDER BY: the project's rows come back in the order the project list always had, which
 # the "first key of a provider" readers depend on; the organization rows are sorted after.
 _LOAD_EFFECTIVE_SQL = f"""
-SELECT p.organization_id AS project_organization_id, e.*
+SELECT p.organization_id AS project_organization_id, k.id AS organization_data_key_id, k.wrapped_key,
+       k.master_key_name, e.*
 FROM projects p
+LEFT JOIN secret_data_keys k ON k.organization_id = p.organization_id
 LEFT JOIN LATERAL (
     SELECT {_COLUMNS}, false AS from_organization FROM secrets s
     WHERE s.project_id = p.id AND s.kind IS NOT NULL
@@ -93,6 +119,20 @@ LEFT JOIN LATERAL (
 ) e ON true
 WHERE p.id = CAST(:project_id AS UUID)
 """
+
+# Decrypts the bytes that an earlier statement returned, and does not read the rows again:
+# a row can move to the new format between the two.
+_DECRYPT_OLD_FORMAT_SQL = """
+SELECT pgp_sym_decrypt(v.value, CAST(:key AS TEXT))
+FROM unnest(CAST(:values AS bytea[])) WITH ORDINALITY AS v(value, position)
+ORDER BY v.position
+"""
+
+# "Wrong key or corrupt data" of pgcrypto.
+_DOES_NOT_DECRYPT = "39000"
+
+# Holds the data key until the commit, so nobody replaces it under a write that uses it.
+_HOLD_DATA_KEY_SQL = "SELECT 1 FROM secret_data_keys WHERE id = :id FOR KEY SHARE"
 
 # Only projects of the organization are inserted; the caller compares the count.
 _INSERT_SECRET_PROJECTS_SQL = """
@@ -153,16 +193,33 @@ _SELECTED_PROJECT_IDS = func.array(
 ).label("selected_project_ids")
 
 
+_projects = table("projects", column("id"), column("organization_id"))
+
+# The organization that a row belongs to, for the check of its data key.
+_ORGANIZATION_ID = func.coalesce(
+    SecretsDBE.organization_id,
+    select(_projects.c.organization_id)
+    .where(_projects.c.id == SecretsDBE.project_id)
+    .scalar_subquery(),
+).label("row_organization_id")
+
+_T = TypeVar("_T")
+
+
+class _DataKeyReplaced(Exception):
+    """The organization got another data key after this write loaded it."""
+
+
+def _sqlstate(error: DBAPIError) -> Optional[str]:
+    return getattr(getattr(error, "orig", None), "sqlstate", None)
+
+
 def _shareable_dto(secrets_dbe: SecretsDBE, selected) -> SecretResponseDTO:
     limited = secrets_dbe.availability == SecretAvailability.SELECTED_PROJECTS.value
     return map_secrets_dbe_to_dto(
         secrets_dbe=secrets_dbe,
         selected_project_ids=list(selected or []) if limited else None,
     )
-
-
-def _dto(mapping) -> SecretResponseDTO:
-    return map_secrets_dbe_to_dto(secrets_dbe=SimpleNamespace(**dict(mapping)))
 
 
 def _conflict_from(
@@ -183,20 +240,276 @@ def _conflict_from(
     return SecretStorageError()
 
 
+def _cached(row) -> SecretResponseDTO | SealedSecretDTO:
+    """A row of `load_effective`: still encrypted when it is in the new format."""
+    if row.data_key_id is None:
+        return map_secrets_dbe_to_dto(secrets_dbe=row)
+    return SealedSecretDTO(
+        id=row.id,
+        slug=row.slug,
+        kind=SecretKind[row.kind],
+        name=row.name,
+        description=row.description,
+        created_at=str(row.created_at),
+        updated_at=str(row.updated_at),
+        availability=row.availability,
+        sealed=row.encrypted_data,
+    )
+
+
+def _owner_place(owner: SecretOwner) -> dict:
+    place = {"owner_kind": owner.kind.value, "owner_id": owner.id}
+    if owner.organization_id is not None:
+        place["organization_id"] = owner.organization_id
+    return place
+
+
+def _refused_data_key(row, *, organization_id: Optional[UUID]) -> SecretDoesNotOpen:
+    log_refusal(
+        "the row names a data key of another organization",
+        organization_id=organization_id,
+        secret_id=row.id,
+        data_key_id=row.data_key_id,
+    )
+    return SecretDoesNotOpen()
+
+
+def _open_value(
+    *,
+    data_key: DataKey,
+    secret_id: UUID,
+    owner: SecretOwner,
+    kind: SecretKind,
+    sealed: bytes,
+) -> str:
+    try:
+        return open_value(
+            data_key=data_key,
+            secret_id=secret_id,
+            owner=owner,
+            kind=kind,
+            sealed=sealed,
+        )
+    except SecretDoesNotOpen:
+        log_refusal(
+            "the value is damaged or belongs to another row",
+            **{
+                **_owner_place(owner),
+                "organization_id": data_key.organization_id,
+                "secret_id": secret_id,
+                "data_key_id": data_key.id,
+            },
+        )
+        raise
+
+
+def _opened(
+    row: SealedSecretDTO, *, owner: SecretOwner, data_key: DataKey
+) -> SecretResponseDTO:
+    value = _open_value(
+        data_key=data_key,
+        secret_id=row.id,
+        owner=owner,
+        kind=row.kind,
+        sealed=row.sealed,
+    )
+    fields = row.model_dump(exclude={"sealed", "availability"})
+    return map_secrets_dbe_to_dto(
+        secrets_dbe=SimpleNamespace(
+            **fields,
+            **owner_columns(owner),
+            availability=row.availability.value,
+            data=value,
+        )
+    )
+
+
 class SecretsDAO(SecretsDAOInterface):
-    def __init__(self, engine: TransactionsEngine = None):
+    def __init__(
+        self,
+        engine: TransactionsEngine = None,
+        data_key_ring: Optional[DataKeyRing] = None,
+    ):
         if engine is None:
             engine = get_transactions_engine()
         self.engine = engine
+        self._ring = data_key_ring or get_data_key_ring()
+        self._data_keys = SecretDataKeysDAO(engine=engine, ring=self._ring)
+
+    # -- opening and closing values ------------------------------------------------
+
+    async def _decrypt_old_format(
+        self, session: AsyncSession, rows: Sequence[Any], *, place: dict
+    ) -> List[str]:
+        """`place` names the owner in the log line of a refusal."""
+        place = {**place, "secret_ids": [row.id for row in rows]}
+        self._ring.check_old_format_allowed(**place)
+        try:
+            result = await session.execute(
+                text(_DECRYPT_OLD_FORMAT_SQL),
+                {
+                    "key": get_crypt_key(),
+                    "values": [row.encrypted_data for row in rows],
+                },
+            )
+            texts = [row[0] for row in result.all()]
+        except DBAPIError as error:
+            if _sqlstate(error) != _DOES_NOT_DECRYPT:
+                raise SecretStorageError() from None
+            texts = [None]
+        if None in texts:
+            log_refusal("AGENTA_CRYPT_KEY does not open one of these values", **place)
+            raise SecretDoesNotOpen()
+        return texts
+
+    async def _decrypt_old_rows(self, rows: Sequence[Any], *, place: dict) -> None:
+        """Set `data` on the rows in the old format, in a session of its own."""
+        old = [row for row in rows if row.data_key_id is None]
+        if not old:
+            return
+        async with self.engine.session() as session:
+            texts = await self._decrypt_old_format(session, old, place=place)
+        for row, value in zip(old, texts):
+            row.data = value
+
+    async def _read(
+        self,
+        *conditions,
+        owner: SecretOwner,
+        shareable: bool = False,
+        order_by: Sequence[Any] = (),
+    ) -> List[SecretResponseDTO]:
+        """The owner's rows, opened after the session closes: no connection waits for the
+        key service."""
+        columns = [SecretsDBE, SecretDataKeyDBE, _ORGANIZATION_ID]
+        if shareable:
+            columns.append(_SELECTED_PROJECT_IDS)
+        async with self.engine.session() as session:
+            result = await session.execute(
+                select(*columns)
+                .outerjoin(
+                    SecretDataKeyDBE, SecretDataKeyDBE.id == SecretsDBE.data_key_id
+                )
+                .where(*_owner_filter(owner, shareable=shareable), *conditions)
+                .order_by(*order_by)
+            )
+            rows = result.all()
+
+        await self._decrypt_old_rows(
+            [row[0] for row in rows],
+            place={
+                **_owner_place(owner),
+                "organization_id": rows[0][2] if rows else None,
+            },
+        )
+        for secrets_dbe, key_dbe, organization_id, *_ in rows:
+            if secrets_dbe.data_key_id is None:
+                continue
+            if key_dbe is None or key_dbe.organization_id != organization_id:
+                raise _refused_data_key(secrets_dbe, organization_id=organization_id)
+            self._open(
+                secrets_dbe,
+                owner=owner,
+                data_key=await self._ring.unwrap(
+                    WrappedDataKey.model_validate(key_dbe, from_attributes=True)
+                ),
+            )
+        return [
+            _shareable_dto(row[0], row[3])
+            if shareable
+            else map_secrets_dbe_to_dto(secrets_dbe=row[0])
+            for row in rows
+        ]
 
     @staticmethod
-    def _key() -> str:
-        key = get_data_encryption_key()
-        if key is None:
-            raise ValueError(
-                "Data encryption key must be set in the context before using PGPString."
+    def _open(secrets_dbe: SecretsDBE, *, owner: SecretOwner, data_key: DataKey):
+        secrets_dbe.data = _open_value(
+            data_key=data_key,
+            secret_id=secrets_dbe.id,
+            owner=owner,
+            kind=secrets_dbe.kind,
+            sealed=secrets_dbe.encrypted_data,
+        )
+
+    async def _open_locked(
+        self,
+        session: AsyncSession,
+        secrets_dbe: SecretsDBE,
+        *,
+        owner: SecretOwner,
+        data_key: Optional[DataKey],
+    ) -> None:
+        """Open a locked row with the data key that was loaded before the transaction."""
+        if secrets_dbe.data_key_id is None:
+            [secrets_dbe.data] = await self._decrypt_old_format(
+                session, [secrets_dbe], place=_owner_place(owner)
             )
-        return key
+        elif data_key is None or data_key.id != secrets_dbe.data_key_id:
+            raise _DataKeyReplaced()
+        else:
+            self._open(secrets_dbe, owner=owner, data_key=data_key)
+
+    def _close(
+        self,
+        secrets_dbe: SecretsDBE,
+        *,
+        owner: SecretOwner,
+        data_key: Optional[DataKey],
+    ) -> None:
+        """Encrypt `data` into the column that the write stores."""
+        if data_key is not None:
+            secrets_dbe.encrypted_data = close_value(
+                data_key=data_key,
+                secret_id=secrets_dbe.id,
+                owner=owner,
+                kind=secrets_dbe.kind,
+                value=secrets_dbe.data,
+            )
+            secrets_dbe.data_key_id = data_key.id
+            return
+        if not self._ring.writes_old_format:
+            # The owner does not exist: every other organization has a data key by now.
+            raise SecretStorageError()
+        secrets_dbe.encrypted_data = func.pgp_sym_encrypt(
+            secrets_dbe.data, get_crypt_key()
+        )
+        secrets_dbe.data_key_id = None
+
+    async def _with_data_key(
+        self,
+        owner: SecretOwner,
+        write: Callable[[Optional[DataKey]], Awaitable[_T]],
+        *,
+        create: bool,
+        secret_id: Optional[UUID] = None,
+    ) -> _T:
+        """Load the data key, then run the transaction of `write`. When the data key is
+        replaced in between, once more with the new one."""
+        for _ in range(2):
+            data_key = await self._data_keys.of_owner(owner, create=create)
+            try:
+                return await write(data_key)
+            except _DataKeyReplaced:
+                continue
+        log_refusal(
+            "the data key was replaced twice, or the row names another one",
+            secret_id=secret_id,
+            **_owner_place(owner),
+        )
+        raise SecretStorageError()
+
+    @asynccontextmanager
+    async def _write_session(self, data_key: Optional[DataKey]):
+        """A transaction that holds the data key it encrypts with. The replacement of a
+        data key takes the same two locks in the same order: data key, then secrets."""
+        async with self.engine.session() as session:
+            if data_key is not None:
+                held = await session.execute(
+                    text(_HOLD_DATA_KEY_SQL), {"id": data_key.id}
+                )
+                if held.first() is None:
+                    raise _DataKeyReplaced()
+            yield session
 
     # -- owner-based CRUD ----------------------------------------------------------
 
@@ -213,25 +526,28 @@ class SecretsDAO(SecretsDAOInterface):
         """`availability` set is the shareable create: an organization connection with its
         selected projects, answered with them."""
         columns = owner_columns(owner)
-
-        secrets_dbe = map_secrets_dto_to_dbe(
-            project_id=columns.get("project_id"),
-            organization_id=columns.get("organization_id"),
-            user_id=columns.get("user_id"),
-            secret_dto=create_secret_dto,
-            management=management,
-            value_set_by=user_id,
-        )
         selected = (
             list(dict.fromkeys(project_ids))
             if availability == SecretAvailability.SELECTED_PROJECTS
             else []
         )
-        if availability is not None:
-            secrets_dbe.availability = availability.value
-            secrets_dbe.created_by_id = user_id
-        try:
-            async with self.engine.session() as session:
+
+        async def write(data_key: Optional[DataKey]) -> SecretsDBE:
+            secrets_dbe = map_secrets_dto_to_dbe(
+                project_id=columns.get("project_id"),
+                organization_id=columns.get("organization_id"),
+                user_id=columns.get("user_id"),
+                secret_dto=create_secret_dto,
+                management=management,
+                value_set_by=user_id,
+            )
+            # The encryption binds the value to the id.
+            secrets_dbe.id = uuid.uuid7()
+            if availability is not None:
+                secrets_dbe.availability = availability.value
+                secrets_dbe.created_by_id = user_id
+            self._close(secrets_dbe, owner=owner, data_key=data_key)
+            async with self._write_session(data_key) as session:
                 session.add(secrets_dbe)
                 if selected:
                     await session.flush()
@@ -243,6 +559,10 @@ class SecretsDAO(SecretsDAOInterface):
                         user_id=user_id,
                     )
                 await session.commit()
+            return secrets_dbe
+
+        try:
+            secrets_dbe = await self._with_data_key(owner, write, create=True)
         except DBAPIError as error:
             raise _conflict_from(
                 error, create_secret_dto=create_secret_dto, owner=owner
@@ -259,27 +579,10 @@ class SecretsDAO(SecretsDAOInterface):
         secret_id: UUID,
         shareable: bool = False,
     ) -> Optional[SecretResponseDTO]:
-        async with self.engine.session() as session:
-            if shareable:
-                result = await session.execute(
-                    select(SecretsDBE, _SELECTED_PROJECT_IDS).where(
-                        SecretsDBE.id == secret_id,
-                        *_owner_filter(owner, shareable=True),
-                    )
-                )
-                row = result.first()
-                return _shareable_dto(*row) if row is not None else None
-
-            stmt = select(SecretsDBE).where(
-                SecretsDBE.id == secret_id, *_owner_filter(owner)
-            )
-            result = await session.execute(stmt)  # type: ignore
-            secrets_dbe = result.scalar()
-
-            if secrets_dbe is None:
-                return None
-
-            return map_secrets_dbe_to_dto(secrets_dbe=secrets_dbe)
+        found = await self._read(
+            SecretsDBE.id == secret_id, owner=owner, shareable=shareable
+        )
+        return found[0] if found else None
 
     async def get_by_slug(
         self,
@@ -287,38 +590,17 @@ class SecretsDAO(SecretsDAOInterface):
         owner: SecretOwner,
         secret_slug: str,
     ) -> Optional[SecretResponseDTO]:
-        async with self.engine.session() as session:
-            stmt = select(SecretsDBE).where(
-                SecretsDBE.slug == secret_slug, *_owner_filter(owner)
-            )
-            result = await session.execute(stmt)  # type: ignore
-            secrets_dbe = result.scalar()
-
-            if secrets_dbe is None:
-                return None
-
-            return map_secrets_dbe_to_dto(secrets_dbe=secrets_dbe)
+        found = await self._read(SecretsDBE.slug == secret_slug, owner=owner)
+        return found[0] if found else None
 
     async def list(
         self, *, owner: SecretOwner, shareable: bool = False
     ) -> List[SecretResponseDTO]:
-        async with self.engine.session() as session:
-            if shareable:
-                result = await session.execute(
-                    select(SecretsDBE, _SELECTED_PROJECT_IDS)
-                    .where(*_owner_filter(owner, shareable=True))
-                    .order_by(SecretsDBE.created_at, SecretsDBE.id)
-                )
-                return [_shareable_dto(*row) for row in result.all()]
-
-            stmt = select(SecretsDBE).where(*_owner_filter(owner))
-
-            results = await session.execute(stmt)  # type: ignore
-            secrets_dbes = results.scalars().all()
-            return [
-                map_secrets_dbe_to_dto(secrets_dbe=secret_dbe)
-                for secret_dbe in secrets_dbes
-            ]
+        return await self._read(
+            owner=owner,
+            shareable=shareable,
+            order_by=(SecretsDBE.created_at, SecretsDBE.id) if shareable else (),
+        )
 
     async def update(
         self,
@@ -332,8 +614,8 @@ class SecretsDAO(SecretsDAOInterface):
         ] = None,
         shareable: bool = False,
     ) -> Optional[SecretResponseDTO]:
-        try:
-            async with self.engine.session() as session:
+        async def write(data_key: Optional[DataKey]) -> Optional[SecretResponseDTO]:
+            async with self._write_session(data_key) as session:
                 return await self._update_in(
                     session,
                     owner=owner,
@@ -342,7 +624,13 @@ class SecretsDAO(SecretsDAOInterface):
                     user_id=user_id,
                     resolve_update=resolve_update,
                     shareable=shareable,
+                    data_key=data_key,
                 )
+
+        try:
+            return await self._with_data_key(
+                owner, write, create=True, secret_id=secret_id
+            )
         except DBAPIError as error:
             raise _conflict_from(error) from None
 
@@ -375,6 +663,7 @@ class SecretsDAO(SecretsDAOInterface):
         user_id: Optional[UUID],
         resolve_update,
         shareable: bool = False,
+        data_key: Optional[DataKey] = None,
     ) -> Optional[SecretResponseDTO]:
         # FOR UPDATE lets the domain resolver apply immutable policy and carry-over
         # against the latest committed row before this transaction persists the update.
@@ -384,6 +673,9 @@ class SecretsDAO(SecretsDAOInterface):
 
         if secrets_dbe is None:
             return None
+
+        await self._open_locked(session, secrets_dbe, owner=owner, data_key=data_key)
+        stored_data = secrets_dbe.data
 
         def dto() -> SecretResponseDTO:
             if shareable:
@@ -408,6 +700,10 @@ class SecretsDAO(SecretsDAOInterface):
             update_secret_dto=update_secret_dto,
             user_id=user_id,
         )
+        # With a data key, every update encrypts again: it moves a row out of the old
+        # format, and the encryption also binds the kind.
+        if data_key is not None or secrets_dbe.data != stored_data:
+            self._close(secrets_dbe, owner=owner, data_key=data_key)
 
         await session.commit()
         await session.refresh(secrets_dbe)
@@ -422,25 +718,63 @@ class SecretsDAO(SecretsDAOInterface):
         authorize_delete: Optional[Callable[[SecretResponseDTO], None]] = None,
         shareable: bool = False,
     ) -> Optional[SecretResponseDTO]:
-        try:
+        async def write(
+            data_key: Optional[DataKey], *, broken_data_key_id: Optional[UUID] = None
+        ) -> Optional[SecretResponseDTO]:
             async with self.engine.session() as session:
-                vault_secret_dbe, selected = await self._locked(
+                secrets_dbe, selected = await self._locked(
                     session, owner=owner, secret_id=secret_id, shareable=shareable
                 )
-                if vault_secret_dbe is None:
+                if secrets_dbe is None:
                     return None
+                try:
+                    if broken_data_key_id and (
+                        secrets_dbe.data_key_id == broken_data_key_id
+                    ):
+                        raise SecretDoesNotOpen()
+                    await self._open_locked(
+                        session, secrets_dbe, owner=owner, data_key=data_key
+                    )
+                except MasterKeyNotAccepted:
+                    # Another process, or this one after a change of the settings, can
+                    # open the value, so the check of a managed secret must run.
+                    raise
+                except SecretDoesNotOpen:
+                    if secrets_dbe.data_key_id is None:
+                        # Postgres gives the same error for a damaged value and for
+                        # another AGENTA_CRYPT_KEY, so the value may be intact.
+                        raise
+                    # The mark of a managed secret is inside the value. The row names its
+                    # key, so the value is lost, and the owner may remove it.
+                    log_unchecked_delete(secret_id=secret_id, **_owner_place(owner))
+                    deleted = map_secrets_dbe_to_deleted_dto(secrets_dbe=secrets_dbe)
+                else:
+                    deleted = (
+                        _shareable_dto(secrets_dbe, selected)
+                        if shareable
+                        else map_secrets_dbe_to_dto(secrets_dbe=secrets_dbe)
+                    )
+                    if authorize_delete is not None:
+                        authorize_delete(deleted)
 
-                deleted = (
-                    _shareable_dto(vault_secret_dbe, selected)
-                    if shareable
-                    else map_secrets_dbe_to_dto(secrets_dbe=vault_secret_dbe)
-                )
-                if authorize_delete is not None:
-                    authorize_delete(deleted)
-
-                await session.delete(vault_secret_dbe)
+                await session.delete(secrets_dbe)
                 await session.commit()
                 return deleted
+
+        try:
+            try:
+                return await self._with_data_key(
+                    owner, write, create=False, secret_id=secret_id
+                )
+            except DataKeyDoesNotOpen as error:
+                return await write(None, broken_data_key_id=error.data_key_id)
+        except _DataKeyReplaced:
+            log_refusal(
+                "the data key was replaced during the delete",
+                secret_id=secret_id,
+                **_owner_place(owner),
+            )
+            raise SecretStorageError() from None
         except DBAPIError as error:
             raise _conflict_from(error) from None
 
@@ -460,32 +794,16 @@ class SecretsDAO(SecretsDAOInterface):
     async def list_by_ids(
         self, *, owner: SecretOwner, secret_ids: Sequence[UUID]
     ) -> List[SecretResponseDTO]:
-        async with self.engine.session() as session:
-            result = await session.execute(
-                select(SecretsDBE).where(
-                    *_owner_filter(owner), SecretsDBE.id.in_(list(secret_ids))
-                )
-            )
-            return [
-                map_secrets_dbe_to_dto(secrets_dbe=secrets_dbe)
-                for secrets_dbe in result.scalars().all()
-            ]
+        return await self._read(SecretsDBE.id.in_(list(secret_ids)), owner=owner)
 
     async def list_sign_ins(
         self, *, owner: SecretOwner, slugs: Sequence[str]
     ) -> List[SecretResponseDTO]:
-        async with self.engine.session() as session:
-            result = await session.execute(
-                select(SecretsDBE).where(
-                    *_owner_filter(owner),
-                    SecretsDBE.slug.in_(list(slugs)),
-                    SecretsDBE.kind.in_(sorted(SIGN_IN_SECRET_KINDS)),
-                )
-            )
-            return [
-                map_secrets_dbe_to_dto(secrets_dbe=secrets_dbe)
-                for secrets_dbe in result.scalars().all()
-            ]
+        return await self._read(
+            SecretsDBE.slug.in_(list(slugs)),
+            SecretsDBE.kind.in_(sorted(SIGN_IN_SECRET_KINDS)),
+            owner=owner,
+        )
 
     async def delete_sign_ins(
         self, *, organization_id: UUID, project_id: UUID, slugs: Sequence[str]
@@ -530,27 +848,100 @@ class SecretsDAO(SecretsDAOInterface):
         async with self.engine.session() as session:
             result = await session.execute(
                 text(_LOAD_EFFECTIVE_SQL),
-                {"project_id": project_id, "key": self._key()},
+                {"project_id": project_id},
             )
-            rows = result.mappings().all()
+            rows = [SimpleNamespace(**row) for row in result.mappings().all()]
 
         if not rows:
             return CachedEffectiveSecrets(project_id=project_id)
 
         # A project with no rows comes back as the LEFT JOIN's empty match (id NULL).
-        secrets = [
-            _dto(row) for row in rows if row["id"] and not row["from_organization"]
-        ]
-        organization = [
-            _dto(row)
-            for row in sorted(
-                (row for row in rows if row["id"] and row["from_organization"]),
-                key=lambda row: (row["created_at"], str(row["id"])),
-            )
-        ]
+        found = [row for row in rows if row.id]
+        organization_id = rows[0].project_organization_id
+        await self._decrypt_old_rows(
+            found,
+            place={"project_id": project_id, "organization_id": organization_id},
+        )
+        # The key of the project's organization. A row that names another one is refused.
+        data_key_id = rows[0].organization_data_key_id
+        for row in found:
+            if row.data_key_id not in (None, data_key_id):
+                raise _refused_data_key(row, organization_id=organization_id)
+
         return CachedEffectiveSecrets(
             project_id=project_id,
-            organization_id=rows[0]["project_organization_id"],
+            organization_id=organization_id,
+            secrets=[_cached(row) for row in found if not row.from_organization],
+            organization=[
+                _cached(row)
+                for row in sorted(
+                    (row for row in found if row.from_organization),
+                    key=lambda row: (row.created_at, str(row.id)),
+                )
+            ],
+            data_key=(
+                WrappedDataKey(
+                    id=data_key_id,
+                    organization_id=organization_id,
+                    wrapped_key=rows[0].wrapped_key,
+                    master_key_name=rows[0].master_key_name,
+                )
+                if any(row.data_key_id for row in found)
+                else None
+            ),
+        )
+
+    async def open_effective(
+        self, *, project_id: UUID, entry: CachedEffectiveSecrets
+    ) -> EffectiveSecrets:
+        rows = [*entry.secrets, *entry.organization]
+        plain_ids = [row.id for row in rows if isinstance(row, SecretResponseDTO)]
+        if plain_ids:
+            self._ring.check_old_format_allowed(
+                project_id=project_id,
+                organization_id=entry.organization_id,
+                secret_ids=plain_ids,
+            )
+
+        def refused(reason: str) -> SecretDoesNotOpen:
+            log_refusal(
+                f"cached entry: {reason}",
+                project_id=project_id,
+                organization_id=entry.organization_id,
+            )
+            return SecretDoesNotOpen()
+
+        data_key = None
+        if any(isinstance(row, SealedSecretDTO) for row in rows):
+            if (
+                entry.data_key is None
+                or entry.data_key.organization_id != entry.organization_id
+            ):
+                raise refused("the data key belongs to another organization")
+            data_key = await self._ring.unwrap(entry.data_key)
+
+        def opened(row, owner: SecretOwner) -> SecretResponseDTO:
+            if isinstance(row, SecretResponseDTO):
+                if row.owner is not None and row.owner != owner:
+                    raise refused("a row belongs to another owner")
+                return row
+            return _opened(row, owner=owner, data_key=data_key)
+
+        project = SecretOwner(kind=SecretOwnerKind.PROJECT, id=project_id)
+        secrets = [opened(row, project) for row in entry.secrets]
+        organization = []
+        if entry.organization:
+            if entry.organization_id is None:
+                raise refused("organization rows without an organization")
+            # The reader of the organization rows compares this organization with the one
+            # of the request (`scopes.organization_matches`).
+            owner = SecretOwner(
+                kind=SecretOwnerKind.ORGANIZATION, id=entry.organization_id
+            )
+            organization = [opened(row, owner) for row in entry.organization]
+        return EffectiveSecrets(
+            project_id=project_id,
+            organization_id=entry.organization_id,
             secrets=secrets,
             organization=organization,
         )
@@ -594,13 +985,17 @@ class SecretsDAO(SecretsDAOInterface):
             if availability == SecretAvailability.SELECTED_PROJECTS
             else []
         )
-        try:
+
+        async def write(data_key: Optional[DataKey]) -> Optional[SecretsDBE]:
             async with self.engine.session() as session:
                 secrets_dbe, _ = await self._locked(
                     session, owner=owner, secret_id=secret_id, shareable=True
                 )
                 if secrets_dbe is None:
                     return None
+                await self._open_locked(
+                    session, secrets_dbe, owner=owner, data_key=data_key
+                )
                 secrets_dbe.availability = availability.value
                 secrets_dbe.updated_at = datetime.now(timezone.utc)
                 secrets_dbe.updated_by_id = user_id
@@ -615,8 +1010,16 @@ class SecretsDAO(SecretsDAOInterface):
                     user_id=user_id,
                 )
                 await session.commit()
+                return secrets_dbe
+
+        try:
+            secrets_dbe = await self._with_data_key(
+                owner, write, create=False, secret_id=secret_id
+            )
         except DBAPIError as error:
             raise _conflict_from(error) from None
+        if secrets_dbe is None:
+            return None
         return _shareable_dto(secrets_dbe, sorted(selected))
 
     async def list_organization_project_ids(
