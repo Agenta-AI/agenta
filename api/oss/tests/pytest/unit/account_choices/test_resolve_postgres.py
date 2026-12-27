@@ -2,6 +2,7 @@
 kind, and exactly ONE SQL statement for a run's "user" items. Skipped when Postgres is not
 reachable."""
 
+import json
 import socket
 from types import SimpleNamespace
 import time
@@ -19,6 +20,7 @@ import oss.src.models.db_models  # noqa: F401
 from oss.src.core.account_choices.claims import run_accounts_claim
 from oss.src.core.account_choices.dtos import AccountChoiceUpsert, AccountMatch
 from oss.src.core.account_choices.exceptions import (
+    AccountDataUnreadable,
     AccountNotForItem,
     AccountNotYours,
     ChoiceNotSupported,
@@ -482,28 +484,129 @@ async def test_the_vault_reads_a_persons_secrets_by_id_and_deletes_them_all(worl
     )
 
 
+async def _store_grant(world, value: str, *, key: str | None = None) -> uuid.UUID:
+    """Alice's sign-in to the OAuth server, stored as given: the vault would refuse a
+    malformed value."""
+    secret_id = uuid.uuid4()
+    async with get_transactions_engine().session() as session:
+        await session.execute(
+            text(
+                "INSERT INTO secrets (id, organization_id, user_id, slug, kind, data) "
+                "VALUES (:id, :o, :u, :slug, 'OAUTH_GRANT', "
+                "pgp_sym_encrypt(:value, :key))"
+            ),
+            {
+                "id": secret_id,
+                "o": world["organization_id"],
+                "u": world["alice"],
+                "slug": grant_slug(world["oauth_server"]),
+                "value": value,
+                "key": key or env.agenta.crypt_key,
+            },
+        )
+        await session.commit()
+    return secret_id
+
+
+async def _resolve_linear(world):
+    (resolved,) = await _service().resolve(
+        organization_id=world["organization_id"],
+        project_id=world["project_id"],
+        artifact_id=world["artifact_id"],
+        user_id=world["alice"],
+        items=[item("mcp_server", "linear")],
+    )
+    return resolved
+
+
+_PAST, _FUTURE = 1_000_000_000, 32_503_680_000
+
+
+@pytest.mark.parametrize(
+    "grant, is_ready",
+    [
+        pytest.param({}, True, id="no expiry"),
+        pytest.param({"expires_at": None}, True, id="null expiry"),
+        pytest.param({"expires_at": _FUTURE}, True, id="not expired"),
+        pytest.param({"expires_at": str(_FUTURE)}, True, id="expiry as text"),
+        pytest.param({"expires_at": _FUTURE + 0.5}, True, id="expiry with a fraction"),
+        pytest.param({"expires_at": _PAST}, False, id="expired"),
+        pytest.param({"expires_at": 0}, False, id="expired at zero"),
+        pytest.param({"expires_at": -_FUTURE}, False, id="negative expiry"),
+        pytest.param({"expires_at": "soon"}, False, id="malformed expiry"),
+        pytest.param({"expires_at": ""}, False, id="empty expiry"),
+        pytest.param({"expires_at": f"{_FUTURE}\n"}, False, id="expiry and newline"),
+        pytest.param({"expires_at": True}, False, id="boolean expiry"),
+        pytest.param({"expires_at": [_FUTURE]}, False, id="list expiry"),
+        pytest.param(
+            {"expires_at": _PAST, "refresh_token": "r"}, True, id="expired, refresh"
+        ),
+        pytest.param(
+            {"expires_at": "soon", "refresh_token": "r"}, True, id="malformed, refresh"
+        ),
+        pytest.param(
+            {"expires_at": _PAST, "refresh_token": ""}, False, id="empty refresh"
+        ),
+        pytest.param(
+            {"expires_at": _PAST, "refresh_token": None}, False, id="null refresh"
+        ),
+    ],
+)
+@pytest.mark.parametrize("name", ["alice@example.com", None])
+async def test_a_grant_is_ready_by_its_expiry_and_refresh_token(
+    world, grant, is_ready, name
+):
+    if name is not None:
+        grant = {**grant, "account_name": name}
+    secret_id = await _store_grant(world, json.dumps({"grant": grant}))
+    resolved = await _resolve_linear(world)
+    assert resolved.model_dump() == {
+        "item_key": "mcp_server:user/linear",
+        "match": AccountMatch.SIGN_IN,
+        "secret_id": secret_id,
+        "gateway_connection_id": None,
+        "name": name,
+        "is_ready": is_ready,
+        "candidates": 1,
+    }
+
+
+@pytest.mark.parametrize(
+    "value, name",
+    [
+        ("{}", None),
+        ("[]", None),
+        ('{"grant": null}', None),
+        ('{"grant": "text"}', None),
+        ('{"grant": {"account_name": 7}}', "7"),
+    ],
+)
+async def test_a_grant_of_another_shape_has_no_expiry(world, value, name):
+    await _store_grant(world, value)
+    resolved = await _resolve_linear(world)
+    assert (resolved.match, resolved.is_ready, resolved.name) == (
+        AccountMatch.SIGN_IN,
+        True,
+        name,
+    )
+
+
+@pytest.mark.parametrize(
+    "value, key", [("not json", None), ('{"grant": {}}', "another key")]
+)
+async def test_a_grant_that_does_not_open_is_unreadable(world, value, key):
+    await _store_grant(world, value, key=key)
+    with pytest.raises(AccountDataUnreadable):
+        await _resolve_linear(world)
+
+
 async def test_a_corrupt_grant_never_fails_the_run(world, monkeypatch, caplog):
     import oss.src.core.account_choices.policy as policy_module
     import oss.src.core.account_choices.service as service_module
     from oss.src.core.account_choices.claims import sign_run_accounts
     from oss.tests.pytest.utils.principals import make_envelope
 
-    async with get_transactions_engine().session() as session:
-        await session.execute(
-            text(
-                "INSERT INTO secrets (id, organization_id, user_id, slug, kind, data) "
-                "VALUES (:id, :o, :u, :slug, 'OAUTH_GRANT', "
-                "pgp_sym_encrypt('not json', :key))"
-            ),
-            {
-                "id": uuid.uuid4(),
-                "o": world["organization_id"],
-                "u": world["alice"],
-                "slug": grant_slug(world["oauth_server"]),
-                "key": env.agenta.crypt_key,
-            },
-        )
-        await session.commit()
+    await _store_grant(world, "not json")
     monkeypatch.setattr(
         policy_module.env.agenta.access, "personal_accounts_enabled", True
     )
