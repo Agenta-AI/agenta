@@ -108,7 +108,6 @@ def test_the_chart_refuses_a_weak_or_reused_key() -> None:
     ):
         assert f"{VALUE} {problem}" in refusal(keys=KEY_ARGS | {VALUE: bad})
     for other in (
-        "authKey",
         "cryptKey",
         "servicesInternalKey",
         "runnerToken",
@@ -120,6 +119,24 @@ def test_the_chart_refuses_a_weak_or_reused_key() -> None:
         assert GOOD not in message
 
 
+def test_the_chart_refuses_a_leftover_auth_key() -> None:
+    # The second name is the one of charts before v0.100.3.
+    for path in ("agenta.authKey", "secrets.agentaAuthKey"):
+        for existing in ((), EXISTING):
+            for value in (GOOD, "replace-me", "0"):
+                keys = ({} if existing else KEY_ARGS) | {path: value}
+                message = refusal(*existing, keys=keys)
+                assert f"but it is set in {path}." in message, message
+                assert f"  --set {path}=\n" in message
+                assert GOOD not in message
+            for value in ("", "null"):
+                keys = ({} if existing else KEY_ARGS) | {path: value}
+                docs_of(*existing, keys=keys)
+    both = {"agenta.authKey": GOOD, "secrets.agentaAuthKey": GOOD}
+    message = refusal(keys=KEY_ARGS | both)
+    assert "  --set agenta.authKey= --set secrets.agentaAuthKey=\n" in message
+
+
 def test_a_workload_list_without_the_key_stops_the_render() -> None:
     for component, own in (
         ("api", "AGENTA_SERVICES_INTERNAL_KEY,AGENTA_ADMIN_KEY,AGENTA_MAINTENANCE_KEY"),
@@ -127,7 +144,7 @@ def test_a_workload_list_without_the_key_stops_the_render() -> None:
         ("workerQueues", ""),
     ):
         names = (
-            "AGENTA_AUTH_KEY,AGENTA_CRYPT_KEY,POSTGRES_PASSWORD,REDIS_VOLATILE_PASSWORD,"
+            "AGENTA_CRYPT_KEY,POSTGRES_PASSWORD,REDIS_VOLATILE_PASSWORD,"
             f"REDIS_DURABLE_PASSWORD,AGENTA_RUNNER_TOKEN,SUPERTOKENS_API_KEY,{own}"
         ).rstrip(",")
         sets = f"secretAccess.keys.{component}={{{names}}}"

@@ -189,7 +189,78 @@ def test_existing_secret_is_honored() -> None:
     assert not failures, failure_report(failures)
 
 
+OWN_DATABASE_SECRET = "global.postgresql.auth.existingSecret=database-only"
+PASSWORD_FILES = "postgresql.auth.usePasswordFiles=true"
+CHART_SECRETS = [
+    "secrets.existingSecret=",
+    "secrets.existingAdminKeySecret=",
+    "global.postgresql.auth.existingSecret=",
+    PASSWORD_FILES,
+    f"agenta.adminKey={'a' * 40}",
+    f"agenta.maintenanceKey={'b' * 40}",
+    f"agenta.secretTokenKey={'c' * 40}",
+    f"agenta.cryptKey={'d' * 40}",
+    f"agenta.servicesInternalKey={'e' * 40}",
+    f"agenta.runnerToken={'f' * 40}",
+    f"supertokens.apiKey={'g' * 40}",
+    f"postgres.password={'h' * 40}",
+]
+
+
+def database_secret_volumes(docs: list[dict]) -> list[str]:
+    """The Secrets that the bundled PostgreSQL pod mounts."""
+    [database] = [
+        doc
+        for doc in docs
+        if doc["kind"] == "StatefulSet"
+        and doc["metadata"]["name"].endswith("-postgresql")
+    ]
+    volumes = database["spec"]["template"]["spec"].get("volumes", [])
+    return [volume["secret"]["secretName"] for volume in volumes if "secret" in volume]
+
+
+def test_the_database_mounts_no_secret_by_default() -> None:
+    assert database_secret_volumes(render()) == []
+
+
+def test_password_files_need_a_secret_of_the_database() -> None:
+    refused = (
+        [PASSWORD_FILES],
+        ["postgresql.auth.usePasswordFiles=yes"],
+        [PASSWORD_FILES, "global.postgresql.auth.existingSecret=my-agenta-admin-key"],
+        # Without the global name, the subchart reads its own setting. These are the
+        # Secrets that the chart makes.
+        [*CHART_SECRETS, f"postgresql.auth.existingSecret={CHART_MANAGED_SECRET}"],
+        [
+            *CHART_SECRETS,
+            f"postgresql.auth.existingSecret={CHART_MANAGED_SECRET}-admin-key",
+        ],
+    )
+    for values in refused:
+        try:
+            render([arg for value in values for arg in ("--set", value)])
+        except subprocess.CalledProcessError as error:
+            assert "Set postgresql.auth.usePasswordFiles=false" in error.stderr
+        else:
+            raise AssertionError(f"the database pod mounts other keys: {values[-1]}")
+    own_name = [*CHART_SECRETS, "postgresql.auth.existingSecret=own"]
+    own = render([arg for value in own_name for arg in ("--set", value)])
+    assert database_secret_volumes(own) == ["own"]
+    own = render(["--set", PASSWORD_FILES, "--set", OWN_DATABASE_SECRET])
+    assert database_secret_volumes(own) == ["database-only"]
+    database = "postgresql://user:placeholder@db.example.com:5432/agenta"
+    external = [
+        "postgresql.enabled=false",
+        f"postgresql.external.uriCore={database}",
+        f"postgresql.external.uriTracing={database}",
+        f"postgresql.external.uriSupertokens={database}",
+    ]
+    render([arg for value in (PASSWORD_FILES, *external) for arg in ("--set", value)])
+
+
 if __name__ == "__main__":
+    test_the_database_mounts_no_secret_by_default()
+    test_password_files_need_a_secret_of_the_database()
     _failures = collect_failures()
     if _failures:
         raise SystemExit(failure_report(_failures))

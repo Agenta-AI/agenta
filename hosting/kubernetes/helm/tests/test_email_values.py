@@ -27,8 +27,6 @@ BASE_ARGS = [
     "--set",
     "agenta.servicesUrl=https://agenta.example.com/services",
     "--set",
-    "agenta.authKey=test-auth-key",
-    "--set",
     "supertokens.apiKey=test-only-supertokens-core-key-0000",  # gitleaks:allow
     "--set",
     "agenta.cryptKey=test-crypt-key",
@@ -82,7 +80,7 @@ def container_env(docs: list[dict], deployment_suffix: str) -> dict[str, dict]:
 
 def secret_data(docs: list[dict]) -> dict:
     for doc in docs:
-        if doc.get("kind") == "Secret" and "AGENTA_AUTH_KEY" in (
+        if doc.get("kind") == "Secret" and "AGENTA_CRYPT_KEY" in (
             doc.get("stringData") or {}
         ):
             return doc["stringData"]

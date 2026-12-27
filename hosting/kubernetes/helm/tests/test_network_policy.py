@@ -42,7 +42,6 @@ BASE_VALUES = {
         "webUrl": "https://agenta.example.com",
         "apiUrl": "https://agenta.example.com/api",
         "servicesUrl": "https://agenta.example.com/services",
-        "authKey": "test-auth-key",
         "cryptKey": "test-crypt-key",
         "adminKey": "test-admin-key-0123456789abcdef0123",  # gitleaks:allow
         "maintenanceKey": "test-maintenance-key-0123456789abcdef",  # gitleaks:allow

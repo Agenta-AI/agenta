@@ -38,9 +38,7 @@
           "description": "API URL for calls inside the cluster. Emitted as AGENTA_API_INTERNAL_URL. Unset, it is the API Service that the chart creates, http://<fullname>-api:<api port>. The services pod gets no default when the operator sets the address of the runner or the API address of the runner pod, or when the chart's runner is off."
         },
         "authKey": {
-          "type": "string",
-          "minLength": 1,
-          "description": "Authorization key. Required: `helm install` fails while this is unset or still 'replace-me' (see agenta.validateRequiredSecrets), unless secrets.existingSecret is set. Emitted as AGENTA_AUTH_KEY via Secret."
+          "description": "Removed. The schema accepts the name only so that the chart can refuse a value with a message that says what to do (agenta.validateRemovedAuthKey). The same check covers the older name secrets.agentaAuthKey. An empty or null value passes."
         },
         "adminKey": {
           "type": "string",

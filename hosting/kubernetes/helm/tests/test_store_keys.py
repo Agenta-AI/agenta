@@ -36,7 +36,6 @@ OWN_SECRET = {
     "global.postgresql.auth.existingSecret": "my-secret",
 }
 CHART_SECRET = {
-    "agenta.authKey": "a" * 32,
     "agenta.adminKey": "b" * 32,
     "agenta.maintenanceKey": "c" * 32,
     "agenta.secretTokenKey": "i" * 32,

@@ -19,7 +19,6 @@ Renames handled here:
   global.apiUrl            -> agenta.apiUrl
   global.servicesUrl       -> agenta.servicesUrl
   global.posthogApiKey     -> posthog.apiKey
-  secrets.agentaAuthKey    -> agenta.authKey
   secrets.agentaCryptKey   -> agenta.cryptKey
   secrets.postgresPassword -> postgres.password
   secrets.supertokensApiKey-> supertokens.apiKey
@@ -72,9 +71,6 @@ Removing this layer in a future release:
 {{- end -}}
 {{- if hasKey $legacyGlobal "servicesUrl" -}}
   {{- $_ := set $agenta "servicesUrl" $legacyGlobal.servicesUrl -}}
-{{- end -}}
-{{- if hasKey $legacySecrets "agentaAuthKey" -}}
-  {{- $_ := set $agenta "authKey" $legacySecrets.agentaAuthKey -}}
 {{- end -}}
 {{- if hasKey $legacySecrets "agentaCryptKey" -}}
   {{- $_ := set $agenta "cryptKey" $legacySecrets.agentaCryptKey -}}

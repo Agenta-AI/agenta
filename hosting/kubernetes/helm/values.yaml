@@ -129,7 +129,6 @@ agenta:
   # ================================================================ #
   # Agenta — Secrets (REPLACE in production!)
   # ================================================================ #
-  authKey: "replace-me"
   # The two keys of the API's private port, which serves the admin and maintenance
   # routes (api.privatePort, default 8001). adminKey opens the admin routes (accounts,
   # billing). It lives in its own Secret, and only the api Deployment reads it.
@@ -275,6 +274,10 @@ releases:
 #  - enabled: required for the subchart's Chart.yaml condition to fire
 #  - auth.username: lines up with what the chart-managed pgauth Secret
 #    and the Agenta connection URIs expect
+#  - auth.usePasswordFiles: with true, Bitnami mounts every key of its Secret into the
+#    database pod. With false, the pod reads only POSTGRES_PASSWORD, from its
+#    environment. The chart refuses true when the database uses the platform
+#    Secret or the Secret of the admin key
 #  - primary.persistence.size: pinned so the Bitnami default never
 #    floats (volumeClaimTemplates is immutable on a StatefulSet)
 #  - primary.initdb.scriptsConfigMap: points Bitnami at the chart-
@@ -301,6 +304,7 @@ postgresql:
     digest: "sha256:17db3b66b9701262c495a5463605e75e8de1909c9c7e6c2b3cfe6b4c6958542a"
   auth:
     username: "agenta"
+    usePasswordFiles: false
   primary:
     initdb:
       scriptsConfigMap: '{{ printf "%s-postgresql-initdb" .Release.Name }}'
@@ -769,7 +773,6 @@ secretAccess:
       - POSTGRES_PASSWORD
       - REDIS_VOLATILE_PASSWORD
       - REDIS_DURABLE_PASSWORD
-      - AGENTA_AUTH_KEY
       - AGENTA_ADMIN_KEY
       - AGENTA_MAINTENANCE_KEY
       - AGENTA_SECRET_TOKEN_KEY
@@ -824,16 +827,14 @@ secretAccess:
       - TWITTER_OAUTH_CLIENT_SECRET
       - secrets.oauth
       - DAYTONA_API_KEY
-    # The workers check AGENTA_AUTH_KEY and AGENTA_SECRET_TOKEN_KEY at start. They
-    # sign the internal tokens of new runs with AGENTA_SECRET_TOKEN_KEY, and of runs
-    # that started before the upgrade with AGENTA_AUTH_KEY. They decrypt stored
-    # secrets, read and write session files in the store, and send e-mail.
+    # The workers sign the internal tokens of agent runs with AGENTA_SECRET_TOKEN_KEY.
+    # They decrypt stored secrets, read and write session files in the store, and send
+    # e-mail.
     workerStreams: &workerKeys
       - AGENTA_RUNNER_TOKEN
       - POSTGRES_PASSWORD
       - REDIS_VOLATILE_PASSWORD
       - REDIS_DURABLE_PASSWORD
-      - AGENTA_AUTH_KEY
       - AGENTA_SECRET_TOKEN_KEY
       - AGENTA_CRYPT_KEY
       - AGENTA_STORE_ACCESS_KEY

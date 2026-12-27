@@ -169,17 +169,21 @@ else
         if [[ -n "$EXISTING_LICENSE" && "$EXISTING_LICENSE" != "$LICENSE" ]]; then
             error_exit "Release '$RELEASE' was installed as '$EXISTING_LICENSE'; refusing to switch to '$LICENSE'. Use --nuke to reinstall or pass --license $EXISTING_LICENSE."
         fi
-        # --reuse-values leaves out settings that a newer chart adds, and the chart needs its
-        # secretAccess lists. Pass that block alone, before the operator's files, so theirs win,
-        # and only when the release has no secretAccess values that it would replace.
-        # Do not load all new defaults: they can move the bundled PostgreSQL to a new major version.
+        # --reuse-values keeps the old defaults of the release: new ones can move the bundled
+        # PostgreSQL to a new major version. It also puts back the saved auth key, which the
+        # chart refuses. A null does not drop a saved value, but an empty value replaces it.
+        # This file comes before the operator's files, so a key in one of them is still refused.
         HELM_CMD+=(--reuse-values)
+        UPGRADE_VALUES=$(mktemp)
+        trap 'rm -f "$UPGRADE_VALUES"' EXIT
+        printf 'agenta: {authKey: ""}\nsecrets: {agentaAuthKey: ""}\n' >"$UPGRADE_VALUES"
+        # --reuse-values leaves out settings that a newer chart adds, and the chart needs its
+        # secretAccess lists. Add them when the release has none. Helm saves them, so later
+        # upgrades keep these lists, and changes of the chart's lists do not reach the release.
         if ! grep -q '^secretAccess:' <<<"$EXISTING_VALUES"; then
-            SECRET_ACCESS_VALUES=$(mktemp)
-            trap 'rm -f "$SECRET_ACCESS_VALUES"' EXIT
-            awk '/^[^[:space:]#]/{on=/^secretAccess:/} on' "$CHART/values.yaml" >"$SECRET_ACCESS_VALUES"
-            HELM_CMD+=(-f "$SECRET_ACCESS_VALUES")
+            awk '/^[^[:space:]#]/{on=/^secretAccess:/} on' "$CHART/values.yaml" >>"$UPGRADE_VALUES"
         fi
+        HELM_CMD+=(-f "$UPGRADE_VALUES")
     fi
 fi
 
@@ -204,7 +208,15 @@ if [[ "$DRY_RUN" == "false" ]]; then
     fi
 fi
 
-echo "Running: ${HELM_CMD[*]}"
+# A --set value can be a key, so print only its name.
+printf 'Running:'
+previous=""
+for arg in "${HELM_CMD[@]}"; do
+    [[ "$previous" == "--set" ]] && arg="${arg%%=*}=***"
+    printf ' %s' "$arg"
+    previous="$arg"
+done
+printf '\n'
 "${HELM_CMD[@]}"
 
 if [[ "$DRY_RUN" == "false" ]]; then

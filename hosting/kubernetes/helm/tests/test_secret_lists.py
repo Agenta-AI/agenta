@@ -47,7 +47,6 @@ EXPECTED: dict[str, set[str]] = {
         "AGENTA_MAINTENANCE_KEY",
         "AGENTA_AI_SERVICES_API_KEY",
         "AGENTA_AI_SERVICES_REFINE_PROMPT_KEY",
-        "AGENTA_AUTH_KEY",
         "AGENTA_CRYPT_KEY",
         "AGENTA_RUNNER_TOKEN",
         "AGENTA_SECRET_TOKEN_KEY",
@@ -74,7 +73,6 @@ EXPECTED: dict[str, set[str]] = {
     | LEGACY_OAUTH,
     "worker-streams": {
         "AGENTA_RUNNER_TOKEN",
-        "AGENTA_AUTH_KEY",
         "AGENTA_CRYPT_KEY",
         "AGENTA_SECRET_TOKEN_KEY",
         "AGENTA_STORE_ACCESS_KEY",
@@ -89,7 +87,6 @@ EXPECTED: dict[str, set[str]] = {
     },
     "worker-queues": {
         "AGENTA_RUNNER_TOKEN",
-        "AGENTA_AUTH_KEY",
         "AGENTA_CRYPT_KEY",
         "AGENTA_SECRET_TOKEN_KEY",
         "AGENTA_STORE_ACCESS_KEY",
@@ -245,7 +242,6 @@ PROVIDER_KEYS = {
 }
 
 BACKEND = [
-    "AGENTA_AUTH_KEY",
     "AGENTA_CRYPT_KEY",
     "AGENTA_SECRET_TOKEN_KEY",
     "POSTGRES_PASSWORD",
@@ -339,7 +335,7 @@ def render(extra_args: list[str] | None = None) -> list[dict]:
 
 def platform_secret_name(docs: list[dict]) -> str:
     for doc in docs:
-        if doc.get("kind") == "Secret" and "AGENTA_AUTH_KEY" in (
+        if doc.get("kind") == "Secret" and "AGENTA_CRYPT_KEY" in (
             doc.get("stringData") or {}
         ):
             return doc["metadata"]["name"]
@@ -485,7 +481,6 @@ def check_required_inputs(docs: list[dict]) -> None:
                     f"secrets.existingSecret={platform}",
                     f"global.postgresql.auth.existingSecret={platform}",
                     "secrets.existingAdminKeySecret=admin-key",
-                    "postgresql.auth.usePasswordFiles=false",
                 ]
             (chart / "lookup.json").write_text(
                 json.dumps(
@@ -522,9 +517,7 @@ def check_required_inputs(docs: list[dict]) -> None:
                         # The chart schema takes only a boolean for this switch.
                         for arg in (
                             "--set"
-                            if setting.startswith(
-                                ("secrets.lookupEnabled=", "postgresql.auth.usePass")
-                            )
+                            if setting.startswith("secrets.lookupEnabled=")
                             else "--set-string",
                             setting,
                         )
@@ -541,7 +534,6 @@ def check_required_inputs(docs: list[dict]) -> None:
 
         check([], existing=data)
         for key, field in (
-            ("AGENTA_AUTH_KEY", "authKey"),
             ("AGENTA_CRYPT_KEY", "cryptKey"),
             ("AGENTA_SERVICES_INTERNAL_KEY", "servicesInternalKey"),
         ):
@@ -822,7 +814,7 @@ def collect_failures() -> list[str]:
                 )
 
     render(
-        without("workerQueues", "AGENTA_AUTH_KEY")
+        without("workerQueues", "AGENTA_CRYPT_KEY")
         + ["--set", "workerQueues.enabled=false"]
     )
     render(
@@ -1053,16 +1045,16 @@ def collect_failures() -> list[str]:
         "map entry named like a platform key",
     )
 
-    # An install that set its own list before the jobs moved to the maintenance key.
+    # An operator's own list without the key that the jobs send.
     failures += render_must_fail(
-        ["--set-json", 'secretAccess.keys.cron=["AGENTA_AUTH_KEY"]'],
+        ["--set-json", 'secretAccess.keys.cron=["AGENTA_CRYPT_KEY"]'],
         "secretAccess.keys.cron must list AGENTA_MAINTENANCE_KEY",
-        "cron list with the old key only",
+        "cron list without the maintenance key",
     )
 
     # The schema rejects a misspelled workload name.
     failures += render_must_fail(
-        ["--set-json", 'secretAccess.keys.crom=["AGENTA_AUTH_KEY"]'],
+        ["--set-json", 'secretAccess.keys.crom=["AGENTA_CRYPT_KEY"]'],
         "crom",
         "misspelled workload under secretAccess.keys",
     )

@@ -23,13 +23,13 @@ Your release is named: {{ .Release.Name }}
 {{- range $k := list "agentaLicense" "webUrl" "apiUrl" "servicesUrl" "posthogApiKey" -}}
   {{- if hasKey $legacyGlobal $k -}}{{- $usingLegacy = true -}}{{- end -}}
 {{- end -}}
-{{- range $k := list "agentaAuthKey" "agentaCryptKey" "postgresPassword" "supertokensApiKey" -}}
+{{- range $k := list "agentaCryptKey" "postgresPassword" "supertokensApiKey" -}}
   {{- if hasKey $legacyInSecrets $k -}}{{- $usingLegacy = true -}}{{- end -}}
 {{- end }}
 {{- if $usingLegacy }}
 
 NOTE: pre-v0.100.3 values keys detected (e.g. `accessControl.*`, `email.*`,
-`global.agentaLicense`, `secrets.agentaAuthKey`, …). The compat layer in the
+`global.agentaLicense`, `secrets.agentaCryptKey`, …). The compat layer in the
 chart accepts them and folds them into their v0.100.3 equivalents at render
 time, so this install will work — but the compat layer is transitional and
 will be removed in a later release. Migration guide:
@@ -41,14 +41,11 @@ https://docs.agenta.ai/self-host/upgrades/v0.100.3-migration
        the chart creates none, and these values are never read by any workload - so the
        banner would accuse a correctly configured production install of shipping
        "replace-me". agenta.validateSecrets already skips the same way. */ -}}
-{{- if and (not $secrets.existingSecret) (or (eq ($agenta.authKey | toString) "replace-me") (eq ($agenta.cryptKey | toString) "replace-me") (eq ($postgres.password | toString) "password")) }}
+{{- if and (not $secrets.existingSecret) (or (eq ($agenta.cryptKey | toString) "replace-me") (eq ($postgres.password | toString) "password")) }}
 
 ╔══════════════════════════════════════════════════════════════════════╗
 ║  SECURITY WARNING — default secrets in use                           ║
 ╠══════════════════════════════════════════════════════════════════════╣
-{{- if eq ($agenta.authKey | toString) "replace-me" }}
-║  agenta.authKey   = "replace-me"    ← REPLACE before production      ║
-{{- end }}
 {{- if eq ($agenta.cryptKey | toString) "replace-me" }}
 ║  agenta.cryptKey  = "replace-me"    ← REPLACE before production      ║
 {{- end }}
@@ -60,7 +57,6 @@ https://docs.agenta.ai/self-host/upgrades/v0.100.3-migration
 ║  development. Override them in your values file:                     ║
 ║                                                                      ║
 ║    agenta:                                                           ║
-║      authKey:  "$(openssl rand -hex 32)"                             ║
 ║      cryptKey: "$(openssl rand -hex 32)"                             ║
 ║    postgres:                                                         ║
 ║      password: "$(openssl rand -hex 24)"                             ║
@@ -141,7 +137,6 @@ You are using a pre-created Secret: {{ $secrets.existingSecret }}
 Ensure it contains the following keys:
 
   Required:
-    - AGENTA_AUTH_KEY
     - AGENTA_MAINTENANCE_KEY
     - AGENTA_SECRET_TOKEN_KEY
     - AGENTA_CRYPT_KEY
@@ -189,7 +184,6 @@ Set: --set global.postgresql.auth.existingSecret={{ $secrets.existingSecret }}
 IMPORTANT: Required credentials must be set in your values file:
 
   agenta:
-    authKey: "<your-auth-key>"
     adminKey: "<your-admin-key>"
     maintenanceKey: "<your-maintenance-key>"
     secretTokenKey: "<your-secret-token-key>"
