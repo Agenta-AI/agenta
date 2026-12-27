@@ -185,10 +185,12 @@ class _Pipeline:
 
     async def run_worker(self):
         """The production worker loop, until the queue is empty."""
+        client_name = f"worker-{uuid4().hex}"
         broker = TrimOnAckRedisStreamBroker(
             url=env.redis.uri_durable,
             queue_name=self.queue_name,
             consumer_group_name=CONSUMER_GROUP,
+            client_name=client_name,
         )
         WebhooksWorker(broker=broker, webhooks_dao=self.dao)
         broker.is_worker_process = True
@@ -205,6 +207,13 @@ class _Pipeline:
             loop.cancel()
             await asyncio.gather(loop, return_exceptions=True)
             await broker.shutdown()
+            # Until Redis notices the closed connection, its blocked read still takes the
+            # next message, and the next worker of the test never sees it.
+            async with asyncio.timeout(5):
+                while client_name in [
+                    client["name"] for client in await self.redis.client_list()
+                ]:
+                    await asyncio.sleep(0.01)
 
     async def deliveries(self):
         rows = await self.dao.query_deliveries(project_id=self.project_id)
