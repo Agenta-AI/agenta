@@ -9,7 +9,7 @@ import hmac
 import os
 import time
 from dataclasses import dataclass
-from typing import Any, Callable, Dict, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 from uuid import UUID
 
 import uuid_utils.compat as uuid
@@ -32,7 +32,7 @@ from oss.src.core.secrets.types import (
     MasterKeyMisconfigured,
     MasterKeyUnavailable,
 )
-from oss.src.utils.env import env
+from oss.src.utils.env import env, is_unconfigured_key
 from oss.src.utils.logging import get_module_logger
 
 log = get_module_logger(__name__)
@@ -55,6 +55,10 @@ _KMS_NAME_WRONG = (
 _MOVE_MISSING = (
     "AGENTA_SECRETS_KMS_KEY_NAME is set, but the stored secrets still depend on "
     "AGENTA_CRYPT_KEY. Set AGENTA_SECRETS_LOCAL_KEY_ALLOWED=true until they have moved."
+)
+_LOCAL_KEY_NOT_ALLOWED = (
+    "The local master key is not allowed next to KMS. Set "
+    "AGENTA_SECRETS_LOCAL_KEY_ALLOWED=true to move secrets back to it."
 )
 
 
@@ -88,9 +92,13 @@ class DataKeyRing:
         crypt_key: str,
         kms: Optional[KmsMasterKey] = None,
         local_key_allowed: bool = False,
+        former_crypt_key: str = "",
         clock: Callable[[], float] = time.monotonic,
     ):
+        """`former_crypt_key` only opens, and only the command that replaces data keys
+        sets it."""
         self._crypt_key = crypt_key
+        self._former_crypt_key = former_crypt_key
         self._kms = kms
         # Without KMS, the local master key is the only one.
         self._local_accepted = kms is None or local_key_allowed
@@ -129,6 +137,22 @@ class DataKeyRing:
             self._local = await LocalMasterKey.from_crypt_key(self._crypt_key)
         return self._local
 
+    async def _local_master_keys(self) -> List[LocalMasterKey]:
+        """The ones that open a data key: the current one, then the former one. No data key
+        was ever wrapped under the placeholder."""
+        keys = [await self._local_master_key()]
+        if not is_unconfigured_key(self._former_crypt_key):
+            keys.append(await LocalMasterKey.from_crypt_key(self._former_crypt_key))
+        return keys
+
+    async def local_master_key_names(self) -> List[str]:
+        return [key.name for key in await self._local_master_keys()]
+
+    @property
+    def crypt_keys(self) -> List[str]:
+        """What opens a value in the old format: the current value, then the former one."""
+        return [key for key in (self._crypt_key, self._former_crypt_key) if key]
+
     async def _master_key_of(self, wrapped: WrappedDataKey) -> MasterKey:
         """A key name that only the database knows is never used."""
         name = wrapped.master_key_name
@@ -140,9 +164,9 @@ class DataKeyRing:
             return self._kms
         if name.startswith(LOCAL_PREFIX):
             self._check_local_allowed("a locally wrapped data key", **place)
-            local = await self._local_master_key()
-            if name == local.name:
-                return local
+            for local in await self._local_master_keys():
+                if name == local.name:
+                    return local
             reason = "AGENTA_CRYPT_KEY differs from the one that wrapped the data key"
         else:
             reason = "AGENTA_SECRETS_KMS_KEY_NAME does not name the key of the data key"
@@ -160,7 +184,7 @@ class DataKeyRing:
 
         usable = {self._kms.name} if self._kms is not None else set()
         if self._local_accepted:
-            usable.add((await self._local_master_key()).name)
+            usable.update(local.name for local in await self._local_master_keys())
             if len(self._crypt_key) < _SHORT_CRYPT_KEY:
                 log.warning(
                     "[secrets] AGENTA_CRYPT_KEY is shorter than 32 characters. It "
@@ -202,6 +226,30 @@ class DataKeyRing:
         master_key = self._master_key_for_new(master_key_names)
         if master_key is None:
             return None
+        return await self._wrap_new(master_key, organization_id=organization_id)
+
+    async def master_key_for_replacement(self, *, local: bool) -> MasterKey:
+        """The configured master key, or the local one next to KMS when `local`."""
+        if self._kms is not None and not local:
+            return self._kms
+        if not self._local_accepted:
+            raise MasterKeyMisconfigured(_LOCAL_KEY_NOT_ALLOWED)
+        return await self._local_master_key()
+
+    async def replacement_data_key(
+        self,
+        master_key: MasterKey,
+        *,
+        organization_id: UUID,
+        master_key_names: Sequence[str],
+    ) -> Tuple[WrappedDataKey, DataKey]:
+        """As `new_data_key`, under the master key that the operator chose."""
+        self._check_kms_name(_kms_names(master_key_names))
+        return await self._wrap_new(master_key, organization_id=organization_id)
+
+    async def _wrap_new(
+        self, master_key: MasterKey, *, organization_id: UUID
+    ) -> Tuple[WrappedDataKey, DataKey]:
         data_key = DataKey(
             id=uuid.uuid7(),
             organization_id=organization_id,
