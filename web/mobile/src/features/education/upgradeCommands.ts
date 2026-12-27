@@ -42,7 +42,7 @@ export const upgradeCommands = (
                 // are set, so a fresh shell neither upgrades a guessed project nor writes
                 // placeholder keys over the saved ones.
                 ': "${RAILWAY_PROJECT_NAME:?}" "${RAILWAY_ENVIRONMENT_NAME:?}" \\',
-                '  "${AGENTA_AUTH_KEY:?}" "${AGENTA_CRYPT_KEY:?}" "${AGENTA_SERVICES_INTERNAL_KEY:?}" &&',
+                '  "${AGENTA_CRYPT_KEY:?}" "${AGENTA_SERVICES_INTERNAL_KEY:?}" &&',
                 "  ./hosting/railway/oss/scripts/deploy-from-images.sh",
             ].join("\n")
     }

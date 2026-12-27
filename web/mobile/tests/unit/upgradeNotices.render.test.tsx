@@ -352,7 +352,7 @@ describe("upgrade notices", () => {
                     'AGENTA_WEB_MOBILE_IMAGE="ghcr.io/agenta-ai/agenta-web-mobile:v0.131.0"',
                     // Runs only with the operator's own target and saved keys in the shell.
                     '"${RAILWAY_ENVIRONMENT_NAME:?}"',
-                    '"${AGENTA_AUTH_KEY:?}"',
+                    '"${AGENTA_CRYPT_KEY:?}"',
                     "&&\n  ./hosting/railway/oss/scripts/deploy-from-images.sh",
                 ],
             ],
