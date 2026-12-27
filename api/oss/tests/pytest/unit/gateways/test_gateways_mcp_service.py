@@ -229,7 +229,8 @@ class MockConnectionsService:
         return [
             c
             for c in self._connections
-            if (provider_key is None or c.provider_key.value == provider_key)
+            if (is_active is None or c.is_active == is_active)
+            and (provider_key is None or c.provider_key.value == provider_key)
             and (integration_key is None or c.integration_key == integration_key)
         ]
 
@@ -3244,3 +3245,29 @@ async def test_a_switch_to_oauth_cancels_the_consents_and_retires_every_token():
 
     assert refresher.cancelled == [endpoint.id]
     assert refresher.deleted_sign_ins == [token_slug(endpoint.id)]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("name", ["my-notion", "my notion", "my.notion"])
+async def test_custom_connection_cannot_take_a_brokered_prefix(name):
+    brokered = _connection(is_active=False)
+    service = _service(connections_service=MockConnectionsService([brokered]))
+    caller = dict(
+        scope=_scope(), can_view_secrets=False, project_id=uuid4(), user_id=uuid4()
+    )
+
+    with pytest.raises(MCPConnectionNameTakenError) as error:
+        await service.create_endpoint(**caller, endpoint=_endpoint_create(name=name))
+    assert error.value.conflicting_slug == brokered.slug
+
+    custom = await service.create_endpoint(
+        **caller, endpoint=_endpoint_create(name="personal")
+    )
+    with pytest.raises(MCPConnectionNameTakenError):
+        await service.edit_endpoint(
+            **caller,
+            organization_id=uuid4(),
+            endpoint=MCPEndpointEdit(
+                id=custom.id, name=name, auth_mode=MCPAuthScheme.NONE, data=custom.data
+            ),
+        )
