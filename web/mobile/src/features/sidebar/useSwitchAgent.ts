@@ -1,8 +1,9 @@
 import {useCallback} from "react"
 
-import {querySessionsFlatPage} from "@agenta/entities/session"
+import {useQueryClient} from "@tanstack/react-query"
 import Router, {useRouter} from "next/router"
 
+import {latestAgentSessionId} from "../agent-pages/openAgentFromList"
 import {currentSidebar, openAgentSidebar} from "../agent-sidebar/selectedSidebar"
 import {switchTarget} from "../agent-sidebar/switchAgent"
 import {startBlankSession} from "../chat/useStartBlankSession"
@@ -12,6 +13,7 @@ import type {SidebarPlace} from "./place"
 /** Shows another agent's sidebar, and the same kind of page of that agent. */
 export const useSwitchAgent = ({projectId, projectURL}: SidebarPlace) => {
     const router = useRouter()
+    const queryClient = useQueryClient()
     return useCallback(
         async (agentId: string) => {
             const fromPath = router.asPath
@@ -25,17 +27,7 @@ export const useSwitchAgent = ({projectId, projectURL}: SidebarPlace) => {
                 pathname: router.pathname,
                 query: router.query,
                 pickedAgentId: agentId,
-                latestSessionId: async (id) => {
-                    const page = await querySessionsFlatPage({
-                        projectId,
-                        references: [{id}],
-                        includeArchived: false,
-                        limit: 1,
-                        order: "descending",
-                    })
-                    if (!page) throw new Error("The latest session did not load")
-                    return page.sessions[0]?.session_id ?? null
-                },
+                latestSessionId: (id) => latestAgentSessionId(queryClient, projectId, id),
             }).catch(() => undefined)
             // It failed: the page stays. Or the person went on: their newer choice wins.
             if (href === undefined || currentSidebar() !== choice || Router.asPath !== fromPath)
@@ -43,6 +35,6 @@ export const useSwitchAgent = ({projectId, projectURL}: SidebarPlace) => {
             if (href) void router.push(href)
             else startBlankSession(projectURL, agentId)
         },
-        [projectId, projectURL, router],
+        [projectId, projectURL, queryClient, router],
     )
 }

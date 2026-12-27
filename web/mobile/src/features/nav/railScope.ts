@@ -2,14 +2,14 @@ import {useEffect, useMemo, useRef} from "react"
 
 import type {SidebarScope} from "@agenta/navigation/sidebar"
 import {betaDeveloperModeActiveAtom} from "@agenta/shared/state"
-import {useAtomValue, useSetAtom} from "jotai"
+import {atom, useAtomValue, useSetAtom} from "jotai"
+import {unwrap} from "jotai/utils"
 import {useRouter} from "next/router"
 
 import {isBuilderRoute} from "../agent-sidebar/agentSidebarRoute"
 import {useSelectedSidebar} from "../agent-sidebar/selectedSidebar"
 import {isNestedSettingsNavEnabled} from "../settings/nestedNav"
 import {createAgentScope} from "../sidebar/agentScope"
-import {createAppScope} from "../sidebar/appScope"
 import {createBuilderScope} from "../sidebar/builderScope"
 import {createMainScope} from "../sidebar/mainScope"
 import {createSettingsScope} from "../sidebar/settingsScope"
@@ -24,6 +24,10 @@ type RailTarget =
     | {kind: "builder"}
     | {kind: "agent"; agentId: string}
     | {kind: "app"; appId: string}
+
+// Only a page of an app loads its sidebar. A load that fails leaves the main one in place.
+const appScopeModuleAtom = unwrap(atom(() => import("../sidebar/appScope").catch(() => undefined)))
+const NOT_NEEDED = atom(undefined)
 
 /** The page decides on Settings and an app; between, this tab's own choice does. */
 const useRailTarget = (): RailTarget => {
@@ -43,6 +47,7 @@ export const useRailScope = (workspaceId: string, projectId: string): SidebarSco
     const {kind} = target
     const entityId =
         target.kind === "agent" ? target.agentId : target.kind === "app" ? target.appId : ""
+    const appModule = useAtomValue(kind === "app" ? appScopeModuleAtom : NOT_NEEDED)
     return useMemo(() => {
         switch (kind) {
             case "settings":
@@ -52,7 +57,10 @@ export const useRailScope = (workspaceId: string, projectId: string): SidebarSco
             case "agent":
                 return createAgentScope(workspaceId, projectId, entityId)
             case "app":
-                return createAppScope(workspaceId, projectId, entityId)
+                return (
+                    appModule?.createAppScope(workspaceId, projectId, entityId) ??
+                    createMainScope(workspaceId, projectId)
+                )
             case "main":
                 return createMainScope(workspaceId, projectId)
             default: {
@@ -60,7 +68,7 @@ export const useRailScope = (workspaceId: string, projectId: string): SidebarSco
                 return unknown
             }
         }
-    }, [entityId, kind, projectId, workspaceId])
+    }, [appModule, entityId, kind, projectId, workspaceId])
 }
 
 /** Records the last page of the main sidebar, where the way back from an app goes. */

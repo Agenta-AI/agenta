@@ -167,7 +167,14 @@ export const EditSidebarDialog = ({projectURL}: {projectURL: string}) => {
                     </Group>
                 </div>
                 <DialogFooter className="sm:justify-between">
-                    <Button variant="ghost" onClick={onReset}>
+                    <Button
+                        variant="ghost"
+                        onClick={() => {
+                            onReset()
+                            // The message with Undo stands under this window.
+                            setOpen(false)
+                        }}
+                    >
                         {t("navigation.arrange.reset")}
                     </Button>
                     <Button onClick={() => setOpen(false)}>

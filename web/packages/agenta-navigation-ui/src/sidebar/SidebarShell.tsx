@@ -22,7 +22,7 @@ import {
     type SidebarScope,
     type SidebarSurface,
 } from "@agenta/navigation/sidebar"
-import {useIsTouch} from "@agenta/ui/hooks"
+import {useIsTouch, useWindowMatch} from "@agenta/ui/hooks"
 import {Alert, cn} from "@agenta/ui/ui"
 import {useAtom, useSetAtom, type PrimitiveAtom} from "jotai"
 import {useReducedMotion} from "motion/react"
@@ -34,7 +34,6 @@ import {ScrollArea} from "./ScrollArea"
 import {SessionList} from "./SessionList"
 import {SidebarErrorBoundary} from "./SidebarErrorBoundary"
 import {SidebarToaster} from "./SidebarToaster"
-import {useShortWindow} from "./useShortWindow"
 import {SidebarViewContext} from "./view"
 
 /** Longer than the width's transition: ends a toggle whose transition never reports its end. */
@@ -100,6 +99,9 @@ const useCollapseMotion = (collapsed: boolean) => {
     return {shown, moving, settle}
 }
 
+/** Below this height the pages and the sessions do not fit one above the other. */
+const SHORT_WINDOW_QUERY = "(max-height: 559px)"
+
 /** Any of the app's sidebars: its header, its pages, its sessions and its footer. */
 export const SidebarShell = ({
     scope,
@@ -120,7 +122,7 @@ export const SidebarShell = ({
     const {width, handleProps} = useSidebarResize({railRef, contentRef, collapsed, setCollapsed})
     const setWidth = useSetAtom(sidebarWidthAtom)
     const {shown, moving, settle} = useCollapseMotion(collapsed)
-    const shortWindow = useShortWindow()
+    const shortWindow = useWindowMatch(SHORT_WINDOW_QUERY)
     const short = surface === "phone" || shortWindow
     const touch = useIsTouch() || surface === "phone"
 
@@ -254,13 +256,15 @@ export const SidebarShell = ({
                                 </>
                             )}
                             <Footer {...view} />
-                            {shown ? null : <SidebarToaster />}
+                            {shown ? null : <SidebarToaster place="footer" />}
                         </SidebarErrorBoundary>
                     </div>
                 </aside>
                 <span role="status" className="sr-only">
                     {moved}
                 </span>
+                {/* Outside <aside>, which the page would cover. */}
+                {shown ? <SidebarToaster place="rail" /> : null}
                 {docked ? (
                     <ResizeEdge
                         {...handleProps}

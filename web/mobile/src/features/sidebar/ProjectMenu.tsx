@@ -103,7 +103,8 @@ export const ProjectMenu = ({
         () =>
             (entries: SwitchEntry[]): SwitchState => {
                 if (query.isPending) return {kind: "loading"}
-                if (query.isError || query.data.kind !== "ok")
+                // A failed refresh keeps the names that were there.
+                if (!groups.length && (query.isError || query.data.kind !== "ok"))
                     return {
                         kind: "failed",
                         text: t("sidebar.project.failed"),
@@ -112,7 +113,7 @@ export const ProjectMenu = ({
                     }
                 return {kind: "ready", entries}
             },
-        [query, t],
+        [groups.length, query, t],
     )
 
     const organizations = (

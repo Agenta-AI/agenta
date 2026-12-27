@@ -29,7 +29,7 @@ const Version = () => {
     const t = useT(sidebarCatalog)
     const version = useAppVersion()
     const behind = useAtomValue(notInstalledVersionsAtom).length > 0
-    if (!SIDEBAR_FEATURES.version || !version) return null
+    if (!version) return null
     return (
         <span className="ag-sb-version pointer-events-none pr-1 text-muted-foreground">
             {behind ? t("sidebar.help.update") : version}
@@ -91,7 +91,7 @@ export const SidebarFooter = ({place}: {place: SidebarPlace}) => {
         title: t("sidebar.page.settings"),
         icon: <GearIcon size={16} />,
         link: `${projectURL}/settings`,
-        suffix: <Version />,
+        suffix: SIDEBAR_FEATURES.version ? <Version /> : undefined,
         trailing: (
             <span data-own-hover="" className="flex gap-1">
                 <SupportButtons projectId={projectId} />

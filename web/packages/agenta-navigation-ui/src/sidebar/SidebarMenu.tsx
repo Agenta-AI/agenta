@@ -57,7 +57,7 @@ const moveOnKey = (event: KeyboardEvent<HTMLElement>) => {
     const items = [...event.currentTarget.querySelectorAll<HTMLElement>(ITEM)]
     if (!items.length) return
     event.preventDefault()
-    const at = items.indexOf(event.target as HTMLElement)
+    const at = items.findIndex((item) => item === event.target)
     const next = edge ?? (at < 0 ? (step === 1 ? 0 : -1) : (at + (step ?? 0)) % items.length)
     items.at(next)?.focus()
 }

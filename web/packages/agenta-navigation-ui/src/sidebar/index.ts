@@ -2,6 +2,7 @@
 export {FilterMenu} from "./FilterMenu"
 export {GlideArea, GLIDE_ROW} from "./GlideArea"
 export * from "./menuParts"
+export {MenuSegments} from "./MenuSegments"
 export {FailureLine} from "./ListLines"
 export {PageRow} from "./PageRow"
 export {ProjectMark} from "./ProjectMark"
@@ -10,7 +11,8 @@ export {SessionMarkIcon, useSessionMarkText} from "./SessionMarkIcon"
 export {BackLink, SidebarHeader} from "./SidebarHeader"
 export {SidebarIconButton} from "./SidebarIconButton"
 export {MENU_CLASS, MenuHost, MenuPanel, SidebarMenu, useSidebarMenu} from "./SidebarMenu"
-export {SidebarShell, type SidebarShellProps} from "./SidebarShell"
+export {SidebarShell} from "./SidebarShell"
+export {SidebarToaster} from "./SidebarToaster"
 export {
     AgentSwitchList,
     matchesText,
@@ -18,6 +20,6 @@ export {
     type SwitchEntry,
     type SwitchState,
 } from "./SwitchMenu"
-export {sidebarToastAtom, type SidebarToast} from "./toast"
+export {sidebarToastAtom} from "./toast"
 export {TriggerRow} from "./TriggerRow"
 export {useSidebarView} from "./view"

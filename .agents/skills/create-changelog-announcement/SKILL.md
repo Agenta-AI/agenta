@@ -171,11 +171,11 @@ Agents never post; Mahmoud posts. Follow the `write-social-announcement` skill.
   ends in `.0`), and opens on that release (`computeUnseenReleases` in
   `web/packages/agenta-navigation/src/releases/seen.ts`, called from
   `web/mobile/src/features/home/HomeScreen.tsx`). A security entry on a patch does not open it.
-- The update dot on the help icon (shown to self-hosted users, never on cloud) appears only
-  for a newer minor or a security fix (`useMobileHelpItem` in
-  `web/mobile/src/features/nav/useMobileNavItems.tsx`).
-- A self-hosted instance knows every version in `patches`. The help menu shows "New patch
-  version: vX.Y.Z" with a grey arrow and no dot, and the row opens the notes of the minor.
+- Beside Settings in the sidebar, the version changes to "Update" when a newer version exists
+  (shown to self-hosted users, never on cloud; `Version` in
+  `web/mobile/src/features/sidebar/SidebarFooter.tsx`).
+- A self-hosted instance knows every version in `patches`. The help menu shows "Update now",
+  and the row opens the notes of the newest version.
   "N releases behind" counts versions, patches included. The upgrade box names the newest
   patch as the latest release.
 - In the What's new window, a line with `since` shows its version in a small chip after the

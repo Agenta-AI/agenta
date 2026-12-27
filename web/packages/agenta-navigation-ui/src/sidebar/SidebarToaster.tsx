@@ -1,8 +1,8 @@
-import {useEffect, useRef} from "react"
+import {useEffect} from "react"
 
 import {useT} from "@agenta/i18n"
 import sidebarCatalog from "@agenta/i18n/catalogs/sidebar"
-import {Button} from "@agenta/ui/ui"
+import {Button, cn} from "@agenta/ui/ui"
 import {CheckIcon, WarningCircleIcon} from "@phosphor-icons/react"
 import {useAtom} from "jotai"
 
@@ -12,8 +12,17 @@ const NOTE_MS = 3000
 /** Long enough to read it and press its button. */
 const NOTE_WITH_ACTION_MS = 6000
 
-/** What the last action did, above the footer. */
-export const SidebarToaster = () => {
+const PLACE = {
+    /** Over the footer of the open sidebar. */
+    footer: "absolute inset-x-2 bottom-2",
+    /** Beside the icon rail, over the page. */
+    rail: "fixed bottom-2 left-[calc(var(--ag-sidebar-w)+8px)] w-56",
+    /** At the bottom of a narrow window whose sidebar is shut. */
+    window: "fixed inset-x-2 bottom-2 mx-auto max-w-sm lg:hidden",
+}
+
+/** What the last action did, where the sidebar is or was. */
+export const SidebarToaster = ({place}: {place: keyof typeof PLACE}) => {
     const t = useT(sidebarCatalog)
     const [toast, setToast] = useAtom(sidebarToastAtom)
     useEffect(() => {
@@ -21,12 +30,12 @@ export const SidebarToaster = () => {
         const timer = setTimeout(() => setToast(null), toast.action ? NOTE_WITH_ACTION_MS : NOTE_MS)
         return () => clearTimeout(timer)
     }, [setToast, toast])
-    const box = useRef<HTMLDivElement>(null)
     // A failure stays until the person acts: on it, or with a press elsewhere or Escape.
     useEffect(() => {
         if (toast?.kind !== "failed") return
         const onPress = (event: PointerEvent) => {
-            if (event.target instanceof Node && box.current?.contains(event.target)) return
+            // Any toast: a narrow window has the docked sidebar mounted out of sight.
+            if (event.target instanceof Element && event.target.closest(".ag-sb-toast")) return
             setToast(null)
         }
         const onKey = (event: KeyboardEvent) => {
@@ -45,9 +54,11 @@ export const SidebarToaster = () => {
     const button = failed ? {label: t("sidebar.retry"), onSelect: toast.onRetry} : toast.action
     return (
         <div
-            ref={box}
             role={failed ? "alert" : "status"}
-            className="ag-sb-toast ag-sb-fade absolute inset-x-2 bottom-2 z-10 flex min-h-9 items-center gap-2 rounded-lg border border-solid border-border bg-popover py-1 pl-2.5 pr-2 text-body-sm text-foreground"
+            className={cn(
+                "ag-sb-toast ag-sb-fade z-10 flex min-h-9 items-center gap-2 rounded-lg border border-solid border-border bg-popover py-1 pl-2.5 pr-2 text-body-sm text-foreground",
+                PLACE[place],
+            )}
         >
             {failed ? (
                 <WarningCircleIcon size={16} className="shrink-0 text-destructive" />

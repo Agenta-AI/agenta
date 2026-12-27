@@ -1,4 +1,4 @@
-import {useCallback, useState} from "react"
+import {useState} from "react"
 
 import {useT} from "@agenta/i18n"
 import sidebarCatalog from "@agenta/i18n/catalogs/sidebar"
@@ -35,7 +35,6 @@ export const PageList = ({section, selectedKey, onSelect}: PageListProps) => {
     const hidden = arrange?.hidden ?? []
     const hasMore = Boolean(arrange) || rest.length > 0
     const inMore = [...rest, ...hidden].some((page) => holds(page, selectedKey))
-    const onOpenChange = useCallback((open: boolean) => setMoreOpen(open), [])
 
     const renderPage = (page: SidebarPage) => {
         if (page.children && !collapsed) return <PageGroup page={page} selectedKey={selectedKey} />
@@ -52,7 +51,7 @@ export const PageList = ({section, selectedKey, onSelect}: PageListProps) => {
         >
             <SidebarMenu
                 open={moreOpen}
-                onOpenChange={onOpenChange}
+                onOpenChange={setMoreOpen}
                 title={t("sidebar.morePages")}
                 alignOffset={collapsed ? undefined : -12}
                 sideOffset={collapsed ? undefined : 12}
@@ -98,7 +97,7 @@ export const PageList = ({section, selectedKey, onSelect}: PageListProps) => {
                 {shown.map((page) => (
                     <div
                         key={page.key}
-                        {...(arrange && !collapsed
+                        {...(arrange?.movable && !collapsed
                             ? dragAttributes({zone: PAGES_ZONE, id: page.key, kind: "row"})
                             : undefined)}
                     >

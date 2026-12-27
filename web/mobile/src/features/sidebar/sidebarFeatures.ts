@@ -14,6 +14,7 @@ export const SIDEBAR_FEATURES: Readonly<
         | "liveChat"
         | "moreMenu"
         | "newAgent"
+        | "reorder"
         | "sessionFilter"
         | "sessionTree"
         | "sessions"
@@ -25,7 +26,7 @@ export const SIDEBAR_FEATURES: Readonly<
 > = {
     /** "New session" and "Open" on an agent's heading. */
     agentHeadingActions: true,
-    /** The Builder page row. */
+    /** The Builder: its page row, and its place in the headings and the filter. */
     builder: true,
     /** The search over the builder's sessions. */
     builderSearch: true,
@@ -41,14 +42,16 @@ export const SIDEBAR_FEATURES: Readonly<
     moreMenu: true,
     /** "+" on the Agents row. */
     newAgent: true,
+    /** Moving pages, headings and sessions by drag or with Alt and the arrow keys. */
+    reorder: true,
     sessionFilter: true,
-    /** Sessions under the session that started them. */
+    /** Sessions under the session that started them; off, they stand in the list like the others. */
     sessionTree: true,
-    /** The session list under the pages. The Sessions page stays. */
+    /** The session list under the pages and on the icon rail. The Sessions page stays. */
     sessions: true,
     /** The theme choice in the project menu. */
     theme: true,
     version: true,
-    /** The releases in the help menu. */
+    /** The releases and the update notice in the help menu. */
     whatsNew: true,
 }

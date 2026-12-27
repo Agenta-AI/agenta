@@ -7,6 +7,7 @@ import {
     loadOlderSessionsAtomFamily,
     MAIN_SESSIONS_SCOPE,
     missingAgentAtom,
+    retrySessionsAtomFamily,
     sessionListAtomFamily,
     sessionListOffAtom,
     type SidebarListGroup,
@@ -54,7 +55,7 @@ const FilterButton = () => {
     // The builder is no agent of the project, but its sessions are in this list.
     const agents = useMemo(
         () =>
-            project.kind === "ready" && builderId
+            SIDEBAR_FEATURES.builder && project.kind === "ready" && builderId
                 ? {
                       ...project,
                       entries: [
@@ -75,6 +76,7 @@ const useHeadingActions = ({projectURL}: SidebarPlace) => {
         (agentId: string, agent: string): Pick<SidebarListGroup, "add" | "enter"> => {
             if (!SIDEBAR_FEATURES.agentHeadingActions) return {}
             const builder = isBuilderAgent(agentId)
+            if (builder && !SIDEBAR_FEATURES.builder) return {}
             return {
                 add: {
                     link: builder ? `${projectURL}/builder` : agentEntryHref(projectURL, agentId),
@@ -135,6 +137,7 @@ export const createMainScope = (workspaceId: string, projectId: string): Sidebar
             place,
             scope: MAIN_SESSIONS_SCOPE,
             list,
+            onRetry: useSetAtom(retrySessionsAtomFamily(MAIN_SESSIONS_SCOPE)),
             openId: openSessionId(query),
             paging: "scroll",
             button,

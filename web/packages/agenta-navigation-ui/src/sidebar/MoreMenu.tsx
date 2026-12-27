@@ -45,7 +45,7 @@ export const MoreMenu = ({
                     {flatten(pages).map(({page, owner}) => (
                         <div
                             key={page.key}
-                            {...(canPin && arrange
+                            {...(canPin && arrange?.movable
                                 ? dragAttributes({zone: PAGES_ZONE, id: owner, kind: "hidden"})
                                 : undefined)}
                             className={canPin && arrange ? "ag-sb-beside" : undefined}
@@ -54,6 +54,7 @@ export const MoreMenu = ({
                                 icon={page.icon}
                                 label={page.title}
                                 link={page.link}
+                                prefetch={page.prefetch}
                                 current={page.key === selectedKey}
                                 onSelect={page.onClick}
                             />

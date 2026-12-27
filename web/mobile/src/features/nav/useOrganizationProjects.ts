@@ -2,9 +2,9 @@ import {useMemo, useState} from "react"
 
 import {useQuery} from "@tanstack/react-query"
 
-import {groupByOrganization, type OrganizationGroup} from "../context/workspaceGroups"
-
 import {fetchProjects, type ProjectsResult} from "@/lib/context"
+
+import {groupByOrganization, type OrganizationGroup} from "../context/workspaceGroups"
 
 /** Projects grouped by organization, with the current group and project; one shared query. */
 export const useOrganizationProjects = (workspaceId: string, projectId: string) => {

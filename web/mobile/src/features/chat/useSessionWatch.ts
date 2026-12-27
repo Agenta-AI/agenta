@@ -4,12 +4,12 @@ import {shouldRefreshLegacyObserverLiveness} from "@agenta/chat/model"
 import {actionableInteractionsQueryKey} from "@agenta/sessions/state"
 import {useQueryClient, type Query} from "@tanstack/react-query"
 
+import {tryRefreshSession} from "@/lib/auth"
+
 import {livenessQueryKey} from "../sessions/useLivenessPoll"
 
 import {recheckSessionHeader} from "./useSessionHeader"
 import {sessionWatchUrl, watchRetryDelayMs} from "./watchRelay"
-
-import {tryRefreshSession} from "@/lib/auth"
 
 /** Minimum spacing between two reconnect revalidations, so a reconnect loop can't fan out
  * into one full records refetch per attempt. */

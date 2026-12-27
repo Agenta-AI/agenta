@@ -5014,41 +5014,21 @@
         "useTemplate": "1a439ee577c7",
         "viewAll": "30a64216eaea"
     },
-    "nav.agentSections": {
-        "openAgent": "c3ef85408c55"
-    },
     "navigation": {
-        "chrome.closeNavigation": "17e28e230217",
-        "chrome.collapseGroup": "70c216244f05",
-        "chrome.collapseSidebar": "044eaf90532d",
-        "chrome.expandGroup": "be9b82ddf915",
-        "chrome.expandSidebar": "dc915b213c74",
-        "chrome.itemMoved": "552bff26c7f7",
         "chrome.pageNotFound": "a469ab4ca4e5",
-        "chrome.resizeSidebar": "243854b4d0c7",
         "chrome.shortcutsHint": "e78824a8a7d0",
         "items.agents": "279b44d2ab4b",
         "items.automations": "ad1fb9ec0cb3",
         "items.evaluatorKind": "f2a57bad3d4b",
         "items.home": "3a78695388b3",
         "items.keyboardShortcuts": "e9bef0b0f3c2",
-        "items.newSessionWith": "29f7cf206b3f",
         "items.promptKind": "5c39123805ff",
         "items.search": "49c266baaaa7",
         "items.sessions": "6fa3cbf451b2",
         "items.skills": "66d0f523a379",
-        "items.switchWorkflow": "85bce1d12c62",
         "items.templates": "56b564b75c7f",
         "items.untitledPrompt": "5e9072a82479",
-        "projectMenu.createOrganization": "f14e1b22393c",
-        "projectMenu.logout": "49616145514e",
-        "projectMenu.newProject": "a41eb2bf7245",
-        "projectMenu.organizationSettings": "4fd62541803a",
-        "projectMenu.organizations": "2730183d6b77",
-        "projectMenu.projects": "04e2a9728af7",
         "projectMenu.projectsIn": "325eca130b66",
-        "projectMenu.switchOrganization": "ffe5e5890218",
-        "projectMenu.theme": "efb52e7172b7",
         "settings.account": "7e1b0d5641f2",
         "settings.analytics": "94c116ee118a",
         "settings.apiKeys": "c08f17eb9e11",
@@ -5074,17 +5054,8 @@
         "settings.watchWalkthrough": "bfdf6444aeac",
         "settings.webhooks": "45808d75bf89",
         "settings.workspace": "1044a4c056d0",
-        "arrange.more": "d47d7cb0e4f8",
-        "arrange.morePages": "0418cd51e53f",
-        "arrange.pinPage": "9a6bea527700",
-        "arrange.pinToSidebar": "b043a50dcb08",
-        "arrange.allVisible": "6d0c53fcf872",
         "arrange.reset": "bc5b45ae7b60",
-        "arrange.dropToHide": "2bcd59dd8005",
-        "arrange.keepOne": "7bb29535cb67",
-        "chrome.backFrom": "24173b53e54d",
-        "items.noPromptsYet": "583810452706",
-        "chrome.sidebarError": "26d98aa37e1d"
+        "items.noPromptsYet": "583810452706"
     },
     "observability.addToTestset": {
         "sheetTitle": "12880f2e402e",
@@ -7827,9 +7798,6 @@
     },
     "ui.loadError": {
         "loadError": "34922d6efa9b"
-    },
-    "ui.phone": {
-        "closeSidebar": "17e28e230217"
     },
     "ui.quoteSelection": {
         "addToMessage": "a51ec5e25959",

@@ -115,6 +115,8 @@ export interface SidebarArrange {
     hidden: SidebarPage[]
     /** Nothing differs from the default: "Reset to default" is off. */
     pristine: boolean
+    /** Rows move by drag and by Alt with the arrow keys. */
+    movable: boolean
     onArrange: (visible: string[], hidden: string[]) => void
     onReset: () => void
     onEdit: () => void

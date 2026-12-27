@@ -4,7 +4,7 @@ import {deleteSessionRemote} from "@agenta/entities/session"
 import {useT} from "@agenta/i18n"
 import sidebarCatalog from "@agenta/i18n/catalogs/sidebar"
 import {sidebarToastAtom} from "@agenta/navigation-ui/sidebar"
-import {unpinSessionAtom} from "@agenta/sessions/state"
+import {useSessionActions} from "@agenta/sessions-ui"
 import {LoadingButton} from "@agenta/ui/composed"
 import {
     AlertDialog,
@@ -19,8 +19,9 @@ import {
 import {CircleNotchIcon} from "@phosphor-icons/react"
 import {useAtom, useSetAtom} from "jotai"
 
+import {useLeaveSession} from "../chat/useLeaveSession"
+
 import {deleteSessionRequestAtom} from "./deleteSession"
-import {useSessionRemoved} from "./useSessionRemoved"
 
 /** Asks before a session is deleted. It stands outside the sidebar, which closes first on a phone. */
 export const DeleteSessionDialog = ({
@@ -36,8 +37,7 @@ export const DeleteSessionDialog = ({
     const [busyWidth, setBusyWidth] = useState<number | null>(null)
     const deleting = busyWidth !== null
     const setToast = useSetAtom(sidebarToastAtom)
-    const unpin = useSetAtom(unpinSessionAtom)
-    const {leave, refresh} = useSessionRemoved(projectURL)
+    const {settleRemoved} = useSessionActions({onRemoved: useLeaveSession(projectURL)})
     if (!request) return null
 
     const {session, title} = request
@@ -56,9 +56,7 @@ export const DeleteSessionDialog = ({
             })
             return
         }
-        unpin(session.sessionId)
-        await leave(session)
-        refresh()
+        await settleRemoved({sessionId: session.sessionId, appId: session.agentId})
     }
     return (
         <AlertDialog

@@ -5,6 +5,7 @@ import sidebarCatalog from "@agenta/i18n/catalogs/sidebar"
 import {
     activeSessionFiltersAtomFamily,
     agentSessionsScope,
+    retrySessionsAtomFamily,
     sessionListAtomFamily,
     sessionListOffAtom,
     type SidebarPage,
@@ -23,7 +24,7 @@ import {
     RobotIcon,
     SlidersHorizontalIcon,
 } from "@phosphor-icons/react"
-import {useAtomValue} from "jotai"
+import {useAtomValue, useSetAtom} from "jotai"
 import {useRouter} from "next/router"
 
 import {agentPageHref, isAgentPageView, type AgentPageView} from "../agent-sidebar/agentPages"
@@ -147,6 +148,7 @@ export const createAgentScope = (
             place,
             scope,
             list,
+            onRetry: useSetAtom(retrySessionsAtomFamily(scope)),
             openId: typeof query.session_id === "string" ? query.session_id : null,
             paging: "press",
             button,
@@ -184,7 +186,7 @@ export const createAgentScope = (
     }
 
     return {
-        id: `agent-sidebar:${agentId}`,
+        id: scope,
         useSelection,
         useSections,
         header: Header,

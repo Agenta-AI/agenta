@@ -8,7 +8,9 @@ import {useT} from "@agenta/i18n"
 import sidebarCatalog from "@agenta/i18n/catalogs/sidebar"
 import {
     agentSessionsScope,
+    retrySessionsAtomFamily,
     sessionListAtomFamily,
+    sessionListOffAtom,
     type SessionListData,
     type SidebarPage,
     type SidebarScope,
@@ -17,7 +19,7 @@ import {
     type SidebarView,
 } from "@agenta/navigation/sidebar"
 import {ChartLineIcon, ChatsIcon, PlusIcon, SparkleIcon} from "@phosphor-icons/react"
-import {atom, useAtomValue} from "jotai"
+import {atom, useAtomValue, useSetAtom} from "jotai"
 import {useRouter} from "next/router"
 
 import {openMainSidebar} from "../agent-sidebar/selectedSidebar"
@@ -35,7 +37,6 @@ import {useSessionSection} from "./useSessionSection"
 import {useSyncLocalSessions} from "./useSyncLocalSessions"
 
 const NO_BUILDER = "agent-sidebar:none"
-const OFF = atom<SessionListData>({kind: "off"})
 
 /** The builder's sessions. The builder is an agent whose id the project answers first. */
 const builderListAtom = atom((get): SessionListData => {
@@ -45,6 +46,12 @@ const builderListAtom = atom((get): SessionListData => {
     if (revision.isError) return {kind: "failed", retrying: revision.isFetching}
     // No builder in the project: its list is empty, which draws nothing.
     return revision.isPending || revision.data ? {kind: "loading"} : {kind: "off"}
+})
+
+const retryBuilderAtom = atom(null, (get, set) => {
+    const id = get(builderAgentWorkflowIdAtom)
+    if (id) set(retrySessionsAtomFamily(agentSessionsScope(id)))
+    else void get(builderAgentRevisionIdQueryAtom).refetch()
 })
 
 /** The sidebar of the builder: a new session, its pages, then its sessions by day. */
@@ -70,7 +77,9 @@ export const createBuilderScope = (workspaceId: string, projectId: string): Side
         const t = useT(sidebarCatalog)
         const {query} = useRouter()
         const builderId = useAtomValue(builderAgentWorkflowIdAtom)
-        const list = useAtomValue(collapsed || !SIDEBAR_FEATURES.sessions ? OFF : builderListAtom)
+        const list = useAtomValue(
+            collapsed || !SIDEBAR_FEATURES.sessions ? sessionListOffAtom : builderListAtom,
+        )
         useSyncLocalSessions(list)
         const items = useMemo(
             (): SidebarPage[] => [
@@ -106,6 +115,7 @@ export const createBuilderScope = (workspaceId: string, projectId: string): Side
             place,
             scope: builderId ? agentSessionsScope(builderId) : NO_BUILDER,
             list,
+            onRetry: useSetAtom(retryBuilderAtom),
             openId: openSessionId(query),
             paging: "press",
             button,

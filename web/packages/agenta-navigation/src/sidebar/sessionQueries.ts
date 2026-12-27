@@ -15,8 +15,8 @@ import {sidebarReorderActiveAtom} from "../reorder"
 import {ACTIVITY_HOURS, sessionFiltersAtomFamily, type SessionFilters} from "./sessionFilters"
 
 /** The server answers 422 above these. */
-export const MAX_SESSION_PAGE = 200
-export const MAX_SESSION_IDS = 500
+const MAX_SESSION_PAGE = 200
+const MAX_SESSION_IDS = 500
 
 const PAGE_SIZE = 50
 /** One agent's sidebar starts short and asks before it shows more. */
@@ -30,11 +30,11 @@ export const sessionsPollInterval = (rows: SessionStream[] | null | undefined) =
     livenessPollInterval(rows, {idle: IDLE_POLL_MS})
 
 /** Sorted, so a reordered answer keeps the same query; capped, or the server refuses it. */
-export const sessionIdsParam = (ids: Iterable<string>) =>
+const sessionIdsParam = (ids: Iterable<string>) =>
     [...new Set(ids)].sort().slice(0, MAX_SESSION_IDS)
 
 /** The filters that decide which sessions show; grouping only arranges them. */
-export type ListFilters = Omit<SessionFilters, "groupBy">
+type ListFilters = Omit<SessionFilters, "groupBy">
 
 type SessionPredicates = Pick<
     QuerySessionsParams,
@@ -53,7 +53,7 @@ type SessionPredicates = Pick<
  * the list. "Waiting" and "Idle" need `waitingIds`: the server's idle also matches a session with
  * an open question. Null while that list loads.
  */
-export const sessionPredicates = (
+const sessionPredicates = (
     filters: ListFilters,
     waitingIds: readonly string[] | null,
 ): SessionPredicates | null => {
@@ -227,7 +227,10 @@ export const latestSessionsQueryAtomFamily = atomFamily((scope: string) =>
     }),
 )
 
-/** Pages past the first, and where they start: fixed, or each new session would read them again. */
+/**
+ * Pages past the first, and where they start: fixed, or each new session would read them again.
+ * They start halfway into the first page, so the sessions that newer ones push out of it are here.
+ */
 const olderPagesAtomFamily = atomFamily((_scope: string) =>
     atom<{key: string; pages: number; newest: string} | null>(null),
 )
@@ -292,8 +295,9 @@ export const loadOlderSessionsAtomFamily = atomFamily((scope: string) =>
         }
         if (paging !== "more") return
         const older = get(currentOlderPagesAtomFamily(scope))
-        const last = get(latestSessionsQueryAtomFamily(scope)).data?.rows.at(-1)
-        const newest = older?.newest ?? last?.updated_at ?? last?.created_at
+        const rows = get(latestSessionsQueryAtomFamily(scope)).data?.rows ?? []
+        const middle = rows[Math.floor(rows.length / 2)]
+        const newest = older?.newest ?? middle?.updated_at ?? middle?.created_at
         if (!newest) return
         set(olderPagesAtomFamily(scope), {
             key: get(listRequestAtomFamily(scope)).key,

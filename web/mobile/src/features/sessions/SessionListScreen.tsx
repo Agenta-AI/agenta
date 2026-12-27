@@ -26,6 +26,8 @@ import {useAtomValue, useSetAtom} from "jotai"
 import Link from "next/link"
 import {useRouter} from "next/router"
 
+import {useStartBlankSession} from "@/features/chat/useStartBlankSession"
+
 import {AgentBuilderButton} from "../agent-pages/AgentBuilderButton"
 import {LockedAgentChip} from "../agent-pages/LockedAgentChip"
 import {AskBuilder} from "../builder/AskBuilder"
@@ -50,8 +52,6 @@ import {
 import {sessionScopeFromRoute} from "./sessionRouteScope"
 import {showSessionsOnboarding, useProjectHasSessions} from "./useProjectHasSessions"
 import {useSessionRowMenu} from "./useSessionRowMenu"
-
-import {useStartBlankSession} from "@/features/chat/useStartBlankSession"
 
 const ASK_SUBJECT: BuilderSubject = {kind: "sessions"}
 

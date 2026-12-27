@@ -163,7 +163,7 @@
                     "rule": "Nothing gets bigger on a compact window or on touch",
                     "why": "Bigger controls make every screen bulky: the toolbar no longer fits and lists show half the rows. The kit already steps down below 640px.",
                     "avoid": "`phone ? \"h-11\"`, `pointer-coarse:size-11`, `max-md:h-11`, `[&_button]:min-h-11`, 44px rows, hidden tap boxes",
-                    "do": "The same kit sizes everywhere; they step down below 640px by themselves. Exceptions: the 44px rows of a phone menu sheet (`BottomSheetMenu`), and the right pane, which takes the sizes of `part-metrics.ts` and `pane-metrics.ts` under `data-part-size=\"phone\"`",
+                    "do": "The same kit sizes everywhere; they step down below 640px by themselves. Exceptions: the 44px rows of a phone menu sheet (`BottomSheetMenu`), the sidebar on touch (`data-touch`: 44px rows, 36px headings), and the right pane, which takes the sizes of `part-metrics.ts` and `pane-metrics.ts` under `data-part-size=\"phone\"`",
                     "checkedBy": ["review"]
                 }
             ]

@@ -9,6 +9,7 @@ vi.mock("@agenta/ui/phone", async (importOriginal) => ({
     useIsPhone: () => true,
 }))
 vi.mock("@agenta/navigation-ui/sidebar", () => ({
+    SidebarToaster: () => null,
     SidebarShell: ({
         surface,
         onNavigate,

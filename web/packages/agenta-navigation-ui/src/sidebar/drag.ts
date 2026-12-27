@@ -30,6 +30,8 @@ export const useSidebarDrag = (box: HTMLElement | null, handlers: SidebarDropHan
     useEffect(() => {
         if (!box) return
         const onPress = (event: PointerEvent) => {
+            // The docked sidebar is out of sight on a narrow window, where the drawer has its own.
+            if (!box.getClientRects().length) return
             const target = event.target instanceof Element ? event.target : null
             const row = target?.closest<HTMLElement>("[data-drag-id]")
             // A page in "More" is in a menu, outside this box.

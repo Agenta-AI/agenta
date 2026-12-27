@@ -38,7 +38,7 @@ export const useMainPages = (projectURL: string): MainPages => {
     const views = useEnabledDeveloperViews()
     const developerMode = useAtomValue(betaDeveloperModeActiveAtom)
     return useMemo(() => {
-        const {builder, flyouts, newAgent} = SIDEBAR_FEATURES
+        const {builder, flyouts, newAgent, sessions} = SIDEBAR_FEATURES
         const developer = developerPages(projectURL, views, developerMode, t)
         const developerKeys = new Set(developer.map((page) => page.key))
         const pages: SidebarPage[] = [
@@ -75,9 +75,10 @@ export const useMainPages = (projectURL: string): MainPages => {
                 title: t("sidebar.sessions"),
                 icon: <ChatsIcon size={16} />,
                 link: `${projectURL}/sessions`,
-                flyout: flyouts
-                    ? {className: "w-56", content: <SessionsFlyout projectURL={projectURL} />}
-                    : undefined,
+                flyout:
+                    flyouts && sessions
+                        ? {className: "w-56", content: <SessionsFlyout projectURL={projectURL} />}
+                        : undefined,
             },
             {
                 key: PAGE.automations,

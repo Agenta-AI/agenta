@@ -138,7 +138,7 @@ export const HelpMenu = ({side}: {side: ComponentProps<typeof SidebarMenu>["side
                 }
             >
                 <MenuPanel label={title}>
-                    <UpdateRow />
+                    {SIDEBAR_FEATURES.whatsNew ? <UpdateRow /> : null}
                     <MenuItem
                         icon={<BookOpenIcon size={16} />}
                         label={t("sidebar.help.documentation")}

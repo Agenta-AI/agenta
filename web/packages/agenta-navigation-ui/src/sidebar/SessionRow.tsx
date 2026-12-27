@@ -138,6 +138,7 @@ export const SessionRow = memo(function SessionRow({
             data-current={current || undefined}
             data-open={menuOpen || undefined}
             data-mark={mark ? "true" : undefined}
+            data-archived={mark === "archived" || undefined}
             data-attention={mark === "waiting" || mark === "running" || undefined}
             data-branch={branch}
             onContextMenu={onContextMenu}

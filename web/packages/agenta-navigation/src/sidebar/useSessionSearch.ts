@@ -2,7 +2,7 @@ import {useEffect, useMemo, useState} from "react"
 
 import {querySessionsFlatPage} from "@agenta/entities/session"
 import {projectIdAtom} from "@agenta/shared/state"
-import {keepPreviousData, useQuery} from "@tanstack/react-query"
+import {useQuery} from "@tanstack/react-query"
 import {atom, useAtomValue} from "jotai"
 
 import {waitingSessionIdsQueryAtom} from "./sessionQueries"
@@ -15,6 +15,8 @@ const RESULTS = 8
 /** The search waits this long after the last key: it is a server request. */
 const DEBOUNCE_MS = 300
 const NO_PINS: ReadonlySet<string> = new Set()
+const NOBODY_WAITS = atom<string[]>([])
+const waitingIdsAtom = atom((get) => get(waitingSessionIdsQueryAtom).data ?? [])
 
 export type SessionSearch =
     | {kind: "loading"}
@@ -50,13 +52,12 @@ export const useSessionSearch = (
             return page.sessions
         },
         enabled: Boolean(projectId) && enabled,
-        placeholderData: keepPreviousData,
         retry: false,
         staleTime: 30_000,
     })
-    const waitingIds = useAtomValue(waitingSessionIdsQueryAtom).data
+    const waitingIds = useAtomValue(enabled ? waitingIdsAtom : NOBODY_WAITS)
     const sessions = useMemo(() => {
-        const waiting = new Set(waitingIds ?? [])
+        const waiting = new Set(waitingIds)
         return (query.data ?? []).flatMap(
             (row) => toSidebarSession(row, {pinned: NO_PINS, waiting}) ?? [],
         )
@@ -64,6 +65,6 @@ export const useSessionSearch = (
 
     if (query.isError)
         return {kind: "failed", retrying: query.isFetching, onRetry: () => void query.refetch()}
-    if (!query.data || query.isPlaceholderData || field !== search) return {kind: "loading"}
+    if (!query.data || field !== search) return {kind: "loading"}
     return {kind: "ready", sessions}
 }

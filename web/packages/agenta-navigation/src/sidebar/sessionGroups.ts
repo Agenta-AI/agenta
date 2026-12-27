@@ -204,7 +204,7 @@ export const groupSessions = (
         order.manual(zone),
         "trail",
     )
-    return placed.map((group) => (headingZone(group.heading) ? movable.shift()! : group))
+    return placed.map((group) => (headingZone(group.heading) ? (movable.shift() ?? group) : group))
 }
 
 /** The first `limit` trees of a group, the open session's with them. A tree is never cut. */

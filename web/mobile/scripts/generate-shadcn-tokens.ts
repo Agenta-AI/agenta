@@ -44,7 +44,7 @@ const p = palette
 // silently generates nothing for unmapped tokens.
 const VARS: Record<string, [string, string]> = {
     // ── Shared @agenta/ui presentational vocabulary (antd-semantic names) ──
-    // These let package components (NavMenu, session rows, PanelSection) render verbatim on
+    // These let package components (session rows, PanelSection) render verbatim on
     // mobile: same palette source, same class names, mobile's own light/dark values.
     colorText: [color(p.text.primary.light), color(p.text.primary.dark)],
     colorTextSecondary: [color(p.text.secondary.light), color(p.text.secondary.dark)],

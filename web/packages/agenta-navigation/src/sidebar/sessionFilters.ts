@@ -50,7 +50,7 @@ const AGENT_DEFAULTS: SessionFilters = {
     type: "all",
 }
 
-export const sessionFilterDefaults = (scope: string) =>
+const sessionFilterDefaults = (scope: string) =>
     scope === MAIN_SESSIONS_SCOPE ? MAIN_DEFAULTS : AGENT_DEFAULTS
 
 const storedFiltersAtom = atomWithStorage<Record<string, Partial<SessionFilters>>>(
@@ -92,7 +92,7 @@ const FILTER_KEYS = [
 export type SessionFilterKey = (typeof FILTER_KEYS)[number]
 
 /** The filters that hide rows now. "All" hides nothing, also where it is not the default. */
-export const activeSessionFilters = (
+const activeSessionFilters = (
     filters: SessionFilters,
     defaults: SessionFilters,
 ): SessionFilterKey[] =>

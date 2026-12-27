@@ -9,6 +9,7 @@ import {useAtom, useAtomValue, useSetAtom} from "jotai"
 import {arrangePages, pageLayoutAtom} from "../nav/pageLayout"
 import {editSidebarOpenAtom, hiddenSidebarSectionsAtom} from "../nav/sidebarSections"
 
+import {SIDEBAR_FEATURES} from "./sidebarFeatures"
 import type {MainPages} from "./useMainPages"
 import {useSidebarReset} from "./useSidebarReset"
 
@@ -44,6 +45,7 @@ export const usePageArrangement = ({
             arrange: {
                 hidden: pick(layout.hidden),
                 pristine: saved === null && hiddenSections.length === 0,
+                movable: SIDEBAR_FEATURES.reorder,
                 onArrange: (visible, hidden) => {
                     if (!visible.length) return
                     setSaved({

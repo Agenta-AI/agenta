@@ -21,11 +21,11 @@ import {copyToClipboard} from "@agenta/ui/utils"
 import {ArrowSquareOut, Check, Copy, Robot} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
+import {cn} from "@/lib/utils"
+
 import {useProjectPermissionState} from "../context/useProjectPermission"
 
 import {upgradeCommands} from "./upgradeCommands"
-
-import {cn} from "@/lib/utils"
 
 const PROMPT_SETUP = {
     compose: "education.whatsNew.promptSetupCompose",

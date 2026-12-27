@@ -20,8 +20,8 @@ const LONG_PRESS_MS = 450
 
 /**
  * A collapsed-rail icon whose flyout opens on hover, or on ArrowRight from the focused icon. The
- * icon keeps its own click (it navigates); the flyout stays open while the pointer is over it,
- * while focus is inside it, or while its content holds it open.
+ * icon keeps its own click (it navigates); the flyout stays open while the pointer is over it or
+ * focus is inside it.
  */
 export const HoverFlyout = ({
     content,
@@ -33,15 +33,13 @@ export const HoverFlyout = ({
     className?: string
     /** The icon is no link: a press opens the flyout. */
     pressOpens?: boolean
-    /** `close` always closes; `hold(true)` blocks hover-out and outside-click dismissal. */
-    content: (close: () => void, hold: (held: boolean) => void) => ReactNode
+    content: (close: () => void) => ReactNode
     children: ReactNode
 }) => {
     const [open, setOpen] = useState(false)
     const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
     const contentRef = useRef<HTMLDivElement>(null)
     const anchorRef = useRef<HTMLDivElement>(null)
-    const held = useRef(false)
     const byKeyboard = useRef(false)
 
     const clear = () => {
@@ -51,9 +49,6 @@ export const HoverFlyout = ({
     const close = useCallback(() => {
         clear()
         setOpen(false)
-    }, [])
-    const hold = useCallback((next: boolean) => {
-        held.current = next
     }, [])
     const show = (event: PointerEvent<HTMLDivElement>) => {
         // A tap fires pointerenter too; touch opens the flyout by long-press instead.
@@ -67,7 +62,7 @@ export const HoverFlyout = ({
         clear()
         timer.current = setTimeout(() => {
             // Typing in the flyout's search must not lose the panel when the pointer drifts off.
-            if (held.current || contentRef.current?.contains(document.activeElement)) return
+            if (contentRef.current?.contains(document.activeElement)) return
             setOpen(false)
         }, CLOSE_DELAY_MS)
     }
@@ -121,7 +116,7 @@ export const HoverFlyout = ({
             open={open}
             onOpenChange={(next) => {
                 if (next) setOpen(true)
-                else if (!held.current) close()
+                else close()
             }}
         >
             <PopoverAnchor asChild>
@@ -183,7 +178,7 @@ export const HoverFlyout = ({
                 onPointerEnter={clear}
                 onPointerLeave={hide}
             >
-                {content(close, hold)}
+                {content(close)}
             </PopoverContent>
         </Popover>
     )

@@ -3,6 +3,9 @@ import type {CSSProperties, ReactNode, RefObject, UIEventHandler} from "react"
 import {useIsExpandedWindow} from "@agenta/ui/hooks"
 import {PaneToaster} from "@agenta/ui/pane"
 
+import {PageTitle} from "@/components/PageTitle"
+import {ScreenScaffold} from "@/components/ScreenScaffold"
+
 import {AppShell} from "../nav/AppShell"
 
 import {PageBackBar, type PageBack} from "./PageBackBar"
@@ -18,9 +21,6 @@ import {
     pageColumn,
     type PageWidth,
 } from "./pageFrame"
-
-import {PageTitle} from "@/components/PageTitle"
-import {ScreenScaffold} from "@/components/ScreenScaffold"
 
 const SCREEN_FILL = "flex min-h-0 min-w-0 flex-1 flex-col"
 /** As tall as the page, or as its content. */

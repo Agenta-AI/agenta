@@ -6,9 +6,8 @@ import {currentSidebar, openAgentSidebar} from "../agent-sidebar/selectedSidebar
 import {startBlankSession} from "../chat/useStartBlankSession"
 
 /**
- * The agent's latest session id, or null when it has none. The same request and cache entry as
- * the agent switcher's lookup (`agentSessionsQuery` in the agent sidebar, at limit 1). Rejects
- * when the list fails.
+ * The agent's latest session id, or null when it has none. The Agents list and the
+ * agent switcher both ask here. Rejects when the list fails.
  */
 export const latestAgentSessionId = async (
     queryClient: QueryClient,

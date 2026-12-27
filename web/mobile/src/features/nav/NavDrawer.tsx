@@ -3,7 +3,7 @@ import {useCallback, useEffect, useRef, useState} from "react"
 import {useT} from "@agenta/i18n"
 import sidebarCatalog from "@agenta/i18n/catalogs/sidebar"
 import {commandPaletteOpenAtom} from "@agenta/navigation/sidebar"
-import {SidebarShell} from "@agenta/navigation-ui/sidebar"
+import {SidebarShell, SidebarToaster} from "@agenta/navigation-ui/sidebar"
 import {useIsPhone} from "@agenta/ui/phone"
 import {Button, Sheet, SheetContent, SheetTitle, SheetTrigger} from "@agenta/ui/ui"
 import {atom, useAtomValue} from "jotai"
@@ -88,6 +88,7 @@ export const NavDrawer = ({workspaceId, projectId}: {workspaceId: string; projec
                     <MenuIcon aria-hidden className="size-5" />
                 </Button>
             </SheetTrigger>
+            {open ? null : <SidebarToaster place="window" />}
             <SheetContent
                 side="left"
                 data-testid="sidebar-sheet"

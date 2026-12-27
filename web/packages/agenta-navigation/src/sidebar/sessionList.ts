@@ -7,6 +7,7 @@ import {
 import {sessionOpenTarget} from "@agenta/sessions/row"
 import {pinnedSessionIdsAtom} from "@agenta/sessions/state"
 import {atom} from "jotai"
+import {selectAtom} from "jotai/utils"
 import {atomFamily} from "jotai-family"
 
 import {
@@ -43,7 +44,7 @@ const liveAgentIdsAtom = atom<ReadonlySet<string> | null>((get) => {
 })
 
 /** An archived agent takes its sessions with it, except the pinned ones. */
-export const withLiveAgent = (
+const withLiveAgent = (
     sessions: readonly SidebarSession[],
     live: ReadonlySet<string> | null,
 ): SidebarSession[] =>
@@ -117,7 +118,27 @@ export const pinnedRows = ({
     return [...rows.values()].sort(byActivity)
 }
 
+const sameSession = (a: SidebarSession, b: SidebarSession) =>
+    toKeys(a).every((key) => a[key] === b[key])
+const toKeys = (session: SidebarSession) => Object.keys(session) as (keyof SidebarSession)[]
+
+/** The objects of the last read where nothing changed, so a poll with no news draws nothing. */
+const keepSame = (next: SidebarSession[], previous: SidebarSession[] = []): SidebarSession[] => {
+    const before = new Map(previous.map((session) => [session.sessionId, session]))
+    const kept = next.map((session) => {
+        const old = before.get(session.sessionId)
+        return old && sameSession(old, session) ? old : session
+    })
+    return kept.length === previous.length && kept.every((session, at) => session === previous[at])
+        ? previous
+        : kept
+}
+
 const sessionsAtomFamily = atomFamily((scope: string) =>
+    selectAtom(freshSessionsAtomFamily(scope), keepSame),
+)
+
+const freshSessionsAtomFamily = atomFamily((scope: string) =>
     atom((get): SidebarSession[] => {
         const agentId = agentOfScope(scope)
         const filters = get(sessionFiltersAtomFamily(scope))
@@ -244,7 +265,7 @@ export const agentChatCountsAtom = atom<ReadonlyMap<string, number>>((get) => {
     return counts
 })
 
-/** The rail reads this many pages without a scroll, to give every busy agent its heading. */
+/** The list reads on by itself up to this many rows, to give every busy agent its heading. */
 const MAX_AUTO_ROWS = 200
 
 /**

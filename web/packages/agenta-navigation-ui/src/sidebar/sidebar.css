@@ -91,6 +91,9 @@
 .ag-sb-row:is(:hover, :has(:focus-visible), [data-open="true"], [data-attention="true"]) {
     color: var(--foreground);
 }
+.ag-sb-row[data-archived="true"][data-open="true"] .ag-sb-name {
+    color: var(--muted-foreground);
+}
 .ag-sb-row[data-current="true"] {
     background-color: var(--selected);
     color: var(--foreground);

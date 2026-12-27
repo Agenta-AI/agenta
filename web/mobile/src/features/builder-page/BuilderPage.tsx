@@ -37,6 +37,8 @@ import {ArrowSquareOut, ArrowsLeftRight, Eye, EyeSlash, SidebarSimple} from "@ph
 import type {UIMessage} from "ai"
 import {useAtomValue, useStore} from "jotai"
 
+import {PageTitle} from "@/components/PageTitle"
+
 import {viewTab} from "../agent-layout/agentPanelState"
 import {PANE_FEATURES} from "../agent-layout/paneFeatures"
 import {useConfigSaveStatus} from "../agent-layout/useConfigSaveStatus"
@@ -89,8 +91,6 @@ import type {BuilderSettingsSection} from "./SettingsTabRoot"
 import {TabMark} from "./tabKindIcons"
 import {useBuilderTabs} from "./useBuilderTabs"
 import {usePrivateAgents} from "./usePrivateAgents"
-
-import {PageTitle} from "@/components/PageTitle"
 
 /** The chat keeps at least this width beside the pane, in px. */
 const CHAT_MIN_WIDTH = 320

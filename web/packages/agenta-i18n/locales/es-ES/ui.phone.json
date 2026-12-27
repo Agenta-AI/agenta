@@ -1,6 +1,5 @@
 {
     "back": "Volver",
     "backTo": "Volver a {{title}}",
-    "cancel": "Cancelar",
-    "closeSidebar": "Cerrar la barra lateral"
+    "cancel": "Cancelar"
 }
