@@ -704,18 +704,23 @@ async def test_a_corrupt_grant_never_fails_the_run(world, monkeypatch, value, ke
     import oss.src.core.account_choices.claims as claims_module
 
     lines = []
-    monkeypatch.setattr(
-        claims_module,
-        "log",
-        SimpleNamespace(
-            error=lambda *a, **k: lines.append((a, k)),
-            info=lambda *a, **k: lines.append((a, k)),
-        ),
-    )
+
+    def record(event, **fields):
+        lines.append((event, fields))
+
+    recorder = SimpleNamespace(error=record, warning=record, info=record)
+    monkeypatch.setattr(claims_module, "log", recorder)
+    monkeypatch.setattr(service_module, "log", recorder)
     await sign_run_accounts(
         envelope=envelope,
         items=[item("mcp_server", "linear")],
         artifact_id=world["artifact_id"],
     )
-    assert lines and env.agenta.crypt_key not in repr(lines)
-    assert all("exc_info" not in kwargs for _, kwargs in lines)
+    # The service says whose account it is, and the claim says what the run leaves out.
+    (_, owner), (_, left_out) = lines
+    assert owner == {
+        "organization_id": str(world["organization_id"]),
+        "user_id": str(world["alice"]),
+    }
+    assert left_out == {}
+    assert env.agenta.crypt_key not in repr(lines) and value not in repr(lines)
