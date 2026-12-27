@@ -24,7 +24,6 @@ import {
 } from "../../../../secretProvider/views/providerViews"
 import {subscriptionViewOf} from "../../../../secretProvider/views/subscriptionViews"
 import {pickerSelectionFrom} from "../../connectionPicker"
-import {needsSetupReasonText} from "../needsSetupText"
 import {rememberModelPick} from "../rememberModelPick"
 import {useAgentConfigWriter} from "../useAgentConfigWriter"
 import {useModelHarness} from "../useModelHarness"
@@ -96,7 +95,6 @@ const ModelViewBody = ({target, nav}: ViewProps<ModelViewParams>) => {
                       onSelect: () => openProvider(providerConnectionView, {kind: entry.kind}),
                   },
         }))
-    const reason = needsSetupReasonText(requirement?.reason)
     return (
         <PaneBody mode="fill">
             <ModelPickerList
@@ -121,7 +119,6 @@ const ModelViewBody = ({target, nav}: ViewProps<ModelViewParams>) => {
                     picker.onSelect(pickerSelectionFrom(value, option.metadata))
                 }
                 disabled={writer.readOnly}
-                notice={reason ?? undefined}
             />
             <PaneFooter
                 row={<ManageProvidersButton onClick={() => openProvider(providerListView, {})} />}

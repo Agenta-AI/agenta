@@ -35,8 +35,6 @@ export interface ModelPickerListProps {
     value?: string | null
     onChange: (value: string, option: ProviderOption) => void
     disabled?: boolean
-    /** One warning line under the models: why the picked one cannot run. */
-    notice?: string
 }
 
 const sectionsOf = (group: ProviderGroup): ProviderSection[] =>
@@ -83,7 +81,6 @@ const ModelPickerList = ({
     value,
     onChange,
     disabled = false,
-    notice,
 }: ModelPickerListProps) => {
     const t = useT(uiLlmProviderCatalog, commonCatalog)
     const [search, setSearch] = useState("")
@@ -151,9 +148,6 @@ const ModelPickerList = ({
                         icon={<MagnifyingGlassIcon aria-hidden />}
                         title={t("ui.llmProvider.noModelsMatch", {query: search.trim()})}
                     />
-                ) : null}
-                {notice && state.kind === "ready" ? (
-                    <p className="m-0 px-2.5 text-meta text-warning">{notice}</p>
                 ) : null}
             </GlideList>
         </div>

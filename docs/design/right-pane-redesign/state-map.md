@@ -313,7 +313,7 @@ sources disagree.
 | R-c1-154 | Model view · loading | config_agent_tab_6 | pane | modelView > ModelPickerList | load={kind:loading}: picker skeleton, footer real | CF-1165 CF-9012 |
 | R-c1-155 | Model view · catalog unavailable | config_agent_tab_6 | pane | modelView > ModelPickerList > Banner | harnessCatalogFailed: Banner tone=warning, Retry=retryHarnessCatalogAtom; stored models stay | CF-1169 CF-1170 |
 | R-c1-156 | Model view · nothing connected | config_agent_tab_6 | pane | modelView > ModelPickerList | no models: one head per provider with action Connect, no rows | CF-1166 |
-| R-c1-157 | Model view · needs setup | config_agent_tab_6 | pane | modelView > ModelPickerList | requirement kind=model: one warning line with its reason under the list | CF-1171 CF-1154 CF-1155 |
+| R-c1-157 | Model view · needs setup | config_agent_tab_6 | pane | modelView > ModelPickerList | no line under the list (user decision 2026-12-28); the Model row keeps its Needs setup badge | CF-1171 CF-1154 CF-1155 |
 | R-c1-158 | Model view · subscription signed out | config_agent_tab_6 | pane | modelView > ModelPickerList | group.disabled (subscription signed out): head action Sign in; only its rows disabled | CF-1176 CF-1270 |
 | R-c1-159 | Model view · read only | config_agent_tab_6 | pane | modelView > ModelPickerList | disabled=true (viewer): search and rows disabled, the check stays | CF-1185 |
 
