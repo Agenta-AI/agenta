@@ -767,39 +767,68 @@ async def test_the_former_crypt_key_only_opens(world, monkeypatch):
     assert current.name != wrapped.master_key_name
 
 
+# What makes a server log parameters, and what the command sets instead.
 LOGGING = {
-    "log_statement": "all",
-    "log_min_duration_statement": "0",
-    "auto_explain.log_min_duration": "0",
-    "pgaudit.log_parameter": "on",
+    "log_parameter_max_length": ("-1", "0"),
+    "log_parameter_max_length_on_error": ("-1", "0"),
+    "debug_print_parse": ("on", "off"),
+    "debug_print_rewritten": ("on", "off"),
+    "debug_print_plan": ("on", "off"),
+    "auto_explain.log_min_duration": ("0", "-1"),
+    "pgaudit.log_parameter": ("on", "off"),
 }
 
 
+async def _set(connection, name, value):
+    await connection.execute(
+        text("SELECT set_config(:name, :value, true)"), {"name": name, "value": value}
+    )
+
+
+@pytest.mark.parametrize("name", LOGGING)
+async def test_the_command_turns_the_log_of_parameters_off(world, name):
+    logs, silent = LOGGING[name]
+    async with world.engine.transaction() as connection:
+        await _set(connection, name, logs)
+        await _set(connection, "log_statement", "all")
+        await replacement_module._log_no_parameters(connection)
+        value = await connection.execute(
+            text("SELECT current_setting(:name)"), {"name": name}
+        )
+        assert value.scalar_one() == silent
+
+
 @pytest.mark.parametrize(
-    "setting, superuser",
+    "name, value",
     [
-        *((setting, True) for setting in LOGGING),
-        ("log_statement", False),
-        ("log_min_duration_statement", False),
+        ("log_statement", "all"),
+        ("log_statement", "mod"),
+        ("log_min_duration_statement", "0"),
+        ("log_min_duration_sample", "0"),
+        ("log_transaction_sample_rate", "1"),
     ],
 )
-async def test_the_server_logs_no_key_and_no_value(world, setting, superuser):
-    """A superuser turns the log of parameters off for the transaction. For another
-    database user, the command refuses before it sends anything."""
+async def test_a_user_who_cannot_turn_the_log_off_is_refused(
+    world, name, value, refusals
+):
     async with world.engine.transaction() as connection:
-        await connection.execute(
-            text("SELECT set_config(:name, :value, true)"),
-            {"name": setting, "value": LOGGING[setting]},
-        )
-        assert (
-            await connection.execute(text(replacement_module._LOGS_PARAMETERS_SQL))
-        ).scalar_one()
-        if not superuser:
-            await connection.execute(text("SET LOCAL ROLE pg_monitor"))
-            with pytest.raises(DatabaseLogsParameters):
-                await replacement_module._log_no_parameters(connection)
-            return
-        await replacement_module._log_no_parameters(connection)
+        await _set(connection, name, value)
+        await connection.execute(text("SET LOCAL ROLE pg_monitor"))
+        with pytest.raises(DatabaseLogsParameters):
+            await replacement_module._log_no_parameters(connection)
+    [refusal] = refusals
+    assert "can log the keys" in refusal["reason"]
+
+
+@pytest.mark.parametrize(
+    "name", ["auto_explain.log_min_duration", "pgaudit.log_parameter"]
+)
+async def test_an_extension_that_still_logs_is_refused(world, monkeypatch, name):
+    monkeypatch.setattr(replacement_module, "_LOG_NO_PARAMETERS_SQL", "SELECT 1")
+    async with world.engine.transaction() as connection:
+        await _set(connection, name, LOGGING[name][0])
+        with pytest.raises(DatabaseLogsParameters):
+            await replacement_module._log_no_parameters(connection)
 
 
 async def test_every_statement_with_a_key_follows_that_protection(

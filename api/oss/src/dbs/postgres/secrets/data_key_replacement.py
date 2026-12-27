@@ -504,6 +504,7 @@ async def _log_no_parameters(connection: AsyncConnection) -> None:
     """Before a key or a value of the old format goes to the server, or refuse."""
     await connection.execute(text(_LOG_NO_PARAMETERS_SQL))
     if (await connection.execute(text(_LOGS_PARAMETERS_SQL))).scalar_one():
+        log_refusal("the database server can log the keys, and the user cannot stop it")
         raise DatabaseLogsParameters()
 
 

@@ -188,8 +188,10 @@ Docker Compose and Kubernetes.
   secrets that you expect, and remove it after the move.
 - To read or write the old format, the command sends `AGENTA_CRYPT_KEY` to PostgreSQL. It first turns off
   the logging of statement parameters for its own transaction, which needs a database superuser. If the
-  database user cannot do this and the server logs parameters, the command stops and changes nothing.
-  Then turn off this logging on the server, for example `log_min_duration_statement`, and run it again.
+  database user cannot do this and the server logs parameters, the command stops. The organizations
+  before this point are saved. Turn off this logging on the server, for example
+  `log_min_duration_statement`, and run the command again. If a proxy in front of the database records
+  statement parameters, connect to the database directly.
 - `replace` does not change `AGENTA_CRYPT_KEY`. After you change that value, give the command the former
   one in `AGENTA_CRYPT_KEY_FORMER`. See
   [Replace the encryption key](/self-host/upgrade-and-migrate/replace-crypt-key).
