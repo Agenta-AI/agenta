@@ -3,12 +3,10 @@
 
 .ag-sb {
     --sb-row: 28px;
-    --sb-heading: 24px;
     --sb-action-gap: 4px;
 }
 .ag-sb[data-touch="true"]:not([data-surface="docked"]) {
     --sb-row: 44px;
-    --sb-heading: 36px;
     --sb-action-gap: 8px;
 }
 
@@ -88,7 +86,11 @@
     white-space: nowrap;
     transition: color var(--duration-fast) var(--ease-out);
 }
-.ag-sb-row:is(:hover, :has(:focus-visible), [data-open="true"], [data-attention="true"]) {
+.ag-sb-row:is(:hover, :has(:focus-visible), [data-open="true"]) {
+    color: var(--foreground);
+}
+/* Sessions are what a person looks for: their names are dark, except an archived one. */
+.ag-sb-row[data-session="true"]:not([data-archived="true"]) {
     color: var(--foreground);
 }
 .ag-sb-row[data-archived="true"][data-open="true"] .ag-sb-name {
@@ -215,11 +217,18 @@
     z-index: 3;
     display: flex;
     align-items: center;
-    height: var(--sb-heading);
+    height: var(--sb-row);
     margin: 0 8px 2px;
     border-radius: var(--radius-sm);
-    background: var(--muted);
     color: var(--muted-foreground);
+}
+/* Square: a filled row that scrolls under must not show at the round corners. */
+.ag-sb-heading::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: var(--muted);
 }
 .ag-sb-heading-main {
     display: flex;
@@ -265,47 +274,36 @@
     opacity: 0;
     transition: opacity var(--duration-fast) var(--ease-out);
 }
-/* The first heading leaves its line's slot to the list's own control. */
-.ag-sb-group[data-first="true"] .ag-sb-heading-actions {
-    padding-left: calc(24px + 2 * var(--sb-action-gap));
-}
-.ag-sb-group[data-first="true"][data-actions="0"] .ag-sb-heading {
-    padding-right: 32px;
-}
+/* The heading on top also has the list's own control: a pointer anywhere on the list shows them. */
 .ag-sb-heading:is(:hover, :has(:focus-visible)) .ag-sb-heading-actions,
 .ag-sb-sessions:is(
         :hover,
         :has(:focus-visible, .ag-sb-list-action [aria-expanded="true"]),
         [data-action-on="true"]
     )
-    .ag-sb-group[data-first="true"]
-    .ag-sb-heading-actions {
+    .ag-sb-heading-actions:has(.ag-sb-list-action) {
     position: static;
     opacity: 1;
 }
-.ag-sb-list-action {
-    position: sticky;
-    top: 0;
-    z-index: 4;
-    height: 0;
-}
-.ag-sb-list-action > span {
-    position: absolute;
-    top: 0;
-    right: calc(10px + var(--sb-action-count, 0) * (24px + var(--sb-action-gap)));
+.ag-sb-slot {
     display: flex;
+}
+.ag-sb-slot:empty {
+    display: none;
+}
+/* A list with no heading: the control stands at the end of its first line. */
+.ag-sb-list-line {
+    position: relative;
+    z-index: 4;
+    display: flex;
+    justify-content: flex-end;
     align-items: center;
-    height: var(--sb-heading);
+    height: var(--sb-row);
+    margin: 0 10px calc(-1 * var(--sb-row));
     opacity: 0;
     transition: opacity var(--duration-fast) var(--ease-out);
 }
-.ag-sb-sessions:is(
-        :hover,
-        :has(:focus-visible, .ag-sb-list-action [aria-expanded="true"]),
-        [data-action-on="true"]
-    )
-    .ag-sb-list-action
-    > span {
+.ag-sb-sessions:is(:hover, :has(:focus-visible), [data-action-on="true"]) .ag-sb-list-line {
     opacity: 1;
 }
 
@@ -604,7 +602,7 @@
     }
     .ag-sb-reveal,
     .ag-sb-updown,
-    .ag-sb-list-action > span,
+    .ag-sb-list-line,
     .ag-sb-heading-main > [data-slot="collapse-caret"] {
         opacity: 1;
     }
@@ -644,10 +642,6 @@
     }
     .ag-sb-header .ag-sb-tap::after {
         inset: -12px -10px;
-    }
-    .ag-sb-heading-actions .ag-sb-tap::after,
-    .ag-sb-list-action .ag-sb-tap::after {
-        inset: -8px -4px -3px;
     }
     .ag-sb-row .ag-sb-reveal .ag-sb-tap::after {
         inset: -10px -10px -10px -14px;

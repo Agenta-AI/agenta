@@ -1,4 +1,4 @@
-import {useEffect, useMemo, useState, type CSSProperties} from "react"
+import {useEffect, useMemo, useState} from "react"
 
 import {useT} from "@agenta/i18n"
 import sidebarCatalog from "@agenta/i18n/catalogs/sidebar"
@@ -15,6 +15,7 @@ import Link from "next/link"
 import {dragAttributes} from "./drag"
 import {GLIDE_ROW, GlideArea} from "./GlideArea"
 import {Heading} from "./Heading"
+import {ListAction, ListActionSlot} from "./ListAction"
 import {FailureLine, LoadingList, LoadingRows, NoteLine} from "./ListLines"
 import {RowLink} from "./RowLink"
 import {SessionRow} from "./SessionRow"
@@ -74,33 +75,18 @@ const Branch = ({
     )
 }
 
-const SessionGroup = ({
-    group,
-    first,
-    selectedKey,
-}: {
-    group: SidebarListGroup
-    first: boolean
-    selectedKey?: string
-}) => {
+const SessionGroup = ({group, selectedKey}: {group: SidebarListGroup; selectedKey?: string}) => {
     const {open, rows, failure} = group
     const branches = useMemo(() => toBranches(rows), [rows])
     // A closed group still shows the open session.
     const kept = open ? undefined : rows.find((row) => row.key === selectedKey)
-    const actions = Number(Boolean(group.add)) + Number(Boolean(group.enter))
     return (
-        <div
-            {...dragAttributes(group.drag)}
-            className="ag-sb-group"
-            data-open={open}
-            data-first={first || undefined}
-            data-actions={actions}
-        >
+        <div {...dragAttributes(group.drag)} className="ag-sb-group" data-open={open}>
             <Heading
                 title={group.title}
                 open={open}
                 onToggle={group.onToggle}
-                actions={actions ? <GroupActions group={group} /> : null}
+                actions={<GroupActions group={group} />}
             />
             <HeightCollapse open={open} fold lazy>
                 {() => (
@@ -177,13 +163,8 @@ const ListBody = ({
         case "ready":
             return (
                 <div className="ag-sb-fade">
-                    {state.groups.map((group, index) => (
-                        <SessionGroup
-                            key={group.key}
-                            group={group}
-                            first={index === 0}
-                            selectedKey={selectedKey}
-                        />
+                    {state.groups.map((group) => (
+                        <SessionGroup key={group.key} group={group} selectedKey={selectedKey} />
                     ))}
                     <ListTail tail={state.tail} />
                 </div>
@@ -193,13 +174,6 @@ const ListBody = ({
             return unknown
         }
     }
-}
-
-/** The width of a heading's own controls: the list's control stands left of them. */
-const actionInset = ({state}: SidebarListSection): CSSProperties | undefined => {
-    const first = state.kind === "ready" ? state.groups[0] : undefined
-    const count = Number(Boolean(first?.add)) + Number(Boolean(first?.enter))
-    return count ? ({"--sb-action-count": count} as CSSProperties) : undefined
 }
 
 /** The sessions under the pages, in the one state they are in. */
@@ -220,12 +194,14 @@ export const SessionList = ({
             className="ag-sb-sessions pb-2"
             data-action-on={action?.active || undefined}
         >
-            {action && state.kind !== "failed" ? (
-                <div className="ag-sb-list-action" style={actionInset(section)}>
-                    <span>{action.button}</span>
+            {state.kind === "loading" || state.kind === "no-match" ? (
+                <div className="ag-sb-list-line">
+                    <ListActionSlot />
                 </div>
             ) : null}
             <ListBody state={state} selectedKey={selectedKey} />
+            {/* After the headings, whose slots it needs. */}
+            {action && state.kind !== "failed" ? <ListAction>{action.button}</ListAction> : null}
         </GlideArea>
     )
 }

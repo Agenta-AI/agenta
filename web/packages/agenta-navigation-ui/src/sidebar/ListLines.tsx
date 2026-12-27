@@ -49,7 +49,7 @@ export const LoadingList = () => {
         <div role="status" aria-label={t("sidebar.loading")} className="ag-sb-wait">
             {FIRST_LOAD.map((group) => (
                 <div key={group.heading} className="ag-sb-group">
-                    <div className="mx-4 mb-0.5 flex h-[var(--sb-heading)] items-center">
+                    <div className="mx-4 mb-0.5 flex h-[var(--sb-row)] items-center">
                         <SkeletonBlock active className={cn("h-2 rounded-xs", group.heading)} />
                     </div>
                     <LoadingRows widths={group.rows} />

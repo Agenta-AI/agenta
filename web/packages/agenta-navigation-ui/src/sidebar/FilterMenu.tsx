@@ -14,7 +14,7 @@ import {SidebarMenu} from "./SidebarMenu"
 import type {SwitchState} from "./SwitchMenu"
 import {useSidebarView} from "./view"
 
-/** The filters of one session list: the button on the first heading's line, and its menu. */
+/** The filters of one session list: the button on the heading's line, and its menu. */
 export const FilterMenu = ({scope, agents}: {scope: string; agents: SwitchState}) => {
     const t = useT(sidebarCatalog)
     const {surface} = useSidebarView()
@@ -28,7 +28,7 @@ export const FilterMenu = ({scope, agents}: {scope: string; agents: SwitchState}
         setOpen(next)
         if (next) {
             setChoice(null)
-            const line = button.current?.closest(".ag-sb-list-action")
+            const line = button.current?.closest(".ag-sb-sessions")
             if (line && button.current)
                 setToEdge(
                     line.getBoundingClientRect().right -

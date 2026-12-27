@@ -84,7 +84,7 @@ export const PageList = ({section, selectedKey, onSelect}: PageListProps) => {
     return (
         <GlideArea className="ag-sb-list" role={title ? "group" : undefined} aria-label={title}>
             {title && !collapsed ? (
-                <div className="flex h-[var(--sb-heading)] items-center px-4 text-meta text-muted-foreground">
+                <div className="flex h-[var(--sb-row)] items-center px-4 text-meta text-muted-foreground">
                     {title}
                 </div>
             ) : null}
