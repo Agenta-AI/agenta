@@ -53,7 +53,7 @@ import {
 } from "../mcpRail"
 import {needsReplacement} from "../needsSetup"
 import {needsSetupAskText, needsSetupLabel} from "../needsSetupText"
-import {SetupNotice} from "../SetupNotice"
+import {PermissionsLater, SetupNotice} from "../SetupNotice"
 import {useAgentConfigWriter} from "../useAgentConfigWriter"
 
 import {PART_BODY_CLASS} from "./AdvancedPartHeader"
@@ -375,14 +375,7 @@ const ServerSetup = ({
                     </>
                 )}
             </div>
-            <div className="flex flex-col gap-1">
-                <span className="text-label font-semibold leading-5 text-foreground">
-                    {t("entityUi.needsSetup.permissionsLater")}
-                </span>
-                <span className="text-meta leading-[18px] text-muted-foreground">
-                    {t("entityUi.needsSetup.permissionsLaterNote", {name})}
-                </span>
-            </div>
+            <PermissionsLater name={name} />
         </div>
     )
 }

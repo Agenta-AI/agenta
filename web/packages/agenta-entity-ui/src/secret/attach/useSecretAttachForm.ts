@@ -93,6 +93,8 @@ export interface SecretSetup {
     reason: "missing" | "not_shared"
     name: string
     envVar: string
+    /** The role that can fix it, when the viewer cannot. */
+    askRole?: string | null
 }
 
 export interface SecretAttachForm {
@@ -204,7 +206,7 @@ export const useSecretAttachForm = ({
                 ownerKind: "project" as OwnerKind,
             })),
             ...organizationSecrets.map((secret) => ({
-                value: sharedSecretValue(secret.slug ?? "", true),
+                value: sharedSecretValue(secret.slug ?? "", "organization"),
                 name: secret.name ?? secret.slug ?? "",
                 owner: "shared" as const,
                 ownerKind: "organization" as OwnerKind,
@@ -223,7 +225,7 @@ export const useSecretAttachForm = ({
     const original = editingBinding?.value
     const originalSlug = original?.secret.slug
     const originalValue = originalSlug
-        ? sharedSecretValue(originalSlug, original?.secret.namespace === "organization")
+        ? sharedSecretValue(originalSlug, original?.secret.namespace)
         : ""
     const requirements = useAtomValue(agentRequirementsAtomFamily(revisionId))
     const requirement = requirementForItem(requirements ?? [], {
@@ -236,15 +238,25 @@ export const useSecretAttachForm = ({
         : requirement.reason === "not_shared"
           ? "not_shared"
           : "missing"
+    // The check can answer late, and answers again when the revision changes under the open form.
+    // An opening is taken as "missing" once, and only while the person has changed nothing.
+    const [missingAt, setMissingAt] = useState<number | null>(null)
+    const opensMissing = editingBinding !== undefined && missingAt === editingBinding.index
+    const untouched = !picked && envVar === initialEnv
+    useEffect(() => {
+        if (!open) setMissingAt(null)
+        else if (editingBinding && setupReason === "missing" && untouched)
+            setMissingAt(editingBinding.index)
+    }, [open, editingBinding?.index, setupReason, untouched])
     // A missing secret is asked for as the chat's request does: its name and variable are filled
-    // in. Under the same name the new secret also repairs the other agents that use it.
+    // in. Under the same name a new project secret also repairs the other agents that name it.
     const seedRequest = useMemo<AgentSecretRequestSeed | undefined>(
         () =>
             request ??
-            (setupReason === "missing" && originalSlug && original
+            (opensMissing && originalSlug && original
                 ? {name: originalSlug, envVar: original.binding.name}
                 : undefined),
-        [request, setupReason, originalSlug, original?.binding.name],
+        [request, opensMissing, originalSlug, original?.binding.name],
     )
 
     const suggestion = (secret?: Pick<NamedSecretRow, "name" | "defaultEnvVar">) =>
@@ -277,11 +289,11 @@ export const useSecretAttachForm = ({
         )
         const startNew = canCreate && !original && initialMode === "create"
         // A missing secret leaves the choice open: a match or a new one, once the vault loaded.
-        choiceMade.current = (Boolean(originalValue) && setupReason !== "missing") || startNew
+        choiceMade.current = (Boolean(originalValue) && !opensMissing) || startNew
         setSelected(startNew ? NEW_SECRET : originalValue)
         setCreatedSecret(null)
         // A shared secret is replaced by a shared one, unless the person picks another owner.
-        setOwner(setupReason === "missing" ? "project" : defaultOwner)
+        setOwner(opensMissing ? "project" : defaultOwner)
         const openingEnv = original?.binding.name ?? suggestion(initialSecret)
         setEnvVarState(openingEnv)
         setInitialEnv(openingEnv)
@@ -291,7 +303,7 @@ export const useSecretAttachForm = ({
         setError(null)
         // An opening is the open flag and the edited attachment. A new revision under the open
         // form (auto-save, a builder save) and query refreshes keep what the person typed.
-    }, [open, editingBinding?.index, initialMode, canCreate, setupReason === "missing"])
+    }, [open, editingBinding?.index, initialMode, canCreate, opensMissing])
 
     const selectValue = (value: string, byPerson: boolean, keepEnv = envTouched) => {
         choiceMade.current = true
@@ -355,14 +367,14 @@ export const useSecretAttachForm = ({
         if (match?.slug) selectValue(sharedSecretValue(match.slug), false)
         else if (
             canCreate &&
-            (setupReason === "missing" ||
+            (opensMissing ||
                 (projectSecrets.length === 0 &&
                     organizationSecrets.length === 0 &&
                     ownSecrets.length === 0))
         )
             selectValue(NEW_SECRET, false)
         else choiceMade.current = true
-    }, [open, loading, vaultFresh, projectSecrets, organizationSecrets, ownSecrets, setupReason])
+    }, [open, loading, vaultFresh, projectSecrets, organizationSecrets, ownSecrets, opensMissing])
 
     const choice = readSecretChoice(selected)
     const creating = choice.kind === "new"
@@ -429,7 +441,9 @@ export const useSecretAttachForm = ({
             ? !!createController.name.trim() &&
               !!createController.textValue.trim() &&
               !createController.okDisabled
-            : choice.kind !== "none" && !(setupReason && selected === originalValue))
+            : choice.kind !== "none" &&
+              // A secret this form just saved can be attached before the check reads it again.
+              !(setupReason && !createdSecret && selected === originalValue))
 
     const submit = async (): Promise<boolean> => {
         if (!canSubmit) return false
@@ -483,7 +497,12 @@ export const useSecretAttachForm = ({
     return {
         setup:
             setupReason && originalSlug && original
-                ? {reason: setupReason, name: originalSlug, envVar: original.binding.name}
+                ? {
+                      reason: setupReason,
+                      name: originalSlug,
+                      envVar: original.binding.name,
+                      askRole: requirement?.fix?.ask?.role,
+                  }
                 : null,
         entries,
         loading,

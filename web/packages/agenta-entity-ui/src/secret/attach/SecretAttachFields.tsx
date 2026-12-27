@@ -21,6 +21,7 @@ import {ACCOUNT_COPY} from "../../accounts/copy"
 import {OwnerChip} from "../../accounts/OwnerChip"
 import {OwnerField} from "../../accounts/OwnerField"
 import {useProjectName} from "../../accounts/useProjectName"
+import {needsSetupAskText} from "../../DrillInView/SchemaControls/agentTemplate/needsSetupText"
 import {SetupNotice} from "../../DrillInView/SchemaControls/agentTemplate/SetupNotice"
 import {NewSecretButton} from "../../mcpEndpoint/components/NewSecretButton"
 import type {AgentSecretRequestSeed, SecretOwner} from "../agentSecretRules"
@@ -104,6 +105,7 @@ export function SecretAttachFields({
                               })
                             : t("entityUi.needsSetup.secretNotSharedBody")
                     }
+                    ask={needsSetupAskText(form.setup.askRole)}
                 />
             ) : null}
             {request ? (

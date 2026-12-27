@@ -13,7 +13,7 @@ import {
     type ViewTarget,
 } from "@agenta/ui/view-stack"
 import {QueryClient, QueryClientProvider} from "@tanstack/react-query"
-import {createStore, Provider} from "jotai"
+import {createStore, Provider, type PrimitiveAtom} from "jotai"
 import {createRoot, type Root} from "react-dom/client"
 import {afterEach, beforeAll, beforeEach, describe, expect, it, vi} from "vitest"
 
@@ -31,6 +31,8 @@ const {writer, fx} = vi.hoisted(() => ({
         project: [] as Record<string, unknown>[],
         organization: [] as Record<string, unknown>[],
         requirements: null as unknown[] | null,
+        /** Bumped so an open form reads `requirements` again. */
+        requirementsRead: null as unknown as PrimitiveAtom<number>,
         own: [] as Record<string, unknown>[],
         access: "on" as string,
         commits: [] as {revisionId: string; bindings: unknown[]}[],
@@ -87,7 +89,11 @@ vi.mock("@agenta/entities/workflow", async (original) => {
     const workflowId = atom("wf-1")
     const committed = atom(() => fx.committed)
     const overlay = atom(null)
-    const requirements = atom(() => fx.requirements)
+    fx.requirementsRead = atom(0)
+    const requirements = atom((get) => {
+        get(fx.requirementsRead)
+        return fx.requirements
+    })
     return {
         ...actual,
         agentRequirementsAtomFamily: () => requirements,
@@ -179,11 +185,13 @@ const Opener = <P,>({view, params, target}: {view: ViewDef<P>; params: P; target
 
 let root: Root
 let host: HTMLDivElement
+let store: ReturnType<typeof createStore>
 const mount = async (element: ReturnType<typeof createElement>) => {
+    store = createStore()
     await act(async () =>
         root.render(
             <QueryClientProvider client={new QueryClient()}>
-                <Provider store={createStore()}>{element}</Provider>
+                <Provider store={store}>{element}</Provider>
             </QueryClientProvider>,
         ),
     )
@@ -452,6 +460,62 @@ describe("Attach a secret: an attachment that needs setup", () => {
         ])
     })
 
+    /** The needs-setup check answers again under the open form. */
+    const answer = (requirements: unknown[] | null) =>
+        act(async () => {
+            fx.requirements = requirements
+            store.set(fx.requirementsRead, (n) => n + 1)
+        })
+    const valueField = () =>
+        document.querySelector<HTMLTextAreaElement>("#agent-secret-attach-value")!
+
+    it("keeps the typed value while the check runs again", async () => {
+        attached({slug: "cloudflare-token"})
+        fx.requirements = missing()
+        await openIn(secretAttachView, {envVar: "CLOUDFLARE_TOKEN"}, AGENT)
+        await findByText('Add the secret "cloudflare-token"')
+        await change(valueField(), "a-value")
+        await answer(null)
+        await answer(missing())
+        expect(valueField().value).toBe("a-value")
+        expect(saveButton("Save")!.disabled).toBe(false)
+    })
+
+    it("keeps the person's pick when the check answers late", async () => {
+        attached({slug: "cloudflare-token"})
+        await openIn(secretAttachView, {envVar: "CLOUDFLARE_TOKEN"}, AGENT)
+        await findByText("here:Attach a secret")
+        await choose(secretSelect(), "github-bot")
+        await answer(missing())
+        await findByText('Add the secret "cloudflare-token"')
+        expect(secretSelect()!.textContent).toContain("github-bot")
+    })
+
+    it("asks for the value when the check answers late and nothing was changed", async () => {
+        attached({slug: "cloudflare-token"})
+        await openIn(secretAttachView, {envVar: "CLOUDFLARE_TOKEN"}, AGENT)
+        await findByText("here:Attach a secret")
+        await answer(missing())
+        await waitFor(() => expect(valueField()).toBeTruthy())
+        expect(envField().value).toBe("CLOUDFLARE_TOKEN")
+    })
+
+    it("can attach the saved secret again when the first attach fails", async () => {
+        attached({slug: "cloudflare-token"})
+        fx.requirements = missing()
+        fx.commitError = "The agent did not save."
+        await openIn(secretAttachView, {envVar: "CLOUDFLARE_TOKEN"}, AGENT)
+        await findByText('Add the secret "cloudflare-token"')
+        await change(valueField(), "a-value")
+        await click(saveButton("Save"))
+        await waitFor(() => expect(document.body.textContent).toContain("The agent did not save."))
+        fx.commitError = null
+        expect(saveButton("Save")!.disabled).toBe(false)
+        await click(saveButton("Save"))
+        await waitFor(() => expect(fx.commits).toHaveLength(1))
+        expect(fx.saved).toHaveLength(1)
+    })
+
     it("opens on a project secret that is meant for the variable", async () => {
         attached({slug: "cloudflare-token"})
         fx.requirements = missing()
@@ -467,9 +531,13 @@ describe("Attach a secret: an attachment that needs setup", () => {
 
     it("does not save an organization secret that is not shared with the project", async () => {
         attached({slug: "cloudflare-token", namespace: "organization"})
-        fx.requirements = missing("not_shared", "organization")
+        fx.requirements = missing("not_shared", "organization").map((item) => ({
+            ...item,
+            fix: {ask: {role: "organization_admin"}},
+        }))
         await openIn(secretAttachView, {envVar: "CLOUDFLARE_TOKEN"}, AGENT)
         await findByText('"cloudflare-token" is not shared with this project')
+        await findByText("Ask an organization admin to set this up.")
         expect(saveButton("Save")!.disabled).toBe(true)
     })
 

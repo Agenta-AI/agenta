@@ -37,7 +37,7 @@ import {
 import {integrationItemRef, integrationTargetOf, removeIntegrationByRef} from "../itemKinds/tool"
 import {needsReplacement} from "../needsSetup"
 import {needsSetupAskText, needsSetupLabel, needsSetupReasonText} from "../needsSetupText"
-import {SetupNotice} from "../SetupNotice"
+import {PermissionsLater, SetupNotice} from "../SetupNotice"
 import {useAgentConfigWriter} from "../useAgentConfigWriter"
 import {useAgentTools} from "../useAgentTools"
 
@@ -174,7 +174,7 @@ const IntegrationViewBody = ({params, target, nav}: ViewProps<IntegrationViewPar
             connection.slug === connectionSlug,
     )
     const reconnect =
-        requirement?.reason === "needs_sign_in" && savedConnection && !writer.readOnly
+        requirement?.fix?.can_sign_in && savedConnection
             ? () => void refresh(savedConnection)
             : undefined
     const eachPerson = row.entry?.accountSource === USER_ACCOUNT_SOURCE
@@ -254,14 +254,7 @@ const IntegrationViewBody = ({params, target, nav}: ViewProps<IntegrationViewPar
                             ask={needsSetupAskText(setup.fix?.ask?.role)}
                         />
                         {accountPart}
-                        <div className="flex flex-col gap-1">
-                            <span className="text-label font-semibold leading-5 text-foreground">
-                                {t("entityUi.needsSetup.permissionsLater")}
-                            </span>
-                            <span className="text-meta leading-[18px] text-muted-foreground">
-                                {t("entityUi.needsSetup.permissionsLaterNote", {name})}
-                            </span>
-                        </div>
+                        <PermissionsLater name={name} />
                     </div>
                 ) : row.entry?.permissions ? (
                     <IntegrationDrawerBody

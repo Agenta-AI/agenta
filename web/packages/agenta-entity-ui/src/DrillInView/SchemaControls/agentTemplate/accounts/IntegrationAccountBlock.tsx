@@ -102,6 +102,7 @@ export function IntegrationAccountBlock({
         !projectConnections.some(
             (connection) => connection.slug === entry.connection && isConnectionActive(connection),
         )
+    const current = useMemo(() => (gone ? {...entry, connection: ""} : entry), [gone, entry])
     const shared = useMemo(
         () =>
             sharedAccountOptions(
@@ -111,10 +112,10 @@ export function IntegrationAccountBlock({
                         isConnectionActive(connection) &&
                         (isConnectionValid(connection) || connection.slug === entry.connection),
                 ),
-                gone ? {...entry, connection: ""} : entry,
+                current,
                 usedBySiblings,
             ),
-        [projectConnections, entry, gone, usedBySiblings],
+        [projectConnections, entry.connection, current, usedBySiblings],
     )
     // An integration holds at most one per-person entry.
     const personalTaken = siblings.some((sibling) => sibling.accountSource === USER_ACCOUNT_SOURCE)
@@ -123,7 +124,7 @@ export function IntegrationAccountBlock({
     const onlySharedPicked = shared.length === 1 && shared[0].slug === entry.connection
 
     const pickSource = (next: string) => {
-        const pick = accountSourcePick(next, gone ? {connection: ""} : entry, shared)
+        const pick = accountSourcePick(next, current, shared)
         if ("write" in pick) onChange(pick.write)
         else onConnect(pick.connect)
     }
@@ -189,7 +190,7 @@ export function IntegrationAccountBlock({
                         </EmptyAccountBox>
                     ) : (
                         <AccountSelect
-                            value={gone ? "" : entry.connection}
+                            value={current.connection}
                             placeholder={t("entityUi.needsSetup.chooseAccount")}
                             options={shared.map((option) => ({
                                 value: option.slug,

@@ -4,6 +4,8 @@
  */
 import type {ReactNode} from "react"
 
+import {useT} from "@agenta/i18n"
+import needsSetupCatalog from "@agenta/i18n/catalogs/entityUi.needsSetup"
 import {Warning} from "@phosphor-icons/react"
 
 export interface SetupNoticeProps {
@@ -32,6 +34,21 @@ export function SetupNotice({title, body, ask, action}: SetupNoticeProps) {
                 ) : null}
                 {action ? <div className="mt-1 flex">{action}</div> : null}
             </div>
+        </div>
+    )
+}
+
+/** Stands in for the tool permissions while there is no account or server to run the tools. */
+export function PermissionsLater({name}: {name: string}) {
+    const t = useT(needsSetupCatalog)
+    return (
+        <div className="flex flex-col gap-1">
+            <span className="text-label font-semibold leading-5 text-foreground">
+                {t("entityUi.needsSetup.permissionsLater")}
+            </span>
+            <span className="text-meta leading-[18px] text-muted-foreground">
+                {t("entityUi.needsSetup.permissionsLaterNote", {name})}
+            </span>
         </div>
     )
 }
