@@ -2906,7 +2906,7 @@
       "trigger_description": "Run manually whenever you want a fresh, research-backed job shortlist.",
       "seed_message": "Build a job-hunt research assistant that finds matching openings, verifies them, researches the companies, and saves a dated report.",
       "builder_message": "Build a job-hunt research assistant that finds matching openings, verifies them, researches the companies, and saves a dated report.",
-      "model": "gpt-5",
+      "model": "gpt-5.6-luna",
       "tools_summary": "2 Telegram tools",
       "connections": [
         {
@@ -3004,7 +3004,7 @@
       "trigger_description": "Start in chat or send a saved editorial-workspace request. No schedules are active by default.",
       "seed_message": "Build an SEO content agent that researches my website, recommends a small content plan, and drafts approved briefs.",
       "builder_message": "Build an SEO content agent that researches my website, recommends a small content plan, and drafts approved briefs.",
-      "model": "gpt-5",
+      "model": "gpt-5.6-luna",
       "tools_summary": "1 Composio Search + 1 Context.dev + 1 Peec + 1 fal.ai + 1 Google Search Console + 1 Browserbase tools",
       "connections": [
         {
