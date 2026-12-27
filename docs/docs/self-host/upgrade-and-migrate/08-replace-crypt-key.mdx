@@ -8,6 +8,8 @@ This page shows how to replace `AGENTA_CRYPT_KEY` on a self-hosted Agenta instan
 
 Agenta uses this key to protect the stored secrets: LLM provider keys, custom secrets, channel and MCP sign-ins, and webhook secrets. After the key changes, Agenta cannot read them until the `replace` command has encrypted them again. The command does not change `AGENTA_CRYPT_KEY` itself. You change the value first, and the command opens the secrets with the former value.
 
+The `replace` command is not in older versions of Agenta. If your version stops with `No module named entrypoints.secret_data_keys`, upgrade first. If the key is unset, blank, or `replace-me`, newer versions do not start. In this case, follow [these steps](/self-host/upgrade-and-migrate/upgrading#upgrading-placeholder-auth-and-crypt-keys) before the upgrade.
+
 :::warning
 If someone else may know the old key, they may also know the stored secrets. After the change, replace each provider key at its provider and enter the new one in Agenta. The new encryption key does not protect a secret that is already known.
 :::
@@ -52,7 +54,7 @@ COMPOSE="docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml --en
 3. Put the former key in a variable of your shell. The command asks for the value, so that it does not get into the shell history.
 
    ```bash
-   read -rsp "Former AGENTA_CRYPT_KEY: " AGENTA_CRYPT_KEY_FORMER && export AGENTA_CRYPT_KEY_FORMER
+   IFS= read -rsp "Former AGENTA_CRYPT_KEY: " AGENTA_CRYPT_KEY_FORMER && export AGENTA_CRYPT_KEY_FORMER
    ```
 
 4. Set the new key. Generate a value with `openssl rand -hex 32` and set `AGENTA_CRYPT_KEY` to it in your env file.
@@ -203,7 +205,7 @@ DELETE FROM secrets WHERE id IN ('019d952f-0000-0000-0000-000000000000');
 **The command shows `The settings do not accept the master key`.**
 Nothing changed for this organization, and its secrets are not lost. Do not delete them before you have checked these causes:
 
-- You use KMS, and `AGENTA_SECRETS_LOCAL_KEY_ALLOWED` is not `true`. Then the command does not accept a data key that `AGENTA_CRYPT_KEY` protects, even if the key is right. Set it to `true` only for this move, and remove it afterwards.
+- You use KMS, and `AGENTA_SECRETS_LOCAL_KEY_ALLOWED` is not `true`. Then the command does not accept a data key that `AGENTA_CRYPT_KEY` protects, even if the key is right. If all secrets had already moved to KMS, first find out where this data key comes from. Set it to `true` only for this move, and remove it afterwards.
 - `AGENTA_CRYPT_KEY_FORMER` is wrong. Correct it, and run the command again.
 - The data key still uses a key from an earlier change. Run the command again with that key in `AGENTA_CRYPT_KEY_FORMER`. If you no longer have it, nobody can read these secrets. Delete them with the SQL in the next entry.
 

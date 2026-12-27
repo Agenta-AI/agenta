@@ -375,7 +375,7 @@ If either key is unset, blank, or `replace-me`, follow these steps before you up
 5. If `AGENTA_CRYPT_KEY` changed, restart the agent runs that were running and start again any OAuth connection that was not finished. Ask users to reload open agent app pages, because their folder access tokens use the old key and fail until the page reloads.
 6. If a script calls the `/admin/` endpoints with `Authorization: Access <AGENTA_AUTH_KEY>`, update it to use the new `AGENTA_AUTH_KEY`.
 
-After the upgrade, keep `AGENTA_CRYPT_KEY` stable. For a later change, do not use the SQL above. It cannot read secrets that have a [data key](/self-host/reference/configuration#stored-secrets). Follow [Replace the encryption key](/self-host/upgrade-and-migrate/replace-crypt-key) instead.
+After the upgrade, keep `AGENTA_CRYPT_KEY` stable. For a later change, do not use the script above. It is only for installs without [data keys](/self-host/reference/configuration#stored-secrets). It stops at the first secret that has a data key, and it does not change the data keys. Follow [Replace the encryption key](/self-host/upgrade-and-migrate/replace-crypt-key) instead.
 
 :::note
 In the Enterprise edition, `AGENTA_CRYPT_KEY` also keys the hashes of deleted accounts. These hashes cannot be re-keyed. After a change of the key, the signup credit wait period starts again for accounts that were deleted before the change.

@@ -183,8 +183,9 @@ Docker Compose and Kubernetes.
   in Agenta, run the command again, and enter the secret again. During a change of `AGENTA_CRYPT_KEY`,
   follow [these steps](/self-host/upgrade-and-migrate/replace-crypt-key#troubleshooting) instead.
 - With KMS and without `AGENTA_SECRETS_LOCAL_KEY_ALLOWED=true`, each secret in the old format stops the
-  move of its organization. Run `status` first, which works without this setting. Find out where the
-  secrets come from. Set it to `true` only to move secrets that you expect, and remove it after the move.
+  move of its organization. Run `status` first. It works without this setting as
+  soon as KMS protects a data key. Find out where the secrets come from. Set it to `true` only to move
+  secrets that you expect, and remove it after the move.
 - `replace` does not change `AGENTA_CRYPT_KEY`. After you change that value, give the command the former
   one in `AGENTA_CRYPT_KEY_FORMER`. See
   [Replace the encryption key](/self-host/upgrade-and-migrate/replace-crypt-key).
