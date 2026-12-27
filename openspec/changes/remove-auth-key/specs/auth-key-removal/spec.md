@@ -53,20 +53,32 @@ The API and the workers SHALL sign every secret token with `AGENTA_SECRET_TOKEN_
 Compose, Helm and Railway SHALL give `AGENTA_AUTH_KEY` to no container. The runner SHALL still refuse to pass a credential with that name to a sandbox.
 
 #### Scenario: Helm values that still set it
-- **WHEN** the values set `agenta.authKey`
-- **THEN** the chart refuses to render
+- **WHEN** `agenta.authKey`, or its older name `secrets.agentaAuthKey`, has a value, from a values file or from the saved values of the release
+- **THEN** the chart refuses to render, and the message says how to remove it and does not show the value
+
+#### Scenario: Helm values that empty it
+- **WHEN** `agenta.authKey` is empty or null
+- **THEN** the chart renders
+
+#### Scenario: An upgrade with run.sh of a release that saved it
+- **WHEN** an operator runs `hosting/kubernetes/run.sh` on a release whose saved values hold `agenta.authKey`
+- **THEN** the upgrade empties that value, keeps the other values of the release and saves no old default as a value of the operator
+
+#### Scenario: An upgrade with run.sh and a leftover in a values file
+- **WHEN** the operator's own values file still sets the key
+- **THEN** the chart refuses the upgrade
 
 #### Scenario: A Railway environment that still has it
 - **WHEN** `configure.sh` or the preview script runs on an environment whose services have the variable
-- **THEN** the script removes it from each service
+- **THEN** the script empties or removes it on each service, and starts no deploy of an image that needs it
 
 ### Requirement: The bundled database reads its own password only
-The chart SHALL set `postgresql.auth.usePasswordFiles` to `false` by default, and SHALL refuse to render when the bundled PostgreSQL would mount the Secret that `secrets.existingSecret` names.
+The chart SHALL set `postgresql.auth.usePasswordFiles` to `false` by default, and SHALL refuse `true` when the database uses the platform Secret or the Secret of the admin key.
 
 #### Scenario: A shared Secret and password files
 - **WHEN** `secrets.existingSecret` and `global.postgresql.auth.existingSecret` name the same Secret, the bundled PostgreSQL is on, and `postgresql.auth.usePasswordFiles` is `true`
 - **THEN** the chart refuses to render, and the message names the setting
 
 #### Scenario: A Secret of its own
-- **WHEN** `global.postgresql.auth.existingSecret` names another Secret than `secrets.existingSecret`
+- **WHEN** `global.postgresql.auth.existingSecret` names neither the platform Secret nor the Secret of the admin key
 - **THEN** the chart renders with either value of the setting

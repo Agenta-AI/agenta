@@ -27,8 +27,28 @@ The Compose files give each container only the names on its list, and the old na
 lists. So a leftover line in an env file reaches no container and has no effect. `run.sh`
 checks the env file before it stops the old containers, and it refuses the leftover there.
 
-The chart no longer has `agenta.authKey`, and its schema refuses unknown names in `agenta`.
-So `helm upgrade` stops before it changes anything.
+The chart no longer reads `agenta.authKey`. Its schema refuses unknown names in `agenta`, but
+that error does not say what to do. So the schema still accepts this one name, and a template
+refuses any value that is not empty. The template checks `secrets.agentaAuthKey` too, the name
+from before v0.100.3. The message says to delete it, and which option empties a saved value.
+`helm upgrade` stops before it changes anything.
+
+A release that was installed with the old key keeps it in its saved values. `helm upgrade
+--reuse-values` puts the saved value back even when the command sets it to null, but an empty
+value replaces it. So `hosting/kubernetes/run.sh` keeps that option and passes an empty value
+in a file of its own. The file comes before the operator's files, so a key that is still in one
+of them is refused. The release then saves an empty `agenta.authKey` and an empty
+`secrets.agentaAuthKey`. Its other saved values stay as they were, and no saved value is
+written to a file. `--reset-then-reuse-values` is not used, because it loads every new default,
+and a new default can move the bundled PostgreSQL to a new major version.
+
+### Railway empties the key
+
+The images that run before the upgrade can need the key until the new ones are deployed. The
+Railway API can store a variable without a deploy, but its delete has no such option. So
+`configure.sh` and the preview script store an empty value, and `configure.sh` does it as its
+last step. An empty value counts as not set. Both read the variables again and stop when the
+old value is still there or is sealed.
 
 ### The public port answers 404 for every admin path
 
@@ -59,16 +79,21 @@ the field is removed, and old and new containers that run side by side do not de
 
 The PostgreSQL subchart mounts its whole Secret as files by default. With
 `secrets.existingSecret` that is the shared Secret with the keys of the platform. The default
-becomes `usePasswordFiles: false`, so the pod reads only `POSTGRES_PASSWORD`. The chart
+becomes `usePasswordFiles: false`, so the pod reads only `POSTGRES_PASSWORD`. An upgrade with
+`run.sh` or `--reuse-values` keeps the old setting until the operator sets the new one. The chart
 refuses a render in which the database would still mount the shared Secret. Two setups pass: the
-setting is `false`, or `global.postgresql.auth.existingSecret` names another Secret.
+setting is `false`, or `global.postgresql.auth.existingSecret` names another Secret. The Secret
+of the admin key and the Secret that the chart makes count like the shared one.
 
 ## Risks / Trade-offs
 
 - **An operator script still calls the public port.** It gets 404. Before the deploy, the
   access log shows such calls as `credential_kind=auth_key`.
-- **A run on the old key is still in progress.** Its next call is refused. A run credential
-  lives at most 12 hours by default, so the release before must have run for that time.
+- **A run on the old key is still active.** Its next call is refused, and the run is closed
+  after about one minute. Its session cannot continue, so the user must start a new one.
+  Sessions that were idle or waited for an approval continue. An approval in a child session of
+  such a run has no effect; a new message in that child session works. A run credential lives at
+  most 12 hours by default, so nobody is affected when the release before has run for that time.
 - **A rollback needs the old key again.** The release before does not start without it. With
   Helm, `helm rollback` does not run the hook that writes the Secret, so the old pods would
   not find the key. Go back with `helm upgrade`, the old chart and the old values.
