@@ -79,6 +79,18 @@ webMobile:
 
 Do not use `agenta.apiInternalUrl` for this, because it also moves the runner and the cron jobs to the public address. A value in `envFrom` has no effect, because Kubernetes uses the chart's entry first.
 
+## Data keys for stored secrets {#upgrading-data-keys}
+
+Agenta can encrypt the stored secrets of each organization with a data key of its own. The upgrade to the first version with this feature needs no action and changes no stored secret. To use data keys, or to protect them with Google Cloud KMS, see [Encryption of stored secrets](/self-host/reference/configuration#stored-secrets).
+
+### Go back to a version without data keys {#downgrading-data-keys}
+
+If you never ran the `replace` command, you can skip these steps. Otherwise an older version cannot read the secrets that have a data key. Restore the old format before you install the older version:
+
+1. If you use KMS, first follow [Stop using KMS](/self-host/deploy/encrypt-secrets-with-kms#stop).
+2. [Run the command](/self-host/deploy/encrypt-secrets-with-kms#run-the-command) `restore-old-format`.
+3. Run `status`. It must show `0` secrets in the new format.
+
 ## Upgrading past 0.133.9 with Helm: network policies between the pods {#upgrading-helm-network-policies}
 
 This applies to Helm installs. The services pod no longer waits for PostgreSQL and Redis before it starts, because it does not use them. If `networkPolicy.enabled` is off, which is the default, no policy changes. Two checks stop the render with the policies off too: the check of the entries in `networkPolicy.extraIngressFrom`, described below, and the check that `api.port` and `api.privatePort` differ. The second one now also finds equal ports in different notations, such as `"8001 "` with a space at the end.
@@ -303,7 +315,7 @@ If either key is unset, blank, or `replace-me`, follow these steps before you up
 5. If `AGENTA_CRYPT_KEY` changed, restart the agent runs that were running and start again any OAuth connection that was not finished. Ask users to reload open agent app pages, because their folder access tokens use the old key and fail until the page reloads.
 6. If a script calls the `/admin/` endpoints with `Authorization: Access <AGENTA_AUTH_KEY>`, update it to use the new `AGENTA_AUTH_KEY`.
 
-After the upgrade, keep `AGENTA_CRYPT_KEY` stable. A later change needs the same re-encryption step.
+After the upgrade, keep `AGENTA_CRYPT_KEY` stable. For a later change, do not use the SQL above. It cannot read secrets that have a [data key](/self-host/reference/configuration#stored-secrets). Follow [Replace the encryption key](/self-host/upgrade-and-migrate/replace-crypt-key) instead.
 
 :::note
 In the Enterprise edition, `AGENTA_CRYPT_KEY` also keys the hashes of deleted accounts. These hashes cannot be re-keyed. After a change of the key, the signup credit wait period starts again for accounts that were deleted before the change.
