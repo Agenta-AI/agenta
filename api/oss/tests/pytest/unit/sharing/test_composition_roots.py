@@ -6,6 +6,7 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
@@ -142,6 +143,7 @@ def run_process_startup(process: str) -> None:
         worker.warn_deprecated_env_vars = lambda: None
         worker.validate_required_env_vars = lambda: None
         worker.bootstrap_entitlements_services = lambda: None
+        worker.check_data_keys = AsyncMock()
         try:
             asyncio.run(worker.main_async())
         except _StartupDone:
