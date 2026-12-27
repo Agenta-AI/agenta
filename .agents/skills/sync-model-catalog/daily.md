@@ -131,7 +131,7 @@ changed. After a run that ends with `error`, only the branch rule below can reso
 | --- | --- |
 | `held_price` | Today's `catalog-changes.json` does not list the model in `held_prices`. |
 | `price_check` | Today's generated catalog has no such model, or its input and output prices are not below its cache-read price. |
-| `model_removed` | Today's generated catalog lists the model again (not retired), or no model list file names it any more (in any spelling, also an OpenAI id without `openai/`). |
+| `model_removed` | Today's generated catalog lists the model again (not retired), or no model list file names it any more (in any spelling, also an OpenAI id without `openai/`). An id that is only in `retired_llm_models` (`assets.py`) counts as removed. |
 | `unplaced_family` | Today's `proposal.json` checked every provider and does not list the model in `unplaced`. |
 | `harness_update_pending` | Today's `harness.json` has no `errors` and no `pending` entry for that package and version. |
 | `harness_update_failed` | Today's `harness.json` has no `errors` and no `updates_needed` or `pending` entry for that package and version. |
