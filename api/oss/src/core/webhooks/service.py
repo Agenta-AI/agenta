@@ -1,7 +1,7 @@
 import secrets
 import string
 from datetime import datetime, timezone
-from typing import List, Optional, Union
+from typing import Any, List, Optional, Union
 from uuid import UUID
 
 import httpx
@@ -41,9 +41,9 @@ from oss.src.core.webhooks.types import (
 from oss.src.core.webhooks.interfaces import WebhooksDAOInterface
 from oss.src.core.webhooks.exceptions import (
     WebhookAuthorizationSecretRequiredError,
+    WebhookSecretNotReadableError,
     WebhookSubscriptionNotFoundError,
 )
-from oss.src.utils.crypting import encrypt
 from oss.src.utils.logging import get_module_logger
 
 log = get_module_logger(__name__)
@@ -52,6 +52,9 @@ log = get_module_logger(__name__)
 def _check_authorization_destination(
     existing: WebhookSubscription,
     subscription: Union[WebhookSubscriptionCreate, WebhookSubscriptionEdit],
+    *,
+    project_id: UUID,
+    user_id: UUID,
 ) -> None:
     # Only authorization mode sends the raw value to the receiver.
     if (
@@ -63,6 +66,10 @@ def _check_authorization_destination(
             or existing.data.url != subscription.data.url
         )
     ):
+        log.warning(
+            f"[WEBHOOKS] Refused, a new authorization destination needs a secret "
+            f"project={project_id} subscription={existing.id} user={user_id}"
+        )
         raise WebhookAuthorizationSecretRequiredError(
             message="Enter a secret to authorize this webhook destination."
         )
@@ -82,38 +89,6 @@ class WebhooksService:
         alphabet = string.ascii_letters + string.digits
 
         return "".join(secrets.choice(alphabet) for _ in range(32))
-
-    async def _resolve_secret(
-        self,
-        *,
-        project_id: UUID,
-        #
-        secret_id: UUID,
-    ) -> Optional[str]:
-        """Fetch a subscription's signing secret from the vault."""
-        try:
-            secret_dto = await self.vault_service.get_secret_by_id(
-                secret_id=secret_id,
-                project_id=project_id,
-            )
-
-            if secret_dto is None:
-                log.warning(f"Webhook secret {secret_id} not found in vault")
-
-                return None
-
-            key = secret_dto.data.provider.key
-
-            if not key:
-                log.warning(f"Webhook secret {secret_id} has no key value")
-                return None
-
-            return key
-
-        except Exception as e:
-            log.warning(f"Failed to resolve webhook secret {secret_id}: {e}")
-
-            return None
 
     def _with_secret(
         self,
@@ -196,22 +171,33 @@ class WebhooksService:
         existing = None
 
         if subscription_id is not None:
-            existing = await self.dao.fetch_subscription(
-                project_id=project_id,
-                subscription_id=subscription_id,
+            fetch = (
+                self.dao.fetch_subscription
+                if secret_value
+                else self.dao.fetch_subscription_with_secret
             )
+            try:
+                existing = await fetch(
+                    project_id=project_id,
+                    subscription_id=subscription_id,
+                )
+            except WebhookSecretNotReadableError as error:
+                log.error(
+                    f"[WEBHOOKS] Test delivery refused, the secret does not open "
+                    f"project={project_id} subscription={subscription_id} "
+                    f"user={user_id} temporary={error.temporary}"
+                )
+                raise
 
             if existing is None:
                 raise WebhookSubscriptionNotFoundError(
                     subscription_id=str(subscription_id),
                 )
 
-            _check_authorization_destination(existing, subscription)
-            if not secret_value and existing.secret_id:
-                secret_value = await self._resolve_secret(
-                    project_id=project_id,
-                    secret_id=existing.secret_id,
-                )
+            _check_authorization_destination(
+                existing, subscription, project_id=project_id, user_id=user_id
+            )
+            secret_value = secret_value or existing.secret
 
         # Reads mask the header values; a test of a stored row keeps its values, under
         # the same address only. A test of a draft has none, so a mask is refused.
@@ -277,7 +263,7 @@ class WebhooksService:
                 auth_mode=auth_mode,
                 event=event,
                 subscription=subscription_context,
-                encrypted_secret=encrypt(secret_value),
+                signing_secret=secret_value,
             )
         except PreparedWebhookRequestError as exc:
             return await _finalize_delivery(
@@ -403,13 +389,48 @@ class WebhooksService:
         if existing is None:
             return None
 
-        _check_authorization_destination(existing, subscription)
-        # Reads mask the header values; a form sends the masks back to keep the values.
-        subscription = restore_data_header_values(subscription, stored=existing)
+        def resolve_edit(
+            stored: WebhookSubscription,
+            requested: WebhookSubscriptionEdit,
+        ) -> WebhookSubscriptionEdit:
+            _check_authorization_destination(
+                stored, requested, project_id=project_id, user_id=user_id
+            )
+            # Reads mask the header values; a form sends the masks back to keep the values.
+            return restore_data_header_values(requested, stored=stored)
 
-        secret_id = None
+        if subscription.secret is None:
+            return await self.dao.edit_subscription(
+                project_id=project_id,
+                user_id=user_id,
+                subscription=subscription,
+                resolve_edit=resolve_edit,
+            )
 
-        if subscription.secret is not None:
+        result: Optional[WebhookSubscription] = None
+
+        async def edit_with_secret(session: Any, secret_id: UUID) -> None:
+            # In the transaction of the secret, so a delivery reads the former address with
+            # the former secret or the new address with the new secret, never a mix.
+            nonlocal result
+            result = await self.dao.edit_subscription(
+                project_id=project_id,
+                user_id=user_id,
+                subscription=subscription,
+                secret_id=secret_id,
+                resolve_edit=resolve_edit,
+                session=session,
+            )
+            if result is None:
+                raise WebhookSubscriptionNotFoundError(
+                    subscription_id=str(subscription.id),
+                )
+
+        provider = WebhookProviderDTO(
+            provider=WebhookProviderSettingsDTO(key=subscription.secret),
+        )
+
+        try:
             if existing.secret_id is not None:
                 await self.vault_service.update_secret(
                     secret_id=existing.secret_id,
@@ -417,16 +438,15 @@ class WebhooksService:
                     update_secret_dto=UpdateSecretDTO(
                         secret=UpdateSecretPayloadDTO(
                             kind=SecretKind.WEBHOOK_PROVIDER,
-                            data=WebhookProviderDTO(
-                                provider=WebhookProviderSettingsDTO(
-                                    key=subscription.secret,
-                                ),
-                            ),
+                            data=provider,
                         ),
                     ),
+                    also_write=edit_with_secret,
                 )
-            else:
-                secret_dto = await self.vault_service.create_secret(
+
+            if result is None:
+                # No secret yet, or it was deleted since the read above.
+                await self.vault_service.create_secret(
                     project_id=project_id,
                     create_secret_dto=CreateSecretDTO(
                         header={
@@ -435,36 +455,21 @@ class WebhooksService:
                         },
                         secret=SecretDTO(
                             kind=SecretKind.WEBHOOK_PROVIDER,
-                            data=WebhookProviderDTO(
-                                provider=WebhookProviderSettingsDTO(
-                                    key=subscription.secret,
-                                ),
-                            ),
+                            data=provider,
                         ),
                         # Same as the create path; the edit response returns the value.
                         write_only=False,
                     ),
+                    also_write=edit_with_secret,
                 )
-                secret_id = secret_dto.id
-
-        result = await self.dao.edit_subscription(
-            project_id=project_id,
-            user_id=user_id,
-            subscription=subscription,
-            secret_id=secret_id,
-        )
-
-        if result is None:
+        except WebhookSubscriptionNotFoundError:
             return None
 
-        if subscription.secret is not None:
-            # The caller's own new value, returned once like on create.
-            return self._with_secret(
-                subscription=result,
-                secret=subscription.secret,
-            )
-
-        return result
+        # The caller's own new value, returned once like on create.
+        return self._with_secret(
+            subscription=result,
+            secret=subscription.secret,
+        )
 
     async def delete_subscription(
         self,

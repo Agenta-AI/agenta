@@ -41,7 +41,7 @@ from oss.src.core.secrets.enums import (
     SecretAvailability,
     SecretOwnerKind,
 )
-from oss.src.core.secrets.interfaces import SecretsDAOInterface
+from oss.src.core.secrets.interfaces import AlsoWrite, SecretsDAOInterface
 from oss.src.core.secrets.managed import SecretManagementDTO
 from oss.src.core.secrets.types import (
     ProjectNotInOrganization,
@@ -209,6 +209,7 @@ class SecretsDAO(SecretsDAOInterface):
         availability: Optional[SecretAvailability] = None,
         project_ids: Sequence[UUID] = (),
         user_id: Optional[UUID] = None,
+        also_write: Optional[AlsoWrite] = None,
     ) -> SecretResponseDTO:
         """`availability` set is the shareable create: an organization connection with its
         selected projects, answered with them."""
@@ -242,6 +243,9 @@ class SecretsDAO(SecretsDAOInterface):
                         project_ids=selected,
                         user_id=user_id,
                     )
+                if also_write is not None:
+                    await session.flush()
+                    await also_write(session, secrets_dbe.id)
                 await session.commit()
         except DBAPIError as error:
             raise _conflict_from(
@@ -331,6 +335,7 @@ class SecretsDAO(SecretsDAOInterface):
             Callable[[SecretResponseDTO, UpdateSecretDTO], Optional[UpdateSecretDTO]]
         ] = None,
         shareable: bool = False,
+        also_write: Optional[AlsoWrite] = None,
     ) -> Optional[SecretResponseDTO]:
         try:
             async with self.engine.session() as session:
@@ -342,6 +347,7 @@ class SecretsDAO(SecretsDAOInterface):
                     user_id=user_id,
                     resolve_update=resolve_update,
                     shareable=shareable,
+                    also_write=also_write,
                 )
         except DBAPIError as error:
             raise _conflict_from(error) from None
@@ -375,6 +381,7 @@ class SecretsDAO(SecretsDAOInterface):
         user_id: Optional[UUID],
         resolve_update,
         shareable: bool = False,
+        also_write: Optional[AlsoWrite] = None,
     ) -> Optional[SecretResponseDTO]:
         # FOR UPDATE lets the domain resolver apply immutable policy and carry-over
         # against the latest committed row before this transaction persists the update.
@@ -408,6 +415,9 @@ class SecretsDAO(SecretsDAOInterface):
             update_secret_dto=update_secret_dto,
             user_id=user_id,
         )
+
+        if also_write is not None:
+            await also_write(session, secrets_dbe.id)
 
         await session.commit()
         await session.refresh(secrets_dbe)

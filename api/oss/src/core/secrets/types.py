@@ -230,3 +230,20 @@ class PersonalSecretKindNotSupported(SecretsError):
     def __init__(self, kind):
         self.kind = getattr(kind, "value", kind)
         super().__init__("You can only add custom secrets to your own accounts.")
+
+
+class SecretNotReadable(SecretsError):
+    """A stored value exists, but it does not open. Never the same as "no secret"."""
+
+    def __init__(self, message: str = "The stored credential could not be opened."):
+        super().__init__(message)
+
+
+class SecretTemporarilyNotReadable(SecretNotReadable):
+    """A stored value cannot be opened right now. A later try can succeed."""
+
+    def __init__(
+        self,
+        message: str = "The stored credential could not be opened right now.",
+    ):
+        super().__init__(message)
