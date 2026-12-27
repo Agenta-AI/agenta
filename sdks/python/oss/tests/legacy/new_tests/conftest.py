@@ -39,8 +39,6 @@ def sample_testset_endpoint_json():
 
 
 # Set global variables
-AGENTA_SECRET_KEY = os.getenv("_SECRET_KEY", "AGENTA_AUTH_KEY")
-AGENTA_SECRET_ARN = os.getenv("AGENTA_AUTH_KEY_SECRET_ARN", None)
 AGENTA_HOST = os.getenv("AGENTA_HOST", "http://localhost")
 API_BASE_URL = f"{AGENTA_HOST}/api/"
 API_KEYS_MAPPING = {

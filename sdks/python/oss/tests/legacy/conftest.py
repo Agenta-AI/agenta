@@ -10,7 +10,6 @@ from dotenv import load_dotenv
 load_dotenv("../.env")
 
 # Set global variables
-AGENTA_SECRET_ARN = os.environ.get("AGENTA_AUTH_KEY_SECRET_ARN", None)
 AGENTA_HOST = os.environ.get("AGENTA_HOST", "http://localhost")
 API_BASE_URL = f"{AGENTA_HOST}/api/"
 
