@@ -17,6 +17,7 @@ import sys
 from typing import List, Optional, Sequence
 from uuid import UUID
 
+from asyncpg import PostgresError
 from sqlalchemy.exc import DBAPIError
 
 from oss.src.core.secrets.data_keys import create_data_key_ring
@@ -189,10 +190,13 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         return asyncio.run(_main(args))
     except (MasterKeyMisconfigured, SecretStorageError) as error:
         print(f"Stopped: {error}", file=sys.stderr)
-    except DBAPIError as error:
-        # Only the type: the driver error quotes the statement and its parameters.
-        name = type(error.orig).__name__
-        print(f"Stopped: the database gave an error ({name})", file=sys.stderr)
+    except (DBAPIError, PostgresError, OSError) as error:
+        # Only the type: a driver error can quote the statement and its parameters.
+        name = type(getattr(error, "orig", None) or error).__name__
+        print(
+            f"Stopped: the database gave an error or did not answer ({name})",
+            file=sys.stderr,
+        )
     return 1
 
 

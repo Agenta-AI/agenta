@@ -85,11 +85,11 @@ Agenta can encrypt the stored secrets of each organization with a data key of it
 
 ### Go back to a version without data keys {#downgrading-data-keys}
 
-An older version cannot read the secrets that have a data key. Restore the old format before you install the older version. If you never ran the `replace` command, start with step 4.
+An older version cannot read the secrets that have a data key. Restore the old format before you install the older version:
 
-1. If you use KMS, first follow [Stop using KMS](/self-host/deploy/encrypt-secrets-with-kms#stop).
-2. [Run the command](/self-host/deploy/encrypt-secrets-with-kms#run-the-command) `restore-old-format`.
-3. Run `status`. It must show `0` secrets in the new format.
+1. [Run the command](/self-host/deploy/encrypt-secrets-with-kms#run-the-command) `status`. If it shows `Data keys: 0`, continue with step 4.
+2. If you use KMS, follow [Stop using KMS](/self-host/deploy/encrypt-secrets-with-kms#stop).
+3. Run `restore-old-format`, and then `status` again. It must show `Data keys: 0`.
 4. Set `ALEMBIC_AUTO_MIGRATIONS=false` in your env file (Helm: `alembic.autoMigrations: false`), and install the older version. Its migration job does not know the newer database schema and would fail. The schema can stay, because the older version ignores it.
 5. Remove the setting when you upgrade again.
 

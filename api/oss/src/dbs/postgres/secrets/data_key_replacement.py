@@ -269,6 +269,11 @@ class DataKeyReplacement:
                 values = await self._open(connection, organization_id, rows, old=old)
                 unreadable = [row.id for row in rows if row.id not in values]
                 if rows and not values:
+                    log_refusal(
+                        "none of the secrets of the organization opens",
+                        organization_id=organization_id,
+                        secret_ids=unreadable,
+                    )
                     raise ReplacementNotFinished(
                         "None of its secrets opens. Check AGENTA_CRYPT_KEY. Secrets: "
                         f"{_names(unreadable)}"
@@ -406,6 +411,11 @@ class DataKeyReplacement:
                 wrapped.wrapped_key,
                 wrapped.master_key_name,
             ):
+                log_refusal(
+                    "the stored data key differs from the new one",
+                    organization_id=organization_id,
+                    data_key_id=wrapped.id,
+                )
                 raise ReplacementNotFinished("The stored data key differs.")
             stored = {}
             for row in written:
@@ -419,6 +429,11 @@ class DataKeyReplacement:
                     continue
         wrong: Set[UUID] = {id for id in values if stored.get(id) != values[id]}
         if wrong:
+            log_refusal(
+                "the stored values differ from the values that were read",
+                organization_id=organization_id,
+                secret_ids=sorted(wrong),
+            )
             raise ReplacementNotFinished(
                 "The check after the encryption failed, so nothing was saved. Secrets: "
                 f"{_names(sorted(wrong))}"

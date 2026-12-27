@@ -147,7 +147,6 @@ The commands use the namespace `agenta`, the release name `agenta`, and the bund
    ```bash
    helm upgrade agenta hosting/kubernetes/helm -n agenta -f my-values.yaml
    kubectl -n agenta rollout status deploy/agenta-api
-   kubectl -n agenta delete secret agenta-former-crypt-key
    ```
 
    Use the same chart source and values files as in your normal `helm upgrade` command.
@@ -158,7 +157,11 @@ The commands use the namespace `agenta`, the release name `agenta`, and the bund
 2. Ask users to reload open agent app pages. Their folder access tokens use the former key and fail until the page reloads.
 3. If someone else may know the former key, replace the stored secrets: LLM provider keys and custom providers, custom secrets, channel connections, MCP server sign-ins and webhooks. Get a new value at each provider first.
 
-Keep the former key as long as you keep the backup. You need it to restore the secrets in it.
+Keep the former key in a safe place as long as you keep the backup. You need it to read the secrets in the backup. On Kubernetes, save the value first, and then delete the copy in the cluster:
+
+```bash
+kubectl -n agenta delete secret agenta-former-crypt-key
+```
 
 Every organization now has a data key. Before you install a version of Agenta without data keys, follow [Go back to a version without data keys](/self-host/upgrade-and-migrate/upgrading#downgrading-data-keys).
 
@@ -174,12 +177,14 @@ Neither the new nor the former value opens a stored secret. Check the former val
 **The command shows secrets that do not open.**
 They were damaged, or stored with an even older key, before this change. The command prints their ids.
 
-- If the line says `NOT finished`, the secrets have a data key. Start Agenta, delete them in Agenta, run the command again, and enter them again.
-- If the line says `in the old format that do not open`, Agenta could not read them before the change either, and it does not delete them, because the key may only be wrong. If you have the key that they were stored with, run the command again with that key in `AGENTA_CRYPT_KEY_FORMER`. Otherwise delete them in the core database, and enter them again:
+- If the line says `These secrets do not open with its data key`, nothing changed for this organization, and its other secrets still need the former key. Keep Agenta stopped and keep the former key. Delete the secrets with the SQL below, and run the command again. After the start, enter them again.
+- If the line says `in the old format that do not open` or `None of its secrets opens`, Agenta could not read them before the change either, and it does not delete them, because the key may only be wrong. If you have the key that they were stored with, run the command again with that key in `AGENTA_CRYPT_KEY_FORMER`. Otherwise delete them with the SQL below, and enter them again after the start.
 
-  ```sql
-  DELETE FROM secrets WHERE id IN ('019d952f-0000-0000-0000-000000000000');
-  ```
+Run this in the core database, after the backup, with the ids that the command printed:
+
+```sql
+DELETE FROM secrets WHERE id IN ('019d952f-0000-0000-0000-000000000000');
+```
 
 **You no longer have the former key.**
 Nobody can read the stored secrets without it. Delete them in the core database while Agenta is stopped, and enter them again after the start:

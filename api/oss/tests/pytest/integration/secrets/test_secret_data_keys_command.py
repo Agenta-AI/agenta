@@ -314,12 +314,16 @@ async def test_an_unreadable_old_row_stays_and_the_others_move(world, run):
     assert "1, of which 0 are readable" in (await run("status"))[1]
 
 
-async def test_an_organization_without_a_readable_secret_gets_no_data_key(world, run):
+async def test_an_organization_without_a_readable_secret_gets_no_data_key(
+    world, run, refusals
+):
     _, project = await world.new_organization()
     broken = await _add_old_row(world, project=project)
     await _store_one_per_owner(world, world.dao(kms=False))
     code, output = await run("replace")
     assert code == 1 and "None of its secrets opens" in output and str(broken) in output
+    [refusal] = refusals
+    assert refusal["secret_ids"] == [str(broken)]
     assert [row[0] for row in await _data_keys(world)] == [world.organization]
 
 
@@ -456,6 +460,60 @@ async def test_kms_stops_answering_in_the_middle(world, run):
     await _assert_values(world, world.dao(), stored)
 
 
+async def test_a_stored_data_key_that_differs_saves_nothing(
+    world, run, monkeypatch, refusals
+):
+    await _store_one_per_owner(world, world.dao(kms=False))
+    before = await world.rows()
+    write = DataKeyReplacement._write
+
+    async def then_changes_the_data_key(self, connection, *args, **keys):
+        await write(self, connection, *args, **keys)
+        await connection.execute(text("UPDATE secret_data_keys SET wrapped_key = 'x'"))
+
+    monkeypatch.setattr(DataKeyReplacement, "_write", then_changes_the_data_key)
+    code, output = await run("replace")
+    assert code == 1 and "stored data key differs" in output
+    assert (await world.rows(), await _data_keys(world)) == (before, [])
+    [refusal] = refusals
+    assert refusal["organization_id"] == str(world.organization)
+
+
+async def test_every_replacement_writes_one_log_line(world, run, monkeypatch):
+    lines = []
+
+    class Log:
+        @staticmethod
+        def info(message, **fields):
+            lines.append({"message": message, **fields})
+
+    await _store_one_per_owner(world, world.dao(kms=False))
+    monkeypatch.setattr(replacement_module, "log", Log)
+    await run("replace")
+    [(_, data_key_id, _)] = await _data_keys(world)
+    await run("restore-old-format")
+    same = {
+        "organization_id": str(world.organization),
+        "secrets": 3,
+        "unreadable": 0,
+        "workload": "secret-data-keys",
+    }
+    assert lines == [
+        {
+            "message": "[secrets] data key replaced",
+            "former_data_key_id": None,
+            "data_key_id": str(data_key_id),
+            **same,
+        },
+        {
+            "message": "[secrets] data key removed",
+            "former_data_key_id": str(data_key_id),
+            "data_key_id": None,
+            **same,
+        },
+    ]
+
+
 async def test_a_new_data_key_that_comes_back_different_saves_nothing(world, run):
     await _store_one_per_owner(world, world.dao(kms=False))
     before = await world.rows()
@@ -472,7 +530,7 @@ async def test_a_new_data_key_that_comes_back_different_saves_nothing(world, run
 
 @pytest.mark.parametrize("operation", ["replace", "restore-old-format"])
 async def test_a_value_that_differs_after_the_write_saves_nothing(
-    world, run, monkeypatch, operation
+    world, run, monkeypatch, operation, refusals
 ):
     stored = await _store_one_per_owner(world, world.dao(kms=False))
     await run("replace")
@@ -488,6 +546,10 @@ async def test_a_value_that_differs_after_the_write_saves_nothing(
     assert code == 1 and "check after the encryption failed" in output
     assert str(stored["user"].id) in output
     assert str(stored["project"].id) not in output
+    [refusal] = refusals
+    assert refusal["workload"] == "secret-data-keys"
+    assert refusal["organization_id"] == str(world.organization)
+    assert refusal["secret_ids"] == [str(stored["user"].id)]
     assert (await world.rows(), await _data_keys(world)) == (before, keys)
 
 
@@ -684,7 +746,11 @@ def test_a_stopped_command_prints_a_message_and_no_driver_error(monkeypatch, cap
     )
     for error, message in (
         (MasterKeyMisconfigured("the settings do not fit"), "the settings do not fit"),
-        (driver_error, "the database gave an error (ConnectionError)"),
+        (
+            driver_error,
+            "the database gave an error or did not answer (ConnectionError)",
+        ),
+        (OSError("host"), "the database gave an error or did not answer (OSError)"),
     ):
 
         async def stops(_args, error=error):

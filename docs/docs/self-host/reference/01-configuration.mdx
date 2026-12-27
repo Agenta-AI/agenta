@@ -140,8 +140,9 @@ formats:
 - **Old format:** `AGENTA_CRYPT_KEY` encrypts the secret directly.
 - **New format:** the data key of the organization encrypts the secret, and a master key encrypts the
   data key. An organization gets its first data key from [the command](#secret-data-keys-command)
-  below. When KMS already protects data keys, an organization without one gets it with the next
-  secret that somebody adds or changes.
+  below. With KMS, an organization without a data key also gets one with the next secret that somebody
+  adds or changes. While `AGENTA_SECRETS_LOCAL_KEY_ALLOWED` is `true`, this starts only after the
+  command has created the first data key that KMS protects.
 
 | Env var | Default | Description |
 |---|---|---|
@@ -179,7 +180,8 @@ Docker Compose and Kubernetes.
 - A secret in the old format that no known `AGENTA_CRYPT_KEY` opens stays as it is, and the command
   prints its id. If no secret of an organization opens, the organization does not change.
 - A secret in the new format that does not open stops the move of its organization. Delete this secret
-  in Agenta, run the command again, and enter the secret again.
+  in Agenta, run the command again, and enter the secret again. During a change of `AGENTA_CRYPT_KEY`,
+  follow [these steps](/self-host/upgrade-and-migrate/replace-crypt-key#troubleshooting) instead.
 - With KMS and without `AGENTA_SECRETS_LOCAL_KEY_ALLOWED=true`, each secret in the old format stops the
   move of its organization.
 - `replace` does not change `AGENTA_CRYPT_KEY`. After you change that value, give the command the former
