@@ -232,7 +232,8 @@ class WebhooksDispatcher:
                     if sub.id in unreadable:
                         log.error(
                             f"[WEBHOOKS DISPATCHER] Secret of subscription {sub.id} "
-                            f"does not open, recording a failed delivery"
+                            f"in project {project_id} does not open, recording a "
+                            f"failed delivery of event {event.event_id}"
                         )
                         try:
                             await self.subscriptions_dao.create_delivery(
@@ -251,6 +252,7 @@ class WebhooksDispatcher:
                                 f"[WEBHOOKS DISPATCHER] Failed to record a delivery "
                                 f"for subscription {sub.id}: {type(e).__name__}"
                             )
+                            enqueue_failures += 1
                         continue
 
                     if not sub.secret:

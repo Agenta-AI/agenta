@@ -51,7 +51,7 @@ class _Service:
         return [self._with_value()]
 
     async def delete_subscription(self, **_kwargs):
-        return None
+        return True
 
     async def test_subscription(self, **_kwargs):
         raise WebhookSecretNotReadableError(

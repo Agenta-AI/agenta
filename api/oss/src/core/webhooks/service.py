@@ -41,6 +41,7 @@ from oss.src.core.webhooks.types import (
 from oss.src.core.webhooks.interfaces import WebhooksDAOInterface
 from oss.src.core.webhooks.exceptions import (
     WebhookAuthorizationSecretRequiredError,
+    WebhookSecretNotReadableError,
     WebhookSubscriptionNotFoundError,
 )
 from oss.src.utils.logging import get_module_logger
@@ -168,10 +169,18 @@ class WebhooksService:
                 if secret_value
                 else self.dao.fetch_subscription_with_secret
             )
-            existing = await fetch(
-                project_id=project_id,
-                subscription_id=subscription_id,
-            )
+            try:
+                existing = await fetch(
+                    project_id=project_id,
+                    subscription_id=subscription_id,
+                )
+            except WebhookSecretNotReadableError as error:
+                log.error(
+                    f"[WEBHOOKS] Test delivery refused, the secret does not open "
+                    f"project={project_id} subscription={subscription_id} "
+                    f"user={user_id} temporary={error.temporary}"
+                )
+                raise
 
             if existing is None:
                 raise WebhookSubscriptionNotFoundError(

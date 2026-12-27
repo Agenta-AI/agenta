@@ -9,12 +9,14 @@ import hashlib
 import hmac
 from datetime import datetime, timezone
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 from uuid import UUID, uuid4
 
 import httpx
 import pytest
 from redis.asyncio import Redis
 from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
 from taskiq.receiver import Receiver
 
 from oss.src.core.events.dtos import Event
@@ -42,7 +44,10 @@ from oss.src.core.webhooks.types import (
 )
 from oss.src.dbs.postgres.secrets.dao import SecretsDAO
 from oss.src.dbs.postgres.webhooks.dao import WebhooksDAO
-from oss.src.tasks.asyncio.webhooks.dispatcher import WebhooksDispatcher
+from oss.src.tasks.asyncio.webhooks.dispatcher import (
+    WebhookDispatchError,
+    WebhooksDispatcher,
+)
 from oss.src.tasks.taskiq.shared.broker import (
     ProducerOnlyRedisStreamBroker,
     TrimOnAckRedisStreamBroker,
@@ -219,6 +224,28 @@ async def pipeline(secrets_scope, monkeypatch):  # noqa: F811
     await redis_cache.aclose()
 
 
+@pytest.fixture
+async def other_project(pipeline):
+    """A second project of the same organization."""
+    project_id = uuid4()
+    async with pipeline.engine.session() as session:
+        await session.execute(
+            text(
+                "INSERT INTO projects (id, project_name, workspace_id, organization_id) "
+                "SELECT :id, 'other', workspace_id, organization_id "
+                "FROM projects WHERE id = :source"
+            ),
+            {"id": project_id, "source": pipeline.project_id},
+        )
+    yield project_id
+    async with pipeline.engine.session() as session:
+        for statement in (
+            "DELETE FROM secrets WHERE project_id = :id",
+            "DELETE FROM projects WHERE id = :id",
+        ):
+            await session.execute(text(statement), {"id": project_id})
+
+
 def _event() -> Event:
     now = datetime.now(timezone.utc)
     return Event(
@@ -236,17 +263,20 @@ def _event() -> Event:
 def break_secret(request, pipeline, monkeypatch):
     """Make the secret of one subscription unreadable, in both ways."""
 
-    async def apply(subscription, *, opens_after=None):
-        if request.param == "does_not_open":
-            await pipeline.damage_secret(subscription)
-            return SimpleNamespace(tries=None, expected_tries=None)
-
+    async def apply(subscription):
         counter = SimpleNamespace(tries=0, expected_tries=1 + 3)
         value = subscription.secret
         open_secret = WebhooksDAO._open_secret
+        if request.param == "does_not_open":
+            await pipeline.damage_secret(subscription)
+            counter.expected_tries = 1
 
         async def _open(session, stored):
-            opened = await open_secret(session, stored)
+            try:
+                opened = await open_secret(session, stored)
+            except SecretNotReadable:
+                counter.tries += 1
+                raise
             if opened != value:
                 return opened
             counter.tries += 1
@@ -357,7 +387,9 @@ async def test_both_messages_send_the_same_request(pipeline):
     assert new.headers["X-Stored"] == "header-value"
 
 
-async def test_the_new_message_holds_no_secret_and_no_header_value(pipeline):
+async def test_the_parameters_of_the_new_message_hold_no_secret_and_no_header_value(
+    pipeline,
+):
     subscription = await pipeline.subscribe(secret="signing-secret")
 
     await pipeline.queue_event(subscription, _event())
@@ -367,6 +399,52 @@ async def test_the_new_message_holds_no_secret_and_no_header_value(pipeline):
     assert str(subscription.id).encode() in message
     for hidden in (b"signing-secret", b"header-value", b"secret", b"example.com"):
         assert hidden not in message
+
+
+async def test_a_subscription_is_not_read_from_another_project(pipeline, other_project):
+    subscription = await pipeline.subscribe(secret="signing-secret")
+
+    read = await pipeline.dao.fetch_subscription_with_secret(
+        project_id=other_project, subscription_id=subscription.id
+    )
+
+    assert read is None
+
+
+async def test_the_secret_of_another_project_is_not_read(pipeline, other_project):
+    subscription = await pipeline.subscribe(secret="signing-secret")
+    async with pipeline.engine.session() as session:
+        await session.execute(
+            text("UPDATE secrets SET project_id = :project WHERE id = :id"),
+            {"project": other_project, "id": subscription.secret_id},
+        )
+
+    read = await pipeline.dao.fetch_subscription_with_secret(
+        project_id=pipeline.project_id, subscription_id=subscription.id
+    )
+
+    assert read.secret_id == subscription.secret_id
+    assert read.secret is None
+
+
+async def test_a_failure_record_that_is_not_written_fails_the_dispatch(
+    pipeline, monkeypatch
+):
+    good = await pipeline.subscribe(secret="good-secret")
+    broken = await pipeline.subscribe(secret="broken-secret", url=NEW_URL)
+    await pipeline.damage_secret(broken)
+    create_delivery = pipeline.dao.create_delivery
+
+    async def _refuse(**_kwargs):
+        raise RuntimeError("no database")
+
+    monkeypatch.setattr(pipeline.dao, "create_delivery", _refuse)
+    with pytest.raises(WebhookDispatchError):
+        await pipeline.dispatch(_event())
+    monkeypatch.setattr(pipeline.dao, "create_delivery", create_delivery)
+    await pipeline.run_worker()
+
+    assert list(await pipeline.deliveries()) == [good.id]
 
 
 async def test_address_and_secret_changed_while_the_new_message_waits(pipeline):
@@ -427,8 +505,7 @@ async def test_a_refused_edit_keeps_the_former_secret(pipeline):
 
 
 async def test_an_edit_is_checked_against_the_stored_row(pipeline, monkeypatch):
-    """A person opens the form, another person moves the webhook, and the first one saves:
-    the new secret must not go to the former address."""
+    """The check uses the row as it is stored now, not the copy read before."""
     subscription = await pipeline.subscribe(secret="former-secret")
     snapshot = await pipeline.dao.fetch_subscription(
         project_id=pipeline.project_id, subscription_id=subscription.id
@@ -441,6 +518,64 @@ async def test_an_edit_is_checked_against_the_stored_row(pipeline, monkeypatch):
     monkeypatch.setattr(pipeline.dao, "fetch_subscription", _stale)
     with pytest.raises(WebhookAuthorizationSecretRequiredError):
         await pipeline.edit(subscription.id, url=FORMER_URL)
+
+
+async def test_an_edit_waits_for_an_open_edit_and_checks_its_result(
+    pipeline, monkeypatch
+):
+    subscription = await pipeline.subscribe(secret="former-secret")
+    written, commit = asyncio.Event(), asyncio.Event()
+    edit_subscription = pipeline.dao.edit_subscription
+
+    async def _hold_before_the_commit(**kwargs):
+        result = await edit_subscription(**kwargs)
+        if kwargs.get("session") is not None:
+            written.set()
+            await commit.wait()
+        return result
+
+    monkeypatch.setattr(pipeline.dao, "edit_subscription", _hold_before_the_commit)
+    first = asyncio.create_task(
+        pipeline.edit(subscription.id, url=NEW_URL, secret="new-secret")
+    )
+    await written.wait()
+    second = asyncio.create_task(pipeline.edit(subscription.id, url=FORMER_URL))
+    finished, _ = await asyncio.wait({second}, timeout=0.5)
+    commit.set()
+    await first
+
+    assert not finished
+    with pytest.raises(WebhookAuthorizationSecretRequiredError):
+        await second
+
+
+async def test_a_value_of_another_shape_stops_only_its_own_subscription(pipeline):
+    good = await pipeline.subscribe(secret="good-secret")
+    changed = []
+    for value in ('{"provider": "chatgpt"}', "[]", "not json"):
+        broken = await pipeline.subscribe(secret="broken-secret", url=NEW_URL)
+        changed.append(broken.id)
+        async with pipeline.engine.session() as session:
+            await session.execute(
+                text(
+                    "UPDATE secrets SET data = pgp_sym_encrypt(:value, :key) "
+                    "WHERE id = :id"
+                ),
+                {
+                    "value": value,
+                    "key": env.agenta.crypt_key,
+                    "id": broken.secret_id,
+                },
+            )
+
+    await pipeline.dispatch(_event())
+    await pipeline.run_worker()
+
+    assert [sent.headers["Authorization"] for sent in pipeline.sent] == ["good-secret"]
+    deliveries = await pipeline.deliveries()
+    assert deliveries[good.id].status.message == "success"
+    for subscription_id in changed:
+        assert deliveries[subscription_id].data.error == SECRET_NOT_READABLE_ERROR
 
 
 async def test_an_edit_adds_a_secret_to_a_subscription_without_one(pipeline):
@@ -466,6 +601,14 @@ async def test_a_deleted_subscription_gets_nothing(pipeline):
     )
 
     await pipeline.run_worker()
+    # The worker loop also survives a task that raises, so the task is called here too.
+    await tasks.deliver_event(
+        project_id=pipeline.project_id,
+        subscription_id=subscription.id,
+        event=_event().model_dump(mode="json"),
+        retry_count=0,
+        dao=pipeline.dao,
+    )
 
     assert pipeline.sent == []
     assert await pipeline.deliveries() == {}
@@ -551,6 +694,21 @@ async def test_an_error_while_opening_names_neither_the_key_nor_the_value(pipeli
         await session.rollback()
 
     assert not isinstance(raised.value, SecretTemporarilyNotReadable)
+    assert raised.value.__suppress_context__
+    assert env.agenta.crypt_key not in str(raised.value)
+
+
+async def test_another_database_error_while_opening_is_temporary():
+    error = DBAPIError(
+        "SELECT pgp_sym_decrypt($1, $2)",
+        ("value", env.agenta.crypt_key),
+        SimpleNamespace(sqlstate="57P01"),
+    )
+    session = SimpleNamespace(scalar=AsyncMock(side_effect=error))
+
+    with pytest.raises(SecretTemporarilyNotReadable) as raised:
+        await WebhooksDAO._open_secret(session, b"stored")
+
     assert raised.value.__suppress_context__
     assert env.agenta.crypt_key not in str(raised.value)
 

@@ -43,6 +43,9 @@ from oss.src.dbs.postgres.webhooks.mappings import (
     map_delivery_dto_to_dbe_create,
 )
 from oss.src.utils.env import env
+from oss.src.utils.logging import get_module_logger
+
+log = get_module_logger(__name__)
 
 # SQLSTATE of `pgp_sym_decrypt` for a wrong key or a damaged value.
 _DOES_NOT_OPEN = "39000"
@@ -176,11 +179,21 @@ class WebhooksDAO(WebhooksDAOInterface):
             )
         except DBAPIError as error:
             # `from None`: the driver error quotes the key.
-            if getattr(error.orig, "sqlstate", None) == _DOES_NOT_OPEN:
+            sqlstate = getattr(error.orig, "sqlstate", None)
+            if sqlstate == _DOES_NOT_OPEN:
                 raise SecretNotReadable() from None
+            log.warning(
+                "[WEBHOOKS DAO] The database did not open a secret "
+                f"error={type(error.orig).__name__} sqlstate={sqlstate}"
+            )
             raise SecretTemporarilyNotReadable() from None
 
-        return (json.loads(opened).get("provider") or {}).get("key") or None
+        try:
+            provider = json.loads(opened)["provider"]
+            return provider.get("key") or None
+        except (ValueError, KeyError, TypeError, AttributeError):
+            # The row holds another kind of secret. `from None`: the error quotes the value.
+            raise SecretNotReadable() from None
 
     async def edit_subscription(
         self,
@@ -190,15 +203,14 @@ class WebhooksDAO(WebhooksDAOInterface):
         #
         subscription: WebhookSubscriptionEdit,
         #
+        resolve_edit: Callable[
+            [WebhookSubscription, WebhookSubscriptionEdit], WebhookSubscriptionEdit
+        ],
         secret_id: UUID | None = None,
-        resolve_edit: Optional[
-            Callable[
-                [WebhookSubscription, WebhookSubscriptionEdit], WebhookSubscriptionEdit
-            ]
-        ] = None,
         session: Optional[AsyncSession] = None,
     ) -> Optional[WebhookSubscription]:
         if session is None:
+            # The engine commits its session at the end of the block.
             async with self.engine.session() as own_session:
                 return await self.edit_subscription(
                     project_id=project_id,
@@ -223,11 +235,10 @@ class WebhooksDAO(WebhooksDAOInterface):
         if not subscription_dbe:
             return None
 
-        if resolve_edit is not None:
-            subscription = resolve_edit(
-                map_subscription_dbe_to_dto(subscription_dbe=subscription_dbe),
-                subscription,
-            )
+        subscription = resolve_edit(
+            map_subscription_dbe_to_dto(subscription_dbe=subscription_dbe),
+            subscription,
+        )
 
         map_subscription_dto_to_dbe_edit(
             subscription_dbe=subscription_dbe,

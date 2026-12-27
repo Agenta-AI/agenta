@@ -74,14 +74,12 @@ class WebhooksDAOInterface:
         #
         subscription: WebhookSubscriptionEdit,
         #
-        secret_id: Optional[UUID] = None,
         # Called with the stored row under the write lock. It returns the edit to store, or
         # raises to refuse it.
-        resolve_edit: Optional[
-            Callable[
-                [WebhookSubscription, WebhookSubscriptionEdit], WebhookSubscriptionEdit
-            ]
-        ] = None,
+        resolve_edit: Callable[
+            [WebhookSubscription, WebhookSubscriptionEdit], WebhookSubscriptionEdit
+        ],
+        secret_id: Optional[UUID] = None,
         # An open transaction to write in. The caller commits it.
         session: Optional[Any] = None,
     ) -> Optional[WebhookSubscription]:

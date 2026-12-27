@@ -119,9 +119,10 @@ async def deliver_webhook(
         signing_secret = decrypt(encrypted_secret)
     except ValueError:
         log.error(
-            "[WEBHOOKS TASK] The secret does not open delivery=%s subscription=%s",
-            delivery_id,
+            "[WEBHOOKS TASK] The secret does not open project=%s subscription=%s event=%s",
+            project_id,
             subscription_id,
+            event_id,
         )
         await dao.create_delivery(
             project_id=project_id,
@@ -161,22 +162,18 @@ async def _fetch_subscription_with_secret(
     dao: WebhooksDAOInterface,
 ) -> Optional[WebhookSubscription]:
     """Waits inside the task while the secret cannot be opened right now, because nothing
-    runs a failed task again."""
-    for delay in SECRET_RETRY_DELAYS:
+    runs a failed task again. An error of the read itself is raised at once: without the
+    database there is no record to write either."""
+    for delay in (*SECRET_RETRY_DELAYS, None):
         try:
             return await dao.fetch_subscription_with_secret(
                 project_id=project_id,
                 subscription_id=subscription_id,
             )
         except WebhookSecretNotReadableError as error:
-            if not error.temporary:
+            if not error.temporary or delay is None:
                 raise
         await asyncio.sleep(delay)
-
-    return await dao.fetch_subscription_with_secret(
-        project_id=project_id,
-        subscription_id=subscription_id,
-    )
 
 
 async def deliver_event(
@@ -208,7 +205,8 @@ async def deliver_event(
         # Its delivery records are deleted with it, so there is nothing to record.
         log.info(
             "[WEBHOOKS TASK] Not sent, the subscription is deleted "
-            "subscription=%s event=%s",
+            "project=%s subscription=%s event=%s",
+            project_id,
             subscription_id,
             event_id,
         )
@@ -226,8 +224,9 @@ async def deliver_event(
 
     if reason is not None:
         log.warning(
-            "[WEBHOOKS TASK] %s subscription=%s event=%s",
+            "[WEBHOOKS TASK] %s project=%s subscription=%s event=%s",
             reason,
+            project_id,
             subscription_id,
             event_id,
         )
