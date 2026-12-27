@@ -16,9 +16,11 @@ import {agentChatCountsAtom} from "@agenta/navigation/sidebar"
 import type {SwitchEntry, SwitchState} from "@agenta/navigation-ui/sidebar"
 import {useAtomValue} from "jotai"
 
+import {AgentTile} from "./AgentTile"
+
 /** The project's agents for a menu, in the order the main sidebar has their headings. */
 export const useAgentSwitch = (
-    toEntry: (agentId: string) => Omit<SwitchEntry, "key" | "name">,
+    toEntry: (agentId: string) => Omit<SwitchEntry, "key" | "name" | "icon">,
 ): SwitchState => {
     const t = useT(sidebarCatalog)
     const catalog = useAtomValue(agentWorkflowsListQueryStateAtom)
@@ -49,7 +51,7 @@ export const useAgentSwitch = (
         return {
             kind: "ready",
             entries: applyManualOrder(agents, ({id}) => `agent:${id}`, [...manual], "trail").map(
-                ({id, name}) => ({key: id, name, ...toEntry(id)}),
+                ({id, name}) => ({key: id, name, icon: <AgentTile agentId={id} />, ...toEntry(id)}),
             ),
         }
     }, [catalog, counts, manual, refetchApps, refetchFlags, t, toEntry])

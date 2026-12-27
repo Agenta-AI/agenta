@@ -123,11 +123,11 @@ export const ProjectMenu = ({
                     groups.map((group) => ({
                         key: group.key,
                         name: group.organizationName,
+                        icon: <BuildingsIcon size={16} />,
                         current: group.key === currentGroup?.key,
                         onSelect: () => setPanel({kind: "projects", organization: group.key}),
                     })),
                 )}
-                icon={<BuildingsIcon size={16} />}
                 keepOpen
                 header={
                     <MenuBack
@@ -151,6 +151,7 @@ export const ProjectMenu = ({
                     (organization?.projects ?? []).map((project) => ({
                         key: project.project_id,
                         name: project.project_name ?? "",
+                        icon: <FolderSimpleIcon size={16} />,
                         current: project.project_id === projectId,
                         onSelect: () => {
                             if (project.project_id === projectId) return
@@ -161,7 +162,6 @@ export const ProjectMenu = ({
                         },
                     })),
                 )}
-                icon={<FolderSimpleIcon size={16} />}
                 header={
                     <>
                         {organization ? (

@@ -17,6 +17,7 @@ import {
     type SidebarView,
 } from "@agenta/navigation/sidebar"
 import {FilterMenu, ProjectMark, SidebarHeader, TriggerRow} from "@agenta/navigation-ui/sidebar"
+import {SparkleIcon} from "@phosphor-icons/react"
 import {atom, useAtomValue, useSetAtom} from "jotai"
 import {useRouter} from "next/router"
 
@@ -60,7 +61,11 @@ const FilterButton = () => {
                       ...project,
                       entries: [
                           ...project.entries,
-                          {key: builderId, name: t("sidebar.page.builder")},
+                          {
+                              key: builderId,
+                              name: t("sidebar.page.builder"),
+                              icon: <SparkleIcon size={16} />,
+                          },
                       ],
                   }
                 : project,

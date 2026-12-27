@@ -21,7 +21,6 @@ import {
     ChatsIcon,
     LightningIcon,
     PlusIcon,
-    RobotIcon,
     SlidersHorizontalIcon,
 } from "@phosphor-icons/react"
 import {useAtomValue, useSetAtom} from "jotai"
@@ -33,6 +32,7 @@ import {agentEntryHref} from "../agents/agentEntry"
 import {startBlankSession} from "../chat/useStartBlankSession"
 
 import {AgentSwitcher} from "./AgentSwitcher"
+import {AgentTile} from "./AgentTile"
 import {InnerHeader} from "./InnerHeader"
 import {PAGE} from "./pageKeys"
 import {sidebarPlace} from "./place"
@@ -178,7 +178,7 @@ export const createAgentScope = (
                 <AgentSwitcher
                     place={place}
                     name={nameOf(agentId)}
-                    icon={<RobotIcon size={16} />}
+                    icon={<AgentTile agentId={agentId} />}
                     agentId={agentId}
                 />
             </InnerHeader>

@@ -524,8 +524,11 @@
     padding: 4px 8px 8px;
 }
 
-/* Enter in the field opens the first row. */
-.ag-sb-search:has(input:focus) + .ag-sb-list > [data-menu-item]:first-child:not(:hover) {
+/* Enter in the field opens the first row. The fill under the pointer takes its place. */
+.ag-sb-glide:not([data-shown="true"])
+    ~ .ag-sb-search:has(input:focus)
+    + .ag-sb-list
+    > [data-menu-item]:first-child {
     background: var(--accent);
 }
 

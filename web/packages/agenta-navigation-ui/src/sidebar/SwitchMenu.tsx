@@ -18,6 +18,7 @@ import {useSidebarMenu} from "./SidebarMenu"
 export interface SwitchEntry {
     key: string
     name: string
+    icon: ReactNode
     link?: string
     current?: boolean
     onSelect?: () => void
@@ -34,14 +35,15 @@ export const matchesText = (name: string, text: string) =>
 /** The rows a menu switches between, with a search field when there are many. */
 export const SwitchList = ({
     state,
-    icon,
+    lead = "icon",
     texts,
     keepOpen,
     header,
     searchFirst = false,
 }: {
     state: SwitchState
-    icon: ReactNode
+    /** What the entries have as their icon, for the rows on their way. */
+    lead?: "icon" | "tile"
     texts: {search: string; empty: string; noMatch: (search: string) => string}
     keepOpen?: boolean
     /** Between the search field and the rows. */
@@ -59,7 +61,7 @@ export const SwitchList = ({
                 ) : null}
                 {header}
                 {state.kind === "loading" ? (
-                    <MenuLoading lead="icon" />
+                    <MenuLoading lead={lead} />
                 ) : (
                     <MenuFailure {...state} />
                 )}
@@ -78,7 +80,7 @@ export const SwitchList = ({
                     {shown.map((entry) => (
                         <MenuItem
                             key={entry.key}
-                            icon={icon}
+                            icon={entry.icon}
                             label={entry.name}
                             link={entry.link}
                             checked={entry.current}
@@ -97,12 +99,12 @@ export const SwitchList = ({
 }
 
 /** The agents of a menu, in the words every menu of agents uses. */
-export const AgentSwitchList = ({state, icon}: {state: SwitchState; icon: ReactNode}) => {
+export const AgentSwitchList = ({state}: {state: SwitchState}) => {
     const t = useT(sidebarCatalog)
     return (
         <SwitchList
             state={state}
-            icon={icon}
+            lead="tile"
             searchFirst
             texts={{
                 search: t("sidebar.searchAgents"),

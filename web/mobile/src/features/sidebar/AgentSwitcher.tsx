@@ -11,7 +11,6 @@ import {
     TriggerRow,
     useSidebarView,
 } from "@agenta/navigation-ui/sidebar"
-import {RobotIcon} from "@phosphor-icons/react"
 
 import {NewAgentItem} from "./NewAgentMenu"
 import type {SidebarPlace} from "./place"
@@ -65,7 +64,7 @@ export const AgentSwitcher = ({
             }
         >
             <MenuPanel label={t("sidebar.switchAgent")}>
-                <AgentSwitchList state={state} icon={<RobotIcon size={16} />} />
+                <AgentSwitchList state={state} />
                 <MenuSeparator />
                 <NewAgentItem projectURL={place.projectURL} />
             </MenuPanel>

@@ -10,7 +10,7 @@ import {
     SidebarIconButton,
     SidebarMenu,
 } from "@agenta/navigation-ui/sidebar"
-import {PlusIcon, RobotIcon} from "@phosphor-icons/react"
+import {PlusIcon} from "@phosphor-icons/react"
 
 import {useNewAgentAction} from "../agents/useNewAgentAction"
 import {startBlankSession} from "../chat/useStartBlankSession"
@@ -37,7 +37,7 @@ export const AgentsPanel = ({projectURL}: {projectURL: string}) => {
     )
     return (
         <MenuPanel label={t("sidebar.page.agents")}>
-            <AgentSwitchList state={state} icon={<RobotIcon size={16} />} />
+            <AgentSwitchList state={state} />
             <MenuSeparator />
             <NewAgentItem projectURL={projectURL} />
         </MenuPanel>

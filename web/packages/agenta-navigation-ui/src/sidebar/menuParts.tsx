@@ -127,8 +127,10 @@ export const MenuNote = ({children}: {children: ReactNode}) => (
 
 const NAME_BARS = ["w-[60%]", "w-[48%]", "w-[54%]", "w-[40%]"]
 /** As wide as names, in a menu and in a sheet. */
+const ICON_BARS = ["w-[52%]", "w-[44%]", "w-[66%]", "w-[48%]"]
 const BARS = {
-    icon: ["w-[52%]", "w-[44%]", "w-[66%]", "w-[48%]"],
+    icon: ICON_BARS,
+    tile: ICON_BARS,
     slot: NAME_BARS,
     none: NAME_BARS,
 }
@@ -139,7 +141,7 @@ export const MenuLoading = ({
     lead = "slot",
 }: {
     rows?: number
-    lead?: "icon" | "slot" | "none"
+    lead?: keyof typeof BARS
 }) => {
     const t = useT(sidebarCatalog)
     return (
@@ -148,6 +150,9 @@ export const MenuLoading = ({
                 <div key={width} className="ag-sb-item pointer-events-none">
                     {lead === "icon" ? (
                         <SkeletonBlock active className="size-4 shrink-0 rounded-sm" />
+                    ) : null}
+                    {lead === "tile" ? (
+                        <SkeletonBlock active className="-mx-0.5 size-5 shrink-0 rounded-sm" />
                     ) : null}
                     {lead === "slot" ? <span className="size-4 shrink-0" /> : null}
                     <SkeletonBlock active className={cn("h-3 rounded-xs", width)} />
