@@ -8,13 +8,13 @@ The schema of one data key per organization for the stored secrets.
    format of before, so every existing row stays readable by old and new code.
 3. A foreign key between them, checked at the commit, so one transaction can replace a
    data key and encrypt the secrets again. It is added `NOT VALID`, because the validation
-   reads the whole table under the lock of the new column. `oss000000076` validates it.
+   reads the whole table under the lock of the new column. `oss000000077` validates it.
 
 One transaction, so an interrupted run leaves nothing behind and a retry starts over.
 Old code ignores the column and the table.
 
-Revision ID: oss000000075
-Revises: oss000000074
+Revision ID: oss000000076
+Revises: oss000000075
 Create Date: 2026-12-27 00:00:00.000000
 """
 
@@ -24,8 +24,8 @@ import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects import postgresql
 
-revision: str = "oss000000075"
-down_revision: Union[str, None] = "oss000000074"
+revision: str = "oss000000076"
+down_revision: Union[str, None] = "oss000000075"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
