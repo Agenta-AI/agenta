@@ -19,6 +19,18 @@ class MetersDAOInterface:
         """
         raise NotImplementedError
 
+    async def claim(
+        self,
+        *,
+        meter: MeterDTO,
+    ) -> bool:
+        """
+        Save `meter.value` as the amount being reported, before it is sent.
+
+        :return: False when the row's `synced` changed since `meter` was read. The caller must not send.
+        """
+        raise NotImplementedError
+
     async def bump(
         self,
         meters: list[MeterDTO],

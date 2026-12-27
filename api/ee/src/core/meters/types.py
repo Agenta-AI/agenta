@@ -151,6 +151,8 @@ class MeterDTO(BaseModel):
     key: Meters
     value: Optional[int] = None
     synced: Optional[int] = None
+    # The `value` the usage event in flight reports up to; None when none is in flight.
+    reporting: Optional[int] = None
     delta: Optional[int] = None
 
     # Deterministic identity derived from (scope, key, period).
