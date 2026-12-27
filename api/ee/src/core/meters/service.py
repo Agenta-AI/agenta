@@ -333,8 +333,8 @@ class MetersService:
                             raise
 
                         except Exception:  # pylint: disable=broad-exception-caught
-                            # Actual Stripe API failure — do NOT bump so it
-                            # gets retried on the next run.
+                            # The Stripe call or the save of the amount failed: do NOT
+                            # bump, so it gets retried.
                             log.error(
                                 f"[report] Error creating meter event for "
                                 f"job={job_id} org={meter.organization_id} key={meter.key} "
