@@ -249,7 +249,15 @@ async def other_project(pipeline):
 
 def _refusals(caplog, *names) -> list:
     """The log lines that name all of `names`, after a check that no line holds a secret."""
-    for hidden in ("former-secret", "new-secret", "broken-secret", "stored-secret"):
+    for hidden in (
+        "former-secret",
+        "new-secret",
+        "broken-secret",
+        "stored-secret",
+        "good-secret",
+        "signing-secret",
+        "header-value",
+    ):
         assert hidden not in caplog.text
     assert env.agenta.crypt_key not in caplog.text
     lines = [record.getMessage() for record in caplog.records]
@@ -603,7 +611,9 @@ async def test_an_edit_waits_for_an_open_edit_and_checks_its_result(
         await second
 
 
-async def test_a_value_of_another_shape_stops_only_its_own_subscription(pipeline):
+async def test_a_value_of_another_shape_stops_only_its_own_subscription(
+    pipeline, caplog
+):
     good = await pipeline.subscribe(secret="good-secret")
     changed = []
     for value in (
@@ -639,6 +649,7 @@ async def test_a_value_of_another_shape_stops_only_its_own_subscription(pipeline
     assert deliveries[good.id].status.message == "success"
     for subscription_id in changed:
         assert deliveries[subscription_id].data.error == SECRET_NOT_READABLE_ERROR
+    assert len(_refusals(caplog, "is not a webhook secret")) >= len(changed)
 
 
 async def test_an_edit_adds_a_secret_to_a_subscription_without_one(pipeline):
@@ -656,7 +667,33 @@ async def test_an_edit_adds_a_secret_to_a_subscription_without_one(pipeline):
     assert (str(stored.data.url), stored.secret) == (NEW_URL, "new-secret")
 
 
-async def test_a_deleted_subscription_gets_nothing(pipeline):
+async def test_a_subscription_whose_secret_was_deleted_gets_no_request(
+    pipeline, caplog
+):
+    subscription = await pipeline.subscribe(secret="former-secret")
+    async with pipeline.engine.session() as session:
+        await session.execute(
+            text("DELETE FROM secrets WHERE id = :id"), {"id": subscription.secret_id}
+        )
+    event = _event()
+    names = (pipeline.project_id, subscription.id, event.event_id)
+
+    await pipeline.dispatch(event)
+    await pipeline.run_worker()
+    assert await pipeline.deliveries() == {}
+    assert _refusals(caplog, "no secret resolved", *names)
+
+    await pipeline.queue_event(subscription, event)
+    await pipeline.run_worker()
+
+    assert pipeline.sent == []
+    delivery = (await pipeline.deliveries())[subscription.id]
+    assert delivery.status.message == "failed"
+    assert delivery.data.error == "Not sent, because this webhook has no secret."
+    assert _refusals(caplog, delivery.data.error, *names)
+
+
+async def test_a_deleted_subscription_gets_nothing(pipeline, caplog):
     subscription = await pipeline.subscribe(secret="former-secret")
     await pipeline.queue_event(subscription, _event())
     await pipeline.service.delete_subscription(
@@ -675,6 +712,9 @@ async def test_a_deleted_subscription_gets_nothing(pipeline):
 
     assert pipeline.sent == []
     assert await pipeline.deliveries() == {}
+    assert _refusals(
+        caplog, "subscription is deleted", pipeline.project_id, subscription.id
+    )
 
 
 async def test_an_inactive_subscription_gets_a_record_and_no_request(pipeline):
