@@ -71,7 +71,7 @@ def _with_grant(stored: StoredItemAccount, *, now: float) -> ItemAccount:
     try:
         data = json.loads(stored.grant, parse_constant=_refuse_constant)
     except (ValueError, RecursionError):
-        # The error quotes the grant.
+        # A JSON error carries the whole grant (`doc`).
         raise AccountDataUnreadable() from None
     grant = data.get("grant") if isinstance(data, dict) else None
     if not isinstance(grant, dict):

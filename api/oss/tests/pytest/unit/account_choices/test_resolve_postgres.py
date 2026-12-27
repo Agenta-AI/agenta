@@ -21,7 +21,12 @@ import oss.src.dbs.postgres.account_choices.dao as dao_module
 import oss.src.dbs.postgres.shared.engine as engine_module
 import oss.src.models.db_models  # noqa: F401
 from oss.src.core.account_choices.claims import run_accounts_claim
-from oss.src.core.account_choices.dtos import AccountChoiceUpsert, AccountMatch
+from oss.src.core.account_choices.dtos import (
+    AccountChoiceUpsert,
+    AccountMatch,
+    ItemAccount,
+    StoredItemAccount,
+)
 from oss.src.core.account_choices.exceptions import (
     AccountDataUnreadable,
     AccountNotForItem,
@@ -661,7 +666,15 @@ async def test_a_failed_decryption_statement_hides_the_key(world, monkeypatch):
     _shows_no_secret(raised.value)
 
 
+async def test_a_stored_item_account_does_not_print_its_grant():
+    stored = StoredItemAccount(
+        account=ItemAccount(item_key="mcp_server:user/linear"), grant="access-token-1"
+    )
+    assert "access-token-1" not in repr(stored)
+
+
 def _shows_no_secret(error: Exception) -> None:
+    assert error.__cause__ is None and error.__suppress_context__
     shown = "".join(traceback.format_exception(error))
     assert env.agenta.crypt_key not in shown
     assert "access-token-1" not in shown
