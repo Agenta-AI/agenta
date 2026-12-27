@@ -1,5 +1,5 @@
 """`AccountChoicesService.resolve` on a real Postgres: the resolution chain of every item
-kind, and exactly ONE SQL statement for a run's "user" items. Skipped when Postgres is not
+kind, and exactly ONE SQL read for a run's "user" items. Skipped when Postgres is not
 reachable."""
 
 import json
@@ -181,7 +181,7 @@ def _secret(slug, kind, data):
     )
 
 
-async def test_the_chain_of_every_kind_in_one_statement(world):
+async def test_the_chain_of_every_kind_in_one_read(world):
     alice = SecretOwner.for_user(
         organization_id=world["organization_id"], user_id=world["alice"]
     )
@@ -261,7 +261,10 @@ async def test_the_chain_of_every_kind_in_one_statement(world):
         )
     finally:
         event.remove(sync_engine, "before_cursor_execute", count)
-    assert len(statements) == 1
+    # One read, and one decryption of the bytes it returned.
+    read, decrypt = statements
+    assert "pgp_sym_decrypt" not in read
+    assert "pgp_sym_decrypt" in decrypt and "secrets" not in decrypt
 
     by_key = {entry.item_key: entry for entry in resolved}
     assert [entry.item_key for entry in resolved] == [i.item_key for i in items]
@@ -337,14 +340,23 @@ async def test_another_person_never_gets_alices_accounts(world):
         organization_id=world["organization_id"], user_id=world["alice"]
     )
     await _connection(alice, "gmail-main")
+    await _store_grant(world, '{"grant": {"account_name": "alice@example.com"}}')
     resolved = await _service().resolve(
         organization_id=world["organization_id"],
         project_id=world["project_id"],
         artifact_id=world["artifact_id"],
         user_id=world["bob"],
-        items=[item("app_connection", "gmail"), item("secret", "GITHUB_TOKEN")],
+        items=[
+            item("app_connection", "gmail"),
+            item("secret", "GITHUB_TOKEN"),
+            item("mcp_server", "linear"),
+        ],
     )
-    assert all(entry.match is None and entry.candidates == 0 for entry in resolved)
+    assert all(
+        (entry.match, entry.candidates, entry.name, entry.is_ready)
+        == (None, 0, None, False)
+        for entry in resolved
+    )
 
 
 async def test_no_items_or_no_person_reads_nothing(world):
