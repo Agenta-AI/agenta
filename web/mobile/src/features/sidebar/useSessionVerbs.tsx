@@ -20,13 +20,12 @@ import {userAtom} from "@agenta/shared/state"
 import {copyToClipboard} from "@agenta/ui/utils"
 import {
     ArchiveIcon,
-    ArrowCounterClockwiseIcon,
     LinkSimpleIcon,
     PencilSimpleIcon,
     PushPinIcon,
     PushPinSlashIcon,
-    ShareNetworkIcon,
     TrashIcon,
+    UsersThreeIcon,
 } from "@phosphor-icons/react"
 import {useQueryClient} from "@tanstack/react-query"
 import {useAtomValue, useSetAtom} from "jotai"
@@ -134,7 +133,7 @@ export const useSessionVerbs = ({workspaceId, projectId, projectURL}: SidebarPla
                 const share = {
                     key: "share",
                     label: t("sidebar.menu.share"),
-                    icon: <ShareNetworkIcon size={16} />,
+                    icon: <UsersThreeIcon size={16} />,
                     onSelect: () =>
                         openShare({
                             sessionId,
@@ -165,7 +164,7 @@ export const useSessionVerbs = ({workspaceId, projectId, projectURL}: SidebarPla
                                   {
                                       key: "unarchive",
                                       label: t("sidebar.menu.unarchive"),
-                                      icon: <ArrowCounterClockwiseIcon size={16} />,
+                                      icon: <ArchiveIcon size={16} />,
                                       onSelect: () => void setArchived(session, false),
                                   },
                                   remove,

@@ -9,9 +9,15 @@ export const GLIDE_ROW = {"data-glide-row": ""}
 export const GlideArea = ({children, className, ...props}: ComponentProps<"div">) => {
     const fill = useRef<HTMLSpanElement>(null)
 
+    const leave = () => {
+        if (fill.current) fill.current.dataset.shown = "false"
+    }
     const follow = (event: PointerEvent<HTMLDivElement>) => {
         if (event.pointerType === "touch" || !(event.target instanceof Element) || !fill.current)
             return
+        // A menu of this area stands outside its box, yet its events arrive here.
+        if (!event.currentTarget.contains(event.target)) return leave()
+        if (event.target.closest("[data-own-hover]")) return leave()
         const row = event.target.closest<HTMLElement>("[data-glide-row]")
         if (!row || !event.currentTarget.contains(row)) return
         const area = event.currentTarget.getBoundingClientRect()
@@ -25,10 +31,6 @@ export const GlideArea = ({children, className, ...props}: ComponentProps<"div">
         })
         fill.current.dataset.shown = "true"
     }
-    const leave = () => {
-        if (fill.current) fill.current.dataset.shown = "false"
-    }
-
     return (
         <div
             {...props}

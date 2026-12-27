@@ -35,8 +35,8 @@ import {useAgentNames, useSessionHeadingText} from "./useSessionHeadingText"
 import {useSessionTreeRows} from "./useSessionTreeRows"
 import {useSessionVerbs} from "./useSessionVerbs"
 
-/** The rows an agent's heading shows; its own sidebar has them all. */
-const AGENT_ROWS = 4
+/** The sessions an agent's heading shows, each with the ones it started; its own sidebar has all. */
+const AGENT_SESSIONS = 4
 const PINNED_KEY = "pinned"
 const NO_GROUPS: SessionGroup[] = []
 
@@ -99,7 +99,7 @@ export const useSessionSection = ({
         })
         return all.map((group) =>
             group.heading.kind === "agent"
-                ? {...group, sessions: limitSessions(group.sessions, AGENT_ROWS, openId)}
+                ? {...group, sessions: limitSessions(group.sessions, AGENT_SESSIONS, openId)}
                 : group,
         )
     }, [counts, filters.groupBy, nameOf, openId, orders, sessions])

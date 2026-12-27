@@ -15,7 +15,6 @@ import {
     type SelectedSidebar,
 } from "../agent-sidebar/selectedSidebar"
 import {usePageAgentId} from "../agent-sidebar/useAgentSidebarSync"
-import {deleteSessionRequestAtom} from "../sidebar/deleteSession"
 import {liveChatOpenAtom} from "../support/crispChat"
 
 import {MenuIcon} from "./MenuIcon"
@@ -27,11 +26,7 @@ const expandedAtom = atom(false)
 
 /** Windows that open from the sidebar and stand outside it: the drawer makes way for them. */
 const overlayOpenAtom = atom(
-    (get) =>
-        get(commandPaletteOpenAtom) ||
-        get(editSidebarOpenAtom) ||
-        get(liveChatOpenAtom) ||
-        get(deleteSessionRequestAtom) !== null,
+    (get) => get(commandPaletteOpenAtom) || get(editSidebarOpenAtom) || get(liveChatOpenAtom),
 )
 
 /** On a phone, the menu of an agent's page opens that agent's sidebar. */
@@ -97,6 +92,10 @@ export const NavDrawer = ({workspaceId, projectId}: {workspaceId: string; projec
                 side="left"
                 data-testid="sidebar-sheet"
                 aria-describedby={undefined}
+                onEscapeKeyDown={(event) => {
+                    // In a session's name field, Escape ends the rename only.
+                    if (event.target instanceof HTMLInputElement) event.preventDefault()
+                }}
                 className={phone ? PHONE_SHEET : TABLET_SHEET}
             >
                 <SheetTitle className="sr-only">{t("sidebar.label")}</SheetTitle>

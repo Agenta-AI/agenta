@@ -16,7 +16,7 @@ import {
     type SidebarSelection,
     type SidebarView,
 } from "@agenta/navigation/sidebar"
-import {ChartLineUpIcon, ChatsIcon, PlusIcon, SparkleIcon} from "@phosphor-icons/react"
+import {ChartLineIcon, ChatsIcon, PlusIcon, SparkleIcon} from "@phosphor-icons/react"
 import {atom, useAtomValue} from "jotai"
 import {useRouter} from "next/router"
 
@@ -90,7 +90,7 @@ export const createBuilderScope = (workspaceId: string, projectId: string): Side
                 {
                     key: PAGE.analytics,
                     title: t("sidebar.page.analytics"),
-                    icon: <ChartLineUpIcon size={16} />,
+                    icon: <ChartLineIcon size={16} />,
                     link: `${projectURL}/builder?view=analytics`,
                     prefetch: false,
                 },
@@ -116,7 +116,7 @@ export const createBuilderScope = (workspaceId: string, projectId: string): Side
         )
     }
 
-    const Header = () => {
+    const Header = ({collapsed}: SidebarView) => {
         const t = useT(sidebarCatalog)
         return (
             <InnerHeader
@@ -126,11 +126,13 @@ export const createBuilderScope = (workspaceId: string, projectId: string): Side
                     onClick: openMainSidebar,
                 }}
             >
-                <AgentSwitcher
-                    place={place}
-                    name={t("sidebar.page.builder")}
-                    icon={<SparkleIcon size={16} />}
-                />
+                {collapsed ? null : (
+                    <AgentSwitcher
+                        place={place}
+                        name={t("sidebar.page.builder")}
+                        icon={<SparkleIcon size={16} />}
+                    />
+                )}
             </InnerHeader>
         )
     }

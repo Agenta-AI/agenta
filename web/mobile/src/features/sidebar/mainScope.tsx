@@ -1,5 +1,6 @@
 import {useCallback, useEffect, useMemo, type MouseEvent} from "react"
 
+import {builderAgentWorkflowIdAtom} from "@agenta/entities/workflow"
 import {useT} from "@agenta/i18n"
 import sidebarCatalog from "@agenta/i18n/catalogs/sidebar"
 import {
@@ -47,7 +48,23 @@ const NO_ACTION = () => ({})
 
 const FilterButton = () => {
     // The filter lists agents by id; picking one is its own business.
-    const agents = useAgentSwitch(NO_ACTION)
+    const project = useAgentSwitch(NO_ACTION)
+    const builderId = useAtomValue(builderAgentWorkflowIdAtom)
+    const t = useT(sidebarCatalog)
+    // The builder is no agent of the project, but its sessions are in this list.
+    const agents = useMemo(
+        () =>
+            project.kind === "ready" && builderId
+                ? {
+                      ...project,
+                      entries: [
+                          ...project.entries,
+                          {key: builderId, name: t("sidebar.page.builder")},
+                      ],
+                  }
+                : project,
+        [builderId, project, t],
+    )
     return <FilterMenu scope={MAIN_SESSIONS_SCOPE} agents={agents} />
 }
 

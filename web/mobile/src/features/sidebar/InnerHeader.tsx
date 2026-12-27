@@ -1,6 +1,7 @@
 import type {ReactNode} from "react"
 
 import {BackLink, PageRow, SidebarHeader, useSidebarView} from "@agenta/navigation-ui/sidebar"
+import {cn} from "@agenta/ui/ui"
 import {CaretLeftIcon} from "@phosphor-icons/react"
 
 import {useToggleSidebar} from "./useToggleSidebar"
@@ -20,7 +21,7 @@ export const InnerHeader = ({
         return (
             <>
                 <SidebarHeader onToggle={onToggle}>{null}</SidebarHeader>
-                <div className="ag-sb-list shrink-0 pt-2">
+                <div className={cn("ag-sb-list shrink-0 pt-1", children ? "pb-2" : "-mb-0.5")}>
                     <PageRow
                         page={{
                             key: "back",
@@ -31,7 +32,7 @@ export const InnerHeader = ({
                         }}
                         current={false}
                     />
-                    {children ? <div className="mx-2">{children}</div> : null}
+                    {children}
                 </div>
             </>
         )
@@ -40,7 +41,7 @@ export const InnerHeader = ({
             <SidebarHeader onToggle={onToggle}>
                 <BackLink {...back} />
             </SidebarHeader>
-            {children ? <div className="shrink-0 px-2 pt-2">{children}</div> : null}
+            {children ? <div className="shrink-0 px-2 pb-1.5">{children}</div> : null}
         </>
     )
 }

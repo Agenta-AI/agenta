@@ -23,6 +23,17 @@ export interface PageRowProps {
 /** One page: its icon, its name and its controls. On the icon rail, the icon with a tooltip. */
 export const PageRow = ({page, current, onSelect, nested = false}: PageRowProps) => {
     const {collapsed} = useSidebarView()
+    if (page.pending)
+        return (
+            <div className="ag-sb-row pointer-events-none flex items-center gap-2 px-2">
+                <SkeletonBlock active className="size-4 shrink-0" />
+                {collapsed ? null : (
+                    <SkeletonBlock active className="h-3 w-auto overflow-hidden">
+                        <span className="invisible text-body">{page.title}</span>
+                    </SkeletonBlock>
+                )}
+            </div>
+        )
     const pick = onSelect
         ? (event: MouseEvent) => {
               event.preventDefault()
@@ -36,14 +47,9 @@ export const PageRow = ({page, current, onSelect, nested = false}: PageRowProps)
             onClick={pick}
             current={current}
             label={collapsed ? page.title : undefined}
-            className={nested ? "pl-8" : undefined}
         >
-            {nested ? null : page.icon}
-            {collapsed ? null : page.pending ? (
-                <SkeletonBlock active className="h-3 w-24 rounded-xs" />
-            ) : (
-                <span className="ag-sb-name">{page.title}</span>
-            )}
+            {nested ? <span className="size-4 shrink-0" /> : page.icon}
+            {collapsed ? null : <span className="ag-sb-name">{page.title}</span>}
         </RowLink>
     )
     const row = (
@@ -62,8 +68,13 @@ export const PageRow = ({page, current, onSelect, nested = false}: PageRowProps)
     if (page.flyout)
         return (
             <HoverFlyout
+                pressOpens={!page.link}
                 className={cn(MENU_CLASS, page.flyout.className)}
-                content={(close) => <MenuHost close={close}>{page.flyout?.content}</MenuHost>}
+                content={(close) => (
+                    <MenuHost close={close} hovered>
+                        {page.flyout?.content}
+                    </MenuHost>
+                )}
             >
                 {row}
             </HoverFlyout>

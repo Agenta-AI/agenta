@@ -14,7 +14,9 @@ import {
     AlertDialogFooter,
     AlertDialogHeader,
     AlertDialogTitle,
+    Button,
 } from "@agenta/ui/ui"
+import {CircleNotchIcon} from "@phosphor-icons/react"
 import {useAtom, useSetAtom} from "jotai"
 
 import {deleteSessionRequestAtom} from "./deleteSession"
@@ -30,19 +32,21 @@ export const DeleteSessionDialog = ({
 }) => {
     const t = useT(sidebarCatalog)
     const [request, setRequest] = useAtom(deleteSessionRequestAtom)
-    const [deleting, setDeleting] = useState(false)
+    /** The width of the button that was pressed, while the server works: its word changes. */
+    const [busyWidth, setBusyWidth] = useState<number | null>(null)
+    const deleting = busyWidth !== null
     const setToast = useSetAtom(sidebarToastAtom)
     const unpin = useSetAtom(unpinSessionAtom)
     const {leave, refresh} = useSessionRemoved(projectURL)
     if (!request) return null
 
     const {session, title} = request
-    const remove = async () => {
-        setDeleting(true)
+    const remove = async (width: number) => {
+        setBusyWidth(width)
         const done = await deleteSessionRemote({sessionId: session.sessionId, projectId}).catch(
             () => null,
         )
-        setDeleting(false)
+        setBusyWidth(null)
         setRequest(null)
         if (!done) {
             setToast({
@@ -62,22 +66,28 @@ export const DeleteSessionDialog = ({
             onOpenChange={(open) => (open || deleting ? undefined : setRequest(null))}
         >
             <AlertDialogContent className="ag-sb-delete">
-                <AlertDialogHeader>
+                <AlertDialogHeader className="gap-2">
                     <AlertDialogTitle>{t("sidebar.delete.title")}</AlertDialogTitle>
-                    <AlertDialogDescription>
+                    <AlertDialogDescription className="text-body-sm">
                         {t("sidebar.delete.body", {name: title})}
                     </AlertDialogDescription>
                 </AlertDialogHeader>
-                <AlertDialogFooter>
-                    <AlertDialogCancel disabled={deleting}>
-                        {t("sidebar.delete.cancel")}
+                <AlertDialogFooter className="mx-0 mb-0 border-0 bg-transparent p-0">
+                    <AlertDialogCancel asChild>
+                        <Button variant="outline" size="compact" disabled={deleting}>
+                            {t("sidebar.delete.cancel")}
+                        </Button>
                     </AlertDialogCancel>
                     <LoadingButton
                         variant="destructive"
+                        size="compact"
                         loading={deleting}
-                        onClick={() => void remove()}
+                        onClick={(event) => void remove(event.currentTarget.offsetWidth)}
+                        style={{minWidth: busyWidth ?? undefined}}
+                        className={deleting ? "opacity-50" : undefined}
                     >
-                        {t("sidebar.delete.confirm")}
+                        {deleting ? <CircleNotchIcon className="size-3!" /> : null}
+                        {deleting ? t("sidebar.delete.deleting") : t("sidebar.delete.confirm")}
                     </LoadingButton>
                 </AlertDialogFooter>
             </AlertDialogContent>

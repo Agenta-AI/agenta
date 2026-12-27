@@ -20,7 +20,9 @@ export const TriggerRow = ({
         type="button"
         {...props}
         className={cn(
-            "flex h-[var(--sb-row)] w-full min-w-0 cursor-pointer items-center gap-2 rounded-md border-0 bg-transparent px-2 text-left text-body text-foreground transition-colors [font-family:inherit] hover:bg-accent data-[state=open]:bg-accent focus-ring",
+            // A title row is as high as the pages under it; a trigger in a bar keeps its height.
+            arrow === "always" ? "h-[var(--sb-row)]" : "ag-sb-tap h-7",
+            "flex w-full min-w-0 cursor-pointer items-center gap-2 rounded-md border-0 bg-transparent px-2 text-left text-body text-foreground transition-colors [font-family:inherit] hover:bg-accent data-[state=open]:bg-accent focus-ring [&>svg:first-child]:shrink-0 [&>svg:first-child]:text-muted-foreground [&:is(:hover,[data-state=open])>svg:first-child]:text-foreground",
             className,
         )}
     >

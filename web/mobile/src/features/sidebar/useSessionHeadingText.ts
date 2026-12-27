@@ -50,8 +50,8 @@ export const useSessionHeadingText = (nameOf: (agentId: string) => string) => {
                         year: heading.thisYear ? undefined : "numeric",
                     })
                 case "status":
-                    return heading.status === "idle"
-                        ? t("sidebar.status.idle")
+                    return heading.status === "idle" || heading.status === "waiting"
+                        ? t(`sidebar.status.${heading.status}`)
                         : t(`sidebar.mark.${heading.status}`)
                 case "no-agent":
                     return t("sidebar.heading.noAgent")

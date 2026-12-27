@@ -1,4 +1,4 @@
-import {useMemo, type CSSProperties} from "react"
+import {useEffect, useMemo, useState, type CSSProperties} from "react"
 
 import {useT} from "@agenta/i18n"
 import sidebarCatalog from "@agenta/i18n/catalogs/sidebar"
@@ -8,14 +8,15 @@ import type {
     SidebarListTail,
     SidebarSessionItem,
 } from "@agenta/navigation/sidebar"
-import {Button} from "@agenta/ui/ui"
+import {HeightCollapse} from "@agenta/ui/layout"
 import {ArrowsOutLineVerticalIcon, CaretDownIcon, PlusIcon} from "@phosphor-icons/react"
 import Link from "next/link"
 
 import {dragAttributes} from "./drag"
-import {GlideArea} from "./GlideArea"
+import {GLIDE_ROW, GlideArea} from "./GlideArea"
 import {Heading} from "./Heading"
 import {FailureLine, LoadingList, LoadingRows, NoteLine} from "./ListLines"
+import {RowLink} from "./RowLink"
 import {SessionRow} from "./SessionRow"
 import {SidebarIconButton} from "./SidebarIconButton"
 
@@ -47,6 +48,32 @@ const GroupActions = ({group}: {group: SidebarListGroup}) => (
     </>
 )
 
+/** A root and the sessions it started. Rows that come later, from its caret, grow into place. */
+const Branch = ({
+    rows,
+    open,
+    selectedKey,
+}: {
+    rows: readonly SidebarSessionItem[]
+    /** The rows of a closed group take no drag. */
+    open: boolean
+    selectedKey?: string
+}) => {
+    const [live, setLive] = useState(false)
+    useEffect(() => setLive(true), [])
+    return (
+        <div
+            {...(open ? dragAttributes(rows[0].drag) : undefined)}
+            data-live={live || undefined}
+            className="ag-sb-list ag-sb-family"
+        >
+            {rows.map((row) => (
+                <SessionRow key={row.key} session={row} current={row.key === selectedKey} />
+            ))}
+        </div>
+    )
+}
+
 const SessionGroup = ({
     group,
     first,
@@ -57,9 +84,9 @@ const SessionGroup = ({
     selectedKey?: string
 }) => {
     const {open, rows, failure} = group
+    const branches = useMemo(() => toBranches(rows), [rows])
     // A closed group still shows the open session.
-    const shown = open ? rows : rows.filter((row) => row.key === selectedKey)
-    const branches = useMemo(() => toBranches(shown), [shown])
+    const kept = open ? undefined : rows.find((row) => row.key === selectedKey)
     const actions = Number(Boolean(group.add)) + Number(Boolean(group.enter))
     return (
         <div
@@ -75,49 +102,54 @@ const SessionGroup = ({
                 onToggle={group.onToggle}
                 actions={actions ? <GroupActions group={group} /> : null}
             />
-            {shown.length || (open && failure) ? (
-                <div className="ag-sb-list">
-                    {open && failure ? <FailureLine {...failure} /> : null}
-                    {branches.map((branch) => (
-                        <div
-                            key={branch[0].key}
-                            {...dragAttributes(branch[0].drag)}
-                            className="ag-sb-list"
-                        >
-                            {branch.map((row) => (
-                                <SessionRow
-                                    key={row.key}
-                                    session={row}
-                                    current={row.key === selectedKey}
-                                />
-                            ))}
-                        </div>
-                    ))}
+            <HeightCollapse open={open} fold lazy>
+                {() => (
+                    <div className="ag-sb-list">
+                        {failure ? <FailureLine {...failure} /> : null}
+                        {branches.map((branch) => (
+                            <Branch
+                                key={branch[0].key}
+                                rows={branch}
+                                open={open}
+                                selectedKey={selectedKey}
+                            />
+                        ))}
+                    </div>
+                )}
+            </HeightCollapse>
+            {kept ? (
+                <div className="ag-sb-list ag-sb-fade">
+                    <SessionRow session={kept} current />
                 </div>
             ) : null}
         </div>
     )
 }
 
+const OLDER_BARS = ["w-27", "w-33", "w-23"]
+
 const ListTail = ({tail}: {tail: SidebarListTail}) => {
     switch (tail.kind) {
         case "none":
             return null
         case "loading":
-            return <LoadingRows />
+            return (
+                <div className="pt-0.5">
+                    <LoadingRows widths={OLDER_BARS} />
+                </div>
+            )
         case "failed":
-            return <FailureLine {...tail} />
+            return <FailureLine {...tail} className="mt-2.5" />
         case "more":
             return (
-                <Button
-                    variant="ghost"
-                    size="xs"
-                    onClick={tail.onSelect}
-                    className="mx-2 mt-0.5 h-[var(--sb-row)] justify-start px-2 text-body-sm font-normal text-muted-foreground"
-                >
-                    {tail.text}
-                    <CaretDownIcon />
-                </Button>
+                <div className="pt-0.5">
+                    <div {...GLIDE_ROW} className="ag-sb-row">
+                        <RowLink onClick={tail.onSelect}>
+                            <span className="truncate">{tail.text}</span>
+                            <CaretDownIcon size={12} />
+                        </RowLink>
+                    </div>
+                </div>
             )
         default: {
             const unknown: never = tail
@@ -144,7 +176,7 @@ const ListBody = ({
             return <FailureLine {...state} />
         case "ready":
             return (
-                <>
+                <div className="ag-sb-fade">
                     {state.groups.map((group, index) => (
                         <SessionGroup
                             key={group.key}
@@ -154,7 +186,7 @@ const ListBody = ({
                         />
                     ))}
                     <ListTail tail={state.tail} />
-                </>
+                </div>
             )
         default: {
             const unknown: never = state
@@ -167,7 +199,7 @@ const ListBody = ({
 const actionInset = ({state}: SidebarListSection): CSSProperties | undefined => {
     const first = state.kind === "ready" ? state.groups[0] : undefined
     const count = Number(Boolean(first?.add)) + Number(Boolean(first?.enter))
-    return count ? ({"--sb-action-inset": `${count * 28}px`} as CSSProperties) : undefined
+    return count ? ({"--sb-action-count": count} as CSSProperties) : undefined
 }
 
 /** The sessions under the pages, in the one state they are in. */

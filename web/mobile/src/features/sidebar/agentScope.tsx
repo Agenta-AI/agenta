@@ -16,7 +16,7 @@ import {
 import {FilterMenu, type SwitchState} from "@agenta/navigation-ui/sidebar"
 import {
     BroadcastIcon,
-    ChartLineUpIcon,
+    ChartLineIcon,
     ChatsIcon,
     LightningIcon,
     PlusIcon,
@@ -84,9 +84,8 @@ export const createAgentScope = (
         // Its link names the agent only while the session is new; the list has the last word.
         const isNew =
             query.agent === agentId &&
-            (list.kind === "ready"
-                ? !filtered && !list.sessions.some((session) => session.sessionId === sessionId)
-                : collapsed)
+            (list.kind !== "ready" ||
+                (!filtered && !list.sessions.some((session) => session.sessionId === sessionId)))
         if (isNew) return pinned(PAGE.newSession)
         return pinned(collapsed ? PAGE.sessions : sessionRowKey(sessionId))
     }
@@ -127,7 +126,7 @@ export const createAgentScope = (
                 ),
                 page("automations", t("sidebar.page.automations"), <LightningIcon size={16} />),
                 page("channels", t("sidebar.page.channels"), <BroadcastIcon size={16} />),
-                page("analytics", t("sidebar.page.analytics"), <ChartLineUpIcon size={16} />),
+                page("analytics", t("sidebar.page.analytics"), <ChartLineIcon size={16} />),
             ]
         }, [t])
     }

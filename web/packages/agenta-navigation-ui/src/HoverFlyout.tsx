@@ -26,10 +26,13 @@ const LONG_PRESS_MS = 450
 export const HoverFlyout = ({
     content,
     className = "w-popover-md",
+    pressOpens = false,
     children,
 }: {
     /** The panel's width. */
     className?: string
+    /** The icon is no link: a press opens the flyout. */
+    pressOpens?: boolean
     /** `close` always closes; `hold(true)` blocks hover-out and outside-click dismissal. */
     content: (close: () => void, hold: (held: boolean) => void) => ReactNode
     children: ReactNode
@@ -68,13 +71,16 @@ export const HoverFlyout = ({
             setOpen(false)
         }, CLOSE_DELAY_MS)
     }
+    const focusFirst = () =>
+        contentRef.current?.querySelector<HTMLElement>("input, [data-menu-item]")?.focus()
     // The keyboard path the hover path has no equivalent for: ArrowRight opens and focuses it.
     const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
         if (event.key !== "ArrowRight") return
         event.preventDefault()
         clear()
         byKeyboard.current = true
-        setOpen(true)
+        if (open) focusFirst()
+        else setOpen(true)
     }
 
     // Touch has no hover: a long-press opens the flyout (TOUCH-02); a mouse keeps its right-click menu.
@@ -129,7 +135,13 @@ export const HoverFlyout = ({
                         event.preventDefault()
                         event.stopPropagation()
                     }}
-                    onClick={close}
+                    onClick={(event) => {
+                        if (!pressOpens) return close()
+                        clear()
+                        // A press of Enter or Space has no click count.
+                        byKeyboard.current = event.detail === 0
+                        setOpen(true)
+                    }}
                     onKeyDown={onKeyDown}
                     onPointerDown={onPointerDown}
                     onPointerUp={cancelPress}
@@ -149,13 +161,23 @@ export const HoverFlyout = ({
                 className={cn("flex flex-col gap-0 p-0", className)}
                 // Hover must not steal the caret; a keyboard open moves it into the flyout.
                 onOpenAutoFocus={(event) => {
-                    if (!byKeyboard.current) event.preventDefault()
+                    event.preventDefault()
+                    if (byKeyboard.current) focusFirst()
+                }}
+                // The press on the icon is this flyout's own.
+                onInteractOutside={(event) => {
+                    if (
+                        pressOpens &&
+                        event.target instanceof Node &&
+                        anchorRef.current?.contains(event.target)
+                    )
+                        event.preventDefault()
                 }}
                 // No trigger to return to: a keyboard user goes back to the icon, a pointer user stays put.
                 onCloseAutoFocus={(event) => {
                     event.preventDefault()
                     if (byKeyboard.current)
-                        anchorRef.current?.querySelector<HTMLElement>("a")?.focus()
+                        anchorRef.current?.querySelector<HTMLElement>("a, button")?.focus()
                     byKeyboard.current = false
                 }}
                 onPointerEnter={clear}

@@ -3,7 +3,7 @@ import {useCallback, useState} from "react"
 import {useT} from "@agenta/i18n"
 import sidebarCatalog from "@agenta/i18n/catalogs/sidebar"
 import type {SidebarPage, SidebarPagesSection} from "@agenta/navigation/sidebar"
-import {SimpleTooltip} from "@agenta/ui/composed"
+import {SteadyTooltip} from "@agenta/ui/composed"
 import {DotsIcon} from "@agenta/ui/icons"
 
 import {dragAttributes, PAGES_ZONE} from "./drag"
@@ -54,6 +54,8 @@ export const PageList = ({section, selectedKey, onSelect}: PageListProps) => {
                 open={moreOpen}
                 onOpenChange={onOpenChange}
                 title={t("sidebar.morePages")}
+                alignOffset={collapsed ? undefined : -12}
+                sideOffset={collapsed ? undefined : 12}
                 trigger={
                     <button
                         type="button"
@@ -87,6 +89,11 @@ export const PageList = ({section, selectedKey, onSelect}: PageListProps) => {
                     {title}
                 </div>
             ) : null}
+            {items.some((page) => page.pending) ? (
+                <span role="status" className="sr-only">
+                    {t("sidebar.loading")}
+                </span>
+            ) : null}
             <div className="ag-sb-list">
                 {shown.map((page) => (
                     <div
@@ -99,13 +106,11 @@ export const PageList = ({section, selectedKey, onSelect}: PageListProps) => {
                     </div>
                 ))}
             </div>
-            {!hasMore ? null : collapsed && !moreOpen ? (
-                <SimpleTooltip title={more} side="right">
+            {hasMore ? (
+                <SteadyTooltip title={collapsed && !moreOpen ? more : undefined} side="right">
                     {moreRow}
-                </SimpleTooltip>
-            ) : (
-                moreRow
-            )}
+                </SteadyTooltip>
+            ) : null}
         </GlideArea>
     )
 }

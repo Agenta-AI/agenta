@@ -22,6 +22,7 @@ import {
     type SidebarScope,
     type SidebarSurface,
 } from "@agenta/navigation/sidebar"
+import {useIsTouch} from "@agenta/ui/hooks"
 import {Alert, cn} from "@agenta/ui/ui"
 import {useAtom, useSetAtom, type PrimitiveAtom} from "jotai"
 import {useReducedMotion} from "motion/react"
@@ -121,6 +122,7 @@ export const SidebarShell = ({
     const {shown, moving, settle} = useCollapseMotion(collapsed)
     const shortWindow = useShortWindow()
     const short = surface === "phone" || shortWindow
+    const touch = useIsTouch() || surface === "phone"
 
     const view = useMemo(
         () => ({collapsed: shown, surface, short, onDismiss}),
@@ -146,7 +148,13 @@ export const SidebarShell = ({
         />
     ))
     const captioned = pageSections.some((section) => section.title)
-    const pagesBox = cn("flex flex-col", captioned ? "gap-3 pb-3" : "gap-0.5")
+    const underBack = captioned && docked && !shown
+    const pagesBox = cn(
+        "flex flex-col",
+        captioned ? "pb-3" : "gap-0.5",
+        captioned && (underBack ? "gap-3" : "gap-4"),
+        captioned && shown && "pt-3.5",
+    )
     const sessions =
         list && !shown ? <SessionList section={list} selectedKey={selectedKey} /> : null
     const {header: Header, footer: Footer} = scope
@@ -166,6 +174,7 @@ export const SidebarShell = ({
             <div
                 ref={setRail}
                 data-surface={surface}
+                data-touch={touch || undefined}
                 data-collapsed={shown || undefined}
                 onClick={onNavigate ? onClick : undefined}
                 style={
@@ -178,9 +187,7 @@ export const SidebarShell = ({
                 }
                 className={cn(
                     "ag-sb group/rail relative [&[data-resizing=true]_*]:!transition-none",
-                    docked
-                        ? "border-0 border-r border-solid border-border-muted"
-                        : "h-full rounded-[inherit]",
+                    !docked && "h-full rounded-[inherit]",
                 )}
             >
                 <aside
@@ -192,16 +199,16 @@ export const SidebarShell = ({
                     className={cn(
                         "w-[var(--ag-sidebar-w)] bg-muted transition-[width] duration-slow ease-in-out motion-reduce:transition-none",
                         docked
-                            ? "sticky top-[var(--ag-top-bars-h,0px)] h-[calc(100dvh-var(--ag-top-bars-h,0px))] group-data-[snap]/rail:overflow-hidden"
+                            ? "sticky box-border border-0 border-r border-solid border-border-muted top-[var(--ag-top-bars-h,0px)] h-[calc(100dvh-var(--ag-top-bars-h,0px))] group-data-[snap]/rail:overflow-hidden"
                             : "h-full overflow-hidden rounded-[inherit]",
                         moving && "overflow-hidden",
                     )}
                 >
                     <div
                         ref={contentRef}
-                        style={moving && !shown ? {width} : undefined}
+                        style={moving && !shown ? {width: width - 1} : undefined}
                         className={cn(
-                            "relative flex h-full w-[var(--ag-sidebar-w)] flex-col transition-opacity duration-fast motion-reduce:transition-none group-data-[snap]/rail:w-[var(--ag-snap-w)]",
+                            "relative flex h-full w-full flex-col transition-opacity duration-fast motion-reduce:transition-none group-data-[snap]/rail:w-[var(--ag-snap-w)]",
                             moving && collapsed && "opacity-0",
                             surface === "phone" &&
                                 "pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)]",
@@ -220,8 +227,12 @@ export const SidebarShell = ({
                         >
                             <Header {...view} />
                             {oneScroller ? (
-                                <ScrollArea onReachEnd={list?.onReachEnd} className="pt-2">
-                                    <nav aria-label={t("sidebar.pages")} className={pagesBox}>
+                                <ScrollArea onReachEnd={list?.onReachEnd}>
+                                    {/* A margin, not the scroller's padding: a stuck heading would stop under that. */}
+                                    <nav
+                                        aria-label={t("sidebar.pages")}
+                                        className={cn(!underBack && "mt-1", pagesBox)}
+                                    >
                                         {pages}
                                     </nav>
                                     {sessions ? <div className="pt-4">{sessions}</div> : null}
@@ -230,7 +241,7 @@ export const SidebarShell = ({
                                 <>
                                     <nav
                                         aria-label={t("sidebar.pages")}
-                                        className={cn("shrink-0 pt-2", pagesBox)}
+                                        className={cn("shrink-0 pt-1", pagesBox)}
                                     >
                                         {pages}
                                     </nav>

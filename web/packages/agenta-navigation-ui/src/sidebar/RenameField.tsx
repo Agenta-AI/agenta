@@ -11,7 +11,8 @@ export const RenameField = ({
 }: {
     name: string
     onSave: (name: string) => Promise<boolean>
-    onDone: () => void
+    /** `byKey`: the focus goes back to the row. */
+    onDone: (byKey: boolean) => void
 }) => {
     const t = useT(sidebarCatalog)
     const [draft, setDraft] = useState(name)
@@ -24,13 +25,13 @@ export const RenameField = ({
         return () => cancelAnimationFrame(frame)
     }, [])
 
-    const end = (save: boolean) => {
+    const end = (save: boolean, byKey = false) => {
         // Enter ends the edit and then blurs the field: one of the two counts.
         if (ended.current) return
         ended.current = true
         const next = draft.trim()
         if (save && next && next !== name) void onSave(next)
-        onDone()
+        onDone(byKey)
     }
 
     return (
@@ -45,9 +46,9 @@ export const RenameField = ({
                 if (event.key !== "Enter" && event.key !== "Escape") return
                 event.preventDefault()
                 event.stopPropagation()
-                end(event.key === "Enter")
+                end(event.key === "Enter", true)
             }}
-            className="ag-sb-rename box-border w-full rounded-sm border border-solid border-ring bg-background px-1.5 text-body text-foreground outline-none [font-family:inherit] focus-ring-field"
+            className="ag-sb-rename mx-px box-border h-6 min-w-0 flex-1 rounded-sm border border-solid border-ring bg-background px-1.5 text-body text-foreground outline-none [font-family:inherit] focus-ring-field"
         />
     )
 }

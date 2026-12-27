@@ -53,9 +53,9 @@ const AppList = ({projectURL, appId}: {projectURL: string; appId: string}) => {
         return (
             <>
                 {promptsCaption}
-                <MenuLoading rows={2} />
+                <MenuLoading rows={2} lead="icon" />
                 {evaluatorsCaption}
-                <MenuLoading rows={1} />
+                <MenuLoading rows={1} lead="icon" />
             </>
         )
     if (prompts.isError || evaluatorsQuery.isError)

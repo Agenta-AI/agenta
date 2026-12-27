@@ -23,10 +23,10 @@ import {
     ArrowSquareOutIcon,
     BookOpenIcon,
     ChatCircleIcon,
+    CubeIcon,
     GiftIcon,
     InfoIcon,
     KeyboardIcon,
-    PackageIcon,
     QuestionIcon,
     WarningIcon,
 } from "@phosphor-icons/react"
@@ -102,7 +102,7 @@ const Releases = () => {
                 />
             ))}
             <MenuItem
-                icon={<PackageIcon size={16} />}
+                icon={<CubeIcon size={16} />}
                 label={t("sidebar.help.allReleases")}
                 end={<span className="font-normal text-muted-foreground">{version}</span>}
                 link={ALL_RELEASES_LINK}
@@ -126,6 +126,7 @@ export const HelpMenu = ({side}: {side: ComponentProps<typeof SidebarMenu>["side
                 title={title}
                 side={side}
                 align="end"
+                sideOffset={side === "top" ? 14 : undefined}
                 trigger={
                     <SidebarIconButton
                         label={title}

@@ -1,4 +1,4 @@
-import {useCallback, useState, type KeyboardEvent, type ReactNode} from "react"
+import {useCallback, useRef, useState, type KeyboardEvent, type ReactNode} from "react"
 
 import {useT} from "@agenta/i18n"
 import sidebarCatalog from "@agenta/i18n/catalogs/sidebar"
@@ -9,14 +9,14 @@ import {
     sessionFiltersAtomFamily,
     type SessionFilters,
 } from "@agenta/navigation/sidebar"
-import {Button, cn, Switch} from "@agenta/ui/ui"
+import {Button, Switch} from "@agenta/ui/ui"
 import {
     ArchiveIcon,
     ArrowBendDownRightIcon,
     ArrowCounterClockwiseIcon,
     CaretRightIcon,
     ClockIcon,
-    FunnelSimpleIcon,
+    FunnelIcon,
     PulseIcon,
     RobotIcon,
     RowsIcon,
@@ -102,7 +102,7 @@ const useChoices = (scope: string, agents: SwitchState) => {
         status: one("status", [
             ["all", t("sidebar.filter.all")],
             ["running", t("sidebar.mark.running")],
-            ["waiting", t("sidebar.mark.waiting")],
+            ["waiting", t("sidebar.status.waiting")],
             ["idle", t("sidebar.status.idle")],
         ]),
         activity: one("activity", [
@@ -135,6 +135,7 @@ const FilterOptions = ({
     onBack: () => void
 }) => {
     const t = useT(sidebarCatalog)
+    const {sheet} = useSidebarMenu()
     const [search, setSearch] = useState("")
     const long = options.length > MENU_SEARCH_FROM
     const shown = long ? options.filter((option) => matchesText(option.label, search)) : options
@@ -146,7 +147,6 @@ const FilterOptions = ({
     return (
         <div onKeyDown={onKeyDown}>
             <MenuPanel label={label} className="ag-sb-slide-end">
-                <MenuBack label={label} onBack={onBack} />
                 {long ? (
                     <MenuSearch
                         label={t("sidebar.search")}
@@ -155,11 +155,12 @@ const FilterOptions = ({
                         onEnter={() => shown[0]?.onSelect()}
                     />
                 ) : null}
+                <MenuBack label={label} onBack={onBack} />
                 <MenuScroll long={long}>
                     {shown.map((option) => (
                         <MenuItem
                             key={option.key}
-                            icon={<span aria-hidden className="size-4 shrink-0" />}
+                            icon={sheet ? null : <span aria-hidden className="size-4 shrink-0" />}
                             label={option.label}
                             checked={option.checked}
                             role={many ? "menuitemcheckbox" : "menuitemradio"}
@@ -190,23 +191,23 @@ const SwitchRow = ({
     on: boolean
     onChange: (on: boolean) => void
 }) => (
-    <MenuItem
-        icon={icon}
-        label={label}
-        role="menuitemcheckbox"
-        ariaChecked={on}
-        keepOpen
-        end={
-            <Switch
-                size="sm"
-                checked={on}
-                tabIndex={-1}
-                aria-hidden
-                className="pointer-events-none"
-            />
-        }
-        onSelect={() => onChange(!on)}
-    />
+    <div className="ag-sb-beside">
+        <MenuItem
+            icon={icon}
+            label={label}
+            role="menuitemcheckbox"
+            ariaChecked={on}
+            keepOpen
+            onSelect={() => onChange(!on)}
+        />
+        <Switch
+            size="sm"
+            checked={on}
+            tabIndex={-1}
+            aria-hidden
+            className="pointer-events-none absolute inset-y-0 right-2 z-[2] my-auto data-[state=checked]:bg-primary"
+        />
+    </div>
 )
 
 const FilterPanel = ({
@@ -227,6 +228,7 @@ const FilterPanel = ({
     const reset = useSetAtom(resetSessionFiltersAtomFamily(scope))
     const labels = useChoiceLabels()
     const [came, setCame] = useState(false)
+    if (choice && !came) setCame(true)
 
     if (choice)
         return (
@@ -236,10 +238,7 @@ const FilterPanel = ({
                 options={options[choice]}
                 many={choice === "agentIds"}
                 agents={choice === "agentIds" ? agents : undefined}
-                onBack={() => {
-                    setCame(true)
-                    onChoice(null)
-                }}
+                onBack={() => onChoice(null)}
             />
         )
 
@@ -343,11 +342,19 @@ export const FilterMenu = ({
     const labels = useChoiceLabels()
     const [open, setOpen] = useState(false)
     const [choice, setChoice] = useState<Choice | null>(null)
+    const button = useRef<HTMLButtonElement>(null)
+    const [toEdge, setToEdge] = useState(0)
     const onOpenChange = useCallback(
         (next: boolean) => {
             setOpen(next)
             if (next) {
                 setChoice(null)
+                const line = button.current?.closest(".ag-sb-list-action")
+                if (line && button.current)
+                    setToEdge(
+                        line.getBoundingClientRect().right -
+                            button.current.getBoundingClientRect().right,
+                    )
                 onOpen?.()
             }
         },
@@ -359,21 +366,26 @@ export const FilterMenu = ({
             open={open}
             onOpenChange={onOpenChange}
             title={choice && surface === "phone" ? labels[choice] : name}
+            onBack={choice ? () => setChoice(null) : undefined}
+            // Beside the sidebar, not beside the button: the list stays in view.
+            sideOffset={toEdge + 4}
+            alignOffset={-12}
             trigger={
                 active ? (
                     <Button
+                        ref={button}
                         type="button"
                         variant="secondary"
                         size="xs"
                         aria-label={t("sidebar.filterSessionsOn", {count: active})}
-                        className={cn("ag-sb-tap gap-1 px-1.5 text-caption tabular-nums")}
+                        className="ag-sb-tap gap-1 px-1.5 text-caption tabular-nums"
                     >
-                        <FunnelSimpleIcon className="size-3.5!" />
+                        <FunnelIcon />
                         {active}
                     </Button>
                 ) : (
-                    <SidebarIconButton label={name}>
-                        <FunnelSimpleIcon />
+                    <SidebarIconButton ref={button} label={name} side="bottom" align="end">
+                        <FunnelIcon />
                     </SidebarIconButton>
                 )
             }

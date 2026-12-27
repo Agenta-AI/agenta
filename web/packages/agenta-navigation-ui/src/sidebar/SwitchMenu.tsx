@@ -13,6 +13,7 @@ import {
     MenuScroll,
     MenuSearch,
 } from "./menuParts"
+import {useSidebarMenu} from "./SidebarMenu"
 
 export interface SwitchEntry {
     key: string
@@ -37,6 +38,7 @@ export const SwitchList = ({
     texts,
     keepOpen,
     header,
+    searchFirst = false,
 }: {
     state: SwitchState
     icon: ReactNode
@@ -44,13 +46,23 @@ export const SwitchList = ({
     keepOpen?: boolean
     /** Between the search field and the rows. */
     header?: ReactNode
+    /** The field is there before the rows are, so only the rows change. */
+    searchFirst?: boolean
 }) => {
+    const {sheet} = useSidebarMenu()
     const [search, setSearch] = useState("")
     if (state.kind !== "ready")
         return (
             <>
+                {searchFirst && !sheet ? (
+                    <MenuSearch label={texts.search} value={search} onChange={setSearch} />
+                ) : null}
                 {header}
-                {state.kind === "loading" ? <MenuLoading /> : <MenuFailure {...state} />}
+                {state.kind === "loading" ? (
+                    <MenuLoading lead="icon" />
+                ) : (
+                    <MenuFailure {...state} />
+                )}
             </>
         )
     const many = state.entries.length > MENU_SEARCH_FROM
@@ -91,6 +103,7 @@ export const AgentSwitchList = ({state, icon}: {state: SwitchState; icon: ReactN
         <SwitchList
             state={state}
             icon={icon}
+            searchFirst
             texts={{
                 search: t("sidebar.searchAgents"),
                 empty: t("sidebar.noAgents"),

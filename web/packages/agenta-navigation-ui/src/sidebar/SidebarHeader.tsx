@@ -2,6 +2,7 @@ import type {ReactNode} from "react"
 
 import {useT} from "@agenta/i18n"
 import sidebarCatalog from "@agenta/i18n/catalogs/sidebar"
+import {cn} from "@agenta/ui/ui"
 import {CaretLeftIcon, SidebarSimpleIcon, XIcon} from "@phosphor-icons/react"
 
 import {GLIDE_ROW} from "./GlideArea"
@@ -18,30 +19,27 @@ export const SidebarHeader = ({
     onToggle: () => void
 }) => {
     const t = useT(sidebarCatalog)
-    const {collapsed, surface, onDismiss} = useSidebarView()
-    if (collapsed)
-        return (
-            <div className="flex h-12 shrink-0 items-center justify-center">
-                <SidebarIconButton
-                    label={t("sidebar.open")}
-                    side="right"
-                    onClick={onToggle}
-                    className="h-7 w-8"
-                >
-                    <SidebarSimpleIcon className="size-4!" />
-                </SidebarIconButton>
-            </div>
-        )
+    const {collapsed, onDismiss} = useSidebarView()
     return (
-        <div className="flex h-12 shrink-0 items-center gap-1 pl-2 pr-2.5">
-            <div className="min-w-0 flex-1">{children}</div>
+        <div
+            className={cn(
+                "flex h-12 shrink-0 items-center",
+                collapsed ? "pl-3" : "ag-sb-header gap-1 pl-2 pr-2.5",
+            )}
+        >
+            {collapsed ? null : <div className="min-w-0 flex-1">{children}</div>}
             {onDismiss ? (
                 <SidebarIconButton label={t("sidebar.close")} onClick={onDismiss}>
-                    {surface === "phone" ? <XIcon /> : <SidebarSimpleIcon />}
+                    <XIcon />
                 </SidebarIconButton>
             ) : (
-                <SidebarIconButton label={t("sidebar.collapse")} side="bottom" onClick={onToggle}>
-                    <SidebarSimpleIcon />
+                // One button in both widths, so a press keeps the focus.
+                <SidebarIconButton
+                    label={t(collapsed ? "sidebar.open" : "sidebar.collapse")}
+                    side={collapsed ? "right" : "bottom"}
+                    onClick={onToggle}
+                >
+                    <SidebarSimpleIcon className={collapsed ? "size-4!" : undefined} />
                 </SidebarIconButton>
             )}
         </div>
@@ -58,7 +56,7 @@ export const BackLink = ({
     link: string
     onClick?: () => void
 }) => (
-    <div {...GLIDE_ROW} className="ag-sb-row !mx-0 rounded-md hover:bg-accent">
+    <div {...GLIDE_ROW} className="ag-sb-row ag-sb-back hover:bg-accent">
         <RowLink link={link} onClick={onClick}>
             <CaretLeftIcon size={16} />
             <span className="ag-sb-name">{label}</span>

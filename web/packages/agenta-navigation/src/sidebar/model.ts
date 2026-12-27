@@ -59,7 +59,13 @@ export interface SidebarSessionItem {
     tree?: {
         row: Pick<
             SessionTreeRow<unknown>,
-            "depth" | "columns" | "childCount" | "descendantCount" | "collapsed" | "talkHidden"
+            | "depth"
+            | "columns"
+            | "childCount"
+            | "descendantCount"
+            | "collapsed"
+            | "talkHidden"
+            | "drop"
         >
         onToggle: () => void
     }

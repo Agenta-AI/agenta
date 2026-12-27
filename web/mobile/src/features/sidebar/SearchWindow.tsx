@@ -48,7 +48,7 @@ export const SearchWindow = ({projectURL, onClose}: {projectURL: string; onClose
     const body = () => {
         switch (search.kind) {
             case "loading":
-                return <MenuLoading rows={4} inset={false} />
+                return <MenuLoading rows={4} lead="none" />
             case "failed":
                 return (
                     <MenuFailure
@@ -94,7 +94,7 @@ export const SearchWindow = ({projectURL, onClose}: {projectURL: string; onClose
             <DialogContent
                 showCloseButton={false}
                 aria-describedby={undefined}
-                className="ag-sb-menu gap-0 p-1"
+                className="w-120 gap-0 p-1"
             >
                 <DialogTitle className="sr-only">{title}</DialogTitle>
                 <MenuHost close={onClose}>

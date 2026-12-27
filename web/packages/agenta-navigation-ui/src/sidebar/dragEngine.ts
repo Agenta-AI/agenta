@@ -7,7 +7,7 @@ import {
 } from "@agenta/navigation"
 import {getDefaultStore} from "jotai"
 
-import type {SidebarDropHandlers} from "./drag"
+import {PAGES_ZONE, type SidebarDropHandlers} from "./drag"
 
 /**
  * The sidebar's drag, loaded on the first press on a movable row. It runs outside React: nothing
@@ -18,6 +18,10 @@ import type {SidebarDropHandlers} from "./drag"
 const DRAG_THRESHOLD_PX = 5
 /** Past this the press was a drag, so its click dies even if nothing moved. */
 const CLICK_TRAVEL_PX = 12
+/** A lifted row is this much narrower than its space, so the space shows at both sides. */
+const LIFTED_INSET = 16
+/** How far a page hangs from the pointer over "More". */
+const HIDE_OFFSET = 8
 const ITEM = "[data-drag-id]"
 /** The controls a row or heading IS; a press on any other control is that control's. */
 const MAIN = ".ag-sb-row-main, .ag-sb-heading-main, .ag-sb-item"
@@ -67,15 +71,21 @@ const itemAt = (target: EventTarget | null): HTMLElement | null => {
     return el
 }
 
+/** What shows of a movable box: its first row, or its heading. */
+const rowOf = (source: HTMLElement) =>
+    source.querySelector<HTMLElement>(".ag-sb-row, .ag-sb-heading") ?? source
+
 const lift = (source: HTMLElement): HTMLElement => {
-    const row = source.querySelector<HTMLElement>(".ag-sb-row, .ag-sb-heading") ?? source
+    const row = rowOf(source)
     const box = row.getBoundingClientRect()
     const lifted = document.createElement("div")
     lifted.className = "ag-sb ag-sb-lifted"
     lifted.setAttribute("aria-hidden", "true")
     lifted.append(row.cloneNode(true))
+    // A page is as wide as its name, so it does not hide what "More" says.
+    const page = source.dataset.dragZone === PAGES_ZONE
     Object.assign(lifted.style, {
-        width: `${box.width}px`,
+        width: page ? "max-content" : `${box.width - LIFTED_INSET}px`,
         height: `${box.height}px`,
         // The app's font variable is not on <body>.
         fontFamily: getComputedStyle(row).fontFamily,
@@ -122,12 +132,14 @@ const paint = () => {
     const drag = active
     drag.frame = null
     const {x, y} = drag.pointer
-    drag.lifted.style.transform = `translate(${x - drag.grab.x}px, ${y - drag.grab.y}px)`
+    const hiding = inside(drag.hide, drag.pointer)
+    const left = hiding ? x + HIDE_OFFSET : x - drag.grab.x
+    const top = hiding ? y + HIDE_OFFSET : y - drag.grab.y
+    drag.lifted.style.transform = `translate(${left}px, ${top}px)`
     const box = drag.scroller.getBoundingClientRect()
     const speed = autoscrollSpeed(y, box.top, box.bottom)
     if (speed) drag.scroller.scrollTop += speed
     const index = targetIndex(drag)
-    const hiding = inside(drag.hide, drag.pointer)
     if (index !== drag.index || hiding !== drag.hiding) {
         drag.index = index
         drag.hiding = hiding
@@ -156,7 +168,7 @@ const start = (
     const list = peers[0]?.parentElement
     if (!list) return
 
-    const sourceBox = source.getBoundingClientRect()
+    const rowBox = rowOf(source).getBoundingClientRect()
     const lifted = lift(source)
     let standIn: HTMLElement | null = null
     if (hidden) {
@@ -185,7 +197,7 @@ const start = (
         source,
         standIn,
         lifted,
-        grab: {x: origin.x - sourceBox.left, y: origin.y - sourceBox.top},
+        grab: {x: origin.x - rowBox.left - LIFTED_INSET / 2, y: origin.y - rowBox.top},
         origin,
         travel: 0,
         scroller,

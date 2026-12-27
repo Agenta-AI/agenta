@@ -1,12 +1,15 @@
 import type {ReactNode} from "react"
 
+import {isBillingEnabled} from "@agenta/shared/api"
 import {
     Broadcast,
     Buildings,
     Certificate,
-    ChartLineUp,
+    ChartLine,
     ClockCounterClockwise,
+    Coins,
     Cpu,
+    CreditCard,
     FolderSimple,
     HardDrive,
     HardDrives,
@@ -20,7 +23,6 @@ import {
     UsersThree,
     Vault,
     WebhooksLogo,
-    Wallet,
 } from "@phosphor-icons/react"
 
 import type {SettingsTabKey} from "./navigation"
@@ -39,7 +41,7 @@ export const getSettingsSidebarIcon = (key: SettingsTabKey): ReactNode => {
         case "llms":
             return <Cpu size={16} />
         case "analytics":
-            return <ChartLineUp size={16} />
+            return <ChartLine size={16} />
         case "tools":
             return <Plugs size={16} />
         case "channels":
@@ -59,9 +61,9 @@ export const getSettingsSidebarIcon = (key: SettingsTabKey): ReactNode => {
         case "license":
             return <Certificate size={16} />
         case "billing":
-            return <Receipt size={16} />
+            return isBillingEnabled() ? <CreditCard size={16} /> : <Receipt size={16} />
         case "credits":
-            return <Wallet size={16} />
+            return <Coins size={16} />
         case "account":
             return <User size={16} />
         case "preferences":

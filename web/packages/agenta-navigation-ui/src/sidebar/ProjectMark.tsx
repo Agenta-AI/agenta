@@ -3,6 +3,6 @@ import {AgentaMark} from "./AgentaMark"
 /** The 16px tile beside the project's name. */
 export const ProjectMark = () => (
     <span aria-hidden className="ag-sb-logo">
-        <AgentaMark width={11} height={11} />
+        <AgentaMark width={10} height={10} />
     </span>
 )

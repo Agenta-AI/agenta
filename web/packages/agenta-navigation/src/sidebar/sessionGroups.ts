@@ -49,23 +49,28 @@ const dayHeading = (activityAt: string | null, now: number): [string, SessionHea
 const statusOf = (session: SidebarSession) =>
     session.waiting ? "waiting" : session.running ? "running" : session.alive ? "live" : "idle"
 
+/** Finds the session at the top of a session's tree. A pinned session never leads an unpinned one. */
+const rootFinder = (sessions: readonly SidebarSession[]) => {
+    const byId = new Map(sessions.map((session) => [session.sessionId, session]))
+    return (session: SidebarSession): string => {
+        const seen = new Set<string>()
+        let at = session
+        for (;;) {
+            seen.add(at.sessionId)
+            const parent = byId.get(at.parentId ?? "")
+            if (!parent || parent.pinned !== at.pinned || seen.has(parent.sessionId))
+                return at.sessionId
+            at = parent
+        }
+    }
+}
+
 /**
  * When each session's tree was last active: the days group a tree by it, so a session and the
  * sessions it started never stand on two days. Read by `sessionId`.
  */
 const treeActivity = (sessions: readonly SidebarSession[]) => {
-    const byId = new Map(sessions.map((session) => [session.sessionId, session]))
-    const rootOf = (session: SidebarSession) => {
-        const seen = new Set<string>()
-        let at = session
-        for (;;) {
-            const parent = at.parentId ? byId.get(at.parentId) : undefined
-            if (!parent || parent.pinned !== at.pinned || seen.has(at.sessionId))
-                return at.sessionId
-            seen.add(at.sessionId)
-            at = parent
-        }
-    }
+    const rootOf = rootFinder(sessions)
     const newest = new Map<string, string>()
     const roots = new Map<string, string>()
     for (const session of sessions) {
@@ -202,23 +207,15 @@ export const groupSessions = (
     return placed.map((group) => (headingZone(group.heading) ? movable.shift()! : group))
 }
 
-/**
- * The first `limit` sessions of a group, the open one with them, and the sessions above each in
- * its tree: a limit never cuts a child from its parent.
- */
+/** The first `limit` trees of a group, the open session's with them. A tree is never cut. */
 export const limitSessions = (
     sessions: readonly SidebarSession[],
     limit: number,
     openId: string | null,
 ): SidebarSession[] => {
-    const byId = new Map(sessions.map((session) => [session.sessionId, session]))
-    const keep = new Set<string>()
-    const add = (session: SidebarSession | undefined) => {
-        for (let at = session; at && !keep.has(at.sessionId); at = byId.get(at.parentId ?? ""))
-            keep.add(at.sessionId)
-    }
-    const open = openId ? byId.get(openId) : undefined
-    add(open)
-    sessions.slice(0, open ? limit - 1 : limit).forEach(add)
-    return sessions.filter((session) => keep.has(session.sessionId))
+    const rootOf = rootFinder(sessions)
+    const open = sessions.find((session) => session.sessionId === openId)
+    const roots = new Set([...(open ? [open] : []), ...sessions].map(rootOf))
+    const keep = new Set([...roots].slice(0, limit))
+    return sessions.filter((session) => keep.has(rootOf(session)))
 }

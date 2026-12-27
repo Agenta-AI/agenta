@@ -74,6 +74,7 @@ const Credits = ({projectId, projectURL}: {projectId: string; projectURL: string
             if (wallet.isError)
                 return (
                     <FailureLine
+                        className="mb-1.25"
                         text={t("sidebar.credits.failed")}
                         onRetry={() => void wallet.refetch()}
                         retrying={wallet.isFetching}
@@ -81,9 +82,19 @@ const Credits = ({projectId, projectURL}: {projectId: string; projectURL: string
                 )
             if (!shownBefore) return null
             return (
-                <div className="mx-2 flex h-11 flex-col justify-center gap-2 px-2">
-                    <SkeletonBlock active className="h-3 w-full rounded-xs" />
-                    <SkeletonBlock active className="h-1 w-full rounded-xs" />
+                <div
+                    role="status"
+                    aria-label={t("sidebar.loading")}
+                    className="ag-sb-row ag-sb-credits pointer-events-none"
+                >
+                    <div className="ag-sb-row-main text-body">
+                        <span className="flex items-center gap-2">
+                            <CoinsIcon size={16} className="shrink-0" />
+                            <span className="ag-sb-name">{t("sidebar.credits.title")}</span>
+                            <SkeletonBlock active className="h-3 w-16" />
+                        </span>
+                        <span className="block h-1 rounded-xs bg-accent" />
+                    </div>
                 </div>
             )
         }
@@ -100,12 +111,15 @@ const Credits = ({projectId, projectURL}: {projectId: string; projectURL: string
         const {Icon: AlertIcon, ...tone} = TONES[alert]
         return (
             <GlideArea>
-                <SimpleTooltip title={surface === "phone" ? undefined : text} side="top">
-                    <div {...GLIDE_ROW} className="ag-sb-row !h-11">
+                <SimpleTooltip
+                    title={surface === "phone" ? undefined : text}
+                    side="top"
+                    align="start"
+                >
+                    <div {...GLIDE_ROW} className="ag-sb-row ag-sb-credits">
                         <RowLink
                             link={`${projectURL}/settings?tab=credits`}
                             label={`${t("sidebar.credits.title")}, ${text}`}
-                            className="flex-col !items-stretch justify-center !gap-1.5"
                         >
                             <span className="flex items-center gap-2">
                                 <CoinsIcon size={16} className="shrink-0" />

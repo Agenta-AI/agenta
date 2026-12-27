@@ -35,7 +35,7 @@ const RecentSessions = ({projectURL}: {projectURL: string}) => {
                 retrying={list.retrying}
             />
         )
-    if (list.kind !== "ready") return <MenuLoading rows={RECENT} />
+    if (list.kind !== "ready") return <MenuLoading lead="none" />
     if (!list.sessions.length) return <MenuNote>{t("sidebar.noSessions")}</MenuNote>
     const latest = [...list.sessions]
         .sort(

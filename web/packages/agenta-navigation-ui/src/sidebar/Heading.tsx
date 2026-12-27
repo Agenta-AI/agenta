@@ -20,10 +20,10 @@ export const Heading = ({
             type="button"
             aria-expanded={open}
             onClick={onToggle}
-            className="ag-sb-heading-main text-meta focus-ring"
+            className="ag-sb-heading-main text-meta outline-none"
         >
             <span className="min-w-0 truncate">{title}</span>
-            <CollapseCaret open={open} className="text-inherit" />
+            <CollapseCaret open={open} />
         </button>
         {actions ? <span className="ag-sb-heading-actions">{actions}</span> : null}
     </div>

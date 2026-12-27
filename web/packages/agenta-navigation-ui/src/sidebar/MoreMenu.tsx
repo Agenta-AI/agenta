@@ -48,7 +48,7 @@ export const MoreMenu = ({
                             {...(canPin && arrange
                                 ? dragAttributes({zone: PAGES_ZONE, id: owner, kind: "hidden"})
                                 : undefined)}
-                            className="relative"
+                            className={canPin && arrange ? "ag-sb-beside" : undefined}
                         >
                             <MenuItem
                                 icon={page.icon}
@@ -56,7 +56,6 @@ export const MoreMenu = ({
                                 link={page.link}
                                 current={page.key === selectedKey}
                                 onSelect={page.onClick}
-                                className={canPin && arrange ? "pr-9" : undefined}
                             />
                             {canPin && arrange ? (
                                 <span className="absolute inset-y-0 right-1 z-[2] flex items-center">

@@ -72,7 +72,7 @@ const RailProjectButton = ({place}: {place: SidebarPlace}) => (
             <SidebarIconButton
                 label={useProjectName(place)}
                 side="right"
-                className="ag-sb-rail-button"
+                className="ag-sb-rail-button ag-sb-rail-mark"
             >
                 <ProjectMark />
             </SidebarIconButton>
@@ -92,20 +92,24 @@ export const SidebarFooter = ({place}: {place: SidebarPlace}) => {
         icon: <GearIcon size={16} />,
         link: `${projectURL}/settings`,
         suffix: <Version />,
-        trailing: <SupportButtons projectId={projectId} />,
+        trailing: (
+            <span data-own-hover="" className="flex gap-1">
+                <SupportButtons projectId={projectId} />
+            </span>
+        ),
     }
     const inviteRow = invite ? <PageRow page={invite} current={false} /> : null
     if (collapsed)
         return (
-            <GlideArea className="ag-sb-list shrink-0 items-center pb-2 pt-1">
-                {inviteRow}
+            <GlideArea className="ag-sb-list shrink-0 py-2">
                 <RailProjectButton place={place} />
+                {inviteRow}
                 <SupportButtons projectId={projectId} />
                 <PageRow page={settings} current={false} />
             </GlideArea>
         )
     return (
-        <div className="ag-sb-foot shrink-0 pb-2 pt-1">
+        <div className="ag-sb-foot shrink-0 py-2">
             <CreditsRow projectId={projectId} projectURL={projectURL} />
             <GlideArea className="ag-sb-list">
                 {inviteRow}
@@ -121,13 +125,13 @@ export const SettingsFooter = ({place}: {place: SidebarPlace}) => {
     const name = useProjectName(place)
     if (collapsed)
         return (
-            <div className="ag-sb-list shrink-0 items-center pb-2 pt-1">
+            <div className="ag-sb-list shrink-0 py-2">
                 <RailProjectButton place={place} />
                 <SupportButtons projectId={place.projectId} />
             </div>
         )
     return (
-        <div className="flex shrink-0 items-center gap-1 pb-2 pl-2 pr-2.5 pt-1">
+        <div className="flex shrink-0 items-center gap-1 py-2 pl-2 pr-2.5">
             <div className="min-w-0 flex-1">
                 <ProjectMenu
                     place={place}

@@ -113,7 +113,7 @@ export const MenuItem = ({
 }
 
 export const MenuSeparator = () => (
-    <div role="separator" className="-mx-1 my-0.5 h-px shrink-0 bg-border-muted" />
+    <div role="separator" className="ag-sb-separator -mx-1 my-1 h-px shrink-0 bg-border-muted" />
 )
 
 export const MenuCaption = ({children}: {children: ReactNode}) => (
@@ -122,18 +122,36 @@ export const MenuCaption = ({children}: {children: ReactNode}) => (
 
 /** One line where rows would be. */
 export const MenuNote = ({children}: {children: ReactNode}) => (
-    <p className="m-0 flex min-h-8 items-center px-2 text-body-sm text-muted-foreground">
+    <p className="m-0 flex min-h-7 items-center px-2 py-0.5 text-body-sm text-muted-foreground">
         {children}
     </p>
 )
 
-/** Rows on their way, at the height of a row. `inset` keeps the empty icon slot. */
-export const MenuLoading = ({rows = 3, inset = true}: {rows?: number; inset?: boolean}) => {
+const NAME_BARS = ["w-[60%]", "w-[48%]", "w-[54%]", "w-[40%]"]
+/** As wide as names, in a menu and in a sheet. */
+const BARS = {
+    icon: ["w-[52%]", "w-[44%]", "w-[66%]", "w-[48%]"],
+    slot: NAME_BARS,
+    none: NAME_BARS,
+}
+
+/** Rows on their way, at the height of a row. `lead` stands where the rows have their icon. */
+export const MenuLoading = ({
+    rows = 3,
+    lead = "slot",
+}: {
+    rows?: number
+    lead?: "icon" | "slot" | "none"
+}) => {
     const t = useT(sidebarCatalog)
     return (
-        <div role="status" aria-label={t("sidebar.loading")} className="ag-sb-wait">
-            {["w-32", "w-24", "w-28", "w-20"].slice(0, rows).map((width) => (
-                <div key={width} className={cn("ag-sb-item pointer-events-none", inset && "pl-8")}>
+        <div role="status" aria-label={t("sidebar.loading")} className="ag-sb-list ag-sb-wait">
+            {BARS[lead].slice(0, rows).map((width) => (
+                <div key={width} className="ag-sb-item pointer-events-none">
+                    {lead === "icon" ? (
+                        <SkeletonBlock active className="size-4 shrink-0 rounded-sm" />
+                    ) : null}
+                    {lead === "slot" ? <span className="size-4 shrink-0" /> : null}
                     <SkeletonBlock active className={cn("h-3 rounded-xs", width)} />
                 </div>
             ))}
@@ -143,16 +161,20 @@ export const MenuLoading = ({rows = 3, inset = true}: {rows?: number; inset?: bo
 
 /** What did not load, inside a menu. */
 export const MenuFailure = (failure: SidebarFailure) => (
-    <FailureLine {...failure} className="min-h-8 px-2" />
+    <FailureLine {...failure} className="px-2 py-0.5" />
 )
 
-/** The first row of a panel that replaced another: back, with the panel's name. */
-export const MenuBack = ({label, onBack}: {label: string; onBack: () => void}) => (
-    <>
-        <MenuItem icon={<CaretLeftIcon size={16} />} label={label} keepOpen onSelect={onBack} />
-        <MenuSeparator />
-    </>
-)
+/** The first row of a panel that replaced another: back, with the panel's name. A sheet's heading has both. */
+export const MenuBack = ({label, onBack}: {label: string; onBack: () => void}) => {
+    const {sheet} = useSidebarMenu()
+    if (sheet) return null
+    return (
+        <>
+            <MenuItem icon={<CaretLeftIcon size={16} />} label={label} keepOpen onSelect={onBack} />
+            <MenuSeparator />
+        </>
+    )
+}
 
 export const MenuSearch = ({
     label,
@@ -163,23 +185,27 @@ export const MenuSearch = ({
     label: string
     value: string
     onChange: (value: string) => void
-    /** Enter in the field takes the first match. */
+    /** Enter in the field. Without it, Enter presses the first row under the field. */
     onEnter?: () => void
 }) => (
-    <div className="ag-sb-search -mx-1 -mt-1 mb-1 flex items-center gap-2 border-0 border-b border-solid border-border-muted px-3">
-        <MagnifyingGlassIcon aria-hidden size={16} className="shrink-0 text-muted-foreground" />
+    <div className="ag-sb-search -mx-1 -mt-1 mb-0.5 box-border flex h-9 items-center gap-2 border-0 border-b border-solid border-border-muted px-3">
+        <MagnifyingGlassIcon aria-hidden size={14} className="shrink-0 text-muted-foreground" />
         <Input
+            variant="ghost"
             value={value}
             aria-label={label}
             placeholder={label}
             onChange={(event) => onChange(event.target.value)}
             onKeyDown={(event) => {
-                if (event.key === "Enter" && onEnter) {
-                    event.preventDefault()
-                    onEnter()
-                }
+                if (event.key !== "Enter") return
+                event.preventDefault()
+                if (onEnter) return onEnter()
+                event.currentTarget
+                    .closest(".ag-sb-search")
+                    ?.nextElementSibling?.querySelector<HTMLElement>(":scope > [data-menu-item]")
+                    ?.click()
             }}
-            className="h-9 border-0 bg-transparent px-0 shadow-none"
+            className="h-full border-0 px-0"
         />
     </div>
 )

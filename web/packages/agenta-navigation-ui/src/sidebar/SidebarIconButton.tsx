@@ -9,16 +9,22 @@ import {useSidebarView} from "./view"
 export const SidebarIconButton = ({
     label,
     side = "top",
+    align,
+    sideOffset,
     className,
     children,
     ...props
 }: Omit<ComponentProps<typeof Button>, "size" | "variant" | "aria-label"> & {
     label: string
-    side?: ComponentProps<typeof SimpleTooltip>["side"]
-}) => {
+} & Pick<ComponentProps<typeof SimpleTooltip>, "side" | "align" | "sideOffset">) => {
     const {surface} = useSidebarView()
     return (
-        <SimpleTooltip title={surface === "phone" ? undefined : label} side={side}>
+        <SimpleTooltip
+            title={surface === "phone" ? undefined : label}
+            side={side}
+            align={align}
+            sideOffset={sideOffset}
+        >
             {/* The span takes the tooltip: a menu trigger can then sit on the button itself. */}
             <span className="inline-flex">
                 <Button

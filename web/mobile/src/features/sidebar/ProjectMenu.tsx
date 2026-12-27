@@ -38,6 +38,9 @@ const CreateProjectDialog = dynamic(
     {ssr: false},
 )
 
+/** The menu stands 4px clear of the bar its name is in. */
+const MENU_GAP: Partial<Record<string, number>> = {top: 12, bottom: 6}
+
 type Panel = {kind: "projects"; organization: string | null} | {kind: "organizations"}
 const HOME_PANEL: Panel = {kind: "projects", organization: null}
 
@@ -53,7 +56,7 @@ const ThemeChoice = () => {
             options={options.map(({mode, label}) => ({
                 value: mode,
                 label,
-                icon: themeIcon(mode, 14),
+                icon: themeIcon(mode, 12),
             }))}
             onChange={setMode}
         />
@@ -165,7 +168,12 @@ export const ProjectMenu = ({
                                 <MenuItem
                                     icon={<BuildingsIcon size={16} />}
                                     label={organization.organizationName}
-                                    end={<CaretRightIcon size={14} />}
+                                    end={
+                                        <CaretRightIcon
+                                            size={14}
+                                            className="text-muted-foreground"
+                                        />
+                                    }
                                     keepOpen
                                     onSelect={() => setPanel({kind: "organizations"})}
                                 />
@@ -206,10 +214,15 @@ export const ProjectMenu = ({
             <SidebarMenu
                 open={open}
                 onOpenChange={onOpenChange}
-                title={projectName}
+                title={
+                    panel.kind === "organizations"
+                        ? t("sidebar.project.organizations")
+                        : projectName
+                }
+                onBack={panel.kind === "organizations" ? () => setPanel(HOME_PANEL) : undefined}
                 trigger={trigger}
                 side={side}
-                align={side === "right" ? "end" : "start"}
+                sideOffset={side && MENU_GAP[side]}
             >
                 {panel.kind === "organizations" ? organizations : projects}
             </SidebarMenu>
