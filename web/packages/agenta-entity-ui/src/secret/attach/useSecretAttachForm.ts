@@ -25,6 +25,7 @@ import {
     invalidateAgentRequirements,
     requirementForItem,
     workflowMolecule,
+    type AgentRequirementItem,
 } from "@agenta/entities/workflow"
 import {useT} from "@agenta/i18n"
 import secretAttachmentCatalog from "@agenta/i18n/catalogs/entityUi.secretAttachment"
@@ -93,8 +94,7 @@ export interface SecretSetup {
     reason: "missing" | "not_shared"
     name: string
     envVar: string
-    /** The role that can fix it, when the viewer cannot. */
-    askRole?: string | null
+    requirement: AgentRequirementItem
 }
 
 export interface SecretAttachForm {
@@ -496,12 +496,12 @@ export const useSecretAttachForm = ({
 
     return {
         setup:
-            setupReason && originalSlug && original
+            requirement && setupReason && originalSlug && original
                 ? {
                       reason: setupReason,
                       name: originalSlug,
                       envVar: original.binding.name,
-                      askRole: requirement?.fix?.ask?.role,
+                      requirement,
                   }
                 : null,
         entries,

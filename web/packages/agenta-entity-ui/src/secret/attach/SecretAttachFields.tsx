@@ -105,7 +105,7 @@ export function SecretAttachFields({
                               })
                             : t("entityUi.needsSetup.secretNotSharedBody")
                     }
-                    ask={needsSetupAskText(form.setup.askRole)}
+                    ask={needsSetupAskText(form.setup.requirement)}
                 />
             ) : null}
             {request ? (

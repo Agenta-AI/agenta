@@ -239,7 +239,7 @@ const AgentServer = ({
                 <ServerSetup
                     name={name}
                     turnedOff={setup.reason === "turned_off"}
-                    ask={needsSetupAskText(setup.fix?.ask?.role)}
+                    ask={needsSetupAskText(setup)}
                     options={mcpReplacementOptions(endpoints, mcps, entry)}
                     onPick={pointAt}
                     onConnect={

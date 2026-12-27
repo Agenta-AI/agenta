@@ -533,12 +533,27 @@ describe("Attach a secret: an attachment that needs setup", () => {
         attached({slug: "cloudflare-token", namespace: "organization"})
         fx.requirements = missing("not_shared", "organization").map((item) => ({
             ...item,
-            fix: {ask: {role: "organization_admin"}},
+            // Only a manager of the organization's secrets gets this reason.
+            fix: {can_connect: true, ask: {role: "organization_admin"}},
         }))
         await openIn(secretAttachView, {envVar: "CLOUDFLARE_TOKEN"}, AGENT)
         await findByText('"cloudflare-token" is not shared with this project')
-        await findByText("Ask an organization admin to set this up.")
+        expect(document.body.textContent).not.toContain("Ask an organization admin")
         expect(saveButton("Save")!.disabled).toBe(true)
+    })
+
+    it("says whom to ask when the viewer cannot replace a missing organization secret", async () => {
+        attached({slug: "cloudflare-token", namespace: "organization"})
+        const organizationMissing = (can_edit_agent: boolean) =>
+            missing("not_found", "organization").map((item) => ({
+                ...item,
+                fix: {can_edit_agent, ask: {role: "organization_admin"}},
+            }))
+        fx.requirements = organizationMissing(false)
+        await openIn(secretAttachView, {envVar: "CLOUDFLARE_TOKEN"}, AGENT)
+        await findByText("Ask an organization admin to set this up.")
+        await answer(organizationMissing(true))
+        expect(document.body.textContent).not.toContain("Ask an organization admin")
     })
 
     it("attaches an organization secret with its namespace", async () => {

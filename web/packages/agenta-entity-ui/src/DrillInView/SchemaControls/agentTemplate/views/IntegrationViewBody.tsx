@@ -251,7 +251,7 @@ const IntegrationViewBody = ({params, target, nav}: ViewProps<IntegrationViewPar
                                     : "entityUi.needsSetup.appMissingBody",
                                 {name},
                             )}
-                            ask={needsSetupAskText(setup.fix?.ask?.role)}
+                            ask={needsSetupAskText(setup)}
                         />
                         {accountPart}
                         <PermissionsLater name={name} />
@@ -273,7 +273,7 @@ const IntegrationViewBody = ({params, target, nav}: ViewProps<IntegrationViewPar
                                 <SetupNotice
                                     title={t("entityUi.needsSetup.appSignInTitle", {name})}
                                     body={t("entityUi.needsSetup.appSignInBody", {name})}
-                                    ask={needsSetupAskText(requirement.fix?.ask?.role)}
+                                    ask={needsSetupAskText(requirement)}
                                     action={
                                         reconnect ? (
                                             <Button size="compact" onClick={reconnect}>

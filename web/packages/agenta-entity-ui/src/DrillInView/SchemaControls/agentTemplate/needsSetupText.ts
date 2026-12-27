@@ -2,6 +2,7 @@
  * The needs-setup words in the active language. `@agenta/entities/workflow` keeps only the reason
  * codes; the words live in the entityUi.needsSetup catalog.
  */
+import type {AgentRequirementItem} from "@agenta/entities/workflow"
 import {createT, type CatalogKey} from "@agenta/i18n"
 import needsSetupCatalog from "@agenta/i18n/catalogs/entityUi.needsSetup"
 
@@ -40,6 +41,19 @@ const ASK_KEYS: Record<string, CatalogKey<typeof needsSetupCatalog>> = {
     agent_editor: "entityUi.needsSetup.askAgentEditor",
 }
 
-/** Who can fix it when the viewer cannot; null when the viewer can. */
-export const needsSetupAskText = (role: string | null | undefined): string | null =>
-    role && Object.hasOwn(ASK_KEYS, role) ? tNow(ASK_KEYS[role]) : null
+/**
+ * Whom to ask, or null for a viewer who can fix it. The server also names the organization admin to
+ * someone who can: a manager can share the secret, and an editor can pick another item.
+ */
+export const needsSetupAskText = ({
+    reason,
+    fix,
+}: Pick<AgentRequirementItem, "reason" | "fix">): string | null => {
+    const role = fix?.ask?.role
+    if (!role || !Object.hasOwn(ASK_KEYS, role)) return null
+    const canFix =
+        reason === "needs_sign_in"
+            ? fix.can_sign_in
+            : fix.can_edit_agent || (reason === "not_shared" && fix.can_connect)
+    return canFix ? null : tNow(ASK_KEYS[role])
+}

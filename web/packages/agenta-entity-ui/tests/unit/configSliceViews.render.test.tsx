@@ -305,6 +305,14 @@ describe("Integration view", () => {
         item: integrationItemRef({provider: "composio", integration: "zendesk"}),
     }
 
+    const signedOut = {
+        id: "c1",
+        slug: "acme-support",
+        provider_key: "composio",
+        integration_key: "zendesk",
+        flags: {is_active: true, is_valid: false},
+    }
+
     it("a missing account shows what to do, and keeps the permissions for later", async () => {
         writer.agent = {tools: [zendesk]}
         setup.requirements = needs("not_found", {})
@@ -316,26 +324,21 @@ describe("Integration view", () => {
     })
 
     it("Reconnect follows the right to sign in, not the right to edit the agent", async () => {
-        const connection = {
-            id: "c1",
-            slug: "acme-support",
-            provider_key: "composio",
-            integration_key: "zendesk",
-            flags: {is_active: true, is_valid: false},
-        }
         writer.agent = {tools: [zendesk]}
         writer.readOnly = true
-        setup.connections = [connection]
+        setup.connections = [signedOut]
         setup.requirements = needs("needs_sign_in", {can_sign_in: true})
         await openIn(integrationView, zendeskRef, AGENT)
         await findByText("Sign in to Zendesk again")
         await click(byText("Reconnect"))
-        expect(setup.refresh).toHaveBeenCalledWith(connection)
+        expect(setup.refresh).toHaveBeenCalledWith(signedOut)
     })
 
     it("a viewer who cannot sign in sees whom to ask, and no Reconnect", async () => {
         writer.agent = {tools: [zendesk]}
+        setup.connections = [signedOut]
         setup.requirements = needs("needs_sign_in", {
+            can_edit_agent: true,
             can_sign_in: false,
             ask: {role: "project_admin"},
         })
