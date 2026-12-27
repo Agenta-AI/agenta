@@ -27,6 +27,7 @@ import {
     GiftIcon,
     InfoIcon,
     KeyboardIcon,
+    MegaphoneSimpleIcon,
     QuestionIcon,
     WarningIcon,
 } from "@phosphor-icons/react"
@@ -45,7 +46,6 @@ const KeyboardShortcutsSheet = dynamic(
 )
 
 const RECENT_RELEASES = 2
-const NO_ICON = <span className="w-4 shrink-0" />
 
 const UpdateRow = () => {
     const t = useT(sidebarCatalog)
@@ -96,7 +96,7 @@ const Releases = () => {
             {releases.slice(0, RECENT_RELEASES).map((release) => (
                 <MenuItem
                     key={release.id}
-                    icon={NO_ICON}
+                    icon={<MegaphoneSimpleIcon size={16} />}
                     label={release.features[0]?.title ?? release.id}
                     onSelect={() => openRelease({releaseId: release.id})}
                 />
