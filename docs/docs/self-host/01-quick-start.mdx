@@ -12,7 +12,7 @@ This guide explains how to set up Agenta on your local machine using Docker Comp
 Paste this into Claude Code (or your coding agent) and it will walk you through setup and testing:
 
 ```
-1. Install the Agenta self-hosting skill: npx skills add Agenta-AI/agenta-skills
+1. Install the Agenta self-hosting skill: npx skills add Agenta-AI/agenta/skills/self-host-agenta
 2. Help me self-host Agenta with its repository.
 ```
 :::
@@ -67,14 +67,14 @@ Anyone who can reach your instance can sign up and gets their own organization. 
 
 ## Use another port
 
-To use a different port (for example, 90):
+This example uses port 8090. Rootless Docker cannot use a port below 1024, so it cannot use the default port 80.
 
 1. Change the following variables in `hosting/docker-compose/oss/.env.oss.gh`:
 ```bash
-TRAEFIK_PORT=90
-AGENTA_SERVICES_URL=http://localhost:90/services
-AGENTA_API_URL=http://localhost:90/api
-AGENTA_WEB_URL=http://localhost:90
+TRAEFIK_PORT=8090
+AGENTA_SERVICES_URL=http://localhost:8090/services
+AGENTA_API_URL=http://localhost:8090/api
+AGENTA_WEB_URL=http://localhost:8090
 ```
 
 2. Run the start command again. Docker Compose recreates the containers whose settings changed:
@@ -82,7 +82,7 @@ AGENTA_WEB_URL=http://localhost:90
 bash hosting/docker-compose/run.sh --oss --gh --env-file .env.oss.gh --no-tunnel --up
 ```
 
-3. Open Agenta at `http://localhost:90`.
+3. Open Agenta at `http://localhost:8090`.
 
 ## Upgrade Agenta
 

@@ -192,7 +192,7 @@ The fastest way to try Agenta.
 Paste this into your agent and it will walk you through setup and testing:
 
 ```text
-1. Install the Agenta self-hosting skill: npx skills add Agenta-AI/agenta-skills
+1. Install the Agenta self-hosting skill: npx skills add Agenta-AI/agenta/skills/self-host-agenta
 2. Help me self-host Agenta with its repository.
 ```
 
