@@ -27,6 +27,7 @@ from oss.src.core.secrets.types import (
     SecretStorageError,
 )
 from oss.src.dbs.postgres.secrets.data_key_replacement import (
+    DatabaseLogsParameters,
     DataKeyReplacement,
     ReplacementNotFinished,
 )
@@ -766,12 +767,98 @@ async def test_the_former_crypt_key_only_opens(world, monkeypatch):
     assert current.name != wrapped.master_key_name
 
 
+LOGGING = {
+    "log_statement": "all",
+    "log_min_duration_statement": "0",
+    "auto_explain.log_min_duration": "0",
+    "pgaudit.log_parameter": "on",
+}
+
+
+@pytest.mark.parametrize(
+    "setting, superuser",
+    [
+        *((setting, True) for setting in LOGGING),
+        ("log_statement", False),
+        ("log_min_duration_statement", False),
+    ],
+)
+async def test_the_server_logs_no_key_and_no_value(world, setting, superuser):
+    """A superuser turns the log of parameters off for the transaction. For another
+    database user, the command refuses before it sends anything."""
+    async with world.engine.transaction() as connection:
+        await connection.execute(
+            text("SELECT set_config(:name, :value, true)"),
+            {"name": setting, "value": LOGGING[setting]},
+        )
+        assert (
+            await connection.execute(text(replacement_module._LOGS_PARAMETERS_SQL))
+        ).scalar_one()
+        if not superuser:
+            await connection.execute(text("SET LOCAL ROLE pg_monitor"))
+            with pytest.raises(DatabaseLogsParameters):
+                await replacement_module._log_no_parameters(connection)
+            return
+        await replacement_module._log_no_parameters(connection)
+
+
+async def test_every_statement_with_a_key_follows_that_protection(
+    world, run, monkeypatch
+):
+    protected = set()
+    sent = []
+    protect = replacement_module._log_no_parameters
+    decrypt = replacement_module._decrypt
+    update = DataKeyReplacement._update
+
+    async def then_protected(connection):
+        await protect(connection)
+        protected.add(id(connection.sync_connection.get_transaction()))
+
+    def is_protected(connection):
+        return id(connection.sync_connection.get_transaction()) in protected
+
+    async def decrypts(connection, rows, *, key):
+        if rows:
+            sent.append(is_protected(connection))
+        return await decrypt(connection, rows, key=key)
+
+    async def updates(connection, sql, parameters):
+        if ":key" in sql:
+            sent.append(is_protected(connection))
+        await update(connection, sql, parameters)
+
+    monkeypatch.setattr(replacement_module, "_log_no_parameters", then_protected)
+    monkeypatch.setattr(replacement_module, "_decrypt", decrypts)
+    monkeypatch.setattr(DataKeyReplacement, "_update", staticmethod(updates))
+    await _store_one_per_owner(world, world.dao(kms=False))
+    for operation in ("status", "replace", "restore-old-format"):
+        sent.clear()
+        assert (await run(operation))[0] == 0
+        assert sent and all(sent)
+
+
+async def test_a_server_that_logs_parameters_stops_the_command(world, run, monkeypatch):
+    await _store_one_per_owner(world, world.dao(kms=False))
+    before = await world.rows()
+
+    async def refuses(_connection):
+        raise DatabaseLogsParameters()
+
+    monkeypatch.setattr(replacement_module, "_log_no_parameters", refuses)
+    for operation in ("status", "replace"):
+        with pytest.raises(DatabaseLogsParameters):
+            await run(operation)
+    assert (await world.rows(), await _data_keys(world)) == (before, [])
+
+
 def test_a_stopped_command_prints_a_message_and_no_driver_error(monkeypatch, capsys):
     driver_error = DBAPIError(
         "SELECT 1", {"key": CRYPT_KEY}, ConnectionError(CRYPT_KEY)
     )
     for error, message in (
         (MasterKeyMisconfigured("the settings do not fit"), "the settings do not fit"),
+        (DatabaseLogsParameters(), str(DatabaseLogsParameters())),
         (
             driver_error,
             "the database gave an error or did not answer (ConnectionError)",

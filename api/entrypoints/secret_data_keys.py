@@ -35,6 +35,7 @@ from oss.src.core.secrets.types import (
 )
 from oss.src.dbs.postgres.secrets.dao import SecretsDAO
 from oss.src.dbs.postgres.secrets.data_key_replacement import (
+    DatabaseLogsParameters,
     DataKeyReplacement,
     DataKeyStatus,
     Moved,
@@ -189,7 +190,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     args = _parse_args(argv)
     try:
         return asyncio.run(_main(args))
-    except (MasterKeyMisconfigured, SecretStorageError) as error:
+    except (
+        DatabaseLogsParameters,
+        MasterKeyMisconfigured,
+        SecretStorageError,
+    ) as error:
         print(f"Stopped: {error}", file=sys.stderr)
     except (DBAPIError, PostgresError, OSError) as error:
         # Only the type: a driver error can quote the statement and its parameters.

@@ -97,6 +97,48 @@ WHERE data_key_id IS NULL AND (CAST(:after AS UUID) IS NULL OR id > :after)
 ORDER BY id LIMIT :limit
 """
 
+# The old format sends AGENTA_CRYPT_KEY, and sometimes a value, as a statement parameter. A
+# server can log parameters. A superuser can turn that off for one transaction.
+_LOG_NO_PARAMETERS_SQL = """
+DO $$
+DECLARE setting TEXT[];
+BEGIN
+  FOREACH setting SLICE 1 IN ARRAY ARRAY[
+    ['log_parameter_max_length', '0'],
+    ['log_parameter_max_length_on_error', '0'],
+    ['debug_print_parse', 'off'],
+    ['debug_print_rewritten', 'off'],
+    ['debug_print_plan', 'off'],
+    ['auto_explain.log_min_duration', '-1'],
+    ['pgaudit.log_parameter', 'off']
+  ] LOOP
+    BEGIN
+      PERFORM set_config(setting[1], setting[2], true);
+    EXCEPTION WHEN insufficient_privilege THEN
+      NULL;
+    END;
+  END LOOP;
+END $$
+"""
+_LOGS_PARAMETERS_SQL = """
+SELECT coalesce(nullif(current_setting('auto_explain.log_min_duration', true), ''), '-1') <> '-1'
+    OR coalesce(nullif(current_setting('pgaudit.log_parameter', true), ''), 'off') <> 'off'
+    OR (current_setting('log_parameter_max_length') <> '0'
+        AND (current_setting('log_statement') NOT IN ('none', 'ddl')
+             OR current_setting('log_min_duration_statement') <> '-1'
+             OR current_setting('log_min_duration_sample') <> '-1'
+             OR current_setting('log_transaction_sample_rate') <> '0'))
+"""
+
+
+class DatabaseLogsParameters(SecretsError):
+    def __init__(self):
+        super().__init__(
+            "This database server can write the keys to its log. Run the command with a "
+            "database superuser, or turn off the logging of statement parameters on the "
+            "server first."
+        )
+
 
 class ReplacementNotFinished(SecretsError):
     """The message says why, for the operator."""
@@ -352,6 +394,8 @@ class DataKeyReplacement:
         # The kind is part of the new format, so a row without one cannot move.
         left = [row for row in rows if row.kind is not None and row.data is not None]
         values: Dict[UUID, str] = {}
+        if left:
+            await _log_no_parameters(connection)
         for key in self.ring.crypt_keys:
             values.update(await _decrypt(connection, left, key=key))
             left = [row for row in left if row.id not in values]
@@ -363,6 +407,7 @@ class DataKeyReplacement:
                 text("DELETE FROM secret_data_keys WHERE id = :id"), {"id": old[0]}
             )
         if new is None:
+            await _log_no_parameters(connection)
             [key, *_] = self.ring.crypt_keys
             await self._update(
                 connection,
@@ -453,6 +498,13 @@ class DataKeyReplacement:
                 return list(result.scalars().all())
         except DBAPIError as error:
             raise _storage_error(error) from None
+
+
+async def _log_no_parameters(connection: AsyncConnection) -> None:
+    """Before a key or a value of the old format goes to the server, or refuse."""
+    await connection.execute(text(_LOG_NO_PARAMETERS_SQL))
+    if (await connection.execute(text(_LOGS_PARAMETERS_SQL))).scalar_one():
+        raise DatabaseLogsParameters()
 
 
 async def _decrypt(
