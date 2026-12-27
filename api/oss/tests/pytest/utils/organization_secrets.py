@@ -171,6 +171,7 @@ class InMemorySecretsDAO:
         availability=None,
         project_ids=(),
         user_id=None,
+        also_write=None,
     ):
         self.calls.append("create")
         selected = (
@@ -190,6 +191,8 @@ class InMemorySecretsDAO:
         )
         if selected:
             self.selected[row.id] = selected
+        if also_write is not None:
+            await also_write(None, row.id)
         return self._with_selected(row) if availability is not None else row
 
     def _find(self, owner, secret_id, shareable):
@@ -220,6 +223,7 @@ class InMemorySecretsDAO:
         user_id=None,
         resolve_update=None,
         shareable=False,
+        also_write=None,
     ):
         self.calls.append("update")
         stored = self._find(owner, secret_id, shareable)
@@ -230,6 +234,8 @@ class InMemorySecretsDAO:
             if resolved is None:
                 return stored
             update_secret_dto = resolved
+        if also_write is not None:
+            await also_write(None, secret_id)
         updated = self._store(self._updated(stored, update_secret_dto))
         return self._with_selected(updated) if shareable else updated
 

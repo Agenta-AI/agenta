@@ -20,7 +20,6 @@ from oss.src.core.webhooks.types import (
 )
 from oss.tests.pytest.utils.organization_secrets import (
     load_effective_from_list,
-    open_plain_effective,
     owner_scope,
 )
 
@@ -31,7 +30,6 @@ USER_ID = uuid4()
 
 class _FakeSecretsDAO:
     load_effective = load_effective_from_list
-    open_effective = open_plain_effective
 
     def __init__(self):
         self.records: dict = {}
@@ -82,6 +80,7 @@ class _FakeSecretsDAO:
         update_secret_dto,
         user_id=None,
         resolve_update=None,
+        also_write=None,
         **_kwargs,
     ):
         project_id, organization_id = owner_scope(owner)
@@ -96,13 +95,16 @@ class _FakeSecretsDAO:
         updated = stored.model_copy()
         if update_secret_dto.secret is not None:
             updated.data = update_secret_dto.secret.data
+        if also_write is not None:
+            await also_write(None, secret_id)
         self.records[secret_id] = updated
         return updated
 
 
 class _FakeWebhooksDAO:
-    def __init__(self):
+    def __init__(self, secrets_dao):
         self.subscriptions: dict = {}
+        self.secrets_dao = secrets_dao
 
     async def create_subscription(
         self, *, project_id, user_id, subscription, secret_id
@@ -119,12 +121,27 @@ class _FakeWebhooksDAO:
     async def fetch_subscription(self, *, project_id, subscription_id):
         return self.subscriptions.get(subscription_id)
 
+    async def fetch_subscription_with_secret(self, *, project_id, subscription_id):
+        record = self.subscriptions.get(subscription_id)
+        if record is None:
+            return None
+        data = self.secrets_dao.records[record.secret_id].data
+        return record.model_copy(update={"secret": data.provider.key})
+
     async def edit_subscription(
-        self, *, project_id, user_id, subscription, secret_id=None
+        self,
+        *,
+        project_id,
+        user_id,
+        subscription,
+        resolve_edit,
+        secret_id=None,
+        session=None,
     ):
         record = self.subscriptions.get(subscription.id)
         if record is None:
             return None
+        subscription = resolve_edit(record, subscription)
         record = record.model_copy(
             update={
                 "name": subscription.name or record.name,
@@ -153,10 +170,17 @@ def _services():
     secrets_dao = _FakeSecretsDAO()
     vault_service = VaultService(secrets_dao)
     webhooks_service = WebhooksService(
-        webhooks_dao=_FakeWebhooksDAO(),
+        webhooks_dao=_FakeWebhooksDAO(secrets_dao),
         vault_service=vault_service,
     )
     return webhooks_service, vault_service
+
+
+async def _signing_value(webhooks_service, subscription_id):
+    read = await webhooks_service.dao.fetch_subscription_with_secret(
+        project_id=PROJECT_ID, subscription_id=subscription_id
+    )
+    return read.secret
 
 
 def _subscription_create():
@@ -213,13 +237,7 @@ async def test_generated_secret_is_returned_on_the_create_echo(services):
 
     assert created.secret
 
-    stored = await webhooks_service.dao.fetch_subscription(
-        project_id=PROJECT_ID, subscription_id=created.id
-    )
-    signing_value = await webhooks_service._resolve_secret(
-        project_id=PROJECT_ID,
-        secret_id=stored.secret_id,
-    )
+    signing_value = await _signing_value(webhooks_service, created.id)
 
     # What the subscriber was handed is what we sign with.
     assert created.secret == signing_value
@@ -252,13 +270,7 @@ async def test_rotating_the_signing_secret_through_edit_replaces_the_stored_valu
 
     assert edited is not None
 
-    stored = await webhooks_service.dao.fetch_subscription(
-        project_id=PROJECT_ID, subscription_id=created.id
-    )
-    signing_value = await webhooks_service._resolve_secret(
-        project_id=PROJECT_ID,
-        secret_id=stored.secret_id,
-    )
+    signing_value = await _signing_value(webhooks_service, created.id)
 
     assert signing_value == "whsec_test_rotated"
     assert edited.secret == "whsec_test_rotated"
@@ -293,13 +305,8 @@ async def test_edit_without_a_new_secret_and_toggle_do_not_return_the_secret(ser
     assert edited.secret is None
     assert paused.secret is None
     # The stored value is kept for signing.
-    stored = await webhooks_service.dao.fetch_subscription(
-        project_id=PROJECT_ID, subscription_id=created.id
-    )
     assert (
-        await webhooks_service._resolve_secret(
-            project_id=PROJECT_ID, secret_id=stored.secret_id
-        )
+        await _signing_value(webhooks_service, created.id)
         == "whsec_provided_by_user_12345"
     )
 
@@ -325,12 +332,17 @@ async def test_authorization_requires_a_secret_for_a_new_destination(
             url=f"https://example.com/{path}", auth_mode="authorization"
         ),
     )
-    with patch.object(service, "_resolve_secret", AsyncMock()) as resolve:
+    send = AsyncMock()
+    with patch("oss.src.core.webhooks.service.send_webhook_request", send):
         with pytest.raises(WebhookAuthorizationSecretRequiredError):
             await getattr(service, operation)(
                 project_id=PROJECT_ID, user_id=uuid4(), subscription=edit
             )
-        resolve.assert_not_awaited()
+    send.assert_not_awaited()
+    stored = await service.dao.fetch_subscription(
+        project_id=PROJECT_ID, subscription_id=created.id
+    )
+    assert stored.data == original.data
 
 
 @pytest.mark.asyncio

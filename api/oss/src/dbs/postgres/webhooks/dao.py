@@ -1,10 +1,17 @@
+import json
 from datetime import datetime, timezone
-from typing import List, Optional
+from typing import Callable, List, Optional
 from uuid import UUID
 
-from sqlalchemy import select
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy import String, and_, func, literal, select, type_coerce
+from sqlalchemy.dialects.postgresql import BYTEA, insert
+from sqlalchemy.exc import DBAPIError
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from oss.src.core.secrets.types import (
+    SecretNotReadable,
+    SecretTemporarilyNotReadable,
+)
 from oss.src.core.shared.dtos import Windowing
 from oss.src.core.webhooks.types import (
     WebhookSubscription,
@@ -15,8 +22,10 @@ from oss.src.core.webhooks.types import (
     WebhookDeliveryCreate,
     WebhookDeliveryQuery,
 )
+from oss.src.core.webhooks.exceptions import WebhookSecretNotReadableError
 from oss.src.core.webhooks.interfaces import WebhooksDAOInterface
 
+from oss.src.dbs.postgres.secrets.dbes import SecretsDBE
 from oss.src.dbs.postgres.shared.engine import (
     TransactionsEngine,
     get_transactions_engine,
@@ -33,6 +42,13 @@ from oss.src.dbs.postgres.webhooks.mappings import (
     map_delivery_dbe_to_dto,
     map_delivery_dto_to_dbe_create,
 )
+from oss.src.utils.env import env
+from oss.src.utils.logging import get_module_logger
+
+log = get_module_logger(__name__)
+
+# SQLSTATE of `pgp_sym_decrypt` for a wrong key or a damaged value.
+_DOES_NOT_OPEN = "39000"
 
 
 class WebhooksDAO(WebhooksDAOInterface):
@@ -97,6 +113,100 @@ class WebhooksDAO(WebhooksDAOInterface):
                 subscription_dbe=subscription_dbe,
             )
 
+    async def fetch_subscription_with_secret(
+        self,
+        *,
+        project_id: UUID,
+        #
+        subscription_id: UUID,
+    ) -> Optional[WebhookSubscription]:
+        async with self.engine.session() as session:
+            # The stored bytes, not the opened value: a secret that does not open must not
+            # hide the subscription.
+            stmt = (
+                select(
+                    WebhookSubscriptionDBE,
+                    type_coerce(SecretsDBE.encrypted_data, BYTEA).label(
+                        "stored_secret"
+                    ),
+                )
+                .outerjoin(
+                    SecretsDBE,
+                    and_(
+                        SecretsDBE.id == WebhookSubscriptionDBE.secret_id,
+                        SecretsDBE.project_id == WebhookSubscriptionDBE.project_id,
+                    ),
+                )
+                .where(
+                    WebhookSubscriptionDBE.project_id == project_id,
+                    WebhookSubscriptionDBE.id == subscription_id,
+                )
+            )
+
+            row = (await session.execute(stmt)).one_or_none()
+
+            if row is None:
+                return None
+
+            subscription_dbe, stored_secret = row
+            subscription = map_subscription_dbe_to_dto(
+                subscription_dbe=subscription_dbe,
+            )
+
+            if stored_secret is None:
+                if subscription.secret_id is not None:
+                    log.error(
+                        "[WEBHOOKS DAO] The secret of a subscription is not in its "
+                        f"project project={project_id} subscription={subscription_id}"
+                    )
+                return subscription
+
+            try:
+                secret = await self._open_secret(session, stored_secret)
+            except SecretNotReadable as error:
+                raise WebhookSecretNotReadableError(
+                    subscription=subscription,
+                    temporary=isinstance(error, SecretTemporarilyNotReadable),
+                ) from None
+
+            return subscription.model_copy(update={"secret": secret})
+
+    @staticmethod
+    async def _open_secret(
+        session: AsyncSession, stored_secret: bytes
+    ) -> Optional[str]:
+        try:
+            opened = await session.scalar(
+                select(
+                    func.pgp_sym_decrypt(
+                        literal(stored_secret, BYTEA),
+                        literal(env.agenta.crypt_key, String),
+                    )
+                )
+            )
+        except DBAPIError as error:
+            # `from None`: the driver error quotes the key.
+            sqlstate = getattr(error.orig, "sqlstate", None)
+            if sqlstate == _DOES_NOT_OPEN:
+                raise SecretNotReadable() from None
+            log.warning(
+                "[WEBHOOKS DAO] The database did not open a secret "
+                f"error={type(error.orig).__name__} sqlstate={sqlstate}"
+            )
+            raise SecretTemporarilyNotReadable() from None
+
+        try:
+            key = json.loads(opened)["provider"]["key"]
+            if key is not None:
+                # Not text, or text that has no UTF-8 form: no delivery could use it.
+                key.encode()
+        except (ValueError, KeyError, TypeError, AttributeError):
+            log.warning("[WEBHOOKS DAO] An opened value is not a webhook secret")
+            # `from None`: the error quotes the value.
+            raise SecretNotReadable() from None
+
+        return key or None
+
     async def edit_subscription(
         self,
         *,
@@ -105,38 +215,59 @@ class WebhooksDAO(WebhooksDAOInterface):
         #
         subscription: WebhookSubscriptionEdit,
         #
+        resolve_edit: Callable[
+            [WebhookSubscription, WebhookSubscriptionEdit], WebhookSubscriptionEdit
+        ],
         secret_id: UUID | None = None,
+        session: Optional[AsyncSession] = None,
     ) -> Optional[WebhookSubscription]:
-        async with self.engine.session() as session:
-            stmt = select(WebhookSubscriptionDBE).where(
+        if session is None:
+            # The engine commits its session at the end of the block.
+            async with self.engine.session() as own_session:
+                return await self.edit_subscription(
+                    project_id=project_id,
+                    user_id=user_id,
+                    subscription=subscription,
+                    secret_id=secret_id,
+                    resolve_edit=resolve_edit,
+                    session=own_session,
+                )
+
+        stmt = (
+            select(WebhookSubscriptionDBE)
+            .where(
                 WebhookSubscriptionDBE.id == subscription.id,
                 WebhookSubscriptionDBE.project_id == project_id,
             )
+            .with_for_update()
+        )
 
-            result = await session.execute(stmt)
+        subscription_dbe = (await session.execute(stmt)).scalar_one_or_none()
 
-            subscription_dbe = result.scalar_one_or_none()
+        if not subscription_dbe:
+            return None
 
-            if not subscription_dbe:
-                return None
+        subscription = resolve_edit(
+            map_subscription_dbe_to_dto(subscription_dbe=subscription_dbe),
+            subscription,
+        )
 
-            map_subscription_dto_to_dbe_edit(
-                subscription_dbe=subscription_dbe,
-                #
-                user_id=user_id,
-                #
-                subscription=subscription,
-                #
-                secret_id=secret_id,
-            )
+        map_subscription_dto_to_dbe_edit(
+            subscription_dbe=subscription_dbe,
+            #
+            user_id=user_id,
+            #
+            subscription=subscription,
+            #
+            secret_id=secret_id,
+        )
 
-            await session.commit()
+        await session.flush()
+        await session.refresh(subscription_dbe)
 
-            await session.refresh(subscription_dbe)
-
-            return map_subscription_dbe_to_dto(
-                subscription_dbe=subscription_dbe,
-            )
+        return map_subscription_dbe_to_dto(
+            subscription_dbe=subscription_dbe,
+        )
 
     async def set_subscription_active(
         self,
