@@ -639,7 +639,6 @@ jobs:
       POSTGRES_DB_PREFIX: agenta_oss
       AGENTA_API_URL: http://localhost:8000
       # Throwaway values for a stack that lives only inside this job.
-      AGENTA_AUTH_KEY: ci-integration-auth-key
       AGENTA_ADMIN_KEY: ci-integration-admin-key-for-this-job-only
       AGENTA_MAINTENANCE_KEY: ci-integration-maintenance-key-for-this-job
       AGENTA_SECRET_TOKEN_KEY: ci-integration-secret-token-key-for-this-job
