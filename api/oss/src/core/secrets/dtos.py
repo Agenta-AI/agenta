@@ -898,9 +898,9 @@ class PublicSecretResponseDTO(_SecretResponseBaseDTO):
 _EncryptedBytes = Annotated[
     bytes,
     BeforeValidator(
-        lambda value: b64decode(value, validate=True)
-        if isinstance(value, str)
-        else value
+        lambda value: (
+            b64decode(value, validate=True) if isinstance(value, str) else value
+        )
     ),
     PlainSerializer(lambda value: b64encode(value).decode(), when_used="json"),
 ]
