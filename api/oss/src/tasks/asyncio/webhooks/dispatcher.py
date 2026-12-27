@@ -135,6 +135,19 @@ class WebhooksDispatcher:
 
         return result, unreadable
 
+    async def _exists(self, *, project_id: UUID, subscription_id: UUID) -> bool:
+        """False only when the subscription is deleted, because then its delivery records
+        are deleted too, and a record that was not written is no failure."""
+        try:
+            return (
+                await self.subscriptions_dao.fetch_subscription(
+                    project_id=project_id, subscription_id=subscription_id
+                )
+                is not None
+            )
+        except Exception:
+            return True
+
     # --- public API ---------------------------------------------------------- #
 
     async def dispatch(
@@ -250,15 +263,20 @@ class WebhooksDispatcher:
                         except Exception as e:
                             log.error(
                                 f"[WEBHOOKS DISPATCHER] Failed to record a delivery "
-                                f"for subscription {sub.id}: {type(e).__name__}"
+                                f"for subscription {sub.id} in project {project_id}: "
+                                f"{type(e).__name__}"
                             )
-                            enqueue_failures += 1
+                            if await self._exists(
+                                project_id=project_id, subscription_id=sub.id
+                            ):
+                                enqueue_failures += 1
                         continue
 
                     if not sub.secret:
                         log.warning(
                             f"[WEBHOOKS DISPATCHER] Skipping subscription {sub.id} "
-                            f"— no secret resolved"
+                            f"in project {project_id} — no secret resolved for event "
+                            f"{event.event_id}"
                         )
                         continue
 

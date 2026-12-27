@@ -38,6 +38,7 @@ from oss.src.core.webhooks.exceptions import (
 )
 from oss.src.core.webhooks.service import WebhooksService
 from oss.src.core.webhooks.types import (
+    WebhookEventType,
     WebhookSubscriptionCreate,
     WebhookSubscriptionData,
     WebhookSubscriptionEdit,
@@ -411,6 +412,27 @@ async def test_a_subscription_is_not_read_from_another_project(pipeline, other_p
     assert read is None
 
 
+async def test_a_subscription_is_not_edited_from_another_project(
+    pipeline, other_project
+):
+    subscription = await pipeline.subscribe(secret="signing-secret")
+
+    edited = await pipeline.dao.edit_subscription(
+        project_id=other_project,
+        user_id=pipeline.user_id,
+        subscription=WebhookSubscriptionEdit(
+            id=subscription.id, data=WebhookSubscriptionData(url=NEW_URL)
+        ),
+        resolve_edit=lambda stored, requested: requested,
+    )
+
+    assert edited is None
+    stored = await pipeline.dao.fetch_subscription(
+        project_id=pipeline.project_id, subscription_id=subscription.id
+    )
+    assert str(stored.data.url) == FORMER_URL
+
+
 async def test_the_secret_of_another_project_is_not_read(pipeline, other_project):
     subscription = await pipeline.subscribe(secret="signing-secret")
     async with pipeline.engine.session() as session:
@@ -529,7 +551,8 @@ async def test_an_edit_waits_for_an_open_edit_and_checks_its_result(
 
     async def _hold_before_the_commit(**kwargs):
         result = await edit_subscription(**kwargs)
-        if kwargs.get("session") is not None:
+        # Only the first edit brings a new secret.
+        if kwargs.get("secret_id") is not None:
             written.set()
             await commit.wait()
         return result
@@ -538,7 +561,7 @@ async def test_an_edit_waits_for_an_open_edit_and_checks_its_result(
     first = asyncio.create_task(
         pipeline.edit(subscription.id, url=NEW_URL, secret="new-secret")
     )
-    await written.wait()
+    await asyncio.wait_for(written.wait(), timeout=10)
     second = asyncio.create_task(pipeline.edit(subscription.id, url=FORMER_URL))
     finished, _ = await asyncio.wait({second}, timeout=0.5)
     commit.set()
@@ -552,7 +575,15 @@ async def test_an_edit_waits_for_an_open_edit_and_checks_its_result(
 async def test_a_value_of_another_shape_stops_only_its_own_subscription(pipeline):
     good = await pipeline.subscribe(secret="good-secret")
     changed = []
-    for value in ('{"provider": "chatgpt"}', "[]", "not json"):
+    for value in (
+        '{"provider": "chatgpt"}',
+        '{"provider": {"client_id": "id"}}',
+        '{"provider": {"key": 123}}',
+        '{"provider": {"key": ["a"]}}',
+        '{"provider": {"key": {"a": "b"}}}',
+        "[]",
+        "not json",
+    ):
         broken = await pipeline.subscribe(secret="broken-secret", url=NEW_URL)
         changed.append(broken.id)
         async with pipeline.engine.session() as session:
@@ -630,6 +661,61 @@ async def test_an_inactive_subscription_gets_a_record_and_no_request(pipeline):
     delivery = (await pipeline.deliveries())[subscription.id]
     assert delivery.status.message == "skipped"
     assert "not active" in delivery.data.error
+
+
+@pytest.mark.parametrize(
+    "event_type, message",
+    [
+        (EventType.ENVIRONMENTS_REVISIONS_COMMITTED, "skipped"),
+        (EventType.WEBHOOKS_SUBSCRIPTIONS_TESTED, "success"),
+    ],
+)
+async def test_an_event_type_removed_while_the_new_message_waits(
+    pipeline, event_type, message
+):
+    subscription = await pipeline.subscribe(secret="former-secret")
+    event = _event().model_copy(update={"event_type": event_type})
+    await pipeline.queue_event(subscription, event)
+    await pipeline.service.edit_subscription(
+        project_id=pipeline.project_id,
+        user_id=pipeline.user_id,
+        subscription=WebhookSubscriptionEdit(
+            id=subscription.id,
+            name="notify",
+            data=WebhookSubscriptionData(
+                url=NEW_URL,
+                auth_mode="authorization",
+                event_types=[WebhookEventType.TRACES_FETCHED],
+            ),
+            secret="new-secret",
+        ),
+    )
+
+    await pipeline.run_worker()
+
+    assert len(pipeline.sent) == (message == "success")
+    delivery = (await pipeline.deliveries())[subscription.id]
+    assert delivery.status.message == message
+
+
+async def test_a_subscription_deleted_before_its_failure_record_is_no_failure(
+    pipeline, monkeypatch
+):
+    broken = await pipeline.subscribe(secret="broken-secret")
+    await pipeline.damage_secret(broken)
+    create_delivery = pipeline.dao.create_delivery
+
+    async def _delete_first(**kwargs):
+        await pipeline.service.delete_subscription(
+            project_id=pipeline.project_id, subscription_id=broken.id
+        )
+        return await create_delivery(**kwargs)
+
+    monkeypatch.setattr(pipeline.dao, "create_delivery", _delete_first)
+
+    await pipeline.dispatch(_event())
+
+    assert await pipeline.deliveries() == {}
 
 
 async def test_todays_message_with_a_secret_that_does_not_open(pipeline):

@@ -134,15 +134,14 @@ class _FakeWebhooksDAO:
         project_id,
         user_id,
         subscription,
+        resolve_edit,
         secret_id=None,
-        resolve_edit=None,
         session=None,
     ):
         record = self.subscriptions.get(subscription.id)
         if record is None:
             return None
-        if resolve_edit is not None:
-            subscription = resolve_edit(record, subscription)
+        subscription = resolve_edit(record, subscription)
         record = record.model_copy(
             update={
                 "name": subscription.name or record.name,

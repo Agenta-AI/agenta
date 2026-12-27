@@ -40,6 +40,7 @@ from oss.src.core.webhooks.types import (
     WEBHOOK_MAX_RETRIES,
     WebhookDeliveryCreate,
     WebhookDeliveryResponseInfo,
+    WebhookEventType,
     WebhookSubscription,
 )
 from oss.src.core.webhooks.interfaces import WebhooksDAOInterface
@@ -176,6 +177,16 @@ async def _fetch_subscription_with_secret(
         await asyncio.sleep(delay)
 
 
+def _receives(subscription: WebhookSubscription, event_type: str) -> bool:
+    event_types = subscription.data.event_types
+    return (
+        event_types is None
+        or event_type in event_types
+        # Sent to one chosen subscription, whatever types it receives.
+        or event_type == WebhookEventType.WEBHOOKS_SUBSCRIPTIONS_TESTED
+    )
+
+
 async def deliver_event(
     *,
     project_id: UUID,
@@ -217,6 +228,9 @@ async def deliver_event(
     if not subscription.flags.is_active:
         status_message = "skipped"
         reason = "Not sent, because this webhook is not active."
+    elif not _receives(subscription, event_type):
+        status_message = "skipped"
+        reason = "Not sent, because this webhook no longer receives this type of event."
     elif not readable:
         reason = SECRET_NOT_READABLE_ERROR
     elif not subscription.secret:

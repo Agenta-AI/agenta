@@ -52,6 +52,9 @@ log = get_module_logger(__name__)
 def _check_authorization_destination(
     existing: WebhookSubscription,
     subscription: Union[WebhookSubscriptionCreate, WebhookSubscriptionEdit],
+    *,
+    project_id: UUID,
+    user_id: UUID,
 ) -> None:
     # Only authorization mode sends the raw value to the receiver.
     if (
@@ -63,6 +66,10 @@ def _check_authorization_destination(
             or existing.data.url != subscription.data.url
         )
     ):
+        log.warning(
+            f"[WEBHOOKS] Refused, a new authorization destination needs a secret "
+            f"project={project_id} subscription={existing.id} user={user_id}"
+        )
         raise WebhookAuthorizationSecretRequiredError(
             message="Enter a secret to authorize this webhook destination."
         )
@@ -187,7 +194,9 @@ class WebhooksService:
                     subscription_id=str(subscription_id),
                 )
 
-            _check_authorization_destination(existing, subscription)
+            _check_authorization_destination(
+                existing, subscription, project_id=project_id, user_id=user_id
+            )
             secret_value = secret_value or existing.secret
 
         # Reads mask the header values; a test of a stored row keeps its values, under
@@ -384,7 +393,9 @@ class WebhooksService:
             stored: WebhookSubscription,
             requested: WebhookSubscriptionEdit,
         ) -> WebhookSubscriptionEdit:
-            _check_authorization_destination(stored, requested)
+            _check_authorization_destination(
+                stored, requested, project_id=project_id, user_id=user_id
+            )
             # Reads mask the header values; a form sends the masks back to keep the values.
             return restore_data_header_values(requested, stored=stored)
 

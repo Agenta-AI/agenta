@@ -152,6 +152,11 @@ class WebhooksDAO(WebhooksDAOInterface):
             )
 
             if stored_secret is None:
+                if subscription.secret_id is not None:
+                    log.error(
+                        "[WEBHOOKS DAO] The secret of a subscription is not in its "
+                        f"project project={project_id} subscription={subscription_id}"
+                    )
                 return subscription
 
             try:
@@ -189,11 +194,15 @@ class WebhooksDAO(WebhooksDAOInterface):
             raise SecretTemporarilyNotReadable() from None
 
         try:
-            provider = json.loads(opened)["provider"]
-            return provider.get("key") or None
-        except (ValueError, KeyError, TypeError, AttributeError):
-            # The row holds another kind of secret. `from None`: the error quotes the value.
+            key = json.loads(opened)["provider"]["key"]
+            if key is not None and not isinstance(key, str):
+                raise TypeError()
+        except (ValueError, KeyError, TypeError):
+            log.warning("[WEBHOOKS DAO] An opened value is not a webhook secret")
+            # `from None`: the error quotes the value.
             raise SecretNotReadable() from None
+
+        return key or None
 
     async def edit_subscription(
         self,
