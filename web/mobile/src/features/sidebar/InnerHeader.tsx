@@ -1,0 +1,46 @@
+import type {ReactNode} from "react"
+
+import {BackLink, PageRow, SidebarHeader, useSidebarView} from "@agenta/navigation-ui/sidebar"
+import {CaretLeftIcon} from "@phosphor-icons/react"
+
+import {useToggleSidebar} from "./useToggleSidebar"
+
+/** The top of a sidebar inside the app: the way back, then the name of what is open. */
+export const InnerHeader = ({
+    back,
+    children,
+}: {
+    back: {label: string; link: string; onClick?: () => void}
+    /** The name row. Settings has none. */
+    children?: ReactNode
+}) => {
+    const {collapsed} = useSidebarView()
+    const onToggle = useToggleSidebar()
+    if (collapsed)
+        return (
+            <>
+                <SidebarHeader onToggle={onToggle}>{null}</SidebarHeader>
+                <div className="ag-sb-list shrink-0 pt-2">
+                    <PageRow
+                        page={{
+                            key: "back",
+                            title: back.label,
+                            icon: <CaretLeftIcon size={16} />,
+                            link: back.link,
+                            onClick: back.onClick,
+                        }}
+                        current={false}
+                    />
+                    {children ? <div className="mx-2">{children}</div> : null}
+                </div>
+            </>
+        )
+    return (
+        <>
+            <SidebarHeader onToggle={onToggle}>
+                <BackLink {...back} />
+            </SidebarHeader>
+            {children ? <div className="shrink-0 px-2 pt-2">{children}</div> : null}
+        </>
+    )
+}

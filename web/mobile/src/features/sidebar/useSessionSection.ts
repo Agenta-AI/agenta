@@ -1,0 +1,253 @@
+import {useCallback, useMemo, type ReactNode} from "react"
+
+import {useT} from "@agenta/i18n"
+import sidebarCatalog from "@agenta/i18n/catalogs/sidebar"
+import {sidebarManualOrdersAtom} from "@agenta/navigation"
+import {
+    activeSessionFiltersAtomFamily,
+    agentChatCountsAtom,
+    closedSessionGroupsAtomFamily,
+    groupSessions,
+    headingZone,
+    limitSessions,
+    loadOlderSessionsAtomFamily,
+    retryPinnedSessionsAtom,
+    retrySessionsAtomFamily,
+    sessionFiltersAtomFamily,
+    sessionMark,
+    sessionZone,
+    type SessionGroup,
+    type SessionListData,
+    type SidebarListGroup,
+    type SidebarListSection,
+    type SidebarListState,
+    type SidebarListTail,
+    type SidebarSessionItem,
+} from "@agenta/navigation/sidebar"
+import {useAtomValue, useSetAtom} from "jotai"
+
+import type {SidebarPlace} from "./place"
+import {sessionRowKey} from "./sessionKeys"
+import {sessionPath} from "./sessionPath"
+import {SIDEBAR_FEATURES} from "./sidebarFeatures"
+import {useNoMatchText} from "./useNoMatchText"
+import {useAgentNames, useSessionHeadingText} from "./useSessionHeadingText"
+import {useSessionTreeRows} from "./useSessionTreeRows"
+import {useSessionVerbs} from "./useSessionVerbs"
+
+/** The rows an agent's heading shows; its own sidebar has them all. */
+const AGENT_ROWS = 4
+const PINNED_KEY = "pinned"
+const NO_GROUPS: SessionGroup[] = []
+
+export interface SessionSectionOptions {
+    place: SidebarPlace
+    /** The list's filters, closed headings and pages. */
+    scope: string
+    list: SessionListData
+    openId: string | null
+    /** The next page comes near the end of the scroll, or on a press. */
+    paging: "scroll" | "press"
+    /** The list's own control: its filter, or its search. */
+    button?: ReactNode
+    /** The controls of an agent's heading. */
+    headingActions?: (agentId: string, name: string) => Pick<SidebarListGroup, "add" | "enter">
+}
+
+/** A session list as the sidebar draws it: its headings, its rows, and the one state it is in. */
+export const useSessionSection = ({
+    place,
+    scope,
+    list,
+    openId,
+    paging,
+    button,
+    headingActions,
+}: SessionSectionOptions): SidebarListSection | null => {
+    const t = useT(sidebarCatalog)
+    const filters = useAtomValue(sessionFiltersAtomFamily(scope))
+    const active = useAtomValue(activeSessionFiltersAtomFamily(scope))
+    const counts = useAtomValue(agentChatCountsAtom)
+    const orders = useAtomValue(sidebarManualOrdersAtom)
+    const closed = useAtomValue(closedSessionGroupsAtomFamily(scope))
+    const toggleGroup = useSetAtom(closedSessionGroupsAtomFamily(scope))
+    const loadOlder = useSetAtom(loadOlderSessionsAtomFamily(scope))
+    const retry = useSetAtom(retrySessionsAtomFamily(scope))
+    const retryPinned = useSetAtom(retryPinnedSessionsAtom)
+    const verbsOf = useSessionVerbs(place)
+    const noMatchText = useNoMatchText()
+
+    const sessions = list.kind === "ready" ? list.sessions : undefined
+    const agentIds = useMemo(
+        () => [
+            ...new Set([
+                ...(sessions ?? []).flatMap((session) => session.agentId ?? []),
+                ...filters.agentIds,
+            ]),
+        ],
+        [filters.agentIds, sessions],
+    )
+    const nameOf = useAgentNames(agentIds)
+    const headingText = useSessionHeadingText(nameOf)
+
+    const groups = useMemo(() => {
+        if (!sessions) return NO_GROUPS
+        const all = groupSessions(sessions, filters.groupBy, Date.now(), {
+            compareAgents: (a, b) =>
+                (counts.get(b) ?? 0) - (counts.get(a) ?? 0) || nameOf(a).localeCompare(nameOf(b)),
+            manual: orders,
+        })
+        return all.map((group) =>
+            group.heading.kind === "agent"
+                ? {...group, sessions: limitSessions(group.sessions, AGENT_ROWS, openId)}
+                : group,
+        )
+    }, [counts, filters.groupBy, nameOf, openId, orders, sessions])
+    const placed = useMemo(
+        () => new Set(groups.flatMap((group) => orders(sessionZone(group) ?? ""))),
+        [groups, orders],
+    )
+    const {rowsOf, toggle} = useSessionTreeRows({
+        groups,
+        scope,
+        openId,
+        placed,
+        enabled: SIDEBAR_FEATURES.sessionTree && filters.childSessions,
+    })
+
+    const {projectURL} = place
+    const toGroup = useCallback(
+        (group: SessionGroup): SidebarListGroup => {
+            const {key, heading} = group
+            const title = headingText(heading)
+            const zone = sessionZone(group)
+            const groupZone = headingZone(heading)
+            return {
+                key,
+                title,
+                open: !closed.includes(key),
+                onToggle: () => toggleGroup(key),
+                ...(heading.kind === "agent" ? headingActions?.(heading.agentId, title) : null),
+                drag: groupZone ? {zone: groupZone, id: key, kind: "group"} : undefined,
+                rows: rowsOf(group).map((row): SidebarSessionItem => {
+                    const session = row.item
+                    const name = session.name ?? t("sidebar.untitled")
+                    return {
+                        key: sessionRowKey(session.sessionId),
+                        title: name,
+                        link: sessionPath(projectURL, session),
+                        mark: sessionMark(session),
+                        ...verbsOf(session, name),
+                        tree:
+                            row.depth || row.childCount
+                                ? {row, onToggle: () => toggle(session.sessionId)}
+                                : undefined,
+                        drag: zone ? {zone, id: session.sessionId, kind: "row"} : undefined,
+                    }
+                }),
+            }
+        },
+        [closed, headingActions, headingText, projectURL, rowsOf, t, toggle, toggleGroup, verbsOf],
+    )
+
+    const state = useMemo((): SidebarListState | null => {
+        switch (list.kind) {
+            case "off":
+                return null
+            case "loading":
+                return {kind: "loading"}
+            case "failed":
+                return {
+                    kind: "failed",
+                    text: t("sidebar.sessionsFailed"),
+                    onRetry: retry,
+                    retrying: list.retrying,
+                }
+            case "ready": {
+                const shown = groups.map(toGroup)
+                if (list.pins !== "ready")
+                    shown.unshift({
+                        key: PINNED_KEY,
+                        title: t("sidebar.heading.pinned"),
+                        open: !closed.includes(PINNED_KEY),
+                        onToggle: () => toggleGroup(PINNED_KEY),
+                        rows: [],
+                        failure: {
+                            text: t("sidebar.pinnedFailed"),
+                            onRetry: retryPinned,
+                            retrying: list.pins === "retrying",
+                        },
+                    })
+                if (!shown.length)
+                    return active.length
+                        ? {kind: "no-match", text: noMatchText(active, filters, nameOf)}
+                        : {kind: "empty"}
+                return {kind: "ready", groups: shown, tail: tailOf()}
+            }
+            default: {
+                const unknown: never = list
+                return unknown
+            }
+        }
+
+        function tailOf(): SidebarListTail {
+            if (list.kind !== "ready") return {kind: "none"}
+            switch (list.paging) {
+                case "end":
+                    return {kind: "none"}
+                case "loading":
+                    return {kind: "loading"}
+                case "failed":
+                    return {
+                        kind: "failed",
+                        text: t("sidebar.olderFailed"),
+                        onRetry: loadOlder,
+                        retrying: false,
+                    }
+                case "more":
+                    if (paging === "scroll") return {kind: "none"}
+                    return {
+                        kind: "more",
+                        text: list.olderCount
+                            ? t("sidebar.showOlder", {count: list.olderCount})
+                            : t("sidebar.showOlderAny"),
+                        onSelect: loadOlder,
+                    }
+                default: {
+                    const unknown: never = list.paging
+                    return unknown
+                }
+            }
+        }
+    }, [
+        active,
+        closed,
+        filters,
+        groups,
+        list,
+        loadOlder,
+        nameOf,
+        noMatchText,
+        paging,
+        retry,
+        retryPinned,
+        t,
+        toGroup,
+        toggleGroup,
+    ])
+
+    return useMemo(
+        () =>
+            state && {
+                kind: "list",
+                key: "sessions",
+                state,
+                action: button ? {button, active: active.length > 0} : undefined,
+                onReachEnd:
+                    paging === "scroll" && list.kind === "ready" && list.paging === "more"
+                        ? loadOlder
+                        : undefined,
+            },
+        [active.length, button, list, loadOlder, paging, state],
+    )
+}

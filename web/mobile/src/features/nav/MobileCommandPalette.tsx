@@ -1,21 +1,17 @@
-import {useCallback} from "react"
+import {useCallback, useState} from "react"
 
-import {sidebarSessionSearchOpenAtom, sidebarSessionSearchQueryAtom} from "@agenta/navigation"
+import {commandPaletteOpenAtom} from "@agenta/navigation/sidebar"
 import {CommandPalette} from "@agenta/navigation-ui"
 import {useAtom} from "jotai"
 import {useRouter} from "next/router"
 
 import {useCommandPaletteGroups} from "./useCommandPaletteGroups"
 
-/**
- * The palette, mounted ONCE per screen (in the app shell): the rail and the drawer both render
- * the nav, and each would otherwise mount its own dialog over the same open atom. The rail's
- * search button and ⌘K open it; the drawer closes itself when it does.
- */
+/** The palette, once per screen: ⌘K opens it, and the drawer closes itself for it. */
 export const MobileCommandPalette = ({projectURL}: {projectURL: string}) => {
     const router = useRouter()
-    const [open, setOpen] = useAtom(sidebarSessionSearchOpenAtom)
-    const [query, setQuery] = useAtom(sidebarSessionSearchQueryAtom)
+    const [open, setOpen] = useAtom(commandPaletteOpenAtom)
+    const [query, setQuery] = useState("")
     const {groups, loading} = useCommandPaletteGroups(projectURL, query)
 
     const onOpenChange = useCallback(
@@ -24,7 +20,7 @@ export const MobileCommandPalette = ({projectURL}: {projectURL: string}) => {
             // Cleared on close, so a reopen starts empty rather than on the last search.
             if (!next) setQuery("")
         },
-        [setOpen, setQuery],
+        [setOpen],
     )
     const onNavigate = useCallback((href: string) => void router.push(href), [router])
 

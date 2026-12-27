@@ -34,7 +34,6 @@ import {useBindProjectContext} from "../context/useBindProjectContext"
 import {useProjectPermission} from "../context/useProjectPermission"
 import {PageBackBar} from "../page-layout/PageBackBar"
 import {PageLayout} from "../page-layout/PageLayout"
-import {useSettingsNavScope} from "../settings/settingsNavScope"
 
 import {DriveUnavailable} from "./states/DriveUnavailable"
 
@@ -64,7 +63,6 @@ export const DrivePageScreen = ({
     useBindProjectContext(projectId)
     const router = useRouter()
     const phone = useIsPhone()
-    const scope = useSettingsNavScope(workspaceId, projectId)
     const canEdit = useProjectPermission(projectId, "edit_mounts")
     const drivesHref = drivesUrl({workspaceId, projectId})
 
@@ -144,7 +142,6 @@ export const DrivePageScreen = ({
         <PageLayout
             workspaceId={workspaceId}
             projectId={projectId}
-            scope={scope}
             title={rootLabel}
             screen={{
                 header: <PageBackBar back={{label: drivesLabel, href: drivesHref}} />,

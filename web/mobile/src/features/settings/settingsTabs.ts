@@ -126,6 +126,20 @@ const useSettingsAccess = ({
 /** The settings tabs this reader may see, for the tab list. */
 export const useMobileSettingsAccess = (): SettingsAccess => useSettingsAccess(useRoleReach())
 
+/** The tabs whose role check has not answered: whether they show is not known yet. */
+export const usePendingSettingsTabs = (): ReadonlySet<SettingsTabKey> => {
+    const {analytics, owner, serviceAccounts} = useRoleReach()
+    return useMemo(
+        () =>
+            new Set<SettingsTabKey>([
+                ...(analytics.pending ? (["analytics"] as const) : []),
+                ...(serviceAccounts.pending ? (["serviceAccounts"] as const) : []),
+                ...(owner.pending ? (["organization"] as const) : []),
+            ]),
+        [analytics.pending, owner.pending, serviceAccounts.pending],
+    )
+}
+
 /** The route of one drive's page, which the Settings nav shows under Drives. */
 export const isDrivePagePath = (pathname: string) => pathname.endsWith("/drives/[drive_slug]")
 

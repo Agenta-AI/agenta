@@ -12,14 +12,15 @@ import {useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import navigationCatalog from "@agenta/i18n/catalogs/navigation"
 import commandPaletteCatalog from "@agenta/i18n/catalogs/shell.commandPalette"
+import sidebarCatalog from "@agenta/i18n/catalogs/sidebar"
 import {
-    sidebarSessionSearchLoadingAtom,
-    sidebarSessionSearchOpenAtom,
-    sidebarSessionSearchResultsAtom,
-    type SessionSidebarRef,
-    type SidebarConfig,
-} from "@agenta/navigation"
+    commandPaletteOpenAtom,
+    sessionMark,
+    useSessionSearch,
+    type SidebarSession,
+} from "@agenta/navigation/sidebar"
 import type {CommandPaletteEntry, CommandPaletteGroup} from "@agenta/navigation-ui"
+import {SessionMarkIcon} from "@agenta/navigation-ui/sidebar"
 import {getSettingsSidebarTabs} from "@agenta/settings"
 import {betaDeveloperModeActiveAtom} from "@agenta/shared/state"
 import {
@@ -38,22 +39,18 @@ import {atom, useAtomValue} from "jotai"
 
 import {agentEntryHref} from "@/features/agents/agentEntry"
 import {useEnabledDeveloperViews} from "@/features/developer/developerViewAccess"
-import type {DeveloperView} from "@/features/developer/developerViews"
 import {AVAILABLE_SETTINGS_TABS, useMobileSettingsAccess} from "@/features/settings/settingsTabs"
+import {developerPages} from "@/features/sidebar/developerPages"
+import {sessionPath} from "@/features/sidebar/sessionPath"
 import {withMobileSettingsLabels} from "@/lib/integrationsCopy"
 
 import {playgroundHref} from "../playground/playgroundUrl"
-
-import {developerNavSlots} from "./developerNavSlots"
-import type {NavTranslate} from "./observabilityNavItems"
-import {mobileSessionsEntity} from "./useMobileNavItems"
 
 /** Case-insensitive substring over the label and any extra words. */
 const matches = (query: string, label: string, keywords: string[] = []) =>
     [label, ...keywords].some((text) => text.toLowerCase().includes(query))
 
-/** Rows the palette shows before anything is typed — enough to reach for, not a list. */
-const RECENT_SESSIONS = 6
+/** Rows the palette shows before anything is typed: enough to reach for, not a list. */
 const RECENT_AGENTS = 5
 /** Hits per group once a query narrows them; the list scrolls past this anyway. */
 const MATCH_CAP = 8
@@ -63,74 +60,61 @@ const icon = (Icon: typeof HouseIcon) => createElement(Icon, {size: 16})
 const evaluatorsHref = (projectURL: string, human: boolean) =>
     `${projectURL}/evaluators?tab=${human ? "human" : "automatic"}`
 
+const NO_SESSIONS: readonly SidebarSession[] = []
 const NO_WORKFLOWS = atom<readonly Workflow[]>([])
 const NO_PROMPTS = atom({data: [] as Workflow[], isPending: false, isError: false, error: null})
 
-/** The developer rail's pages, flattened: Prompts, the Evaluation pages and Observability. */
-const developerPages = (
-    projectURL: string,
-    views: readonly DeveloperView[],
-    t: NavTranslate,
-): CommandPaletteEntry[] => {
-    const {afterHome, afterSessions} = developerNavSlots(projectURL, views, true, t)
-    return [...afterHome, ...afterSessions]
-        .flatMap((row: SidebarConfig) => row.submenu ?? [row])
-        .flatMap((row) =>
-            row.link ? [{key: row.key, label: row.title, icon: row.icon, href: row.link}] : [],
-        )
-}
-
 /**
- * What the palette can reach, by group, most-wanted first: sessions, agents, then the pages
- * and settings. Every source here is already in memory while the rail is up —
- * the session catalogue and the agent catalogue — except the typed session search, which the
- * rail's own server search answers. Automations and skills are not prefetched, so they are not
- * listed; automation runs are sessions and show up through the search.
+ * What the palette can reach, by group, most wanted first: sessions, agents, then the pages and
+ * settings. Automations and skills are not prefetched, so they are not listed; automation runs are
+ * sessions and show up through the search.
  */
 export const useCommandPaletteGroups = (
     projectURL: string,
     query: string,
 ): {groups: CommandPaletteGroup[]; loading: boolean} => {
     const t = useT(navigationCatalog, commonCatalog, commandPaletteCatalog)
+    const tSidebar = useT(sidebarCatalog)
     const q = query.trim().toLowerCase()
     const typed = q.length > 0
 
-    const source = useAtomValue(mobileSessionsEntity.activeSourceAtom)
-    const hits = useAtomValue(sidebarSessionSearchResultsAtom)
-    const searching = useAtomValue(sidebarSessionSearchLoadingAtom)
+    const open = useAtomValue(commandPaletteOpenAtom)
+    const search = useSessionSearch(query, {enabled: open})
+    const found = search.kind === "ready" ? search.sessions : NO_SESSIONS
     const agentsQuery = useAtomValue(agentWorkflowsListQueryStateAtom)
     const access = useMobileSettingsAccess()
     // Beta developer mode only, and only while the palette is open with a query: the prompt apps
     // and the evaluators load then, not with the rail.
     const developerMode = useAtomValue(betaDeveloperModeActiveAtom)
-    const open = useAtomValue(sidebarSessionSearchOpenAtom)
     const views = useEnabledDeveloperViews()
     const findWorkflows = developerMode && open && typed
     const prompts = useAtomValue(findWorkflows ? promptWorkflowsListQueryStateAtom : NO_PROMPTS)
     const evaluators = useAtomValue(findWorkflows ? nonArchivedEvaluatorsAtom : NO_WORKFLOWS)
 
     const groups = useMemo<CommandPaletteGroup[]>(() => {
-        const sessionRow = (ref: SessionSidebarRef): CommandPaletteEntry => ({
-            key: ref.sessionId,
-            label: mobileSessionsEntity.getLabel(ref),
-            // At the rail's own size (a 6px dot, a 12px spinner): the row's svg rule would
-            // otherwise scale the status glyph up to 16px. `!`, since that rule wins on
-            // specificity. Sized svgs (the running spinner) keep their class, not a 24px default.
-            icon: createElement(
-                "span",
-                {
-                    className:
-                        "flex w-4 items-center justify-center [&_svg:not([class*='size-'])]:!size-auto",
-                },
-                mobileSessionsEntity.getIcon?.(ref),
-            ),
-            // The rail's own link: a builder chat opens on the builder page.
-            href: mobileSessionsEntity.childLink(ref, projectURL),
+        const sessions = found.map((session): CommandPaletteEntry => {
+            const mark = sessionMark(session)
+            return {
+                key: session.sessionId,
+                label: session.name ?? tSidebar("sidebar.untitled"),
+                icon: createElement(
+                    "span",
+                    {className: "flex w-4 items-center justify-center"},
+                    mark ? createElement(SessionMarkIcon, {mark}) : null,
+                ),
+                href: sessionPath(projectURL, session),
+            }
         })
-        // Typed: the server's answer. Empty: what the rail already holds, pins leading.
-        const sessions = typed
-            ? hits.slice(0, MATCH_CAP).map(sessionRow)
-            : (source.refs as SessionSidebarRef[]).slice(0, RECENT_SESSIONS).map(sessionRow)
+        const developerEntries = developerMode
+            ? developerPages(projectURL, views, true, tSidebar)
+                  .flatMap((page) => page.children ?? [page])
+                  .map(({key, title, icon: glyph, link}) => ({
+                      key,
+                      label: title,
+                      icon: glyph,
+                      href: link,
+                  }))
+            : []
 
         const agents = (agentsQuery.data ?? []).filter(
             (agent) => !typed || matches(q, agent.name ?? ""),
@@ -187,7 +171,7 @@ export const useCommandPaletteGroups = (
                 icon: icon(GearIcon),
                 href: `${projectURL}/settings`,
             },
-            ...(developerMode ? developerPages(projectURL, views, t) : []),
+            ...developerEntries,
         ]
             // KIT-08: palette rows read as actions.
             .map((page) => ({...page, label: t("shell.commandPalette.goTo", {page: page.label})}))
@@ -283,15 +267,15 @@ export const useCommandPaletteGroups = (
         developerMode,
         evaluators,
         findWorkflows,
-        hits,
+        found,
         projectURL,
         prompts.data,
         q,
-        source.refs,
         t,
+        tSidebar,
         typed,
         views,
     ])
 
-    return {groups, loading: typed && searching}
+    return {groups, loading: search.kind === "loading"}
 }

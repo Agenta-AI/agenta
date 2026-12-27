@@ -1,0 +1,174 @@
+import {useState, type ComponentProps} from "react"
+
+import {loadWithText, useT} from "@agenta/i18n"
+import sidebarCatalog from "@agenta/i18n/catalogs/sidebar"
+import {
+    ALL_RELEASES_LINK,
+    notInstalledVersionsAtom,
+    releaseListAtom,
+    SUPPORT_URLS,
+    updateSizeAtom,
+} from "@agenta/navigation"
+import {
+    MenuCaption,
+    MenuItem,
+    MenuPanel,
+    MenuSeparator,
+    SidebarIconButton,
+    SidebarMenu,
+    useSidebarView,
+} from "@agenta/navigation-ui/sidebar"
+import {Badge} from "@agenta/ui/ui"
+import {
+    ArrowSquareOutIcon,
+    BookOpenIcon,
+    ChatCircleIcon,
+    GiftIcon,
+    InfoIcon,
+    KeyboardIcon,
+    PackageIcon,
+    QuestionIcon,
+    WarningIcon,
+} from "@phosphor-icons/react"
+import {useAtomValue, useSetAtom} from "jotai"
+import dynamic from "next/dynamic"
+
+import {useReleaseNotices} from "../education/useReleaseNotices"
+import {whatsNewAtom} from "../education/whatsNewAtom"
+
+import {SIDEBAR_FEATURES} from "./sidebarFeatures"
+import {useAppVersion} from "./useAppVersion"
+
+const KeyboardShortcutsSheet = dynamic(
+    () => loadWithText(() => import("@agenta/ui/shortcuts")).then((m) => m.KeyboardShortcutsSheet),
+    {ssr: false},
+)
+
+const RECENT_RELEASES = 2
+const NO_ICON = <span className="w-4 shrink-0" />
+
+const UpdateRow = () => {
+    const t = useT(sidebarCatalog)
+    const newest = useAtomValue(notInstalledVersionsAtom).at(0)
+    const size = useAtomValue(updateSizeAtom)
+    const openRelease = useSetAtom(whatsNewAtom)
+    if (!newest) return null
+    return (
+        <>
+            <MenuItem
+                icon={<GiftIcon size={16} />}
+                label={
+                    <span className="flex items-center gap-2">
+                        {t("sidebar.help.updateNow")}
+                        {size === "security" ? (
+                            <Badge variant="destructive">{t("sidebar.help.securityFix")}</Badge>
+                        ) : null}
+                    </span>
+                }
+                onSelect={() => openRelease({releaseId: newest.release.id})}
+            />
+            <MenuSeparator />
+        </>
+    )
+}
+
+const Releases = () => {
+    const t = useT(sidebarCatalog)
+    const version = useAppVersion()
+    const releases = useAtomValue(releaseListAtom)
+    const openRelease = useSetAtom(whatsNewAtom)
+    const {notices, dismiss} = useReleaseNotices()
+    return (
+        <>
+            <MenuSeparator />
+            <MenuCaption>{t("sidebar.help.whatsNew")}</MenuCaption>
+            {notices.map(({id, title, link, severity}) => (
+                <MenuItem
+                    key={id}
+                    icon={
+                        severity === "warning" ? <WarningIcon size={16} /> : <InfoIcon size={16} />
+                    }
+                    label={title}
+                    link={link}
+                    onSelect={() => dismiss(id)}
+                />
+            ))}
+            {releases.slice(0, RECENT_RELEASES).map((release) => (
+                <MenuItem
+                    key={release.id}
+                    icon={NO_ICON}
+                    label={release.features[0]?.title ?? release.id}
+                    onSelect={() => openRelease({releaseId: release.id})}
+                />
+            ))}
+            <MenuItem
+                icon={<PackageIcon size={16} />}
+                label={t("sidebar.help.allReleases")}
+                end={<span className="font-normal text-muted-foreground">{version}</span>}
+                link={ALL_RELEASES_LINK}
+            />
+        </>
+    )
+}
+
+/** Help: the documentation, the ways to ask, the shortcuts and what is new. */
+export const HelpMenu = ({side}: {side: ComponentProps<typeof SidebarMenu>["side"]}) => {
+    const t = useT(sidebarCatalog)
+    const {surface, collapsed} = useSidebarView()
+    const [open, setOpen] = useState(false)
+    const [shortcuts, setShortcuts] = useState<"unused" | "open" | "closed">("unused")
+    const title = t("sidebar.help.title")
+    return (
+        <>
+            <SidebarMenu
+                open={open}
+                onOpenChange={setOpen}
+                title={title}
+                side={side}
+                align="end"
+                trigger={
+                    <SidebarIconButton
+                        label={title}
+                        side={collapsed ? "right" : "top"}
+                        className={collapsed ? "ag-sb-rail-button" : undefined}
+                    >
+                        <QuestionIcon />
+                    </SidebarIconButton>
+                }
+            >
+                <MenuPanel label={title}>
+                    <UpdateRow />
+                    <MenuItem
+                        icon={<BookOpenIcon size={16} />}
+                        label={t("sidebar.help.documentation")}
+                        link={SUPPORT_URLS.docs}
+                    />
+                    <MenuItem
+                        icon={<ArrowSquareOutIcon size={16} />}
+                        label={t("sidebar.help.github")}
+                        link={SUPPORT_URLS.github}
+                    />
+                    <MenuItem
+                        icon={<ChatCircleIcon size={16} />}
+                        label={t("sidebar.help.slack")}
+                        link={SUPPORT_URLS.slack}
+                    />
+                    {surface === "phone" ? null : (
+                        <MenuItem
+                            icon={<KeyboardIcon size={16} />}
+                            label={t("sidebar.help.shortcuts")}
+                            onSelect={() => setShortcuts("open")}
+                        />
+                    )}
+                    {SIDEBAR_FEATURES.whatsNew ? <Releases /> : null}
+                </MenuPanel>
+            </SidebarMenu>
+            {shortcuts === "unused" ? null : (
+                <KeyboardShortcutsSheet
+                    open={shortcuts === "open"}
+                    onOpenChange={(next) => setShortcuts(next ? "open" : "closed")}
+                />
+            )}
+        </>
+    )
+}
