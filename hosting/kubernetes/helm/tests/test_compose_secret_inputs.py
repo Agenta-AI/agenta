@@ -18,7 +18,6 @@ KEYS = {
     "AGENTA_ADMIN_KEY": "dummy-admin-key-0123456789-0123456789",
     "AGENTA_MAINTENANCE_KEY": "dummy-maintenance-key-0123456789-01234",  # gitleaks:allow
     "AGENTA_SECRET_TOKEN_KEY": "dummy-secret-token-key-0123456789-0123",  # gitleaks:allow
-    "AGENTA_AUTH_KEY": "a" * 64,
     "AGENTA_CRYPT_KEY": "b" * 64,
     "AGENTA_RUNNER_TOKEN": "c" * 64,
     "AGENTA_SERVICES_INTERNAL_KEY": "d" * 64,
@@ -176,7 +175,6 @@ def test_preflight():
         )
         for name in (
             key,
-            "AGENTA_AUTH_KEY",
             "AGENTA_SERVICES_INTERNAL_KEY",
             *own_value_keys,
         ):
@@ -190,7 +188,6 @@ def test_preflight():
             )
         for name in (
             key,
-            "AGENTA_AUTH_KEY",
             "SUPERTOKENS_API_KEY",
             *own_value_keys,
         ):
@@ -198,6 +195,12 @@ def test_preflight():
             run(missing, {}, name)
             run(missing, {name: KEYS[name]}, name)
             run(KEYS | {name: ""}, {}, name)
+        # The removed key stops the start, from the env file and from the shell.
+        for old in ("x" * 64, "replace-me"):
+            leftover = {"AGENTA_AUTH_KEY": old}
+            run(KEYS | leftover, {}, "AGENTA_AUTH_KEY is set", launcher=cmd)
+            run(KEYS, leftover, "AGENTA_AUTH_KEY is set")
+        run(KEYS | {"AGENTA_AUTH_KEY": ""}, {})
         run(KEYS, {"SMTP_PASSWORD": "shell-only-placeholder"}, "SMTP_PASSWORD")
         site = "CLOUDFLARE_TURNSTILE_SITE_KEY"
         secret = "CLOUDFLARE_TURNSTILE_SECRET_KEY"

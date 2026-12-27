@@ -32,6 +32,7 @@ def selected_inputs(path):
     names.update(
         {
             "AGENTA_ADMIN_KEY",
+            "AGENTA_AUTH_KEY",
             "AGENTA_LICENSE",
             "AGENTA_LLM_GATEWAY_VERTEX_SA_JSON_B64",
             "AGENTA_STARTER_CREDITS_BRIDGE_ALERT_WEBHOOK",
@@ -68,9 +69,14 @@ def selected_inputs(path):
         input=json.dumps(probe).encode(),
         env={k: v for k, v in os.environ.items() if k not in names},
     )["probe"]["environment"]
+    if (data.get("AGENTA_AUTH_KEY") or os.environ.get("AGENTA_AUTH_KEY", "")).strip():
+        sys.exit(
+            "AGENTA_AUTH_KEY is set, but Agenta no longer uses it. Remove it from the env "
+            "file and from the shell, then start again. Scripts that sent it must call the "
+            "private port with AGENTA_ADMIN_KEY or AGENTA_MAINTENANCE_KEY."
+        )
     errors = {k for k in names if k in os.environ and os.environ[k] != data.get(k)}
     for key in (
-        "AGENTA_AUTH_KEY",
         "AGENTA_ADMIN_KEY",
         "AGENTA_MAINTENANCE_KEY",
         "AGENTA_SECRET_TOKEN_KEY",
@@ -120,8 +126,6 @@ def check(path, web_mode, command):
                 "_URI" in name and re.search(r"\$\([^)]+\)|\$\{[^}]+\}", value)
             ):
                 errors.add(f"{service}.{name}")
-    for service in backend:
-        require(service, "AGENTA_AUTH_KEY", selected["AGENTA_AUTH_KEY"])
     for service in ("api", "cron"):
         require(service, "AGENTA_MAINTENANCE_KEY", selected["AGENTA_MAINTENANCE_KEY"])
     for service in backend:
