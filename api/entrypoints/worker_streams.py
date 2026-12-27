@@ -186,10 +186,8 @@ async def _build_events_worker(redis_client: Redis) -> StreamConsumer:
     await broker.startup()
 
     webhooks_worker = WebhooksWorker(broker=broker, webhooks_dao=webhooks_dao)
-    vault_service = VaultService(secrets_dao=SecretsDAO())
     webhooks_dispatcher = WebhooksDispatcher(
         subscriptions_dao=webhooks_dao,
-        vault_service=vault_service,
         deliver_task=webhooks_worker.deliver_webhook,
     )
 

@@ -1,6 +1,6 @@
 from abc import ABC, abstractmethod
 from uuid import UUID
-from typing import Callable, List, Optional, Sequence
+from typing import Any, Awaitable, Callable, List, Optional, Sequence
 
 from oss.src.core.secrets.dtos import (
     CachedEffectiveSecrets,
@@ -52,6 +52,11 @@ class LLMEndpointRegistrarInterface(ABC):
         raise NotImplementedError
 
 
+# A second write in the transaction of a secret write, called with the open session and the
+# secret id right before the commit. When it raises, neither write is stored.
+AlsoWrite = Callable[[Any, UUID], Awaitable[None]]
+
+
 class SecretsDAOInterface:
     """Storage of the vault, addressed by owner.
 
@@ -74,6 +79,7 @@ class SecretsDAOInterface:
         availability: Optional[SecretAvailability] = None,
         project_ids: Sequence[UUID] = (),
         user_id: Optional[UUID] = None,
+        also_write: Optional[AlsoWrite] = None,
     ) -> SecretResponseDTO:
         """One transaction. With `availability` (an organization connection), the row
         and its selected projects of the same organization; any refusal leaves no row."""
@@ -110,6 +116,7 @@ class SecretsDAOInterface:
             Callable[[SecretResponseDTO, UpdateSecretDTO], Optional[UpdateSecretDTO]]
         ] = None,
         shareable: bool = False,
+        also_write: Optional[AlsoWrite] = None,
     ) -> Optional[SecretResponseDTO]:
         raise NotImplementedError
 

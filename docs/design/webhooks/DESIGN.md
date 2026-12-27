@@ -40,7 +40,9 @@ No intermediate states are persisted. Exactly one delivery record is written per
 ## Security
 - Secrets are stored in the Vault/Secrets subsystem.
 - The subscription cache stores the resolved secret **encrypted** (HMAC-SHA256 keystream XOR, stdlib only) using `AGENTA_CRYPT_KEY`.
-- The TaskIQ delivery task carries the `encrypted_secret` inline in its payload — no vault round-trip during delivery.
+- The worker accepts two messages. The dispatcher sends `webhooks.deliver`, which carries the `encrypted_secret` inline. `webhooks.deliver_event` carries the subscription id and the event, and the worker reads the subscription and its secret in one statement, so an address is never used with the secret of another address. The dispatcher does not send it yet: all workers must accept it first.
+- An edit of a subscription writes the address and the secret in one transaction.
+- A secret that does not open is not the same as no secret. It is not cached, the delivery is recorded as failed, and the other subscriptions of the project are delivered. For `webhooks.deliver_event`, a temporary failure is tried again for 30 seconds inside the task. A test delivery answers 503.
 - The worker decrypts the secret locally, signs the payload with HMAC SHA-256, and sends:
   - `X-Agenta-Signature: t=<timestamp>,v1=<hex_digest>`
   - `X-Agenta-Event-Type`

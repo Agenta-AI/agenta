@@ -32,7 +32,7 @@ Current flow:
 ## Signing
 - Subscription creation generates a vault secret and stores its `secret_id`.
 - The resolved secret is encrypted (`HMAC-SHA256 keystream XOR`, stdlib-only) and cached in Redis alongside the subscription.
-- The TaskIQ delivery task carries `encrypted_secret` inline — no vault round-trip during delivery.
+- The TaskIQ delivery task `webhooks.deliver` carries `encrypted_secret` inline. The worker also accepts `webhooks.deliver_event`, which carries the subscription id and the event and no secret (see [DESIGN.md](DESIGN.md#security)).
 - Worker decrypts the secret locally and signs the body with HMAC SHA-256:
   - `X-Agenta-Signature: t=<timestamp>,v1=<hex_digest>`
   - `X-Agenta-Event-Type`

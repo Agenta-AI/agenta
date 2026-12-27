@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 from oss.src.apis.fastapi.webhooks import router as router_module
 from oss.src.apis.fastapi.webhooks.router import WebhooksRouter
 from oss.src.core.access.permissions.types import Permission
+from oss.src.core.webhooks.exceptions import WebhookSecretNotReadableError
 from oss.src.core.webhooks.types import (
     WebhookSubscription,
     WebhookSubscriptionData,
@@ -49,6 +50,14 @@ class _Service:
     async def query_subscriptions(self, **_kwargs):
         return [self._with_value()]
 
+    async def delete_subscription(self, **_kwargs):
+        return None
+
+    async def test_subscription(self, **_kwargs):
+        raise WebhookSecretNotReadableError(
+            subscription=self.subscription, temporary=True
+        )
+
 
 @pytest.fixture(name="harness")
 def _harness(monkeypatch):
@@ -63,12 +72,19 @@ def _harness(monkeypatch):
     async def fake_invalidate_cache(**_kwargs):
         return None
 
+    async def fake_invalidate_cache_entries(entries):
+        for entry in entries:
+            cache.pop((entry["namespace"], entry["project_id"], entry["key"]), None)
+
     async def allow(**_kwargs):
         return True
 
     monkeypatch.setattr(router_module, "set_cache", fake_set_cache)
     monkeypatch.setattr(router_module, "get_cache", fake_get_cache)
     monkeypatch.setattr(router_module, "invalidate_cache", fake_invalidate_cache)
+    monkeypatch.setattr(
+        router_module, "invalidate_cache_entries", fake_invalidate_cache_entries
+    )
     monkeypatch.setattr(router_module, "check_action_access", allow)
 
     subscription = WebhookSubscription(
@@ -257,3 +273,48 @@ def test_an_edit_echoes_only_the_request_value_even_when_it_is_empty(harness):
 
     assert response.status_code == 200, response.text
     assert SECRET not in response.text
+
+
+@pytest.mark.parametrize("write", ["create", "edit", "delete", "start", "stop"])
+def test_each_write_clears_both_list_entries(harness, write):
+    """Pods of two releases read two different entries for the same list."""
+    client, cache, subscription = harness
+    lists = [
+        ("webhooks", str(PROJECT_ID), key)
+        for key in ("subscriptions", "subscriptions_without_secrets")
+    ]
+    cache.update(dict.fromkeys(lists, subscription))
+    url = f"/subscriptions/{subscription.id}"
+    writes = {
+        "create": lambda: client.post(
+            "/subscriptions/",
+            json={
+                "subscription": {
+                    "name": "notify",
+                    "data": {"url": "https://example.com/hook"},
+                }
+            },
+        ),
+        "edit": lambda: client.put(url, json=_edit_body(subscription)),
+        "delete": lambda: client.delete(url),
+        "start": lambda: client.post(f"{url}/start"),
+        "stop": lambda: client.post(f"{url}/stop"),
+    }
+
+    response = writes[write]()
+
+    assert response.is_success, response.text
+    assert not set(lists) & set(cache)
+
+
+def test_a_test_delivery_whose_secret_does_not_open_answers_503(harness):
+    client, _, subscription = harness
+
+    response = client.post(
+        "/subscriptions/test", json={"subscription_id": str(subscription.id)}
+    )
+
+    assert response.status_code == 503, response.text
+    assert response.json() == {
+        "detail": "The secret of this webhook could not be opened."
+    }

@@ -39,6 +39,7 @@ from oss.src.core.gateways.dtos import MIN_SCANNED_CREDENTIAL_LENGTH
 from oss.src.core.gateways.llms.registrar import custom_provider_deployment_kind
 from oss.src.core.gateways.llms.types import LLM_GATEWAY_SERVED_DEPLOYMENT_KINDS
 from oss.src.core.secrets.interfaces import (
+    AlsoWrite,
     LLMEndpointRegistrarInterface,
     ProjectLimitsInterface,
     SecretsDAOInterface,
@@ -680,13 +681,16 @@ class VaultService:
         organization_id: UUID | None = None,
         create_secret_dto: CreateSecretDTO,
         user_id: UUID | None = None,
+        also_write: AlsoWrite | None = None,
     ):
+        """`also_write` runs in the same transaction (see `AlsoWrite`)."""
         return await self._create_secret(
             project_id=project_id,
             organization_id=organization_id,
             create_secret_dto=create_secret_dto,
             management=None,
             user_id=user_id,
+            also_write=also_write,
         )
 
     async def create_managed_secret(
@@ -714,6 +718,7 @@ class VaultService:
         create_secret_dto: CreateSecretDTO,
         management: SecretManagementDTO | None,
         user_id: UUID | None = None,
+        also_write: AlsoWrite | None = None,
     ):
         reject_server_owned_fields(secret=create_secret_dto.secret)
         owner = _owner_from_ids(project_id=project_id, organization_id=organization_id)
@@ -752,6 +757,7 @@ class VaultService:
                 create_secret_dto=create_secret_dto,
                 management=management,
                 user_id=user_id,
+                also_write=also_write,
             )
 
         if project_id is not None:
@@ -1107,7 +1113,9 @@ class VaultService:
         project_id: UUID | None = None,
         organization_id: UUID | None = None,
         user_id: UUID | None = None,
+        also_write: AlsoWrite | None = None,
     ):
+        """`also_write` runs in the same transaction (see `AlsoWrite`)."""
         reject_server_owned_fields(secret=update_secret_dto.secret)
 
         # The row as it was, captured under the DAO's write lock the way `delete_secret`
@@ -1134,6 +1142,7 @@ class VaultService:
                 ),
                 user_id=user_id,
                 resolve_update=resolve_update,
+                also_write=also_write,
             )
 
         if project_id is not None:

@@ -9,12 +9,19 @@ its own consumer process later without changing its internal logic.
 """
 
 import asyncio
-from typing import Any, Dict, List, Optional
-from uuid import UUID, uuid5, NAMESPACE_DNS
+from typing import Any, Dict, List, Set, Tuple
+from uuid import UUID
 
-from oss.src.core.secrets.services import VaultService
 from oss.src.core.events.types import EventType
+from oss.src.core.webhooks.delivery import (
+    SECRET_NOT_READABLE_ERROR,
+    make_delivery_id,
+    subscription_context,
+    unsent_delivery,
+)
+from oss.src.core.webhooks.exceptions import WebhookSecretNotReadableError
 from oss.src.core.webhooks.types import (
+    SUBSCRIPTIONS_CACHE_KEY,
     WebhookEventType,
     WebhookSubscription,
     WebhookSubscriptionQuery,
@@ -35,14 +42,6 @@ class WebhookDispatchError(Exception):
 
 _ENQUEUE_TIMEOUT_SECONDS = 5.0
 
-# Deterministic delivery_id: same (event_id, subscription_id) always derives the same id, so a
-# Redis-Streams redelivery re-mints an identical id instead of a fresh one (dedup backstop).
-_DELIVERY_NAMESPACE = uuid5(uuid5(NAMESPACE_DNS, "agenta"), "webhooks.delivery")
-
-
-def _delivery_id(*, event_id: UUID, subscription_id: UUID) -> UUID:
-    return uuid5(_DELIVERY_NAMESPACE, f"{event_id}:{subscription_id}")
-
 
 class WebhooksDispatcher:
     """Dispatches webhook delivery tasks for a batch of ingested events.
@@ -56,128 +55,85 @@ class WebhooksDispatcher:
         self,
         *,
         subscriptions_dao: WebhooksDAOInterface,
-        vault_service: VaultService,
         deliver_task: Any,
     ):
         self.subscriptions_dao = subscriptions_dao
-        self.vault_service = vault_service
         self.deliver_task = deliver_task
 
     # --- internal helpers ---------------------------------------------------- #
-
-    async def _resolve_secret(
-        self,
-        *,
-        project_id: UUID,
-        #
-        secret_id: UUID,
-    ) -> Optional[str]:
-        try:
-            secret_dto = await self.vault_service.get_secret_by_id(
-                project_id=project_id,
-                #
-                secret_id=secret_id,
-            )
-
-            if secret_dto is None:
-                log.warning(
-                    f"[WEBHOOKS DISPATCHER] Secret {secret_id} not found in vault"
-                )
-
-                return None
-
-            key = secret_dto.data.provider.key
-
-            if not key:
-                log.warning(
-                    f"[WEBHOOKS DISPATCHER] Secret {secret_id} has no key value"
-                )
-
-                return None
-
-            return key
-
-        except Exception as e:
-            log.warning(
-                f"[WEBHOOKS DISPATCHER] Failed to resolve secret {secret_id}: {e}"
-            )
-
-            return None
 
     async def _get_subscriptions(
         self,
         *,
         project_id: UUID,
-    ) -> List[WebhookSubscription]:
-        """Return validated subscriptions for the project, with secrets resolved.
+    ) -> Tuple[List[WebhookSubscription], Set[UUID]]:
+        """The project's subscriptions with their secrets, and the ids of those whose
+        stored secret does not open.
 
-        Hits the cache on warm paths; falls back to Postgres + vault on miss.
+        Hits the cache on warm paths; falls back to Postgres on miss. A list with a secret
+        that does not open is not cached.
         """
         cached = await get_cache(
             namespace="webhooks",
             project_id=str(project_id),
-            key="subscriptions",
+            key=SUBSCRIPTIONS_CACHE_KEY,
             model=WebhookSubscription,
             is_list=True,
         )
 
         if cached is not None:
-            decrypted = []
+            try:
+                return [
+                    sub.model_copy(update={"secret": decrypt(sub.secret)})
+                    if sub.secret
+                    else sub
+                    for sub in cached
+                ], set()
+            except ValueError:
+                log.warning(
+                    f"[WEBHOOKS DISPATCHER] Cached secrets of project {project_id} "
+                    f"do not open, reading the database"
+                )
 
-            for sub in cached:
-                if sub.secret:
-                    try:
-                        sub = sub.model_copy(update={"secret": decrypt(sub.secret)})
-
-                    except Exception:
-                        log.warning(
-                            f"[WEBHOOKS DISPATCHER] Failed to decrypt cached secret for {sub.id}"
-                        )
-
-                        sub = sub.model_copy(update={"secret": None})
-
-                decrypted.append(sub)
-
-            return decrypted
-
-        subscriptions = await self.subscriptions_dao.query_subscriptions(
+        listed = await self.subscriptions_dao.query_subscriptions(
             project_id=project_id,
             #
             subscription=WebhookSubscriptionQuery(),
         )
 
-        # Resolve secrets (vault reads happen only on cache miss)
         result: List[WebhookSubscription] = []
+        unreadable: Set[UUID] = set()
 
-        for sub in subscriptions:
-            if sub.secret_id:
-                secret = await self._resolve_secret(
+        for sub in listed:
+            try:
+                # Read again with its secret, in one statement, so that an edit in between
+                # cannot pair the former address with the new secret.
+                current = await self.subscriptions_dao.fetch_subscription_with_secret(
                     project_id=project_id,
-                    #
-                    secret_id=sub.secret_id,
+                    subscription_id=sub.id,
                 )
+            except WebhookSecretNotReadableError as error:
+                current = error.subscription
+                unreadable.add(sub.id)
 
-                if secret:
-                    sub = sub.model_copy(update={"secret": secret})
+            if current is not None:
+                result.append(current)
 
-            result.append(sub)
+        if not unreadable:
+            await set_cache(
+                namespace="webhooks",
+                project_id=str(project_id),
+                key=SUBSCRIPTIONS_CACHE_KEY,
+                value=[
+                    sub.model_copy(update={"secret": encrypt(sub.secret)})
+                    if sub.secret
+                    else sub
+                    for sub in result
+                ],
+                ttl=AGENTA_CACHE_TTL,
+            )
 
-        encrypted = [
-            sub.model_copy(update={"secret": encrypt(sub.secret)})
-            if sub.secret
-            else sub
-            for sub in result
-        ]
-
-        await set_cache(
-            namespace="webhooks",
-            project_id=str(project_id),
-            key="subscriptions",
-            value=encrypted,
-            ttl=AGENTA_CACHE_TTL,
-        )
-
-        return result
+        return result, unreadable
 
     # --- public API ---------------------------------------------------------- #
 
@@ -200,7 +156,7 @@ class WebhooksDispatcher:
             )
 
             try:
-                subscriptions = await self._get_subscriptions(
+                subscriptions, unreadable = await self._get_subscriptions(
                     project_id=project_id,
                 )
 
@@ -273,6 +229,30 @@ class WebhooksDispatcher:
                         )
                         continue
 
+                    if sub.id in unreadable:
+                        log.error(
+                            f"[WEBHOOKS DISPATCHER] Secret of subscription {sub.id} "
+                            f"does not open, recording a failed delivery"
+                        )
+                        try:
+                            await self.subscriptions_dao.create_delivery(
+                                project_id=project_id,
+                                user_id=None,
+                                delivery=unsent_delivery(
+                                    subscription_id=sub.id,
+                                    event_id=event.event_id,
+                                    event_type=event_type,
+                                    url=str(sub.data.url),
+                                    error=SECRET_NOT_READABLE_ERROR,
+                                ),
+                            )
+                        except Exception as e:
+                            log.error(
+                                f"[WEBHOOKS DISPATCHER] Failed to record a delivery "
+                                f"for subscription {sub.id}: {type(e).__name__}"
+                            )
+                        continue
+
                     if not sub.secret:
                         log.warning(
                             f"[WEBHOOKS DISPATCHER] Skipping subscription {sub.id} "
@@ -281,7 +261,7 @@ class WebhooksDispatcher:
                         continue
 
                     try:
-                        delivery_id = _delivery_id(
+                        delivery_id = make_delivery_id(
                             event_id=event.event_id,
                             subscription_id=sub.id,
                         )
@@ -302,11 +282,7 @@ class WebhooksDispatcher:
                                 #
                                 event_type=event_type,
                                 #
-                                subscription=sub.model_dump(
-                                    mode="json",
-                                    exclude_none=True,
-                                    exclude={"secret", "secret_id"},
-                                ),
+                                subscription=subscription_context(sub),
                                 event=event.model_dump(
                                     mode="json",
                                     exclude_none=True,
