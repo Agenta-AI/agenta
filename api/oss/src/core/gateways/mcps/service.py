@@ -398,7 +398,7 @@ class MCPGatewayService:
                 )
 
     async def _brokered_connections(self, *, project_id: UUID) -> List[Connection]:
-        # Include inactive connections so their endpoint can report its connection state.
+        # Inactive connections still appear in the list and reserve their tool prefix.
         return await self.connections_service.query_connections(
             project_id=project_id,
             provider_key="composio",

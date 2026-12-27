@@ -9,6 +9,7 @@ depends_on = None
 
 
 def upgrade() -> None:
+    op.execute("SET LOCAL lock_timeout = '5s'")
     # Match tool_prefix(), including the whitespace stripped by Python str.strip().
     op.execute(
         r"""
@@ -17,6 +18,24 @@ def upgrade() -> None:
             SELECT regexp_replace(
                 btrim(value, U&'\0009\000a\000b\000c\000d\001c\001d\001e\001f\0020\0085\00a0\1680\2000\2001\2002\2003\2004\2005\2006\2007\2008\2009\200a\2028\2029\202f\205f\3000')
                 COLLATE "C", '[^A-Za-z0-9_]', '_', 'g'
+            )
+        $$
+        """
+    )
+    op.execute(
+        """
+        CREATE FUNCTION mcp_prefix_taken(target_project uuid, prefix text,
+                                         source_table text DEFAULT '', source_id uuid DEFAULT NULL)
+        RETURNS boolean LANGUAGE sql STABLE AS $$
+            SELECT prefix <> '' AND EXISTS (
+                SELECT FROM mcps_endpoints
+                WHERE project_id = target_project AND mcp_tool_prefix(name) = prefix
+                  AND (source_table <> 'mcps_endpoints' OR id <> source_id)
+                UNION ALL
+                SELECT FROM gateway_connections
+                WHERE project_id = target_project AND provider_key = 'composio'
+                  AND mcp_tool_prefix(name) = prefix
+                  AND (source_table <> 'gateway_connections' OR id <> source_id)
             )
         $$
         """
@@ -42,16 +61,7 @@ def upgrade() -> None:
             -- Separate statements so the read gets a fresh READ COMMITTED snapshot
             -- after a concurrent writer releases the lock.
             PERFORM pg_advisory_xact_lock(hashtextextended(NEW.project_id::text || prefix, 0));
-            IF EXISTS (
-                SELECT FROM mcps_endpoints
-                WHERE project_id = NEW.project_id AND mcp_tool_prefix(name) = prefix
-                  AND (TG_TABLE_NAME <> 'mcps_endpoints' OR id <> NEW.id)
-                UNION ALL
-                SELECT FROM gateway_connections
-                WHERE project_id = NEW.project_id AND provider_key = 'composio'
-                  AND mcp_tool_prefix(name) = prefix
-                  AND (TG_TABLE_NAME <> 'gateway_connections' OR id <> NEW.id)
-            ) THEN
+            IF mcp_prefix_taken(NEW.project_id, prefix, TG_TABLE_NAME, NEW.id) THEN
                 RAISE unique_violation USING MESSAGE = 'uq_project_mcp_tool_prefix',
                     CONSTRAINT = 'uq_project_mcp_tool_prefix';
             END IF;
@@ -78,7 +88,9 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    op.execute("SET LOCAL lock_timeout = '5s'")
     op.execute("DROP TRIGGER enforce_mcp_tool_prefix ON gateway_connections")
     op.execute("DROP TRIGGER enforce_mcp_tool_prefix ON mcps_endpoints")
     op.execute("DROP FUNCTION check_mcp_tool_prefix()")
+    op.execute("DROP FUNCTION mcp_prefix_taken(uuid, text, text, uuid)")
     op.execute("DROP FUNCTION mcp_tool_prefix(text)")
