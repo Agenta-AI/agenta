@@ -3,7 +3,7 @@
     "ask": "Nachfragen",
     "deny": "Ablehnen",
     "presetAlwaysAsk": "Immer nachfragen",
-    "toolAskHelp": "Genehmigung vor jeder Ausführung",
+    "toolAskHelp": "Genehmigung vor jeder Ausführung.",
     "presetAlwaysAskRow": "Fragt immer nach",
     "presetAskWrites": "Lesen zulassen",
     "presetAskWritesRow": "Lesen zulassen",
@@ -15,8 +15,8 @@
     "presetFollowAgentRow": "Folgt der Agent-Richtlinie",
     "presetCustom": "Benutzerdefiniert",
     "presetCustomHelp": "Jedes Tool einzeln festlegen.",
-    "toolAllowHelp": "Läuft ohne Nachfrage",
-    "toolDenyHelp": "Läuft nie",
-    "toolInheritHelp": "Verwendet die Berechtigungsrichtlinie des Agents",
+    "toolAllowHelp": "Läuft ohne Nachfrage.",
+    "toolDenyHelp": "Läuft nie.",
+    "toolInheritHelp": "Verwendet die Berechtigungsrichtlinie des Agents.",
     "toolInherit": "Übernehmen"
 }

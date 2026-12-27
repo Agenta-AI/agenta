@@ -3,7 +3,7 @@
     "ask": "Preguntar",
     "deny": "Denegar",
     "presetAlwaysAsk": "Preguntar siempre",
-    "toolAskHelp": "Aprobación antes de cada ejecución",
+    "toolAskHelp": "Aprobación antes de cada ejecución.",
     "presetAlwaysAskRow": "Pregunta siempre",
     "presetAskWrites": "Permitir lecturas",
     "presetAskWritesRow": "Permitir lecturas",
@@ -15,8 +15,8 @@
     "presetFollowAgentRow": "Sigue la política del agente",
     "presetCustom": "Personalizado",
     "presetCustomHelp": "Configura cada herramienta por separado.",
-    "toolAllowHelp": "Se ejecuta sin preguntar",
-    "toolDenyHelp": "Nunca se ejecuta",
-    "toolInheritHelp": "Usa la política de permisos del agente",
+    "toolAllowHelp": "Se ejecuta sin preguntar.",
+    "toolDenyHelp": "Nunca se ejecuta.",
+    "toolInheritHelp": "Usa la política de permisos del agente.",
     "toolInherit": "Heredar"
 }

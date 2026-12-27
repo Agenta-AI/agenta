@@ -3,7 +3,7 @@
     "ask": "確認する",
     "deny": "拒否",
     "presetAlwaysAsk": "常に確認",
-    "toolAskHelp": "実行のたびに承認が必要",
+    "toolAskHelp": "実行のたびに承認が必要。",
     "presetAlwaysAskRow": "常に確認",
     "presetAskWrites": "読み取りを許可",
     "presetAskWritesRow": "読み取りを許可",
@@ -15,8 +15,8 @@
     "presetFollowAgentRow": "エージェントのポリシーに従う",
     "presetCustom": "カスタム",
     "presetCustomHelp": "ツールごとに個別に設定します。",
-    "toolAllowHelp": "確認なしで実行",
-    "toolDenyHelp": "実行しない",
-    "toolInheritHelp": "エージェントの権限ポリシーを使用",
+    "toolAllowHelp": "確認なしで実行。",
+    "toolDenyHelp": "実行しない。",
+    "toolInheritHelp": "エージェントの権限ポリシーを使用。",
     "toolInherit": "継承"
 }

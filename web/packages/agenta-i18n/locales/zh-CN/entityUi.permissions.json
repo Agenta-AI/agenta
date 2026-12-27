@@ -3,7 +3,7 @@
     "ask": "询问",
     "deny": "拒绝",
     "presetAlwaysAsk": "始终询问",
-    "toolAskHelp": "每次运行前都需要审批",
+    "toolAskHelp": "每次运行前都需要审批。",
     "presetAlwaysAskRow": "始终询问",
     "presetAskWrites": "允许读取",
     "presetAskWritesRow": "允许读取",
@@ -15,8 +15,8 @@
     "presetFollowAgentRow": "遵循 Agent 策略",
     "presetCustom": "自定义",
     "presetCustomHelp": "单独设置每个工具。",
-    "toolAllowHelp": "无需询问即可运行",
-    "toolDenyHelp": "永不运行",
-    "toolInheritHelp": "使用 Agent 的权限策略",
+    "toolAllowHelp": "无需询问即可运行。",
+    "toolDenyHelp": "永不运行。",
+    "toolInheritHelp": "使用 Agent 的权限策略。",
     "toolInherit": "继承"
 }

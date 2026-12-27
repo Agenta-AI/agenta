@@ -3,7 +3,7 @@
     "ask": "Demander",
     "deny": "Refuser",
     "presetAlwaysAsk": "Toujours demander",
-    "toolAskHelp": "Approbation avant chaque exécution",
+    "toolAskHelp": "Approbation avant chaque exécution.",
     "presetAlwaysAskRow": "Demande toujours",
     "presetAskWrites": "Autoriser les lectures",
     "presetAskWritesRow": "Autoriser les lectures",
@@ -15,8 +15,8 @@
     "presetFollowAgentRow": "Suit la politique de l’agent",
     "presetCustom": "Personnalisé",
     "presetCustomHelp": "Réglez chaque outil séparément.",
-    "toolAllowHelp": "S’exécute sans demander",
-    "toolDenyHelp": "Ne s’exécute jamais",
-    "toolInheritHelp": "Utilise la politique d’autorisation de l’agent",
+    "toolAllowHelp": "S’exécute sans demander.",
+    "toolDenyHelp": "Ne s’exécute jamais.",
+    "toolInheritHelp": "Utilise la politique d’autorisation de l’agent.",
     "toolInherit": "Hériter"
 }

@@ -2,7 +2,7 @@ import {Fragment} from "react"
 
 import {useT} from "@agenta/i18n"
 import permissionDrawerCatalog from "@agenta/i18n/catalogs/entityUi.permissionDrawer"
-import {PART, SimpleTooltip} from "@agenta/ui/composed"
+import {PART} from "@agenta/ui/composed"
 import {
     cn,
     Select,
@@ -16,7 +16,7 @@ import {
 export interface PermissionPolicyOption {
     value: string
     title: string
-    /** The option's second line; its tooltip in a tool row. */
+    /** The option's second line. */
     help?: string
     separatorBefore?: boolean
     /** Shown as the value, not pickable ("Custom", which only per-tool rules produce). */
@@ -76,22 +76,17 @@ export function PermissionPolicySelect({
                     {valueText ?? options.find((option) => option.value === value)?.title ?? value}
                 </SelectValue>
             </SelectTrigger>
-            <SelectContent
-                align={row ? "end" : undefined}
-                className={row ? "w-auto min-w-40" : undefined}
-            >
+            <SelectContent align={row ? "end" : undefined} className={row ? "w-64" : undefined}>
                 {options.map((option) => (
                     <Fragment key={option.value}>
                         {option.separatorBefore ? <SelectSeparator /> : null}
-                        <SimpleTooltip title={row ? option.help : undefined} side="left">
-                            <SelectItem
-                                value={option.value}
-                                disabled={option.disabled}
-                                description={row ? undefined : option.help}
-                            >
-                                {option.title}
-                            </SelectItem>
-                        </SimpleTooltip>
+                        <SelectItem
+                            value={option.value}
+                            disabled={option.disabled}
+                            description={option.help}
+                        >
+                            {option.title}
+                        </SelectItem>
                     </Fragment>
                 ))}
             </SelectContent>
