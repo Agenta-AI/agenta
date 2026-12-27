@@ -247,6 +247,15 @@ async def other_project(pipeline):
             await session.execute(text(statement), {"id": project_id})
 
 
+def _refusals(caplog, *names) -> list:
+    """The log lines that name all of `names`, after a check that no line holds a secret."""
+    for hidden in ("former-secret", "new-secret", "broken-secret", "stored-secret"):
+        assert hidden not in caplog.text
+    assert env.agenta.crypt_key not in caplog.text
+    lines = [record.getMessage() for record in caplog.records]
+    return [line for line in lines if all(str(name) in line for name in names)]
+
+
 def _event() -> Event:
     now = datetime.now(timezone.utc)
     return Event(
@@ -290,7 +299,7 @@ def break_secret(request, pipeline, monkeypatch):
 
 
 async def test_todays_message_delivers_to_the_others_and_records_the_unreadable_one(
-    pipeline, break_secret
+    pipeline, break_secret, caplog
 ):
     good = await pipeline.subscribe(secret="good-secret")
     broken = await pipeline.subscribe(secret="broken-secret", url=NEW_URL)
@@ -309,12 +318,15 @@ async def test_todays_message_delivers_to_the_others_and_records_the_unreadable_
     assert deliveries[broken.id].data.error == SECRET_NOT_READABLE_ERROR
     assert str(deliveries[broken.id].data.url) == NEW_URL
     assert deliveries[broken.id].event_id == event.event_id
+    assert _refusals(
+        caplog, "does not open", pipeline.project_id, broken.id, event.event_id
+    )
     # The unreadable secret is not cached as "no secret".
     assert await pipeline.cached_subscriptions() is None
 
 
 async def test_the_new_message_delivers_to_the_others_and_records_the_unreadable_one(
-    pipeline, break_secret
+    pipeline, break_secret, caplog
 ):
     good = await pipeline.subscribe(secret="good-secret")
     broken = await pipeline.subscribe(secret="broken-secret", url=NEW_URL)
@@ -333,6 +345,9 @@ async def test_the_new_message_delivers_to_the_others_and_records_the_unreadable
     assert deliveries[broken.id].status.message == "failed"
     assert deliveries[broken.id].data.error == SECRET_NOT_READABLE_ERROR
     assert counter.tries == counter.expected_tries
+    assert _refusals(
+        caplog, "could not be opened", pipeline.project_id, broken.id, event.event_id
+    )
 
 
 async def test_the_worker_sends_when_the_secret_opens_on_a_later_try(
@@ -433,7 +448,9 @@ async def test_a_subscription_is_not_edited_from_another_project(
     assert str(stored.data.url) == FORMER_URL
 
 
-async def test_the_secret_of_another_project_is_not_read(pipeline, other_project):
+async def test_the_secret_of_another_project_is_not_read(
+    pipeline, other_project, caplog
+):
     subscription = await pipeline.subscribe(secret="signing-secret")
     async with pipeline.engine.session() as session:
         await session.execute(
@@ -447,23 +464,29 @@ async def test_the_secret_of_another_project_is_not_read(pipeline, other_project
 
     assert read.secret_id == subscription.secret_id
     assert read.secret is None
+    assert _refusals(
+        caplog, "is not in its project", pipeline.project_id, subscription.id
+    )
 
 
+@pytest.mark.parametrize(
+    "refused", [("create_delivery",), ("create_delivery", "fetch_subscription")]
+)
 async def test_a_failure_record_that_is_not_written_fails_the_dispatch(
-    pipeline, monkeypatch
+    pipeline, monkeypatch, refused
 ):
     good = await pipeline.subscribe(secret="good-secret")
     broken = await pipeline.subscribe(secret="broken-secret", url=NEW_URL)
     await pipeline.damage_secret(broken)
-    create_delivery = pipeline.dao.create_delivery
 
     async def _refuse(**_kwargs):
         raise RuntimeError("no database")
 
-    monkeypatch.setattr(pipeline.dao, "create_delivery", _refuse)
-    with pytest.raises(WebhookDispatchError):
-        await pipeline.dispatch(_event())
-    monkeypatch.setattr(pipeline.dao, "create_delivery", create_delivery)
+    with monkeypatch.context() as patched:
+        for method in refused:
+            patched.setattr(pipeline.dao, method, _refuse)
+        with pytest.raises(WebhookDispatchError):
+            await pipeline.dispatch(_event())
     await pipeline.run_worker()
 
     assert list(await pipeline.deliveries()) == [good.id]
@@ -526,7 +549,7 @@ async def test_a_refused_edit_keeps_the_former_secret(pipeline):
     assert (str(stored.data.url), stored.secret) == (FORMER_URL, "former-secret")
 
 
-async def test_an_edit_is_checked_against_the_stored_row(pipeline, monkeypatch):
+async def test_an_edit_is_checked_against_the_stored_row(pipeline, monkeypatch, caplog):
     """The check uses the row as it is stored now, not the copy read before."""
     subscription = await pipeline.subscribe(secret="former-secret")
     snapshot = await pipeline.dao.fetch_subscription(
@@ -540,6 +563,14 @@ async def test_an_edit_is_checked_against_the_stored_row(pipeline, monkeypatch):
     monkeypatch.setattr(pipeline.dao, "fetch_subscription", _stale)
     with pytest.raises(WebhookAuthorizationSecretRequiredError):
         await pipeline.edit(subscription.id, url=FORMER_URL)
+
+    assert _refusals(
+        caplog,
+        "a new authorization destination needs a secret",
+        pipeline.project_id,
+        subscription.id,
+        pipeline.user_id,
+    )
 
 
 async def test_an_edit_waits_for_an_open_edit_and_checks_its_result(
@@ -579,6 +610,7 @@ async def test_a_value_of_another_shape_stops_only_its_own_subscription(pipeline
         '{"provider": "chatgpt"}',
         '{"provider": {"client_id": "id"}}',
         '{"provider": {"key": 123}}',
+        '{"provider": {"key": "\\ud800"}}',
         '{"provider": {"key": ["a"]}}',
         '{"provider": {"key": {"a": "b"}}}',
         "[]",
@@ -718,7 +750,7 @@ async def test_a_subscription_deleted_before_its_failure_record_is_no_failure(
     assert await pipeline.deliveries() == {}
 
 
-async def test_todays_message_with_a_secret_that_does_not_open(pipeline):
+async def test_todays_message_with_a_secret_that_does_not_open(pipeline, caplog):
     subscription = await pipeline.subscribe(secret="former-secret")
     event = _event()
     await pipeline.tasks.deliver_webhook.kiq(
@@ -740,6 +772,9 @@ async def test_todays_message_with_a_secret_that_does_not_open(pipeline):
     delivery = (await pipeline.deliveries())[subscription.id]
     assert delivery.status.message == "failed"
     assert delivery.data.error == SECRET_NOT_READABLE_ERROR
+    assert _refusals(
+        caplog, "does not open", pipeline.project_id, subscription.id, event.event_id
+    )
 
 
 async def test_a_cached_secret_that_does_not_open_is_read_from_the_database(pipeline):
@@ -759,7 +794,9 @@ async def test_a_cached_secret_that_does_not_open_is_read_from_the_database(pipe
     ]
 
 
-async def test_a_test_delivery_refuses_an_unreadable_secret(pipeline, break_secret):
+async def test_a_test_delivery_refuses_an_unreadable_secret(
+    pipeline, break_secret, caplog
+):
     subscription = await pipeline.subscribe(secret="stored-secret")
     await break_secret(subscription)
 
@@ -771,6 +808,14 @@ async def test_a_test_delivery_refuses_an_unreadable_secret(pipeline, break_secr
                 id=subscription.id, name="notify", data=subscription.data
             ),
         )
+
+    assert _refusals(
+        caplog,
+        "Test delivery refused",
+        pipeline.project_id,
+        subscription.id,
+        pipeline.user_id,
+    )
 
 
 async def test_an_error_while_opening_names_neither_the_key_nor_the_value(pipeline):

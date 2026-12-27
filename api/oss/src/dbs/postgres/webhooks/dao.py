@@ -195,9 +195,10 @@ class WebhooksDAO(WebhooksDAOInterface):
 
         try:
             key = json.loads(opened)["provider"]["key"]
-            if key is not None and not isinstance(key, str):
-                raise TypeError()
-        except (ValueError, KeyError, TypeError):
+            if key is not None:
+                # Not text, or text that has no UTF-8 form: no delivery could use it.
+                key.encode()
+        except (ValueError, KeyError, TypeError, AttributeError):
             log.warning("[WEBHOOKS DAO] An opened value is not a webhook secret")
             # `from None`: the error quotes the value.
             raise SecretNotReadable() from None
