@@ -579,6 +579,18 @@
     color: var(--muted-foreground);
 }
 
+/* The icon of a button takes its size from its place; elsewhere it keeps the button's own. */
+.ag-sb :is(.ag-sb-header, .ag-sb-row, .ag-sb-rail-button) {
+    --sb-button-icon: 16px;
+}
+.ag-sb :is(.ag-sb-heading, .ag-sb-list-line, .ag-sb-foot, .ag-sb-foot .ag-sb-row) {
+    --sb-button-icon: 14px;
+}
+.ag-sb :is([data-size="icon-xs"], [data-size="xs"]) > svg:not([data-slot="collapse-caret"]) {
+    width: var(--sb-button-icon, 12px);
+    height: var(--sb-button-icon, 12px);
+}
+
 /* The icon rail: the same rows, narrower; icons keep their place. */
 .ag-sb .ag-sb-rail-button {
     margin: 0 8px;
@@ -588,10 +600,6 @@
 .ag-sb .ag-sb-rail-button.ag-sb-rail-mark {
     width: 28px;
     margin: 0 10px 2px;
-}
-.ag-sb .ag-sb-rail-button > svg {
-    width: 16px;
-    height: 16px;
 }
 .ag-sb[data-collapsed="true"] .ag-sb-row {
     width: 32px;

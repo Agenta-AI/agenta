@@ -23,8 +23,8 @@ export const SidebarHeader = ({
     return (
         <div
             className={cn(
-                "flex h-12 shrink-0 items-center",
-                collapsed ? "pl-3" : "ag-sb-header gap-1 pl-2 pr-2.5",
+                "ag-sb-header flex h-12 shrink-0 items-center",
+                collapsed ? "pl-3" : "gap-1 pl-2 pr-2.5",
             )}
         >
             {collapsed ? null : <div className="min-w-0 flex-1">{children}</div>}
@@ -39,7 +39,7 @@ export const SidebarHeader = ({
                     side={collapsed ? "right" : "bottom"}
                     onClick={onToggle}
                 >
-                    <SidebarSimpleIcon className={collapsed ? "size-4!" : undefined} />
+                    <SidebarSimpleIcon />
                 </SidebarIconButton>
             )}
         </div>

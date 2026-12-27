@@ -131,7 +131,7 @@ export const SettingsFooter = ({place}: {place: SidebarPlace}) => {
             </div>
         )
     return (
-        <div className="flex shrink-0 items-center gap-1 py-2 pl-2 pr-2.5">
+        <div className="ag-sb-foot flex shrink-0 items-center gap-1 py-2 pl-2 pr-2.5">
             <div className="min-w-0 flex-1">
                 <ProjectMenu
                     place={place}
