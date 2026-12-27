@@ -103,7 +103,8 @@ export function ItemHero({mark, title, editable, meta, status, actions, classNam
             <span aria-hidden className="flex shrink-0">
                 {mark}
             </span>
-            <div className="flex min-w-0 flex-1 flex-col">
+            {/* As tall as the Mark, so a name with no line under it sits at its middle. */}
+            <div className="flex min-h-10 min-w-0 flex-1 flex-col justify-center">
                 <div className="flex min-h-5.5 min-w-0 items-center gap-2">
                     {name}
                     {status}
@@ -156,7 +157,7 @@ export function ItemHeroSkeleton({
     return (
         <div data-slot="item-hero" className={cn("flex min-w-0 items-start gap-3", className)}>
             <SkeletonBlock shape="mark" className="size-10 shrink-0" />
-            <div className="flex min-w-0 flex-1 flex-col">
+            <div className="flex min-h-10 min-w-0 flex-1 flex-col justify-center">
                 <div className="flex h-5.5 items-center">
                     <SkeletonBlock className="h-3.5 w-32" />
                 </div>
