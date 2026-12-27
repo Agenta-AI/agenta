@@ -591,11 +591,20 @@
     height: var(--sb-button-icon, 12px);
 }
 
+/* As high as the name beside it. */
+.ag-sb .ag-sb-header-button {
+    width: 28px;
+    height: 28px;
+}
+
 /* The icon rail: the same rows, narrower; icons keep their place. */
 .ag-sb .ag-sb-rail-button {
     margin: 0 8px;
     width: 32px;
     height: 28px;
+}
+.ag-sb .ag-sb-rail-button:is(:hover, [data-state="open"]) {
+    background: var(--accent);
 }
 .ag-sb .ag-sb-rail-button.ag-sb-rail-mark {
     width: 28px;
@@ -651,8 +660,8 @@
         position: absolute;
         inset: -10px -4px;
     }
-    .ag-sb-header .ag-sb-tap::after {
-        inset: -12px -10px;
+    .ag-sb-header .ag-sb-header-button::after {
+        inset: -10px -8px;
     }
     .ag-sb-row .ag-sb-reveal .ag-sb-tap::after {
         inset: -10px -10px -10px -14px;

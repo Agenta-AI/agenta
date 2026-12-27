@@ -24,12 +24,16 @@ export const SidebarHeader = ({
         <div
             className={cn(
                 "ag-sb-header flex h-12 shrink-0 items-center",
-                collapsed ? "pl-3" : "gap-1 pl-2 pr-2.5",
+                !collapsed && "gap-1 px-2",
             )}
         >
             {collapsed ? null : <div className="min-w-0 flex-1">{children}</div>}
             {onDismiss ? (
-                <SidebarIconButton label={t("sidebar.close")} onClick={onDismiss}>
+                <SidebarIconButton
+                    label={t("sidebar.close")}
+                    className="ag-sb-header-button"
+                    onClick={onDismiss}
+                >
                     <XIcon />
                 </SidebarIconButton>
             ) : (
@@ -37,6 +41,7 @@ export const SidebarHeader = ({
                 <SidebarIconButton
                     label={t(collapsed ? "sidebar.open" : "sidebar.collapse")}
                     side={collapsed ? "right" : "bottom"}
+                    className={collapsed ? "ag-sb-rail-button" : "ag-sb-header-button"}
                     onClick={onToggle}
                 >
                     <SidebarSimpleIcon />
