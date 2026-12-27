@@ -41,7 +41,7 @@ const {writer, listeners, endpoints, access, toolReads, deletes, checks} = vi.ho
         failWith: null as string | null,
     },
     listeners: new Set<() => void>(),
-    endpoints: {rows: [] as unknown[]},
+    endpoints: {rows: [] as unknown[], failed: false},
     writer: {
         agent: {} as Record<string, unknown>,
         schema: null,
@@ -75,7 +75,12 @@ vi.mock(
 vi.mock("@agenta/entities/mcpEndpoint", async (importOriginal) => {
     const original = await importOriginal<typeof import("@agenta/entities/mcpEndpoint")>()
     const {atom: jotaiAtom} = await import("jotai")
-    const query = jotaiAtom(() => ({data: endpoints.rows, isPending: false}))
+    const query = jotaiAtom(() => ({
+        data: endpoints.failed ? undefined : endpoints.rows,
+        isPending: false,
+        isSuccess: !endpoints.failed,
+        isFetching: false,
+    }))
     return {
         ...original,
         mcpEndpointsQueryAtom: query,
@@ -224,6 +229,7 @@ beforeEach(() => {
     writer.readOnly = false
     deletes.length = 0
     checks.rows = null
+    endpoints.failed = false
     access.value = "on"
     writer.update = vi.fn((next) => {
         writer.agent = next(writer.agent)
@@ -489,6 +495,22 @@ describe("a server the project does not have", () => {
         expect(mcps()).toEqual([
             {...gone, connection: {type: "gateway", namespace: "custom", slug: "new-server"}},
         ])
+    })
+
+    it("still offers the fix when the needs-setup check has no answer", async () => {
+        checks.rows = null
+        endpoints.rows = []
+        await openGone()
+        await findByText("Connect this MCP server")
+        expect(byText("Connect server", "button")).toBeTruthy()
+    })
+
+    it("does not call a server missing when the project's list did not load", async () => {
+        checks.rows = null
+        endpoints.failed = true
+        await openGone()
+        await findByText("Remove from agent")
+        expect(byText("Connect this MCP server")).toBeUndefined()
     })
 
     it("offers the project's servers that the agent does not use yet", () => {

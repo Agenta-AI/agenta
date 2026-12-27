@@ -161,7 +161,11 @@ const AgentServer = ({
     // The server's needs-setup check, read as the section row reads it.
     const requirements = useAtomValue(agentRequirementsAtomFamily(writer.revisionId))
     const requirement = requirementForItem(requirements ?? [], {kinds: ["mcp_server"], slug})
+    const {isSuccess, isFetching} = useAtomValue(mcpEndpointsQueryAtom)
     const setup = needsReplacement(requirement) ? requirement : undefined
+    // Without an answer from the check, the project's own list says that the server is gone.
+    const needsSetup =
+        Boolean(setup) || (!requirements && isSuccess && !isFetching && Boolean(slug) && !endpoint)
     const setParams = useSetViewParams<McpServerViewParams>()
     // The connect view can return after auto-save replaced the revision: write through the latest.
     const writerRef = useRef(writer)
@@ -231,15 +235,15 @@ const AgentServer = ({
         <div className="flex min-h-0 flex-1 flex-col">
             <ServerTitle
                 name={name}
-                needsSetup={Boolean(setup)}
+                needsSetup={needsSetup}
                 status={personal ? undefined : projectStatus}
                 onReconnect={writer.readOnly ? undefined : onReconnect}
             />
-            {setup ? (
+            {needsSetup ? (
                 <ServerSetup
                     name={name}
-                    turnedOff={setup.reason === "turned_off"}
-                    ask={needsSetupAskText(setup)}
+                    turnedOff={setup?.reason === "turned_off"}
+                    ask={setup ? needsSetupAskText(setup) : null}
                     options={mcpReplacementOptions(endpoints, mcps, entry)}
                     onPick={pointAt}
                     onConnect={
