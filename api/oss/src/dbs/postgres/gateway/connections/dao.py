@@ -68,6 +68,20 @@ class ConnectionsDAO(ConnectionsDAOInterface):
             raise ValueError("a connection read needs a project or a person owner")
         return (self.ConnectionDBE.project_id == project_id,)
 
+    @staticmethod
+    def _name_conflict() -> EntityCreationConflict:
+        return EntityCreationConflict(
+            entity="Connection",
+            message="Another connection in this project already uses this tool prefix.",
+        )
+
+    async def check_mcp_name(self, *, project_id: UUID, name: str) -> None:
+        async with self.engine.session() as session:
+            if await session.scalar(
+                select(func.mcp_prefix_taken(project_id, func.mcp_tool_prefix(name)))
+            ):
+                raise self._name_conflict()
+
     @suppress_exceptions(exclude=[EntityCreationConflict])
     async def create_connection(
         self,
@@ -78,7 +92,7 @@ class ConnectionsDAO(ConnectionsDAOInterface):
         connection_create: ConnectionCreate,
         owner: Optional[SecretOwner] = None,
     ) -> Optional[Connection]:
-        """Insert a new connection row. Raises EntityCreationConflict on slug collision.
+        """Insert a new connection row. Raises EntityCreationConflict on slug or MCP name collision.
 
         With a user `owner`, the row is that person's own, with no project. A connection
         that is valid at creation (an app with no sign-in) becomes the person's default
@@ -111,6 +125,8 @@ class ConnectionsDAO(ConnectionsDAOInterface):
                 except IntegrityError as retry_error:
                     e = retry_error
                     error_str = str(e.orig) if e.orig else str(e)
+            if "uq_project_mcp_tool_prefix" in error_str:
+                raise self._name_conflict() from e
             if any(index in error_str for index in _SLUG_INDEXES):
                 raise EntityCreationConflict(
                     entity="Connection",

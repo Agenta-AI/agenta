@@ -29,10 +29,10 @@ from oss.src.dbs.postgres.shared.engine import get_transactions_engine
 pytestmark = [pytest.mark.asyncio, pytest.mark.integration]
 
 
-def _create_dto(*, slug: str) -> MCPEndpointCreate:
+def _create_dto(*, slug: str, name: str = "Acme Notion") -> MCPEndpointCreate:
     return MCPEndpointCreate(
         slug=slug,
-        name="Acme Notion",
+        name=name,
         auth_mode=MCPAuthScheme.OAUTH,
         data=MCPEndpointData(
             route=MCPEndpointRoute(base_url="https://mcp.acme.com"),
@@ -191,7 +191,7 @@ async def test_query_skips_invalid_rows_within_project_filters_and_windows(
         created = await dao.create_endpoint(
             project_id=project_id,
             user_id=seeded_project["user_id"],
-            endpoint=_create_dto(slug=slug),
+            endpoint=_create_dto(slug=slug, name=f"Acme {slug}"),
         )
         assert created is not None
         endpoints.append(created)
