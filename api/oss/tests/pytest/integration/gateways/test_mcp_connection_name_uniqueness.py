@@ -33,9 +33,6 @@ _SERVER_URL = "https://mcp.acme.com/"
 
 
 class _NoConnections:
-    """`MCPGatewayService` reaches for brokered connections only when listing; these
-    cases never list."""
-
     async def query_connections(self, **_kwargs):
         return []
 
@@ -175,3 +172,43 @@ async def test_the_same_name_is_free_in_another_project(seeded_project, other_pr
 
     assert mine is not None and theirs is not None
     assert mine.id != theirs.id
+
+
+@pytest.mark.parametrize("brokered_first", [True, False])
+async def test_database_refuses_a_shared_prefix_in_either_order(
+    seeded_project, brokered_first
+):
+    """Bypass the service check, as when two callers both saw a free prefix."""
+    from oss.src.core.gateway.connections.dtos import ConnectionCreate
+    from oss.src.core.shared.exceptions import EntityCreationConflict
+    from oss.src.dbs.postgres.gateway.connections.dao import ConnectionsDAO
+
+    caller = dict(
+        project_id=seeded_project["project_id"], user_id=seeded_project["user_id"]
+    )
+    engine = get_transactions_engine()
+
+    async def custom():
+        return await MCPEndpointsDAO(engine=engine).create_endpoint(
+            **caller, endpoint=_create(name="Acme Notion")
+        )
+
+    async def brokered():
+        return await ConnectionsDAO(engine=engine).create_connection(
+            **caller,
+            connection_create=ConnectionCreate(
+                slug="brokered-notion",
+                name="Acme.Notion",
+                provider_key="composio",
+                integration_key="notion",
+            ),
+        )
+
+    if brokered_first:
+        assert await brokered() is not None
+        with pytest.raises(MCPConnectionNameTakenError):
+            await custom()
+    else:
+        assert await custom() is not None
+        with pytest.raises(EntityCreationConflict):
+            await brokered()

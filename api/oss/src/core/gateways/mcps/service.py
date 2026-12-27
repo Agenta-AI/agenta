@@ -381,13 +381,6 @@ class MCPGatewayService:
         prefix = tool_prefix(name)
         if not prefix:
             return
-        # A project-wide read, and the only way to ask this question today: the compared
-        # value is the rendered prefix, which is derived rather than stored, so no filter
-        # can be pushed into the query. It is also a check-then-act with no constraint
-        # behind it, so two concurrent creates with one name both succeed. Both close
-        # together by storing the prefix as a column with a partial unique index on
-        # `(project_id, tool_prefix)`, which is a migration rather than a change here
-        # (D12). Until then the scan is skipped wherever the answer cannot have changed.
         existing = await self.mcp_endpoints_dao.query_endpoints(project_id=project_id)
         for other in existing:
             if excluding is not None and other.id == excluding:
@@ -396,6 +389,21 @@ class MCPGatewayService:
                 raise MCPConnectionNameTakenError(
                     name=name or "", conflicting_slug=other.slug or str(other.id)
                 )
+
+        for connection in await self._brokered_connections(project_id=project_id):
+            if tool_prefix(connection.name) == prefix:
+                raise MCPConnectionNameTakenError(
+                    name=name or "",
+                    conflicting_slug=connection.slug or str(connection.id),
+                )
+
+    async def _brokered_connections(self, *, project_id: UUID) -> List[Connection]:
+        # Include inactive connections so their endpoint can report its connection state.
+        return await self.connections_service.query_connections(
+            project_id=project_id,
+            provider_key="composio",
+            is_active=None,
+        )
 
     async def fetch_endpoint(
         self,
@@ -714,12 +722,7 @@ class MCPGatewayService:
         project_id = scope.project_id
         custom = await self.mcp_endpoints_dao.query_endpoints(project_id=project_id)
 
-        # Include inactive connections so their endpoint can report its connection state.
-        connections = await self.connections_service.query_connections(
-            project_id=project_id,
-            provider_key="composio",
-            is_active=None,
-        )
+        connections = await self._brokered_connections(project_id=project_id)
         builtin = [self._builtin_endpoint(connection) for connection in connections]
 
         provider_keys = await self.resolver.available_provider_keys(scope=scope)

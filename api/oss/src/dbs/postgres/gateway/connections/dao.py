@@ -111,6 +111,12 @@ class ConnectionsDAO(ConnectionsDAOInterface):
                 except IntegrityError as retry_error:
                     e = retry_error
                     error_str = str(e.orig) if e.orig else str(e)
+            if "uq_project_mcp_tool_prefix" in error_str:
+                raise EntityCreationConflict(
+                    entity="Connection",
+                    message="Another connection in this project already uses this tool prefix.",
+                    conflict={"name": connection_create.name},
+                ) from e
             if any(index in error_str for index in _SLUG_INDEXES):
                 raise EntityCreationConflict(
                     entity="Connection",
