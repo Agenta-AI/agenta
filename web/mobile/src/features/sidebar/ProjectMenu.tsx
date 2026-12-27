@@ -41,8 +41,14 @@ const CreateProjectDialog = dynamic(
 /** The menu stands 4px clear of the bar its name is in. */
 const MENU_GAP: Partial<Record<string, number>> = {top: 12, bottom: 6}
 
-type Panel = {kind: "projects"; organization: string | null} | {kind: "organizations"}
-const HOME_PANEL: Panel = {kind: "projects", organization: null}
+type Panel =
+    | {
+          kind: "projects"
+          organization: string | null
+          /** Back from the organizations. */ returned: boolean
+      }
+    | {kind: "organizations"}
+const HOME_PANEL: Panel = {kind: "projects", organization: null, returned: false}
 
 const ThemeChoice = () => {
     const t = useT(sidebarCatalog)
@@ -95,6 +101,8 @@ export const ProjectMenu = ({
         setOpen(next)
         if (next) setPanel(HOME_PANEL)
     }
+    const back = (organization: string | null = null) =>
+        setPanel({kind: "projects", organization, returned: true})
 
     const organization =
         (panel.kind === "projects" && groups.find((group) => group.key === panel.organization)) ||
@@ -117,7 +125,11 @@ export const ProjectMenu = ({
     )
 
     const organizations = (
-        <MenuPanel key="organizations" label={t("sidebar.project.organizations")}>
+        <MenuPanel
+            key="organizations"
+            label={t("sidebar.project.organizations")}
+            className="ag-sb-slide-end"
+        >
             <SwitchList
                 state={toState(
                     groups.map((group) => ({
@@ -125,15 +137,12 @@ export const ProjectMenu = ({
                         name: group.organizationName,
                         icon: <BuildingsIcon size={16} />,
                         current: group.key === currentGroup?.key,
-                        onSelect: () => setPanel({kind: "projects", organization: group.key}),
+                        onSelect: () => back(group.key),
                     })),
                 )}
                 keepOpen
                 header={
-                    <MenuBack
-                        label={t("sidebar.project.organizations")}
-                        onBack={() => setPanel(HOME_PANEL)}
-                    />
+                    <MenuBack label={t("sidebar.project.organizations")} onBack={() => back()} />
                 }
                 texts={{
                     search: t("sidebar.project.searchOrganizations"),
@@ -144,7 +153,13 @@ export const ProjectMenu = ({
         </MenuPanel>
     )
     const projects = (
-        <MenuPanel key="projects" label={projectName}>
+        <MenuPanel
+            key="projects"
+            label={projectName}
+            className={
+                panel.kind === "projects" && panel.returned ? "ag-sb-slide-start" : undefined
+            }
+        >
             <SwitchList
                 key={organization?.key}
                 state={toState(
@@ -220,7 +235,7 @@ export const ProjectMenu = ({
                         ? t("sidebar.project.organizations")
                         : projectName
                 }
-                onBack={panel.kind === "organizations" ? () => setPanel(HOME_PANEL) : undefined}
+                onBack={panel.kind === "organizations" ? () => back() : undefined}
                 trigger={trigger}
                 side={side}
                 sideOffset={side && MENU_GAP[side]}
