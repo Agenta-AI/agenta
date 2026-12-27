@@ -51,6 +51,49 @@ TRIGGER_DISPATCH_BOUNDARY = "trigger_dispatch"
 CHILD_RUN_BOUNDARY = "child_run"
 TEMPLATE_START_BOUNDARY = "template_start"
 
+# A request flag that server code sets on an input it checked against one revision
+# (a trigger's owner check): the run is refused unless the request's references
+# resolve to that revision when it is admitted, also when a queued input is delivered.
+EXPECTED_REVISION_FLAG = "expected_revision_id"
+
+
+_TRIGGER_ORIGINS = frozenset({RunOrigin.SCHEDULE, RunOrigin.SUBSCRIPTION})
+_REVISION_REFERENCE_KEYS = (
+    "workflow_revision",
+    "application_revision",
+    "evaluator_revision",
+)
+
+
+def _referenced_revision_id(references: object) -> Optional[str]:
+    if not isinstance(references, dict):
+        return None
+    for key in _REVISION_REFERENCE_KEYS:
+        reference = references.get(key)
+        value = (
+            reference.get("id")
+            if isinstance(reference, dict)
+            else getattr(reference, "id", None)
+        )
+        if value is not None:
+            return str(value)
+    return None
+
+
+def expected_revision_id(request: object, envelope: RunEnvelope) -> Optional[str]:
+    """The revision `request` must resolve to: the one its `EXPECTED_REVISION_FLAG`
+    names, else, for a turn that runs with a trigger's authority (a child update or
+    an approval resume of a trigger's turn), the revision its references name, which
+    is the revision that turn ran."""
+
+    flags = getattr(request, "flags", None)
+    value = flags.get(EXPECTED_REVISION_FLAG) if isinstance(flags, dict) else None
+    if value is not None:
+        return str(value)
+    if envelope.context.origin in _TRIGGER_ORIGINS:
+        return _referenced_revision_id(getattr(request, "references", None))
+    return None
+
 
 async def session_allowed(
     *,
@@ -288,24 +331,51 @@ class RunAdmission:
         When no target resolves (the request carries an inline `data.revision`, or its
         references resolve to nothing) but the references name an agent, that agent is
         resolved on its own (one indexed read) and checked. An agent reference that
-        resolves to nothing is refused like a hidden agent."""
+        resolves to nothing is refused like a hidden agent.
+
+        A request with an expected revision (`expected_revision_id`) is refused unless
+        its references resolve to that revision now."""
 
         agent_artifact_id: Optional[UUID] = None
+        expected = expected_revision_id(request, envelope)
         references = getattr(request, "references", None)
+        target = None
         if references:
             target = await self._workflows_service.resolve_request_target(
                 project_id=project_id,
                 request=request,
             )
-            if target is not None:
-                agent_artifact_id = target.artifact_id
-            elif AGENT_REFERENCE_KEYS.intersection(references):
-                agent_artifact_id = await self._referenced_agent(
-                    envelope=envelope,
-                    project_id=project_id,
-                    references=references,
-                    boundary=boundary,
-                )
+        # A continuation with a trigger's authority is checked against the revision its
+        # turn ran; one that names no revision is refused.
+        unchecked_continuation = (
+            expected is None
+            and envelope.context.origin in _TRIGGER_ORIGINS
+            and boundary in (QUEUED_DISPATCH_BOUNDARY, APPROVAL_RESUME_BOUNDARY)
+        )
+        if unchecked_continuation or (
+            expected is not None
+            and (target is None or str(target.revision_id) != expected)
+        ):
+            self._refuse(
+                envelope=envelope,
+                decision=Decision(allowed=False, reason=DecisionReason.RESOURCE_DENIED),
+                action=Permission.RUN_WORKFLOWS,
+                resource=ResourceRef(
+                    kind=ResourceKind.AGENT,
+                    id=str(target.artifact_id) if target is not None else "unresolved",
+                ),
+                readable=target is not None,
+                boundary=boundary,
+            )
+        if target is not None:
+            agent_artifact_id = target.artifact_id
+        elif references and AGENT_REFERENCE_KEYS.intersection(references):
+            agent_artifact_id = await self._referenced_agent(
+                envelope=envelope,
+                project_id=project_id,
+                references=references,
+                boundary=boundary,
+            )
         await self.admit(
             envelope=envelope,
             session_id=session_id,

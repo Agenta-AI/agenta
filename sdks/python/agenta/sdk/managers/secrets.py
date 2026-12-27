@@ -1,6 +1,14 @@
 import json
+import re
 from typing import Optional, Dict, Any, List
 
+from agenta.sdk.litellm.literals import (
+    inline_service_account,
+    non_literal_reason,
+    string_values,
+)
+from agenta.sdk.litellm.mockllm import AWS_CREDENTIAL_SPELLINGS, VERTEX_CREDENTIAL_KEYS
+from agenta.sdk.litellm.refusals import log_dropped, log_refused
 from agenta.sdk.utils.logging import get_module_logger
 from agenta.sdk.utils.net import assert_endpoint_url_allowed
 from agenta.sdk.utils.providers import normalize_provider_kind
@@ -16,55 +24,193 @@ from agenta.sdk.engines.running.errors import (
     UnknownConnectionV0Error,
 )
 
-from agenta.sdk.middlewares.running.vault import get_secrets
+from agenta.sdk.middlewares.running.vault import (
+    env_provider_keys_enabled,
+    get_secrets,
+)
 
 import agenta as ag
 
 log = get_module_logger(__name__)
 
 
-_VERTEX_CREDENTIAL_KEYS = ("vertex_credentials", "vertex_ai_credentials")
+_VERTEX_CREDENTIAL_KEYS = VERTEX_CREDENTIAL_KEYS
+
+_AWS_EXTRAS_KEYS = frozenset(
+    {
+        "aws_region_name",
+        "aws_access_key_id",
+        "aws_secret_access_key",
+        "aws_session_token",
+        "aws_bearer_token_bedrock",
+    }
+)
+
+# The extras keys a connection of each kind may pass to LiteLLM. Every other stored key is
+# dropped: the endpoint comes from the checked URL, and the credential from these keys only.
+_CUSTOM_EXTRAS_KEYS: Dict[str, frozenset] = {
+    "bedrock": _AWS_EXTRAS_KEYS,
+    "sagemaker": _AWS_EXTRAS_KEYS,
+    "vertex_ai": frozenset(
+        {
+            "vertex_ai_project",
+            "vertex_ai_location",
+            "vertex_project",
+            "vertex_location",
+            *_VERTEX_CREDENTIAL_KEYS,
+        }
+    ),
+}
 
 
-def _check_vertex_credentials(extras: Dict[str, Any]) -> None:
-    """Accept a Vertex credential only as an inline service-account document.
+# The litellm provider for a custom connection kind whose name differs from it.
+_CUSTOM_KIND_PROVIDERS = {
+    "custom": "openai",
+    "mistralai": "mistral",
+    "perplexityai": "perplexity",
+}
 
-    LiteLLM opens a string that names an existing file, and google-auth follows the other
-    credential types (external accounts, credential sources) to URLs, files or programs.
-    Dropping the value is not an option either: LiteLLM would then use the server's own
-    Google identity.
-    """
-    for key in _VERTEX_CREDENTIAL_KEYS:
-        if key not in extras or extras[key] in (None, ""):
-            continue
-        value = extras[key]
-        document = value
-        if isinstance(value, str):
-            try:
-                document = json.loads(value)
-            except ValueError:
-                document = None
-        if not (
-            isinstance(document, dict)
-            and document.get("type") == "service_account"
-            and "credential_source" not in document
-        ):
-            raise InvalidConfigurationParameterV0Error(
-                path=key,
-                expected="a service-account JSON document",
-                got="another credential format",
+
+def _allowed_extras(kind: str, extras: Any) -> Dict[str, Any]:
+    if not isinstance(extras, dict):
+        return {}
+    allowed = _CUSTOM_EXTRAS_KEYS.get(kind, frozenset()) | {"api_key"}
+    kept = {key: value for key, value in extras.items() if key in allowed}
+    aliases = set()
+    if kind in {"bedrock", "sagemaker"}:
+        for key, spellings in AWS_CREDENTIAL_SPELLINGS.items():
+            for alias in spellings:
+                if alias in extras:
+                    aliases.add(alias)
+                    if kept.get(key) in (None, "") and extras[alias] not in (None, ""):
+                        kept[key] = extras[alias]
+    dropped = [
+        key
+        for key, value in extras.items()
+        if key not in allowed and key not in aliases and value not in (None, "")
+    ]
+    if dropped:
+        log_dropped(keys=dropped, field="connection.provider.extras")
+    return kept
+
+
+def _filled(values: Dict[str, Any], key: str) -> bool:
+    value = values.get(key)
+    return isinstance(value, str) and bool(value.strip())
+
+
+# LiteLLM builds the provider host from these values, so they must not hold URL syntax.
+_HOST_PART_PATTERNS = {
+    "aws_region_name": re.compile(r"[a-z0-9-]+"),
+    "vertex_ai_location": re.compile(r"[a-z0-9-]+"),
+    "vertex_location": re.compile(r"[a-z0-9-]+"),
+    "vertex_ai_project": re.compile(r"[a-z0-9.:-]+"),
+    "vertex_project": re.compile(r"[a-z0-9.:-]+"),
+}
+
+
+def _refuse(
+    *, rule: str, path: str, expected: str, got: str
+) -> InvalidConfigurationParameterV0Error:
+    """Log a refused provider connection setting, and return the error to raise."""
+    log_refused(rule=rule, field=path)
+    return InvalidConfigurationParameterV0Error(path=path, expected=expected, got=got)
+
+
+def _check_literal_values(value: Any, path: str) -> None:
+    for item_path, text in string_values(value, path):
+        reason = non_literal_reason(text)
+        if reason:
+            raise _refuse(
+                rule=reason,
+                path=item_path,
+                expected="a literal value",
+                got="a reference to a server secret",
             )
 
 
-def _safe_api_base(url: Optional[str]) -> Optional[str]:
-    if not url:
-        return None
+def _check_host_parts(settings: Dict[str, Any]) -> None:
+    for key, pattern in _HOST_PART_PATTERNS.items():
+        value = settings.get(key)
+        if value in (None, ""):
+            continue
+        if not isinstance(value, str) or not pattern.fullmatch(value):
+            raise _refuse(
+                rule="host_part_format",
+                path=f"connection.provider.extras.{key}",
+                expected="a region, location or project name",
+                got="another value",
+            )
+
+
+def _check_vertex_credentials(extras: Dict[str, Any]) -> None:
+    """Require a Vertex credential, and accept it only as an inline service-account document.
+
+    The connection must carry its own credential. Only a service-account document with
+    Google's token URI is accepted; other credential types and file names are refused.
+    """
+    present = [
+        key for key in _VERTEX_CREDENTIAL_KEYS if extras.get(key) not in (None, "")
+    ]
+    if not present:
+        if env_provider_keys_enabled() and not extras.get("api_base"):
+            return
+        raise _refuse(
+            rule="missing_credential",
+            path="connection.provider.extras.vertex_ai_credentials",
+            expected="a service-account JSON document",
+            got="missing credential",
+        )
+    for key in present:
+        value = extras[key]
+        if not inline_service_account(value):
+            raise _refuse(
+                rule="credential_format",
+                path=f"connection.provider.extras.{key}",
+                expected="a service-account JSON document",
+                got="another credential format",
+            )
+        document = json.loads(value) if isinstance(value, str) else value
+        _check_literal_values(document, f"connection.provider.extras.{key}")
+
+
+def _check_aws_credentials(family: str, settings: Dict[str, Any]) -> None:
+    """Require the connection's own AWS credential.
+
+    The connection must carry its own AWS credential. LiteLLM reads a Bedrock API key from
+    `api_key` only, so the stored token moves there.
+    """
+    token = settings.pop("aws_bearer_token_bedrock", None)
+    if family == "bedrock" and token and not _filled(settings, "api_key"):
+        settings["api_key"] = token
+
+    if _filled(settings, "aws_access_key_id") and _filled(
+        settings, "aws_secret_access_key"
+    ):
+        return
+    if family == "bedrock" and _filled(settings, "api_key"):
+        return
+    # The host's identity may serve the call, but not one to the connection's own endpoint.
+    if env_provider_keys_enabled() and not settings.get("api_base"):
+        return
+    raise _refuse(
+        rule="missing_credential",
+        path="connection.provider.extras",
+        expected=(
+            "an AWS access key pair or a Bedrock API key"
+            if family == "bedrock"
+            else "an AWS access key pair"
+        ),
+        got="missing credential",
+    )
+
+
+def _url_allowed(url: str) -> bool:
     try:
         assert_endpoint_url_allowed(url)
     except ValueError:
-        log.warning("custom_provider url blocked by SSRF guard, dropping api_base")
-        return None
-    return url
+        return False
+    return True
 
 
 class SecretsManager:
@@ -138,7 +284,14 @@ class SecretsManager:
         custom_secrets: List[Dict[str, Any]],
     ):
         data = secret.get("data", {})
-        safe_url = _safe_api_base(data.get("provider", {}).get("url"))
+        provider = data.get("provider", {})
+        extras = _allowed_extras(data.get("kind", ""), provider.get("extras"))
+        # The target comes from the checked URL only, never from the stored extras.
+        url = provider.get("url")
+        url_blocked = bool(url) and not _url_allowed(url)
+        if url and not url_blocked:
+            extras["api_base"] = url
+            extras["api_version"] = provider.get("version")
         custom_secrets.append(
             {
                 "kind": secret.get("kind", ""),
@@ -150,18 +303,8 @@ class SecretsManager:
                     "provider_slug": data.get("provider_slug"),
                     "provider": {
                         "kind": data.get("kind", ""),
-                        "extras": (
-                            {
-                                **data["provider"]["extras"],
-                                "api_base": safe_url,
-                                "api_version": data["provider"].get("version"),
-                            }
-                            if all(
-                                k in data.get("provider", {}) for k in ["extras", "url"]
-                            )
-                            and safe_url
-                            else data.get("provider", {}).get("extras", {})
-                        ),
+                        "extras": extras,
+                        "url_blocked": url_blocked,
                     },
                     "models": data.get("model_keys", []),
                 },
@@ -201,19 +344,14 @@ class SecretsManager:
         Returns:
             str: The model string used by litellm
         """
-        # First replace provider_slug/custom with openai.
-        # The reason is that custom providers are in fact openai compatible providers
-        # They need to be passed in litellm as openai/modelname
-
-        modified_model = model
-
-        if "custom" in modified_model:
-            modified_model = modified_model.replace(
-                f"{provider_slug}/custom/", "openai/"
-            )
-
-        if provider_slug:
-            modified_model = modified_model.replace(f"{provider_slug}/", "")
+        # Custom providers are OpenAI-compatible, so litellm calls them as `openai/<model>`.
+        # Only the leading namespace is removed: a model slug may itself contain slashes.
+        prefix = f"{provider_slug}/" if provider_slug else ""
+        if not model.startswith(prefix):
+            return model
+        modified_model = model[len(prefix) :]
+        if modified_model.startswith("custom/"):
+            modified_model = "openai/" + modified_model[len("custom/") :]
 
         return modified_model
 
@@ -299,11 +437,15 @@ class SecretsManager:
         parsed = SecretsManager._parse_secrets(secrets=secrets)
 
         if connection:
-            return SecretsManager._settings_by_connection(
+            settings = SecretsManager._settings_by_connection(
                 secrets=parsed, model=model, connection=connection
             )
+        else:
+            settings = SecretsManager._settings_by_family(secrets=parsed, model=model)
 
-        return SecretsManager._settings_by_family(secrets=parsed, model=model)
+        # Covers standard keys and every custom value, because all of it reaches LiteLLM.
+        _check_literal_values(settings, "connection")
+        return settings
 
     @staticmethod
     def _settings_by_connection(
@@ -352,37 +494,41 @@ class SecretsManager:
         if model not in (data.get("models") or []):
             return None
 
+        if provider_info.get("url_blocked"):
+            raise _refuse(
+                rule="endpoint_blocked",
+                path="connection.provider.url",
+                expected="a public https endpoint",
+                got="a blocked address",
+            )
+
+        family = provider_info.get("kind") or data.get("kind")
         provider_settings = dict(
             model=SecretsManager._get_compatible_model(
                 model=model, provider_slug=data.get("provider_slug") or ""
             )
         )
-        extras = provider_info.get("extras", {})
-        if extras:
-            _check_vertex_credentials(extras)
-            provider_settings.update(extras)
-
-        if len(provider_settings.keys()) <= 1:
-            return None
-
-        # These providers use structured cloud credentials rather than an API key.
-        # API-key endpoints must not let LiteLLM fall back to process credentials.
-        family = provider_info.get("kind") or data.get("kind")
-        routed_family = str(provider_settings.get("model", "")).split("/", 1)[0]
-        explicit_family = provider_settings.get("custom_llm_provider") or routed_family
-        structured_credentials = (
-            family in {"bedrock", "sagemaker", "vertex_ai"}
-            and routed_family == family
-            and explicit_family == family
+        provider_settings.update(provider_info.get("extras") or {})
+        # litellm takes the provider from this argument, so the call goes to the provider
+        # of the connection's kind whatever the model name is.
+        provider_settings["custom_llm_provider"] = _CUSTOM_KIND_PROVIDERS.get(
+            family, family
         )
-        if not structured_credentials:
-            key = provider_settings.get("api_key")
-            if not isinstance(key, str) or not key.strip():
-                raise InvalidConfigurationParameterV0Error(
-                    path="connection.provider.extras.api_key",
-                    expected="an explicit API key for the custom provider",
-                    got="missing or empty key",
-                )
+        _check_host_parts(provider_settings)
+
+        # Every custom connection carries its own credential. These three providers use
+        # structured cloud credentials rather than an API key.
+        if family == "vertex_ai":
+            _check_vertex_credentials(provider_settings)
+        elif family in {"bedrock", "sagemaker"}:
+            _check_aws_credentials(family, provider_settings)
+        elif not _filled(provider_settings, "api_key"):
+            raise _refuse(
+                rule="missing_credential",
+                path="connection.provider.extras.api_key",
+                expected="an explicit API key for the custom provider",
+                got="missing or empty key",
+            )
 
         return provider_settings
 

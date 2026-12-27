@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
+from unittest.mock import AsyncMock
 from fastapi import HTTPException
 
 import oss.src.services.db_manager as db_manager
@@ -137,6 +138,9 @@ async def test_create_project_passes_no_workspace(monkeypatch):
 
     monkeypatch.setattr(memberships_module, "_memberships_service", _Service())
     monkeypatch.setattr(projects_router, "get_memberships_service", lambda: _Service())
+    monkeypatch.setattr(
+        projects_router, "check_organization_write", AsyncMock(return_value=True)
+    )
     monkeypatch.setattr(db_manager, "get_default_project_id_from_workspace", _default)
     monkeypatch.setattr(projects_router, "_require", _allow)
     monkeypatch.setattr(projects_router, "check_project_limit", _none)

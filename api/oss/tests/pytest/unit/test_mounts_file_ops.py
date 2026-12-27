@@ -241,16 +241,21 @@ class FakeMountStorage:
             StoreObject(key=k, size=len(b[k]), etag=self.etag_of(b[k])) for k in page
         ], has_more
 
-    async def list_objects_shallow(self, *, bucket: str, prefix: str):
+    async def list_objects_shallow(
+        self, *, bucket: str, prefix: str, max_keys: Optional[int] = None
+    ):
         # One level under `prefix` (delimiter "/"): immediate files + immediate subdir prefixes.
         # Mirrors the real store: a trailing-slash key is a folder marker / common-prefix (a subdir),
         # INCLUDING the queried prefix's own marker (`key == prefix`), which the descent must not
-        # re-list (regression guard for the infinite-loop hang).
+        # re-list (regression guard for the infinite-loop hang). With `max_keys`, like the real
+        # store, the prefix's own marker is skipped and the level stops at that many entries.
         b = self._store.get(bucket, {})
         files: List[StoreObject] = []
         subdirs: set[str] = set()
-        for k, v in b.items():
+        for k, v in sorted(b.items()):
             if not k.startswith(prefix):
+                continue
+            if max_keys is not None and k == prefix:
                 continue
             rest = k[len(prefix) :]
             if "/" in rest:
@@ -261,6 +266,8 @@ class FakeMountStorage:
                 )  # an empty-folder marker at this level (may equal `prefix`)
             else:
                 files.append(StoreObject(key=k, size=len(v), etag=self.etag_of(v)))
+            if max_keys is not None and len(files) + len(subdirs) >= max_keys:
+                break
         return files, sorted(subdirs)
 
     async def get_object(self, *, bucket: str, key: str) -> bytes:

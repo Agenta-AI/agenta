@@ -12,7 +12,10 @@ from oss.src.core.gateway.connections.dtos import (
 )
 from oss.src.core.gateway.connections.interfaces import ConnectionsGatewayInterface
 from oss.src.core.gateway.connections.exceptions import AdapterError
-from oss.src.core.gateway.providers.composio.client import composio_http_client
+from oss.src.core.gateway.providers.composio.client import (
+    composio_http_client,
+    path_segment,
+)
 from oss.src.core.gateway.providers.composio.errors import composio_error_detail
 from oss.src.utils.env import env
 
@@ -185,7 +188,7 @@ class ComposioConnectionsAdapter(ConnectionsGatewayInterface):
 
         # Step 1: validate the toolkit exists and get its auth scheme info.
         try:
-            toolkit = await self._get(f"/toolkits/{integration_key}")
+            toolkit = await self._get(f"/toolkits/{path_segment(integration_key)}")
         except httpx.HTTPStatusError as e:
             if e.response.status_code == 404:
                 raise AdapterError(
@@ -320,7 +323,9 @@ class ComposioConnectionsAdapter(ConnectionsGatewayInterface):
         provider_connection_id: str,
     ) -> ConnectionStatusResponse:
         try:
-            result = await self._get(f"/connected_accounts/{provider_connection_id}")
+            result = await self._get(
+                f"/connected_accounts/{path_segment(provider_connection_id)}"
+            )
         except httpx.HTTPError as e:
             raise AdapterError(
                 provider_key="composio",
@@ -370,7 +375,7 @@ class ComposioConnectionsAdapter(ConnectionsGatewayInterface):
 
         try:
             result = await self._post(
-                f"/connected_accounts/{provider_connection_id}/refresh",
+                f"/connected_accounts/{path_segment(provider_connection_id)}/refresh",
                 json=payload,
             )
         except httpx.HTTPError as e:
@@ -392,7 +397,9 @@ class ComposioConnectionsAdapter(ConnectionsGatewayInterface):
         provider_connection_id: str,
     ) -> bool:
         try:
-            return await self._delete(f"/connected_accounts/{provider_connection_id}")
+            return await self._delete(
+                f"/connected_accounts/{path_segment(provider_connection_id)}"
+            )
         except httpx.HTTPError as e:
             raise AdapterError(
                 provider_key="composio",

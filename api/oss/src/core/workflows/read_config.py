@@ -14,6 +14,7 @@ import json
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Sequence
 
+from oss.src.core.secrets.headers import mask_revision_data
 from oss.src.core.workflows.change_set import (
     KEY_FIELDS,
     Reason,
@@ -326,6 +327,11 @@ def project_config(
 
     segments = list(path or [])
     _check_scope(segments)
+
+    # The answer reaches a model and, through it, a person: stored header values are
+    # masked here as on every read route. A change the agent sends keeps the stored
+    # values under the same addresses (`WorkflowsService._resolve_revision_delta`).
+    data = mask_revision_data(data)
 
     value = _resolve(data, segments) if segments else _readable_root_view(data)
 

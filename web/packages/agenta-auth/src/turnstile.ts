@@ -80,11 +80,14 @@ export const installTurnstileFetchPatch = (): void => {
 
 /**
  * The API answers a missing or rejected Turnstile token with a 401 `{detail: {message}}`, and
- * too many sign-in code or sign-up requests from one IP with a 429 of the same shape.
+ * too many sign-in code or sign-up requests with a 429 of the same shape, and a sign-in code
+ * request it cannot count (its limit store is down) with a 503 of the same shape.
  * SuperTokens' client throws that Response as is, so this reads the message for the form to show.
  */
+const AUTH_REJECTION_STATUSES = new Set([401, 429, 503])
+
 export const readAuthRejection = async (error: unknown): Promise<string | null> => {
-    if (!(error instanceof Response) || (error.status !== 401 && error.status !== 429)) return null
+    if (!(error instanceof Response) || !AUTH_REJECTION_STATUSES.has(error.status)) return null
     try {
         const body = (await error.clone().json()) as {detail?: {message?: unknown}}
         const message = body?.detail?.message

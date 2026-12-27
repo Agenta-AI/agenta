@@ -2,5 +2,6 @@
     "callbackUrl": "URL de callback",
     "copyField": "Copiar {{label}}",
     "verifyToken": "Token de verificação",
+    "verifyTokenHidden": "O token é exibido apenas uma vez, quando você conecta o número. Para obter um novo token, desconecte o número e conecte-o novamente.",
     "webhookHint": "No seu app da Meta, abra WhatsApp > Configuração, cole estes dois valores e depois assine o campo <code>messages</code>."
 }

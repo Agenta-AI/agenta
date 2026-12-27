@@ -23,6 +23,7 @@ AGENTA_CACHE_LOCK_TTL = 1  # TTL for cache locks
 
 AGENTA_CACHE_SCAN_BATCH_SIZE = 500
 AGENTA_CACHE_DELETE_BATCH_SIZE = 1000
+AGENTA_CACHE_WRITE_BATCH_SIZE = 500
 
 CACHE_DEBUG = False
 CACHE_DEBUG_VALUE = False
@@ -38,6 +39,18 @@ _cache_engine = get_cache_engine()
 
 
 # HELPERS ----------------------------------------------------------------------
+
+
+def _key_kind(key: Optional[Union[str, dict]]) -> Optional[str]:
+    """What a log line may say about a cache key: the field names of a dict key, or the
+    type of another key, never a value. A key can hold a credential hash (the API key
+    state)."""
+
+    if key is None:
+        return None
+    if isinstance(key, dict):
+        return ",".join(sorted(str(field) for field in key))
+    return type(key).__name__
 
 
 def _pack(
@@ -401,6 +414,55 @@ async def _maybe_retry_get(
 # INTERFACE --------------------------------------------------------------------
 
 
+async def delete_cache_many_if_equal(
+    *, namespace: str, keys: Sequence[dict], value: Any
+) -> None:
+    """Compare and delete atomically so a later writer keeps its entry."""
+    if not env.agenta.api.caching.enabled:
+        return
+    script = """
+        if redis.call('GET', KEYS[1]) == ARGV[1] then
+            return redis.call('DEL', KEYS[1])
+        end
+        return 0
+    """
+    payload = _serialize(value)
+    for start in range(0, len(keys), AGENTA_CACHE_WRITE_BATCH_SIZE):
+        try:
+            async with _cache_engine.pipeline(transaction=False) as pipe:
+                for key in keys[start : start + AGENTA_CACHE_WRITE_BATCH_SIZE]:
+                    pipe.eval(script, 1, _pack(namespace=namespace, key=key), payload)
+                await pipe.execute()
+        except Exception:
+            log.warning("[cache] conditional delete failed", namespace=namespace)
+
+
+async def set_cache_many(*, namespace: str, keys: Sequence[dict], value: Any) -> bool:
+    """Overwrite cache entries with the same value without releasing reader locks."""
+    if not env.agenta.api.caching.enabled:
+        return True
+    try:
+        payload = _serialize(value)
+        for start in range(0, len(keys), AGENTA_CACHE_WRITE_BATCH_SIZE):
+            batch = keys[start : start + AGENTA_CACHE_WRITE_BATCH_SIZE]
+            async with _cache_engine.pipeline(transaction=False) as pipe:
+                for key in batch:
+                    pipe.set(
+                        _pack(namespace=namespace, key=key),
+                        payload,
+                        px=AGENTA_CACHE_TTL * 1000,
+                    )
+                results = await pipe.execute(raise_on_error=False)
+            if len(results) != len(batch) or any(
+                result is not True for result in results
+            ):
+                return False
+        return True
+    except Exception:
+        log.warning("[cache] batch write failed", namespace=namespace)
+        return False
+
+
 async def set_cache(
     namespace: str,
     project_id: Optional[str] = None,
@@ -468,7 +530,7 @@ async def set_cache(
             project_id=project_id,
             user_id=user_id,
             namespace=namespace,
-            key=key,
+            key_kind=_key_kind(key),
             value=value if CACHE_DEBUG_VALUE else "***",
             ttl=ttl,
         )
@@ -538,7 +600,7 @@ async def get_cache(
             project_id=project_id,
             user_id=user_id,
             namespace=namespace,
-            key=key,
+            key_kind=_key_kind(key),
             model=model,
             is_list=is_list,
         )
@@ -643,7 +705,7 @@ async def invalidate_cache(
             project_id=project_id,
             user_id=user_id,
             namespace=namespace,
-            key=key,
+            key_kind=_key_kind(key),
         )
         log.warn(e)
 

@@ -252,13 +252,6 @@ export const agentTemplateSeed = (
 })
 
 /**
- * The one chat message Save as template sends; the create-template skill handles it. Shared so
- * the desktop playground and mobile send the same request; only its delivery is per-app.
- */
-export const SAVE_AS_TEMPLATE_MESSAGE =
-    "Save this agent as a template I can share. Use the create-template skill."
-
-/**
  * The template menu's marketplace request: the same create-template flow, then the skill's
  * marketplace steps, which open the pull request. GitHub access goes through `request_secret`.
  */

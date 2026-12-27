@@ -11,6 +11,7 @@
  */
 export type {AuthMessage, AuthSecurityAdapter, AuthSuccessPayload} from "./types"
 export {ShowErrorMessage} from "./ShowErrorMessage"
+export {AuthMessageText} from "./AuthMessageText"
 export {AuthDivider} from "./AuthDivider"
 export {default as AuthSideBanner} from "./AuthSideBanner"
 export {AuthShell, type AuthShellProps} from "./AuthShell"

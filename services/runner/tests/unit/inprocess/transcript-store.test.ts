@@ -96,6 +96,19 @@ describe("the runner-local copy's lifetime", () => {
     expect(existsSync(replacement.transcripts.dir)).toBe(true);
   });
 
+  it("restores while another instance's dispose removes the empty parent folder", async () => {
+    const store = memoryObjects()(() => TEST_TRANSCRIPT_CREDENTIALS);
+    const root = mkdtempSync(join(tmpdir(), "transcripts-"));
+    for (let round = 0; round < 200; round += 1) {
+      // The parent folder is already gone (the runner lost its disk) while the old instance's dispose is still due.
+      const parent = join(root, `conv-${round}-pi-sessions`);
+      const old = new TranscriptStore(join(parent, "old"), store, () => {});
+      const replacement = new TranscriptStore(join(parent, "new"), store, () => {});
+      await Promise.all([replacement.restore(), old.dispose(), new Promise<void>((done) => setImmediate(() => void old.dispose().then(done)))]);
+      expect(existsSync(replacement.dir)).toBe(true);
+    }
+  });
+
   it("the startup sweep removes every leftover folder under the mounts root, and nothing else", async () => {
     const root = mkdtempSync(join(tmpdir(), "mounts-"));
     mkdirSync(join(root, "p1", "m1-pi-sessions", "i1"), { recursive: true });

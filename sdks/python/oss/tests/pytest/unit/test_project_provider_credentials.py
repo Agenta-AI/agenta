@@ -228,6 +228,7 @@ def test_custom_connection_uses_its_own_key(monkeypatch):
 
     assert settings == {
         "model": "openai/gpt-4o",
+        "custom_llm_provider": "openai",
         "api_key": "sk-gateway",
         "api_base": TENANT_URL,
         "api_version": None,

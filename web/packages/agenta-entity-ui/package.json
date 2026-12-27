@@ -42,6 +42,7 @@
         "./workflow": "./src/workflow/index.ts",
         "./drive": "./src/drive/index.ts",
         "./tool-permission": "./src/DrillInView/SchemaControls/toolPermission.ts",
+        "./harness-meta": "./src/DrillInView/SchemaControls/harnessMeta.ts",
         "./needs-setup": "./src/DrillInView/SchemaControls/agentTemplate/needsSetupText.ts",
         "./schedule-text": "./src/gatewayTrigger/scheduleText.ts",
         "./clientTools": "./src/clientTools/index.ts",

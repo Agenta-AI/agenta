@@ -12,6 +12,7 @@
  * configuration said `ask`. So every failure (no callback, a refusal, a timeout, an unknown op on
  * an older API, a malformed answer) reads as `ask`, and the card shows as it does without this.
  */
+import { describeToolFailure, loggableCode } from "./failure-log.ts";
 import type {
   ResolvedToolSpec,
   RunContext,
@@ -118,13 +119,13 @@ export function buildGateAnswerFetcher(input: {
     } catch (error) {
       input.log?.(
         `[HITL] resolve_gate failed toolName=${JSON.stringify(spec.name)}; the card shows: ` +
-          `${error instanceof Error ? error.message : String(error)}`,
+          describeToolFailure(error),
       );
       answer = { permission: "ask" };
     }
     input.log?.(
       `[HITL] resolve_gate toolName=${JSON.stringify(spec.name)} permission=${answer.permission} ` +
-        `basis=${answer.basis ?? "none"} ms=${Date.now() - started}`,
+        `basis=${answer.basis ? (loggableCode(answer.basis) ?? "other") : "none"} ms=${Date.now() - started}`,
     );
     return answer;
   }
@@ -138,9 +139,7 @@ function parseAnswer(raw: string): GateAnswer {
   }
   const { permission, basis } = parsed as Record<string, unknown>;
   if (!PERMISSIONS.includes(permission as ToolPermission)) {
-    throw new Error(
-      `the gate answer has no known permission: ${JSON.stringify(permission)}`,
-    );
+    throw new Error("the gate answer has no known permission");
   }
   if (permission === "ask") return { permission: "ask" };
   if (typeof basis !== "string" || !basis) {

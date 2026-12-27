@@ -21,9 +21,8 @@ holds one copy. (The SDK's `agenta/sdk/utils/net.py` and the runner's `ssrf-guar
 separate processes with their own copies; unifying those is not this module's job.)
 
 What does *not* come from webhooks is the decision to apply them. `AGENTA_INSECURE_EGRESS_ALLOWED`
-defaults to permissive so a zero-config self-host can post a webhook to a box on its own LAN;
-a check that is off by default is not a check, and the gateway cannot inherit that answer,
-because its targets are tenant data and upstream-supplied URLs dialled with a provider
+is an operator's switch for webhooks, and the gateway cannot inherit that answer, because its
+targets are tenant data and upstream-supplied URLs dialled with a provider
 credential attached. The gateway therefore owns `AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED`
 (`env.gateway_egress.insecure_allowed`), which defaults to **false**: the range check and the
 https requirement are on unless an operator turns them off deliberately. Webhook delivery is
@@ -353,8 +352,8 @@ def validate_egress_url_format(url: str, *, label: str = "URL") -> None:
     time. Raises `ValueError`.
 
     One policy, asked twice. Registration used to run this check under the webhook flag
-    while the relay ran it under the gateway one, and on the defaults the two ship with
-    (`AGENTA_INSECURE_EGRESS_ALLOWED` permissive, `AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED`
+    while the relay ran it under the gateway one, and on the defaults the two shipped with
+    then (`AGENTA_INSECURE_EGRESS_ALLOWED` open, `AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED`
     closed) they disagreed about the same address: a plain-http or private URL was accepted
     into a tenant's endpoint list and then refused by every call made to it, which is a
     saved endpoint that cannot be used. Both questions are answered here instead, from

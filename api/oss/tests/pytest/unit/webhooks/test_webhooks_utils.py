@@ -171,7 +171,7 @@ def test_resolve_rejects_blocked_ip_before_pinning(monkeypatch):
 # ---------------------------------------------------------------------------
 
 
-def test_allow_insecure_defaults_true(monkeypatch):
+def test_allow_insecure_defaults_false(monkeypatch):
     from oss.src.utils import env
 
     monkeypatch.delenv("AGENTA_INSECURE_EGRESS_ALLOWED", raising=False)
@@ -179,7 +179,7 @@ def test_allow_insecure_defaults_true(monkeypatch):
     monkeypatch.delenv("AGENTA_WEBHOOK_ALLOW_INSECURE", raising=False)
     try:
         importlib.reload(env)
-        assert env.WebhooksConfig().allow_insecure is True
+        assert env.WebhooksConfig().allow_insecure is False
     finally:
         importlib.reload(env)
 

@@ -11,6 +11,7 @@ from oss.src.core.gateways.dtos import (
     GatewayEndpointNamespace,
     GatewayEndpointRoute,
     GatewayEndpointSettings,
+    GatewaySecretBindings,
 )
 from oss.src.core.shared.dtos import (
     Header,
@@ -60,6 +61,8 @@ class LLMEndpointData(BaseModel):
     route: LLMEndpointRoute = Field(default_factory=LLMEndpointRoute)
     models: LLMModelFilter = Field(default_factory=LLMModelFilter)
     settings: LLMEndpointSettings = Field(default_factory=LLMEndpointSettings)
+    # Set by the service from the check of each saved secret, never by the caller.
+    secret_bindings: Optional[GatewaySecretBindings] = None
 
 
 class LLMEndpointFlags(BaseModel):

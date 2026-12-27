@@ -218,6 +218,33 @@ async def test_api_key_with_missing_creator_user_is_inactive(seeded, fake_cache)
     assert record.acting_user_id is not None  # the dangling creator id, kept as is
 
 
+async def test_api_key_marked_deleted_is_inactive(seeded, fake_cache):
+    dao = PrincipalsDAO(engine=get_transactions_engine())
+    project_id = seeded.project_ids[0]
+    editor = seeded.user_ids["editor"]
+    account = await _service_account(project_id=project_id, role="viewer")
+    legacy_key = await _api_key(project_id=project_id, created_by_id=editor)
+    service_key = await _api_key(project_id=project_id, created_by_id=editor)
+    await execute(
+        "UPDATE api_keys SET service_account_id = :s WHERE id = :k",
+        {"s": account, "k": service_key},
+    )
+
+    for key in (legacy_key, service_key):
+        record = await dao.fetch_principal(principal=_ref(PrincipalKind.API_KEY, key))
+        assert record.is_active is True
+
+    await execute(
+        "UPDATE api_keys SET deleted_at = now() WHERE id = ANY(CAST(:k AS uuid[]))",
+        {"k": [legacy_key, service_key]},
+    )
+    fake_cache.store.clear()
+
+    for key in (legacy_key, service_key):
+        record = await dao.fetch_principal(principal=_ref(PrincipalKind.API_KEY, key))
+        assert record.is_active is False
+
+
 async def test_installation_without_creator_is_inactive(seeded, fake_cache):
     dao = PrincipalsDAO(engine=get_transactions_engine())
     project_id = seeded.project_ids[0]

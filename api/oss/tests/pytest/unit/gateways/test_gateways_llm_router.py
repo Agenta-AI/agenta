@@ -95,7 +95,9 @@ class MockLLMGatewayService:
             raise self.resolve_raises
         return self.resolve_return
 
-    async def create_endpoint(self, *, project_id, user_id, endpoint):
+    async def create_endpoint(
+        self, *, project_id, user_id, scope, can_view_secrets, endpoint
+    ):
         self.calls.append("create_endpoint")
         return self.create_return
 
@@ -111,7 +113,9 @@ class MockLLMGatewayService:
         self.calls.append("fetch_endpoint")
         return self.fetch_return
 
-    async def edit_endpoint(self, *, project_id, user_id, endpoint):
+    async def edit_endpoint(
+        self, *, project_id, user_id, scope, can_view_secrets, endpoint
+    ):
         self.calls.append("edit_endpoint")
         return self.edit_return
 
@@ -562,7 +566,7 @@ def test_edit_endpoint_carries_provider_key_to_the_service(client, service, allo
     service.edit_return = _endpoint(endpoint_id)
     captured = {}
 
-    async def _edit(*, project_id, user_id, endpoint):
+    async def _edit(*, project_id, user_id, scope, can_view_secrets, endpoint):
         captured["endpoint"] = endpoint
         return service.edit_return
 
@@ -592,7 +596,7 @@ def test_edit_endpoint_omitting_provider_key_says_nothing_about_it(
     service.edit_return = _endpoint(endpoint_id)
     captured = {}
 
-    async def _edit(*, project_id, user_id, endpoint):
+    async def _edit(*, project_id, user_id, scope, can_view_secrets, endpoint):
         captured["endpoint"] = endpoint
         return service.edit_return
 
@@ -625,3 +629,40 @@ def test_resolve_of_a_model_the_gateway_does_not_serve_answers_the_vault_fallbac
     assert envelope["code"] == "llm_gateway_disabled"
     # No switch turns it on, so the envelope names none.
     assert "flag" not in (envelope.get("details") or {})
+
+
+@pytest.mark.parametrize("can_view_secrets", [True, False])
+def test_endpoint_writes_say_whether_the_caller_may_view_secrets(
+    client, service, monkeypatch, can_view_secrets
+):
+    from oss.src.core.access.permissions.types import Permission
+
+    async def _access(*, user_uid, project_id, permission):
+        if permission == Permission.VIEW_SECRET:
+            return can_view_secrets
+        return True
+
+    monkeypatch.setattr(
+        "oss.src.apis.fastapi.gateways.llms.router.check_action_access", _access
+    )
+    seen = []
+
+    async def _create(*, project_id, user_id, scope, can_view_secrets, endpoint):
+        seen.append((scope, can_view_secrets))
+        return _endpoint(uuid4())
+
+    service.create_endpoint = _create
+
+    client.post(
+        "/endpoints/",
+        json={
+            "endpoint": {
+                "slug": "acme-openai",
+                "provider_key": "openai",
+                "deployment_kind": "direct",
+                "data": {"models": {"allowlist": ["gpt-4o"]}},
+            }
+        },
+    )
+
+    assert seen == [(FIXED_SCOPE, can_view_secrets)]

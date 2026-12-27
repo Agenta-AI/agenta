@@ -54,6 +54,16 @@ class FakeLitellm:
         self.entered[name] = asyncio.Event()
         self.release[name] = asyncio.Event()
 
+    provider_list = ["openai", "bedrock", "sagemaker"]
+
+    @staticmethod
+    def get_llm_provider(model, custom_llm_provider=None):
+        import litellm
+
+        return litellm.get_llm_provider(
+            model=model, custom_llm_provider=custom_llm_provider
+        )
+
     async def acompletion(self, **kwargs):
         name = kwargs["messages"][-1]["content"]
         self.calls[name] = {
@@ -340,7 +350,7 @@ def test_hosted_mode_refuses_a_bare_bedrock_model_id(monkeypatch, model):
     monkeypatch.setenv("AGENTA_SERVICES_ENV_PROVIDER_KEYS_ENABLED", "false")
 
     with pytest.raises(InvalidSecretsV0Error):
-        mockllm.prepare_aws_call_kwargs(
+        mockllm.prepare_provider_call_kwargs(
             args=(), kwargs={"model": model}, litellm=litellm
         )
 
@@ -405,7 +415,7 @@ def test_a_key_pair_never_takes_the_host_session_token(
     """litellm fills a missing token from `AWS_SESSION_TOKEN`; an empty one stops that."""
     monkeypatch.setenv("AGENTA_SERVICES_ENV_PROVIDER_KEYS_ENABLED", "true")
 
-    kwargs = mockllm.prepare_aws_call_kwargs(
+    kwargs = mockllm.prepare_provider_call_kwargs(
         args=(), kwargs={**PROJECT_A_SETTINGS, **extra}
     )
 
@@ -441,7 +451,7 @@ async def test_hosted_mode_runs_a_bedrock_call_with_only_a_bedrock_api_key(
 def test_a_keyless_call_keeps_the_host_session_token(monkeypatch):
     monkeypatch.setenv("AGENTA_SERVICES_ENV_PROVIDER_KEYS_ENABLED", "true")
 
-    kwargs = mockllm.prepare_aws_call_kwargs(
+    kwargs = mockllm.prepare_provider_call_kwargs(
         args=(), kwargs={"model": BEDROCK_MODEL, "aws_region_name": "eu-west-1"}
     )
 

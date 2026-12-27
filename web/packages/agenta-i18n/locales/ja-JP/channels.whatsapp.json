@@ -2,5 +2,6 @@
     "callbackUrl": "コールバック URL",
     "copyField": "{{label}} をコピー",
     "verifyToken": "検証トークン",
+    "verifyTokenHidden": "トークンは番号を接続したときに一度だけ表示されます。新しいトークンを取得するには、番号の接続を解除してから再度接続してください。",
     "webhookHint": "Meta アプリで WhatsApp > Configuration を開き、この 2 つの値を貼り付けてから、<code>messages</code> フィールドをサブスクライブしてください。"
 }

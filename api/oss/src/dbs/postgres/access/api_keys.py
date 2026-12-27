@@ -1,13 +1,13 @@
 """The one writer of `api_keys` rows (the legacy `APIKeyDB` model)."""
 
 from datetime import datetime, timezone
-from typing import Optional, Tuple
+from typing import List, Optional, Sequence, Tuple
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import delete, or_, select
 
 from oss.src.core.access.api_keys import new_api_key, new_api_key_prefix
-from oss.src.models.db_models import APIKeyDB
+from oss.src.models.db_models import APIKeyDB, OrganizationDB, ProjectDB
 
 
 async def insert_api_key(
@@ -47,3 +47,80 @@ async def insert_api_key(
     session.add(row)
     await session.flush()
     return row, value
+
+
+async def delete_api_keys_of_user(
+    session, *, user_id: UUID
+) -> List[Tuple[UUID, Optional[str]]]:
+    """Every key that acts as the user, in every project: their personal keys and their
+    legacy keys. Not the service keys they made, which act as a service account. The
+    caller commits. Returns (key id, stored hash) of each deleted key."""
+
+    result = await session.execute(
+        delete(APIKeyDB)
+        .where(
+            APIKeyDB.created_by_id == user_id,
+            APIKeyDB.service_account_id.is_(None),
+        )
+        .returning(APIKeyDB.id, APIKeyDB.hashed_key)
+    )
+    return [(row.id, row.hashed_key) for row in result]
+
+
+async def delete_api_keys_of_organization(
+    session, *, organization_id: UUID
+) -> List[Tuple[UUID, Optional[str]]]:
+    """Every key of every project of the organization: personal, legacy and service
+    keys. The service accounts stay. The caller commits. Returns (key id, stored hash)
+    of each deleted key."""
+
+    projects = select(ProjectDB.id).where(ProjectDB.organization_id == organization_id)
+    result = await session.execute(
+        delete(APIKeyDB)
+        .where(APIKeyDB.project_id.in_(projects))
+        .returning(APIKeyDB.id, APIKeyDB.hashed_key)
+    )
+    return [(row.id, row.hashed_key) for row in result]
+
+
+async def delete_api_keys_of_scopes(
+    session,
+    *,
+    organization_ids: Sequence[UUID] = (),
+    project_ids: Sequence[UUID] = (),
+) -> List[str]:
+    """Before a cascade delete of these organizations and projects: lock their rows, so
+    no key or project is added to them until the commit, then delete every key of their
+    projects. The caller deletes the scopes and commits with `commit_key_delete`.
+    Returns the stored hash of each deleted key."""
+
+    if organization_ids:
+        await session.execute(
+            select(OrganizationDB.id)
+            .where(OrganizationDB.id.in_(organization_ids))
+            .with_for_update()
+        )
+    scope = []
+    if organization_ids:
+        scope.append(ProjectDB.organization_id.in_(organization_ids))
+    if project_ids:
+        scope.append(ProjectDB.id.in_(project_ids))
+    if not scope:
+        return []
+    projects = (
+        (
+            await session.execute(
+                select(ProjectDB.id).where(or_(*scope)).with_for_update()
+            )
+        )
+        .scalars()
+        .all()
+    )
+    if not projects:
+        return []
+    result = await session.execute(
+        delete(APIKeyDB)
+        .where(APIKeyDB.project_id.in_(projects))
+        .returning(APIKeyDB.hashed_key)
+    )
+    return [hashed_key for hashed_key in result.scalars() if hashed_key]

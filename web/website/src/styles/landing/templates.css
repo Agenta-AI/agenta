@@ -13,9 +13,9 @@
 .sx-site .tx p.d { font:400 15px / 23px var(--font-sans); color:var(--lp-body); margin-top:6px; }
 .sx-site .go { display:inline-flex; align-items:center; gap:6px; margin-top:12px; font:500 13px / 18px var(--font-sans); color:var(--lp-mut); transition:color 0.2s; }
 .sx-site .c:hover .go { color:var(--lp-text); }
-.sx-site .cap { font:500 10px / 14px "Geist Mono", monospace; letter-spacing:0.06em; text-transform:uppercase; opacity:0.72; margin-bottom:8px; }
+.sx-site .cap { font:400 12px / 16px var(--font-sans); margin-bottom:8px; }
 .sx-site .p { display:inline-flex; align-items:center; gap:8px; height:34px; padding:0px 12px 0px 7px; border-radius:10px; background:var(--lp-surface); color:var(--lp-text); box-shadow:rgba(63, 70, 75, 0.1) 0px 0px 0px 1px, rgba(63, 70, 75, 0.1) 0px 1px 3px; font:500 13px / 1 Geist, var(--font-sans); white-space:nowrap; box-sizing:border-box; }
-.sx-site .p em { font:400 11px / 1 "Geist Mono", monospace; color:var(--lp-mut); margin-left:4px; }
+.sx-site .p em { font:400 12px / 1 var(--font-sans); font-style:normal; color:var(--lp-mut); margin-left:4px; }
 .sx-site .p.y { background:var(--yellow-400); box-shadow:rgba(255, 255, 255, 0.7) 0px 2px 0px inset, var(--yellow-border) 0px 0px 0px 1px; color:var(--ink-900) !important;}
 .sx-site .p.dark { background:var(--lp-ink-bg); color:rgb(246, 245, 243); padding:0px 14px; box-shadow:rgba(63, 70, 75, 0.1) 0px 0px 0px 1px, rgba(63, 70, 75, 0.1) 0px 1px 3px; }
 .sx-site .p .gl { width:20px; height:20px; border-radius:6px; background:var(--lp-surface-3); display:inline-flex; align-items:center; justify-content:center; flex:0 0 auto; color:var(--lp-text); }
@@ -57,7 +57,10 @@
 .sx-site .tplx .tx .d { font-size:14px !important; line-height:21px !important; color:var(--lp-mut) !important; }
 .sx-site .tplx .go { font-size:13px !important; color:var(--lp-text) !important; }
 .sx-site .tplx .p, .sx-site .tplx .p.dark, .sx-site .tplx .p.white, .sx-site .tplx .p.ghost, .sx-site .tplx .card, .sx-site .tplx .sheet { background:var(--lp-surface) !important; color:var(--lp-text) !important; border-radius:10px !important; box-shadow:rgba(63, 70, 75, 0.1) 0px 0px 0px 1px, rgba(63, 70, 75, 0.1) 0px 1px 3px !important; border:0px !important; }
-.sx-site .tplx .p.y { background:var(--yellow-400) !important; box-shadow:rgb(226, 226, 36) 0px 0px 0px 1px !important; color:var(--ink-900) !important;}
+/* the one inked element of a card: a dark action or the inked result, as in the figure kit */
+.sx-site .tplx .p.y { background:var(--lp-ink-bg) !important; box-shadow:none !important; color:var(--lp-surface) !important; padding:0px 12px !important; }
+.sx-site .tplx .p.y .gl { background:none; color:inherit; width:auto; }
+.sx-site .tplx .col .p { padding-left:12px; }
 .sx-site .tplx .p.dark.ans { background:var(--lp-ink-bg) !important; color:rgb(246, 245, 243) !important; }
 .sx-site .tplx .cap { color:var(--lp-dim) !important; }
 .sx-site .tplx .art svg path, .sx-site .tplx .art svg circle { stroke:var(--lp-line-strong) !important; }

@@ -66,6 +66,13 @@ from agenta.sdk.agents.tools.models import (
 from agenta.sdk.engines.tracing.propagation import inject
 from agenta.sdk.models.workflows import WorkflowServiceStatus
 
+from oss.src.utils.logging import get_module_logger
+from oss.src.core.secrets.headers import (
+    MaskedHeaderValueError,
+    mask_header_values,
+    mask_revision_data,
+    mask_typed_revision_data,
+)
 from oss.src.core.access.dtos import (
     RequestAccess,
     RequestCredentialKind,
@@ -105,6 +112,11 @@ from oss.src.core.apps.handlers import (
     LIST_STARTERS_TOOL_DEFINITION,
     handle_create_app,
     handle_list_starters,
+)
+from oss.src.core.agent_templates.handlers import (
+    EXPORT_AGENT_PACKAGE_CALL_REF,
+    EXPORT_AGENT_PACKAGE_DEFAULT_TIMEOUT_MS,
+    handle_export_agent_package,
 )
 from oss.src.core.shared.dtos import Reference, Windowing
 from oss.src.core.tools.dtos import (
@@ -154,6 +166,8 @@ if (
     from oss.src.core.tools.gate import GateReader
     from oss.src.core.tools.session_writes import SessionWriteServices
 
+log = get_module_logger(__name__)
+
 
 AGENTA_TOOL_CALL_REF_PREFIX = "tools.agenta."
 TEST_RUN_CALL_REF = "tools.agenta.test_run"
@@ -195,6 +209,7 @@ async def handle_test_run(
     tracing_service: Optional[TracingService],
     envelope: RunEnvelope,
     run_admission: RunAdmission,
+    run_deadline_at: Optional[int] = None,
     timeout_ms: int = TEST_RUN_DEFAULT_TIMEOUT_MS,
 ) -> PlatformHandlerResult:
     if _header_value(headers, TEST_RUN_RECURSION_HEADER) == TEST_RUN_RECURSION_VALUE:
@@ -227,6 +242,8 @@ async def handle_test_run(
         user_id=user_id,
         request=workflow_request,
         envelope=envelope,
+        # The child run ends with the run that called this tool, at the latest.
+        run_deadline_at=run_deadline_at,
     )
     if not service_url:
         return _failed_response("Workflow revision has no runnable service URL.")
@@ -916,6 +933,24 @@ def _revision_summary(revision: Any) -> Optional[Dict[str, Any]]:
     return {"id": str(revision.id), "version": getattr(revision, "version", None)}
 
 
+def _masked_header_refusal(
+    error: MaskedHeaderValueError, *, project_id: Any, user_id: Any
+) -> AgentError:
+    # Logged with who and where, the header name capped, never a value.
+    log.warn(
+        "[HEADERS] Refused a masked header value in an agent tool",
+        header=repr(error.name[:100]),
+        project_id=str(project_id),
+        user_id=str(user_id),
+    )
+    return AgentError(
+        code="header_value_hidden",
+        message=str(error),
+        retryable=False,
+        next_step="Set the header value again in the same change, or keep the address.",
+    )
+
+
 def _commit_payload_refusal(error: Exception) -> AgentError:
     return AgentError(
         code="commit_payload_invalid",
@@ -1001,6 +1036,10 @@ async def _commit_as_agent(
                     "Wait for the commit in flight to finish, then send this commit again."
                 ),
             )
+        ) from e
+    except MaskedHeaderValueError as e:
+        raise _Refusal(
+            _masked_header_refusal(e, project_id=project_id, user_id=user_id)
         ) from e
     except VariantNotFound as e:
         raise _Refusal(
@@ -1162,7 +1201,12 @@ async def handle_commit_revision(
     return PlatformHandlerResult(
         content={
             "status": outcome.status,
-            "workflow_revision": revision.model_dump(mode="json") if revision else None,
+            # The answer reaches a model and, through it, a person: masked as on a read.
+            "workflow_revision": (
+                mask_header_values(revision.model_dump(mode="json"))
+                if revision
+                else None
+            ),
             "warnings": [w.model_dump(mode="json") for w in outcome.warnings],
         },
         # A commit event evicts the warm session, so `no_change` must identify nothing:
@@ -1265,6 +1309,7 @@ class SessionCaller:
     run_session_id: str
     # The calling agent (the `run_agent_id` claim; None when the run names no agent).
     run_agent_id: Optional[UUID]
+    run_deadline_at: Optional[int] = None
 
 
 def _run_credential_required(message: str) -> _Refusal:
@@ -1273,7 +1318,9 @@ def _run_credential_required(message: str) -> _Refusal:
     )
 
 
-async def session_caller_of(access: Optional[RequestAccess]) -> SessionCaller:
+async def session_caller_of(
+    access: Optional[RequestAccess], *, run_deadline_at: Optional[int] = None
+) -> SessionCaller:
     """The one check every session op, drive op and `resolve_gate` passes before its
     handler runs. Refuses with `run_credential_required` unless the request carries a
     run credential with a `run_session_id` claim and the run authority may run that
@@ -1299,6 +1346,7 @@ async def session_caller_of(access: Optional[RequestAccess]) -> SessionCaller:
         envelope=access.envelope,
         run_session_id=access.run_session_id,
         run_agent_id=access.run_agent_id,
+        run_deadline_at=run_deadline_at,
     )
 
 
@@ -2117,6 +2165,12 @@ async def handle_create_agent(
             ) from e
         except ValidationError as e:
             raise _Refusal(_create_refusal(_commit_payload_refusal(e))) from e
+        except MaskedHeaderValueError as e:
+            raise _Refusal(
+                _create_refusal(
+                    _masked_header_refusal(e, project_id=project_id, user_id=user_id)
+                )
+            ) from e
         except (
             AgentDriveError,
             ChangeSetError,
@@ -2251,6 +2305,7 @@ async def handle_preview_agent_change(
                 result, _, _ = SimpleWorkflowsService(
                     workflows_service=workflows_service
                 ).compose_new_agent(operations, caller_agent=caller_agent)
+                result = mask_typed_revision_data(result)
             else:
                 workflow, head = await _resolve_other_agent(
                     workflows_service=workflows_service,
@@ -2282,7 +2337,7 @@ async def handle_preview_agent_change(
                     if base_revision and base_revision.data
                     else {}
                 )
-                result = resolution.commit.data.model_dump(
+                result = resolution.shown_data.model_dump(
                     mode="json", exclude_none=True
                 )
         except ChangeSetError as e:
@@ -2291,12 +2346,18 @@ async def handle_preview_agent_change(
             )
         except RevisionConflictError as e:
             raise _Refusal(AgentError(**e.to_detail())) from e
+        except MaskedHeaderValueError as e:
+            raise _Refusal(
+                _masked_header_refusal(e, project_id=project_id, user_id=user_id)
+            ) from e
     except _Refusal as e:
         return PlatformHandlerResult.failure(e.error)
 
+    # The card reaches a person who may only view the agent: header values show masked,
+    # as on every read.
     return PlatformHandlerResult(
         content=build_change_preview(
-            base=base,
+            base=mask_revision_data(base),
             result=result,
             operations=operations,
             base_revision=_revision_summary(base_revision),
@@ -4672,7 +4733,8 @@ class PlatformToolHandlerRegistration:
     requires_elevation: Optional[Callable[[Any], bool]] = None
     # Drive-backed handlers take the router's MountsService as `mounts_service`.
     needs_mounts: bool = False
-    # Handlers that start a child run take its run envelope as `envelope`.
+    # Handlers that start a child run take its run envelope as `envelope`, and the run
+    # credential deadline of the calling run as `run_deadline_at`.
     needs_envelope: bool = False
     # Handlers that commit a revision take the calling run's agent owner as
     # `first_agent_owner_user_id`.
@@ -4695,6 +4757,9 @@ class PlatformToolHandlerRegistration:
     # The session writes that wait take the router's check for a caller that closed the
     # request as `is_disconnected`, so a wait stops and consumes nothing.
     needs_disconnect_check: bool = False
+    # `export_agent_package` takes the router's `AgentTemplateExporter` as
+    # `agent_template_exporter`.
+    needs_agent_template_exporter: bool = False
 
 
 PLATFORM_TOOL_HANDLERS: Dict[str, PlatformToolHandlerRegistration] = {
@@ -4889,6 +4954,19 @@ PLATFORM_TOOL_HANDLERS: Dict[str, PlatformToolHandlerRegistration] = {
         needs_mounts=True,
         elevated_permission=Permission.VIEW_MOUNTS,
     ),
+    # Reads an agent with the read checks of the export routes and writes a new folder
+    # in the calling session's drive. No elevation here: the handler checks
+    # `EDIT_SESSIONS` and `EDIT_MOUNTS` itself, before any mount row is written, so a
+    # refusal reaches the model as `access_denied` with a next step, not a bare 403.
+    EXPORT_AGENT_PACKAGE_CALL_REF: PlatformToolHandlerRegistration(
+        call_ref=EXPORT_AGENT_PACKAGE_CALL_REF,
+        timeout_ms=EXPORT_AGENT_PACKAGE_DEFAULT_TIMEOUT_MS,
+        handler=handle_export_agent_package,
+        needs_mounts=True,
+        needs_agent_read_scope=True,
+        needs_session_caller=True,
+        needs_agent_template_exporter=True,
+    ),
     # Session reads. They demand what the session list and read routes demand,
     # VIEW_SESSIONS, and each target session is checked again for its own right.
     LIST_SESSIONS_CALL_REF: PlatformToolHandlerRegistration(
@@ -5023,6 +5101,7 @@ async def dispatch_platform_tool_handler(
     run_admission: RunAdmission,
     mounts_service: Any = None,
     envelope: Optional[RunEnvelope] = None,
+    run_deadline_at: Optional[int] = None,
     agent_owner_user_id: Optional[UUID] = None,
     organization_id: Optional[UUID] = None,
     agent_read_scope: Optional[AgentReadScope] = None,
@@ -5031,6 +5110,7 @@ async def dispatch_platform_tool_handler(
     gate_reader: Optional[GateReader] = None,
     session_writes: Optional[SessionWriteServices] = None,
     is_disconnected: Optional[Callable[[], Awaitable[bool]]] = None,
+    agent_template_exporter: Any = None,
 ) -> PlatformHandlerResult:
     registration = PLATFORM_TOOL_HANDLERS.get(call_ref)
     if registration is None:
@@ -5049,6 +5129,8 @@ async def dispatch_platform_tool_handler(
                 "This tool starts a run and needs a run credential."
             )
         extra["envelope"] = envelope
+        # The child run keeps the run credential deadline of the calling run.
+        extra["run_deadline_at"] = run_deadline_at
         # A handler that starts a run admits it.
         extra["run_admission"] = run_admission
     if registration.needs_organization:
@@ -5057,7 +5139,9 @@ async def dispatch_platform_tool_handler(
         extra["agent_read_scope"] = agent_read_scope
     if registration.needs_session_caller:
         try:
-            extra["session_caller"] = await session_caller_of(access)
+            extra["session_caller"] = await session_caller_of(
+                access, run_deadline_at=run_deadline_at
+            )
         except _Refusal as e:
             return PlatformHandlerResult.failure(e.error)
     if registration.needs_sessions:
@@ -5068,6 +5152,8 @@ async def dispatch_platform_tool_handler(
         extra["session_writes"] = session_writes
     if registration.needs_disconnect_check:
         extra["is_disconnected"] = is_disconnected
+    if registration.needs_agent_template_exporter:
+        extra["agent_template_exporter"] = agent_template_exporter
     return await registration.handler(
         arguments=arguments,
         headers=headers,

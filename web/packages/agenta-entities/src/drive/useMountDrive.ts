@@ -1,8 +1,13 @@
 import {useMemo} from "react"
 
-import {useAtomValue} from "jotai"
+import {useAtomValue, useSetAtom} from "jotai"
 
-import {latestMountFilesQueryFamily, type Mount, type MountFile} from "@agenta/entities/session"
+import {
+    latestMountFilesQueryFamily,
+    retryFailedMountDirsAtom,
+    type Mount,
+    type MountFile,
+} from "@agenta/entities/session"
 
 import {cleanPath} from "./driveTree"
 import {type ResolvedMountPath, type SessionDriveData} from "./useSessionDrive"
@@ -22,6 +27,7 @@ export const mountDriveResolver =
  */
 export function useMountDrive(mount: Mount | null): SessionDriveData {
     const count = useAtomValue(latestMountFilesQueryFamily({mountId: mount?.id ?? "", limit: 0}))
+    const retryFailedDirs = useSetAtom(retryFailedMountDirsAtom)
     return useMemo(() => {
         const inPlay = Boolean(mount)
         const fileCount = count.data?.total ?? 0
@@ -38,9 +44,12 @@ export function useMountDrive(mount: Mount | null): SessionDriveData {
             isLoading: inPlay && count.data === undefined && !count.isError,
             isFetching: count.isFetching,
             errored,
-            retry: () => void count.refetch(),
+            retry: () => {
+                retryFailedDirs()
+                void count.refetch()
+            },
             resolveMount: mountDriveResolver(mount),
             homeAtRoot: true,
         }
-    }, [mount, count])
+    }, [mount, count, retryFailedDirs])
 }

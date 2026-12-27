@@ -88,7 +88,7 @@ async def test_self_hosted_event_names_the_instance_group(self_hosted, queued):
 async def test_self_hosted_sign_up_names_the_instance_group(
     self_hosted, queued, sign_up
 ):
-    await overrides._create_account(EMAIL, "uid")
+    await overrides._create_account(EMAIL, "uid", method="email:otp")
 
     [call] = queued.calls
     assert call["properties"]["$groups"] == {"instance": str(INSTANCE_ID)}
@@ -97,7 +97,7 @@ async def test_self_hosted_sign_up_names_the_instance_group(
 @pytest.mark.asyncio
 async def test_cloud_events_carry_no_group(cloud, queued, sign_up):
     await analytics.analytics_middleware(_request(), _call_next)
-    await overrides._create_account(EMAIL, "uid")
+    await overrides._create_account(EMAIL, "uid", method="email:otp")
 
     assert len(queued.calls) == 2
     for call in queued.calls:

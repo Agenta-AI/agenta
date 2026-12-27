@@ -18,6 +18,7 @@ import {SessionAutomationDrawers} from "../sessions/SessionAutomationDrawers"
 import {useSessionRowMenu} from "../sessions/useSessionRowMenu"
 
 import {AgentChannelsCard} from "./AgentChannelsCard"
+import {useOpenAgentExport} from "./agentExportState"
 import {AgentOverviewBody} from "./AgentOverviewBody"
 import {AgentOverviewTitle} from "./AgentOverviewTitle"
 import {AgentNotFound} from "./states/AgentNotFound"
@@ -75,6 +76,7 @@ export const AgentOverviewScreen = ({
 
     const startBlank = useStartBlankSession(base)
     const openChat = useCallback(() => startBlank(agentId), [agentId, startBlank])
+    const openExport = useOpenAgentExport()
     // Edit opens this agent's playground with the configuration showing. `/m` has no `/playground`
     // route — a session IS the playground here — so it opens a BLANK one: the id is client-side
     // and nothing reaches the backend until a message lands, so reading the config costs no
@@ -121,6 +123,12 @@ export const AgentOverviewScreen = ({
                                     onOpenChat={openChat}
                                     onEditConfig={onEditConfig}
                                     onPublish={publish.openHub}
+                                    // An archived agent is not exported, as in the roster's menu.
+                                    onExport={
+                                        agent?.deleted_at
+                                            ? undefined
+                                            : () => openExport({agentId, name, base})
+                                    }
                                 />
                             </div>
                         </div>

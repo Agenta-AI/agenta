@@ -166,12 +166,11 @@ class ProviderTests(unittest.TestCase):
         )
         self.assertTrue(gh.active(1, 1))
 
-    def test_old_attempt_cannot_cancel_new_attempt(self):
-        gh = GitHub("Agenta-AI/agenta")
-        gh.active = Mock(return_value=True)
-        gh.api = Mock(return_value={"run_attempt": 2})
-        gh.stop(1, 1)
-        self.assertEqual(gh.api.call_count, 1)
+    @patch("preview_lifecycle.subprocess.run")
+    def test_unresolved_project_fails_before_any_change(self, run):
+        run.return_value = Mock(returncode=1, stdout="")
+        with self.assertRaises(RuntimeError):
+            Railway()
 
     @patch("preview_lifecycle.run_json")
     def test_github_pagination_flattens_pages(self, run):

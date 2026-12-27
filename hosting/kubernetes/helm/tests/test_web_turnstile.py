@@ -34,7 +34,13 @@ BASE_ARGS = [
     "--set",
     "agenta.authKey=test-auth-key",
     "--set",
+    "supertokens.apiKey=test-only-supertokens-core-key-0000",  # gitleaks:allow
+    "--set",
     "agenta.cryptKey=test-crypt-key",
+    "--set",
+    "agenta.adminKey=test-admin-key-0123456789abcdef0123",  # gitleaks:allow
+    "--set",
+    "agenta.maintenanceKey=test-maintenance-key-0123456789abcdef",  # gitleaks:allow
     "--set",
     "agenta.servicesInternalKey=test-services-internal-key",
     "--set",
@@ -55,6 +61,8 @@ TURNSTILE_ARGS = [
 EXISTING_SECRET_ARGS = [
     "--set",
     "secrets.existingSecret=my-agenta-secret",
+    "--set",
+    "secrets.existingAdminKeySecret=my-agenta-admin-key",
     "--set",
     "global.postgresql.auth.existingSecret=my-agenta-secret",
 ]

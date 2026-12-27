@@ -10,7 +10,10 @@ from fastapi.encoders import jsonable_encoder
 
 from oss.src.utils.context import Support, support_ctx
 from oss.src.utils.logging import get_module_logger
-from oss.src.core.shared.exceptions import EntityCreationConflict
+from oss.src.core.shared.exceptions import (
+    EntityCreationConflict,
+    MaskedHeaderValueError,
+)
 
 
 log = get_module_logger(__name__)
@@ -128,6 +131,22 @@ def intercept_exceptions(
 
             except HTTPException as e:
                 raise e
+
+            except MaskedHeaderValueError as e:
+                # Logged with who and where, the header name capped, never a value.
+                request = kwargs.get("request", None)
+                state = request.state if isinstance(request, Request) else None
+                log.warn(
+                    "[HEADERS] Refused a masked header value",
+                    header=repr(e.name[:100]),
+                    operation_id=getattr(func, "__name__", None),
+                    user_id=getattr(state, "user_id", None),
+                    project_id=getattr(state, "project_id", None),
+                    request_path=request.url.path
+                    if isinstance(request, Request)
+                    else None,
+                )
+                raise HTTPException(status_code=400, detail=str(e)) from e
 
             except Exception as e:
                 if isinstance(e, EntityCreationConflict):

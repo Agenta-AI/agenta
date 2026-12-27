@@ -89,9 +89,12 @@ existing self-hosted Agenta deployment that predates the runner and store featur
        -----END PRIVATE KEY-----
    ```
 
-   `jwtPrivateKey` is **required when the API runs more than one replica**. Every replica must
-   sign with the same key, or SeaweedFS's cached JWKS desyncs and STS fails intermittently.
+   `jwtPrivateKey` is **required with the bundled store**: the API and the workers do not start
+   without it. Every API replica must sign with the same key, or SeaweedFS's cached JWKS desyncs
+   and STS fails intermittently.
    Generate it with `openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048`.
+   With `secrets.existingSecret`, put it in your Secret as `AGENTA_STORE_JWT_PRIVATE_KEY`, and keep
+   `signingKey` in the values file set to any text that is not empty.
 
    To point at a remote S3-compatible store instead (AWS S3, MinIO), leave `signingKey`
    unset. Its absence selects the `GetFederationToken` path, so no `jwtPrivateKey` is needed.

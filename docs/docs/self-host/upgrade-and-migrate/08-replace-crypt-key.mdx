@@ -1,0 +1,140 @@
+---
+title: Replace the encryption key
+sidebar_label: Replace the encryption key
+description: "How to replace AGENTA_CRYPT_KEY on a self-hosted Agenta instance with Docker Compose or Kubernetes, when the old key may be known to someone else."
+---
+
+This page shows how to replace `AGENTA_CRYPT_KEY` on a self-hosted Agenta instance when someone else may know the old key.
+
+Agenta encrypts the stored secrets with this key: LLM provider keys, custom secrets, channel and MCP sign-ins, and webhook secrets. After the key changes, Agenta cannot read or delete the secrets that were stored with the old key. So this procedure removes the stored secrets before the change, and you enter them again afterwards.
+
+:::info
+If you only need to move from a placeholder key to your own key, and nobody else knows the old key, you can keep the stored secrets. Follow the re-encryption steps in [Upgrading to 0.133.2](/self-host/upgrade-and-migrate/upgrading#upgrading-placeholder-auth-and-crypt-keys) instead.
+:::
+
+:::warning
+The procedure deletes every stored secret. Replace each provider key at its provider before you enter it again. A key that was stored under the old encryption key may also be known.
+:::
+
+The steps are the same for Docker Compose and Kubernetes:
+
+1. Note the stored secrets.
+2. Stop Agenta, back up the core database, and delete the stored secrets.
+3. Set the new key and start Agenta.
+4. Enter the secrets again.
+
+The core database is `agenta_oss_core`. For the Enterprise edition, it is `agenta_ee_core`.
+
+## Docker Compose
+
+Run the commands from the repository root. For the Enterprise edition, use `hosting/docker-compose/ee/docker-compose.gh.yml` and `hosting/docker-compose/ee/.env.ee.gh`. The commands use the default database user, `username`. If you set `POSTGRES_USER`, use that value.
+
+```bash
+COMPOSE="docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml --env-file hosting/docker-compose/oss/.env.oss.gh"
+```
+
+1. Note the stored secrets. The list shows the kind and the name of each secret, not its value.
+
+   ```bash
+   $COMPOSE exec -T postgres psql -U username -d agenta_oss_core \
+     -c "SELECT kind, name FROM secrets ORDER BY kind, name;" > stored-secrets.txt
+   ```
+
+2. Stop the containers that use the key. Postgres keeps running.
+
+   ```bash
+   $COMPOSE stop api worker-queues worker-streams cron services runner
+   ```
+
+3. Back up the core database.
+
+   ```bash
+   $COMPOSE exec -T postgres pg_dump -U username agenta_oss_core > agenta-core-backup.sql
+   ```
+
+   The backup holds the secrets, encrypted with the old key. Store it in a safe place.
+
+4. Delete the stored secrets.
+
+   ```bash
+   $COMPOSE exec -T postgres psql -U username -d agenta_oss_core -c "DELETE FROM secrets;"
+   ```
+
+5. Set the new key. Generate a value with `openssl rand -hex 32` and set `AGENTA_CRYPT_KEY` to it in your env file.
+
+6. Clear the cache and start Agenta. The volatile Redis holds cached entries that use the old key. It keeps no data on disk, so a restart empties it.
+
+   ```bash
+   $COMPOSE restart redis-volatile
+   $COMPOSE --profile with-traefik up -d
+   ```
+
+   Use the same profile options as in your normal `up` command.
+
+## Kubernetes
+
+The commands use the namespace `agenta`, the release name `agenta`, and the bundled PostgreSQL with the user `agenta`. Change them if yours differ. With an external database, run the SQL statements with your own `psql` connection.
+
+1. Note the stored secrets. The list shows the kind and the name of each secret, not its value.
+
+   ```bash
+   kubectl -n agenta exec agenta-postgresql-0 -- \
+     psql -U agenta -d agenta_oss_core \
+     -c "SELECT kind, name FROM secrets ORDER BY kind, name;" > stored-secrets.txt
+   ```
+
+2. Stop the pods that use the key. Note the replica counts first, so that you can check them after the upgrade in step 6.
+
+   ```bash
+   kubectl -n agenta get deploy
+   kubectl -n agenta scale deploy agenta-api agenta-worker-queues agenta-worker-streams \
+     agenta-cron agenta-services agenta-runner --replicas=0
+   ```
+
+3. Back up the core database.
+
+   ```bash
+   kubectl -n agenta exec agenta-postgresql-0 -- \
+     pg_dump -U agenta agenta_oss_core > agenta-core-backup.sql
+   ```
+
+   The backup holds the secrets, encrypted with the old key. Store it in a safe place.
+
+4. Delete the stored secrets.
+
+   ```bash
+   kubectl -n agenta exec agenta-postgresql-0 -- \
+     psql -U agenta -d agenta_oss_core -c "DELETE FROM secrets;"
+   ```
+
+5. Set the new key. Generate a value with `openssl rand -hex 32`.
+
+   - If the chart manages the Secret, set `agenta.cryptKey` to the new value in your values file.
+   - If you use `secrets.existingSecret`, set `AGENTA_CRYPT_KEY` in your Secret to the new value.
+
+6. Clear the cache and start Agenta. The volatile Redis holds cached entries that use the old key. It keeps no data on disk, so a restart empties it. `helm upgrade` sets the replica counts back to the values of the chart.
+
+   ```bash
+   kubectl -n agenta rollout restart deploy/agenta-redis-volatile
+   helm upgrade agenta hosting/kubernetes/helm -n agenta -f my-values.yaml
+   kubectl -n agenta rollout status deploy/agenta-api
+   ```
+
+   Use the same chart source and values files as in your normal `helm upgrade` command.
+
+## After the change
+
+1. Open `stored-secrets.txt` and enter each item again in Agenta:
+   - LLM provider keys and custom providers, in the model settings.
+   - Custom secrets.
+   - Channel connections and MCP server sign-ins. Connect each one again.
+   - Webhooks. Create each one again.
+2. Start again the agent runs that were running, and any OAuth connection that was not finished.
+3. Ask users to reload open agent app pages. Their folder access tokens use the old key and fail until the page reloads.
+4. Delete `stored-secrets.txt` when you are done.
+
+Keep `AGENTA_CRYPT_KEY` stable after the change.
+
+:::note
+In the Enterprise edition, `AGENTA_CRYPT_KEY` also keys the hashes of deleted accounts. These hashes cannot be re-keyed. After a change of the key, the signup credit wait period starts again for accounts that were deleted before the change.
+:::

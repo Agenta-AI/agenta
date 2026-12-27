@@ -48,7 +48,7 @@ IdentityMethod = str  # e.g. "email:password", "email:otp", "social:google"
 
 
 class AdminAccountCreateOptions(BaseModel):
-    dry_run: Optional[bool] = False
+    dry_run: bool = False
     idempotency_key: Optional[str] = None
     create_identities: Optional[bool] = None  # None = inferred by the caller context
     create_api_keys: Optional[bool] = None  # None = caller-context default
@@ -412,7 +412,7 @@ class AdminAccountsDeleteTarget(BaseModel):
 
 class AdminAccountsDelete(BaseModel):
     target: AdminAccountsDeleteTarget
-    dry_run: Optional[bool] = True
+    dry_run: bool = True
     reason: Optional[str] = None
     confirm: Optional[str] = None
 
@@ -467,7 +467,7 @@ class AdminSimpleAccountsDelete(BaseModel):
     """
 
     accounts: Dict[AccountRef, AdminSimpleAccountDeleteEntry]
-    dry_run: Optional[bool] = False
+    dry_run: bool = False
     reason: Optional[str] = None
     confirm: Optional[str] = None
 

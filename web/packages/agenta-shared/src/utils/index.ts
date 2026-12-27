@@ -199,7 +199,13 @@ export {
     isSafeAttachmentMimeType,
     isUrl,
 } from "./dataUri"
-export {sanitizeDataWithBlobUrls, type FileAttachment} from "./attachments"
+export {
+    isOwnBlobUrl,
+    isSafeAttachmentUrl,
+    sanitizeDataWithBlobUrls,
+    type FileAttachment,
+} from "./attachments"
+export {quoteCsvCell} from "./csv"
 export {downloadBlob, downloadCsv, downloadText} from "./download"
 
 // Value extraction utilities (strip enhanced wrappers / metadata)

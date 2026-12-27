@@ -12,6 +12,9 @@
   // .github/workflows/18-docs-preview.yml, so each PR gets a stable URL
   // (https://pr-<n>-agenta-docs-preview.<subdomain>.workers.dev/docs) without
   // touching this worker's own deployment, and nothing needs cleaning up.
+  //
+  // This worker lives in a separate Cloudflare account for previews, which CI
+  // selects with CLOUDFLARE_ACCOUNT_ID. Production uses wrangler.production.jsonc.
   "name": "agenta-docs-preview",
   "compatibility_date": "2026-08-01",
   // Required for `versions upload --preview-alias` to hand out a URL.

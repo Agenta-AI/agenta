@@ -52,6 +52,25 @@ def _extract_token_usage(response_obj: Any) -> Dict[str, Optional[float]]:
     }
 
 
+def _traced_error(kwargs: Dict[str, Any]) -> BaseException:
+    """The error the trace records. For a call to an endpoint that the connection or the
+    host names, its kind and fixed text only, never the endpoint's answer."""
+    from agenta.sdk.litellm.egress import (
+        NamedEndpointError,
+        marked_named_endpoint,
+        public_error_text,
+    )
+
+    import litellm
+
+    exception = kwargs["exception"]
+    if not marked_named_endpoint(kwargs, litellm):
+        return exception
+    return NamedEndpointError(
+        f"{type(exception).__name__}: {public_error_text(exception)}"
+    )
+
+
 def litellm_handler():
     if ag.tracing is None:
         warnings.warn(
@@ -254,7 +273,7 @@ def litellm_handler():
             if not span.is_recording():
                 return
 
-            span.record_exception(kwargs["exception"])
+            span.record_exception(_traced_error(kwargs))
 
             span.set_status(status="ERROR")
 
@@ -370,7 +389,7 @@ def litellm_handler():
             if not span.is_recording():
                 return
 
-            span.record_exception(kwargs["exception"])
+            span.record_exception(_traced_error(kwargs))
 
             span.set_status(status="ERROR")
 

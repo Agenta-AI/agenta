@@ -227,7 +227,12 @@ async def test_bound_elsewhere_message_is_not_an_expired_link():
     )
     router._hosted_say = AsyncMock()
     await router._complete_hosted_bind(
-        adapter=Mock(), token="qa", bot_id="1", chat_id="2", sender_id="2"
+        request=Mock(),
+        adapter=Mock(),
+        token="qa",
+        bot_id="1",
+        chat_id="2",
+        sender_id="2",
     )
     text = router._hosted_say.await_args.args[2]
     assert "another Agenta project" in text

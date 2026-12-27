@@ -25,6 +25,7 @@ from oss.src.core.gateways.mcps.types import MCPConnectionNameTakenError
 from oss.src.core.gateways.policy.service import GatewayPolicyService
 from oss.src.dbs.postgres.gateways.mcps.dao import MCPEndpointsDAO
 from oss.src.dbs.postgres.shared.engine import get_transactions_engine
+from oss.src.utils.context import AuthScope
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.integration]
 
@@ -46,6 +47,19 @@ def _service() -> MCPGatewayService:
         resolver=AsyncMock(),
         upstream_registry=MCPUpstreamRegistry(adapters={}),
         connections_service=_NoConnections(),
+    )
+
+
+def _caller(project) -> dict:
+    """Who asks, as the service takes it. These connections name no saved secret, so the
+    caller needs no right to read one and the organization is never looked at."""
+    return dict(
+        scope=AuthScope(
+            organization_id=project.get("organization_id", uuid.uuid4()),
+            project_id=project["project_id"],
+            user_id=project["user_id"],
+        ),
+        can_view_secrets=False,
     )
 
 
@@ -79,13 +93,19 @@ async def test_a_taken_name_is_refused_however_it_is_spelled(
     user_id = seeded_project["user_id"]
 
     first = await service.create_endpoint(
-        project_id=project_id, user_id=user_id, endpoint=_create(name="Acme Notion")
+        **_caller(seeded_project),
+        project_id=project_id,
+        user_id=user_id,
+        endpoint=_create(name="Acme Notion"),
     )
     assert first is not None
 
     with pytest.raises(MCPConnectionNameTakenError):
         await service.create_endpoint(
-            project_id=project_id, user_id=user_id, endpoint=_create(name=second_name)
+            **_caller(seeded_project),
+            project_id=project_id,
+            user_id=user_id,
+            endpoint=_create(name=second_name),
         )
 
     # The refusal left the connection that holds the name exactly as it was, and made
@@ -102,15 +122,22 @@ async def test_a_rename_onto_a_taken_name_is_refused_and_changes_nothing(
     user_id = seeded_project["user_id"]
 
     first = await service.create_endpoint(
-        project_id=project_id, user_id=user_id, endpoint=_create(name="Acme Notion")
+        **_caller(seeded_project),
+        project_id=project_id,
+        user_id=user_id,
+        endpoint=_create(name="Acme Notion"),
     )
     second = await service.create_endpoint(
-        project_id=project_id, user_id=user_id, endpoint=_create(name="Acme Linear")
+        **_caller(seeded_project),
+        project_id=project_id,
+        user_id=user_id,
+        endpoint=_create(name="Acme Linear"),
     )
     assert first is not None and second is not None
 
     with pytest.raises(MCPConnectionNameTakenError):
         await service.edit_endpoint(
+            **_caller(seeded_project),
             organization_id=uuid.uuid4(),
             project_id=project_id,
             user_id=user_id,
@@ -134,11 +161,13 @@ async def test_the_same_name_is_free_in_another_project(seeded_project, other_pr
     service = _service()
 
     mine = await service.create_endpoint(
+        **_caller(seeded_project),
         project_id=seeded_project["project_id"],
         user_id=seeded_project["user_id"],
         endpoint=_create(name="Acme Notion"),
     )
     theirs = await service.create_endpoint(
+        **_caller(other_project),
         project_id=other_project["project_id"],
         user_id=other_project["user_id"],
         endpoint=_create(name="Acme Notion"),

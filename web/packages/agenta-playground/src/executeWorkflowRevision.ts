@@ -33,7 +33,7 @@
 import {loadableController} from "@agenta/entities/runnable"
 import type {PlaygroundNode} from "@agenta/entities/runnable"
 import {testcaseMolecule} from "@agenta/entities/testcase"
-import {workflowDraftAtomFamily} from "@agenta/entities/workflow"
+import {isAgentUri, workflowDraftAtomFamily, workflowMolecule} from "@agenta/entities/workflow"
 import {getDefaultStore} from "jotai/vanilla"
 
 // The runner is reached through the controller, not imported from `executionRunner`: the /m app
@@ -130,6 +130,11 @@ export async function executeWorkflowRevision(
         mode: "completion",
     }
 
+    // A saved agent goes by its reference: a configuration in the body is an edit, which a person
+    // who may only run agents is refused.
+    const saved = store.get(workflowMolecule.selectors.data(revisionId))
+    const byReference = isAgentUri(saved?.data?.uri)
+
     return new Promise<ExecuteWorkflowRevisionResult>((resolve) => {
         executionItemController.helpers.executeStepForSession({
             get: store.get,
@@ -144,6 +149,7 @@ export async function executeWorkflowRevision(
                 [session.id]: {
                     ...(projectId ? {projectId} : {}),
                     headers,
+                    ...(byReference ? {byReference} : {}),
                 },
             },
             lifecycle: {

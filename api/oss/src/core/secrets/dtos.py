@@ -36,7 +36,8 @@ from oss.src.core.webhooks.utils import validate_url_format_and_literal_ip
 
 
 class SecretValueRequiredError(Exception):
-    """Raised when an update changes a secret's kind or provider family without a new value.
+    """Raised when an update changes a secret's kind, provider family or provider URL
+    without a new value.
 
     Keep-on-omit is identity-local: carrying a stored credential across a kind or provider
     change would silently hand one provider's key to another.
@@ -370,6 +371,7 @@ def _validate_secret_data_based_on_kind(
     values: Dict[str, Any] | BaseModel,
     *,
     value_required: bool,
+    check_provider_url: bool = True,
 ) -> Dict[str, Any]:
     if isinstance(values, BaseModel):
         values = values.model_dump(mode="python")
@@ -431,7 +433,7 @@ def _validate_secret_data_based_on_kind(
             )
 
         provider_url = (data.get("provider") or {}).get("url")
-        if isinstance(provider_url, str) and provider_url:
+        if check_provider_url and isinstance(provider_url, str) and provider_url:
             try:
                 validate_url_format_and_literal_ip(provider_url)
             except ValueError as exc:
@@ -806,7 +808,11 @@ class _SecretResponseBaseDTO(Identifier, Slug, BaseModel):
     @model_validator(mode="before")
     @classmethod
     def validate_secret_data_based_on_kind(cls, values: Dict[str, Any]):
-        return _validate_secret_data_based_on_kind(values, value_required=False)
+        # The address check runs on writes and at each use. A row saved under another
+        # AGENTA_INSECURE_EGRESS_ALLOWED value must still be listed and deleted.
+        return _validate_secret_data_based_on_kind(
+            values, value_required=False, check_provider_url=False
+        )
 
     @model_validator(mode="after")
     def force_write_only_on_unreadable_kinds(self):
@@ -864,6 +870,10 @@ class SecretResponseDTO(_SecretResponseBaseDTO):
     """Trusted internal representation. Credential material remains available."""
 
     management: Optional[SecretManagementDTO] = None
+    # The user who typed the stored credential value, or None when nobody alone did (a
+    # row written before this field, a value written by the platform, or an update that
+    # kept part of an earlier value). Never in a response. See `may_send_secret_to`.
+    value_set_by: Optional[UUID] = None
 
 
 class PublicSecretResponseDTO(_SecretResponseBaseDTO):

@@ -5,6 +5,8 @@
   // shareable team preview (a *.workers.dev URL) via `pnpm deploy:preview`.
   // Production later moves to Cloudflare Workers Builds (git push -> build ->
   // deploy with per-PR previews). Pages is in maintenance mode; use Workers.
+  // This Worker lives in a separate Cloudflare account for previews, which CI
+  // selects with CLOUDFLARE_ACCOUNT_ID. Production uses wrangler.production.jsonc.
   "name": "agenta-website-preview",
   "compatibility_date": "2026-07-01",
   // Per-PR CI previews use `wrangler versions upload --preview-alias pr-<n>`, which
@@ -19,27 +21,13 @@
   // variables licenseKey and activationUrl); empty, the route answers 503.
   "vars": {
     "LOOPS_TRANSACTIONAL_ID": "cmww5g20v0jt60kz3co0n144d",
+    // The preview Worker has no R2 bucket. It reads /media/* from the public
+    // site instead (worker/index.ts, proxyMedia).
+    "MEDIA_ORIGIN": "https://agenta.ai",
   },
-  // Limits for POST /api/license-registrations (see web/website/AGENTS.md). Preview and
-  // production use different namespace ids so they do not share counters.
-  "ratelimits": [
-    {
-      "name": "REGISTRATION_IP_LIMIT",
-      "namespace_id": "1011",
-      "simple": { "limit": 5, "period": 60 },
-    },
-    {
-      "name": "REGISTRATION_EMAIL_LIMIT",
-      "namespace_id": "1012",
-      "simple": { "limit": 1, "period": 60 },
-    },
-  ],
-  "r2_buckets": [
-    {
-      "binding": "MEDIA",
-      "bucket_name": "agenta-website-media",
-    },
-  ],
+  // No ratelimits and no r2_buckets: this Worker runs pull request code. Without
+  // MEDIA, POST /api/license-registrations answers 503 (worker/registrations.ts)
+  // and writes nothing.
   "assets": {
     "directory": "./dist",
     // The worker reads prebuilt .md twins through this binding.
@@ -58,7 +46,7 @@
     // /openapi.json, /llms.txt, /sitemap-*.xml, and the four 308s in
     // public/_redirects) must stay on the plain asset path. The two "!" rules
     // keep blog/author IMAGES (one level deeper) on that path too. /media/* is
-    // deliberately routed through the worker so it can read the R2 binding.
+    // deliberately routed through the worker so it can read the media.
     "run_worker_first": [
       "/",
       "/api",

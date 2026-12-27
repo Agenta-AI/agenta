@@ -27,8 +27,11 @@ from oss.src.core.access.dtos import RunEnvelope
 from oss.src.core.access.principals import child_envelope
 from oss.src.core.sharing.admission import CHILD_RUN_BOUNDARY, RunAdmission
 from oss.src.core.sharing.types import AdmissionDenied
-from oss.src.middlewares.auth import request_run_envelope
-from oss.src.utils.exceptions import intercept_exceptions
+from oss.src.middlewares.auth import (
+    request_run_envelope,
+    run_deadline_at_of_request,
+)
+from oss.src.utils.exceptions import UnauthorizedException, intercept_exceptions
 from oss.src.utils.logging import get_module_logger
 from oss.src.utils.caching import get_cache, invalidate_cache, set_cache
 
@@ -89,6 +92,10 @@ from oss.src.core.gateway.connections.exceptions import (
     AdapterError as ConnectionAdapterError,
 )
 from oss.src.core.gateway.connections.utils import decode_oauth_state
+from oss.src.core.workflows.types import (
+    WorkflowDetachedStartNeverSent,
+    WorkflowSandboxRefused,
+)
 from oss.src.core.workflows.service import WorkflowsService
 from oss.src.core.mounts.service import MountsService
 from oss.src.core.sessions.service import SessionsService
@@ -487,6 +494,8 @@ class ToolsRouter:
         # wait_for_sessions, cancel_session). The composition sets it once the session
         # starts service exists.
         self.session_writes = session_writes
+        # `export_agent_package`. The composition sets it once the exporter exists.
+        self.agent_template_exporter = None
 
         self.router = APIRouter()
 
@@ -570,6 +579,7 @@ class ToolsRouter:
             self.callback_connection,
             methods=["GET"],
             operation_id="callback_tool_connection",
+            include_in_schema=False,
         )
         self.router.add_api_route(
             "/connections/{connection_id}",
@@ -1741,6 +1751,7 @@ class ToolsRouter:
                 tracing_service=self.tracing_service,
                 mounts_service=self.mounts_service,
                 envelope=envelope,
+                run_deadline_at=run_deadline_at_of_request(request),
                 run_admission=self.run_admission,
                 agent_owner_user_id=(
                     agent_owner_for_request(request)
@@ -1761,9 +1772,12 @@ class ToolsRouter:
                 # A wait ends when the runner closes the request, so an abandoned wait
                 # never consumes a child update that it cannot return.
                 is_disconnected=caller_watch,
+                agent_template_exporter=self.agent_template_exporter,
             )
         except AdmissionDenied as refusal:
             return _admission_error_result(body=body, child=envelope, refusal=refusal)
+        except WorkflowSandboxRefused as e:
+            raise HTTPException(status_code=403, detail=e.message) from e
         except PlatformToolHandlerError as e:
             raise HTTPException(status_code=e.status_code, detail=e.message) from e
         finally:
@@ -2152,7 +2166,12 @@ class ToolsRouter:
                     envelope=child,
                     timeout=limit_s,
                     admitted_agent_id=agent_artifact_id,
+                    # The child run ends with the run that called this tool, at the
+                    # latest.
+                    run_deadline_at=run_deadline_at_of_request(request),
                 )
+        except WorkflowDetachedStartNeverSent as e:
+            raise HTTPException(status_code=403, detail=e.message) from e
         except (httpx.TimeoutException, TimeoutError):
             # A tool result, not an HTTP error: the runner shows the model only the status code
             # of a non-2xx answer, and this message is what tells it the child was too slow.
@@ -2170,6 +2189,10 @@ class ToolsRouter:
                     retryable=False,
                 ),
             )
+        except UnauthorizedException:
+            # The calling run reached its run credential deadline: the child gets no
+            # credential, and the caller gets the same 401 as on any other route.
+            raise
         except Exception as e:
             log.error("Workflow tool invocation failed", exc_info=True)
             raise HTTPException(

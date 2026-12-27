@@ -59,6 +59,7 @@ from oss.src.apis.fastapi.channels.models import (
 )
 from oss.src.core.channels.adapters.bridge.adapter import build_bridge_create_document
 from oss.src.core.channels.adapters.slack import oauth as slack_oauth
+from oss.src.core.channels.redaction import public_connection
 from oss.src.core.channels.dtos import (
     ChannelConnectionCreate,
     ChannelConnectionFlags,
@@ -247,6 +248,7 @@ class ChannelsRouter:
             self.slack_install_callback,
             methods=["GET"],
             operation_id="slack_install_callback",
+            include_in_schema=False,
         )
 
         # --- The hosted Telegram bot: tap-to-connect bind link ---------------- #
@@ -947,7 +949,7 @@ class ChannelsRouter:
         )
         return ChannelConnectionsResponse(
             count=len(connections),
-            connections=connections,
+            connections=[public_connection(c) for c in connections],
         )
 
     @intercept_exceptions()
@@ -986,7 +988,9 @@ class ChannelsRouter:
                 detail="Channel connection not found",
             )
 
-        return ChannelConnectionResponse(count=1, connection=connection)
+        return ChannelConnectionResponse(
+            count=1, connection=public_connection(connection)
+        )
 
     @intercept_exceptions()
     async def archive_channel_connection(
@@ -1025,7 +1029,7 @@ class ChannelsRouter:
 
         return ChannelConnectionTeardownResponse(
             count=1,
-            connection=connection,
+            connection=public_connection(connection),
             platform_notice=platform_notice,
         )
 
@@ -1058,7 +1062,7 @@ class ChannelsRouter:
 
         return ChannelConnectionTeardownResponse(
             count=1,
-            connection=connection,
+            connection=public_connection(connection),
             platform_notice=platform_notice,
         )
 

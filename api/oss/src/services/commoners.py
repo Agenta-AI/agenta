@@ -278,6 +278,7 @@ async def create_accounts(
     *,
     allow_existing: bool = True,
     email_verified: bool = False,
+    create_personal_organization: bool = True,
 ) -> UserDB:
     """Create a user account and, when allowed, a personal organization.
 
@@ -360,7 +361,12 @@ async def create_accounts(
         if user_is_new and not user_has_organization:
             # If setup fails, delete the user to avoid orphaned records.
             try:
-                if can_create_organization(email):
+                if not create_personal_organization:
+                    log.info(
+                        "[scopes] Personal organization not created for user [%s]",
+                        user.id,
+                    )
+                elif can_create_organization(email):
                     if await _instance_has_room_for_an_organization(user.id):
                         resolved_org_name = organization_name or user_dict["username"]
                         await create_organization_for_signup(

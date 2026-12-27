@@ -31,7 +31,13 @@ BASE_ARGS = [
     "--set",
     "agenta.authKey=test-auth-key",
     "--set",
+    "supertokens.apiKey=test-only-supertokens-core-key-0000",  # gitleaks:allow
+    "--set",
     "agenta.cryptKey=test-crypt-key",
+    "--set",
+    "agenta.adminKey=test-admin-key-0123456789abcdef0123",  # gitleaks:allow
+    "--set",
+    "agenta.maintenanceKey=test-maintenance-key-0123456789abcdef",  # gitleaks:allow
     "--set",
     "agenta.servicesInternalKey=test-services-internal-key",
     "--set",
@@ -105,7 +111,9 @@ def main() -> int:
                 container["name"],
             )
             seen.add(component)
-    assert {"api", "cron", "worker-streams", "worker-queues", "services"} <= seen, seen
+    # services sends no telemetry and does not get the key (see test_services_env.py).
+    assert {"api", "cron", "worker-streams", "worker-queues"} <= seen, seen
+    assert "services" not in seen, seen
 
     # --- The schema rejects a kind the api does not know. ---
     result = helm_template(["--set", "telemetry.instanceKind=staging"])

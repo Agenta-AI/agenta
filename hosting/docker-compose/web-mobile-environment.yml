@@ -1,0 +1,85 @@
+# The environment of the web-mobile container. The container extends the hidden service below.
+# The env file is not loaded whole into it.
+#
+# The list holds the names that web/entrypoint.sh and the web server read. The web container
+# uses the public values (URLs, client ids, flags). For SENDGRID_API_KEY, COMPOSIO_API_KEY,
+# CLOUDFLARE_TURNSTILE_SECRET_KEY and the sign-in provider secrets, the entrypoint only tests
+# whether each is set, to turn a feature on. It reads the plan from AGENTA_LICENSE_KEY. The
+# container does not get AGENTA_AUTH_KEY,
+# AGENTA_CRYPT_KEY, SUPERTOKENS_API_KEY, the database, Redis and store settings, or the model
+# provider keys. hosting/kubernetes/helm/tests/test_compose_secret_lists.py checks this.
+#
+# A name without a value takes its value from the shell or, when the shell does not set it, from
+# --env-file. It stays unset when neither sets it. To pass a variable that is not listed here,
+# name it in the container's environment in an override file.
+
+services:
+    .web-mobile-environment:
+        environment:
+            - ACTIVE_DIRECTORY_DIRECTORY_ID
+            - ACTIVE_DIRECTORY_OAUTH_CLIENT_ID
+            - ACTIVE_DIRECTORY_OAUTH_CLIENT_SECRET
+            - AGENTA_ACCESS_EMAIL_DISABLED
+            - AGENTA_API_URL
+            - AGENTA_AUTHN_EMAIL_FROM
+            - AGENTA_DEVELOPER_VIEWS
+            - AGENTA_DISPLAY_FONT_URL
+            - AGENTA_LICENSE
+            - AGENTA_LICENSE_KEY
+            - AGENTA_MCP_GATEWAY_ENABLED
+            - AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS
+            - AGENTA_SEND_EMAIL_FROM_ADDRESS
+            - AGENTA_WALLETS_ENABLED
+            - AGENTA_WEB_URL
+            - APPLE_KEY_ID
+            - APPLE_OAUTH_CLIENT_ID
+            - APPLE_OAUTH_CLIENT_SECRET
+            - APPLE_PRIVATE_KEY
+            - APPLE_TEAM_ID
+            - AZURE_AD_DIRECTORY_ID
+            - AZURE_AD_OAUTH_CLIENT_ID
+            - AZURE_AD_OAUTH_CLIENT_SECRET
+            - BITBUCKET_OAUTH_CLIENT_ID
+            - BITBUCKET_OAUTH_CLIENT_SECRET
+            - BOXY_SAML_OAUTH_CLIENT_ID
+            - BOXY_SAML_OAUTH_CLIENT_SECRET
+            - BOXY_SAML_URL
+            - CLOUDFLARE_TURNSTILE_SECRET_KEY
+            - CLOUDFLARE_TURNSTILE_SITE_KEY
+            - COMPOSIO_API_KEY
+            - CRISP_WEBSITE_ID
+            - DISCORD_OAUTH_CLIENT_ID
+            - DISCORD_OAUTH_CLIENT_SECRET
+            - FACEBOOK_OAUTH_CLIENT_ID
+            - FACEBOOK_OAUTH_CLIENT_SECRET
+            - GITHUB_OAUTH_CLIENT_ID
+            - GITHUB_OAUTH_CLIENT_SECRET
+            - GITLAB_OAUTH_CLIENT_ID
+            - GITLAB_OAUTH_CLIENT_SECRET
+            - GOOGLE_OAUTH_CLIENT_ID
+            - GOOGLE_OAUTH_CLIENT_SECRET
+            - GOOGLE_WORKSPACES_OAUTH_CLIENT_ID
+            - GOOGLE_WORKSPACES_OAUTH_CLIENT_SECRET
+            - LINKEDIN_OAUTH_CLIENT_ID
+            - LINKEDIN_OAUTH_CLIENT_SECRET
+            - NEXT_PUBLIC_AGENT_BROWSE_RAIL
+            - NEXT_PUBLIC_AGENT_CHAT_STEER
+            - NEXT_PUBLIC_AGENT_OVERVIEW
+            - NEXT_PUBLIC_SETTINGS_NESTED_NAV
+            - OKTA_DOMAIN
+            - OKTA_OAUTH_CLIENT_ID
+            - OKTA_OAUTH_CLIENT_SECRET
+            - POSTHOG_API_KEY
+            - SENDGRID_API_KEY
+            - SENDGRID_FROM_ADDRESS
+            - SENDGRID_FROM_EMAIL
+            - SMTP_FROM_EMAIL
+            - SMTP_HOST
+            - SMTP_PORT
+            - SUPERTOKENS_EMAIL_DISABLED
+            - SUPERTOKENS_PASSWORD_MAX_LENGTH
+            - SUPERTOKENS_PASSWORD_MIN_LENGTH
+            - SUPERTOKENS_PASSWORD_POLICY
+            - SUPERTOKENS_PASSWORD_REGEX
+            - TWITTER_OAUTH_CLIENT_ID
+            - TWITTER_OAUTH_CLIENT_SECRET

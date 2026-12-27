@@ -719,6 +719,7 @@ async function executeAllowedRelayedTool(
     }
     return callDirect(spec.call.method, url, callback.credential(), body, {
       runKind: runContext?.run?.kind,
+      toolName: spec.name,
       signal,
     });
   }

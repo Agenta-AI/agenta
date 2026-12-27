@@ -7,6 +7,7 @@ never raise ``HTTPException`` directly.
 
 import json
 
+from agenta.sdk.utils.header_masking import MaskedHeaderValueError
 from math import isfinite
 from typing import Any, Dict, List, Optional
 
@@ -22,6 +23,8 @@ from agenta.sdk.engines.running.utils import (  # noqa: F401
 )
 from agenta.sdk.agents import HarnessKind
 
+from oss.src.core.access.dtos import Decision, DecisionReason
+from oss.src.core.access.types import AccessDenied
 from oss.src.core.sharing.types import HOME_DRIVE_NOT_ALLOWED
 
 
@@ -114,6 +117,48 @@ def _json_safe_echo(value: Any) -> Any:
     if isinstance(value, (str, int, float)):
         return value
     return str(value)
+
+
+class EmbedInWorkflowUriError(Exception):
+    """A save carries a URI that holds an embed or a reference."""
+
+    code = "embed_in_workflow_uri"
+
+    def __init__(self) -> None:
+        self.message = "The URI of a workflow cannot hold an embed."
+        super().__init__(self.message)
+
+    def to_detail(self) -> Dict[str, Any]:
+        """The canonical agent-actionable envelope. See `api/AGENTS.md`."""
+        return {
+            "code": self.code,
+            "message": self.message,
+            "retryable": False,
+            "next_step": "Write the full URI, for example agenta:builtin:chat:v0.",
+        }
+
+
+class AgentNotAnEvaluatorError(Exception):
+    """An evaluator save names an agent, or carries the agent URI.
+
+    An agent's configuration needs `edit_workflows`. The evaluator routes ask for
+    `edit_evaluators`, so they never store one.
+    """
+
+    code = "agent_not_an_evaluator"
+
+    def __init__(self) -> None:
+        self.message = "An agent cannot be saved as an evaluator."
+        super().__init__(self.message)
+
+    def to_detail(self) -> Dict[str, Any]:
+        """The canonical agent-actionable envelope. See `api/AGENTS.md`."""
+        return {
+            "code": self.code,
+            "message": self.message,
+            "retryable": False,
+            "next_step": "Save the agent as a workflow instead.",
+        }
 
 
 class InvalidAgentHarnessError(Exception):
@@ -485,6 +530,15 @@ class WorkflowServiceUrlMissing(WorkflowError):
         super().__init__(message or "Workflow revision has no runnable service URL.")
 
 
+class ParentRunExpired(AccessDenied):
+    """The child could not obtain a credential before dispatch."""
+
+    def __init__(self):
+        super().__init__(
+            decision=Decision(allowed=False, reason=DecisionReason.PARENT_RUN_EXPIRED)
+        )
+
+
 class WorkflowDetachedStartFailed(WorkflowError):
     """Raised when a detached invoke could not obtain the started/accepted handshake."""
 
@@ -498,6 +552,16 @@ class WorkflowDetachedStartNeverSent(WorkflowDetachedStartFailed):
     A subclass, so every existing handler of ``WorkflowDetachedStartFailed`` is unaffected and
     only a caller asking the narrower question has to know about it.
     """
+
+
+class WorkflowSandboxRefused(WorkflowDetachedStartNeverSent):
+    """The deployment sandbox policy blocked the invoke before dispatch."""
+
+    def __init__(self):
+        super().__init__(
+            "This cannot run on this deployment. "
+            "Ask your deployment operator to check the sandbox settings."
+        )
 
 
 class WorkflowDetachedStartRejected(WorkflowDetachedStartFailed):
@@ -612,14 +676,16 @@ def transport_never_sent(error: Exception, *, url: str) -> bool:
     return httpx.URL(url) == attempted
 
 
-# What the caller of a detached invoke may treat as never dispatched. Both are raised by this
-# domain, from the one scope that can prove it: the URL check before any request is built, and
-# the transport and response classification inside the detached start. A bare httpx error is
+# Only credential signing, the URL check and the detached transport can prove the
+# invoke never reached the service. A bare httpx error is
 # deliberately not here. Reaching the caller unclassified, it can only have come from a redirect
 # hop or from outside the send, and neither proves anything.
 _NEVER_DISPATCHED = (
+    ParentRunExpired,
     WorkflowServiceUrlMissing,
     WorkflowDetachedStartNeverSent,
+    # Refused in `_prepare_invoke`, before any request is built.
+    MaskedHeaderValueError,
 )
 
 

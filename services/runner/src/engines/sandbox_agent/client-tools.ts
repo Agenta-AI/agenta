@@ -313,7 +313,7 @@ export function buildClientToolRelay({
       if (process.env.AGENTA_RUNNER_DEBUG_TOOLS) {
         log(
           `[client-tool] ${request.toolName} id=${request.toolCallId} kind=${request.spec.kind} ` +
-            `decision=${JSON.stringify(verdict).slice(0, 200)}`,
+            `decision=${verdict.kind}`,
         );
       }
       if (verdict.kind === "deny") return "deny";

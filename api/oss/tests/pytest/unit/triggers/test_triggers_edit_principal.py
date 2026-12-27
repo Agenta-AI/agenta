@@ -96,6 +96,7 @@ def _service(*, schedule=None, subscription=None):
         workflows_service=MagicMock(),
     )
     service._validate_references = AsyncMock(return_value=uuid4())
+    service._current_target = AsyncMock(return_value=None)
     service._require_connection = AsyncMock(return_value=connection)
     return service, dao
 

@@ -6,6 +6,7 @@ from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
+from fastapi import HTTPException
 from jwt import encode
 from starlette.requests import Request
 from starlette.responses import JSONResponse
@@ -75,7 +76,10 @@ def bearer_world(monkeypatch, cache):
     )
 
     async def _get_session(request):
-        return SimpleNamespace(get_user_id=lambda: "supertokens-user")
+        return SimpleNamespace(
+            get_user_id=lambda: "supertokens-user",
+            get_handle=lambda: "session-handle",
+        )
 
     async def _project(project_id):
         return SimpleNamespace(
@@ -273,8 +277,8 @@ async def test_key_state_is_cached_under_the_stored_hash(monkeypatch, cache):
     from oss.src.core.access.api_keys import (
         API_KEY_STATE_NAMESPACE,
         api_key_state_cache_key,
+        deny_api_key_states,
         hashed_key_of_token,
-        invalidate_api_key_states,
     )
     from oss.src.utils import caching
 
@@ -288,11 +292,14 @@ async def test_key_state_is_cached_under_the_stored_hash(monkeypatch, cache):
     # The old namespace keyed by the raw token is not written any more.
     assert cache.names("verify_apikey_token") == []
 
-    # A key delete clears it: the next request reads the key again.
-    await invalidate_api_key_states(hashed_keys=[hashed])
-    assert name not in cache.store
-    await auth.verify_apikey_token(request=_request(), apikey_token="k.secret")
-    assert len(world.calls) == 2
+    # A key delete replaces it with a refusal: the next request is refused without a
+    # read of the key.
+    await deny_api_key_states(hashed_keys=[hashed])
+    assert cache.store[name] == caching._serialize({"deny": True})
+    with pytest.raises(HTTPException) as refused:
+        await auth.verify_apikey_token(request=_request(), apikey_token="k.secret")
+    assert refused.value.status_code == 401
+    assert len(world.calls) == 1
 
 
 async def test_cached_state_of_an_expired_key_is_refused(monkeypatch, cache):
@@ -330,6 +337,9 @@ async def test_cached_api_key_state_without_principal_is_a_miss(monkeypatch, cac
     await auth.verify_apikey_token(request=again, apikey_token="k.secret")
     assert again.state.principal.id == creator
     assert len(world.calls) == 2
+
+    await auth.verify_apikey_token(request=_request(), apikey_token="k.secret")
+    assert len(world.calls) == 2  # the refreshed entry answers
 
 
 async def test_a_cold_personal_key_request_reuses_the_user_row_for_its_decision(
@@ -523,3 +533,34 @@ async def test_request_run_envelope_for_each_credential(
     assert auth.request_run_envelope(request) == envelope
 
     assert auth.request_run_envelope(_request()) is None
+
+
+async def test_a_renewed_run_credential_is_named_by_its_envelope_run(cache):
+    from datetime import datetime as _datetime
+
+    from oss.src.middlewares.access_log import access_fields
+
+    project_id, organization_id = uuid4(), uuid4()
+    envelope = make_envelope(
+        project_id=project_id, organization_id=organization_id, run_id="turn-7"
+    )
+    # A renewal mints the credential again from the verified envelope, with no
+    # gateway run id.
+    request = _request()
+    await auth.verify_secret_token(
+        request=request,
+        secret_token=_secret(
+            envelope=envelope, project_id=project_id, organization_id=organization_id
+        ),
+    )
+    assert getattr(request.state, "gateway_run_id", None) is None
+
+    fields = access_fields(
+        scope=request.scope,
+        status=200,
+        started_at=_datetime.now(timezone.utc),
+        duration_ms=1.0,
+    )
+
+    assert fields["credential_kind"] == "run_credential"
+    assert fields["credential_id"] == "turn-7"

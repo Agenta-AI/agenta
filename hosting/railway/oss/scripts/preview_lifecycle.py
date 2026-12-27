@@ -149,21 +149,6 @@ class GitHub:
             job["name"] not in finalizers for job in unfinished
         )
 
-    def stop(self, run_id, attempt):
-        if not run_id or not self.active(run_id, attempt):
-            return
-        current = self.api(f"actions/runs/{run_id}")
-        if current["run_attempt"] != attempt:
-            return  # An older attempt must never cancel a newer attempt.
-        self.api(f"actions/runs/{run_id}/cancel", "POST")
-        for _ in range(30):
-            if not self.active(run_id, attempt):
-                return
-            time.sleep(2)
-        raise RuntimeError(
-            "Dependent run has not stopped; refusing to replace/delete its preview"
-        )
-
 
 class ProvisioningError(RuntimeError):
     """Environment create or readiness failed; retryable while nothing is live."""
@@ -373,6 +358,8 @@ def parse_state(comment, pr):
         "cleanup-failed",
     }:
         raise ValueError("Invalid lifecycle phase")
+    if type(data.get("project", "")) is not str:
+        raise ValueError("Invalid lifecycle project")
     if data.get("mode") not in {"ci", "manual"}:
         raise ValueError("Invalid lifecycle mode")
     if data.get("generation") != f"{data['run_id']}-{data['attempt']}":
@@ -431,6 +418,13 @@ class Controller:
                 "Multiple lifecycle records; refusing ambiguous ownership"
             )
         self.comment_id, self.data = matches[0] if matches else (None, None)
+        # An empty search in another project must never count as cleanup.
+        # Records written before the project was saved have no "project" key.
+        project = (self.data or {}).get("project", self.rw.project)
+        if project != self.rw.project:
+            raise RuntimeError(
+                "Lifecycle record belongs to another Railway project; refusing to act"
+            )
 
     def save(self, note=""):
         self.data["note"] = note
@@ -472,6 +466,7 @@ class Controller:
             "manual_comment": comment,
             "last_comment": max(comment, old_last),
             "env_id": "",
+            "project": self.rw.project,
             "url": "",
             "image_tag": "",
         }
@@ -562,26 +557,19 @@ class Controller:
             return
         pr = self.gh.pr(self.pr)
         if pr["state"] != "open" or pr["draft"]:
-            self.gh.stop(d["run_id"], d["attempt"])
             self.destroy("PR closed or converted to draft.")
             return
         now = self.now()
         active = self.gh.active(d["run_id"], d["attempt"])
         if d["phase"] in {"deleting", "cleanup-failed"}:
-            if active:
-                self.gh.stop(d["run_id"], d["attempt"])
             self.destroy("Retrying pending cleanup.")
             return
         if d["phase"] in {"building", "starting"}:
             if not active or (d["startup_until"] and now >= d["startup_until"]):
-                self.gh.stop(d["run_id"], d["attempt"])
                 self.destroy("Startup stopped or reached its deadline.")
             return
         if d["mode"] == "ci" and d["ci_until"]:
-            if active and now >= d["ci_until"]:
-                self.gh.stop(d["run_id"], d["attempt"])
-                active = False
-            if not active:
+            if not active or now >= d["ci_until"]:
                 d["ci_until"] = 0
         if d["manual_until"] and now >= d["manual_until"]:
             d["manual_until"] = 0
@@ -625,7 +613,6 @@ class Controller:
                     attempt,
                 ):
                     raise ValueError("A newer CI generation already owns this preview")
-                self.gh.stop(old["run_id"], old["attempt"])
                 if old["sha"] == sha:
                     manual_comment = old["manual_comment"]
                     preserved_manual_until = old["manual_until"]
@@ -647,7 +634,7 @@ class Controller:
                             "CI is reusing the ready exact-head preview. Manual expiry is unchanged."
                         )
                         return {"preview_url": old["url"], "generation": generation}
-                self.destroy("Superseded CI work stopped before replacement.")
+                self.destroy("Superseded CI preview removed before replacement.")
             self.new(sha, run_id, attempt, mode, manual_comment)
         d = self.data
         # Never adopt a legacy environment with unknown contents. Remove only

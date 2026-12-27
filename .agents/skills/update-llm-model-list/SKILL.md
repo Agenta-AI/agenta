@@ -78,7 +78,8 @@ pytest sdks/python/oss/tests/pytest/unit/test_supported_llm_models.py -v
 
 The test suite pins the price map bundled with the locked litellm (`LITELLM_LOCAL_MODEL_COST_MAP=True`
 in the root conftest), so CI does not change when upstream edits its map. That snapshot lags the live
-map. To audit against the live map, which is what production loads at startup, run the test with
+map. The API and services images set `LITELLM_OFFLINE_MODE=True`, so production also uses the bundled
+map; new prices arrive with a litellm version update. To audit against the live map, run the test with
 `LITELLM_LOCAL_MODEL_COST_MAP=False`.
 
 ---

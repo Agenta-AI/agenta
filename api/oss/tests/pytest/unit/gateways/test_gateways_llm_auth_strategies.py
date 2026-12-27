@@ -191,13 +191,12 @@ async def test_bedrock_with_an_access_key_pair_says_the_gateway_needs_an_api_key
 
 
 @pytest.mark.asyncio
-async def test_vertex_mints_a_token_via_the_token_minter():
+@pytest.mark.parametrize("name", ["vertex_ai_credentials", "vertex_credentials"])
+async def test_vertex_mints_a_token_via_the_token_minter(name):
     route = _route(
         deployment_kind=LLMDeploymentKind.VERTEX, extras={"vertex_project": "acme"}
     )
-    secret = _custom_secret(
-        extras={"vertex_ai_credentials": '{"type": "service_account"}'}
-    )
+    secret = _custom_secret(extras={name: '{"type": "service_account"}'})
 
     with patch(
         "oss.src.core.gateways.llms.providers.passthrough.auth._VertexTokenMinter.get_access_token_async",

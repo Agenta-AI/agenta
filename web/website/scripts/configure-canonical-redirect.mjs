@@ -100,12 +100,15 @@ export async function configureCanonicalRedirect({
     });
   }
 
+  // Cloudflare refuses a move to the top for a rule that is already first.
+  const alreadyFirst = ruleset.rules[0]?.id === existing.id;
   return api(fetchImpl, token, `${rulesPath}/${existing.id}`, {
     method: "PATCH",
-    body: JSON.stringify({
-      ...canonicalRedirectRule,
-      position: { before: "" },
-    }),
+    body: JSON.stringify(
+      alreadyFirst
+        ? canonicalRedirectRule
+        : { ...canonicalRedirectRule, position: { before: "" } },
+    ),
   });
 }
 

@@ -596,6 +596,7 @@ def sign_run_credential(*, envelope, user_id, workspace_id) -> str:
 
     async def sign() -> str:
         return await sign_secret_token(
+            run_deadline_at=None,
             user_id=str(user_id),
             project_id=str(envelope.authority.project_id),
             organization_id=str(envelope.authority.organization_id),

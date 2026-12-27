@@ -3,11 +3,12 @@ import re
 import sys
 import logging
 from typing import Any, Optional
+from urllib.parse import unquote, unquote_plus
 
 import structlog
 from structlog.typing import EventDict, WrappedLogger, Processor
 
-from oss.src.utils.env import env
+from oss.src.utils.env import env, is_unconfigured_key
 
 
 TRACE_LEVEL = 1
@@ -102,6 +103,36 @@ def _safe_str(value) -> str:
         return f"<unprintable {type(value).__name__}>"
 
 
+# The same rule as `escape_controls` in `agenta.sdk.utils.logging`; the API keeps a copy
+# because importing the SDK loads the whole agenta package.
+def _escape_char(char: str) -> str:
+    code = ord(char)
+    if code <= 0xFF:
+        return f"\\x{code:02x}"
+    if code <= 0xFFFF:
+        return f"\\u{code:04x}"
+    return f"\\U{code:08x}"
+
+
+def _escape_controls(text: str) -> str:
+    """One line: every character that is not printable (controls, format characters,
+    line and paragraph separators) is written as an escape. Spaces stay."""
+    if text.isprintable():
+        return text
+    return "".join(char if char.isprintable() else _escape_char(char) for char in text)
+
+
+def _escape_multiline(text: str) -> str:
+    """Like `_escape_controls`, but keeps line breaks and indents every continuation
+    line by four spaces."""
+    return "\n    ".join(_escape_controls(part) for part in text.split("\n"))
+
+
+class _EscapingFormatter(logging.Formatter):
+    def format(self, record: logging.LogRecord) -> str:
+        return _escape_multiline(super().format(record))
+
+
 def colored_console_renderer() -> Processor:
     hidden = {
         "SeverityText",
@@ -116,16 +147,22 @@ def colored_console_renderer() -> Processor:
         event_dict.pop("pid", None)
         ts = event_dict.pop("Timestamp", "")[:23] + "Z"
         level = event_dict.pop("level", "INFO")
-        msg = event_dict.pop("event", "")
+        msg = _escape_multiline(_safe_str(event_dict.pop("event", "")))
+        exception = event_dict.pop("exception", None)
         color = LEVEL_COLORS.get(level, "")
         padded = f"[{level:<5}]"
-        logger = f"\033[38;5;245m[{event_dict.pop('logger', '')}]\033[0m"
+        logger_name = _escape_controls(_safe_str(event_dict.pop("logger", "")))
+        logger = f"\033[38;5;245m[{logger_name}]\033[0m"
         extras = " ".join(
-            f"\033[38;5;245m{k}={_safe_str(v)}\033[0m"
+            f"\033[38;5;245m{_escape_controls(_safe_str(k))}="
+            f"{_escape_controls(_safe_str(v))}\033[0m"
             for k, v in event_dict.items()
             if k not in hidden
         )
-        return f"{ts} {color}{padded}{RESET} {msg} {logger} {extras}"
+        line = f"{ts} {color}{padded}{RESET} {msg} {logger} {extras}"
+        if exception is not None:
+            line += "\n    " + _escape_multiline(_safe_str(exception))
+        return line
 
     return render
 
@@ -167,7 +204,62 @@ def _plain_formatter() -> logging.Formatter:
         from agenta.sdk.utils.logging import JsonFormatter
 
         return JsonFormatter(GOOGLE_CLOUD_PROJECT)
-    return logging.Formatter("%(message)s")
+    return _EscapingFormatter("%(message)s")
+
+
+_KEY_MARKER = "[key]"
+
+
+def without_private_port_keys(value: str) -> str:
+    """`value` with every copy of a key of the private port replaced by `[key]`, also
+    in percent-encoded and form-encoded text."""
+
+    keys = (env.agenta.admin_key, env.agenta.maintenance_key)
+    configured = [key for key in keys if not is_unconfigured_key(key)]
+    # A literal key can itself contain a percent escape. Remove it before decoding.
+    for key in configured:
+        value = value.replace(key, _KEY_MARKER)
+    if "%" not in value and "+" not in value:
+        return value
+
+    decoded = unquote(value)
+    redacted = decoded
+    if "+" in value:
+        # Both decoders preserve the same offsets. Keep literal plus signs elsewhere.
+        form = unquote_plus(value)
+        for key in configured:
+            if " " in key:
+                for match in re.finditer(re.escape(key), form):
+                    redacted = redacted.replace(
+                        decoded[match.start() : match.end()], _KEY_MARKER
+                    )
+    for key in configured:
+        redacted = redacted.replace(key, _KEY_MARKER)
+    if redacted == decoded:
+        return value
+    return redacted.replace("\r", "%0D").replace("\n", "%0A")
+
+
+class _PrivatePortKeyFilter(logging.Filter):
+    """The server's own records hold the raw path and query string of a request. A caller that puts a key of the private port there by mistake does not
+    put it into the log."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if isinstance(record.args, tuple):
+            record.args = tuple(
+                without_private_port_keys(arg) if isinstance(arg, str) else arg
+                for arg in record.args
+            )
+        return True
+
+
+# On the loggers, not on a handler: the filter then holds whatever handler writes the
+# record, also with console logging off.
+_SERVER_LOGGERS = ("uvicorn.access", "uvicorn.error", "gunicorn.error")
+for _name in _SERVER_LOGGERS:
+    _server_logger = logging.getLogger(_name)
+    if not any(isinstance(f, _PrivatePortKeyFilter) for f in _server_logger.filters):
+        _server_logger.addFilter(_PrivatePortKeyFilter())
 
 
 if AGENTA_LOG_CONSOLE_ENABLED and not _LOGGING_CONFIGURED:
@@ -196,7 +288,7 @@ if AGENTA_LOG_CONSOLE_ENABLED and not _LOGGING_CONFIGURED:
     )
 
     # Configure uvicorn/gunicorn loggers with separate handlers
-    for name in ("uvicorn.access", "uvicorn.error", "gunicorn.error"):
+    for name in _SERVER_LOGGERS:
         uh = logging.StreamHandler(sys.stdout)
         uh.setLevel(getattr(logging, AGENTA_LOG_CONSOLE_LEVEL, TRACE_LEVEL))
         uh.setFormatter(_plain_formatter())
@@ -212,11 +304,9 @@ if AGENTA_LOG_CONSOLE_ENABLED and not _LOGGING_CONFIGURED:
         capture_warnings_as_json(GOOGLE_CLOUD_PROJECT)
 
     # structlog lines are already rendered; plain stdlib SDK records still need a format
-    sdk_handler = console_handler
-    if AGENTA_LOG_FORMAT == "json":
-        sdk_handler = logging.StreamHandler(sys.stdout)
-        sdk_handler.setLevel(console_handler.level)
-        sdk_handler.setFormatter(_plain_formatter())
+    sdk_handler = logging.StreamHandler(sys.stdout)
+    sdk_handler.setLevel(console_handler.level)
+    sdk_handler.setFormatter(_plain_formatter())
 
     # Intercept agenta SDK loggers to prevent duplicate output
     for sdk_name in ("agenta", "agenta.sdk"):

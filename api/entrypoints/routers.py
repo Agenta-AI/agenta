@@ -5,9 +5,8 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import agenta as ag
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.middleware.gzip import GZipMiddleware
 from supertokens_python import get_all_cors_headers as get_all_supertokens_cors_headers
 from supertokens_python.framework.fastapi import (
     get_middleware as get_supertokens_middleware,
@@ -21,7 +20,10 @@ from oss.src.utils.logging import get_module_logger
 from oss.src.utils.server_tracing import instrument_fastapi, setup_server_tracing
 from oss.src.utils.helpers import (
     validate_platform_runtime_key,
+    validate_private_port_keys,
+    validate_run_credential_deadline,
     validate_required_env_vars,
+    validate_unsandboxed_code_setting,
     warn_deprecated_env_vars,
 )
 
@@ -48,12 +50,21 @@ from oss.databases.postgres.migrations.tracing.utils import (
     check_for_new_migrations as check_for_new_tracing_migrations,
 )
 
-from oss.src.middlewares.auth import auth_middleware
+from oss.src.middlewares.auth import auth_middleware, require_admin
 from oss.src.middlewares.analytics import analytics_middleware
+from oss.src.middlewares.access_log import AccessLogMiddleware
+from oss.src.middlewares.gzip import ConditionalGZipMiddleware
 from oss.src.middlewares.prefix import ApiPrefixStripMiddleware
-from oss.src.middlewares.supertokens_errors import SuperTokensHTTPExceptionMiddleware
+from oss.src.middlewares.streaming import StreamingPassthroughMiddleware
+from oss.src.middlewares.private_port import ListenerDispatchMiddleware, PrivateApp
+from oss.src.middlewares.supertokens_errors import (
+    SuperTokensHTTPExceptionMiddleware,
+    SuperTokensPassedMarker,
+)
+from oss.src.middlewares.request_guard import RequestTextGuardMiddleware
 
 from oss.src.core.auth.supertokens.config import init_supertokens
+from oss.src.core.auth.supertokens.overrides import drain_code_emails
 
 # DBEs
 from oss.src.dbs.postgres.queries.dbes import (
@@ -144,6 +155,7 @@ from oss.src.apis.fastapi.folders.router import FoldersRouter
 from oss.src.apis.fastapi.service_accounts.router import ServiceAccountsRouter
 from oss.src.apis.fastapi.workflows.router import WorkflowsRouter
 from oss.src.apis.fastapi.agent_templates.router import AgentTemplatesRouter
+from oss.src.core.agent_templates.exporter import AgentTemplateExporter
 from oss.src.apis.fastapi.skills.router import SkillsRouter
 from oss.src.core.skills.service import SkillsService
 from oss.src.core.skills.import_service import SkillImportService
@@ -329,6 +341,7 @@ from oss.src.routers import (
     workspace_router,
 )
 from oss.src.apis.fastapi.access.router import AccessRouter
+from oss.src.apis.fastapi.services.router import ServicesRouter
 
 from oss.src.utils.env import env
 from oss.src.core.evaluations.runtime.broker import (
@@ -393,12 +406,15 @@ async def lifespan(*args, **kwargs):
     warn_deprecated_env_vars()
     validate_required_env_vars()
     validate_platform_runtime_key()
+    validate_private_port_keys()
+    validate_run_credential_deadline()
 
     await check_for_new_core_migrations()
     await check_for_new_tracing_migrations()
     from ee.src.core.licenses.cloud import validate_cloud_license  # noqa: PLC0415
 
     validate_cloud_license()
+    validate_unsandboxed_code_setting()
 
     await log_telemetry_status()
     schedule_install_ping()
@@ -462,6 +478,8 @@ async def lifespan(*args, **kwargs):
             )
 
     yield
+
+    await drain_code_emails(timeout=10)
 
     for task in (
         _orphan_sweep_task,
@@ -559,6 +577,10 @@ _OPENAPI_TAGS = [
         "description": "Run an application against a payload and capture the resulting trace.",
     },
     {
+        "name": "Services",
+        "description": "Invoke platform services through the API.",
+    },
+    {
         "name": "Annotations",
         "description": "Attach evaluator-style feedback to existing traces and spans.",
     },
@@ -630,11 +652,6 @@ _OPENAPI_TAGS = [
     # --
     # --
     {
-        "name": "Admin",
-        "description": "Internal administration endpoints — restricted to platform operators.",
-    },
-    # --
-    {
         "name": "Legacy",
         "description": "Stable legacy endpoints retained for existing integrations — not deprecated, but new integrations should prefer the canonical surface.",
     },
@@ -649,6 +666,8 @@ app = FastAPI(
     lifespan=lifespan,
     openapi_tags=_OPENAPI_TAGS,
     root_path="/api",
+    docs_url="/docs" if env.agenta.api.docs_enabled else None,
+    redoc_url="/redoc" if env.agenta.api.docs_enabled else None,
 )
 # MIDDLEWARE -------------------------------------------------------------------
 
@@ -662,17 +681,35 @@ app = FastAPI(
 app.add_middleware(SupportHeadersMiddleware)
 
 from ee.src.middlewares.throttling import throttling_middleware  # noqa: E402
+from oss.src.middlewares.cost_limits import cost_limits_middleware  # noqa: E402
 
+# Registered before throttling, so it runs after it: the plan's rate refuses first.
+app.middleware("http")(cost_limits_middleware)
 app.middleware("http")(throttling_middleware)
 
 app.middleware("http")(auth_middleware)
 app.middleware("http")(analytics_middleware)
 
-app.add_middleware(GZipMiddleware, minimum_size=1000, compresslevel=5)
+app.add_middleware(
+    StreamingPassthroughMiddleware,
+    paths=("/services/invoke/", "/api/services/invoke/"),
+)
 
+app.add_middleware(
+    ConditionalGZipMiddleware,
+    excluded_prefixes=("/services/invoke/", "/api/services/invoke/"),
+    minimum_size=1000,
+    compresslevel=5,
+)
+
+# Added right before SuperTokens => sits inside it: marks the requests it lets through.
+app.add_middleware(SuperTokensPassedMarker)
 app.add_middleware(get_supertokens_middleware())
 # Added right after SuperTokens => wraps it, inside CORS, so rejections keep CORS headers.
 app.add_middleware(SuperTokensHTTPExceptionMiddleware)
+# Inside CORS, outside the rest: a path or query string that cannot be a real address
+# stops here, before authentication and routing.
+app.add_middleware(RequestTextGuardMiddleware)
 
 
 def _cors_origins(web_url: str) -> list[str]:
@@ -734,6 +771,11 @@ app.add_middleware(
 # The middleware resolves trailing slashes against the route table instead, so no redirect
 # is emitted: Starlette's would be built from the post-strip path and lose the /api prefix.
 app.router.redirect_slashes = False
+
+# Inside the prefix strip, which copies the scope: the router and the auth middleware
+# write the route and the request state into the scope this middleware reads.
+if env.agenta.logging.access_enabled:
+    app.add_middleware(AccessLogMiddleware)
 
 # Added last => outermost: normalizes the path before auth/routing see it.
 _ROUTED_APP = app
@@ -1775,6 +1817,15 @@ agent_template_loader = AgentTemplateLoader(
     session_starts_service=session_starts_service,
     attachments_service=session_attachments_service,
 )
+agent_template_exporter = AgentTemplateExporter(
+    workflows_service=workflows_service,
+    triggers_service=triggers_service,
+    mcp_service=mcp_gateway_service,
+    connections_service=connections_service,
+    mounts_service=mounts_service,
+    package_parser=agent_template_parser,
+)
+tools.agent_template_exporter = agent_template_exporter
 agent_templates = AgentTemplatesRouter(
     loader=agent_template_loader,
     catalog=AgentTemplateCatalog(catalog_path=agent_template_catalog_path),
@@ -1782,6 +1833,7 @@ agent_templates = AgentTemplatesRouter(
         source_resolver=agent_template_sources,
         package_parser=agent_template_parser,
     ),
+    exporter=agent_template_exporter,
 )
 workflows_service.set_session_continuation_resumer(
     session_commands_service.resume_recoverable_continuation
@@ -2261,8 +2313,9 @@ app.include_router(
 )
 
 app.include_router(
-    router=triggers.admin_router,
+    router=triggers.maintenance_router,
     prefix="/admin/triggers",
+    dependencies=[Depends(require_admin)],
     tags=["Triggers", "Admin"],
     include_in_schema=False,
 )
@@ -2298,8 +2351,9 @@ app.include_router(
     include_in_schema=False,
 )
 app.include_router(
-    router=mcp_gateway_router.admin_router,
+    router=mcp_gateway_router.maintenance_router,
     prefix="/admin/gateways",
+    dependencies=[Depends(require_admin)],
     tags=["Gateway: MCP", "Admin"],
     include_in_schema=False,
 )
@@ -2312,8 +2366,9 @@ app.include_router(
 
 
 app.include_router(
-    router=evaluations.admin_router,
+    router=evaluations.maintenance_router,
     prefix="/admin/evaluations",
+    dependencies=[Depends(require_admin)],
     tags=["Evaluations", "Admin"],
     include_in_schema=False,
 )
@@ -2327,8 +2382,9 @@ app.include_router(
 )
 
 app.include_router(
-    router=telemetry.admin_router,
+    router=telemetry.maintenance_router,
     prefix="/admin/telemetry",
+    dependencies=[Depends(require_admin)],
     tags=["Instance", "Admin"],
     include_in_schema=False,
 )
@@ -2409,9 +2465,11 @@ app.include_router(
 )
 
 app.include_router(
-    router=platform_admin_accounts.router,
+    router=platform_admin_accounts.admin_router,
     prefix="/admin",
+    dependencies=[Depends(require_admin)],
     tags=["Admin"],
+    include_in_schema=False,
 )
 
 licenses = LicensesRouter()
@@ -2456,6 +2514,9 @@ async def store_jwks():
     """Public JWKS the object store's OIDC IAM fetches to verify our web-identity tokens."""
     from oss.src.core.store import webidentity
 
+    # Only the bundled store fetches this; other stores never trust our tokens.
+    if not env.store.signing_key:
+        raise HTTPException(status_code=404)
     return webidentity.jwks()
 
 
@@ -2464,6 +2525,13 @@ app.include_router(
     access_router.router,
     prefix="/access",
     tags=["Access"],
+)
+
+services_router = ServicesRouter(workflows_service=workflows_service)
+app.include_router(
+    services_router.router,
+    prefix="/services",
+    tags=["Services"],
 )
 
 app.include_router(
@@ -2503,6 +2571,20 @@ _t_mount_routers_done = time.perf_counter() - _t_mount_routers
 _startup(f"[STARTUP] Router mounting completed (+{_t_mount_routers_done:.3f}s)")
 
 app = ee.extend_app_schema(app)
+
+# THE PRIVATE PORT -------------------------------------------------------------
+
+private_app = PrivateApp()
+
+private_app.mount_admin_routes(platform_admin_accounts, "/admin")
+private_app.mount_maintenance_routes(triggers, "/admin/triggers")
+private_app.mount_maintenance_routes(mcp_gateway_router, "/admin/gateways")
+private_app.mount_maintenance_routes(evaluations, "/admin/evaluations")
+private_app.mount_maintenance_routes(telemetry, "/admin/telemetry")
+ee.mount_private_routes(private_app)
+
+# Added last => outermost: picks the public or the private app before anything else.
+app.add_middleware(ListenerDispatchMiddleware, private_app=private_app)
 
 _total_startup = time.perf_counter() - _startup_t0
 _startup(f"[STARTUP] module initialization completed in {_total_startup:.3f}s")

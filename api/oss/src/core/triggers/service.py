@@ -67,6 +67,7 @@ from oss.src.core.triggers.dtos import (
 from oss.src.core.triggers.exceptions import (
     AdapterError,
     ConnectionNotFoundError,
+    OwnerConfirmationRequired,
     ScheduleNotFoundError,
     SubscriptionNotFoundError,
     TriggerReferenceInvalid,
@@ -76,13 +77,16 @@ from oss.src.core.triggers.interfaces import TriggersDAOInterface
 from oss.src.core.triggers.registry import TriggersGatewayRegistry
 from oss.src.core.triggers.utils import (
     WebhookSecretResolver,
+    needs_owner_confirmation,
     purge_hidden_schedule,
+    resolve_trigger_target,
     log_hidden_schedule_purged,
     schedule_is_wakeup,
+    with_confirmed_revision,
 )
 from oss.src.core.shared.dtos import Reference, Windowing
 from oss.src.core.shared.exceptions import EntityCreationConflict
-from oss.src.core.workflows.dtos import AGENT_REFERENCE_KEYS
+from oss.src.core.workflows.dtos import AGENT_REFERENCE_KEYS, ResolvedTarget
 from oss.src.core.workflows.service import WorkflowsService
 
 
@@ -1066,6 +1070,70 @@ class TriggersService:
             return None
         return revision.workflow_id or revision.artifact_id
 
+    async def _current_target(
+        self, *, project_id: UUID, data: Any
+    ) -> Optional[ResolvedTarget]:
+        """The revision that a fire of the trigger would run now."""
+        references = getattr(data, "references", None)
+        selector = getattr(data, "selector", None)
+        return await resolve_trigger_target(
+            self.workflows_service,
+            project_id=project_id,
+            references=(
+                {
+                    key: ref.model_dump(mode="json", exclude_none=True)
+                    for key, ref in references.items()
+                }
+                if references
+                else None
+            ),
+            selector=(
+                selector.model_dump(mode="json", exclude_none=True)
+                if selector is not None
+                else None
+            ),
+        )
+
+    async def _confirmed_meta(self, *, project_id: UUID, trigger: Any):
+        """The trigger's meta with the revision it would run now as the one its owner
+        confirmed. A save makes its caller the owner, so the save confirms."""
+        target = await self._current_target(project_id=project_id, data=trigger.data)
+        return with_confirmed_revision(
+            trigger.meta, target.revision_id if target is not None else None
+        )
+
+    async def _resumed_trigger_meta(
+        self,
+        *,
+        project_id: UUID,
+        user_id: UUID,
+        trigger: Any,
+        envelope: RunEnvelope,
+    ):
+        """The meta of a trigger that `user_id` turns on again. The owner's start
+        confirms the revision it would run now; a start by anyone else is refused
+        while that revision waits for the owner's confirmation."""
+        meta = _resumed_meta(trigger.meta)
+        target = await self._current_target(project_id=project_id, data=trigger.data)
+        if target is None:
+            return meta
+        owner_id = await get_access_service().acting_user_id(
+            authority=envelope.authority
+        )
+        if owner_id is not None and user_id == owner_id:
+            return with_confirmed_revision(meta, target.revision_id)
+        if needs_owner_confirmation(
+            owner_id=owner_id, meta=trigger.meta, target=target
+        ):
+            log.info(
+                "[triggers] start refused: the revision waits for the owner",
+                trigger_id=str(trigger.id),
+                project_id=str(project_id),
+                caller_id=str(user_id),
+            )
+            raise OwnerConfirmationRequired()
+        return meta
+
     async def create_subscription(
         self,
         *,
@@ -1088,6 +1156,10 @@ class TriggersService:
                 project_id=project_id,
                 references=subscription.data.references,
             )
+
+        subscription.meta = await self._confirmed_meta(
+            project_id=project_id, trigger=subscription
+        )
 
         connection = await self._require_connection(
             project_id=project_id,
@@ -1274,6 +1346,9 @@ class TriggersService:
                 project_id=project_id,
                 references=subscription.data.references,
             )
+        subscription.meta = await self._confirmed_meta(
+            project_id=project_id, trigger=subscription
+        )
 
         target_changed = (
             subscription.connection_id != existing.connection_id
@@ -1571,6 +1646,14 @@ class TriggersService:
             await self._check_needs_setup(
                 project_id=project_id, trigger=existing, envelope=envelope
             )
+            meta = await self._resumed_trigger_meta(
+                project_id=project_id,
+                user_id=user_id,
+                trigger=existing,
+                envelope=envelope,
+            )
+        else:
+            meta = existing.meta
 
         edit = TriggerSubscriptionEdit(
             id=existing.id,
@@ -1578,7 +1661,7 @@ class TriggersService:
             name=existing.name,
             description=existing.description,
             tags=existing.tags,
-            meta=_resumed_meta(existing.meta) if is_active else existing.meta,
+            meta=meta,
             data=existing.data,
             flags=existing.flags.model_copy(update={"is_active": is_active}),
         )
@@ -1888,6 +1971,9 @@ class TriggersService:
             project_id=project_id,
             references=schedule.data.references,
         )
+        schedule.meta = await self._confirmed_meta(
+            project_id=project_id, trigger=schedule
+        )
 
         return await self.dao.create_schedule(
             project_id=project_id,
@@ -1961,6 +2047,9 @@ class TriggersService:
             project_id=project_id,
             references=schedule.data.references,
         )
+        schedule.meta = await self._confirmed_meta(
+            project_id=project_id, trigger=schedule
+        )
 
         # The target agent follows the edited references.
         return await self.dao.edit_schedule(
@@ -2020,6 +2109,12 @@ class TriggersService:
             raise ValueError("The session input's request must not carry on_busy.")
 
         envelope = _schedule_envelope(run_envelope, schedule_id=schedule_id)
+        target = await resolve_trigger_target(
+            self.workflows_service,
+            project_id=project_id,
+            references=request.references,
+            selector=request.selector,
+        )
         data = TriggerScheduleData(
             event_key=event_key,
             run_at=run_at,
@@ -2035,6 +2130,9 @@ class TriggersService:
             schedule=TriggerScheduleCreate(
                 data=data,
                 flags=TriggerScheduleFlags(is_active=True, is_hidden=True),
+                meta=with_confirmed_revision(
+                    None, target.revision_id if target is not None else None
+                ),
             ),
             principal=envelope.authority.principal,
             run_envelope=envelope,
@@ -2057,16 +2155,22 @@ class TriggersService:
         text: str,
         set_by: TriggerScheduleSetBy,
         run_envelope: RunEnvelope,
+        references: Optional[Dict[str, Any]] = None,
     ) -> TriggerSchedule:
         """Create a visible one-time wake-up schedule with the given id that sends
         `text` into the existing session `session_id` at `run_at` (rounded up to the
         minute), as an input of kind `wakeup`. The stored request has no references:
         the fire takes them from the target session and puts the prefix line in front
         of the message. It runs with `run_envelope` as `create_session_schedule` does.
-        A repeat with the same id creates nothing and returns the first schedule."""
+        `references` are the calling turn's when the wake-up goes into the calling
+        session: the revision they name is the one the wake-up may run. A repeat with the same id creates nothing and returns
+        the first schedule."""
         if run_envelope.authority.project_id != project_id:
             raise ValueError("The run envelope belongs to another project.")
         envelope = _schedule_envelope(run_envelope, schedule_id=schedule_id)
+        target = await resolve_trigger_target(
+            self.workflows_service, project_id=project_id, references=references
+        )
         data = TriggerScheduleData(
             event_key=WAKEUP_EVENT_KEY,
             run_at=run_at,
@@ -2091,6 +2195,9 @@ class TriggersService:
             schedule=TriggerScheduleCreate(
                 data=data,
                 flags=TriggerScheduleFlags(is_active=True, is_hidden=False),
+                meta=with_confirmed_revision(
+                    None, target.revision_id if target is not None else None
+                ),
             ),
             principal=envelope.authority.principal,
             run_envelope=envelope,
@@ -2164,13 +2271,21 @@ class TriggersService:
             await self._check_needs_setup(
                 project_id=project_id, trigger=existing, envelope=envelope
             )
+            meta = await self._resumed_trigger_meta(
+                project_id=project_id,
+                user_id=user_id,
+                trigger=existing,
+                envelope=envelope,
+            )
+        else:
+            meta = existing.meta
 
         edit = TriggerScheduleEdit(
             id=existing.id,
             name=existing.name,
             description=existing.description,
             tags=existing.tags,
-            meta=_resumed_meta(existing.meta) if is_active else existing.meta,
+            meta=meta,
             data=existing.data,
             flags=existing.flags.model_copy(update={"is_active": is_active}),
         )

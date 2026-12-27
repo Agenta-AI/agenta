@@ -175,6 +175,7 @@ async def test_small_clock_skew_still_authenticates(log):
 @pytest.mark.asyncio
 async def test_signed_token_records_exact_issued_at_lifetime(log):
     token = await auth.sign_secret_token(
+        run_deadline_at=None,
         user_id=U,
         project_id=P,
         organization_id=O,
@@ -202,7 +203,9 @@ async def test_intentional_http_exception_survives_verification(log, monkeypatch
     monkeypatch.setattr(auth, "decode", reject)
 
     with pytest.raises(HTTPException) as raised:
-        await auth.verify_secret_token(request=_request(), secret_token="unused")
+        await auth.verify_secret_token(
+            request=_request(), secret_token=_token(expires_in_seconds=60)
+        )
 
     assert raised.value is expected
 
@@ -215,7 +218,9 @@ async def test_unexpected_verification_error_stays_internal(log, monkeypatch):
     monkeypatch.setattr(auth, "decode", fail)
 
     with pytest.raises(InternalServerErrorException) as raised:
-        await auth.verify_secret_token(request=_request(), secret_token="unused")
+        await auth.verify_secret_token(
+            request=_request(), secret_token=_token(expires_in_seconds=60)
+        )
 
     assert raised.value.status_code == 500
 
@@ -307,6 +312,7 @@ async def test_sign_secret_token_refuses_placeholder_or_empty_key(monkeypatch, b
 
     with pytest.raises(InternalServerErrorException):
         await auth.sign_secret_token(
+            run_deadline_at=None,
             user_id=U,
             project_id=P,
             organization_id=O,

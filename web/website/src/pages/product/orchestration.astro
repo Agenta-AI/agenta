@@ -1,0 +1,72 @@
+---
+import Site from "../../layouts/Site.astro";
+import "../../styles/landing/tokens.css";
+import "../../styles/landing/base.css";
+import "../../styles/landing/control.css";
+import OrchestrationHero from "../../components/product/orchestration/OrchestrationHero.astro";
+import Problem from "../../components/product/orchestration/Problem.astro";
+import Efficiency from "../../components/product/orchestration/Efficiency.astro";
+import Infrastructure from "../../components/product/orchestration/Infrastructure.astro";
+import PersonalAgents from "../../components/product/orchestration/PersonalAgents.astro";
+import Safety from "../../components/product/orchestration/Safety.astro";
+import OrchestrationFaq from "../../components/product/orchestration/OrchestrationFaq.astro";
+import { ORCHESTRATION_FAQS, SELF_HOST, START_FREE } from "../../lib/productOrchestration";
+import "../../styles/landing/responsive.css";
+import "../../styles/product/product.css";
+import "../../styles/figures.css";
+import "../../styles/product/orchestration.css";
+
+const title = "AI Agent Orchestration: Scale Agents Safely | Agenta";
+const description =
+  "Build and scale an agent force on your own infrastructure. Shared access control, serverless sandboxes, multi-agent crews, and MIT open source.";
+const url = new URL("/product/orchestration", Astro.site).toString();
+
+const jsonLd = [
+  {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    mainEntity: ORCHESTRATION_FAQS.map(({ question, answer }) => ({
+      "@type": "Question",
+      name: question,
+      acceptedAnswer: { "@type": "Answer", text: answer },
+    })),
+  },
+  {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: [
+      { "@type": "ListItem", position: 1, name: "Home", item: new URL("/", Astro.site).toString() },
+      { "@type": "ListItem", position: 2, name: "Product" },
+      { "@type": "ListItem", position: 3, name: "Agent orchestration", item: url },
+    ],
+  },
+];
+---
+
+<Site
+  cta={{
+    eyebrow: "MIT open source · SOC 2 Type II cloud",
+    title: "Deploy your agent force on infrastructure you own.",
+    body: "Skip the months of custom plumbing. Start free on Agenta Cloud or deploy MIT-licensed Agenta on your servers.",
+    primaryLabel: "Start free",
+    primaryHref: START_FREE,
+    secondaryLabel: "Self-host Agenta",
+    secondaryHref: SELF_HOST,
+  }}
+  title={title}
+  description={description}
+>
+  <Fragment slot="head">
+    <script type="application/ld+json" is:inline set:html={JSON.stringify(jsonLd)} />
+  </Fragment>
+
+  <div class="lp pp por">
+    <OrchestrationHero />
+    <Problem />
+    <Efficiency />
+    <Infrastructure />
+    <PersonalAgents />
+    <Safety />
+    <OrchestrationFaq />
+  </div>
+</Site>

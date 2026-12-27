@@ -17,6 +17,8 @@ from uuid import uuid4, uuid5, NAMESPACE_DNS
 
 import jwt
 import pytest
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import rsa
 
 from oss.src.core.mounts.dtos import Mount, MountCreate
 from oss.src.core.mounts.service import (
@@ -25,12 +27,33 @@ from oss.src.core.mounts.service import (
     _SESSION_CWD_NAME,
 )
 from oss.src.core.mounts.types import MountStorageUnavailable
+from oss.src.core.store import webidentity
+from oss.src.utils.env import env
 
 
 _MOUNTS_NAMESPACE = uuid5(uuid5(NAMESPACE_DNS, "agenta"), "mounts")
 _BUCKET = "agenta-test"
 _MASTER_KEY = "MASTER-ACCESS"
 _MASTER_SECRET = "MASTER-SECRET"
+
+
+@pytest.fixture(scope="module")
+def _store_jwt_pem() -> str:
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    return key.private_bytes(
+        encoding=serialization.Encoding.PEM,
+        format=serialization.PrivateFormat.PKCS8,
+        encryption_algorithm=serialization.NoEncryption(),
+    ).decode()
+
+
+@pytest.fixture(autouse=True)
+def _store_jwt_key(monkeypatch, _store_jwt_pem):
+    """The bundled store has no built-in signing key, so each test sets its own."""
+    monkeypatch.setattr(env.store, "jwt_private_key", _store_jwt_pem)
+    webidentity._private_key.cache_clear()
+    yield
+    webidentity._private_key.cache_clear()
 
 
 # ---------------------------------------------------------------------------
@@ -290,6 +313,36 @@ class TestStoragePolicyScope:
             for r in resources
         )
 
+    @pytest.mark.parametrize("read_only", [False, True])
+    async def test_bucket_level_grants_are_only_the_region_preflight(self, read_only):
+        """Every bucket-level action is either narrowed to the mount prefix or is the region
+        preflight. Multipart upload listing takes no prefix condition, so it is not granted."""
+        from json import loads
+
+        from oss.src.core.store.storage import ObjectStore
+
+        storage = ObjectStore(
+            endpoint_url="http://seaweedfs:8333",
+            access_key=_MASTER_KEY,
+            secret_key=_MASTER_SECRET,
+        )
+        prefix = f"mounts/{uuid4()}/{uuid4()}"
+        policy = loads(
+            storage._scope_policy(bucket=_BUCKET, prefix=prefix, read_only=read_only)
+        )
+
+        bucket_wide = {
+            action
+            for stmt in policy["Statement"]
+            if stmt["Resource"] == [f"arn:aws:s3:::{_BUCKET}"]
+            and "Condition" not in stmt
+            for action in stmt["Action"]
+        }
+        actions = {action for stmt in policy["Statement"] for action in stmt["Action"]}
+        assert bucket_wide == {"s3:GetBucketLocation"}
+        assert "s3:ListBucketMultipartUploads" not in actions
+        assert not any("*" in action for action in actions)
+
     async def test_read_only_policy_grants_no_write_or_delete(self):
         from json import loads
 
@@ -309,7 +362,6 @@ class TestStoragePolicyScope:
             "s3:GetObject",
             "s3:GetObjectAttributes",
             "s3:GetBucketLocation",
-            "s3:ListBucketMultipartUploads",
             "s3:ListBucket",
         }
         objects = next(s for s in policy["Statement"] if s["Sid"] == "ObjRO")

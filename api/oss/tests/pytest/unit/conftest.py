@@ -1,8 +1,44 @@
+import atexit
 import os
+import re
+import shutil
+import tempfile
+from pathlib import Path
 
 import pytest
 
-from oss.src.utils.env import env
+# Test modules that import entrypoints.routers at the top run the API start at
+# collection, before any fixture, and a test that starts the app in a new interpreter
+# reads the environment. Both need a core key. Not a real key.
+_TEST_CORE_KEY = "test-only-core-key-00000000"  # gitleaks:allow
+os.environ.setdefault("SUPERTOKENS_API_KEY", _TEST_CORE_KEY)
+
+
+# The same import reads the two legacy alembic files. Their default paths, and the
+# script_location inside them, are container paths. Point both at this checkout.
+_MIGRATIONS_DIR = (
+    Path(__file__).resolve().parents[4] / "ee/databases/postgres/migrations"
+)
+_ALEMBIC_DIR = Path(tempfile.mkdtemp(prefix="agenta-unit-alembic-"))
+atexit.register(shutil.rmtree, _ALEMBIC_DIR, ignore_errors=True)
+for _chain in ("core", "tracing"):
+    _source = _MIGRATIONS_DIR / _chain
+    _copy = _ALEMBIC_DIR / f"alembic-{_chain}.ini"
+    _copy.write_text(
+        re.sub(
+            r"(?m)^script_location = .*$",
+            f"script_location = {_source}",
+            (_source / "alembic.ini").read_text(),
+        )
+    )
+    os.environ.setdefault(f"ALEMBIC_CFG_PATH_{_chain.upper()}", str(_copy))
+
+from oss.src.utils.env import env  # noqa: E402
+
+if not (env.supertokens.api_key or "").strip():
+    env.supertokens.api_key = _TEST_CORE_KEY
+env.alembic.cfg_path_core = os.environ["ALEMBIC_CFG_PATH_CORE"]
+env.alembic.cfg_path_tracing = os.environ["ALEMBIC_CFG_PATH_TRACING"]
 
 
 def pytest_collection_modifyitems(config, items):
@@ -28,6 +64,32 @@ def _disable_caching(monkeypatch):
     GET+SET+FLUSH = ~15s). Flip the flag off so the cache layer no-ops.
     """
     monkeypatch.setattr(env.agenta.api.caching, "enabled", False, raising=False)
+
+
+@pytest.fixture(autouse=True)
+def _supertokens_core_key(monkeypatch):
+    """The API does not start without a SuperTokens core key, and tests that import
+    entrypoints.routers run that start. Give them a test key; tests of the check set
+    their own value."""
+    monkeypatch.setattr(
+        env.supertokens,
+        "api_key",
+        _TEST_CORE_KEY,
+    )
+
+
+@pytest.fixture
+def supertokens_initialized():
+    """For tests that send requests through the real app. Its SuperTokens middleware
+    needs the SDK initialised, and another test in the same process may have reset it."""
+    from supertokens_python import Supertokens
+
+    from oss.src.core.auth.supertokens.config import init_supertokens
+
+    try:
+        Supertokens.get_instance()
+    except Exception:  # pylint: disable=broad-exception-caught
+        init_supertokens()
 
 
 @pytest.fixture(autouse=True)
@@ -128,3 +190,12 @@ def _allow_resource_checks(request, monkeypatch):
         _write_allowed,
         raising=False,
     )
+
+
+@pytest.fixture(autouse=True)
+def _disable_auth_total_limits(monkeypatch):
+    """The sign-in tests that are not about the limits over all client IPs run
+    without them: those limits count in Redis, which the unit env does not have, and
+    the sign-up limits refuse when Redis does not answer. The tests of these limits
+    turn them on."""
+    monkeypatch.setattr(env.agenta.auth_total_limit, "enabled", False)

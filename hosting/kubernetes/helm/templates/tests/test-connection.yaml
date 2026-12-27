@@ -9,6 +9,7 @@ metadata:
   annotations:
     helm.sh/hook: test
 spec:
+  enableServiceLinks: false
   restartPolicy: Never
   containers:
     {{- if $apiEnabled }}

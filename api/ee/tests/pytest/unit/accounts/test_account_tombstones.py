@@ -3,6 +3,7 @@
 read by the signup hook (``ee.src.core.organizations.service.provision_signup_subscription``)
 so a deleted email that returns gets no free credits."""
 
+import asyncio
 import hashlib
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
@@ -40,9 +41,14 @@ from ee.src.core.wallets.grants import (
 )
 from ee.src.core.wallets.service import WalletsService
 from ee.tests.pytest.utils.wallets.fakes import FakeWalletsDAO
-from oss.src.core.accounts.dtos import AdminAccountsDelete, AdminAccountsDeleteTarget
+from oss.src.core.accounts.dtos import (
+    AdminAccountsDelete,
+    AdminAccountsDeleteTarget,
+    AdminSimpleAccountsDelete,
+)
 from oss.src.core.accounts.errors import AccountTombstoneError
 from oss.src.core.accounts.service import PlatformAdminAccountsService
+from oss.src.routers import user_profile
 from oss.src.utils.env import env
 
 USER_ID = UUID("00000000-0000-0000-0000-0000000000a1")
@@ -357,6 +363,90 @@ async def test_self_service_deletion_keeps_the_tombstone_once_the_login_is_gone(
         await PlatformAdminAccountsService().delete_own_account(user_id=str(USER_ID))
 
     assert len(tombstones.rows) == 1
+
+
+async def test_a_cancelled_request_does_not_stop_a_started_account_deletion(
+    deletion, monkeypatch
+):
+    _, calls = deletion
+    login_deleted, resume = asyncio.Event(), asyncio.Event()
+
+    async def _delete_login(self, *, uid, email):
+        calls.append(("supertokens", uid))
+        login_deleted.set()
+        await resume.wait()
+
+    async def _interactive(request):
+        return True
+
+    async def _invalidate(**kwargs):
+        calls.append(("invalidate", kwargs["namespace"]))
+
+    monkeypatch.setattr(
+        PlatformAdminAccountsService, "_delete_supertokens_user", _delete_login
+    )
+    monkeypatch.setattr(user_profile, "invalidate_cache", _invalidate)
+    monkeypatch.setattr(user_profile, "require_person_principal", lambda request: None)
+    monkeypatch.setattr(user_profile, "is_interactive_session", _interactive)
+
+    request = asyncio.create_task(
+        user_profile.delete_user_account(
+            SimpleNamespace(
+                state=SimpleNamespace(user_id=str(USER_ID), project_id="project")
+            )
+        )
+    )
+    await asyncio.wait_for(login_deleted.wait(), timeout=5)
+    request.cancel()
+    await asyncio.sleep(0)
+    assert not request.done()
+    assert "cascade" not in [call[0] for call in calls]
+
+    resume.set()
+    with pytest.raises(asyncio.CancelledError):
+        await asyncio.wait_for(request, timeout=5)
+    assert ("cascade", USER_ID) in calls
+    assert calls[-1] == ("invalidate", "user_profile")
+
+
+async def test_a_simple_batch_can_be_repeated_after_it_failed_partway(
+    deletion, monkeypatch
+):
+    other = UUID("00000000-0000-0000-0000-0000000000a2")
+    present = {USER_ID, other}
+    failures = [None, RuntimeError("database down"), None]
+
+    async def _user(uid):
+        if uid in present:
+            return SimpleNamespace(id=uid, uid="st-user", email=EMAIL)
+        return None
+
+    async def _cascade(uid):
+        failure = failures.pop(0)
+        if failure:
+            raise failure
+        present.remove(uid)
+        return []
+
+    monkeypatch.setattr(accounts_service_module, "_db_get_user_by_id", _user)
+    monkeypatch.setattr(
+        accounts_service_module, "_db_delete_user_with_cascade", _cascade
+    )
+    batch = AdminSimpleAccountsDelete(
+        accounts={
+            "first": {"user": {"id": str(USER_ID)}},
+            "second": {"user": {"id": str(other)}},
+        },
+        dry_run=False,
+        confirm="delete",
+    )
+
+    with pytest.raises(RuntimeError):
+        await PlatformAdminAccountsService().delete_simple_accounts(dto=batch)
+    assert present == {other}
+
+    await PlatformAdminAccountsService().delete_simple_accounts(dto=batch)
+    assert present == set()
 
 
 async def test_admin_deletion_writes_the_tombstone_before_the_cascade(deletion):

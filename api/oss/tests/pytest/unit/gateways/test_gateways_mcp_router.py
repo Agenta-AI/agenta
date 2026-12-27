@@ -123,7 +123,9 @@ class MockMCPGatewayService:
         self.delete_raises = None
         self.url_secret_return = "test-key-one"
 
-    async def create_endpoint(self, *, project_id, user_id, endpoint):
+    async def create_endpoint(
+        self, *, project_id, user_id, scope, can_view_secrets, endpoint
+    ):
         self.calls.append("create_endpoint")
         return self.create_return
 
@@ -139,7 +141,16 @@ class MockMCPGatewayService:
         self.calls.append("fetch_endpoint")
         return self.fetch_return
 
-    async def edit_endpoint(self, *, organization_id, project_id, user_id, endpoint):
+    async def edit_endpoint(
+        self,
+        *,
+        organization_id,
+        project_id,
+        user_id,
+        scope,
+        can_view_secrets,
+        endpoint,
+    ):
         self.calls.append("edit_endpoint")
         return self.edit_return
 
@@ -176,7 +187,7 @@ class MockMCPGatewayService:
             raise self.delete_raises
         return self.delete_return
 
-    async def probe_secret_value(self, *, scope, secret_id):
+    async def probe_secret_value(self, *, scope, secret_id, url, can_view_secrets):
         self.calls.append("probe_secret_value")
         return self.url_secret_return
 
@@ -1407,7 +1418,9 @@ def test_a_duplicate_display_name_is_refused_as_a_conflict(client, service, allo
     from oss.src.core.gateways.mcps.types import MCPConnectionNameTakenError
 
     class _Refusing(MockMCPGatewayService):
-        async def create_endpoint(self, *, project_id, user_id, endpoint):
+        async def create_endpoint(
+            self, *, project_id, user_id, scope, can_view_secrets, endpoint
+        ):
             raise MCPConnectionNameTakenError(name="Acme", conflicting_slug="acme-work")
 
     refusing = _Refusing()
@@ -1821,3 +1834,95 @@ async def test_mcp_mint_copies_the_run_envelope(router, signer, allow):
         ),
     )
     assert signer.await_args.kwargs["envelope"] == envelope
+
+
+def test_a_probe_refused_a_saved_secret_sends_nothing(
+    probe_client, service, probe, allow
+):
+    """The probe reads a saved secret only for an address the caller may send it to;
+    the refusal is a 400 the connect sheet shows, and nothing is sent."""
+    from oss.src.core.gateways.secret_destinations import SecretDestinationError
+
+    async def _refuse(**kwargs):
+        raise SecretDestinationError()
+
+    service.probe_secret_value = _refuse
+
+    response = probe_client.post(
+        "/endpoints/probe",
+        json={
+            "url": _SERVER_URL,
+            "secret_id": _A_FIXED_ID,
+            "credential_binding": {"kind": "header", "name": "Authorization"},
+        },
+    )
+
+    assert response.status_code == 400, response.text
+    assert response.json()["detail"]["code"] == "secret_destination_not_allowed"
+    assert probe.probed == []
+
+
+@pytest.mark.parametrize("can_view_secrets", [True, False])
+def test_endpoint_writes_say_whether_the_caller_may_view_secrets(
+    client, service, monkeypatch, can_view_secrets
+):
+    async def _access(*, user_uid, project_id, permission):
+        if permission == Permission.VIEW_SECRET:
+            return can_view_secrets
+        return True
+
+    monkeypatch.setattr(
+        "oss.src.apis.fastapi.gateways.mcps.router.check_action_access", _access
+    )
+    seen = []
+
+    async def _create(*, project_id, user_id, scope, can_view_secrets, endpoint):
+        seen.append((scope, can_view_secrets))
+        return _endpoint(uuid4())
+
+    service.create_endpoint = _create
+
+    client.post(
+        "/endpoints/",
+        json={
+            "endpoint": {
+                "name": "Acme",
+                "auth_mode": "none",
+                "data": {"route": {"base_url": _SERVER_URL}},
+            }
+        },
+    )
+
+    assert seen == [(FIXED_SCOPE, can_view_secrets)]
+
+
+@pytest.mark.parametrize("can_view_secrets", [True, False])
+def test_the_probe_says_whether_the_caller_may_view_secrets(
+    probe_client, service, monkeypatch, can_view_secrets
+):
+    async def _access(*, user_uid, project_id, permission):
+        if permission == Permission.VIEW_SECRET:
+            return can_view_secrets
+        return True
+
+    monkeypatch.setattr(
+        "oss.src.apis.fastapi.gateways.mcps.router.check_action_access", _access
+    )
+    seen = []
+
+    async def _value(*, scope, secret_id, url, can_view_secrets):
+        seen.append((url, can_view_secrets))
+        return "test-key-one"
+
+    service.probe_secret_value = _value
+
+    probe_client.post(
+        "/endpoints/probe",
+        json={
+            "url": _SERVER_URL,
+            "secret_id": _A_FIXED_ID,
+            "credential_binding": {"kind": "header", "name": "Authorization"},
+        },
+    )
+
+    assert seen == [(_SERVER_URL, can_view_secrets)]

@@ -12,6 +12,7 @@ import {
   inheritableProviderEnvVars,
   KNOWN_SANDBOX_ENV_VARS,
   KNOWN_PROVIDER_ENV_VARS,
+  RUNNER_SECRET_ENV_VARS,
 } from "../../src/engines/sandbox_agent/daemon.ts";
 
 const touched = [
@@ -26,6 +27,7 @@ const touched = [
   "DAYTONA_API_KEY",
   "AGENTA_RUNNER_INHERIT_ALL_PROVIDER_KEYS",
   "AGENTA_RUNNER_DAYTONA_API_KEY",
+  "AGENTA_RUNNER_TOKEN",
   // Every var the clear-inventory test touches is the full known provider inventory plus the
   // cloud groups, so the afterEach restores them all.
   ...KNOWN_PROVIDER_ENV_VARS,
@@ -260,6 +262,15 @@ describe("buildDaemonEnv", () => {
           `${key} must be force-blanked, not merely absent`,
         );
       }
+    }
+  });
+
+  it("force-blanks the runner token on every run, so a local agent shell does not inherit it", () => {
+    process.env.AGENTA_RUNNER_TOKEN = "runner-token-should-not-leak";
+    assert.ok(RUNNER_SECRET_ENV_VARS.includes("AGENTA_RUNNER_TOKEN"));
+    for (const opts of [{}, { clearProviderEnv: true }]) {
+      const env = buildDaemonEnv("pi", opts);
+      assert.equal(env.AGENTA_RUNNER_TOKEN, "");
     }
   });
 });

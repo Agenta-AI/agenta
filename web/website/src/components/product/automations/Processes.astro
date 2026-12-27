@@ -1,0 +1,66 @@
+---
+// "Use cases": one process board per business process (product.css: .pp-sys, as on the
+// Agent builder page), picked with the blog's CategoryFilter pills (.pp-pills). The
+// island flips [data-filter] on #pa-proc; the rules below hide the other boards. The
+// boards share one grid cell, so switching never moves the page. Without JavaScript the
+// first board shows.
+import Badge from "../../Badge.astro";
+import CategoryFilter from "../../CategoryFilter.tsx";
+import { PROCESSES } from "../../../lib/productAutomations";
+
+const names = PROCESSES.map((p) => p.name);
+const css = names
+  .map(
+    (n) =>
+      `#pa-proc[data-filter=${JSON.stringify(n)}] > .pa-proc-b:not([data-category=${JSON.stringify(n)}]){visibility:hidden}` +
+      `@media (max-width:860px){#pa-proc[data-filter=${JSON.stringify(n)}] > .pa-proc-b:not([data-category=${JSON.stringify(n)}]){display:none}}`,
+  )
+  .join("\n");
+---
+
+<section class="nsec pa-cases" data-screen-label="Use cases">
+  <header class="nhd">
+    <Badge>Use cases</Badge>
+    <h2>Automate end-to-end processes across back office and GTM.</h2>
+    <p class="pp-sub">
+      Trigger one agent for a focused job or a multi-agent system for an entire process.
+    </p>
+  </header>
+  <div class="pp-pills">
+    <CategoryFilter
+      categories={names}
+      targetId="pa-proc"
+      label="Business processes"
+      idPrefix="pa-proc"
+      client:visible
+    />
+  </div>
+  <div id="pa-proc" class="pa-procs" data-filter={names[0]}>
+    {
+      PROCESSES.map((p, i) => (
+        <div
+          class="fg fg-tray pa-proc-b"
+          data-category={p.name}
+          role="tabpanel"
+          id={`pa-proc-panel-${i}`}
+          aria-labelledby={`pa-proc-tab-${i}`}
+        >
+          <div class="fg-tray-h">
+            <h3>{p.name}</h3>
+            <span class="fg-lbl">{p.starts}</span>
+          </div>
+          <ol class="fg-flow">
+            {p.steps.map((s) => (
+              <li class="fg-card">
+                <b>{s.name}</b>
+                <p>{s.desc}</p>
+                {s.approval && <span class="fg-pill">Asks for approval</span>}
+              </li>
+            ))}
+          </ol>
+        </div>
+      ))
+    }
+  </div>
+  <style set:html={css}></style>
+</section>

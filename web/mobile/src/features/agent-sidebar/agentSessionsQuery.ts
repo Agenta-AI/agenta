@@ -4,7 +4,11 @@ import {
     type SessionListFilters,
     type SessionStream,
 } from "@agenta/entities/session"
-import {sidebarSessionRequestFilters, type SidebarSessionFilters} from "@agenta/navigation"
+import {
+    MAX_SESSION_QUERY_LIMIT,
+    sidebarSessionRequestFilters,
+    type SidebarSessionFilters,
+} from "@agenta/navigation"
 
 /** What the agent sidebar's filter menu narrows the list by: server predicates only. */
 type AgentSessionsNarrowing = Pick<
@@ -139,7 +143,9 @@ export const agentSessionsQuery = (
         projectId,
         agentId,
         includeTotal: true,
-        limit,
+        // The pinned read asks for one row per pin, up to 500 ids. The server answers 422 above
+        // a page of 200, which failed the whole Pinned group instead of showing 200 of them.
+        limit: Math.min(limit, MAX_SESSION_QUERY_LIMIT),
         ...narrowing,
     })
     return {

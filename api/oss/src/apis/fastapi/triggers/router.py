@@ -50,6 +50,7 @@ from oss.src.apis.fastapi.triggers.models import (
 from oss.src.core.triggers.exceptions import (
     AdapterError,
     ConnectionNotFoundError,
+    OwnerConfirmationRequired,
     ProviderNotConfiguredError,
     ProviderNotFoundError,
     ScheduleNotFoundError,
@@ -202,6 +203,21 @@ def _resume_refused(refusal, *, project_id) -> HTTPException:
     )
 
 
+def _owner_confirmation_required(refusal: OwnerConfirmationRequired) -> HTTPException:
+    return HTTPException(
+        status_code=403,
+        detail=AgentError(
+            code="owner_confirmation_required",
+            message=refusal.message,
+            retryable=False,
+            next_step=(
+                "Ask the trigger's owner to turn it on. Saving the trigger makes you "
+                "its owner, and it then runs as you."
+            ),
+        ).model_dump(exclude_none=True),
+    )
+
+
 class TriggersRouter:
     def __init__(
         self,
@@ -220,6 +236,7 @@ class TriggersRouter:
             self.ingest_composio_event,
             methods=["POST"],
             operation_id="ingest_composio_event",
+            include_in_schema=False,
             response_model=TriggerEventAck,
             status_code=status.HTTP_202_ACCEPTED,
         )
@@ -503,11 +520,12 @@ class TriggersRouter:
             status_code=status.HTTP_200_OK,
         )
 
-        # --- Trigger Schedules (admin) ---
+        # --- Trigger Schedules (maintenance) ---
         # The cron driver POSTs to /admin/triggers/schedules/refresh (mounted in
-        # entrypoints/routers.py under prefix /admin/triggers). No auth/entitlement.
-        self.admin_router = APIRouter()
-        self.admin_router.add_api_route(
+        # entrypoints/routers.py under prefix /admin/triggers). The mount checks the
+        # caller's key; the handler checks no entitlement.
+        self.maintenance_router = APIRouter()
+        self.maintenance_router.add_api_route(
             "/schedules/refresh",
             self.refresh_schedules,
             methods=["POST"],
@@ -1355,6 +1373,8 @@ class TriggersRouter:
             )
         except SubscriptionNotFoundError as e:
             raise HTTPException(status_code=404, detail=e.message) from e
+        except OwnerConfirmationRequired as refusal:
+            raise _owner_confirmation_required(refusal) from refusal
         except (AccessDenied, MissingPrincipal) as refusal:
             raise _resume_refused(
                 refusal, project_id=request.state.project_id
@@ -1595,6 +1615,8 @@ class TriggersRouter:
             )
         except ScheduleNotFoundError as e:
             raise HTTPException(status_code=404, detail=e.message) from e
+        except OwnerConfirmationRequired as refusal:
+            raise _owner_confirmation_required(refusal) from refusal
         except (AccessDenied, MissingPrincipal) as refusal:
             raise _resume_refused(
                 refusal, project_id=request.state.project_id

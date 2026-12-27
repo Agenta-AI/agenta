@@ -660,6 +660,8 @@ class DeltaResolution(BaseModel):
     """
 
     commit: WorkflowRevisionCommit
+    # The commit's data as a person may see it: header values masked, typed ones marked.
+    shown_data: WorkflowRevisionData
     head: Optional[WorkflowRevision] = None
     warnings: List[CommitWarning] = Field(default_factory=list)
 
@@ -694,6 +696,10 @@ class ResolvedTarget(BaseModel):
     artifact_id: UUID
     revision_id: UUID
     archived: bool = False
+    # The user who committed the revision. A static revision with no stored change
+    # is platform code: no author, and `is_static`.
+    author: Optional[UUID] = None
+    is_static: bool = False
 
 
 # The reference keys that name an agent: the `workflow` and `application` families, each

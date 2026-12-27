@@ -1,0 +1,374 @@
+/* Integrations product page (/product/integrations). Reuses the landing grid
+   (control.css), shared product layout (product.css), and designer figure kit
+   (figures.css). Scoped under .pin. */
+
+.pin .pi-white,
+.pin .pi-white .nc {
+  background-color: var(--lp-surface);
+}
+.pin .pi-grey,
+.pin .pi-grey .nc {
+  background-color: var(--lp-surface-3);
+}
+
+.pin .fg {
+  --fg-wire: color-mix(in srgb, var(--fg-ink) 26%, transparent);
+}
+.pin .fg-ic.ink {
+  background: var(--lp-ink-bg);
+  color: var(--lp-surface);
+  box-shadow: none;
+}
+.pin .fg-ic.sq {
+  background: var(--fg-card);
+}
+.pin .fg-h {
+  flex-wrap: wrap;
+}
+.pin .pi-h-sm {
+  margin-bottom: 8px;
+}
+.pin .pi-mono {
+  font: 400 13px / 18px var(--font-mono);
+}
+.pin .pi-mid {
+  justify-content: center;
+}
+.pin .pi-dim-card {
+  opacity: 0.65;
+}
+.pin .fg-li.pi-off {
+  color: var(--fg-sub);
+}
+.pin .tw-person {
+  display: block;
+  flex: none;
+}
+
+/* Wide split cell (1,000+ apps first card in Tool integrations) */
+.pin .nc.pi-wide {
+  grid-column: 1 / -1;
+}
+.pin .nc.pi-split {
+  display: grid;
+  grid-template-columns: minmax(0, 0.88fr) minmax(0, 1.12fr);
+  align-items: center;
+}
+.pin .nc.pi-split .ntx {
+  padding: 40px;
+}
+.pin .nc.pi-split .pp-vis {
+  padding: 36px 40px 36px 8px;
+}
+
+/* ── S0 Hero symmetrical hub ────────────────────────────────── */
+.pin .pi-hub-wrap {
+  width: min(1020px, 100%);
+  margin-top: 12px;
+}
+.pin .pi-hub {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 68px auto 68px minmax(0, 1fr);
+  align-items: stretch;
+  padding: 28px 24px;
+  border-radius: 20px;
+  background: var(--lp-surface-3);
+  box-shadow: inset 0 0 0 1px var(--lp-line);
+}
+.pin .pi-hub-col {
+  display: grid;
+  grid-template-rows: repeat(3, 1fr);
+  gap: 12px;
+}
+.pin .pi-hub-node {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--fg-card);
+  box-shadow: var(--fg-ring);
+  min-width: 0;
+}
+.pin .pi-hub-node > div:first-child {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.pin .pi-hub-node b {
+  font-size: 14px;
+  line-height: 19px;
+}
+.pin .pi-hub-icons {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+}
+.pin .pi-mini-ic {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  background: var(--lp-surface-3);
+  box-shadow: inset 0 0 0 1px var(--lp-line);
+  display: grid;
+  place-items: center;
+  flex: none;
+  color: var(--fg-ink);
+}
+.pin .pi-fan {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: visible;
+}
+.pin .pi-fan path {
+  fill: none;
+  stroke: var(--fg-wire);
+  stroke-width: 1.25;
+  vector-effect: non-scaling-stroke;
+}
+.pin .pi-hub-core {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 4px;
+}
+.pin .pi-core-box {
+  width: 72px;
+  height: 72px;
+  border-radius: 18px;
+  background: var(--fg-card);
+  box-shadow: var(--fg-lift);
+  display: grid;
+  place-items: center;
+  color: var(--fg-ink);
+}
+
+/* ── S1 Models: provider tray & aligned comparison table ────── */
+.pin .pi-prov-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.pin .pi-prov-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 12px;
+  background: var(--fg-card);
+  box-shadow: var(--fg-ring);
+}
+.pin .pi-prov-tile b {
+  font-size: 13.5px;
+  line-height: 18px;
+}
+.pin .pi-table {
+  grid-template-columns: minmax(0, 1.2fr) max-content max-content;
+  column-gap: 16px;
+  padding: 2px 0;
+}
+.pin .pi-table .on {
+  padding-left: 0;
+  font-weight: 500;
+  color: var(--fg-ink);
+}
+.pin .pi-table .on.ck {
+  position: relative;
+  padding-left: 20px;
+}
+.pin .pi-table .on.ck svg {
+  position: absolute;
+  left: 0;
+  top: 2px;
+}
+
+/* ── S2 Tool integrations: app filter grid & MCP figures ────── */
+.pin .pi-cat-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 6px 12px;
+}
+.pin .pi-cat-tab {
+  border: 0;
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 7px;
+  background: var(--fg-card);
+  box-shadow: var(--fg-ring);
+  color: var(--fg-sub);
+  font: 500 13px / 1 var(--font-sans);
+  cursor: pointer;
+}
+.pin .pi-cat-tab[aria-pressed="true"] {
+  background: var(--lp-ink-bg);
+  color: var(--lp-surface);
+  box-shadow: none;
+}
+.pin .pi-app-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.pin .pi-app-tile {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 10px 11px;
+  border-radius: 12px;
+  background: var(--fg-card);
+  box-shadow: var(--fg-ring);
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--fg-ink);
+  transition: opacity 150ms ease;
+}
+.pin .pi-app-tile.dim {
+  opacity: 0.28;
+}
+.pin .pi-app-ic {
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  color: var(--fg-ink);
+}
+.pin .pi-url-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--fg-tray);
+  margin-bottom: 14px;
+}
+.pin .pi-url-bar code {
+  font: 400 13px / 18px var(--font-mono);
+  color: var(--fg-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pin .pi-mcp-fan {
+  display: grid;
+  grid-template-columns: minmax(0, 0.95fr) 52px minmax(0, 1fr);
+  align-items: stretch;
+}
+.pin .pi-mcp-src {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+}
+.pin .pi-mcp-dest {
+  display: grid;
+  grid-template-rows: repeat(3, 1fr);
+  gap: 10px;
+}
+.pin .pi-mcp-agent {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 13px;
+  border-radius: 12px;
+  background: var(--fg-card);
+  box-shadow: var(--fg-ring);
+}
+.pin .pi-mcp-agent > div {
+  display: flex;
+  flex-direction: column;
+}
+
+/* ── S3 Access limits (dark band): stacked card & 2-agent split ── */
+.pin .pi-stack {
+  position: relative;
+  padding-top: 16px;
+}
+.pin .pi-stack-back {
+  position: absolute;
+  top: 0;
+  left: 14px;
+  right: 14px;
+  height: 54px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--fg-card) 72%, transparent);
+}
+.pin .pi-split2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.pin .pi-split2 .fg-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+/* Inline link inside dark band */
+.pin .ctlx .pp-more {
+  color: #ffffff;
+}
+
+/* ── Responsive ─────────────────────────────────────────────── */
+@media (max-width: 1020px) {
+  .pin .pi-hub {
+    grid-template-columns: minmax(0, 1fr) 36px auto 36px minmax(0, 1fr);
+    padding: 20px 16px;
+  }
+  .pin .pi-app-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 860px) {
+  .pin .nc.pi-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pin .nc.pi-split .ntx {
+    padding: 28px 20px 0;
+  }
+  .pin .nc.pi-split .pp-vis {
+    padding: 24px 20px 28px;
+  }
+  .pin .pi-hub {
+    grid-template-columns: 1fr;
+    gap: 14px;
+    padding: 18px 14px;
+  }
+  .pin .fg .pi-fan {
+    display: none;
+  }
+  .pin .pi-hub-core {
+    flex-direction: row;
+    padding: 4px 0;
+  }
+  .pin .pi-core-box {
+    width: 52px;
+    height: 52px;
+    border-radius: 14px;
+  }
+  .pin .pi-app-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .pin .pi-mcp-fan {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .pin .pi-prov-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .pin .pi-split2 {
+    grid-template-columns: 1fr;
+  }
+}

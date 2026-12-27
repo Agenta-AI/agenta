@@ -22,7 +22,12 @@ service. Defaults and validation rules are in the
 ## 1. Enable the provider
 
 Local is the default provider, so a deployment that sets neither variable already runs agents
-locally. To state it explicitly, or to return to it after enabling Daytona:
+locally. A local run executes inside the runner container, with no sandbox. The runner refuses
+the local provider when `AGENTA_UNSANDBOXED_CODE_ALLOWED=false` (Helm:
+`agenta.unsandboxedCodeAllowed: false`). See
+[User code outside a sandbox](/self-host/reference/configuration#unsandboxed-code).
+
+To state the provider explicitly, or to return to it after enabling Daytona:
 
 ```bash
 AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS=local

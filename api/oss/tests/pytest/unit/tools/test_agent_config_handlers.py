@@ -1151,6 +1151,34 @@ class TestCreateAgent:
         request = create.await_args.kwargs["simple_workflow_create"]
         assert request.data.parameters["agent"]["drives"] == drives
 
+    async def test_a_masked_header_value_creates_nothing(self, service, create):
+        result = await _call(
+            handle_create_agent,
+            service,
+            **self._args(
+                operations=[
+                    {
+                        "operation": "set",
+                        "target": ["parameters", "agent", "mcps"],
+                        "value": [
+                            {
+                                "name": "search",
+                                "connection": {
+                                    "type": "http",
+                                    "url": "https://mcp.example.com/mcp",
+                                    "headers": {"X-Api-Key": "****"},
+                                },
+                            }
+                        ],
+                    }
+                ]
+            ),
+        )
+
+        assert result.content.code == "header_value_hidden", result.content
+        assert result.content.next_step.startswith("No agent was created.")
+        create.assert_not_awaited()
+
     async def test_a_full_drive_list_creates_nothing(self, service, create):
         """The first commit adds the agent's own drive, so 8 stated drives leave it no
         place. Refused before the first write, so a corrected call makes one agent."""
@@ -1902,6 +1930,87 @@ class TestPreviewAgentChange:
         service.commit_workflow_revision_checked.assert_not_awaited()
         assert result.committed_other_agent_revision is False
 
+    async def test_the_card_shows_stored_header_values_masked(self, service):
+        head = _head()
+        head.data.parameters["agent"]["mcps"] = [
+            {
+                "name": "search",
+                "connection": {
+                    "type": "http",
+                    "url": "https://mcp.example.com/mcp",
+                    "headers": {"X-Api-Key": "stored-key-value"},
+                },
+            }
+        ]
+        service.fetch_workflow_revision = AsyncMock(return_value=head)
+
+        result = await self._preview(
+            service,
+            EDIT_AGENT_CONFIG_CALL_REF,
+            **_edit_args(
+                operations=[
+                    {
+                        "operation": "set",
+                        "target": ["parameters", "agent", "mcps"],
+                        "value": [],
+                    }
+                ]
+            ),
+        )
+
+        assert result.ok, result.content
+        assert result.content["changes"], result.content
+        assert "stored-key-value" not in str(result.content)
+
+    @pytest.mark.parametrize("target_field", ["headers", None])
+    async def test_a_replaced_header_value_shows_as_a_change(
+        self, service, target_field
+    ):
+        def servers(key):
+            return [
+                {
+                    "name": "search",
+                    "connection": {
+                        "type": "http",
+                        "url": "https://mcp.example.com/mcp",
+                        "headers": {"X-Api-Key": key},
+                    },
+                }
+            ]
+
+        # Another server already holds the new value under the same header name.
+        other = servers("new-key-value")[0]
+        other["name"] = "other"
+        other["connection"]["url"] = "https://other.example.com/mcp"
+        head = _head()
+        head.data.parameters["agent"]["mcps"] = [*servers("old-key-value"), other]
+        service.fetch_workflow_revision = AsyncMock(return_value=head)
+        target = ["parameters", "agent", "mcps"]
+        value = [*servers("new-key-value"), other]
+        if target_field:
+            target = [
+                "parameters",
+                "agent",
+                {"list": "mcps", "key": "search"},
+                "connection",
+                "headers",
+            ]
+            value = {"X-Api-Key": "new-key-value"}
+
+        result = await self._preview(
+            service,
+            EDIT_AGENT_CONFIG_CALL_REF,
+            **_edit_args(
+                operations=[{"operation": "set", "target": target, "value": value}]
+            ),
+        )
+
+        assert result.ok, result.content
+        shown = [c for c in result.content["changes"] if "search" in str(c["path"])]
+        assert len(shown) == 1, result.content
+        assert "**** (new value)" in str(shown[0]["new"])
+        assert "key-value" not in str(result.content)
+
     async def test_an_operation_that_does_not_apply(self, service):
         result = await self._preview(
             service,
@@ -1944,6 +2053,32 @@ class TestPreviewAgentChange:
         assert not result.ok
         assert "Answer invoice questions." not in result.content.model_dump_json()
         assert allowed.await_args.kwargs["action"] == Permission.VIEW_WORKFLOWS
+
+    async def test_a_create_with_a_masked_header_value_has_no_preview(self, service):
+        result = await self._preview(
+            service,
+            CREATE_AGENT_CALL_REF,
+            name="Copy",
+            caller_agent_id=str(CALLER),
+            operations=[
+                {
+                    "operation": "set",
+                    "target": ["parameters", "agent", "mcps"],
+                    "value": [
+                        {
+                            "name": "search",
+                            "connection": {
+                                "type": "http",
+                                "url": "https://mcp.example.com/mcp",
+                                "headers": {"X-Api-Key": "****"},
+                            },
+                        }
+                    ],
+                }
+            ],
+        )
+
+        assert result.content.code == "header_value_hidden", result.content
 
     async def test_a_create_is_previewed_on_the_new_agent_template(self, service):
         result = await self._preview(

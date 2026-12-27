@@ -1,0 +1,139 @@
+---
+// "Why the Builder": the light version of the landing governance grid (control.css:
+// .nsec, .nhd, .ngrid, .nc, .ntx, .ncard), with one wide cell at the bottom.
+import Badge from "../../Badge.astro";
+
+const check = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>`;
+
+const compare = [
+  ["Interviews you on rules", "Guided questions", "Guesses or assumes"],
+  ["Agent best practices", "Built-in playbook", "Prompt from scratch"],
+  ["Workspace & agent context", "Reads all agents & files", "Local repo only"],
+  ["Test, schedule & maintain", "Built in", "Wire by hand"],
+];
+const without = [
+  ["Care lead writes spec", "Email & doc"],
+  ["IT backlog", "2-week wait"],
+  ["Wrong payer rule", "New dev ticket"],
+];
+const withBuilder = [
+  ["Care lead briefs Builder", "Plain English"],
+  ["Answers 2 payer rules", "Guided form"],
+  ["Tested & live", "Ops owns edits"],
+];
+const memory = [
+  ["German quotes always use the EU price list", "Today"],
+  ["Hold rush orders over €5,000 for finance approval", "2 weeks ago"],
+  ["Customer replies stay under 120 words", "Last month"],
+  ["Shared context: 2026-price-list.csv · Approval matrix", "3 agents"],
+];
+const building = [
+  ["Reused approval matrix from Collections", "Automatic", true],
+  ["Applied German EU pricing rule", "From memory", true],
+  ["Connected existing CRM & Slack channel", "No setup", true],
+];
+---
+
+<div class="pbx">
+  <section class="nsec pb-why" data-screen-label="Why the Builder">
+    <header class="nhd">
+      <Badge>Why the Builder</Badge>
+      <h2>Build reliable agents in hours, not weeks</h2>
+      <p class="pp-sub">
+        Built with agent engineering best practices, your company context, and
+        guided setup so your whole team can ship and iterate without waiting on
+        developers.
+      </p>
+    </header>
+    <div class="ngrid">
+      <div class="nc">
+        <div class="ntx">
+          <b>The smartest agent for building agents</b>
+          <p>
+            Go from idea to working automation in hours instead of days. It
+            interviews you on edge cases, applies proven agent architecture, and
+            wires tools, permissions and tests from the start.
+          </p>
+        </div>
+        <div class="pp-vis">
+          <div class="fg fg-card fg-table" role="table" aria-label="Agenta Builder compared with a coding agent">
+            <div role="row">
+              <span role="columnheader">Capability</span>
+              <span role="columnheader" class="on">Agenta Builder</span>
+              <span role="columnheader">Coding agent</span>
+            </div>
+            {
+              compare.map(([cap, ours, theirs]) => (
+                <div role="row">
+                  <span role="rowheader">{cap}</span>
+                  <span role="cell" class="on">
+                    <Fragment set:html={check} />
+                    {ours}
+                  </span>
+                  <span role="cell">{theirs}</span>
+                </div>
+              ))
+            }
+          </div>
+        </div>
+      </div>
+      <div class="nc">
+        <div class="ntx">
+          <b>Unblock IT and let domain experts build</b>
+          <p>
+            Take developers and IT out of the bottleneck. Non-technical operators
+            pick it up quickly, build workflows themselves, or keep iterating
+            after engineering hands off the first version.
+          </p>
+        </div>
+        <div class="pp-vis">
+          <div class="fg pb-vs">
+            <div class="pb-vs-r">
+              <div class="pb-vs-h"><span class="fg-lbl">Without Builder</span><span class="fg-pill">3 weeks</span></div>
+              <div class="fg-flow sm">
+                {without.map(([t, s]) => <div class="fg-card"><b>{t}</b><span>{s}</span></div>)}
+              </div>
+            </div>
+            <div class="pb-vs-r on">
+              <div class="pb-vs-h"><span class="fg-lbl">With Agenta Builder</span><span class="fg-pill ink">Same afternoon</span></div>
+              <div class="fg-flow sm">
+                {withBuilder.map(([t, s]) => <div class="fg-card"><b>{t}</b><span>{s}</span></div>)}
+              </div>
+            </div>
+            <p class="fg-lbl">
+              Payer policy changes later? Care lead updates it in one sentence, zero dev tickets.
+            </p>
+          </div>
+        </div>
+      </div>
+      <div class="nc pb-wide">
+        <div class="ntx">
+          <b>Learns your company context, gets better with every agent</b>
+          <p>
+            The Builder reads your existing agents, workflows and shared volumes,
+            and remembers every correction you make. Each new agent builds on what
+            your team already taught it, so the fifth agent takes a fraction of the
+            time of the first.
+          </p>
+        </div>
+        <div class="pp-vis">
+          <div class="fg pb-mem2">
+            <div class="fg-card">
+              <div class="fg-h"><b>What your team taught it</b></div>
+              <div class="fg-rows">
+                {memory.slice(0, 3).map(([t, m]) => <div class="fg-row"><b>{t}</b><span class="fg-end">{m}</span></div>)}
+              </div>
+            </div>
+            <div class="fg-card lift">
+              <div class="fg-h"><b>New agent: renewal follow-up</b></div>
+              <div class="fg-rows">
+                {building.map(([t]) => <div class="fg-row"><Fragment set:html={check} /><b>{t}</b></div>)}
+              </div>
+              <div class="fg-act"><span class="fg-pill ink">Skipped 4 setup questions</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>

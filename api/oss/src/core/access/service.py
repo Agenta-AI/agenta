@@ -27,7 +27,7 @@ from typing import Iterable, Optional, Sequence, Tuple
 from uuid import UUID
 
 from oss.src.core.access import prefetch
-from oss.src.core.access.api_keys import invalidate_api_key_states
+from oss.src.core.access.api_keys import deny_api_key_states
 from oss.src.core.access.context import get_request_access, get_request_memo
 from oss.src.core.access.controls import get_role, get_role_permissions, get_roles
 from oss.src.core.access.dtos import (
@@ -378,8 +378,19 @@ class AccessService:
             )
 
     async def invalidate_principals(self, *, principals) -> None:
-        for principal in principals:
-            await self.invalidate_principal(principal=principal)
+        if not principals:
+            return
+        try:
+            cleared = await self._principals.invalidate_principals(
+                principals=principals
+            )
+        except Exception:
+            cleared = None
+        if cleared is None and env.agenta.api.caching.enabled:
+            log.warning(
+                "[access] principal invalidation failed",
+                principal_count=len(principals),
+            )
 
     async def read_scope_principals(
         self,
@@ -912,19 +923,26 @@ async def invalidate_deleted_api_keys(
     *,
     keys: Iterable[Tuple[UUID, Optional[str]]],
     source: str,
-) -> None:
+) -> bool:
     """After key deletes committed: for each (key id, stored hash), the cached
-    middleware state and the `(api_key, K)` principal record. A deleted key stays usable
-    until both are gone."""
+    middleware state becomes a refusal and the `(api_key, K)` principal record goes.
+    Returns False when a cached state could not be replaced."""
 
     keys = list(keys)
-    await invalidate_api_key_states(hashed_keys=[hashed for _, hashed in keys])
+    denied = await deny_api_key_states(hashed_keys=[hashed for _, hashed in keys])
+    if not denied:
+        log.warning(
+            "[access] api key state refusal write failed",
+            source=source,
+            api_key_ids=[str(key_id) for key_id, _ in keys],
+        )
     await invalidate_principals_after_write(
         principals=[
             PrincipalRef(kind=PrincipalKind.API_KEY, id=key_id) for key_id, _ in keys
         ],
         source=source,
     )
+    return denied
 
 
 def register_access_service(*, access_service: AccessService) -> None:

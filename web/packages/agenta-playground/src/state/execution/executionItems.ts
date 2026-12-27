@@ -101,6 +101,8 @@ export interface ExecutionItemRunParams {
     references?: RequestPayloadData["references"]
     links?: Record<string, {trace_id: string; span_id: string}>
     projectId?: string | null
+    /** Send the saved revision's reference and the inputs, without its configuration. */
+    byReference?: boolean
     dispatchWorkerRun?: (payload: WorkerRunEntityRowPayload) => void
     /** Pre-built chat history. When provided, skips internal turn-based history building. */
     chatHistory?: TransformMessage[]
@@ -209,6 +211,16 @@ const MODEL_ATTACHMENT_ALLOWLIST = ["gemini"]
 function asRecord(value: unknown): Record<string, unknown> | null {
     if (!value || typeof value !== "object" || Array.isArray(value)) return null
     return value as Record<string, unknown>
+}
+
+/** Leave the saved revision's reference and the inputs, so the service loads the configuration. */
+function withoutInlineConfiguration(requestBody: Record<string, unknown>): Record<string, unknown> {
+    const pinned = asRecord(asRecord(requestBody.references)?.application_revision)
+    const data = asRecord(requestBody.data)
+    // Without the exact revision the service could run a newer one: keep the configuration.
+    if (!data || !pinned?.id) return requestBody
+    const {revision: _revision, parameters: _parameters, ...rest} = data
+    return {...requestBody, data: rest}
 }
 
 /**
@@ -745,6 +757,12 @@ export function createExecutionItemHandle(params: CreateExecutionItemParams): Ex
                       references: requestReferences,
                       links,
                   })
+
+        if (runParams.byReference) {
+            executionItem.invocation.requestBody = withoutInlineConfiguration(
+                executionItem.invocation.requestBody,
+            )
+        }
 
         lastRequestedRepetitions = executionItem.invocation.repetitions
         lastRunId = executionItem.invocation.runId

@@ -16,5 +16,4 @@ async def test_discover_returns_typed_dto():
     result = await service.discover("not-an-email")
 
     assert isinstance(result, DiscoverResponse)
-    assert isinstance(result.exists, bool)
     assert isinstance(result.methods, dict)

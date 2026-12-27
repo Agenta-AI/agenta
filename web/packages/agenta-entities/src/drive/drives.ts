@@ -156,7 +156,14 @@ export const driveMountsQueryFamily = atomFamily((slugsKey: string) =>
         const slugs = slugsKey ? slugsKey.split("\n") : []
         return {
             queryKey: ["mounts", "slugs", projectId, slugsKey],
-            queryFn: ({signal}) => queryMountsBySlugs({slugs, projectId, abortSignal: signal}),
+            // A failed lookup throws rather than answering null, so the query client retries it
+            // instead of caching the failure as an answer (see `readOrThrow` in session/state/mounts).
+            queryFn: async ({signal}) => {
+                if (!projectId || !slugs.length) return null
+                const mounts = await queryMountsBySlugs({slugs, projectId, abortSignal: signal})
+                if (mounts === null) throw new Error("[driveMounts] failed")
+                return mounts
+            },
             enabled: Boolean(projectId && slugs.length),
             staleTime: 60_000,
             refetchOnWindowFocus: false,

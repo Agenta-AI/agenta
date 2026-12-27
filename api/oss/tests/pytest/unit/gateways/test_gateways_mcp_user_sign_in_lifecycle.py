@@ -19,8 +19,11 @@ from oss.src.core.gateways.mcps.dtos import (
 from oss.src.core.gateways.mcps.oauth.storage import grant_slug, token_slug
 from oss.tests.pytest.unit.gateways.test_gateways_mcp_service import (
     MockMCPEndpointsDAO,
+    MockResolver,
     _ReleasingRefresher,
     _relay_service,
+    _resolved_secret,
+    _scope,
 )
 
 URL = "https://mcp.acme.io/"
@@ -34,6 +37,8 @@ async def _setup(auth_mode):
     )
     project_id = uuid4()
     endpoint = await service.create_endpoint(
+        scope=_scope(),
+        can_view_secrets=False,
         project_id=project_id,
         user_id=uuid4(),
         endpoint=MCPEndpointCreate(
@@ -48,6 +53,8 @@ async def _setup(auth_mode):
 
 async def _edit(service, project_id, endpoint, *, auth_mode, url=URL, name="Acme"):
     return await service.edit_endpoint(
+        scope=_scope(),
+        can_view_secrets=False,
         organization_id=uuid4(),
         project_id=project_id,
         user_id=uuid4(),
@@ -189,6 +196,8 @@ async def test_a_moved_oauth_server_stops_naming_the_grant_it_retired():
     dao.edit_endpoint = edit_endpoint
 
     await service.edit_endpoint(
+        scope=_scope(),
+        can_view_secrets=False,
         organization_id=uuid4(),
         project_id=project_id,
         user_id=uuid4(),
@@ -209,8 +218,13 @@ async def test_a_moved_oauth_server_stops_naming_the_grant_it_retired():
 
 @pytest.mark.asyncio
 async def test_a_moved_token_server_keeps_the_projects_own_key():
-    """The project's key is a secret the admin picked, not a sign-in: it stays named."""
+    """The project's key is a secret the admin picked, not a sign-in: it stays named
+    when the caller who typed it moves the server."""
     service, refresher, project_id, endpoint = await _setup(MCPAuthScheme.API_KEY)
+    scope = _scope()
+    resolved = _resolved_secret()
+    resolved.secret.value_set_by = scope.user_id
+    service.resolver = MockResolver(secret=resolved)
     key_id = uuid4()
     dao = service.mcp_endpoints_dao
     written = []
@@ -223,6 +237,8 @@ async def test_a_moved_token_server_keeps_the_projects_own_key():
     dao.edit_endpoint = edit_endpoint
 
     await service.edit_endpoint(
+        scope=scope,
+        can_view_secrets=False,
         organization_id=uuid4(),
         project_id=project_id,
         user_id=uuid4(),

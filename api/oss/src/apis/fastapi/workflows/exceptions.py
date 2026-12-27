@@ -17,6 +17,8 @@ from oss.src.core.embeds.exceptions import (
 from oss.src.core.sharing.types import AgentCreationFailed
 from oss.src.core.workflows.types import (
     AgentDriveError,
+    AgentNotAnEvaluatorError,
+    EmbedInWorkflowUriError,
     InvalidAgentConfigurationError,
     InvalidAgentConnectionError,
     InvalidAgentHarnessError,
@@ -71,6 +73,8 @@ class InvalidAgentConfigurationException(HTTPException):
     def __init__(
         self,
         error: InvalidAgentConfigurationError
+        | AgentNotAnEvaluatorError
+        | EmbedInWorkflowUriError
         | InvalidAgentHarnessError
         | InvalidAgentInstructionsError
         | AgentaToolNotAllowedError,
@@ -108,6 +112,8 @@ def handle_workflow_exceptions():
             except EmbedError as e:
                 raise EmbedException(message=str(e)) from e
             except (
+                AgentNotAnEvaluatorError,
+                EmbedInWorkflowUriError,
                 InvalidAgentConfigurationError,
                 InvalidAgentHarnessError,
                 InvalidAgentInstructionsError,

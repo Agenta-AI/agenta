@@ -1,0 +1,1 @@
+{"responses":{"200":{"description":"The validated template package","content":{"application/zip":{}}},"403":{"description":"Forbidden"},"404":{"description":"Agent not found"},"409":{"description":"The agent changed after the pinned preview"},"422":{"description":"The selection cannot be exported"}}}

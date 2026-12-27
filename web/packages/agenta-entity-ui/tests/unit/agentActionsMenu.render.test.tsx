@@ -74,6 +74,22 @@ describe("AgentActionsMenu", () => {
         ])
     })
 
+    it("onExport adds Export agent before Archive agent", () => {
+        expect(labels(html({onExport: noop}))).toEqual([
+            "Open configuration",
+            "Rename",
+            "Copy Slug",
+            "Export agent",
+            "Archive agent",
+        ])
+    })
+
+    it("An archived agent offers no Export agent", () => {
+        expect(labels(html({archived: true, onRestore: noop, onExport: noop}))).not.toContain(
+            "Export agent",
+        )
+    })
+
     it("An archived agent with onRestore shows Restore instead of Archive agent and Rename", () => {
         const items = labels(html({archived: true, onRestore: noop}))
         expect(items).toContain("Restore")

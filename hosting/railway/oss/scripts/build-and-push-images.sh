@@ -12,6 +12,15 @@ if [ -z "$TAG" ]; then
     TAG="dev-$(git -C "$ROOT_DIR" rev-parse --short HEAD)-$(date +%Y%m%d%H%M%S)"
 fi
 
+# Local builds go to the preview packages. The release workflow owns the
+# release packages and the tags `latest` and `v<version>`.
+case "$TAG" in
+    latest | v[0-9]*)
+        printf "IMAGE_TAG '%s' is reserved for releases; use another tag\n" "$TAG" >&2
+        exit 1
+        ;;
+esac
+
 PUSH_IMAGES="${PUSH_IMAGES:-true}"
 OUTPUT_FILE="${IMAGE_OUTPUT_FILE:-$ROOT_DIR/hosting/railway/oss/.last-images.env}"
 
@@ -20,10 +29,10 @@ if ! command -v docker >/dev/null 2>&1; then
     exit 1
 fi
 
-API_IMAGE="${REGISTRY}/${NAMESPACE}/agenta-api:${TAG}"
-WEB_MOBILE_IMAGE="${REGISTRY}/${NAMESPACE}/agenta-web-mobile:${TAG}"
-SERVICES_IMAGE="${REGISTRY}/${NAMESPACE}/agenta-services:${TAG}"
-RUNNER_IMAGE="${REGISTRY}/${NAMESPACE}/agenta-runner:${TAG}"
+API_IMAGE="${REGISTRY}/${NAMESPACE}/agenta-preview-api:${TAG}"
+WEB_MOBILE_IMAGE="${REGISTRY}/${NAMESPACE}/agenta-preview-web-mobile:${TAG}"
+SERVICES_IMAGE="${REGISTRY}/${NAMESPACE}/agenta-preview-services:${TAG}"
+RUNNER_IMAGE="${REGISTRY}/${NAMESPACE}/agenta-preview-runner:${TAG}"
 
 printf "Building local images with tag '%s'\n" "$TAG"
 

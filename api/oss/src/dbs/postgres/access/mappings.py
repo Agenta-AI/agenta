@@ -32,7 +32,7 @@ def map_api_key_dbe_to_principal_record(row) -> PrincipalRecord:
             principal=PrincipalRef(kind=PrincipalKind.API_KEY, id=row.id),
             project_id=row.project_id,
             acting_user_id=row.service_account_id,
-            is_active=bool(row.account_live),
+            is_active=bool(row.key_live and row.account_live),
             expires_at=row.expiration_date,
             role=row.account_role,
             organization_id=row.organization_id,
@@ -41,7 +41,9 @@ def map_api_key_dbe_to_principal_record(row) -> PrincipalRecord:
         principal=PrincipalRef(kind=PrincipalKind.API_KEY, id=row.id),
         project_id=row.project_id,
         acting_user_id=row.created_by_id,
-        is_active=bool(row.created_by_id is not None and row.creator_exists),
+        is_active=bool(
+            row.key_live and row.created_by_id is not None and row.creator_exists
+        ),
         expires_at=row.expiration_date,
     )
 

@@ -42,7 +42,10 @@ def world(monkeypatch):
     sets = []
 
     async def _get_session(request):
-        return SimpleNamespace(get_user_id=lambda: "supertokens-user")
+        return SimpleNamespace(
+            get_user_id=lambda: "supertokens-user",
+            get_handle=lambda: "session-handle",
+        )
 
     async def _get_cache(*, namespace, **kwargs):
         if namespace == "get_supertokens_user_by_id":
@@ -126,3 +129,21 @@ async def test_bearer_workspace_branch_checks_project_membership(world, monkeypa
     assert read_calls == [
         {"user_id": world.user, "project_id": world.project.project_id}
     ]
+
+
+async def test_bearer_records_the_session_and_verified_user_for_the_access_log(world):
+    request = _request()
+
+    with pytest.raises(HTTPException):
+        await auth.verify_bearer_token(
+            request=request,
+            bearer_token="token",
+            query_project_id=str(world.project.project_id),
+        )
+
+    assert request.state.session_handle == "session-handle"
+    # The refusal keeps the verified user for the access log, and grants nothing.
+    assert request.state.verified_user_id == str(world.user)
+    assert request.state.refusal_reason.value == "no_membership"
+    assert getattr(request.state, "user_id", None) is None
+    assert getattr(request.state, "project_id", None) is None

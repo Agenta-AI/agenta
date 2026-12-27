@@ -94,6 +94,7 @@ async def test_an_application_rename_keeps_the_folder(service):
 @pytest.mark.asyncio
 async def test_an_evaluator_rename_keeps_the_folder(service):
     workflows_service, workflow_id = service
+    workflows_service.is_agent_artifact = AsyncMock(return_value=False)
 
     await EvaluatorsService(workflows_service=workflows_service).edit_evaluator(
         project_id=uuid4(),

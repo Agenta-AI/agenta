@@ -22,6 +22,7 @@
         "@agenta/annotation-ui": "workspace:../agenta-annotation-ui",
         "@agenta/editor": "workspace:../agenta-editor",
         "@agenta/entities": "workspace:../agenta-entities",
+        "@agenta/entity-ui": "workspace:../agenta-entity-ui",
         "@agenta/i18n": "workspace:../agenta-i18n",
         "@agenta/observability": "workspace:../agenta-observability",
         "@agenta/shared": "workspace:../agenta-shared",
@@ -30,7 +31,7 @@
         "clsx": "^2.1.1",
         "js-yaml": "^4.3.1",
         "json5": "^2.2.3",
-        "papaparse": "^5.5.3",
+        "papaparse": "^5.7.1",
         "recharts": "2.15.4",
         "usehooks-ts": "^3.1.1"
     },

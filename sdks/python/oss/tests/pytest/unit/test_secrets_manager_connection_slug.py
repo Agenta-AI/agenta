@@ -347,8 +347,11 @@ def test_custom_provider_uses_only_its_own_settings(resolve):
 
 @pytest.mark.parametrize("override", ["kind", "model", "custom_llm_provider"])
 def test_custom_provider_cannot_bypass_key_check_with_structured_kind(
-    resolve, override
+    resolve, override, monkeypatch
 ):
+    monkeypatch.setattr(
+        "agenta.sdk.managers.secrets.env_provider_keys_enabled", lambda: False
+    )
     custom = _custom_provider(
         slug="my-gw", kind="openai" if override == "kind" else "bedrock"
     )

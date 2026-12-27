@@ -20,6 +20,7 @@
  * symmetric `tools/dispatch.ts` `runResolvedTool` host-direct branch is deferred until the
  * gateway-refactor lane lands (see the PR notes); the in-sandbox child never makes the call.
  */
+import { describeFailedAnswer } from "./failure-log.ts";
 import type { ResolvedToolSpec, RunContext } from "../protocol.ts";
 import { TOOL_CALL_TIMEOUT_MS } from "./callback.ts";
 import {
@@ -603,7 +604,7 @@ export async function callDirect(
   url: string,
   authorization: string | undefined,
   body: Record<string, unknown>,
-  options: { signal?: AbortSignal; runKind?: string } = {},
+  options: { signal?: AbortSignal; runKind?: string; toolName?: string } = {},
 ): Promise<string> {
   const headers: Record<string, string> = {
     "content-type": "application/json",
@@ -611,6 +612,7 @@ export async function callDirect(
   if (authorization) headers["authorization"] = authorization;
   if (options.runKind) headers["x-agenta-run-kind"] = options.runKind;
 
+  const toolLabel = `${options.toolName ?? "unnamed"} ${method}`;
   const timeoutSignal = AbortSignal.timeout(TOOL_CALL_TIMEOUT_MS);
   const anyOf = (AbortSignal as any).any;
   const combined =
@@ -635,10 +637,10 @@ export async function callDirect(
       redirect: "manual",
     });
   } catch (err) {
-    // Log the detail server-side; the model gets a generic message so the resolved internal URL
-    // and the transport error never leak into the tool result.
+    // Log the error server-side; the model gets a generic message so the transport error never
+    // leaks into the tool result. The URL is not logged: it can carry the call's arguments.
     console.error(
-      `direct tool call ${method} ${url} transport error:`,
+      `direct tool call ${toolLabel} transport error:`,
       err instanceof Error ? err.message : String(err),
     );
     throw new Error("direct tool call failed");
@@ -646,11 +648,12 @@ export async function callDirect(
 
   const bodyText = await response.text();
   if (!response.ok) {
-    // Keep the internal URL and the raw body server-side. The model gets the status, plus the
+    // The model gets neither the internal URL nor the raw body, and the log keeps neither: both
+    // can carry the user's content. The model gets the status, plus the
     // `detail` field when the body is one of OUR error envelopes. (`redirect: "manual"` makes a
     // 3xx a non-ok response, so it lands here too, and it carries no `detail`.)
     console.error(
-      `direct tool call ${method} ${url} returned HTTP ${response.status}: ${bodyText.slice(0, 500)}`,
+      `direct tool call ${toolLabel} returned ${describeFailedAnswer(response.status, bodyText)}`,
     );
     if (isExpiredSignatureResponse(response.status, bodyText)) {
       throw new RunCredentialExpiredError();

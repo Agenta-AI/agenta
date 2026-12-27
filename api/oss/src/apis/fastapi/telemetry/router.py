@@ -25,9 +25,9 @@ class TelemetryRouter:
             response_model=InstanceTelemetryResponse,
         )
 
-        self.admin_router = APIRouter()
+        self.maintenance_router = APIRouter()
         # The hourly `telemetry.sh` cron calls it; it sends when 6 hours have passed.
-        self.admin_router.add_api_route(
+        self.maintenance_router.add_api_route(
             "/heartbeat",
             self.send_telemetry_heartbeat,
             methods=["POST"],
@@ -48,6 +48,6 @@ class TelemetryRouter:
 
     @intercept_exceptions()
     async def send_telemetry_heartbeat(self) -> TelemetryHeartbeatResponse:
-        # Admin endpoint: the auth middleware checks `Access AGENTA_AUTH_KEY`.
+        # Maintenance route: the mount checks the caller's key, not this handler.
         reason = await send_heartbeat()
         return TelemetryHeartbeatResponse(sent=reason == "sent", reason=reason)

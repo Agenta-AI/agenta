@@ -102,6 +102,15 @@ class PrincipalsDAOInterface(ABC):
 
         return None
 
+    async def invalidate_principals(
+        self, *, principals: Sequence[PrincipalRef]
+    ) -> Optional[bool]:
+        cleared = True
+        for principal in principals:
+            if await self.invalidate_principal(principal=principal) is None:
+                cleared = None
+        return cleared
+
     async def invalidate_principal(self, *, principal: PrincipalRef) -> Optional[bool]:
         """Clear the cached record of a principal. Returns `None` when the delete
         failed. The default caches nothing."""

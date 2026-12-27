@@ -15,7 +15,8 @@
 //      308s in public/_redirects) keeps the plain asset path. Responses this
 //      worker returns re-apply the `/*` policy from negotiate.ts `HEADERS`.
 //      The R2-backed /media/* path also runs through this worker so article media
-//      stays first-party and receives immutable cache headers. Unknown paths reach
+//      stays first-party and receives immutable cache headers. The preview Worker
+//      has no bucket and reads /media/* from MEDIA_ORIGIN instead. Unknown paths reach
 //      this worker because `not_found_handling` is "none"; with "404-page" the
 //      asset server would answer them itself and no agent could ever get a markdown
 //      or JSON 404.
@@ -44,7 +45,8 @@ import {
 // The entire Workers runtime surface this script uses.
 interface Env extends RegistrationEnv {
   ASSETS: { fetch(request: Request): Promise<Response> };
-  MEDIA: {
+  // Absent in the preview Worker (see wrangler.jsonc).
+  MEDIA?: {
     head(key: string): Promise<{ size: number } | null>;
     put(
       key: string,
@@ -63,6 +65,8 @@ interface Env extends RegistrationEnv {
       writeHttpMetadata(headers: Headers): void;
     } | null>;
   };
+  // Set only in the preview Worker: the site /media/* is read from when MEDIA is absent.
+  MEDIA_ORIGIN?: string;
 }
 
 // The part of the Workers execution context this script uses.
@@ -110,12 +114,13 @@ async function handle(request: Request, env: Env): Promise<Response> {
 
   const url = new URL(request.url);
   if (url.pathname.startsWith("/media/")) {
-    return serveMedia(
-      url.pathname.slice("/media/".length),
-      method,
-      request.headers.get("range"),
-      env,
-    );
+    const key = url.pathname.slice("/media/".length);
+    if (!isServableMediaKey(key)) {
+      return new Response(null, { status: 404, headers: HEADERS });
+    }
+    const range = request.headers.get("range");
+    if (!env.MEDIA) return proxyMedia(key, method, range, env.MEDIA_ORIGIN);
+    return serveMedia(key, method, range, env.MEDIA);
   }
   const twin = mdPath(url.pathname);
   // A path that names a file (asset, /llms.txt, /openapi.json, a .md twin) is
@@ -243,24 +248,65 @@ async function recordUpdateCheck(
   if (!response.ok) throw new Error(`PostHog answered ${response.status}`);
 }
 
+function isServableMediaKey(key: string): boolean {
+  return (
+    Boolean(key) &&
+    !key.split("/").some((segment) => segment === "..") &&
+    !key.startsWith(CAPS_PREFIX)
+  );
+}
+
+// The upstream headers a proxied media response keeps. Anything else, such as
+// Set-Cookie, is dropped.
+const PROXIED_MEDIA_HEADERS = [
+  "accept-ranges",
+  "cache-control",
+  "content-length",
+  "content-range",
+  "content-type",
+  "etag",
+  "last-modified",
+];
+
+// The preview Worker has no R2 bucket, so it reads the public copy of the media
+// from MEDIA_ORIGIN. It forwards only the method and the Range header.
+async function proxyMedia(
+  key: string,
+  method: string,
+  rangeHeader: string | null,
+  origin: string | undefined,
+): Promise<Response> {
+  if (!origin) return new Response(null, { status: 404, headers: HEADERS });
+  const target = new URL(origin);
+  target.pathname = `/media/${key}`;
+  const headers = new Headers();
+  if (rangeHeader) headers.set("range", rangeHeader);
+  const upstream = await fetch(target.toString(), {
+    method,
+    headers,
+    redirect: "manual",
+  });
+  const responseHeaders = new Headers(HEADERS);
+  for (const name of PROXIED_MEDIA_HEADERS) {
+    const value = upstream.headers.get(name);
+    if (value !== null) responseHeaders.set(name, value);
+  }
+  return new Response(upstream.body, {
+    status: upstream.status,
+    headers: responseHeaders,
+  });
+}
+
 async function serveMedia(
   key: string,
   method: string,
   rangeHeader: string | null,
-  env: Env,
+  media: NonNullable<Env["MEDIA"]>,
 ): Promise<Response> {
-  if (
-    !key ||
-    key.split("/").some((segment) => segment === "..") ||
-    key.startsWith(CAPS_PREFIX)
-  ) {
-    return new Response(null, { status: 404, headers: HEADERS });
-  }
-
   let range: { offset: number; length: number } | null = null;
   let objectSize: number | null = null;
   if (method === "GET" && rangeHeader) {
-    const metadata = await env.MEDIA.head(key);
+    const metadata = await media.head(key);
     if (!metadata) return new Response(null, { status: 404, headers: HEADERS });
     objectSize = metadata.size;
     range = parseByteRange(rangeHeader, objectSize);
@@ -276,7 +322,7 @@ async function serveMedia(
     }
   }
 
-  const object = await env.MEDIA.get(key, range ? { range } : undefined);
+  const object = await media.get(key, range ? { range } : undefined);
   if (!object) return new Response(null, { status: 404, headers: HEADERS });
 
   const headers = new Headers(HEADERS);

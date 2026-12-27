@@ -7,3 +7,41 @@ updates:
     open-pull-requests-limit: 0
     exclude-paths:
       - "docs/**"
+
+  # Keeps the pinned action commits current. The tool versions and checksums inside
+  # the workflow lint are updated by hand.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    groups:
+      actions:
+        patterns: ["*"]
+    # A new release waits a week before Dependabot proposes it.
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+
+  # Keeps the base images current. A new Node line (major) or Python line (minor)
+  # changes the runtime, so it stays a manual decision.
+  - package-ecosystem: "docker"
+    directories:
+      - "/api/docker"
+      - "/services/docker"
+      - "/services/runner/docker"
+      - "/web/mobile/docker"
+      - "/hosting/railway/oss/**"
+    schedule:
+      interval: "weekly"
+    groups:
+      base-images:
+        patterns: ["*"]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "python"
+        update-types: ["version-update:semver-minor"]
+    # A new release waits a week before Dependabot proposes it.
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5

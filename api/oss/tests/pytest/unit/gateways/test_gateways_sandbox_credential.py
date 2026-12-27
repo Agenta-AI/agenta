@@ -108,6 +108,7 @@ def _claims(token: str) -> dict:
 async def _runtime_credential() -> str:
     """What `core/workflows/service.py` mints for a run: general-purpose, granted."""
     token = await auth.sign_secret_token(
+        run_deadline_at=None,
         user_id=USER_ID,
         project_id=PROJECT_ID,
         organization_id=ORGANIZATION_ID,
@@ -123,6 +124,7 @@ async def _runtime_credential() -> str:
 async def _granted_credential_without_run() -> str:
     """What `/access/permissions/check` re-mints for the platform runtime: no run id."""
     token = await auth.sign_secret_token(
+        run_deadline_at=None,
         user_id=USER_ID,
         project_id=PROJECT_ID,
         organization_id=ORGANIZATION_ID,
@@ -137,6 +139,7 @@ async def _granted_credential_without_run() -> str:
 async def _ungranted_credential() -> str:
     """A general Secret token without the grant, as a tenant-hosted service receives."""
     token = await auth.sign_secret_token(
+        run_deadline_at=None,
         user_id=USER_ID,
         project_id=PROJECT_ID,
         organization_id=ORGANIZATION_ID,
@@ -411,6 +414,7 @@ async def test_an_unlabelled_exchange_mints_no_labels_claim(exchange):
 async def test_an_audience_and_a_grant_cannot_be_minted_onto_one_token():
     with pytest.raises(ValueError, match="cannot carry grants"):
         await auth.sign_secret_token(
+            run_deadline_at=None,
             user_id=USER_ID,
             project_id=PROJECT_ID,
             grants=[auth.SECRET_RESOLVE_GRANT],
@@ -450,6 +454,7 @@ async def test_a_forged_token_claiming_both_is_refused_rather_than_downgraded():
 async def test_an_unknown_audience_is_refused_at_issuance_and_at_consumption():
     with pytest.raises(ValueError, match="unsupported audience"):
         await auth.sign_secret_token(
+            run_deadline_at=None,
             user_id=USER_ID,
             audience="anything-else",
             envelope=envelope_for_claims(
@@ -673,6 +678,7 @@ async def test_the_mark_on_a_token_without_the_gateway_audience_is_ignored(excha
 async def test_only_a_gateway_audience_token_can_be_minted_with_the_mark():
     with pytest.raises(ValueError, match="gateway-audience"):
         await auth.sign_secret_token(
+            run_deadline_at=None,
             user_id=USER_ID,
             gateway_platform_run=True,
             envelope=envelope_for_claims(
@@ -682,6 +688,7 @@ async def test_only_a_gateway_audience_token_can_be_minted_with_the_mark():
 
     with pytest.raises(ValueError, match="cannot carry grants"):
         await auth.sign_secret_token(
+            run_deadline_at=None,
             user_id=USER_ID,
             grants=[auth.SECRET_RESOLVE_GRANT],
             audience=auth.GATEWAY_TOKEN_AUDIENCE,
@@ -755,14 +762,25 @@ async def test_an_unmarked_gateway_token_still_reaches_own_connection_routes(
 
 
 @pytest.mark.asyncio
-async def test_the_gateway_credential_lives_as_long_as_the_setting_says(exchange):
+async def test_the_gateway_credential_lives_as_long_as_the_setting_says(
+    exchange, monkeypatch
+):
     """A turn may run for hours; this credential must outlast it.
 
     Nothing re-mints the credential mid-turn and nothing delivers a new one into a running
     sandbox, so its lifetime is a hard ceiling on how long an agent may reach a gateway MCP
     server or the LLM gateway. At the 15 minutes every other secret token gets, a single long
     turn lost both partway through.
+
+    The run credential deadline is the only thing that ends it sooner: the credential is made
+    from the run credential, so it never outlives the run it belongs to.
     """
+    monkeypatch.setattr(
+        env.run_credential,
+        "deadline_seconds",
+        env.gateway_credentials.ttl_seconds + 3600,
+    )
+
     credentials = await _sandbox_credential(exchange)
 
     claims = _claims(credentials.removeprefix("Secret "))

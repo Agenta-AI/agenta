@@ -29,6 +29,7 @@ from oss.src.apis.fastapi.gateways.mcps.models import (
 from oss.src.apis.fastapi.shared.exceptions import FORBIDDEN_EXCEPTION
 from oss.src.apis.fastapi.shared.personal import require_person, signed_in_person
 from oss.src.core.account_choices.policy import personal_accounts_enabled
+from oss.src.apis.fastapi.shared.headers import HeaderMaskingRoute
 from oss.src.apis.fastapi.vault.router import SecretSafeRoute
 from oss.src.core.access.permissions.service import check_action_access
 from oss.src.core.access.permissions.types import Permission
@@ -59,6 +60,7 @@ from oss.src.middlewares.auth import (
     GATEWAY_TOKEN_AUDIENCE,
     resolve_session_user_id,
     request_run_envelope,
+    run_deadline_at_of_request,
     run_session_id_of_request,
     sign_secret_token,
 )
@@ -126,6 +128,10 @@ def _endpoint_json(
     return data
 
 
+class _MCPEndpointRoute(HeaderMaskingRoute, SecretSafeRoute):
+    """Masks stored header values and never echoes a submitted value in a 422."""
+
+
 class MCPGatewayRouter:
     def __init__(
         self,
@@ -146,8 +152,9 @@ class MCPGatewayRouter:
         # `SecretSafeRoute` drops the submitted value from validation errors. A body here
         # can carry a key: a base_url that still holds the bound query parameter is refused,
         # and FastAPI's default 422 would echo that URL, key included, back to the caller.
+        # `HeaderMaskingRoute` masks the stored `route.headers` values in every answer.
         self.router = APIRouter(
-            dependencies=[MCP_GATEWAY_ENABLED], route_class=SecretSafeRoute
+            dependencies=[MCP_GATEWAY_ENABLED], route_class=_MCPEndpointRoute
         )
 
         self.router.add_api_route(
@@ -278,8 +285,8 @@ class MCPGatewayRouter:
         # Deliberately NOT gated on AGENTA_MCP_GATEWAY_ENABLED. Expiring abandoned OAuth
         # attempts is table maintenance, not a product surface, and a deployment that turns
         # the plane off still wants the rows it already has swept rather than kept forever.
-        self.admin_router = APIRouter()
-        self.admin_router.add_api_route(
+        self.maintenance_router = APIRouter()
+        self.maintenance_router.add_api_route(
             "/mcps/oauth/attempts/sweep",
             self.sweep_oauth_attempts,
             methods=["POST"],
@@ -329,6 +336,13 @@ class MCPGatewayRouter:
         )
         if not has_permission:
             raise FORBIDDEN_EXCEPTION
+
+    async def _can_view_secrets(self, scope: AuthScope) -> bool:
+        return await check_action_access(
+            user_uid=str(scope.user_id),
+            project_id=str(scope.project_id),
+            permission=Permission.VIEW_SECRET,
+        )
 
     @intercept_exceptions()
     @handle_gateway_exceptions()
@@ -397,6 +411,7 @@ class MCPGatewayRouter:
             # This credential reaches `/tools/call` through the builtin MCP relay, so
             # it names the caller's session as a renewal does: copied, never chosen.
             run_session_id=run_session_id_of_request(request),
+            run_deadline_at=run_deadline_at_of_request(request),
         )
         return MCPAgentaCredentialResponse(credentials=f"Secret {token}")
 
@@ -416,6 +431,8 @@ class MCPGatewayRouter:
         endpoint = await self.service.create_endpoint(
             project_id=scope.project_id,
             user_id=scope.user_id,
+            scope=scope,
+            can_view_secrets=await self._can_view_secrets(scope),
             #
             endpoint=body.endpoint,
         )
@@ -527,6 +544,8 @@ class MCPGatewayRouter:
             organization_id=scope.organization_id,
             project_id=scope.project_id,
             user_id=scope.user_id,
+            scope=scope,
+            can_view_secrets=await self._can_view_secrets(scope),
             #
             endpoint=body.endpoint,
         )
@@ -608,7 +627,10 @@ class MCPGatewayRouter:
         secret = None
         if body.secret_id:
             secret = await self.service.probe_secret_value(
-                scope=scope, secret_id=body.secret_id
+                scope=scope,
+                secret_id=body.secret_id,
+                url=body.url,
+                can_view_secrets=await self._can_view_secrets(scope),
             )
             if not secret:
                 raise HTTPException(

@@ -44,6 +44,14 @@ class ProviderKeyRef(BaseModel):
     provider_key: str
 
 
+class BoundSecretDestination(BaseModel):
+    """Where a bound secret goes, and who approved it (`GatewaySecretBinding.by`)."""
+
+    url: Optional[str] = None
+    by: Optional[UUID] = None
+    value_id: Optional[str] = None
+
+
 class BoundSecretRef(BaseModel):
     """A custom endpoint: the row already names its secret (§2.1).
 
@@ -57,6 +65,9 @@ class BoundSecretRef(BaseModel):
     # The person whose row a user reference names: the run person, never the caller's
     # choice. Set exactly when `owner_kind` is `user`.
     user_id: Optional[UUID] = None
+    # Set when an endpoint row sends the value to its address: the resolver answers only
+    # while the approver may still send the current value there.
+    destination: Optional[BoundSecretDestination] = None
 
     @model_validator(mode="after")
     def _user_id_only_for_a_user_reference(self) -> "BoundSecretRef":

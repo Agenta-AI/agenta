@@ -78,7 +78,11 @@ export const EditableRevisionDrawerHost = ({
                 canCommit={canCommit}
                 canDeploy={canDeploy}
                 renderRuns={(id) => <PlaygroundRunPane revisionId={id} />}
-                onRefinePrompt={(id, promptKey) => setRefine({revisionId: id, promptKey})}
+                onRefinePrompt={
+                    canCommit
+                        ? (id, promptKey) => setRefine({revisionId: id, promptKey})
+                        : undefined
+                }
                 onCommitted={(_from, newRevisionId) => {
                     // The registry lists the new revision; "Commit and deploy" also moves the
                     // environment cards and the deployment history.

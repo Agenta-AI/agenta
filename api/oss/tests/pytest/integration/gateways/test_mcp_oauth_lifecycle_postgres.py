@@ -67,6 +67,7 @@ from oss.src.dbs.postgres.gateways.mcps.dao import MCPEndpointsDAO
 from oss.src.dbs.postgres.gateways.mcps.oauth_dao import MCPOAuthAttemptsDAO
 from oss.src.dbs.postgres.secrets.dao import SecretsDAO
 from oss.src.dbs.postgres.shared.engine import get_transactions_engine
+from oss.src.utils.context import AuthScope
 
 pytestmark = [pytest.mark.integration]
 
@@ -158,6 +159,14 @@ async def _edit(gateway, project, endpoint, **changes):
         project_id=project["project_id"], endpoint_id=endpoint.id
     )
     return await gateway.edit_endpoint(
+        # The person who edits is the one who entered every secret these cases name, so
+        # the edit needs no right to read a secret.
+        scope=AuthScope(
+            organization_id=project["organization_id"],
+            project_id=project["project_id"],
+            user_id=project["user_id"],
+        ),
+        can_view_secrets=False,
         organization_id=project["organization_id"],
         project_id=project["project_id"],
         user_id=project["user_id"],
@@ -472,6 +481,8 @@ async def _api_key(connect, project, slug):
     return (
         await connect.vault_service.create_secret(
             project_id=project["project_id"],
+            # Entered by the person who later puts it on the connection.
+            user_id=project["user_id"],
             create_secret_dto=CreateSecretDTO(
                 slug=slug,
                 header=Header(name=slug),
@@ -667,6 +678,7 @@ async def test_a_switch_to_an_api_key_during_an_address_edits_cleanup_keeps_its_
     key = (
         await connect.vault_service.create_secret(
             project_id=project["project_id"],
+            user_id=project["user_id"],
             create_secret_dto=CreateSecretDTO(
                 slug="pg-edit-race-key",
                 header=Header(name="b-key"),

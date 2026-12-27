@@ -411,8 +411,9 @@ def test_updating_a_legacy_unmarked_provider_row_makes_it_write_only(
                 "data": {
                     "kind": "bedrock",
                     "provider": {
-                        "url": "https://bedrock-v2.example.com",
-                        "extras": {"aws_region_name": "eu-west-1"},
+                        # The saved URL and region: a new one needs a new key.
+                        "url": "https://bedrock.example.com",
+                        "extras": {"aws_region_name": "us-east-1"},
                     },
                     "models": [{"slug": "claude-3-5-sonnet"}],
                 },

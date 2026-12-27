@@ -1,5 +1,8 @@
 from typing import Optional, Dict, Any
 
+# Raised by the header rule (`core/secrets/headers.py`); `intercept_exceptions` answers 400.
+from agenta.sdk.utils.header_masking import MaskedHeaderValueError  # noqa: F401
+
 
 class EntityCreationIdempotencyConflict(Exception):
     """An idempotency key was reused with a different request fingerprint."""

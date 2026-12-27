@@ -29,7 +29,7 @@ def _fresh_pricing_caches():
             "openrouter/anthropic/claude-sonnet-4.5",
             "openrouter/anthropic/claude-sonnet-4.5",
         ),
-        ("bytedance/ui-tars-1.5-7b", "openrouter/bytedance/ui-tars-1.5-7b"),
+        ("amazon/nova-lite-v1", "openrouter/amazon/nova-lite-v1"),
         ("claude-sonnet-4-5-20990101", "claude-sonnet-4-5"),
         ("sonnet", MODEL_ALIASES["sonnet"]),
         ("sonnet[1m]", MODEL_ALIASES["sonnet"]),
@@ -94,14 +94,15 @@ def test_every_claude_alias_prices_at_its_resolved_model(entry):
     ],
 )
 def test_claude_5_family_uses_the_anthropic_list_price(model, input_rate, output_rate):
+    # 100k tokens stay at the base rate: some models bill more above 100k.
     prompt_cost, completion_cost = price_tokens(
         model=resolve_pricing_model(model),
-        prompt_tokens=1_000_000,
-        completion_tokens=1_000_000,
+        prompt_tokens=100_000,
+        completion_tokens=100_000,
     )
 
-    assert prompt_cost == pytest.approx(input_rate)
-    assert completion_cost == pytest.approx(output_rate)
+    assert prompt_cost == pytest.approx(input_rate / 10)
+    assert completion_cost == pytest.approx(output_rate / 10)
 
 
 def test_a_model_only_the_catalog_prices_uses_the_catalog_price():

@@ -201,6 +201,7 @@ export const MessagesSchemaControl = memo(function MessagesSchemaControl({
                 defaultMinimized={disabled}
                 loadingFallback="none"
                 viewModes={["text", "markdown"]}
+                maxPasteChars={Number.POSITIVE_INFINITY}
             />
         </div>
     )

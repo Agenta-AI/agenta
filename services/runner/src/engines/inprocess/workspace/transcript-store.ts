@@ -24,6 +24,8 @@ import type { ObjectStore } from "./drive-objects.ts";
 type Log = (message: string) => void;
 
 const TRANSCRIPT_DIR_SUFFIX = "-pi-sessions";
+/** How often `restore` makes its folder before it gives up; each failure needs one more `dispose` of another instance. */
+const MAKE_DIR_ATTEMPTS = 10;
 
 /**
  * The folder of a conversation's Pi files on the runner's own disk: beside the session folder, never
@@ -75,7 +77,7 @@ export class TranscriptStore {
    */
   restore(): Promise<void> {
     return this.counted(async () => {
-      await mkdir(this.dir, { recursive: true });
+      await this.makeDir();
       const remote = (await this.store.list("")).filter((o) => isTranscript(o.rel));
       const savedLast = async (name: string) => {
         const local = await stat(join(this.dir, name)).catch(() => undefined);
@@ -96,6 +98,23 @@ export class TranscriptStore {
         this.saved.set(o.rel, `${st.size}:${st.mtimeMs}`);
       }
     });
+  }
+
+  /**
+   * Make this instance's folder. Another instance's `dispose` removes the conversation's parent
+   * folder while it is empty, which can be after `mkdir` made the parent and before it makes this
+   * folder: `mkdir` then fails with ENOENT, so make it again. Once this folder exists the parent is
+   * not empty and no `dispose` removes it.
+   */
+  private async makeDir(): Promise<void> {
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        await mkdir(this.dir, { recursive: true });
+        return;
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code !== "ENOENT" || attempt === MAKE_DIR_ATTEMPTS) throw err;
+      }
+    }
   }
 
   /** Put every file that changed since it was last saved. */

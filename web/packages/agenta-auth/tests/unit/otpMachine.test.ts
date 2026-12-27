@@ -1,6 +1,7 @@
 import {describe, expect, it} from "vitest"
 
 import {describeCreateCode, describeResendCode} from "../../src/otpMachine"
+import {SIGNUPS_PAUSED_MESSAGE} from "../../src/signupsPaused"
 
 describe("describeCreateCode", () => {
     it("accepts OK", () => {
@@ -26,5 +27,17 @@ describe("describeResendCode", () => {
     })
     it("restarts on an unknown result", () => {
         expect(describeResendCode(null).kind).toBe("restart")
+    })
+    it("shows the reason when the resend is not allowed", () => {
+        expect(describeResendCode({status: "SIGN_IN_UP_NOT_ALLOWED", reason: "blocked"})).toEqual({
+            kind: "failed",
+            message: "blocked",
+        })
+    })
+    it("shows the paused message when the resend is not allowed", () => {
+        expect(describeResendCode({status: "SIGN_IN_UP_NOT_ALLOWED"})).toEqual({
+            kind: "failed",
+            message: SIGNUPS_PAUSED_MESSAGE,
+        })
     })
 })

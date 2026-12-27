@@ -227,6 +227,10 @@ describe("buildGateAnswerFetcher", () => {
     ],
     ["an allow with no basis", () => toolResult({ permission: "allow" })],
     ["an array", () => toolResult([])],
+    [
+      "a tool error",
+      () => toolResult("private words", "STATUS_CODE_ERROR"),
+    ],
   ];
   for (const [name, answer] of faults) {
     it(`reads ${name} as ask`, async () => {
@@ -242,6 +246,8 @@ describe("buildGateAnswerFetcher", () => {
       });
       assert.deepEqual(result, { permission: "ask" });
       assert.ok(logs.some((line) => line.includes("resolve_gate failed")));
+      // The answer's own text stays out of the log.
+      assert.doesNotMatch(logs.join("\n"), /private words|not json|"yes"/);
     });
   }
 

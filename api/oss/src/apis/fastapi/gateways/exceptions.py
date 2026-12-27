@@ -38,6 +38,7 @@ from oss.src.core.gateways.mcps.types import (
     MCPToolNotAllowedError,
     MCPUpstreamError,
 )
+from oss.src.core.gateways.secret_destinations import SecretDestinationError
 from oss.src.core.gateways.mcps.oauth.types import (
     MCPOAuthClientNotRegisteredError,
     MCPOAuthDiscoveryError,
@@ -297,6 +298,13 @@ def handle_gateway_exceptions():
                         message=e.message,
                         retryable=True,
                         next_step="Try again.",
+                    ),
+                ) from e
+            except SecretDestinationError as e:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=gateway_error_envelope(
+                        code="secret_destination_not_allowed", message=e.message
                     ),
                 ) from e
             except MCPConnectionChangedError as e:

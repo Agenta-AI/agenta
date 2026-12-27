@@ -32,12 +32,20 @@ def test_root_invoke_passes_inbound_trace_context_to_workflow(monkeypatch):
             "/services/invoke",
             json={},
             headers={
+                "Authorization": "Secret test-token",
                 "traceparent": f"00-{trace_id}-{span_id}-01",
                 "baggage": f"ag.meta.user=qa1,ag.session.id={session_id}",
             },
         )
         assert response.status_code == 200
-        assert client.post("/services/invoke", json={}).status_code == 200
+        assert (
+            client.post(
+                "/services/invoke",
+                json={},
+                headers={"Authorization": "Secret test-token"},
+            ).status_code
+            == 200
+        )
 
     baggage, parent, resolved_session_id = seen[0]
     assert baggage == {"ag.meta.user": "qa1", "ag.session.id": session_id}

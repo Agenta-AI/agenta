@@ -42,6 +42,7 @@ spec:
         {{- include "agenta.selectorLabels" . | nindent 8 }}
         app.kubernetes.io/component: alembic
     spec:
+      enableServiceLinks: false
       {{- include "agenta.imagePullSecrets" . | nindent 6 }}
       {{- /* On a FRESH INSTALL in the pre phase this Job runs before any release resource is
              applied, so the ServiceAccount the chart creates does not exist yet. A pod that
@@ -104,8 +105,9 @@ spec:
             - sh
             - -c
             - "python -m ee.databases.postgres.migrations.runner"
+          {{- include "agenta.secretAccess.validate" (dict "ctx" . "component" "alembic" "section" "alembic" "extraEnv" $alembic.extraEnv "envFrom" $alembic.envFrom) }}
           env:
-            {{- include "agenta.commonEnv" . | nindent 12 }}
+            {{- include "agenta.secretAccess.filter" (dict "ctx" . "component" "alembic" "env" (include "agenta.commonEnv" .)) | nindent 12 }}
             - name: ALEMBIC_AUTO_MIGRATIONS
               {{- if hasKey $alembic "autoMigrations" }}
               value: {{ $alembic.autoMigrations | quote }}

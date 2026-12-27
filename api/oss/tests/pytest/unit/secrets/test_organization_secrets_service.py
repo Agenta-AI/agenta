@@ -556,7 +556,8 @@ async def test_refuses_characters_json_encoders_escape(world, value, where):
     assert world["dao"].records == {}
 
 
-async def test_a_structured_vertex_document_keeps_its_characters(world):
+@pytest.mark.parametrize("name", ["vertex_ai_credentials", "vertex_credentials"])
+async def test_a_structured_vertex_document_keeps_its_characters(world, name):
     import json
 
     document = json.dumps(
@@ -570,7 +571,7 @@ async def test_a_structured_vertex_document_keeps_its_characters(world):
         family="vertex_ai",
         key=None,
         extras={
-            "vertex_ai_credentials": document,
+            name: document,
             "vertex_ai_project": "p",
             "vertex_ai_location": "us-central1",
         },
@@ -581,7 +582,7 @@ async def test_a_structured_vertex_document_keeps_its_characters(world):
         create_secret_dto=CreateSecretDTO.model_validate(body),
         user_id=uuid4(),
     )
-    assert created.data.provider.extras["vertex_ai_credentials"] == document
+    assert created.data.provider.extras[name] == document
 
 
 async def test_every_action_carries_kind_availability_and_project_count(world):

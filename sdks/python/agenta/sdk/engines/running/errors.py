@@ -521,6 +521,38 @@ class ArchivedReferenceV0Error(ErrorStatus):
         )
 
 
+class UnresolvedReferenceV0Error(ErrorStatus):
+    """A run names a saved workflow that the caller cannot load; maps to HTTP 404."""
+
+    code: int = 404
+    type: str = f"{ERRORS_BASE_URL}#v0:references:unresolved"
+
+    def __init__(
+        self,
+        message: str = (
+            "The saved workflow of this run was not found, or you do not have access "
+            "to it. Nothing was run."
+        ),
+    ):
+        super().__init__(code=self.code, type=self.type, message=message)
+
+
+class NotAnAgentV0Error(ErrorStatus):
+    """The agent service got a saved revision of another kind; maps to HTTP 400."""
+
+    code: int = 400
+    type: str = f"{ERRORS_BASE_URL}#v0:references:not-an-agent"
+
+    def __init__(
+        self,
+        message: str = (
+            "This saved workflow is not an agent, so it cannot run as one. Nothing was "
+            "run."
+        ),
+    ):
+        super().__init__(code=self.code, type=self.type, message=message)
+
+
 class ForceNotSupportedV0Error(ErrorStatus):
     """`flags.force=true` before take-over semantics exist (specs.md); maps to HTTP 406."""
 
@@ -546,6 +578,42 @@ class InvalidSessionIdV0Error(ErrorStatus):
                 f"A-Z, a-z, 0-9, '_' and '-'.\nGot '{got}'."
             ),
         )
+
+
+class AgentConfigurationPermissionV0Error(ErrorStatus):
+    """Caller lacks permission to run an agent with its own configuration; maps to HTTP 403."""
+
+    code: int = 403
+    type: str = f"{ERRORS_BASE_URL}#v0:permissions:agent-configuration-forbidden"
+
+    def __init__(
+        self,
+        message: str = (
+            "You need permission to edit workflows to run an agent with a changed "
+            "configuration. Run a saved revision instead."
+        ),
+    ):
+        super().__init__(
+            code=self.code,
+            type=self.type,
+            message=message,
+        )
+
+
+class PermissionCheckUnavailableV0Error(ErrorStatus):
+    """The permission check got no answer from the API; maps to HTTP 503."""
+
+    code: int = 503
+    type: str = f"{ERRORS_BASE_URL}#v0:permissions:check-unavailable"
+
+    def __init__(
+        self,
+        message: str = (
+            "Agenta could not check your permission to run this agent. Nothing was run. "
+            "Try again."
+        ),
+    ):
+        super().__init__(code=self.code, type=self.type, message=message)
 
 
 class CodeExecutionPermissionV0Error(ErrorStatus):

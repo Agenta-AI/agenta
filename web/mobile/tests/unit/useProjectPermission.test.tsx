@@ -67,16 +67,20 @@ describe("useProjectPermissionState", () => {
     })
 
     it("does not cache a failed lookup as a denial, and recheck runs it again", async () => {
-        sdk.checkPermissions.mockRejectedValueOnce(new Error("network down"))
+        sdk.checkPermissions.mockRejectedValue(new Error("network down"))
         await mount()
+        // One failed request says nothing yet: the lookup is asked once more by itself.
+        expect(latest).toMatchObject({allowed: false, pending: true, failed: false})
+        await act(() => vi.waitFor(() => expect(latest.failed).toBe(true), {timeout: 5_000}))
         expect(latest).toMatchObject({allowed: false, pending: false, failed: true})
+        expect(sdk.checkPermissions).toHaveBeenCalledTimes(2)
 
         sdk.checkPermissions.mockResolvedValue({})
         await act(async () => {
             latest.recheck()
         })
         await flush()
-        expect(sdk.checkPermissions).toHaveBeenCalledTimes(2)
+        expect(sdk.checkPermissions).toHaveBeenCalledTimes(3)
         expect(latest).toMatchObject({allowed: true, pending: false, failed: false})
     })
 })

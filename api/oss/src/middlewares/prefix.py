@@ -1,8 +1,11 @@
+import re
 from collections.abc import Callable, Sequence
 
 from starlette.routing import BaseRoute, Match
 
 API_PREFIX = "/api"
+ORIGINAL_RAW_PATH_SCOPE_KEY = "agenta.original_raw_path"
+AMBIGUOUS_RAW_PATH = re.compile(rb"\\|%(?:2f|5c)", re.IGNORECASE)
 
 
 class ApiPrefixStripMiddleware:
@@ -54,12 +57,11 @@ class ApiPrefixStripMiddleware:
         if changed:
             scope = dict(scope)
             scope["path"] = path
-            # `raw_path` is the original, still-encoded bytes (e.g. a percent-encoded prefix
-            # like `/%61pi/foo` decodes to the same `path` a literal `/api/foo` would, but
-            # doesn't share its byte prefix, so it can't be stripped the same way). Re-deriving
-            # it from the now-normalized `path` keeps the two in lockstep instead of risking a
-            # stale/divergent `raw_path` that no longer matches where the request actually routes.
+            # Auth needs the original bytes to reject ambiguous paths.
             if isinstance(raw, (bytes, bytearray)):
+                scope.setdefault(ORIGINAL_RAW_PATH_SCOPE_KEY, bytes(raw))
+                if AMBIGUOUS_RAW_PATH.search(raw):
+                    return scope
                 scope["raw_path"] = path.encode("utf-8")
         return scope
 

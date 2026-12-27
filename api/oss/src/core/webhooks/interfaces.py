@@ -64,6 +64,17 @@ class WebhooksDAOInterface:
     ) -> Optional[WebhookSubscription]:
         raise NotImplementedError
 
+    async def set_subscription_active(
+        self,
+        *,
+        project_id: UUID,
+        user_id: UUID,
+        #
+        subscription_id: UUID,
+        is_active: bool,
+    ) -> Optional[WebhookSubscription]:
+        raise NotImplementedError
+
     async def delete_subscription(
         self,
         *,

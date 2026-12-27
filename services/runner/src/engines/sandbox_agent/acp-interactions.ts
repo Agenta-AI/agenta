@@ -1,4 +1,5 @@
 import { acpToolName } from "../../acp-tool-name.ts";
+import { loggableCode } from "../../tools/failure-log.ts";
 import type {
   AgentEvent,
   ResolvedToolSpec,
@@ -6,6 +7,7 @@ import type {
 } from "../../protocol.ts";
 import {
   decisionToReply,
+  loggableToolName,
   type ClientToolVerdict,
   type PermissionDecision,
   type Responder,
@@ -375,7 +377,7 @@ export function attachPermissionResponder({
     if (verdict.kind !== "allow") return false;
     if (!shouldRegateStaleApproval?.({ gate, toolCallId })) return false;
     log?.(
-      `[HITL] a replayed approval cannot answer this gate tool=${gate.toolName}; ` +
+      `[HITL] a replayed approval cannot answer this gate tool=${loggableToolName(gate.toolName, gate.args)}; ` +
         `resolving again and asking once more`,
     );
     return true;
@@ -425,9 +427,7 @@ export function attachPermissionResponder({
       );
       return;
     }
-    // The structured detail, when the failure was an unresolvable marker. `available` is the
-    // useful field: a wrong path is nearly always a near miss, and this names what is really
-    // there. It used to be computed by the reader and dropped here.
+    // The failure's code and operation. The reason itself names the user's files, so it stays out.
     //
     // WHAT THIS LINE CANNOT DO, STATED SO NOBODY BUILDS ON A WRONG ASSUMPTION. It reaches the
     // OPERATOR, not the model. Answering a gate is `session.respondPermission(id, reply)` where
@@ -437,11 +437,9 @@ export function attachPermissionResponder({
     // which reads as a human refusing rather than a file being absent, and it has no way to tell
     // the difference. That is the same class `denial-text.ts` exists for, one layer up, and it
     // cannot be closed from this call site.
-    const detail = outcome.detail;
     log?.(
-      `[HITL] approved-content resolution failed id=${id} tool=${gate.toolName}: ` +
-        `${outcome.reason}${detail ? ` ${formatResolutionDetail(detail)}` : ""}` +
-        `; deny (fail closed)`,
+      `[HITL] approved-content resolution failed id=${id} tool=${loggableToolName(gate.toolName, gate.args)} ` +
+        `${formatResolutionDetail(outcome.detail)}; deny (fail closed)`,
     );
     if (!id) {
       onPause?.();
@@ -472,8 +470,8 @@ export function attachPermissionResponder({
       });
       if (!outcome.ok) {
         log?.(
-          `[HITL] approved-content resolution failed id=${id} tool=${gate.toolName}: ` +
-            `${outcome.reason}; deny (fail closed)`,
+          `[HITL] approved-content resolution failed id=${id} tool=${loggableToolName(gate.toolName, gate.args)} ` +
+            `${formatResolutionDetail(outcome.detail)}; deny (fail closed)`,
         );
         await replyPermission(id, "deny", availableReplies, toolCallId);
         return false;
@@ -750,7 +748,7 @@ export function attachPermissionResponder({
       toolSpecsByName,
       isCodex,
     );
-    // Ground truth for HITL debugging: exactly what the harness handed us for this gate.
+    // Ground truth for HITL debugging: how the harness named this gate, without its arguments.
     // The stable anchor (gate.toolName) vs the drift-prone display fields is what a live
     // session needs to diagnose a resume-key mismatch; keep this greppable via `[HITL]`.
     if (log) {
@@ -759,9 +757,12 @@ export function attachPermissionResponder({
         `[HITL] ACP gate id=${id} ` +
           JSON.stringify({
             toolCallId: toolCall?.toolCallId,
-            anchor: gate.toolName,
+            anchor: loggableToolName(gate.toolName, args),
             specName: spec?.name,
-            title: toolCall?.title,
+            titleLength:
+              typeof toolCall?.title === "string"
+                ? toolCall.title.length
+                : undefined,
             kind: toolCall?.kind,
             executor: gate.executor,
             argKeys:
@@ -1217,26 +1218,16 @@ function errorMessage(err: unknown): string {
 }
 
 /**
- * One greppable line from a marker-resolution detail. Operator-facing.
- *
- * Only the fields that help someone answer "why did this call not run": the failure code, the
- * path the model named, and what is really under the import root. No file CONTENT, because this
- * goes to a log and the whole point of the import root is that its bytes are the user's.
- *
- * `available` lists TOP-LEVEL entries only, which is what `listImportRoot` returns. That is
- * enough for the common miss (a directory copied in, then referenced by the wrong path) and it
- * is NOT enough for a path that is wrong INSIDE a directory, e.g. the wrong case on a file name.
- * Recorded here rather than fixed, because deepening the listing is a bigger change than the
- * class it would serve.
+ * One greppable line from a marker-resolution detail. Operator-facing: the failure code and which
+ * operation of the call it is in. Not the path the model named, not its place in the arguments and
+ * not the names of the files that exist: all three can hold the user's words.
  */
 export function formatResolutionDetail(
-  detail: Record<string, unknown>,
+  detail: Record<string, unknown> | undefined,
 ): string {
-  const parts: string[] = [];
-  if (typeof detail.code === "string") parts.push(`code=${detail.code}`);
-  if (typeof detail.value_pointer === "string")
-    parts.push(`at=${detail.value_pointer}`);
-  if (Array.isArray(detail.available))
-    parts.push(`available=[${detail.available.join(", ")}]`);
-  return parts.length ? `(${parts.join(" ")})` : "";
+  const at =
+    typeof detail?.operation_index === "number"
+      ? ` operation=${detail.operation_index}`
+      : "";
+  return `code=${loggableCode(detail?.code) ?? "none"}${at}`;
 }

@@ -1,9 +1,10 @@
-"""Redaction of write-only vault secrets for user-facing responses.
+"""Redaction of vault secret values for user-facing responses.
 
-A secret with ``write_only=True`` can be created, replaced, and deleted, but its value is
-never returned to an ordinary user. Every outward route returns a public projection with
-``value_status``; trusted runtime callers receive credential values in that same public
-shape. In-process readers (`VaultService` and below) are untouched: redaction happens
+No secret value is returned to an ordinary user, whatever ``write_only`` says on the row:
+every outward route returns a public projection with ``value_status`` and, for a project
+or personal row, a masked preview. Only trusted runtime callers (the ``secret-resolve``
+grant) receive credential values, in that same public shape, and for them ``write_only``
+is reported as stored. In-process readers (`VaultService` and below) are untouched: redaction happens
 strictly at the response boundary.
 
 WHAT counts as credential material inside a connection is not decided here: that
@@ -16,6 +17,7 @@ because it covers kinds the SDK never resolves.
 from typing import Any, Dict, Optional, Tuple
 
 from agenta.sdk.agents.connections.credentials import CREDENTIAL_EXTRAS_KEYS
+from agenta.sdk.utils.header_masking import mask_secret_value  # noqa: F401 (re-export)
 
 from oss.src.core.secrets.dtos import (
     PublicSecretResponseDTO,
@@ -121,22 +123,6 @@ CREDENTIAL_FIELD_KINDS: frozenset = frozenset(PRIMARY_CREDENTIAL_FIELDS) | froze
 )
 
 
-def mask_secret_value(value: str) -> str:
-    """A short, non-reversible display preview like ``sk-****9Qa``.
-
-    Policy: values under 20 characters mask entirely; longer ones disclose at most 3+3
-    characters and never more than 25% of the value (so a 20-character value shows 5).
-    """
-    if len(value) < 20:
-        return "****"
-
-    disclosed = min(6, len(value) // 4)
-    prefix = disclosed - disclosed // 2
-    suffix = disclosed // 2
-
-    return f"{value[:prefix]}****{value[-suffix:]}"
-
-
 def primary_credential_value(secret: SecretResponseDTO) -> Optional[Any]:
     """The kind's primary value field (key, client_secret, content, login), or None."""
     data_fields = DATA_CREDENTIAL_FIELDS.get(str(secret.kind.value))
@@ -151,6 +137,40 @@ def primary_credential_value(secret: SecretResponseDTO) -> Optional[Any]:
 
     container = getattr(secret.data, container_name, None)
     return getattr(container, field, None) if container is not None else None
+
+
+def credential_material(kind: str, data: Dict[str, Any]) -> Dict[str, Any]:
+    """Every credential value in a secret's stored data (the JSON form), keyed by where
+    it sits: the fields this module strips from a write-only response."""
+    material = {
+        field: data[field]
+        for field in DATA_CREDENTIAL_FIELDS.get(kind, ())
+        if data.get(field) not in (None, "")
+    }
+    container_name, fields = CREDENTIAL_FIELDS.get(kind, (None, ()))
+    container = data.get(container_name) if container_name else None
+    if not isinstance(container, dict):
+        return material
+    material.update(
+        {
+            field: container[field]
+            for field in fields
+            if container.get(field) not in (None, "")
+        }
+    )
+    keys = frozenset(CREDENTIAL_EXTRAS_KEYS) | frozenset(fields)
+    for attribute in CREDENTIAL_MAP_FIELDS:
+        extras = container.get(attribute)
+        if not isinstance(extras, dict):
+            continue
+        material.update(
+            {
+                f"{attribute}.{key}": extras[key]
+                for key in keys
+                if extras.get(key) not in (None, "")
+            }
+        )
+    return material
 
 
 def _credential_maps(container: Any) -> Tuple[Tuple[str, Dict[str, Any]], ...]:
@@ -219,7 +239,8 @@ def project_secret_response(
     *,
     reveal_write_only: bool,
 ) -> PublicSecretResponseDTO:
-    """Build the public response, optionally retaining a write-only value for runtime.
+    """Build the public response: values masked, or kept when `reveal_write_only` (the
+    platform runtime).
 
     An organization row is never revealed, whatever `reveal_write_only` says, and has no
     preview: no HTTP response carries an organization value or a part of one (M5). The one
@@ -259,6 +280,12 @@ def _projected(
     if organization_row and not release_organization_login:
         reveal_write_only = False
 
+    # A caller that may not see values gets every row as write-only, whatever the
+    # creator chose: a response carries a masked preview and `value_status`, never the
+    # value. The stored choice still reaches the platform runtime unchanged.
+    if not reveal_write_only:
+        secret = secret.model_copy(update={"write_only": True})
+
     public_data = secret.model_dump(mode="python", exclude={"management"})
     if secret.management is not None:
         public_data["management"] = {"policy": secret.management.policy}
@@ -279,7 +306,7 @@ def _projected(
             if hasattr(projected.data, field):
                 setattr(projected.data, field, None)
 
-    if not secret.write_only or reveal_write_only:
+    if reveal_write_only:
         return projected
 
     container_name, fields = CREDENTIAL_FIELDS.get(
@@ -306,7 +333,7 @@ def _projected(
 
 
 def redact_secret_response(secret: SecretResponseDTO) -> PublicSecretResponseDTO:
-    """Return the public response with write-only credential material stripped."""
+    """Return the public response with every credential value stripped."""
     return project_secret_response(secret, reveal_write_only=False)
 
 

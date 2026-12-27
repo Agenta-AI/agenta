@@ -75,7 +75,7 @@ const btnWhite =
           </p>
         )
       }
-      <div style="display:flex;gap:12px;">
+      <div style="display:flex;flex-wrap:wrap;gap:12px;">
         <a class="ag-key" href={primaryHref} style={btnDark} {...docsTab(primaryHref)}>{primaryLabel}</a>
         {secondaryLabel && <a class="ag-key" href={secondaryHref} style={btnWhite} {...docsTab(secondaryHref)}>{secondaryLabel}</a>}
       </div>

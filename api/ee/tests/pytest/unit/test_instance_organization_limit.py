@@ -15,6 +15,8 @@ from ee.src.core.access.entitlements.types import (
 from oss.src.core.auth.service import AuthService
 from oss.src.services import commoners
 from oss.src.utils import emailing
+from oss.src.core.access.context import reset_request_access, set_request_access
+from oss.tests.pytest.utils.principals import make_envelope, make_request_access
 
 COMMUNITY = DefaultPlan.SELF_HOSTED_COMMUNITY.value
 REGISTERED = DefaultPlan.SELF_HOSTED_REGISTERED.value
@@ -24,6 +26,19 @@ LIMIT_MESSAGE = (
     "This instance allows 1 organization(s). Ask for an invitation to an existing "
     "organization, or add a paid license key."
 )
+
+
+@pytest.fixture(autouse=True)
+def as_person():
+    """Organization writes need a person as the caller: a human with a browser session."""
+    token = set_request_access(
+        make_request_access(
+            envelope=make_envelope(kind="human", principal_id=uuid4()),
+            credential_kind="bearer_session",
+        )
+    )
+    yield
+    reset_request_access(token)
 
 
 @pytest.fixture

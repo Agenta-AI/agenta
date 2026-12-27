@@ -4,6 +4,7 @@
 import string
 import json
 from hashlib import sha256
+from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
@@ -24,6 +25,8 @@ from oss.src.core.channels.dtos import (
 from oss.src.core.channels.types import ChannelNotSupported
 from oss.src.core.channels.service import ChannelsService
 from oss.src.core.channels.utils import compose_external_key
+from oss.src.middlewares import access_log
+from oss.src.middlewares.access_log import AccessLogMiddleware
 from oss.src.utils.throttling import ThrottleResult
 
 KEY = string.ascii_letters[:40]  # a strong key: 40 distinct
@@ -295,3 +298,162 @@ def test_too_many_files_are_refused(client, service):
 
     assert _post(client, {"text": "hi", "files": files}).status_code == 413
     assert service.recorded == []
+
+
+@pytest.fixture
+def recorded_client(service, throttle_calls, record_states):
+    registry = FakeAdapterRegistry({"embed": EmbedAdapter()})
+    router = ChannelsIngressRouter(channels_service=service, adapter_registry=registry)
+    app = FastAPI()
+    app.include_router(router.router, prefix="/channels")
+    wrapped, states = record_states(app)
+    return TestClient(wrapped), states
+
+
+def test_an_accepted_key_names_the_visitor_for_the_access_log(recorded_client):
+    client, states = recorded_client
+
+    assert _post(client, {"text": "hello"}).status_code == 202
+    assert _post(client, {"text": "hello"}, key="short-key").status_code == 401
+
+    accepted, refused = states
+    assert accepted["embed_visitor_id"] == sha256(KEY.encode()).hexdigest()[:16]
+    assert "embed_visitor_id" not in refused
+
+
+def test_an_unknown_or_inactive_embed_names_no_visitor(recorded_client, service):
+    client, states = recorded_client
+
+    unknown = _post(client, {"text": "hello"}, url="/channels/embed/events/nope/")
+    service.connection.flags.is_active = False
+    inactive = _post(client, {"text": "hello"})
+
+    assert unknown.status_code == inactive.status_code == 401
+    assert [state.get("embed_visitor_id") for state in states] == [None, None]
+    assert [state.get("channel_project_id") for state in states] == [None, None]
+
+
+def test_the_access_line_names_an_accepted_visitor_and_a_refused_key(
+    service, throttle_calls, monkeypatch
+):
+    lines = []
+    monkeypatch.setattr(
+        access_log,
+        "log",
+        SimpleNamespace(
+            info=lambda event, **fields: lines.append(fields),
+            warning=lambda *a, **k: None,
+        ),
+    )
+    registry = FakeAdapterRegistry({"embed": EmbedAdapter()})
+    router = ChannelsIngressRouter(channels_service=service, adapter_registry=registry)
+    app = FastAPI()
+    app.include_router(router.router, prefix="/channels")
+    client = TestClient(AccessLogMiddleware(app))
+
+    assert _post(client, {"text": "hello"}).status_code == 202
+    assert _post(client, {"text": "hello"}, key="short-key").status_code == 401
+
+    accepted, refused = lines
+    assert accepted["credential_kind"] == "embed_visitor"
+    assert accepted["credential_id"] == sha256(KEY.encode()).hexdigest()[:16]
+    assert accepted["refusal_reason"] is None
+    assert refused["credential_kind"] == "none"
+    assert refused["refusal_reason"] == "invalid_credential"
+
+
+def test_one_visitor_key_on_two_embeds_names_each_embed_project(
+    throttle_calls, monkeypatch
+):
+    lines = []
+    monkeypatch.setattr(
+        access_log,
+        "log",
+        SimpleNamespace(
+            info=lambda event, **fields: lines.append(fields),
+            warning=lambda *a, **k: None,
+        ),
+    )
+    first, second = FakeChannelsService(), FakeChannelsService()
+    other_embed = "Zz98_yx76-WV54ut32sr10"
+    second._external_key = compose_external_key(
+        fetch_embed_capabilities(), ChannelKeyGrain.CONNECTION, {"embed": other_embed}
+    )
+    second.connection.data["connection_locator"] = {"embed": other_embed}
+
+    class _TwoEmbeds(FakeChannelsService):
+        async def get_project_and_connection_by_external_key(
+            self, *, channel, external_key
+        ):
+            for part in (first, second):
+                found = await part.get_project_and_connection_by_external_key(
+                    channel=channel, external_key=external_key
+                )
+                if found:
+                    return found
+            return None
+
+        async def fetch_connection(self, *, project_id, connection_id):
+            for part in (first, second):
+                if connection_id == part.connection_id:
+                    return part.connection
+            return None
+
+    registry = FakeAdapterRegistry({"embed": EmbedAdapter()})
+    router = ChannelsIngressRouter(
+        channels_service=_TwoEmbeds(), adapter_registry=registry
+    )
+    app = FastAPI()
+    app.include_router(router.router, prefix="/channels")
+    client = TestClient(AccessLogMiddleware(app))
+
+    assert _post(client, {"text": "hello"}).status_code == 202
+    assert (
+        _post(
+            client, {"text": "hello"}, url=f"/channels/embed/events/{other_embed}/"
+        ).status_code
+        == 202
+    )
+
+    one, two = lines
+    assert one["credential_id"] == two["credential_id"]
+    assert (one["project_id"], one["channel_connection_id"]) == (
+        str(first.project_id),
+        str(first.connection_id),
+    )
+    assert (two["project_id"], two["channel_connection_id"]) == (
+        str(second.project_id),
+        str(second.connection_id),
+    )
+
+
+def test_a_failed_enqueue_still_names_the_verified_visitor(
+    service, throttle_calls, monkeypatch
+):
+    lines = []
+    monkeypatch.setattr(
+        access_log,
+        "log",
+        SimpleNamespace(
+            info=lambda event, **fields: lines.append(fields),
+            warning=lambda *a, **k: None,
+        ),
+    )
+
+    async def failing_kiq(**kwargs):
+        raise RuntimeError("queue unavailable")
+
+    service.inbox_dispatch_task = SimpleNamespace(kiq=failing_kiq)
+    registry = FakeAdapterRegistry({"embed": EmbedAdapter()})
+    router = ChannelsIngressRouter(channels_service=service, adapter_registry=registry)
+    app = FastAPI()
+    app.include_router(router.router, prefix="/channels")
+    client = TestClient(AccessLogMiddleware(app))
+
+    assert _post(client, {"text": "hello"}).status_code == 503
+
+    [line] = lines
+    assert line["status"] == 503
+    assert line["credential_kind"] == "embed_visitor"
+    assert line["credential_id"] == sha256(KEY.encode()).hexdigest()[:16]
+    assert line["project_id"] == str(service.project_id)

@@ -57,6 +57,7 @@ EXPECTED_BUILD_KIT_OPS_WITH_READ_CONFIG = (
     "list_starters",
     "create_app",
     "validate_template",
+    "export_agent_package",
 )
 
 

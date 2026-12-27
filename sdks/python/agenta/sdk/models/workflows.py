@@ -16,6 +16,7 @@ from jsonschema import (
 from pydantic import (
     BaseModel,
     ConfigDict,
+    PrivateAttr,
     model_validator,
     ValidationError,
     Field,
@@ -156,6 +157,10 @@ class WorkflowRevisionData(BaseModel):
     schemas: Optional[JsonSchemas] = None
 
     parameters: Optional[Data] = None
+
+    # The artifact is marked as an evaluator. A private attribute: set only from what the
+    # API returned, never from a request body.
+    _is_evaluator: bool = PrivateAttr(default=False)
 
     @model_validator(mode="after")
     def _validate(self) -> "WorkflowRevisionData":
@@ -379,6 +384,10 @@ WorkflowServiceBaseRequest = WorkflowBaseRequest
 class WorkflowInvokeRequest(WorkflowBaseRequest):
     data: Optional[WorkflowRequestData] = None
     on_busy: Optional[Literal["reject", "queue", "steer"]] = None
+
+    # The revision the API itself read for this request. A private attribute: no request
+    # body can set it, and it never goes on the wire.
+    _server_revision: Any = PrivateAttr(default=None)
 
 
 # back-compat alias

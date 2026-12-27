@@ -5,8 +5,8 @@
 # The tag is `content-<12 hex chars>`: the sha256 over every file's path and
 # sha256 (paths sorted with LC_ALL=C, so the result is deterministic across
 # machines and runs — no timestamps, no file modes, no tar metadata).
-# Unchanged directory content always yields the same tag, which is how CI
-# decides that a wrapper image is already in the registry and skips the build.
+# Unchanged directory content always yields the same tag. Only a build of
+# main pushes this tag (workflow 42).
 #
 # Usage: compute-tag.sh <image-dir>
 # Example: compute-tag.sh hosting/railway/oss/images/gateway

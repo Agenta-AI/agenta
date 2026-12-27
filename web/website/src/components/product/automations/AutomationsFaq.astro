@@ -1,0 +1,27 @@
+---
+// The FAQ: FaqItem rows with the section title on the left, as on the other product pages.
+import FaqItem from "../../FaqItem.astro";
+import SectionTitle from "../../SectionTitle.astro";
+import { AUTOMATION_FAQS } from "../../../lib/productAutomations";
+---
+
+<section class="nsec pp-faq" data-screen-label="FAQ">
+  <div class="pp-faq-in">
+    <SectionTitle
+      badge="FAQ"
+      title="Questions before you start"
+      subtitle="What agencies and ops teams ask before moving workflows to Agenta."
+      align="left"
+      width="392px"
+    />
+    <div>
+      {
+        AUTOMATION_FAQS.map((f, i) => (
+          <FaqItem question={f.question} open={i === 0}>
+            {f.answer}
+          </FaqItem>
+        ))
+      }
+    </div>
+  </div>
+</section>

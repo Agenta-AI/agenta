@@ -61,6 +61,7 @@ def _payload(token: str) -> dict:
 
 async def test_the_claim_survives_sign_and_verify():
     token = await auth.sign_secret_token(
+        run_deadline_at=None,
         user_id=U,
         project_id=P,
         organization_id=O,
@@ -74,7 +75,11 @@ async def test_the_claim_survives_sign_and_verify():
 
 async def test_a_credential_minted_before_the_claim_still_verifies():
     token = await auth.sign_secret_token(
-        user_id=U, project_id=P, organization_id=O, envelope=_envelope()
+        run_deadline_at=None,
+        user_id=U,
+        project_id=P,
+        organization_id=O,
+        envelope=_envelope(),
     )
     assert "run_session_id" not in _payload(token)
     request = _request()
@@ -86,7 +91,11 @@ async def test_a_credential_minted_before_the_claim_still_verifies():
 @pytest.mark.parametrize("forged", [7, "", ["sess-1"]])
 async def test_a_malformed_claim_refuses_the_credential(forged):
     token = await auth.sign_secret_token(
-        user_id=U, project_id=P, organization_id=O, envelope=_envelope()
+        run_deadline_at=None,
+        user_id=U,
+        project_id=P,
+        organization_id=O,
+        envelope=_envelope(),
     )
     payload = _payload(token)
     payload["run_session_id"] = forged
@@ -291,6 +300,7 @@ async def test_a_renewed_token_has_the_same_session_and_agent(world):
     envelope = world.envelope(world.ana)
     agent_id = uuid4()
     first = await auth.sign_secret_token(
+        run_deadline_at=None,
         user_id=str(world.ana),
         project_id=str(world.world.project_id),
         organization_id=str(world.world.organization_id),
@@ -306,6 +316,7 @@ async def test_a_renewed_token_has_the_same_session_and_agent(world):
 
         router = AccessRouter()
         renewed = await auth.sign_secret_token(
+            run_deadline_at=auth.run_deadline_at_of_request(request),
             user_id=str(world.ana),
             project_id=str(world.world.project_id),
             organization_id=str(world.world.organization_id),

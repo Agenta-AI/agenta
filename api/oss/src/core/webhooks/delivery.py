@@ -11,10 +11,12 @@ import httpx
 
 from agenta.sdk.utils.resolvers import resolve_target_fields
 
+from agenta.sdk.utils.header_masking import is_public_header
 from oss.src.core.webhooks.types import (
     EVENT_CONTEXT_FIELDS,
     SUBSCRIPTION_CONTEXT_FIELDS,
     WEBHOOK_TIMEOUT,
+    WebhookDelivery,
     WebhookDeliveryData,
     WebhookEventType,
 )
@@ -186,13 +188,77 @@ def prepare_webhook_request(
     )
 
 
+# Headers the delivery sets itself and that carry no stored value. The signature is an
+# HMAC of the payload, not the secret.
+_DELIVERY_HEADERS = frozenset(
+    {
+        "idempotency-key",
+        "x-agenta-delivery-id",
+        "x-agenta-event-id",
+        "x-agenta-event-type",
+        "x-agenta-signature",
+    }
+)
+
+
+def _sends_secret(request_headers: dict[str, str]) -> bool:
+    """Whether the request carries a stored value: the secret itself (authorization
+    mode), or a header the subscription stores that is not a public format header."""
+    for key in request_headers:
+        name = key.lower()
+        if name == "authorization":
+            return True
+        if name not in _DELIVERY_HEADERS and not is_public_header(name):
+            return True
+    return False
+
+
+def mask_delivery_for_read(delivery: WebhookDelivery) -> WebhookDelivery:
+    data = delivery.data
+    if data is None or not _sends_secret(data.headers or {}):
+        return delivery
+
+    # Legacy error messages cannot be distinguished from exception type names.
+    masked = data.model_copy(update={"error": None})
+    if data.response is not None:
+        masked.response = data.response.model_copy(update={"body": None})
+    return delivery.model_copy(update={"data": masked})
+
+
+def delivery_error(
+    exc: BaseException, prepared: "PreparedWebhookRequest", *, prefix: str = ""
+) -> str:
+    """A transport error as a delivery keeps it. When the request carried the stored
+    secret, only the error type is kept: transport messages can quote header values."""
+    if _sends_secret(prepared.request_headers):
+        return f"{prefix}{type(exc).__name__}"
+    return f"{prefix}{exc}"
+
+
+class WebhookTransportError(Exception):
+    """A transport error re-raised for a retry without its message, for a request that
+    carried the stored secret. Only its type name says what failed."""
+
+
+def retry_exception(
+    exc: BaseException, prepared: "PreparedWebhookRequest"
+) -> BaseException:
+    """The exception to raise for a retry: `exc` itself, or, when the request carried the
+    stored secret, a `WebhookTransportError` that names only its type."""
+    if _sends_secret(prepared.request_headers):
+        return WebhookTransportError(type(exc).__name__)
+    return exc
+
+
 def format_webhook_response_body(
     response: httpx.Response,
     *,
     resolved_ip: str,
+    request_headers: dict[str, str],
 ) -> Optional[str]:
-    """Return a bounded response body for public targets, or None for internal targets."""
-    if is_internal_ip(resolved_ip):
+    """Return a bounded response body, or None for internal targets and for a request
+    that carried the stored secret (the receiver may return it in any form)."""
+    if is_internal_ip(resolved_ip) or _sends_secret(request_headers):
         return None
     return response.text[:2000]
 

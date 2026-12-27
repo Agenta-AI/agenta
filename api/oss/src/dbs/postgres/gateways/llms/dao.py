@@ -175,6 +175,11 @@ class LLMEndpointsDAO(LLMEndpointsDAOInterface):
             )
             flag_modified(dbe, "data")
             flag_modified(dbe, "flags")
+            # The service checked this key with this address. Write both even when they
+            # equal what this read saw, so an edit committed in between cannot keep a part.
+            flag_modified(dbe, "secret_id")
+            if endpoint.provider_key is not None:
+                flag_modified(dbe, "provider_key")
 
             await session.commit()
             await session.refresh(dbe)

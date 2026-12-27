@@ -64,6 +64,7 @@ spec:
         {{- include "agenta.selectorLabels" . | nindent 8 }}
         app.kubernetes.io/component: spare-capacity
     spec:
+      enableServiceLinks: false
       priorityClassName: {{ $priorityClassName }}
       {{- /* Nothing to drain: the pod holds room and does no work. */}}
       terminationGracePeriodSeconds: 0

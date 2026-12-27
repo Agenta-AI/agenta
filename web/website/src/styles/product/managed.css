@@ -1,0 +1,731 @@
+/* Managed AI agents page (/product/managed-ai-agents). The sections reuse the landing
+   grid and cards (control.css) and the shared product rules (product.css); this file
+   adds only what the page draws on top of them. */
+
+/* ── hero: the two-layer diagram ────────────────────────────── */
+.pm .pm-dg {
+  width: min(1040px, 100%);
+  margin-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 30px;
+  text-align: left;
+  font-family: var(--font-sans);
+  color: var(--lp-text);
+}
+.pm .pm-cap {
+  font: 400 13px / 18px var(--font-sans);
+  color: color-mix(in srgb, var(--lp-text) 50%, transparent);
+}
+
+/* The ring: a dashed boundary; its parts sit on the top and bottom edges. */
+.pm .pm-ring {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  padding: 0 36px;
+  margin: 19px 0;
+  border-radius: 28px;
+  background: var(--lp-surface-3);
+}
+/* The dashed edge sits under the parts, so a part covers the line it sits on. */
+.pm .pm-ring::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 1.5px dashed var(--lp-line-strong);
+  border-radius: inherit;
+  pointer-events: none;
+  transition: border-color 0.2s;
+}
+.pm .pm-dg[data-layer="runtime"] .pm-ring::before {
+  border-color: var(--lp-text-2);
+}
+.pm .pm-ring > .pm-row {
+  position: relative;
+}
+.pm .pm-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+.pm .pm-row-top {
+  margin-top: -19px;
+}
+.pm .pm-row-bot {
+  margin-bottom: -19px;
+}
+.pm .pm-ring-cap {
+  position: absolute;
+  left: 50%;
+  bottom: 30px;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+/* The core: the agent, a card inside the ring. */
+.pm .pm-core {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0 0 30px;
+  padding: 18px 20px 20px;
+  border-radius: 18px;
+  background: var(--lp-surface);
+  box-shadow:
+    0 0 0 1px var(--lp-line),
+    0 1px 3px rgba(63, 70, 75, 0.1);
+  transition: box-shadow 0.2s;
+}
+.pm .pm-dg[data-layer="agent"] .pm-core {
+  box-shadow:
+    0 0 0 1.5px var(--lp-text),
+    0 1px 3px rgba(63, 70, 75, 0.1);
+}
+.pm .pm-core-cap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pm .pm-core-g {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+/* A part: a pill with an icon tile. Selected = yellow, like the landing's primary chips. */
+.pm .pm-n {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 38px;
+  padding: 0 12px 0 6px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--lp-surface);
+  box-shadow:
+    0 0 0 1px var(--lp-line),
+    0 1px 3px rgba(63, 70, 75, 0.1);
+  font: 500 13px / 1 var(--font-sans);
+  color: var(--lp-text);
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background 0.12s,
+    box-shadow 0.12s,
+    transform 0.12s;
+}
+.pm .pm-n-a {
+  background: var(--lp-surface-2);
+  box-shadow: inset 0 0 0 1px var(--lp-line);
+}
+.pm .pm-n-ic {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  background: var(--lp-surface-3);
+  box-shadow: inset 0 0 0 1px var(--lp-line);
+  color: var(--lp-text-2);
+}
+.pm .pm-n-a .pm-n-ic {
+  background: var(--lp-surface);
+}
+.pm .pm-n-l {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pm .pm-n:hover {
+  box-shadow:
+    0 0 0 1px var(--lp-line-strong),
+    0 2px 6px rgba(63, 70, 75, 0.12);
+}
+.pm .pm-n-a:hover {
+  background: var(--lp-surface);
+  box-shadow: inset 0 0 0 1px var(--lp-line-strong);
+}
+.pm .pm-n[aria-checked="true"] {
+  background: var(--yellow-400);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.6),
+    0 0 0 1px var(--yellow-border),
+    0 2px 6px rgba(63, 70, 75, 0.12);
+  color: var(--ink-900);
+}
+.pm .pm-n[aria-checked="true"] .pm-n-ic {
+  background: rgba(255, 255, 255, 0.65);
+  box-shadow: none;
+  color: var(--ink-900);
+}
+.pm .pm-n:focus-visible {
+  outline: 2px solid var(--lp-text);
+  outline-offset: 2px;
+}
+
+/* ── hero: the inspector ────────────────────────────────────── */
+.pm .pm-insp {
+  display: grid;
+  border-radius: 16px;
+}
+.pm .pm-pane {
+  grid-area: 1 / 1;
+  display: grid;
+  grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr);
+  visibility: hidden;
+}
+.pm .pm-pane.on {
+  visibility: visible;
+}
+.pm .pm-pane-tx {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 22px 24px;
+}
+.pm .pm-pane-tx h3 {
+  margin: 0;
+  font:
+    400 22px / 1.2 "GT Alpina",
+    serif;
+  color: var(--lp-text);
+}
+.pm .pm-pane-tx p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 21px;
+  color: var(--lp-mut);
+  text-wrap: pretty;
+}
+.pm code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--lp-surface-4);
+  font: 500 0.88em / 1 var(--font-mono);
+  color: var(--lp-text);
+}
+.pm .pm-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--lp-text);
+  text-decoration: underline 2px var(--yellow-400);
+  text-underline-offset: 5px;
+}
+.pm .pm-cfg {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  padding: 18px 22px;
+  background: var(--lp-surface-3);
+  box-shadow: inset 1px 0 0 var(--lp-line-soft);
+  font-size: 12.5px;
+  line-height: 18px;
+}
+
+/* config: approval card, chips, options, segmented rule */
+.pm .acts span {
+  gap: 5px;
+}
+.pm .pp-chip.on {
+  background: var(--yellow-400);
+  box-shadow: inset 0 0 0 1px var(--yellow-border);
+  color: var(--ink-900);
+}
+.pm .pm-seg {
+  align-self: flex-start;
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--lp-surface-4);
+}
+.pm .pm-seg span {
+  padding: 6px 16px;
+  border-radius: 7px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--lp-mut);
+}
+.pm .pm-seg span.on {
+  background: var(--lp-surface);
+  color: var(--lp-text);
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.08),
+    0 0 0 1px var(--lp-line);
+}
+
+/* ── why a managed runtime: without / with ───────────────────── */
+.pm .pm-why {
+  background: var(--lp-surface);
+}
+
+/* ── managed runtime (dark band) ────────────────────────────── */
+.pm .pm-run .ngrid {
+  grid-template-columns: 1fr 1fr;
+}
+/* As on the Self-host page: the mock sits right under the text and fills the cell. */
+.pm .pm-run .pp-vis,
+.pm .pm-blocks .pp-vis {
+  justify-content: flex-start;
+}
+.pm .pm-run .pp-vis > .ncard,
+.pm .pm-blocks .pp-vis > .ncard {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+}
+.pm .ctlx .pp-more {
+  margin-top: 8px;
+}
+
+/* tool rules and secrets */
+.pm .pm-seg.sm {
+  padding: 2px;
+  border-radius: 7px;
+}
+.pm .pm-seg.sm span {
+  padding: 3px 9px;
+  border-radius: 5px;
+  font-size: 11px;
+}
+
+/* ── open building blocks ───────────────────────────────────── */
+.pm .pm-blocks .ntx p code,
+.pm .pm-blocks .ch2 code {
+  font-size: 0.9em;
+}
+.pm .pm-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+}
+.pm .pp-chip code {
+  padding: 0;
+  background: none;
+  font-size: 11px;
+}
+.pm .pm-gh {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+/* ── what you can build ─────────────────────────────────────── */
+.pm .pm-build {
+  background: var(--lp-surface);
+}
+.pm .pm-marks {
+  display: inline-flex;
+  gap: 4px;
+}
+.pm .pm-k {
+  flex: none;
+  min-width: 92px;
+  font: 400 11.5px / 1 var(--font-mono);
+  color: var(--lp-dim);
+}
+
+/* Dark theme: the landing card shadow is too faint on the dark surfaces. */
+[data-theme="dark"] .pm .ncard,
+[data-theme="dark"] .pm .pm-core {
+  box-shadow: 0 0 0 1px var(--lp-line);
+}
+[data-theme="dark"] .pm .pm-dg[data-layer="agent"] .pm-core {
+  box-shadow: 0 0 0 1.5px var(--lp-text-2);
+}
+
+/* ── tablet: the ring's parts wrap inside the ring ───────────── */
+@media (max-width: 1040px) {
+  .pm .pm-ring {
+    margin: 0;
+    padding: 20px;
+    gap: 16px;
+  }
+  .pm .pm-row-top,
+  .pm .pm-row-bot {
+    margin: 0;
+  }
+  .pm .pm-row {
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+  }
+  .pm .pm-ring-cap {
+    position: static;
+    transform: none;
+    order: -1;
+    text-align: center;
+  }
+  .pm .pm-core {
+    margin: 0;
+  }
+}
+
+@media (max-width: 860px) {
+  /* Three parts a row, the last row centred. */
+  .pm .pm-row > .pm-n {
+    flex: 0 0 calc((100% - 16px) / 3);
+  }
+  .pm .pm-core-g {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* ── phone ──────────────────────────────────────────────────── */
+@media (max-width: 640px) {
+  .pm .pm-dg {
+    margin-top: 4px;
+    gap: 14px;
+  }
+  .pm .pm-ring {
+    padding: 14px 10px 12px;
+    border-radius: 20px;
+    gap: 12px;
+  }
+  .pm .pm-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+  /* An odd last part takes the whole row. */
+  .pm .pm-row > .pm-n:last-child:nth-child(odd) {
+    grid-column: span 2;
+  }
+  .pm .pm-core {
+    padding: 12px 10px 10px;
+    border-radius: 14px;
+    gap: 10px;
+  }
+  .pm .pm-core-g {
+    gap: 6px;
+  }
+  .pm .pm-n {
+    height: auto;
+    min-height: 40px;
+    padding: 6px 8px 6px 5px;
+    gap: 7px;
+    font-size: 12px;
+    line-height: 15px;
+    white-space: normal;
+    text-align: left;
+  }
+  .pm .pm-n-ic {
+    width: 24px;
+    height: 24px;
+  }
+  .pm .pm-n-l {
+    overflow: visible;
+  }
+  .pm .pm-pane {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+  }
+  .pm .pm-pane-tx {
+    padding: 18px 16px 14px;
+  }
+  .pm .pm-pane-tx h3 {
+    font-size: 20px;
+  }
+  .pm .pm-cfg {
+    justify-content: flex-start;
+    padding: 14px 16px 16px;
+    box-shadow: inset 0 1px 0 var(--lp-line-soft);
+  }
+}
+
+/* ── Figures built from the kit (styles/figures.css): only what is specific to this page ── */
+.pm .pm-side {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+  max-width: 1040px;
+  margin: 0 auto;
+}
+.pm .pm-side > .fg-card {
+  display: flex;
+  flex-direction: column;
+  padding: 22px 24px;
+}
+.pm .pm-side .fg-h {
+  min-height: 28px;
+}
+.pm .pm-side .fg-rows {
+  display: grid;
+  grid-auto-rows: minmax(60px, 1fr);
+  flex: 1 1 auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pm .pm-side .fg-row {
+  align-items: center;
+  padding: 0;
+}
+.pm .pm-side .fg-row b {
+  font-weight: 400;
+}
+.pm .pm-side .fg-row svg {
+  flex: none;
+}
+.pm .pm-code {
+  margin-top: 16px;
+}
+.pm .pm-act-l {
+  justify-content: flex-start;
+}
+.pm .pm-act2 {
+  align-items: center;
+  justify-content: space-between;
+}
+.pm .pm-stack {
+  flex-direction: column;
+  gap: 14px;
+}
+.pm .pm-tiles {
+  display: flex;
+  gap: 10px;
+}
+.pm .pm-tiles > .fg-card {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 12px;
+  color: var(--fg-ink);
+}
+.pm .pm-q {
+  margin: 2px 0 0;
+  font-size: 16px;
+  line-height: 22px;
+}
+.pm .pm-sec2 {
+  width: 400px;
+  max-width: calc(100% - 32px);
+}
+.pm .fg-row .pm-on {
+  display: grid;
+  color: var(--fg-ink);
+}
+.pm .pm-col {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.pm .pm-col .pm-tile svg,
+.pm .pm-col .pm-tile img {
+  width: 22px;
+  height: 22px;
+}
+.pm .pm-skl .pm-gh {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pm .pm-skl > .fg-card + .fg-card {
+  margin-top: 10px;
+}
+.pm .pm-vers {
+  display: flex;
+  gap: 6px;
+}
+.pm .pm-vers i {
+  font-style: normal;
+}
+.pm .pm-http {
+  flex: 1 1 auto;
+  gap: 6px;
+}
+.pm .pm-dk {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pm .pm-uc {
+  width: 100%;
+  max-width: 460px;
+}
+.pm .pm-uc .pm-k {
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--fg-sub);
+}
+.pm .pm-uc .pm-k::first-letter {
+  text-transform: uppercase;
+}
+.pm .pm-uc .fg-row b {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 400;
+}
+.pm .pm-uc .pm-marks {
+  display: flex;
+  gap: 6px;
+}
+.pm .pm-need {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.pm .pm-need::first-letter {
+  text-transform: uppercase;
+}
+.pm .pm-uc .pm-more {
+  margin-top: 14px;
+}
+@media (max-width: 860px) {
+  .pm .pm-side {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pm .pm-tiles {
+    gap: 6px;
+  }
+  .pm .pm-tiles > .fg-card {
+    width: 38px;
+    height: 38px;
+  }
+  .pm .pm-col .fg-reach-g > [aria-hidden] {
+    display: none;
+  }
+}
+
+/* ── hero inspector, drawn with the figure kit (styles/figures.css) ── */
+.pm .pm-pane-tx .fg-pill {
+  margin-bottom: 4px;
+}
+.pm .pm-cfg {
+  align-items: stretch;
+  gap: 10px;
+  font-size: 14px;
+  line-height: 20px;
+}
+.pm .pm-cfg > .fg-card {
+  padding: 16px 18px;
+}
+.pm .pm-cfg .pm-under {
+  align-self: flex-start;
+  background: var(--lp-surface);
+}
+.pm .pm-kv2 .fg-row {
+  gap: 14px;
+}
+.pm .pm-kv2 .fg-lbl,
+.pm .pm-kv2 .fg-row > code:first-child:not(:last-child) {
+  flex: none;
+  min-width: 92px;
+}
+.pm .pm-kv2 .fg-row > code:first-child:not(:last-child) {
+  min-width: 0;
+}
+.pm .pm-cfg code.fg-code {
+  padding: 0;
+  background: none;
+}
+.pm .pm-flow2 > .fg-card {
+  padding: 12px 14px;
+}
+.pm .pm-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.pm .pm-pills .fg-pill {
+  gap: 7px;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 8px;
+  background: var(--lp-surface);
+  box-shadow: var(--fg-ring);
+}
+.pm .pm-pills .fg-pill.ink {
+  background: var(--lp-ink-bg);
+  box-shadow: none;
+}
+.pm .pm-cfg > .pm-list2 {
+  padding: 8px;
+}
+.pm .pm-list2 .fg-li {
+  min-height: 44px;
+}
+.pm .pm-tree2 {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 28px;
+}
+.pm .pm-tree2 .fg-card {
+  padding: 10px 16px;
+  text-align: center;
+}
+.pm .pm-tree2 > div:last-child {
+  position: relative;
+  align-self: stretch;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+/* one line down from the lead, one across to both subagents */
+.pm .pm-tree2 > div:last-child::before {
+  content: "";
+  position: absolute;
+  left: 25%;
+  right: 25%;
+  top: -14px;
+  height: 14px;
+  border: 1px solid color-mix(in srgb, var(--lp-text) 26%, transparent);
+  border-bottom: 0;
+  border-radius: 8px 8px 0 0;
+}
+.pm .pm-tree2 > div:last-child::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: -28px;
+  height: 14px;
+  border-left: 1px solid color-mix(in srgb, var(--lp-text) 26%, transparent);
+}
+.pm .pm-cfg .fg-tl {
+  gap: 10px;
+}
+.pm .pm-cfg .fg-tl > li > div {
+  flex: 1;
+  flex-direction: row;
+  justify-content: space-between;
+  gap: 12px;
+}
+.pm .pm-cfg .fg-tl > li::before {
+  top: 4px;
+}
+.pm .pm-cfg .fg-tl span {
+  flex: none;
+  white-space: nowrap;
+}
+@media (max-width: 480px) {
+  .pm .pm-uc .pm-k {
+    min-width: 0;
+  }
+}
+@media (max-width: 860px) {
+  .pm .pm-kv2 .fg-lbl {
+    min-width: 64px;
+  }
+  .pm .pm-cfg code.fg-code {
+    font-size: 12px;
+  }
+}

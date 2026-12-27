@@ -1,5 +1,7 @@
 import {useCallback} from "react"
 
+import {quoteCsvCell} from "@agenta/shared/utils"
+
 import type {ColumnDefs} from "../columnDef"
 import type {InfiniteTableRowBase} from "../types"
 
@@ -91,7 +93,7 @@ const getColumnLabel = <Row extends InfiniteTableRowBase>(
 
 const getCellText = (value: unknown): string => {
     if (value === null || value === undefined) return ""
-    if (typeof value === "string") return value
+    if (typeof value === "string") return quoteCsvCell(value)
     if (typeof value === "number" || typeof value === "boolean") return String(value)
     return JSON.stringify(value)
 }
@@ -99,7 +101,7 @@ const getCellText = (value: unknown): string => {
 const createCsvRow = (values: string[]) =>
     values
         .map((value) => {
-            if (value.includes(",") || value.includes('"') || value.includes("\n")) {
+            if (/[",\r\n]/.test(value)) {
                 return `"${value.replace(/"/g, '""')}"`
             }
             return value
@@ -164,14 +166,14 @@ const formatExportValue = <Row extends InfiniteTableRowBase>(
     if (typeof extColumn?.exportFormatter === "function") {
         const formatted = extColumn.exportFormatter(value, args.row, args.column, args.columnIndex)
         if (formatted !== undefined) {
-            return formatted
+            return quoteCsvCell(formatted)
         }
     }
 
     if (formatValue) {
         const formatted = formatValue(value, args)
         if (formatted !== undefined) {
-            return formatted
+            return quoteCsvCell(formatted)
         }
     }
 
@@ -269,7 +271,7 @@ export const useTableExport = <Row extends InfiniteTableRowBase>() => {
             return override ?? getColumnLabel(column, index)
         })
 
-        const csvRows = [createCsvRow(headers)]
+        const csvRows = [createCsvRow(headers.map(quoteCsvCell))]
 
         // Build cell metadata for all cells
         interface CellMeta {

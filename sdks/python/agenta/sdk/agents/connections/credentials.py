@@ -33,6 +33,7 @@ CREDENTIAL_EXTRAS_KEYS: FrozenSet[str] = frozenset(
         "aws_session_token",
         "aws_bearer_token_bedrock",
         "vertex_ai_credentials",
+        "vertex_credentials",
         # Raw env-style keys: API keys / auth tokens.
         "OPENAI_API_KEY",
         "ANTHROPIC_API_KEY",
@@ -66,6 +67,8 @@ CONFIG_EXTRAS_KEYS: FrozenSet[str] = frozenset(
         "aws_region_name",
         "vertex_ai_project",
         "vertex_ai_location",
+        "vertex_project",
+        "vertex_location",
         "AWS_PROFILE",
         "AWS_REGION",
         "AWS_DEFAULT_REGION",
@@ -82,6 +85,11 @@ def secret_value_configured(secret: object) -> bool:
 
     value_status = secret.get("value_status")
     return isinstance(value_status, Mapping) and value_status.get("configured") is True
+
+
+def config_extras(extras: Dict[str, object]) -> Dict[str, object]:
+    """The subset of ``extras`` that is plain configuration (``CONFIG_EXTRAS_KEYS``)."""
+    return {key: value for key, value in extras.items() if key in CONFIG_EXTRAS_KEYS}
 
 
 def credential_extras(extras: Dict[str, object]) -> Dict[str, object]:

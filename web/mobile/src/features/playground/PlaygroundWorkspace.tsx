@@ -5,6 +5,7 @@ import {CompareButton} from "@agenta/playground-ui/panels/config"
 import dynamic from "next/dynamic"
 
 import {DrillInBridgeProvider} from "../chat/DrillInBridgeProvider"
+import {useProjectPermission} from "../context/useProjectPermission"
 
 import {PlaygroundFocusDrawerHost} from "./PlaygroundFocusDrawerHost"
 import {PlaygroundHeader} from "./PlaygroundHeader"
@@ -58,6 +59,8 @@ export const PlaygroundWorkspace = ({
     // the lists load again and the page takes it out, and an edit made then would be lost.
     const [deletedId, setDeletedId] = useState<string | null>(null)
     const [refine, setRefine] = useState<{revisionId: string; promptKey: string} | null>(null)
+    // Refining a prompt calls the AI tools, which need edit rights.
+    const canRefine = useProjectPermission(projectId, "edit_workflows")
     const primaryId = revisionIds[0]
     // Only an agent's model settings commit from inside the editor; a prompt commits from its bar.
     const followEditorCommit = useCallback(
@@ -73,8 +76,9 @@ export const PlaygroundWorkspace = ({
         onSwitch: switchTo,
         onCommitted: onWorkflowRevisionCommitted,
         onArchived: setDeletedId,
-        onRefinePrompt: (revisionId: string, promptKey: string) =>
-            setRefine({revisionId, promptKey}),
+        onRefinePrompt: canRefine
+            ? (revisionId: string, promptKey: string) => setRefine({revisionId, promptKey})
+            : undefined,
     }
 
     return (

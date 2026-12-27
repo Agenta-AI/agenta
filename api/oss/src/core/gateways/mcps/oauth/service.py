@@ -72,6 +72,10 @@ from oss.src.core.gateways.mcps.oauth.types import (
     MCPOAuthRegistrationUnavailableError,
 )
 from oss.src.core.gateways.policy.types import SecretInvalidError
+from oss.src.core.gateways.secret_destinations import (
+    bound_destination,
+    check_bound_destination,
+)
 from oss.src.core.gateways.types import GatewaysError
 from oss.src.core.secrets.dtos import (
     CreateSecretDTO,
@@ -149,6 +153,7 @@ class MCPOAuthConnectService(MCPOAuthRefresherInterface):
             return (
                 await self._explicit_client_info(
                     project_id=storage.project_id,
+                    endpoint_id=storage.endpoint_id,
                     oauth_config=oauth_config,
                     redirect_uri=redirect_uri,
                 ),
@@ -198,6 +203,7 @@ class MCPOAuthConnectService(MCPOAuthRefresherInterface):
         self,
         *,
         project_id: UUID,
+        endpoint_id: Optional[UUID],
         oauth_config: MCPOAuthConfig,
         redirect_uri: str,
     ) -> OAuthClientInformationFull:
@@ -208,6 +214,10 @@ class MCPOAuthConnectService(MCPOAuthRefresherInterface):
             secret = await self.vault_service.get_secret_by_id(
                 secret_id=oauth_config.client_secret_id, project_id=project_id
             )
+            if secret is not None:
+                await self._check_client_secret_binding(
+                    project_id=project_id, endpoint_id=endpoint_id, secret=secret
+                )
             client_secret = api_key_value(secret.data) if secret is not None else None
             if not client_secret:
                 raise SecretInvalidError(
@@ -222,6 +232,38 @@ class MCPOAuthConnectService(MCPOAuthRefresherInterface):
             client_secret=client_secret,
             redirect_uris=[redirect_uri],
             token_endpoint_auth_method=oauth_config.token_endpoint_auth_method,
+        )
+
+    async def _check_client_secret_binding(
+        self,
+        *,
+        project_id: UUID,
+        endpoint_id: Optional[UUID],
+        secret: SecretResponseDTO,
+    ) -> None:
+        """Send the app's client secret only while the person who saved the connection
+        may still send its current value to the connection's address."""
+        endpoint = (
+            None
+            if endpoint_id is None
+            else await self.endpoints_dao.fetch_endpoint(
+                project_id=project_id, endpoint_id=endpoint_id
+            )
+        )
+        if endpoint is None:
+            raise SecretInvalidError(
+                target="the OAuth client", detail="the connection could not be read"
+            )
+        check_bound_destination(
+            secret,
+            bound_destination(
+                secret_id=secret.id,
+                url=endpoint.data.route.base_url,
+                bindings=endpoint.data.secret_bindings,
+            ),
+            target="the OAuth client",
+            project_id=project_id,
+            endpoint_id=endpoint_id,
         )
 
     async def _oauth_config(
@@ -670,6 +712,7 @@ class MCPOAuthConnectService(MCPOAuthRefresherInterface):
                 raise MCPOAuthAttemptCancelledError()
             client_info = await self._explicit_client_info(
                 project_id=attempt.project_id,
+                endpoint_id=attempt.endpoint_id,
                 oauth_config=oauth_config,
                 redirect_uri=attempt.redirect_uri,
             )
@@ -1061,6 +1104,7 @@ class MCPOAuthConnectService(MCPOAuthRefresherInterface):
         if oauth_config is not None and oauth_config.client_id == stored.client_id:
             return await self._explicit_client_info(
                 project_id=project_id,
+                endpoint_id=endpoint_id,
                 oauth_config=oauth_config,
                 redirect_uri=redirect_uri,
             )
