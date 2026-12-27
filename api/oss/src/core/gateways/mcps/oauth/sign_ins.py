@@ -42,16 +42,24 @@ def is_sign_in_of(endpoint: MCPEndpoint, row: SecretResponseDTO) -> bool:
     return slug is not None and row.slug == slug and row.kind == sign_in_kind(endpoint)
 
 
+def is_grant_ready(
+    *, expires_at: Optional[float], refresh_token: Optional[str], now: float
+) -> bool:
+    """A grant is ready unless it has expired and has no refresh token to renew it."""
+    expired = expires_at is not None and expires_at <= now
+    return not expired or bool(refresh_token)
+
+
 def is_sign_in_ready(row: SecretResponseDTO, *, now: float) -> bool:
-    """A token is always ready. A grant is ready unless it has expired and has no
-    refresh token to renew it (the rule of `ItemAccount.is_ready`)."""
+    """A token is always ready; a grant by `is_grant_ready`."""
     if row.kind != SecretKind.OAUTH_GRANT:
         return True
     grant = getattr(row.data, "grant", None)
     if grant is None:
         return False
-    expired = grant.expires_at is not None and grant.expires_at <= now
-    return not expired or bool(grant.refresh_token)
+    return is_grant_ready(
+        expires_at=grant.expires_at, refresh_token=grant.refresh_token, now=now
+    )
 
 
 def user_sign_in(row: SecretResponseDTO, *, now: float) -> MCPUserSignIn:

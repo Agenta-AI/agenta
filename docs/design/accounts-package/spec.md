@@ -258,7 +258,7 @@ Rules for every kind:
 At run start, in `core/workflows/service.py`, where the build signs its claim today:
 
 1. The item reader (`core/account_choices/items.py`, moved from the build's `core/credentials/bindings.py`) lists the `"user"` items of the revision, with each item's key, kind and match text (the integration for Composio, the server id for MCP).
-2. `AccountChoicesService.resolve` reads every account in one SQL statement: account choices joined to their account rows, then the person's Composio defaults for items with no choice, then the person's MCP sign-ins by `grant_slug` or `token_slug`, and the count of the person's accounts that fit each item. It returns one `ItemAccount` per item, with these fields:
+2. `AccountChoicesService.resolve` reads every account in one SQL statement: account choices joined to their account rows, then the person's Composio defaults for items with no choice, then the person's MCP sign-ins by `grant_slug` or `token_slug`, and the count of the person's accounts that fit each item. The statement returns an OAuth sign-in encrypted; a second statement decrypts it, and the service decides whether it is ready. It returns one `ItemAccount` per item, with these fields:
    - `item_key`
    - `match`: `choice`, `default`, `sign_in`, or empty when no account matched
    - `secret_id` or `gateway_connection_id`: the matched account, if any

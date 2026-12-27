@@ -1,10 +1,13 @@
 """`AccountChoicesService.resolve` on a real Postgres: the resolution chain of every item
-kind, and exactly ONE SQL statement for a run's "user" items. Skipped when Postgres is not
+kind, and exactly ONE SQL read for a run's "user" items. Skipped when Postgres is not
 reachable."""
 
+from contextlib import contextmanager
+import json
 import socket
 from types import SimpleNamespace
 import time
+import traceback
 import uuid
 from urllib.parse import urlparse
 
@@ -14,13 +17,21 @@ from sqlalchemy import event, text
 
 from agenta.sdk.agents.accounts import UserItem, user_item_key
 
+import oss.src.dbs.postgres.account_choices.dao as dao_module
 import oss.src.dbs.postgres.shared.engine as engine_module
 import oss.src.models.db_models  # noqa: F401
 from oss.src.core.account_choices.claims import run_accounts_claim
-from oss.src.core.account_choices.dtos import AccountChoiceUpsert, AccountMatch
+from oss.src.core.account_choices.dtos import (
+    AccountChoiceUpsert,
+    AccountMatch,
+    ItemAccount,
+    StoredItemAccount,
+)
 from oss.src.core.account_choices.exceptions import (
+    AccountDataUnreadable,
     AccountNotForItem,
     AccountNotYours,
+    AccountStorageError,
     ChoiceNotSupported,
 )
 from oss.src.core.account_choices.service import AccountChoicesService
@@ -80,7 +91,7 @@ async def world():
     engine = get_transactions_engine()
     alice, bob = uuid.uuid4(), uuid.uuid4()
     organization_id, workspace_id, project_id = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
-    artifact_id = uuid.uuid4()
+    artifact_id, other_organization_id = uuid.uuid4(), uuid.uuid4()
     oauth_server, token_server = uuid.uuid4(), uuid.uuid4()
     async with engine.session() as session:
         for user in (alice, bob):
@@ -91,12 +102,14 @@ async def world():
                 ),
                 {"id": user, "uid": str(user), "email": f"{user.hex[:10]}@example.com"},
             )
-        await session.execute(
-            text(
-                "INSERT INTO organizations (id, name, owner_id) VALUES (:id, 'o', :u)"
-            ),
-            {"id": organization_id, "u": alice},
-        )
+        for organization in (organization_id, other_organization_id):
+            await session.execute(
+                text(
+                    "INSERT INTO organizations (id, name, owner_id) "
+                    "VALUES (:id, 'o', :u)"
+                ),
+                {"id": organization, "u": alice},
+            )
         await session.execute(
             text(
                 "INSERT INTO workspaces (id, name, organization_id) VALUES (:id, 'w', :o)"
@@ -139,6 +152,7 @@ async def world():
         alice=alice,
         bob=bob,
         organization_id=organization_id,
+        other_organization_id=other_organization_id,
         project_id=project_id,
         artifact_id=artifact_id,
         oauth_server=oauth_server,
@@ -147,12 +161,30 @@ async def world():
 
     async with engine.session() as session:
         await session.execute(
-            text("DELETE FROM organizations WHERE id = :id"), {"id": organization_id}
+            text("DELETE FROM organizations WHERE id = ANY(:ids)"),
+            {"ids": [organization_id, other_organization_id]},
         )
         await session.execute(
             text("DELETE FROM users WHERE id = ANY(:ids)"), {"ids": [alice, bob]}
         )
         await session.commit()
+
+
+@contextmanager
+def _count_statements():
+    statements = []
+    sync_engine = get_transactions_engine()._engine.sync_engine
+
+    def count(_conn, _cursor, statement, *_args, **_kwargs):
+        # The pool's liveness ping is not a statement of the code under test.
+        if statement.strip().upper() != "SELECT 1":
+            statements.append(statement)
+
+    event.listen(sync_engine, "before_cursor_execute", count)
+    try:
+        yield statements
+    finally:
+        event.remove(sync_engine, "before_cursor_execute", count)
 
 
 def _service() -> AccountChoicesService:
@@ -179,7 +211,7 @@ def _secret(slug, kind, data):
     )
 
 
-async def test_the_chain_of_every_kind_in_one_statement(world):
+async def test_the_chain_of_every_kind_in_one_read(world):
     alice = SecretOwner.for_user(
         organization_id=world["organization_id"], user_id=world["alice"]
     )
@@ -240,16 +272,7 @@ async def test_the_chain_of_every_kind_in_one_statement(world):
         item("mcp_server", "open-docs"),
         item("subscription", "claude"),
     ]
-    statements = []
-    sync_engine = get_transactions_engine()._engine.sync_engine
-
-    def count(_conn, _cursor, statement, *_args, **_kwargs):
-        # The pool's liveness ping is not a statement of the code under test.
-        if statement.strip().upper() != "SELECT 1":
-            statements.append(statement)
-
-    event.listen(sync_engine, "before_cursor_execute", count)
-    try:
+    with _count_statements() as statements:
         resolved = await service.resolve(
             organization_id=world["organization_id"],
             project_id=world["project_id"],
@@ -257,9 +280,10 @@ async def test_the_chain_of_every_kind_in_one_statement(world):
             user_id=world["alice"],
             items=items,
         )
-    finally:
-        event.remove(sync_engine, "before_cursor_execute", count)
-    assert len(statements) == 1
+    # One read, and one decryption of the bytes it returned.
+    read, decrypt = statements
+    assert "pgp_sym_decrypt" not in read
+    assert "pgp_sym_decrypt" in decrypt and "secrets" not in decrypt
 
     by_key = {entry.item_key: entry for entry in resolved}
     assert [entry.item_key for entry in resolved] == [i.item_key for i in items]
@@ -305,6 +329,17 @@ async def test_the_chain_of_every_kind_in_one_statement(world):
 
     assert by_key["subscription:user/claude"].match is None
 
+    # Nothing to decrypt: one statement.
+    with _count_statements() as statements:
+        await service.resolve(
+            organization_id=world["organization_id"],
+            project_id=world["project_id"],
+            artifact_id=world["artifact_id"],
+            user_id=world["alice"],
+            items=[entry for entry in items if entry.match_text != "linear"],
+        )
+    assert len(statements) == 1
+
     # A chosen connection beats the default, and is not ready when invalid.
     await service.upsert(
         organization_id=world["organization_id"],
@@ -335,27 +370,27 @@ async def test_another_person_never_gets_alices_accounts(world):
         organization_id=world["organization_id"], user_id=world["alice"]
     )
     await _connection(alice, "gmail-main")
+    await _store_grant(world, '{"grant": {"account_name": "alice@example.com"}}')
     resolved = await _service().resolve(
         organization_id=world["organization_id"],
         project_id=world["project_id"],
         artifact_id=world["artifact_id"],
         user_id=world["bob"],
-        items=[item("app_connection", "gmail"), item("secret", "GITHUB_TOKEN")],
+        items=[
+            item("app_connection", "gmail"),
+            item("secret", "GITHUB_TOKEN"),
+            item("mcp_server", "linear"),
+        ],
     )
-    assert all(entry.match is None and entry.candidates == 0 for entry in resolved)
+    assert all(
+        (entry.match, entry.candidates, entry.name, entry.is_ready)
+        == (None, 0, None, False)
+        for entry in resolved
+    )
 
 
 async def test_no_items_or_no_person_reads_nothing(world):
-    statements = []
-    sync_engine = get_transactions_engine()._engine.sync_engine
-
-    def count(_conn, _cursor, statement, *_args, **_kwargs):
-        # The pool's liveness ping is not a statement of the code under test.
-        if statement.strip().upper() != "SELECT 1":
-            statements.append(statement)
-
-    event.listen(sync_engine, "before_cursor_execute", count)
-    try:
+    with _count_statements() as statements:
         assert (
             await _service().resolve(
                 organization_id=world["organization_id"],
@@ -373,8 +408,6 @@ async def test_no_items_or_no_person_reads_nothing(world):
             user_id=None,
             items=[item("secret", "GITHUB_TOKEN")],
         )
-    finally:
-        event.remove(sync_engine, "before_cursor_execute", count)
     assert statements == []
     assert entry.match is None
 
@@ -482,28 +515,186 @@ async def test_the_vault_reads_a_persons_secrets_by_id_and_deletes_them_all(worl
     )
 
 
-async def test_a_corrupt_grant_never_fails_the_run(world, monkeypatch, caplog):
-    import oss.src.core.account_choices.policy as policy_module
-    import oss.src.core.account_choices.service as service_module
-    from oss.src.core.account_choices.claims import sign_run_accounts
-    from oss.tests.pytest.utils.principals import make_envelope
-
+async def _store_grant(
+    world, value: str, *, key: str | None = None, organization_id=None
+) -> uuid.UUID:
+    """Alice's sign-in to the OAuth server, stored as given: the vault would refuse a
+    malformed value."""
+    secret_id = uuid.uuid4()
     async with get_transactions_engine().session() as session:
         await session.execute(
             text(
                 "INSERT INTO secrets (id, organization_id, user_id, slug, kind, data) "
                 "VALUES (:id, :o, :u, :slug, 'OAUTH_GRANT', "
-                "pgp_sym_encrypt('not json', :key))"
+                "pgp_sym_encrypt(:value, :key))"
             ),
             {
-                "id": uuid.uuid4(),
-                "o": world["organization_id"],
+                "id": secret_id,
+                "o": organization_id or world["organization_id"],
                 "u": world["alice"],
                 "slug": grant_slug(world["oauth_server"]),
-                "key": env.agenta.crypt_key,
+                "value": value,
+                "key": key or env.agenta.crypt_key,
             },
         )
         await session.commit()
+    return secret_id
+
+
+async def _resolve_linear(world):
+    (resolved,) = await _service().resolve(
+        organization_id=world["organization_id"],
+        project_id=world["project_id"],
+        artifact_id=world["artifact_id"],
+        user_id=world["alice"],
+        items=[item("mcp_server", "linear")],
+    )
+    return resolved
+
+
+_PAST, _FUTURE = 1_000_000_000, 32_503_680_000
+
+
+@pytest.mark.parametrize(
+    "grant, is_ready",
+    [
+        pytest.param({}, True, id="no expiry"),
+        pytest.param({"expires_at": None}, True, id="null expiry"),
+        pytest.param({"expires_at": _FUTURE}, True, id="not expired"),
+        pytest.param({"expires_at": str(_FUTURE)}, True, id="expiry as text"),
+        pytest.param({"expires_at": _FUTURE + 0.5}, True, id="expiry with a fraction"),
+        pytest.param({"expires_at": 1e30}, True, id="expiry with an exponent"),
+        pytest.param({"expires_at": "9" * 400}, False, id="too large, as text"),
+        pytest.param({"expires_at": 10**400}, False, id="too large, as a number"),
+        pytest.param({"expires_at": _PAST}, False, id="expired"),
+        pytest.param({"expires_at": 0}, False, id="expired at zero"),
+        pytest.param({"expires_at": -_FUTURE}, False, id="negative expiry"),
+        pytest.param({"expires_at": "soon"}, False, id="malformed expiry"),
+        pytest.param({"expires_at": ""}, False, id="empty expiry"),
+        pytest.param({"expires_at": f"{_FUTURE}\n"}, False, id="expiry and newline"),
+        pytest.param({"expires_at": True}, False, id="boolean expiry"),
+        pytest.param({"expires_at": [_FUTURE]}, False, id="list expiry"),
+        pytest.param(
+            {"expires_at": _PAST, "refresh_token": "r"}, True, id="expired, refresh"
+        ),
+        pytest.param(
+            {"expires_at": "soon", "refresh_token": "r"}, True, id="malformed, refresh"
+        ),
+        pytest.param(
+            {"expires_at": _PAST, "refresh_token": ""}, False, id="empty refresh"
+        ),
+        pytest.param(
+            {"expires_at": _PAST, "refresh_token": None}, False, id="null refresh"
+        ),
+    ],
+)
+@pytest.mark.parametrize("name", ["alice@example.com", None])
+async def test_a_grant_is_ready_by_its_expiry_and_refresh_token(
+    world, grant, is_ready, name
+):
+    if name is not None:
+        grant = {**grant, "account_name": name}
+    secret_id = await _store_grant(world, json.dumps({"grant": grant}))
+    resolved = await _resolve_linear(world)
+    assert resolved.model_dump() == {
+        "item_key": "mcp_server:user/linear",
+        "match": AccountMatch.SIGN_IN,
+        "secret_id": secret_id,
+        "gateway_connection_id": None,
+        "name": name,
+        "is_ready": is_ready,
+        "candidates": 1,
+    }
+
+
+@pytest.mark.parametrize(
+    "value, name",
+    [
+        ("{}", None),
+        ("[]", None),
+        ('{"grant": null}', None),
+        ('{"grant": "text"}', None),
+        ('{"grant": {"account_name": 7}}', "7"),
+    ],
+)
+async def test_a_grant_of_another_shape_has_no_expiry(world, value, name):
+    await _store_grant(world, value)
+    resolved = await _resolve_linear(world)
+    assert (resolved.match, resolved.is_ready, resolved.name) == (
+        AccountMatch.SIGN_IN,
+        True,
+        name,
+    )
+
+
+async def test_a_sign_in_of_another_organization_is_never_used(world):
+    await _store_grant(
+        world, '{"grant": {}}', organization_id=world["other_organization_id"]
+    )
+    resolved = await _resolve_linear(world)
+    assert (resolved.match, resolved.candidates, resolved.is_ready) == (None, 0, False)
+
+
+@pytest.mark.parametrize(
+    "value, key",
+    [
+        ("access-token-1", None),
+        ('{"grant": {"expires_at": NaN, "account_name": "access-token-1"}}', None),
+        ('{"grant": {"refresh_token": Infinity, "x": "access-token-1"}}', None),
+        ('{"grant": {"access_token": "access-token-1"}}', "another key"),
+        ("[" * 100_000, None),
+    ],
+    ids=["not json", "nan", "infinity", "another key", "too deep"],
+)
+async def test_a_grant_that_does_not_open_is_unreadable(world, value, key):
+    await _store_grant(world, value, key=key)
+    with pytest.raises(AccountDataUnreadable) as raised:
+        await _resolve_linear(world)
+    _shows_no_secret(raised.value)
+
+
+async def test_a_failed_decryption_statement_hides_the_key(world, monkeypatch):
+    await _store_grant(world, '{"grant": {}}')
+    monkeypatch.setattr(
+        dao_module,
+        "_DECRYPT_GRANTS_SQL",
+        "SELECT CAST(:key AS text), CAST(:ids AS uuid[]), CAST(:grants AS bytea[]) "
+        "FROM no_such_table",
+    )
+    with pytest.raises(AccountStorageError) as raised:
+        await _resolve_linear(world)
+    _shows_no_secret(raised.value)
+
+
+async def test_a_stored_item_account_does_not_print_its_grant():
+    stored = StoredItemAccount(
+        account=ItemAccount(item_key="mcp_server:user/linear"), grant="access-token-1"
+    )
+    assert "access-token-1" not in repr(stored)
+
+
+def _shows_no_secret(error: Exception) -> None:
+    assert error.__cause__ is None and error.__suppress_context__
+    shown = "".join(traceback.format_exception(error))
+    assert env.agenta.crypt_key not in shown
+    assert "access-token-1" not in shown
+
+
+@pytest.mark.parametrize(
+    "value, key",
+    [
+        ("not json", None),
+        # Fails inside the statement that binds the data encryption key.
+        ('{"grant": {}}', "another key"),
+    ],
+)
+async def test_a_corrupt_grant_never_fails_the_run(world, monkeypatch, value, key):
+    import oss.src.core.account_choices.policy as policy_module
+    import oss.src.core.account_choices.service as service_module
+    from oss.src.core.account_choices.claims import sign_run_accounts
+    from oss.tests.pytest.utils.principals import make_envelope
+
+    await _store_grant(world, value, key=key)
     monkeypatch.setattr(
         policy_module.env.agenta.access, "personal_accounts_enabled", True
     )
@@ -526,18 +717,23 @@ async def test_a_corrupt_grant_never_fails_the_run(world, monkeypatch, caplog):
     import oss.src.core.account_choices.claims as claims_module
 
     lines = []
-    monkeypatch.setattr(
-        claims_module,
-        "log",
-        SimpleNamespace(
-            error=lambda *a, **k: lines.append((a, k)),
-            info=lambda *a, **k: lines.append((a, k)),
-        ),
-    )
+
+    def record(event, **fields):
+        lines.append((event, fields))
+
+    recorder = SimpleNamespace(error=record, warning=record, info=record)
+    monkeypatch.setattr(claims_module, "log", recorder)
+    monkeypatch.setattr(service_module, "log", recorder)
     await sign_run_accounts(
         envelope=envelope,
         items=[item("mcp_server", "linear")],
         artifact_id=world["artifact_id"],
     )
-    assert lines and env.agenta.crypt_key not in repr(lines)
-    assert all("exc_info" not in kwargs for _, kwargs in lines)
+    # The service says whose account it is, and the claim says what the run leaves out.
+    (_, owner), (_, left_out) = lines
+    assert owner == {
+        "organization_id": str(world["organization_id"]),
+        "user_id": str(world["alice"]),
+    }
+    assert left_out == {}
+    assert env.agenta.crypt_key not in repr(lines) and value not in repr(lines)

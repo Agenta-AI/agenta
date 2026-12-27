@@ -22,7 +22,7 @@ class AccountDataUnreadable(AccountChoicesError):
 
 class AccountStorageError(AccountChoicesError):
     """An unexpected database error in the resolution. Raised `from None`: the statement
-    binds the data encryption key, so the driver error must not travel."""
+    may bind the data encryption key, so the driver error must not travel."""
 
     code = "account_storage_error"
 
