@@ -41,6 +41,7 @@ import {SetupNotice} from "../SetupNotice"
 import {useAgentConfigWriter} from "../useAgentConfigWriter"
 import {useAgentTools} from "../useAgentTools"
 
+import {PART_BODY_CLASS} from "./AdvancedPartHeader"
 import {integrationConnectView} from "./integrationConnectView"
 import type {IntegrationViewParams} from "./integrationView"
 import {RemovedItemState} from "./RemovedItemState"
@@ -234,7 +235,9 @@ const IntegrationViewBody = ({params, target, nav}: ViewProps<IntegrationViewPar
                 {setup && row.entry?.permissions ? (
                     // Nothing can run yet, so the view is the fix alone: the saved permissions
                     // are kept and come back with the account.
-                    <div className="ag-scroll-quiet flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto py-4 pl-4 pr-2.5 max-md:pr-4">
+                    <div
+                        className={`flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto ${PART_BODY_CLASS}`}
+                    >
                         <SetupNotice
                             title={t(
                                 setup.reason === "turned_off"

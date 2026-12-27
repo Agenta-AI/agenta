@@ -56,6 +56,7 @@ import {needsSetupAskText, needsSetupLabel} from "../needsSetupText"
 import {SetupNotice} from "../SetupNotice"
 import {useAgentConfigWriter} from "../useAgentConfigWriter"
 
+import {PART_BODY_CLASS} from "./AdvancedPartHeader"
 import {mcpConnectView} from "./mcpConnectView"
 import type {McpServerViewParams} from "./mcpServerView"
 import {RemovedItemState} from "./RemovedItemState"
@@ -312,7 +313,7 @@ const ServerSetup = ({
     const t = useT(needsSetupCatalog)
     const canConnect = Boolean(onConnect) && !disabled
     return (
-        <div className="ag-scroll-quiet flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto py-4 pl-4 pr-2.5 max-md:pr-4">
+        <div className={`flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto ${PART_BODY_CLASS}`}>
             <SetupNotice
                 title={t(
                     turnedOff
