@@ -55,6 +55,7 @@ from oss.src.utils.env import env
 from oss.src.utils.exceptions import intercept_exceptions
 from oss.tests.pytest.utils.fake_kms import KMS_NAME, FakeKms, kms_error
 from oss.tests.pytest.utils.organization_secrets import org_secret_payload
+from oss.tests.pytest.utils.postgres import require_core_uri
 
 pytestmark = pytest.mark.integration
 
@@ -75,8 +76,8 @@ _TABLES = [
 ]
 
 
-async def _admin(sql: str) -> None:
-    uri = make_url(env.postgres.uri_core).set(drivername="postgresql")
+async def _admin(core_uri: str, sql: str) -> None:
+    uri = make_url(core_uri).set(drivername="postgresql")
     connection = await asyncpg.connect(uri.render_as_string(hide_password=False))
     try:
         await connection.execute(sql)
@@ -86,10 +87,12 @@ async def _admin(sql: str) -> None:
 
 @pytest.fixture(scope="module")
 def database():
+    # A module fixture runs before the layer's own guard, so it asks for the address itself.
+    core_uri = require_core_uri()
     name = f"secret_data_keys_{uuid4().hex[:12]}"
-    asyncio.run(_admin(f'CREATE DATABASE "{name}"'))
-    yield make_url(env.postgres.uri_core).set(database=name).render_as_string(False)
-    asyncio.run(_admin(f'DROP DATABASE "{name}" WITH (FORCE)'))
+    asyncio.run(_admin(core_uri, f'CREATE DATABASE "{name}"'))
+    yield make_url(core_uri).set(database=name).render_as_string(False)
+    asyncio.run(_admin(core_uri, f'DROP DATABASE "{name}" WITH (FORCE)'))
 
 
 @pytest.fixture

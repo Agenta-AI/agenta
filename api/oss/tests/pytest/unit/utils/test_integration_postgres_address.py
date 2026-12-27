@@ -479,10 +479,10 @@ def test_an_unreachable_database_fails_every_layer(monkeypatch):
 
 
 def test_the_migration_helper_still_refuses_another_deployment(monkeypatch, marker_row):
-    """`require_core_uri` has one caller left, and it creates a database of its own.
+    """The callers of `require_core_uri` create a database of their own.
 
-    `test_mcp_oauth_grant_rekey_migration` builds a scratch database on whatever server this
-    returns, so the helper keeps its own case rather than riding on the layers', which no
+    `test_mcp_oauth_grant_rekey_migration` and `test_secret_data_keys` build a scratch
+    database on whatever server this returns, so the helper keeps its own case rather than riding on the layers', which no
     longer go through it.
     """
     monkeypatch.setenv("AGENTA_LICENSE", "ee")
