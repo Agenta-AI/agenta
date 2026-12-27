@@ -194,7 +194,6 @@ def test_railway_configure_stops_before_any_write_when_the_key_read_fails(tmp_pa
         api_variables="not-json",
         env={
             "RAILWAY_TOKEN": "test",
-            "AGENTA_AUTH_KEY": "a" * 64,
             "AGENTA_CRYPT_KEY": "b" * 64,
             "AGENTA_SERVICES_INTERNAL_KEY": "c" * 64,
             "AGENTA_RUNNER_TOKEN": "d" * 64,
@@ -220,7 +219,6 @@ def test_railway_configure_reads_the_api_variables_once(tmp_path):
         api_variables='{"SUPERTOKENS_API_KEY": "live-key"}',
         env={
             "RAILWAY_TOKEN": "test",
-            "AGENTA_AUTH_KEY": "a" * 64,
             "AGENTA_CRYPT_KEY": "b" * 64,
             "AGENTA_SERVICES_INTERNAL_KEY": "c" * 64,
             "AGENTA_RUNNER_TOKEN": "d" * 64,

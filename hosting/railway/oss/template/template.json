@@ -56,10 +56,6 @@
     ]
   },
   "secrets": {
-    "AGENTA_AUTH_KEY": {
-      "from_env": "AGENTA_AUTH_KEY",
-      "generate": "openssl-rand-hex-32"
-    },
     "AGENTA_ADMIN_KEY": {
       "from_env": "AGENTA_ADMIN_KEY",
       "generate": "openssl-rand-hex-32"
@@ -132,9 +128,6 @@
         "AGENTA_WEB_URL": "https://${{gateway.RAILWAY_PUBLIC_DOMAIN}}",
         "AGENTA_API_URL": "https://${{gateway.RAILWAY_PUBLIC_DOMAIN}}/api",
         "AGENTA_SERVICES_URL": "https://${{gateway.RAILWAY_PUBLIC_DOMAIN}}/services",
-        "AGENTA_AUTH_KEY": {
-          "secret": "AGENTA_AUTH_KEY"
-        },
         "AGENTA_CRYPT_KEY": {
           "secret": "AGENTA_CRYPT_KEY"
         },
@@ -159,9 +152,6 @@
         "AGENTA_API_URL": "https://${{gateway.RAILWAY_PUBLIC_DOMAIN}}/api",
         "AGENTA_SERVICES_URL": "https://${{gateway.RAILWAY_PUBLIC_DOMAIN}}/services",
         "AGENTA_SERVICES_INTERNAL_URL": "http://${{services.RAILWAY_PRIVATE_DOMAIN}}:8080",
-        "AGENTA_AUTH_KEY": {
-          "secret": "AGENTA_AUTH_KEY"
-        },
         "AGENTA_API_PRIVATE_PORT": "8001",
         "AGENTA_ADMIN_KEY": {
           "secret": "AGENTA_ADMIN_KEY"
@@ -310,9 +300,6 @@
         "AGENTA_WEB_URL": "https://${{gateway.RAILWAY_PUBLIC_DOMAIN}}",
         "AGENTA_SERVICES_URL": "https://${{gateway.RAILWAY_PUBLIC_DOMAIN}}/services",
         "AGENTA_SERVICES_INTERNAL_URL": "http://${{services.RAILWAY_PRIVATE_DOMAIN}}:8080",
-        "AGENTA_AUTH_KEY": {
-          "secret": "AGENTA_AUTH_KEY"
-        },
         "AGENTA_SECRET_TOKEN_KEY": {
           "secret": "AGENTA_SECRET_TOKEN_KEY"
         },
@@ -345,9 +332,6 @@
         "AGENTA_WEB_URL": "https://${{gateway.RAILWAY_PUBLIC_DOMAIN}}",
         "AGENTA_SERVICES_URL": "https://${{gateway.RAILWAY_PUBLIC_DOMAIN}}/services",
         "AGENTA_SERVICES_INTERNAL_URL": "http://${{services.RAILWAY_PRIVATE_DOMAIN}}:8080",
-        "AGENTA_AUTH_KEY": {
-          "secret": "AGENTA_AUTH_KEY"
-        },
         "AGENTA_SECRET_TOKEN_KEY": {
           "secret": "AGENTA_SECRET_TOKEN_KEY"
         },
@@ -400,9 +384,6 @@
         "AGENTA_WEB_URL": "https://${{gateway.RAILWAY_PUBLIC_DOMAIN}}",
         "AGENTA_API_URL": "https://${{gateway.RAILWAY_PUBLIC_DOMAIN}}/api",
         "AGENTA_SERVICES_URL": "https://${{gateway.RAILWAY_PUBLIC_DOMAIN}}/services",
-        "AGENTA_AUTH_KEY": {
-          "secret": "AGENTA_AUTH_KEY"
-        },
         "AGENTA_CRYPT_KEY": {
           "secret": "AGENTA_CRYPT_KEY"
         },

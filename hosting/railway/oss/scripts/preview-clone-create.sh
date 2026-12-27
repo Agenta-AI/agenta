@@ -234,27 +234,16 @@ upsert_clone_vars() {
         >/dev/null
 }
 
-# Legacy previews wrote the CI test credentials into every environment at
-# configure time; clones inherit the template's own generated key instead, so
-# the acceptance suites' admin calls fail with 401 (#5650 soak finding). When
-# CI provides AGENTA_AUTH_KEY, upsert it onto the services that consume it
-# BEFORE anything deploys, so freshly deployed containers pick it up. Without
-# the variable (local runs), the clone keeps the template's self-contained key.
-# AGENTA_CRYPT_KEY goes to the same services the same way: the API and workers
-# refuse to start when it is unset or the placeholder, and every service must
-# share one value to read the stored secrets.
-apply_ci_keys() {
-    [ -n "${AGENTA_AUTH_KEY:-}" ] || [ -n "${AGENTA_CRYPT_KEY:-}" ] || return 0
-    local svc svc_id live held vars=()
-    local key_services=(web-mobile api worker-queues worker-streams alembic)
-    [ -z "${AGENTA_AUTH_KEY:-}" ] || vars+=("AGENTA_AUTH_KEY=$AGENTA_AUTH_KEY")
-    [ -z "${AGENTA_CRYPT_KEY:-}" ] || vars+=("AGENTA_CRYPT_KEY=$AGENTA_CRYPT_KEY")
-    # Every service legacy configure.sh gave the key to: the workers use it for
-    # internal calls while processing evaluation runs, so partial coverage
-    # split-brains auth and evaluations finish with status "errors". web-mobile
-    # carries AGENTA_AUTH_KEY in its runtime config, so it needs the CI key too.
-    # services and cron do not read either key and do not get them.
-    for svc in "${key_services[@]}"; do
+CRYPT_KEY_SERVICES="web-mobile api worker-queues worker-streams alembic"
+
+# When CI provides AGENTA_CRYPT_KEY, upsert it onto the services that hold it BEFORE
+# anything deploys, so freshly deployed containers pick it up. The API and workers refuse to
+# start when it is unset or the placeholder, and every service must share one value to read
+# the stored secrets. Without the variable (local runs), the clone keeps the template's key.
+apply_ci_crypt_key() {
+    [ -n "${AGENTA_CRYPT_KEY:-}" ] || return 0
+    local svc svc_id live held
+    for svc in $CRYPT_KEY_SERVICES; do
         svc_id="$(clone_service_id "$svc")"
         if [ -z "$svc_id" ]; then
             # A service the clone does not have yet (see OPTIONAL_SERVICES) is
@@ -263,14 +252,38 @@ apply_ci_keys() {
             continue
         fi
         live="$(service_vars "$CLONE_ENV_ID" "$svc_id")" || return 1
-        held="$(holds_vars "$live" "${vars[@]}")" || return 1
+        held="$(holds_vars "$live" "AGENTA_CRYPT_KEY=$AGENTA_CRYPT_KEY")" || return 1
         [ "$held" != true ] || continue
         # services too: the api must not start without it (see force_api_deploy).
+        # shellcheck disable=SC2086
         contains_word "$FORCE_DEPLOY_SERVICES" web-mobile \
-            || force_deploy "${key_services[@]}" services || return 1
-        upsert_clone_vars "$svc_id" "${vars[@]}" || return 1
+            || force_deploy $CRYPT_KEY_SERVICES services || return 1
+        upsert_clone_vars "$svc_id" "AGENTA_CRYPT_KEY=$AGENTA_CRYPT_KEY" || return 1
     done
-    printf "CI auth and crypt keys applied to every service that consumes them.\n"
+    printf "CI crypt key applied to every service that holds it.\n"
+}
+
+# The live template or an older preview can still hold AGENTA_AUTH_KEY. Agenta no longer
+# uses it, and the API and the workers refuse to start while it has a value. Store an empty
+# value: a delete has no skipDeploys and could start the old images without a key they need.
+empty_former_auth_key() {
+    local svc svc_id try live
+    for svc in $CRYPT_KEY_SERVICES; do
+        svc_id="$(clone_service_id "$svc")"
+        if [ -z "$svc_id" ]; then
+            skip_absent_service "$svc" || return 1
+            continue
+        fi
+        # The second read checks that the old value is gone. A sealed value reads as null.
+        for try in 1 2; do
+            live="$(service_vars "$CLONE_ENV_ID" "$svc_id")" || return 1
+            live="$(jq 'has("AGENTA_AUTH_KEY") and .AGENTA_AUTH_KEY != ""' <<<"$live")" || return 1
+            [ "$live" = true ] || continue 2
+            [ "$try" = 2 ] || upsert_clone_vars "$svc_id" AGENTA_AUTH_KEY= || return 1
+        done
+        printf "%s in the clone still has a value in AGENTA_AUTH_KEY, or the variable is sealed. Delete it in Railway.\n" "$svc" >&2
+        return 1
+    done
 }
 
 # Without its own key, the API sends telemetry to the built-in self-hosted
@@ -1011,7 +1024,8 @@ main() {
         fi
         wait_clone_populated || die "environment '$ENV_NAME' never fully materialized"
         load_pending_restarts || die "could not read the pending restarts of the clone"
-        apply_ci_keys || die "could not apply the CI auth and crypt keys to the clone"
+        apply_ci_crypt_key || die "could not apply the CI crypt key to the clone"
+        empty_former_auth_key || die "could not empty AGENTA_AUTH_KEY in the clone"
         apply_ci_runtime_key || die "could not apply the CI runtime key to the clone"
         apply_supertokens_core_key || die "could not apply the SuperTokens core key to the clone"
         apply_ci_private_port_keys || die "could not apply the admin and maintenance keys to the clone"

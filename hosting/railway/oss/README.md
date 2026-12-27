@@ -230,16 +230,14 @@ content, kept in lockstep by `images/verify-wrappers.sh`).
 ### Security Note
 
 `configure.sh` (and `upgrade.sh`, which runs it) stops before any change when
-`AGENTA_AUTH_KEY`, `AGENTA_CRYPT_KEY`, `AGENTA_SERVICES_INTERNAL_KEY` or
-`AGENTA_RUNNER_TOKEN` is unset, blank or `replace-me`. For an existing
-environment, export the values it already uses. Keep `AGENTA_CRYPT_KEY`
-unchanged, or the stored secrets become unreadable.
-`AGENTA_SERVICES_INTERNAL_KEY` has no fallback to `AGENTA_AUTH_KEY`; API and
-Services must receive the same dedicated value. For a new environment, set a
-unique value for each credential:
+`AGENTA_CRYPT_KEY`, `AGENTA_SERVICES_INTERNAL_KEY` or `AGENTA_RUNNER_TOKEN` is
+unset, blank or `replace-me`. For an existing environment, export the values it
+already uses. Keep `AGENTA_CRYPT_KEY` unchanged, or the stored secrets become
+unreadable. API and Services must receive the same dedicated value for
+`AGENTA_SERVICES_INTERNAL_KEY`. For a new environment, set a unique value for
+each credential:
 
 ```bash
-export AGENTA_AUTH_KEY="$(openssl rand -hex 32)"
 export AGENTA_CRYPT_KEY="$(openssl rand -hex 32)"
 export AGENTA_SERVICES_INTERNAL_KEY="$(openssl rand -hex 32)"
 export AGENTA_RUNNER_TOKEN="$(openssl rand -hex 32)"
@@ -257,6 +255,17 @@ when you want to choose the values yourself.
 
 `configure.sh` sets `AGENTA_SECRET_TOKEN_KEY`, the key for the internal tokens of agent
 runs, on the `api`, `worker-streams` and `worker-queues` services in the same way.
+
+As its last step, `configure.sh` stores an empty `AGENTA_AUTH_KEY` on each service that
+still has a value. The API and the workers refuse to start while the variable has a value,
+but the images that run before the upgrade can need it. A delete could start a deploy of
+these images, because `railway variable delete` has no `--skip-deploys`. Delete the empty
+variables yourself when the upgrade is complete.
+
+The script reads the variables again after that. It stops when the old value is still
+there, or when the variable is sealed, because Railway does not show a sealed value. Then
+delete the variable by hand and run the script again. An old Railway CLI does not list
+sealed variables, so update it first if you sealed this one.
 
 `configure.sh` creates the bundled mount store credentials on a fresh Railway
 project and reuses them on later deployments. You can provide
