@@ -1,8 +1,8 @@
 {
     "chooseWhose": "Wähle, wessen {{name}}-Konto der Agent verwendet",
-    "eachPersonsOwnNote": "Alle verwenden ihr eigenes {{name}}-Konto.",
+    "eachPersonsOwnNote": "Jede Person verbindet ihr eigenes {{name}}-Konto.",
     "oneShared": "Ein gemeinsames Konto",
-    "oneSharedNote": "Alle verwenden das Konto, das du auswählst.",
+    "oneSharedNote": "Alle verwenden ein gemeinsames Konto, das du auswählst.",
     "yourAccount": "Dein Konto",
     "yourAccountNote": "Das {{name}}-Konto, das deine eigenen Ausführungen verwenden",
     "sharedAccount": "Gemeinsames Konto",

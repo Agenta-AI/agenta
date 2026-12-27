@@ -17,7 +17,8 @@ const REASON_KEYS: Record<string, CatalogKey<typeof needsSetupCatalog>> = {
     not_found: "entityUi.needsSetup.reasonNotFound",
     not_shared: "entityUi.needsSetup.reasonNotShared",
     turned_off: "entityUi.needsSetup.reasonTurnedOff",
-    needs_sign_in: "entityUi.needsSetup.reasonSignInExpired",
+    // Also a sign-in that was started and never finished, so the words do not say "expired".
+    needs_sign_in: "entityUi.needsSetup.reasonSignInNeeded",
     not_available: "entityUi.needsSetup.reasonNotAvailable",
 }
 
@@ -25,10 +26,20 @@ const REASON_KEYS: Record<string, CatalogKey<typeof needsSetupCatalog>> = {
 export const needsSetupReasonText = (reason: string | null | undefined): string | null =>
     reason && Object.hasOwn(REASON_KEYS, reason) ? tNow(REASON_KEYS[reason]) : null
 
-/** The one thing that fixes an MCP server. */
-export const mcpSetupAction = (kind: string): string =>
+/** The row's button: sign in to what is there, or set up what is not. */
+export const needsSetupAction = (reason: string): string =>
     tNow(
-        kind === "mcp_sign_in"
+        reason === "needs_sign_in"
             ? "entityUi.needsSetup.actionReconnect"
             : "entityUi.needsSetup.actionSetUp",
     )
+
+const ASK_KEYS: Record<string, CatalogKey<typeof needsSetupCatalog>> = {
+    project_admin: "entityUi.needsSetup.askProjectAdmin",
+    organization_admin: "entityUi.needsSetup.askOrganizationAdmin",
+    agent_editor: "entityUi.needsSetup.askAgentEditor",
+}
+
+/** Who can fix it when the viewer cannot; null when the viewer can. */
+export const needsSetupAskText = (role: string | null | undefined): string | null =>
+    role && Object.hasOwn(ASK_KEYS, role) ? tNow(ASK_KEYS[role]) : null

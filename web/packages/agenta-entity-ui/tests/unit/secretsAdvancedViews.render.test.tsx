@@ -29,6 +29,8 @@ const {writer, fx} = vi.hoisted(() => ({
     },
     fx: {
         project: [] as Record<string, unknown>[],
+        organization: [] as Record<string, unknown>[],
+        requirements: null as unknown[] | null,
         own: [] as Record<string, unknown>[],
         access: "on" as string,
         commits: [] as {revisionId: string; bindings: unknown[]}[],
@@ -71,6 +73,9 @@ vi.mock("@agenta/entities/secret", async (original) => {
                 return "new-secret-id"
             },
         }),
+        vaultSecretsWithOrganizationQueryAtom: atom(() => ({
+            data: [...fx.project, ...fx.organization],
+        })),
         personalAccountsAccessAtom: atom(() => fx.access),
         personalNamedSecretsAtom: atom(() => fx.own),
     }
@@ -82,8 +87,11 @@ vi.mock("@agenta/entities/workflow", async (original) => {
     const workflowId = atom("wf-1")
     const committed = atom(() => fx.committed)
     const overlay = atom(null)
+    const requirements = atom(() => fx.requirements)
     return {
         ...actual,
+        agentRequirementsAtomFamily: () => requirements,
+        invalidateAgentRequirements: async () => undefined,
         commitAgentCredentialsAtom: atom(
             null,
             async (_get, _set, input: {revisionId: string; bindings: unknown[]}) => {
@@ -233,6 +241,8 @@ beforeEach(() => {
     })
     Object.assign(fx, {
         project: [billing, githubBot],
+        organization: [],
+        requirements: null,
         own: [mine],
         access: "on",
         commits: [],
@@ -399,6 +409,84 @@ describe("Attach a secret: the attach", () => {
         expect(fx.commits[0]!.bindings).toEqual([
             {secret: {slug: "billing-prod"}, binding: {type: "env", name: "GH"}},
             {secret: {slug: "github-bot"}, binding: {type: "env", name: "OTHER"}},
+        ])
+    })
+})
+
+describe("Attach a secret: an attachment that needs setup", () => {
+    const missing = (reason = "not_found", namespace?: string) => [
+        {
+            key: "secret:cloudflare-token",
+            kind: "secret",
+            label: "cloudflare-token",
+            reference: {slug: "cloudflare-token", ...(namespace ? {namespace} : {})},
+            reason,
+            blocks_run: false,
+        },
+    ]
+    const attached = (secret: Record<string, unknown>) => {
+        writer.agent = {
+            sandbox: {credentials: [{secret, binding: {type: "env", name: "CLOUDFLARE_TOKEN"}}]},
+        }
+    }
+
+    it("asks for the value of a missing secret, and saves it under the same name", async () => {
+        attached({slug: "cloudflare-token"})
+        fx.requirements = missing()
+        await openIn(secretAttachView, {envVar: "CLOUDFLARE_TOKEN"}, AGENT)
+        await findByText('Add the secret "cloudflare-token"')
+        const name = document.querySelector<HTMLInputElement>("#agent-secret-attach-name")!
+        expect(name.value).toBe("cloudflare-token")
+        expect(envField().value).toBe("CLOUDFLARE_TOKEN")
+        expect(saveButton("Save")!.disabled).toBe(true)
+        await change(document.querySelector("#agent-secret-attach-value")!, "a-value")
+        await click(saveButton("Save"))
+        await waitFor(() => expect(fx.commits).toHaveLength(1))
+        // Shared like the one it replaces, so the agent keeps the same reference.
+        expect(fx.saved[0]!.ownerKind).toBeUndefined()
+        expect(fx.commits[0]!.bindings).toEqual([
+            {
+                secret: {slug: "cloudflare-token"},
+                binding: {type: "env", name: "CLOUDFLARE_TOKEN"},
+            },
+        ])
+    })
+
+    it("opens on a project secret that is meant for the variable", async () => {
+        attached({slug: "cloudflare-token"})
+        fx.requirements = missing()
+        fx.project = [{...billing, defaultEnvVar: "CLOUDFLARE_TOKEN"}]
+        await openIn(secretAttachView, {envVar: "CLOUDFLARE_TOKEN"}, AGENT)
+        await waitFor(() => expect(secretSelect()?.textContent).toContain("billing-prod"))
+        await click(saveButton("Save"))
+        await waitFor(() => expect(fx.commits).toHaveLength(1))
+        expect(fx.commits[0]!.bindings).toEqual([
+            {secret: {slug: "billing-prod"}, binding: {type: "env", name: "CLOUDFLARE_TOKEN"}},
+        ])
+    })
+
+    it("does not save an organization secret that is not shared with the project", async () => {
+        attached({slug: "cloudflare-token", namespace: "organization"})
+        fx.requirements = missing("not_shared", "organization")
+        await openIn(secretAttachView, {envVar: "CLOUDFLARE_TOKEN"}, AGENT)
+        await findByText('"cloudflare-token" is not shared with this project')
+        expect(saveButton("Save")!.disabled).toBe(true)
+    })
+
+    it("attaches an organization secret with its namespace", async () => {
+        fx.organization = [
+            {...billing, id: "o1", slug: "org-key", name: "Org key", ownerKind: "organization"},
+        ]
+        await openIn(secretAttachView, {}, AGENT)
+        await findByText("here:Attach a secret")
+        await choose(secretSelect(), "Org key")
+        await click(saveButton("Attach"))
+        await waitFor(() => expect(fx.commits).toHaveLength(1))
+        expect(fx.commits[0]!.bindings).toEqual([
+            {
+                secret: {slug: "org-key", namespace: "organization"},
+                binding: {type: "env", name: "BILLING_API_KEY"},
+            },
         ])
     })
 })
