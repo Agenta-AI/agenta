@@ -24,6 +24,8 @@ on:
     secrets:
       RAILWAY_TOKEN:
         required: false
+      AGENTA_TEST_OSS_ADMIN_KEY:
+        required: false
       AGENTA_TEST_OSS_AUTH_KEY:
         required: false
       AGENTA_TEST_OSS_CRYPT_KEY:

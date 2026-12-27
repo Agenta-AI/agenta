@@ -77,9 +77,11 @@ on:
         required: false
         type: string
         default: ""
-    # The secret comes from the railway-preview environment of the test jobs,
-    # not from the caller, so it is not required at the call.
+    # The secrets come from the railway-preview environment of the test jobs,
+    # not from the caller, so none is required at the call.
     secrets:
+      AGENTA_TEST_OSS_ADMIN_KEY:
+        required: false
       AGENTA_TEST_OSS_AUTH_KEY:
         required: false
   workflow_dispatch:
@@ -185,10 +187,12 @@ jobs:
           AGENTA_API_URL="${AGENTA_API_URL_INPUT:-${BASE_URL}/api}"
           AGENTA_SERVICES_URL="${AGENTA_SERVICES_URL_INPUT:-${BASE_URL}/services}"
 
-          echo "agenta_web_url=${AGENTA_WEB_URL_INPUT}" >> "$GITHUB_OUTPUT"
-          echo "base_url=${BASE_URL}" >> "$GITHUB_OUTPUT"
-          echo "agenta_api_url=${AGENTA_API_URL}" >> "$GITHUB_OUTPUT"
-          echo "agenta_services_url=${AGENTA_SERVICES_URL}" >> "$GITHUB_OUTPUT"
+          {
+            echo "agenta_web_url=${AGENTA_WEB_URL_INPUT}"
+            echo "base_url=${BASE_URL}"
+            echo "agenta_api_url=${AGENTA_API_URL}"
+            echo "agenta_services_url=${AGENTA_SERVICES_URL}"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Resolve test layers
         id: layers
