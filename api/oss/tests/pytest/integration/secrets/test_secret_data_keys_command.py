@@ -386,6 +386,31 @@ async def test_a_damaged_data_key_can_be_replaced_after_its_secrets_are_deleted(
     )
 
 
+async def test_a_data_key_under_an_even_older_key_is_not_called_damaged(world, run):
+    """AGENTA_CRYPT_KEY changed twice, and the first change reached only one organization."""
+    other, _ = await world.new_organization()
+    await _store_one_per_owner(world, world.dao(kms=False))
+    organizations = ("--organization", str(world.organization))
+    await run("replace", *organizations)
+    second = {"crypt_key": NEW_CRYPT_KEY, "former": CRYPT_KEY}
+    await run("replace", "--organization", str(other), **second)
+    before = (await world.rows(), await _data_keys(world))
+    assert len({name for _, _, name in before[1]}) == 2
+    third = "the third crypt key of the data key tests, long enough"
+
+    code, output = await run(
+        "replace", *organizations, crypt_key=third, former=NEW_CRYPT_KEY
+    )
+    [data_key_id] = [row[1] for row in before[1] if row[0] == world.organization]
+    assert code == 1 and "The settings do not accept the master key" in output
+    assert str(data_key_id) in output and "Do not delete" in output
+    assert "does not open with the master key" not in output
+    assert (await world.rows(), await _data_keys(world)) == before
+
+    code, _ = await run("replace", *organizations, crypt_key=third, former=CRYPT_KEY)
+    assert code == 0
+
+
 async def test_with_kms_only_an_old_value_is_not_read(world, run):
     """After the move, an old value is refused, also by the command. `status` counts it."""
     await world.dao().create(

@@ -136,8 +136,8 @@ async def _move_all(
             return 1
         except MasterKeyNotAccepted:
             result = (
-                "NOT finished. The settings do not accept what protects its secrets. The "
-                "log line above names the reason."
+                "NOT finished. The settings do not accept secrets in the old format. The "
+                "secrets are not lost. Do not delete them."
             )
             failed.append(organization_id)
         except (ReplacementNotFinished, SecretStorageError) as error:

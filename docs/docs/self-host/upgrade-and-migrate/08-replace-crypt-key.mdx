@@ -188,10 +188,11 @@ Run the SQL in the core database, after the backup, with the ids that the comman
 DELETE FROM secrets WHERE id IN ('019d952f-0000-0000-0000-000000000000');
 ```
 
-**The command shows a data key that does not open.**
-Nothing changed for this organization. If the former key is missing or wrong, the line can also say `The settings do not accept what protects its secrets`. Check `AGENTA_CRYPT_KEY_FORMER` in the same way, and run the command again.
+**The command shows `The settings do not accept the master key`.**
+Neither the new nor the former key protects the data key of this organization. Nothing changed for it, and its secrets are not lost. Do not delete them. First check `AGENTA_CRYPT_KEY_FORMER`. If it is right, the data key still uses a key from an earlier change. Run the command again with that key in `AGENTA_CRYPT_KEY_FORMER`.
 
-If the value is right, the data key is damaged, and nobody can read the secrets that it encrypts. Keep Agenta stopped. Delete these secrets in the core database with the id that the command printed, run the command again, and enter them again after the start:
+**The command shows a data key that `does not open with the master key`.**
+The key is the right one, but the data key is damaged, and nobody can read the secrets that it encrypts. Nothing changed for this organization. Keep Agenta stopped. Delete these secrets in the core database with the id of the data key that the command printed, run the command again, and enter them again after the start:
 
 ```sql
 DELETE FROM secrets WHERE data_key_id = '019d952f-0000-0000-0000-000000000000';

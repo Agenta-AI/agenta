@@ -21,6 +21,7 @@ from oss.src.core.secrets.sealing import DataKey, close_value, open_value
 from oss.src.core.secrets.security_log import get_workload, log_refusal
 from oss.src.core.secrets.types import (
     MasterKeyMisconfigured,
+    MasterKeyNotAccepted,
     SecretDoesNotOpen,
     SecretsError,
     SecretStorageError,
@@ -250,6 +251,12 @@ class DataKeyReplacement:
         wrapped = WrappedDataKey.model_validate(row, from_attributes=True)
         try:
             return row.id, await self.ring.unwrap(wrapped)
+        except MasterKeyNotAccepted:
+            # An intact data key: another master key still opens it.
+            raise ReplacementNotFinished(
+                f"The settings do not accept the master key {row.master_key_name} of its "
+                f"data key {row.id}. The secrets are not lost. Do not delete them."
+            ) from None
         except SecretDoesNotOpen:
             raise ReplacementNotFinished(
                 f"Its data key {row.id} does not open with the master key "
