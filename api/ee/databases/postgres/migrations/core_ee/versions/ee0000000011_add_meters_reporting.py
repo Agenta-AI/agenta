@@ -1,7 +1,8 @@
 """add meters.reporting
 
-The `value` that the usage event in flight reports up to, or NULL when none is in
-flight. Nullable with no default, so Postgres does not rewrite the table.
+The `value` that the last claimed usage event reports up to. The event is pending only
+while this is greater than `synced`. Nullable with no default, so Postgres does not
+rewrite the table.
 
 Revision ID: ee0000000011
 Revises: ee0000000010

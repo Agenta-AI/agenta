@@ -4,7 +4,7 @@ from sqlalchemy import update
 from sqlalchemy.future import select
 from sqlalchemy.orm import joinedload
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy import func, literal
+from sqlalchemy import func, literal, or_
 
 
 from oss.src.utils.logging import get_module_logger
@@ -161,6 +161,10 @@ class MetersDAO(MetersDAOInterface):
                 .where(
                     MeterDBE.meter_id == meter.meter_id,
                     MeterDBE.synced == meter.synced,
+                    or_(
+                        MeterDBE.reporting.is_(None),
+                        MeterDBE.reporting <= MeterDBE.synced,
+                    ),
                 )
                 .values(reporting=meter.value)
             )

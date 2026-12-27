@@ -151,7 +151,8 @@ class MeterDTO(BaseModel):
     key: Meters
     value: Optional[int] = None
     synced: Optional[int] = None
-    # The `value` the usage event in flight reports up to; None when none is in flight.
+    # The `value` the last claimed usage event reports up to. Pending only while greater
+    # than `synced`.
     reporting: Optional[int] = None
     delta: Optional[int] = None
 

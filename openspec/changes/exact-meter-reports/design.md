@@ -29,7 +29,7 @@ Only `traces_ingested` is in `REPORTS` today, and its value never decreases.
 
 `reporting` is the `value` the event in flight reports up to. It is pending when it is greater than `synced`.
 
-1. A row with no pending `reporting`: set `reporting = value` with a compare-and-set on `synced`. If the row does not match, or the write fails, do not send.
+1. A row with no pending `reporting`: set `reporting = value` with a compare-and-set on `synced` that also refuses a row with a pending `reporting`. If the row does not match, or the write fails, do not send.
 2. Send `reporting - synced` under the unchanged identifier.
 3. On success or "already exists", `bump` sets `synced = reporting` and clears `reporting`.
 4. Usage above `reporting` leaves the row unsynced, so the next pass of the loop reports it under a new identifier.

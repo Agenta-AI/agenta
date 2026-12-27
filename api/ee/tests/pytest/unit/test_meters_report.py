@@ -77,7 +77,8 @@ class _MetersDAO:
     async def claim(self, *, meter):
         if self.claim_fails:
             raise RuntimeError("claim failed")
-        if self.claim_misses or self.row.synced != meter.synced:
+        pending = (self.row.reporting or 0) > self.row.synced
+        if self.claim_misses or pending or self.row.synced != meter.synced:
             return False
         self.row.reporting = meter.value
         return True

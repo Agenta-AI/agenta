@@ -53,6 +53,8 @@ async def test_a_claimed_amount_survives_later_usage_until_the_bump(organization
 
     meter = await _read(organization_id)
     assert (meter.value, meter.synced, meter.reporting) == (720, 0, 361)
+    assert not await dao.claim(meter=meter)
+    assert (await _read(organization_id)).reporting == 361
 
     meter.synced = meter.reporting
     await dao.bump(meters=[meter], synced_read={meter.meter_id: 0})
