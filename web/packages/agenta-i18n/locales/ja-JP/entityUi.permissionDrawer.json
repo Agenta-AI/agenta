@@ -6,7 +6,6 @@
     "writeGroup": "書き込み",
     "presetWithOverrides_other": "{{label}} · {{count}} 件の上書き",
     "defaultPermission": "デフォルトの権限",
-    "defaultPermissionNote": "エージェントが確認なしで実行できること",
     "searchToolCount_other": "{{count}} 件のツールを検索",
     "searchTools": "ツールを検索",
     "toolsNotLoaded": "ツールを読み込めませんでした。",

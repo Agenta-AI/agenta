@@ -25,8 +25,6 @@ import {
     toGatewayPermissions,
     type McpServerPolicy,
 } from "@agenta/entities/mcpEndpoint"
-import {createT} from "@agenta/i18n"
-import mcpPermissionsCatalog from "@agenta/i18n/catalogs/entityUi.mcpPermissions"
 
 import type {PermissionPresetOption} from "../DrillInView/SchemaControls/agentTemplate/ToolPermissionBody"
 import {
@@ -48,12 +46,7 @@ const shared = (value: PermissionPresetValue): {label: string; help: string} => 
  * The menu, in order. "Follow agent policy" sits last among the pickable presets, where the
  * per-tool menu puts the same value, and Custom stays below the divider as the one thing a
  * non-empty per-tool table reads back as.
- *
- * Its help line states the one fact the absence carries, in the words the group rollups already
- * use for it.
  */
-const tNow = createT(mcpPermissionsCatalog)
-
 /** A shared preset whose words are read when the menu renders, so they follow the language. */
 const sharedOption = (
     value: PermissionPresetValue,
@@ -74,15 +67,7 @@ export const MCP_PRESETS: PermissionPresetOption[] = [
     sharedOption("ask_writes"),
     sharedOption("allow_all"),
     sharedOption("deny_all"),
-    {
-        value: FOLLOW_AGENT_PRESET,
-        get label() {
-            return tNow("entityUi.mcpPermissions.followAgentPolicy")
-        },
-        get help() {
-            return tNow("entityUi.mcpPermissions.followAgentPolicyHelp")
-        },
-    },
+    sharedOption(FOLLOW_AGENT_PRESET),
     sharedOption("custom", {disabled: true, separatorBefore: true}),
 ]
 

@@ -42,7 +42,7 @@ describe("MCP_PRESETS", () => {
         const follow = MCP_PRESETS.find((preset) => preset.value === "follow_agent")
 
         expect(follow?.label).toBe("Follow agent policy")
-        expect(follow?.help).toBe("Follows agent policy for every tool")
+        expect(follow?.help).toBe("Uses the agent's Permissions setting.")
     })
 
     it("takes the five shared labels from the shared table rather than restating them", () => {

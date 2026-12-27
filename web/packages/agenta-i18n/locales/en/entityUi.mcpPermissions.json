@@ -1,6 +1,4 @@
 {
-    "followAgentPolicy": "Follow agent policy",
-    "followAgentPolicyHelp": "Follows agent policy for every tool",
     "noAccess": "You do not have access to this server's tools.",
     "strandedRules": "This server's filter hides these tools. Remove their rules.",
     "noToolsYet": "No tools yet",

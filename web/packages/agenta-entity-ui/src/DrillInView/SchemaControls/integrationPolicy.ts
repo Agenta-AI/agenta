@@ -17,10 +17,11 @@
  */
 import {createT, type CatalogKey} from "@agenta/i18n"
 import permissionsCatalog from "@agenta/i18n/catalogs/entityUi.permissions"
+import policyCatalog from "@agenta/i18n/catalogs/shared.permissionPolicy"
 
 import type {GatewayConnectionPermissions, GatewayPermission} from "./toolUtils"
 
-const t = createT(permissionsCatalog)
+const t = createT(permissionsCatalog, policyCatalog)
 
 export type IntegrationPreset =
     | "always_ask"
@@ -42,7 +43,7 @@ export interface IntegrationPresetDef {
     value: IntegrationPreset
     /** Label in the drawer's default-permission select. */
     label: string
-    /** One-line description under the label in the open menu. */
+    /** One line: under the label in the open menu, and under the select for the picked one. */
     help: string
     /** Short label on the integration row in the tools section. */
     rowLabel: string
@@ -51,11 +52,12 @@ export interface IntegrationPresetDef {
 }
 
 type PermissionsKey = CatalogKey<typeof permissionsCatalog>
+type HelpKey = PermissionsKey | CatalogKey<typeof policyCatalog>
 
 /** A preset whose texts read the active language each time they are read. */
 const presetDef = (
     value: IntegrationPreset,
-    keys: {label: PermissionsKey; help: PermissionsKey; rowLabel: PermissionsKey},
+    keys: {label: PermissionsKey; help: HelpKey; rowLabel: PermissionsKey},
     permission: GatewayPermission | null,
 ): IntegrationPresetDef => ({
     value,
@@ -77,7 +79,7 @@ export const INTEGRATION_PRESETS: IntegrationPresetDef[] = [
         "always_ask",
         {
             label: "entityUi.permissions.presetAlwaysAsk",
-            help: "entityUi.permissions.presetAlwaysAskHelp",
+            help: "shared.permissionPolicy.askAllHelp",
             rowLabel: "entityUi.permissions.presetAlwaysAskRow",
         },
         "ask",
@@ -88,7 +90,7 @@ export const INTEGRATION_PRESETS: IntegrationPresetDef[] = [
         "ask_writes",
         {
             label: "entityUi.permissions.presetAskWrites",
-            help: "entityUi.permissions.presetAskWritesHelp",
+            help: "shared.permissionPolicy.allowReadsHelp",
             rowLabel: "entityUi.permissions.presetAskWritesRow",
         },
         "allow_reads",
@@ -97,7 +99,7 @@ export const INTEGRATION_PRESETS: IntegrationPresetDef[] = [
         "allow_all",
         {
             label: "entityUi.permissions.presetAllowAll",
-            help: "entityUi.permissions.presetAllowAllHelp",
+            help: "shared.permissionPolicy.allowAllHelp",
             rowLabel: "entityUi.permissions.presetAllowAll",
         },
         "allow",
@@ -106,7 +108,7 @@ export const INTEGRATION_PRESETS: IntegrationPresetDef[] = [
         "deny_all",
         {
             label: "entityUi.permissions.presetDenyAll",
-            help: "entityUi.permissions.presetDenyAllHelp",
+            help: "shared.permissionPolicy.denyAllHelp",
             rowLabel: "entityUi.permissions.presetDenyAllRow",
         },
         "deny",
@@ -213,7 +215,7 @@ const toolOption = (
 /** "Inherit" stays pickable: migration writes it for each tool with no permission of its own. */
 export const TOOL_PERMISSION_OPTIONS: ToolPermissionOption[] = [
     toolOption("allow", "entityUi.permissions.allow", "entityUi.permissions.toolAllowHelp"),
-    toolOption("ask", "entityUi.permissions.ask", "entityUi.permissions.presetAlwaysAskHelp"),
+    toolOption("ask", "entityUi.permissions.ask", "entityUi.permissions.toolAskHelp"),
     toolOption("deny", "entityUi.permissions.deny", "entityUi.permissions.toolDenyHelp"),
     toolOption(
         "inherit",

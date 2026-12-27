@@ -56,7 +56,7 @@ export interface PermissionPresetSource {
     onPick: (preset: PermissionPresetValue) => void
     /** Which preset this is needs the tool list: a skeleton shows. */
     pending?: boolean
-    /** One line under the select, for a value that the rules below made. */
+    /** Replaces the help under the select, for a value that the rules below made. */
     note?: string
 }
 
@@ -72,7 +72,7 @@ export interface ToolPermissionBodyProps {
     staleLabel?: string
     /**
      * Agenta's own tools (Agenta tools, Build kit). "deny" means off there, so it is not red; a row
-     * is one line where a pointer can hover for the description; a default shows its help.
+     * is one line where a pointer can hover for the description.
      */
     ownTools?: boolean
     /** False for a short list. */
@@ -115,17 +115,19 @@ export function ToolPermissionBody({
             inert={blocked}
             className={`flex min-w-0 flex-col gap-4 ${blocked ? "opacity-50" : ""}`}
         >
-            <Field
-                label={t("entityUi.permissionDrawer.defaultPermission")}
-                tooltip={
-                    ownTools ? undefined : t("entityUi.permissionDrawer.defaultPermissionNote")
-                }
-            >
+            <Field label={t("entityUi.permissionDrawer.defaultPermission")}>
                 {presets.pending ? (
-                    <SkeletonBlock
-                        shape="soft"
-                        className="h-control in-data-[part-size=phone]:h-11"
-                    />
+                    <div className="flex flex-col gap-1.5">
+                        <SkeletonBlock
+                            shape="soft"
+                            className="h-control in-data-[part-size=phone]:h-11"
+                        />
+                        {ownTools ? null : (
+                            <span className="flex h-4 items-center">
+                                <SkeletonBlock className="h-2.5 w-40" />
+                            </span>
+                        )}
+                    </div>
                 ) : (
                     <DefaultPermissionSelect presets={presets} disabled={off} ownTools={ownTools} />
                 )}
@@ -179,7 +181,10 @@ function DefaultPermissionSelect({
 }) {
     const t = useT(permissionDrawerCatalog)
     const {options, value, overrideCount, onPick, note} = presets
-    const noteId = useId()
+    const lineId = useId()
+    const picked = options.find((option) => option.value === value)
+    // "Custom" says its count in the select, and Agenta's own tools explain a choice in the menu.
+    const line = note ?? (ownTools || value === "custom" ? undefined : picked?.help)
     const announce = usePaneAnnounce()
     // The rule that changes it is further down, so a screen reader hears the line when it appears.
     const saidNote = useRef(note)
@@ -193,11 +198,11 @@ function DefaultPermissionSelect({
     const select = (
         <PermissionPolicySelect
             id={id}
-            aria-describedby={note ? noteId : undefined}
+            aria-describedby={line ? lineId : undefined}
             value={value}
             onChange={(next) => {
-                const picked = options.find((option) => option.value === next)
-                if (picked) onPick(picked.value)
+                const option = options.find((each) => each.value === next)
+                if (option) onPick(option.value)
             }}
             valueText={
                 changed
@@ -208,15 +213,14 @@ function DefaultPermissionSelect({
             }
             options={options.map(({label, ...option}) => ({...option, title: label}))}
             disabled={disabled}
-            helpLines={ownTools}
         />
     )
     return (
-        <div className="flex min-w-0 flex-col gap-1">
+        <div className="flex min-w-0 flex-col gap-1.5">
             {select}
-            {note ? (
-                <span id={noteId} className="text-meta text-muted-foreground">
-                    {note}
+            {line ? (
+                <span id={lineId} className="text-meta font-normal text-muted-foreground">
+                    {line}
                 </span>
             ) : null}
         </div>

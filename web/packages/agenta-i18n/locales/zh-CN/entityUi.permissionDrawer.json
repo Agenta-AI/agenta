@@ -6,7 +6,6 @@
     "writeGroup": "写入",
     "presetWithOverrides_other": "{{label}} · {{count}} 项覆盖",
     "defaultPermission": "默认权限",
-    "defaultPermissionNote": "代理无需询问你即可执行的操作",
     "searchToolCount_other": "搜索 {{count}} 个工具",
     "searchTools": "搜索工具",
     "toolsNotLoaded": "无法加载工具。",

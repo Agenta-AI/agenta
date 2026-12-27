@@ -1,6 +1,4 @@
 {
-    "followAgentPolicy": "Seguir la política del agente",
-    "followAgentPolicyHelp": "Sigue la política del agente para todas las herramientas",
     "noAccess": "No tienes acceso a las herramientas de este servidor.",
     "strandedRules": "El filtro de este servidor oculta estas herramientas. Quita sus reglas.",
     "noToolsYet": "Aún no hay herramientas",

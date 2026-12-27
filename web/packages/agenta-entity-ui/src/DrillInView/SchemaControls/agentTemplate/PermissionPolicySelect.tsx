@@ -16,7 +16,7 @@ import {
 export interface PermissionPolicyOption {
     value: string
     title: string
-    /** The tooltip of the option, or its second line (`helpLines`). */
+    /** The option's second line; its tooltip in a tool row. */
     help?: string
     separatorBefore?: boolean
     /** Shown as the value, not pickable ("Custom", which only per-tool rules produce). */
@@ -35,8 +35,6 @@ export interface PermissionPolicySelectProps {
     /** "row": a borderless word at the end of a list row. "group": the one line of a `ListGroup`. */
     variant?: "field" | "row" | "group"
     tone?: "default" | "destructive"
-    /** Each option shows its help as a second line, for the agent's own policy and Agenta's tools. */
-    helpLines?: boolean
     "aria-label"?: string
     "aria-describedby"?: string
 }
@@ -51,7 +49,6 @@ export function PermissionPolicySelect({
     disabled,
     variant = "field",
     tone = "default",
-    helpLines = false,
     "aria-label": ariaLabel,
     "aria-describedby": describedBy,
 }: PermissionPolicySelectProps) {
@@ -86,11 +83,11 @@ export function PermissionPolicySelect({
                 {options.map((option) => (
                     <Fragment key={option.value}>
                         {option.separatorBefore ? <SelectSeparator /> : null}
-                        <SimpleTooltip title={helpLines ? undefined : option.help} side="left">
+                        <SimpleTooltip title={row ? option.help : undefined} side="left">
                             <SelectItem
                                 value={option.value}
                                 disabled={option.disabled}
-                                description={helpLines ? option.help : undefined}
+                                description={row ? undefined : option.help}
                             >
                                 {option.title}
                             </SelectItem>

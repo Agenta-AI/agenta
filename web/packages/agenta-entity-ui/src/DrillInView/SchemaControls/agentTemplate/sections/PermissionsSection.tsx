@@ -27,7 +27,6 @@ export const permissionsSection = ({t, mh, disabled}: PermissionsSectionParams):
                 disabled={disabled}
                 aria-label={t("entityUi.agentTemplate.permissions")}
                 variant="group"
-                helpLines
             />
         ),
     }

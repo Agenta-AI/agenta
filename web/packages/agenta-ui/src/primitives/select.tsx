@@ -208,7 +208,7 @@ function SelectItem({
             className={cn(
                 MENU_ITEM,
                 "justify-between",
-                description && "py-2.5",
+                description && "min-h-14 gap-3 py-2 leading-4.5",
                 // Radix's ItemText span doesn't take a className, so shrink it from here —
                 // without this a long option overflows the panel instead of truncating.
                 "[&>span]:min-w-0 [&>span]:flex-1",
@@ -221,7 +221,7 @@ function SelectItem({
                     <SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>
                     <span
                         id={descriptionId}
-                        className="text-label font-normal text-muted-foreground"
+                        className="whitespace-normal text-label font-normal leading-4.5 text-muted-foreground"
                     >
                         {description}
                     </span>

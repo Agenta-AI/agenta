@@ -60,6 +60,43 @@ afterEach(async () => {
 })
 
 describe("ToolPermissionBody", () => {
+    describe("the line under the default permission", () => {
+        const presets = (extra: Partial<ToolPermissionBodyProps["presets"]> = {}) => ({
+            options: [
+                {value: "allow_all" as const, label: "Allow all", help: "Every tool runs."},
+                {value: "custom" as const, label: "Custom", help: "Each tool.", disabled: true},
+            ],
+            value: "allow_all" as const,
+            overrideCount: 0,
+            onPick: vi.fn(),
+            ...extra,
+        })
+        /** What a screen reader reads after the select's name and value. */
+        const line = () => {
+            const id = document.querySelector('[role="combobox"]')?.getAttribute("aria-describedby")
+            return id ? document.getElementById(id)?.textContent : undefined
+        }
+
+        it("says what the picked permission does, also for a reader", async () => {
+            await render({presets: presets()})
+            expect(line()).toBe("Every tool runs.")
+            await render({presets: presets(), disabled: true})
+            expect(line()).toBe("Every tool runs.")
+        })
+
+        it("gives its place to the note of the rules below", async () => {
+            await render({presets: presets({note: "All other tools ask."})})
+            expect(line()).toBe("All other tools ask.")
+        })
+
+        it("is not there for Custom, nor for Agenta's own tools", async () => {
+            await render({presets: presets({value: "custom"})})
+            expect(line()).toBeUndefined()
+            await render({presets: presets(), ownTools: true})
+            expect(line()).toBeUndefined()
+        })
+    })
+
     it("says how many tools differ on Custom", async () => {
         await render()
         expect(text()).toMatch(/Custom.*2/)

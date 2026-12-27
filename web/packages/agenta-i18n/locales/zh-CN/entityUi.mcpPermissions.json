@@ -1,6 +1,4 @@
 {
-    "followAgentPolicy": "遵循 Agent 策略",
-    "followAgentPolicyHelp": "对每个工具都遵循 Agent 策略",
     "noAccess": "你无权访问此服务器的工具。",
     "strandedRules": "此服务器的筛选器隐藏了这些工具。请移除它们的规则。",
     "noToolsYet": "还没有工具",

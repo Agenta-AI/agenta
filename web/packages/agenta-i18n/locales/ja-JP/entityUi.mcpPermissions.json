@@ -1,6 +1,4 @@
 {
-    "followAgentPolicy": "エージェントのポリシーに従う",
-    "followAgentPolicyHelp": "すべてのツールでエージェントのポリシーに従います",
     "noAccess": "このサーバーのツールにアクセスできません。",
     "strandedRules": "このサーバーのフィルターがこれらのツールを非表示にしています。ルールを削除してください。",
     "noToolsYet": "ツールはまだありません",
