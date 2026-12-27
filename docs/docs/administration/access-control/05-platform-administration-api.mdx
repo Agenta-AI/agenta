@@ -37,7 +37,7 @@ This is separate from regular user authentication and API keys. A request withou
 
 ### The public port
 
-In this release the public port still serves the admin endpoints, at `https://your-agenta-instance/api/admin/`, for a caller that sends `AGENTA_AUTH_KEY` as the access key. A later release removes them there. Move your scripts to the private port and `AGENTA_ADMIN_KEY` now.
+The public port does not serve the admin endpoints. A request to `https://your-agenta-instance/api/admin/` gets `404 Not Found`, whatever key it carries. If a script of yours still calls them there, see [the upgrade steps](/self-host/upgrade-and-migrate/upgrading#upgrading-auth-key-removed).
 
 ## Quick start
 

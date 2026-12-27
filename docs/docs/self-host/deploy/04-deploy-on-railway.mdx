@@ -48,7 +48,6 @@ export RAILWAY_ENVIRONMENT_NAME="production"
 Generate unique keys:
 
 ```bash
-export AGENTA_AUTH_KEY="$(openssl rand -hex 32)"
 export AGENTA_CRYPT_KEY="$(openssl rand -hex 32)"
 export AGENTA_SERVICES_INTERNAL_KEY="$(openssl rand -hex 32)"
 export AGENTA_RUNNER_TOKEN="$(openssl rand -hex 32)"
@@ -127,13 +126,13 @@ export AGENTA_WEB_MOBILE_IMAGE="ghcr.io/agenta-ai/agenta-web-mobile:latest"
 export AGENTA_SERVICES_IMAGE="ghcr.io/agenta-ai/agenta-services:latest"
 export AGENTA_RUNNER_IMAGE="ghcr.io/agenta-ai/agenta-runner:latest"
 
-: "${AGENTA_AUTH_KEY:?}" "${AGENTA_CRYPT_KEY:?}" "${AGENTA_SERVICES_INTERNAL_KEY:?}" "${AGENTA_RUNNER_TOKEN:?}" &&
+: "${AGENTA_CRYPT_KEY:?}" "${AGENTA_SERVICES_INTERNAL_KEY:?}" "${AGENTA_RUNNER_TOKEN:?}" &&
   ./hosting/railway/oss/scripts/deploy-from-images.sh
 ```
 
 The script re-configures environment variables, runs any new migrations, and redeploys all services. If it stops with `Service 'web-mobile' is missing`, the environment was bootstrapped before the mobile app became standard. Re-run `./hosting/railway/oss/scripts/bootstrap.sh`, then the deploy script.
 
-Both scripts stop before any change when `AGENTA_AUTH_KEY`, `AGENTA_CRYPT_KEY`, `AGENTA_SERVICES_INTERNAL_KEY` or `AGENTA_RUNNER_TOKEN` is unset, blank or `replace-me`. Export the values your environment already uses. Keep `AGENTA_CRYPT_KEY` unchanged, or the stored secrets become unreadable.
+Both scripts stop before any change when `AGENTA_CRYPT_KEY`, `AGENTA_SERVICES_INTERNAL_KEY` or `AGENTA_RUNNER_TOKEN` is unset, blank or `replace-me`. Export the values your environment already uses. Keep `AGENTA_CRYPT_KEY` unchanged, or the stored secrets become unreadable.
 
 There is also a dedicated upgrade script for source-based deployments:
 
@@ -175,11 +174,10 @@ These environment variables control the deployment scripts. All have sensible de
 
 | Variable | Default | Description |
 |---|---|---|
-| `AGENTA_AUTH_KEY` | placeholder | Required authentication key (API refuses to start while unset or `replace-me`) |
 | `AGENTA_ADMIN_KEY` | created by `configure.sh` | Key of the API's admin routes. Set on the `api` service only. The script keeps the value the environment has; export it only to choose the value yourself |
 | `AGENTA_MAINTENANCE_KEY` | created by `configure.sh` | Key of the routes of the scheduled jobs. Set on the `api` and `cron` services, in the same way |
 | `AGENTA_CRYPT_KEY` | placeholder | Required encryption key for stored secrets (API refuses to start while unset or `replace-me`) |
-| `AGENTA_SERVICES_INTERNAL_KEY` | placeholder | Proves the Services container is the platform runtime, so a run can read write-only secret values (required; no fallback to `AGENTA_AUTH_KEY`) |
+| `AGENTA_SERVICES_INTERNAL_KEY` | placeholder | Proves the Services container is the platform runtime, so a run can read write-only secret values (required) |
 
 `configure.sh` also creates `AGENTA_SECRET_TOKEN_KEY`, the key for the internal tokens of agent runs, on the API and the two workers. It keeps the value that the API service has. Export your own value to replace it.
 
