@@ -32,6 +32,7 @@ const toBranches = (rows: readonly SidebarSessionItem[]): SidebarSessionItem[][]
     return branches
 }
 
+/** New session, the list's own control where this heading is on top, then the way in. */
 const GroupActions = ({group}: {group: SidebarListGroup}) => (
     <>
         {group.add ? (
@@ -41,6 +42,7 @@ const GroupActions = ({group}: {group: SidebarListGroup}) => (
                 </Link>
             </SidebarIconButton>
         ) : null}
+        <ListActionSlot />
         {group.enter ? (
             <SidebarIconButton
                 label={group.enter.label}
