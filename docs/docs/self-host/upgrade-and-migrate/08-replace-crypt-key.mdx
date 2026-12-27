@@ -171,6 +171,17 @@ In the Enterprise edition, `AGENTA_CRYPT_KEY` also keys the hashes of deleted ac
 
 ## Troubleshooting
 
+**You want to run the command again with another former key.**
+With Docker Compose, use the other value in the same command. On Kubernetes, first save the value that is in the Secret, because you need it for the backup. Then put the other value in the Secret, and create the job again:
+
+```bash
+read -rsp "Former AGENTA_CRYPT_KEY: " FORMER_KEY
+kubectl -n agenta patch secret agenta-former-crypt-key --type merge --patch-file /dev/stdin <<EOF
+{"stringData": {"value": "$FORMER_KEY"}}
+EOF
+unset FORMER_KEY
+```
+
 **The command stops with `AGENTA_CRYPT_KEY opens nothing that is stored`.**
 Neither the new nor the former value opens a stored secret. Check the former value. Nothing was changed.
 
@@ -189,7 +200,7 @@ DELETE FROM secrets WHERE id IN ('019d952f-0000-0000-0000-000000000000');
 ```
 
 **The command shows `The settings do not accept the master key`.**
-Neither the new nor the former key protects the data key of this organization. Nothing changed for it, and its secrets are not lost. Do not delete them. First check `AGENTA_CRYPT_KEY_FORMER`. If it is right, the data key still uses a key from an earlier change. Run the command again with that key in `AGENTA_CRYPT_KEY_FORMER`.
+Neither the new nor the former key protects the data key of this organization. Nothing changed for it, and its secrets are not lost. Do not delete them. First check `AGENTA_CRYPT_KEY_FORMER`. If it is right, the data key still uses a key from an earlier change. Run the command again with that key in `AGENTA_CRYPT_KEY_FORMER`. If you no longer have it, nobody can read these secrets. Delete them with the SQL in the next entry.
 
 **The command shows a data key that `does not open with the master key`.**
 The key is the right one, but the data key is damaged, and nobody can read the secrets that it encrypts. Nothing changed for this organization. Keep Agenta stopped. Delete these secrets in the core database with the id of the data key that the command printed, run the command again, and enter them again after the start:
@@ -198,8 +209,8 @@ The key is the right one, but the data key is damaged, and nobody can read the s
 DELETE FROM secrets WHERE data_key_id = '019d952f-0000-0000-0000-000000000000';
 ```
 
-**You no longer have the former key.**
-Nobody can read the stored secrets without it. Delete them in the core database while Agenta is stopped, and enter them again after the start:
+**You no longer have the former key, and no organization can be read.**
+Nobody can read the stored secrets without the key. Delete all of them in the core database while Agenta is stopped, and enter them again after the start:
 
 ```sql
 BEGIN;
