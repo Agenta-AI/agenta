@@ -4,6 +4,10 @@ export {selectedRowKey} from "./selection"
 export * from "./sessionFilters"
 export * from "./sessionGroups"
 export * from "./sessionList"
-export {agentSessionsScope, loadOlderSessionsAtomFamily} from "./sessionQueries"
+export {
+    agentSessionsScope,
+    loadOlderSessionsAtomFamily,
+    sessionsPollInterval,
+} from "./sessionQueries"
 export * from "./sessionRow"
 export * from "./useSessionSearch"

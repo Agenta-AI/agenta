@@ -60,15 +60,7 @@ const PHONE_SHEET = "ag-sb-phone inset-0 w-full max-w-none rounded-none shadow-n
 const TABLET_SHEET = "w-80 max-w-none"
 
 /** The menu button of a narrow window, and the sidebar it opens over the page. */
-export const NavDrawer = ({
-    workspaceId,
-    projectId,
-}: {
-    workspaceId: string
-    projectId: string
-    /** The page and the tab choose the sidebar; nothing reads this. */
-    scope?: unknown
-}) => {
+export const NavDrawer = ({workspaceId, projectId}: {workspaceId: string; projectId: string}) => {
     const t = useT(sidebarCatalog)
     const {asPath} = useRouter()
     const phone = useIsPhone()

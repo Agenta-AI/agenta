@@ -11,9 +11,9 @@ import {
     UPGRADE_GUIDE_LINK,
     updateSizeAtom,
     upgradeMethodAtom,
+    type UpdateSize,
     type UpgradeMethod,
 } from "@agenta/navigation"
-import {UPDATE_SIZE_COLOR} from "@agenta/navigation-ui"
 import {isEE} from "@agenta/shared/api"
 import {projectIdAtom} from "@agenta/shared/state"
 import {Button} from "@agenta/ui/ui"
@@ -21,17 +21,23 @@ import {copyToClipboard} from "@agenta/ui/utils"
 import {ArrowSquareOut, Check, Copy, Robot} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
-import {cn} from "@/lib/utils"
-
 import {useProjectPermissionState} from "../context/useProjectPermission"
 
 import {upgradeCommands} from "./upgradeCommands"
+
+import {cn} from "@/lib/utils"
 
 const PROMPT_SETUP = {
     compose: "education.whatsNew.promptSetupCompose",
     helm: "education.whatsNew.promptSetupHelm",
     railway: "education.whatsNew.promptSetupRailway",
 } as const satisfies Record<UpgradeMethod, string>
+
+const UPDATE_SIZE_DOT: Record<UpdateSize, string> = {
+    security: "bg-destructive",
+    minor: "bg-warning",
+    patch: "bg-muted-foreground",
+}
 
 /**
  * The top of the What's new dialog when the instance is behind: how far behind, whether a
@@ -83,7 +89,7 @@ export const UpgradeBox = () => {
                 <span
                     aria-hidden
                     data-update-size={size}
-                    className={cn("size-2 rounded-round", UPDATE_SIZE_COLOR[size].bg)}
+                    className={cn("size-2 rounded-round", UPDATE_SIZE_DOT[size])}
                 />
                 {t("education.whatsNew.releasesBehind", {count: notInstalledVersions.length})}
             </span>

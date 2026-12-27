@@ -19,15 +19,14 @@ vi.mock("@agenta/shared/state", async (importOriginal) => {
     betaAtom.current = makeAtom(false)
     return {...original, betaDeveloperModeActiveAtom: betaAtom.current}
 })
-vi.mock("@agenta/navigation", async (importOriginal) => {
+vi.mock("@agenta/navigation/sidebar", async (importOriginal) => {
     const original = await importOriginal<Record<string, unknown>>()
     const {atom: makeAtom} = await import("jotai")
     openAtom.current = makeAtom(false)
     return {
         ...original,
-        sidebarSessionSearchOpenAtom: openAtom.current,
-        sidebarSessionSearchResultsAtom: makeAtom([]),
-        sidebarSessionSearchLoadingAtom: makeAtom(false),
+        commandPaletteOpenAtom: openAtom.current,
+        useSessionSearch: () => ({kind: "ready", sessions: []}),
     }
 })
 vi.mock("@agenta/entities/workflow", async (importOriginal) => {
@@ -46,15 +45,6 @@ vi.mock("@agenta/entities/workflow", async (importOriginal) => {
             reads.evaluators += 1
             return [judge]
         }),
-    }
-})
-vi.mock("@/features/nav/useMobileNavItems", async () => {
-    const {atom: makeAtom} = await import("jotai")
-    return {
-        mobileSessionsEntity: {
-            activeSourceAtom: makeAtom({status: "idle", refs: []}),
-            getLabel: () => "",
-        },
     }
 })
 vi.mock("@/features/settings/settingsTabs", () => ({

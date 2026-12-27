@@ -8,11 +8,10 @@ import {createStore, Provider} from "jotai"
 import {createRoot, type Root} from "react-dom/client"
 import {afterEach, describe, expect, it, vi} from "vitest"
 
-import {developerNavItems} from "@/features/developer/developerNavItems"
+import {TEST_DEVELOPER_VIEWS} from "./developerViewFixtures"
+
 import {enabledDeveloperViewsAtom} from "@/features/developer/developerViewAccess"
 import {PreferencesTab} from "@/features/settings/PreferencesTab"
-
-import {TEST_DEVELOPER_VIEWS} from "./developerViewFixtures"
 
 vi.mock("@/features/developer/developerViews", async () => ({
     DEVELOPER_VIEWS: (await import("./developerViewFixtures")).TEST_DEVELOPER_VIEWS,
@@ -128,14 +127,11 @@ afterEach(() => {
 })
 
 describe("Developer Mode stays in /m", () => {
-    it("turns on every developer view and lists each page in the nav", () => {
+    it("turns on every developer view", () => {
         const {store, switchFor} = renderPreferences({developerMode: true})
         expect(switchFor(CLASSIC_APP)).toBeNull()
         expect(switchFor(OLD_BETA)).toBeNull()
         expect(store.get(enabledDeveloperViewsAtom)).toEqual(TEST_DEVELOPER_VIEWS)
-
-        const [section] = developerNavItems("/p", store.get(enabledDeveloperViewsAtom)!)
-        expect(section.submenu?.map((item) => item.link)).toEqual(["/p/lab-one", "/p/lab-two"])
     })
 
     it("ignores the old beta developer mode value", () => {

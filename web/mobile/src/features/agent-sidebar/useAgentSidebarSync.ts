@@ -7,6 +7,7 @@ import {useRouter} from "next/router"
 
 import {useSessionHeader} from "../chat/useSessionHeader"
 
+import {AGENT_ROUTE} from "./agentPages"
 import {isBuilderRoute, routeAgentId, routeSessionId, sidebarAfterRoute} from "./agentSidebarRoute"
 import {
     currentSidebar,
@@ -40,6 +41,7 @@ let lastSeenPath: string | null = null
  *   shows the main sidebar; a page change to a page of another agent switches the agent sidebar
  *   to that agent. Without a page change nothing moves: the open button of an agent section
  *   shows that agent's sidebar on the page the person is on, and a reload keeps it.
+ * - An agent's own page shows that agent's sidebar, also when a link opens it.
  * - A session's agent may arrive after the page change (its row loads). When it arrives and it
  *   is another agent, the agent sidebar switches to it.
  * - An agent the person can no longer see (archived, deleted, made private) gives the main
@@ -69,6 +71,11 @@ export const useAgentSidebarSync = (projectId: string) => {
             // link, a sign-in redirect) shows the main sidebar.
             if (currentSidebar().kind === "builder" && !isBuilderRoute(router.pathname))
                 openMainSidebar()
+            const agentId = routeAgentId(router.pathname, router.query)
+            if (agentId && AGENT_ROUTE.test(router.pathname)) {
+                const next = sidebarAfterRoute(currentSidebar(), router.pathname, agentId)
+                if (next) setSelectedSidebar(next)
+            }
             return
         }
         if (lastSeenPath === router.asPath) return
@@ -77,7 +84,7 @@ export const useAgentSidebarSync = (projectId: string) => {
         if (next) setSelectedSidebar(next)
         // Wait for the agent only while the choice stays the one this page change left.
         awaitingAgent.current = pageAgentRef.current === null ? currentSidebar() : null
-    }, [router.asPath, router.pathname])
+    }, [router.asPath, router.pathname, router.query])
 
     useEffect(() => {
         if (!pageAgentId || !awaitingAgent.current) return

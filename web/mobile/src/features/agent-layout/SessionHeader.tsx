@@ -5,7 +5,7 @@ import {useT} from "@agenta/i18n"
 import agentLayoutHeaderCatalog from "@agenta/i18n/catalogs/agentLayout.header"
 import chatMobileScreenCatalog from "@agenta/i18n/catalogs/chat.mobileScreen"
 import uiControlsCatalog from "@agenta/i18n/catalogs/ui.controls"
-import {agentDisplayNameAtomFamily} from "@agenta/navigation"
+import {agentNameAtomFamily} from "@agenta/navigation/sidebar"
 import {useAgentVersionFollow} from "@agenta/playground-ui/agent-version-history"
 import {getShortcut, shortcutAria, shortcutFaces} from "@agenta/shared/utils"
 import {BuilderIcon} from "@agenta/ui/agent-icon"
@@ -17,9 +17,6 @@ import {cn} from "@agenta/ui/styles"
 import {Button} from "@agenta/ui/ui"
 import {Folder, LockSimpleIcon, SlidersHorizontal} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
-
-import {PageTitle} from "@/components/PageTitle"
-import {sharingCopy} from "@/lib/sharingCopy"
 
 import {AgentAccessButton} from "../agents/AgentAccessButton"
 import {heldCommitAtomFamily} from "../chat/selectedRevision"
@@ -36,6 +33,9 @@ import {SessionMenu} from "./SessionMenu"
 import {useAgentSessionOrder} from "./useAgentSessionOrder"
 import {useCallingSession} from "./useCallingSession"
 import {useConfigSaveStatus} from "./useConfigSaveStatus"
+
+import {PageTitle} from "@/components/PageTitle"
+import {sharingCopy} from "@/lib/sharingCopy"
 
 /** The header's icon buttons: the kit's `icon-sm`, the same size as the other header controls. */
 const HEADER_ICON_CLASS = "shrink-0 text-muted-foreground"
@@ -84,7 +84,7 @@ export const SessionHeader = ({
     // By the agent id first, as the sidebar heading reads it: the name is known before the
     // revision loads.
     const name =
-        useAtomValue(agentDisplayNameAtomFamily(agentId ?? entityId ?? "")) ||
+        useAtomValue(agentNameAtomFamily(agentId ?? entityId ?? "")) ||
         tScreen("chat.mobileScreen.agent")
     const heldCommit = useAtomValue(heldCommitAtomFamily(sessionId))
     const session = useSessionHeader(projectId, sessionId)

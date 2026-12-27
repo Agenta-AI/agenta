@@ -3,7 +3,7 @@ import {atom} from "jotai"
 import {atomWithStorage, createJSONStorage} from "jotai/utils"
 import {atomFamily} from "jotai-family"
 
-import {capManualOrder, mergeManualOrder, movedManualOrder} from "./applyOrder"
+import {capManualOrder, mergeManualOrder} from "./applyOrder"
 
 /**
  * The sidebar's hand-arranged order, per project.
@@ -87,9 +87,6 @@ export const SIDEBAR_STATUS_GROUP_ZONE = "session-groups:status"
 /** One zone per heading — arranging one agent's sessions says nothing about another's. */
 export const sidebarSessionZone = (groupKey: string) => `sessions:${groupKey}`
 
-const zonesForProject = (all: Record<string, string[]>, projectId: string) =>
-    Object.keys(all).filter((key) => key.startsWith(`${projectId}:`))
-
 export const sidebarManualOrderAtomFamily = atomFamily((zone: string) =>
     atom<string[]>((get) => {
         const projectId = get(projectIdAtom)
@@ -111,14 +108,6 @@ export const sidebarManualOrdersAtom = atom((get) => {
         projectId ? (all[zoneKey(projectId, zone)] ?? []) : ([] as string[])
 })
 
-/** Is anything in this project hand-arranged? Drives the filter menu's Reset. */
-export const sidebarHasManualOrderAtom = atom((get) => {
-    const projectId = get(projectIdAtom)
-    if (!projectId) return false
-    const all = get(orderByZoneAtom)
-    return zonesForProject(all, projectId).some((key) => (all[key]?.length ?? 0) > 0)
-})
-
 export const setSidebarManualOrderAtom = atom(
     null,
     (get, set, {zone, ids}: {zone: string; ids: string[]}) => {
@@ -130,29 +119,6 @@ export const setSidebarManualOrderAtom = atom(
         set(orderByZoneAtom, {...all, [key]: next})
     },
 )
-
-/** Moves one id a slot within its zone — the keyboard and context-menu path. */
-export const moveSidebarManualOrderAtom = atom(
-    null,
-    (
-        get,
-        set,
-        {zone, ids, id, delta}: {zone: string; ids: string[]; id: string; delta: -1 | 1},
-    ) => {
-        const next = movedManualOrder(ids, id, delta)
-        if (next) set(setSidebarManualOrderAtom, {zone, ids: next})
-    },
-)
-
-/** Drops every arrangement in the current project — the filter menu's Reset. */
-export const clearSidebarManualOrderAtom = atom(null, (get, set) => {
-    const projectId = get(projectIdAtom)
-    if (!projectId) return
-    const all = get(orderByZoneAtom)
-    const next = {...all}
-    for (const key of zonesForProject(all, projectId)) delete next[key]
-    set(orderByZoneAtom, next)
-})
 
 /**
  * Is a drag in flight? While true the rail holds its rendered children still, so a poll landing

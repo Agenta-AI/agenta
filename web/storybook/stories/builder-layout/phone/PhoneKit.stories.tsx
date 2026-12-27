@@ -1,9 +1,7 @@
 import {useEffect, useState, type ReactNode} from "react"
 
-import {NavMenu, SidebarLayoutContext, type NavItem} from "@agenta/navigation-ui"
 import {PanePinnedAction, PaneShell} from "@agenta/ui/pane"
 import {BottomSheetMenu, PhoneScreenHeader} from "@agenta/ui/phone"
-import {Button, Sheet, SheetContent, SheetTitle} from "@agenta/ui/ui"
 import {
     defineView,
     useViewForm,
@@ -12,26 +10,13 @@ import {
     ViewStackHost,
     type ViewProps,
 } from "@agenta/ui/view-stack"
-import {
-    CaretLeft,
-    CaretRight,
-    ChartBar,
-    ClockCounterClockwise,
-    Lightning,
-    Plus,
-    Sparkle,
-    SlidersHorizontal,
-    WifiHigh,
-    X,
-} from "@phosphor-icons/react"
+import {CaretRight, ClockCounterClockwise, Lightning, Plus, Sparkle} from "@phosphor-icons/react"
 import type {Meta, StoryObj} from "@storybook/nextjs"
 
 import {
-    AGENT_NAME,
     AGENTS_MD,
     PHONE_ADD_AUTOMATION,
     PHONE_INTEGRATIONS,
-    PHONE_SIDEBAR_ROWS,
 } from "../../../fixtures/builderLayout/phone"
 
 /** A 390 x 844 phone screen. */
@@ -158,55 +143,6 @@ const SheetMenu = () => {
 }
 
 /** The sidebar sheet with agent rows (frame M02, the rows only; task 49.3 fills it). */
-const Sidebar = () => {
-    const [open, setOpen] = useState(true)
-    const icons = [<SlidersHorizontal key="c" />, <WifiHigh key="ch" />, <ChartBar key="a" />]
-    const rows: NavItem[] = PHONE_SIDEBAR_ROWS.map((title, index) => ({
-        key: title,
-        title,
-        link: "#",
-        icon: icons[index],
-    }))
-    return (
-        <Phone>
-            <Sheet open={open} onOpenChange={setOpen}>
-                <SheetContent
-                    side="left"
-                    aria-describedby={undefined}
-                    className="w-[300px] max-w-[calc(100vw-16px)] gap-0 overflow-hidden px-2 pb-2"
-                >
-                    <SheetTitle className="sr-only">{AGENT_NAME}</SheetTitle>
-                    <div className="-mx-2 flex h-13 shrink-0 items-center gap-1 border-0 border-b border-solid border-border-muted pl-1.5 pr-1">
-                        <div className="flex min-w-0 flex-1 items-center">
-                            <button
-                                type="button"
-                                className="flex h-11 items-center gap-1 rounded-lg border-0 bg-transparent px-2 font-[inherit] text-[15px] text-colorTextSecondary"
-                            >
-                                <CaretLeft size={14} />
-                                Back
-                            </button>
-                        </div>
-                        <Button
-                            variant="ghost"
-                            size="icon"
-                            aria-label="Close sidebar"
-                            className="shrink-0 text-muted-foreground"
-                            onClick={() => setOpen(false)}
-                        >
-                            <X />
-                        </Button>
-                    </div>
-                    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-                        <SidebarLayoutContext.Provider value="phone">
-                            <NavMenu items={rows} collapsed={false} className="pt-2" />
-                        </SidebarLayoutContext.Provider>
-                    </div>
-                </SheetContent>
-            </Sheet>
-        </Phone>
-    )
-}
-
 const meta = {
     title: "BuilderLayout/phone/Phone kit",
     component: PhoneView,
@@ -222,4 +158,3 @@ export const ViewReadOnly: Story = {args: {readOnly: true}, globals: {theme: "li
 export const PrimaryAction: Story = {render: () => <ListScreen />, globals: {theme: "light"}}
 export const PrimaryActionDark: Story = {render: () => <ListScreen />, globals: {theme: "dark"}}
 export const SheetMenuOpen: Story = {render: () => <SheetMenu />, globals: {theme: "light"}}
-export const SidebarOpen: Story = {render: () => <Sidebar />, globals: {theme: "light"}}

@@ -1,5 +1,5 @@
 import type {SessionStream} from "@agenta/entities/session"
-import {agentDisplayNameAtomFamily} from "@agenta/navigation"
+import {agentNameAtomFamily} from "@agenta/navigation/sidebar"
 import {useAtomValue} from "jotai"
 
 import {useSessionHeader} from "../chat/useSessionHeader"
@@ -26,7 +26,7 @@ export const useCallingSession = (
 ): CallingSession => {
     const calling = session?.calling_session ?? null
     const parent = useSessionHeader(projectId, calling?.id ?? "")
-    const agent = useAtomValue(agentDisplayNameAtomFamily(calling?.agent_id ?? "")) || null
+    const agent = useAtomValue(agentNameAtomFamily(calling?.agent_id ?? "")) || null
     if (!calling) return {kind: "none"}
     if (parent.data === undefined && !parent.isError) return {kind: "loading"}
     const agentId = calling.agent_id ?? null

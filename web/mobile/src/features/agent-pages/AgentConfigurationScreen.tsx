@@ -6,7 +6,7 @@ import agentLayoutPanelCatalog from "@agenta/i18n/catalogs/agentLayout.panel"
 import agentPagesPageCatalog from "@agenta/i18n/catalogs/agentPages.page"
 import agentSidebarCatalog from "@agenta/i18n/catalogs/agentSidebar"
 import schemaControlsCatalog from "@agenta/i18n/catalogs/entityUi.schemaControls"
-import {agentDisplayNameAtomFamily} from "@agenta/navigation"
+import {agentNameAtomFamily} from "@agenta/navigation/sidebar"
 import {useAgentVersionFollow} from "@agenta/playground-ui/agent-version-history"
 import {composerPrefillRequestAtom} from "@agenta/shared/state"
 import {ErrorBlock, PageToolbar, Segmented} from "@agenta/ui/composed"
@@ -69,7 +69,7 @@ export const AgentConfigurationScreen = ({
     useEffect(() => {
         if (prefill) openBuilder?.(true)
     }, [prefill, openBuilder])
-    const agentName = useAtomValue(agentDisplayNameAtomFamily(agentId))
+    const agentName = useAtomValue(agentNameAtomFamily(agentId))
     const saveStatus = useConfigSaveStatus([revisionId])
     // An automation's "Test run" starts a new session of this agent, as from the panel.
     useTriggerTestRun({entityId: revisionId, agentId, base})

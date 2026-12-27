@@ -4,12 +4,12 @@ import {shouldRefreshLegacyObserverLiveness} from "@agenta/chat/model"
 import {actionableInteractionsQueryKey} from "@agenta/sessions/state"
 import {useQueryClient, type Query} from "@tanstack/react-query"
 
-import {tryRefreshSession} from "@/lib/auth"
-
 import {livenessQueryKey} from "../sessions/useLivenessPoll"
 
 import {recheckSessionHeader} from "./useSessionHeader"
 import {sessionWatchUrl, watchRetryDelayMs} from "./watchRelay"
+
+import {tryRefreshSession} from "@/lib/auth"
 
 /** Minimum spacing between two reconnect revalidations, so a reconnect loop can't fan out
  * into one full records refetch per attempt. */
@@ -60,8 +60,8 @@ export const isSidebarSessionHeadQuery = (queryKey: readonly unknown[]) =>
     queryKey[0] === "sidebar-sessions" && queryKey[2] !== "older"
 
 /**
- * A first page of this project's session list: the agent sidebar's list and its pinned read
- * (`agentSessionsQuery`), which draw the same dots as the main rail.
+ * A first page of this project's session list, as the agent pane reads it. It draws the same marks
+ * as the sidebar.
  *
  * Matched on the `"first-page"` marker those reads append, not on the `session-list` prefix: the
  * Sessions page's infinite list shares the prefix, and invalidating it re-reads every page it has

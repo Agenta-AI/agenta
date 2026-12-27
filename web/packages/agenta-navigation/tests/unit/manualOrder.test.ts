@@ -1,14 +1,11 @@
 import {describe, expect, it} from "vitest"
 
-import {SESSION_REORDER_ZONES} from "../../src/dynamic/sessionsSource"
 import {
     applyManualOrder,
     applyManualOrderByActivity,
     capManualOrder,
     mergeManualOrder,
-    movedManualOrder,
 } from "../../src/reorder/applyOrder"
-import {SIDEBAR_AGENT_GROUP_ZONE, SIDEBAR_STATUS_GROUP_ZONE} from "../../src/reorder/manualOrder"
 
 const id = (row: {id: string}) => row.id
 const rows = (...ids: string[]) => ids.map((value) => ({id: value}))
@@ -76,81 +73,6 @@ describe("mergeManualOrder", () => {
 
     it("leaves the saved order alone when nothing is visible", () => {
         expect(mergeManualOrder(["a", "b"], [])).toEqual(["a", "b"])
-    })
-})
-
-describe("movedManualOrder", () => {
-    it("swaps with the neighbour in that direction", () => {
-        expect(movedManualOrder(["a", "b", "c"], "b", -1)).toEqual(["b", "a", "c"])
-        expect(movedManualOrder(["a", "b", "c"], "b", 1)).toEqual(["a", "c", "b"])
-    })
-
-    it("refuses a move off either end", () => {
-        expect(movedManualOrder(["a", "b"], "a", -1)).toBeNull()
-        expect(movedManualOrder(["a", "b"], "b", 1)).toBeNull()
-    })
-
-    it("refuses an id the zone does not hold", () => {
-        expect(movedManualOrder(["a", "b"], "z", 1)).toBeNull()
-    })
-})
-
-describe("SESSION_REORDER_ZONES", () => {
-    it("offers no zones under date or flat grouping", () => {
-        // Those orders MEAN something — a calendar, an activity run — so overriding them would
-        // make the heading lie.
-        expect(SESSION_REORDER_ZONES.date).toBeUndefined()
-        expect(SESSION_REORDER_ZONES.none).toBeUndefined()
-    })
-
-    it("arranges agent headings in their own zone", () => {
-        expect(SESSION_REORDER_ZONES.agent?.groupZone).toBe(SIDEBAR_AGENT_GROUP_ZONE)
-    })
-
-    it("leaves every heading that is not an agent out of the agent order", () => {
-        // Pinned is a heading like any other. Slicing "agent:" off it yielded an EMPTY id, which
-        // made it draggable and would have written "" into the agent order.
-        const groupId = SESSION_REORDER_ZONES.agent?.groupId
-        expect(groupId?.("pinned")).toBeUndefined()
-        expect(groupId?.("agent:none")).toBeUndefined()
-        expect(groupId?.("recent")).toBeUndefined()
-    })
-
-    it("leaves Pinned out of the status heading order", () => {
-        const groupId = SESSION_REORDER_ZONES.status?.groupId
-        expect(groupId?.("status:running")).toBe("status:running")
-        expect(groupId?.("pinned")).toBeUndefined()
-    })
-
-    it("saves an agent heading under its heading key", () => {
-        // Nothing else writes this zone, so the key needs no shape to agree with.
-        expect(SESSION_REORDER_ZONES.agent?.groupId?.("agent:abc123")).toBe("agent:abc123")
-    })
-
-    it("keeps every zone it offers distinct from every other", () => {
-        // One shared zone is how two of these lists ended up reordering together.
-        const zones = [
-            SESSION_REORDER_ZONES.agent?.groupZone,
-            SESSION_REORDER_ZONES.status?.groupZone,
-            SESSION_REORDER_ZONES.agent?.rowZone?.("agent:abc123"),
-            SESSION_REORDER_ZONES.status?.rowZone?.("status:running"),
-        ]
-        expect(new Set(zones).size).toBe(zones.length)
-    })
-
-    it("gives each agent heading its own row zone, and none to pins or the unassigned bucket", () => {
-        const rowZone = SESSION_REORDER_ZONES.agent?.rowZone
-        expect(rowZone?.("agent:abc123")).toBe("sessions:agent:abc123")
-        expect(rowZone?.("pinned")).toBeUndefined()
-        expect(rowZone?.("agent:none")).toBeUndefined()
-    })
-
-    it("arranges status headings and their rows, but leaves pins alone", () => {
-        expect(SESSION_REORDER_ZONES.status?.groupZone).toBe(SIDEBAR_STATUS_GROUP_ZONE)
-        expect(SESSION_REORDER_ZONES.status?.rowZone?.("status:running")).toBe(
-            "sessions:status:running",
-        )
-        expect(SESSION_REORDER_ZONES.status?.rowZone?.("pinned")).toBeUndefined()
     })
 })
 

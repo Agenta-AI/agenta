@@ -2,10 +2,56 @@ import {useCallback, useState} from "react"
 
 import {useT} from "@agenta/i18n"
 import navigationCatalog from "@agenta/i18n/catalogs/navigation"
-import {Popover, PopoverContent, PopoverTrigger, cn} from "@agenta/ui/ui"
-import {CaretDown} from "@phosphor-icons/react"
+import {IconTile} from "@agenta/ui/composed"
+import {MENU_ITEM, Popover, PopoverContent, PopoverTrigger, cn} from "@agenta/ui/ui"
+import {CaretDown, Check} from "@phosphor-icons/react"
 
-import {CAPTION_CLASS, EntryList, PANEL_CLASS, type SwitcherEntry} from "./ProjectOrgSwitcher"
+export interface SwitcherEntry {
+    key: string
+    name: string
+    isActive: boolean
+    onSelect: () => void
+}
+
+/** One soft data colour per first letter, so a project or an organization keeps its colour. */
+const MARK_TINTS = [
+    "bg-data-1/15 text-data-1",
+    "bg-data-2/15 text-data-2",
+    "bg-data-3/15 text-data-3",
+    "bg-data-4/15 text-data-4",
+    "bg-data-5/15 text-data-5",
+    "bg-data-6/15 text-data-6",
+] as const
+
+const EntryMark = ({name}: {name: string}) => {
+    const letter = name.trim().charAt(0).toUpperCase() || "?"
+    const tint = MARK_TINTS[letter.charCodeAt(0) % MARK_TINTS.length]
+    return (
+        <IconTile size={20} className={cn("shrink-0", tint)}>
+            {letter}
+        </IconTile>
+    )
+}
+
+const EntryRow = ({entry, close}: {entry: SwitcherEntry; close: () => void}) => (
+    <button
+        type="button"
+        className={cn(
+            MENU_ITEM,
+            "shrink-0 border-0 bg-transparent text-left text-foreground [font-family:inherit] transition-colors hover:bg-accent focus-ring-inset",
+            // Chromium only; elsewhere the list opens at the top.
+            entry.isActive && "[scroll-initial-target:nearest]",
+        )}
+        onClick={() => {
+            close()
+            if (!entry.isActive) entry.onSelect()
+        }}
+    >
+        <EntryMark name={entry.name} />
+        <span className="min-w-0 flex-1 truncate">{entry.name}</span>
+        {entry.isActive ? <Check className="size-4 shrink-0 text-foreground" /> : null}
+    </button>
+)
 
 export interface ProjectSwitchProps {
     /** The current project's name, the button's text. */
@@ -56,13 +102,18 @@ export const ProjectSwitch = ({
                 onOpenAutoFocus={(event) => event.preventDefault()}
                 side="bottom"
                 align="start"
-                className={PANEL_CLASS}
+                className="w-popover-sm overflow-hidden p-0"
             >
                 <div className="flex flex-col p-1">
-                    <div className={CAPTION_CLASS}>
+                    <div className="truncate px-2 py-1.5 text-meta font-medium text-muted-foreground">
                         {t("navigation.projectMenu.projectsIn", {organization: orgLabel})}
                     </div>
-                    <EntryList entries={projects} close={close} />
+                    {/* About seven rows, then it scrolls. */}
+                    <div className="ag-scroll-quiet flex max-h-56 flex-col overflow-y-auto">
+                        {projects.map((entry) => (
+                            <EntryRow key={entry.key} entry={entry} close={close} />
+                        ))}
+                    </div>
                 </div>
             </PopoverContent>
         </Popover>

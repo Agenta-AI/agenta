@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * The Builder's Analytics page (`/builder?view=analytics`): the agent Analytics page locked to the
- * Builder, in the Builder sidebar. The page locks its Agent filter once, on mount, so it must never
+ * Builder. The page locks its Agent filter once, on mount, so it must never
  * mount before the Builder's id is known.
  */
 import type {ReactNode} from "react"
@@ -49,8 +49,8 @@ vi.mock("@agenta/entities/workflow", () => ({
     workflowMolecule: {atoms: {query: () => revisionQueryAtom}},
 }))
 vi.mock("@agenta/chat/dock", () => ({AgentMark: () => null}))
-vi.mock("@agenta/navigation", () => ({
-    agentDisplayNameAtomFamily: (id: string) => (id ? builderNameAtom : noNameAtom),
+vi.mock("@agenta/navigation/sidebar", () => ({
+    agentNameAtomFamily: (id: string) => (id ? builderNameAtom : noNameAtom),
 }))
 
 const tabMounts: {lockedAgentId?: string}[] = []
@@ -65,16 +65,14 @@ vi.mock("../../src/features/page-layout/PageLayout", () => ({
         title,
         description,
         actions,
-        scope,
         children,
     }: {
         title: ReactNode
         description: ReactNode
         actions?: ReactNode
-        scope?: {id: string}
         children: ReactNode
     }) => (
-        <div data-testid="page" data-scope={scope?.id ?? ""}>
+        <div data-testid="page">
             <h1>{title}</h1>
             <p>{description}</p>
             {actions ? <div data-testid="actions">{actions}</div> : null}
@@ -85,14 +83,6 @@ vi.mock("../../src/features/page-layout/PageLayout", () => ({
 vi.mock("../../src/features/context/useBindProjectContext", () => ({
     useBindProjectContext: () => undefined,
 }))
-let sidebarKind: "builder" | "main" = "builder"
-vi.mock("../../src/features/agent-sidebar/selectedSidebar", () => ({
-    openMainSidebar: () => undefined,
-    useSelectedSidebar: () => ({kind: sidebarKind}),
-}))
-vi.mock("../../src/features/builder-page/builderSidebarScope", () => ({
-    createBuilderSidebarScope: () => ({id: "builder-sidebar"}),
-}))
 
 const {BuilderAnalyticsScreen} =
     await import("../../src/features/builder-page/BuilderAnalyticsScreen")
@@ -102,7 +92,6 @@ let store: ReturnType<typeof createStore>
 beforeEach(() => {
     store = createStore()
     tabMounts.length = 0
-    sidebarKind = "builder"
     refetch.mockClear()
     revisionRefetch.mockClear()
 })
@@ -171,15 +160,6 @@ describe("the Builder's Analytics page", () => {
         renderScreen()
         expect(screen.getByRole("alert")).toBeTruthy()
         expect(tabMounts).toHaveLength(0)
-    })
-
-    it("keeps the Builder sidebar while it shows, and the main sidebar otherwise", () => {
-        renderScreen()
-        expect(screen.getByTestId("page").dataset.scope).toBe("builder-sidebar")
-        cleanup()
-        sidebarKind = "main"
-        renderScreen()
-        expect(screen.getByTestId("page").dataset.scope).toBe("")
     })
 })
 

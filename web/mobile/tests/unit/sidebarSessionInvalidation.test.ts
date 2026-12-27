@@ -13,22 +13,11 @@ import {
 
 const PROJECT = "project-1"
 
-/** The head key, as `sessionsSource` builds it. */
-const headKey = ["sidebar-sessions", PROJECT, [] as string[], "all", "7d", "chat", null] as const
+/** The head key, as `sessionQueries` builds it. */
+const headKey = ["sidebar-sessions", PROJECT, "latest", {}, null, 100] as const
 
 /** The tail key. Same prefix, with the slot that tells them apart in position two. */
-const tailKey = [
-    "sidebar-sessions",
-    PROJECT,
-    "older",
-    [] as string[],
-    "all",
-    "7d",
-    "chat",
-    null,
-    3,
-    null,
-] as const
+const tailKey = ["sidebar-sessions", PROJECT, "older", {}, null, 3] as const
 
 describe("isSidebarSessionHeadQuery", () => {
     it("matches the head window", () => {
@@ -39,33 +28,13 @@ describe("isSidebarSessionHeadQuery", () => {
         expect(isSidebarSessionHeadQuery(tailKey)).toBe(false)
     })
 
-    it("matches a head window under any facet, since only the tail marks that slot", () => {
-        expect(
-            isSidebarSessionHeadQuery([
-                "sidebar-sessions",
-                PROJECT,
-                ["agent-1"],
-                "waiting",
-                "24h",
-                "automation",
-                ["session-1"],
-            ]),
-        ).toBe(true)
-    })
-
     it("leaves the rail's other query families alone", () => {
         expect(isSidebarSessionHeadQuery(["sidebar-sessions-pinned", PROJECT])).toBe(false)
         expect(isSidebarSessionHeadQuery(["sidebar-sessions-waiting", PROJECT])).toBe(false)
     })
 })
 
-/**
- * The agent sidebar reads its list and its pins as first pages of the session list
- * (`agentSessionsQuery`). A lifecycle or interaction event has to reach them as it reaches the
- * main rail, or the agent sidebar's dot trails the run until its next poll. The Sessions page's
- * infinite list shares the `session-list` prefix but not the marker: re-reading it would re-read
- * every page it has loaded.
- */
+/** The agent pane's first page is read again; the Sessions page's infinite list is not. */
 describe("isSessionListFirstPageQuery", () => {
     const firstPage = (projectId: string) => [
         "session-list",
@@ -88,7 +57,7 @@ describe("isSessionListFirstPageQuery", () => {
         "first-page",
     ]
 
-    it("matches the agent sidebar's list and pinned reads in this project", () => {
+    it("matches the agent pane's list in this project", () => {
         expect(isSessionListFirstPageQuery(firstPage(PROJECT), PROJECT)).toBe(true)
     })
 

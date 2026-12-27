@@ -1,4 +1,4 @@
-import {AgentaMark} from "../SidebarLogo"
+import {AgentaMark} from "./AgentaMark"
 
 /** The 16px tile beside the project's name. */
 export const ProjectMark = () => (

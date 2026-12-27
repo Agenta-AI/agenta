@@ -8,7 +8,7 @@ import {useT} from "@agenta/i18n"
 import agentPagesPageCatalog from "@agenta/i18n/catalogs/agentPages.page"
 import builderPageCatalog from "@agenta/i18n/catalogs/builder.page"
 import sessionsMobileListCatalog from "@agenta/i18n/catalogs/sessions.mobileList"
-import {agentDisplayNameAtomFamily} from "@agenta/navigation"
+import {agentNameAtomFamily} from "@agenta/navigation/sidebar"
 import {
     applySessionScopeAtom,
     createSessionFilterAtoms,
@@ -25,8 +25,6 @@ import {Plus} from "@phosphor-icons/react"
 import {useAtomValue, useSetAtom} from "jotai"
 import Link from "next/link"
 import {useRouter} from "next/router"
-
-import {useStartBlankSession} from "@/features/chat/useStartBlankSession"
 
 import {AgentBuilderButton} from "../agent-pages/AgentBuilderButton"
 import {LockedAgentChip} from "../agent-pages/LockedAgentChip"
@@ -52,6 +50,8 @@ import {
 import {sessionScopeFromRoute} from "./sessionRouteScope"
 import {showSessionsOnboarding, useProjectHasSessions} from "./useProjectHasSessions"
 import {useSessionRowMenu} from "./useSessionRowMenu"
+
+import {useStartBlankSession} from "@/features/chat/useStartBlankSession"
 
 const ASK_SUBJECT: BuilderSubject = {kind: "sessions"}
 
@@ -221,8 +221,7 @@ const SessionListBody = ({
     const agentsQuery = useAtomValue(agentWorkflowsListQueryStateAtom)
     const builderId = useAtomValue(builderAgentWorkflowIdAtom)
     const builderName =
-        useAtomValue(agentDisplayNameAtomFamily(builderId ?? "")) ||
-        tBuilder("builder.page.builder")
+        useAtomValue(agentNameAtomFamily(builderId ?? "")) || tBuilder("builder.page.builder")
     // The menu's Agent row offers this roster; the group headings label from it.
     const agents = useMemo(
         () =>

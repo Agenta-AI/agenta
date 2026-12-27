@@ -33,8 +33,6 @@ export const AppShell = ({
 }: {
     workspaceId: string
     projectId: string
-    /** The page and the tab choose the sidebar; nothing reads this. */
-    scope?: unknown
     children: ReactNode
 }) => {
     useTrackLastNonSettingsPath()
