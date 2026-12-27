@@ -137,9 +137,8 @@ async def _move_all(
         except MasterKeyNotAccepted:
             result = (
                 "NOT finished. The settings do not accept secrets in the old format, so "
-                "the command did not try to open them. Set "
-                "AGENTA_SECRETS_LOCAL_KEY_ALLOWED=true, and run `status` to see if they "
-                "are readable."
+                "the command did not try to open them. Run `status` to see how many "
+                "there are and if they are readable."
             )
             failed.append(organization_id)
         except (ReplacementNotFinished, SecretStorageError) as error:
