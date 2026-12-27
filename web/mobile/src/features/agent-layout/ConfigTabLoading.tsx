@@ -36,7 +36,7 @@ const TabSkeleton = ({tab}: {tab: ConfigTab}) => {
                 </>
             )
         case "channels":
-            return <ListGroupSkeleton rows={7} end />
+            return <ListGroupSkeleton rows={7} />
         case "access":
             return <AgentPrivacySkeleton />
     }

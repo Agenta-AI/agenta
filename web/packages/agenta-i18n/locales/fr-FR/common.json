@@ -19,6 +19,7 @@
     "copied": "Copié",
     "copiedToClipboard": "Copié dans le presse-papiers",
     "copy": "Copier",
+    "copyField": "Copier {{name}}",
     "create": "Créer",
     "created": "Créé",
     "dark": "Sombre",
@@ -81,5 +82,6 @@
     "working": "En cours…",
     "yourRole": "Votre rôle",
     "dialog": "Boîte de dialogue",
-    "you": "Vous"
+    "you": "Vous",
+    "undo": "Annuler"
 }

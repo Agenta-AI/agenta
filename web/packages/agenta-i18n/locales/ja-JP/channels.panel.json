@@ -15,5 +15,7 @@
     "yourAgent": "あなたのエージェント",
     "yourWorkspace": "あなたのワークスペース",
     "api": "API",
-    "disconnected": "{{platform}} の接続を解除しました"
+    "disconnected": "{{platform}} の接続を解除しました。",
+    "connectionGone": "この接続はもうエージェントにありません。",
+    "viewLoadFailed": "この画面を読み込めませんでした"
 }

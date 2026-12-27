@@ -3,8 +3,8 @@ import {useCallback, useMemo, useState} from "react"
 import {useT, type CatalogKey} from "@agenta/i18n"
 import channelsPageCatalog from "@agenta/i18n/catalogs/channels.page"
 import commonCatalog from "@agenta/i18n/catalogs/common"
-import {Button} from "@agenta/ui/ui"
-import {Gear, LinkBreak} from "@phosphor-icons/react"
+import {LoadErrorBanner} from "@agenta/ui/composed"
+import {GearIcon, LinkBreakIcon} from "@phosphor-icons/react"
 
 import type {ConfirmDestructive} from "../confirm"
 import {
@@ -178,7 +178,7 @@ export const ChannelsSettingsPage = ({
                                         connection.status === "pending"
                                             ? t("channels.page.finishLinking")
                                             : t("common.manage"),
-                                    icon: <Gear size={14} />,
+                                    icon: <GearIcon size={14} />,
                                     hidden: hiddenOwner,
                                     onClick: () => openConnection(connection),
                                 },
@@ -186,7 +186,7 @@ export const ChannelsSettingsPage = ({
                                 {
                                     key: "disconnect",
                                     label: t("common.disconnect"),
-                                    icon: <LinkBreak size={14} />,
+                                    icon: <LinkBreakIcon size={14} />,
                                     danger: true,
                                     hidden: !confirm || !connection.connectionId,
                                     onClick: () =>
@@ -267,15 +267,11 @@ export const ChannelsSettingsPage = ({
                 loading={firstLoad}
                 notice={
                     loadError ? (
-                        <div
-                            role="alert"
-                            className="flex items-center justify-between gap-3 rounded-lg border border-solid border-border px-3 py-2.5 text-label text-destructive"
-                        >
-                            <span className="min-w-0">{loadError}</span>
-                            <Button variant="outline" disabled={retrying} onClick={retry}>
-                                {retrying ? t("common.retrying") : t("common.tryAgain")}
-                            </Button>
-                        </div>
+                        <LoadErrorBanner
+                            text={loadError}
+                            retrying={retrying}
+                            onRetry={() => void retry()}
+                        />
                     ) : undefined
                 }
             />

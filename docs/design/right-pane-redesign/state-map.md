@@ -1867,3 +1867,155 @@ sources disagree.
 |---|---|---|---|---|---|---|
 | R-builder-077 | Phone · More ideas | builder_sm_3 | compact window | MoreIdeasDialog | OUTSIDE: phone; bottom sheet | BP-188 |
 | R-builder-124 | Phone · save failed toast | builder_sm_3 | compact window | PaneToaster | PaneLayout=phone; config save failed, pinned | BP-212 |
+
+## Channels
+
+| State | Title | Board | Host | Component | Coverage |
+|---|---|---|---|---|---|
+| R-c6-001 | Channels tab · Playground | confichannels_1 | pane | ChannelList | CF-5002 CF-5003 CF-5006 CF-5019 CF-5024 CF-5037 CF-5034 CF-5048 CF-5058 CF-5059 CF-5061 |
+| R-c6-002 | Channels tab · Builder | confichannels_1 | pane | ChannelList | CF-5018 CF-5023 |
+| R-c6-003 | Channels tab · first code load | confichannels_1 | pane | ChannelList | CF-5001 |
+| R-c6-004 | Channels tab · narrow pane | channels_sm_1 | narrow pane | ChannelList | CF-5007 |
+| R-c6-005 | Open channel view · first level | confichannels_1 | pane | ChannelManagePanel > manage/ | CF-5008 CF-5010 CF-5011 CF-5016 CF-5017 CF-5012 CF-5015 CF-5021 |
+| R-c6-006 | Open channel view · second level | confichannels_1 | pane | AgentEmbedPanel | CF-5009 CF-5369 |
+| R-c6-007 | Open channel view · Escape with a menu open | confichannels_1 | pane | ChannelManagePanel > manage/ | CF-5013 CF-5014 |
+| R-c6-008 | Leaving connect · late install appears | confichannels_1 | pane | ChannelList | CF-5022 CF-5062 CF-5063 |
+| R-c6-009 | Viewer opens Channels | confichannels_1 | pane | ChannelList | CF-5485 |
+| R-c6-010 | Channels list · first load | confichannels_1 | pane | ChannelList | CF-5026 CF-5027 CF-5028 |
+| R-c6-011 | Channels list · load error | confichannels_1 | pane | ChannelList | CF-5029 CF-5031 CF-5033 |
+| R-c6-012 | Channels list · retrying | confichannels_1 | pane | ChannelList | CF-5030 CF-5032 |
+| R-c6-013 | Channels list · read again failed with old data | confichannels_1 | pane | ChannelList | CF-9524 CF-9525 |
+| R-c6-014 | Channels list · connected and to add | confichannels_1 | pane | ChannelList | CF-5035 CF-5038 CF-5039 CF-5040 CF-5041 |
+| R-c6-015 | Channels list · every platform connected | confichannels_1 | pane | ChannelList | CF-5036 |
+| R-c6-016 | Channels list · needs attention | confichannels_2 | pane | ChannelList | CF-5042 CF-5043 CF-5044 CF-5047 CF-5060 CF-5072 CF-5073 |
+| R-c6-017 | Channels list · attention, narrow pane | channels_sm_1 | narrow pane | ChannelList | CF-5045 CF-5486 CF-5487 |
+| R-c6-018 | Channels list · connection off | confichannels_2 | pane | ChannelList | CF-5046 |
+| R-c6-019 | Add row · hover and focus | confichannels_2 | pane | ChannelList | CF-5050 CF-5051 CF-5052 CF-5053 |
+| R-c6-020 | Add rows · special states | confichannels_2 | pane | ChannelList | CF-5054 CF-5055 CF-5056 CF-5057 CF-5076 |
+| R-c6-021 | Add rows · rest | confichannels_2 | pane | ChannelList | CF-5049 |
+| R-c6-023 | Phone · Configuration tabs without Channels | channels_sm_1 | compact window | ChannelList | CF-5004 CF-5005 CF-5402 |
+| R-c6-024 | Phone · Channels page list | channels_sm_1 | compact window | ChannelList | CF-5064 CF-5065 CF-5066 CF-5070 CF-5075 CF-5077 CF-5078 CF-5074 |
+| R-c6-025 | Phone · load error | channels_sm_1 | compact window | ChannelList | CF-5067 CF-5068 CF-5069 |
+| R-c6-026 | Phone · needs attention row | channels_sm_1 | compact window | ChannelList | CF-5071 |
+| R-c6-027 | Phone · open channel view | channels_sm_1 | compact window | ChannelManagePanel > manage/ | CF-5079 CF-5080 CF-5081 CF-5082 CF-5083 CF-5496 |
+| R-c6-028 | Builder pane at phone width | channels_sm_1 | compact window | ChannelList | CF-5020 CF-5495 |
+| R-c6-029 | Phone · disconnect sheet | channels_sm_1 | compact window | ChannelManagePanel > manage/ | - |
+| R-c6-030 | Channels page | confichannels_2 | pane | ChannelList | CF-5085 CF-5086 CF-5025 |
+| R-c6-031 | Channels page · loading | confichannels_2 | pane | ChannelList | CF-5084 |
+| R-c6-032 | Channels page · open view | confichannels_2 | pane | ChannelList | CF-5087 CF-5088 CF-5089 CF-5090 CF-5091 CF-5092 CF-5093 |
+| R-c6-033 | Connect view · code loading | confichannels_2 | pane | ChannelConnectSkeleton | CF-5094 CF-5095 |
+| R-c6-034 | Manage view · code loading | confichannels_2 | pane | ChannelManageSkeleton | CF-5096 |
+| R-c6-035 | View code failed to load | confichannels_2 | pane | useChannelPanel | CF-5097 CF-5098 CF-5491 |
+| R-c6-036 | Manage view · connection gone | confichannels_2 | pane | useChannelPanel | CF-5099 |
+| R-c6-037 | Rows open the right view | confichannels_2 | pane | channelRoutes | CF-5100 CF-5101 CF-5102 CF-5103 CF-5104 CF-5105 CF-5107 |
+| R-c6-038 | Action with no connection id | confichannels_2 | pane | ChannelManagePanel | CF-5106 CF-5489 |
+| R-c6-039 | Slack · workspaces list | confichannels_2 | pane | ChannelConnectionList | CF-5108 CF-5109 CF-5110 CF-5113 CF-5114 CF-5115 |
+| R-c6-040 | Bots list · revoked and disabled rows | confichannels_2 | pane | ChannelConnectionList | CF-5111 CF-5112 |
+| R-c6-041 | Numbers list · empty | confichannels_3 | pane | ChannelConnectionList | CF-5116 |
+| R-c6-042 | Connect · method choice | confichannels_3 | pane | ChannelConnectFlow > connect/ | CF-5117 CF-5118 CF-5119 CF-5120 CF-5121 CF-5123 CF-5124 CF-5128 |
+| R-c6-043 | Connect · method disabled | confichannels_3 | pane | ChannelConnectFlow > connect/ | CF-5122 CF-5186 |
+| R-c6-044 | Connect · method switch motion | confichannels_3 | pane | ChannelConnectFlow > connect/ | CF-5125 CF-5127 |
+| R-c6-045 | Connect · error | confichannels_3 | pane | ChannelConnectFlow > connect/ | CF-5126 |
+| R-c6-046 | Connect · setup loading | confichannels_3 | pane | ChannelConnectFlow > connect/ | CF-5129 CF-5130 CF-5131 |
+| R-c6-047 | Setup field · states | confichannels_3 | pane | ChannelConnectFlow > connect/ | CF-5132 CF-5133 CF-5134 CF-5135 CF-5136 |
+| R-c6-048 | Connect · pending and rejected | confichannels_3 | pane | ChannelConnectFlow > connect/ | CF-5137 CF-5138 |
+| R-c6-049 | Numbered steps | confichannels_3 | pane | ChannelConnectFlow > connect/ | CF-5139 CF-5140 |
+| R-c6-051 | Slack · waiting for the install | confichannels_3 | pane | ChannelConnectFlow > connect/ | CF-5142 CF-5143 |
+| R-c6-052 | Slack · install cancelled or found | confichannels_3 | pane | ChannelConnectFlow > connect/ | CF-5144 CF-5149 CF-5141 |
+| R-c6-053 | Slack · install errors | confichannels_4 | pane | ChannelConnectFlow > connect/ | CF-5145 CF-5146 CF-5147 CF-5148 |
+| R-c6-054 | Slack · own app, choose | confichannels_4 | pane | ChannelConnectFlow > connect/ | CF-5150 |
+| R-c6-055 | Slack · name step | confichannels_4 | pane | ChannelConnectFlow > connect/ | CF-5151 CF-5152 CF-5153 CF-5154 CF-5155 CF-5157 |
+| R-c6-056 | Slack · name at limit and preparing | confichannels_4 | pane | ChannelConnectFlow > connect/ | CF-5156 CF-5158 |
+| R-c6-057 | Slack · manifest failed | confichannels_4 | pane | ChannelConnectFlow > connect/ | CF-5159 |
+| R-c6-058 | Slack · manifest guide | confichannels_4 | pane | ChannelConnectFlow > connect/ | CF-5160 CF-5162 CF-5164 CF-5168 |
+| R-c6-059 | Slack · no manifest, copy refused | confichannels_4 | pane | ChannelConnectFlow > connect/ | CF-5161 CF-5163 |
+| R-c6-060 | Slack · credentials step | confichannels_4 | pane | ChannelConnectFlow > connect/ | CF-5165 CF-5166 CF-5167 |
+| R-c6-061 | Telegram · get link | confichannels_4 | pane | ChannelConnectFlow > connect/ | CF-5169 |
+| R-c6-062 | Telegram · preparing link | confichannels_4 | pane | ChannelConnectFlow > connect/ | CF-5170 CF-5184 |
+| R-c6-063 | Telegram · QR shown | confichannels_4 | pane | ChannelConnectFlow > connect/ | CF-5171 CF-5172 CF-5173 CF-5174 CF-5178 |
+| R-c6-064 | Telegram · link copied and downloaded | confichannels_4 | pane | ChannelConnectFlow > connect/ | CF-5175 CF-5176 CF-5177 |
+| R-c6-065 | Telegram · waiting in Telegram | confichannels_4 | pane | ChannelConnectFlow > connect/ | CF-5179 CF-5183 |
+| R-c6-066 | Telegram · linked | confichannels_5 | pane | ChannelConnectFlow > connect/ | CF-5180 |
+| R-c6-067 | Telegram · link expired | confichannels_5 | pane | ChannelConnectFlow > connect/ | CF-5181 CF-5490 |
+| R-c6-068 | Telegram · hosted bot unavailable | confichannels_5 | pane | ChannelConnectFlow > connect/ | CF-5182 |
+| R-c6-070 | Telegram · own bot | confichannels_5 | pane | ChannelConnectFlow > connect/ | CF-5187 |
+| R-c6-071 | WhatsApp · connect | confichannels_5 | pane | ChannelConnectFlow > connect/ | CF-5188 |
+| R-c6-072 | Setup failed · try again | confichannels_5 | pane | ChannelConnectFlow > connect/ | CF-5189 CF-5197 CF-5203 |
+| R-c6-073 | WhatsApp · connected, one step left | confichannels_5 | pane | ChannelConnectFlow > connect/ | CF-5190 CF-5192 CF-5195 |
+| R-c6-074 | Copy field · copied and refused | confichannels_5 | pane | ChannelConnectFlow > connect/ | CF-5193 CF-5194 |
+| R-c6-075 | WhatsApp · connected without webhook values | confichannels_5 | pane | ChannelConnectFlow > connect/ | CF-5191 |
+| R-c6-076 | Discord · connect | confichannels_5 | pane | ChannelConnectFlow > connect/ | CF-5196 CF-5198 |
+| R-c6-077 | Discord · connected, add to a server | confichannels_5 | pane | ChannelConnectFlow > connect/ | CF-5199 CF-5200 CF-5201 |
+| R-c6-078 | Teams · connect | confichannels_6 | pane | ChannelConnectFlow > connect/ | CF-5202 |
+| R-c6-079 | Teams · connected, two steps left | confichannels_6 | pane | ChannelConnectFlow > connect/ | CF-5204 CF-5205 |
+| R-c6-080 | Teams app · download states | confichannels_6 | pane | ChannelConnectFlow > connect/ | CF-5206 CF-5207 CF-5208 |
+| R-c6-081 | Manage · live | confichannels_6 | pane | ChannelManagePanel > manage/ | CF-5209 CF-5210 CF-5211 CF-5212 |
+| R-c6-083 | Manage · Telegram with a handle | confichannels_6 | pane | ChannelManagePanel > manage/ | CF-5213 |
+| R-c6-084 | Manage · answering as another agent | confichannels_6 | pane | ChannelManagePanel > manage/ | CF-5214 CF-5216 CF-5217 CF-5222 |
+| R-c6-085 | Manage · answers as no agent | confichannels_6 | pane | ChannelManagePanel > manage/ | CF-5215 |
+| R-c6-086 | Manage · moving and move failed | confichannels_6 | pane | ChannelManagePanel > manage/ | CF-5218 CF-5219 |
+| R-c6-087 | Manage · move done or own bot | confichannels_6 | pane | ChannelManagePanel > manage/ | CF-5220 CF-5221 |
+| R-c6-088 | Manage · Slack app uninstalled | confichannels_7 | pane | ChannelManagePanel > manage/ | CF-5223 CF-5226 CF-5227 |
+| R-c6-089 | Manage · token revoked | confichannels_7 | pane | ChannelManagePanel > manage/ | CF-5224 CF-5225 CF-5229 |
+| R-c6-090 | Manage · token form | confichannels_7 | pane | ChannelManagePanel > manage/ | CF-5228 CF-5232 CF-5233 CF-5237 |
+| R-c6-091 | Token form · loading and fallback | confichannels_7 | pane | ChannelManagePanel > manage/ | CF-5230 CF-5231 |
+| R-c6-092 | Token form · saving and rejected | confichannels_7 | pane | ChannelManagePanel > manage/ | CF-5234 CF-5235 |
+| R-c6-093 | Token saved | confichannels_7 | pane | ChannelManagePanel > manage/ | CF-5236 |
+| R-c6-094 | Manage · binding off | confichannels_7 | pane | ChannelManagePanel > manage/ | CF-5238 CF-5239 CF-5240 CF-5241 |
+| R-c6-095 | Answers in · switches | confichannels_7 | pane | ChannelManagePanel > manage/ | CF-5242 CF-5247 CF-5249 |
+| R-c6-096 | Answers in · WhatsApp | confichannels_7 | pane | ChannelManagePanel > manage/ | CF-5243 |
+| R-c6-097 | Answers in · loading and read failed | confichannels_7 | pane | ChannelManagePanel > manage/ | CF-5244 CF-5245 |
+| R-c6-098 | Answers in · saving and failed | confichannels_7 | pane | ChannelManagePanel > manage/ | CF-5246 CF-5248 |
+| R-c6-099 | Places · list | confichannels_8 | pane | ChannelManagePanel > manage/ | CF-5250 CF-5253 CF-5254 CF-5257 CF-9625 |
+| R-c6-100 | Places · off, loading, error, discovery | confichannels_8 | pane | ChannelManagePanel > manage/ | CF-5251 CF-5252 CF-5255 CF-5256 |
+| R-c6-101 | Places · empty | confichannels_8 | pane | ChannelManagePanel > manage/ | CF-5258 |
+| R-c6-102 | Places · Discord invite | confichannels_8 | pane | ChannelManagePanel > manage/ | CF-5259 CF-5260 CF-5261 |
+| R-c6-103 | Slack channel picker · open | confichannels_8 | pane | ChannelManagePanel > manage/ | CF-5262 CF-5263 CF-5269 CF-5270 CF-5271 CF-5272 CF-5273 |
+| R-c6-104 | Slack channel picker · loading, empty, no match | confichannels_8 | pane | ChannelManagePanel > manage/ | CF-5264 CF-5265 CF-5267 CF-5268 |
+| R-c6-105 | Slack channel picker · adding and failures | confichannels_8 | pane | ChannelManagePanel > manage/ | CF-5266 CF-5274 CF-5275 CF-5276 |
+| R-c6-107 | Who can message it · everyone | confichannels_8 | pane | ChannelManagePanel > manage/ | CF-5277 CF-5280 CF-5281 |
+| R-c6-108 | Who can message it · loading and read failed | confichannels_8 | pane | ChannelManagePanel > manage/ | CF-5278 CF-5279 |
+| R-c6-109 | Specific people · nobody yet | confichannels_8 | pane | ChannelManagePanel > manage/ | CF-5282 |
+| R-c6-110 | Specific people · restricted list | confichannels_9 | pane | ChannelManagePanel > manage/ | CF-5283 CF-5310 CF-5311 CF-5312 CF-5287 |
+| R-c6-111 | Who can message it · saving and failed | confichannels_9 | pane | ChannelManagePanel > manage/ | CF-5284 CF-5285 CF-5286 |
+| R-c6-112 | Slack people search · results | confichannels_9 | pane | ChannelManagePanel > manage/ | CF-5288 CF-5289 CF-5291 CF-5292 CF-5294 CF-5295 CF-5304 CF-5305 |
+| R-c6-113 | Slack people search · searching and empty | confichannels_9 | pane | ChannelManagePanel > manage/ | CF-5290 CF-5293 CF-5296 CF-5301 |
+| R-c6-114 | Slack people search · errors and directory | confichannels_9 | pane | ChannelManagePanel > manage/ | CF-5297 CF-5298 CF-5299 CF-5300 CF-5302 |
+| R-c6-115 | Slack people search · by email | confichannels_9 | pane | ChannelManagePanel > manage/ | CF-5303 |
+| R-c6-116 | Telegram people · add by id | confichannels_9 | pane | ChannelManagePanel > manage/ | CF-5306 CF-5307 CF-5308 CF-5309 |
+| R-c6-118 | Advanced · collapsed | confichannels_9 | pane | ChannelManagePanel > manage/ | CF-5313 CF-5335 CF-5338 |
+| R-c6-119 | Advanced · open | confichannels_9 | pane | ChannelManagePanel > manage/ | CF-5314 CF-5317 CF-5318 CF-5326 |
+| R-c6-120 | Advanced · loading and read failed | confichannels_9 | pane | ChannelManagePanel > manage/ | CF-5315 CF-5316 |
+| R-c6-121 | Advanced · only these channels | confichannels_9 | pane | ChannelManagePanel > manage/ | CF-5319 CF-5320 CF-5321 CF-5322 CF-5323 CF-5324 |
+| R-c6-122 | Advanced · save failed | confichannels_9 | pane | ChannelManagePanel > manage/ | CF-5325 |
+| R-c6-123 | Channels it answers in | confichannels_10 | pane | ChannelManagePanel > manage/ | CF-5327 CF-5328 CF-5329 CF-5330 CF-5331 CF-5334 |
+| R-c6-124 | Channels it answers in · disabled and failed | confichannels_10 | pane | ChannelManagePanel > manage/ | CF-5332 CF-5333 |
+| R-c6-125 | Manage · Teams app and WhatsApp webhook sections | confichannels_10 | pane | ChannelConnectFlow > connect/ | CF-5336 CF-5337 |
+| R-c6-126 | Disconnect · confirm | confichannels_10 | pane | ChannelManagePanel > manage/ | CF-5339 CF-5340 |
+| R-c6-127 | Disconnect · pending link | confichannels_10 | pane | ChannelManagePanel > manage/ | CF-5341 CF-5488 |
+| R-c6-128 | Disconnect · in progress | confichannels_10 | pane | ChannelManagePanel > manage/ | CF-5342 CF-5347 |
+| R-c6-129 | Disconnect · failed | confichannels_10 | pane | ChannelManagePanel > manage/ | CF-5343 CF-5344 |
+| R-c6-130 | Disconnected | confichannels_10 | pane | ChannelManagePanel > manage/ | CF-5345 CF-5346 |
+| R-c6-132 | Manage · narrow pane | channels_sm_1 | narrow pane | ChannelManagePanel > manage/ | - |
+| R-c6-133 | API view | confichannels_10 | pane | AgentApiPanel | CF-5348 CF-5351 CF-5356 CF-5357 CF-5358 CF-5360 |
+| R-c6-134 | API view · endpoint copied, long URL | confichannels_10 | pane | AgentApiPanel | CF-5349 CF-5350 CF-5359 |
+| R-c6-135 | API view · creating a key | confichannels_10 | pane | AgentApiPanel | CF-5352 |
+| R-c6-136 | API view · key created and shown | confichannels_10 | pane | AgentApiPanel | CF-5353 CF-9006 CF-9007 CF-9627 |
+| R-c6-137 | API view · key errors | confichannels_11 | pane | AgentApiPanel | CF-5354 CF-5355 |
+| R-c6-138 | API view · key lost on leave | confichannels_11 | pane | AgentApiPanel | CF-9626 |
+| R-c6-140 | API view · phone | channels_sm_2 | compact window | AgentApiPanel | - |
+| R-c6-141 | Embed list | confichannels_11 | pane | AgentEmbedPanel | CF-5364 CF-5365 |
+| R-c6-142 | Embed list · loading and error | confichannels_11 | pane | AgentEmbedPanel | CF-5361 CF-5362 |
+| R-c6-143 | Embed list · empty | confichannels_11 | pane | AgentEmbedPanel | CF-5363 |
+| R-c6-144 | Embed list · creating and failed | confichannels_11 | pane | AgentEmbedPanel | CF-5366 CF-5367 |
+| R-c6-145 | Embed list · cached after failed read, empty origins | confichannels_11 | pane | AgentEmbedPanel | CF-9008 CF-9009 |
+| R-c6-146 | Embed gone | confichannels_11 | pane | AgentEmbedPanel | CF-5368 |
+| R-c6-147 | Embed settings · form | confichannels_11 | pane | AgentEmbedPanel | CF-5370 CF-5371 CF-5372 CF-5377 CF-5378 CF-5388 |
+| R-c6-148 | Embed settings · snippet loading and failed | confichannels_11 | pane | AgentEmbedPanel | CF-5375 CF-5376 |
+| R-c6-149 | Embed settings · domains | confichannels_11 | pane | AgentEmbedPanel | CF-5373 CF-5379 CF-5380 CF-5374 |
+| R-c6-150 | Embed settings · appearance | confichannels_11 | pane | AgentEmbedPanel | CF-5381 CF-5383 CF-5385 CF-5386 CF-5384 CF-9628 |
+| R-c6-151 | Embed settings · preview | confichannels_12 | pane | AgentEmbedPanel | CF-5387 CF-5382 |
+| R-c6-152 | Embed settings · save failed | confichannels_12 | pane | AgentEmbedPanel | CF-5389 CF-5390 CF-5391 CF-5392 |
+| R-c6-153 | Embed · archive confirm | confichannels_12 | pane | AgentEmbedPanel | CF-5393 CF-5394 |
+| R-c6-154 | Embed · archived or archive failed | confichannels_12 | pane | AgentEmbedPanel | CF-5395 CF-5396 |
+| R-c6-155 | Embed · back with unsaved edits | confichannels_12 | pane | AgentEmbedPanel | CF-5397 CF-5494 |

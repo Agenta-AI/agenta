@@ -2,16 +2,68 @@ import {useState} from "react"
 
 import {useT} from "@agenta/i18n"
 import channelsTeamsCatalog from "@agenta/i18n/catalogs/channels.teams"
-import {Alert, Button, Spinner} from "@agenta/ui/ui"
+import {GroupLabel, LoadErrorBanner} from "@agenta/ui/composed"
 import {DownloadSimple} from "@phosphor-icons/react"
 
-import {BLOCK_TITLE, downloadSetupDocument, errorMessage} from "./helpers"
+import {CopyField} from "./CopyField"
+import {downloadSetupDocument} from "./helpers"
 import type {ChannelConnection, ChannelsActions} from "./types"
-import {CopyField} from "./WhatsAppWebhook"
 
-const BODY = "m-0 text-meta leading-relaxed text-muted-foreground"
+/** The app package of a Teams connection. It is read only on a press: the zip is large. */
+export const useTeamsAppDownload = (connection: ChannelConnection, actions: ChannelsActions) => {
+    const t = useT(channelsTeamsCatalog)
+    const [downloading, setDownloading] = useState(false)
+    const [failed, setFailed] = useState(false)
+    const {connectionId} = connection
 
-/** The messaging endpoint and the app package download of a Teams connection. */
+    const download = async () => {
+        if (!connectionId) return
+        setDownloading(true)
+        const document = await actions.teamsAppPackage(connectionId).catch(() => null)
+        setFailed(!document || !downloadSetupDocument(document))
+        setDownloading(false)
+    }
+    return {
+        downloading,
+        failed,
+        download: () => void download(),
+        disabledReason: connectionId ? undefined : t("channels.teams.notReady"),
+        /** Where the file goes, on hover. */
+        help: `${t("channels.teams.upload")} ${t("channels.teams.noUpload")}`,
+    }
+}
+
+export type TeamsAppDownload = ReturnType<typeof useTeamsAppDownload>
+
+/** One line with Retry when the package did not come. */
+export const TeamsDownloadError = ({app}: {app: TeamsAppDownload}) => {
+    const t = useT(channelsTeamsCatalog)
+    return app.failed ? (
+        <div data-testid="channels-teams-download-error">
+            <LoadErrorBanner
+                tone="warning"
+                text={t("channels.teams.loadError")}
+                onRetry={app.download}
+                retrying={app.downloading}
+            />
+        </div>
+    ) : null
+}
+
+/** The address that the bot of a Teams connection sends messages to. */
+export const TeamsEndpoint = ({connection}: {connection: ChannelConnection}) => {
+    const t = useT(channelsTeamsCatalog)
+    return (
+        <CopyField
+            mono
+            label={t("channels.teams.endpointLabel")}
+            value={connection.webhookUrl ?? ""}
+            data-testid="channels-teams-endpoint"
+        />
+    )
+}
+
+/** The Teams section of the manage view: the app to download and the messaging endpoint. */
 export const TeamsAppSetup = ({
     connection,
     actions,
@@ -20,64 +72,25 @@ export const TeamsAppSetup = ({
     actions: ChannelsActions
 }) => {
     const t = useT(channelsTeamsCatalog)
-    const [downloading, setDownloading] = useState(false)
-    const [error, setError] = useState<string | null>(null)
-
-    // The package is read only on click: the zip is large, and most visits never need it.
-    const download = async () => {
-        if (!connection.connectionId) return
-        setDownloading(true)
-        setError(null)
-        try {
-            const document = await actions.teamsAppPackage(connection.connectionId)
-            if (!document || !downloadSetupDocument(document))
-                setError(t("channels.teams.loadError"))
-        } catch (e) {
-            setError(errorMessage(e, t("channels.teams.loadError")))
-        } finally {
-            setDownloading(false)
-        }
-    }
-
+    const app = useTeamsAppDownload(connection, actions)
     return (
-        <div className="flex flex-col gap-5" data-testid="channels-teams-app">
-            <div className="flex flex-col gap-2">
-                <span className={BLOCK_TITLE}>{t("channels.teams.endpointTitle")}</span>
-                <p className={BODY}>{t("channels.teams.endpointBody")}</p>
-                <CopyField
-                    label={t("channels.teams.endpointLabel")}
-                    value={connection.webhookUrl ?? ""}
-                    testId="channels-teams-endpoint"
-                />
-            </div>
-            <div className="flex flex-col gap-2">
-                <span className={BLOCK_TITLE}>{t("channels.teams.installTitle")}</span>
-                <div>
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        disabled={downloading || !connection.connectionId}
-                        onClick={() => void download()}
-                        data-testid="channels-teams-download"
-                    >
-                        {downloading ? (
-                            <Spinner size="small" />
-                        ) : (
-                            <DownloadSimple data-icon="inline-start" />
-                        )}
-                        {t("channels.teams.download")}
-                    </Button>
-                </div>
-                {error ? (
-                    <Alert
-                        type="error"
-                        showIcon
-                        message={error}
-                        data-testid="channels-teams-download-error"
-                    />
-                ) : null}
-                <p className={BODY}>{t("channels.teams.upload")}</p>
-                <p className={BODY}>{t("channels.teams.noUpload")}</p>
+        <div className="flex flex-col gap-1.5" data-testid="channels-teams-app">
+            <GroupLabel
+                action={{
+                    kind: "text",
+                    label: t("channels.teams.download"),
+                    icon: <DownloadSimple aria-hidden />,
+                    onSelect: app.download,
+                    busy: app.downloading,
+                    tooltip: app.help,
+                    disabledReason: app.disabledReason,
+                }}
+            >
+                {t("channels.teams.appSection")}
+            </GroupLabel>
+            <div className="flex flex-col gap-3">
+                <TeamsDownloadError app={app} />
+                <TeamsEndpoint connection={connection} />
             </div>
         </div>
     )

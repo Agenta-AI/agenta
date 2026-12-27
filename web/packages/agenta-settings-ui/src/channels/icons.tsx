@@ -1,9 +1,6 @@
 /**
- * Channels — brand marks and a decorative QR placeholder.
- *
- * The brand logos keep their real multi-colour fills (they are recognisable icons, not themed
- * chrome). The Agenta mark and the QR use `currentColor` / theme tokens so they flip with the
- * theme. The QR is a deterministic placeholder — it encodes nothing.
+ * The brand marks of the channels. They keep their real multi-colour fills (they are recognisable
+ * icons, not themed chrome); the Agenta mark takes `currentColor`.
  */
 
 import type {ChannelPlatform} from "./types"
@@ -92,56 +89,3 @@ export const AgentaMark = ({size = 20}: {size?: number}) => (
         />
     </svg>
 )
-
-/**
- * A deterministic, decorative QR block. It does NOT encode a real link — the connect flow shows
- * it beside the "Continue in Telegram" button as a visual placeholder until the backend mints a
- * real deep link.
- */
-export const QrPlaceholder = () => {
-    const cells: React.ReactNode[] = []
-    let seed = 7
-    const rnd = () => {
-        seed = (seed * 9301 + 49297) % 233280
-        return seed / 233280
-    }
-    for (let i = 0; i < 21 * 21; i++) {
-        const x = i % 21
-        const y = Math.floor(i / 21)
-        const inFinder = (x < 7 && y < 7) || (x > 13 && y < 7) || (x < 7 && y > 13)
-        let on: boolean
-        if (inFinder) {
-            const lx = x < 7 ? x : x - 14
-            const ly = y < 7 ? y : y - 14
-            on =
-                lx === 0 ||
-                ly === 0 ||
-                lx === 6 ||
-                ly === 6 ||
-                (lx > 1 && lx < 5 && ly > 1 && ly < 5)
-        } else {
-            on = rnd() > 0.55
-        }
-        cells.push(
-            <span
-                key={i}
-                style={{background: on ? "currentColor" : "transparent", borderRadius: 1}}
-            />,
-        )
-    }
-    return (
-        <div
-            aria-hidden="true"
-            className="text-foreground"
-            style={{
-                display: "grid",
-                gridTemplateColumns: "repeat(21,1fr)",
-                gap: 1,
-                width: "100%",
-                height: "100%",
-            }}
-        >
-            {cells}
-        </div>
-    )
-}

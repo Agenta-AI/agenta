@@ -19,7 +19,6 @@
     "groupCount_other": "{{count}} groupes",
     "hostedTelegramPreview": "Le bot Telegram hébergé n’est pas disponible dans cet aperçu.",
     "inWorkspace": "{{subject}} dans {{workspace}}",
-    "loading": "Chargement…",
     "looking": "Recherche…",
     "onlyAccounts_one": "Uniquement {{count}} compte",
     "onlyAccounts_many": "Uniquement {{count}} comptes",

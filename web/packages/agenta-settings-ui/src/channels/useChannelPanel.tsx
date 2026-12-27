@@ -2,33 +2,44 @@ import {Suspense, useCallback, useRef, useState} from "react"
 
 import {useT, type CatalogKey} from "@agenta/i18n"
 import channelsPanelCatalog from "@agenta/i18n/catalogs/channels.panel"
-import {usePaneToast} from "@agenta/ui/pane"
-import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Spinner} from "@agenta/ui/ui"
+import commonCatalog from "@agenta/i18n/catalogs/common"
+import {EmptyBlock} from "@agenta/ui/composed"
+import {usePaneToast, type PaneAction, type PaneCrumb, type PaneMenuItem} from "@agenta/ui/pane"
 import {ViewStep} from "@agenta/ui/view-stack"
-import {Broadcast, ChatCircleText, Code} from "@phosphor-icons/react"
+import {
+    ArrowLeftIcon,
+    BroadcastIcon,
+    ChatCircleTextIcon,
+    CodeIcon,
+    PlugsIcon,
+} from "@phosphor-icons/react"
 
 import {ChannelAgentPicker} from "./ChannelAgentPicker"
 import {ChannelConnectionList} from "./ChannelConnectionList"
 import {ChannelConnectSkeleton} from "./ChannelConnectSkeleton"
-import {ChannelsHubView} from "./ChannelsHubView"
+import {ChannelList} from "./ChannelList"
+import {ChannelManageSkeleton} from "./ChannelManageSkeleton"
 import {
-    agentConnectionsOf,
-    EMPTY_CONNECTIONS,
-    liveCountOf,
-    NOOP_ACTIONS,
-    platformLabel,
-} from "./helpers"
+    connectRoute,
+    entryRoute,
+    findConnection,
+    platformRouteFor,
+    routeKey,
+    type ChannelsRoute,
+} from "./channelRoutes"
+import {ChannelsAgentSelect} from "./ChannelsAgentSelect"
+import {agentConnectionsOf, EMPTY_CONNECTIONS, NOOP_ACTIONS, platformLabel} from "./helpers"
 import {platformLogo} from "./icons"
 import {lazyPanel} from "./lazyPanel"
 import {PanelLoadBoundary} from "./PanelLoadBoundary"
 import type {
     ChannelConnection,
     ChannelConnections,
-    ChannelInstallMode,
     ChannelPlatform,
     ChannelsActions,
     ChannelsPanelAgent,
 } from "./types"
+import {ChannelViewChromeHost} from "./viewChrome"
 
 /** The title of the connect flow when the agent already has a connection on the platform. */
 const ADD_ANOTHER_TITLES: Record<ChannelPlatform, CatalogKey<typeof channelsPanelCatalog>> = {
@@ -46,14 +57,12 @@ const managePanel = lazyPanel(() =>
     import("./ChannelManagePanel").then((m) => m.ChannelManagePanel),
 )
 
-/** A lazy view's place while its code loads: the connect flow's shape, else a spinner. */
-const PanelLoading = ({route}: {route: ChannelsRoute}) =>
+/** A lazy view's place while its code loads. */
+const PanelLoading = ({route, onCancel}: {route: ChannelsRoute; onCancel: () => void}) =>
     route.view === "connect" ? (
-        <ChannelConnectSkeleton />
+        <ChannelConnectSkeleton platform={route.platform} mode={route.mode} onCancel={onCancel} />
     ) : (
-        <div className="flex justify-center py-10">
-            <Spinner />
-        </div>
+        <ChannelManageSkeleton />
     )
 
 export interface ChannelsPanelRenderProps {
@@ -63,33 +72,16 @@ export interface ChannelsPanelRenderProps {
     subtitle?: React.ReactNode
     onClose: () => void
     children: React.ReactNode
-    /** A wider container for code (Publish > API); the channel panels leave it unset. */
-    wide?: boolean
     /** Steps back one view; unset on the first view. */
     onBack?: () => void
     /** The mark shown beside the title. */
     icon?: React.ReactNode
+    /** The path under the root of the panel; the last one is the open view. */
+    crumbs: readonly PaneCrumb[]
+    /** The header actions and the ··· rows of the open view. */
+    actions?: readonly PaneAction[]
+    menu?: readonly PaneMenuItem[]
 }
-
-/** One view of the panel; the panel keeps a stack of them for the back button. */
-export type ChannelsRoute =
-    | {view: "hub"}
-    | {view: "platform"; platform: ChannelPlatform}
-    | {
-          view: "connect"
-          platform: ChannelPlatform
-          mode: ChannelInstallMode
-          /** Connection ids that existed when the view opened, to spot the new one. */
-          known: string[]
-          /** The connection a reconnect repairs. */
-          connectionId?: string
-      }
-    | {view: "manage"; platform: ChannelPlatform; connectionId: string | null}
-    | {view: "api"}
-    /** The agent's embeds, or one of them. */
-    | {view: "embed"; connectionId: string | null}
-    /** Choose the agent a new connection answers as; needs `agents`. Then `platform`, if given. */
-    | {view: "agents"; platform?: ChannelPlatform}
 
 export interface UseChannelPanelOptions {
     /** The agent whose page this is; decides "connected here" versus "connected to X". */
@@ -124,48 +116,6 @@ export interface EmbedViewProps {
     onBack: () => void
 }
 
-const knownIds = (connections: ChannelConnections, platform: ChannelPlatform): string[] =>
-    [
-        ...(connections.allConnections ?? []),
-        ...agentConnectionsOf(connections, platform),
-        connections[platform],
-    ]
-        .filter(
-            (c): c is ChannelConnection =>
-                !!c?.connectionId && c.platform === platform && c.status === "connected",
-        )
-        .map((c) => c.connectionId as string)
-
-/** One key per distinct view, so a change of view (not a re-render) animates. */
-const routeKey = (route: ChannelsRoute, depth: number): string => {
-    switch (route.view) {
-        case "platform":
-            return `${depth}:platform:${route.platform}`
-        case "connect":
-            return `${depth}:connect:${route.platform}:${route.mode}`
-        case "manage":
-            return `${depth}:manage:${route.platform}:${route.connectionId ?? ""}`
-        case "embed":
-            return `${depth}:embed:${route.connectionId ?? ""}`
-        default:
-            return `${depth}:${route.view}`
-    }
-}
-
-const findConnection = (
-    connections: ChannelConnections,
-    platform: ChannelPlatform,
-    connectionId: string | null,
-): ChannelConnection | null => {
-    if (!connectionId) return connections[platform]
-    const pool = [
-        ...(connections.allConnections ?? []),
-        ...agentConnectionsOf(connections, platform),
-        connections[platform],
-    ]
-    return pool.find((c) => c?.connectionId === connectionId) ?? null
-}
-
 /** The Publish / channels panel every entry point opens: a stack of views with a back button. */
 export const useChannelPanel = ({
     agentId,
@@ -183,7 +133,7 @@ export const useChannelPanel = ({
     agents,
     onAgentChange,
 }: UseChannelPanelOptions) => {
-    const t = useT(channelsPanelCatalog)
+    const t = useT(channelsPanelCatalog, commonCatalog)
     const toast = usePaneToast()
     const agentName = agentNameOption ?? t("channels.panel.yourAgent")
     const workspaceName = workspaceNameOption ?? t("channels.panel.yourWorkspace")
@@ -212,6 +162,9 @@ export const useChannelPanel = ({
         setStack((current) => current.slice(0, -1))
     }, [reloadAfterConnect])
 
+    /** One view back, or out of the first one. */
+    const leaveView = stack.length > 1 ? back : close
+
     const push = useCallback((route: ChannelsRoute) => {
         setDirection(1)
         setStack((s) => [...s, route])
@@ -227,57 +180,9 @@ export const useChannelPanel = ({
         setIsOpen(true)
     }, [])
 
-    const connectRoute = useCallback(
-        (platform: ChannelPlatform, mode?: ChannelInstallMode, connectionId?: string) => {
-            const mine = agentConnectionsOf(connections, platform)
-            // One Agenta bot answers as one agent, so a second Telegram bot is the agent's own.
-            const hostedHere = platform === "telegram" && mine.some((c) => c.kind === "hosted")
-            return {
-                view: "connect",
-                platform,
-                mode: mode ?? (hostedHere ? "custom" : "hosted"),
-                known: knownIds(connections, platform),
-                connectionId,
-            } satisfies ChannelsRoute
-        },
-        [connections],
-    )
-
-    /** Where a platform opens: connect when nothing answers, else its list or its one connection. */
-    const entryRoute = useCallback(
-        (platform: ChannelPlatform): ChannelsRoute => {
-            const primary = connections[platform]
-            const mine = agentConnectionsOf(connections, platform)
-            if (!primary || primary.status === "pending") return connectRoute(platform, "hosted")
-            if (mine.length > 1) return {view: "platform", platform}
-            return {view: "manage", platform, connectionId: primary.connectionId ?? null}
-        },
-        [connections, connectRoute],
-    )
-
-    /** Another agent's platform: its list, or connect when it has none there. */
-    const platformRouteFor = useCallback(
-        (id: string, platform: ChannelPlatform): ChannelsRoute => {
-            const all = connections.allConnections
-            const theirs = all?.filter(
-                (c) => c.platform === platform && c.agent?.id === id && c.status !== "pending",
-            )
-            if (theirs && theirs.length === 0) {
-                return {
-                    view: "connect",
-                    platform,
-                    mode: "hosted",
-                    known: knownIds(connections, platform),
-                }
-            }
-            return {view: "platform", platform}
-        },
-        [connections],
-    )
-
     const open = useCallback(
-        (platform: ChannelPlatform) => openRoute(entryRoute(platform)),
-        [openRoute, entryRoute],
+        (platform: ChannelPlatform) => openRoute(entryRoute(connections, platform)),
+        [openRoute, connections],
     )
 
     /** Opens on one connection's manage view, over the hub; a pending link opens on its linking step. */
@@ -287,11 +192,11 @@ export const useChannelPanel = ({
             if (connection.status === "pending")
                 openRoute(
                     {view: "hub"},
-                    connectRoute(platform, connection.kind, connectionId ?? undefined),
+                    connectRoute(connections, platform, connection.kind, connectionId ?? undefined),
                 )
             else openRoute({view: "hub"}, {view: "manage", platform, connectionId})
         },
-        [openRoute, connectRoute],
+        [openRoute, connections],
     )
 
     const onConnected = async (route: Extract<ChannelsRoute, {view: "connect"}>) => {
@@ -352,23 +257,21 @@ export const useChannelPanel = ({
         switch (route.view) {
             case "hub":
                 return (
-                    <ChannelsHubView
+                    <ChannelList
                         agentId={agentId}
                         connections={connections}
                         loading={loading}
                         loadError={loadError}
-                        onRetry={() => actions.reload().then(() => undefined)}
-                        showApi={!!api}
-                        apiLive={!!agentId}
+                        onRetry={actions.reload}
                         hostedHandle={hostedHandle}
-                        onOpenPlatform={(platform) => push(entryRoute(platform))}
+                        onOpenPlatform={(platform) => push(entryRoute(connections, platform))}
                         onOpenConnection={(platform, connectionId) =>
                             push({view: "manage", platform, connectionId})
                         }
-                        onAdd={(platform) => push(connectRoute(platform))}
-                        onOpenApi={() => push({view: "api"})}
-                        showEmbed={!!embed}
-                        onOpenEmbed={() => push({view: "embed", connectionId: null})}
+                        onOpenApi={api ? () => push({view: "api"}) : undefined}
+                        onOpenEmbed={
+                            embed ? () => push({view: "embed", connectionId: null}) : undefined
+                        }
                     />
                 )
             case "platform":
@@ -380,7 +283,7 @@ export const useChannelPanel = ({
                         onSelect={(connectionId) =>
                             push({view: "manage", platform: route.platform, connectionId})
                         }
-                        onAdd={() => push(connectRoute(route.platform))}
+                        onAdd={() => push(connectRoute(connections, route.platform))}
                     />
                 )
             case "connect": {
@@ -404,13 +307,27 @@ export const useChannelPanel = ({
                             )
                         }
                         onConnected={() => onConnected(route)}
+                        onCancel={leaveView}
                     />
                 )
             }
             case "manage": {
                 const ChannelManagePanel = managePanel()
                 const connection = findConnection(connections, route.platform, route.connectionId)
-                if (!connection) return null
+                if (!connection)
+                    return loading ? (
+                        <ChannelManageSkeleton />
+                    ) : (
+                        <EmptyBlock
+                            icon={<PlugsIcon />}
+                            title={t("channels.panel.connectionGone")}
+                            action={{
+                                label: t("common.back"),
+                                icon: <ArrowLeftIcon />,
+                                onSelect: leaveView,
+                            }}
+                        />
+                    )
                 return (
                     <ChannelManagePanel
                         key={connection.connectionId ?? route.platform}
@@ -420,11 +337,15 @@ export const useChannelPanel = ({
                         workspaceName={workspaceName}
                         hostedHandle={hostedHandle}
                         actions={actions}
-                        onAdd={() => push(connectRoute(route.platform))}
-                        onUseOwnBot={() => push(connectRoute(route.platform, "custom"))}
+                        onCancel={leaveView}
+                        onAdd={() => push(connectRoute(connections, route.platform))}
+                        onUseOwnBot={() =>
+                            push(connectRoute(connections, route.platform, "custom"))
+                        }
                         onReconnect={() =>
                             push(
                                 connectRoute(
+                                    connections,
                                     route.platform,
                                     connection.kind,
                                     connection.connectionId,
@@ -474,7 +395,7 @@ export const useChannelPanel = ({
                             onAgentChange?.(id)
                             push(
                                 route.platform
-                                    ? platformRouteFor(id, route.platform)
+                                    ? platformRouteFor(connections, id, route.platform)
                                     : {view: "hub"},
                             )
                         }}
@@ -486,18 +407,18 @@ export const useChannelPanel = ({
     const headerOf = (route: ChannelsRoute): {title: string; icon: React.ReactNode} => {
         switch (route.view) {
             case "hub":
-                return {title: t("channels.panel.publish"), icon: <Broadcast size={18} />}
+                return {title: t("channels.panel.publish"), icon: <BroadcastIcon size={18} />}
             case "api":
-                return {title: t("channels.panel.api"), icon: <Code size={18} />}
+                return {title: t("channels.panel.api"), icon: <CodeIcon size={18} />}
             case "embed":
                 return {
                     title: t("channels.panel.embed"),
-                    icon: <ChatCircleText size={18} />,
+                    icon: <ChatCircleTextIcon size={18} />,
                 }
             case "agents":
                 return {
                     title: t("channels.panel.connectChannel"),
-                    icon: <Broadcast size={18} />,
+                    icon: <BroadcastIcon size={18} />,
                 }
             case "connect": {
                 const label = platformLabel(route.platform)
@@ -524,71 +445,79 @@ export const useChannelPanel = ({
         setStack((s) => [
             ...(s[0]?.view === "agents" ? [s[0]] : []),
             {view: "hub"},
-            ...(platform ? [platformRouteFor(id, platform)] : []),
+            ...(platform ? [platformRouteFor(connections, id, platform)] : []),
         ])
     }
 
     const subtitle =
         agents?.length && onAgentChange && top?.view !== "agents" ? (
-            <Select value={agentId} onValueChange={switchAgent}>
-                <SelectTrigger
-                    variant="ghost"
-                    size="sm"
-                    aria-label={t("channels.panel.agent")}
-                    className="h-auto w-auto max-w-full px-0 text-meta text-muted-foreground"
-                    data-testid="channels-panel-agent"
-                >
-                    <SelectValue />
-                </SelectTrigger>
-                <SelectContent align="start" className="w-auto min-w-[220px] max-w-[320px]">
-                    {agents.map((agent) => {
-                        const live = liveCountOf(connections, agent.id)
-                        return (
-                            <SelectItem key={agent.id} value={agent.id}>
-                                {live
-                                    ? t("channels.panel.agentLive", {
-                                          name: agent.name,
-                                          count: live,
-                                      })
-                                    : agent.name}
-                            </SelectItem>
-                        )
-                    })}
-                </SelectContent>
-            </Select>
+            <ChannelsAgentSelect
+                agents={agents}
+                agentId={agentId}
+                connections={connections}
+                onChange={switchAgent}
+            />
         ) : top?.view === "agents" ? (
             t("channels.panel.chooseAgent")
         ) : (
             agentName
         )
 
+    const goTo = (depth: number) => {
+        reloadAfterConnect()
+        setDirection(-1)
+        setStack((current) => current.slice(0, depth + 1))
+    }
+
     const header = top ? headerOf(top) : null
     const panel =
-        top && header
-            ? renderPanel({
-                  open: isOpen,
-                  title: header.title,
-                  subtitle,
-                  icon: header.icon,
-                  onBack: stack.length > 1 ? back : undefined,
-                  onClose: close,
-                  children: (
-                      <ViewStep
-                          step={routeKey(top, stack.length)}
-                          direction={direction < 0 ? "back" : "forward"}
-                          className="flex min-h-full flex-1 flex-col"
-                      >
-                          <PanelLoadBoundary>
-                              {() => (
-                                  <Suspense fallback={<PanelLoading route={top} />}>
-                                      {renderView(top)}
-                                  </Suspense>
-                              )}
-                          </PanelLoadBoundary>
-                      </ViewStep>
-                  ),
-              })
-            : null
+        top && header ? (
+            <ChannelViewChromeHost
+                render={({title, step, actions: headerActions, menu}, leave, view) => {
+                    const crumbs: PaneCrumb[] = stack.map((route, depth) => ({
+                        key: routeKey(route, depth),
+                        title:
+                            route === top && title === null
+                                ? {kind: "loading"}
+                                : {
+                                      kind: "text",
+                                      text:
+                                          (route === top ? title : undefined) ??
+                                          headerOf(route).title,
+                                  },
+                        onSelect: route === top ? step?.onExit : () => leave(() => goTo(depth)),
+                    }))
+                    if (step) crumbs.push({key: "step", title: {kind: "text", text: step.title}})
+                    const backOne = stack.length > 1 ? () => leave(back) : undefined
+                    return renderPanel({
+                        open: isOpen,
+                        title: step?.title ?? title ?? header.title,
+                        subtitle,
+                        icon: header.icon,
+                        crumbs,
+                        actions: headerActions,
+                        menu,
+                        onBack: step ? step.onBack : backOne,
+                        onClose: () => leave(close),
+                        children: view,
+                    })
+                }}
+            >
+                <ViewStep
+                    step={routeKey(top, stack.length)}
+                    direction={direction < 0 ? "back" : "forward"}
+                    className="flex min-h-full flex-1 flex-col"
+                >
+                    <PanelLoadBoundary>
+                        {() => (
+                            <Suspense fallback={<PanelLoading route={top} onCancel={leaveView} />}>
+                                {renderView(top)}
+                            </Suspense>
+                        )}
+                    </PanelLoadBoundary>
+                </ViewStep>
+            </ChannelViewChromeHost>
+        ) : null
 
-    return {open, openRoute, openConnection, close, panel}
+    return {open, openRoute, openConnection, close, panel, isOpen: isOpen && top !== null}
 }

@@ -19,6 +19,7 @@
     "copied": "コピーしました",
     "copiedToClipboard": "クリップボードにコピーしました",
     "copy": "コピー",
+    "copyField": "{{name}} をコピー",
     "create": "作成",
     "created": "作成日",
     "dark": "ダーク",
@@ -81,5 +82,6 @@
     "working": "処理しています…",
     "yourRole": "あなたのロール",
     "dialog": "ダイアログ",
-    "you": "あなた"
+    "you": "あなた",
+    "undo": "元に戻す"
 }

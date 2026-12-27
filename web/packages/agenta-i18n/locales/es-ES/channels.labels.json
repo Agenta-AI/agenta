@@ -19,7 +19,6 @@
     "groupCount_other": "{{count}} grupos",
     "hostedTelegramPreview": "El bot de Telegram alojado no está disponible en esta vista previa.",
     "inWorkspace": "{{subject}} en {{workspace}}",
-    "loading": "Cargando…",
     "looking": "Buscando…",
     "onlyAccounts_one": "Solo {{count}} cuenta",
     "onlyAccounts_many": "Solo {{count}} de cuentas",

@@ -137,70 +137,41 @@ export {
 // public API is unchanged for existing importers.
 export {useToolsConnections, type CreateConnectionInput} from "@agenta/entities/gatewayTool"
 
-// Channels connect screen (agent page). The shared UI plus the actions builder the
-// hosts (web/oss, /m) wire to the generated channels client.
+// Channels: an agent's channel list and views, the project's page, and the actions builder the
+// host wires to the generated channels client.
 export {
-    ChannelsPage,
     AgentChannelsView,
-    type AgentChannelsViewProps,
     ChannelsPanelSheet,
-    useChannelPanel,
-    ChannelsHubView,
     ChannelsSettingsPage,
+    useChannelPanel,
     CHANNEL_PLATFORMS,
-    agentConnectionsOf,
-    connectionRowText,
-    platformLogo,
-    isLiveForAgent,
-    ChannelConnectFlow,
-    ChannelManagePanel,
-    ChannelAgentPicker,
-    channelSharingCopy,
     EMPTY_CONNECTIONS,
     NOOP_ACTIONS,
+    agentConnectionsOf,
     buildAgentChannelsActions,
-    channelKey,
-    clientErrorMessage,
-    connectionScope,
-    mapConnectionRow,
-    slackInviteHandle,
-    summarizeConnection,
-    QrCode,
-    encodeQr,
+    connectionRowText,
+    platformLogo,
     type AgentChannelsActionsOptions,
+    type AgentChannelsViewProps,
+    type ChannelAnsweringAgent,
+    type ChannelConnection,
+    type ChannelConnections,
+    type ChannelInstallMode,
+    type ChannelPlatform,
+    type ChannelsActions,
     type ChannelsClientLike,
-    type ChannelsPageProps,
+    type ChannelsPanelAgent,
     type ChannelsPanelRenderProps,
     type ChannelsPanelSheetProps,
-    type UseChannelPanelOptions,
     type ChannelsRoute,
-    type EmbedViewProps,
-    type ChannelsHubViewProps,
     type ChannelsSettingsPageProps,
-    type ChannelConnectFlowProps,
-    type ChannelManagePanelProps,
-    type ChannelAgentPickerProps,
-    type ChannelRowSummary,
-} from "./channels"
-export type {
-    ChannelConnection,
-    ChannelConnections,
-    ChannelPlatform,
-    ChannelInstallMode,
-    ChannelStatus,
-    ChannelAnsweringAgent,
-    ChannelScope,
-    ChannelSetupField,
-    ChannelSetupInfo,
-    ChannelsActions,
-    ChannelsPanelAgent,
-    HostedTelegramLink,
+    type ChannelStatus,
+    type EmbedViewProps,
+    type UseChannelPanelOptions,
 } from "./channels"
 
-// The agent header's Publish button and the panel it opens: the channels, API and Embed.
+// An agent's API and Embed views, and the code snippets other screens show.
 export {
-    PublishButton,
-    AgentPublish,
     AgentApiPanel,
     AgentEmbedPanel,
     useAgentEmbeds,
@@ -222,9 +193,7 @@ export {
     type AppEndpointSnippets,
     type CodeBlockProps,
     type AgentEmbedPanelProps,
-    type AgentPublishProps,
     type AgentSnippetLang,
-    type PublishButtonProps,
 } from "./publish"
 export {
     ServiceAccountsPage,

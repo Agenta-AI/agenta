@@ -14,6 +14,8 @@ export interface PaneConfirmDialogProps {
     title: ReactNode
     description?: ReactNode
     confirmLabel: string
+    /** Default: Cancel. For a question about cancelling ("Keep it"). */
+    cancelLabel?: string
     tone?: "default" | "destructive"
     /** Resolve false, or reject, to keep the dialog open with `errorText`. */
     onConfirm: () => boolean | void | Promise<boolean | void>
@@ -29,6 +31,7 @@ export function PaneConfirmDialog({
     title,
     description,
     confirmLabel,
+    cancelLabel,
     tone = "default",
     onConfirm,
     errorText,
@@ -60,7 +63,7 @@ export function PaneConfirmDialog({
             footer={
                 <>
                     <Button variant="ghost" disabled={busy} onClick={close}>
-                        {t("common.cancel")}
+                        {cancelLabel ?? t("common.cancel")}
                     </Button>
                     <LoadingButton
                         variant={tone === "destructive" ? "destructive" : "default"}

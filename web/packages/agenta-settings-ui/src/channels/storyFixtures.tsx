@@ -5,7 +5,6 @@ import {Button} from "@agenta/ui/ui"
 import {ArrowLeft, X} from "@phosphor-icons/react"
 
 import {ChannelConnectFlow} from "./ChannelConnectFlow"
-import {ChannelsPage} from "./ChannelsPage"
 import {
     CHANNEL_PLATFORMS,
     DEFAULT_TOOL_SETTINGS,
@@ -858,42 +857,5 @@ export const ConnectFlowHost = ({
                 </p>
             ) : null}
         </InlinePanel>
-    )
-}
-
-export interface ChannelsPageHostProps {
-    /** The connections the page starts with. */
-    initial?: ChannelConnections
-    loading?: boolean
-    options?: ChannelStoryActionsOptions
-}
-
-/**
- * The channels card with state. The host owns the connections, as the app does: every action
- * mutates the fixture and the card and panel re-render from it.
- */
-export const ChannelsPageHost = ({
-    initial = EMPTY_CONNECTIONS,
-    loading = false,
-    options,
-}: ChannelsPageHostProps) => {
-    const [connections, setConnections] = useState(initial)
-    const [{actions}] = useState(() =>
-        createChannelStoryActions({...options, connections: initial, onChange: setConnections}),
-    )
-
-    return (
-        <div className="w-full max-w-[520px]">
-            <ChannelsPage
-                agentId={AGENT_ID}
-                agentName={AGENT_NAME}
-                workspaceName={WORKSPACE_NAME}
-                hostedHandle={HOSTED_HANDLE}
-                connections={connections}
-                loading={loading}
-                actions={actions}
-                renderPanel={renderStoryPanel}
-            />
-        </div>
     )
 }

@@ -24,7 +24,8 @@ export function ClearSearchButton({
     size = "sm",
 }: {
     onClear: () => void
-    variant?: "outline" | "secondary"
+    /** "ghost": in a line, with the short word "Clear". */
+    variant?: "outline" | "secondary" | "ghost"
     size?: "sm" | "default"
 }) {
     const t = useT(commonCatalog)
@@ -34,7 +35,7 @@ export function ClearSearchButton({
     }
     return (
         <Button variant={variant} size={size} onClick={clear}>
-            {t("common.clearSearch")}
+            {t(variant === "ghost" ? "common.clear" : "common.clearSearch")}
         </Button>
     )
 }

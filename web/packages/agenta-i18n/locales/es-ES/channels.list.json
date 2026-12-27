@@ -4,11 +4,12 @@
     "addOwnBot": "Añadir tu propio bot",
     "addWorkspace": "Añadir otro espacio de trabajo",
     "bots": "Bots",
-    "connectedCount_one": "{{count}} conectado",
-    "connectedCount_many": "{{count}} conectados",
-    "connectedCount_other": "{{count}} conectados",
     "numbers": "Números",
     "workspaces": "Espacios de trabajo",
     "addFirstWorkspace": "Añadir un espacio de trabajo",
-    "addFirstNumber": "Añadir un número"
+    "addFirstNumber": "Añadir un número",
+    "noWorkspaces": "Conecta un espacio de trabajo de Slack para responder a tu equipo.",
+    "noNumbers": "Conecta un número de WhatsApp para responder a los clientes.",
+    "noBots": "Conecta un bot de {{platform}} para responder allí.",
+    "stillSettingUp": "Esta conexión todavía se está configurando"
 }

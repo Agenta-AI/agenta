@@ -4,9 +4,12 @@
     "addOwnBot": "独自のボットを追加",
     "addWorkspace": "別のワークスペースを追加",
     "bots": "ボット",
-    "connectedCount_other": "{{count}} 件接続済み",
     "numbers": "番号",
     "workspaces": "ワークスペース",
     "addFirstWorkspace": "ワークスペースを追加",
-    "addFirstNumber": "番号を追加"
+    "addFirstNumber": "番号を追加",
+    "noWorkspaces": "Slack ワークスペースを接続して、チームに回答します。",
+    "noNumbers": "WhatsApp の番号を接続して、顧客に回答します。",
+    "noBots": "{{platform}} のボットを接続して、そこで回答します。",
+    "stillSettingUp": "この接続はまだ設定中です"
 }

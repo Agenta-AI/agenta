@@ -19,6 +19,7 @@
     "copied": "Copied",
     "copiedToClipboard": "Copied to clipboard",
     "copy": "Copy",
+    "copyField": "Copy {{name}}",
     "create": "Create",
     "created": "Created",
     "dark": "Dark",
@@ -81,5 +82,6 @@
     "working": "Working…",
     "yourRole": "Your role",
     "dialog": "Dialog",
-    "you": "You"
+    "you": "You",
+    "undo": "Undo"
 }

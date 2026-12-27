@@ -66,6 +66,7 @@ const asText = (value: unknown): string => asString(value) ?? ""
 
 // The same check the API runs on create (an edit skips it, so it is repeated here).
 const ORIGIN = /^https?:\/\/(\*\.)?[A-Za-z0-9.-]+(:[0-9]{1,5})?$/
+export const HTTP_URL = /^https?:\/\//
 export const ACCENT = /^#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/
 
 /** The typed domains as a list, or an error for the first one that is not a domain. */
@@ -106,15 +107,23 @@ export const appearanceSummary = ({theme, starters}: EmbedAppearance) => {
         : t("publish.appearanceSummaryNoStarters", {theme: themeName})
 }
 
-/** An error for appearance values the widget would ignore, or null. */
-export const appearanceError = (appearance: EmbedAppearance): string | null => {
-    if (appearance.accent.trim() && !ACCENT.test(appearance.accent.trim())) {
-        return t("publish.accentInvalid")
+export interface EmbedErrors {
+    domains: string | null
+    avatar: string | null
+    accent: string | null
+}
+
+export const NO_ERRORS: EmbedErrors = {domains: null, avatar: null, accent: null}
+
+/** What the API or the widget would refuse, per field. */
+export const embedErrors = (settings: EmbedSettings): EmbedErrors => {
+    const accent = settings.appearance.accent.trim()
+    const avatar = settings.appearance.avatarUrl.trim()
+    return {
+        domains: originsError(settings),
+        avatar: avatar && !HTTP_URL.test(avatar) ? t("publish.avatarInvalid") : null,
+        accent: accent && !ACCENT.test(accent) ? t("publish.accentInvalid") : null,
     }
-    if (appearance.avatarUrl.trim() && !/^https?:\/\//.test(appearance.avatarUrl.trim())) {
-        return t("publish.avatarInvalid")
-    }
-    return null
 }
 
 export const mapEmbedRow = (row: Row): Embed | null => {
@@ -259,7 +268,7 @@ export const embedAssistantPrompt = (snippet: string): string =>
         "2. Keep the snippet exactly as given. The embed ID in the iframe URL identifies the agent.",
         "3. Optional: pass a visitor key, a display name and page context with the `agenta:init` and `agenta:context` messages shown in the snippet's script. The visitor key must be a random secret of at least 128 bits that you store for each logged-in user. Never use a user ID or an email as the visitor key.",
         "4. After you deploy, load the page and confirm that the chat appears.",
-        "5. If the chat does not load and domain checks are on, add the site's domain in Agenta under Publish > Embed.",
+        "5. If the chat does not load and domain checks are on, add the site's domain in Agenta under Channels > Embed.",
         "",
         "The snippet:",
         "",

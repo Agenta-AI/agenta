@@ -83,7 +83,6 @@ vi.mock("../../src/channels/AgentMark", () => ({AgentMark: () => null}))
 import {buildAgentChannelsActions, type ChannelsClientLike} from "../../src/channels/actions"
 import {ChannelAgentPicker} from "../../src/channels/ChannelAgentPicker"
 import {ChannelManagePanel} from "../../src/channels/ChannelManagePanel"
-import {ChannelsHubView} from "../../src/channels/ChannelsHubView"
 import {EMPTY_CONNECTIONS, NOOP_ACTIONS} from "../../src/channels/helpers"
 import type {ChannelConnection} from "../../src/channels/types"
 
@@ -138,26 +137,6 @@ describe("ChannelAgentPicker", () => {
         expect(byTestId("channels-picker-audience")?.textContent).toBe(
             "Everyone in this project can read a shared agent's Slack chats, including direct messages. New chats with a private agent are visible only to its owner.",
         )
-    })
-})
-
-describe("ChannelsHubView", () => {
-    it("keeps the connect buttons", async () => {
-        await render(
-            <ChannelsHubView
-                agentId="agent"
-                connections={EMPTY_CONNECTIONS}
-                onRetry={async () => undefined}
-                showApi={false}
-                apiLive={false}
-                onOpenPlatform={() => undefined}
-                onOpenConnection={() => undefined}
-                onAdd={() => undefined}
-                onOpenApi={() => undefined}
-            />,
-        )
-        expect(byTestId("channels-hub-add-slack")).not.toBeNull()
-        expect((byTestId("channels-hub-slack") as HTMLButtonElement).disabled).toBe(false)
     })
 })
 

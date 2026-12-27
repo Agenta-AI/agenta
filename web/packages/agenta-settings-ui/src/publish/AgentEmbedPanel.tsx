@@ -1,15 +1,28 @@
+import type {ReactNode} from "react"
+
 import {useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import publishCatalog from "@agenta/i18n/catalogs/publish"
 import {firstReadFailed, SINGLE_ATTEMPT} from "@agenta/shared/utils"
-import {EmptyState, LoadingButton} from "@agenta/ui/composed"
-import {Alert, Button, SkeletonBlock} from "@agenta/ui/ui"
-import {CaretRight, ChatCircleText} from "@phosphor-icons/react"
-import {useMutation, useQuery, useQueryClient} from "@tanstack/react-query"
+import {
+    EmptyBlock,
+    EmptyRow,
+    ErrorBlock,
+    FieldSkeleton,
+    IconTile,
+    ListGroup,
+    ListGroupSkeleton,
+    ListRow,
+    type ListRowEnd,
+} from "@agenta/ui/composed"
+import {usePaneToast} from "@agenta/ui/pane"
+import {ArrowLeftIcon, BrowserIcon, PlusIcon} from "@phosphor-icons/react"
+import {useMutation, useQuery, useQueryClient, type QueryKey} from "@tanstack/react-query"
 
 import type {EmbedViewProps} from "../channels/useChannelPanel"
+import {useChannelViewChrome} from "../channels/viewChrome"
 
-import {createEmbed, listAgentEmbeds, parseOrigins, type EmbedClient} from "./embedApi"
+import {createEmbed, listAgentEmbeds, parseOrigins, type Embed, type EmbedClient} from "./embedApi"
 import {EmbedSettingsForm} from "./EmbedSettingsForm"
 
 export interface AgentEmbedPanelProps extends EmbedViewProps {
@@ -22,136 +35,184 @@ export interface AgentEmbedPanelProps extends EmbedViewProps {
     widgetUrl: (embedId: string) => string
 }
 
+const CREATE_TOAST = "agent-embed-create"
+
+const scopeOf = (projectId: string) => ({queryParams: {project_id: projectId}, ...SINGLE_ATTEMPT})
+
 /** The agent's embeds, read once for every surface that names them. */
 export const useAgentEmbeds = ({
     client,
     projectId,
     agentId,
 }: Pick<AgentEmbedPanelProps, "client" | "projectId" | "agentId">) => {
-    const scope = {queryParams: {project_id: projectId}, ...SINGLE_ATTEMPT}
     const queryKey = ["channels", "embeds", projectId, agentId]
     const embeds = useQuery({
         queryKey,
-        queryFn: () => listAgentEmbeds(client, scope, agentId),
+        queryFn: () => listAgentEmbeds(client, scopeOf(projectId), agentId),
         refetchOnWindowFocus: false,
     })
-    return {embeds, queryKey, scope}
+    return {embeds, queryKey}
 }
 
-/** Publish > Embed: the agent's embeds and "Create embed", or one embed's settings. */
+/** Channels > Embed: the agent's embeds and "Create embed", or one embed's settings. */
 export const AgentEmbedPanel = (props: AgentEmbedPanelProps) => {
-    const {client, projectId, agentId, agentName, connectionId, onOpen} = props
-    const t = useT(commonCatalog, publishCatalog)
-    const queryClient = useQueryClient()
-    const {embeds, queryKey, scope} = useAgentEmbeds({client, projectId, agentId})
+    const {client, projectId, agentId, agentName, connectionId, widgetUrl, onOpen, onBack} = props
+    const t = useT(publishCatalog)
+    const {embeds, queryKey} = useAgentEmbeds({client, projectId, agentId})
 
+    // A failed refresh keeps the cached list, so an open form keeps its edits.
+    if (!embeds.data)
+        return embeds.isPending && !firstReadFailed(embeds) ? (
+            <EmbedLoading label={t("publish.loading")} settings={connectionId !== null} />
+        ) : (
+            <ErrorBlock
+                title={t("publish.loadEmbedsError")}
+                retrying={embeds.isFetching}
+                onRetry={() => void embeds.refetch()}
+            />
+        )
+
+    if (connectionId === null)
+        return (
+            <EmbedList
+                embeds={embeds.data}
+                queryKey={queryKey}
+                create={() => createEmbed(client, scopeOf(projectId), agentId, agentName ?? "")}
+                onOpen={onOpen}
+            />
+        )
+    const embed = embeds.data.find((candidate) => candidate.id === connectionId)
+    return embed ? (
+        <EmbedSettingsForm
+            key={embed.id}
+            client={client}
+            projectId={projectId}
+            embed={embed}
+            queryKey={queryKey}
+            widgetUrl={widgetUrl}
+            onBack={onBack}
+        />
+    ) : (
+        <EmbedGone onBack={onBack} />
+    )
+}
+
+const EmbedLoading = ({label, settings}: {label: string; settings: boolean}) => {
+    useChannelViewChrome(settings ? {title: null} : {})
+    const shape: ReactNode = settings ? (
+        <>
+            <FieldSkeleton />
+            <ListGroupSkeleton rows={4} />
+        </>
+    ) : (
+        <ListGroupSkeleton rows={2} />
+    )
+    return (
+        <div
+            role="status"
+            aria-busy
+            aria-label={label}
+            className="flex flex-col gap-4"
+            data-testid="agent-embed-loading"
+        >
+            {shape}
+        </div>
+    )
+}
+
+const EmbedGone = ({onBack}: {onBack: () => void}) => {
+    const t = useT(commonCatalog, publishCatalog)
+    return (
+        <EmptyBlock
+            icon={<BrowserIcon />}
+            title={t("publish.embedMissing")}
+            action={{label: t("common.back"), icon: <ArrowLeftIcon />, onSelect: onBack}}
+        />
+    )
+}
+
+const EmbedList = ({
+    embeds,
+    queryKey,
+    create,
+    onOpen,
+}: {
+    embeds: Embed[]
+    queryKey: QueryKey
+    /** Resolves to the new embed's id. */
+    create: () => Promise<string>
+    onOpen: (connectionId: string) => void
+}) => {
+    const t = useT(commonCatalog, publishCatalog)
+    const toast = usePaneToast("agent-embeds")
+    const queryClient = useQueryClient()
     // A new embed is named after the agent and open to any site; the owner edits it in its settings.
-    const create = useMutation({
-        mutationFn: () => createEmbed(client, scope, agentId, agentName ?? ""),
+    const creation = useMutation({
+        mutationFn: create,
+        onMutate: () => toast.dismiss(CREATE_TOAST),
         onSuccess: async (id) => {
             await queryClient.invalidateQueries({queryKey})
             onOpen(id)
         },
+        onError: (error) =>
+            toast.show({
+                id: CREATE_TOAST,
+                kind: "error",
+                text: error.message,
+                pinned: true,
+                action: {label: t("common.retry"), onSelect: () => creation.mutate()},
+            }),
     })
-
-    if (embeds.isPending && !firstReadFailed(embeds)) {
-        return (
-            <div className="flex flex-col gap-2.5" data-testid="agent-embed-loading">
-                <SkeletonBlock active className="h-13 w-full rounded-lg" />
-                <SkeletonBlock active className="h-13 w-full rounded-lg" />
-            </div>
-        )
-    }
-    // A failed refresh keeps the cached list, so an open form keeps its edits.
-    if (!embeds.data) {
-        return (
-            <div className="flex flex-col items-start gap-2.5">
-                <Alert
-                    type="error"
-                    showIcon
-                    message={embeds.error?.message ?? t("publish.loadEmbedsError")}
-                    className="w-full"
-                />
-                <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={embeds.isFetching}
-                    onClick={() => void embeds.refetch()}
-                >
-                    {embeds.isFetching ? t("common.retrying") : t("common.tryAgain")}
-                </Button>
-            </div>
-        )
-    }
-
-    if (connectionId) {
-        const embed = embeds.data.find((candidate) => candidate.id === connectionId)
-        if (!embed) {
-            return <Alert type="error" showIcon message={t("publish.embedMissing")} />
-        }
-        return <EmbedSettingsForm key={embed.id} {...props} embed={embed} queryKey={queryKey} />
-    }
-
-    const createButton = (
-        <LoadingButton
-            loading={create.isPending}
-            onClick={() => create.mutate()}
-            data-testid="agent-embed-create"
-        >
-            {t("publish.createEmbed")}
-        </LoadingButton>
-    )
-    const createError = create.error ? (
-        <Alert type="error" showIcon message={create.error.message} />
-    ) : null
-
-    if (!embeds.data.length) {
-        return (
-            <div className="flex min-w-0 flex-col gap-3" data-testid="agent-embed-panel">
-                <EmptyState
-                    image={<ChatCircleText size={24} />}
-                    title={t("publish.noEmbedsTitle")}
-                    description={t("publish.embedsDescription")}
-                >
-                    {createButton}
-                </EmptyState>
-                {createError}
-            </div>
-        )
-    }
-
+    useChannelViewChrome({
+        actions: [
+            {
+                key: "create",
+                label: t("publish.createEmbed"),
+                icon: <PlusIcon aria-hidden />,
+                display: "button",
+                busy: creation.isPending,
+                onSelect: () => creation.mutate(),
+            },
+        ],
+    })
     return (
-        <div className="flex min-w-0 flex-col gap-3" data-testid="agent-embed-panel">
-            <div className="flex items-center justify-between gap-3">
-                <span className="text-label text-muted-foreground">
+        <div className="flex min-w-0 flex-col gap-4" data-testid="agent-embed-panel">
+            {embeds.length ? (
+                <p className="m-0 text-label font-normal text-muted-foreground">
                     {t("publish.embedsDescription")}
-                </span>
-                {createButton}
-            </div>
-            {createError}
-            <div className="flex flex-col gap-2">
-                {embeds.data.map((embed) => (
-                    <Button
-                        key={embed.id}
-                        variant="ghost"
-                        onClick={() => onOpen(embed.id)}
-                        className="h-auto w-full justify-start gap-3 py-2.5 pl-3 pr-2.5 text-left"
-                        data-testid={`agent-embed-${embed.id}`}
-                    >
-                        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                            <span className="truncate text-label text-foreground">
-                                {embed.name || t("publish.embed")}
-                            </span>
-                            <span className="truncate text-label text-muted-foreground">
-                                {embed.restricted
-                                    ? parseOrigins(embed.origins).origins.join(", ")
-                                    : t("publish.anyWebsite")}
-                            </span>
-                        </span>
-                        <CaretRight size={12} className="flex-none text-muted-foreground" />
-                    </Button>
-                ))}
-            </div>
+                </p>
+            ) : null}
+            <ListGroup aria-label={t("publish.embed")} foldKey="embeds">
+                {embeds.length ? (
+                    embeds.map((embed) => (
+                        <ListRow
+                            key={embed.id}
+                            focusKey={embed.id}
+                            mark={
+                                <IconTile>
+                                    <BrowserIcon />
+                                </IconTile>
+                            }
+                            title={embed.name || t("publish.embed")}
+                            end={endOf(embed, t("publish.anyWebsite"))}
+                            onPick={() => onOpen(embed.id)}
+                        />
+                    ))
+                ) : (
+                    <EmptyRow key="empty" icon={<BrowserIcon />}>
+                        {t("publish.noEmbeds")}
+                    </EmptyRow>
+                )}
+            </ListGroup>
         </div>
     )
+}
+
+/** Where the embed shows. A restricted one with no readable domain says nothing. */
+const endOf = ({restricted, origins}: Embed, anyWebsite: string): ListRowEnd | undefined => {
+    const domains = parseOrigins(origins).origins.map((origin) =>
+        origin.replace(/^https?:\/\//, ""),
+    )
+    const text = restricted ? domains.join(", ") : anyWebsite
+    return text ? {kind: "value", text} : undefined
 }

@@ -4,9 +4,12 @@
     "addOwnBot": "添加你自己的机器人",
     "addWorkspace": "添加其他工作区",
     "bots": "机器人",
-    "connectedCount_other": "已连接 {{count}} 个",
     "numbers": "号码",
     "workspaces": "工作区",
     "addFirstWorkspace": "添加工作区",
-    "addFirstNumber": "添加号码"
+    "addFirstNumber": "添加号码",
+    "noWorkspaces": "连接一个 Slack 工作区来回复你的团队。",
+    "noNumbers": "连接一个 WhatsApp 号码来回复客户。",
+    "noBots": "连接一个 {{platform}} 机器人，在那里回复。",
+    "stillSettingUp": "此连接仍在设置中"
 }

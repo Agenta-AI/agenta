@@ -6,7 +6,7 @@ import {AgentPageSkeleton} from "./AgentPageSkeleton"
 export const AgentChannelsPageSkeleton = () => (
     <AgentPageSkeleton width="md">
         <div className="py-3">
-            <ListGroupSkeleton rows={7} end />
+            <ListGroupSkeleton rows={7} />
         </div>
     </AgentPageSkeleton>
 )

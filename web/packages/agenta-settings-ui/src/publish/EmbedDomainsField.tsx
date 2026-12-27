@@ -1,64 +1,60 @@
+import {useId} from "react"
+
 import {useT} from "@agenta/i18n"
 import publishCatalog from "@agenta/i18n/catalogs/publish"
-import {Switch, Textarea} from "@agenta/ui/ui"
+import {Field, Switch, Textarea} from "@agenta/ui/ui"
 
 export interface EmbedDomains {
     restricted: boolean
     origins: string
 }
 
-/** The "Specific domains" switch and list; with the switch off, any site may embed the agent. */
+/** The "Limit to these domains" switch and the list; with the switch off, any site may embed the agent. */
 export const EmbedDomainsField = ({
-    id,
     value,
     error,
     onChange,
 }: {
-    id: string
     value: EmbedDomains
-    /** A refused list, shown under the text area. */
     error: string | null
     onChange: (patch: Partial<EmbedDomains>) => void
 }) => {
     const t = useT(publishCatalog)
+    const switchId = useId()
     return (
-        <div className="flex flex-col gap-1.5">
-            <label className="flex cursor-pointer items-center gap-2 text-label text-foreground">
-                <Switch
-                    size="sm"
-                    checked={value.restricted}
-                    onCheckedChange={(restricted) => onChange({restricted})}
-                    data-testid="agent-embed-restricted"
-                />
-                {t("publish.restrictDomainsToggle")}
-            </label>
+        <>
+            <Field
+                label={t("publish.restrictDomainsToggle")}
+                tooltip={t("publish.specificDomainsInfo")}
+                htmlFor={switchId}
+                labelEnd={
+                    <Switch
+                        id={switchId}
+                        size="sm"
+                        checked={value.restricted}
+                        onCheckedChange={(restricted) => onChange({restricted})}
+                        data-testid="agent-embed-restricted"
+                    />
+                }
+            >
+                {null}
+            </Field>
             {value.restricted ? (
-                <>
+                <Field
+                    label={t("publish.domains")}
+                    tooltip={t("publish.domainsHint")}
+                    error={error ?? undefined}
+                >
                     <Textarea
-                        id={id}
-                        aria-label={t("publish.specificDomains")}
-                        aria-invalid={error ? true : undefined}
                         rows={3}
+                        className="font-mono text-code"
                         placeholder={"https://example.com\nhttps://*.example.com"}
                         value={value.origins}
                         onChange={(e) => onChange({origins: e.target.value})}
                         data-testid="agent-embed-origins"
                     />
-                    {error ? (
-                        <span
-                            role="alert"
-                            className="text-label text-destructive"
-                            data-testid="agent-embed-origins-error"
-                        >
-                            {error}
-                        </span>
-                    ) : (
-                        <span className="text-label text-muted-foreground">
-                            {t("publish.domainsHint")}
-                        </span>
-                    )}
-                </>
+                </Field>
             ) : null}
-        </div>
+        </>
     )
 }

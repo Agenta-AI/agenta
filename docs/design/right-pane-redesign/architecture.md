@@ -203,7 +203,15 @@ All values come from the theme variables. Reduced motion keeps the opacity chang
 | Group or row height | 200ms; the caret turns 90 degrees |
 | Skeleton | Opacity 1 to 0.6 over 1.2s; crossfade to content 120ms |
 
+## Channels
+
+`useChannelPanel` (`@agenta/settings-ui`) keeps the stack of channel views and gives the host the
+path, the actions and the ··· rows. A view sets them with `useChannelViewChrome`; a level inside a
+view (a connect step, Advanced, Add channels) is its `step`. The agent's Channels tab and page draw
+them with `PaneInnerView`; Settings > Channels and the agent overview draw them in a sheet.
+`connect/` has one file per platform, `manage/` one file per section and one hook per kind of state.
+
 ## Not in this change
 
-The content of the Channels tab and of the Files pane has its own board pages. Both are shown by
-the new shell; their bodies do not change. The abandoned `/m` pages are not touched.
+The content of the Files pane has its own board page. The new shell shows it; its body does not
+change. The abandoned `/m` pages are not touched.

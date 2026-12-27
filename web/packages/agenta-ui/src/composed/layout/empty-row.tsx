@@ -3,6 +3,8 @@ import type {ReactNode} from "react"
 import {useT} from "@agenta/i18n"
 import uiControlsCatalog from "@agenta/i18n/catalogs/ui.controls"
 
+import {ClearSearchButton} from "../controls/clear-search-button"
+
 import {PART} from "./part-metrics"
 
 export interface EmptyRowProps {
@@ -11,10 +13,12 @@ export interface EmptyRowProps {
     children: string
     /** A docs page, as a link after the line. */
     docsHref?: string
+    /** The line is about a search that found nothing: a Clear at its end. */
+    onClearSearch?: () => void
 }
 
-/** An empty section: one line of help on a muted block. By type it has no button. */
-export function EmptyRow({icon, children, docsHref}: EmptyRowProps) {
+/** An empty section: one line of help on a muted block. By type its only button is Clear. */
+export function EmptyRow({icon, children, docsHref, onClearSearch}: EmptyRowProps) {
     const t = useT(uiControlsCatalog)
     return (
         <div
@@ -45,6 +49,7 @@ export function EmptyRow({icon, children, docsHref}: EmptyRowProps) {
                     </>
                 ) : null}
             </span>
+            {onClearSearch ? <ClearSearchButton variant="ghost" onClear={onClearSearch} /> : null}
         </div>
     )
 }

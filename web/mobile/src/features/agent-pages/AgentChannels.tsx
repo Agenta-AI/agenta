@@ -7,20 +7,18 @@ import {useAgentPublishViews} from "../agents/useAgentPublishViews"
 
 /**
  * The Channels view of one agent, connected to its channels. The Channels page and the Channels
- * tab of the agent's right panel both mount it, inside a `PaneRoot`. API and Embed open the same views as Publish.
+ * tab of the agent's right panel both mount it, inside a `PaneRoot`. API and Embed
+ * open the same views as Publish.
  */
 export const AgentChannels = ({
     agentId,
     workspaceId,
     projectId,
-    page = false,
     onOpenViewChange,
 }: {
     agentId: string
     workspaceId: string
     projectId: string
-    /** The Channels page. */
-    page?: boolean
     /** A channel view opened or closed in place of the list. */
     onOpenViewChange?: (open: boolean) => void
 }) => {
@@ -45,7 +43,6 @@ export const AgentChannels = ({
             api={api}
             embed={embed}
             embedNames={embeds.data?.map(({name}) => name)}
-            page={page}
             onOpenViewChange={onOpenViewChange}
         />
     )
