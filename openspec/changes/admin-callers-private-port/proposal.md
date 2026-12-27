@@ -7,8 +7,9 @@ can stop serving these routes only after they move.
 
 The refresh routes use the server clock and accept one refresh per minute.
 
-This change is release two of three. After it, nothing of ours needs `AGENTA_AUTH_KEY` on the
-public port.
+This change is the first of four steps. After it, nothing of ours needs `AGENTA_AUTH_KEY` on the
+public port. The next two steps give the signing of run tokens to a key of its own, and the last
+step removes `AGENTA_AUTH_KEY`.
 
 ## What Changes
 
