@@ -212,7 +212,7 @@ class ListenerDispatchMiddleware:
     With `AGENTA_API_PRIVATE_ROUTES_ON_PUBLIC_PORT_ENABLED` (test stacks only), a
     request on the public port for an admin path that carries a key of the private
     port also goes to the private app. Any other request there stays with the public
-    app, so callers that still send `AGENTA_AUTH_KEY` keep working.
+    app, which answers 404 for an admin path.
     """
 
     def __init__(self, app: ASGIApp, private_app: ASGIApp):

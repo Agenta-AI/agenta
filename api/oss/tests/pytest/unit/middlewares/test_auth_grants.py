@@ -41,7 +41,6 @@ class _RecordingLog:
 def _log(monkeypatch):
     recorder = _RecordingLog()
     monkeypatch.setattr(auth, "log", recorder)
-    monkeypatch.setattr(auth, "_SECRET_KEY", SECRET_KEY)
     monkeypatch.setattr(auth, "_SECRET_TOKEN_KEY", SECRET_KEY)
     return recorder
 
@@ -152,6 +151,7 @@ async def test_unknown_grant_is_rejected_at_consumption(log):
         },
         key=SECRET_KEY,
         algorithm="HS256",
+        headers={"kid": "secret-token-1"},
     )
 
     with pytest.raises(UnauthorizedException) as rejected:
@@ -190,6 +190,7 @@ async def test_forged_grants_on_a_foreign_signed_token_are_rejected(log):
         },
         key="some-other-key-entirely-not-ours!",
         algorithm="HS256",
+        headers={"kid": "secret-token-1"},
     )
 
     # The concrete rejection, not any failure: a signature check that broke into an

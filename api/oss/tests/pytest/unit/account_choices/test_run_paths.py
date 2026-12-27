@@ -51,7 +51,6 @@ def _request() -> Request:
 
 @pytest.fixture
 def signing_key(monkeypatch):
-    monkeypatch.setattr(auth, "_SECRET_KEY", SECRET_KEY)
     monkeypatch.setattr(auth, "_SECRET_TOKEN_KEY", SECRET_KEY)
 
 
@@ -109,7 +108,9 @@ async def test_a_token_with_a_malformed_claim_is_refused(signing_key):
         token, SECRET_KEY, algorithms=["HS256"], options={"verify_exp": False}
     )
     payload["run_accounts"] = [{"item_key": GMAIL, "secret_id": "not-an-id"}]
-    forged = encode(payload, SECRET_KEY, algorithm="HS256")
+    forged = encode(
+        payload, SECRET_KEY, algorithm="HS256", headers={"kid": "secret-token-1"}
+    )
     with pytest.raises(Exception):
         await auth.verify_secret_token(request=_request(), secret_token=forged)
 

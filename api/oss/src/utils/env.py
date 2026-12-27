@@ -1,5 +1,4 @@
 import os
-import hashlib
 import warnings
 from typing import List, Literal, Optional
 from uuid import getnode
@@ -1201,6 +1200,7 @@ class AgentaConfig(BaseModel):
     # reach it, but that comes from the Host header, which the caller sets.
     app_origins: list[str] = _load_csv_env_list("AGENTA_APP_ORIGINS")
 
+    # Replaced by the keys below. Read only to refuse the start while it is still set.
     auth_key: str = os.getenv("AGENTA_AUTH_KEY") or ""
     crypt_key: str = os.getenv("AGENTA_CRYPT_KEY") or ""
     # The two keys of the private port. The admin key opens the admin routes (accounts,
@@ -1209,9 +1209,8 @@ class AgentaConfig(BaseModel):
     # hold the maintenance key.
     admin_key: str = os.getenv("AGENTA_ADMIN_KEY") or ""
     maintenance_key: str = os.getenv("AGENTA_MAINTENANCE_KEY") or ""
-    # Signs the first token of each run, with the key id `secret-token-1`, and verifies the
-    # tokens that name it. Required, and held by the API and the two workers only.
-    # `auth_key` signs and verifies only the runs that started before it.
+    # Signs and verifies the secret tokens, with the key id `secret-token-1`. Required, and
+    # held by the API and the two workers only.
     secret_token_key: str = os.getenv("AGENTA_SECRET_TOKEN_KEY") or ""
     # Shared secret that proves a caller IS the platform runtime (the workflow service),
     # as opposed to a browser or an ApiKey holder reaching the same public route. Only a
@@ -2379,25 +2378,6 @@ class PostgresConfig(BaseModel):
     )
     uri_supertokens: str = os.getenv("POSTGRES_URI_SUPERTOKENS") or (
         f"postgresql://{_user_q}:{_password_q}@{host}:5432/{db_prefix}_supertokens"
-    )
-
-    # Stable signed-64-bit advisory-lock key for this deployment. We mix
-    # AGENTA_AUTH_KEY with the core Postgres URI so two deployments that
-    # both forget to set AGENTA_AUTH_KEY (and thus share the literal
-    # "replace-me" fallback) still get distinct keys as long as they point
-    # at different databases.
-    advisory_lock: int = int.from_bytes(
-        hashlib.blake2b(
-            b"|".join(
-                (
-                    (os.getenv("AGENTA_AUTH_KEY") or "replace-me").encode(),
-                    uri_core.encode(),
-                )
-            ),
-            digest_size=8,
-        ).digest(),
-        "big",
-        signed=True,
     )
 
     model_config = ConfigDict(extra="ignore")

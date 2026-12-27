@@ -1,13 +1,12 @@
 from typing import Optional
 from uuid import UUID
 
-from fastapi import Depends, FastAPI
+from fastapi import FastAPI
 from fastapi.openapi.utils import get_openapi
 
 from oss.src.utils.env import env
 from oss.src.core.cost_limits.service import cost_limits_enabled
 from oss.src.utils.logging import get_module_logger
-from oss.src.middlewares.auth import require_admin
 from oss.src.middlewares.private_port import PrivateApp
 
 from oss.src.dbs.postgres.shared.engine import (
@@ -226,14 +225,6 @@ def extend_main(app: FastAPI):
         tags=["Billing"],
     )
 
-    app.include_router(
-        router=billing_router.admin_router,
-        prefix="/admin/billing",
-        dependencies=[Depends(require_admin)],
-        tags=["Admin"],
-        include_in_schema=False,
-    )
-
     # Served while either the wallet or the cost limits are on. With both off there is no
     # limit to apply: the runner gets a 404 and runs the turn.
     if env.wallets.enabled or cost_limits_enabled():
@@ -243,14 +234,6 @@ def extend_main(app: FastAPI):
             tags=["Wallets"],
         )
 
-    app.include_router(
-        router=billing_router.maintenance_router,
-        prefix="/admin/billing",
-        dependencies=[Depends(require_admin)],
-        tags=["Admin"],
-        include_in_schema=False,
-    )
-
     # Absent, not refused, while the wallet is off: every route here is then a 404.
     if env.wallets.enabled:
         app.include_router(
@@ -258,30 +241,6 @@ def extend_main(app: FastAPI):
             prefix="/wallets",
             tags=["Wallets"],
         )
-
-    app.include_router(
-        router=spans_retention_router.maintenance_router,
-        prefix="/admin/spans",
-        dependencies=[Depends(require_admin)],
-        tags=["Admin"],
-        include_in_schema=False,
-    )
-
-    app.include_router(
-        router=events_retention_router.maintenance_router,
-        prefix="/admin/events",
-        dependencies=[Depends(require_admin)],
-        tags=["Admin"],
-        include_in_schema=False,
-    )
-
-    app.include_router(
-        router=records_retention_router.maintenance_router,
-        prefix="/admin/records",
-        dependencies=[Depends(require_admin)],
-        tags=["Admin"],
-        include_in_schema=False,
-    )
 
     app.include_router(
         router=events_router.router,

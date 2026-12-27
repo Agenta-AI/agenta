@@ -266,11 +266,43 @@ def _weak_key_problem(value: str) -> Optional[str]:
 
 def _shared_platform_keys() -> dict[str, Optional[str]]:
     return {
-        "AGENTA_AUTH_KEY": env.agenta.auth_key,
         "AGENTA_CRYPT_KEY": env.agenta.crypt_key,
         "AGENTA_SERVICES_INTERNAL_KEY": env.agenta.services_internal_key,
         "AGENTA_RUNNER_TOKEN": env.runner.token,
     }
+
+
+def _refuse_auth_key():
+    """Stop startup while the removed AGENTA_AUTH_KEY is still set. The message names the
+    new keys that hold the same value, never a value."""
+    auth_key = env.agenta.auth_key.strip()
+    if not auth_key:
+        return
+
+    # Not AGENTA_CRYPT_KEY: a new value there makes the stored secrets unreadable.
+    new_keys = {
+        "AGENTA_ADMIN_KEY": env.agenta.admin_key,
+        "AGENTA_MAINTENANCE_KEY": env.agenta.maintenance_key,
+        "AGENTA_SECRET_TOKEN_KEY": env.agenta.secret_token_key,
+    }
+    reused = [
+        name
+        for name, value in new_keys.items()
+        if not is_unconfigured_key(value) and value.strip() == auth_key
+    ]
+    raise RuntimeError(
+        "AGENTA_AUTH_KEY is set, but Agenta no longer uses it. Remove it from the "
+        "configuration of the API and of both workers, then start again. The admin and "
+        "maintenance routes are on the private port (8001 by default): scripts that sent "
+        "AGENTA_AUTH_KEY must call that port with AGENTA_ADMIN_KEY or "
+        "AGENTA_MAINTENANCE_KEY."
+        + (
+            f" {' and '.join(reused)} must not keep the value of AGENTA_AUTH_KEY: create "
+            "a new value for each with `openssl rand -hex 32`."
+            if reused
+            else ""
+        )
+    )
 
 
 def validate_private_port_keys():
@@ -473,26 +505,13 @@ def validate_required_env_vars():
     Uses the resolved values from the structured env object (not raw os.getenv),
     so defaults/fallbacks defined in config classes are honored.
     """
-    invalid_keys = [
-        name
-        for name, value in (
-            ("AGENTA_AUTH_KEY", env.agenta.auth_key),
-            ("AGENTA_CRYPT_KEY", env.agenta.crypt_key),
-        )
-        if is_unconfigured_key(value)
-    ]
+    _refuse_auth_key()
 
-    if invalid_keys:
-        names = " and ".join(invalid_keys)
-        verb = "is" if len(invalid_keys) == 1 else "are"
-        noun = "value" if len(invalid_keys) == 1 else "distinct values"
+    if is_unconfigured_key(env.agenta.crypt_key):
         raise RuntimeError(
-            f"{names} {verb} required and must not use the placeholder (`{PLACEHOLDER_KEY}`). "
-            "AGENTA_AUTH_KEY protects admin endpoints and signs the internal tokens of runs "
-            "that started before the upgrade to AGENTA_SECRET_TOKEN_KEY; "
-            "AGENTA_CRYPT_KEY encrypts stored secrets. "
-            f"Set {names} to strong {noun} before starting Agenta, "
-            "for example generated with `openssl rand -hex 32`."
+            "AGENTA_CRYPT_KEY is required and must not use the placeholder "
+            f"(`{PLACEHOLDER_KEY}`). It encrypts stored secrets. Set it to a strong value "
+            "before starting Agenta, for example generated with `openssl rand -hex 32`."
         )
 
     _validate_secret_token_key()

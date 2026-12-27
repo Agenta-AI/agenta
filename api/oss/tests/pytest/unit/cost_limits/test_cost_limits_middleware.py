@@ -42,7 +42,6 @@ def _app(calls: list[str]) -> FastAPI:
     async def fake_auth(request: Request, call_next):
         request.state.user_id = request.headers.get("x-user")
         request.state.organization_id = request.headers.get("x-organization")
-        request.state.admin = request.headers.get("x-admin") == "1"
         return await call_next(request)
 
     return app
@@ -61,7 +60,7 @@ def limited(monkeypatch):
         )
 
 
-async def _post(app, path, *, user, organization=ORGANIZATION_ID, admin=False):
+async def _post(app, path, *, user, organization=ORGANIZATION_ID):
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app, root_path="/api"),
         base_url="http://test",
@@ -71,7 +70,6 @@ async def _post(app, path, *, user, organization=ORGANIZATION_ID, admin=False):
             headers={
                 "x-user": str(user),
                 "x-organization": str(organization),
-                "x-admin": "1" if admin else "0",
             },
         )
 
@@ -124,16 +122,6 @@ async def test_a_route_that_costs_nothing_is_not_counted(limited):
 
     for _ in range(5):
         assert (await _post(app, "/api/workflows/query", user=user)).status_code == 200
-
-
-async def test_the_admin_key_is_not_counted(limited):
-    calls: list[str] = []
-    app = _app(calls)
-    user = uuid4()
-
-    for _ in range(5):
-        response = await _post(app, "/api/tools/call", user=user, admin=True)
-        assert response.status_code == 200
 
 
 async def test_a_store_that_does_not_answer_gets_503(limited, monkeypatch):

@@ -420,7 +420,6 @@ SECRET_KEY = "unit-test-secret-key-with-32-bytes"
 def _token_client(monkeypatch):
     """Same router harness, but the principal comes from a REAL `Secret` token run
     through the real `verify_secret_token` — nothing injects `token_grants` directly."""
-    monkeypatch.setattr(auth_module, "_SECRET_KEY", SECRET_KEY)
     monkeypatch.setattr(auth_module, "_SECRET_TOKEN_KEY", SECRET_KEY)
 
     dao = _FakeSecretsDAO()
@@ -516,8 +515,9 @@ async def test_expired_granted_token_is_rejected(token_client):
                 (datetime.now(timezone.utc) - timedelta(seconds=60)).timestamp()
             ),
         },
-        key=auth_module._SECRET_KEY,
+        key=auth_module._SECRET_TOKEN_KEY,
         algorithm="HS256",
+        headers={"kid": "secret-token-1"},
     )
 
     response = token_client.get("/secrets/", headers=_auth(expired))

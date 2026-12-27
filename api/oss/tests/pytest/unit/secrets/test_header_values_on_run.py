@@ -162,7 +162,6 @@ class _Platform:
         self.service.ensure_static_agent_drive = AsyncMock()
         self.service.resolve_agent_artifact_id = AsyncMock(return_value=self.agent_id)
 
-        monkeypatch.setattr(auth, "_SECRET_KEY", "unit-test-secret-key-with-32-bytes")
         monkeypatch.setattr(
             auth, "_SECRET_TOKEN_KEY", "unit-test-secret-key-with-32-bytes"
         )

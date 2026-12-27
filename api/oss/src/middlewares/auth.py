@@ -91,7 +91,6 @@ log = get_module_logger(__name__)
 _BEARER_TOKEN_PREFIX = "Bearer "
 _APIKEY_TOKEN_PREFIX = "ApiKey "
 _SECRET_TOKEN_PREFIX = "Secret "
-_ACCESS_TOKEN_PREFIX = "Access "
 
 _ALLOWED_TOKENS = (
     _BEARER_TOKEN_PREFIX,
@@ -256,10 +255,8 @@ _INVITATION_POLICY_ROUTE_RE = re.compile(
     _INVITE_ROUTE_PREFIX + r"(?:/accept|/resend)?/?$"
 )
 
-_SECRET_KEY = env.agenta.auth_key
 _SECRET_TOKEN_KEY = env.agenta.secret_token_key
-# The key id (`kid`) in the header of a token signed with AGENTA_SECRET_TOKEN_KEY. A token
-# without a key id is signed with AGENTA_AUTH_KEY.
+# The key id (`kid`) in the header of a token signed with AGENTA_SECRET_TOKEN_KEY.
 _SECRET_TOKEN_KEY_ID = "secret-token-1"
 _SECRET_EXP = 15 * 60  # 15 minutes
 # Signer and verifier can be different replicas with drifting clocks, and `iat` makes PyJWT
@@ -268,16 +265,9 @@ _SECRET_LEEWAY = 30  # seconds
 _RUN_CONFIGURATION_DIGEST_RE = re.compile(r"[0-9a-f]{64}")
 
 
-def _configured_secret_key() -> Optional[str]:
-    """Return the configured auth key, or None when unset or still the placeholder."""
-    if is_unconfigured_key(_SECRET_KEY):
-        return None
-    return _SECRET_KEY
-
-
-def _secret_token_keys() -> Dict[Optional[str], str]:
-    """The key of each key id. `None` is a token without a key id."""
-    return {None: _SECRET_KEY, _SECRET_TOKEN_KEY_ID: _SECRET_TOKEN_KEY}
+def _secret_token_keys() -> Dict[str, str]:
+    """The key of each key id."""
+    return {_SECRET_TOKEN_KEY_ID: _SECRET_TOKEN_KEY}
 
 
 class _SigningKeyUnavailable(DecodeError):
@@ -293,11 +283,13 @@ def _verification_key(secret_token: str) -> str:
     """The one key that may verify this token, chosen by the key id in its header.
 
     The header is not verified here: it only selects the key, and the signature must then
-    match that key. Raises `_SigningKeyUnavailable`, a `DecodeError`, for a key id that is
-    not in the table and for a key that is not configured.
+    match that key. Raises `_SigningKeyUnavailable`, a `DecodeError`, for a token without a
+    key id, for a key id that is not in the table and for a key that is not configured.
     """
     # PyJWT refuses a `kid` that is not a string, so `None` means that there is none.
     key_id = get_unverified_header(secret_token).get("kid")
+    if key_id is None:
+        raise _SigningKeyUnavailable("signing_key_id_missing")
     keys = _secret_token_keys()
     if key_id not in keys:
         raise _SigningKeyUnavailable("signing_key_id_unknown")
@@ -612,11 +604,7 @@ def _build_auth_context_from_state(request: Request) -> Optional[AuthContext]:
     helpers populated it.
 
     Returns `None` for paths that did not authenticate (public endpoints,
-    early auth failures, admin/Access endpoints).
-
-    Admin/Access requests intentionally do NOT produce an `AuthContext` —
-    they have no tenant scope and don't call into entitlements. They're
-    gated by `request.state.admin` checks at the endpoint instead.
+    early auth failures).
 
     For ApiKey / Secret / Bearer paths, the three scope fields (organization, project,
     user) plus `request.state.credentials` (`"<Scheme> <token>"`) are populated.
@@ -624,9 +612,6 @@ def _build_auth_context_from_state(request: Request) -> Optional[AuthContext]:
     rather than half-populate the context.
     """
     state = request.state
-
-    if getattr(state, "admin", False):
-        return None
 
     organization_id = getattr(state, "organization_id", None)
     project_id = getattr(state, "project_id", None)
@@ -908,25 +893,9 @@ async def _check_authentication_token(request: Request):
             return
 
         if _ADMIN_ENDPOINT_IDENTIFIER in request.url.path:
-            # An admin authentication failure answers the standard 404 of a path no
-            # route claims.
-            try:
-                auth_header = _credentials_header(request)
-
-                if not auth_header:
-                    raise UnauthorizedException()
-
-                if not auth_header.startswith(_ACCESS_TOKEN_PREFIX):
-                    raise UnauthorizedException()
-
-                access_token = auth_header[len(_ACCESS_TOKEN_PREFIX) :]
-
-                return await verify_access_token(
-                    request=request,
-                    access_token=access_token,
-                )
-            except Exception as exc:
-                raise _refuse_admin(request, "admin_credential_invalid") from exc
+            # Only the private port serves these paths. Refused before the credential is
+            # read, so an admin key sent here never counts as a refused API key.
+            raise _refuse_admin(request, "admin_path_on_public_port")
 
         auth_header = _credentials_header(request)
         supertokens_access_token = request.cookies.get("sAccessToken")
@@ -998,32 +967,6 @@ async def _check_authentication_token(request: Request):
         raise UnauthorizedException() from exc
 
 
-async def verify_access_token(
-    request: Request,
-    access_token: str,
-):
-    try:
-        expected = _configured_secret_key()
-        if not expected:
-            raise UnauthorizedException()
-
-        if not isinstance(access_token, str) or not hmac.compare_digest(
-            access_token.encode("utf-8"),
-            expected.encode("utf-8"),
-        ):
-            raise UnauthorizedException()
-
-        request.state.admin = True
-
-        return
-
-    except UnauthorizedException as exc:
-        raise exc
-
-    except Exception as exc:  # pylint: disable=bare-except
-        raise UnauthorizedException() from exc
-
-
 def _refuse_admin(request: Request, reason: str) -> HTTPException:
     """Log a refused admin call and return the standard 404 of a path no route claims."""
 
@@ -1032,23 +975,9 @@ def _refuse_admin(request: Request, reason: str) -> HTTPException:
         method=request.method,
         reason=reason,
     )
-    # The access line names the refusal by its cause, not by the 404 it answers. Set
-    # here and not through `_refuse`: the check of the route itself (`require_admin`)
-    # runs after the middleware passed the request, and it is still a refusal.
-    if getattr(request.state, "refusal_reason", None) is None:
-        request.state.refusal_reason = RefusalReason.INVALID_CREDENTIAL
+    # The access line names the refusal by its cause, not by the 404 it answers.
+    request.state.refusal_reason = RefusalReason.INVALID_CREDENTIAL
     return HTTPException(status_code=404, detail="Not Found")
-
-
-async def require_admin(request: Request) -> None:
-    """Route dependency of every admin router: the request must carry the admin key.
-
-    `auth_middleware` already checks the key for `/admin/` paths. This check stays with
-    the routes, so an admin handler refuses even when its path and the middleware's path
-    test disagree. It answers the same 404 as the middleware.
-    """
-    if getattr(request.state, "admin", False) is not True:
-        raise _refuse_admin(request, "admin_state_missing")
 
 
 async def resolve_session_user_id(request: Request) -> Optional[UUID]:
@@ -2098,7 +2027,7 @@ def _expired_seconds_ago(secret_token: str) -> Optional[int]:
 
 
 class RunCredentialDeadlineReached(UnauthorizedException):
-    """The signer refused to issue a credential past the run deadline."""
+    """The signer refused to issue a credential for a run that has ended."""
 
 
 async def sign_secret_token(
@@ -2129,9 +2058,9 @@ async def sign_secret_token(
     plus `AGENTA_RUN_CREDENTIAL_DEADLINE_SECONDS`, and AGENTA_SECRET_TOKEN_KEY signs it. A
     caller that signs from a run credential (a renewal, a gateway credential, a child run)
     passes `run_deadline_of_request(request)`, so the deadline never moves and the run
-    keeps its key. A run that AGENTA_AUTH_KEY signed stays on that key. The token never
-    expires after its deadline, and a token whose deadline has passed is not signed: the
-    caller gets 401 `expired_signature`.
+    keeps its key. The token never expires after its deadline. A token whose deadline has
+    passed, or whose run has no key id, is not signed: the caller gets 401
+    `expired_signature`.
 
     `run_accounts` is the run's `run_accounts` claim (the ready accounts of its "user"
     items, by id), written only when set. It is not an envelope claim.
@@ -2191,12 +2120,16 @@ async def sign_secret_token(
             "A secret token needs a RunDeadline, or None for a first mint."
         )
     _run_deadline_at = run_deadline.at
-    if _run_deadline_at <= _issued_at:
+    # A stored run without a key id started before key ids existed, and no key signs for it.
+    _key_id_missing = run_deadline.signing_key_id is None
+    if _key_id_missing or _run_deadline_at <= _issued_at:
         # The verifier already refuses a run credential at its deadline. The signer does
         # not rely on it: whoever reaches it with a deadline that has passed gets no token.
         log.warn(
             "[auth] secret token not signed",
-            reason="run_credential_deadline_reached",
+            reason="signing_key_id_missing"
+            if _key_id_missing
+            else "run_credential_deadline_reached",
             organization_id=str(organization_id),
             project_id=str(project_id),
             user_id=str(user_id),
@@ -2270,9 +2203,7 @@ async def sign_secret_token(
             payload=auth_context,
             key=secret_key,
             algorithm="HS256",
-            headers={"kid": run_deadline.signing_key_id}
-            if run_deadline.signing_key_id
-            else None,
+            headers={"kid": run_deadline.signing_key_id},
         )
 
         return secret_token
@@ -2289,12 +2220,8 @@ async def _check_organization_policy(request: Request):
     is allowed by the organization's policy flags.
 
     Skips policy checks for:
-    - Admin endpoints (using ACCESS_TOKEN)
     - Invitation-related routes to allow users to accept invitations
     """
-    if hasattr(request.state, "admin") and request.state.admin:
-        return
-
     # Skip policy check for invitation routes
     # Users must be able to accept invitations regardless of org auth policies
     if _INVITATION_POLICY_ROUTE_RE.match(request.url.path):

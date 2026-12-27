@@ -33,7 +33,6 @@ def _request() -> Request:
 
 @pytest.fixture(autouse=True)
 def signing_key(monkeypatch):
-    monkeypatch.setattr(auth, "_SECRET_KEY", SECRET_KEY)
     monkeypatch.setattr(auth, "_SECRET_TOKEN_KEY", SECRET_KEY)
 
 
@@ -86,7 +85,9 @@ async def test_a_malformed_claim_refuses_the_credential():
         token, SECRET_KEY, algorithms=["HS256"], options={"verify_exp": False}
     )
     payload["run_agent_id"] = "not-an-id"
-    forged = encode(payload, SECRET_KEY, algorithm="HS256")
+    forged = encode(
+        payload, SECRET_KEY, algorithm="HS256", headers={"kid": "secret-token-1"}
+    )
     with pytest.raises(Exception):
         await auth.verify_secret_token(request=_request(), secret_token=forged)
 

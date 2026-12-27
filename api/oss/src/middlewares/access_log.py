@@ -111,10 +111,6 @@ def credential_fields(state: Mapping[str, Any]):
     """(credential kind, credential id) from the request state that auth and the embed
     routes write after they accept a credential."""
 
-    # `AGENTA_AUTH_KEY` on the public port. `admin` names only the admin key.
-    if state.get("admin"):
-        return "auth_key", None
-
     kind = state.get("credential_kind")
     # The two keys of the private port.
     if kind == RequestCredentialKind.ADMIN:

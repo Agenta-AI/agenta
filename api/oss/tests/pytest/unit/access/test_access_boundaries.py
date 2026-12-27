@@ -16,12 +16,10 @@ import pytest
 
 import oss.src.core.access.service as access_module
 from oss.src.core.access.context import (
-    get_request_access,
     reset_request_access,
     set_request_access,
 )
 from oss.src.core.access.permissions.types import Permission
-from oss.src.middlewares import auth as auth_module
 from oss.tests.pytest.utils.principals import (
     AllowingAccessService,
     make_envelope,
@@ -56,15 +54,6 @@ def test_mcp_connect_callback_checks_the_attempt_user_without_request_access():
     assert not _calls_wrapper(callback)
     assert "check_human(" in _source(callback)
     assert "attempt.user_id" in _source(callback)
-
-
-async def test_admin_access_token_request_sets_no_request_access(monkeypatch):
-    monkeypatch.setattr(auth_module, "_SECRET_KEY", "admin-secret")
-    request = SimpleNamespace(state=SimpleNamespace())
-    await auth_module.verify_access_token(request, "admin-secret")
-    assert request.state.admin is True
-    assert auth_module._build_request_access_from_state(request) is None
-    assert get_request_access() is None
 
 
 def test_tools_connection_callback_does_not_call_the_wrapper():

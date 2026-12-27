@@ -5,7 +5,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import agenta as ag
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from supertokens_python import get_all_cors_headers as get_all_supertokens_cors_headers
 from supertokens_python.framework.fastapi import (
@@ -50,7 +50,7 @@ from oss.databases.postgres.migrations.tracing.utils import (
     check_for_new_migrations as check_for_new_tracing_migrations,
 )
 
-from oss.src.middlewares.auth import auth_middleware, require_admin
+from oss.src.middlewares.auth import auth_middleware
 from oss.src.middlewares.analytics import analytics_middleware
 from oss.src.middlewares.access_log import AccessLogMiddleware
 from oss.src.middlewares.gzip import ConditionalGZipMiddleware
@@ -2313,14 +2313,6 @@ app.include_router(
 )
 
 app.include_router(
-    router=triggers.maintenance_router,
-    prefix="/admin/triggers",
-    dependencies=[Depends(require_admin)],
-    tags=["Triggers", "Admin"],
-    include_in_schema=False,
-)
-
-app.include_router(
     router=gateway_credentials_router.router,
     prefix="/gateways",
     tags=["Gateway"],
@@ -2350,13 +2342,6 @@ app.include_router(
     prefix="/gateways/mcps",
     include_in_schema=False,
 )
-app.include_router(
-    router=mcp_gateway_router.maintenance_router,
-    prefix="/admin/gateways",
-    dependencies=[Depends(require_admin)],
-    tags=["Gateway: MCP", "Admin"],
-    include_in_schema=False,
-)
 
 app.include_router(
     router=sessions.interactions.router,
@@ -2365,28 +2350,12 @@ app.include_router(
 )
 
 
-app.include_router(
-    router=evaluations.maintenance_router,
-    prefix="/admin/evaluations",
-    dependencies=[Depends(require_admin)],
-    tags=["Evaluations", "Admin"],
-    include_in_schema=False,
-)
-
 telemetry = TelemetryRouter()
 
 app.include_router(
     router=telemetry.router,
     prefix="/instance",
     tags=["Instance"],
-)
-
-app.include_router(
-    router=telemetry.maintenance_router,
-    prefix="/admin/telemetry",
-    dependencies=[Depends(require_admin)],
-    tags=["Instance", "Admin"],
-    include_in_schema=False,
 )
 
 app.include_router(
@@ -2462,14 +2431,6 @@ app.include_router(
     router=sessions.feedback.router,
     prefix="/sessions",
     tags=["Sessions"],
-)
-
-app.include_router(
-    router=platform_admin_accounts.admin_router,
-    prefix="/admin",
-    dependencies=[Depends(require_admin)],
-    tags=["Admin"],
-    include_in_schema=False,
 )
 
 licenses = LicensesRouter()

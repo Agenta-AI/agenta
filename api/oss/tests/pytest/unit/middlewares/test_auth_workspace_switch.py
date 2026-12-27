@@ -244,7 +244,10 @@ async def test_auth_context_builds_without_a_workspace():
 
 def _decode(token):
     return jwt.decode(
-        token, auth._SECRET_KEY, algorithms=["HS256"], options={"verify_aud": False}
+        token,
+        auth._SECRET_TOKEN_KEY,
+        algorithms=["HS256"],
+        options={"verify_aud": False},
     )
 
 
@@ -253,7 +256,6 @@ async def test_sign_secret_token_claims_the_organization(monkeypatch):
 
     from oss.tests.pytest.utils.principals import make_envelope
 
-    monkeypatch.setattr(auth, "_SECRET_KEY", "unit-test-secret-key-with-32-bytes")
     monkeypatch.setattr(auth, "_SECRET_TOKEN_KEY", "unit-test-secret-key-with-32-bytes")
     assert "workspace_id" not in inspect.signature(auth.sign_secret_token).parameters
     organization_id, project_id = uuid4(), uuid4()
@@ -290,7 +292,6 @@ def test_every_run_credential_claims_the_organization():
 async def test_verify_secret_token_takes_the_organization_claim(monkeypatch):
     from oss.tests.pytest.utils.principals import make_envelope
 
-    monkeypatch.setattr(auth, "_SECRET_KEY", "unit-test-secret-key-with-32-bytes")
     monkeypatch.setattr(auth, "_SECRET_TOKEN_KEY", "unit-test-secret-key-with-32-bytes")
     organization_id, project_id, workspace_id = uuid4(), uuid4(), uuid4()
     # A step-1 token: the workspace claim is the legacy workspace id.
@@ -304,7 +305,12 @@ async def test_verify_secret_token_takes_the_organization_claim(monkeypatch):
         "exp": 2**31,
         **auth.envelope_to_claims(envelope=envelope),
     }
-    token = jwt.encode(claims, auth._SECRET_KEY, algorithm="HS256")
+    token = jwt.encode(
+        claims,
+        auth._SECRET_TOKEN_KEY,
+        algorithm="HS256",
+        headers={"kid": "secret-token-1"},
+    )
     request = _request()
     await auth.verify_secret_token(request=request, secret_token=token)
     assert request.state.workspace_id == request.state.organization_id

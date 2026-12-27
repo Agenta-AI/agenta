@@ -14,10 +14,9 @@ from pydantic import BaseModel, ConfigDict, Field
 # spawned via asyncio.create_task) via the typed getters below.
 #
 # `AuthContext` represents a tenant-bound caller — ApiKey or Secret
-# credentials, always with a fully-populated `AuthScope`. The admin/Access
-# path is intentionally NOT represented here: it carries no tenant, lives
-# on `request.state.admin`, and never calls into entitlements or other
-# scope-aware code.
+# credentials, always with a fully-populated `AuthScope`. The admin and
+# maintenance routes of the private port are intentionally NOT represented
+# here: they carry no tenant.
 #
 # Callers should NOT pass `Request` past the middleware boundary just to
 # read these values.

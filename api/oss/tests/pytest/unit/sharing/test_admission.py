@@ -345,9 +345,6 @@ async def test_admission_and_invoke_prelude_resolve_the_target_once(monkeypatch)
 
     register_allowing_access_service(monkeypatch)  # the prelude's acting user
     monkeypatch.setattr(
-        auth_module, "_SECRET_KEY", "unit-test-secret-key-with-32-bytes"
-    )
-    monkeypatch.setattr(
         auth_module, "_SECRET_TOKEN_KEY", "unit-test-secret-key-with-32-bytes"
     )
     organization_id = uuid4()

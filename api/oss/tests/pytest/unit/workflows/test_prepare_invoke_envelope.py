@@ -40,7 +40,6 @@ TOKEN_KEY = "unit-test-token-key-with-32-bytes-0"  # gitleaks:allow
 @pytest.fixture
 def prelude(monkeypatch):
     project_id, organization_id = uuid4(), uuid4()
-    monkeypatch.setattr(auth_module, "_SECRET_KEY", SECRET_KEY)
     monkeypatch.setattr(auth_module, "_SECRET_TOKEN_KEY", SECRET_KEY)
     monkeypatch.setattr(
         workflows_service_module,
@@ -583,10 +582,7 @@ async def test_prepare_invoke_starts_a_run_credential_deadline(prelude):
     )
 
 
-@pytest.mark.parametrize("key_id", [None, "secret-token-1"])
-async def test_prepare_invoke_keeps_the_deadline_and_key_of_a_parent_run(
-    prelude, key_id
-):
+async def test_prepare_invoke_keeps_the_deadline_of_a_parent_run(prelude):
     envelope = make_envelope(
         project_id=prelude.project_id, organization_id=prelude.organization_id
     )
@@ -595,11 +591,9 @@ async def test_prepare_invoke_keeps_the_deadline_and_key_of_a_parent_run(
         user_id=envelope.authority.principal.id,
         request=SimpleNamespace(session_id=None, meta={}),
         envelope=envelope,
-        run_deadline=RunDeadline(at=2_000_000_000, signing_key_id=key_id),
+        run_deadline=RunDeadline(at=2_000_000_000, signing_key_id="secret-token-1"),
     )
     assert _claims(credentials)["run_deadline_at"] == 2_000_000_000
-    header = get_unverified_header(credentials.removeprefix("Secret "))
-    assert header.get("kid") == key_id
 
 
 async def _resume_after_an_approval(prelude, **context) -> AsyncMock:
@@ -641,33 +635,37 @@ async def _resume_after_an_approval(prelude, **context) -> AsyncMock:
     return post
 
 
-@pytest.mark.parametrize(
-    ("key_id", "key"), [(None, SECRET_KEY), ("secret-token-1", TOKEN_KEY)]
-)
-async def test_a_resume_on_the_worker_keeps_the_deadline_and_key_of_the_parent_run(
-    prelude, monkeypatch, key_id, key
+async def test_a_resume_on_the_worker_keeps_the_deadline_of_the_parent_run(
+    prelude, monkeypatch
 ):
     monkeypatch.setattr(auth_module, "_SECRET_TOKEN_KEY", TOKEN_KEY)
 
     post = await _resume_after_an_approval(
         prelude,
         parent_run_deadline_at=2_000_000_000,
-        parent_run_signing_key_id=key_id,
+        parent_run_signing_key_id="secret-token-1",
     )
 
     credentials = post.await_args.kwargs["credentials"]
-    assert _claims(credentials, key=key)["run_deadline_at"] == 2_000_000_000
-    header = get_unverified_header(credentials.removeprefix("Secret "))
-    assert header.get("kid") == key_id
+    assert _claims(credentials, key=TOKEN_KEY)["run_deadline_at"] == 2_000_000_000
 
 
-@pytest.mark.parametrize("key_id", [None, "secret-token-1"])
-async def test_a_resume_on_the_worker_is_refused_after_the_parent_deadline(
-    prelude, key_id
+@pytest.mark.parametrize(
+    ("deadline_at", "key_id"),
+    [
+        (1, "secret-token-1"),
+        # A run that started before key ids: no key signs for it.
+        (2_000_000_000, None),
+    ],
+)
+async def test_a_resume_on_the_worker_is_refused_for_an_ended_parent_run(
+    prelude, deadline_at, key_id
 ):
     with pytest.raises(UnauthorizedException):
         await _resume_after_an_approval(
-            prelude, parent_run_deadline_at=1, parent_run_signing_key_id=key_id
+            prelude,
+            parent_run_deadline_at=deadline_at,
+            parent_run_signing_key_id=key_id,
         )
     prelude.service._post_service_json.assert_not_awaited()
 

@@ -122,8 +122,9 @@ class RunOrigin(str, Enum):
 
 class RunDeadline(BaseModel):
     """What every later credential of a run keeps from its first one: the moment the run
-    ends (Unix seconds), and the id of the key that signs it (None: AGENTA_AUTH_KEY). One
-    value, so that nobody can copy the deadline and lose the key.
+    ends (Unix seconds), and the id of the key that signs it. One value, so that nobody can
+    copy the deadline and lose the key. Without a key id, the run started before key ids
+    existed: nothing can sign for it any more, and it counts as ended.
 
     Where a caller passes `None` instead of a RunDeadline, it asks for a first mint: a new
     deadline, signed with AGENTA_SECRET_TOKEN_KEY. It never means "no deadline"."""

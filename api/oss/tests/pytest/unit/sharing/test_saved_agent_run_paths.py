@@ -180,7 +180,6 @@ class _Platform:
             access_service=access, workflows_service=self.service
         )
 
-        monkeypatch.setattr(auth, "_SECRET_KEY", "unit-test-secret-key-with-32-bytes")
         monkeypatch.setattr(
             auth, "_SECRET_TOKEN_KEY", "unit-test-secret-key-with-32-bytes"
         )

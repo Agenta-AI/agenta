@@ -49,7 +49,6 @@ class _RecordingLog:
 def _log(monkeypatch):
     recorder = _RecordingLog()
     monkeypatch.setattr(auth, "log", recorder)
-    monkeypatch.setattr(auth, "_SECRET_KEY", SECRET_KEY)
     monkeypatch.setattr(auth, "_SECRET_TOKEN_KEY", SECRET_KEY)
     return recorder
 
@@ -92,6 +91,7 @@ def _token(expires_in_seconds: int, issued_in_seconds: int = 0) -> str:
         },
         key=SECRET_KEY,
         algorithm="HS256",
+        headers={"kid": "secret-token-1"},
     )
 
 
@@ -236,57 +236,10 @@ def test_unauthorized_reason_reads_the_raiser_s_reason():
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(
-    ("configured_key", "presented_token"),
-    [
-        ("replace-me", "replace-me"),
-        (" replace-me ", " replace-me "),
-        (" replace-me ", "replace-me"),
-        ("", ""),
-        ("   ", "   "),
-    ],
-)
-async def test_verify_access_token_rejects_unset_or_placeholder_key(
-    monkeypatch, configured_key, presented_token
-):
-    monkeypatch.setattr(auth, "_SECRET_KEY", configured_key)
-    request = _request()
-
-    with pytest.raises(UnauthorizedException):
-        await auth.verify_access_token(request=request, access_token=presented_token)
-
-    assert not getattr(request.state, "admin", False)
-
-
-@pytest.mark.asyncio
-async def test_verify_access_token_accepts_matching_real_key_and_rejects_mismatch(
-    monkeypatch,
-):
-    monkeypatch.setattr(auth, "_SECRET_KEY", SECRET_KEY)
-
-    ok_request = _request()
-    await auth.verify_access_token(request=ok_request, access_token=SECRET_KEY)
-    assert ok_request.state.admin is True
-
-    bad_request = _request()
-    with pytest.raises(UnauthorizedException):
-        await auth.verify_access_token(request=bad_request, access_token="wrong-key")
-    assert not getattr(bad_request.state, "admin", False)
-
-    non_ascii_request = _request()
-    with pytest.raises(UnauthorizedException):
-        await auth.verify_access_token(
-            request=non_ascii_request, access_token="cl\u00e9"
-        )
-    assert not getattr(non_ascii_request.state, "admin", False)
-
-
-@pytest.mark.asyncio
 @pytest.mark.parametrize("bad_key", ["", "   ", "replace-me", " replace-me "])
 async def test_verify_secret_token_rejects_token_signed_with_placeholder_or_empty_key(
     monkeypatch, bad_key
 ):
-    monkeypatch.setattr(auth, "_SECRET_KEY", bad_key)
     monkeypatch.setattr(auth, "_SECRET_TOKEN_KEY", bad_key)
     now = datetime.now(timezone.utc)
     signing_key = bad_key if bad_key else SECRET_KEY
@@ -301,6 +254,7 @@ async def test_verify_secret_token_rejects_token_signed_with_placeholder_or_empt
         },
         key=signing_key,
         algorithm="HS256",
+        headers={"kid": "secret-token-1"},
     )
 
     with pytest.raises(UnauthorizedException):
@@ -310,7 +264,6 @@ async def test_verify_secret_token_rejects_token_signed_with_placeholder_or_empt
 @pytest.mark.asyncio
 @pytest.mark.parametrize("bad_key", ["", "   ", "replace-me", " replace-me "])
 async def test_sign_secret_token_refuses_placeholder_or_empty_key(monkeypatch, bad_key):
-    monkeypatch.setattr(auth, "_SECRET_KEY", bad_key)
     monkeypatch.setattr(auth, "_SECRET_TOKEN_KEY", bad_key)
 
     with pytest.raises(InternalServerErrorException):

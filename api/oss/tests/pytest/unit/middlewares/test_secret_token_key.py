@@ -1,7 +1,7 @@
 """Which key verifies a secret token.
 
-A token with the key id `secret-token-1` verifies only with AGENTA_SECRET_TOKEN_KEY. A
-token without a key id verifies only with AGENTA_AUTH_KEY. Everything else is refused.
+A token with the key id `secret-token-1` verifies only with AGENTA_SECRET_TOKEN_KEY.
+Everything else is refused, also a token without a key id.
 Every token here is a real JWT.
 """
 
@@ -20,7 +20,7 @@ from oss.src.middlewares import auth
 from oss.src.utils.exceptions import UnauthorizedException
 from oss.tests.pytest.utils.principals import envelope_for_claims
 
-AUTH_KEY = "unit-test-auth-key-with-32-bytes-00"  # gitleaks:allow
+OTHER_KEY = "unit-test-other-key-with-32-bytes-0"  # gitleaks:allow
 TOKEN_KEY = "unit-test-token-key-with-32-bytes-0"  # gitleaks:allow
 KEY_ID = "secret-token-1"
 
@@ -36,7 +36,6 @@ SCOPE = {
 
 @pytest.fixture(autouse=True)
 def _keys(monkeypatch):
-    monkeypatch.setattr(auth, "_SECRET_KEY", AUTH_KEY)
     monkeypatch.setattr(auth, "_SECRET_TOKEN_KEY", TOKEN_KEY)
 
 
@@ -94,11 +93,11 @@ async def _refused(token: str, path: str = "/otlp/v1/traces") -> None:
     assert not hasattr(request.state, "user_id")
 
 
-@pytest.mark.parametrize(("key", "kid"), [(AUTH_KEY, None), (TOKEN_KEY, KEY_ID)])
-async def test_a_token_verifies_with_the_key_that_its_key_id_names(key, kid):
+async def test_a_token_verifies_with_the_key_that_its_key_id_names():
     request = _request()
+    token = _token(TOKEN_KEY, kid=KEY_ID)
 
-    await auth.verify_secret_token(request=request, secret_token=_token(key, kid=kid))
+    await auth.verify_secret_token(request=request, secret_token=token)
 
     assert request.state.user_id == USER_ID
 
@@ -106,11 +105,12 @@ async def test_a_token_verifies_with_the_key_that_its_key_id_names(key, kid):
 @pytest.mark.parametrize(
     ("key", "kid"),
     [
-        (AUTH_KEY, KEY_ID),
+        (OTHER_KEY, KEY_ID),
+        (OTHER_KEY, None),
         (TOKEN_KEY, None),
-        (AUTH_KEY, "secret-token-2"),
+        (OTHER_KEY, "secret-token-2"),
         (TOKEN_KEY, "secret-token-2"),
-        (AUTH_KEY, ""),
+        (OTHER_KEY, ""),
         (TOKEN_KEY, KEY_ID.upper()),
     ],
 )
@@ -118,7 +118,7 @@ async def test_a_wrong_key_or_an_unknown_key_id_is_refused(key, kid):
     await _refused(_token(key, kid=kid))
 
 
-@pytest.mark.parametrize("key", [AUTH_KEY, TOKEN_KEY])
+@pytest.mark.parametrize("key", [OTHER_KEY, TOKEN_KEY])
 @pytest.mark.parametrize("kid", [None, 1, True, [KEY_ID], {"id": KEY_ID}])
 async def test_a_key_id_that_is_not_a_string_is_refused(key, kid):
     await _refused(_token_with_header(key, {"alg": "HS256", "typ": "JWT", "kid": kid}))
@@ -129,13 +129,14 @@ async def test_a_key_id_token_is_refused_while_the_key_is_not_set(monkeypatch, u
     monkeypatch.setattr(auth, "_SECRET_TOKEN_KEY", unset)
 
     await _refused(_token(TOKEN_KEY, kid=KEY_ID))
-    await _refused(_token(AUTH_KEY, kid=KEY_ID))
+    await _refused(_token(OTHER_KEY, kid=KEY_ID))
     await _refused(_token_with_header(unset, {"alg": "HS256", "kid": KEY_ID}))
 
 
 @pytest.mark.parametrize(
     ("token_key", "kid", "reason"),
     [
+        (TOKEN_KEY, None, "signing_key_id_missing"),
         (TOKEN_KEY, "caller-chosen-key-id", "signing_key_id_unknown"),
         ("", KEY_ID, "signing_key_not_configured"),
     ],
@@ -158,8 +159,7 @@ async def test_the_log_says_why_no_key_was_selected(
 @pytest.mark.parametrize(
     ("key", "kid", "algorithm", "reason"),
     [
-        (AUTH_KEY, KEY_ID, "HS256", "invalid_signature"),
-        (TOKEN_KEY, None, "HS256", "invalid_signature"),
+        (OTHER_KEY, KEY_ID, "HS256", "invalid_signature"),
         (TOKEN_KEY, KEY_ID, "HS512", "invalid_algorithm"),
         ("", KEY_ID, "none", "invalid_algorithm"),
     ],
@@ -184,7 +184,7 @@ async def test_the_log_warns_about_a_wrong_signature_or_algorithm(
     ("key", "kid", "algorithm"),
     [
         (TOKEN_KEY, "caller-chosen-key-id", "HS256"),
-        (AUTH_KEY, KEY_ID, "HS256"),
+        (OTHER_KEY, KEY_ID, "HS256"),
         (TOKEN_KEY, KEY_ID, "HS512"),
     ],
 )
@@ -207,30 +207,15 @@ async def test_the_path_cannot_add_a_field_to_the_warning(
     assert len(path) < 300
 
 
-async def test_a_token_without_a_key_id_still_works_while_the_key_is_not_set(
-    monkeypatch,
-):
-    monkeypatch.setattr(auth, "_SECRET_TOKEN_KEY", "")
-    request = _request()
-
-    await auth.verify_secret_token(request=request, secret_token=_token(AUTH_KEY))
-
-    assert request.state.user_id == USER_ID
-
-
-@pytest.mark.parametrize(("key", "kid"), [(AUTH_KEY, None), (TOKEN_KEY, KEY_ID)])
 @pytest.mark.parametrize("algorithm", ["HS384", "HS512", "none"])
-async def test_another_algorithm_is_refused(key, kid, algorithm):
-    await _refused(
-        _token("" if algorithm == "none" else key, kid=kid, algorithm=algorithm)
-    )
+async def test_another_algorithm_is_refused(algorithm):
+    key = "" if algorithm == "none" else TOKEN_KEY
+    await _refused(_token(key, kid=KEY_ID, algorithm=algorithm))
 
 
-@pytest.mark.parametrize(("key", "kid"), [(AUTH_KEY, None), (TOKEN_KEY, KEY_ID)])
-def test_the_claims_of_an_expired_token_follow_the_same_table(key, kid):
-    other = TOKEN_KEY if key == AUTH_KEY else AUTH_KEY
-    expired = _token(key, kid=kid, expires_in=-100)
-    forged = _token(other, kid=kid, expires_in=-100)
+def test_the_claims_of_an_expired_token_follow_the_same_table():
+    expired = _token(TOKEN_KEY, kid=KEY_ID, expires_in=-100)
+    forged = _token(OTHER_KEY, kid=KEY_ID, expires_in=-100)
 
     assert auth._signature_verified_claims(expired)["user_id"] == USER_ID
     assert auth._signature_verified_claims(forged) == {}
@@ -245,14 +230,3 @@ async def test_an_expired_key_id_token_reports_expired_signature():
         )
 
     assert raised.value.detail["reason"] == "expired_signature"
-
-
-async def test_the_secret_token_key_does_not_open_an_admin_route():
-    request = _request("/admin/simple/accounts/")
-
-    with pytest.raises(UnauthorizedException):
-        await auth.verify_access_token(request=request, access_token=TOKEN_KEY)
-    assert not getattr(request.state, "admin", False)
-
-    await auth.verify_access_token(request=request, access_token=AUTH_KEY)
-    assert request.state.admin is True

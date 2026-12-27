@@ -37,7 +37,6 @@ def _request() -> Request:
 
 @pytest.fixture(autouse=True)
 def signing_key(monkeypatch):
-    monkeypatch.setattr(auth, "_SECRET_KEY", SECRET_KEY)
     monkeypatch.setattr(auth, "_SECRET_TOKEN_KEY", SECRET_KEY)
 
 
@@ -80,13 +79,25 @@ async def test_a_malformed_claim_refuses_the_credential(value):
     payload = decode(await _token(DIGEST), SECRET_KEY, algorithms=["HS256"])
     payload["run_configuration_digest"] = value
     with pytest.raises(auth.UnauthorizedException):
-        await _verified(encode(payload, SECRET_KEY, algorithm="HS256"))
+        await _verified(
+            encode(
+                payload,
+                SECRET_KEY,
+                algorithm="HS256",
+                headers={"kid": "secret-token-1"},
+            )
+        )
 
 
 async def test_a_changed_claim_breaks_the_signature():
     payload = decode(await _token(DIGEST), SECRET_KEY, algorithms=["HS256"])
     payload["run_configuration_digest"] = OTHER
-    forged = encode(payload, "another-secret-key-with-32-bytes!", algorithm="HS256")
+    forged = encode(
+        payload,
+        "another-secret-key-with-32-bytes!",
+        algorithm="HS256",
+        headers={"kid": "secret-token-1"},
+    )
     with pytest.raises(auth.UnauthorizedException):
         await _verified(forged)
 
