@@ -98,6 +98,18 @@ export const pinnedSubtreeQueryOptions = (
 export const readAt = (read: {isPlaceholderData: boolean; dataUpdatedAt: number}) =>
     read.isPlaceholderData ? 0 : read.dataUpdatedAt
 
+const EMPTY_ROWS: readonly SessionStream[] = []
+
+/** Disabled queries retain cached rows. A failed refresh can still show the last good tree. */
+export const pinnedSubtreeState = (
+    query: Parameters<typeof readAt>[0] & {data?: SessionStream[]; isError: boolean},
+    enabled: boolean,
+) => ({
+    subtreeRows: enabled && query.data ? query.data : EMPTY_ROWS,
+    subtreeAt: enabled ? readAt(query) : 0,
+    subtreeFailed: enabled && query.isError && query.data === undefined,
+})
+
 /**
  * The rule every list that shows the pins' trees follows. `roots` (an agent's own pins, or all)
  * count only while still in `pinnedIds`. `subtree` is every row below a root, placed by the read

@@ -258,6 +258,18 @@ describe("a pinned session's tree in the main sidebar", () => {
         rail.unsubscribe()
     })
 
+    it("applies list filters to children when a stored pin no longer exists", async () => {
+        querySessions.mockImplementation(async (args) =>
+            (await serve(args)).filter((row) => row.session_id !== "pin-root"),
+        )
+        const rail = await mountRail(NARROW)
+        expect(subtreeCalls().length).toBeGreaterThan(0)
+        expect(rail.row("pin-root")).toBeUndefined()
+        expect(rail.row("child-old")).toBeUndefined()
+        expect(rail.row("grandchild")).toBeUndefined()
+        rail.unsubscribe()
+    })
+
     it("reads the tree by parent, with none of the filters", async () => {
         const rail = await mountRail(NARROW)
         const calls = subtreeCalls()

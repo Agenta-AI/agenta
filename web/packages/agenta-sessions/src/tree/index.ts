@@ -16,6 +16,7 @@ export {
     PINNED_SUBTREE_QUERY_KEY,
     pinnedSubtreeQueryOptions,
     pinnedSubtreeRows,
+    pinnedSubtreeState,
     readAt,
     splitPinnedSubtree,
 } from "./pinnedSubtree"

@@ -11,6 +11,7 @@ import {sessionRowVm, type SessionRowVm} from "../row/viewModel"
 import {
     pinnedSubtreeQueryOptions,
     pinnedSubtreeRows,
+    pinnedSubtreeState,
     readAt,
     splitPinnedSubtree,
 } from "../tree/pinnedSubtree"
@@ -159,31 +160,20 @@ export const useSessionCardList = ({
         [usePins, pinnedQuery.data?.pages],
     )
     const listAt = readAt(listQuery)
-    const subtreeAt = readAt(subtreeQuery)
-    // With an agent, only that agent's pins (the ones this list loaded) grow a tree here: a child
-    // of another agent's pin keeps its place in the list.
+    const {subtreeRows, subtreeAt, subtreeFailed} = pinnedSubtreeState(subtreeQuery, useSubtree)
+    // Only loaded pins grow a tree. Children of missing pins stay in the regular list.
     const trees = useMemo(
         () =>
             splitPinnedSubtree({
                 listRows,
                 listAt,
-                subtreeRows: useSubtree ? (subtreeQuery.data ?? []) : [],
+                subtreeRows,
                 subtreeAt,
-                roots: agentId ? pinnedRowsAll.map((row) => row.session_id) : pinnedIds,
+                roots: pinnedRowsAll.map((row) => row.session_id),
                 pinnedIds: pinnedSet,
                 agentId,
             }),
-        [
-            listRows,
-            listAt,
-            useSubtree,
-            subtreeQuery.data,
-            subtreeAt,
-            agentId,
-            pinnedRowsAll,
-            pinnedIds,
-            pinnedSet,
-        ],
+        [listRows, listAt, subtreeRows, subtreeAt, agentId, pinnedRowsAll, pinnedSet],
     )
     const knownById = useMemo(() => {
         const byId = new Map<string, SessionStream>()
@@ -304,7 +294,7 @@ export const useSessionCardList = ({
         canShowMore,
         showMore,
         /** The read below the pins failed with nothing to show for it; read only while it is on. */
-        treeFailed: useSubtree && subtreeQuery.isError && subtreeQuery.data === undefined,
+        treeFailed: subtreeFailed,
         retryTree: subtreeQuery.refetch,
     }
 }

@@ -28,7 +28,12 @@ import {
     pinnedSessionIdsAtom,
     useActionableInteractions,
 } from "@agenta/sessions/state"
-import {pinnedSubtreeQueryOptions, readAt, splitPinnedSubtree} from "@agenta/sessions/tree"
+import {
+    pinnedSubtreeQueryOptions,
+    pinnedSubtreeState,
+    readAt,
+    splitPinnedSubtree,
+} from "@agenta/sessions/tree"
 import {useSessionTree} from "@agenta/sessions-ui"
 import {keepPreviousData, useQuery, useQueryClient} from "@tanstack/react-query"
 import {atom, useAtom, useAtomValue} from "jotai"
@@ -142,7 +147,10 @@ const useAgentSessions = (projectId: string, agentId: string) => {
         pinnedSubtreeQueryOptions(projectId, pinnedIds, filters.childSessions),
     )
     const listAt = readAt(query)
-    const subtreeAt = readAt(subtreeQuery)
+    const {subtreeRows, subtreeAt, subtreeFailed} = pinnedSubtreeState(
+        subtreeQuery,
+        filters.childSessions,
+    )
     // A failed next page keeps the rows already shown: placeholder data ends at an error, so read
     // the previous page count's cached list.
     const queryClient = useQueryClient()
@@ -195,7 +203,7 @@ const useAgentSessions = (projectId: string, agentId: string) => {
         } = splitPinnedSubtree({
             listRows: unpinned,
             listAt,
-            subtreeRows: filters.childSessions ? (subtreeQuery.data ?? []) : [],
+            subtreeRows,
             subtreeAt,
             roots: pinnedRows.keys(),
             pinnedIds: pinnedSet,
@@ -230,8 +238,7 @@ const useAgentSessions = (projectId: string, agentId: string) => {
         }
     }, [
         agentId,
-        filters.childSessions,
-        subtreeQuery.data,
+        subtreeRows,
         listAt,
         subtreeAt,
         pending,
@@ -259,9 +266,6 @@ const useAgentSessions = (projectId: string, agentId: string) => {
         () => void (waitingFailed ? refetchInteractions() : refetch()),
         [refetch, refetchInteractions, waitingFailed],
     )
-    // A failed read below the pins must not read as "no children".
-    const subtreeFailed =
-        filters.childSessions && subtreeQuery.isError && subtreeQuery.data === undefined
     // Shown in the Pinned group, so a failed pin read does not stop the list from paging.
     const pinnedFailed =
         pinnedNarrowing !== null && ((pinnedReadFailed && pinned.length === 0) || subtreeFailed)

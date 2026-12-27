@@ -14,7 +14,12 @@ import {
 } from "@agenta/entities/workflow"
 import {isAutomationSession, sessionActivityAt, sessionOpenTarget} from "@agenta/sessions/row"
 import {actionableInteractionsQueryOptions, pinnedSessionIdsAtom} from "@agenta/sessions/state"
-import {pinnedSubtreeQueryOptions, readAt, splitPinnedSubtree} from "@agenta/sessions/tree"
+import {
+    pinnedSubtreeQueryOptions,
+    pinnedSubtreeState,
+    readAt,
+    splitPinnedSubtree,
+} from "@agenta/sessions/tree"
 import {idleReadyAtom, projectIdAtom} from "@agenta/shared/state"
 import {atom, type Getter} from "jotai"
 import {atomFamily} from "jotai-family"
@@ -921,9 +926,8 @@ const sidebarSessionRefsAtomFamily = atomFamily((scopeId: string) =>
         const {subtree} = splitPinnedSubtree({
             listRows: headData,
             listAt: readAt(headQuery),
-            subtreeRows: filters.childSessions ? (subtreeQuery.data ?? []) : [],
-            subtreeAt: readAt(subtreeQuery),
-            roots: pinned,
+            ...pinnedSubtreeState(subtreeQuery, filters.childSessions),
+            roots: pinnedRows.map((row) => row.session_id),
             pinnedIds: pinned,
         })
 
@@ -1260,10 +1264,10 @@ export const sidebarSessionGroupsAtomFamily = atomFamily((scopeId: string) =>
         // A failed read below the pins keeps every row and says so under Pinned, with Retry. A
         // failed background refetch keeps the tree it had, so it is not an error on screen.
         const subtree = get(sidebarPinnedSubtreeQueryAtomFamily(scopeId))
-        const subtreeFailed =
-            get(sidebarSessionFiltersAtomFamily(scopeId)).childSessions &&
-            subtree.isError &&
-            subtree.data === undefined
+        const {subtreeFailed} = pinnedSubtreeState(
+            subtree,
+            get(sidebarSessionFiltersAtomFamily(scopeId)).childSessions,
+        )
         // Headings open by default; the stored set is what you folded, and it survives a
         // regrouping because it holds no grouping's keys of its own.
         const toggled = new Set(get(sidebarSessionToggledGroupsAtomFamily(scopeId)))
