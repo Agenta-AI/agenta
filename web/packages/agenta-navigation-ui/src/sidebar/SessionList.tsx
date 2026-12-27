@@ -35,14 +35,18 @@ const toBranches = (rows: readonly SidebarSessionItem[]): SidebarSessionItem[][]
 const GroupActions = ({group}: {group: SidebarListGroup}) => (
     <>
         {group.add ? (
-            <SidebarIconButton label={group.add.label} asChild>
+            <SidebarIconButton label={group.add.label} tooltip={false} asChild>
                 <Link href={group.add.link} prefetch={false} onClick={group.add.onClick}>
                     <PlusIcon />
                 </Link>
             </SidebarIconButton>
         ) : null}
         {group.enter ? (
-            <SidebarIconButton label={group.enter.label} onClick={group.enter.onClick}>
+            <SidebarIconButton
+                label={group.enter.label}
+                tooltip={false}
+                onClick={group.enter.onClick}
+            >
                 <ArrowsOutLineVerticalIcon />
             </SidebarIconButton>
         ) : null}

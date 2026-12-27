@@ -8,6 +8,7 @@ import {useSidebarView} from "./view"
 /** A 24px icon button of the sidebar. Its label is its tooltip; a finger gets no tooltip. */
 export const SidebarIconButton = ({
     label,
+    tooltip = true,
     side = "top",
     align,
     sideOffset,
@@ -16,11 +17,13 @@ export const SidebarIconButton = ({
     ...props
 }: Omit<ComponentProps<typeof Button>, "size" | "variant" | "aria-label"> & {
     label: string
+    /** Off for the buttons of a group heading: they show on hover already. */
+    tooltip?: boolean
 } & Pick<ComponentProps<typeof SimpleTooltip>, "side" | "align" | "sideOffset">) => {
     const {surface} = useSidebarView()
     return (
         <SimpleTooltip
-            title={surface === "phone" ? undefined : label}
+            title={tooltip && surface !== "phone" ? label : undefined}
             side={side}
             align={align}
             sideOffset={sideOffset}

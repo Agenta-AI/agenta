@@ -17,7 +17,11 @@ export const SearchButton = ({projectURL}: {projectURL: string}) => {
     const [open, setOpen] = useState(false)
     return (
         <>
-            <SidebarIconButton label={t("sidebar.searchSessions")} onClick={() => setOpen(true)}>
+            <SidebarIconButton
+                label={t("sidebar.searchSessions")}
+                tooltip={false}
+                onClick={() => setOpen(true)}
+            >
                 <MagnifyingGlassIcon />
             </SidebarIconButton>
             {open ? <SearchWindow projectURL={projectURL} onClose={() => setOpen(false)} /> : null}

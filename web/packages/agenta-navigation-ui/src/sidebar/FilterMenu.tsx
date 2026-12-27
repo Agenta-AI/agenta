@@ -60,7 +60,7 @@ export const FilterMenu = ({scope, agents}: {scope: string; agents: SwitchState}
                         {active}
                     </Button>
                 ) : (
-                    <SidebarIconButton ref={button} label={name} side="bottom" align="end">
+                    <SidebarIconButton ref={button} label={name} tooltip={false}>
                         <FunnelIcon />
                     </SidebarIconButton>
                 )
