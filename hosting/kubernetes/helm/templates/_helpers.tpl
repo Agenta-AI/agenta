@@ -1773,6 +1773,17 @@ failureThreshold: 3
 - name: AGENTA_UNSANDBOXED_CODE_ALLOWED
   value: {{ $unsandboxedCode | quote }}
 {{- end }}
+{{- /* The master key of the stored secrets. In commonEnv, because the API, the workers and the
+     migration job must agree on it: one that has another value refuses to start or cannot open
+     the secrets. */}}
+{{- with $agenta.secretsKmsKeyName }}
+- name: AGENTA_SECRETS_KMS_KEY_NAME
+  value: {{ . | quote }}
+{{- end }}
+{{- if $agenta.secretsLocalKeyAllowed }}
+- name: AGENTA_SECRETS_LOCAL_KEY_ALLOWED
+  value: "true"
+{{- end }}
 {{- /* agenta.insecureEgressAllowed — the outbound address guard override. See
      the agenta.insecureEgressAllowed helper above; the runner renders the same value. */}}
 {{- $insecureEgress := include "agenta.insecureEgressAllowed" . }}

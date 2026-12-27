@@ -5,6 +5,7 @@ from typing import Any, Awaitable, Callable, List, Optional, Sequence
 from oss.src.core.secrets.dtos import (
     CachedEffectiveSecrets,
     CreateSecretDTO,
+    EffectiveSecrets,
     SecretOwner,
     UpdateSecretDTO,
     SecretResponseDTO,
@@ -128,7 +129,9 @@ class SecretsDAOInterface:
         authorize_delete: Optional[Callable[[SecretResponseDTO], None]] = None,
         shareable: bool = False,
     ) -> Optional[SecretResponseDTO]:
-        """The deleted row, or None when the owner holds no such row."""
+        """The deleted row, or None when the owner holds no such row. A row whose value
+        does not open is deleted too, without `authorize_delete`, and comes back with
+        empty `data`."""
         raise NotImplementedError
 
     async def delete_by_owner(self, *, owner: SecretOwner) -> int:
@@ -163,7 +166,16 @@ class SecretsDAOInterface:
     async def load_effective(self, *, project_id: UUID) -> CachedEffectiveSecrets:
         """ONE statement: the project row's organization, the project's rows, and the
         shareable organization rows available to the project. An unknown project
-        answers `organization_id=None` and no rows."""
+        answers `organization_id=None` and no rows. Rows in the old format need a second
+        statement, which decrypts them."""
+        raise NotImplementedError
+
+    async def open_effective(
+        self, *, project_id: UUID, entry: CachedEffectiveSecrets
+    ) -> EffectiveSecrets:
+        """Decrypt an entry for the project of the request, without a statement. Raises
+        `SecretDoesNotOpen` for an entry that belongs elsewhere or that the settings
+        refuse."""
         raise NotImplementedError
 
     async def set_availability(

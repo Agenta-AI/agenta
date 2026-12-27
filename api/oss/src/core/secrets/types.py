@@ -1,5 +1,7 @@
 """Domain exceptions for the vault, raised by the core layer and mapped at the router."""
 
+from uuid import UUID
+
 
 class SecretsError(Exception):
     """Base class for vault domain failures."""
@@ -212,14 +214,14 @@ class OrganizationSecretNotFound(SecretsError):
 
 
 class SecretStorageError(SecretsError):
-    """An unexpected database error in a secrets write.
+    """An unexpected database error in a read or a write of secrets.
 
-    Raised `from None` with a fixed message: the SQL parameters of a secrets write hold the
-    plaintext value (it is a bind parameter of `pgp_sym_encrypt`), so neither the message
+    Raised `from None` with a fixed message: the SQL parameters of the old format hold
+    the plaintext value and `AGENTA_CRYPT_KEY`, so neither the message
     nor the traceback may carry the driver error."""
 
     def __init__(self):
-        super().__init__("The credential could not be stored.")
+        super().__init__("The credential could not be read or stored.")
 
 
 class PersonalSecretKindNotSupported(SecretsError):
@@ -232,18 +234,42 @@ class PersonalSecretKindNotSupported(SecretsError):
         super().__init__("You can only add custom secrets to your own accounts.")
 
 
-class SecretNotReadable(SecretsError):
-    """A stored value exists, but it does not open. Never the same as "no secret"."""
+class SecretDoesNotOpen(SecretsError):
+    """A stored value that does not open. It is not "no secret"."""
 
-    def __init__(self, message: str = "The stored credential could not be opened."):
-        super().__init__(message)
+    def __init__(self):
+        super().__init__("The credential could not be opened.")
 
 
-class SecretTemporarilyNotReadable(SecretNotReadable):
-    """A stored value cannot be opened right now. A later try can succeed."""
+class DataKeyDoesNotOpen(SecretDoesNotOpen):
+    """The master key is the right one, and does not open the data key."""
 
-    def __init__(
-        self,
-        message: str = "The stored credential could not be opened right now.",
-    ):
-        super().__init__(message)
+    def __init__(self, *, data_key_id: UUID):
+        self.data_key_id = data_key_id
+        super().__init__()
+
+
+class MasterKeyNotAccepted(SecretDoesNotOpen):
+    """The settings of this process do not accept the key. The value itself may be intact,
+    so nobody may treat it as lost."""
+
+
+class MasterKeyUnavailable(SecretsError):
+    """The key service gave no answer. The API answers 503."""
+
+    def __init__(self):
+        super().__init__(
+            "Stored credentials cannot be read right now. Try again in a few minutes."
+        )
+
+
+class MasterKeyRefused(SecretsError):
+    """The key service refused the request or gave an answer that is not valid."""
+
+    def __init__(self):
+        super().__init__("The master key could not be used.")
+
+
+class MasterKeyMisconfigured(SecretsError):
+    """The settings do not fit the data keys in the database. The message names the
+    setting, for the operator."""

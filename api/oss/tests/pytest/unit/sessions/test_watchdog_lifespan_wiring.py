@@ -30,6 +30,7 @@ async def test_lifespan_wires_the_commands_service_into_the_watchdog(monkeypatch
     monkeypatch.setattr(routers.env, "composio", SimpleNamespace(enabled=False))
     monkeypatch.setattr(routers, "check_for_new_core_migrations", AsyncMock())
     monkeypatch.setattr(routers, "check_for_new_tracing_migrations", AsyncMock())
+    monkeypatch.setattr(routers, "check_data_keys", AsyncMock())
     monkeypatch.setattr(routers, "warn_deprecated_env_vars", lambda: None)
     monkeypatch.setattr(routers, "validate_required_env_vars", lambda: None)
     monkeypatch.setattr(routers, "validate_platform_runtime_key", lambda: None)

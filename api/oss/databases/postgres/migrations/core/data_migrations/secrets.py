@@ -9,7 +9,7 @@ from oss.src.core.secrets.dtos import (
     StandardProviderDTO,
     StandardProviderSettingsDTO,
 )
-from oss.src.core.secrets.services import set_data_encryption_key
+from oss.src.core.secrets.services import set_crypt_key
 
 
 BATCH_SIZE = 500
@@ -41,7 +41,7 @@ def rename_and_update_secrets_data_schema(session: Connection):
         last_processed_id = None  # Track last migrated ID
 
         while True:
-            with set_data_encryption_key(data_encryption_key=encryption_key):
+            with set_crypt_key(crypt_key=encryption_key):
                 data_expr = func.pgp_sym_decrypt(
                     secrets_table.c.data, encryption_key
                 ).label("data")
@@ -139,7 +139,7 @@ def revert_rename_and_update_secrets_data_schema(session: Connection):
         last_processed_id = None  # Track last reverted ID
 
         while True:
-            with set_data_encryption_key(data_encryption_key=encryption_key):
+            with set_crypt_key(crypt_key=encryption_key):
                 data_expr = func.pgp_sym_decrypt(
                     secrets_table.c.data, encryption_key
                 ).label("data")

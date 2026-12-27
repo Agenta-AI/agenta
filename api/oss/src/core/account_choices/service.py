@@ -25,7 +25,7 @@ from oss.src.core.account_choices.exceptions import (
 )
 from oss.src.core.account_choices.interfaces import AccountChoicesDAOInterface
 from oss.src.core.gateways.mcps.oauth.sign_ins import is_grant_ready
-from oss.src.core.secrets.context import set_data_encryption_key
+from oss.src.core.secrets.context import set_crypt_key
 from oss.src.core.secrets.enums import SecretKind
 from oss.src.core.shared.dtos import Windowing
 from oss.src.utils.env import env
@@ -109,7 +109,7 @@ class AccountChoicesService:
         if user_id is None:
             return [ItemAccount(item_key=item.item_key) for item in items]
         try:
-            with set_data_encryption_key(data_encryption_key=env.agenta.crypt_key):
+            with set_crypt_key(crypt_key=env.agenta.crypt_key):
                 stored = await self.account_choices_dao.resolve(
                     organization_id=organization_id,
                     project_id=project_id,
