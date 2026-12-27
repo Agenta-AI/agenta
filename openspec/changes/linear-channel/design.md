@@ -1,0 +1,356 @@
+# Design
+
+Status: proposal, not built. The code facts were read on `release/v0.133.10` at `bfb7b42211`. Paths without a folder are under `api/oss/src/`. The Linear facts were read on 2026-12-27. The table of Linear facts names the source of each one and marks the facts that no Linear page confirms.
+
+Terms used in this document:
+
+- **connection**: one row in the channels connections table. Here it is one Linear app, set up in one Agenta project for one agent.
+- **Linear app**: an OAuth application that a person creates in Linear's settings. It has a client ID, a client secret and a webhook signing secret.
+- **app user**: the member that Linear shows for the app in a workspace. People mention it and delegate issues to it.
+- **agent session**: Linear's record of one piece of work by an app user. Linear creates it when someone mentions the app user or delegates an issue to it.
+- **activity**: one entry in an agent session. The agent creates `thought`, `action`, `elicitation`, `response` and `error` activities. A person's message is a `prompt` activity.
+- **signal**: an extra mark on an activity, for example `stop` on a person's message or `select` on an agent's question.
+- **client credentials token**: an access token that an app gets with its client ID and client secret, with no user and no browser step.
+- **choice token**: the value of an approval answer, `<interaction UUID>:approve` or `<interaction UUID>:deny`.
+- **turn**: one run of the agent for one message.
+
+## Context
+
+### How channels work today
+
+Each platform is one adapter behind `ChannelAdapterInterface` (`core/channels/adapters/interface.py`). The ingress has one route for each platform that sends events over HTTP. Each event route answers 202 (`apis/fastapi/channels/ingress.py:174-230`). The shared body `_ingest` finds the connection from the request, checks the signature with the secret of that connection, parses the event, stores it, enqueues it and answers.
+
+The inbox stores each event once, by the unique constraint on project, connection and `external_id` (`dbs/postgres/channels/dbes.py:170`). A repeated delivery enqueues again, and the unique claim on thread and event (`dbes.py:202`) stops a second turn.
+
+The dispatcher finds the space and the thread, checks who may message the agent, and starts the turn (`dispatch_event`, `tasks/asyncio/channels/inbox.py:633`). A message in a private space always starts a turn, and all its messages are one conversation (`_is_trigger` and `resolve_or_refuse`, `core/channels/service.py`). A message that arrives while a turn runs joins the queue of the session (`core/channels/queue.py`).
+
+### What happens too late or in the wrong form for Linear
+
+- **First sign of work.** Slack gets a reaction when the dispatcher claims the message, through `set_message_status(status="received")`. The call is written for Slack only (`inbox.py:799`), although Discord also implements the method (`core/channels/adapters/discord/adapter.py:436`). Other channels get their first sign when the runner reports that the turn started (`on_turn_started`, `tasks/asyncio/channels/outbox.py:208`), which can wait for a sandbox. A channel with the `native` indicator also gets a "Working on it" message after 30 seconds (`outbox.py:89`). In Linear that message would be a `response`, which ends the turn in Linear's view.
+- **Progress.** On a channel that can edit a message, `_run_progress` (`outbox.py:537`) reads the turn's records every 2 seconds and edits the answer so far into one message. Linear activities cannot be edited.
+- **Approvals.** The outbox sends a card and two buttons with choice tokens (`outbox.py:770`). After the answer, `dismiss_choices` edits the card.
+- **Failure.** `render_no_answer` and `render_failed_start` (`core/channels/render/render.py`) are plain text parts. An adapter cannot tell them from an answer.
+- **Stop.** `dispatch_stop` (`core/channels/commands.py:166`) sends the same cancel as the Stop button in Agenta. It names no turn, so it reaches only a turn that runs (`_resolve_target`, `core/sessions/commands/service.py:1482`). A turn that waits for an approval is not running, and the command has no effect on it. The Stop button names the turn, so it works there. No channel declares the `stop` command today, so nobody sees this gap. A turn that is cancelled before it wrote any text posts "The agent run failed and produced no answer." (`outbox.py:690-726`).
+- **After an approval.** The continued run writes no new turn row, so the outbox gets no turn-start event (`services/runner/src/engines/sandbox_agent/run-turn.ts:833`). No channel shows an indicator for that part of the run.
+- **New secrets.** A connection that was turned off because of a refused credential stays off after a user enters new valid secrets, because the edit keeps the stored `is_active` flag (`_layer_connection_edit`, `core/channels/service.py:3479`).
+- **Tokens.** `TeamsAdapter` gets a client credentials token on demand, keeps it in memory, and asks for a new one near its expiry or after a 401 (`core/channels/adapters/teams/adapter.py`, `_access_token` and `_send`). No channel stores or renews a refresh token.
+
+### Questions the agent asks
+
+An agent on a channel asks a question in its final message, and the person answers with a new message. The form tool `request_input` is added by the playground (`sdks/python/agenta/sdk/agents/tools/resolver.py`, `RESERVED_CLIENT_TOOL_NAMES`), so a channel run has it only if the agent's own configuration lists it. No channel can show a form. `_render_pending_interaction` (`core/channels/render/render.py`) does not look at the kind of the question, so it shows the form as an approval, "Approval needed: Request input", with Approve and Deny. Neither answer contains a value for the form. This was read in the code, not run.
+
+### Linear facts this design uses
+
+Sources: [agents](https://linear.app/developers/agents), [agent interaction](https://linear.app/developers/agent-interaction), [signals](https://linear.app/developers/agent-signals), [OAuth](https://linear.app/developers/oauth-2-0-authentication), [webhooks](https://linear.app/developers/webhooks), the type file of `@linear/sdk` 104.3.0 (npm), and web search summaries of [app manifests](https://linear.app/developers/oauth-app-manifests), [best practices](https://linear.app/developers/agent-best-practices) and [rate limits](https://linear.app/developers/rate-limiting). The last three pages could not be read directly.
+
+| Fact | Source |
+| --- | --- |
+| The webhook must be answered within 5 seconds. After `created`, the agent must send an activity or update its external URL within 10 seconds, or Linear marks the session unresponsive. | agent interaction |
+| A delivery fails when the answer is not HTTP 200 or takes more than 5 seconds. Linear tries again after 1 minute, 1 hour and 6 hours, and can disable a webhook that keeps failing. An admin must then enable it by hand. | webhooks |
+| `Linear-Signature` is the hex HMAC-SHA256 of the raw body with the webhook signing secret. The signed body has `webhookTimestamp`. | webhooks |
+| An `AgentSessionEvent` has `action` (`created` or `prompted`), `organizationId`, `appUserId`, `oauthClientId`, `agentSession`, `agentActivity`, `promptContext`, `previousComments` and `guidance`. `promptContext` is only on `created`. | SDK types |
+| `agentSession.creator` is the responsible person. It is the person who started the session, or the issue's assignee when an automation delegated the issue. It is empty when an agent started the session. | SDK types |
+| `agentActivityCreate` takes `agentSessionId`, `content`, `ephemeral`, `signal`, `signalMetadata` and an optional `id` in UUID v4 format. A `body` holds up to 250,000 characters. | SDK types |
+| Only `thought` and `action` can be `ephemeral`, which means that the next activity hides them. An `action` needs `action` and `parameter`. | agent interaction, SDK types |
+| A `select` signal on an `elicitation` shows 1 to 100 options with a `value` and an optional `label`. The answer arrives as a normal `prompted` event. A person can also answer in free text. | signals, SDK types |
+| `stop` arrives on a `prompted` event. The agent must stop and then send a `response` or an `error`. | signals |
+| A session becomes `stale` after 30 minutes without an activity, and a new activity recovers it. | best practices, search summary |
+| Client credentials tokens act as the app, last 30 days and have no refresh token. Tokens with the same scopes can coexist, up to 1,000. A request with other scopes revokes the app's tokens. The grant must be turned on for the app. | OAuth |
+| A client credentials token reaches all public teams. An admin can change the team access on the app's page in Linear. | OAuth |
+| With `actor=app` in the browser flow, a workspace admin must approve the install. The access token lasts 24 hours. Its refresh token lasts 30 days and changes at each use. | agents, OAuth |
+| The "create app" form at `https://linear.app/settings/api/applications/new` reads a JSON manifest from the `manifest` URL parameter. The manifest has `display.description`, `display.iconUrl`, `developer.name`, `oauth.client_name`, `oauth.client_uri`, `oauth.redirect_uris`, `oauth.grant_types`, `webhook.url` and `webhook.resourceTypes`. | manifests, search summary |
+| The app name has 2 to 80 characters and cannot contain "Linear" or a URL. The webhook URL must use HTTPS and a public host. | manifests, search summary. The SDK types repeat the name rule. |
+| An app is private to its workspace by default. An app that other workspaces install goes through Linear's integration directory. | agents, manifests |
+| An app user is not a billable user. | agents |
+| Only a workspace admin can open the page where OAuth applications are created. On the Free plan every member is an admin. On Enterprise, workspace owners manage the approval of OAuth applications. | [API and webhooks](https://linear.app/docs/api-and-webhooks) and [members and roles](https://linear.app/docs/members-roles) in Linear's help |
+| An app user can send 5,000 requests per hour. A request over the limit gets 429 with the code `RATELIMITED`. | rate limits, search summary |
+
+Public projects do not agree on whether an app needs a browser install. One reports that a client credentials token with the scopes `app:assignable` and `app:mentionable` made the app user a delegate with no browser install ([adamstallard/shared-skills#2](https://github.com/adamstallard/shared-skills/pull/2)). A second one receives agent session events and says that it needs no browser flow ([nanderLP/hermes-linear-agent](https://github.com/nanderLP/hermes-linear-agent)). The project that the second one was copied from tells its users to install the app with `actor=app` ([infinityrobot/hermes-linear-agent](https://github.com/infinityrobot/hermes-linear-agent)). No Linear page answers this question, so task 0.1 tests it.
+
+## Goals / Non-Goals
+
+**Goals:** Let a team mention an Agenta agent in Linear and delegate issues to it. Use the existing ingress, inbox, outbox, approvals, access lists and credential storage. Keep the other channels as they are, apart from the text after a stop (D8), an answer to a closed approval (D8), the new secrets form (D5) and the text for a question that a chat cannot show (D10).
+
+**Non-Goals:** No shared Linear app owned by Agenta. No files or images. No change of the issue's status, assignee or delegate. No Linear tools or Linear token for the agent. No history reads. No Linear plans, no links from the Linear session to Agenta, and no sessions that the agent starts. No form in Linear for `request_input`: the person gets a text that points to Agenta (D10).
+
+## Decisions
+
+### D1. One Linear app per agent (open question)
+
+| Option | Trade-off |
+| --- | --- |
+| **The user creates one Linear app per Agenta agent, through a prefilled link** | Each agent has its own name and icon in Linear. It works on every deployment, self-hosted included. The user copies three values, and needs the right to create apps in Linear. |
+| One app that Agenta owns and every customer installs | Setup is a few clicks. Every agent has the same name, "Agenta", so people cannot choose between two agents in Linear. Linear must accept the app in its directory first. Self-hosted deployments cannot use it. Agenta must store and renew a token pair for each customer. |
+| An app that Agenta owns creates one private app per agent through Linear's API | Few clicks and one name per agent. Linear marks the API call `oauthApplicationCreate` as alpha, and the calling app has the same directory and self-hosting limits. |
+
+Recommendation: the first option. The adapter stays the same if the third option replaces the manual form later, because the result is still one private app per agent.
+
+### D2. Agenta builds the prefilled link
+
+`build_setup_document` returns the manifest as `format: "json"` with the prefilled address in `link`, as the Slack adapter does (`core/channels/adapters/slack/adapter.py:239`). The setup screen reads `link` for Linear. The manifest holds these values:
+
+| Manifest field | Value |
+| --- | --- |
+| `oauth.client_name` | The agent's name, without the word "Linear" and without URLs, cut to 80 characters. "Agenta agent" when fewer than 2 characters stay. |
+| `display.description` | The agent's description on one line, cut to 1,000 characters. Not sent when it is empty. |
+| `display.iconUrl` | One fixed public Agenta PNG. Agent icons are symbols that the frontend draws, not image files, so the user changes the icon in Linear's form if they want another one. |
+| `developer.name` | "Agenta" |
+| `oauth.client_uri` | `https://agenta.ai` |
+| `oauth.redirect_uris` | `https://agenta.ai`. Linear needs one address. This design never sends a user to it. |
+| `oauth.grant_types` | `authorization_code` (Linear requires it) and `client_credentials` |
+| `webhook.url` | `{AGENTA_API_URL}/channels/linear/events/` |
+| `webhook.resourceTypes` | `AgentSessionEvent` only |
+
+Linear refuses a webhook address that is not public HTTPS. When `AGENTA_API_URL` does not start with `https://` or names a loopback host, the document has no `link`, and the setup screen says why. Agenta cannot see every private address, so Linear's own form error covers the rest.
+
+### D3. Client credentials tokens, kept in memory
+
+| Option | Trade-off |
+| --- | --- |
+| **Client credentials token, requested when needed and kept in the memory of the process** | The pattern of `TeamsAdapter`. No callback route, no stored token, no refresh, no lock between workers. The user must keep the client credentials option on in the form, and the link turns it on. Each process holds its own token, which Linear permits. |
+| Browser install with a 24-hour token and a 30-day refresh token | An admin approves the install and chooses the teams on one Linear screen. Agenta needs a callback route, a state check, a stored token pair and a lock, because each refresh changes the refresh token. A connection that nobody uses for 30 days stops, unless a scheduled job refreshes it. |
+
+The token request always sends the same scopes in the same order: `read,write,app:assignable,app:mentionable`. A request with other scopes would revoke the tokens of the other processes. A later change of this list is therefore a change for every connection at once.
+
+If task 0.1 shows that the token alone does not add the agent to the workspace, the setup gets one more step after the three values: a Linear admin approves the install in the browser (D15). Agenta still uses client credentials tokens after it.
+
+### D4. Setup fields, order and errors
+
+| Order | Field | Label | Stored |
+| --- | --- | --- | --- |
+| 1 | `client_id` | Client ID | connection data |
+| 2 | `client_secret` (secret) | Client secret | vault |
+| 3 | `signing_secret` (secret) | Webhook signing secret | vault |
+
+`verify_connection` asks Linear for a token and then runs one query for `viewer { id name }` and `organization { id name urlKey }`. It returns `linear_organization_id`, `linear_organization_name` (the workspace name), `linear_url_key`, `app_user_id`, `application_name` (the name of the agent in Linear) and `webhook_url`. The default name of a connection (`_fill_connection_name_and_slug`) reads the workspace name before `application_name`, and the settings screen shows both.
+
+| Case | Message |
+| --- | --- |
+| Linear refuses the client ID or the client secret | "Linear rejected this client ID or client secret. Copy both again from the app's page in Linear." |
+| Client credentials are off for the app | "Turn on client credentials for this app in Linear, then try again." |
+| Linear refuses the agent scopes | "Linear did not let this app act as an agent. Ask a Linear admin to approve the app, then try again." |
+| Linear does not answer, or any other error | "Could not check these values with Linear. Try again." |
+| The app is already connected to another project | The existing conflict message |
+
+Agenta checks the client ID and the client secret when the user saves them. Task 0.1 checks if this also works before an admin approves an install, in case that step is necessary.
+
+Linear has no call that checks the signing secret. A wrong one makes every event fail the signature check. So after each save of the secrets, the screen asks the user to mention the agent in Linear, and names the signing secret as the likely cause when no answer comes.
+
+### D5. Connection states
+
+The settings screen needs these states. Each one comes from data that exists today. The last column is the status value in the frontend (`ChannelStatus`).
+
+| State | Known from | What the user can do | Status |
+| --- | --- | --- | --- |
+| Not connected | No connection | Start the setup | none |
+| Agenta has no public address | The setup document has no `link` | Read what to change. Setup stops here. | none |
+| Connecting | The create call runs | Wait | none |
+| Setup check failed | An error of D4 | Correct the values and try again | none |
+| Connected, nothing received yet | Active connection with no space | Mention the agent in Linear. Check the signing secret if nothing happens. | `connected` |
+| Connected | Active connection with a space | Manage or disconnect | `connected` |
+| Credentials refused | `flags.is_active` is false | Enter the new client secret. If the app was deleted in Linear, connect a new app. | `revoked` |
+| Agent turned off | The agent binding is off | Turn it on, as on other channels | `connected` |
+
+**New secrets.** Agenta checks a new client secret with Linear before it writes anything. The form is shared by all channels and follows one new rule. When the credentials were refused, the first secret is required, and the form sends `flags.is_active: true` with it, so that the connection turns on again. In every other state, any one secret is enough, and the form does not send the flag. The vault keeps an omitted value (`_carry_over_saved_value`, `core/secrets/services.py:315`), but today the form always requires the first secret (`ChannelManagePanel.tsx:486`). When only the signing secret is new, the adapter makes no call to Linear. This matters, because Linear shows the client secret only once. The client ID cannot change: another client ID is another app with another app user, so it is a new connection.
+
+**Can Agenta tell the problems apart?**
+
+| Problem | Answer |
+| --- | --- |
+| The client secret is wrong | Yes. Linear refuses the token request, at setup, at an update, or at the next answer after someone changed the secret in Linear. |
+| The app was deleted in Linear | Not known. It depends on the error of the token request (task 0.9). Until the test, it is the same state as a wrong client secret, and the text names both causes. |
+| The connection expired | This cannot happen. Agenta gets a new token when it needs one, so there is no state for it. |
+| The webhook signing secret is wrong | Not as a state. Agenta sees a request with a wrong signature, but anyone can send such a request to the public address. A request that nobody signed must not change what the owner sees. The hint after each save names this cause. |
+
+A missing admin approval is one of the errors of the setup check. It becomes its own state, "Waiting for a Linear admin", only if task 0.1 adds the approval step of D15.
+
+The buttons that open Linear use `https://linear.app/<linear_url_key>`. Task 0.2 records the address of the page where an admin changes the teams.
+
+### D6. One Linear agent session is one Agenta conversation
+
+| Option | Trade-off |
+| --- | --- |
+| **The session is a private space, keyed by `linear_organization_id` and `agent_session_id`** | Core already treats a private space as one conversation in which every message starts a turn and a refused person gets a note. No core change. Agenta stores one space row per Linear session, as WhatsApp does per person. |
+| The workspace is one group space, and the session is a thread | One space row. Every message must be marked as addressed. A refused person gets no note, because core sends none in a shared place without private messages, so Linear would show an unresponsive agent. |
+| The Linear team is a space, and the session is a thread | Agenta could limit the agent to some teams. An issue that moves to another team would lose its conversation. A Linear admin can already limit the teams. |
+
+The place rules ("direct messages", "only these channels") have no meaning in Linear, so the settings screen does not show them for a Linear connection. The design document asks if the owner needs a switch for mentions and one for delegated issues ([Decision 3](https://linear.app/agenta/document/design-add-an-agenta-agent-to-linear-a7caf23a2080)). This design has none. If the answer is yes, the adapter must also tell the two apart, and task 0.4 records how. A second mention of the agent on the same issue can start a second session, which is a second conversation with no memory of the first one. The new `promptContext` carries the issue and its comments.
+
+The capability declaration holds `channel`, the setup fields of D4 and these values. Fields that are not named keep their default.
+
+| Field | Value | Reason |
+| --- | --- | --- |
+| `spaces.private` | true | One private space for each agent session |
+| `conversation.units`, `conversation.default` | `thread` | Without it, core starts a new conversation for each message (`_channel_defaults`, `core/channels/service.py:3599`) |
+| `identity.scope` | `workspace` | A Linear user ID belongs to one workspace |
+| `identity.keys` | connection: `linear_organization_id`, `app_user_id`. Space and thread: `linear_organization_id`, `agent_session_id` | D12 and this decision |
+| `rendering.controls` | `update: false`, `ephemeral: false`, `indicator: "message"`, `steps: true` | D9 and D10. In core, `ephemeral` means a message that one person sees. It is not Linear's ephemeral activity. |
+| `rendering.buttons` | `supported: true`, `max: 2` | Without it, an approval becomes plain text |
+| `rendering.text` | `markdown`, 40,000 characters | The highest limit that core accepts |
+| `addressing.sigils.command`, `commands` | `!`, `stop` | D8 |
+| `identity.stable` | true | The Linear user ID does not change |
+| `people.directory` | true | D7 |
+
+### D7. Who can start the agent (open question)
+
+| Option | Trade-off |
+| --- | --- |
+| **Everyone in the workspace, and the owner can limit it to chosen people** | The rule of the other channels ("Who can message it"). It works at once. Anyone in the workspace can use the agent's tools and spend its credits. |
+| Nobody until the owner chooses people | The agent is limited from the first minute. Setup has one more step, and the first mention by a colleague is refused. |
+
+The people list needs a way to find people, so the adapter lists the workspace's active human members (`people.directory`), which `read` permits. The check runs before each message and each approval answer, as today. A refused person gets the refusal text once per day in each Linear session. A second message on the same day gets no activity.
+
+The sender is the Linear user ID. For `created` it is `agentSession.creator`, and for `prompted` it is `agentActivity.user`. When an automation delegates an issue, Linear names the assignee, so Agenta treats the assignee as the sender. A `created` event without a creator was started by another agent. Agenta ignores it, so two agents cannot start each other without end. Linear then shows that agent session as unresponsive.
+
+The turn runs with the authority that channel turns have today: the connection's agent binding, with the linked Agenta user when there is one (`_installation_envelope`, `inbox.py:368`). The agent never receives the Linear token. It can read or change Linear only through a Linear tool that its owner added to it. From Linear it gets the text of the event: the issue, the comments and the workspace's guidance for agents.
+
+### D8. The stop signal is the existing stop command
+
+The adapter turns a `prompted` event with the `stop` signal into the text `!stop`, and declares the command sign `!` and the one command `stop`. The dispatcher then uses the durable cancel of the Stop button in Agenta, and answers "Stopping the current run." as a `response`.
+
+The stop command needs three shared corrections, because no channel has used it yet:
+
+1. **A turn that waits for a person.** The queue already knows when the last turn of a session waits for an approval or an answer (`_has_pending_interaction`, `core/sessions/inputs/service.py:235`). The stop command uses the same test. If the turn waits, the command names that turn, as the Stop button does. After 30 minutes without activity, the watchdog releases the lock through which the cancel finds that turn. `SessionCommandsService` then cancels the open questions of the turn directly (`cancel_session_pending`, `core/sessions/interactions/service.py:195`) and also ends the turn (`settle_execution_killed`, `core/sessions/commands/service.py:2143`). Without the second call, the chat in Agenta would keep new messages in the queue. If no turn waits, the command cancels the running turn.
+2. **The old approval.** After a stop that worked, the thread forgets the approval. An answer that Agenta refuses because the approval is already closed is also forgotten and dropped. Today such an answer fails and is retried without a message to the person.
+3. **A repeated event.** The dispatcher marks the stop event as consumed after the cancel, and does nothing for a stop event that is already consumed. A second delivery then cannot stop a later run, and the agent does not read "!stop" as part of the next message.
+
+A running turn that is cancelled before it wrote text now ends with "Stopped." in place of "The agent run failed and produced no answer." This is also correct for a turn that someone stops from Agenta, so the rule is the same on every channel. A cancelled turn that wrote text posts that text, as today. After a stop during an approval, "Stopping the current run." is the last message.
+
+A message that already waits in the queue still runs after a stop, as today. Linear does not show the queue, so the guide says this.
+
+### D9. What people see while the agent works (open question)
+
+| Option | Trade-off |
+| --- | --- |
+| Only "Thinking…" until the answer | The least work. People see nothing for minutes on a long task. After 30 minutes Linear marks the session stale. |
+| **"Thinking…", then the name of each tool the agent uses** | People can follow the work, for example "Using: Search issues". It needs a small shared addition. Everyone who can see the issue sees which tools the agent has. |
+| The name, input and result of each tool | The most detail. Inputs and results can hold customer data or file contents, and the Linear session is visible to everyone who can see the issue. |
+
+How the second option works:
+
+- A new capability field `rendering.controls.steps` says that a channel shows steps. It is false by default, and only Linear sets it.
+- A new optional adapter method `post_step(connection, locator, label)` posts one step. The default does nothing.
+- While the turn runs, a loop like `_run_progress` reads the turn's records every 2 seconds and posts each new tool call. It leaves out the housekeeping tools (`is_housekeeping_tool`).
+- The Linear adapter sends an `action` with `action: "Using"` and `parameter: <label>`. It is not ephemeral, so the list stays in the session.
+- The label is the tool name in words, "search_issues" to "Search issues". It uses the rule of the approval title (`approval_label` and the prefix rule in `render.py`), moved into one helper, so a step and an approval give a tool the same name. Some harnesses put a whole command in the name. The approval must show that command, because a person decides on it. A step shows "a tool", so a command or a path never reaches the list.
+
+The step loop and the answer have one order. `on_turn_ended` stops the loop before it posts the answer (`stop_progress`, `outbox.py:651`). For steps, it also waits until a post that has started is finished. The list is a help, not a record, and these limits are accepted:
+
+- A tool that starts in the last 2 seconds can be missing.
+- Steps stop after 20 minutes, the limit of the loop that exists (`outbox.py:82`). A much longer run can become stale in Linear until the answer arrives.
+- Steps stop at the first approval, because the continued run has no turn-start event.
+- If the end of the turn is handled by another worker, one step can arrive after the answer. Task 0.8 checks what Linear then shows.
+
+### D10. How each message becomes an activity
+
+| Agenta sends | Linear activity |
+| --- | --- |
+| The first activity (`post_received`) | `thought` "Thinking…", ephemeral |
+| The turn-start indicator (`indicator: true`) | The same |
+| A step | `action`, D9 |
+| An answer or a notice | `response` |
+| A part with `error: true`: a failed start, a run with no answer, or the last text of a failed run | `error` |
+| An approval | `elicitation` with the `select` signal |
+
+**First activity.** A new optional adapter method `post_received(connection, locator)` posts it. The interface default does nothing. The dispatcher calls it when it knows that the message does not wait in the queue, and before it starts the turn. So a message behind an open approval or a running turn gets no "Thinking…". The dispatcher calls it again after an approval answer that continues the run, because the continued run has no indicator. An answer that continues nothing, for example a second "Approve", gets none. The call is made at most once for each message, also when the start of the turn is tried again.
+
+The Linear adapter tries once with a timeout of 3 seconds and never fails the turn.
+
+`set_message_status` is not used for this. It marks the person's own message, for example with a reaction, and an open call would leave a reaction on every Discord message. `signal_activity` is not used either. It is a typing signal that core repeats every few seconds, and each call would add an activity in Linear.
+
+Linear declares the `message` indicator with `update: false`. The outbox then posts the indicator once, starts no edit loop, sends no 30-second notice, and posts the answer as a new activity. The code path exists (`outbox.py:1058-1110`). The second "Thinking…" also covers a message that waited in the queue.
+
+**Errors.** `RenderPart` gets one new optional field, `error`, next to `indicator`. `render_no_answer` and `render_failed_start` set it. When a run fails after it wrote some text, the outbox posts that text as today and sets `error` on its last part. The bridge passes it on to the customer's endpoint, and the other adapters ignore it.
+
+**Questions.** A question in the agent's final message is a `response`, and the person replies in the session. When the agent asks with a form (`request_input`), Linear cannot show the fields. When it waits for two approvals at once, a chat shows only the last one, and the run does not continue after that answer. One rule covers both: if the turn waits for anything other than exactly one approval, the outbox posts "The agent needs an answer that this chat cannot show. Open the session in Agenta to answer." and no buttons. New messages wait in the queue until someone answers in Agenta or stops the turn. This replaces an approval card that cannot work, on every channel.
+
+**Approvals.** The `elicitation` body has the title, the sentence and the details of the call, with the same redaction as the other channels (`core/channels/render/approval.py`). The options are Approve and Deny, and each `value` is a choice token. Core accepts the token, the label or the number as an answer (`resolve_pending_choice`), so the approval works whether Linear returns the value or the label. The adapter marks a body that has the form of a choice token as an `ACTION`. Core then never sends an old one to the agent as text (D8, point 2). The design document asks where people approve a tool ([Decision 4](https://linear.app/agenta/document/design-add-an-agenta-agent-to-linear-a7caf23a2080)). This design has the choices in Linear, and only people on the "Who can message it" list can use them. If the answer is "only in Agenta", the outbox posts a text in place of the choices, as for a form. Free text that is not an answer joins the queue of the session, as on other channels, and the approval stays open. The person can still type "Approve" or "Deny".
+
+**No activity IDs.** Linear accepts an ID for a new activity, but the outbox already claims each message before it posts it and never repeats a post with an unknown result. An ID would only help after a rare crash, so the adapter sends none.
+
+**API errors.** Linear can answer 200 with an `errors` list. The adapter turns the error into a status code that the shared rules understand (`core/channels/utils.py:224-254`): an authentication error is a 401, `RATELIMITED` is a 429, an input error is a 400, and an internal error is a 500. On a 401 the adapter asks for a new token once. When Linear refuses the client secret, or refuses the new token too, the adapter raises `ChannelCredentialRevoked`. The outbox then turns the connection off at the first indicator or answer. The first activity, notices and command replies only log the error, as today.
+
+### D11. The issue's status does not change (open question)
+
+Linear advises agents to move a delegated issue to the first "started" status when they begin.
+
+| Option | Trade-off |
+| --- | --- |
+| **Agenta does not change the issue** | No surprise on a board. A delegated issue can stay in "Todo" while the agent works, although the session shows the work. An agent with a Linear tool can move the issue if its instructions say so. |
+| Agenta moves a delegated issue to the first "started" status | The board is correct, as Linear advises. Agenta writes to the customer's issues, also when the person only asked a question by delegation. It needs two more calls and rules for teams with special workflows. |
+
+### D12. One route, found by workspace and app user
+
+`connection_locator` reads `organizationId` and `appUserId` from the body. Both are in every agent session event, and Agenta learns both during setup. The connection key is `linear_organization_id` and `app_user_id`. The key does not use `oauthClientId`, because no Linear page says whether it is the client ID that the user copies or another ID of the app.
+
+The claim only selects the connection. The signature with that connection's signing secret decides. `verify_signature` then returns the `app_user_id`.
+
+Agenta does not refuse old requests by `webhookTimestamp`. Linear advises a limit of one minute, which protects against a replay. In Agenta a replay has the same signed ID. The unique claims stop a second turn, and the consumed mark of D8 stops a second cancel. An approval can be answered only once. A limit could also refuse Linear's own second try, if the retry keeps the first timestamp.
+
+The route answers 200 with the shared body. The other routes keep 202.
+
+### D13. Names in each layer
+
+| Name | Where | Meaning |
+| --- | --- | --- |
+| `client_id` | setup field, connection data | The OAuth client ID. |
+| `client_secret` | setup field, vault | Used only to ask for tokens. The Teams field with the same role. |
+| `signing_secret` | setup field, vault | Checks inbound requests. The Slack field with the same role. |
+| `linear_organization_id` | connection, space and thread keys | Linear's ID of the workspace. Linear's API says `organization`, and its screens say "workspace". The prefix keeps it apart from the Agenta `organization_id`, which the same dispatcher uses. |
+| `linear_organization_name` | connection data | The name of the workspace. It is not `team_name`, because a Linear team is a part of a workspace. |
+| `linear_url_key` | connection data | The part of the workspace's address after `linear.app/`. |
+| `application_name` | connection data | The name of the agent in Linear, for the title of the connection. The Discord field with the same role. |
+| `webhook_url` | connection data | The address of the events route, as on other channels. |
+| `app_user_id` | connection key | Linear's ID of the app user. |
+| `agent_session_id` | space and thread keys, reply locator | Linear's ID of the agent session. It is never called `session_id`, which is an Agenta session. |
+| `title` | locator, not a key | Issue identifier and title. It names the space in Agenta. |
+| `steps` | `rendering.controls` | The channel shows tool steps. |
+| `post_received`, `post_step` | adapter interface | The first activity and one tool step. Both are optional. |
+| `error` | `RenderPart` | The part tells the person that the run failed. |
+
+### D14. Disconnect
+
+Disconnect archives the connection, as on every channel, and the token in memory is not used again. Agenta cannot delete the user's app, so the adapter returns this notice: "Disconnected. The agent still appears in Linear until an admin deletes its app in Linear's settings." Until then, a mention in Linear gets no answer. The archive response carries the notice today, but the settings screen does not show it. The Linear screen must.
+
+Linear can disable the webhook of an app that Agenta refuses for some time. The guide tells the user to check the webhook in Linear if they connect the same app again.
+
+When an admin deletes the app in Linear first, Agenta learns it at the next token or API call. The connection shows as connected until then. No event can arrive in that time, so nobody waits for an answer.
+
+### D15. Links for a Linear admin
+
+Linear's help says that only an admin can create an app. An owner of the Agenta agent who is not a Linear admin therefore needs an admin in the first step, not only for an install. The design document asks how the screen handles this ([Decision 2](https://linear.app/agenta/document/design-add-an-agenta-agent-to-linear-a7caf23a2080)), and its link for an admin must also be in step 1. Two links are possible. Both open a page of Linear, need no Agenta account, and do not expire in Agenta.
+
+**The prefilled link (D2).** It contains the agent's name, its description and the public webhook address. It contains no secret and no ID of the Agenta project, so the owner can send it to an admin. The admin creates the app and gives the three values back to the owner through a safe tool, such as a password manager.
+
+| Option for the three values | Trade-off |
+| --- | --- |
+| **The admin gives them to the owner** | No new page. Two people handle the secrets, and Agenta cannot protect the way they send them. |
+| An Agenta page where an admin without an account enters them | The secrets go directly to Agenta. The link gives a stranger the right to write credentials into a project, so it needs a token, an expiry, one use and an audit. |
+
+**The install link.** It exists only if task 0.1 shows that an admin must approve the install. It is Linear's own authorize address, with the public client ID, the scopes, `actor=app` and a redirect address. It does not go through an Agenta address, so it does not have the 10 minute limit of the Slack link (`INSTALL_STATE_MAX_AGE_SECONDS`, `core/channels/adapters/slack/oauth.py:30`).
+
+A link that works for days is safe under these rules:
+
+- It contains no secret, no token and no Agenta ID. A person who finds it learns only the client ID, which is public.
+- Only an admin of the workspace that owns the app can approve it, because the app is private to that workspace.
+- The redirect address is a static page on `https://agenta.ai` that says that the person can close the tab. It changes nothing in Agenta and ignores the code that Linear adds.
+- Agenta learns about the approval from Linear, not from that page. It repeats the check of D4 when the owner opens the setup or selects a button.
+
+Task 0.1 answers two questions: if Linear completes the install when nobody exchanges the code, and if the values can be checked and stored before the approval. If Linear needs the exchange, a long-lived link needs a public callback in Agenta, and this part must be designed and reviewed again before the build.
+
+## Risks / Trade-offs
+
+- **The agent may need a browser install.** Task 0.1 tests it before the build. D15 has the extra step.
+- **Secrets travel between two people when the owner is not a Linear admin.** D15 lists the choice. The guide tells them to use a password manager.
+- **The 10 second limit depends on the queue.** The first activity needs the queue, the routing and at most one token request. If the inbox queue is slow, Linear shows the agent as unresponsive, and the first activity recovers the session. Task 3.4 measures the time.
+- **A wrong signing secret is silent.** Linear has no check for it. The "nothing received yet" state names the cause.
+- **A repeated approval answer as a label.** If Linear returns the label and not the value (task 0.5), a second delivery of "Approve" has the same event ID, but it could answer a newer approval. The dispatcher must then reject a repeated event before it resolves the answer.
+- **Steps show tool names to everyone who can see the issue.** D9 lists the choice. Inputs and results never go out.
+- **Agenta shows the full `promptContext` as the person's message.** The chat in Agenta is long for a delegated issue. It is what the agent received.
+- **Text in an issue can try to instruct the agent.** This is the same as in every channel. The approval rules and the agent's own tool list are the limits.
+- **A cancelled turn says "Stopped." on every channel.** This replaces a wrong failure text.
+- **An open approval stays in Linear when someone answers it in Agenta.** Linear activities cannot be edited. A late answer in Linear with a choice token is ignored.
+
+## Migration
+
+None. Existing connections have no new required data. To roll back, remove the adapter from the registry: Linear then gets a 404, and the stored connections stay.
