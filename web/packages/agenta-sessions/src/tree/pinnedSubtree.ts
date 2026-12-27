@@ -111,10 +111,10 @@ export const pinnedSubtreeState = (
 })
 
 /**
- * The rule every list that shows the pins' trees follows. `roots` (an agent's own pins, or all)
- * count only while still in `pinnedIds`. `subtree` is every row below a root, placed by the read
- * below the pins, in its freshest copy (the list's when `listAt` is later). `rest` is the list
- * without those rows, so each shows once.
+ * Pass only pins loaded by this list as `roots`. Stored IDs can outlive deleted sessions.
+ * Check them against `pinnedIds` so unpinning takes effect before the next fetch.
+ * Each descendant appears once in `subtree`, using the list copy if it is newer.
+ * `rest` contains the remaining list rows.
  */
 export const splitPinnedSubtree = ({
     listRows,
