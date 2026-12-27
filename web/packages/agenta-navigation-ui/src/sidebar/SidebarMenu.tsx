@@ -239,6 +239,8 @@ export const SidebarMenu = ({
                 onCloseAutoFocus={onCloseAutoFocus}
                 className={cn(
                     MENU_CLASS,
+                    // Where neither side has room for all of it, the menu scrolls.
+                    "max-h-[var(--radix-popover-content-available-height)] overflow-y-auto overscroll-contain [scrollbar-width:none]",
                     matchTrigger ? "w-[var(--radix-popover-trigger-width)]" : "w-56",
                     className,
                 )}

@@ -23,18 +23,14 @@ export const FilterMenu = ({scope, agents}: {scope: string; agents: SwitchState}
     const [open, setOpen] = useState(false)
     const [choice, setChoice] = useState<Choice | null>(null)
     const button = useRef<HTMLButtonElement>(null)
-    const [toEdge, setToEdge] = useState(0)
+    // Where the button was at the press: a count in it, or a scroll, moves it but not the menu.
+    const anchor = useRef<{getBoundingClientRect: () => DOMRect} | null>(null)
     const onOpenChange = useCallback((next: boolean) => {
         setOpen(next)
-        if (next) {
-            setChoice(null)
-            const line = button.current?.closest(".ag-sb-sessions")
-            if (line && button.current)
-                setToEdge(
-                    line.getBoundingClientRect().right -
-                        button.current.getBoundingClientRect().right,
-                )
-        }
+        if (!next) return
+        setChoice(null)
+        const place = button.current?.getBoundingClientRect()
+        if (place) anchor.current = {getBoundingClientRect: () => place}
     }, [])
     const name = t("sidebar.filterSessions")
     return (
@@ -43,9 +39,8 @@ export const FilterMenu = ({scope, agents}: {scope: string; agents: SwitchState}
             onOpenChange={onOpenChange}
             title={choice && surface === "phone" ? labels[choice] : name}
             onBack={choice ? () => setChoice(null) : undefined}
-            // Beside the sidebar, not beside the button: the list stays in view.
-            sideOffset={toEdge + 4}
-            alignOffset={-12}
+            side="bottom"
+            anchor={anchor}
             trigger={
                 active ? (
                     <Button
