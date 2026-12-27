@@ -214,14 +214,14 @@ class OrganizationSecretNotFound(SecretsError):
 
 
 class SecretStorageError(SecretsError):
-    """An unexpected database error in a secrets write.
+    """An unexpected database error in a read or a write of secrets.
 
-    Raised `from None` with a fixed message: the SQL parameters of a secrets write hold the
-    plaintext value (it is a bind parameter of `pgp_sym_encrypt`), so neither the message
+    Raised `from None` with a fixed message: the SQL parameters of the old format hold
+    the plaintext value and `AGENTA_CRYPT_KEY`, so neither the message
     nor the traceback may carry the driver error."""
 
     def __init__(self):
-        super().__init__("The credential could not be stored.")
+        super().__init__("The credential could not be read or stored.")
 
 
 class PersonalSecretKindNotSupported(SecretsError):

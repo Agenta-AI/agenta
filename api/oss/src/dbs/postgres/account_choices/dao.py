@@ -29,7 +29,11 @@ from oss.src.core.account_choices.exceptions import (
 from oss.src.core.account_choices.interfaces import AccountChoicesDAOInterface
 from oss.src.core.secrets.dtos import SecretOwner
 from oss.src.core.secrets.enums import SecretKind
-from oss.src.core.secrets.types import SecretDoesNotOpen, SecretStorageError
+from oss.src.core.secrets.types import (
+    MasterKeyNotAccepted,
+    SecretDoesNotOpen,
+    SecretStorageError,
+)
 from oss.src.core.shared.dtos import Windowing
 from oss.src.dbs.postgres.account_choices.dbes import AccountChoiceDBE
 from oss.src.dbs.postgres.account_choices.mappings import map_account_choice_dbe_to_dto
@@ -405,6 +409,10 @@ class AccountChoicesDAO(AccountChoicesDAOInterface):
                     organization_id=organization_id, user_id=user_id
                 ),
             )
+        except MasterKeyNotAccepted:
+            # Only the settings refuse it. The sign-in is not lost, so a run must not leave
+            # it out, and nobody may ask the person to sign in again.
+            raise
         except SecretDoesNotOpen:
             raise AccountDataUnreadable() from None
         except SecretStorageError:

@@ -167,7 +167,9 @@ class WebhooksDAO(WebhooksDAOInterface):
             return subscription
 
         try:
-            secret = await self._open_secret(secrets_dbe, *data_key)
+            secret = await self._open_secret(
+                secrets_dbe, *data_key, project_id=project_id
+            )
         except (MasterKeyUnavailable, SecretStorageError):
             raise WebhookSecretNotReadableError(
                 subscription=subscription, temporary=True
@@ -184,14 +186,15 @@ class WebhooksDAO(WebhooksDAOInterface):
         secrets_dbe: SecretsDBE,
         key_dbe: Optional[SecretDataKeyDBE],
         organization_id: Optional[UUID],
+        *,
+        project_id: UUID,
     ) -> Optional[str]:
         # The worker reads without the vault service, which sets the key elsewhere.
         with set_crypt_key(crypt_key=env.agenta.crypt_key):
             await self._secrets_dao.open_rows(
                 [(secrets_dbe, key_dbe, organization_id)],
-                owner=SecretOwner(
-                    kind=SecretOwnerKind.PROJECT, id=secrets_dbe.project_id
-                ),
+                # The project of the caller, not of the row: the value is bound to it.
+                owner=SecretOwner(kind=SecretOwnerKind.PROJECT, id=project_id),
             )
 
         try:

@@ -44,6 +44,7 @@ from oss.src.core.secrets.services import VaultService
 from oss.src.core.secrets.types import (
     DataKeyDoesNotOpen,
     SecretStorageError,
+    MasterKeyNotAccepted,
     MasterKeyRefused,
     SecretDoesNotOpen,
     MasterKeyMisconfigured,
@@ -1132,18 +1133,15 @@ async def test_a_reader_outside_of_the_vault_refuses_what_the_vault_refuses(
     created = await reader.store(world.dao(kms=False))
     with pytest.raises(Exception) as caught:
         await reader.read(world.dao())
-    reader.check_refusal(caught.value, temporary=False)
+    # The person's sign-in is not lost: other settings open it.
+    if isinstance(reader, SignInReader):
+        assert isinstance(caught.value, MasterKeyNotAccepted)
+    else:
+        reader.check_refusal(caught.value, temporary=False)
     assert refusals[-1]["secret_ids"] == [str(created.id)]
 
     # The value of another row, under the right data key.
-    await world.dao(local_key_allowed=True).update(
-        owner=world.owner(reader.owner_kind),
-        secret_id=created.id,
-        update_secret_dto=HEADER_UPDATE,
-    )
     wrapped, data_key = await world.new_kms_data_key()
-    await world.run("UPDATE secrets SET data = NULL, data_key_id = NULL")
-    await world.run("DELETE FROM secret_data_keys")
     await world.insert_data_key(data_key, wrapped.wrapped_key, KMS_NAME)
     await world.run(
         "UPDATE secrets SET data = :value, data_key_id = :key",
@@ -1168,6 +1166,27 @@ async def test_a_reader_outside_of_the_vault_refuses_what_the_vault_refuses(
         await reader.read(world.dao())
     reader.check_refusal(caught.value, temporary=False)
     assert "another organization" in refusals[-1]["reason"]
+
+
+async def test_a_webhook_secret_opens_only_for_the_project_of_the_caller(
+    world, monkeypatch
+):
+    monkeypatch.setattr(env.agenta, "crypt_key", CRYPT_KEY)
+    reader = WebhookReader(world)
+    created = await reader.store(world.dao())
+    async with world.engine.session() as session:
+        row = await session.get(SecretsDBE, created.id)
+        key = await session.get(SecretDataKeyDBE, row.data_key_id)
+    webhooks = WebhooksDAO(engine=world.engine)
+    webhooks._secrets_dao = world.dao()
+
+    # The query finds only secrets of the project. The value must refuse without it too.
+    with pytest.raises(SecretDoesNotOpen):
+        await webhooks._open_secret(row, key, world.organization, project_id=uuid4())
+    opened = await webhooks._open_secret(
+        row, key, world.organization, project_id=world.project
+    )
+    assert opened == VALUE
 
 
 async def test_a_reader_outside_of_the_vault_during_a_failure_of_kms(world, reader):

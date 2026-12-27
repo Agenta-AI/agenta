@@ -335,9 +335,9 @@ def break_secret(request, pipeline, monkeypatch):
             await pipeline.damage_secret(subscription)
             counter.expected_tries = 1
 
-        async def _open(self, *stored):
+        async def _open(self, *stored, **caller):
             try:
-                opened = await open_secret(self, *stored)
+                opened = await open_secret(self, *stored, **caller)
             except SecretDoesNotOpen:
                 counter.tries += 1
                 raise
@@ -411,11 +411,11 @@ async def test_the_worker_sends_when_the_secret_opens_on_a_later_try(
     open_secret = WebhooksDAO._open_secret
     tries = []
 
-    async def _open(self, *stored):
+    async def _open(self, *stored, **caller):
         tries.append(1)
         if len(tries) < 3:
             raise MasterKeyUnavailable()
-        return await open_secret(self, *stored)
+        return await open_secret(self, *stored, **caller)
 
     monkeypatch.setattr(WebhooksDAO, "_open_secret", _open)
 

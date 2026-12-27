@@ -44,6 +44,7 @@ from oss.src.core.secrets.dtos import CreateSecretDTO, SecretOwner
 from oss.src.core.secrets.enums import SecretKind
 from oss.src.core.secrets.sealing import KEY_BYTES, DataKey, close_value
 from oss.src.core.secrets.services import VaultService
+from oss.src.core.secrets.types import MasterKeyNotAccepted
 from oss.src.dbs.postgres.account_choices.dao import AccountChoicesDAO
 from oss.src.dbs.postgres.gateway.connections.dao import ConnectionsDAO
 from oss.src.dbs.postgres.secrets.dao import SecretsDAO
@@ -720,7 +721,7 @@ def _shows_no_secret(error: Exception) -> None:
     "value, key",
     [
         ("not json", None),
-        # Fails inside the statement that binds the data encryption key.
+        # Does not open.
         ('{"grant": {}}', "another key"),
     ],
 )
@@ -749,7 +750,7 @@ async def test_a_corrupt_grant_never_fails_the_run(world, monkeypatch, value, ke
         )
         is None
     )
-    # The statement binds the data encryption key; no log line may carry it.
+    # No log line may carry the crypt key.
     import oss.src.core.account_choices.claims as claims_module
 
     lines = []
@@ -773,3 +774,39 @@ async def test_a_corrupt_grant_never_fails_the_run(world, monkeypatch, value, ke
     }
     assert left_out == {}
     assert env.agenta.crypt_key not in repr(lines) and value not in repr(lines)
+
+
+@pytest.mark.parametrize("world", ["new format"], indirect=True)
+async def test_a_sign_in_that_only_the_settings_refuse_fails_the_run(
+    world, monkeypatch
+):
+    import oss.src.core.account_choices.policy as policy_module
+    import oss.src.core.account_choices.service as service_module
+    from oss.src.core.account_choices.claims import sign_run_accounts
+    from oss.tests.pytest.utils.principals import make_envelope
+
+    await _store_grant(world, '{"grant": {}}')
+    async with get_transactions_engine().session() as session:
+        await session.execute(
+            text(
+                "UPDATE secret_data_keys SET master_key_name = 'local:another' "
+                "WHERE organization_id = :o"
+            ),
+            {"o": world["organization_id"]},
+        )
+    monkeypatch.setattr(
+        policy_module.env.agenta.access, "personal_accounts_enabled", True
+    )
+    monkeypatch.setattr(service_module, "_account_choices_service", _service())
+    # Not a run without the person's accounts: their sign-in is not lost.
+    with pytest.raises(MasterKeyNotAccepted):
+        await sign_run_accounts(
+            envelope=make_envelope(
+                kind="human",
+                principal_id=world["alice"],
+                organization_id=world["organization_id"],
+                project_id=world["project_id"],
+            ),
+            items=[item("mcp_server", "linear")],
+            artifact_id=world["artifact_id"],
+        )
