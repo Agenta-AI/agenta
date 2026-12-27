@@ -175,15 +175,26 @@ In the Enterprise edition, `AGENTA_CRYPT_KEY` also keys the hashes of deleted ac
 Neither the new nor the former value opens a stored secret. Check the former value. Nothing was changed.
 
 **The command shows secrets that do not open.**
-They were damaged, or stored with an even older key, before this change. The command prints their ids.
+The command prints their ids. First check that `AGENTA_CRYPT_KEY_FORMER` has the exact former value, and run the command again. With a wrong value, good secrets do not open either. Do not delete a secret before this check.
 
-- If the line says `These secrets do not open with its data key`, nothing changed for this organization, and its other secrets still need the former key. Keep Agenta stopped and keep the former key. Delete the secrets with the SQL below, and run the command again. After the start, enter them again.
-- If the line says `in the old format that do not open` or `None of its secrets opens`, Agenta could not read them before the change either, and it does not delete them, because the key may only be wrong. If you have the key that they were stored with, run the command again with that key in `AGENTA_CRYPT_KEY_FORMER`. Otherwise delete them with the SQL below, and enter them again after the start.
+If the value is right, the line tells you what to do:
 
-Run this in the core database, after the backup, with the ids that the command printed:
+- `These secrets do not open with its data key`: the listed secrets are damaged. Nothing changed for this organization, and its other secrets still need the former key. Keep Agenta stopped and keep the former key. Delete the listed secrets with the SQL below, and run the command again. After the start, enter them again.
+- `in the old format that do not open` or `None of its secrets opens`: the listed secrets are damaged, or they were stored with an even older key. If you have that key, run the command again with it in `AGENTA_CRYPT_KEY_FORMER`. Otherwise delete them with the SQL below, and enter them again after the start.
+
+Run the SQL in the core database, after the backup, with the ids that the command printed:
 
 ```sql
 DELETE FROM secrets WHERE id IN ('019d952f-0000-0000-0000-000000000000');
+```
+
+**The command shows a data key that does not open.**
+Nothing changed for this organization. If the former key is missing or wrong, the line can also say `The settings do not accept what protects its secrets`. Check `AGENTA_CRYPT_KEY_FORMER` in the same way, and run the command again.
+
+If the value is right, the data key is damaged, and nobody can read the secrets that it encrypts. Keep Agenta stopped. Delete these secrets in the core database with the id that the command printed, run the command again, and enter them again after the start:
+
+```sql
+DELETE FROM secrets WHERE data_key_id = '019d952f-0000-0000-0000-000000000000';
 ```
 
 **You no longer have the former key.**

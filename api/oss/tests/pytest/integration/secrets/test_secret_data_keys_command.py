@@ -8,6 +8,7 @@ import traceback
 from uuid import uuid4
 
 import pytest
+from asyncpg import InvalidPasswordError
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
@@ -749,6 +750,10 @@ def test_a_stopped_command_prints_a_message_and_no_driver_error(monkeypatch, cap
         (
             driver_error,
             "the database gave an error or did not answer (ConnectionError)",
+        ),
+        (
+            InvalidPasswordError(CRYPT_KEY),
+            "the database gave an error or did not answer (InvalidPasswordError)",
         ),
         (OSError("host"), "the database gave an error or did not answer (OSError)"),
     ):
