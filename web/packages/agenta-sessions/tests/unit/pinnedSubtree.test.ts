@@ -134,6 +134,20 @@ describe("one list's split against the pins' trees", () => {
         expect([...split.ids]).toEqual(["kid"])
     })
 
+    it("keeps a list update that arrived between two subtree pages", () => {
+        const child = row("kid", "pin")
+        const earlyPage = {...child, pageReadAt: 1}
+        const split = splitPinnedSubtree({
+            ...base,
+            roots: ["pin"],
+            listAt: 2,
+            subtreeAt: 3,
+            listRows: [child],
+            subtreeRows: [earlyPage],
+        })
+        expect(split.subtree[0]).toBe(child)
+    })
+
     it("shows the freshest copy: the list's when the list answered later", () => {
         const stale = row("kid", "pin")
         const fresh = {...row("kid", "pin"), flags: {is_running: true}} as SessionStream

@@ -88,7 +88,8 @@ export const totalOutsidePins = (
     loaded: readonly SessionStream[],
     subtree: readonly SessionStream[],
     narrowing: AgentSessionsNarrowing | null,
-): number | null => {
+    newerSubtree = false,
+): number | "more" | null => {
     if (serverTotal === null) return null
     const loadedIds = new Set(loaded.map((row) => row.session_id))
     const counted = subtree.filter(
@@ -96,6 +97,14 @@ export const totalOutsidePins = (
             loadedIds.has(row.session_id) ||
             (narrowing !== null && matchesAgentSessionsNarrowing(row, narrowing)),
     )
+    // A later tree may include new children absent from the older total. Keep the link
+    // without claiming an exact count until the list catches up.
+    if (
+        newerSubtree &&
+        serverTotal > loaded.length &&
+        counted.some((row) => !loadedIds.has(row.session_id))
+    )
+        return "more"
     return serverTotal - counted.length
 }
 

@@ -779,7 +779,7 @@ describe("the agent sidebar's older sessions with pins' trees", () => {
         }) as unknown as SessionStream
     const t = ((key: string, values?: {count: number}) =>
         values ? `${key}:${values.count}` : key) as never
-    const olderRow = (total: number | null, shown: number) =>
+    const olderRow = (total: number | "more" | null, shown: number) =>
         agentSidebarItems({
             projectURL: "/w/w1/p/p1",
             agentId: "a1",
@@ -808,6 +808,12 @@ describe("the agent sidebar's older sessions with pins' trees", () => {
         expect(total).toBe(2)
         // One shown in the list, so one older session: the unloaded one not under a pin.
         expect(olderRow(total, 1)).toBe("agentSidebar.showOlderSessions:1")
+    })
+
+    it("keeps the older link when the tree has a child newer than the list total", () => {
+        const total = totalOutsidePins(2, [row("plain", null)], [row("new", "pin")], {}, true)
+        expect(total).toBe("more")
+        expect(olderRow(total, 1)).toBe("agentSidebar.showOlderSessionsShort")
     })
 
     it("does not take off an unloaded child the list's filters would not return", () => {

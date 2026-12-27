@@ -3,7 +3,7 @@
  * grandchildren, past every filter and the recency window, each once. Unpinning sends the tree
  * back to its own place, under the filters again. With child sessions hidden, nothing changes.
  */
-import {QueryClient} from "@tanstack/react-query"
+import {getHostQueryClient} from "@agenta/shared/api"
 import {createStore} from "jotai"
 import {queryClientAtom} from "jotai-tanstack-query"
 import {beforeEach, describe, expect, it, vi} from "vitest"
@@ -193,7 +193,7 @@ const mountRail = async (filters: Partial<SidebarSessionFilters>) => {
     const {pinnedSessionIdsAtom} = await import("@agenta/sessions/state")
     const store = createStore()
     store.set(pinnedSessionIdsAtom as never, pins.ids)
-    const client = new QueryClient({defaultOptions: {queries: {retry: false, gcTime: 0}}})
+    const client = getHostQueryClient()
     store.set(queryClientAtom, client)
     const scope = MAIN_SIDEBAR_SCOPE_ID
     store.set(sidebarSessionFiltersAtomFamily(scope), filters)
@@ -234,6 +234,9 @@ const NARROW: Partial<SidebarSessionFilters> = {
 
 describe("a pinned session's tree in the main sidebar", () => {
     beforeEach(() => {
+        const client = getHostQueryClient()
+        client.clear()
+        client.setDefaultOptions({queries: {retry: false, gcTime: 0}})
         querySessions.mockReset()
         queryInteractions.mockReset()
         querySessions.mockImplementation(serve)
@@ -305,6 +308,26 @@ describe("a pinned session's tree in the main sidebar", () => {
         // A child of a session that is not pinned keeps its own place.
         expect(rail.row("plain-child")?.groupKey).not.toBe(PINNED_GROUP_KEY)
         rail.unsubscribe()
+    })
+
+    it("keeps local running status on a child outside the agent filter", async () => {
+        const {localSessionRefsAtom} = await import("../../src/dynamic/sessionsSource")
+        const rail = await mountRail(NARROW)
+        const child = rail.row("child-old")!
+        rail.store.set(localSessionRefsAtom, [{...child, underPin: false, running: true}])
+        expect(rail.row("child-old")?.running).toBe(true)
+        rail.unsubscribe()
+    })
+
+    it("keeps a live grandchild under the pin across an archived agent", async () => {
+        DB.push(session("live-grandchild", "child-gone"))
+        try {
+            const rail = await mountRail(NARROW)
+            expect(rail.kids("pin-root")).toContain("live-grandchild")
+            rail.unsubscribe()
+        } finally {
+            DB.pop()
+        }
     })
 
     it("still drops the sessions of an archived agent", async () => {

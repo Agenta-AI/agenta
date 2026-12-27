@@ -7,10 +7,12 @@
 import type {ReactNode} from "react"
 
 import {toggleSessionPinAtom, useSessionCardList} from "@agenta/sessions/state"
+import {queryClient as client} from "@agenta/shared/api"
 import {projectIdAtom} from "@agenta/shared/state"
-import {QueryClient, QueryClientProvider} from "@tanstack/react-query"
+import {QueryClientProvider} from "@tanstack/react-query"
 import {act, renderHook, waitFor} from "@testing-library/react"
 import {createStore, Provider} from "jotai"
+import {queryClientAtom} from "jotai-tanstack-query"
 import {beforeEach, describe, expect, it, vi} from "vitest"
 
 import {sessionMenuListArgs} from "@/features/agent-layout/useAgentSessionOrder"
@@ -87,7 +89,7 @@ const setup = (childSessions: boolean, limit = 50, pins = ["pin"]) => {
     const store = createStore()
     store.set(projectIdAtom, "p1")
     for (const pin of pins) store.set(toggleSessionPinAtom, pin)
-    const client = new QueryClient({defaultOptions: {queries: {retry: false}}})
+    store.set(queryClientAtom, client)
     const wrapper = ({children}: {children: ReactNode}) => (
         <QueryClientProvider client={client}>
             <Provider store={store}>{children}</Provider>
@@ -105,6 +107,8 @@ const setup = (childSessions: boolean, limit = 50, pins = ["pin"]) => {
 
 describe("the session menu's pinned sessions with child sessions shown", () => {
     beforeEach(() => {
+        client.clear()
+        client.setDefaultOptions({queries: {retry: false, gcTime: 0}})
         localStorage.clear()
         server.subtreeReads = 0
         server.subtreeFails = false

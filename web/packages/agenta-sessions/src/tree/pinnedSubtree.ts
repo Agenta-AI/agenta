@@ -20,6 +20,8 @@ const PINNED_SUBTREE_ROW_BUDGET = 500
 const PINNED_SUBTREE_REQUEST_BUDGET = 20
 const PINNED_SUBTREE_PAGE_SIZE = 100
 
+type SubtreeRow = SessionStream & {pageReadAt?: number}
+
 const activity = (row: SessionStream) => new Date(row.updated_at ?? row.created_at ?? 0).getTime()
 
 /**
@@ -34,7 +36,7 @@ const queryPinnedSubtree = async (
     signal?: AbortSignal,
 ): Promise<SessionStream[]> => {
     const walked = new Set(pinnedIds)
-    const rows: SessionStream[] = []
+    const rows: SubtreeRow[] = []
     let parents = [...pinnedIds]
     let next: string[] = []
     let cursor: {newest?: string; next?: string} = {}
@@ -57,8 +59,9 @@ const queryPinnedSubtree = async (
         if (!page) throw new Error("The sessions under the pins did not load")
         // `count` is what the server returned; `sessions` is what survived validation.
         read += page.count
+        const pageReadAt = Date.now()
         for (const row of page.sessions) {
-            rows.push(row)
+            rows.push({...row, pageReadAt})
             if (walked.has(row.session_id)) continue
             walked.add(row.session_id)
             next.push(row.session_id)
@@ -136,10 +139,13 @@ export const splitPinnedSubtree = ({
     const current = new Set([...roots].filter((id) => pinnedIds.has(id)))
     const under = pinnedSubtreeRows(subtreeRows, current, agentId)
     const ids = new Set(under.map((row) => row.session_id))
-    const listCopy =
-        listAt > subtreeAt ? new Map(listRows.map((row) => [row.session_id, row])) : undefined
+    const listCopy = new Map(listRows.map((row) => [row.session_id, row]))
     return {
-        subtree: under.map((row) => listCopy?.get(row.session_id) ?? row),
+        subtree: under.map((row: SubtreeRow) => {
+            // A list poll can land between pages. Placeholder rows always lose to a landed read.
+            const rowAt = subtreeAt === 0 ? 0 : (row.pageReadAt ?? subtreeAt)
+            return listAt > rowAt ? (listCopy.get(row.session_id) ?? row) : row
+        }),
         ids,
         rest: listRows.filter((row) => !ids.has(row.session_id)),
     }

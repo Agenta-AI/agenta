@@ -191,7 +191,7 @@ export const agentSidebarItems = ({
     /** The pinned read has not answered yet: the list cannot say no session matches. */
     pinsLoading?: boolean
     onRetryPinned?: () => void
-    total: number | null
+    total: number | "more" | null
     /** Loads the next page; set while more pages load, which fill the rail and follow the scroll. */
     onLoadMore?: () => void
     /** The session list's state. A failed refresh keeps the sessions it had. */
@@ -330,13 +330,14 @@ export const agentSidebarItems = ({
             disabled: true,
             isPlaceholder: true,
         })
-    const older = total !== null && !filtered && !onLoadMore ? total - sessions.length : 0
-    if (older > 0)
+    const older = typeof total === "number" ? total - sessions.length : 0
+    if (!filtered && !onLoadMore && (total === "more" || older > 0))
         rows.push({
             key: "agent-sidebar-older",
-            title: phone
-                ? t("agentSidebar.showOlderSessionsShort")
-                : t("agentSidebar.showOlderSessions", {count: older}),
+            title:
+                phone || total === "more"
+                    ? t("agentSidebar.showOlderSessionsShort")
+                    : t("agentSidebar.showOlderSessions", {count: older}),
             link: sessionsHref,
             matchLinks: [],
             prefetch: false,

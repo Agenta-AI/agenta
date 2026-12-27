@@ -100,6 +100,7 @@ const groupedChildren = (
     toRow: (ref: SidebarEntityRef, dragZone?: string) => SidebarConfig,
     projectURL: string,
     retryLabel?: string,
+    errorLabel?: string,
 ): SidebarConfig[] => {
     const rowsByGroup = new Map<string, SidebarEntityRef[]>()
     for (const ref of refs) {
@@ -144,7 +145,7 @@ const groupedChildren = (
             children.push(
                 {
                     key: `${entity.parentKey}-group-${group.key}-error`,
-                    title: getSidebarSourceStatusLabel("error"),
+                    title: errorLabel ?? getSidebarSourceStatusLabel("error"),
                     disabled: true,
                     isDynamic: true,
                     isPlaceholder: true,
@@ -194,6 +195,7 @@ export const resolveChildren = (
     wrapRow?: SidebarRowWrappers[string],
     /** The Retry row's text under a heading that failed in part (`groupError`); the host's. */
     retryLabel?: string,
+    errorLabel?: string,
 ): SidebarConfig[] => {
     const icon = () => entity.icon ?? kindIcon?.(entity.kind)
     const status = source?.status ?? "idle"
@@ -291,7 +293,15 @@ export const resolveChildren = (
 
     const children: SidebarConfig[] =
         entity.getGroupKey && source?.groups?.length
-            ? groupedChildren(entity, source, visibleRefs, toRow, projectURL, retryLabel)
+            ? groupedChildren(
+                  entity,
+                  source,
+                  visibleRefs,
+                  toRow,
+                  projectURL,
+                  retryLabel,
+                  errorLabel,
+              )
             : // An ungrouped entity arranges its whole list in one zone.
               visibleRefs.map((ref) => toRow(ref, ref.nested ? undefined : entity.dragZone))
 

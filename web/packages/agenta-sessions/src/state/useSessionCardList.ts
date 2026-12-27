@@ -137,7 +137,6 @@ export const useSessionCardList = ({
 
     const pinnedSet = useMemo(() => new Set(pinnedIds), [pinnedIds])
     const useSubtree = usePins && withPinnedChildren
-    const subtreeQuery = useQuery(pinnedSubtreeQueryOptions(projectId, pinnedIds, useSubtree))
     // Memoized: `rowsFromPages` mints a new array per call, and an unstable array here would
     // re-derive every row VM (and re-render every memoized row) on every render.
     // Which rules each group applies (pins and waiting rows are exempt from all of them, both
@@ -159,6 +158,14 @@ export const useSessionCardList = ({
         () => (usePins ? sessionGroupRows("pinned", rowsFromPages(pinnedQuery.data?.pages)) : []),
         [usePins, pinnedQuery.data?.pages],
     )
+    const knownById = useMemo(() => {
+        const byId = new Map<string, SessionStream>()
+        for (const row of [...pinnedRowsAll, ...listRows]) byId.set(row.session_id, row)
+        return byId
+    }, [pinnedRowsAll, listRows])
+
+    const roots = useMemo(() => pinnedIds.filter((id) => knownById.has(id)), [pinnedIds, knownById])
+    const subtreeQuery = useQuery(pinnedSubtreeQueryOptions(projectId, roots, useSubtree))
     const listAt = readAt(listQuery)
     const {subtreeRows, subtreeAt, subtreeFailed} = pinnedSubtreeState(subtreeQuery, useSubtree)
     // Only loaded pins grow a tree. Children of missing pins stay in the regular list.
@@ -169,18 +176,12 @@ export const useSessionCardList = ({
                 listAt,
                 subtreeRows,
                 subtreeAt,
-                roots: pinnedRowsAll.map((row) => row.session_id),
+                roots,
                 pinnedIds: pinnedSet,
                 agentId,
             }),
-        [listRows, listAt, subtreeRows, subtreeAt, agentId, pinnedRowsAll, pinnedSet],
+        [listRows, listAt, subtreeRows, subtreeAt, agentId, roots, pinnedSet],
     )
-    const knownById = useMemo(() => {
-        const byId = new Map<string, SessionStream>()
-        for (const row of [...pinnedRowsAll, ...listRows]) byId.set(row.session_id, row)
-        return byId
-    }, [pinnedRowsAll, listRows])
-
     const shownLimit = limit + extraRows
     const {groups, isEmpty, shownCount, hidden} = useMemo(() => {
         const waitingRows = waitingRowsAll.slice(0, shownLimit)

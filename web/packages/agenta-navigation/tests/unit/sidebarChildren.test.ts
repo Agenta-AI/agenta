@@ -55,7 +55,16 @@ describe("resolveChildren", () => {
             groupError: {groupKey: "pinned", onRetry},
         })
         const keys = (label?: string) =>
-            resolveChildren(grouped, source, "/w/w1/p/p1", undefined, undefined, undefined, label)
+            resolveChildren(
+                grouped,
+                source,
+                "/w/w1/p/p1",
+                undefined,
+                undefined,
+                undefined,
+                label,
+                "Laden fehlgeschlagen",
+            )
         const rows = keys("Retry")
         expect(rows.map((row) => row.key.replace("project-sessions-link-", ""))).toEqual([
             "group-pinned",
@@ -65,7 +74,7 @@ describe("resolveChildren", () => {
             "group-recent",
             "r",
         ])
-        expect(rows[2].title).toBe("Failed to load")
+        expect(rows[2].title).toBe("Laden fehlgeschlagen")
         rows[3].onClick!(undefined as never)
         expect(onRetry).toHaveBeenCalled()
         // No label from the host, no Retry row.

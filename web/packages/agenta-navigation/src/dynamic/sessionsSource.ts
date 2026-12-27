@@ -716,10 +716,24 @@ export const dropMissingAgentSessions = (
     refs: readonly SessionSidebarRef[],
     // `null` = catalog unanswered; an empty set would read as "all gone" and blank the rail.
     liveAgentIds: ReadonlySet<string> | null,
-): SessionSidebarRef[] =>
-    liveAgentIds === null
-        ? [...refs]
-        : refs.filter((ref) => ref.pinned || !ref.appId || liveAgentIds.has(ref.appId))
+): SessionSidebarRef[] => {
+    if (!liveAgentIds) return [...refs]
+    const hidden = new Map<string, string | null>()
+    const visible = refs.filter((ref) => {
+        if (ref.pinned || !ref.appId || liveAgentIds.has(ref.appId)) return true
+        hidden.set(ref.sessionId, ref.parentId ?? null)
+        return false
+    })
+    if (!hidden.size) return visible
+    // Keep the remaining tree connected across one or more archived agents.
+    return visible.map((ref) => {
+        if (!ref.underPin && !ref.pinned) return ref
+        let parentId = ref.parentId
+        for (let steps = 0; parentId && hidden.has(parentId) && steps < hidden.size; steps++)
+            parentId = hidden.get(parentId)
+        return parentId === ref.parentId ? ref : {...ref, parentId}
+    })
+}
 
 /**
  * The rail's filters, applied to the rows the HOST contributes.
@@ -733,10 +747,11 @@ export const localSessionRefsMatching = (
     local: readonly SessionSidebarRef[],
     filters: SidebarSessionFilters,
     waitingIds: ReadonlySet<string>,
+    underPins?: ReadonlySet<string>,
 ): SessionSidebarRef[] =>
     local.filter((ref) => {
         // A pin overrides the filters, here as in the pinned query.
-        if (ref.pinned) return true
+        if (ref.pinned || underPins?.has(ref.sessionId)) return true
         // A client-created chat is never a trigger run.
         if (filters.type === "automation") return false
         if (filters.agentIds.length > 0) {
@@ -923,7 +938,7 @@ const sidebarSessionRefsAtomFamily = atomFamily((scopeId: string) =>
         // The pins' trees (`splitPinnedSubtree`), past every filter. Placed before the list's rows,
         // so `uniqueBySession` keeps this copy: the freshest of the head's and the subtree read's.
         const subtreeQuery = get(sidebarPinnedSubtreeQueryAtomFamily(scopeId))
-        const {subtree} = splitPinnedSubtree({
+        const {subtree, ids: underPins} = splitPinnedSubtree({
             listRows: headData,
             listAt: readAt(headQuery),
             ...pinnedSubtreeState(subtreeQuery, filters.childSessions),
@@ -943,7 +958,7 @@ const sidebarSessionRefsAtomFamily = atomFamily((scopeId: string) =>
         ]
         const all = withLocalSessions(
             server,
-            localSessionRefsMatching(get(localSessionRefsAtom), filters, waitingIds),
+            localSessionRefsMatching(get(localSessionRefsAtom), filters, waitingIds, underPins),
         )
         // "Idle" is `is_alive: false` on the server, which also matches a session whose turn ended
         // with a gate still open. That session is WAITING — the shared status rule ranks a gate
