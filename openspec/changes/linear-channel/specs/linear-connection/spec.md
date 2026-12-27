@@ -15,7 +15,7 @@ Let a user connect one Linear app to one Agenta agent, check its values with Lin
 
 #### Scenario: Name that Linear refuses
 - **WHEN** the agent's name is "Linear triage"
-- **THEN** the manifest SHALL use the name "triage"
+- **THEN** the manifest SHALL use the name "triage", and the setup screen SHALL show that name before the user opens the form
 
 #### Scenario: No usable name
 - **WHEN** fewer than 2 characters of the agent's name stay after the word "Linear" and URLs are removed
@@ -26,11 +26,11 @@ Let a user connect one Linear app to one Agenta agent, check its values with Lin
 - **THEN** the admin SHALL be able to open it days later, and it SHALL contain no secret and no ID of the Agenta project
 
 ### Requirement: Public address check
-When `AGENTA_API_URL` does not start with `https://` or names a loopback host, the setup document SHALL have no `link`, and the setup screen SHALL show "Linear needs a public HTTPS address for Agenta. Set AGENTA_API_URL to one, then try again." in place of the setup steps.
+When `AGENTA_API_URL` does not start with `https://` or names a loopback host, the setup document SHALL have no `link`, and the setup screen SHALL show the title "Linear cannot reach this Agenta" and the text "Linear sends messages only to a public https address. This one is {address}. Ask the person who runs Agenta to set a public address, then try again." in place of the setup steps. `{address}` SHALL be the scheme and host of `webhook.url` in the manifest. The text SHALL NOT name the setting.
 
 #### Scenario: Local deployment
 - **WHEN** `AGENTA_API_URL` is `http://localhost/api` and a user starts the Linear setup
-- **THEN** the screen SHALL show the message and no link and no fields
+- **THEN** the screen SHALL show the message with the address `http://localhost`, and no link and no fields
 
 ### Requirement: Setup fields
 The Linear capability declaration SHALL declare three required fields in this order: `client_id` with the label "Client ID", `client_secret` with the label "Client secret" and `secret: true`, and `signing_secret` with the label "Webhook signing secret" and `secret: true`.
@@ -54,9 +54,13 @@ The Linear capability declaration SHALL declare three required fields in this or
 - **WHEN** Linear returns a token and the workspace "Acme"
 - **THEN** the connection SHALL be stored as active and verified, with "Acme" as the workspace name
 
-#### Scenario: Wrong client ID or secret
-- **WHEN** Linear refuses the client ID or the client secret
+#### Scenario: Wrong client ID or secret, and Linear shows the secret again
+- **WHEN** Linear refuses the client ID or the client secret, and task 0.2 showed that the client secret can be read again in Linear
 - **THEN** the error SHALL be "Linear rejected this client ID or client secret. Copy both again from the app's page in Linear."
+
+#### Scenario: Wrong client ID or secret, and Linear shows the secret only once
+- **WHEN** Linear refuses the client ID or the client secret, and task 0.2 showed that Linear shows the client secret only once
+- **THEN** the error SHALL be "Linear rejected this client ID or client secret. Check the client ID, and create a new client secret in Linear."
 
 #### Scenario: Client credentials turned off
 - **WHEN** Linear answers that the app does not support client credentials

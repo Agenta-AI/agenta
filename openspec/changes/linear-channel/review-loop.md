@@ -1,4 +1,4 @@
-<!-- review-loop: design=c4ab371e5b16 lenses=simplify,naming -->
+<!-- review-loop: design=12ec351de295 lenses=simplify,naming -->
 
 **Review loop result** for the design at repo commit `bfb7b42211`, 3 rounds.
 
@@ -7,7 +7,7 @@
 | Simplify | High | High | Medium |
 | Naming | Medium | Low | Low |
 
-The findings of round 3 are fixed in the text. No fourth round ran, so the last fixes were not reviewed again. Four decisions of the approved screen design (AGE-4665) were recorded after round 3. They match what the reviewed text recommended.
+The findings of round 3 are fixed in the text. No fourth round ran, so the last fixes were not reviewed again. Four decisions of the approved screen design (AGE-4665) were recorded after round 3. They match what the reviewed text recommended. Later edits aligned the spec with the updated screen design: the text for a missing public address, two possible texts for a wrong client secret, the test for one request to the admin, "Check approval", "Continue" and the page after the approval. No reviewer read these edits.
 
 The Codex reviewer could not start its sandbox on this machine. It read the design text and not the code. In each round an Opus reviewer checked the design against the code for the simplify lens and for the naming lens. The table shows the highest rating of each round.
 

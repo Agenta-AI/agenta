@@ -6,8 +6,8 @@ Sections 1 and 2 can run in parallel. Section 3 needs section 2. Section 4 needs
 
 These tests need a Linear test workspace with an admin, and a public HTTPS address that records requests.
 
-- [ ] 0.1 Create an app through the prefilled link and request a client credentials token with the four scopes, with no browser install. Check that people can mention the app user and delegate to it, and that `AgentSessionEvent` arrives. Record if the token request works before an install. If an install is necessary, test the install link of D15: if it completes with no exchange of the code, if it works after some days, and what changes in the API when the admin approves.
-- [ ] 0.2 Record what the prefilled link fills in: the name, description, icon, webhook, `AgentSessionEvent` and client credentials. Check how Linear applies the name rule: capital letters and a word such as "Linearity". Record the address of the page where an admin changes the teams. Record where Linear shows the client ID, the client secret and the signing secret, and how often it shows them.
+- [ ] 0.1 Create an app through the prefilled link and request a client credentials token with the four scopes, with no browser install. Check that people can mention the app user and delegate to it, and that `AgentSessionEvent` arrives. Record if the token request works before an install. If an install is necessary, test the install link of D15: if it completes with no exchange of the code, if it works after some days, what changes in the API when the admin approves, and which error the token request gives before the approval and after a cancelled install. Also check if the admin can install the app in Linear directly after they create it, with no install link. If yes, one request to the admin is enough (D15).
+- [ ] 0.2 Record what the prefilled link fills in: the name, description, icon, webhook, `AgentSessionEvent` and client credentials. Check how Linear applies the name rule: capital letters and a word such as "Linearity". Record the address of the page where an admin changes the teams. Record where Linear shows the client ID, the client secret and the signing secret, and how often it shows them. If the client secret is shown only once, record how an admin creates a new one and if the old one stops at once. This result selects the text for a wrong client ID or client secret (D4). If the signing secret is shown only once, also correct the hint for it.
 - [ ] 0.3 Check that only an admin can create an app, also through the prefilled link, and what a member sees. Check the roles on Enterprise. Record the errors of the token request for a wrong secret, for client credentials turned off, and for refused scopes.
 - [ ] 0.4 Record the raw payloads of `created` after a mention, a delegation, a mention in a document or a project, and a delegation by an automation. Check `creator`, `promptContext` and the place of the body in `prompted`.
 - [ ] 0.5 Answer a `select` with an option, then with free text. Record whether the body holds the value or the label, and what the person sees. If people see the choice token, use the label as the value.
@@ -17,7 +17,7 @@ These tests need a Linear test workspace with an admin, and a public HTTPS addre
 - [ ] 0.9 Delete the app, rotate the client secret, and remove a team from the app. Record the error of the next token request and of the next API call, and if a deleted app and a wrong client secret give different errors. Check that a token request after a removal does not add the agent again.
 - [ ] 0.10 Mention one agent from another agent's answer. Record whether a session starts and whether `creator` is empty.
 - [ ] 0.11 Check that `read` lists the workspace's members, and how the list marks app users.
-- [ ] 0.12 Write the results into the design, and correct the specs and the tasks. If an install is necessary, add the install link, the static page and the waiting state.
+- [ ] 0.12 Write the results into the design, and correct the specs and the tasks. Keep one of the two texts for a wrong client ID or client secret, and remove the other scenario. If an install is necessary, add requirements and tasks for the install link, "Check approval", the static page and its redirect address. Add the state "Not installed yet" only if Agenta can store the values before the approval. Choose one or two requests to the admin.
 
 ## 1. Connection and inbound (backend)
 
@@ -57,7 +57,7 @@ These tests need a Linear test workspace with an admin, and a public HTTPS addre
 - [ ] 4.2 Build the setup flow and the states of D5 from the approved design. Read `document.link`, `linear_organization_name`, `linear_url_key` and `application_name`.
 - [ ] 4.3 Build the manage view without place rules, with the people list, the new secrets form and disconnect.
 - [ ] 4.4 Change the shared form for new secrets to the rule of D5, and show the notice of the archive response for Linear.
-- [ ] 4.5 Write the "Connect Linear" guide, with the self-hosting needs, the steps for an owner who is not a Linear admin, and the webhook check after a reconnect.
+- [ ] 4.5 Write the "Connect Linear" guide, with the self-hosting needs (a public HTTPS address in `AGENTA_API_URL`), the steps for an owner who is not a Linear admin, and the webhook check after a reconnect.
 
 ## 5. Live check
 
