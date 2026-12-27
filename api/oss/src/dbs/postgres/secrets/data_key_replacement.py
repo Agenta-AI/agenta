@@ -16,9 +16,11 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 from oss.src.core.secrets.data_keys import DataKeyRing
 from oss.src.core.secrets.dtos import SecretOwner, WrappedDataKey
 from oss.src.core.secrets.enums import SecretKind, SecretOwnerKind
-from oss.src.core.secrets.master_keys import MasterKey
+from oss.src.core.secrets.master_keys import LOCAL_PREFIX, MasterKey
 from oss.src.core.secrets.sealing import DataKey, close_value, open_value
+from oss.src.core.secrets.security_log import get_workload, log_refusal
 from oss.src.core.secrets.types import (
+    MasterKeyMisconfigured,
     SecretDoesNotOpen,
     SecretsError,
     SecretStorageError,
@@ -36,6 +38,12 @@ log = get_module_logger(__name__)
 
 # How often one organization starts again because somebody wrote at the same time.
 _ATTEMPTS = 5
+_STILL_WRITTEN = "Other processes keep writing its secrets. Run the command again."
+_CRYPT_KEY_OPENS_NOTHING = (
+    "AGENTA_CRYPT_KEY opens nothing that is stored, so it is not the value that protects "
+    "the secrets. Set it to that value. If you changed it, set AGENTA_CRYPT_KEY_FORMER to "
+    "the former value."
+)
 _PAGE = 500
 
 _DATA_KEY_SQL = """
@@ -89,8 +97,8 @@ ORDER BY id LIMIT :limit
 """
 
 
-class OrganizationNotMoved(SecretsError):
-    """Nothing changed for this organization. The message says why, for the operator."""
+class ReplacementNotFinished(SecretsError):
+    """The message says why, for the operator."""
 
 
 class _ChangedMeanwhile(Exception):
@@ -173,6 +181,19 @@ class DataKeyReplacement:
             master_keys=[MasterKeyCount(**row._mapping) for row in counts],
         )
 
+    async def check_crypt_key(self) -> None:
+        """Before the local master key wraps anything. With the wrong AGENTA_CRYPT_KEY, an
+        organization without secrets would get a data key that no other process can open."""
+        status = await self.status()
+        names = {key.name for key in status.master_keys}
+        local = {name for name in names if name.startswith(LOCAL_PREFIX)}
+        if local:
+            fits = not local.isdisjoint(await self.ring.local_master_key_names())
+        else:
+            fits = names or not status.old_format or status.old_format_readable
+        if not fits:
+            raise MasterKeyMisconfigured(_CRYPT_KEY_OPENS_NOTHING)
+
     async def replace(self, organization_id: UUID, *, master_key: MasterKey) -> Moved:
         """A new data key for the organization, also when it has one already."""
         for _ in range(_ATTEMPTS):
@@ -193,9 +214,7 @@ class DataKeyReplacement:
             )
             if not set(late) - set(moved.unreadable):
                 return moved
-        raise OrganizationNotMoved(
-            "Other processes keep writing its secrets. Run the command again."
-        )
+        raise ReplacementNotFinished(_STILL_WRITTEN)
 
     async def restore_old_format(self, organization_id: UUID) -> Optional[Moved]:
         """Back to AGENTA_CRYPT_KEY, without a data key. None: it had none."""
@@ -207,9 +226,7 @@ class DataKeyReplacement:
                 return await self._move(organization_id, old=old, new=None)
             except _ChangedMeanwhile:
                 continue
-        raise OrganizationNotMoved(
-            "Other processes keep writing its secrets. Run the command again."
-        )
+        raise ReplacementNotFinished(_STILL_WRITTEN)
 
     # -- one organization ------------------------------------------------------------
 
@@ -234,7 +251,7 @@ class DataKeyReplacement:
         try:
             return row.id, await self.ring.unwrap(wrapped)
         except SecretDoesNotOpen:
-            raise OrganizationNotMoved(
+            raise ReplacementNotFinished(
                 f"Its data key {row.id} does not open with the master key "
                 f"{row.master_key_name}. The log line above names the reason."
             ) from None
@@ -252,7 +269,7 @@ class DataKeyReplacement:
                 values = await self._open(connection, organization_id, rows, old=old)
                 unreadable = [row.id for row in rows if row.id not in values]
                 if rows and not values:
-                    raise OrganizationNotMoved(
+                    raise ReplacementNotFinished(
                         "None of its secrets opens. Check AGENTA_CRYPT_KEY. Secrets: "
                         f"{_names(unreadable)}"
                     )
@@ -260,13 +277,22 @@ class DataKeyReplacement:
                 await self._check(connection, organization_id, values, new=new)
         except DBAPIError as error:
             raise _storage_error(error) from None
+        log.info(
+            "[secrets] data key replaced" if new else "[secrets] data key removed",
+            organization_id=str(organization_id),
+            former_data_key_id=str(old[0]) if old else None,
+            data_key_id=str(new[0].id) if new else None,
+            secrets=len(values),
+            unreadable=len(unreadable),
+            workload=get_workload(),
+        )
         return Moved(secrets=len(values), unreadable=unreadable)
 
     async def _lock(self, connection, organization_id, *, old) -> List[Any]:
         place = {"organization_id": organization_id}
         organization = await connection.execute(text(_LOCK_ORGANIZATION_SQL), place)
         if organization.first() is None:
-            raise OrganizationNotMoved("This organization does not exist.")
+            raise ReplacementNotFinished("This organization does not exist.")
         locked = await connection.execute(text(_LOCK_DATA_KEY_SQL), place)
         if locked.scalar_one_or_none() != (old[0] if old else None):
             raise _ChangedMeanwhile()
@@ -299,7 +325,12 @@ class DataKeyReplacement:
             except SecretDoesNotOpen:
                 blocked.append(row.id)
         if blocked:
-            raise OrganizationNotMoved(
+            log_refusal(
+                "the values do not open with the data key of the organization",
+                organization_id=organization_id,
+                secret_ids=blocked,
+            )
+            raise ReplacementNotFinished(
                 "These secrets do not open with its data key. Delete them and run the "
                 f"command again: {_names(blocked)}"
             )
@@ -375,7 +406,7 @@ class DataKeyReplacement:
                 wrapped.wrapped_key,
                 wrapped.master_key_name,
             ):
-                raise OrganizationNotMoved("The stored data key differs.")
+                raise ReplacementNotFinished("The stored data key differs.")
             stored = {}
             for row in written:
                 if row.data_key_id != data_key.id:
@@ -388,7 +419,7 @@ class DataKeyReplacement:
                     continue
         wrong: Set[UUID] = {id for id in values if stored.get(id) != values[id]}
         if wrong:
-            raise OrganizationNotMoved(
+            raise ReplacementNotFinished(
                 "The check after the encryption failed, so nothing was saved. Secrets: "
                 f"{_names(sorted(wrong))}"
             )

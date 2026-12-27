@@ -2,18 +2,23 @@
 Postgres and a real Redis. Google Cloud KMS is a stand-in, and every secret is made up."""
 
 import asyncio
+import base64
+import os
 import traceback
 from uuid import uuid4
 
 import pytest
 from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
 
 import entrypoints.secret_data_keys as command
+import oss.src.core.secrets.data_keys as data_keys
 import oss.src.dbs.postgres.secrets.data_key_replacement as replacement_module
 from oss.src.core.secrets.context import set_crypt_key
 from oss.src.core.secrets.data_keys import DataKeyRing
 from oss.src.core.secrets.dtos import SecretOwner
 from oss.src.core.secrets.enums import SecretOwnerKind
+from oss.src.core.secrets.master_keys import _crc32c
 from oss.src.core.secrets.services import VaultService
 from oss.src.core.secrets.types import (
     MasterKeyMisconfigured,
@@ -22,7 +27,7 @@ from oss.src.core.secrets.types import (
 )
 from oss.src.dbs.postgres.secrets.data_key_replacement import (
     DataKeyReplacement,
-    OrganizationNotMoved,
+    ReplacementNotFinished,
 )
 from oss.src.utils.env import env
 from oss.tests.pytest.integration.secrets.test_secret_data_keys import (
@@ -40,6 +45,7 @@ from oss.tests.pytest.integration.secrets.test_secret_data_keys import (
     database,  # noqa: F401
     engine,  # noqa: F401
     redis,  # noqa: F401
+    refusals,  # noqa: F401
     world,  # noqa: F401
 )
 from oss.tests.pytest.utils.fake_kms import KMS_NAME, kms_error
@@ -60,17 +66,19 @@ def run(world, capsys, monkeypatch):
     async def run(
         *argv, kms=False, local_key_allowed=False, crypt_key=CRYPT_KEY, former=""
     ):
-        monkeypatch.setattr(env.agenta, "secrets_kms_key_name", KMS_NAME if kms else "")
-        ring = DataKeyRing(
-            crypt_key=crypt_key,
-            kms=world.kms.master_key() if kms else None,
-            local_key_allowed=local_key_allowed,
-            former_crypt_key=former,
+        settings = {
+            "secrets_kms_key_name": KMS_NAME if kms else "",
+            "secrets_local_key_allowed": local_key_allowed,
+            "crypt_key": crypt_key,
+            "crypt_key_former": former,
+        }
+        for name, value in settings.items():
+            monkeypatch.setattr(env.agenta, name, value)
+        monkeypatch.setattr(
+            data_keys, "KmsMasterKey", lambda *, name: world.kms.master_key()
         )
         capsys.readouterr()
-        code = await command.run(
-            command._parse_args(argv), ring=ring, engine=world.engine
-        )
+        code = await command.run(command._parse_args(argv), engine=world.engine)
         output = "".join(capsys.readouterr())
         for secret in (VALUE, NEW_VALUE, CRYPT_KEY, NEW_CRYPT_KEY):
             assert secret not in output
@@ -315,7 +323,7 @@ async def test_an_organization_without_a_readable_secret_gets_no_data_key(world,
     assert [row[0] for row in await _data_keys(world)] == [world.organization]
 
 
-async def test_a_damaged_new_value_blocks_until_it_is_deleted(world, run):
+async def test_a_damaged_new_value_blocks_until_it_is_deleted(world, run, refusals):
     dao = world.dao(kms=False)
     stored = await _store_one_per_owner(world, dao)
     await run("replace")
@@ -327,6 +335,7 @@ async def test_a_damaged_new_value_blocks_until_it_is_deleted(world, run):
     for operation in ("replace", "restore-old-format"):
         code, output = await run(operation)
         assert code == 1 and str(damaged.id) in output
+        assert refusals.pop()["secret_ids"] == [str(damaged.id)]
         assert str(stored["project"].id) not in output
         assert (await world.rows(), await _data_keys(world)) == (before, keys)
 
@@ -414,7 +423,7 @@ async def test_a_failure_in_the_middle_leaves_each_organization_whole(
     with monkeypatch.context() as patch:
         patch.setattr(DataKeyReplacement, "_write", fails_after_the_write)
         code, output = await run("replace")
-    assert code == 1 and "1 NOT moved" in output
+    assert code == 1 and "1 NOT finished" in output
     assert [row[0] for row in await _data_keys(world)] == [world.organization]
     await _assert_values(world, world.dao(kms=False), stored)
     found = await world.dao(kms=False).list(owner=owner)
@@ -447,6 +456,20 @@ async def test_kms_stops_answering_in_the_middle(world, run):
     await _assert_values(world, world.dao(), stored)
 
 
+async def test_a_new_data_key_that_comes_back_different_saves_nothing(world, run):
+    await _store_one_per_owner(world, world.dao(kms=False))
+    before = await world.rows()
+    other = os.urandom(32)
+    # The answer to every decrypt: another key, with a checksum that fits.
+    world.kms.change_answer = {
+        "plaintext": base64.b64encode(other).decode(),
+        "plaintextCrc32c": _crc32c(other),
+    }
+    code, output = await run("replace", kms=True, local_key_allowed=True)
+    assert code == 1 and "Stopped at organization 1 of 1" in output
+    assert (await world.rows(), await _data_keys(world)) == (before, [])
+
+
 @pytest.mark.parametrize("operation", ["replace", "restore-old-format"])
 async def test_a_value_that_differs_after_the_write_saves_nothing(
     world, run, monkeypatch, operation
@@ -468,7 +491,10 @@ async def test_a_value_that_differs_after_the_write_saves_nothing(
     assert (await world.rows(), await _data_keys(world)) == (before, keys)
 
 
-async def test_a_database_error_quotes_no_key_and_no_value(world, monkeypatch):
+@pytest.mark.parametrize("operation", ["status", "restore_old_format"])
+async def test_a_database_error_quotes_no_key_and_no_value(
+    world, monkeypatch, operation
+):
     await _store_one_per_owner(world, world.dao(kms=False))
     ring = DataKeyRing(crypt_key=CRYPT_KEY)
     replacement = DataKeyReplacement(engine=world.engine, ring=ring)
@@ -489,8 +515,15 @@ async def test_a_database_error_quotes_no_key_and_no_value(world, monkeypatch):
         "UPDATE secrets SET data = no_such_function(CAST(:value AS TEXT), "
         "CAST(:key AS TEXT)) WHERE id = :id",
     )
+    monkeypatch.setattr(
+        replacement_module, "DECRYPT_OLD_FORMAT_SQL", "SELECT no_such_function(:key)"
+    )
     with pytest.raises(SecretStorageError) as caught:
-        await replacement.restore_old_format(world.organization)
+        if operation == "status":
+            await _add_old_row(world)
+            await replacement.status()
+        else:
+            await replacement.restore_old_format(world.organization)
     shown = "".join(traceback.format_exception(caught.value)) + "".join(lines)
     assert "42883" in shown
     assert VALUE not in shown and CRYPT_KEY not in shown
@@ -599,7 +632,7 @@ async def test_an_organization_that_never_rests_is_reported(world, monkeypatch):
         raise replacement_module._ChangedMeanwhile()
 
     monkeypatch.setattr(replacement, "_lock", always_changed)
-    with pytest.raises(OrganizationNotMoved, match="Run the command again"):
+    with pytest.raises(ReplacementNotFinished, match="Run the command again"):
         await replacement.replace(
             world.organization,
             master_key=await ring.master_key_for_replacement(local=False),
@@ -624,14 +657,12 @@ async def test_a_process_that_knows_the_old_data_key_goes_on(world, run):
     assert all(row.data_key_id is None for row in await world.rows())
 
 
-async def test_the_former_crypt_key_only_opens(world):
-    """No other process knows AGENTA_CRYPT_KEY_FORMER."""
-    from oss.src.core.secrets import data_keys
-
-    data_keys._ring = None
-    ring = data_keys.get_data_key_ring()
-    data_keys._ring = None
-    assert ring._former_crypt_key == ""
+async def test_the_former_crypt_key_only_opens(world, monkeypatch):
+    """Only the command knows AGENTA_CRYPT_KEY_FORMER."""
+    monkeypatch.setattr(env.agenta, "crypt_key", NEW_CRYPT_KEY)
+    monkeypatch.setattr(env.agenta, "crypt_key_former", CRYPT_KEY)
+    monkeypatch.setattr(data_keys, "_ring", None)
+    assert data_keys.get_data_key_ring().crypt_keys == [NEW_CRYPT_KEY]
 
     former = DataKeyRing(crypt_key=CRYPT_KEY)
     wrapped, _ = await former.replacement_data_key(
@@ -645,3 +676,20 @@ async def test_the_former_crypt_key_only_opens(world):
     await both.unwrap(wrapped)
     current = await both.master_key_for_replacement(local=False)
     assert current.name != wrapped.master_key_name
+
+
+def test_a_stopped_command_prints_a_message_and_no_driver_error(monkeypatch, capsys):
+    driver_error = DBAPIError(
+        "SELECT 1", {"key": CRYPT_KEY}, ConnectionError(CRYPT_KEY)
+    )
+    for error, message in (
+        (MasterKeyMisconfigured("the settings do not fit"), "the settings do not fit"),
+        (driver_error, "the database gave an error (ConnectionError)"),
+    ):
+
+        async def stops(_args, error=error):
+            raise error
+
+        monkeypatch.setattr(command, "_main", stops)
+        assert command.main(["status"]) == 1
+        assert capsys.readouterr().err == f"Stopped: {message}\n"

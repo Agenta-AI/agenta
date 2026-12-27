@@ -374,14 +374,21 @@ def _kms_names(names) -> Sequence[str]:
 _ring: Optional[DataKeyRing] = None
 
 
+def create_data_key_ring(*, former_crypt_key: str = "") -> DataKeyRing:
+    """A ring from the settings. Only the command that replaces data keys passes a former
+    value of AGENTA_CRYPT_KEY."""
+    name = env.agenta.secrets_kms_key_name
+    return DataKeyRing(
+        crypt_key=env.agenta.crypt_key,
+        kms=KmsMasterKey(name=name) if name else None,
+        local_key_allowed=env.agenta.secrets_local_key_allowed,
+        former_crypt_key=former_crypt_key,
+    )
+
+
 def get_data_key_ring() -> DataKeyRing:
-    """The one ring of this process, from the settings."""
+    """The one ring of this process."""
     global _ring
     if _ring is None:
-        name = env.agenta.secrets_kms_key_name
-        _ring = DataKeyRing(
-            crypt_key=env.agenta.crypt_key,
-            kms=KmsMasterKey(name=name) if name else None,
-            local_key_allowed=env.agenta.secrets_local_key_allowed,
-        )
+        _ring = create_data_key_ring()
     return _ring

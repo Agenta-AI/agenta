@@ -5,7 +5,7 @@
     python -m entrypoints.secret_data_keys restore-old-format [--organization ID]
 
 It runs with the settings of the API. It prints counts and ids, never a value or a key. The
-exit code is 1 when an organization was not moved. Every command can run again.
+exit code is 1 when an organization is not finished. Every command can run again.
 
 `replace` does not change AGENTA_CRYPT_KEY. After an operator changed that value, the command
 opens the secrets with the former one in AGENTA_CRYPT_KEY_FORMER.
@@ -17,10 +17,11 @@ import sys
 from typing import List, Optional, Sequence
 from uuid import UUID
 
-from oss.src.core.secrets.data_keys import DataKeyRing
+from sqlalchemy.exc import DBAPIError
+
+from oss.src.core.secrets.data_keys import create_data_key_ring
 from oss.src.core.secrets.master_keys import (
     LOCAL_PREFIX,
-    KmsMasterKey,
     LocalMasterKey,
 )
 from oss.src.core.secrets.services import VaultService
@@ -36,7 +37,7 @@ from oss.src.dbs.postgres.secrets.data_key_replacement import (
     DataKeyReplacement,
     DataKeyStatus,
     Moved,
-    OrganizationNotMoved,
+    ReplacementNotFinished,
 )
 from oss.src.dbs.postgres.secrets.data_keys import check_data_keys
 from oss.src.dbs.postgres.shared.engine import (
@@ -45,22 +46,6 @@ from oss.src.dbs.postgres.shared.engine import (
     set_pool_profile,
 )
 from oss.src.utils.env import env
-
-_CRYPT_KEY_OPENS_NOTHING = (
-    "AGENTA_CRYPT_KEY opens nothing that is stored, so it is not the value that protects "
-    "the secrets. Set it to that value. If you changed it, set AGENTA_CRYPT_KEY_FORMER to "
-    "the former value."
-)
-
-
-def _data_key_ring() -> DataKeyRing:
-    name = env.agenta.secrets_kms_key_name
-    return DataKeyRing(
-        crypt_key=env.agenta.crypt_key,
-        kms=KmsMasterKey(name=name) if name else None,
-        local_key_allowed=env.agenta.secrets_local_key_allowed,
-        former_crypt_key=env.agenta.crypt_key_former,
-    )
 
 
 def _print_status(status: DataKeyStatus) -> None:
@@ -78,18 +63,6 @@ def _print_status(status: DataKeyStatus) -> None:
         )
 
 
-async def _check_crypt_key(status: DataKeyStatus, ring: DataKeyRing) -> None:
-    """With the wrong value, an organization without secrets would get a data key that no
-    other process can open."""
-    local = [k.name for k in status.master_keys if k.name.startswith(LOCAL_PREFIX)]
-    if local:
-        fits = not set(local).isdisjoint(await ring.local_master_key_names())
-    else:
-        fits = status.master_keys or not status.old_format or status.old_format_readable
-    if not fits:
-        raise MasterKeyMisconfigured(_CRYPT_KEY_OPENS_NOTHING)
-
-
 def _describe(moved: Optional[Moved]) -> str:
     if moved is None:
         return "has no data key, nothing to do"
@@ -102,7 +75,8 @@ def _describe(moved: Optional[Moved]) -> str:
     return line
 
 
-async def run(args: argparse.Namespace, *, ring: DataKeyRing, engine) -> int:
+async def run(args: argparse.Namespace, *, engine) -> int:
+    ring = create_data_key_ring(former_crypt_key=env.agenta.crypt_key_former)
     await check_data_keys(workload="secret-data-keys", ring=ring, engine=engine)
     replacement = DataKeyReplacement(engine=engine, ring=ring)
 
@@ -115,7 +89,7 @@ async def run(args: argparse.Namespace, *, ring: DataKeyRing, engine) -> int:
             local=args.master_key == "local"
         )
         if isinstance(master_key, LocalMasterKey):
-            await _check_crypt_key(await replacement.status(), ring)
+            await replacement.check_crypt_key()
         print(f"New data keys are encrypted with the master key {master_key.name}")
 
         async def move(organization_id: UUID) -> Optional[Moved]:
@@ -153,7 +127,7 @@ async def _move_all(
                 # Also after a failure: an earlier attempt may have committed.
                 await vault.invalidate_organization(organization_id=organization_id)
         except (MasterKeyUnavailable, MasterKeyRefused) as error:
-            print(f"organization {organization_id}: NOT moved. {error}")
+            print(f"organization {organization_id}: NOT finished. {error}")
             print(
                 f"Stopped at organization {number} of {len(organization_ids)}, because "
                 "the master key cannot be used. The ones before it are saved."
@@ -161,17 +135,17 @@ async def _move_all(
             return 1
         except MasterKeyNotAccepted:
             result = (
-                "NOT moved. The settings do not accept what protects its secrets. The "
+                "NOT finished. The settings do not accept what protects its secrets. The "
                 "log line above names the reason."
             )
             failed.append(organization_id)
-        except (OrganizationNotMoved, SecretStorageError) as error:
-            result = f"NOT moved. {error}"
+        except (ReplacementNotFinished, SecretStorageError) as error:
+            result = f"NOT finished. {error}"
             failed.append(organization_id)
         print(f"organization {organization_id}: {result}", flush=True)
     print(
         f"Done: {len(organization_ids) - len(failed)} of {len(organization_ids)} "
-        f"organizations, {len(failed)} NOT moved"
+        f"organizations, {len(failed)} NOT finished"
     )
     return 1 if failed else 0
 
@@ -204,7 +178,7 @@ async def _main(args: argparse.Namespace) -> int:
     set_pool_profile(PROFILE_WORKER)
     engine = get_transactions_engine()
     try:
-        return await run(args, ring=_data_key_ring(), engine=engine)
+        return await run(args, engine=engine)
     finally:
         await engine.close()
 
@@ -215,7 +189,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         return asyncio.run(_main(args))
     except (MasterKeyMisconfigured, SecretStorageError) as error:
         print(f"Stopped: {error}", file=sys.stderr)
-        return 1
+    except DBAPIError as error:
+        # Only the type: the driver error quotes the statement and its parameters.
+        name = type(error.orig).__name__
+        print(f"Stopped: the database gave an error ({name})", file=sys.stderr)
+    return 1
 
 
 if __name__ == "__main__":

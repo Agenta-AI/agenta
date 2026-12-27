@@ -69,7 +69,7 @@ COMPOSE="docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml --en
    $COMPOSE run --rm -e AGENTA_CRYPT_KEY_FORMER alembic python -m entrypoints.secret_data_keys replace
    ```
 
-   Continue when the last line shows `0 NOT moved`. Otherwise see [Troubleshooting](#troubleshooting).
+   Continue when the last line shows `0 NOT finished`. Otherwise see [Troubleshooting](#troubleshooting).
 
 7. Start Agenta.
 
@@ -106,8 +106,8 @@ The commands use the namespace `agenta`, the release name `agenta`, and the bund
 3. Copy the former key into a Secret of its own.
 
    ```bash
-   kubectl -n agenta create secret generic agenta-former-crypt-key --from-literal=value="$(
-     kubectl -n agenta get secret agenta -o jsonpath='{.data.AGENTA_CRYPT_KEY}' | base64 -d)"
+   kubectl -n agenta get secret agenta -o jsonpath='{.data.AGENTA_CRYPT_KEY}' | base64 -d \
+     | kubectl -n agenta create secret generic agenta-former-crypt-key --from-file=value=/dev/stdin
    ```
 
 4. Set the new key. Generate a value with `openssl rand -hex 32`.
@@ -140,7 +140,7 @@ The commands use the namespace `agenta`, the release name `agenta`, and the bund
               "valueFrom": {"secretKeyRef": {"name": "agenta-former-crypt-key", "key": "value"}}}}
    ```
 
-   Continue when the last line of the output shows `0 NOT moved`. Otherwise see [Troubleshooting](#troubleshooting).
+   Continue when the last line of the output shows `0 NOT finished`. Otherwise see [Troubleshooting](#troubleshooting).
 
 7. Start Agenta. `helm upgrade` sets the replica counts back to the values of the chart.
 
@@ -172,7 +172,14 @@ In the Enterprise edition, `AGENTA_CRYPT_KEY` also keys the hashes of deleted ac
 Neither the new nor the former value opens a stored secret. Check the former value. Nothing was changed.
 
 **The command shows secrets that do not open.**
-They were damaged, or stored with an even older key, before this change. Delete each one in Agenta after the start, and enter it again.
+They were damaged, or stored with an even older key, before this change. The command prints their ids.
+
+- If the line says `NOT finished`, the secrets have a data key. Start Agenta, delete them in Agenta, run the command again, and enter them again.
+- If the line says `in the old format that do not open`, Agenta could not read them before the change either, and it does not delete them, because the key may only be wrong. If you have the key that they were stored with, run the command again with that key in `AGENTA_CRYPT_KEY_FORMER`. Otherwise delete them in the core database, and enter them again:
+
+  ```sql
+  DELETE FROM secrets WHERE id IN ('019d952f-0000-0000-0000-000000000000');
+  ```
 
 **You no longer have the former key.**
 Nobody can read the stored secrets without it. Delete them in the core database while Agenta is stopped, and enter them again after the start:

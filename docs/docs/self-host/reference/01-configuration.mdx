@@ -175,10 +175,13 @@ Docker Compose and Kubernetes.
   compares it with the value it read. If one differs, nothing changes for this organization.
 - The API and the workers can run at the same time. You can run the command again at any time, also
   after an interrupted run.
-- The output has counts and ids, and no secret. The exit code is `1` when an organization was not moved.
+- The output has counts and ids, and no secret. The exit code is `1` when an organization is not finished.
 - A secret in the old format that no known `AGENTA_CRYPT_KEY` opens stays as it is, and the command
-  prints its id. A secret in the new format that does not open stops the move of its organization.
-  Delete this secret, enter it again, and run the command again.
+  prints its id. If no secret of an organization opens, the organization does not change.
+- A secret in the new format that does not open stops the move of its organization. Delete this secret
+  in Agenta, run the command again, and enter the secret again.
+- With KMS and without `AGENTA_SECRETS_LOCAL_KEY_ALLOWED=true`, each secret in the old format stops the
+  move of its organization.
 - `replace` does not change `AGENTA_CRYPT_KEY`. After you change that value, give the command the former
   one in `AGENTA_CRYPT_KEY_FORMER`. See
   [Replace the encryption key](/self-host/upgrade-and-migrate/replace-crypt-key).
