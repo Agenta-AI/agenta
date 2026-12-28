@@ -14,22 +14,15 @@ import {
 import type {ConfigItemRef} from "@agenta/ui/view-stack"
 
 /**
- * Whether a saved MCP item has to open its form rather than its permissions.
+ * Whether a saved MCP item has to open its form rather than the server's view.
  *
- * A row that resolves to a live connection has nothing left to configure but what the agent
- * may do with it, so it goes straight there. A row that does not resolve — saved before
- * connections were shared, pointing at a connection that is gone, or carrying the reserved
- * prefix — goes to the form, because the form's three notices are the only explanation of
- * the problem and the only route that repairs it. Sending that row to a permission drawer
- * would strand it: the drawer cannot list tools it cannot reach and offers no way back.
+ * An item saved before connections were shared, or one with the reserved prefix, goes to the
+ * form, whose notices are the only explanation and the only route that repairs it. An item whose
+ * server is missing or turned off goes to the server's view, which sets it up.
  */
-export const mcpItemNeedsRepair = (
-    item: Record<string, unknown> | null | undefined,
-    endpoint: MCPEndpoint | undefined,
-): boolean => {
+export const mcpItemNeedsRepair = (item: Record<string, unknown> | null | undefined): boolean => {
     if (!item) return true
     if (isLegacyMcpItem(item)) return true
-    if (!endpoint) return true
     return item.name === RESERVED_TOOL_PREFIX
 }
 
@@ -84,6 +77,33 @@ export const withMcpAccountSource = (
     const user = source === USER_ACCOUNT_SOURCE
     if (user && rest.namespace !== "custom") return item
     return {...item, connection: user ? {...rest, account_source: USER_ACCOUNT_SOURCE} : rest}
+}
+
+/**
+ * The item pointed at another server of the project. Only the slug changes: the tool prefix, the
+ * permissions (keyed by that prefix) and whose sign-in it uses stay as they were saved.
+ */
+export const withMcpConnectionSlug = (
+    item: Record<string, unknown>,
+    slug: string,
+): Record<string, unknown> => ({
+    ...item,
+    connection: {...((item.connection ?? {}) as Record<string, unknown>), slug},
+})
+
+/** The servers `item` can move to: turned on, and not used by another entry of the agent. */
+export const mcpReplacementOptions = (
+    endpoints: MCPEndpoint[],
+    mcps: unknown[],
+    item: unknown,
+): MCPEndpoint[] => {
+    const used = new Set(mcps.filter((other) => other !== item).map(entrySlug))
+    return endpoints.filter(
+        (endpoint) =>
+            Boolean(endpoint.slug) &&
+            endpoint.flags?.is_active !== false &&
+            !used.has(endpoint.slug as string),
+    )
 }
 
 /** The agent's `mcps`, or an empty list. */

@@ -25,18 +25,28 @@ export interface McpHeroProps {
     toolPrefix?: string
     /** Absent: this place does not use the project's sign-in. */
     status: McpConnectionStatus | undefined
+    /** The server is missing or turned off, so it has no sign-in state to show. */
+    needsSetup?: string
     /** Signs in again. Absent when the viewer cannot. */
     onReconnect?: () => void
 }
 
 /** The head of an MCP server's views: the server, and the one fix when it needs a sign-in. */
-export function McpHero({name, endpoint, toolPrefix, status, onReconnect}: McpHeroProps) {
+export function McpHero({
+    name,
+    endpoint,
+    toolPrefix,
+    status,
+    needsSetup,
+    onReconnect,
+}: McpHeroProps) {
     const t = useT(mcpPermissionsCatalog, commonCatalog)
     const phone = useIsPanePhone()
     const host = hostnameLabel(endpoint?.data.route.base_url ?? "")
-    const problem = status && status !== "connected" ? status : null
+    const problem = !needsSetup && status && status !== "connected" ? status : null
+    const badge = needsSetup ?? (problem ? t(STATUS_TEXT[problem]) : null)
     // The phone's header has the name already.
-    if (phone && !problem) return null
+    if (phone && !badge) return null
     return (
         <ItemHero
             mark={<McpServerMark size={40} />}
@@ -50,7 +60,7 @@ export function McpHero({name, endpoint, toolPrefix, status, onReconnect}: McpHe
                     </span>
                 ) : undefined
             }
-            status={problem ? <Badge variant="warning">{t(STATUS_TEXT[problem])}</Badge> : null}
+            status={badge ? <Badge variant="warning">{badge}</Badge> : null}
             actions={
                 problem && onReconnect ? (
                     <Button variant="outline" size="sm" onClick={onReconnect}>

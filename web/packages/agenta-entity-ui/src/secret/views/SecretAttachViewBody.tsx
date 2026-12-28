@@ -125,8 +125,9 @@ const SecretAttachViewBody = ({params, target, nav}: ViewProps<SecretAttachViewP
     useViewForm({
         // Leaving asks only after the person picked a secret or changed the variable.
         dirty: form.dirty && !locked && !removed,
-        // A new attachment can open filled in (what the agent asked for).
-        saveWhenClean: params.envVar ? undefined : true,
+        // A new attachment can open filled in (what the agent asked for), and so can one that
+        // needs setup (a match for the missing secret).
+        saveWhenClean: params.envVar && !form.setup ? undefined : true,
         leaveDescription: t("entityUi.secretViews.attachLeaveDescription"),
         blocked: blockedReason(),
         save: async () => {

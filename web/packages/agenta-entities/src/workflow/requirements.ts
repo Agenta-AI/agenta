@@ -57,16 +57,27 @@ export const AGENT_NEEDS_SETUP_CODE = "agent_needs_setup"
  */
 export const AGENT_NEEDS_SETUP_MESSAGE = "The model needs setup before this agent can run."
 
-/** The requirement for one item, matched by kind and the slug (and integration) it names. */
+/**
+ * The requirement for one item, matched by kind and the slug (and integration) it names. A secret
+ * also passes its `namespace` (null for a project secret): the same slug can be ready in one list
+ * and missing in the other.
+ */
 export const requirementForItem = (
     requirements: readonly AgentRequirementItem[],
-    match: {kinds: readonly string[]; slug?: string | null; integration?: string | null},
+    match: {
+        kinds: readonly string[]
+        slug?: string | null
+        integration?: string | null
+        namespace?: string | null
+    },
 ): AgentRequirementItem | undefined => {
     if (!match.slug) return undefined
     return requirements.find((req) => {
         if (isPersonalRequirement(req) || !match.kinds.includes(req.kind)) return false
         const ref = req.reference ?? {}
         if (ref.slug !== match.slug) return false
+        if (match.namespace !== undefined && (ref.namespace ?? null) !== match.namespace)
+            return false
         return !match.integration || !ref.integration || ref.integration === match.integration
     })
 }

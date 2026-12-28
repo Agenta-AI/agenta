@@ -8,7 +8,7 @@ import {
     SelectTrigger,
     SelectValue,
 } from "@agenta/ui/ui"
-import {CircleNotchIcon, PlusIcon, WarningCircleIcon} from "@phosphor-icons/react"
+import {CircleNotchIcon, PlusIcon} from "@phosphor-icons/react"
 
 /** The value of the last row, which opens the connect view and picks nothing. */
 const CONNECT_ANOTHER = "__connect_another__"
@@ -18,8 +18,6 @@ export interface AccountSelectOption {
     label: string
     /** At the end of the row ("sam@example.com" of "Use my default"). */
     meta?: string
-    /** The saved account needs attention. */
-    warning?: boolean
 }
 
 export interface AccountSelectProps {
@@ -69,7 +67,7 @@ export function AccountSelect({
                 className="gap-2"
                 icon={saving ? spinner : fixed ? <span /> : undefined}
             >
-                <OptionIcon>{selected?.warning ? <WarningCircleIcon /> : icon}</OptionIcon>
+                <OptionIcon>{icon}</OptionIcon>
                 <SelectValue placeholder={placeholder}>
                     {selected
                         ? [selected.label, selected.meta].filter(Boolean).join(" · ")
@@ -80,7 +78,7 @@ export function AccountSelect({
                 {options.map((option) => (
                     <SelectItem key={option.value} value={option.value}>
                         <span className="flex min-w-0 items-center gap-2">
-                            <OptionIcon>{option.warning ? <WarningCircleIcon /> : icon}</OptionIcon>
+                            <OptionIcon>{icon}</OptionIcon>
                             <span className="min-w-0 flex-1 truncate">{option.label}</span>
                             {option.meta ? (
                                 <span className="max-w-1/2 shrink-0 truncate text-meta font-normal text-muted-foreground">

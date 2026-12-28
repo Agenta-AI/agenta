@@ -1203,6 +1203,9 @@ class AgentaConfig(BaseModel):
 
     auth_key: str = os.getenv("AGENTA_AUTH_KEY") or ""
     crypt_key: str = os.getenv("AGENTA_CRYPT_KEY") or ""
+    # Read only by `entrypoints/secret_data_keys.py`, and only to open what the former
+    # AGENTA_CRYPT_KEY protected.
+    crypt_key_former: str = os.getenv("AGENTA_CRYPT_KEY_FORMER") or ""
     # The Google Cloud KMS key that wraps the data keys of the stored secrets, as
     # `projects/.../locations/.../keyRings/.../cryptoKeys/...`. Without it, the master key
     # is derived from AGENTA_CRYPT_KEY.

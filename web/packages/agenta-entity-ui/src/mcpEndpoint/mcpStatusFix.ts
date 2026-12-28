@@ -11,7 +11,7 @@ export const MCP_STATUS_FIX: Record<
     {reason: Key; action: Key}
 > = {
     login_expired: {
-        reason: "entityUi.needsSetup.reasonSignInExpired",
+        reason: "entityUi.needsSetup.reasonSignInNeeded",
         action: "entityUi.needsSetup.actionReconnect",
     },
     not_signed_in: {

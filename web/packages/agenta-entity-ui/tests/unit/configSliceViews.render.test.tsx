@@ -58,7 +58,11 @@ const detailAtom = (key: string) => {
     return detailAtoms.get(key)!
 }
 
-const {writer, created, models, accounts} = vi.hoisted(() => ({
+const {writer, created, models, accounts, setup} = vi.hoisted(() => ({
+    setup: {
+        requirements: null as unknown[] | null,
+        refresh: null as unknown as (connection: unknown) => Promise<void>,
+    },
     writer: {
         agent: {} as Record<string, unknown>,
         schema: null,
@@ -130,6 +134,17 @@ vi.mock("@agenta/entities/gatewayTool", async (importOriginal) => ({
     invalidateToolConnections: () => undefined,
 }))
 
+vi.mock("@agenta/entities/workflow", async (importOriginal) => {
+    const requirements = atom(() => setup.requirements)
+    return {
+        ...(await importOriginal<typeof import("@agenta/entities/workflow")>()),
+        agentRequirementsAtomFamily: () => requirements,
+    }
+})
+vi.mock("../../src/gatewayTool/hooks/useRefreshToolConnection", () => ({
+    useRefreshToolConnection: () => setup.refresh,
+}))
+
 vi.mock("@agenta/entities/project", () => ({fetchProject: async () => ({project_name: "Acme"})}))
 
 const AGENT: ViewTarget = {kind: "agent_draft", revisionId: "rev-1"}
@@ -185,6 +200,7 @@ beforeAll(async () => {
     await import("../../src/DrillInView/SchemaControls/agentTemplate/views/IntegrationConnectViewBody")
 }, 60_000)
 
+Element.prototype.scrollIntoView ??= () => undefined
 globalThis.ResizeObserver ??= class {
     observe() {}
     unobserve() {}
@@ -209,6 +225,7 @@ beforeEach(() => {
     writer.loaded = true
     created.data = {}
     accounts.project = {}
+    Object.assign(setup, {requirements: null, refresh: vi.fn(async () => {})})
     accounts.personal = {}
     models.connections = []
     models.groups = [
@@ -320,6 +337,75 @@ describe("Model view", () => {
         expect(writer.agent.llm).toMatchObject({model: "claude-opus-5-5"})
         expect(writer.agent.harness).toMatchObject({kind: "claude"})
         expect(byText("Done")).toBeUndefined()
+    })
+})
+
+describe("Integration view: an account that needs setup", () => {
+    const needs = (reason: string, fix: object) => [
+        {
+            key: "app_connection:zendesk/acme-support",
+            kind: "app_connection",
+            label: "Zendesk",
+            reference: {integration: "zendesk", slug: "acme-support"},
+            reason,
+            blocks_run: false,
+            fix,
+        },
+    ]
+    const item = {item: integrationItemRef({provider: "composio", integration: "zendesk"})}
+    const connection = (slug: string, is_valid = true) => ({
+        id: slug,
+        slug,
+        name: slug,
+        provider_key: "composio",
+        integration_key: "zendesk",
+        flags: {is_active: true, is_valid},
+    })
+
+    it("a missing account shows what to do, offers only accounts that can run, and keeps the permissions", async () => {
+        const saved = {
+            type: "gateway_connection",
+            connection: zendesk.connection,
+            policy: {permissions: {default: "allow", tools: {}}},
+        }
+        writer.agent = {tools: [saved]}
+        accounts.project = {connections: [connection("sales"), connection("signed-out", false)]}
+        setup.requirements = needs("not_found", {})
+        await openIn(integrationView, item, AGENT)
+        await findByText("Choose a Zendesk account")
+        expect(byText("Needs setup")).toBeTruthy()
+        expect(byText("Default permission")).toBeUndefined()
+        const select = [...document.querySelectorAll('[role="combobox"]')].at(-1)!
+        await keyDown(select, "ArrowDown")
+        const options = [...document.querySelectorAll('[role="option"]')]
+        expect(options.map((option) => option.textContent)).not.toContain("signed-out")
+        await click(options.find((option) => option.textContent === "sales"))
+        expect(tools()).toEqual([{...saved, connection: {...saved.connection, slug: "sales"}}])
+    })
+
+    it("Reconnect follows the right to sign in, not the right to edit the agent", async () => {
+        writer.agent = {tools: [zendesk]}
+        writer.readOnly = true
+        const signedOut = connection("acme-support", false)
+        accounts.project = {connections: [signedOut]}
+        setup.requirements = needs("needs_sign_in", {can_sign_in: true})
+        await openIn(integrationView, item, AGENT)
+        await findByText("Sign in to Zendesk again")
+        await click(byText("Reconnect"))
+        expect(setup.refresh).toHaveBeenCalledWith(signedOut)
+    })
+
+    it("a viewer who cannot sign in sees whom to ask, and no Reconnect", async () => {
+        writer.agent = {tools: [zendesk]}
+        accounts.project = {connections: [connection("acme-support", false)]}
+        setup.requirements = needs("needs_sign_in", {
+            can_edit_agent: true,
+            can_sign_in: false,
+            ask: {role: "project_admin"},
+        })
+        await openIn(integrationView, item, AGENT)
+        await findByText("Ask a project admin to set this up.")
+        expect(byText("Reconnect")).toBeUndefined()
     })
 })
 

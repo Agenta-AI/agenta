@@ -81,11 +81,14 @@ export type CustomSecretContent = CustomSecretSettingsDto["content"]
 
 /**
  * One `sandbox.credentials[]` entry: the secret, and the environment variable that receives it.
- * A project secret names its slug. A "user" secret (`account_source: "user"`) has no slug: each
+ * A project secret names its slug; an organization secret also says so with `namespace`, because
+ * the two lists can hold the same slug. A "user" secret (`account_source: "user"`) has no slug: each
  * person who runs the agent gives their own value.
  */
 export interface AgentSecretBinding {
-    secret: {slug: string; account_source?: never} | {account_source: "user"; slug?: never}
+    secret:
+        | {slug: string; namespace?: "organization"; account_source?: never}
+        | {account_source: "user"; slug?: never; namespace?: never}
     binding: {type: "env"; name: string}
 }
 

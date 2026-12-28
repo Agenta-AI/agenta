@@ -15,6 +15,7 @@ import {afterEach, beforeAll, beforeEach, describe, expect, it, vi} from "vitest
 import {
     buildMcpAgentItem,
     mcpItemRef,
+    mcpReplacementOptions,
     readMcpAccountSource,
     removeMcpByRef,
     withMcpAccountSource,
@@ -87,7 +88,12 @@ vi.mock(
 vi.mock("@agenta/entities/mcpEndpoint", async (importOriginal) => {
     const original = await importOriginal<typeof import("@agenta/entities/mcpEndpoint")>()
     const {atom: jotaiAtom} = await import("jotai")
-    const query = jotaiAtom(() => ({data: endpoints.rows, isPending: false}))
+    const query = jotaiAtom(() => ({
+        data: endpoints.rows,
+        isPending: false,
+        isSuccess: endpoints.rows !== undefined,
+        isFetching: false,
+    }))
     return {
         ...original,
         mcpEndpointsQueryAtom: query,
@@ -509,6 +515,75 @@ describe("MCP server view", () => {
         writer.agent = {mcps: [docs]}
         await openIn(mcpServerView, {item: mcpItemRef(linear, [linear])!})
         await findByText("This MCP server is no longer in the agent.")
+    })
+})
+
+describe("a server the project does not have", () => {
+    const gone = {
+        ...buildMcpAgentItem({slug: "old-server", name: "tavily"}),
+        policy: {tools: {mode: "all"}, tool_permissions: {search: "ask"}},
+    }
+    const missing = (reason = "not_found", ask?: string) => ({
+        kind: "mcp_server",
+        reference: {slug: "old-server"},
+        reason,
+        blocks_run: false,
+        fix: ask ? {can_edit_agent: false, ask: {role: ask}} : {can_edit_agent: true},
+    })
+    const openGone = () => openIn(mcpServerView, {item: mcpItemRef(gone, [gone])!})
+    const serverSelect = () => document.querySelector('[role="combobox"]')
+
+    beforeEach(() => {
+        writer.agent = {mcps: [gone]}
+        needs.items = [missing()]
+        endpoints.rows = []
+    })
+
+    it("says what is missing, and connects a server that the agent then uses", async () => {
+        await openGone()
+        await findByText("Connect this MCP server")
+        expect(byText("Default permission")).toBeUndefined()
+        await choose(serverSelect(), "Connect server")
+        await findByText("owners: project")
+        await click(byText("finish as project"))
+        // Only the server changes: the tool prefix and the permissions stay as saved.
+        expect(mcps()).toEqual([
+            {...gone, connection: {type: "gateway", namespace: "custom", slug: "new-server"}},
+        ])
+    })
+
+    it("still offers the fix when the needs-setup check has no answer", async () => {
+        needs.items = null
+        await openGone()
+        await findByText("Connect this MCP server")
+    })
+
+    it("does not call a server missing when the project's list did not load", async () => {
+        needs.items = null
+        endpoints.rows = undefined
+        await openGone()
+        await findCurrentCrumb("old-server")
+        await findByText("Default permission")
+        expect(byText("Connect this MCP server")).toBeUndefined()
+    })
+
+    it("offers the project's servers that the agent does not use yet", () => {
+        const rows = [
+            endpoint("linear", "healthy"),
+            endpoint("docs-search", "healthy"),
+            {...endpoint("off", "healthy"), flags: {is_active: false}},
+        ]
+        const options = mcpReplacementOptions(rows as never, [gone, linear], gone)
+        expect(options.map((option) => option.slug)).toEqual(["docs-search"])
+    })
+
+    it("tells a viewer who cannot fix it whom to ask, with the select off", async () => {
+        writer.readOnly = true
+        needs.items = [missing("turned_off", "project_admin")]
+        await openGone()
+        await findByText("This MCP server is turned off")
+        expect(byText("Ask a project admin to set this up.")).toBeTruthy()
+        expect(serverSelect()?.hasAttribute("disabled")).toBe(true)
     })
 })
 

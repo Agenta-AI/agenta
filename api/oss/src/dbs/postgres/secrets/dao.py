@@ -122,14 +122,14 @@ WHERE p.id = CAST(:project_id AS UUID)
 
 # Decrypts the bytes that an earlier statement returned, and does not read the rows again:
 # a row can move to the new format between the two.
-_DECRYPT_OLD_FORMAT_SQL = """
+DECRYPT_OLD_FORMAT_SQL = """
 SELECT pgp_sym_decrypt(v.value, CAST(:key AS TEXT))
 FROM unnest(CAST(:values AS bytea[])) WITH ORDINALITY AS v(value, position)
 ORDER BY v.position
 """
 
 # "Wrong key or corrupt data" of pgcrypto.
-_DOES_NOT_DECRYPT = "39000"
+DOES_NOT_DECRYPT = "39000"
 
 # Holds the data key until the commit, so nobody replaces it under a write that uses it.
 _HOLD_DATA_KEY_SQL = "SELECT 1 FROM secret_data_keys WHERE id = :id FOR KEY SHARE"
@@ -210,7 +210,7 @@ class _DataKeyReplaced(Exception):
     """The organization got another data key after this write loaded it."""
 
 
-def _sqlstate(error: DBAPIError) -> Optional[str]:
+def sqlstate(error: DBAPIError) -> Optional[str]:
     return getattr(getattr(error, "orig", None), "sqlstate", None)
 
 
@@ -346,7 +346,7 @@ class SecretsDAO(SecretsDAOInterface):
         self._ring.check_old_format_allowed(**place)
         try:
             result = await session.execute(
-                text(_DECRYPT_OLD_FORMAT_SQL),
+                text(DECRYPT_OLD_FORMAT_SQL),
                 {
                     "key": get_crypt_key(),
                     "values": [row.encrypted_data for row in rows],
@@ -354,12 +354,12 @@ class SecretsDAO(SecretsDAOInterface):
             )
             texts = [row[0] for row in result.all()]
         except DBAPIError as error:
-            if _sqlstate(error) != _DOES_NOT_DECRYPT:
+            if sqlstate(error) != DOES_NOT_DECRYPT:
                 # Only the type and the code: the driver error quotes the key.
                 log.warning(
                     "[secrets] the database did not decrypt a value",
                     error=type(error.orig).__name__,
-                    sqlstate=_sqlstate(error),
+                    sqlstate=sqlstate(error),
                 )
                 raise SecretStorageError() from None
             texts = [None]

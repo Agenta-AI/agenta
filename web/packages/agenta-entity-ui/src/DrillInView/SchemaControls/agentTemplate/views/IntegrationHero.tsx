@@ -61,10 +61,10 @@ export function IntegrationHero({
 
     const problem: IntegrationProblem = oldFormat
         ? "old_format"
-        : missing
-          ? "not_connected"
-          : attention
-            ? {reason: attention}
+        : attention
+          ? {reason: attention}
+          : missing
+            ? "not_connected"
             : attention === undefined && connection
               ? connectionProblem(connection)
               : null

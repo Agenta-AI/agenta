@@ -47,7 +47,7 @@ openssl rand -hex 32  # AGENTA_RUNNER_TOKEN
 openssl rand -base64 32  # AGENTA_STORE_SIGNING_KEY
 openssl rand -hex 32  # SUPERTOKENS_API_KEY
 ```
-See [Configuration](/self-host/reference/configuration#agenta-core) for what each key does. Keep `AGENTA_CRYPT_KEY` stable once set, because changing it later makes already-stored secrets unreadable.
+See [Configuration](/self-host/reference/configuration#agenta-core) for what each key does. Keep `AGENTA_CRYPT_KEY` stable once set, because changing it later makes already-stored secrets unreadable until you follow [Replace the encryption key](/self-host/upgrade-and-migrate/replace-crypt-key).
 
 4. Generate the keys of the bundled file store. This writes `AGENTA_STORE_ACCESS_KEY`, `AGENTA_STORE_SECRET_KEY`, `AGENTA_STORE_SIGNING_KEY`, and `AGENTA_STORE_JWT_PRIVATE_KEY` to the env file, with new values for your installation. The API refuses to start the bundled store without them. Run it once; it keeps values that are already set:
 ```bash
