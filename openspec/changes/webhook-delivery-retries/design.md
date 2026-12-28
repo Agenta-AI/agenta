@@ -28,11 +28,11 @@ The first message has the address and the encrypted secret inline. A try two hou
 
 ### D3. The task plans the next try itself
 
-The task gets a function that plans the next try, or none on the last try. It plans before it writes the record, so a record that cannot be written loses no try. It does not raise for a failed request, because nothing reads that error. When the request succeeded and only the record fails, nothing is sent again.
+The task gets a function that plans the next try, or none on the last try. It writes the record first, so a slow write never replaces the record of the next try. It plans the try also when the record cannot be written. When Redis refuses the entry, the task waits and stores it again, because TaskIQ removes the message of a task that ends with an error. A secret that cannot be opened right now takes the same path. When the request succeeded and only the record fails, nothing is sent again.
 
-### D4. The same try gives the same entry
+### D4. The same try gives the same entry while it waits
 
-The entry has the task id `<delivery id>:<try>`. When a worker stops between the plan and the acknowledgement, Redis hands the message to another worker, which plans the same entry again.
+The entry has the task id `<delivery id>:<try>`, so a try that is planned twice waits once. When a worker stops after the entry moved and before the acknowledgement, the event can be sent more than six times. The receiver detects this with the `Idempotency-Key`. A lasting marker for each try is not worth its state for this short window.
 
 ### D5. The label keeps its name
 
@@ -40,7 +40,7 @@ The entry has the task id `<delivery id>:<try>`. When a worker stops between the
 
 ## Risks / Trade-offs
 
-- A receiver can get an event twice when it did the work but answered late or with a 5xx. Every try has the same `Idempotency-Key`. The docs explain it.
+- A receiver can get an event twice when it did the work but answered late or with a 5xx, or when a worker stops during a delivery. Every try has the same `Idempotency-Key`. The docs explain it.
 - The sorted set has no size limit. A receiver that stays down while its project makes many events fills Redis for up to 2 hours 36 minutes.
 - A host name that does not resolve is still final, as today, because it takes the same path as a refused address.
 - When the record of the last try cannot be written, the record stays at `retrying`.

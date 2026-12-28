@@ -100,15 +100,10 @@ class WebhooksWorker:
             event: Dict[str, Any],
             #
             encrypted_secret: str,
-            #
-            context: Context = TaskiqDepends(),
         ) -> None:
-            retry_count = _retry_count(context)
-
             log.info(
                 f"[TASK] webhooks.deliver "
-                f"delivery={delivery_id} subscription={subscription_id} event={event_id} "
-                f"attempt={retry_count}/{len(WEBHOOK_RETRY_DELAYS)}"
+                f"delivery={delivery_id} subscription={subscription_id} event={event_id}"
             )
 
             await deliver_webhook_impl(
@@ -134,7 +129,7 @@ class WebhooksWorker:
                     project_id=project_id,
                     subscription_id=subscription_id,
                     event=event,
-                    retry_count=retry_count,
+                    retry_count=0,
                 ),
                 #
                 dao=self.webhooks_dao,

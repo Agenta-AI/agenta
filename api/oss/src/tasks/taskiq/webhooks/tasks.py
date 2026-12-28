@@ -12,10 +12,10 @@ Outcome of a try:
   - 2xx                   → "success"
   - 1xx / 3xx / 4xx       → "failed", no new try (the receiver understood)
   - refused address       → "failed", no new try
+  - secret not readable   → "failed", or as an error when it is temporary
   - 5xx / timeout / error → "retrying" and a new try later, or "failed" on the last try
 """
 
-import asyncio
 from typing import Any, Awaitable, Callable, Dict, Optional
 from uuid import UUID
 
@@ -45,10 +45,6 @@ from oss.src.utils.crypting import decrypt
 from oss.src.utils.logging import get_module_logger
 
 log = get_module_logger(__name__)
-
-# Waits between the tries to open a secret that cannot be opened right now.
-SECRET_RETRY_DELAYS = (10.0, 10.0, 10.0)  # seconds
-
 
 # Plans the next try of a delivery. None in its place: this is the last try.
 ScheduleRetry = Callable[[], Awaitable[None]]
@@ -157,26 +153,6 @@ async def deliver_webhook(
     )
 
 
-async def _fetch_subscription_with_secret(
-    *,
-    project_id: UUID,
-    subscription_id: UUID,
-    dao: WebhooksDAOInterface,
-) -> Optional[WebhookSubscription]:
-    """Waits inside the task while the secret cannot be opened right now. An error of the
-    read itself is raised at once."""
-    for delay in (*SECRET_RETRY_DELAYS, None):
-        try:
-            return await dao.fetch_subscription_with_secret(
-                project_id=project_id,
-                subscription_id=subscription_id,
-            )
-        except WebhookSecretNotReadableError as error:
-            if not error.temporary or delay is None:
-                raise
-        await asyncio.sleep(delay)
-
-
 def _receives(subscription: WebhookSubscription, event_type: str) -> bool:
     event_types = subscription.data.event_types
     return (
@@ -201,15 +177,14 @@ async def deliver_event(
     event_id = UUID(event["event_id"])
     event_type = event["event_type"]
 
-    readable = True
+    secret_error: Optional[WebhookSecretNotReadableError] = None
     try:
-        subscription = await _fetch_subscription_with_secret(
+        subscription = await dao.fetch_subscription_with_secret(
             project_id=project_id,
             subscription_id=subscription_id,
-            dao=dao,
         )
     except WebhookSecretNotReadableError as error:
-        readable = False
+        secret_error = error
         subscription = error.subscription
     except Exception:
         # No record: without the database there is none to write either.
@@ -230,14 +205,18 @@ async def deliver_event(
 
     status_message = "failed"
     reason = None
+    will_retry = False
     if not subscription.flags.is_active:
         status_message = "skipped"
         reason = "Not sent, because this webhook is not active."
     elif not _receives(subscription, event_type):
         status_message = "skipped"
         reason = "Not sent, because this webhook no longer receives this type of event."
-    elif not readable:
+    elif secret_error is not None:
         reason = SECRET_NOT_READABLE_ERROR
+        will_retry = secret_error.temporary and schedule_retry is not None
+        if will_retry:
+            status_message = "retrying"
     elif not subscription.secret:
         reason = "Not sent, because this webhook has no secret."
 
@@ -249,18 +228,22 @@ async def deliver_event(
             subscription_id,
             event_id,
         )
-        await dao.create_delivery(
-            project_id=project_id,
-            user_id=None,
-            delivery=unsent_delivery(
-                subscription_id=subscription_id,
-                event_id=event_id,
-                event_type=event_type,
-                url=str(subscription.data.url),
-                error=reason,
-                status_message=status_message,
-            ),
-        )
+        try:
+            await dao.create_delivery(
+                project_id=project_id,
+                user_id=None,
+                delivery=unsent_delivery(
+                    subscription_id=subscription_id,
+                    event_id=event_id,
+                    event_type=event_type,
+                    url=str(subscription.data.url),
+                    error=reason,
+                    status_message=status_message,
+                ),
+            )
+        finally:
+            if will_retry:
+                await schedule_retry()
         return
 
     await _send(
@@ -376,19 +359,28 @@ async def _send(
         retryable = _is_retryable(response.status_code)
         data = prepared.data.model_copy(update={"response": response_info})
 
-    if retryable and schedule_retry is not None:
-        # Before the record, so that a record that cannot be written loses no new try.
-        await schedule_retry()
+    will_retry = retryable and schedule_retry is not None
+    if will_retry:
         message = "retrying"
 
-    await dao.create_delivery(
-        project_id=project_id,
-        user_id=None,
-        delivery=WebhookDeliveryCreate(
-            id=delivery_id,
-            subscription_id=subscription_id,
-            event_id=event_id,
-            status=Status(code=code, message=message),
-            data=data,
-        ),
-    )
+    try:
+        await dao.create_delivery(
+            project_id=project_id,
+            user_id=None,
+            delivery=WebhookDeliveryCreate(
+                id=delivery_id,
+                subscription_id=subscription_id,
+                event_id=event_id,
+                status=Status(code=code, message=message),
+                data=data,
+            ),
+        )
+    except Exception as e:
+        # A database error can quote the row, and the row holds the custom headers.
+        raise RuntimeError(
+            f"The delivery record was not written: {type(e).__name__}"
+        ) from None
+    finally:
+        # After the record, so that this write never replaces the one of the new try.
+        if will_retry:
+            await schedule_retry()

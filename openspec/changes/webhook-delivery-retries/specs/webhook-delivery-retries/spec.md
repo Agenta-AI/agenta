@@ -14,6 +14,11 @@ The system SHALL send a delivery again when the receiver answers 5xx, does not a
 - **WHEN** every request fails
 - **THEN** the receiver gets six requests and no more
 
+#### Scenario: The secret cannot be opened right now
+
+- **WHEN** a try cannot open the secret because of a temporary failure
+- **THEN** it counts as a failed request, and a new try is made
+
 #### Scenario: An answer that is no server error
 
 - **WHEN** the receiver answers 3xx or 4xx, or the address is refused
@@ -21,7 +26,7 @@ The system SHALL send a delivery again when the receiver answers 5xx, does not a
 
 ### Requirement: One record shows the state of a delivery
 
-The system SHALL keep one record per subscription and event, with the status message `retrying` while a new try waits, and `success` or `failed` at the end.
+The system SHALL keep one record per subscription and event, with the status message `retrying` while a new try waits, and `success`, `failed` or `skipped` at the end.
 
 #### Scenario: The last try fails
 

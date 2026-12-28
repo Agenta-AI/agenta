@@ -11,6 +11,7 @@ from contextlib import suppress
 from typing import Any, Dict, Optional
 
 from redis.asyncio import Redis
+from redis.exceptions import RedisError
 from taskiq import TaskiqEvents, TaskiqMessage
 from taskiq_redis import RedisStreamBroker
 
@@ -27,11 +28,7 @@ POLL_INTERVAL = 1.0  # seconds
 _MOVE_DUE = """
 local due = redis.call('ZRANGEBYSCORE', KEYS[1], '-inf', ARGV[1], 'LIMIT', 0, 100)
 for _, message in ipairs(due) do
-    if ARGV[2] == '' then
-        redis.call('XADD', KEYS[2], '*', 'data', message)
-    else
-        redis.call('XADD', KEYS[2], 'MAXLEN', '~', ARGV[2], '*', 'data', message)
-    end
+    redis.call('XADD', KEYS[2], 'MAXLEN', '~', ARGV[2], '*', 'data', message)
     redis.call('ZREM', KEYS[1], message)
 end
 return #due
@@ -60,8 +57,10 @@ class WebhookRetries:
         retry_count: int,
         delay: float,
     ) -> None:
-        """The same `task_id` and `kwargs` give the same entry, so a try that ran twice
-        still leaves one next try."""
+        """Returns when the try is stored. The queue drops a message when its task ends,
+        with an error too, so an error here would lose the delivery.
+
+        The same `task_id` and `kwargs` give the same entry while it waits."""
         message = self.broker.formatter.dumps(
             TaskiqMessage(
                 task_id=task_id,
@@ -71,8 +70,15 @@ class WebhookRetries:
                 kwargs=kwargs,
             )
         )
-        async with Redis(connection_pool=self.broker.connection_pool) as redis:
-            await redis.zadd(self.key, {message.message: time.time() + delay})
+        due = time.time() + delay
+        while True:
+            try:
+                async with Redis(connection_pool=self.broker.connection_pool) as redis:
+                    await redis.zadd(self.key, {message.message: due})
+                return
+            except RedisError:
+                log.error("[WEBHOOKS RETRIES] Cannot store a retry", exc_info=True)
+            await asyncio.sleep(POLL_INTERVAL)
 
     async def move_due(self) -> int:
         async with Redis(connection_pool=self.broker.connection_pool) as redis:
@@ -82,7 +88,7 @@ class WebhookRetries:
                 self.key,
                 self.broker.queue_name,
                 time.time(),
-                self.broker.maxlen or "",
+                self.broker.maxlen,
             )
 
     async def _run(self) -> None:

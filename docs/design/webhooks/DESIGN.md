@@ -26,7 +26,7 @@ Each delivery row captures the state of a single `(subscription_id, event_id)` d
 
 `data` carries response code, response body, duration, and error text.
 
-One delivery record exists per (subscription, event) pair. It says `retrying` while a new try waits, and `success` or `failed` at the end.
+One delivery record exists per (subscription, event) pair. It says `retrying` while a new try waits, and `success`, `failed` or `skipped` at the end.
 
 ## Reliability
 - Queueing is delegated to TaskIQ. Retries are planned by the worker, see [README.md](README.md#retry-semantics).
@@ -37,7 +37,7 @@ One delivery record exists per (subscription, event) pair. It says `retrying` wh
 - The subscription cache stores the resolved secret **encrypted** (HMAC-SHA256 keystream XOR, stdlib only) using `AGENTA_CRYPT_KEY`.
 - The worker accepts two messages. The dispatcher sends `webhooks.deliver`, which carries the `encrypted_secret` inline. `webhooks.deliver_event` carries the subscription id and the event, and the worker reads the subscription and its secret in one statement, so an address is never used with the secret of another address. The dispatcher does not send it yet: all workers must accept it first. Each new try after a failure is a `webhooks.deliver_event` message.
 - An edit of a subscription writes the address and the secret in one transaction.
-- A secret that does not open is not the same as no secret. It is not cached, the delivery is recorded as failed, and the other subscriptions of the project are delivered. For `webhooks.deliver_event`, a temporary failure is tried again for 30 seconds inside the task. A test delivery answers 503.
+- A secret that does not open is not the same as no secret. It is not cached, the delivery is recorded as failed, and the other subscriptions of the project are delivered. For `webhooks.deliver_event`, a temporary failure is tried again like a failed request. A test delivery answers 503.
 - The worker opens the secret (`webhooks.deliver`: from the message, `webhooks.deliver_event`: Postgres opens the stored value), signs the payload with HMAC SHA-256, and sends:
   - `X-Agenta-Signature: t=<timestamp>,v1=<hex_digest>`
   - `X-Agenta-Event-Type`
