@@ -1163,6 +1163,25 @@ failureThreshold: 3
    to pick the sign-in form, never the login. The password comes from the
    Secret (optional, so an existingSecret may omit it).
    ================================================================ */}}
+{{/* The Composio settings that only the API gets: with the organization key the API makes one
+     Composio project for each organization. */}}
+{{- define "agenta.composioProjectsEnv" -}}
+{{- $values := include "agenta.values" . | fromYaml -}}
+{{- $composio := default dict $values.composio -}}
+{{- if $composio.orgApiKey }}
+- name: COMPOSIO_ORG_API_KEY
+  valueFrom:
+    secretKeyRef:
+      name: {{ include "agenta.secretName" . }}
+      key: COMPOSIO_ORG_API_KEY
+      optional: true
+{{- end }}
+{{- if $composio.projectKeyAllowedIps }}
+- name: COMPOSIO_PROJECT_KEY_ALLOWED_IPS
+  value: {{ $composio.projectKeyAllowedIps | quote }}
+{{- end }}
+{{- end }}
+
 {{- define "agenta.smtpWebEnv" -}}
 {{- $values := include "agenta.values" . | fromYaml -}}
 {{- $smtp := default dict $values.smtp -}}

@@ -748,6 +748,14 @@
         "apiUrl": {
           "type": "string",
           "description": "COMPOSIO_API_URL."
+        },
+        "orgApiKey": {
+          "type": "string",
+          "description": "COMPOSIO_ORG_API_KEY via Secret, for the API only. Each organization gets its own Composio project."
+        },
+        "projectKeyAllowedIps": {
+          "type": "string",
+          "description": "COMPOSIO_PROJECT_KEY_ALLOWED_IPS (comma-separated), for the API only. New project keys work only from these addresses."
         }
       }
     },
