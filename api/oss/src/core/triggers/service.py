@@ -1548,7 +1548,13 @@ class TriggersService:
         project_id: UUID,
         subscription: TriggerSubscription,
     ) -> None:
+        """Best effort: delete a trigger that no stored subscription has. Another one can
+        have it, because the provider returns one trigger for each connection and event."""
         try:
+            if await self.dao.fetch_subscription_by_trigger_id(
+                project_id=project_id, trigger_id=subscription.trigger_id
+            ):
+                return
             await self._delete_provider_subscription(
                 project_id=project_id,
                 subscription=subscription,
@@ -1641,18 +1647,13 @@ class TriggersService:
                         project_id=project_id, subscription=current
                     )
                 return
-            # The row was deleted or changed: remove the new trigger unless it is in use.
-            # Another subscription can have it, because the provider returns one trigger
-            # for each connection and event.
-            if not await self.dao.fetch_subscription_by_trigger_id(
-                project_id=project_id, trigger_id=trigger.trigger_id
-            ):
-                await self._discard_provider_trigger(
-                    project_id=project_id,
-                    subscription=current.model_copy(
-                        update={"trigger_id": trigger.trigger_id}
-                    ),
-                )
+            # The row was deleted or changed, so the new trigger may be unused.
+            await self._discard_provider_trigger(
+                project_id=project_id,
+                subscription=current.model_copy(
+                    update={"trigger_id": trigger.trigger_id}
+                ),
+            )
         log.warning(
             "Subscription %s kept changing while its provider trigger was restored",
             subscription_id,

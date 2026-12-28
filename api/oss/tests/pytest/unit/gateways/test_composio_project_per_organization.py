@@ -2370,6 +2370,7 @@ def automation(monkeypatch):
     dao = SimpleNamespace(
         fetch_subscription=AsyncMock(return_value=stored),
         edit_subscription=AsyncMock(return_value=stored),
+        fetch_subscription_by_trigger_id=AsyncMock(return_value=None),
     )
     service = service_module.TriggersService(
         adapter_registry=SimpleNamespace(get=lambda _key: adapter),
