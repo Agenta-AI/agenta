@@ -1,6 +1,8 @@
 import {
     livenessPollInterval,
+    MAX_SESSION_IDS_PER_QUERY,
     querySessions,
+    SESSION_IDLE_POLL_MS,
     querySessionsFlatPage,
     type SessionStream,
 } from "@agenta/entities/session"
@@ -12,6 +14,12 @@ import {
 } from "@agenta/entities/workflow"
 import {isAutomationSession, sessionActivityAt, sessionOpenTarget} from "@agenta/sessions/row"
 import {actionableInteractionsQueryOptions, pinnedSessionIdsAtom} from "@agenta/sessions/state"
+import {
+    pinnedSubtreeQueryOptions,
+    pinnedSubtreeState,
+    readAt,
+    splitPinnedSubtree,
+} from "@agenta/sessions/tree"
 import {idleReadyAtom, projectIdAtom} from "@agenta/shared/state"
 import {atom, type Getter} from "jotai"
 import {atomFamily} from "jotai-family"
@@ -60,6 +68,8 @@ export interface SessionSidebarRef extends SidebarEntityRef {
     /** Null until the session resolves an open target (a client-created row has none yet). */
     appId: string | null
     pinned: boolean
+    /** Below a pinned session while child sessions show: it sits in Pinned, under its pin. */
+    underPin?: boolean
     alive: boolean
     /** The owning agent's workflow id — the grouping key, and what the agent facet filters on. */
     agentId: string | null
@@ -140,12 +150,9 @@ export const sidebarSessionRequestFilters = (filters: SidebarSessionFilters) => 
     }
 }
 
-/** Slow enough to be background noise, quick enough to notice a run you did not start. */
-const IDLE_POLL_MS = 60_000
-
 /** Poll fast for running work and keep a slow baseline for cross-client discovery. */
 export const livePollInterval = (rows: SessionStream[] | null | undefined) =>
-    livenessPollInterval(rows, {idle: IDLE_POLL_MS})
+    livenessPollInterval(rows, {idle: SESSION_IDLE_POLL_MS})
 
 /**
  * One request per selected agent, merged — see `sidebarSessionRequestFilters` on why they cannot be one.
@@ -186,12 +193,6 @@ const walkByAgents = async (
  * request that widens past this returns nothing at all rather than a truncated page.
  */
 export const MAX_SESSION_QUERY_LIMIT = 200
-
-/**
- * The longest `session_ids` list the sessions query accepts. Above it the server answers 422 and
- * the request returns nothing, so the id push-down has to stay inside it.
- */
-export const MAX_SESSION_IDS_PER_QUERY = 500
 
 /**
  * A tail read: the rows, and whether the server has more below the last one.
@@ -636,6 +637,24 @@ const toSidebarRef = (row: SessionStream, pinned: Set<string>): SessionSidebarRe
 }
 
 /**
+ * The sessions below the pins, read while child sessions show. A pin's tree follows the pin: it
+ * ignores the rail's filters and recency window, so it is read by parent, not taken from the list.
+ */
+const sidebarPinnedSubtreeQueryAtomFamily = atomFamily((scopeId: string) =>
+    atomWithQuery<SessionStream[]>((get) => {
+        const projectId = get(projectIdAtom)
+        return {
+            ...pinnedSubtreeQueryOptions(
+                projectId ?? "",
+                get(pinnedSessionIdsAtom),
+                get(sidebarSessionFiltersAtomFamily(scopeId)).childSessions,
+            ),
+            placeholderData: keepPreviousDataWithinProject<SessionStream[]>(scopeId, projectId),
+        }
+    }),
+)
+
+/**
  * Sessions the server-backed queries cannot show yet, contributed by the HOST.
  *
  * A session is created CLIENT-side; the server first hears about it when its first turn runs, and
@@ -697,10 +716,24 @@ export const dropMissingAgentSessions = (
     refs: readonly SessionSidebarRef[],
     // `null` = catalog unanswered; an empty set would read as "all gone" and blank the rail.
     liveAgentIds: ReadonlySet<string> | null,
-): SessionSidebarRef[] =>
-    liveAgentIds === null
-        ? [...refs]
-        : refs.filter((ref) => ref.pinned || !ref.appId || liveAgentIds.has(ref.appId))
+): SessionSidebarRef[] => {
+    if (!liveAgentIds) return [...refs]
+    const hidden = new Map<string, string | null>()
+    const visible = refs.filter((ref) => {
+        if (ref.pinned || !ref.appId || liveAgentIds.has(ref.appId)) return true
+        hidden.set(ref.sessionId, ref.parentId ?? null)
+        return false
+    })
+    if (!hidden.size) return visible
+    // Keep the remaining tree connected across one or more archived agents.
+    return visible.map((ref) => {
+        if (!ref.underPin && !ref.pinned) return ref
+        let parentId = ref.parentId
+        for (let steps = 0; parentId && hidden.has(parentId) && steps < hidden.size; steps++)
+            parentId = hidden.get(parentId)
+        return parentId === ref.parentId ? ref : {...ref, parentId}
+    })
+}
 
 /**
  * The rail's filters, applied to the rows the HOST contributes.
@@ -714,10 +747,11 @@ export const localSessionRefsMatching = (
     local: readonly SessionSidebarRef[],
     filters: SidebarSessionFilters,
     waitingIds: ReadonlySet<string>,
+    underPins?: ReadonlySet<string>,
 ): SessionSidebarRef[] =>
     local.filter((ref) => {
         // A pin overrides the filters, here as in the pinned query.
-        if (ref.pinned) return true
+        if (ref.pinned || underPins?.has(ref.sessionId)) return true
         // A client-created chat is never a trigger run.
         if (filters.type === "automation") return false
         if (filters.agentIds.length > 0) {
@@ -864,7 +898,7 @@ export const pinnedSessionRows = ({
 }
 
 /**
- * Pinned sessions first, then the rest by activity.
+ * Pinned sessions first, then their children when visible, then the rest by activity.
  *
  * Pins are pulled to the top rather than left in place because a pinned conversation is one you
  * return to over days — exactly what a recency-ordered list buries. The ordering is the only
@@ -901,15 +935,30 @@ const sidebarSessionRefsAtomFamily = atomFamily((scopeId: string) =>
         // row that has since climbed back into it.
         const olderRows = olderData.filter((row) => !pinned.has(row.session_id))
 
+        // The pins' trees (`splitPinnedSubtree`), past every filter. Placed before the list's rows,
+        // so `uniqueBySession` keeps this copy: the freshest of the head's and the subtree read's.
+        const subtreeQuery = get(sidebarPinnedSubtreeQueryAtomFamily(scopeId))
+        const {subtree, ids: underPins} = splitPinnedSubtree({
+            listRows: headData,
+            listAt: readAt(headQuery),
+            ...pinnedSubtreeState(subtreeQuery, filters.childSessions),
+            roots: pinnedRows.map((row) => row.session_id),
+            pinnedIds: pinned,
+        })
+
         const isRef = (ref: SessionSidebarRef | null): ref is SessionSidebarRef => ref !== null
         const server = [
             ...pinnedRows.map((row) => toSidebarRef(row, pinned)).filter(isRef),
+            ...subtree.flatMap((row) => {
+                const ref = toSidebarRef(row, pinned)
+                return ref ? [{...ref, underPin: true}] : []
+            }),
             ...recentRows.map((row) => toSidebarRef(row, pinned)).filter(isRef),
             ...olderRows.map((row) => toSidebarRef(row, pinned)).filter(isRef),
         ]
         const all = withLocalSessions(
             server,
-            localSessionRefsMatching(get(localSessionRefsAtom), filters, waitingIds),
+            localSessionRefsMatching(get(localSessionRefsAtom), filters, waitingIds, underPins),
         )
         // "Idle" is `is_alive: false` on the server, which also matches a session whose turn ended
         // with a gate still open. That session is WAITING — the shared status rule ranks a gate
@@ -918,7 +967,7 @@ const sidebarSessionRefsAtomFamily = atomFamily((scopeId: string) =>
         // as it is from every filter.
         const narrowed =
             filters.status === "idle"
-                ? all.filter((ref) => ref.pinned || !waitingIds.has(ref.sessionId))
+                ? all.filter((ref) => ref.pinned || ref.underPin || !waitingIds.has(ref.sessionId))
                 : all
         // Archiving an agent has to take its conversations off the rail with it (#5944). Applied
         // to every scope, grouped or not: an archived agent's sessions are stale everywhere the
@@ -1098,7 +1147,8 @@ export const sidebarSessionGroup = (
     groupBy: SidebarSessionGroupBy,
     now: number,
 ): SessionGroupBucket => {
-    if (ref.pinned) return {key: PINNED_GROUP_KEY, label: "Pinned", rank: PINNED_GROUP_RANK}
+    if (ref.pinned || ref.underPin)
+        return {key: PINNED_GROUP_KEY, label: "Pinned", rank: PINNED_GROUP_RANK}
     if (groupBy === "none") return {key: "recent", label: "Recent", rank: 1}
     if (groupBy === "date") return dateBucket(ref.activityAt, now)
     if (groupBy === "status") {
@@ -1226,6 +1276,13 @@ export const sidebarSessionGroupsAtomFamily = atomFamily((scopeId: string) =>
         const groups: SidebarEntityGroup[] =
             groupBy === "none" && !labels.has(PINNED_GROUP_KEY) ? [] : all
         const dirty = get(sidebarSessionFiltersDirtyAtomFamily(scopeId))
+        // A failed read below the pins keeps every row and says so under Pinned, with Retry. A
+        // failed background refetch keeps the tree it had, so it is not an error on screen.
+        const subtree = get(sidebarPinnedSubtreeQueryAtomFamily(scopeId))
+        const {subtreeFailed} = pinnedSubtreeState(
+            subtree,
+            get(sidebarSessionFiltersAtomFamily(scopeId)).childSessions,
+        )
         // Headings open by default; the stored set is what you folded, and it survives a
         // regrouping because it holds no grouping's keys of its own.
         const toggled = new Set(get(sidebarSessionToggledGroupsAtomFamily(scopeId)))
@@ -1235,6 +1292,9 @@ export const sidebarSessionGroupsAtomFamily = atomFamily((scopeId: string) =>
             // Say WHY the group is empty: with a filter on, "No sessions" reads as "you have none".
             emptyLabel: dirty ? "No sessions match these filters" : undefined,
             reorder: SESSION_REORDER_ZONES[groupBy],
+            groupError: subtreeFailed
+                ? {groupKey: PINNED_GROUP_KEY, onRetry: () => void subtree.refetch()}
+                : undefined,
         }
     }),
 )
