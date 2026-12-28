@@ -1,4 +1,4 @@
-"""apply_supertokens_core_key of preview-clone-create.sh against a fake Railway."""
+"""The shared keys that preview-clone-create.sh and configure.sh make, against a fake Railway."""
 
 import json
 import re
@@ -24,13 +24,22 @@ KEY_SERVICES = ["api", "worker-streams", "worker-queues"]
 CLONE, TEMPLATE = "env-clone", "env-template"
 
 RUN = """
-script="$1" services="$2"
+script="$1" services="$2" apply="$3"
 set --
 source "$script"
 PROJECT_ID=project TEMPLATE_ENV_ID=env-template CLONE_ENV_ID=env-clone
 CLONE_SERVICES_JSON="$services"
-apply_supertokens_core_key
+"$apply"
 printf 'FORCED=%s\\n' "$FORCE_DEPLOY_SERVICES"
+"""
+
+# The key goes to a file, so that the output of the script can be searched for it.
+CONFIGURE = """
+source "$1"
+railway_call() { printf '%s' "$API_VARIABLES"; }
+read_api_variables
+resolve_secret_token_key
+printf '%s' "$AGENTA_SECRET_TOKEN_KEY" >"$HOME/key"
 """
 
 
@@ -73,7 +82,7 @@ class FakeRailway(BaseHTTPRequestHandler):
         pass
 
 
-class SupertokensKeyTests(unittest.TestCase):
+class SharedKeyTestCase(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.server = HTTPServer(("127.0.0.1", 0), FakeRailway)
@@ -87,7 +96,7 @@ class SupertokensKeyTests(unittest.TestCase):
     def setUp(self):
         FakeRailway.variables = {}
 
-    def apply(self):
+    def apply(self, function="apply_supertokens_core_key"):
         edges = [{"node": {"serviceId": s, "serviceName": s}} for s in SERVICES]
         services = {"data": {"environment": {"serviceInstances": {"edges": edges}}}}
         with tempfile.TemporaryDirectory() as tmp:
@@ -102,7 +111,15 @@ class SupertokensKeyTests(unittest.TestCase):
                 "RW_RETRY_MAX": "1",
             }
             result = subprocess.run(
-                ["bash", "-c", RUN, "bash", str(SCRIPT), json.dumps(services)],
+                [
+                    "bash",
+                    "-c",
+                    RUN,
+                    "bash",
+                    str(SCRIPT),
+                    json.dumps(services),
+                    function,
+                ],
                 capture_output=True,
                 text=True,
                 env=env,
@@ -115,6 +132,11 @@ class SupertokensKeyTests(unittest.TestCase):
     def clone_var(self, service, name):
         return FakeRailway.variables.get((CLONE, service), {}).get(name)
 
+    def forced(self, result):
+        return re.search(r"^FORCED=(.*)$", result.stdout, re.M).group(1).split()
+
+
+class SupertokensKeyTests(SharedKeyTestCase):
     def assert_one_key_everywhere(self, result):
         key = self.clone_var("supertokens", "API_KEYS")
         self.assertRegex(key or "", r"^[0-9a-f]{64}$")
@@ -124,9 +146,6 @@ class SupertokensKeyTests(unittest.TestCase):
             self.assertIsNone(self.clone_var(service, "SUPERTOKENS_API_KEY"))
         self.assertNotIn(key, result.stdout + result.stderr)
         return key
-
-    def forced(self, result):
-        return re.search(r"^FORCED=(.*)$", result.stdout, re.M).group(1).split()
 
     def test_new_clone_gets_one_key_on_core_and_services(self):
         result = self.apply()
@@ -165,6 +184,85 @@ class SupertokensKeyTests(unittest.TestCase):
         self.assertEqual(
             self.forced(result), ["supertokens", *KEY_SERVICES, "services"]
         )
+
+
+class SecretTokenKeyTests(SharedKeyTestCase):
+    def test_secret_token_key_is_shared_by_the_api_and_the_workers_only(self):
+        name, holders = "AGENTA_SECRET_TOKEN_KEY", KEY_SERVICES
+        FakeRailway.variables = {
+            (env, service): {name: "a" * 64}
+            for env in (TEMPLATE, CLONE)
+            for service in holders
+        }
+        result = self.apply("apply_ci_secret_token_key")
+        key = self.clone_var("api", name)
+        self.assertRegex(key, r"^(?!a{64})[0-9a-f]{64}$")
+        self.assertEqual(
+            [s for s in SERVICES if self.clone_var(s, name) == key], holders
+        )
+        self.assertEqual(self.forced(result), [*holders, "services"])
+        self.assertNotIn(key, result.stdout + result.stderr)
+
+        result = self.apply("apply_ci_secret_token_key")
+        self.assertEqual(self.clone_var("api", name), key)
+        self.assertEqual(self.forced(result), [])
+
+        FakeRailway.variables[(CLONE, "worker-queues")][name] = "b" * 64
+        result = self.apply("apply_ci_secret_token_key")
+        self.assertEqual(
+            [s for s in SERVICES if self.clone_var(s, name) == key], holders
+        )
+        self.assertEqual(self.forced(result), [*holders, "services"])
+
+
+class ConfigureSecretTokenKeyTests(unittest.TestCase):
+    NAME = "AGENTA_SECRET_TOKEN_KEY"
+
+    def resolve(self, live=None, openssl=None, **env):
+        """Run resolve_secret_token_key. Returns the result and the key, or None."""
+        with tempfile.TemporaryDirectory() as tmp:
+            if openssl:
+                command = Path(tmp) / "openssl"
+                command.write_text(openssl)
+                command.chmod(0o755)
+            result = subprocess.run(
+                ["bash", "-c", CONFIGURE, "bash", str(SCRIPT.parent / "configure.sh")],
+                capture_output=True,
+                text=True,
+                env={
+                    "PATH": f"{tmp}:/usr/local/bin:/usr/bin:/bin",
+                    "HOME": tmp,
+                    "API_VARIABLES": json.dumps(live or {}),
+                    **env,
+                },
+                timeout=60,
+                check=False,
+            )
+            file = Path(tmp) / "key"
+            key = file.read_text() if file.exists() else None
+        for secret in (key, *(live or {}).values(), *env.values()):
+            if secret:
+                self.assertNotIn(secret, result.stdout + result.stderr)
+        return result, key
+
+    def test_each_new_install_gets_its_own_key(self):
+        keys = [self.resolve()[1] for _ in range(2)]
+        for key in keys:
+            self.assertRegex(key or "", r"^[0-9a-f]{64}$")
+        self.assertNotEqual(*keys)
+
+    def test_the_key_of_the_api_service_stays(self):
+        self.assertEqual(self.resolve({self.NAME: "a" * 64})[1], "a" * 64)
+
+    def test_a_given_key_replaces_the_key_of_the_api_service(self):
+        given = {self.NAME: "b" * 64}
+        for live in ({}, {self.NAME: "a" * 64}):
+            self.assertEqual(self.resolve(live, **given)[1], "b" * 64)
+
+    def test_a_failed_generation_stops_the_script(self):
+        result, key = self.resolve(openssl="#!/bin/sh\nexit 1\n")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIsNone(key)
 
 
 if __name__ == "__main__":

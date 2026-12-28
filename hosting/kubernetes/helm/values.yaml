@@ -153,6 +153,14 @@ agenta:
   # secrets.existingAdminKeySecret names a second Secret that holds AGENTA_ADMIN_KEY.
   adminKey: "replace-me"
   maintenanceKey: "replace-me"
+  # Optional now, required in a later version. The API accepts the internal tokens of
+  # agent runs that are signed with this key, and a later version signs them with it.
+  # Set it now, so that runs in progress continue when you upgrade to that version. Only
+  # the api and the two workers read it. It needs at least 32 characters and a value that
+  # no other key uses: openssl rand -hex 32
+  # With secrets.existingSecret, add the key AGENTA_SECRET_TOKEN_KEY to that Secret and
+  # restart the api and the two workers.
+  secretTokenKey: ""
   cryptKey: "replace-me"
   servicesInternalKey: "replace-me"
   runnerToken: "replace-me"
@@ -783,6 +791,7 @@ secretAccess:
       - AGENTA_AUTH_KEY
       - AGENTA_ADMIN_KEY
       - AGENTA_MAINTENANCE_KEY
+      - AGENTA_SECRET_TOKEN_KEY
       - AGENTA_CRYPT_KEY
       - AGENTA_SERVICES_INTERNAL_KEY
       - AGENTA_RUNNER_TOKEN
@@ -843,6 +852,7 @@ secretAccess:
       - REDIS_VOLATILE_PASSWORD
       - REDIS_DURABLE_PASSWORD
       - AGENTA_AUTH_KEY
+      - AGENTA_SECRET_TOKEN_KEY
       - AGENTA_CRYPT_KEY
       - AGENTA_STORE_ACCESS_KEY
       - AGENTA_STORE_SECRET_KEY

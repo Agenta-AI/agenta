@@ -318,6 +318,7 @@ services:
             - AGENTA_AUTH_KEY
             - AGENTA_CRYPT_KEY
             - AGENTA_RUNNER_TOKEN
+            - AGENTA_SECRET_TOKEN_KEY
             - AGENTA_SERVICES_INTERNAL_KEY
             - AGENTA_STORE_ACCESS_KEY
             - AGENTA_STORE_JWT_PRIVATE_KEY
@@ -384,6 +385,7 @@ services:
             - AGENTA_RUNNER_INTERNAL_URL=${AGENTA_RUNNER_INTERNAL_URL:-http://runner:8765}
             - AGENTA_AUTH_KEY
             - AGENTA_CRYPT_KEY
+            - AGENTA_SECRET_TOKEN_KEY
             - AGENTA_STORE_ACCESS_KEY
             - AGENTA_STORE_JWT_PRIVATE_KEY
             - AGENTA_STORE_SECRET_KEY
@@ -410,6 +412,7 @@ services:
             - AGENTA_RUNNER_INTERNAL_URL=${AGENTA_RUNNER_INTERNAL_URL:-http://runner:8765}
             - AGENTA_AUTH_KEY
             - AGENTA_CRYPT_KEY
+            - AGENTA_SECRET_TOKEN_KEY
             - AGENTA_STORE_ACCESS_KEY
             - AGENTA_STORE_JWT_PRIVATE_KEY
             - AGENTA_STORE_SECRET_KEY

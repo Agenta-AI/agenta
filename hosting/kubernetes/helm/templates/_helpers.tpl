@@ -1427,6 +1427,17 @@ failureThreshold: 3
     secretKeyRef:
       name: {{ include "agenta.secretName" . }}
       key: AGENTA_AUTH_KEY
+{{- /* Optional. With secrets.existingSecret the chart cannot see whether the key is there. */}}
+{{- if or $agenta.secretTokenKey $secrets.existingSecret }}
+- name: AGENTA_SECRET_TOKEN_KEY
+  valueFrom:
+    secretKeyRef:
+      name: {{ include "agenta.secretName" . }}
+      key: AGENTA_SECRET_TOKEN_KEY
+      {{- if $secrets.existingSecret }}
+      optional: true
+      {{- end }}
+{{- end }}
 - name: AGENTA_CRYPT_KEY
   valueFrom:
     secretKeyRef:
@@ -2270,7 +2281,7 @@ failureThreshold: 3
 {{- dict
   "core" (list
     "AGENTA_AUTH_KEY" "AGENTA_ADMIN_KEY" "AGENTA_MAINTENANCE_KEY" "AGENTA_CRYPT_KEY"
-    "AGENTA_SERVICES_INTERNAL_KEY" "AGENTA_RUNNER_TOKEN"
+    "AGENTA_SECRET_TOKEN_KEY" "AGENTA_SERVICES_INTERNAL_KEY" "AGENTA_RUNNER_TOKEN"
     "POSTGRES_PASSWORD" "REDIS_VOLATILE_PASSWORD" "REDIS_DURABLE_PASSWORD" "SUPERTOKENS_API_KEY"
     "AGENTA_STORE_ACCESS_KEY" "AGENTA_STORE_SECRET_KEY" "AGENTA_STORE_SIGNING_KEY"
     "AGENTA_STORE_JWT_PRIVATE_KEY" "AGENTA_AI_SERVICES_API_KEY"
