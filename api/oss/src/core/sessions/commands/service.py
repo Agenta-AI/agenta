@@ -414,7 +414,7 @@ class SessionCommandsService:
         """`cancelled_by` marks who asked for the cancel when it is not a person:
         `calling_session` for the session tool `cancel_session`. The record route
         writes it on the turn's `done` record as `cancelledBy`. `received_at` is for
-        a caller that read something first: when the request reached it."""
+        a caller that knows when the person's request arrived, before this call."""
         if not validate_session_id(session_id):
             raise SessionIdInvalid(session_id)
 
@@ -696,16 +696,33 @@ class SessionCommandsService:
     async def _end_released_wait(
         self, *, project_id: UUID, session_id: str, execution_id: str
     ) -> bool:
-        """End a turn that waits for a person after its lock is gone. False when an
-        answer continued it first. Settled before its questions close: a retry finds
-        the turn by its open questions."""
-        settled = await self.settle_execution_killed(
-            project_id=project_id, session_id=session_id, execution_id=execution_id
-        )
-        cancelled = await self._interactions.cancel_session_pending(
-            project_id=project_id, session_id=session_id, only_turn_id=execution_id
-        )
-        return settled or bool(cancelled)
+        """End a turn that waits for a person after its lock is gone, and close its
+        questions. No runner holds it, so no command is needed. False when an answer
+        continued it first."""
+        if self._executions is None:
+            return False
+        async with self._dao.transaction() as transaction:
+            result = await self._executions.settle(
+                project_id=project_id,
+                session_id=session_id,
+                execution_id=execution_id,
+                terminal_outcome=SessionCommandOutcome.stopped.value,
+                settled_by=SETTLED_BY_WATCHDOG,
+                settled_at=datetime.now(timezone.utc),
+                transaction=transaction,
+            )
+            cancelled = await self._interactions.cancel_session_pending(
+                project_id=project_id,
+                session_id=session_id,
+                only_turn_id=execution_id,
+                transaction=transaction,
+                publish=False,
+            )
+        if cancelled:
+            await self._interactions.publish_session_pending_cancelled(
+                project_id=project_id, session_id=session_id
+            )
+        return result.won or bool(cancelled)
 
     async def cancelled_by_steer(
         self,
@@ -2218,17 +2235,14 @@ class SessionCommandsService:
         session_id: str,
         execution_id: str,
     ) -> bool:
-        """Settle an execution that a person ended and that no runner reports on: the
-        one that ran when they killed its session, or one whose wait lost its lock
-        (`cancel_current_turn`).
+        """Settle the execution that ran when a person ended (killed) its session.
 
         The kill writes no record and hides the turn from the orphan sweep's stream
         queries, so nothing else would settle it when the runner is gone. This settles it
         `stopped` by the watchdog, only when it has no terminal outcome. The sweep's
         third query then writes the missing `done` when no runner `done` exists, and a
         runner `done` that arrives later reads as late output. It does not mark a
-        continuation recoverable and does not promote a queued input: the session ended,
-        or its next message starts a turn.
+        continuation recoverable and does not promote a queued input: the session ended.
 
         Returns whether this call settled it."""
         if self._executions is None:

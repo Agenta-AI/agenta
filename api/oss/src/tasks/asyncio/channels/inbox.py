@@ -466,7 +466,6 @@ class InboxDispatcher:
         and for `SessionCommandsService.cancel_current_turn`.
         """
 
-        is_stop = parsed.command == COMMAND_STOP
         user_id = await self._invoking_user_id(
             project_id=project_id,
             connection_id=connection_id,
@@ -502,7 +501,7 @@ class InboxDispatcher:
             else:
                 ack = "That command is not available here."
         else:
-            if is_stop:
+            if parsed.command == COMMAND_STOP:
                 await self._forget_stopped(
                     project_id=project_id, event=event, resolution=resolution
                 )

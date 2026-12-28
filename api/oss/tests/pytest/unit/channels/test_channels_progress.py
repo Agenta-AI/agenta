@@ -131,6 +131,21 @@ def _waits_for(token, kind):
 # --- tool steps --------------------------------------------------------------
 
 
+async def test_a_repeated_turn_end_keeps_the_time_of_the_card():
+    chat = await _Chat(_Adapter(), waiting=[_waits_for("gate", "user_approval")]).open()
+    chat.record("interaction_request", id="gate", payload={"toolCall": {"name": "t"}})
+    chat.record("done", stopReason="paused")
+    await chat.end()
+    first = chat.dao.threads[chat.thread.id].data.pending_choice
+    chat.thread = chat.dao.threads[chat.thread.id]
+
+    await chat.end()
+
+    again = chat.dao.threads[chat.thread.id].data.pending_choice
+    assert first.interaction_id == "row-gate"
+    assert again is not first and again.posted_at == first.posted_at
+
+
 async def test_each_tool_is_shown_once_and_housekeeping_is_left_out():
     chat = await _Chat(_Adapter(steps=True, update=False)).open()
     await chat.start()
