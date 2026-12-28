@@ -184,15 +184,14 @@ def render_turn_result(
     *,
     capabilities: ChannelCapabilities,
     folded: Dict[str, Any],
-    failed: bool = False,
 ) -> List[RenderItem]:
     """The fold result -> one or more independently-postable items.
 
-    `folded` is exactly fold()'s return: {messages, stop_reason,
-    pending_interaction}. A paused turn renders its card from
+    `folded` is fold()'s return {messages, stop_reason, pending_interaction}
+    with the outbox's `failed`. A paused turn renders its card from
     pending_interaction's recorded tool call, never from message text —
-    this hard exclusion holds regardless of stop_reason. `failed` marks the
-    last part of the text a run wrote before it failed.
+    this hard exclusion holds regardless of stop_reason. The last part of the
+    text of a `failed` run is marked as an error.
     """
 
     pending_interaction = folded.get("pending_interaction")
@@ -203,7 +202,7 @@ def render_turn_result(
     text = extract_final_answer(folded.get("messages") or [])
 
     items = _render_text(capabilities, text)
-    if failed:
+    if folded.get("failed"):
         items[-1].parts[-1].error = True
     return items
 

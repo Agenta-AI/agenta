@@ -345,6 +345,7 @@ class TestDispatchStop:
         user_id = uuid4()
 
         result = await dispatch_stop(
+            idempotency_key="channels:event",
             commands_service=commands_service,
             project_id=project_id,
             user_id=user_id,
@@ -356,6 +357,7 @@ class TestDispatchStop:
             project_id=project_id,
             user_id=user_id,
             session_id="sess-123",
+            idempotency_key="channels:event",
         )
 
 
@@ -432,6 +434,7 @@ class TestDispatchCommand:
         commands_service = _make_commands_service()
 
         result = await dispatch_command(
+            idempotency_key="channels:event",
             channels_service=channels_service,
             commands_service=commands_service,
             project_id=uuid4(),
@@ -450,6 +453,7 @@ class TestDispatchCommand:
         commands_service = _make_commands_service()
 
         await dispatch_command(
+            idempotency_key="channels:event",
             channels_service=channels_service,
             commands_service=commands_service,
             project_id=uuid4(),
@@ -468,6 +472,7 @@ class TestDispatchCommand:
         commands_service = _make_commands_service()
 
         await dispatch_command(
+            idempotency_key="channels:event",
             channels_service=channels_service,
             commands_service=commands_service,
             project_id=uuid4(),
@@ -492,6 +497,7 @@ class TestDispatchCommand:
         commands_service = _make_commands_service()
 
         result = await dispatch_command(
+            idempotency_key="channels:event",
             channels_service=channels_service,
             commands_service=commands_service,
             project_id=uuid4(),
@@ -515,6 +521,7 @@ class TestDispatchCommand:
 
         with pytest.raises(CommandArgumentInvalid):
             await dispatch_command(
+                idempotency_key="channels:event",
                 channels_service=channels_service,
                 commands_service=commands_service,
                 project_id=uuid4(),
@@ -531,6 +538,7 @@ class TestDispatchCommand:
 
         with pytest.raises(CommandArgumentInvalid):
             await dispatch_command(
+                idempotency_key="channels:event",
                 channels_service=channels_service,
                 commands_service=commands_service,
                 project_id=uuid4(),
@@ -553,6 +561,7 @@ class TestDispatchCommand:
 
         with pytest.raises(CommandNotOffered):
             await dispatch_command(
+                idempotency_key="channels:event",
                 channels_service=channels_service,
                 commands_service=commands_service,
                 project_id=uuid4(),
@@ -587,6 +596,7 @@ class TestDispatchCommand:
         commands_service = _make_commands_service()
 
         result_text = await dispatch_command(
+            idempotency_key="channels:event",
             channels_service=channels_service_a,
             commands_service=commands_service,
             project_id=uuid4(),
@@ -596,6 +606,7 @@ class TestDispatchCommand:
             parsed=from_text,
         )
         result_native = await dispatch_command(
+            idempotency_key="channels:event",
             channels_service=channels_service_b,
             commands_service=commands_service,
             project_id=uuid4(),

@@ -190,7 +190,9 @@ class ChannelControls(BaseModel):
     # "native" uses only the platform's own typing signal, for platforms that
     # cannot remove a message once sent (WhatsApp).
     indicator: Literal["message", "native"] = "message"
-    # Whether a running turn also shows the name of each tool it uses.
+    # Whether a running turn also shows the name of each tool it uses, through
+    # the adapter's `post_step`. Only without `update`: an edited message already
+    # shows progress.
     steps: bool = False
 
 

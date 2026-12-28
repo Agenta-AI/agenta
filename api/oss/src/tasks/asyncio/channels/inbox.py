@@ -463,7 +463,7 @@ class InboxDispatcher:
 
         `user_id` falls back to the agent's creator exactly like the invoke
         path, since a command still needs an actor for audit (`close_thread`)
-        and for `SessionCommandsService.request_cancel`.
+        and for `SessionCommandsService.cancel_current_turn`.
         """
 
         is_stop = parsed.command == COMMAND_STOP
@@ -490,6 +490,8 @@ class InboxDispatcher:
                 thread=resolution.thread,
                 capabilities=capabilities,
                 parsed=parsed,
+                # A retried event must not stop the run that came after.
+                idempotency_key=f"channels:{event.id}",
             )
         except (CommandNotOffered, CommandArgumentInvalid, ChannelThreadNotFound) as e:
             log.info(

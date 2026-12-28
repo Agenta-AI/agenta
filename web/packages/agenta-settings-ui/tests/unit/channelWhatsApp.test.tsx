@@ -399,7 +399,7 @@ describe("WhatsApp manage panel", () => {
         expect(updateCredentials).toHaveBeenCalledWith(
             "wa-1",
             {access_token: "EAAG-new-token"},
-            {turnOn: false},
+            {reactivate: false},
         )
     })
 
@@ -419,7 +419,7 @@ describe("WhatsApp manage panel", () => {
         expect(updateCredentials).toHaveBeenCalledWith(
             "wa-1",
             {access_token: "EAAG-new-token"},
-            {turnOn: true},
+            {reactivate: true},
         )
     })
 

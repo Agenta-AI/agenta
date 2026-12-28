@@ -12,6 +12,7 @@ import pytest
 from sqlalchemy import text
 
 from oss.src.core.access.principals import envelope_to_json
+from oss.src.core.sessions.commands.dtos import SessionCommandOutcome
 from oss.src.core.sessions.commands.service import SessionCommandsService
 from oss.src.core.sessions.commands.types import InteractionResponseConflict
 from oss.src.core.sessions.executions.dtos import SessionExecutionState
@@ -74,8 +75,24 @@ class _Session:
             interactions_dao=self.interactions,
         )
 
-    async def stop(self):
-        return await self.commands.cancel_current_turn(user_id=self.user_id, **self.ids)
+    async def stop(self, key="channels:stop"):
+        return await self.commands.cancel_current_turn(
+            user_id=self.user_id, idempotency_key=key, **self.ids
+        )
+
+    async def start_turn(self, turn_id):
+        """A later turn takes the session."""
+        await acquire_alive(self.lock, turn_id=turn_id, **self.lock_ids)
+        await acquire_running(self.lock, turn_id=turn_id, **self.lock_ids)
+        async with self.engine.session() as db:
+            await db.execute(
+                text(
+                    "UPDATE session_streams SET turn_id = :turn_id, "
+                    "turn_started_at = now() WHERE project_id = :project_id "
+                    "AND session_id = :session_id"
+                ),
+                {**self.ids, "turn_id": turn_id},
+            )
 
     async def approve(self, interaction_id):
         return await self.commands.respond_interaction(
@@ -142,7 +159,7 @@ async def test_a_stop_ends_a_wait_whose_lock_the_watchdog_released(
     approval = await _insert_pending_interaction(command_scope, token="old-gate")
     assert await session.next_message() == "pending"  # the open approval owns the queue
 
-    assert await session.stop() is None
+    assert (await session.stop()).execution_id == "turn-A"
 
     assert await session.status(approval) == SessionInteractionStatus.cancelled
     assert await session.outcome("turn-A") == (
@@ -182,6 +199,48 @@ async def test_a_stop_after_the_answer_cancels_the_continued_run(
     assert admission.accepted
     assert admission.execution_id == continued.execution_id
     assert await session.status(approval) == SessionInteractionStatus.responded
+
+
+async def test_a_retried_stop_never_cancels_the_turn_that_came_after(
+    session,
+    command_scope,  # noqa: F811
+):
+    await _insert_pending_interaction(command_scope, token="first")
+    first = await session.stop()
+    await session.start_turn("turn-B")
+
+    retried = await session.stop()
+
+    assert retried.command.id == first.command.id
+    assert retried.execution_id == "turn-A"
+    assert (await session.stop(key="channels:other")).execution_id == "turn-B"
+
+
+async def test_a_turn_that_starts_while_the_stop_reads_is_left_alone(session):
+    fetch_header = session.commands._streams.fetch_header
+
+    async def slow_read(**kwargs):
+        header = await fetch_header(**kwargs)
+        await session.start_turn("turn-B")
+        return header
+
+    with patch.object(
+        session.commands._streams, "fetch_header", _then(slow_read, fetch_header)
+    ):
+        admission = await session.stop()
+
+    assert not admission.accepted
+    assert admission.command.outcome == SessionCommandOutcome.superseded_by_newer_turn
+
+
+def _then(first, rest):
+    """`first` for the first call, `rest` for every later one."""
+    calls = iter([first])
+
+    async def call(**kwargs):
+        return await next(calls, rest)(**kwargs)
+
+    return call
 
 
 async def test_a_stop_with_nothing_to_stop_is_not_an_error(session):

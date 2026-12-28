@@ -543,7 +543,14 @@ class _FakeInteractionsService:
 
         if self._rows is not None:
             return list(self._rows)
-        return [SimpleNamespace(id=self._row_id, token=self._token, status="pending")]
+        return [
+            SimpleNamespace(
+                id=self._row_id,
+                token=self._token,
+                status="pending",
+                kind="user_approval",
+            )
+        ]
 
 
 @pytest.fixture

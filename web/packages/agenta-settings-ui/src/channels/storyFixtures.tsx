@@ -623,10 +623,10 @@ export const createChannelStoryActions = (
             await delay(latencyMs)
             return {state: "ready", updatedAt: new Date().toISOString()}
         },
-        updateCredentials: async (connectionId, _credentials, {turnOn}) => {
+        updateCredentials: async (connectionId, _credentials, {reactivate}) => {
             await delay(latencyMs)
             if (credentialsError) throw new Error(credentialsError)
-            if (!turnOn) return
+            if (!reactivate) return
             // A good token brings the connection back: the panel re-reads it as active.
             for (const platform of CHANNEL_PLATFORMS) {
                 const current = store[platform]

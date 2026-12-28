@@ -11,7 +11,6 @@ from oss.src.core.channels.adapters.linear.capabilities import (
 from oss.src.core.channels.dtos import (
     ChannelCapabilities,
     ChannelConnection,
-    ChannelConnectionCreate,
 )
 from oss.src.core.channels.types import (
     ChannelConnectionIncomplete,
@@ -34,9 +33,7 @@ _DISCONNECTED = (
 )
 
 
-def _required(
-    connection: ChannelConnection | ChannelConnectionCreate, field: str
-) -> str:
+def _required(connection: ChannelConnection, field: str) -> str:
     data = connection.data if isinstance(connection.data, dict) else {}
     value = data.get(field)
     if not isinstance(value, str) or not value.strip():

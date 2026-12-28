@@ -761,9 +761,10 @@ class ChannelsOutboxWorker:
             await asyncio.sleep(_EMPTY_FOLD_BACKOFF_SECONDS)
 
         # Still empty after the bounded re-reads: say so in the chat and, unless
-        # a person stopped the run, fail LOUDLY in the log. Never a blank bubble (a silent empty delivery
-        # erases the only signal that the answer was lost, DM-wave finding,
-        # 2026-08-17), and never a "Thinking…" that sits there forever.
+        # a person stopped the run, fail LOUDLY in the log. Never a blank bubble
+        # (a silent empty delivery erases the only signal that the answer was
+        # lost, DM-wave finding, 2026-08-17), and never a "Thinking…" that sits
+        # there forever.
         if not has_answer:
             await self._update_request_reaction(
                 project_id=project_id,
@@ -812,9 +813,7 @@ class ChannelsOutboxWorker:
             )
             return
 
-        items = render_turn_result(
-            capabilities=capabilities, folded=folded, failed=bool(folded.get("failed"))
-        )
+        items = render_turn_result(capabilities=capabilities, folded=folded)
         if folded.get("pending_interaction"):
             waiting = await self._open_interactions(
                 project_id=project_id, session_id=session_id, turn_id=turn_id
@@ -1763,10 +1762,7 @@ def _entry_time_ms(msg_id: bytes) -> int:
 
 
 def _is_one_approval(waiting: List[SessionInteraction]) -> bool:
-    return len(waiting) == 1 and getattr(waiting[0], "kind", None) in (
-        None,
-        SessionInteractionKind.user_approval,
-    )
+    return len(waiting) == 1 and waiting[0].kind == SessionInteractionKind.user_approval
 
 
 def _holds_failed_start_notice(event: ChannelOutboxEvent) -> bool:

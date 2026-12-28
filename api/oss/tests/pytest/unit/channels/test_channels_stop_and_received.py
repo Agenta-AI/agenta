@@ -210,6 +210,23 @@ async def test_a_stop_delivered_again_leaves_the_new_run_alone():
     assert await dispatch.run() == []
 
 
+async def test_a_retried_stop_names_the_same_event():
+    """The cancel and its bookkeeping are separate writes. When the second one
+    fails, the key keeps the retry away from the run that came after."""
+    dispatch = _Dispatch(text="!stop", capabilities=_stops())
+    dispatch.service.mark_event_consumed.side_effect = RuntimeError("database")
+
+    for _ in range(2):
+        with pytest.raises(RuntimeError):
+            await dispatch.run()
+
+    keys = [
+        call.kwargs["idempotency_key"]
+        for call in dispatch.commands.cancel_current_turn.await_args_list
+    ]
+    assert keys == [f"channels:{dispatch.event.id}"] * 2
+
+
 async def test_a_stop_that_failed_is_retried():
     dispatch = _Dispatch(text="!stop", capabilities=_stops())
     dispatch.commands.cancel_current_turn.side_effect = RuntimeError("database")

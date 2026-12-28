@@ -467,7 +467,7 @@ export const ChannelManagePanel = ({
                 if (value) credentials[field.name] = value
             }
             await actions.updateCredentials(connectionId, credentials, {
-                turnOn: connection.status === "revoked",
+                reactivate: connection.status === "revoked",
             })
             setTokenValues({})
             setTokenOpen(false)

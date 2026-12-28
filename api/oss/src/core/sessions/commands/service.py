@@ -154,7 +154,8 @@ class InteractionContinuationAdmission:
         self.execution_id = execution_id
         self.execution_state = execution_state
         self.waiting_for_interactions = waiting_for_interactions
-        # True when an earlier call with the same key already admitted `command`.
+        # True when an earlier call with the same key already admitted `command`. An
+        # answer another caller already gave has no `command` instead.
         self.replayed = replayed
 
 
@@ -408,16 +409,18 @@ class SessionCommandsService:
         idempotency_key: Optional[str] = None,
         steer_input_id: Optional[UUID] = None,
         cancelled_by: Optional[CancelledBy] = None,
+        received_at: Optional[datetime] = None,
     ) -> CancelAdmission:
         """`cancelled_by` marks who asked for the cancel when it is not a person:
         `calling_session` for the session tool `cancel_session`. The record route
-        writes it on the turn's `done` record as `cancelledBy`."""
+        writes it on the turn's `done` record as `cancelledBy`. `received_at` is for
+        a caller that read something first: when the request reached it."""
         if not validate_session_id(session_id):
             raise SessionIdInvalid(session_id)
 
         # FIRST, before any read. The value compared below is the value stored as the row's
         # `created_at`, so the runner can repeat the same comparison against its own memory.
-        received_at = datetime.now(timezone.utc)
+        received_at = received_at or datetime.now(timezone.utc)
 
         if idempotency_key is not None:
             existing = await self._dao.fetch_by_idempotency_key(
@@ -646,10 +649,20 @@ class SessionCommandsService:
         project_id: UUID,
         user_id: Optional[UUID],
         session_id: str,
+        idempotency_key: str,
     ) -> Optional[CancelAdmission]:
         """Stop what the session does now, for a caller that knows no execution id (a
         chat's stop command): the last turn when it waits for a person, else the
-        running turn. None when the turn ended without a cancel command."""
+        running turn. A repeated `idempotency_key` gets the first answer and never
+        stops a later turn. None when the turn ended while the stop was on its way."""
+        received_at = datetime.now(timezone.utc)
+        existing = await self._dao.fetch_by_idempotency_key(
+            project_id=project_id,
+            session_id=session_id,
+            idempotency_key=idempotency_key,
+        )
+        if existing is not None:
+            return self._admission_for_existing(existing)
         stream = await self._streams.fetch_header(
             project_id=project_id, session_id=session_id
         )
@@ -663,6 +676,8 @@ class SessionCommandsService:
                     user_id=user_id,
                     session_id=session_id,
                     expected_execution_id=turn_id,
+                    idempotency_key=idempotency_key,
+                    received_at=received_at,
                 )
             except ExecutionExpectationFailed:
                 # The watchdog released an idle wait, so no lock names this turn, or a
@@ -672,10 +687,27 @@ class SessionCommandsService:
                     session_id=session_id,
                     execution_id=turn_id,
                 ):
-                    return None
+                    # No runner holds this turn, so the command is stored as done.
+                    created = await self._insert(
+                        project_id=project_id,
+                        user_id=user_id,
+                        session_id=session_id,
+                        received_at=received_at,
+                        target_turn_id=turn_id,
+                        expected_turn_id=turn_id,
+                        idempotency_key=idempotency_key,
+                        data=None,
+                        state=SessionCommandState.applied,
+                        outcome=SessionCommandOutcome.stopped,
+                    )
+                    return self._admission_for_existing(created.command)
         try:
             return await self.request_cancel(
-                project_id=project_id, user_id=user_id, session_id=session_id
+                project_id=project_id,
+                user_id=user_id,
+                session_id=session_id,
+                idempotency_key=idempotency_key,
+                received_at=received_at,
             )
         except ExecutionExpectationFailed:
             return None  # the turn ended while the stop was on its way
@@ -905,7 +937,7 @@ class SessionCommandsService:
                 transitioned: List[SessionInteraction] = []
                 for interaction_id, answer in interaction_answers:
                     interaction = by_id[interaction_id]
-                    # A row that already holds an answer is a replay: a client resends
+                    # A row that already holds an answer was sent before: a client resends
                     # every answer of the paused message. A `resolved` row was consumed
                     # by a run already and has nothing left to continue.
                     if interaction.status in (
@@ -2205,14 +2237,16 @@ class SessionCommandsService:
         session_id: str,
         execution_id: str,
     ) -> bool:
-        """Settle the execution that ran when a person ended (killed) its session.
+        """Settle an execution that a person ended and that no runner reports on: the
+        one that ran when they killed its session, or one whose wait lost its lock
+        (`cancel_current_turn`).
 
         The kill writes no record and hides the turn from the orphan sweep's stream
         queries, so nothing else would settle it when the runner is gone. This settles it
         `stopped` by the watchdog, only when it has no terminal outcome. The sweep's
         third query then writes the missing `done` when no runner `done` exists, and a
         runner `done` that arrives later reads as late output. It does not mark a
-        continuation recoverable and does not promote a queued input: the session ended.
+        continuation recoverable and does not promote a queued input: the session ended, or its next message starts a turn.
 
         Returns whether this call settled it."""
         if self._executions is None:

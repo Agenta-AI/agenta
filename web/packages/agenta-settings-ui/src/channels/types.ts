@@ -316,11 +316,11 @@ export interface ChannelsActions {
     /** Reload the cached workspace people list. */
     refreshPeople: (connectionId: string) => Promise<ChannelPeopleDirectory>
     /** Replace the secrets of a custom app/bot (a rotated Telegram token, a new Slack pair).
-     *  `turnOn` brings back a connection that is off because the platform refused the old ones. */
+     *  `reactivate` brings back a connection that is off because the platform refused the old ones. */
     updateCredentials: (
         connectionId: string,
         credentials: Record<string, string>,
-        options: {turnOn: boolean},
+        options: {reactivate: boolean},
     ) => Promise<void>
     /** Read the channel tool settings of the bot answering on this connection. */
     readToolSettings: (connectionId: string) => Promise<ChannelToolSettings>

@@ -738,7 +738,7 @@ export const buildAgentChannelsActions = ({
     const updateCredentials = async (
         connectionId: string,
         credentials: Record<string, string>,
-        {turnOn}: {turnOn: boolean},
+        {reactivate}: {reactivate: boolean},
     ): Promise<void> => {
         await client
             .editChannelConnection(
@@ -747,7 +747,7 @@ export const buildAgentChannelsActions = ({
                     connection: {
                         id: connectionId,
                         credentials,
-                        ...(turnOn ? {flags: {is_active: true}} : {}),
+                        ...(reactivate ? {flags: {is_active: true}} : {}),
                     },
                 },
                 scope(),

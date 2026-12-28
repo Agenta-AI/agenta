@@ -275,17 +275,20 @@ describe("channel actions", () => {
     it.each([
         [true, {flags: {is_active: true}}],
         [false, {}],
-    ])("sends new secrets, and the active flag only to turn on (%s)", async (turnOn, flags) => {
-        const {client, actions} = fixture()
-        await actions.updateCredentials("slack-1", {bot_token: "new"}, {turnOn})
-        expect(client.editChannelConnection).toHaveBeenCalledWith(
-            {
-                connection_id: "slack-1",
-                connection: {id: "slack-1", credentials: {bot_token: "new"}, ...flags},
-            },
-            {queryParams: {project_id: "project-1"}},
-        )
-    })
+    ])(
+        "sends new secrets, and the active flag only to reactivate (%s)",
+        async (reactivate, flags) => {
+            const {client, actions} = fixture()
+            await actions.updateCredentials("slack-1", {bot_token: "new"}, {reactivate})
+            expect(client.editChannelConnection).toHaveBeenCalledWith(
+                {
+                    connection_id: "slack-1",
+                    connection: {id: "slack-1", credentials: {bot_token: "new"}, ...flags},
+                },
+                {queryParams: {project_id: "project-1"}},
+            )
+        },
+    )
 
     it("returns the notice of a disconnect for Linear only", async () => {
         const {actions} = fixture()

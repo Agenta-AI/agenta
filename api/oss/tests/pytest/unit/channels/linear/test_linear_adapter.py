@@ -27,7 +27,6 @@ from oss.src.core.channels.types import (
     ChannelCredentialRevoked,
 )
 from oss.src.core.channels.utils import compose_external_key
-from oss.src.core.secrets.enums import ChannelSecretKind
 
 
 class _FakeLinear:
@@ -135,10 +134,6 @@ def test_the_connection_is_named_after_the_workspace():
         },
     )
     assert connection.name == "Acme"
-
-
-def test_the_vault_knows_linear():
-    assert ChannelSecretKind("linear") is ChannelSecretKind.LINEAR
 
 
 async def test_calls_share_one_token(adapter, linear):

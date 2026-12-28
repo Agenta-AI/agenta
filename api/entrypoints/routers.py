@@ -1458,7 +1458,6 @@ async def _respond_channel_interaction(
         answer=answer,
         approved_by=approved_by,
     )
-    return True
 
 
 # Durable session commands (Stop). The control-delivery adapter is chosen by one setting.
