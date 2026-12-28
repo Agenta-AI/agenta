@@ -20,8 +20,8 @@ import {
     advancedView,
     agentaToolsView,
 } from "../../../../packages/agenta-entity-ui/src/DrillInView/SchemaControls/agentTemplate/views/advancedViews"
-import {RemoveSecretDialog} from "../../../../packages/agenta-entity-ui/src/secret/RemoveSecretDialog"
 import {permissionPolicyOptionsForEnum} from "../../../../packages/agenta-entity-ui/src/DrillInView/SchemaControls/permissionPolicy"
+import {RemoveSecretDialog} from "../../../../packages/agenta-entity-ui/src/secret/RemoveSecretDialog"
 import type {StoryScope} from "../../../.storybook/decorators/withAgentaData"
 import {
     CREDENTIALS,

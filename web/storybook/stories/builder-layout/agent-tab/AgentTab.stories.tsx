@@ -1,3 +1,5 @@
+import {AgentPanelContext, type AgentPanelApi} from "@/features/agent-layout/agentPanelContext"
+import {ConfigurationRoot} from "@/features/agent-layout/ConfigurationRoot"
 import {AgentEditorContext} from "@agenta/entity-ui/drill-in"
 import {ViewStackHost} from "@agenta/ui/view-stack"
 import type {Meta, StoryObj} from "@storybook/nextjs"
@@ -5,9 +7,6 @@ import type {Meta, StoryObj} from "@storybook/nextjs"
 import type {StoryScope} from "../../../.storybook/decorators/withAgentaData"
 import {agentTabQueries} from "../../../fixtures/builderLayout/agent-tab"
 import {workflowIds} from "../../../fixtures/workflow"
-
-import {AgentPanelContext, type AgentPanelApi} from "@/features/agent-layout/agentPanelContext"
-import {ConfigurationRoot} from "@/features/agent-layout/ConfigurationRoot"
 
 const panel: AgentPanelApi = {
     content: "configuration",

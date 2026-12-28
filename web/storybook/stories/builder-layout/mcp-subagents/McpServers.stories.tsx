@@ -1,5 +1,6 @@
 import {useEffect} from "react"
 
+import {AgentPanelContext, type AgentPanelApi} from "@/features/agent-layout/agentPanelContext"
 import {mcpConnectView, mcpServerView} from "@agenta/entity-ui/mcpEndpoint"
 import {axios} from "@agenta/shared/api"
 import {useViewStack, ViewStackHost, type ViewTarget} from "@agenta/ui/view-stack"
@@ -13,8 +14,6 @@ import {
     mcpQueries,
     subagentRevisionId,
 } from "../../../fixtures/builderLayout/mcp-subagents"
-
-import {AgentPanelContext, type AgentPanelApi} from "@/features/agent-layout/agentPanelContext"
 
 const panel: AgentPanelApi = {
     content: "configuration",

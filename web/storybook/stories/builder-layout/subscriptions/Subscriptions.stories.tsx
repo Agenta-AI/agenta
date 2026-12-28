@@ -1,5 +1,6 @@
 import {useEffect} from "react"
 
+import {AgentPanelContext, type AgentPanelApi} from "@/features/agent-layout/agentPanelContext"
 import {SubscriptionSignInCard, subscriptionTokenView} from "@agenta/entity-ui/secretProvider"
 import {userAtom} from "@agenta/shared/state"
 import {
@@ -17,8 +18,6 @@ import {
     modelProvidersQueries,
 } from "../../../fixtures/builderLayout/model-picker"
 import {CHATGPT_ATTEMPT, SIGN_IN_NOW} from "../../../fixtures/builderLayout/subscriptions"
-
-import {AgentPanelContext, type AgentPanelApi} from "@/features/agent-layout/agentPanelContext"
 
 const panel: AgentPanelApi = {
     content: "configuration",

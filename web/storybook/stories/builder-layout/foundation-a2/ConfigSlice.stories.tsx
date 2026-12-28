@@ -1,5 +1,6 @@
 import {useEffect} from "react"
 
+import {AgentPanelContext, type AgentPanelApi} from "@/features/agent-layout/agentPanelContext"
 import {integrationConnectView} from "@agenta/entity-ui/gatewayTool"
 import {
     useViewStack,
@@ -21,8 +22,6 @@ import {
     configSliceQueries,
     configSliceRevisionId,
 } from "../../../fixtures/builderLayout/foundation-a2"
-
-import {AgentPanelContext, type AgentPanelApi} from "@/features/agent-layout/agentPanelContext"
 
 const panel: AgentPanelApi = {
     content: "configuration",

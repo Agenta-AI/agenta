@@ -1,5 +1,6 @@
 import {useEffect} from "react"
 
+import {AgentPanelContext, type AgentPanelApi} from "@/features/agent-layout/agentPanelContext"
 import {
     builtinModelsView,
     providerAddView,
@@ -14,8 +15,6 @@ import {
     MODEL_PICKER_USER_ID,
     modelProvidersQueries,
 } from "../../../fixtures/builderLayout/model-picker"
-
-import {AgentPanelContext, type AgentPanelApi} from "@/features/agent-layout/agentPanelContext"
 
 const panel: AgentPanelApi = {
     content: "configuration",
