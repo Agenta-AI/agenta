@@ -189,7 +189,7 @@ Agenta を最も手早く試せる方法です。
 以下をエージェントに貼り付けると、セットアップとテストを案内してくれます。
 
 ```text
-1. Install the Agenta self-hosting skill: npx skills add Agenta-AI/agenta-skills
+1. Install the Agenta self-hosting skill: npx skills add Agenta-AI/agenta/skills/self-host-agenta
 2. Help me self-host Agenta with its repository.
 ```
 

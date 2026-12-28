@@ -80,10 +80,11 @@ async def test_dispatch_real_event_without_flags_still_enqueues_matching_subscri
 
     dispatcher = WebhooksDispatcher(
         subscriptions_dao=MagicMock(),
-        vault_service=MagicMock(),
         deliver_task=deliver_task,
     )
-    dispatcher._get_subscriptions = AsyncMock(return_value=[matching, non_matching])
+    dispatcher._get_subscriptions = AsyncMock(
+        return_value=([matching, non_matching], set())
+    )
 
     project_id = uuid4()
     event = FakeEvent(event_type=EventType.ENVIRONMENTS_REVISIONS_COMMITTED)
@@ -126,10 +127,9 @@ async def test_dispatch_deterministic_delivery_id_stable_across_passes(anyio_bac
 
     dispatcher = WebhooksDispatcher(
         subscriptions_dao=MagicMock(),
-        vault_service=MagicMock(),
         deliver_task=deliver_task,
     )
-    dispatcher._get_subscriptions = AsyncMock(return_value=[sub])
+    dispatcher._get_subscriptions = AsyncMock(return_value=([sub], set()))
 
     project_id = uuid4()
     event = FakeEvent(event_type=EventType.ENVIRONMENTS_REVISIONS_COMMITTED)
@@ -180,10 +180,11 @@ async def test_dispatch_one_failing_delivery_raises_after_others_enqueue(
 
     dispatcher = WebhooksDispatcher(
         subscriptions_dao=MagicMock(),
-        vault_service=MagicMock(),
         deliver_task=deliver_task,
     )
-    dispatcher._get_subscriptions = AsyncMock(return_value=[failing, succeeding])
+    dispatcher._get_subscriptions = AsyncMock(
+        return_value=([failing, succeeding], set())
+    )
 
     project_id = uuid4()
     event = FakeEvent(event_type=EventType.ENVIRONMENTS_REVISIONS_COMMITTED)

@@ -106,7 +106,7 @@ first, then whatever it calls:
 
 A package having its own `integration/` folder is normal, not a smell:
 `web/packages/agenta-entities/tests/` holds both, with the integration side
-gated on `AGENTA_API_URL` + `AGENTA_AUTH_KEY` and skipping when they are absent.
+gated on `AGENTA_API_URL` + `AGENTA_ADMIN_KEY` and skipping when they are absent.
 That is the shape to copy — split by what must be running, in the same package.
 
 **An empty `unit/`, `integration/` or `acceptance/` folder means the setup is
@@ -137,7 +137,7 @@ Test folder structure is now **standardized** across all components with `manual
 ```bash
 # Run all E2E tests
 cd api
-AGENTA_API_URL=http://localhost:10180/api AGENTA_AUTH_KEY=change-me-auth \
+AGENTA_API_URL=http://localhost:10180/api AGENTA_ADMIN_KEY=<admin key of the stack> \
   python -m pytest oss/tests/pytest/ -v
 
 # Run smoke tests only (fast subset)
@@ -156,7 +156,7 @@ python -m pytest oss/tests/pytest/ -v -m "cost_free"  # Exclude paid tests
 ```bash
 # Run all tests (unit + E2E)
 cd sdk
-AGENTA_API_URL=http://localhost:10180/api AGENTA_AUTH_KEY=change-me-auth \
+AGENTA_API_URL=http://localhost:10180/api AGENTA_ADMIN_KEY=<admin key of the stack> \
   uv run pytest oss/tests/pytest/ -v
 
 # Run unit tests only (no external deps)

@@ -194,7 +194,7 @@ def test_ingress_never_names_the_private_service_or_port() -> None:
             assert "private" not in text
 
 
-def test_only_the_api_reads_the_two_keys() -> None:
+def test_only_the_api_and_the_cron_jobs_read_a_key() -> None:
     for sets in ((), ("agentRunner.enabled=true",)):
         docs = render(*sets)
         readers: dict[str, set[str]] = {key: set() for key in KEYS}
@@ -207,10 +207,13 @@ def test_only_the_api_reads_the_two_keys() -> None:
                     readers[entry["name"]].add(workload)
                 ref = entry.get("valueFrom", {}).get("secretKeyRef", {})
                 if ref.get("name") == ADMIN_KEY_SECRET or ref.get("key") in KEYS:
-                    assert workload == f"{FULLNAME}-api", f"{workload} reads {ref}"
+                    assert workload in readers[entry["name"]], f"{workload} reads {ref}"
 
         assert f"{FULLNAME}-cron" in seen and f"{FULLNAME}-services" in seen
-        assert readers == {key: {f"{FULLNAME}-api"} for key in KEYS}
+        assert readers == {
+            "AGENTA_ADMIN_KEY": {f"{FULLNAME}-api"},
+            "AGENTA_MAINTENANCE_KEY": {f"{FULLNAME}-api", f"{FULLNAME}-cron"},
+        }
 
 
 def test_admin_key_has_a_secret_of_its_own() -> None:

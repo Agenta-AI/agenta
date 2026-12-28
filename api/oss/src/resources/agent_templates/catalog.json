@@ -1234,7 +1234,7 @@
           "trigger": "On demand",
           "trigger_description": "Run manually whenever you want a fresh, research-backed job shortlist.",
           "seed_message": "Build a job-hunt research assistant that finds matching openings, verifies them, researches the companies, and saves a dated report.",
-          "model": "gpt-5",
+          "model": "gpt-5.6-luna",
           "connection_tools": {
             "telegram": [
               {
@@ -1286,7 +1286,7 @@
         "display": {
           "initials": "SEO",
           "color": "#315B58",
-          "model": "gpt-5",
+          "model": "gpt-5.6-luna",
           "instructions_summary": "Learn the website, investigate demand, recommend a small content plan, and develop approved briefs into reviewed drafts. Keep evidence and owner decisions with the work.",
           "trigger": "On demand",
           "trigger_description": "Start in chat or send a saved editorial-workspace request. No schedules are active by default.",

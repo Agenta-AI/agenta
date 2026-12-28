@@ -214,7 +214,11 @@ def test_finish_keeps_open_items_that_the_draft_leaves_out(tmp_path, monkeypatch
         (repo / path).parent.mkdir(parents=True, exist_ok=True)
         (repo / path).write_text("")
     (repo / daily_state.MODEL_LIST_FILES[1]).write_text(
-        '"anthropic": ["anthropic/claude-sonnet-4-5"]\n'
+        'supported_llm_models = {"anthropic": ["anthropic/claude-sonnet-4-5"]}\n'
+        # An id that is only here is no longer offered, so its item leaves.
+        "retired_llm_models = {\n"
+        '    "anthropic": ["anthropic/claude-sonnet-4"],\n'
+        "}\n"
     )
     monkeypatch.setattr(daily_state, "REPO_ROOT", repo)
     state = daily_state.empty_state()

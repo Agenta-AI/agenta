@@ -1074,11 +1074,12 @@ failureThreshold: 3
 
 {{/* The env list `env` without the entries that the operator sets for `component` in `env` or
    `extraEnv`. The rule covers AGENTA_API_INTERNAL_URL. Other names keep the chart's entry, and
-   the operator's entry comes after it. */}}
+   the operator's entry comes after it. cron never gets AGENTA_API_INTERNAL_URL from the chart:
+   it calls only the private port. */}}
 {{- define "agenta.withoutOperatorEntries" -}}
 {{- $kept := list -}}
 {{- range $entry := (default list (.env | fromYamlArray)) -}}
-{{- if not (and (eq (toString $entry.name) "AGENTA_API_INTERNAL_URL") (include "agenta.operatorSetsEnv" (dict "ctx" $.ctx "component" $.component "name" $entry.name))) -}}
+{{- if not (and (eq (toString $entry.name) "AGENTA_API_INTERNAL_URL") (or (eq $.component "cron") (include "agenta.operatorSetsEnv" (dict "ctx" $.ctx "component" $.component "name" $entry.name)))) -}}
 {{- $kept = append $kept $entry -}}
 {{- end -}}
 {{- end -}}
@@ -1347,6 +1348,18 @@ failureThreshold: 3
 {{- end }}
 
 {{/* ================================================================
+   The key of the maintenance routes. The api checks it, and the cron
+   jobs send it. Rendered into those two Deployments only.
+   ================================================================ */}}
+{{- define "agenta.maintenanceKeyEnv" -}}
+- name: AGENTA_MAINTENANCE_KEY
+  valueFrom:
+    secretKeyRef:
+      name: {{ include "agenta.secretName" . }}
+      key: AGENTA_MAINTENANCE_KEY
+{{- end }}
+
+{{/* ================================================================
    The private port settings of the api container: the port number and
    the two keys. Rendered into the api Deployment ONLY.
    ================================================================ */}}
@@ -1363,11 +1376,7 @@ failureThreshold: 3
     secretKeyRef:
       name: {{ include "agenta.adminKeySecretName" . }}
       key: AGENTA_ADMIN_KEY
-- name: AGENTA_MAINTENANCE_KEY
-  valueFrom:
-    secretKeyRef:
-      name: {{ include "agenta.secretName" . }}
-      key: AGENTA_MAINTENANCE_KEY
+{{ include "agenta.maintenanceKeyEnv" . }}
 {{- end }}
 
 {{/* ================================================================
@@ -1772,6 +1781,17 @@ failureThreshold: 3
 {{- if $unsandboxedCode }}
 - name: AGENTA_UNSANDBOXED_CODE_ALLOWED
   value: {{ $unsandboxedCode | quote }}
+{{- end }}
+{{- /* The master key of the stored secrets. In commonEnv, because the API, the workers and the
+     migration job must agree on it: one that has another value refuses to start or cannot open
+     the secrets. */}}
+{{- with $agenta.secretsKmsKeyName }}
+- name: AGENTA_SECRETS_KMS_KEY_NAME
+  value: {{ . | quote }}
+{{- end }}
+{{- if $agenta.secretsLocalKeyAllowed }}
+- name: AGENTA_SECRETS_LOCAL_KEY_ALLOWED
+  value: "true"
 {{- end }}
 {{- /* agenta.insecureEgressAllowed — the outbound address guard override. See
      the agenta.insecureEgressAllowed helper above; the runner renders the same value. */}}
@@ -2481,7 +2501,7 @@ api:
   port: {{ include "agenta.api.port" . }}
   portValue: api.port
   {{- /* seaweedfs: it reads the signing keys of the store tokens. */}}
-  callers: [services, runner, cron, web-mobile, seaweedfs, test-connection]
+  callers: [services, runner, web-mobile, seaweedfs, test-connection]
   sources: ingressControllerFrom
 api-private:
   component: api

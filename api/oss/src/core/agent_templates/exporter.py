@@ -18,7 +18,7 @@ import secrets
 import zipfile
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from tempfile import TemporaryDirectory
 from typing import Any, Callable, Iterator, Optional, Protocol
 from urllib.parse import urlsplit
@@ -128,6 +128,18 @@ _EXCLUDED_ROOT_FOLDERS = {
     # The loader reads a leading `agent-files/` as the home drive itself.
     "agent-files": _REASON_RESERVED,
 }
+# Common file types that are not UTF-8 text. Refused by name, so the preview marks them
+# without a read: a file its read budget skips stays selectable and can fail the export.
+_BINARY_SUFFIXES = frozenset(
+    """
+    .zip .gz .tgz .bz2 .xz .zst .7z .rar .tar .jar .whl
+    .png .jpg .jpeg .gif .webp .avif .heic .bmp .ico .tif .tiff .psd
+    .mp3 .wav .ogg .flac .m4a .mp4 .mov .webm .mkv .avi
+    .pdf .docx .xlsx .pptx .epub
+    .woff .woff2 .ttf .otf .eot
+    .sqlite .sqlite3 .db .parquet .pkl .npy .pyc .so .dylib .dll .exe .wasm
+    """.split()
+)
 _NOTE_LISTING_LIMIT = (
     "Some agent files were not listed or scanned because the preview limit was reached."
 )
@@ -516,6 +528,8 @@ def file_exclusion_reason(
         return _REASON_TOO_DEEP
     if size > limits.max_file_bytes:
         return _REASON_TOO_LARGE
+    if PurePosixPath(parts[-1]).suffix.lower() in _BINARY_SUFFIXES:
+        return _REASON_BINARY
     return None
 
 

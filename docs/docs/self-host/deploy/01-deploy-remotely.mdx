@@ -96,7 +96,7 @@ For more advanced settings like SSL, authentication, or custom ports, see our [c
 
 ## Step 3: Secure the Deployment
 
-The Compose file publishes PostgreSQL on `0.0.0.0:5432`, and the stack falls back to the credentials `username` / `password` when you do not set your own. On a server with a public IP, that puts your database on the internet with credentials that are in our repository. The three Agenta keys ship as the literal string `replace-me`.
+The Compose file publishes PostgreSQL on `127.0.0.1` only, so other machines cannot reach it. The stack falls back to the credentials `username` / `password`, which are in our repository, when you do not set your own. The example env file sets most secret keys to the placeholder `replace-me`. Replace all of them. Agenta checks most of them when it starts, but it starts with `AGENTA_RUNNER_TOKEN=replace-me`, which anyone can read in our repository.
 
 :::warning Change these before the first start
 PostgreSQL applies `POSTGRES_USER` and `POSTGRES_PASSWORD` when it initializes its data volume. Setting them after the first start does not change an existing database.
@@ -105,11 +105,6 @@ PostgreSQL applies `POSTGRES_USER` and `POSTGRES_PASSWORD` when it initializes i
 Set these in `hosting/docker-compose/oss/.env.oss.gh`:
 
 ```bash
-# Publish the database on the loopback interface only. Compose accepts the
-# host_ip:port form here. Containers reach the database over the Compose
-# network as postgres:5432, so nothing inside the stack changes.
-POSTGRES_PORT=127.0.0.1:5432
-
 POSTGRES_USER=agenta
 POSTGRES_PASSWORD=<a password you generate>
 
@@ -122,15 +117,17 @@ AGENTA_RUNNER_TOKEN=<a random string>
 SUPERTOKENS_API_KEY=<a random hex string>
 ```
 
+If your env file has `POSTGRES_PORT=127.0.0.1:5432` from an older version of this guide, change it to `POSTGRES_PORT=5432`. The Compose file now adds the address itself, and with the old form `run.sh` stops with `Cannot resolve Compose configuration`.
+
 Generate each key with:
 
 ```bash
 openssl rand -hex 32
 ```
 
-- `AGENTA_AUTH_KEY` authenticates the admin API and signs the internal `Secret` tokens Agenta issues. A caller who knows it is an admin on your deployment. The API and workers refuse to start while this is unset or still `replace-me`.
+- `AGENTA_AUTH_KEY` signs the internal `Secret` tokens Agenta issues. It still opens the admin API on the public port in this release, so a caller who knows it is an admin on your deployment. The API and workers refuse to start while this is unset or still `replace-me`.
 - `AGENTA_ADMIN_KEY` and `AGENTA_MAINTENANCE_KEY` are the two keys of the API's [private port](/self-host/reference/configuration#the-private-port), which serves the admin routes and the routes of the scheduled jobs. Each needs at least 32 characters and a value that no other key uses. The API refuses to start without them.
-- `AGENTA_CRYPT_KEY` encrypts the secrets Agenta stores, such as the model provider keys you add in the web interface. Agenta refuses to start while this is unset or still `replace-me`. Changing it later makes already-stored secrets undecryptable.
+- `AGENTA_CRYPT_KEY` encrypts the secrets Agenta stores, such as the model provider keys you add in the web interface. Agenta refuses to start while this is unset or still `replace-me`. To change it later and keep the stored secrets, follow [Replace the encryption key](/self-host/upgrade-and-migrate/replace-crypt-key).
 - `AGENTA_SERVICES_INTERNAL_KEY` proves to the API that a caller is the platform runtime (the Services container), so a run can be issued a credential that reads write-only secret values. Set the same value on the API and the Services container; there is no fallback to `AGENTA_AUTH_KEY`. The API logs a warning at start while this is unset or still `replace-me`, and `run.sh` stops before it starts anything.
 - `AGENTA_RUNNER_TOKEN` authenticates calls to the runner. Use the same value for the runner and its callers.
 - `SUPERTOKENS_API_KEY` is the key the API sends to the SuperTokens core. The Compose file gives the same value to the core as `API_KEYS`, and the core then refuses calls without it. Docker Compose refuses to start while it is unset or empty. The core needs at least 20 characters, with only letters, digits, `=` and `-`; `openssl rand -hex 32` gives a valid key. To add it to a running deployment, set it and run the `run.sh` command from Step 4 again. Compose then recreates the containers whose configuration changed, including the core. Sign-in is unavailable for the few seconds the core takes to restart.

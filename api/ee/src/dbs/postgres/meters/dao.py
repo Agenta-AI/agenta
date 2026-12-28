@@ -4,7 +4,7 @@ from sqlalchemy import update
 from sqlalchemy.future import select
 from sqlalchemy.orm import joinedload
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy import func, literal
+from sqlalchemy import func, literal, or_
 
 
 from oss.src.utils.logging import get_module_logger
@@ -48,6 +48,7 @@ def _dbe_to_dto(meter: MeterDBE) -> MeterDTO:
         key=meter.key,
         value=meter.value,
         synced=meter.synced,
+        reporting=meter.reporting,
         #
         subscription=subscription_dto,
     )
@@ -149,12 +150,34 @@ class MetersDAO(MetersDAOInterface):
                 log.error("[report] [dump] Error executing query", exc_info=True)
                 raise
 
+    async def claim(
+        self,
+        *,
+        meter: MeterDTO,
+    ) -> bool:
+        async with self.engine.session() as session:
+            result = await session.execute(
+                update(MeterDBE)
+                .where(
+                    MeterDBE.meter_id == meter.meter_id,
+                    MeterDBE.synced == meter.synced,
+                    or_(
+                        MeterDBE.reporting.is_(None),
+                        MeterDBE.reporting <= MeterDBE.synced,
+                    ),
+                )
+                .values(reporting=meter.value)
+            )
+            await session.commit()
+
+        return bool(result.rowcount)
+
     async def bump(
         self,
         meters: list[MeterDTO],
         synced_read: Optional[dict] = None,
     ) -> None:
-        """Set `synced` on each meter row, by its stored id.
+        """Set `synced` and clear `reporting` on each meter row, by its stored id.
 
         With `synced_read` (meter id -> the `synced` value the caller dumped), each update
         is a compare-and-set: it changes the row only while `synced` still has that value
@@ -280,7 +303,7 @@ class MetersDAO(MetersDAOInterface):
                         MeterDBE.synced == synced_read.get(meter.meter_id),
                         MeterDBE.value >= meter.synced,
                     )
-                stmt = stmt.values(synced=meter.synced)
+                stmt = stmt.values(synced=meter.synced, reporting=None)
 
                 result = await session.execute(stmt)
                 rowcount = int(result.rowcount or 0)

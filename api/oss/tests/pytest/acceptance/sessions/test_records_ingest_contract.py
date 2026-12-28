@@ -6,7 +6,7 @@ ingest 422'd and session records silently dropped. This drives the endpoint with
 runner actually sends and asserts it is accepted (200) and lands as a queryable record whose
 span_id round-trips.
 
-Requires a live stack (AGENTA_API_URL/AGENTA_AUTH_KEY) with the record worker running — see
+Requires a live stack (AGENTA_API_URL/AGENTA_ADMIN_KEY) with the record worker running — see
 the pytest `acceptance` marker.
 """
 

@@ -182,7 +182,7 @@ Configuration is done through Helm values. Defaults live in `hosting/kubernetes/
 | `agenta.apiUrl` | Public API URL | derived from `ingress.host`, plus `/api` |
 | `agenta.servicesUrl` | Public services URL | derived from `ingress.host`, plus `/services` |
 | `agenta.servicesInternalUrl` | Services address inside the cluster. The API and the workers call the services pods here. Set it to the value of `agenta.servicesUrl` to use the public address instead | `http://<fullname>-services:<services port>`, or unset when `services.enabled` is `false` |
-| `agenta.apiInternalUrl` | API address inside the cluster, for calls from services, the web app, the cron jobs and the runner. The runner also calls the LLM gateway here for a run on the local sandbox. See [API address inside the cluster](#api-internal-url) | `http://<fullname>-api:<api port>` |
+| `agenta.apiInternalUrl` | API address inside the cluster, for calls from services, the web app and the runner. The runner also calls the LLM gateway here for a run on the local sandbox. See [API address inside the cluster](#api-internal-url) | `http://<fullname>-api:<api port>` |
 | `global.imagePullSecrets` | Image pull secrets (Bitnami subchart convention) | `[]` |
 
 The three URLs have no fixed default. The chart derives each one from `ingress.host` when
@@ -203,7 +203,9 @@ from these pods to the API do not pass your Ingress. The default changes in thes
 - The services pod also gets no default when you set `AGENTA_API_INTERNAL_URL` for the runner pod in
   `agentRunner.env` or `agentRunner.extraEnv`. Services then calls `agenta.apiUrl`.
 
-A value in `agenta.apiInternalUrl` applies to every pod. To change one pod, set
+The cron pod gets no such address: the scheduled jobs call [the private port](#the-private-port).
+
+A value in `agenta.apiInternalUrl` applies to every other pod. To change one pod, set
 `AGENTA_API_INTERNAL_URL` in that pod's `env`, for example `services.env`. If you change it for the
 runner pod and also set `agenta.apiInternalUrl`, set the same value, or the public address, in
 `services.env`.
@@ -228,7 +230,7 @@ runner pod and also set `agenta.apiInternalUrl`, set the same value, or the publ
 
 To use an existing Kubernetes Secret instead of having the chart create one, set `secrets.existingSecret` to the name of your Secret. It must contain `AGENTA_AUTH_KEY`, `AGENTA_MAINTENANCE_KEY`, `AGENTA_CRYPT_KEY`, `AGENTA_SERVICES_INTERNAL_KEY`, `AGENTA_RUNNER_TOKEN`, and `POSTGRES_PASSWORD`, and `SUPERTOKENS_API_KEY` when you use the bundled SuperTokens core. `AGENTA_ADMIN_KEY` goes into a second Secret, named by `secrets.existingAdminKeySecret`, so that only the API reads it.
 
-If you use `secrets.existingSecret` or `secrets.existingAdminKeySecret`, restart the API pods after you rotate either key because the chart cannot read the contents of the Secret.
+If you use `secrets.existingSecret` or `secrets.existingAdminKeySecret`, restart the pods that read a key after you rotate it, because the chart cannot read the contents of the Secret. The API pods read both keys. The cron pod reads `AGENTA_MAINTENANCE_KEY`: until it restarts, the API refuses the scheduled jobs.
 
 `AGENTA_RUNNER_TOKEN` is the one exception. You can leave it out of the Secret if you point the runner at a Secret of its own with `agentRunner.auth.tokenSecretRef`.
 
@@ -286,7 +288,7 @@ In this section, `<fullname>` is the name that the chart gives its resources: th
 The chart keeps the private port away from the internet in three ways:
 
 - The Ingress never names the Service `<fullname>-api-private`.
-- The chart stores `agenta.adminKey` in a Secret of its own, `<fullname>-admin-key`, and only the API Deployment reads it. The other workloads of the chart do not get the admin key or the maintenance key. One exception: with `secrets.existingSecret` and the bundled PostgreSQL, the PostgreSQL pod mounts the shared Secret, which holds the maintenance key, unless you set `postgresql.auth.usePasswordFiles=false`.
+- The chart stores `agenta.adminKey` in a Secret of its own, `<fullname>-admin-key`, and only the API Deployment reads it. The cron Deployment gets the maintenance key, because the scheduled jobs call the private port with it. The other workloads of the chart get neither key. One exception: with `secrets.existingSecret` and the bundled PostgreSQL, the PostgreSQL pod mounts the shared Secret, which holds the maintenance key, unless you set `postgresql.auth.usePasswordFiles=false`.
 - The chart refuses to render with `AGENTA_API_PRIVATE_ROUTES_ON_PUBLIC_PORT_ENABLED` or `AGENTA_TEST_STACK_ENABLED` in `api.env` or `api.extraEnv`. These settings are for test stacks.
 
 To call an admin route, forward the private port to your machine and send the admin key:

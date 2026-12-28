@@ -1,11 +1,6 @@
 FROM ghcr.io/agenta-ai/agenta-api:latest
 
-ENV AGENTA_API_URL=http://api.railway.internal:8000/api
-ENV AGENTA_API_INTERNAL_URL=http://api.railway.internal:8000/api
-ENV REDIS_URI=redis://redis.railway.internal:6379/0
-ENV REDIS_URI_VOLATILE=redis://redis.railway.internal:6379/0
-ENV REDIS_URI_DURABLE=redis://redis.railway.internal:6379/0
-ENV SUPERTOKENS_CONNECTION_URI=http://supertokens.railway.internal:3567
+ENV AGENTA_API_PRIVATE_URL=http://api.railway.internal:8001
 
 # Run scheduled maintenance jobs via supercronic (non-root compatible)
 CMD ["/usr/local/bin/supercronic", "/app/crontab"]

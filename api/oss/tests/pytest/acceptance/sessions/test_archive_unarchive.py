@@ -5,7 +5,7 @@ and restore the merged stream row; /sessions/query must exclude an archived sess
 it again once unarchived. Covers TEST-GAPS.md §"archive / unarchive lifecycle", which had only
 service-level coverage and no route test.
 
-Requires a live stack (AGENTA_API_URL/AGENTA_AUTH_KEY) — see the pytest `acceptance` marker.
+Requires a live stack (AGENTA_API_URL/AGENTA_ADMIN_KEY) — see the pytest `acceptance` marker.
 """
 
 import uuid

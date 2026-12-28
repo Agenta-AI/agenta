@@ -8,6 +8,7 @@ from genson import SchemaBuilder
 
 from oss.src.core.access.dtos import PrincipalRef
 from oss.src.utils.logging import get_module_logger
+from oss.src.utils.refresh_window import REFRESH_INTERVAL_MINUTES
 
 from oss.src.core.shared.dtos import Reference, Windowing, Tags, Meta
 from oss.src.core.evaluations.interfaces import EvaluationsDAOInterface
@@ -168,8 +169,6 @@ DEFAULT_METRICS = [
 
 METRICS_STEP_TYPES = {"invocation", "annotation"}
 
-DEFAULT_REFRESH_INTERVAL = 1  # minute(s)
-
 
 def _metric_spec(metric: Dict[str, Any]) -> MetricSpec:
     """A continuous evaluator score gets the fixed-range bin rule; the rest do not."""
@@ -303,7 +302,7 @@ class EvaluationsService:
         self,
         *,
         timestamp: datetime,
-        interval: int = DEFAULT_REFRESH_INTERVAL,
+        interval: int = REFRESH_INTERVAL_MINUTES,
     ) -> bool:
         log.info(f"[LIVE] Refreshing runs at {timestamp} every {interval} minute(s)")
 
@@ -3343,7 +3342,7 @@ class SimpleEvaluationsService:
         `timestamp` buckets the new scenarios on the temporal (time) axis so they
         participate in temporal metrics — mirroring the query path, which derives
         a timestamp from its window. The bucket width (`interval`) is fixed at
-        `DEFAULT_REFRESH_INTERVAL` (1 minute); only the timestamp is caller-set,
+        `REFRESH_INTERVAL_MINUTES` (1 minute); only the timestamp is caller-set,
         and it is floored to the minute so it lands on the bucket boundary.
         """
         if count <= 0:
@@ -3363,7 +3362,7 @@ class SimpleEvaluationsService:
                     run_id=run_id,
                     status=EvaluationStatus.RUNNING,
                     timestamp=bucket,
-                    interval=DEFAULT_REFRESH_INTERVAL if bucket else None,
+                    interval=REFRESH_INTERVAL_MINUTES if bucket else None,
                 )
                 for _ in range(count)
             ],

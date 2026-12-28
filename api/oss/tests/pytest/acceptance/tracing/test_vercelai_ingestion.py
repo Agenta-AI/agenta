@@ -6,7 +6,7 @@ the adapter mapped them to `ag.*` attributes correctly.
 
 Requires a running Agenta instance. Set environment variables:
   AGENTA_API_URL=http://localhost:8480
-  AGENTA_AUTH_KEY=<admin auth key>
+  AGENTA_ADMIN_KEY=<admin key>
 
 Run:
   pytest oss/tests/pytest/acceptance/tracing/test_vercelai_ingestion.py -v -k vercelai

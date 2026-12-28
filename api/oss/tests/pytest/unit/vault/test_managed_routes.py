@@ -14,6 +14,7 @@ from oss.src.core.secrets.subscription_login import SubscriptionLoginRunnerClien
 from oss.src.core.secrets.subscription_service import SubscriptionLoginService
 from oss.tests.pytest.utils.organization_secrets import (
     load_effective_from_list,
+    open_plain_effective,
     owner_scope,
 )
 
@@ -36,6 +37,7 @@ USER_ID = str(uuid4())
 
 class _DAO:
     load_effective = load_effective_from_list
+    open_effective = open_plain_effective
 
     def __init__(self):
         self.record = SecretResponseDTO(

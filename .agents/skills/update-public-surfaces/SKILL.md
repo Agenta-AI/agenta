@@ -24,6 +24,7 @@ These are pages, not files. Search inside each one; do not assume the list of fi
 | Web app (page titles, meta, embed widget copy) | `web/mobile/src/pages/_document.tsx`, `web/mobile/src/pages/_app.tsx`, `web/mobile/src/features/`, `web/mobile/public/` |
 | In-app help links | `web/packages/agenta-navigation/src/supportLinks.ts` |
 | PyPI page (text and keywords) | `sdks/python/README.md`, `sdks/python/pyproject.toml` |
+| Self-hosting skill that users install | `skills/` |
 
 Outside the repo (manual only): X, LinkedIn, YouTube, Slack community, Product Hunt,
 cal.com demo page, GitHub repo description, topics and social preview, GitHub org profile.
@@ -52,7 +53,7 @@ Not surfaces: `docs/build/`
    rg -n -i -F -g '!docs/build/**' -- '<old form>' \
      web/mobile/src web/mobile/public web/website/src web/website/public README*.md CONTRIBUTING.md .github \
      docs/docs docs/blog/entries docs/src docs/docusaurus.config.ts \
-     web/packages sdks/python/README.md sdks/python/pyproject.toml
+     web/packages sdks/python/README.md sdks/python/pyproject.toml skills
    ```
 
    A phrase of several words can wrap onto the next line in markdown, and a literal

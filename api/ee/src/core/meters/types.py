@@ -151,6 +151,9 @@ class MeterDTO(BaseModel):
     key: Meters
     value: Optional[int] = None
     synced: Optional[int] = None
+    # The `value` the last claimed usage event reports up to. Pending only while greater
+    # than `synced`.
+    reporting: Optional[int] = None
     delta: Optional[int] = None
 
     # Deterministic identity derived from (scope, key, period).

@@ -101,6 +101,6 @@ The `*.http` files can be used with REST clients (VS Code REST Client, IntelliJ 
 - `query.http` - Test tool query endpoint
 
 ### Setup:
-1. Update the `@base_url` and `@auth_key` variables in each file
+1. Update the `@base_url` and `@agenta_admin_key` variables in each file
 2. Start the API server
 3. Run requests directly from your editor

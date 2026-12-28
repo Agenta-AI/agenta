@@ -228,8 +228,10 @@ class AccountChoicesService:
         user_id: Optional[UUID], items: Sequence[UserItem],
     ) -> List[ItemAccount]: ...
         # One ItemAccount per item, in the order given. No read when items is empty or
-        # user_id is None (then every item has match None and candidates 0). Exactly one
-        # SQL statement otherwise. Never raises for a missing account. No upstream call.
+        # user_id is None (then every item has match None and candidates 0). Otherwise
+        # one SQL statement reads every account, and a second one decrypts the OAuth
+        # grants it returned, if any. The service decides whether a grant is ready.
+        # Never raises for a missing account. No upstream call.
 
     async def upsert(self, *, organization_id: UUID, project_id: UUID, user_id: UUID,
                      choice: AccountChoiceUpsert) -> AccountChoice: ...
@@ -353,7 +355,7 @@ A run credential is first minted in two places, and both call `sign_run_accounts
 
 1. `items = user_items_of_revision(revision_data)`.
 2. If `items` is empty: no read and no claim. A run of an agent without `"user"` items makes exactly the same database and network calls as on main. A count test proves it.
-3. Otherwise: `item_accounts = await account_choices_service.resolve(organization_id=..., project_id=..., artifact_id=..., user_id=run_person_id(envelope), items=items)`. One SQL statement. A count test proves it.
+3. Otherwise: `item_accounts = await account_choices_service.resolve(organization_id=..., project_id=..., artifact_id=..., user_id=run_person_id(envelope), items=items)`. One SQL statement, and a second one only to decrypt OAuth grants. A count test proves it.
 4. Sign `run_accounts_claim(item_accounts)` into the run credential as `run_accounts`.
 
 With the deployment switch off, step 3 is skipped and the claim is empty, so every `"user"` item is left out.
@@ -385,7 +387,7 @@ Each path fetches the row by id, checks that its owner is still the run person (
 | Vault: `POST /secrets/resolve` (new, section 7.2) | A | `secret:user/<variable>` | `GET /secrets/{slug}` | The SDK sends every `"user"` item key of the sandbox credentials in one call, in parallel with the slug reads. The route returns the values of the keys that have an entry. A missing value leaves the variable out; it never raises `SandboxCredentialError`. |
 | Model gateway (`core/gateways/llms/`) | none | none | unchanged | Never `"user"`. A `"user"` subscription login is a missing model (section 13, item 3). |
 
-Round trips: zero added for an agent without `"user"` items. With `"user"` items: one SQL statement at run start, and at most one vault call, in parallel with the secret reads of today. The tools and MCP paths read by id where they read by slug today.
+Round trips: zero added for an agent without `"user"` items. With `"user"` items: one SQL statement at run start (two when the person has an OAuth sign-in to one of the servers), and at most one vault call, in parallel with the secret reads of today. The tools and MCP paths read by id where they read by slug today.
 
 ### 6.4 The SDK and the runner (builder A, except MCP)
 
@@ -565,7 +567,7 @@ One reader per item: 7887's `read_agent_references` (`sdks/python/agenta/sdk/age
 - A ready `"user"` item gives no requirement.
 - For `"user"` items, `can_connect` and `can_sign_in` are true for anyone who may run the agent (`RUN_SESSIONS` and `allow_agent`), not only for people with the manage permission. `can_edit_agent` keeps its shipped rule. `ask` is left out.
 - With the switch off, every `"user"` item is `needs_personal_account` with no fix.
-- `check` adds one SQL statement, and only when the revision has `"user"` items. A count test proves it.
+- `check` adds one SQL statement (two when the person has an OAuth sign-in to one of the servers), and only when the revision has `"user"` items. A count test proves it.
 
 ### 8.3 Run start and automations
 

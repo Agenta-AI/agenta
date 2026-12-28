@@ -6,11 +6,10 @@ a schedule of an API key creates an ownerless, project-visible one. The owner is
 once, at the claim, and no heartbeat changes it. A schedule whose target became
 private to someone else is paused at its tick and starts nothing.
 
-The tick is the one the cron container sends (`/admin/triggers/schedules/refresh`),
-for a minute of a date in the future that only this test's schedule matches.
+The cron container of the stack fires the schedules: each once-a-year schedule here
+matches the next minute, and the tick after that minute runs it.
 """
 
-import random
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
@@ -36,21 +35,12 @@ pytestmark = [
 ]
 
 
-def _tick_minute():
-    """A minute of next year that a once-a-year schedule matches."""
-
-    now = datetime.now(timezone.utc)
-    return datetime(
-        now.year + 1,
-        random.randint(1, 12),
-        random.randint(1, 28),
-        random.randint(0, 23),
-        random.randint(0, 59),
-        tzinfo=timezone.utc,
-    )
+# The tick for the next minute comes up to two minutes from now; the rest is delivery.
+_FIRE_TIMEOUT = 180
 
 
-def _schedule(caller, *, minute, references):
+def _schedule(caller, *, references):
+    minute = datetime.now(timezone.utc) + timedelta(minutes=1)
     response = caller(
         "POST",
         "/triggers/schedules/",
@@ -71,19 +61,6 @@ def _schedule(caller, *, minute, references):
     return response.json()["schedule"]
 
 
-def _tick(admin_api, minute):
-    response = admin_api(
-        "POST",
-        "/admin/triggers/schedules/refresh",
-        params={
-            "trigger_interval": 1,
-            "trigger_datetime": (minute + timedelta(minutes=1)).isoformat(),
-        },
-    )
-    assert response.status_code == 200, response.text
-    assert response.json() == {"status": "success"}, response.text
-
-
 def _deliveries(project_id, schedule_id):
     return core_rows(
         "SELECT status->>'code' AS code, data::text AS data,"
@@ -94,33 +71,32 @@ def _deliveries(project_id, schedule_id):
     )
 
 
-def _fire(cast, caller, agent):
-    minute = _tick_minute()
-    schedule = _schedule(
-        caller,
-        minute=minute,
-        references={"workflow_revision": {"id": agent["revision_id"]}},
+def _agent_schedule(caller, agent):
+    return _schedule(
+        caller, references={"workflow_revision": {"id": agent["revision_id"]}}
     )
-    _tick(cast.admin_api, minute)
+
+
+def _fired_session(cast, schedule):
     deliveries = poll(
         lambda: [
             row
             for row in _deliveries(cast.project_id, schedule["id"])
             if row["code"] and row["code"] != "102"
         ],
-        timeout=60,
+        timeout=_FIRE_TIMEOUT,
     )
-    assert deliveries, "the tick delivered nothing"
+    assert deliveries, "the cron tick delivered nothing"
     session_id = deliveries[0]["session_id"]
     assert session_id, deliveries
-    return schedule, session_id
+    return session_id
 
 
 def test_human_schedule_session_owned(sharing_cast):
     alice = sharing_cast["alice"]
     agent = new_agent(alice, visibility="project")
 
-    _, session_id = _fire(sharing_cast, alice, agent)
+    session_id = _fired_session(sharing_cast, _agent_schedule(alice, agent))
 
     row = stream_row(sharing_cast.project_id, session_id)
     assert (row["visibility"], row["owner_user_id"]) == ("private", alice.user_id)
@@ -129,7 +105,8 @@ def test_human_schedule_session_owned(sharing_cast):
 def test_service_key_schedule_session_ownerless(sharing_cast):
     agent = new_agent(sharing_cast["alice"], visibility="project")
 
-    _, session_id = _fire(sharing_cast, service_key(sharing_cast["dana"]), agent)
+    schedule = _agent_schedule(service_key(sharing_cast["dana"]), agent)
+    session_id = _fired_session(sharing_cast, schedule)
 
     row = stream_row(sharing_cast.project_id, session_id)
     assert (row["visibility"], row["owner_user_id"]) == ("project", None)
@@ -138,8 +115,11 @@ def test_service_key_schedule_session_ownerless(sharing_cast):
 def test_heartbeats_do_not_change_owner(sharing_cast):
     alice = sharing_cast["alice"]
     agent = new_agent(alice, visibility="project")
-    _, owned = _fire(sharing_cast, alice, agent)
-    _, ownerless = _fire(sharing_cast, service_key(sharing_cast["dana"]), agent)
+    schedules = [
+        _agent_schedule(alice, agent),
+        _agent_schedule(service_key(sharing_cast["dana"]), agent),
+    ]
+    owned, ownerless = [_fired_session(sharing_cast, each) for each in schedules]
 
     # Alice's own beats on her session: allowed, the policy is never rewritten.
     alice_run = run_caller(sharing_cast, "alice")
@@ -219,10 +199,8 @@ def test_environment_trigger_private_target_paused(sharing_cast):
     agent = new_agent(alice, visibility="project", home_drive=False)
     # Deploying is an admin's act (an editor may not commit environment revisions).
     environment = _environment(sharing_cast["dana"], agent)
-    minute = _tick_minute()
     schedule = _schedule(
         bob,
-        minute=minute,
         references={
             "environment": {"slug": environment},
             "workflow": {"slug": agent["slug"]},
@@ -231,10 +209,9 @@ def test_environment_trigger_private_target_paused(sharing_cast):
     response = set_agent_visibility(alice, agent["id"], "private")
     assert response.status_code == 200, response.text
 
-    _tick(sharing_cast.admin_api, minute)
-
     deliveries = poll(
-        lambda: _deliveries(sharing_cast.project_id, schedule["id"]), timeout=60
+        lambda: _deliveries(sharing_cast.project_id, schedule["id"]),
+        timeout=_FIRE_TIMEOUT,
     )
     assert [row["code"] for row in deliveries] == ["403"], deliveries
     assert "access_denied" in deliveries[0]["data"], deliveries

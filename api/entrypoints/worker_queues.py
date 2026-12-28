@@ -78,6 +78,7 @@ from oss.src.core.tracing.service import TracingService
 from oss.src.core.workflows.service import WorkflowsService
 from oss.src.core.workflows.static_catalog import StaticWorkflowCatalog
 from oss.src.core.mounts.service import MountsService
+from oss.src.dbs.postgres.secrets.data_keys import check_data_keys
 from oss.src.dbs.postgres.mounts.dao import MountsDAO
 from oss.src.dbs.postgres.blobs.dao import BlobsDAO
 from oss.src.dbs.postgres.environments.dbes import (
@@ -778,6 +779,7 @@ async def main_async() -> int:
         )
 
         validate_cloud_license()
+        await check_data_keys(workload="worker-queues")
         bootstrap_entitlements_services()
 
         bootstrap_access()

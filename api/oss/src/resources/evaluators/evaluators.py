@@ -254,12 +254,8 @@ evaluators = [
                 "default": "gpt-4o",
                 "type": "multiple_choice",
                 "options": [
-                    "gpt-4-turbo",
                     "gpt-4o",
                     "gpt-4o-mini",
-                    "gpt-5",
-                    "gpt-5-mini",
-                    "gpt-5-nano",
                     "gpt-5.6-luna",
                     "claude-3-7-sonnet-20250219",
                     "claude-opus-4-20250514",
