@@ -306,7 +306,7 @@ class TriggersDAO(TriggersDAOInterface):
         trigger_id: Optional[str] = None,
         principal: Optional[PrincipalRef] = None,
         provider_account_id: Optional[str] = None,
-        refuse_if_stopped: bool = False,
+        unless_stopped_since: Optional[TriggerSubscription] = None,
     ) -> Optional[TriggerSubscription]:
         async with self.engine.session() as session:
             stmt = (
@@ -326,8 +326,16 @@ class TriggersDAO(TriggersDAOInterface):
             if not subscription_dbe:
                 return None
 
-            if refuse_if_stopped and not (subscription_dbe.flags or {}).get(
-                "is_active", True
+            read = unless_stopped_since
+            if (
+                read is not None
+                and subscription.flags.is_active
+                and not (subscription_dbe.flags or {}).get("is_active", True)
+                # Paused already at the read: another stop shows in the time of the write.
+                and (
+                    read.flags.is_active
+                    or read.updated_at != subscription_dbe.updated_at
+                )
             ):
                 raise SubscriptionBusyError()
 

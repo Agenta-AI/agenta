@@ -158,12 +158,13 @@ class TriggersDAOInterface(ABC):
         trigger_id: Optional[str] = None,
         principal: Optional[PrincipalRef] = None,
         provider_account_id: Optional[str] = None,
-        refuse_if_stopped: bool = False,
+        unless_stopped_since: Optional[TriggerSubscription] = None,
     ) -> Optional[TriggerSubscription]:
         """With a `principal`, the edit also writes it as the executing principal. A
         `trigger_id` is stored with the account it was made on (`provider_account_id`);
-        without one, both stay. With `refuse_if_stopped`, a row that was stopped
-        meanwhile is not written and `SubscriptionBusyError` is raised."""
+        without one, both stay. `unless_stopped_since` is the row as the caller read it:
+        an edit that leaves the subscription active is not written over a stop that came
+        after that read, and `SubscriptionBusyError` is raised."""
         ...
 
     @abstractmethod

@@ -93,10 +93,10 @@ class WebhookSecretResolver:
     ) -> Optional[str]:
         """Return the signing secret, or None if it cannot be resolved.
 
-        `for_setup`, for a trigger on an organization's project: raise
-        `WebhookAddressError` when that project sends its events to another address. An
-        event that does arrive is still verified, for example through an older name of
-        this API.
+        `for_setup`, for a trigger on an organization's project: ask Composio, never the
+        cache, and raise `WebhookAddressError` when that project sends its events to
+        another address. An event that does arrive is still verified, for example through
+        an older name of this API.
 
         With `organization_id`, the secret of that organization's own Composio project;
         None when the organization has no project of its own, so its address accepts
@@ -132,15 +132,8 @@ class WebhookSecretResolver:
                 )
                 return None
 
-        url_key = f"{_CACHE_URL_KEY}:{organization_id}" if organization_id else None
         expected = self._webhook_url(organization_id)
-        # A setup trusts the cache only when it names this deployment's address, so a
-        # corrected webhook is seen at once.
-        if for_setup and url_key:
-            registered = await get_cache(namespace=_CACHE_NAMESPACE, key=url_key)
-            force_refresh = force_refresh or not _same_url(registered, expected)
-
-        if not force_refresh:
+        if not force_refresh and not for_setup:
             cached = await get_cache(namespace=_CACHE_NAMESPACE, key=cache_key)
             if cached:
                 return decrypt(cached)
@@ -164,13 +157,7 @@ class WebhookSecretResolver:
             value=encrypt(registration.secret),
             ttl=_CACHE_TTL,
         )
-        if url_key:
-            await set_cache(
-                namespace=_CACHE_NAMESPACE,
-                key=url_key,
-                value=registration.webhook_url or "",
-                ttl=_CACHE_TTL,
-            )
+        if organization_id is not None:
             if registration.webhook_url and not _same_url(
                 registration.webhook_url, expected
             ):

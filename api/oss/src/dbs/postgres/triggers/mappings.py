@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 from typing import Any, Dict, Optional
 from uuid import UUID
 
@@ -132,6 +133,7 @@ def map_subscription_dto_to_dbe_edit(
     #
     subscription: TriggerSubscriptionEdit,
 ) -> None:
+    subscription_dbe.updated_at = datetime.now(timezone.utc)
     subscription_dbe.updated_by_id = user_id
 
     subscription_dbe.connection_id = subscription.connection_id

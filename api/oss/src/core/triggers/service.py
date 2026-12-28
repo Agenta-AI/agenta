@@ -1481,7 +1481,7 @@ class TriggersService:
                 project_id=project_id,
                 user_id=user_id,
                 subscription=edit,
-                refuse_if_stopped=existing.flags.is_active,
+                unless_stopped_since=existing,
                 **stored,
             )
         except SubscriptionBusyError:
@@ -1711,7 +1711,7 @@ class TriggersService:
                 subscription=subscription,
                 artifact_id=artifact_id,
                 principal=principal,
-                refuse_if_stopped=existing.flags.is_active,
+                unless_stopped_since=existing,
             )
 
         if target_changed:
@@ -1763,7 +1763,7 @@ class TriggersService:
                 trigger_id=trigger_id,
                 provider_account_id=provider_account_id,
                 principal=principal,
-                refuse_if_stopped=existing.flags.is_active,
+                unless_stopped_since=existing,
             )
         except Exception as e:
             if replacement is not None:
