@@ -28,6 +28,8 @@ RUN sh /tmp/install-agent-tools.sh && rm /tmp/install-agent-tools.sh
 # entry in the image. fusermount calls getpwuid() and aborts with "could not determine username"
 # for a nameless uid, killing every geesefs workspace mount. libnss-unknown synthesizes an entry
 # for unknown uids so any `user:` override works.
+# /etc/mtab: `fusermount` reads it when a non-root user unmounts. Docker adds the link when it
+# creates a container, but containerd (Kubernetes) does not, and the unmount then fails.
 # tini: the init process the ENTRYPOINT below runs, see there.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
@@ -35,7 +37,8 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/* \
     && echo "user_allow_other" >> /etc/fuse.conf \
     && sed -i -E "s/^(passwd|group):(.*)/\1:\2 unknown/" /etc/nsswitch.conf \
-    && grep -E "^(passwd|group):.* unknown$" /etc/nsswitch.conf
+    && grep -E "^(passwd|group):.* unknown$" /etc/nsswitch.conf \
+    && ln -sf /proc/mounts /etc/mtab
 
 # geesefs static binary (FUSE-over-S3) for the durable cwd. Pinned release; arch-matched.
 ARG GEESEFS_VERSION=v0.43.0
