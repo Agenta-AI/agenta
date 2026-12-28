@@ -55,7 +55,7 @@ export function SkillUsedBy({agents}: {agents: SkillUsageRef[]}) {
                 align="start"
                 sideOffset={6}
                 aria-label={t("skills.editor.agentsUsing")}
-                className="max-h-80 w-60 overflow-y-auto p-1"
+                className="max-h-80 w-65 overflow-y-auto p-3"
                 {...hover}
                 onOpenAutoFocus={(event) => byHover.current && event.preventDefault()}
                 onCloseAutoFocus={(event) => byHover.current && event.preventDefault()}
