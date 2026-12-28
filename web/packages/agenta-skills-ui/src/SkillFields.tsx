@@ -21,8 +21,6 @@ export interface SkillFieldsProps {
     readOnly: boolean
     /** Paints empty required fields once a save was tried. */
     showMissing: boolean
-    /** Keeps a line for the error of the Description, so a failed create moves nothing. */
-    reserveError?: boolean
     /** "content": the Instructions grow with the text and the host scrolls. */
     size: "fill" | "content"
     /** For a page that measures the height of the Instructions box. */
@@ -30,15 +28,7 @@ export interface SkillFieldsProps {
 }
 
 /** Description and Instructions: the text of SKILL.md. */
-export function SkillFields({
-    draft,
-    onChange,
-    readOnly,
-    showMissing,
-    reserveError = false,
-    size,
-    box,
-}: SkillFieldsProps) {
+export function SkillFields({draft, onChange, readOnly, showMissing, size, box}: SkillFieldsProps) {
     const t = useT(skillsEditorCatalog)
     const fill = size === "fill"
     const longDescription = overLimit(draft.description, SKILL_DESCRIPTION_MAX)
@@ -61,7 +51,6 @@ export function SkillFields({
                 counter={longDescription}
                 error={descriptionError}
                 // The gap and the line of the error: the box above it grows with its text.
-                className={reserveError && !descriptionError ? "pb-5.5" : undefined}
             >
                 <Textarea
                     rows={1}
