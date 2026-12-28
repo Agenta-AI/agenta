@@ -5,6 +5,8 @@
     --color-foreground: var(--foreground);
     --color-muted: var(--muted);
     --color-muted-foreground: var(--muted-foreground);
+    --color-sidebar-soft: var(--sidebar-soft);
+    --color-sidebar-soft-icon: var(--sidebar-soft-icon);
     --color-secondary: var(--secondary);
     --color-accent: var(--accent);
     --color-selected: var(--selected);

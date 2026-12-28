@@ -47,6 +47,16 @@ export const colors: ThemeVariable<ColorValue>[] = [
         usage: "Secondary text: descriptions, meta, timestamps, placeholders, inactive nav, icon buttons (≥4.5:1 on every surface).",
     },
     {
+        name: "sidebar-soft",
+        value: {light: "#4f4e4c", dark: "#bebcba"},
+        usage: "Names in the sidebar at rest: pages and sessions. 78% foreground on muted, so the open row and what needs you stand out.",
+    },
+    {
+        name: "sidebar-soft-icon",
+        value: {light: "#767472", dark: "#979694"},
+        usage: "Icons in the sidebar at rest, beside a sidebar-soft name: pages and group headings. 60% foreground on muted. Never text.",
+    },
+    {
         name: "secondary",
         value: {light: "#1f1e1c0a", dark: "#eeecea0a"},
         usage: "Fill of quiet controls: secondary button, segmented control, chips, user chat turns. Ink at 4%, so it stays one step darker than any surface it sits on, hover included.",
