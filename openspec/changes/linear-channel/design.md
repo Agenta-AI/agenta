@@ -103,6 +103,8 @@ The first option is chosen. The adapter stays the same if the third option repla
 
 Linear refuses a webhook address that is not public HTTPS. When `AGENTA_API_URL` does not start with `https://` or names a loopback host, the document has no `link`. The setup screen then hides the steps and the fields, and shows the approved text "Linear cannot reach this Agenta" with "Linear sends messages only to a public https address. This one is {address}. Ask the person who runs Agenta to set a public address, then try again." The screen reads `{address}` from `webhook.url` in `content`, without the path. Most users of this screen cannot change the setting, so the text does not name `AGENTA_API_URL`. The guide names it (task 4.5). Agenta cannot see every private address, so Linear's own form error covers the rest.
 
+When the name in the manifest is not the agent's name, the screen shows it before the user opens the form. It reads the name from `oauth.client_name` in `content`.
+
 ### D3. Client credentials tokens, kept in memory
 
 | Option | Trade-off |
@@ -112,7 +114,7 @@ Linear refuses a webhook address that is not public HTTPS. When `AGENTA_API_URL`
 
 The token request always sends the same scopes in the same order: `read,write,app:assignable,app:mentionable`. A request with other scopes would revoke the tokens of the other processes. A later change of this list is therefore a change for every connection at once.
 
-If task 0.1 shows that the token alone does not add the agent to the workspace, the setup gets one more step after the three values: a Linear admin approves the install in the browser (D15). Agenta still uses client credentials tokens after it.
+If task 0.1 shows that the token alone does not add the agent to the workspace, the setup gets one more step: a Linear admin approves the install in the browser. D15 says when. Agenta still uses client credentials tokens after it.
 
 ### D4. Setup fields, order and errors
 
@@ -156,7 +158,7 @@ The settings screen needs these states. Each one comes from data that exists tod
 | Credentials refused | `flags.is_active` is false | Enter the new client secret. If the app was deleted in Linear, connect a new app. | `revoked` |
 | Agent turned off | The agent binding is off | Turn it on, as on other channels | `connected` |
 
-**New secrets.** Agenta checks a new client secret with Linear before it writes anything. The form is shared by all channels and follows one new rule. When the credentials were refused, the first secret is required, and the form sends `flags.is_active: true` with it, so that the connection turns on again. In every other state, any one secret is enough, and the form does not send the flag. The vault keeps an omitted value (`_carry_over_saved_value`, `core/secrets/services.py:315`), but today the form always requires the first secret (`ChannelManagePanel.tsx:486`). When only the signing secret is new, the adapter makes no call to Linear. This matters if Linear shows the client secret only once (task 0.2), because the owner then cannot enter it again. The client ID cannot change: another client ID is another app with another app user, so it is a new connection.
+**New secrets.** Agenta checks a new client secret with Linear before it writes anything. The form is shared by all channels. When the credentials were refused, it requires the first secret, as today, and sends `flags.is_active: true` with it, so that the connection turns on again. This is new for every channel. In every other state it does not send the flag. One more rule is only for Linear: when the credentials were not refused, any one secret is enough. The vault keeps an omitted value (`_carry_over_saved_value`, `core/secrets/services.py:315`), but the form requires the first secret today (`ChannelManagePanel.tsx:486`). The other channels keep that rule, because `edit_connection` passes only the new secrets to `verify_connection`, and the Slack and WhatsApp adapters refuse a check without the first one. When only the signing secret is new, the adapter makes no call to Linear. This matters if Linear shows the client secret only once (task 0.2), because the owner then cannot enter it again. The client ID cannot change: another client ID is another app with another app user, so it is a new connection.
 
 **Can Agenta tell the problems apart?**
 
@@ -167,7 +169,7 @@ The settings screen needs these states. Each one comes from data that exists tod
 | The connection expired | This cannot happen. Agenta gets a new token when it needs one, so there is no state for it. |
 | The webhook signing secret is wrong | Not as a state. Agenta sees a request with a wrong signature, but anyone can send such a request to the public address. A request that nobody signed must not change what the owner sees. The hint after each save names this cause. |
 
-A missing admin approval is one of the errors of the setup check. It becomes its own state, "Not installed yet", only if task 0.1 shows that the approval step of D15 is necessary and that Agenta can store the values before it.
+A missing admin approval is one of the errors of the setup check. It becomes its own state, "Not installed yet", only under the conditions of D15. The state would then use the existing `flags.is_verified: false` and the status `pending`.
 
 The buttons that open Linear use `https://linear.app/<linear_url_key>`. Task 0.2 records the address of the page where an admin changes the teams.
 
@@ -221,7 +223,7 @@ The stop command needs three shared corrections, because no channel has used it 
 
 A running turn that is cancelled before it wrote text now ends with "Stopped." in place of "The agent run failed and produced no answer." This is also correct for a turn that someone stops from Agenta, so the rule is the same on every channel. A cancelled turn that wrote text posts that text, as today. After a stop during an approval, "Stopping the current run." is the last message.
 
-A message that already waits in the queue still runs after a stop, as today. Linear does not show the queue, so the guide says this.
+A message that waits in the queue does not run at the stop, as today. It stays there and runs after the next turn ends. Linear does not show the queue, so the guide says this.
 
 ### D9. What people see while the agent works (decided 2026-12-28)
 
@@ -267,7 +269,7 @@ Linear declares the `message` indicator with `update: false`. The outbox then po
 
 **Errors.** `RenderPart` gets one new optional field, `error`, next to `indicator`. `render_no_answer` and `render_failed_start` set it. When a run fails after it wrote some text, the outbox posts that text as today and sets `error` on its last part. The bridge passes it on to the customer's endpoint, and the other adapters ignore it.
 
-**Questions.** A question in the agent's final message is a `response`, and the person replies in the session. When the agent asks with a form (`request_input`), Linear cannot show the fields. When it waits for two approvals at once, a chat shows only the last one, and the run does not continue after that answer. One rule covers both: if the turn waits for anything other than exactly one approval, the outbox posts "The agent needs an answer that this chat cannot show. Open the session in Agenta to answer, or ask the agent's owner." and no buttons. New messages wait in the queue until someone answers in Agenta or stops the turn. This replaces an approval card that cannot work, on every channel. The text names the owner, because a person without an Agenta account cannot open the session.
+**Questions.** A question in the agent's final message is a `response`, and the person replies in the session. When the agent asks with a form (`request_input`), Linear cannot show the fields. When it waits for two approvals at once, a chat shows only the last one, and the run does not continue after that answer. One rule covers both: if the turn waits for anything other than exactly one approval, the outbox posts "The agent needs an answer that this chat cannot show. Open the session in Agenta to answer, or ask the agent's owner." and no buttons. New messages wait in the queue until someone answers in Agenta or stops the turn. This replaces an approval card that cannot work, on every channel. The text names the owner, because a person without an Agenta account cannot open the session. The text has no Linear words, so it fits every channel. In the website chat, a visitor may know neither Agenta nor the owner. The failure messages there have the same limit today, so this change adds no second text.
 
 **Approvals.** The `elicitation` body has the title, the sentence and the details of the call, with the same redaction as the other channels (`core/channels/render/approval.py`). The options are Approve and Deny, and each `value` is a choice token. Core accepts the token, the label or the number as an answer (`resolve_pending_choice`), so the approval works whether Linear returns the value or the label. The adapter marks a body that has the form of a choice token as an `ACTION`. Core then never sends an old one to the agent as text (D8, point 2). People approve in Linear, as the [approved design](https://linear.app/agenta/document/design-add-an-agenta-agent-to-linear-a7caf23a2080) says, and only people that "Who can message it" allows can do it. Free text that is not an answer joins the queue of the session, as on other channels, and the approval stays open. The person can still type "Approve" or "Deny".
 
@@ -323,7 +325,7 @@ When an admin deletes the app in Linear first, Agenta learns it at the next toke
 
 ### D15. Links for a Linear admin
 
-Linear's help says that only an admin can create an app. An owner of the Agenta agent who is not a Linear admin therefore needs an admin in the first step, not only for an install. The [approved design](https://linear.app/agenta/document/design-add-an-agenta-agent-to-linear-a7caf23a2080) shows the install button and a link for the admin together in the install step. The same pattern is needed in step 1, for the prefilled link. Two links are possible. Both open a page of Linear, need no Agenta account, and do not expire in Agenta.
+Linear's help says that only an admin can create an app. An owner of the Agenta agent who is not a Linear admin therefore needs an admin in the first step, not only for an install. The [approved design](https://linear.app/agenta/document/design-add-an-agenta-agent-to-linear-a7caf23a2080) shows the install button and a link for the admin together in the install step. The same pattern is needed in step 1, for the prefilled link. In this section, "approval" means the admin's approval of the install, not the approval of a tool. Two links are possible. Both open a page of Linear, need no Agenta account, and do not expire in Agenta.
 
 **The prefilled link (D2).** It contains the agent's name, its description and the public webhook address. It contains no secret and no ID of the Agenta project, so the owner can send it to an admin. The admin creates the app and gives the three values back to the owner through a safe tool, such as a password manager.
 
@@ -339,16 +341,21 @@ A link that works for days is safe under these rules:
 - It contains no secret, no token and no Agenta ID. A person who finds it learns only the client ID, which is public.
 - Only an admin of the workspace that owns the app can approve it, because the app is private to that workspace.
 - The redirect address is a static page on `https://agenta.ai` with the text "You can close this tab. The setup continues in Agenta." The text is neutral: the page does not know the agent, and it does not know if the approval worked. It changes nothing in Agenta and ignores the code that Linear adds.
-- Agenta learns about the approval from Linear, not from that page. It sees neither an approval nor a cancelled install when it happens. The owner comes back and selects "Check approval", which repeats the check of D4. Agenta also repeats it when the owner opens a stored setup again. If the check fails because the app is not approved, the owner reads "Linear did not let this app act as an agent. Ask a Linear admin to approve the app, then try again." There is no separate text for a cancelled install.
+- Agenta learns about the approval from Linear, not from that page. It sees neither an approval nor a cancelled install when it happens. The owner comes back and selects "Check approval", which sends the values to the check of D4 again. If the check fails because the app is not approved, the owner reads "Linear did not let this app act as an agent. Ask a Linear admin to approve the app, then try again." There is no separate text for a cancelled install.
 
-**The button after the three fields is "Continue" when there is an approval step.** It promises no save, because task 0.1 must first show if Agenta can check the values before the approval. If it can, Agenta stores them and the row says "Not installed yet". If it cannot, Agenta stores nothing, that state does not exist, and the owner enters the values again after the approval. Without an approval step, the button is "Connect Linear".
+**The button after the three fields is "Continue" when there is an approval step.** It promises no save. There is one rule: if the check of D4 passes, Agenta stores the connection, and if it fails, Agenta stores nothing. Agenta cannot store the values of a failed check, because the check returns the workspace and the app user, and they are the key of the connection. Task 0.1 shows which case is real:
+
+- **The check fails before the approval.** Agenta stores nothing. "Check approval" works while the owner stays on the page. An owner who left the page enters the values again.
+- **The check passes before the approval.** Agenta stores the connection, but the same check cannot show if the approval exists. If another Linear call can show it, "Check approval" uses that call, and the row says "Not installed yet" until then. If no call can show it, there is no such state and no "Check approval". The connection is "Connected, nothing received yet", and the text names the missing approval as a second likely cause.
+
+Without an approval step, the button is "Connect Linear".
 
 **One request to the admin, or two.** The install link needs the client ID, so it does not exist before the app does. An owner who is not an admin therefore asks the admin twice: to create the app, and later to approve the install. Task 0.1 checks if the admin can install the app in Linear directly after they create it.
 
-- If they can, one request is enough. Step 1 asks the admin to create and install the app, and then to return the three values. The install link stays only for an app that is not installed yet.
+- If they can, one request is enough. Step 1 asks the admin to create and install the app, and then to return the three values. The install then comes before the fields, so the button is "Connect Linear". The install link and "Check approval" appear only if the check says that the app is not approved.
 - If they cannot, the owner sends two links, as described above.
 
-Task 0.1 also answers two other questions: if Linear completes the install when nobody exchanges the code, and if the values can be checked and stored before the approval. If Linear needs the exchange, a long-lived link needs a public callback in Agenta, and this part must be designed and reviewed again before the build.
+Task 0.1 also answers two other questions: if Linear completes the install when nobody exchanges the code, and if the check passes before the approval. If Linear needs the exchange, a long-lived link needs a public callback in Agenta, and this part must be designed and reviewed again before the build.
 
 ## Risks / Trade-offs
 

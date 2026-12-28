@@ -1,15 +1,24 @@
-<!-- review-loop: design=5995aa050be1 lenses=simplify,naming -->
+<!-- review-loop: design=11488f8a5e48 lenses=simplify,naming -->
 
-**Review loop result** for the design at repo commit `bfb7b42211`, 3 rounds.
+**Review loop result** for the design at repo commit `e9546c6fbc`, 4 rounds. Round 4 was one extra round, on request.
 
-| Lens | Round 1 | Round 2 | Round 3 |
-| --- | --- | --- | --- |
-| Simplify | High | High | Medium |
-| Naming | Medium | Low | Low |
+| Lens | Round 1 | Round 2 | Round 3 | Round 4 |
+| --- | --- | --- | --- | --- |
+| Simplify | High | High | Medium | Medium |
+| Naming | Medium | Low | Low | Low |
 
-The findings of round 3 are fixed in the text. No fourth round ran, so the last fixes were not reviewed again. Four decisions of the approved screen design (AGE-4665) were recorded after round 3. They match what the reviewed text recommended. Later edits aligned the spec with the updated screen design: the text for a missing public address, two possible texts for a wrong client secret, the test for one request to the admin, "Check approval", "Continue" and the page after the approval. No reviewer read these edits.
+In round 4 the Codex reviewer rated simplify Low from the text alone, and the reviewer with code access rated it Medium. The findings of round 4 are fixed in the text, apart from the item under "Left on purpose". No further round ran, so these last fixes were not reviewed again.
 
 The Codex reviewer could not start its sandbox on this machine. It read the design text and not the code. In each round an Opus reviewer checked the design against the code for the simplify lens and for the naming lens. The table shows the highest rating of each round.
+
+**Fixed after round 4:**
+
+- The rule that one new secret is enough applies to Linear only. Slack and WhatsApp refuse a check without the first secret (D5, task 4.4).
+- Agenta stores a connection only when the check passes. "Not installed yet" and "Check approval" have exact conditions (D5, D15, task 0.12).
+- The text about a waiting message after a stop matches the code (D8, task 4.5).
+- A guard against a repeated approval answer has a task, if the test shows that it is needed (task 0.12).
+- The source of the shown app name and address (D2, task 4.2), and the condition of the install button in the proposal.
+- The order of the build is in `tasks.md`. This was added after the review.
 
 **Fixed after round 3:**
 
@@ -23,5 +32,6 @@ The Codex reviewer could not start its sandbox on this machine. It read the desi
 **Left on purpose:**
 
 - The step list can miss the last 2 seconds, stops after 20 minutes and stops at the first approval (D9). It is a help, not a record.
-- A message that waits in the queue still runs after a stop, as today (D8).
+- A message that waits in the queue stays there after a stop and runs after the next turn, as today (D8).
+- Two possible texts for a wrong client secret stay in the spec until task 0.2 selects one (D4).
 - A wrong signing secret is not a stored state (D5). An unsigned public request must not change what the owner sees.

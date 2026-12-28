@@ -1,8 +1,19 @@
 # Tasks
 
-Sections 1 and 2 can run in parallel. Section 3 needs section 2. Section 4 needs the setup contract of section 1 and the approved design of AGE-4665. The parts in section 0 that can change the design are 0.1, 0.2, 0.3, 0.5 and 0.9. Task 1.1 needs the `steps` field of 2.7, and the stop tests of 1.9 need 2.3 and 2.5.
+The table below gives the order. Section 3 needs section 2. Section 4 needs the setup contract of section 1 and the approved design of AGE-4665. The parts in section 0 that can change the design are 0.1, 0.2, 0.3, 0.5 and 0.9. Task 1.1 needs the `steps` field of 2.7, and the stop tests of 1.9 need 2.3 and 2.5.
 
-## 0. Test with a real Linear install, before the build
+## Order of the build
+
+| When | Tasks | Reason |
+| --- | --- | --- |
+| Now | 2.1 to 2.10, 4.4 | Shared code and the shared form. No Linear behavior decides them. |
+| Now, after 2.7 | 1.1, 1.4, 1.8 | They use only facts from Linear's documentation. The three fields of 1.1 stay provisional until 0.1. |
+| After the test | 1.2 (0.1, 0.2), 1.3 (0.1 to 0.3), 1.5 (0.4, 0.5), 1.7 (0.11), 3.1 (0.5, 0.6, 0.8), 3.2 (0.8), 3.3 (0.9), 4.1 to 4.3 and 4.5 (0.1, 0.2) | The numbers in brackets are the tests that can change the task. |
+| After the tasks above | 1.6 and 1.9 after 1.5, 3.4 after 3.3, section 5 last | They need the finished adapter. |
+
+Do not show Linear in the product before section 5 passes. The registry entry of 1.6 and the platform list of 4.1 make it visible.
+
+## 0. Test with a real Linear install
 
 These tests need a Linear test workspace with an admin, and a public HTTPS address that records requests.
 
@@ -17,7 +28,7 @@ These tests need a Linear test workspace with an admin, and a public HTTPS addre
 - [ ] 0.9 Delete the app, rotate the client secret, and remove a team from the app. Record the error of the next token request and of the next API call, and if a deleted app and a wrong client secret give different errors. Check that a token request after a removal does not add the agent again.
 - [ ] 0.10 Mention one agent from another agent's answer. Record whether a session starts and whether `creator` is empty.
 - [ ] 0.11 Check that `read` lists the workspace's members, and how the list marks app users.
-- [ ] 0.12 Write the results into the design, and correct the specs and the tasks. Keep one of the two texts for a wrong client ID or client secret, and remove the other scenario. If an install is necessary, add requirements and tasks for the install link, "Check approval", the static page and its redirect address. Add the state "Not installed yet" only if Agenta can store the values before the approval. Choose one or two requests to the admin.
+- [ ] 0.12 Write the results into the design, and correct the specs and the tasks. Keep one of the two texts for a wrong client ID or client secret, and remove the other scenario. If an install is necessary, add requirements and tasks for the install link, "Check approval", the static page and its redirect address. Add the state "Not installed yet" only if the check passes before the approval and another Linear call shows the approval. Name that call. If the body of an approval answer holds the label (task 0.5), add the guard against a repeated answer to section 2. Choose one or two requests to the admin.
 
 ## 1. Connection and inbound (backend)
 
@@ -54,10 +65,10 @@ These tests need a Linear test workspace with an admin, and a public HTTPS addre
 ## 4. Setup and settings screens (frontend) and docs
 
 - [ ] 4.1 Add Linear to the platform list, labels, icon and texts in `@agenta/settings-ui`, in every language.
-- [ ] 4.2 Build the setup flow and the states of D5 from the approved design. Read `document.link`, `linear_organization_name`, `linear_url_key` and `application_name`.
+- [ ] 4.2 Build the setup flow and the states of D5 from the approved design. Read `document.link`, `oauth.client_name` and `webhook.url` from `document.content`, `linear_organization_name`, `linear_url_key` and `application_name`.
 - [ ] 4.3 Build the manage view without place rules, with the people list, the new secrets form and disconnect.
-- [ ] 4.4 Change the shared form for new secrets to the rule of D5, and show the notice of the archive response for Linear.
-- [ ] 4.5 Write the "Connect Linear" guide, with the self-hosting needs (a public HTTPS address in `AGENTA_API_URL`), the steps for an owner who is not a Linear admin, and the webhook check after a reconnect.
+- [ ] 4.4 Change the shared form for new secrets to the rules of D5: `flags.is_active` for every channel, and any one secret for Linear only. Check that Slack and WhatsApp still require the first secret, and show the notice of the archive response for Linear.
+- [ ] 4.5 Write the "Connect Linear" guide, with the self-hosting needs (a public HTTPS address in `AGENTA_API_URL`), the steps for an owner who is not a Linear admin, the webhook check after a reconnect, and what happens to a waiting message after a stop.
 
 ## 5. Live check
 

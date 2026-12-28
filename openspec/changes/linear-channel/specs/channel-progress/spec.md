@@ -66,7 +66,7 @@ A step and an approval SHALL name a tool with one shared rule: the tool name in 
 When a turn waits for anything other than exactly one approval, the outbox SHALL post "The agent needs an answer that this chat cannot show. Open the session in Agenta to answer, or ask the agent's owner." and SHALL NOT post Approve and Deny.
 
 #### Scenario: Form in a channel
-- **WHEN** an agent whose configuration lists `request_input` asks with a form in Linear or in Slack
+- **WHEN** an agent whose configuration lists `request_input` asks with a form in Linear, Slack or any other channel
 - **THEN** the person SHALL see the text, and the run SHALL continue after someone answers in Agenta
 
 #### Scenario: Two approvals at once
