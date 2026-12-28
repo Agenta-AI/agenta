@@ -1157,12 +1157,6 @@ failureThreshold: 3
 {{- end -}}
 {{- end }}
 
-{{/* ================================================================
-   SMTP email delivery. Emitted only when smtp.host is set. The web pod
-   gets only agenta.smtpWebEnv: its entrypoint needs host, port and sender
-   to pick the sign-in form, never the login. The password comes from the
-   Secret (optional, so an existingSecret may omit it).
-   ================================================================ */}}
 {{/* The Composio settings that only the API gets: with the organization key the API makes one
      Composio project for each organization. Not optional: when an existing Secret lacks the
      key, the API must not start with the shared project instead. */}}
@@ -1182,6 +1176,12 @@ failureThreshold: 3
 {{- end }}
 {{- end }}
 
+{{/* ================================================================
+   SMTP email delivery. Emitted only when smtp.host is set. The web pod
+   gets only agenta.smtpWebEnv: its entrypoint needs host, port and sender
+   to pick the sign-in form, never the login. The password comes from the
+   Secret (optional, so an existingSecret may omit it).
+   ================================================================ */}}
 {{- define "agenta.smtpWebEnv" -}}
 {{- $values := include "agenta.values" . | fromYaml -}}
 {{- $smtp := default dict $values.smtp -}}
