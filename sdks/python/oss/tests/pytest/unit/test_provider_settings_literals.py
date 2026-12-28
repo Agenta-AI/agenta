@@ -487,10 +487,9 @@ def test_a_credential_without_a_known_scheme_is_not_logged():
 
 def test_a_provider_no_connection_names_is_refused_in_self_hosted_mode(monkeypatch):
     from agenta.sdk.middlewares.running import vault
-    from agenta.sdk.utils import net
 
     monkeypatch.setattr(vault, "env_provider_keys_enabled", lambda: True)
-    monkeypatch.setattr(net, "_ALLOW_INSECURE", False)
+    monkeypatch.setenv("AGENTA_INSECURE_EGRESS_ALLOWED", "false")
 
     with pytest.raises(InvalidSecretsV0Error):
         mockllm.prepare_provider_call_kwargs(
@@ -498,14 +497,18 @@ def test_a_provider_no_connection_names_is_refused_in_self_hosted_mode(monkeypat
         )
 
 
+@pytest.mark.parametrize(
+    "setting",
+    ["AGENTA_INSECURE_EGRESS_ALLOWED", "AGENTA_CUSTOM_PROVIDER_ALLOW_INSECURE"],
+)
 def test_a_deployment_that_allows_private_egress_may_name_other_providers(
-    monkeypatch,
+    monkeypatch, setting
 ):
     from agenta.sdk.middlewares.running import vault
-    from agenta.sdk.utils import net
 
     monkeypatch.setattr(vault, "env_provider_keys_enabled", lambda: True)
-    monkeypatch.setattr(net, "_ALLOW_INSECURE", True)
+    monkeypatch.setenv("AGENTA_INSECURE_EGRESS_ALLOWED", "")
+    monkeypatch.setenv(setting, "true")
 
     kwargs = {"model": "ollama/llama3"}
     assert (
@@ -593,9 +596,7 @@ def test_startup_stops_when_the_restriction_is_not_in_place(monkeypatch):
 def test_private_egress_alone_does_not_open_other_providers_in_hosted_mode(
     hosted, monkeypatch
 ):
-    from agenta.sdk.utils import net
-
-    monkeypatch.setattr(net, "_ALLOW_INSECURE", True)
+    monkeypatch.setenv("AGENTA_INSECURE_EGRESS_ALLOWED", "true")
 
     with pytest.raises(InvalidSecretsV0Error):
         mockllm.prepare_provider_call_kwargs(

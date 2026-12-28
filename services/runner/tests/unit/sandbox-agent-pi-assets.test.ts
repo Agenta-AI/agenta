@@ -25,6 +25,7 @@ import { dirname, join } from "node:path";
 
 import type { AgentRunRequest } from "../../src/protocol.ts";
 import { PI_MODEL_PROVIDER_OVERRIDE_ENV } from "../../src/extensions/model-provider-override.ts";
+import { isOwnMcpGateway } from "../../src/tools/mcp-egress.ts";
 import { PI_GATEWAY_MCP_SERVERS_ENV } from "../../src/extensions/pi-mcp.ts";
 import { buildPiModelConfigPlan } from "../../src/engines/sandbox_agent/pi-model-config.ts";
 import {
@@ -126,6 +127,49 @@ afterEach(() => {
 });
 
 describe("buildPiExtensionEnv", () => {
+  it("recognizes the same gateways in a separate Pi environment without runner secrets", () => {
+    const route = "/gateways/mcps/custom/mock";
+    const urls = [
+      "https://localhost:8443/api" + route,
+      "https://host.docker.internal:8443/api" + route,
+      "http://api:8000" + route,
+      "https://localhost:8443/other" + route,
+    ];
+    const original = process.env;
+    try {
+      process.env = {
+        AGENTA_API_URL: "https://user:secret@localhost:8443/api/?token=secret#secret",
+        AGENTA_API_INTERNAL_URL: "http://api:8000/",
+        AGENTA_API_KEY: "runner-secret",
+      };
+      assert.deepEqual(urls.map(isOwnMcpGateway), [true, true, true, false]);
+      const sandbox = buildPiExtensionEnv({
+        mcpServers: [
+          {
+            name: "mock",
+            connection: {
+              type: "http",
+              url: urls[0],
+              credentials: [
+                {
+                  binding: { kind: "header", name: "X-AG-Credentials" },
+                  value: "short-lived-gateway-token",
+                  usage: "opaque_http",
+                },
+              ],
+            },
+            policy: { tools: { mode: "all" } },
+          },
+        ],
+      } as AgentRunRequest);
+      assert.equal(JSON.stringify(sandbox).includes("secret"), false);
+      process.env = sandbox;
+      assert.deepEqual(urls.map(isOwnMcpGateway), [true, true, true, false]);
+    } finally {
+      process.env = original;
+    }
+  });
+
   it("renders only the gateway route and short-lived gateway credential for Pi MCP", () => {
     const env = buildPiExtensionEnv({
       mcpServers: [

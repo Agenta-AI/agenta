@@ -1,17 +1,9 @@
-"""
-Unit tests for the SDK evaluator-webhook SSRF guard in
-agenta.sdk.engines.running.handlers: _validate_webhook_url (resolve-once +
-block-list) and _pin_webhook_url (literal-IP pin closing the TOCTOU).
-"""
-
-import importlib
 from unittest.mock import patch
 
 import pytest
 
 from agenta.sdk.workflows import handlers as hook_handlers
 from agenta.sdk.workflows.handlers import (
-    _pin_webhook_url,
     _validate_webhook_url,
 )
 
@@ -25,26 +17,14 @@ _HOOK_ALLOW_INSECURE_ENV_VARS = (
 
 @pytest.fixture
 def resolve_hook_allow_insecure(monkeypatch):
-    """Re-run the handler's import-time env resolution under `env` and return the flag.
-
-    Clears every recognized var first, applies an optional explicit test value, and reloads once
-    more on teardown to restore module state for later tests.
-    """
-
     def _resolve(env=None):
         for name in _HOOK_ALLOW_INSECURE_ENV_VARS:
             monkeypatch.delenv(name, raising=False)
         for name, value in (env or {}).items():
             monkeypatch.setenv(name, value)
-        importlib.reload(hook_handlers)
-        return hook_handlers._HOOK_ALLOW_INSECURE
+        return hook_handlers._hook_policy()
 
-    try:
-        yield _resolve
-    finally:
-        for name in _HOOK_ALLOW_INSECURE_ENV_VARS:
-            monkeypatch.delenv(name, raising=False)
-        importlib.reload(hook_handlers)
+    return _resolve
 
 
 @pytest.mark.allow_insecure_env
@@ -112,26 +92,5 @@ class TestValidateWebhookUrlSecureDefault:
 
 class TestValidateWebhookUrlInsecureMode:
     def test_private_ip_allowed_when_insecure(self):
-        with patch("agenta.sdk.workflows.handlers._HOOK_ALLOW_INSECURE", True):
+        with patch.dict("os.environ", AGENTA_INSECURE_EGRESS_ALLOWED="true"):
             assert _validate_webhook_url("http://127.0.0.1/hook") == "127.0.0.1"
-
-
-class TestPinWebhookUrl:
-    def test_pin_swaps_host_for_literal_ip(self):
-        pinned, hostname = _pin_webhook_url("https://example.com/hook", "93.184.216.34")
-        assert pinned == "https://93.184.216.34/hook"
-        assert hostname == "example.com"
-
-    def test_pin_preserves_port(self):
-        pinned, hostname = _pin_webhook_url(
-            "https://example.com:8443/hook", "93.184.216.34"
-        )
-        assert pinned == "https://93.184.216.34:8443/hook"
-        assert hostname == "example.com"
-
-    def test_pin_brackets_ipv6_literal(self):
-        pinned, hostname = _pin_webhook_url(
-            "https://example.com/hook", "2606:2800:220:1:248:1893:25c8:1946"
-        )
-        assert pinned == "https://[2606:2800:220:1:248:1893:25c8:1946]/hook"
-        assert hostname == "example.com"

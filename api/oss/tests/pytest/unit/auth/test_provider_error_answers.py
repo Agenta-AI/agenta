@@ -7,6 +7,7 @@ from socket import gaierror
 
 import httpx
 import pytest
+from agenta.sdk.utils.net import ResolverTimeout
 from fastapi import HTTPException
 
 import oss.src.core.auth.supertokens.overrides as overrides
@@ -48,6 +49,7 @@ class _Provider:
         (httpx.ReadTimeout("timed out"), 502),
         (httpx.LocalProtocolError("Illegal header value b'Bearer the-token '"), 400),
         (_dns_failure(), 502),
+        (ResolverTimeout(saturated=False, waited=5.0), 502),
         (ValueError("the address is not allowed"), 400),
         (HTTPException(status_code=401, detail="provider text"), 400),
     ],

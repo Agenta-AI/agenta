@@ -30,7 +30,7 @@ from agenta.sdk.models.workflows import WorkflowInvokeRequest, WorkflowInspectRe
 from agenta.sdk.contexts.routing import RoutingContext, routing_context_manager
 from agenta.sdk.contexts.tracing import tracing_context_manager
 from agenta.sdk.engines.tracing.server import instrument_fastapi, setup_server_tracing
-from agenta.sdk.litellm.egress import require_litellm_egress_guard
+from agenta.sdk.litellm.egress import require_tenant_egress_guard
 from agenta.sdk.engines.running.runners.registry import require_sandboxed_code_runner
 from agenta.sdk.litellm.literals import require_secret_references_restricted
 from agenta.sdk.litellm.mocks import MOCKS
@@ -127,8 +127,8 @@ if _dropped_host_azure_credentials:
 # names in them as references to this process's environment, files or identity tokens.
 require_secret_references_restricted()
 
-# litellm connects only to checked addresses and follows no redirect to another host.
-require_litellm_egress_guard()
+# litellm connects only to checked addresses and follows no redirect to another origin.
+require_tenant_egress_guard()
 
 
 # ---------------------------------------------------------------------------
