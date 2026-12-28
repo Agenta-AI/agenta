@@ -70,11 +70,11 @@ const SignIn = () => {
     return <button onClick={() => void onSuccess({method: "email", isNewUser})}>Sign in</button>
 }
 
-/** What Home reads on its first render with a user: whether to open onboarding. */
-let homeOpensOnboarding: boolean | null = null
+/** Stands in for the home page: records the onboarding mark at its first read of the user. */
+let markAtFirstRead: boolean | null = null
 const Home = () => {
     const {data: user} = useQuery({queryKey: ["profile"], queryFn: fetchProfile})
-    if (user) homeOpensOnboarding ??= isOnboardingPending(user.id)
+    if (user) markAtFirstRead ??= isOnboardingPending(user.id)
     return null
 }
 
@@ -132,7 +132,7 @@ beforeEach(() => {
     router.inFlight = null
     server.signedIn = false
     isNewUser = false
-    homeOpensOnboarding = null
+    markAtFirstRead = null
     localStorage.clear()
     queryClient.clear()
 })
@@ -170,13 +170,13 @@ describe("after a sign-in", () => {
         expect(router.pathname).toBe("/w/ws1/p/p1/apps")
     })
 
-    it("starts onboarding for a new account when the profile answers last", async () => {
+    it("marks a new account for onboarding before the home page first reads the user", async () => {
         isNewUser = true
         await signInFrom("/auth")
         await land()
         await land()
         await answerProfile()
-        expect(homeOpensOnboarding).toBe(true)
+        expect(markAtFirstRead).toBe(true)
     })
 
     it("opens a pending invite when the profile answers while the root is forwarding", async () => {
