@@ -149,8 +149,8 @@ const { name, role, avatar, bio, socials } = author.data;
           class="ag-grid ag-authors-grid"
           style="display:grid;grid-template-columns:repeat(3,1fr);gap:24px;"
         >
-          {posts.map((p) => (
-            <PostCard post={p} variant="grid" />
+          {posts.map((p, i) => (
+            <PostCard post={p} variant="grid" priority={i === 0} />
           ))}
         </div>
       ) : (

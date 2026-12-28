@@ -48,6 +48,9 @@ const ogImageUrl = new URL(ogImage ?? "/og/default.png", Astro.site).toString();
 // noindex: preview/test deploys set PUBLIC_NOINDEX=true so crawlers never index
 // them. The matching disallow-all robots.txt lives in src/pages/robots.txt.ts.
 const noindex = import.meta.env.PUBLIC_NOINDEX === "true";
+
+const googleFontsHref =
+  "https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,400..700;1,14..32,400..700&family=Geist:wght@400..700&family=Geist+Mono:wght@400..600&display=swap";
 ---
 
 <!doctype html>
@@ -145,13 +148,18 @@ const noindex = import.meta.env.PUBLIC_NOINDEX === "true";
     <meta name="twitter:image" content={ogImageUrl} />
 
     <!-- Web fonts: Inter (body) + Geist / Geist Mono (used in the explorer code blocks).
-         GT Alpina + PP Mondwest are self-hosted (see src/styles/tokens.css). -->
+         GT Alpina + PP Mondwest are self-hosted (see src/styles/tokens.css).
+         media="print" keeps this third-party stylesheet from blocking first paint;
+         onload applies it to the screen. -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
       rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,400..700;1,14..32,400..700&family=Geist:wght@400..700&family=Geist+Mono:wght@400..600&display=swap"
+      href={googleFontsHref}
+      media="print"
+      onload="this.onload=null;this.media='all'"
     />
+    <noscript><link rel="stylesheet" href={googleFontsHref} /></noscript>
 
     <!-- Preload the two critical self-hosted faces (hero + highlighted word). -->
     <link

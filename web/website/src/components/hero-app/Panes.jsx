@@ -39,7 +39,7 @@ import {
   agentById,
   sessionById,
 } from "./data.js";
-import { AppLogo, Ib, Mi, Pop, cx, onPress } from "./Common.jsx";
+import { AppLogo, Ib, Mi, Pop, cx } from "./Common.jsx";
 import { Composer } from "./Session.jsx";
 import { ChannelList } from "./AgentPages.jsx";
 import { ProviderIcon } from "./Providers.jsx";
@@ -745,16 +745,12 @@ export const POLICIES = ["Allow", "Allow reads", "Ask", "Deny"];
 export function Acc({ icon, title, sum, add, open, onToggle, children }) {
   return (
     <div className={cx("acc", open && "open")}>
-      <div
-        className="acc-h"
-        role="button"
-        tabIndex={0}
-        aria-expanded={open}
-        onClick={onToggle}
-        onKeyDown={onPress(onToggle)}
-      >
+      {/* The button's click bubbles to the row, which toggles for clicks anywhere on it. */}
+      <div className="acc-h" onClick={onToggle}>
         {icon}
-        <span className="acc-t">{title}</span>
+        <button type="button" className="acc-t" aria-expanded={!!open}>
+          {title}
+        </button>
         <span className="grow" />
         <span className="acc-s cut">{sum}</span>
         {add ? (
