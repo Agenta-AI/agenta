@@ -1,8 +1,8 @@
 {
     "chooseWhose": "Choose whose {{name}} account the agent uses",
-    "eachPersonsOwnNote": "Everyone uses their own {{name}} account.",
+    "eachPersonsOwnNote": "Each person connects their own {{name}} account.",
     "oneShared": "One shared account",
-    "oneSharedNote": "Everyone uses the account you pick.",
+    "oneSharedNote": "Everyone uses one shared account that you choose.",
     "yourAccount": "Your account",
     "yourAccountNote": "The {{name}} account your own runs use",
     "sharedAccount": "Shared account",
