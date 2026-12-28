@@ -30,6 +30,7 @@ An app without sign-in has no account at Composio, so nothing has to be linked a
 ## The vault row
 
 - Kind `composio_project`, owner: the organization. The encrypted data holds the Composio project id and the key. No slug, so it takes no name in the organization's slug space.
+- The row is encrypted like every other vault secret: with the organization's data key when data keys are on, and the command that moves stored secrets covers this kind. No cache holds the key or a webhook secret. When the vault cannot decrypt the key, the call fails; it never uses the shared key instead.
 - `PLATFORM_SECRET_KINDS` names the kinds that belong to the platform and not to a person. Four rules use it:
   1. The owner filter of the secrets DAO leaves these kinds out. Every read, list, update and delete of the DAO goes through that filter. The one raw statement (the effective set of a project) has the same condition.
   2. The mapping from a row to a secret DTO refuses these kinds. A new reader that forgets the filter gets an error, not a key.
@@ -90,7 +91,6 @@ A code version without the new kind must not run on a database that holds rows o
 
 ## Not in this change
 
-- The Helm chart entry for the two settings. Give `COMPOSIO_ORG_API_KEY` to the API workload only.
 - Removal of the accounts that stay in the old shared project. The operator does it at Composio.
 - Removal of an organization's Composio project when the organization is deleted.
 - An orphan project (made at Composio, row not stored): the log names it, and an operator deletes it.
