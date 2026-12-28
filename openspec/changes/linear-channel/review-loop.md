@@ -1,4 +1,4 @@
-<!-- review-loop: design=11488f8a5e48 lenses=simplify,naming -->
+<!-- review-loop: design=a0a22765d920 lenses=simplify,naming -->
 
 **Review loop result** for the design at repo commit `e9546c6fbc`, 4 rounds. Round 4 was one extra round, on request.
 
@@ -18,7 +18,7 @@ The Codex reviewer could not start its sandbox on this machine. It read the desi
 - The text about a waiting message after a stop matches the code (D8, task 4.5).
 - A guard against a repeated approval answer has a task, if the test shows that it is needed (task 0.12).
 - The source of the shown app name and address (D2, task 4.2), and the condition of the install button in the proposal.
-- The order of the build is in `tasks.md`. This was added after the review.
+- The order of the build is in `tasks.md`. The manifest has the `schemaVersion` that Linear's schema requires (D2). Both were added after the review.
 
 **Fixed after round 3:**
 

@@ -7,7 +7,7 @@ Let a user connect one Linear app to one Agenta agent, check its values with Lin
 ## ADDED Requirements
 
 ### Requirement: Prefilled app link
-`build_setup_document` SHALL return the app manifest as JSON in `content` and, in `link`, the address `https://linear.app/settings/api/applications/new` with the manifest in the `manifest` parameter. The manifest SHALL hold the agent's name and description, the webhook address `{AGENTA_API_URL}/channels/linear/events/`, the resource type `AgentSessionEvent`, and the grant types `authorization_code` and `client_credentials`.
+`build_setup_document` SHALL return the app manifest as JSON in `content` and, in `link`, the address `https://linear.app/settings/api/applications/new` with the manifest in the `manifest` parameter. The manifest SHALL hold `schemaVersion` `1.0.0`, the agent's name and description, the webhook address `{AGENTA_API_URL}/channels/linear/events/`, the resource type `AgentSessionEvent`, and the grant types `authorization_code` and `client_credentials`.
 
 #### Scenario: Link for an agent
 - **WHEN** a user starts the Linear setup of the agent "Triage helper"

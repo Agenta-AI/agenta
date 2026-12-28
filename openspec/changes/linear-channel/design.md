@@ -91,6 +91,7 @@ The first option is chosen. The adapter stays the same if the third option repla
 
 | Manifest field | Value |
 | --- | --- |
+| `schemaVersion` | `1.0.0`. [Linear's manifest schema](https://linear.app/.well-known/oauth-app-manifest.schema.json) requires it. |
 | `oauth.client_name` | The agent's name, without the word "Linear" and without URLs, cut to 80 characters. "Agenta agent" when fewer than 2 characters stay. |
 | `display.description` | The agent's description on one line, cut to 1,000 characters. Not sent when it is empty. |
 | `display.iconUrl` | One fixed public Agenta PNG. Agent icons are symbols that the frontend draws, not image files, so the user changes the icon in Linear's form if they want another one. |
