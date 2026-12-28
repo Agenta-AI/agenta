@@ -21,13 +21,18 @@ export const MCP_SERVER_NOTICE_PART = "data-mcp-server-failed"
 /** The failure class a disconnected connection refuses its handshake with. */
 export const MCP_AUTH_REQUIRED_CODE = "auth_required"
 
+/** Each person uses their own sign-in here, and the person of the run has none. */
+const MCP_SIGN_IN_MISSING_CODE = "sign_in_missing"
+
 export interface McpServerNotice {
     /** The server as the agent's configuration names it (`mock-mcp`). */
     serverName: string
-    /** The slug the requirement's target names, which resolves to the endpoint row. */
+    /** The slug the refusal's target names, which resolves to the endpoint row. */
     slug: string | null
-    /** This server is disconnected and reconnecting is what fixes it. */
+    /** A sign-in is what fixes this server. */
     needsAuthorization: boolean
+    /** The missing sign-in is the person's own, not the project's. */
+    needsOwnSignIn: boolean
 }
 
 const readString = (value: unknown): string | null =>
@@ -58,13 +63,18 @@ export const readMcpServerNotice = (data: unknown): McpServerNotice | null => {
     const shaped = {response: {data: {detail}}}
     const code = detail ? gatewayRefusalCode(shaped) : null
 
-    const requirement = asRecord(asRecord(detail?.details)?.requirement)
+    const details = asRecord(detail?.details)
+    const requirement = asRecord(details?.requirement)
+    const needsOwnSignIn = code === MCP_SIGN_IN_MISSING_CODE
 
     return {
         serverName,
-        slug: slugFromMcpTarget(readString(requirement?.target)),
+        slug: slugFromMcpTarget(readString(requirement?.target) ?? readString(details?.target)),
         needsAuthorization:
-            code === MCP_AUTH_REQUIRED_CODE || readString(requirement?.state) === "needs_auth",
+            needsOwnSignIn ||
+            code === MCP_AUTH_REQUIRED_CODE ||
+            readString(requirement?.state) === "needs_auth",
+        needsOwnSignIn,
     }
 }
 
