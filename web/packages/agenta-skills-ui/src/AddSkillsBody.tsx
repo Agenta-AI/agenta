@@ -18,10 +18,11 @@ import {
     PART,
     SearchInput,
 } from "@agenta/ui/composed"
+import {SkillIcon} from "@agenta/ui/icons"
 import {PaneBody, useIsPanePhone} from "@agenta/ui/pane"
 import {Button, cn} from "@agenta/ui/ui"
 import {useViewHeader} from "@agenta/ui/view-stack"
-import {CompassIcon, MagnifyingGlassIcon, PlusIcon, TrashIcon} from "@phosphor-icons/react"
+import {MagnifyingGlassIcon, PlusIcon, TrashIcon} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
 import {filterSkillOptions, pickerEmbedEntry, toPickerItem} from "./pickerOptions"
@@ -111,7 +112,7 @@ export function AddSkillsBody({addedSlugs, onAdd, onRemove, onNewSkill}: AddSkil
         return (
             <PaneBody>
                 <EmptyBlock
-                    icon={<CompassIcon />}
+                    icon={<SkillIcon />}
                     title={t("skills.agent.noSkills")}
                     description={t("skills.agent.noSkillsHint")}
                 />

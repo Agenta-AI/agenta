@@ -19,14 +19,9 @@ import {
 import {userAtom} from "@agenta/shared/state"
 import {timeAgo} from "@agenta/shared/utils"
 import {IconTile, SimpleTooltip} from "@agenta/ui/composed"
+import {AutomationIcon} from "@agenta/ui/icons"
 import {Button} from "@agenta/ui/ui"
-import {
-    ArrowBendDownRight,
-    ChatCircle,
-    Lightning,
-    PencilSimple,
-    PushPin,
-} from "@phosphor-icons/react"
+import {ArrowBendDownRight, ChatCircle, PencilSimple, PushPin} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
 import {cn} from "@/lib/utils"
@@ -84,7 +79,7 @@ const ACTIVE_STATUSES = new Set<SessionRowStatusMeta["status"]>(["waiting", "run
  */
 const KindIcon = ({vm}: {vm: SessionRowVm}) => {
     const t = useT(sessionsMobileListCatalog)
-    const Glyph = vm.isAutomation ? Lightning : ChatCircle
+    const Glyph = vm.isAutomation ? AutomationIcon : ChatCircle
     return (
         <span
             role="img"

@@ -3,9 +3,9 @@ import {useState} from "react"
 import {useDrillInUI} from "@agenta/editor/drill-in"
 import {useT} from "@agenta/i18n"
 import skillViewCatalog from "@agenta/i18n/catalogs/entityUi.skillView"
+import {SkillIcon} from "@agenta/ui/icons"
 import {useIsPanePhone} from "@agenta/ui/pane"
 import {useViewForm, useViewTitle, type ViewProps} from "@agenta/ui/view-stack"
-import {CompassIcon} from "@phosphor-icons/react"
 
 import {isReadOnlySkill, useAgentConfigScope} from "../agentConfigScope"
 import {describeSkill, isEmbedRefSkill, staticEmbedSlug} from "../itemDescriptors"
@@ -108,7 +108,7 @@ const RemovedSkill = ({title, onBack}: {title: string; onBack: () => void}) => {
     useViewForm({dirty: false, blocked: null, actionRow: false, save: async () => false})
     return (
         <RemovedItemState
-            icon={<CompassIcon />}
+            icon={<SkillIcon />}
             message={t("entityUi.skillView.removedState")}
             onBack={onBack}
         />

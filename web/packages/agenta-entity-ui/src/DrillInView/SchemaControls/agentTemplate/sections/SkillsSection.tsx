@@ -9,7 +9,8 @@ import {
     type ListRowAction,
     type ListRowEnd,
 } from "@agenta/ui/composed"
-import {CompassIcon, TrashIcon} from "@phosphor-icons/react"
+import {SkillIcon} from "@agenta/ui/icons"
+import {TrashIcon} from "@phosphor-icons/react"
 
 import {SKILLS_DOCS_HREF} from "../../skillFiles"
 import {describeSkill, skillCommandName} from "../itemDescriptors"
@@ -52,7 +53,7 @@ export const skillsSection = ({
     const keys = skillKeys(skills)
     return {
         key: "skills",
-        icon: <CompassIcon />,
+        icon: <SkillIcon />,
         title: fieldTitle("skills", t("entityUi.agentTemplate.skills")),
         phoneSummary: formatList(
             skills.map((skill) => skillCommandName(skill) ?? describeSkill(skill).name),
@@ -90,7 +91,7 @@ const skillKeys = (skills: unknown[]): string[] => {
 function NoSkills() {
     const t = useT(skillsAgentCatalog)
     return (
-        <EmptyRow icon={<CompassIcon />} docsHref={SKILLS_DOCS_HREF}>
+        <EmptyRow icon={<SkillIcon />} docsHref={SKILLS_DOCS_HREF}>
             {t("skills.agent.emptySection")}
         </EmptyRow>
     )

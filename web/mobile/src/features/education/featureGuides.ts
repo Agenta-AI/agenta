@@ -1,12 +1,11 @@
 import type {CatalogKey} from "@agenta/i18n"
 import type educationGuidesCatalog from "@agenta/i18n/catalogs/education.guides"
 import type navigationCatalog from "@agenta/i18n/catalogs/navigation"
+import {AutomationIcon, SkillIcon} from "@agenta/ui/icons"
 import {
     CalendarBlank,
     ChatCircle,
     Chats,
-    Compass,
-    Lightning,
     MagnifyingGlass,
     NotePencil,
     Plugs,
@@ -72,7 +71,7 @@ export const FEATURE_GUIDES: Record<FeatureGuideKey, FeatureGuide> = {
         body: "education.guides.automationsBody",
         howItWorks: "education.guides.automationsHowItWorks",
         docsUrl: "https://agenta.ai/docs/concepts/automations",
-        icons: {main: Lightning, left: CalendarBlank, right: Robot},
+        icons: {main: AutomationIcon, left: CalendarBlank, right: Robot},
         templateKeys: ["pr-reviewer", "changelog-writer", "issue-triage"],
     },
     skills: {
@@ -81,7 +80,7 @@ export const FEATURE_GUIDES: Record<FeatureGuideKey, FeatureGuide> = {
         body: "education.guides.skillsBody",
         howItWorks: "education.guides.skillsHowItWorks",
         docsUrl: "https://agenta.ai/docs/concepts/skills",
-        icons: {main: Compass, left: NotePencil, right: TerminalWindow},
+        icons: {main: SkillIcon, left: NotePencil, right: TerminalWindow},
         templateKeys: [],
     },
     sessions: {

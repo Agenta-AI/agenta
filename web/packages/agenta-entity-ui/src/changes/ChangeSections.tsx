@@ -20,7 +20,7 @@ import changeSectionsCatalog from "@agenta/i18n/catalogs/entityUi.changeSections
 import {HeightCollapse} from "@agenta/ui/components"
 import {AdaptiveList} from "@agenta/ui/components/selection"
 import {GroupLabel, IconTile, ListGroup, ListRow} from "@agenta/ui/composed"
-import {DotsIcon} from "@agenta/ui/icons"
+import {SkillIcon, DotsIcon} from "@agenta/ui/icons"
 import {cn} from "@agenta/ui/styles"
 import {Badge, type BadgeProps} from "@agenta/ui/ui"
 import {
@@ -29,7 +29,6 @@ import {
     CaretRight,
     Cpu,
     FileText,
-    Compass,
     HardDrives,
     Minus,
     PencilSimple,
@@ -96,7 +95,7 @@ export const SECTION_ICON: Record<ChangeSection["id"], React.ReactNode> = {
     instructions: <FileText />,
     model: <Cpu />,
     mcps: <HardDrives />,
-    skills: <Compass />,
+    skills: <SkillIcon />,
     params: <SlidersHorizontal />,
 }
 

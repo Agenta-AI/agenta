@@ -1,11 +1,12 @@
-import {Compass, FileText, Folder} from "@phosphor-icons/react"
+import {SkillIcon} from "@agenta/ui/icons"
+import {FileText, Folder} from "@phosphor-icons/react"
 
 import type {MentionChipKind} from "../assets/palette"
 
 const ICON: Record<MentionChipKind, typeof FileText> = {
     file: FileText,
     folder: Folder,
-    skill: Compass,
+    skill: SkillIcon,
 }
 
 export function MentionChip({chip, label}: {chip: MentionChipKind; label: string}) {

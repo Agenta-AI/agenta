@@ -9,7 +9,8 @@ import {
     isProtocolRelativeHref,
 } from "@agenta/entity-ui/drive"
 import {INLINE_REF, InlineRefLabel} from "@agenta/ui/composed"
-import {Compass, FolderSimple} from "@phosphor-icons/react"
+import {SkillIcon} from "@agenta/ui/icons"
+import {FolderSimple} from "@phosphor-icons/react"
 
 import {parseMentionHref} from "../assets/userMentions"
 
@@ -158,7 +159,7 @@ export const ChatAnchor = ({
         const {chip, value} = mention
         const icon =
             chip === "skill" ? (
-                <Compass size={14} aria-hidden />
+                <SkillIcon size={14} aria-hidden />
             ) : chip === "folder" ? (
                 <FolderSimple size={14} aria-hidden />
             ) : (

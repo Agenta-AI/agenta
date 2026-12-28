@@ -15,7 +15,8 @@ import {useT} from "@agenta/i18n"
 import agentsOverview from "@agenta/i18n/catalogs/agents.overview"
 import {humanizeActionKey} from "@agenta/shared/utils"
 import {LogoMarks} from "@agenta/ui/components/presentational"
-import {Cpu, FileText, Compass, HardDrives, ShieldCheck, Wrench} from "@phosphor-icons/react"
+import {SkillIcon} from "@agenta/ui/icons"
+import {Cpu, FileText, HardDrives, ShieldCheck, Wrench} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
 import {AgentOverviewCard} from "./AgentOverviewCard"
@@ -135,7 +136,7 @@ export const AgentConfigCard = ({
                         onClick={onEdit}
                     />
                     <AgentOverviewCardRow
-                        icon={<Compass size={ICON} />}
+                        icon={<SkillIcon size={ICON} />}
                         label={AGENT_CONFIG_ROW_TITLES.skills}
                         detail={skills}
                         title={summary.skillNames.join(", ") || undefined}

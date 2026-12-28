@@ -4,15 +4,8 @@ import {useT} from "@agenta/i18n"
 import sidebarCatalog from "@agenta/i18n/catalogs/sidebar"
 import type {SidebarPage} from "@agenta/navigation/sidebar"
 import {betaDeveloperModeActiveAtom} from "@agenta/shared/state"
-import {
-    ChatsIcon,
-    PuzzlePieceIcon,
-    HouseIcon,
-    ClockClockwiseIcon,
-    RobotIcon,
-    SparkleIcon,
-    SquaresFourIcon,
-} from "@phosphor-icons/react"
+import {AutomationIcon, SkillIcon} from "@agenta/ui/icons"
+import {ChatsIcon, HouseIcon, RobotIcon, SparkleIcon, SquaresFourIcon} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
 import {showBuilderSidebar} from "../builder-page/builderSidebarState"
@@ -83,13 +76,13 @@ export const useMainPages = (projectURL: string): MainPages => {
             {
                 key: PAGE.automations,
                 title: t("sidebar.page.automations"),
-                icon: <ClockClockwiseIcon size={16} />,
+                icon: <AutomationIcon size={16} />,
                 link: `${projectURL}/automations`,
             },
             {
                 key: PAGE.skills,
                 title: t("sidebar.page.skills"),
-                icon: <PuzzlePieceIcon size={16} />,
+                icon: <SkillIcon size={16} />,
                 link: `${projectURL}/skills`,
             },
             {

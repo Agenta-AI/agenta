@@ -1,7 +1,8 @@
 import type {ReactNode} from "react"
 
 import type {SessionHeading} from "@agenta/navigation/sidebar"
-import {ClockClockwiseIcon, PushPinIcon, RobotIcon, SparkleIcon} from "@phosphor-icons/react"
+import {AutomationIcon} from "@agenta/ui/icons"
+import {PushPinIcon, RobotIcon, SparkleIcon} from "@phosphor-icons/react"
 
 import {isBuilderAgent} from "../builder/isBuilderAgent"
 
@@ -19,7 +20,7 @@ export const sessionHeadingIcon = (heading: SessionHeading): ReactNode => {
         case "pinned":
             return <PushPinIcon size={16} />
         case "automations":
-            return <ClockClockwiseIcon size={16} />
+            return <AutomationIcon size={16} />
         case "no-agent":
             return <RobotIcon size={16} />
         case "recent":

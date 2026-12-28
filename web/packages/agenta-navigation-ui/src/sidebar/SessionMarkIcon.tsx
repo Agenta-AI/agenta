@@ -2,8 +2,9 @@ import {useT} from "@agenta/i18n"
 import sidebarCatalog from "@agenta/i18n/catalogs/sidebar"
 import type {SessionMark} from "@agenta/navigation/sidebar"
 import {SimpleTooltip} from "@agenta/ui/composed"
+import {AutomationIcon} from "@agenta/ui/icons"
 import {cn, Spinner} from "@agenta/ui/ui"
-import {ArchiveIcon, ChatCircleDotsIcon, ClockClockwiseIcon, PulseIcon} from "@phosphor-icons/react"
+import {ArchiveIcon, ChatCircleDotsIcon, PulseIcon} from "@phosphor-icons/react"
 
 const MARK_TEXT = {
     waiting: "sidebar.mark.waiting",
@@ -25,7 +26,7 @@ export const SessionMarkGlyph = ({mark, size = 12}: {mark: SessionMark; size?: 1
         case "archived":
             return <ArchiveIcon size={size} className="text-muted-foreground" />
         case "automation":
-            return <ClockClockwiseIcon size={size} className="text-muted-foreground" />
+            return <AutomationIcon size={size} className="text-muted-foreground" />
         default: {
             const unknown: never = mark
             return unknown

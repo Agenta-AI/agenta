@@ -5,7 +5,8 @@ import {
     type SidebarSurface,
 } from "@agenta/navigation/sidebar"
 import {ProjectMark, SidebarHeader, SidebarShell, TriggerRow} from "@agenta/navigation-ui/sidebar"
-import {ChatsIcon, HouseIcon, LightningIcon, RobotIcon} from "@phosphor-icons/react"
+import {AutomationIcon} from "@agenta/ui/icons"
+import {ChatsIcon, HouseIcon, RobotIcon} from "@phosphor-icons/react"
 import type {Meta, StoryObj} from "@storybook/nextjs"
 import {atom} from "jotai"
 
@@ -32,6 +33,8 @@ const READY: SidebarListState = {
         {
             key: "agent:triage",
             title: "Support triage",
+            mark: null,
+            icon: <RobotIcon size={16} />,
             open: true,
             onToggle: noop,
             add: {link: `${PATH}/agents/triage`, label: "New session with Support triage"},
@@ -45,6 +48,8 @@ const READY: SidebarListState = {
         {
             key: "agent:email",
             title: "Email writer",
+            mark: null,
+            icon: <RobotIcon size={16} />,
             open: true,
             onToggle: noop,
             rows: [session("s4", "Renewal reminder, second draft", "live")],
@@ -77,7 +82,7 @@ const scopeOf = (state: SidebarListState): SidebarScope => ({
                 {
                     key: "automations",
                     title: "Automations",
-                    icon: <LightningIcon size={16} />,
+                    icon: <AutomationIcon size={16} />,
                     link: `${PATH}/automations`,
                 },
             ],
@@ -127,7 +132,7 @@ export const Sessions: Story = {}
 export const Dark: Story = {globals: {theme: "dark"}}
 export const Collapsed: Story = {args: {collapsed: true}}
 export const Phone: Story = {args: {surface: "phone"}}
-export const Loading: Story = {args: {state: {kind: "loading"}}}
+export const Loading: Story = {args: {state: {kind: "loading", icons: true}}}
 export const NoSessions: Story = {args: {state: {kind: "empty"}}}
 export const NoMatch: Story = {args: {state: {kind: "no-match", text: "No sessions are running."}}}
 export const Failed: Story = {

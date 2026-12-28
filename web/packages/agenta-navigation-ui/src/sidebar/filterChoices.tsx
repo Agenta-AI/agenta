@@ -3,12 +3,12 @@ import type {ReactNode} from "react"
 import {useT} from "@agenta/i18n"
 import sidebarCatalog from "@agenta/i18n/catalogs/sidebar"
 import {sessionFiltersAtomFamily, type SessionFilters} from "@agenta/navigation/sidebar"
+import {AutomationIcon} from "@agenta/ui/icons"
 import {
     CalendarBlankIcon,
     CalendarDotIcon,
     CalendarDotsIcon,
     ChatsIcon,
-    ClockClockwiseIcon,
     ClockIcon,
     ListIcon,
     PauseIcon,
@@ -86,7 +86,7 @@ export const useChoices = (scope: string, agents: SwitchState) => {
             {
                 value: "automation",
                 label: t("sidebar.filter.automation"),
-                icon: <ClockClockwiseIcon size={16} />,
+                icon: <AutomationIcon size={16} />,
             },
         ]),
         agentIds: [

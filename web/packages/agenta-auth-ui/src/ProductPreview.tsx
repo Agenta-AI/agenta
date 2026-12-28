@@ -9,11 +9,11 @@ import {
     CaretDown,
     CaretUpDown,
     Chats,
-    Compass,
+    ClockClockwise,
     Gear,
     House,
-    Lightning,
     Plus,
+    PuzzlePiece,
     Robot,
     SidebarSimple,
     SquaresFour,
@@ -76,8 +76,8 @@ type NavId = "Home" | "Agents" | "Automations" | "Skills" | "Sessions"
 const NAV: [Icon, NavId][] = [
     [House, "Home"],
     [Robot, "Agents"],
-    [Lightning, "Automations"],
-    [Compass, "Skills"],
+    [ClockClockwise, "Automations"],
+    [PuzzlePiece, "Skills"],
     [Chats, "Sessions"],
 ]
 
