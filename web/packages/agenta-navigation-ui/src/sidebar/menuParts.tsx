@@ -1,4 +1,4 @@
-import type {MouseEvent, PointerEvent, ReactNode} from "react"
+import {useRef, type MouseEvent, type PointerEvent, type ReactNode} from "react"
 
 import {useT} from "@agenta/i18n"
 import sidebarCatalog from "@agenta/i18n/catalogs/sidebar"
@@ -11,6 +11,7 @@ import {GLIDE_ROW} from "./GlideArea"
 import {FailureLine} from "./ListLines"
 import {isModifiedClick} from "./RowLink"
 import {useSidebarMenu} from "./SidebarMenu"
+import {useMoreBelow} from "./useMoreBelow"
 
 /** More rows than this get a search field and scroll. */
 export const MENU_SEARCH_FROM = 8
@@ -131,18 +132,11 @@ const ICON_BARS = ["w-[52%]", "w-[44%]", "w-[66%]", "w-[48%]"]
 const BARS = {
     icon: ICON_BARS,
     tile: ICON_BARS,
-    slot: NAME_BARS,
     none: NAME_BARS,
 }
 
 /** Rows on their way, at the height of a row. `lead` stands where the rows have their icon. */
-export const MenuLoading = ({
-    rows = 3,
-    lead = "slot",
-}: {
-    rows?: number
-    lead?: keyof typeof BARS
-}) => {
+export const MenuLoading = ({rows = 3, lead}: {rows?: number; lead: keyof typeof BARS}) => {
     const t = useT(sidebarCatalog)
     return (
         <div role="status" aria-label={t("sidebar.loading")} className="ag-sb-list ag-sb-wait">
@@ -154,7 +148,6 @@ export const MenuLoading = ({
                     {lead === "tile" ? (
                         <SkeletonBlock active className="-mx-0.5 size-5 shrink-0 rounded-sm" />
                     ) : null}
-                    {lead === "slot" ? <span className="size-4 shrink-0" /> : null}
                     <SkeletonBlock active className={cn("h-3 rounded-xs", width)} />
                 </div>
             ))}
@@ -214,17 +207,22 @@ export const MenuSearch = ({
 )
 
 /** Long lists scroll inside the menu after seven rows. */
-export const MenuScroll = ({children, long = false}: {children: ReactNode; long?: boolean}) => (
-    <div
-        className={cn(
-            "ag-sb-list",
-            long &&
-                "max-h-63 overflow-y-auto overscroll-contain [scrollbar-width:none] [.ag-sb-sheet_&]:max-h-none",
-        )}
-    >
-        {children}
-    </div>
-)
+export const MenuScroll = ({children, long = false}: {children: ReactNode; long?: boolean}) => {
+    const box = useRef<HTMLDivElement>(null)
+    useMoreBelow(box)
+    return (
+        <div
+            ref={box}
+            className={cn(
+                "ag-sb-list",
+                long &&
+                    "ag-sb-more max-h-66 overflow-y-auto overscroll-contain [scrollbar-width:none] [.ag-sb-sheet_&]:max-h-none",
+            )}
+        >
+            {children}
+        </div>
+    )
+}
 
 /** The entries of a session's menu, a line between two groups. */
 export const MenuGroups = ({groups}: {groups: SidebarMenuGroups}) => {

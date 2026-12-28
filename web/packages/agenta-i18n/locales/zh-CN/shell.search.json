@@ -1,0 +1,17 @@
+{
+    "title": "搜索",
+    "placeholder": "搜索会话、Agent、页面…",
+    "builderNone": "没有与“{{search}}”匹配的 Builder 会话。",
+    "everything": "搜索全部",
+    "everythingFor": "在全部内容中搜索“{{search}}”",
+    "nothingMatches": "没有与“{{search}}”匹配的内容。",
+    "searching": "正在搜索…",
+    "move": "移动",
+    "open": "打开",
+    "close": "关闭",
+    "groupPages": "页面",
+    "groupPrompts": "提示词",
+    "groupEvaluators": "评测器",
+    "groupCreate": "创建",
+    "goTo": "前往{{page}}"
+}

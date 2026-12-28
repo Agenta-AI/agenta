@@ -6,7 +6,7 @@ import {
     sidebarSessionZone,
 } from "../reorder"
 
-import type {SessionGroupBy} from "./sessionFilters"
+import type {SessionFilters} from "./sessionFilters"
 import type {SidebarSession} from "./sessionRow"
 
 /** What a heading stands for. The host writes its words. */
@@ -83,10 +83,13 @@ const treeActivity = (sessions: readonly SidebarSession[]) => {
     return (id: string) => newest.get(roots.get(id) ?? id) ?? null
 }
 
+/** How a list is arranged. Its type counts: a list of automation runs only needs no heading for them. */
+type SessionArrangement = Pick<SessionFilters, "groupBy" | "type">
+
 /** The heading one session sits under, with its key. Pins lead under every grouping. */
 const headingOf = (
     session: SidebarSession,
-    groupBy: SessionGroupBy,
+    {groupBy, type}: SessionArrangement,
     now: number,
     activityAt: (id: string) => string | null,
 ): [string, SessionHeading] => {
@@ -102,7 +105,8 @@ const headingOf = (
         }
         case "agent":
             // Runs of a schedule sit together, so they never bury an agent's chats.
-            if (session.automation) return ["automations", {kind: "automations"}]
+            if (session.automation && type !== "automation")
+                return ["automations", {kind: "automations"}]
             return session.agentId
                 ? [`agent:${session.agentId}`, {kind: "agent", agentId: session.agentId}]
                 : ["agent:none", {kind: "no-agent"}]
@@ -163,14 +167,14 @@ export const sessionZone = (group: Pick<SessionGroup, "key" | "heading">): strin
 /** The sessions under their headings, in the order the sidebar shows both. No group is empty. */
 export const groupSessions = (
     sessions: readonly SidebarSession[],
-    groupBy: SessionGroupBy,
+    arrangement: SessionArrangement,
     now: number,
     order?: SessionGroupOrder,
 ): SessionGroup[] => {
     const groups = new Map<string, SessionGroup>()
     const activityAt = treeActivity(sessions)
     for (const session of sessions) {
-        const [key, heading] = headingOf(session, groupBy, now, activityAt)
+        const [key, heading] = headingOf(session, arrangement, now, activityAt)
         const group = groups.get(key)
         if (group) group.sessions.push(session)
         else groups.set(key, {key, heading, sessions: [session]})

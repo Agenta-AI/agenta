@@ -6,9 +6,9 @@ import type {SidebarPage} from "@agenta/navigation/sidebar"
 import {betaDeveloperModeActiveAtom} from "@agenta/shared/state"
 import {
     ChatsIcon,
-    CompassIcon,
+    PuzzlePieceIcon,
     HouseIcon,
-    LightningIcon,
+    ClockClockwiseIcon,
     RobotIcon,
     SparkleIcon,
     SquaresFourIcon,
@@ -83,13 +83,13 @@ export const useMainPages = (projectURL: string): MainPages => {
             {
                 key: PAGE.automations,
                 title: t("sidebar.page.automations"),
-                icon: <LightningIcon size={16} />,
+                icon: <ClockClockwiseIcon size={16} />,
                 link: `${projectURL}/automations`,
             },
             {
                 key: PAGE.skills,
                 title: t("sidebar.page.skills"),
-                icon: <CompassIcon size={16} />,
+                icon: <PuzzlePieceIcon size={16} />,
                 link: `${projectURL}/skills`,
             },
             {

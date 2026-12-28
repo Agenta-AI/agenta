@@ -15,6 +15,7 @@ export const SIDEBAR_FEATURES: Readonly<
         | "moreMenu"
         | "newAgent"
         | "reorder"
+        | "searchEverything"
         | "sessionFilter"
         | "sessionTree"
         | "sessions"
@@ -44,6 +45,8 @@ export const SIDEBAR_FEATURES: Readonly<
     newAgent: true,
     /** Moving pages, headings and sessions by drag or with Alt and the arrow keys. */
     reorder: true,
+    /** ⌘K: sessions, agents and pages in one search. */
+    searchEverything: true,
     sessionFilter: true,
     /** Sessions under the session that started them; off, they stand in the list like the others. */
     sessionTree: true,

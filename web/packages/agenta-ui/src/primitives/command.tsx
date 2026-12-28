@@ -34,10 +34,6 @@ function Command({className, ...props}: React.ComponentProps<typeof CommandPrimi
     )
 }
 
-// 1ms, not `animation: none`: Radix still gets the animationend it waits for on close.
-const INSTANT =
-    "data-[state=open]:![animation-duration:1ms] data-[state=closed]:![animation-duration:1ms]"
-
 function CommandDialog({
     title: titleProp,
     description: descriptionProp,
@@ -45,7 +41,6 @@ function CommandDialog({
     className,
     showCloseButton = false,
     shouldFilter,
-    instant = false,
     ...props
 }: React.ComponentProps<typeof Dialog> & {
     /** Screen-reader name for the dialog. */
@@ -56,8 +51,6 @@ function CommandDialog({
     showCloseButton?: boolean
     /** cmdk's own fuzzy filter; off when the host already matched (server search). */
     shouldFilter?: boolean
-    /** Opens and closes at once, for a palette used many times an hour (MICRO-04). */
-    instant?: boolean
 }) {
     const t = useT(uiControlsCatalog)
     const title = titleProp ?? t("ui.controls.commandPalette")
@@ -69,8 +62,7 @@ function CommandDialog({
                 <DialogDescription>{description}</DialogDescription>
             </DialogHeader>
             <DialogContent
-                className={cn("overflow-hidden rounded-xl p-0", instant && INSTANT, className)}
-                overlayClassName={instant ? INSTANT : undefined}
+                className={cn("overflow-hidden rounded-xl p-0", className)}
                 showCloseButton={showCloseButton}
                 // The search field takes focus on open, whatever else is focusable in the list.
                 onOpenAutoFocus={(event) => {
@@ -104,12 +96,14 @@ function CommandInput({
 }: React.ComponentProps<typeof CommandPrimitive.Input> & {
     /** A search runs: a spinner at the end. */
     loading?: boolean
-    /** "field": a box in the panel's gutter. "line": the menu's first row, over a line. */
-    look?: "field" | "line"
+    /** "field": a box in the panel's gutter. "line": the menu's first row, over a line; "window":
+     * the same at the top of a window. */
+    look?: "field" | "line" | "window"
 }) {
     const t = useT(uiControlsCatalog)
     const field = React.useRef<HTMLInputElement>(null)
-    const line = look === "line"
+    const line = look !== "field"
+    const tall = look === "window"
     return (
         <div data-slot="command-input-wrapper" className={line ? undefined : "p-1 pb-0"}>
             <div
@@ -118,6 +112,7 @@ function CommandInput({
                     line
                         ? "h-9 border-0 border-b border-solid border-border-muted px-3"
                         : "h-8 rounded-control bg-popover px-2.5 ring-1 ring-inset ring-border transition-[box-shadow] focus-ring-field",
+                    tall && "h-11 pl-4",
                 )}
             >
                 <MagnifyingGlassIcon
@@ -132,7 +127,8 @@ function CommandInput({
                     value={value}
                     onValueChange={onValueChange}
                     className={cn(
-                        "box-border h-full w-full min-w-0 border-0 bg-transparent p-0 font-[inherit] text-body-sm text-foreground outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50",
+                        "box-border h-full w-full min-w-0 border-0 bg-transparent p-0 font-[inherit] text-foreground outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50",
+                        tall ? "text-body" : "text-body-sm",
                         className,
                     )}
                     {...props}
@@ -163,8 +159,12 @@ function CommandList({
     className,
     children,
     onKeyDown,
+    glide = true,
     ...props
-}: React.ComponentProps<typeof CommandPrimitive.List>) {
+}: React.ComponentProps<typeof CommandPrimitive.List> & {
+    /** False: the fill of the marked row jumps, for a list moved through by keys. */
+    glide?: boolean
+}) {
     return (
         <CommandPrimitive.List
             data-slot="command-list"
@@ -180,7 +180,7 @@ function CommandList({
             )}
             {...props}
         >
-            <MenuGlide />
+            {glide ? <MenuGlide /> : null}
             {children}
         </CommandPrimitive.List>
     )

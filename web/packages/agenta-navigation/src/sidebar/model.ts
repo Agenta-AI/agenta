@@ -82,6 +82,10 @@ export interface SidebarFailure {
 export interface SidebarListGroup {
     key: string
     title: string
+    /** 16px and plain: the heading then stands in line with the pages. */
+    icon?: ReactNode
+    /** What is inside, for a closed heading. */
+    mark: SessionMark | null
     open: boolean
     onToggle: () => void
     /** "+" of an agent: a link, so a middle click opens it in another tab. */
@@ -103,7 +107,8 @@ export type SidebarListTail =
 
 /** The one state a session list is in. "empty" draws nothing. */
 export type SidebarListState =
-    | {kind: "loading"}
+    /** `icons`: the headings on their way have an icon. */
+    | {kind: "loading"; icons: boolean}
     | {kind: "empty"}
     | {kind: "no-match"; text: string}
     | ({kind: "failed"} & SidebarFailure)

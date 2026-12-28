@@ -2,26 +2,30 @@ import {useT} from "@agenta/i18n"
 import sidebarCatalog from "@agenta/i18n/catalogs/sidebar"
 import type {SessionMark} from "@agenta/navigation/sidebar"
 import {SimpleTooltip} from "@agenta/ui/composed"
-import {Spinner} from "@agenta/ui/ui"
-import {ArchiveIcon, ChatCircleDotsIcon, PulseIcon} from "@phosphor-icons/react"
+import {cn, Spinner} from "@agenta/ui/ui"
+import {ArchiveIcon, ChatCircleDotsIcon, ClockClockwiseIcon, PulseIcon} from "@phosphor-icons/react"
 
 const MARK_TEXT = {
     waiting: "sidebar.mark.waiting",
     running: "sidebar.mark.running",
-    live: "sidebar.mark.live",
     archived: "sidebar.mark.archived",
+    automation: "sidebar.mark.automation",
+    live: "sidebar.mark.live",
 } as const satisfies Record<SessionMark, string>
 
-const Glyph = ({mark}: {mark: SessionMark}) => {
+/** The picture alone, for a place that says the word itself. */
+export const SessionMarkGlyph = ({mark, size = 12}: {mark: SessionMark; size?: 12 | 16}) => {
     switch (mark) {
         case "waiting":
-            return <ChatCircleDotsIcon size={12} className="text-warning" />
+            return <ChatCircleDotsIcon size={size} className="text-warning" />
         case "running":
-            return <Spinner className="size-3 text-muted-foreground" />
+            return <Spinner className={cn("text-muted-foreground", size === 12 && "size-3")} />
         case "live":
-            return <PulseIcon size={12} className="text-muted-foreground" />
+            return <PulseIcon size={size} className="text-muted-foreground" />
         case "archived":
-            return <ArchiveIcon size={12} className="text-muted-foreground" />
+            return <ArchiveIcon size={size} className="text-muted-foreground" />
+        case "automation":
+            return <ClockClockwiseIcon size={size} className="text-muted-foreground" />
         default: {
             const unknown: never = mark
             return unknown
@@ -41,7 +45,7 @@ export const SessionMarkIcon = ({mark}: {mark: SessionMark}) => {
     return (
         <SimpleTooltip title={text}>
             <span role="img" aria-label={text} className="ag-sb-mark">
-                <Glyph mark={mark} />
+                <SessionMarkGlyph mark={mark} />
             </span>
         </SimpleTooltip>
     )

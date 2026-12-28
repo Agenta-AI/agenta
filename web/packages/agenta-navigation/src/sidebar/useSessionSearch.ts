@@ -8,63 +8,66 @@ import {atom, useAtomValue} from "jotai"
 import {waitingSessionIdsQueryAtom} from "./sessionQueries"
 import {toSidebarSession, type SidebarSession} from "./sessionRow"
 
-/** Whether the command palette is open. One palette per app. */
-export const commandPaletteOpenAtom = atom(false)
-
-const RESULTS = 8
 /** The search waits this long after the last key: it is a server request. */
 const DEBOUNCE_MS = 300
 const NO_PINS: ReadonlySet<string> = new Set()
-const NOBODY_WAITS = atom<string[]>([])
 const waitingIdsAtom = atom((get) => get(waitingSessionIdsQueryAtom).data ?? [])
 
 export type SessionSearch =
+    /** Nothing to show yet. */
     | {kind: "loading"}
     | {kind: "failed"; retrying: boolean; onRetry: () => void}
-    | {kind: "ready"; sessions: SidebarSession[]}
+    /** `word` is what these sessions match; `busy` while the ones for a newer word load. */
+    | {kind: "ready"; sessions: SidebarSession[]; word: string; busy: boolean}
 
-/** The latest sessions before anything is typed, then the matches. */
+/** The latest sessions before anything is typed, then the matches; of one agent, or of all. */
 export const useSessionSearch = (
     text: string,
-    {agentId = null, enabled}: {agentId?: string | null; enabled: boolean},
+    {agentId, limit, enabled}: {agentId?: string; limit: number; enabled: boolean},
 ): SessionSearch => {
     const projectId = useAtomValue(projectIdAtom)
     const field = text.trim()
-    const [search, setSearch] = useState("")
+    const [search, setSearch] = useState(field)
     useEffect(() => {
         const timer = setTimeout(() => setSearch(field), field ? DEBOUNCE_MS : 0)
         return () => clearTimeout(timer)
     }, [field])
 
     const query = useQuery({
-        queryKey: ["sidebar-session-search", projectId, agentId, search],
+        queryKey: ["sidebar-session-search", projectId, agentId, search, limit],
         queryFn: async ({signal}) => {
             const page = await querySessionsFlatPage({
                 projectId: projectId ?? "",
                 references: agentId ? [{id: agentId}] : undefined,
                 search: search || undefined,
                 includeArchived: false,
-                limit: RESULTS,
+                limit,
                 order: "descending",
                 abortSignal: signal,
             })
             if (!page) throw new Error("The session search did not answer")
-            return page.sessions
+            return {word: search, rows: page.sessions}
         },
         enabled: Boolean(projectId) && enabled,
+        // The last rows stay while the next ones load, in the same list only.
+        placeholderData: (last, lastQuery) =>
+            lastQuery?.queryKey[1] === projectId && lastQuery.queryKey[2] === agentId
+                ? last
+                : undefined,
         retry: false,
         staleTime: 30_000,
     })
-    const waitingIds = useAtomValue(enabled ? waitingIdsAtom : NOBODY_WAITS)
+    const waitingIds = useAtomValue(waitingIdsAtom)
     const sessions = useMemo(() => {
         const waiting = new Set(waitingIds)
-        return (query.data ?? []).flatMap(
+        return (query.data?.rows ?? []).flatMap(
             (row) => toSidebarSession(row, {pinned: NO_PINS, waiting}) ?? [],
         )
     }, [query.data, waitingIds])
 
     if (query.isError)
         return {kind: "failed", retrying: query.isFetching, onRetry: () => void query.refetch()}
-    if (!query.data || field !== search) return {kind: "loading"}
-    return {kind: "ready", sessions}
+    if (!query.data) return {kind: "loading"}
+    const {word} = query.data
+    return {kind: "ready", sessions, word, busy: word !== field}
 }

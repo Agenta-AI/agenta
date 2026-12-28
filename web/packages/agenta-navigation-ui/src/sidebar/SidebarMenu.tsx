@@ -10,23 +10,10 @@ import {
     type RefObject,
 } from "react"
 
-import {useT} from "@agenta/i18n"
-import commonCatalog from "@agenta/i18n/catalogs/common"
-import {
-    cn,
-    Popover,
-    PopoverAnchor,
-    PopoverContent,
-    PopoverTrigger,
-    Sheet,
-    SheetContent,
-    SheetTitle,
-    SheetTrigger,
-} from "@agenta/ui/ui"
-import {ArrowLeftIcon} from "@phosphor-icons/react"
+import {cn, Popover, PopoverAnchor, PopoverContent, PopoverTrigger} from "@agenta/ui/ui"
 
+import {BottomSheet} from "./BottomSheet"
 import {GlideArea} from "./GlideArea"
-import {SidebarIconButton} from "./SidebarIconButton"
 import {useSidebarView} from "./view"
 
 interface MenuContextValue {
@@ -170,7 +157,6 @@ export const SidebarMenu = ({
     returnFocus,
     children,
 }: SidebarMenuProps) => {
-    const t = useT(commonCatalog)
     const {surface, collapsed} = useSidebarView()
     const sheet = surface === "phone"
     const beside = collapsed && side === "right"
@@ -190,39 +176,19 @@ export const SidebarMenu = ({
 
     if (sheet)
         return (
-            <Sheet open={open} onOpenChange={onOpenChange}>
-                {trigger ? <SheetTrigger asChild>{trigger}</SheetTrigger> : null}
-                <SheetContent
-                    side="bottom"
-                    {...own}
-                    aria-describedby={undefined}
-                    onOpenAutoFocus={focusPanel}
-                    onCloseAutoFocus={onCloseAutoFocus}
-                    overlayClassName="z-50"
-                    className="ag-sb-sheet max-h-[70dvh] rounded-t-xl border-0 bg-popover"
-                >
-                    <span
-                        aria-hidden
-                        className="absolute left-1/2 top-2 h-1 w-8 -translate-x-1/2 rounded-round bg-border"
-                    />
-                    <div className="flex shrink-0 items-center gap-2 px-4 pb-2 pt-6">
-                        {onBack ? (
-                            <SidebarIconButton
-                                label={t("common.back")}
-                                onClick={onBack}
-                                className="-mr-1"
-                            >
-                                <ArrowLeftIcon />
-                            </SidebarIconButton>
-                        ) : null}
-                        <SheetTitle className="min-w-0 truncate text-subtitle">{title}</SheetTitle>
-                        {titleNote}
-                    </div>
-                    <div className="min-h-0 overflow-y-auto overscroll-contain px-2 pb-[calc(8px+env(safe-area-inset-bottom))]">
-                        {body}
-                    </div>
-                </SheetContent>
-            </Sheet>
+            <BottomSheet
+                {...own}
+                open={open}
+                onOpenChange={onOpenChange}
+                title={title}
+                titleNote={titleNote}
+                onBack={onBack}
+                trigger={trigger}
+                onOpenAutoFocus={focusPanel}
+                onCloseAutoFocus={onCloseAutoFocus}
+            >
+                {body}
+            </BottomSheet>
         )
     return (
         <Popover open={open} onOpenChange={onOpenChange}>

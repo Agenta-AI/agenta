@@ -2,7 +2,6 @@ import {useCallback, useEffect, useRef, useState} from "react"
 
 import {useT} from "@agenta/i18n"
 import sidebarCatalog from "@agenta/i18n/catalogs/sidebar"
-import {commandPaletteOpenAtom} from "@agenta/navigation/sidebar"
 import {SidebarShell, SidebarToaster} from "@agenta/navigation-ui/sidebar"
 import {useIsPhone} from "@agenta/ui/phone"
 import {Button, Sheet, SheetContent, SheetTitle, SheetTrigger} from "@agenta/ui/ui"
@@ -15,6 +14,7 @@ import {
     type SelectedSidebar,
 } from "../agent-sidebar/selectedSidebar"
 import {usePageAgentId} from "../agent-sidebar/useAgentSidebarSync"
+import {openSearchAtom} from "../search/searchWindow"
 import {liveChatOpenAtom} from "../support/crispChat"
 
 import {MenuIcon} from "./MenuIcon"
@@ -24,9 +24,15 @@ import {editSidebarOpenAtom} from "./sidebarSections"
 /** The drawer has no icon rail, also when the docked sidebar is closed to one. */
 const expandedAtom = atom(false)
 
-/** Windows that open from the sidebar and stand outside it: the drawer makes way for them. */
+/**
+ * Windows that open from the sidebar and stand outside it: the drawer makes way for them. The search
+ * over the builder's sessions stands over their list.
+ */
 const overlayOpenAtom = atom(
-    (get) => get(commandPaletteOpenAtom) || get(editSidebarOpenAtom) || get(liveChatOpenAtom),
+    (get) =>
+        get(openSearchAtom)?.scope === "everything" ||
+        get(editSidebarOpenAtom) ||
+        get(liveChatOpenAtom),
 )
 
 /** On a phone, the menu of an agent's page opens that agent's sidebar. */

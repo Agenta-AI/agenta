@@ -7,6 +7,7 @@ import {
     activeSessionFiltersAtomFamily,
     agentChatCountsAtom,
     closedSessionGroupsAtomFamily,
+    groupMark,
     groupSessions,
     headingZone,
     limitSessions,
@@ -26,6 +27,7 @@ import {
 import {atom, useAtomValue, useSetAtom} from "jotai"
 
 import type {SidebarPlace} from "./place"
+import {sessionHeadingIcon} from "./sessionHeadingIcon"
 import {sessionRowKey} from "./sessionKeys"
 import {sessionPath} from "./sessionPath"
 import {SIDEBAR_FEATURES} from "./sidebarFeatures"
@@ -84,8 +86,8 @@ export const useSessionSection = ({
     if (!dragging && list !== latest) setList(latest)
 
     // The agents' order is a request of its own: only headings of agents need it.
-    const byAgent = list.kind !== "off" && filters.groupBy === "agent"
-    const counts = useAtomValue(byAgent ? agentChatCountsAtom : NO_COUNTS)
+    const byAgent = filters.groupBy === "agent"
+    const counts = useAtomValue(byAgent && list.kind !== "off" ? agentChatCountsAtom : NO_COUNTS)
 
     const sessions = list.kind === "ready" ? list.sessions : undefined
     const agentIds = useMemo(
@@ -102,7 +104,7 @@ export const useSessionSection = ({
 
     const groups = useMemo(() => {
         if (!sessions) return NO_GROUPS
-        const all = groupSessions(sessions, filters.groupBy, Date.now(), {
+        const all = groupSessions(sessions, filters, Date.now(), {
             compareAgents: (a, b) =>
                 (counts.get(b) ?? 0) - (counts.get(a) ?? 0) || nameOf(a).localeCompare(nameOf(b)),
             manual: orders,
@@ -112,7 +114,7 @@ export const useSessionSection = ({
                 ? {...group, sessions: limitSessions(group.sessions, AGENT_SESSIONS, openId)}
                 : group,
         )
-    }, [counts, filters.groupBy, nameOf, openId, orders, sessions])
+    }, [counts, filters, nameOf, openId, orders, sessions])
     const placed = useMemo(
         () => new Set(groups.flatMap((group) => orders(sessionZone(group) ?? ""))),
         [groups, orders],
@@ -135,6 +137,8 @@ export const useSessionSection = ({
             return {
                 key,
                 title,
+                icon: byAgent ? sessionHeadingIcon(heading) : null,
+                mark: groupMark(group.sessions),
                 open: !closed.includes(key),
                 onToggle: () => toggleGroup(key),
                 ...(heading.kind === "agent" ? headingActions?.(heading.agentId, title) : null),
@@ -163,7 +167,18 @@ export const useSessionSection = ({
                 }),
             }
         },
-        [closed, headingActions, headingText, projectURL, rowsOf, t, toggle, toggleGroup, verbsOf],
+        [
+            byAgent,
+            closed,
+            headingActions,
+            headingText,
+            projectURL,
+            rowsOf,
+            t,
+            toggle,
+            toggleGroup,
+            verbsOf,
+        ],
     )
 
     // Apart from the state, which a poll makes again: the same rows draw nothing.
@@ -174,7 +189,7 @@ export const useSessionSection = ({
             case "off":
                 return null
             case "loading":
-                return {kind: "loading"}
+                return {kind: "loading", icons: byAgent}
             case "failed":
                 return {
                     kind: "failed",
@@ -188,6 +203,8 @@ export const useSessionSection = ({
                     shown.unshift({
                         key: PINNED_KEY,
                         title: t("sidebar.heading.pinned"),
+                        icon: byAgent ? sessionHeadingIcon({kind: "pinned"}) : null,
+                        mark: null,
                         open: !closed.includes(PINNED_KEY),
                         onToggle: () => toggleGroup(PINNED_KEY),
                         rows: [],
@@ -240,6 +257,7 @@ export const useSessionSection = ({
         }
     }, [
         active,
+        byAgent,
         closed,
         filters,
         list,

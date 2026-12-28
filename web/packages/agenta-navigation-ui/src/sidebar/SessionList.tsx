@@ -32,16 +32,9 @@ const toBranches = (rows: readonly SidebarSessionItem[]): SidebarSessionItem[][]
     return branches
 }
 
-/** New session, the list's own control where this heading is on top, then the way in. */
+/** The list's own control where this heading is on top, the way in, then New session at the edge. */
 const GroupActions = ({group}: {group: SidebarListGroup}) => (
     <>
-        {group.add ? (
-            <SidebarIconButton label={group.add.label} tooltip={false} asChild>
-                <Link href={group.add.link} prefetch={false} onClick={group.add.onClick}>
-                    <PlusIcon />
-                </Link>
-            </SidebarIconButton>
-        ) : null}
         <ListActionSlot />
         {group.enter ? (
             <SidebarIconButton
@@ -50,6 +43,18 @@ const GroupActions = ({group}: {group: SidebarListGroup}) => (
                 onClick={group.enter.onClick}
             >
                 <ArrowsOutLineVerticalIcon />
+            </SidebarIconButton>
+        ) : null}
+        {group.add ? (
+            <SidebarIconButton
+                label={group.add.label}
+                tooltip={false}
+                className="ag-sb-edge"
+                asChild
+            >
+                <Link href={group.add.link} prefetch={false} onClick={group.add.onClick}>
+                    <PlusIcon />
+                </Link>
             </SidebarIconButton>
         ) : null}
     </>
@@ -90,6 +95,8 @@ const SessionGroup = ({group, selectedKey}: {group: SidebarListGroup; selectedKe
         <div {...dragAttributes(group.drag)} className="ag-sb-group" data-open={open}>
             <Heading
                 title={group.title}
+                icon={group.icon}
+                mark={group.mark}
                 open={open}
                 onToggle={group.onToggle}
                 actions={<GroupActions group={group} />}
@@ -159,7 +166,7 @@ const ListBody = ({
 }) => {
     switch (state.kind) {
         case "loading":
-            return <LoadingList />
+            return <LoadingList icons={state.icons} />
         case "empty":
             return null
         case "no-match":

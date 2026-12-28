@@ -19,7 +19,7 @@ import {
     BroadcastIcon,
     ChartLineIcon,
     ChatsIcon,
-    LightningIcon,
+    ClockClockwiseIcon,
     PlusIcon,
     SlidersHorizontalIcon,
 } from "@phosphor-icons/react"
@@ -125,7 +125,11 @@ export const createAgentScope = (
                     t("sidebar.page.configuration"),
                     <SlidersHorizontalIcon size={16} />,
                 ),
-                page("automations", t("sidebar.page.automations"), <LightningIcon size={16} />),
+                page(
+                    "automations",
+                    t("sidebar.page.automations"),
+                    <ClockClockwiseIcon size={16} />,
+                ),
                 page("channels", t("sidebar.page.channels"), <BroadcastIcon size={16} />),
                 page("analytics", t("sidebar.page.analytics"), <ChartLineIcon size={16} />),
             ]

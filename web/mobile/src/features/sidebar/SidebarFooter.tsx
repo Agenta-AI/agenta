@@ -37,15 +37,30 @@ const Version = () => {
     )
 }
 
-/** Live chat, then Help: at the end of the Settings row, or one over the other on the rail. */
+/**
+ * Help and Live chat. At the end of a row Help shows on hover, in the place of the version, and
+ * Live chat holds the edge. On the rail both always show, Live chat first.
+ */
 const SupportButtons = ({projectId}: {projectId: string}) => {
     const {collapsed} = useSidebarView()
-    const liveChat = useLiveChatEnabled(SIDEBAR_FEATURES.liveChat ? projectId : "")
+    const liveChatOn = useLiveChatEnabled(SIDEBAR_FEATURES.liveChat ? projectId : "")
+    const liveChat = SIDEBAR_FEATURES.liveChat && liveChatOn ? <LiveChatButton /> : null
+    if (collapsed)
+        return (
+            <>
+                {liveChat}
+                {SIDEBAR_FEATURES.help ? <HelpMenu side="right" /> : null}
+            </>
+        )
     return (
-        <>
-            {SIDEBAR_FEATURES.liveChat && liveChat ? <LiveChatButton /> : null}
-            {SIDEBAR_FEATURES.help ? <HelpMenu side={collapsed ? "right" : "top"} /> : null}
-        </>
+        <span data-own-hover="" className="ag-sb-support">
+            {SIDEBAR_FEATURES.help ? (
+                <span className="ag-sb-help">
+                    <HelpMenu side="top" />
+                </span>
+            ) : null}
+            {liveChat}
+        </span>
     )
 }
 
@@ -92,20 +107,16 @@ export const SidebarFooter = ({place}: {place: SidebarPlace}) => {
         icon: <GearIcon size={16} />,
         link: `${projectURL}/settings`,
         suffix: SIDEBAR_FEATURES.version ? <Version /> : undefined,
-        trailing: (
-            <span data-own-hover="" className="flex gap-1">
-                <SupportButtons projectId={projectId} />
-            </span>
-        ),
+        trailing: <SupportButtons projectId={projectId} />,
     }
     const inviteRow = invite ? <PageRow page={invite} current={false} /> : null
     if (collapsed)
         return (
             <GlideArea className="ag-sb-list shrink-0 py-2">
-                <RailProjectButton place={place} />
                 {inviteRow}
                 <SupportButtons projectId={projectId} />
                 <PageRow page={settings} current={false} />
+                <RailProjectButton place={place} />
             </GlideArea>
         )
     return (
@@ -126,12 +137,12 @@ export const SettingsFooter = ({place}: {place: SidebarPlace}) => {
     if (collapsed)
         return (
             <div className="ag-sb-list shrink-0 py-2">
-                <RailProjectButton place={place} />
                 <SupportButtons projectId={place.projectId} />
+                <RailProjectButton place={place} />
             </div>
         )
     return (
-        <div className="ag-sb-foot flex shrink-0 items-center gap-1 py-2 pl-2 pr-2.5">
+        <div className="ag-sb-foot ag-sb-foot-line flex shrink-0 items-center gap-1 py-2 pl-2 pr-2.5">
             <div className="min-w-0 flex-1">
                 <ProjectMenu
                     place={place}

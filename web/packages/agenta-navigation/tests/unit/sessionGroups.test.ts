@@ -32,7 +32,7 @@ describe("groupSessions", () => {
             session("today"),
             session("pin", {pinned: true, activityAt: daysAgo(9)}),
         ]
-        expect(shape(groupSessions(rows, "date", NOW))).toEqual([
+        expect(shape(groupSessions(rows, {groupBy: "date", type: "all"}, NOW))).toEqual([
             ["pinned", ["pin"]],
             ["date:today", ["today"]],
             ["date:yesterday", ["yesterday"]],
@@ -45,12 +45,14 @@ describe("groupSessions", () => {
             session("child", {parentId: "root"}),
             session("root", {activityAt: daysAgo(3)}),
         ]
-        expect(shape(groupSessions(rows, "date", NOW))).toEqual([["date:today", ["child", "root"]]])
+        expect(shape(groupSessions(rows, {groupBy: "date", type: "all"}, NOW))).toEqual([
+            ["date:today", ["child", "root"]],
+        ])
     })
 
     it("orders the agents as the person arranged them; an agent never arranged comes last", () => {
         const rows = ["new", "a", "b"].map((agentId) => session(agentId, {agentId}))
-        const groups = groupSessions(rows, "agent", NOW, {
+        const groups = groupSessions(rows, {groupBy: "agent", type: "all"}, NOW, {
             compareAgents: () => 0,
             manual: (zone) => (zone === "session-groups:agent" ? ["agent:b", "agent:a"] : []),
         })

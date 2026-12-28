@@ -45,14 +45,24 @@ export const toSidebarSession = (
     }
 }
 
-/** The one state a row marks; null marks nothing. Waiting ranks first: a person must act. */
-export type SessionMark = "waiting" | "running" | "live" | "archived"
+/** What a row marks. */
+export type SessionMark = "waiting" | "running" | "archived" | "automation" | "live"
 
+/** The one mark of a row; null marks nothing. Waiting ranks first: a person must act. */
 export const sessionMark = (
-    session: Pick<SidebarSession, "waiting" | "running" | "alive" | "archived">,
+    session: Pick<SidebarSession, "waiting" | "running" | "alive" | "archived" | "automation">,
 ): SessionMark | null => {
     if (session.waiting) return "waiting"
     if (session.running) return "running"
     if (session.archived) return "archived"
+    if (session.automation) return "automation"
     return session.alive ? "live" : null
+}
+
+/** What a closed heading says of the sessions under it: only what a person may have to act on. */
+export const groupMark = (
+    sessions: readonly Pick<SidebarSession, "waiting" | "running">[],
+): SessionMark | null => {
+    if (sessions.some((session) => session.waiting)) return "waiting"
+    return sessions.some((session) => session.running) ? "running" : null
 }

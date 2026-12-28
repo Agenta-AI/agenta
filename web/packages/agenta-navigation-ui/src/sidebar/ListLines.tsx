@@ -43,13 +43,16 @@ const FIRST_LOAD = [
 ]
 
 /** A list on its way, in the shape of the list: headings and rows of their real height. */
-export const LoadingList = () => {
+export const LoadingList = ({icons}: {icons: boolean}) => {
     const t = useT(sidebarCatalog)
     return (
         <div role="status" aria-label={t("sidebar.loading")} className="ag-sb-wait">
             {FIRST_LOAD.map((group) => (
                 <div key={group.heading} className="ag-sb-group">
-                    <div className="mx-4 mb-0.5 flex h-[var(--sb-row)] items-center">
+                    <div className="mx-4 mb-0.5 flex h-[var(--sb-row)] items-center gap-2">
+                        {icons ? (
+                            <SkeletonBlock active className="size-4 shrink-0 rounded-sm" />
+                        ) : null}
                         <SkeletonBlock active className={cn("h-2 rounded-xs", group.heading)} />
                     </div>
                     <LoadingRows widths={group.rows} />

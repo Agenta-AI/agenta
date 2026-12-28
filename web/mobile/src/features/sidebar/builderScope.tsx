@@ -106,11 +106,7 @@ export const createBuilderScope = (workspaceId: string, projectId: string): Side
             ],
             [builderId, t],
         )
-        const button = useMemo(
-            () =>
-                SIDEBAR_FEATURES.builderSearch ? <SearchButton projectURL={projectURL} /> : null,
-            [],
-        )
+        const button = useMemo(() => (SIDEBAR_FEATURES.builderSearch ? <SearchButton /> : null), [])
         const sessions = useSessionSection({
             place,
             scope: builderId ? agentSessionsScope(builderId) : NO_BUILDER,

@@ -8,9 +8,9 @@ import {PANE_FEATURES} from "../agent-layout/paneFeatures"
 import {useAgentSidebarSync} from "../agent-sidebar/useAgentSidebarSync"
 import {useCanonicalProjectRoute} from "../context/useCanonicalProjectRoute"
 import {RegistrationOfferGate} from "../onboarding/RegistrationOfferGate"
+import {SearchHost} from "../search/SearchHost"
 
 import {useTrackLastNonSettingsPath} from "./lastNonSettingsPath"
-import {MobileCommandPalette} from "./MobileCommandPalette"
 import {NavRail} from "./NavRail"
 import {useTrackLastMainRailPath} from "./railScope"
 import {editSidebarOpenAtom} from "./sidebarSections"
@@ -52,7 +52,7 @@ export const AppShell = ({
                 {/* The right pane's slot (LAYOUT-04): any page or component fills it with <RightPane>. */}
                 <RightPaneHost features={PANE_FEATURES.rightPane}>{children}</RightPaneHost>
             </main>
-            <MobileCommandPalette projectURL={`/w/${workspaceId}/p/${projectId}`} />
+            <SearchHost projectURL={`/w/${workspaceId}/p/${projectId}`} />
             <RegistrationOfferGate projectId={projectId} />
             {editSidebarUsed ? (
                 <EditSidebarDialog projectURL={`/w/${workspaceId}/p/${projectId}`} />

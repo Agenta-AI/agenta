@@ -13,28 +13,27 @@ import {
     ArrowBendDownRightIcon,
     ArrowCounterClockwiseIcon,
     CaretRightIcon,
-    ClockIcon,
-    PulseIcon,
-    RobotIcon,
-    RowsIcon,
-    SquaresFourIcon,
 } from "@phosphor-icons/react"
 import {useAtomValue, useSetAtom} from "jotai"
 
-import {useChoiceLabels, useChoices, type Choice, type Option} from "./filterChoices"
-import {
-    MENU_SEARCH_FROM,
-    MenuBack,
-    MenuFailure,
-    MenuItem,
-    MenuLoading,
-    MenuNote,
-    MenuScroll,
-    MenuSearch,
-    MenuSeparator,
-} from "./menuParts"
+import {CHOICE_ICON, useChoiceLabels, useChoices, type Choice, type Option} from "./filterChoices"
+import {MenuBack, MenuFailure, MenuItem, MenuLoading, MenuScroll, MenuSeparator} from "./menuParts"
 import {MenuPanel, useSidebarMenu} from "./SidebarMenu"
-import {matchesText, type SwitchState} from "./SwitchMenu"
+import type {SwitchState} from "./SwitchMenu"
+
+/** A longer list of agents scrolls under "All agents". */
+const AGENTS_IN_VIEW = 7
+
+/** A letter goes to the next name that starts with it. */
+const moveToLetter = (event: KeyboardEvent<HTMLElement>) => {
+    if (event.key.length !== 1 || event.metaKey || event.ctrlKey || event.altKey) return
+    const items = [...event.currentTarget.querySelectorAll<HTMLElement>("[aria-checked]")]
+    const at = items.findIndex((item) => item === document.activeElement)
+    const letter = event.key.toLocaleLowerCase()
+    ;[...items.slice(at + 1), ...items.slice(0, at + 1)]
+        .find((item) => item.textContent?.trim().toLocaleLowerCase().startsWith(letter))
+        ?.focus()
+}
 
 const FilterOptions = ({
     label,
@@ -50,45 +49,31 @@ const FilterOptions = ({
     agents?: SwitchState
     onBack: () => void
 }) => {
-    const t = useT(sidebarCatalog)
-    const {sheet} = useSidebarMenu()
-    const [search, setSearch] = useState("")
-    const long = options.length > MENU_SEARCH_FROM
-    const shown = long ? options.filter((option) => matchesText(option.label, search)) : options
-    const onKeyDown = (event: KeyboardEvent) => {
-        if (event.key !== "ArrowLeft" || event.target instanceof HTMLInputElement) return
+    const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+        if (event.key !== "ArrowLeft") return moveToLetter(event)
         event.preventDefault()
         onBack()
     }
+    const row = (option: Option) => (
+        <MenuItem
+            key={option.key}
+            icon={option.icon}
+            label={option.label}
+            checked={option.checked}
+            role={many ? "menuitemcheckbox" : "menuitemradio"}
+            keepOpen
+            onSelect={option.onSelect}
+        />
+    )
+    const [all, ...rest] = options
+    const long = many && rest.length > AGENTS_IN_VIEW
     return (
         <div onKeyDown={onKeyDown}>
             <MenuPanel label={label} className="ag-sb-slide-end">
-                {long ? (
-                    <MenuSearch
-                        label={t("sidebar.search")}
-                        value={search}
-                        onChange={setSearch}
-                        onEnter={() => shown[0]?.onSelect()}
-                    />
-                ) : null}
                 <MenuBack label={label} onBack={onBack} />
-                <MenuScroll long={long}>
-                    {shown.map((option) => (
-                        <MenuItem
-                            key={option.key}
-                            icon={sheet ? null : <span aria-hidden className="size-4 shrink-0" />}
-                            label={option.label}
-                            checked={option.checked}
-                            role={many ? "menuitemcheckbox" : "menuitemradio"}
-                            keepOpen
-                            onSelect={option.onSelect}
-                        />
-                    ))}
-                </MenuScroll>
-                {shown.length ? null : (
-                    <MenuNote>{t("sidebar.noAgentMatch", {search: search.trim()})}</MenuNote>
-                )}
-                {agents?.kind === "loading" ? <MenuLoading /> : null}
+                {all ? row(all) : null}
+                <MenuScroll long={long}>{rest.map(row)}</MenuScroll>
+                {agents?.kind === "loading" ? <MenuLoading lead="tile" /> : null}
                 {agents?.kind === "failed" ? <MenuFailure {...agents} /> : null}
             </MenuPanel>
         </div>
@@ -159,9 +144,9 @@ export const FilterPanel = ({
             />
         )
 
-    const choiceRow = (key: Choice, icon: ReactNode) => (
+    const choiceRow = (key: Choice) => (
         <MenuItem
-            icon={icon}
+            icon={CHOICE_ICON[key]}
             label={labels[key]}
             keepOpen
             className="ag-sb-choice"
@@ -192,14 +177,14 @@ export const FilterPanel = ({
             >
                 {main ? (
                     <>
-                        {choiceRow("groupBy", <RowsIcon size={16} />)}
+                        {choiceRow("groupBy")}
                         <MenuSeparator />
                     </>
                 ) : null}
-                {choiceRow("type", <SquaresFourIcon size={16} />)}
-                {main ? choiceRow("agentIds", <RobotIcon size={16} />) : null}
-                {choiceRow("status", <PulseIcon size={16} />)}
-                {choiceRow("activity", <ClockIcon size={16} />)}
+                {choiceRow("type")}
+                {main ? choiceRow("agentIds") : null}
+                {choiceRow("status")}
+                {choiceRow("activity")}
                 <SwitchRow
                     icon={<ArchiveIcon size={16} />}
                     label={t("sidebar.filter.onlyArchived")}

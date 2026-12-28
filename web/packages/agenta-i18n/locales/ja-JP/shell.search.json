@@ -1,0 +1,17 @@
+{
+    "title": "検索",
+    "placeholder": "セッション、エージェント、ページを検索…",
+    "builderNone": "「{{search}}」に一致する Builder のセッションはありません。",
+    "everything": "すべてを検索",
+    "everythingFor": "「{{search}}」をすべてから検索",
+    "nothingMatches": "「{{search}}」に一致するものはありません。",
+    "searching": "検索中…",
+    "move": "移動",
+    "open": "開く",
+    "close": "閉じる",
+    "groupPages": "ページ",
+    "groupPrompts": "プロンプト",
+    "groupEvaluators": "評価器",
+    "groupCreate": "作成",
+    "goTo": "{{page}} に移動"
+}

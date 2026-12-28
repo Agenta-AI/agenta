@@ -1,15 +1,14 @@
 // @vitest-environment jsdom
 import {act} from "react"
 
-import type {CommandPaletteGroup} from "@agenta/navigation-ui"
+import type {SearchGroup} from "@agenta/navigation-ui/sidebar"
 import {activeUserIdAtom} from "@agenta/shared/state"
 import {createStore, Provider, type PrimitiveAtom} from "jotai"
 import {createRoot, type Root} from "react-dom/client"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 
-const {betaAtom, openAtom, reads} = vi.hoisted(() => ({
+const {betaAtom, reads} = vi.hoisted(() => ({
     betaAtom: {current: null as PrimitiveAtom<boolean> | null},
-    openAtom: {current: null as PrimitiveAtom<boolean> | null},
     reads: {prompts: 0, evaluators: 0},
 }))
 
@@ -18,16 +17,6 @@ vi.mock("@agenta/shared/state", async (importOriginal) => {
     const {atom: makeAtom} = await import("jotai")
     betaAtom.current = makeAtom(false)
     return {...original, betaDeveloperModeActiveAtom: betaAtom.current}
-})
-vi.mock("@agenta/navigation/sidebar", async (importOriginal) => {
-    const original = await importOriginal<Record<string, unknown>>()
-    const {atom: makeAtom} = await import("jotai")
-    openAtom.current = makeAtom(false)
-    return {
-        ...original,
-        commandPaletteOpenAtom: openAtom.current,
-        useSessionSearch: () => ({kind: "ready", sessions: []}),
-    }
 })
 vi.mock("@agenta/entities/workflow", async (importOriginal) => {
     const original = await importOriginal<Record<string, unknown>>()
@@ -52,29 +41,28 @@ vi.mock("@/features/settings/settingsTabs", () => ({
     useMobileSettingsAccess: () => ({}),
 }))
 
-import {useCommandPaletteGroups} from "@/features/nav/useCommandPaletteGroups"
+import {useEverythingGroups} from "@/features/search/useEverythingGroups"
 ;(globalThis as typeof globalThis & {IS_REACT_ACT_ENVIRONMENT: boolean}).IS_REACT_ACT_ENVIRONMENT =
     true
 
 const P = "/w/ws-1/p/proj-1"
 
-describe("the command palette in beta developer mode", () => {
+describe("the search for everything in beta developer mode", () => {
     let root: Root
     let host: HTMLDivElement
     let store: ReturnType<typeof createStore>
-    let groups: CommandPaletteGroup[] = []
+    let groups: SearchGroup[] = []
 
-    const Probe = ({query}: {query: string}) => {
-        groups = useCommandPaletteGroups(P, query).groups
+    const Probe = ({on, word}: {on: boolean; word: string}) => {
+        groups = useEverythingGroups(P, word, on)
         return null
     }
-    const render = (beta: boolean, open: boolean, query: string) => {
+    const render = (beta: boolean, on: boolean, word: string) => {
         store.set(betaAtom.current!, beta)
-        store.set(openAtom.current!, open)
         act(() =>
             root.render(
                 <Provider store={store}>
-                    <Probe query={query} />
+                    <Probe on={on} word={word} />
                 </Provider>,
             ),
         )
@@ -115,7 +103,7 @@ describe("the command palette in beta developer mode", () => {
         )
     })
 
-    it("loads the prompt apps and evaluators only once the palette is open with a query", () => {
+    it("loads the prompt apps and evaluators only for a word in the open search", () => {
         render(true, false, "capital")
         render(true, true, "")
         expect(reads).toEqual({prompts: 0, evaluators: 0})
@@ -123,13 +111,14 @@ describe("the command palette in beta developer mode", () => {
 
     it("without beta developer mode it lists no developer page, prompt app or evaluator", () => {
         const {keys, byKey} = render(false, true, "")
-        expect(keys).toEqual(["sessions", "agents", "pages", "settings", "actions"])
+        expect(keys).toEqual(["agents", "prompts", "evaluators", "pages", "create"])
         expect(byKey.pages.map((entry) => entry.label)).toEqual([
             "Go to Home",
+            "Go to Builder",
             "Go to Agents",
+            "Go to Sessions",
             "Go to Automations",
             "Go to Skills",
-            "Go to Sessions",
             "Go to Templates",
             "Go to Settings",
         ])

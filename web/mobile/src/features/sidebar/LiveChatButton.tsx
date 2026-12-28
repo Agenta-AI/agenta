@@ -60,7 +60,7 @@ export const LiveChatButton = () => {
             aria-pressed={open}
             onClick={toggleLiveChat}
             className={cn(
-                "aria-pressed:bg-secondary aria-pressed:text-foreground",
+                "ag-sb-edge aria-pressed:bg-secondary aria-pressed:text-foreground",
                 collapsed && "ag-sb-rail-button",
                 waiting &&
                     "w-auto min-w-6 gap-1 bg-secondary px-1.5 text-caption tabular-nums text-foreground",
