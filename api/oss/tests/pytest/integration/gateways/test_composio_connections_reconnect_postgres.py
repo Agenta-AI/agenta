@@ -386,7 +386,7 @@ async def test_a_new_trigger_id_never_overwrites_an_edited_automation(
                 data=read.data,
                 flags=read.flags,
             ),
-            refuse_if_stopped=True,
+            unless_stopped_since=read,
         )
 
     assert not await dao.replace_trigger_id(
@@ -457,3 +457,64 @@ async def test_the_account_of_a_trigger_stays_out_of_meta_and_survives_edits(
     assert moved.meta == {"team": "dev"}
     shared = await _edit(trigger_id="ti_shared")
     assert shared.provider_account_id is None
+
+
+async def test_a_late_start_does_not_undo_a_second_stop(connections_scope):
+    project_id = connections_scope["project_id"]
+    user_id = connections_scope["user_id"]
+    connection = await _insert(
+        ConnectionsDAO(),
+        project_id=project_id,
+        user_id=user_id,
+        slug="late-start",
+        data={"connected_account_id": "ca_a", PROVIDER_PROJECT_ID_KEY: "pr_org_1"},
+        flags={"is_active": True, "is_valid": True},
+    )
+    dao = TriggersDAO(engine=get_transactions_engine())
+    created = await dao.create_subscription(
+        project_id=project_id,
+        user_id=user_id,
+        subscription=TriggerSubscriptionCreate(
+            connection_id=connection.id,
+            data=TriggerSubscriptionData(event_key="GMAIL_NEW_MESSAGE"),
+            flags=TriggerSubscriptionFlags(is_active=False),
+        ),
+        trigger_id="ti_late",
+        principal=any_principal(),
+        artifact_id=None,
+    )
+
+    async def _write(is_active, **arguments):
+        return await dao.edit_subscription(
+            project_id=project_id,
+            user_id=user_id,
+            subscription=TriggerSubscriptionEdit(
+                id=created.id,
+                connection_id=created.connection_id,
+                data=created.data,
+                flags=TriggerSubscriptionFlags(is_active=is_active),
+            ),
+            **arguments,
+        )
+
+    async def _read():
+        return await dao.fetch_subscription(
+            project_id=project_id, subscription_id=created.id
+        )
+
+    # A start reads the paused row and waits for Composio. Somebody presses stop again.
+    # The second stop changes no flag, and it still wins.
+    for _ in range(2):
+        read = await _read()
+        assert read.flags.is_active is False
+        await _write(False)
+        with pytest.raises(SubscriptionBusyError):
+            await _write(True, unless_stopped_since=read)
+        assert (await _read()).flags.is_active is False
+
+    # A start with no stop in between, and a pause after a stop, go on.
+    read = await _read()
+    assert (await _write(True, unless_stopped_since=read)).flags.is_active is True
+    read = await _read()
+    await _write(False)
+    assert (await _write(False, unless_stopped_since=read)).flags.is_active is False

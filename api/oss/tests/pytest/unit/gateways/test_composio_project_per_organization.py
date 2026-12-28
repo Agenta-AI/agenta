@@ -2104,6 +2104,7 @@ async def test_lifespan_marks_connections_or_registers_shared_webhook(
     )
     monkeypatch.setattr(routers, "check_for_new_core_migrations", AsyncMock())
     monkeypatch.setattr(routers, "check_for_new_tracing_migrations", AsyncMock())
+    monkeypatch.setattr(routers, "check_data_keys", AsyncMock())
     monkeypatch.setattr(routers, "warn_deprecated_env_vars", lambda: None)
     monkeypatch.setattr(routers, "validate_required_env_vars", lambda: None)
     monkeypatch.setattr(routers, "validate_platform_runtime_key", lambda: None)
@@ -2500,7 +2501,7 @@ async def test_a_change_that_ends_after_a_stop_does_not_undo_it(
             )
 
     written = automation.dao.edit_subscription.await_args.kwargs
-    assert written["refuse_if_stopped"] is True
+    assert written["unless_stopped_since"] is automation.stored
     if new_trigger == "ti_new":
         deleted = automation.adapter.delete_subscription.await_args.kwargs
         assert deleted["trigger_id"] == "ti_new"
@@ -2573,12 +2574,17 @@ async def test_a_webhook_at_another_address_refuses_a_setup_and_verifies_events(
     # An event that arrives through the older address is still verified.
     assert await resolver.resolve(organization_id=ORG_A) == "whsec"
 
-    # The corrected webhook is seen at once, then served from the cache.
     ensure.return_value = _at(f"{base}{ORG_A}/")
+    assert await resolver.resolve(organization_id=ORG_A, for_setup=True) == "whsec"
+    # Changed again at Composio. A setup asks every time, so the next one is refused; an
+    # event is verified from the cache.
+    ensure.return_value = _at(f"https://old.example.org/events/{ORG_A}/")
+    with pytest.raises(WebhookAddressError):
+        await resolver.resolve(organization_id=ORG_A, for_setup=True)
     ensure.reset_mock()
-    for _ in range(2):
-        assert await resolver.resolve(organization_id=ORG_A, for_setup=True) == "whsec"
-    ensure.assert_awaited_once()
+    assert await resolver.resolve(organization_id=ORG_A) == "whsec"
+    ensure.assert_not_awaited()
+    assert not [value for value in cache.values() if "whsec" in value]
     crypting._get_fernet.cache_clear()
 
 

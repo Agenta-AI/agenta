@@ -13,7 +13,7 @@ import sqlalchemy.exc
 from pydantic import ValidationError
 from sqlalchemy.dialects import postgresql
 
-from oss.src.core.secrets.context import get_data_encryption_key
+from oss.src.core.secrets.context import get_crypt_key
 from oss.src.core.secrets.dtos import (
     CreateSecretDTO,
     PublicSecretResponseDTO,
@@ -67,6 +67,9 @@ _KNOWN_SECRETS_DAO_METHODS = frozenset(
         "delete_sign_ins",
         "has_personal_sign_ins",
         "load_effective",
+        # These two only open rows that another method read.
+        "open_effective",
+        "open_rows",
         "set_availability",
         "list_organization_project_ids",
         "get_platform_secret",
@@ -278,11 +281,11 @@ async def test_vault_service_platform_methods_set_encryption_key_and_delegate():
     expected = {"project_id": "prj_123", "api_key": SENTINEL_KEY}
 
     async def _fake_get(*, organization_id, kind):
-        seen_keys.append(("get", organization_id, kind, get_data_encryption_key()))
+        seen_keys.append(("get", organization_id, kind, get_crypt_key()))
         return expected
 
     async def _fake_create_once(*, organization_id, kind, create):
-        seen_keys.append(("create", organization_id, kind, get_data_encryption_key()))
+        seen_keys.append(("create", organization_id, kind, get_crypt_key()))
         return await create()
 
     dao = SimpleNamespace(
@@ -304,8 +307,8 @@ async def test_vault_service_platform_methods_set_encryption_key_and_delegate():
     )
     assert created == expected
     assert seen_keys == [
-        ("get", org_id, SecretKind.COMPOSIO_PROJECT, service._data_encryption_key),
-        ("create", org_id, SecretKind.COMPOSIO_PROJECT, service._data_encryption_key),
+        ("get", org_id, SecretKind.COMPOSIO_PROJECT, service._crypt_key),
+        ("create", org_id, SecretKind.COMPOSIO_PROJECT, service._crypt_key),
     ]
 
 
@@ -328,7 +331,7 @@ def test_every_secrets_dao_public_method_is_accounted_for():
     )
 
 
-def test_migration_oss000000075_downgrade_refuses_when_rows_exist(monkeypatch):
+def test_migration_oss000000078_downgrade_refuses_when_rows_exist(monkeypatch):
     migration_path = (
         Path(__file__).resolve().parents[4]
         / "databases"
@@ -336,14 +339,14 @@ def test_migration_oss000000075_downgrade_refuses_when_rows_exist(monkeypatch):
         / "migrations"
         / "core_oss"
         / "versions"
-        / "oss000000075_add_composio_project_secret_kind.py"
+        / "oss000000078_add_composio_project_secret_kind.py"
     )
-    spec = importlib.util.spec_from_file_location("_oss000000075", migration_path)
+    spec = importlib.util.spec_from_file_location("_oss000000078", migration_path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
 
-    assert module.revision == "oss000000075"
-    assert module.down_revision == "oss000000074"
+    assert module.revision == "oss000000078"
+    assert module.down_revision == "oss000000077"
 
     class _Result:
         def __init__(self, row):
@@ -387,8 +390,14 @@ def test_only_known_modules_name_the_secrets_table():
         "oss/src/dbs/postgres/account_choices/dao.py",
         "oss/src/dbs/postgres/gateways/tenancy.py",
         "oss/src/dbs/postgres/secrets/dao.py",
+        # The command that replaces data keys moves the rows of every kind, and says so in
+        # `test_platform_secret_data_keys.py`.
+        "oss/src/dbs/postgres/secrets/data_key_replacement.py",
+        # Asks only if there are rows.
+        "oss/src/dbs/postgres/secrets/data_keys.py",
         "oss/src/dbs/postgres/secrets/dbes.py",
         "oss/src/dbs/postgres/secrets/mappings.py",
+        "oss/src/dbs/postgres/webhooks/dao.py",
     }
 
 

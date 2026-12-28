@@ -32,7 +32,7 @@ from oss.src.core.gateway.providers.composio.client import composio_http_client
 from oss.src.core.gateway.providers.composio.errors import composio_log_reason
 from oss.src.core.gateway.scope import ProviderScope, ProviderScopeRefused
 from oss.src.core.secrets.enums import SecretKind
-from oss.src.core.secrets.types import SecretStorageError
+from oss.src.core.secrets.types import SecretsError
 from oss.src.utils.logging import get_module_logger
 
 if TYPE_CHECKING:
@@ -292,7 +292,7 @@ class ComposioProjects:
                 organization_id=organization_id,
                 kind=SecretKind.COMPOSIO_PROJECT,
             )
-        except SecretStorageError:
+        except SecretsError:
             raise ComposioProjectSetupError(
                 "the Composio project store failed"
             ) from None
@@ -451,7 +451,7 @@ class ComposioProjects:
                     organization_id=str(organization_id),
                     provider_project_id=created_project_id,
                 )
-            if isinstance(e, SecretStorageError):
+            if isinstance(e, SecretsError):
                 raise ComposioProjectSetupError(
                     "the Composio project store failed"
                 ) from None

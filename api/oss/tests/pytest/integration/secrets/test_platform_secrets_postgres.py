@@ -8,19 +8,20 @@ import pytest
 from sqlalchemy import text
 
 from oss.src.core.gateways.policy.types import SecretInvalidError
-from oss.src.core.secrets.context import set_data_encryption_key
+from oss.src.core.secrets.context import set_crypt_key
 from oss.src.core.secrets.dtos import SecretOwner, UpdateSecretDTO
 from oss.src.core.secrets.enums import (
     SecretAvailability,
     SecretKind,
     SecretOwnerKind,
 )
-from oss.src.core.secrets.types import SecretStorageError
+from oss.src.core.secrets.types import SecretDoesNotOpen, SecretStorageError
 from oss.src.dbs.postgres.account_choices.dao import AccountChoicesDAO
 from oss.src.dbs.postgres.gateways.tenancy import check_secret_is_owned_by_project
 from oss.src.dbs.postgres.secrets import dao as dao_module
 from oss.src.dbs.postgres.secrets.dao import SecretsDAO
 from oss.src.dbs.postgres.shared.engine import get_transactions_engine
+from oss.src.dbs.postgres.webhooks.dao import WebhooksDAO
 from oss.src.utils.env import env
 from oss.tests.pytest.utils.membership_seed import (
     delete_seeded_organization,
@@ -46,7 +47,7 @@ def _user(organization_id, user_id):
 
 @pytest.fixture(autouse=True)
 def _key():
-    with set_data_encryption_key(data_encryption_key=env.agenta.crypt_key):
+    with set_crypt_key(crypt_key=env.agenta.crypt_key):
         yield
 
 
@@ -216,6 +217,29 @@ async def _op_tenancy_check(dao, org_id, project_id, user_id, secret_id):
             )
 
 
+async def _op_webhook_secret(dao, org_id, project_id, user_id, secret_id):
+    """A webhook subscription that names the row of the platform."""
+    subscription_id = uuid4()
+    async with get_transactions_engine().session() as session:
+        await session.execute(
+            text(
+                "INSERT INTO webhook_subscriptions (id, project_id, secret_id, data) "
+                "VALUES (:id, :p, :s, CAST(:d AS jsonb))"
+            ),
+            {
+                "id": subscription_id,
+                "p": project_id,
+                "s": secret_id,
+                "d": '{"url": "https://example.com/", "event_types": []}',
+            },
+        )
+        await session.commit()
+    found = await WebhooksDAO().fetch_subscription_with_secret(
+        project_id=project_id, subscription_id=subscription_id
+    )
+    assert found is not None and found.secret is None
+
+
 _DAO_READER_CASES = [
     pytest.param(
         lambda dao, o, p, u, sid: _op_get_by_id(dao, o, p, u, sid, shareable=False),
@@ -258,6 +282,7 @@ _DAO_READER_CASES = [
     ),
     pytest.param(_op_set_availability, id="set_availability"),
     pytest.param(_op_tenancy_check, id="tenancy_check"),
+    pytest.param(_op_webhook_secret, id="webhook_secret"),
 ]
 
 
@@ -475,13 +500,13 @@ async def test_platform_secret_db_error_does_not_carry_key_text(org):
             {"id": seeded.organization_id},
         )
         await session.commit()
-    with pytest.raises(SecretStorageError) as read_excinfo:
+    with pytest.raises(SecretDoesNotOpen) as read_excinfo:
         await dao.get_platform_secret(
             organization_id=seeded.organization_id,
             kind=SecretKind.COMPOSIO_PROJECT,
         )
     read_error = read_excinfo.value
-    assert read_error.__cause__ is None and read_error.__suppress_context__ is True
+    assert read_error.__cause__ is None and read_error.__context__ is None
 
 
 async def test_an_account_choice_never_names_a_platform_secret(org):
