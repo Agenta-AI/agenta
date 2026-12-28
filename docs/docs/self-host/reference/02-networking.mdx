@@ -103,7 +103,7 @@ Worker Pool:
 ├── → redis-volatile:6379, redis-durable:6381 (task and event consumption)
 ├── → postgres:5432 (Data access)
 ├── → seaweedfs:8333 or external S3 endpoint (file storage)
-├── → api:8000 (scheduled jobs from cron)
+├── → api:8001 (scheduled jobs from cron, on the private port)
 ├── → services:8080 (triggers and evaluations, via AGENTA_SERVICES_INTERNAL_URL)
 ├── → runner:8765 (Stop from worker-queues, via AGENTA_RUNNER_INTERNAL_URL)
 └── → external webhook destinations (worker-queues, webhooks loop)
