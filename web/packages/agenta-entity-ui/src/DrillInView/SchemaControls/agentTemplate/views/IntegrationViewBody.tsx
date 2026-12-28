@@ -1,15 +1,23 @@
 import {useCallback, useMemo, useRef, useState} from "react"
 
 import {USER_ACCOUNT_SOURCE} from "@agenta/entities/accountChoice"
-import {usePersonalToolConnections, useToolIntegrationDetail} from "@agenta/entities/gatewayTool"
+import {
+    usePersonalToolConnections,
+    useToolConnectionsQuery,
+    useToolIntegrationDetail,
+} from "@agenta/entities/gatewayTool"
 import {personalAccountsAccessAtom} from "@agenta/entities/secret"
 import {agentRequirementsAtomFamily, requirementForItem} from "@agenta/entities/workflow"
 import {useT} from "@agenta/i18n"
 import integrationViewsCatalog from "@agenta/i18n/catalogs/entityUi.integrationViews"
+import needsSetupCatalog from "@agenta/i18n/catalogs/entityUi.needsSetup"
+import {Button} from "@agenta/ui/ui"
 import {useSetViewParams, useViewTitle, type ViewProps} from "@agenta/ui/view-stack"
+import {ArrowClockwise} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
 import {personalConnectionsFor} from "../../../../accounts/personalAccounts"
+import {useRefreshToolConnection} from "../../../../gatewayTool/hooks/useRefreshToolConnection"
 import {
     accountNameProblem,
     findIntegrationRow,
@@ -27,10 +35,13 @@ import {
     UnmigratedNotice,
 } from "../IntegrationPermissionList"
 import {integrationItemRef, integrationTargetOf, removeIntegrationByRef} from "../itemKinds/tool"
-import {needsSetupReasonText, needsSetupLabel} from "../needsSetupText"
+import {needsReplacement} from "../needsSetup"
+import {needsSetupAskText, needsSetupLabel, needsSetupReasonText} from "../needsSetupText"
+import {PermissionsLater, SetupNotice} from "../SetupNotice"
 import {useAgentConfigWriter} from "../useAgentConfigWriter"
 import {useAgentTools} from "../useAgentTools"
 
+import {PART_BODY_CLASS} from "./AdvancedPartHeader"
 import {integrationConnectView} from "./integrationConnectView"
 import type {IntegrationViewParams} from "./integrationView"
 import {RemovedItemState} from "./RemovedItemState"
@@ -40,7 +51,7 @@ import {RemoveFromAgentFooter} from "./RemoveFromAgentFooter"
 const noCreate = () => undefined
 
 const IntegrationViewBody = ({params, target, nav}: ViewProps<IntegrationViewParams>) => {
-    const t = useT(integrationViewsCatalog)
+    const t = useT(integrationViewsCatalog, needsSetupCatalog)
     const writer = useAgentConfigWriter(target.kind === "agent_draft" ? target.revisionId : "")
     const onChange = useCallback(
         (next: Record<string, unknown>) => writer.update(() => next),
@@ -94,6 +105,8 @@ const IntegrationViewBody = ({params, target, nav}: ViewProps<IntegrationViewPar
     const [confirming, setConfirming] = useState(false)
     const access = useAtomValue(personalAccountsAccessAtom)
     const {connections: personal} = usePersonalToolConnections()
+    const {connections: projectConnections} = useToolConnectionsQuery()
+    const refresh = useRefreshToolConnection()
     // The server's needs-setup check, read as the section row reads it, so both say one state.
     const requirements = useAtomValue(agentRequirementsAtomFamily(writer.revisionId))
     const {push} = nav
@@ -146,11 +159,24 @@ const IntegrationViewBody = ({params, target, nav}: ViewProps<IntegrationViewPar
         : undefined
     // Until the check answers (or for a revision it has not checked), the title reads the
     // connection's own status, as before.
+    const setup = needsReplacement(requirement) ? requirement : undefined
     const attention = !requirements
         ? undefined
-        : requirement
-          ? (needsSetupReasonText(requirement.reason) ?? needsSetupLabel())
-          : null
+        : !requirement
+          ? null
+          : setup
+            ? needsSetupLabel()
+            : (needsSetupReasonText(requirement.reason) ?? needsSetupLabel())
+    const savedConnection = projectConnections.find(
+        (connection) =>
+            connection.provider_key === integrationTarget.provider &&
+            connection.integration_key === integrationTarget.integration &&
+            connection.slug === connectionSlug,
+    )
+    const reconnect =
+        requirement?.fix?.can_sign_in && savedConnection
+            ? () => void refresh(savedConnection)
+            : undefined
     const eachPerson = row.entry?.accountSource === USER_ACCOUNT_SOURCE
     const notConnected =
         eachPerson &&
@@ -168,6 +194,33 @@ const IntegrationViewBody = ({params, target, nav}: ViewProps<IntegrationViewPar
         void nav.back()
     }
 
+    const accountPart = row.entry ? (
+        // "Account name" above Owner, once the integration has several
+        // entries or this one already names an account.
+        <div className="flex flex-col gap-4">
+            {row.account || siblingRows.length > 0 ? (
+                <AccountNamePart
+                    target={integrationTarget}
+                    appName={name}
+                    taken={siblingRows.flatMap((sibling) =>
+                        sibling.account ? [sibling.account] : [],
+                    )}
+                    onRename={rename}
+                    disabled={writer.readOnly}
+                />
+            ) : null}
+            <IntegrationAccountBlock
+                target={integrationTarget}
+                entry={row.entry}
+                context={accountContext}
+                onChange={(source) => setIntegrationSource(integrationTarget, source)}
+                siblings={siblings}
+                onConnect={connect}
+                disabled={writer.readOnly}
+            />
+        </div>
+    ) : undefined
+
     return (
         <div className="flex min-h-0 flex-1 flex-col">
             <div className="shrink-0 px-4 pt-4">
@@ -179,7 +232,31 @@ const IntegrationViewBody = ({params, target, nav}: ViewProps<IntegrationViewPar
                 />
             </div>
             <div className="flex min-h-0 flex-1 flex-col">
-                {row.entry?.permissions ? (
+                {setup && row.entry?.permissions ? (
+                    // Nothing can run yet, so the view is the fix alone: the saved permissions
+                    // are kept and come back with the account.
+                    <div
+                        className={`flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto ${PART_BODY_CLASS}`}
+                    >
+                        <SetupNotice
+                            title={t(
+                                setup.reason === "turned_off"
+                                    ? "entityUi.needsSetup.appOffTitle"
+                                    : "entityUi.needsSetup.appMissingTitle",
+                                {name},
+                            )}
+                            body={t(
+                                setup.reason === "turned_off"
+                                    ? "entityUi.needsSetup.appOffBody"
+                                    : "entityUi.needsSetup.appMissingBody",
+                                {name},
+                            )}
+                            ask={needsSetupAskText(setup)}
+                        />
+                        {accountPart}
+                        <PermissionsLater name={name} />
+                    </div>
+                ) : row.entry?.permissions ? (
                     <IntegrationDrawerBody
                         target={integrationTarget}
                         connectionSlug={connectionSlug}
@@ -191,36 +268,24 @@ const IntegrationViewBody = ({params, target, nav}: ViewProps<IntegrationViewPar
                             setIntegrationToolPermission(integrationTarget, toolKey, permission)
                         }
                         disabled={writer.readOnly}
-                        account={
-                            row.entry ? (
-                                // "Account name" above Owner, once the integration has several
-                                // entries or this one already names an account.
-                                <div className="flex flex-col gap-4">
-                                    {row.account || siblingRows.length > 0 ? (
-                                        <AccountNamePart
-                                            target={integrationTarget}
-                                            appName={name}
-                                            taken={siblingRows.flatMap((sibling) =>
-                                                sibling.account ? [sibling.account] : [],
-                                            )}
-                                            onRename={rename}
-                                            disabled={writer.readOnly}
-                                        />
-                                    ) : null}
-                                    <IntegrationAccountBlock
-                                        target={integrationTarget}
-                                        entry={row.entry}
-                                        context={accountContext}
-                                        onChange={(source) =>
-                                            setIntegrationSource(integrationTarget, source)
-                                        }
-                                        siblings={siblings}
-                                        onConnect={connect}
-                                        disabled={writer.readOnly}
-                                    />
-                                </div>
+                        banner={
+                            requirement?.reason === "needs_sign_in" ? (
+                                <SetupNotice
+                                    title={t("entityUi.needsSetup.appSignInTitle", {name})}
+                                    body={t("entityUi.needsSetup.appSignInBody", {name})}
+                                    ask={needsSetupAskText(requirement)}
+                                    action={
+                                        reconnect ? (
+                                            <Button size="compact" onClick={reconnect}>
+                                                <ArrowClockwise data-icon="inline-start" />
+                                                {t("entityUi.needsSetup.actionReconnect")}
+                                            </Button>
+                                        ) : null
+                                    }
+                                />
                             ) : undefined
                         }
+                        account={accountPart}
                     />
                 ) : (
                     <UnmigratedNotice target={integrationTarget} />

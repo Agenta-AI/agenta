@@ -3,6 +3,8 @@ import {useMemo, type ReactNode} from "react"
 
 import {USER_ACCOUNT_SOURCE, userItemKey} from "@agenta/entities/accountChoice"
 import {
+    isConnectionActive,
+    isConnectionValid,
     usePersonalToolConnections,
     useToolConnectionsQuery,
     useToolIntegrationDetail,
@@ -12,9 +14,10 @@ import {personalAccountsAccessAtom} from "@agenta/entities/secret"
 import {useT} from "@agenta/i18n"
 import accountsCatalog from "@agenta/i18n/catalogs/entityUi.accounts"
 import accountSwitchCatalog from "@agenta/i18n/catalogs/entityUi.accountSwitch"
+import needsSetupCatalog from "@agenta/i18n/catalogs/entityUi.needsSetup"
 import {ChoiceSwitch} from "@agenta/ui/composed"
 import {Button} from "@agenta/ui/ui"
-import {User, UsersThree, Warning} from "@phosphor-icons/react"
+import {Plus, User, UsersThree, Warning} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
 import {useOwnerWord} from "../../../../accounts/OwnerField"
@@ -68,12 +71,12 @@ export function IntegrationAccountBlock({
     disabled,
     siblings = [],
 }: IntegrationAccountBlockProps) {
-    const t = useT(accountSwitchCatalog, accountsCatalog)
+    const t = useT(accountSwitchCatalog, accountsCatalog, needsSetupCatalog)
     // The Settings Owner words, so "whose account" reads the same everywhere.
     const ownerWord = useOwnerWord()
     const {integration} = useToolIntegrationDetail(target.integration)
     const name = integration?.name || target.integration
-    const {connections} = useToolConnectionsQuery()
+    const {connections, isLoading, error} = useToolConnectionsQuery()
     const access = useAtomValue(personalAccountsAccessAtom)
     const eachPerson = entry.accountSource === USER_ACCOUNT_SOURCE
 
@@ -90,9 +93,29 @@ export function IntegrationAccountBlock({
         () => siblings.map((sibling) => sibling.connection).filter(Boolean),
         [siblings],
     )
+    // The saved account is not in this project, or it is turned off (it cannot be turned on
+    // again). It is not something to pick, so the select shows no value and the ways to replace it.
+    const gone =
+        Boolean(entry.connection) &&
+        !isLoading &&
+        !error &&
+        !projectConnections.some(
+            (connection) => connection.slug === entry.connection && isConnectionActive(connection),
+        )
+    const current = useMemo(() => (gone ? {...entry, connection: ""} : entry), [gone, entry])
     const shared = useMemo(
-        () => sharedAccountOptions(projectConnections, entry, usedBySiblings),
-        [projectConnections, entry, usedBySiblings],
+        () =>
+            sharedAccountOptions(
+                // An account that cannot run is offered only while it is the saved one.
+                projectConnections.filter(
+                    (connection) =>
+                        isConnectionActive(connection) &&
+                        (isConnectionValid(connection) || connection.slug === entry.connection),
+                ),
+                current,
+                usedBySiblings,
+            ),
+        [projectConnections, entry.connection, current, usedBySiblings],
     )
     // An integration holds at most one per-person entry.
     const personalTaken = siblings.some((sibling) => sibling.accountSource === USER_ACCOUNT_SOURCE)
@@ -101,7 +124,7 @@ export function IntegrationAccountBlock({
     const onlySharedPicked = shared.length === 1 && shared[0].slug === entry.connection
 
     const pickSource = (next: string) => {
-        const pick = accountSourcePick(next, entry, shared)
+        const pick = accountSourcePick(next, current, shared)
         if ("write" in pick) onChange(pick.write)
         else onConnect(pick.connect)
     }
@@ -154,23 +177,48 @@ export function IntegrationAccountBlock({
                         label={t("entityUi.accountSwitch.sharedAccount")}
                         note={t("entityUi.accountSwitch.sharedAccountNote")}
                     />
-                    <AccountSelect
-                        value={entry.connection}
-                        placeholder={t("entityUi.accountSwitch.noSharedAccountYet")}
-                        options={shared.map((option) => ({
-                            value: option.slug,
-                            label: option.name,
-                        }))}
-                        connectLabel={t("entityUi.accountSwitch.connectAnotherShared")}
-                        onChange={(slug) =>
-                            slug === CONNECT_ANOTHER
-                                ? onConnect("project")
-                                : onChange({accountSource: "agent", slug})
-                        }
-                        aria-label={t("entityUi.accountSwitch.sharedAccount")}
-                        disabled={disabled}
-                        icon={<UsersThree size={14} />}
-                    />
+                    {shared.length === 0 ? (
+                        <EmptyAccountBox
+                            text={t("entityUi.accountSwitch.noSharedAccountYet")}
+                            icon={<UsersThree />}
+                        >
+                            {disabled ? null : (
+                                <Button size="compact" onClick={() => onConnect("project")}>
+                                    {t("entityUi.accountSwitch.connectApp", {name})}
+                                </Button>
+                            )}
+                        </EmptyAccountBox>
+                    ) : (
+                        <AccountSelect
+                            value={current.connection}
+                            placeholder={t("entityUi.needsSetup.chooseAccount")}
+                            options={shared.map((option) => ({
+                                value: option.slug,
+                                label: option.name,
+                            }))}
+                            connectLabel={t("entityUi.accountSwitch.connectAnotherShared")}
+                            onChange={(slug) =>
+                                slug === CONNECT_ANOTHER
+                                    ? onConnect("project")
+                                    : onChange({accountSource: "agent", slug})
+                            }
+                            aria-label={t("entityUi.accountSwitch.sharedAccount")}
+                            disabled={disabled}
+                            icon={<UsersThree size={14} />}
+                        />
+                    )}
+                    {gone && shared.length > 0 && !disabled ? (
+                        // Seen without opening the select: the project may not have the right one.
+                        <Button
+                            size="compact"
+                            variant="outline"
+                            className="self-start"
+                            onClick={() => onConnect("project")}
+                        >
+                            <Plus data-icon="inline-start" />
+                            {t("entityUi.accountSwitch.connectAnotherShared")}
+                        </Button>
+                    ) : null}
                 </div>
             )}
         </div>
@@ -216,7 +264,7 @@ function YourAccount({
         // Canvas F10 f3: a dashed box with the dark connect button.
         body = (
             <EmptyAccountBox text={t("entityUi.accountSwitch.noAccountYet")}>
-                <Button size="compact" variant="outline" onClick={onConnect}>
+                <Button size="compact" onClick={onConnect}>
                     {t("entityUi.accountSwitch.connectApp", {name})}
                 </Button>
             </EmptyAccountBox>

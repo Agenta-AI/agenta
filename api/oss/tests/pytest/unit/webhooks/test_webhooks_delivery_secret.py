@@ -57,7 +57,7 @@ def _prepare(auth_mode, headers=None):
         auth_mode=auth_mode,
         event={},
         subscription={},
-        encrypted_secret=encrypt(SECRET),
+        signing_secret=SECRET,
     )
 
 

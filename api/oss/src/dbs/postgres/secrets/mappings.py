@@ -251,3 +251,18 @@ def map_secrets_dbe_to_dto(
     )
 
     return vault_secret_dto
+
+
+def map_secrets_dbe_to_deleted_dto(*, secrets_dbe: SecretsDBE) -> SecretResponseDTO:
+    """A deleted row whose value does not open. `model_construct`, because no value of its
+    kind validates without data."""
+    return SecretResponseDTO.model_construct(
+        id=secrets_dbe.id,
+        slug=secrets_dbe.slug,
+        kind=_secret_kind(secrets_dbe.kind),
+        data={},
+        header=Header(name=secrets_dbe.name, description=secrets_dbe.description),
+        write_only=True,
+        owner=_owner_of(secrets_dbe),
+        availability=SecretAvailability(secrets_dbe.availability),
+    )

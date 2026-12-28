@@ -8,12 +8,19 @@ from oss.src.utils.caching import (
     AGENTA_CACHE_TTL,
     get_cache,
     invalidate_cache,
+    invalidate_cache_entries,
     set_cache,
 )
 from oss.src.core.webhooks.service import WebhooksService
-from oss.src.core.webhooks.types import WebhookSubscription, WebhookSubscriptionEdit
+from oss.src.core.webhooks.types import (
+    SUBSCRIPTIONS_CACHE_KEY,
+    SUBSCRIPTIONS_WITHOUT_SECRETS_CACHE_KEY,
+    WebhookSubscription,
+    WebhookSubscriptionEdit,
+)
 from oss.src.core.webhooks.exceptions import (
     WebhookAuthorizationSecretRequiredError,
+    WebhookSecretNotReadableError,
     WebhookSubscriptionNotFoundError,
 )
 from oss.src.apis.fastapi.webhooks.models import (
@@ -38,6 +45,19 @@ from oss.src.apis.fastapi.shared.exceptions import FORBIDDEN_EXCEPTION
 def _without_secret(subscription: WebhookSubscription) -> WebhookSubscription:
     """The subscription without its signing secret value, for the cache and for reads."""
     return subscription.model_copy(update={"secret": None})
+
+
+async def _clear_subscription_lists(project_id: str) -> None:
+    """Both list entries, so that pods of two releases see the write."""
+    await invalidate_cache_entries(
+        [
+            {"namespace": "webhooks", "project_id": project_id, "key": key}
+            for key in (
+                SUBSCRIPTIONS_CACHE_KEY,
+                SUBSCRIPTIONS_WITHOUT_SECRETS_CACHE_KEY,
+            )
+        ]
+    )
 
 
 class WebhooksRouter:
@@ -187,11 +207,7 @@ class WebhooksRouter:
             value=_without_secret(subscription),
             ttl=AGENTA_CACHE_TTL,
         )
-        await invalidate_cache(
-            namespace="webhooks",
-            project_id=str(request.state.project_id),
-            key="subscriptions",
-        )
+        await _clear_subscription_lists(str(request.state.project_id))
 
         return WebhookSubscriptionResponse(
             count=1 if subscription else 0,
@@ -297,11 +313,7 @@ class WebhooksRouter:
             value=_without_secret(subscription),
             ttl=AGENTA_CACHE_TTL,
         )
-        await invalidate_cache(
-            namespace="webhooks",
-            project_id=str(request.state.project_id),
-            key="subscriptions",
-        )
+        await _clear_subscription_lists(str(request.state.project_id))
 
         return WebhookSubscriptionResponse(
             count=1,
@@ -344,11 +356,7 @@ class WebhooksRouter:
             project_id=str(request.state.project_id),
             key=f"subscription:{subscription_id}",
         )
-        await invalidate_cache(
-            namespace="webhooks",
-            project_id=str(request.state.project_id),
-            key="subscriptions",
-        )
+        await _clear_subscription_lists(str(request.state.project_id))
 
     @intercept_exceptions()
     async def query_subscriptions(
@@ -414,11 +422,7 @@ class WebhooksRouter:
             value=_without_secret(subscription),
             ttl=AGENTA_CACHE_TTL,
         )
-        await invalidate_cache(
-            namespace="webhooks",
-            project_id=str(request.state.project_id),
-            key="subscriptions",
-        )
+        await _clear_subscription_lists(str(request.state.project_id))
 
         return WebhookSubscriptionResponse(
             count=1,
@@ -595,6 +599,8 @@ class WebhooksRouter:
             raise HTTPException(status_code=400, detail=e.message) from e
         except WebhookSubscriptionNotFoundError as e:
             raise HTTPException(status_code=404, detail=str(e)) from e
+        except WebhookSecretNotReadableError as e:
+            raise HTTPException(status_code=503, detail=e.message) from e
 
         return WebhookDeliveryResponse(
             count=1 if delivery else 0,

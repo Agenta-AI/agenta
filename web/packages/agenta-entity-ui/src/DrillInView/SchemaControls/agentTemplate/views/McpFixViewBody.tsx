@@ -63,7 +63,7 @@ const ServerRow = ({server, push}: {server: McpServerToFix; push: ViewNav["push"
             }
           : signedOut
             ? {
-                  reason: t("entityUi.needsSetup.reasonSignInExpired"),
+                  reason: t("entityUi.needsSetup.reasonSignInNeeded"),
                   action: {
                       label: t("entityUi.needsSetup.actionReconnect"),
                       run: () =>

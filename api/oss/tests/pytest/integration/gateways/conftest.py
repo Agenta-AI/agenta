@@ -29,6 +29,7 @@ from oss.tests.pytest.utils.deployment import (  # noqa: F401
 )
 from oss.tests.pytest.utils.organization_secrets import (
     load_effective_from_list,
+    open_plain_effective,
     owner_scope,
 )
 
@@ -242,6 +243,7 @@ class _InMemorySecretsDAO:
     """The narrow SecretsDAO shape exercised by the OAuth storage adapter."""
 
     load_effective = load_effective_from_list
+    open_effective = open_plain_effective
 
     def __init__(self) -> None:
         self.records: list[tuple[UUID, SecretResponseDTO]] = []
