@@ -105,7 +105,7 @@ async def test_creates_a_connection_scoped_session_then_relays_raw_jsonrpc():
     assert json.loads(session_request.content) == {
         "user_id": "project-composio-user",
         "mcp": True,
-        "toolkits": {"enabled": ["gmail"]},
+        "toolkits": {"enable": ["gmail"]},
         "connected_accounts": {"gmail": ["ca_gmail_123"]},
     }
     assert mcp_request.content == body
@@ -170,7 +170,7 @@ async def test_no_auth_connection_does_not_pin_a_connected_account():
     assert captured["body"] == {
         "user_id": "project-composio-user",
         "mcp": True,
-        "toolkits": {"enabled": ["codeinterpreter"]},
+        "toolkits": {"enable": ["codeinterpreter"]},
     }
 
 

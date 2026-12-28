@@ -176,7 +176,7 @@ class ComposioMCPAdapter(MCPUpstreamInterface):
         payload: Dict[str, Any] = {
             "user_id": project_id,
             "mcp": True,
-            "toolkits": {"enabled": [integration]},
+            "toolkits": {"enable": [integration]},
         }
         connected_account_id = connection.provider_connection_id
         if connected_account_id:
