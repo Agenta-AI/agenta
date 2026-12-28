@@ -4,7 +4,10 @@ import {cn} from "../../foundation/utils/cn"
 import {SkeletonBlock} from "../../primitives/skeleton"
 import {SimpleTooltip} from "../feedback/simple-tooltip"
 
-/** The name as a field as wide as its text: an outline on hover, and the field's focus ring. */
+/**
+ * The name as a field: an outline on hover, and the field's focus ring. It fills the line; beside a
+ * `status` it is as wide as its text, so the badge stays at the name.
+ */
 export type ItemHeroEditable = Omit<
     React.InputHTMLAttributes<HTMLInputElement>,
     "value" | "onChange" | "className" | "title"
@@ -55,8 +58,13 @@ export function ItemHero({mark, title, editable, meta, status, actions, classNam
         } = editable
         name = (
             // Hangs 4px left, so the typed text stays where the read-only name sits.
-            <span className="relative -mx-1 flex min-w-0 max-w-[calc(100%+0.25rem)]">
-                <SimpleTooltip title={input.disabled ? undefined : tooltip} side="right">
+            <span
+                className={cn(
+                    "relative flex min-w-0",
+                    status ? "-mx-1 max-w-[calc(100%+0.25rem)]" : "-ml-1 grow",
+                )}
+            >
+                <SimpleTooltip title={input.disabled ? undefined : tooltip} side="bottom">
                     <input
                         ref={inputRef}
                         {...input}
@@ -66,7 +74,8 @@ export function ItemHero({mark, title, editable, meta, status, actions, classNam
                         aria-describedby={error ? errorId : input["aria-describedby"]}
                         className={cn(
                             NAME_BOX,
-                            "-my-px h-6 min-w-0 max-w-full truncate bg-transparent font-[inherit] font-semibold text-foreground [field-sizing:content]",
+                            "-my-px h-6 min-w-0 max-w-full truncate bg-transparent font-[inherit] font-semibold text-foreground",
+                            status ? "[field-sizing:content]" : "w-full",
                             "transition-colors duration-[var(--duration-fast)] motion-reduce:transition-none",
                             "placeholder:text-transparent focus-ring-field",
                             error ? "border-destructive" : "border-transparent",
