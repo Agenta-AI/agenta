@@ -867,14 +867,6 @@ class ChannelsOutboxWorker:
                 for part in item.parts:
                     if part.type == "button" and part.value in tokens:
                         part.value = tokens[part.value]
-                # A repeated event keeps the time of the first post: a stop
-                # forgets only a card that was posted before it.
-                earlier = thread.data.pending_choice
-                posted_at = (
-                    earlier.posted_at
-                    if earlier is not None and earlier.interaction_id == interaction_id
-                    else datetime.now(timezone.utc)
-                )
                 await self.channels_service.set_pending_choice(
                     project_id=project_id,
                     thread_id=thread.id,
@@ -883,7 +875,8 @@ class ChannelsOutboxWorker:
                             ChannelPendingChoiceItem(label=o.label, token=o.token)
                             for o in item.choice
                         ],
-                        posted_at=posted_at,
+                        # the row's time: handlers of a repeated event share it
+                        posted_at=event.created_at,
                         interaction_id=interaction_id,
                         interaction_token=item.interaction_id,
                         outbox_event_id=event.id,
