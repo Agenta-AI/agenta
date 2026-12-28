@@ -46,7 +46,7 @@ Evidence from teams building LLM applications in production:
 
 **Dependencies between prompts.** This is the one most teams miss. Consider a chain: the first prompt returns structured output (a JSON schema). The second prompt consumes that schema. If you change the schema in prompt one, prompt two breaks. These dependencies exist in any multi-step workflow, any agent, any pipeline with more than one LLM call. Managing prompt dependencies is as important as managing code dependencies.
 
-**The organizational gap.** Most companies are early in AI maturity. Processes for prompt change management, testing, and deployment do not exist yet. There is no CI/CD for prompts, no [evaluation before release](https://agenta.ai/docs/evaluation/quick-start-ui), no [observability](https://agenta.ai/docs/observability/overview) after. It is messy, and it gets messier with every new prompt and every new team member.
+**The organizational gap.** Most companies are early in AI maturity. Processes for prompt change management, testing, and deployment do not exist yet. There is no CI/CD for prompts, no [evaluation before release](https://agenta.ai/docs/1.0/evaluation/evaluation-from-ui/quick-start), no [observability](https://agenta.ai/docs/1.0/observability/concepts) after. It is messy, and it gets messier with every new prompt and every new team member.
 
 The result: iteration slows down. No shared learning across the company. Product teams cannot take initiative because they have no safe path to production. Engineers become bottlenecks. Competitors who figure this out move faster.
 
@@ -95,17 +95,17 @@ Both approaches (Git and custom databases) solve part of the problem. Neither so
 
 ## What a Proper Prompt Versioning System Looks Like
 
-**Branching.** Users create independent branches (called [variants](https://agenta.ai/docs/prompt-engineering/concepts) in some systems) for experimentation. Each branch is isolated from the production version. Engineers and non-engineers can try new models, rewrite sections, and explore ideas without risking a break. Every user can have their own branch.
+**Branching.** Users create independent branches (called [variants](https://agenta.ai/docs/1.0/prompt-engineering/concepts) in some systems) for experimentation. Each branch is isolated from the production version. Engineers and non-engineers can try new models, rewrite sections, and explore ideas without risking a break. Every user can have their own branch.
 
-**Environments.** Prompts deploy to separate [environments](https://agenta.ai/docs/prompt-engineering/concepts): development, staging, production. These map to your existing software environments. A prompt can be tested end-to-end in staging before anyone pushes it to production.
+**Environments.** Prompts deploy to separate [environments](https://agenta.ai/docs/1.0/prompt-engineering/concepts): development, staging, production. These map to your existing software environments. A prompt can be tested end-to-end in staging before anyone pushes it to production.
 
 **Commit messages and diffs.** Every change carries a message explaining why it happened. You can see a diff showing exactly what changed between two versions. This matters for auditability and for the team to understand a prompt’s history.
 
 **Prompt snippets.** Reusable components shared across prompts. A safety instruction, a formatting guideline, a persona definition. Snippets let knowledge accumulate in one place instead of being duplicated (and drifting) across dozens of prompts.
 
-**A playground built for subject matter experts.** Most versioning tools miss this. Versioning without a fast iteration environment is just an archive. The playground should support [Jinja templating](/blog/launch-week-2-day-5-jinja2-prompt-templates) for dynamic prompts. It should let you load a test set and run all cases at once. It should offer a [comparison mode](https://agenta.ai/docs/prompt-engineering/playground/using-playground) where you put two versions side by side and see how outputs differ across every test case. Product managers and domain experts can do real prompt engineering this way, without writing code.
+**A playground built for subject matter experts.** Most versioning tools miss this. Versioning without a fast iteration environment is just an archive. The playground should support [Jinja templating](/blog/launch-week-2-day-5-jinja2-prompt-templates) for dynamic prompts. It should let you load a test set and run all cases at once. It should offer a [comparison mode](https://agenta.ai/docs/1.0/prompt-engineering/playground/using-playground) where you put two versions side by side and see how outputs differ across every test case. Product managers and domain experts can do real prompt engineering this way, without writing code.
 
-**Observability and traceability.** Every output (in the playground, in staging, in production) traces back to the exact prompt version that produced it. This is how you spot cost changes, catch quality regressions, and debug issues. Without this link, versioning is incomplete. Platforms like Agenta provide [built-in tracing](https://agenta.ai/docs/observability/overview) based on OpenTelemetry for this purpose.
+**Observability and traceability.** Every output (in the playground, in staging, in production) traces back to the exact prompt version that produced it. This is how you spot cost changes, catch quality regressions, and debug issues. Without this link, versioning is incomplete. Platforms like Agenta provide [built-in tracing](https://agenta.ai/docs/1.0/observability/concepts) based on OpenTelemetry for this purpose.
 
 **Enterprise controls.** Role-based access defines who can edit, who can deploy to production, and who can only view. Audit trails record every action. SSO integrates with your existing identity provider. These are expected for any team operating in a regulated or security-conscious environment.
 
@@ -175,11 +175,11 @@ Once you pick a versioning system, the next question is how to connect it to you
 
 ## How to Integrate Prompt Versioning with Your Stack
 
-**Path 1: Live prompt fetching.** Your application [fetches the active prompt version](https://agenta.ai/docs/prompt-engineering/integrating-prompts/fetch-prompt-programatically) from the versioning system at runtime. You specify a reference (the latest production version, or a specific version ID) and the system returns the prompt. Cache the result and add a fallback so this never adds latency to your request path. The fetch can happen in a background thread on startup or at regular intervals.
+**Path 1: Live prompt fetching.** Your application [fetches the active prompt version](https://agenta.ai/docs/1.0/prompt-engineering/integrating-prompts/fetch-prompt-programatically) from the versioning system at runtime. You specify a reference (the latest production version, or a specific version ID) and the system returns the prompt. Cache the result and add a fallback so this never adds latency to your request path. The fetch can happen in a background thread on startup or at regular intervals.
 
 This is the simplest integration. When someone deploys a new prompt version, your application picks it up on its own. No code changes, no deploys. A good fit for teams that want fast prompt iteration decoupled from code releases.
 
-**Path 2: Proxy (gateway).** Instead of fetching the prompt and calling the LLM yourself, [send the request to the versioning system](https://agenta.ai/docs/prompt-engineering/integrating-prompts/proxy-calls). It resolves the right prompt version, calls the LLM provider, and returns the result. This reduces your engineering work. You do not manage LLM API keys, retries, fallback logic, or provider-specific quirks. You also get observability (cost, latency, token usage) built in because every call goes through the system.
+**Path 2: Proxy (gateway).** Instead of fetching the prompt and calling the LLM yourself, [send the request to the versioning system](https://agenta.ai/docs/1.0/prompt-engineering/integrating-prompts/proxy-calls). It resolves the right prompt version, calls the LLM provider, and returns the result. This reduces your engineering work. You do not manage LLM API keys, retries, fallback logic, or provider-specific quirks. You also get observability (cost, latency, token usage) built in because every call goes through the system.
 
 The tradeoff: you add a vendor to the critical path. For some teams this is fine; for others it is a dealbreaker. Evaluate based on your latency requirements and risk tolerance.
 
@@ -255,7 +255,7 @@ Getting started takes a few hours, not weeks. Here is a practical path.
 3. **Set up environments.** Create at least two environments (staging and production). Map them to your existing software environments.
 4. **Invite the team.** Give engineers edit and deploy access. Give product managers and domain experts edit access. Set up SSO if you are on an enterprise plan.
 5. **Pick an integration path.** Choose live fetching, proxy, or CI/CD based on your architecture. Update your application to consume prompts from the system instead of hardcoded values.
-6. **Start iterating.** Use the [playground](https://agenta.ai/docs/prompt-engineering/playground/using-playground) to test changes before deploying. Load test sets, compare versions side by side, and deploy when ready.
+6. **Start iterating.** Use the [playground](https://agenta.ai/docs/1.0/prompt-engineering/playground/using-playground) to test changes before deploying. Load test sets, compare versions side by side, and deploy when ready.
 
 Most teams are operational within one to two days.
 
@@ -265,7 +265,7 @@ If you are looking for a platform that covers all of the above, here is one opti
 
 [Agenta](/) is an open-source prompt management and LLMOps platform built for teams. It supports branching, environments, commit history, and prompt snippets out of the box. The playground supports [Jinja templating](/blog/launch-week-2-day-5-jinja2-prompt-templates), comparison mode, and test set loading so non-engineers can iterate on prompts without touching code.
 
-Agenta [integrates](https://agenta.ai/docs/prompt-engineering/integrating-prompts/integrating-with-agenta) through all three paths covered above: SDK-based prompt fetching, proxy mode, and CI/CD webhooks. Pick the one that fits your stack.
+Agenta [integrates](https://agenta.ai/docs/1.0/prompt-engineering/integrating-prompts/integrating-with-agenta) through all three paths covered above: SDK-based prompt fetching, proxy mode, and CI/CD webhooks. Pick the one that fits your stack.
 
 Thousands of teams use it in production, including large enterprises. Enterprise features (SSO, RBAC, audit trails, data retention) are available under an enterprise license. The cloud version runs on EU and US instances and is SOC2 compliant. You can also compare Agenta with other platforms in our [open-source prompt management platforms comparison](/blog/top-open-source-prompt-management-platforms).
 
@@ -289,7 +289,7 @@ Treat each prompt in the chain as a separate versioned entity within the same pr
 
 ### What is prompt drift?
 
-Prompt drift happens when the behavior of a prompt changes over time without any intentional edits. This can happen when the underlying model is updated by the provider, when input data patterns shift, or when dependent prompts change. Prompt versioning combined with [observability](https://agenta.ai/docs/observability/overview) helps detect drift by linking outputs to specific prompt versions.
+Prompt drift happens when the behavior of a prompt changes over time without any intentional edits. This can happen when the underlying model is updated by the provider, when input data patterns shift, or when dependent prompts change. Prompt versioning combined with [observability](https://agenta.ai/docs/1.0/observability/concepts) helps detect drift by linking outputs to specific prompt versions.
 
 ### Should prompts be stored in code or in a separate system?
 

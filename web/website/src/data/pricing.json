@@ -39,7 +39,7 @@
     },
     {
       "text": "free registration key",
-      "href": "https://agenta.ai/docs/self-host/license-keys"
+      "href": "https://agenta.ai/docs/self-host/reference/license-keys"
     },
     {
       "text": "Control what an agent can do",
@@ -155,7 +155,7 @@
         "chip": null,
         "cta": {
           "label": "Read the docs",
-          "href": "https://docs.agenta.ai",
+          "href": "https://agenta.ai/docs/",
           "style": "outline"
         },
         "includesLabel": "Includes",
