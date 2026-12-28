@@ -69,13 +69,13 @@ Public projects do not agree on whether an app needs a browser install. One repo
 
 ## Goals / Non-Goals
 
-**Goals:** Let a team mention an Agenta agent in Linear and delegate issues to it. Use the existing ingress, inbox, outbox, approvals, access lists and credential storage. Keep the other channels as they are, apart from the text after a stop (D8), an answer to a closed approval (D8), the new secrets form (D5) and the text for a question that a chat cannot show (D10).
+**Goals:** Let a team mention an Agenta agent in Linear and delegate issues to it. Use the existing ingress, inbox, outbox, approvals, access lists and credential storage. Keep the other channels as they are, apart from the text after a stop (D8), an answer to a closed approval (D8), the new secrets form (D5) and the text for a question that a chat cannot show (D10). Mahmoud decided D1, D7, D9 and D11 on 2026-12-28. In each table of options, the bold option is the chosen one.
 
-**Non-Goals:** No shared Linear app owned by Agenta. No files or images. No change of the issue's status, assignee or delegate. No Linear tools or Linear token for the agent. No history reads. No Linear plans, no links from the Linear session to Agenta, and no sessions that the agent starts. No form in Linear for `request_input`: the person gets a text that points to Agenta (D10).
+**Non-Goals:** No shared Linear app owned by Agenta. No files or images. No change of the issue's status, assignee or delegate. No Linear tools or Linear token for the agent. No history reads. No Linear plans, no links from the Linear session to Agenta, and no sessions that the agent starts. No form in Linear for `request_input`: the person gets a text that points to Agenta and to the agent's owner (D10).
 
 ## Decisions
 
-### D1. One Linear app per agent (open question)
+### D1. One Linear app per agent (decided 2026-12-28)
 
 | Option | Trade-off |
 | --- | --- |
@@ -83,7 +83,7 @@ Public projects do not agree on whether an app needs a browser install. One repo
 | One app that Agenta owns and every customer installs | Setup is a few clicks. Every agent has the same name, "Agenta", so people cannot choose between two agents in Linear. Linear must accept the app in its directory first. Self-hosted deployments cannot use it. Agenta must store and renew a token pair for each customer. |
 | An app that Agenta owns creates one private app per agent through Linear's API | Few clicks and one name per agent. Linear marks the API call `oauthApplicationCreate` as alpha, and the calling app has the same directory and self-hosting limits. |
 
-Recommendation: the first option. The adapter stays the same if the third option replaces the manual form later, because the result is still one private app per agent.
+The first option is chosen. The adapter stays the same if the third option replaces the manual form later, because the result is still one private app per agent.
 
 ### D2. Agenta builds the prefilled link
 
@@ -196,7 +196,7 @@ The capability declaration holds `channel`, the setup fields of D4 and these val
 | `identity.stable` | true | The Linear user ID does not change |
 | `people.directory` | true | D7 |
 
-### D7. Who can start the agent (open question)
+### D7. Who can start the agent (decided 2026-12-28)
 
 | Option | Trade-off |
 | --- | --- |
@@ -223,7 +223,7 @@ A running turn that is cancelled before it wrote text now ends with "Stopped." i
 
 A message that already waits in the queue still runs after a stop, as today. Linear does not show the queue, so the guide says this.
 
-### D9. What people see while the agent works (open question)
+### D9. What people see while the agent works (decided 2026-12-28)
 
 | Option | Trade-off |
 | --- | --- |
@@ -267,7 +267,7 @@ Linear declares the `message` indicator with `update: false`. The outbox then po
 
 **Errors.** `RenderPart` gets one new optional field, `error`, next to `indicator`. `render_no_answer` and `render_failed_start` set it. When a run fails after it wrote some text, the outbox posts that text as today and sets `error` on its last part. The bridge passes it on to the customer's endpoint, and the other adapters ignore it.
 
-**Questions.** A question in the agent's final message is a `response`, and the person replies in the session. When the agent asks with a form (`request_input`), Linear cannot show the fields. When it waits for two approvals at once, a chat shows only the last one, and the run does not continue after that answer. One rule covers both: if the turn waits for anything other than exactly one approval, the outbox posts "The agent needs an answer that this chat cannot show. Open the session in Agenta to answer." and no buttons. New messages wait in the queue until someone answers in Agenta or stops the turn. This replaces an approval card that cannot work, on every channel. The wording is an open question for Mahmoud on the design page: the recommended text also names the agent's owner. The text here stays until the answer.
+**Questions.** A question in the agent's final message is a `response`, and the person replies in the session. When the agent asks with a form (`request_input`), Linear cannot show the fields. When it waits for two approvals at once, a chat shows only the last one, and the run does not continue after that answer. One rule covers both: if the turn waits for anything other than exactly one approval, the outbox posts "The agent needs an answer that this chat cannot show. Open the session in Agenta to answer, or ask the agent's owner." and no buttons. New messages wait in the queue until someone answers in Agenta or stops the turn. This replaces an approval card that cannot work, on every channel. The text names the owner, because a person without an Agenta account cannot open the session.
 
 **Approvals.** The `elicitation` body has the title, the sentence and the details of the call, with the same redaction as the other channels (`core/channels/render/approval.py`). The options are Approve and Deny, and each `value` is a choice token. Core accepts the token, the label or the number as an answer (`resolve_pending_choice`), so the approval works whether Linear returns the value or the label. The adapter marks a body that has the form of a choice token as an `ACTION`. Core then never sends an old one to the agent as text (D8, point 2). People approve in Linear, as the [approved design](https://linear.app/agenta/document/design-add-an-agenta-agent-to-linear-a7caf23a2080) says, and only people that "Who can message it" allows can do it. Free text that is not an answer joins the queue of the session, as on other channels, and the approval stays open. The person can still type "Approve" or "Deny".
 
@@ -275,7 +275,7 @@ Linear declares the `message` indicator with `update: false`. The outbox then po
 
 **API errors.** Linear can answer 200 with an `errors` list. The adapter turns the error into a status code that the shared rules understand (`core/channels/utils.py:224-254`): an authentication error is a 401, `RATELIMITED` is a 429, an input error is a 400, and an internal error is a 500. On a 401 the adapter asks for a new token once. When Linear refuses the client secret, or refuses the new token too, the adapter raises `ChannelCredentialRevoked`. The outbox then turns the connection off at the first indicator or answer. The first activity, notices and command replies only log the error, as today.
 
-### D11. The issue's status does not change (open question)
+### D11. The issue's status does not change (decided 2026-12-28)
 
 Linear advises agents to move a delegated issue to the first "started" status when they begin.
 

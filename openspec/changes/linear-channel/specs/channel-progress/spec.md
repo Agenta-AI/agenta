@@ -63,7 +63,7 @@ A step and an approval SHALL name a tool with one shared rule: the tool name in 
 - **THEN** the session SHALL show that text as an `error`, not as a `response`
 
 ### Requirement: Questions that a chat cannot show
-When a turn waits for anything other than exactly one approval, the outbox SHALL post "The agent needs an answer that this chat cannot show. Open the session in Agenta to answer." and SHALL NOT post Approve and Deny.
+When a turn waits for anything other than exactly one approval, the outbox SHALL post "The agent needs an answer that this chat cannot show. Open the session in Agenta to answer, or ask the agent's owner." and SHALL NOT post Approve and Deny.
 
 #### Scenario: Form in a channel
 - **WHEN** an agent whose configuration lists `request_input` asks with a form in Linear or in Slack

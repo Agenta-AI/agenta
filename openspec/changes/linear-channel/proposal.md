@@ -6,7 +6,7 @@ Many software teams plan their work in Linear. Linear lets an app act as an agen
 
 Linear sends each event as an HTTP POST to one URL. The channels ingress already works this way: it checks the request, stores the event, enqueues a turn and answers at once (`_ingest`, `api/oss/src/apis/fastapi/channels/ingress.py`). So Linear needs a new adapter and a new route, and no new long-running process.
 
-Status: proposal, not built. Four product questions are open here: D1, D7, D9 and D11 in `design.md`. The design of the screens (AGE-4665) is approved: the setup is one page, an owner who is not a Linear admin gets the install button and a link for the admin together, there are no switches for mentions and delegated issues, and people approve tools in Linear. The text of this change follows the recommended answer of each one. Section 0 of `tasks.md` lists the Linear behavior that needs a test with a real install before the build starts.
+Status: proposal, not built. The product questions D1, D7, D9 and D11 in `design.md` are decided. The design of the screens (AGE-4665) is approved: the setup is one page, an owner who is not a Linear admin gets the install button and a link for the admin together, there are no switches for mentions and delegated issues, and people approve tools in Linear. Section 0 of `tasks.md` lists the Linear behavior that needs a test with a real install before the build starts.
 
 ## What Changes
 
