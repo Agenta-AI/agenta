@@ -9,7 +9,11 @@ from fastapi import APIRouter, HTTPException, Query, Request, status
 from fastapi.responses import JSONResponse
 
 from oss.src.core.gateway.providers.composio.projects import ComposioProjectSetupError
-from oss.src.core.gateway.scope import ProviderScopeRefused, log_scope_refusal
+from oss.src.core.gateway.scope import (
+    ProviderScopeRefused,
+    log_scope_refusal,
+    log_setup_failure,
+)
 from oss.src.core.access.dtos import PrincipalKind, PrincipalRef
 from oss.src.core.access.principals import (
     access_denied_error,
@@ -123,7 +127,12 @@ def handle_adapter_exceptions():
                     detail="The request was refused for this organization.",
                 ) from e
             except ComposioProjectSetupError as e:
-                log.error("Composio project setup failed: %s", e)
+                log_setup_failure(
+                    operation=func.__name__,
+                    request=kwargs.get("request")
+                    or next((a for a in args if hasattr(a, "state")), None),
+                    reason=str(e),
+                )
                 raise HTTPException(
                     status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                     detail="Integrations are not available right now. Try again later.",

@@ -95,12 +95,12 @@ class SubscriptionBusyError(TriggersError):
 
 
 class WebhookAddressError(TriggersError):
-    """Raised when an organization's Composio project sends its events to another
-    address than this deployment's."""
+    """Raised when an organization's Composio project does not send its events to this
+    deployment's address."""
 
     def __init__(self) -> None:
         super().__init__(
-            "App events of this organization go to another address. An operator must "
+            "App events of this organization do not go to this server. An operator must "
             "correct the webhook of its Composio project."
         )
 

@@ -1921,6 +1921,71 @@ async def test_restore_subscriptions_recreates_active_and_inactive_and_continues
     dao.query_subscriptions.assert_not_awaited()
 
 
+@pytest.mark.parametrize("latest_trigger, removed", [(None, True), ("ti_new", False)])
+async def test_a_restore_that_was_overtaken_leaves_no_unused_trigger(
+    automation, latest_trigger, removed
+):
+    from unittest.mock import AsyncMock
+
+    current = automation.stored
+    latest = latest_trigger and current.model_copy(
+        update={"trigger_id": latest_trigger, "provider_account_id": "ca_new"}
+    )
+    automation.dao.fetch_subscription.side_effect = [current, latest, latest]
+    automation.dao.replace_trigger_id = AsyncMock(return_value=False)
+
+    await automation.service._restore_subscription(
+        project_id=PROJECT_A,
+        subscription_id=current.id,
+        connection_id=current.connection_id,
+    )
+
+    deleted = [
+        call.kwargs["trigger_id"]
+        for call in automation.adapter.delete_subscription.await_args_list
+    ]
+    assert deleted == (["ti_new"] if removed else [])
+
+
+@pytest.mark.parametrize("area", ["tools", "triggers"])
+async def test_a_setup_failure_logs_who_asked(monkeypatch, area):
+    from importlib import import_module
+    from types import SimpleNamespace
+
+    from fastapi import HTTPException
+
+    from oss.src.core.gateway import scope as scope_module
+
+    router = import_module(f"oss.src.apis.fastapi.{area}.router")
+    lines = []
+    monkeypatch.setattr(
+        scope_module.log, "error", lambda message, **fields: lines.append(fields)
+    )
+
+    @router.handle_adapter_exceptions()
+    async def connect(request):
+        raise ComposioProjectSetupError("project creation took too long")
+
+    request = SimpleNamespace(
+        state=SimpleNamespace(
+            organization_id=ORG_A, project_id=PROJECT_A, user_id="user-1"
+        )
+    )
+    with pytest.raises(HTTPException) as raised:
+        await connect(request)
+
+    assert raised.value.status_code == 503
+    assert lines == [
+        {
+            "operation": "connect",
+            "organization_id": str(ORG_A),
+            "project_id": str(PROJECT_A),
+            "user_id": "user-1",
+            "reason": "project creation took too long",
+        }
+    ]
+
+
 async def test_the_mark_runs_again_after_a_failure_and_after_a_success():
     from types import SimpleNamespace
     from unittest.mock import AsyncMock

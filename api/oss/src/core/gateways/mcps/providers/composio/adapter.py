@@ -35,6 +35,9 @@ from oss.src.core.gateways.mcps.echo import (
 from oss.src.core.gateways.mcps.interfaces import MCPRelayResult, MCPUpstreamInterface
 from oss.src.core.gateways.mcps.types import MCPUpstreamError
 from oss.src.utils.env import env
+from oss.src.utils.logging import get_module_logger
+
+log = get_module_logger(__name__)
 
 
 _SESSION_TTL_SECONDS = 10 * 60
@@ -208,6 +211,11 @@ class ComposioMCPAdapter(MCPUpstreamInterface):
                 detail="the connection is outside this organization",
             ) from exc
         except ComposioProjectSetupError as exc:
+            log.error(
+                "[composio.projects] project not available for an MCP call",
+                organization_id=str(organization_id),
+                reason=str(exc),
+            )
             raise MCPUpstreamError(
                 target="composio",
                 status_code=503,

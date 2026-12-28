@@ -1,4 +1,4 @@
-from typing import Any, Optional
+from typing import Any, Dict, Optional
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict
@@ -103,12 +103,27 @@ def _refused(
 def log_scope_refusal(*, operation: str, request: Any, reason: str) -> None:
     """The refusal as the route saw it: who asked, in which organization and project,
     for which operation. The refused value itself is not logged."""
-    state = getattr(request, "state", None)
     log.warning(
         "[provider.scope] request refused",
-        operation=operation,
-        organization_id=str(getattr(state, "organization_id", None) or "") or None,
-        project_id=str(getattr(state, "project_id", None) or "") or None,
-        user_id=str(getattr(state, "user_id", None) or "") or None,
+        **_caller(operation=operation, request=request),
         reason=reason,
     )
+
+
+def log_setup_failure(*, operation: str, request: Any, reason: str) -> None:
+    """The organization's provider project could not be used: for whom, and why."""
+    log.error(
+        "[provider.scope] provider project not available",
+        **_caller(operation=operation, request=request),
+        reason=reason,
+    )
+
+
+def _caller(*, operation: str, request: Any) -> Dict[str, Optional[str]]:
+    state = getattr(request, "state", None)
+    return {
+        "operation": operation,
+        "organization_id": str(getattr(state, "organization_id", None) or "") or None,
+        "project_id": str(getattr(state, "project_id", None) or "") or None,
+        "user_id": str(getattr(state, "user_id", None) or "") or None,
+    }

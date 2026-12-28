@@ -95,8 +95,8 @@ class WebhookSecretResolver:
 
         `for_setup`, for a trigger on an organization's project: ask Composio, never the
         cache, and raise `WebhookAddressError` when that project sends its events to
-        another address or names none. An event that does arrive is still verified, for example through
-        an older name of this API.
+        another address or names none. An event that does arrive is still verified, for
+        example through an older name of this API.
 
         With `organization_id`, the secret of that organization's own Composio project;
         None when the organization has no project of its own, so its address accepts
