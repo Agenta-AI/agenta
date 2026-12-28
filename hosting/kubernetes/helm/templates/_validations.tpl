@@ -877,3 +877,23 @@ agenta.unsandboxedCodeAllowed or agenta.sandboxRequired.
 {{- end -}}
 {{- end -}}
 {{- end }}
+
+{{/* ================================================================
+   Validate the ServiceAccount per workload.
+
+   Annotations under serviceAccount.workloads would be ignored without a
+   ServiceAccount per workload that this chart creates, and the workload
+   would silently miss the cloud right they bind. With `create: false`
+   the names derive from serviceAccount.name, so it must be set.
+   ================================================================ */}}
+{{- define "agenta.validateServiceAccount" -}}
+{{- $sa := default dict .Values.serviceAccount -}}
+{{- $create := eq (include "agenta.serviceAccount.create" .) "true" -}}
+{{- $perWorkload := include "agenta.serviceAccount.perWorkload" . -}}
+{{- if and $sa.workloads (not (and $create $perWorkload)) -}}
+{{- fail "\n\nCONFIGURATION ERROR: serviceAccount.workloads needs serviceAccount.perWorkload: true and a ServiceAccount that this chart creates. Set perWorkload: true. With serviceAccount.create: false, put the annotations on your own ServiceAccounts and remove serviceAccount.workloads.\n" -}}
+{{- end -}}
+{{- if and $perWorkload (not $create) (not $sa.name) -}}
+{{- fail "\n\nCONFIGURATION ERROR: serviceAccount.perWorkload with serviceAccount.create: false needs serviceAccount.name. Each workload then runs as <name>-<component>, for example <name>-api, and you create those ServiceAccounts.\n" -}}
+{{- end -}}
+{{- end }}

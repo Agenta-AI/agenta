@@ -1463,6 +1463,53 @@
           "additionalProperties": {
             "type": "string"
           }
+        },
+        "perWorkload": {
+          "type": "boolean",
+          "description": "False by default: every workload runs as the one shared ServiceAccount. True gives each workload its own, named <shared name>-<component>, for example agenta-api."
+        },
+        "workloads": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Settings of the ServiceAccount of one workload. Needs perWorkload: true and create not false.",
+          "properties": {
+            "agentRunner": {
+              "$ref": "#/$defs/workloadServiceAccount"
+            },
+            "alembic": {
+              "$ref": "#/$defs/workloadServiceAccount"
+            },
+            "api": {
+              "$ref": "#/$defs/workloadServiceAccount"
+            },
+            "cron": {
+              "$ref": "#/$defs/workloadServiceAccount"
+            },
+            "redisDurable": {
+              "$ref": "#/$defs/workloadServiceAccount"
+            },
+            "redisVolatile": {
+              "$ref": "#/$defs/workloadServiceAccount"
+            },
+            "seaweedfs": {
+              "$ref": "#/$defs/workloadServiceAccount"
+            },
+            "services": {
+              "$ref": "#/$defs/workloadServiceAccount"
+            },
+            "supertokens": {
+              "$ref": "#/$defs/workloadServiceAccount"
+            },
+            "webMobile": {
+              "$ref": "#/$defs/workloadServiceAccount"
+            },
+            "workerQueues": {
+              "$ref": "#/$defs/workloadServiceAccount"
+            },
+            "workerStreams": {
+              "$ref": "#/$defs/workloadServiceAccount"
+            }
+          }
         }
       }
     },
@@ -1801,6 +1848,18 @@
     }
   },
   "$defs": {
+    "workloadServiceAccount": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "annotations": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      }
+    },
     "secretAccessKeyList": {
       "type": ["array", "null"],
       "description": "Platform Secret key names. \"secrets.oauth\" and \"secrets.llmProviders\" stand for all keys of those maps.",

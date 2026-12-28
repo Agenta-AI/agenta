@@ -547,7 +547,9 @@ release's own ServiceAccount is applied, and Kubernetes refuses a pod that names
 which does not exist. The migration reaches PostgreSQL only, so on that one install its pod takes
 the namespace's default ServiceAccount and mounts no token. Every later upgrade names the
 ServiceAccount again. If a cluster policy requires a named ServiceAccount, create one yourself and
-set `serviceAccount.create: false` with `serviceAccount.name`.
+set `serviceAccount.create: false` with `serviceAccount.name`, or
+[give each workload its own service account](/self-host/deploy/kubernetes-production#service-account-per-workload).
+With that setting, the Job has a named account on the first install too.
 
 ### Set Up Ingress and TLS {#set-up-ingress-and-tls}
 
@@ -888,6 +890,10 @@ helm uninstall agenta --namespace agenta
 This does not delete PersistentVolumeClaims. To fully remove data, delete the PVCs manually:
 ```bash
 kubectl -n agenta delete pvc -l app.kubernetes.io/instance=agenta
+```
+If you used `serviceAccount.perWorkload`, the service accounts of the workloads stay too:
+```bash
+kubectl -n agenta delete serviceaccount -l app.kubernetes.io/instance=agenta
 ```
 :::
 

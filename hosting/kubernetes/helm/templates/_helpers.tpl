@@ -333,6 +333,42 @@ false
 {{- end }}
 {{- end }}
 
+{{/* "true" when each workload runs as its own ServiceAccount, else empty. */}}
+{{- define "agenta.serviceAccount.perWorkload" -}}
+{{- if eq (toString (default dict .Values.serviceAccount).perWorkload) "true" -}}true{{- end -}}
+{{- end -}}
+
+{{/* ================================================================
+   ServiceAccount name of one workload: the shared name, or with
+   serviceAccount.perWorkload the shared name plus the component.
+
+   Pass a dict with "ctx" (the root context) and "component" (the
+   app.kubernetes.io/component label of the workload).
+   ================================================================ */}}
+{{- define "agenta.workloadServiceAccountName" -}}
+{{- include "agenta.serviceAccountName" .ctx -}}
+{{- if include "agenta.serviceAccount.perWorkload" .ctx -}}-{{ .component }}{{- end -}}
+{{- end -}}
+
+{{/* ================================================================
+   The workloads that serviceAccount.perWorkload covers: the key under
+   serviceAccount.workloads, and the component label.
+   ================================================================ */}}
+{{- define "agenta.serviceAccount.workloads" -}}
+agentRunner: runner
+alembic: alembic
+api: api
+cron: cron
+redisDurable: redis-durable
+redisVolatile: redis-volatile
+seaweedfs: seaweedfs
+services: services
+supertokens: supertokens
+webMobile: web-mobile
+workerQueues: worker-queues
+workerStreams: worker-streams
+{{- end -}}
+
 {{/* ================================================================
    Agenta edition
    ================================================================ */}}

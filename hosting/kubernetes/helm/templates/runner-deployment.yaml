@@ -47,7 +47,7 @@ spec:
     spec:
       enableServiceLinks: false
       {{- include "agenta.imagePullSecrets" . | nindent 6 }}
-      serviceAccountName: {{ include "agenta.serviceAccountName" . }}
+      serviceAccountName: {{ include "agenta.workloadServiceAccountName" (dict "ctx" . "component" "runner") }}
       {{- /* Default 300 s: in-flight agent turns need room to finish. */}}
       terminationGracePeriodSeconds: {{ include "agenta.agentRunner.terminationGracePeriodSeconds" . }}
       {{- with $runner.podSecurityContext }}
