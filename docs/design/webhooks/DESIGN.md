@@ -61,7 +61,7 @@ for each batch from streams:events:
        for each (project_id, event_type) in the batch:
          - fetch/cache active subscriptions matching the event type
          - for each matching subscription:
-             enqueue one TaskIQ task onto streams:webhooks
+             enqueue one TaskIQ task onto queues:webhooks
     3. ack + delete messages from streams:events
 ```
 
@@ -80,7 +80,7 @@ The asyncio events worker and the TaskIQ webhook worker share the same process. 
 - Mixing asyncio event loop with TaskIQ's own lifecycle is fragile.
 
 ### Option B — Two separate containers
-A standalone asyncio dispatcher process reads `streams:events`, resolves subscriptions, and publishes to `streams:webhooks`. A separate TaskIQ worker consumes `streams:webhooks` and handles HTTP delivery with retries.
+A standalone asyncio dispatcher process reads `streams:events`, resolves subscriptions, and publishes to `queues:webhooks`. A separate TaskIQ worker consumes `queues:webhooks` and handles HTTP delivery with retries.
 
 **Trade-offs:**
 - Clean separation; each container scales independently.

@@ -431,7 +431,7 @@ async def test_the_new_message_delivers_to_the_others_and_records_the_unreadable
 
 
 async def test_the_worker_sends_when_the_secret_opens_on_a_later_try(
-    pipeline, monkeypatch
+    pipeline, recorded, monkeypatch
 ):
     subscription = await pipeline.subscribe(secret="slow-secret")
     open_secret = WebhooksDAO._open_secret
@@ -449,6 +449,7 @@ async def test_the_worker_sends_when_the_secret_opens_on_a_later_try(
     await pipeline.run_worker()
 
     assert len(tries) == 3
+    assert recorded == ["retrying", "retrying", "success"]
     assert [sent.headers["Authorization"] for sent in pipeline.sent] == ["slow-secret"]
     assert (await pipeline.deliveries())[subscription.id].status.message == "success"
 

@@ -7,7 +7,7 @@ A webhook delivery that fails is sent once and never again. The worker sets `ret
 ## What Changes
 
 - A delivery that gets a 5xx answer, a timeout or a connection error is sent again up to five times, after 10 seconds, 1 minute, 5 minutes, 30 minutes and 2 hours.
-- The delivery record appears after the first failure with the status message `retrying`. The same record becomes `success` or `failed` at the end.
+- The delivery record appears after the first failure with the status message `retrying`. The same record becomes `success`, `failed` or `skipped` at the end.
 - A new try reads the subscription again, so it follows an edit, a stop or a delete.
 - The docs say which answers are sent again and how a receiver detects a repeated event.
 

@@ -28,7 +28,7 @@ The first message has the address and the encrypted secret inline. A try two hou
 
 ### D3. The task plans the next try itself
 
-The task gets a function that plans the next try, or none on the last try. It writes the record first, so a slow write never replaces the record of the next try. It plans the try also when the record cannot be written. When Redis refuses the entry, the task waits and stores it again, because TaskIQ removes the message of a task that ends with an error. A secret that cannot be opened right now takes the same path. When the request succeeded and only the record fails, nothing is sent again.
+The task gets a function that plans the next try, or none on the last try. It writes the record first, so a slow write never replaces the record of the next try. It plans the try also when the record cannot be written. When Redis refuses the entry, the task waits and stores it again, because TaskIQ removes the message of a task that ends with an error. A secret that cannot be opened right now, and a subscription that cannot be read, take the same path. When the request succeeded and only the record fails, nothing is sent again.
 
 ### D4. The same try gives the same entry while it waits
 
@@ -43,7 +43,8 @@ The entry has the task id `<delivery id>:<try>`, so a try that is planned twice 
 - A receiver can get an event twice when it did the work but answered late or with a 5xx, or when a worker stops during a delivery. Every try has the same `Idempotency-Key`. The docs explain it.
 - The sorted set has no size limit. A receiver that stays down while its project makes many events fills Redis for up to 2 hours 36 minutes.
 - A host name that does not resolve is still final, as today, because it takes the same path as a refused address.
-- When the record of the last try cannot be written, the record stays at `retrying`.
+- When the secret cannot be opened before the first request, the dispatcher records `failed` and queues nothing, as today.
+- When the last try cannot read the subscription or write its record, the record stays at `retrying`.
 
 ## Migration
 

@@ -5,7 +5,7 @@ Webhooks are project-scoped subscriptions stored in core Postgres. Delivery reco
 
 Current flow:
 1. Internal events land in `streams:events` (Redis durable stream).
-2. `worker_events` ingests events into Postgres and, in the same batch loop, fans out TaskIQ tasks to `streams:webhooks` — one task per matching `(event, subscription)` pair.
+2. `worker_events` ingests events into Postgres and, in the same batch loop, fans out TaskIQ tasks to `queues:webhooks` — one task per matching `(event, subscription)` pair.
 3. `worker_webhooks` (TaskIQ) picks up each task and attempts HTTP delivery. It plans a new try when the request fails.
 4. One `webhook_deliveries` row exists per `(subscription_id, event_id)`. Each try updates it.
 
@@ -53,11 +53,11 @@ No secret identifiers or secret values are sent to webhook receivers.
 ### `worker_events` (asyncio)
 - Consumes `streams:events` (Redis durable stream, consumer group `worker-events`).
 - Ingests events into Postgres.
-- Runs a **dispatch parenthesis** per batch: fetches/caches subscriptions per project, enqueues one TaskIQ task per `(event, subscription)` match onto `streams:webhooks` (consumer group `worker-events-webhooks-dispatcher`).
+- Runs a **dispatch parenthesis** per batch: fetches/caches subscriptions per project, enqueues one TaskIQ task per `(event, subscription)` match onto `queues:webhooks` (consumer group `worker-events-webhooks-dispatcher`).
 - Acks messages after both ingestion and dispatch complete.
 
 ### `worker_webhooks` (TaskIQ)
-- Consumes `streams:webhooks` (TaskIQ Redis Stream broker).
+- Consumes `queues:webhooks` (TaskIQ Redis Stream broker).
 - Executes HTTP delivery and plans new tries.
 - Writes the `webhook_deliveries` record after each try.
 
@@ -73,7 +73,7 @@ The asyncio events worker and TaskIQ delivery worker share the same process/even
 - Mixing asyncio and TaskIQ lifecycles is fragile.
 
 ### Option B — Two separate containers
-A standalone asyncio dispatcher process reads `streams:events` and fans out to `streams:webhooks`. A separate TaskIQ worker handles HTTP delivery.
+A standalone asyncio dispatcher process reads `streams:events` and fans out to `queues:webhooks`. A separate TaskIQ worker handles HTTP delivery.
 
 - Clean separation; each scales independently.
 - More operational surface area for early-stage feature.
