@@ -3,8 +3,6 @@ import {useEffect, useRef, useState, type KeyboardEvent} from "react"
 import {useT} from "@agenta/i18n"
 import paneCatalog from "@agenta/i18n/catalogs/ui.pane"
 
-import {useScrollFadeEdges} from "../../foundation/hooks/useScrollFadeEdges"
-
 import {PaneTabButton} from "./PaneTabButton"
 import type {PaneTab} from "./types"
 
@@ -18,7 +16,7 @@ export interface PaneTabStripProps<Id extends string> {
     onClose?: (id: Id) => void | Promise<unknown>
 }
 
-/** The tabs of the bar. They scroll under a fade when they do not fit. */
+/** The tabs of the bar. They scroll sideways when they do not fit. */
 export function PaneTabStrip<Id extends string>({
     tabs,
     active,
@@ -28,7 +26,6 @@ export function PaneTabStrip<Id extends string>({
 }: PaneTabStripProps<Id>) {
     const t = useT(paneCatalog)
     const ref = useRef<HTMLDivElement>(null)
-    useScrollFadeEdges(ref, {axis: "x"})
     const [focused, setFocused] = useState<Id | null>(null)
     const focusId = tabs.some((tab) => tab.id === focused) ? focused : (active ?? tabs[0]?.id)
 
@@ -82,7 +79,7 @@ export function PaneTabStrip<Id extends string>({
             role="tablist"
             aria-label={t("ui.pane.openTabs")}
             onKeyDown={onKeyDown}
-            className="ag-scroll-fade-x flex min-w-0 items-center gap-0.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            className="flex min-w-0 items-center gap-0.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
             {tabs.map((tab) => (
                 <PaneTabButton

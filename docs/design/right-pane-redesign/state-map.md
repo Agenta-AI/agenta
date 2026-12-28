@@ -1619,7 +1619,7 @@ sources disagree.
 
 | State | Name | Board | Size | Component | Props or state | Coverage |
 |---|---|---|---|---|---|---|
-| R-frame-081 | Tab strip · many tabs | builder_builder_pane_2 | pane | PaneTabStrip | many tabs; fade, scroll, arrows | PF-263 PF-264 PF-259 PF-265 PF-266 |
+| R-frame-081 | Tab strip · many tabs | builder_builder_pane_2 | pane | PaneTabStrip | many tabs; scroll with no edge fade (user decision), arrows | PF-263 PF-264 PF-259 PF-265 PF-266 |
 | R-frame-083 | Tab button · states | builder_builder_pane_2 | pane | PaneTabStrip > PaneTab | rest, hover, active, loading | PF-274 PF-275 PF-282 PF-272 |
 | R-frame-104 | Tab button · keyboard focus | builder_builder_pane_2 | pane | PaneTabStrip > PaneTab | focus-visible; arrows, Home, End, Delete | PF-277 |
 | R-frame-105 | Tab button · touch | builder_builder_pane_2 | pane | PaneTabStrip > PaneTab | touch; close always visible | PF-278 |
