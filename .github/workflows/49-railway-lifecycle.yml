@@ -24,6 +24,8 @@ on:
     secrets:
       RAILWAY_TOKEN:
         required: false
+      AGENTA_TEST_OSS_ADMIN_KEY:
+        required: false
       AGENTA_TEST_OSS_AUTH_KEY:
         required: false
       AGENTA_TEST_OSS_CRYPT_KEY:
@@ -65,6 +67,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RAILWAY_API_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
           AGENTA_AUTH_KEY: ${{ secrets.AGENTA_TEST_OSS_AUTH_KEY }}
+          AGENTA_ADMIN_KEY: ${{ secrets.AGENTA_TEST_OSS_ADMIN_KEY }}
+          # The tests reach the admin routes through the public address of the preview.
+          RAILWAY_PREVIEW_TEST_STACK: "true"
           AGENTA_CRYPT_KEY: ${{ secrets.AGENTA_TEST_OSS_CRYPT_KEY }}
           # preview-clone-create.sh points the preview's telemetry at the "Agenta Test
           # Traffic" PostHog project with this public ingestion token.

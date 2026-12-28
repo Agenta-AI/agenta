@@ -64,7 +64,7 @@ CALLERS = {
     "services": (80, ["api", "worker-queues", "worker-streams"]),
     "api": (
         8000,
-        ["services", "runner", "cron", "web-mobile", "seaweedfs", "test-connection"],
+        ["services", "runner", "web-mobile", "seaweedfs", "test-connection"],
     ),
     "web-mobile": (3000, ["test-connection"]),
 }

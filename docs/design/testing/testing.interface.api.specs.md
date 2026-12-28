@@ -52,7 +52,7 @@ See [testing.fixtures.specs.md](testing.fixtures.specs.md) for full details. Key
 
 | Fixture | Scope | Purpose |
 |---------|-------|---------|
-| `ag_env` | session | Reads `AGENTA_API_URL` and `AGENTA_AUTH_KEY` from environment |
+| `ag_env` | session | Reads `AGENTA_API_URL` and `AGENTA_ADMIN_KEY` from environment |
 | `unauthed_api` | session | Pre-configured `requests.Session` for unauthenticated endpoints |
 | `authed_api` | class | Pre-configured request function with `Authorization` header |
 | `cls_account` | class | Creates a test account via `POST /admin/account` |
@@ -167,6 +167,6 @@ def test_create_workflow(self, authed_api):
 | Variable | Required | Purpose |
 |----------|----------|---------|
 | `AGENTA_API_URL` | Yes | Base URL of the running API |
-| `AGENTA_AUTH_KEY` | Yes | Admin key for creating test accounts |
+| `AGENTA_ADMIN_KEY` | Yes | Admin key for creating test accounts |
 
 ---

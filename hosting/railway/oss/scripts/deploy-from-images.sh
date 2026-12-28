@@ -148,6 +148,16 @@ CMD ${command_json}
 EOF
 }
 
+render_cron_wrapper() {
+    local dir="$TMP_DIR/cron"
+    mkdir -p "$dir"
+    cat > "$dir/Dockerfile" <<EOF
+FROM ${AGENTA_API_IMAGE}
+
+CMD ["/usr/local/bin/supercronic", "/app/crontab"]
+EOF
+}
+
 render_api_wrapper() {
     local dir="$TMP_DIR/api"
     mkdir -p "$dir"
@@ -161,7 +171,7 @@ ENV REDIS_URI_VOLATILE=redis://redis.railway.internal:6379/0
 ENV REDIS_URI_DURABLE=redis://redis.railway.internal:6379/0
 ENV SUPERTOKENS_CONNECTION_URI=http://supertokens.railway.internal:3567
 
-CMD ["gunicorn", "entrypoints.routers:app", "--bind", "0.0.0.0:8000", "--worker-class", "entrypoints.uvicorn_worker.DrainingUvicornWorker", "--workers", "2", "--max-requests", "100000", "--max-requests-jitter", "10000", "--timeout", "60", "--graceful-timeout", "900", "--log-level", "info", "--access-logfile", "-", "--error-logfile", "-"]
+CMD ["gunicorn", "entrypoints.routers:app", "--bind", "0.0.0.0:8000", "--bind", "0.0.0.0:8001", "--worker-class", "entrypoints.uvicorn_worker.DrainingUvicornWorker", "--workers", "2", "--max-requests", "100000", "--max-requests-jitter", "10000", "--timeout", "60", "--graceful-timeout", "900", "--log-level", "info", "--access-logfile", "-", "--error-logfile", "-"]
 EOF
 }
 
@@ -261,7 +271,7 @@ render_redis_wrapper
 render_seaweedfs_wrapper
 render_api_like_wrapper worker-streams '["python", "-m", "entrypoints.worker_streams"]'
 render_api_like_wrapper worker-queues '["python", "-m", "entrypoints.worker_queues"]'
-render_api_like_wrapper cron '["/usr/local/bin/supercronic", "/app/crontab"]'
+render_cron_wrapper
 
 export RAILWAY_PROJECT_NAME="$PROJECT_NAME"
 export RAILWAY_ENVIRONMENT_NAME="$ENV_NAME"

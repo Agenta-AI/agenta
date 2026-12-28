@@ -280,8 +280,9 @@ gate before the matrix runs, and a recorded FAIL makes the final gate exit nonze
 fallback:
 
 - `AGENTA_BASE` — the deployment origin.
-- `AGENTA_ADMIN_KEY` — mints the ephemeral account this driver runs under. Lives in
-  `~/.agenta-qa-secrets.env`.
+- `AGENTA_ADMIN_KEY` — mints the ephemeral account this driver runs under, at
+  `$AGENTA_BASE/api/admin/`. Only a test stack (the development Compose files, or a preview
+  with the test-stack settings on) accepts this key there. Lives in `~/.agenta-qa-secrets.env`.
 - `QA_OPENAI_API_KEY` — stocked into that account's vault so the `pi_core` and `codex` harnesses
   have a provider key. Lives in `~/.agenta-qa-openai.env`.
 - `ANTHROPIC_API_KEY` — only required for `--harness claude`, stocked into the same vault the

@@ -48,7 +48,7 @@ def _create_account(ag_env, *, email, with_api_key=False):
 
     resp = requests.post(
         f"{ag_env['api_url']}/admin/simple/accounts/",
-        headers={"Authorization": f"Access {ag_env['auth_key']}"},
+        headers={"Authorization": f"Access {ag_env['admin_key']}"},
         json={
             "accounts": {
                 "u": {

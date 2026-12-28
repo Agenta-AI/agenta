@@ -128,7 +128,7 @@ api/
       utils/                              # Shared fixtures
         api.py                            # authed_api, unauthed_api fixtures
         accounts.py                       # cls_account, mod_account, foo_account fixtures
-        env.py                            # ag_env fixture (AGENTA_API_URL, AGENTA_AUTH_KEY)
+        env.py                            # ag_env fixture (AGENTA_API_URL, AGENTA_ADMIN_KEY)
         constants.py                      # BASE_TIMEOUT = 10
   ee/tests/
     manual/                               # Manual tests
@@ -309,7 +309,7 @@ Historical tests preserved for reference during migration. **Not run.** May be d
 ### acceptance/ -- Black box, full system running
 
 Acceptance tests test the **full system through a public interface**. All dependencies are real. The full system is running. Tests only interact with public surfaces using credentials:
-- API acceptance: HTTP requests to API endpoints (`AGENTA_API_URL`, `AGENTA_AUTH_KEY`)
+- API acceptance: HTTP requests to API endpoints (`AGENTA_API_URL`, `AGENTA_ADMIN_KEY`)
 - SDK acceptance: SDK client calls against live API (`AGENTA_HOST`, `AGENTA_API_KEY`)
 - Web acceptance: Playwright browser tests against running web app (`AGENTA_WEB_URL`)
 

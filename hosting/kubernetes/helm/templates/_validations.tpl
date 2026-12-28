@@ -784,7 +784,7 @@ agenta.unsandboxedCodeAllowed or agenta.sandboxRequired.
 {{- range $map := list "llmProviders" "oauth" -}}
   {{- range $name := list "AGENTA_ADMIN_KEY" "AGENTA_MAINTENANCE_KEY" -}}
     {{- if hasKey (default dict (get $secrets $map)) $name -}}
-      {{- fail (printf "\n\nCONFIGURATION ERROR: %s must not be set in secrets.%s. Only the api may read this key.\n" $name $map) -}}
+      {{- fail (printf "\n\nCONFIGURATION ERROR: %s must not be set in secrets.%s. The chart gives this key only to the workloads that use it.\n" $name $map) -}}
     {{- end -}}
   {{- end -}}
 {{- end -}}

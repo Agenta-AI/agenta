@@ -213,3 +213,72 @@ def test_os_environ_is_not_left_dirty(wrapper, monkeypatch):
     # means a future change to it is a decision rather than an accident.
     assert os.environ.get("SPEED") == "fast"
     monkeypatch.setenv("SPEED", before or "")
+
+
+# ---------------------------------------------------------------------------
+# The admin key
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("name", sorted(_WRAPPERS))
+@pytest.mark.parametrize("source", ["option", "env file"])
+def test_the_admin_key_is_never_printed(monkeypatch, tmp_path, source, name):
+    key = "Xq7Zp2Wm9Kv4Rt6Yb3Nc8Hd5"
+    module = _load(name)
+    monkeypatch.setattr(
+        module.subprocess,
+        "run",
+        lambda cmd, *args, **kwargs: subprocess.CompletedProcess(cmd, 0),
+    )
+    monkeypatch.chdir(_WRAPPERS[name].parent)
+    monkeypatch.setattr(os, "environ", os.environ.copy())
+    monkeypatch.delenv("AGENTA_ADMIN_KEY", raising=False)
+    if source == "option":
+        argv = ["--admin-key", key]
+    else:
+        env_file = tmp_path / "test.env"
+        env_file.write_text(f"AGENTA_ADMIN_KEY={key}\n")
+        argv = ["--env-file", str(env_file)]
+
+    result = CliRunner().invoke(module.run_tests, ["--layer", "unit", *argv])
+
+    assert result.exit_code == 0, result.output
+    assert "AGENTA_ADMIN_KEY is set" in result.output
+    parts = {key[i : i + 4] for i in range(len(key) - 3)}
+    assert not [part for part in parts if part in result.output]
+
+
+def _load_test_helper(name: str, helper: str):
+    path = _WRAPPERS[name].parent / "oss/tests/pytest/utils" / f"{helper}.py"
+    spec = importlib.util.spec_from_file_location(f"_{name}_{helper}", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+@pytest.mark.parametrize("name", sorted(_WRAPPERS))
+def test_the_test_accounts_never_use_the_old_key(monkeypatch, name):
+    env_helper = _load_test_helper(name, "env")
+    accounts = _load_test_helper(name, "accounts")
+    sent: list = []
+
+    class _Sent(Exception):
+        pass
+
+    def _post(*args, headers, **kwargs):
+        sent.append(headers["Authorization"])
+        raise _Sent
+
+    monkeypatch.setattr(accounts.requests, "post", _post)
+    monkeypatch.setenv("AGENTA_API_URL", "http://api.test")
+    monkeypatch.setenv("AGENTA_AUTH_KEY", "old-key")
+    monkeypatch.delenv("AGENTA_ADMIN_KEY", raising=False)
+
+    with pytest.raises(AssertionError, match="AGENTA_ADMIN_KEY must be set"):
+        accounts.create_account(env_helper.get_ag_env())
+    assert sent == []
+
+    monkeypatch.setenv("AGENTA_ADMIN_KEY", "admin-key")
+    with pytest.raises(_Sent):
+        accounts.create_account(env_helper.get_ag_env())
+    assert sent == ["Access admin-key"]

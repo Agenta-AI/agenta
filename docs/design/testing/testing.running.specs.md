@@ -30,7 +30,7 @@ Tests execute on the developer's machine but hit a cloud or staging API.
 
 **Setup:**
 - Set `AGENTA_API_URL` / `AGENTA_HOST` to the cloud URL (e.g., `https://cloud.agenta.ai`)
-- Provide cloud credentials (`AGENTA_API_KEY`, `AGENTA_AUTH_KEY`)
+- Provide cloud credentials (`AGENTA_API_KEY`, `AGENTA_ADMIN_KEY`)
 - Run tests directly via pytest or pnpm
 
 ### CI against cloud
@@ -50,7 +50,7 @@ Master table of all variables across all interfaces and modes:
 | Variable | Interface | Required | Default | Purpose |
 |----------|-----------|----------|---------|---------|
 | `AGENTA_API_URL` | API | Yes | -- | Base URL of the API under test |
-| `AGENTA_AUTH_KEY` | API | Yes | -- | Admin key for creating test accounts |
+| `AGENTA_ADMIN_KEY` | API | Yes | -- | Admin key for creating test accounts |
 | `AGENTA_HOST` | SDK | For integration | `https://cloud.agenta.ai` | API host for SDK tests |
 | `AGENTA_API_KEY` | SDK | For integration | -- | API key for SDK authentication |
 | `TESTMAIL_API_KEY` | Web E2E | Yes | -- | Testmail API key for email auth flows |
@@ -202,4 +202,4 @@ No test execution workflows are currently active.
 - **Postgres:** Service container or docker-compose for API acceptance and SDK integration tests.
 - **API server:** Required for SDK integration and Web acceptance (can run in-process or as container).
 - **Web app:** Required for Web acceptance (Next.js dev server or built app).
-- **Credentials:** Stored as GitHub Actions secrets (`AGENTA_AUTH_KEY`, `AGENTA_API_KEY`, `TESTMAIL_API_KEY`, `TESTMAIL_NAMESPACE`).
+- **Credentials:** Stored as GitHub Actions secrets (`AGENTA_ADMIN_KEY`, `AGENTA_API_KEY`, `TESTMAIL_API_KEY`, `TESTMAIL_NAMESPACE`).
