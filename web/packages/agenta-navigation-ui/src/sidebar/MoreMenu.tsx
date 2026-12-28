@@ -31,6 +31,8 @@ export const MoreMenu = ({
 }) => {
     const t = useT(sidebarCatalog)
     const {close} = useSidebarMenu()
+    /** A page a short window moved here is in the list already. */
+    const isHidden = (key: string) => arrange?.hidden.some((page) => page.key === key)
     const pin = (key: string) => {
         close()
         arrange?.onArrange(
@@ -48,7 +50,7 @@ export const MoreMenu = ({
                             {...(canPin && arrange?.movable
                                 ? dragAttributes({zone: PAGES_ZONE, id: owner, kind: "hidden"})
                                 : undefined)}
-                            className={canPin && arrange ? "ag-sb-beside" : undefined}
+                            className={canPin && isHidden(owner) ? "ag-sb-beside" : undefined}
                         >
                             <MenuItem
                                 icon={page.icon}
@@ -58,7 +60,7 @@ export const MoreMenu = ({
                                 current={page.key === selectedKey}
                                 onSelect={page.onClick}
                             />
-                            {canPin && arrange ? (
+                            {canPin && isHidden(owner) ? (
                                 <span className="absolute inset-y-0 right-1 z-[2] flex items-center">
                                     <SidebarIconButton
                                         label={t("sidebar.pinPage", {title: page.title})}

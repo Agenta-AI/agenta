@@ -43,6 +43,8 @@ export const RenameField = ({
             onChange={(event) => setDraft(event.target.value)}
             onBlur={() => end(true)}
             onKeyDown={(event) => {
+                // An input method takes both keys for itself.
+                if (event.nativeEvent.isComposing) return
                 if (event.key !== "Enter" && event.key !== "Escape") return
                 event.preventDefault()
                 event.stopPropagation()

@@ -17,7 +17,7 @@ import {GLIDE_ROW, GlideArea} from "./GlideArea"
 import {Heading} from "./Heading"
 import {ListAction, ListActionSlot} from "./ListAction"
 import {FailureLine, LoadingList, LoadingRows, NoteLine} from "./ListLines"
-import {RowLink} from "./RowLink"
+import {isModifiedClick, RowLink} from "./RowLink"
 import {SessionRow} from "./SessionRow"
 import {SidebarIconButton} from "./SidebarIconButton"
 
@@ -52,7 +52,13 @@ const GroupActions = ({group}: {group: SidebarListGroup}) => (
                 className="ag-sb-edge"
                 asChild
             >
-                <Link href={group.add.link} prefetch={false} onClick={group.add.onClick}>
+                <Link
+                    href={group.add.link}
+                    prefetch={false}
+                    onClick={(event) => {
+                        if (!isModifiedClick(event)) group.add?.onClick?.(event)
+                    }}
+                >
                     <PlusIcon />
                 </Link>
             </SidebarIconButton>

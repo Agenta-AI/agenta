@@ -87,6 +87,16 @@ interface SessionPage {
     total: number | null
     /** The server has more below the last row. Not `rows.length`: an unknown row is dropped. */
     more: boolean
+    /**
+     * Where the older pages start: halfway in, so the sessions that newer ones push out of this
+     * page are in them.
+     */
+    middle: string | null
+}
+
+const middleOf = (rows: readonly SessionStream[]) => {
+    const row = rows[Math.floor(rows.length / 2)]
+    return row?.updated_at ?? row?.created_at ?? null
 }
 
 /** Up to `pages` pages below `newest`, on the server's own cursor. Throws, so a failure shows. */
@@ -109,10 +119,10 @@ const readPages = async (
         rows.push(...result.sessions)
         total ??= result.total ?? null
         const next = result.windowing?.next
-        if (result.count < size || !next) return {rows, total, more: false}
+        if (result.count < size || !next) return {rows, total, more: false, middle: middleOf(rows)}
         cursor = {newest: result.windowing?.newest ?? undefined, next}
     }
-    return {rows, total, more: true}
+    return {rows, total, more: true, middle: middleOf(rows)}
 }
 
 const activityOf = (row: SessionStream) => Date.parse(row.updated_at ?? row.created_at ?? "") || 0
@@ -126,11 +136,18 @@ const readByAgents = async (
     if (agentIds.length === 0) return read()
     if (agentIds.length === 1) return read([{id: agentIds[0]}])
     const pages = await Promise.all(agentIds.map((id) => read([{id}])))
+    const unfinished = pages.filter((page) => page.more)
     const byId = new Map(pages.flatMap((page) => page.rows).map((row) => [row.session_id, row]))
     return {
         rows: [...byId.values()].sort(byActivity),
         total: null,
-        more: pages.some((page) => page.more),
+        more: unfinished.length > 0,
+        // One start for every agent: the newest, or a busy agent's rows would be skipped.
+        middle:
+            unfinished
+                .flatMap((page) => page.middle ?? [])
+                .sort((a, b) => Date.parse(b) - Date.parse(a))
+                .at(0) ?? null,
     }
 }
 
@@ -227,10 +244,7 @@ export const latestSessionsQueryAtomFamily = atomFamily((scope: string) =>
     }),
 )
 
-/**
- * Pages past the first, and where they start: fixed, or each new session would read them again.
- * They start halfway into the first page, so the sessions that newer ones push out of it are here.
- */
+/** Pages past the first, and where they start: fixed, or each new session would read them again. */
 const olderPagesAtomFamily = atomFamily((_scope: string) =>
     atom<{key: string; pages: number; newest: string} | null>(null),
 )
@@ -262,7 +276,9 @@ export const olderSessionsQueryAtomFamily = atomFamily((scope: string) =>
                     ),
                 ),
             enabled: Boolean(projectId) && older !== null,
-            placeholderData: keepWithinProject<SessionPage>(projectId),
+            // One more page keeps the rows above it; another filter's rows go at once.
+            placeholderData: (previous: SessionPage | undefined) =>
+                older && older.pages > 1 ? previous : undefined,
             retry: false,
             staleTime: 30_000,
             refetchOnWindowFocus: false,
@@ -295,9 +311,10 @@ export const loadOlderSessionsAtomFamily = atomFamily((scope: string) =>
         }
         if (paging !== "more") return
         const older = get(currentOlderPagesAtomFamily(scope))
-        const rows = get(latestSessionsQueryAtomFamily(scope)).data?.rows ?? []
-        const middle = rows[Math.floor(rows.length / 2)]
-        const newest = older?.newest ?? middle?.updated_at ?? middle?.created_at
+        const latest = get(latestSessionsQueryAtomFamily(scope))
+        // The rows on screen are still another filter's.
+        if (latest.isPlaceholderData) return
+        const newest = older?.newest ?? latest.data?.middle
         if (!newest) return
         set(olderPagesAtomFamily(scope), {
             key: get(listRequestAtomFamily(scope)).key,

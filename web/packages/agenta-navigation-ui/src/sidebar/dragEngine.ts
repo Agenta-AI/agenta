@@ -163,7 +163,7 @@ const start = (
     if (!zone || !id || !kind) return
     const hidden = kind === "hidden"
     const peers = peersOf(box, zone, hidden ? "row" : kind)
-    const canHide = kind === "row" && peers.length > 1
+    const canHide = zone === PAGES_ZONE && kind === "row" && peers.length > 1
     if (!hidden && peers.length < 2) return
     const list = peers[0]?.parentElement
     if (!list) return
