@@ -43,7 +43,7 @@ from uuid import UUID
 import uuid_utils.compat as uuid
 from sqlalchemy import column, delete, func, or_, select, table, text
 from sqlalchemy.exc import DBAPIError, SQLAlchemyError
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncSession
 
 from oss.src.core.secrets.context import get_crypt_key
 from oss.src.core.secrets.data_keys import DataKeyRing, get_data_key_ring
@@ -1150,15 +1150,17 @@ class SecretsDAO(SecretsDAOInterface):
         try:
             # `create` cannot be undone, so a data key that does not open stops it here.
             await self._data_keys.of_owner(_organization(organization_id), create=True)
-            async with self.engine.session() as session:
-                await session.execute(
+            # Its own connection: the data key is looked up in `engine.session()`, which would
+            # commit a shared session and give the lock back before the row is stored.
+            async with self.engine.transaction() as connection:
+                await connection.execute(
                     text(f"SET LOCAL lock_timeout = '{PLATFORM_LOCK_TIMEOUT}'")
                 )
-                await session.execute(
+                await connection.execute(
                     text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
                     {"key": lock_key},
                 )
-                found = await session.execute(
+                found = await connection.execute(
                     select(SecretsDBE.id)
                     .where(
                         *_platform_filter(organization_id=organization_id, kind=kind)
@@ -1168,12 +1170,11 @@ class SecretsDAO(SecretsDAOInterface):
                 if found.first() is None:
                     payload = await create()
                     await self._add_platform_secret(
-                        session,
+                        connection,
                         organization_id=organization_id,
                         kind=kind,
                         payload=payload,
                     )
-                    await session.commit()
                     return payload
         except _STORE_ERRORS:
             raise SecretStorageError() from None
@@ -1187,7 +1188,7 @@ class SecretsDAO(SecretsDAOInterface):
 
     async def _add_platform_secret(
         self,
-        session: AsyncSession,
+        connection: AsyncConnection,
         *,
         organization_id: UUID,
         kind: SecretKind,
@@ -1199,7 +1200,7 @@ class SecretsDAO(SecretsDAOInterface):
         for _ in range(2):
             data_key = await self._data_keys.of_owner(owner, create=True)
             if data_key is not None:
-                held = await session.execute(
+                held = await connection.execute(
                     text(_HOLD_DATA_KEY_SQL), {"id": data_key.id}
                 )
                 if held.first() is None:
@@ -1212,7 +1213,9 @@ class SecretsDAO(SecretsDAOInterface):
             )
             secrets_dbe.data = json.dumps(payload)
             self._close(secrets_dbe, owner=owner, data_key=data_key)
-            session.add(secrets_dbe)
+            async with AsyncSession(bind=connection) as session:
+                session.add(secrets_dbe)
+                await session.flush()
             return
         log_refusal("the data key was replaced twice", **_owner_place(owner))
         raise SecretStorageError()

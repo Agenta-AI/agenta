@@ -344,10 +344,19 @@ async def test_tenancy_check_refuses_project_owned_platform_kind_row(org):
             )
 
 
-async def test_concurrent_create_platform_secret_once_creates_one_row(org):
+async def test_concurrent_create_platform_secret_once_creates_one_row(org, monkeypatch):
     seeded, _ = org
     dao = SecretsDAO()
     calls = 0
+    find_data_key = dao._data_keys.of_owner
+
+    async def _slow_of_owner(*args, **kwargs):
+        found = await find_data_key(*args, **kwargs)
+        # Long enough for another caller to take the lock, if the lookup gave it back.
+        await asyncio.sleep(0.2)
+        return found
+
+    monkeypatch.setattr(dao._data_keys, "of_owner", _slow_of_owner)
 
     async def _create():
         nonlocal calls
