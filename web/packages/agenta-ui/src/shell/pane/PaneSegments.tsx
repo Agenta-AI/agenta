@@ -71,7 +71,9 @@ export function PaneSegments<Id extends string>({
                                 segment.id === value && "font-medium",
                             )}
                         >
-                            {segment.label}
+                            <span data-label={segment.label} className={PANE.tabLabel}>
+                                {segment.label}
+                            </span>
                             {segment.badge ? <Badge variant="info">{segment.badge}</Badge> : null}
                         </TabsTrigger>
                     ))}

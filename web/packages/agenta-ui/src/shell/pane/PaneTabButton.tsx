@@ -42,8 +42,6 @@ export function PaneTabButton<Id extends string>({
         event.preventDefault()
     }
     const title = tab.tooltip?.title ?? tab.label
-    // At rest only the open tab shows its ×; on another it comes over the end of the name.
-    const overlay = Boolean(close) && !active && !dirty
     return (
         <div
             role="tab"
@@ -66,8 +64,8 @@ export function PaneTabButton<Id extends string>({
                 "group/tab focus-ring-inset relative box-border flex shrink-0 cursor-pointer items-center gap-1.5 rounded-md text-foreground outline-none transition-colors duration-[var(--duration-fast)] motion-reduce:transition-none",
                 PANE.tab,
                 tab.badge ? "max-w-full" : "max-w-[min(100%,11.25rem)]",
-                active ? "bg-muted pl-2 font-medium" : "hover:bg-accent",
-                active && (close || dirty ? "pr-1" : "pr-2"),
+                active ? "bg-muted font-medium" : "hover:bg-accent",
+                close || dirty ? "pr-1" : "pr-2",
             )}
         >
             {tab.mark ? (
@@ -91,13 +89,7 @@ export function PaneTabButton<Id extends string>({
                         )
                     }
                 >
-                    <span
-                        className={cn(
-                            "min-w-0 truncate",
-                            overlay &&
-                                "[@media(hover:hover)]:group-hover/tab:[mask-image:linear-gradient(90deg,#000_calc(100%-1.5rem),transparent_calc(100%-0.75rem))]",
-                        )}
-                    >
+                    <span data-label={tab.label} className={PANE.tabLabel}>
                         {tab.label}
                     </span>
                 </SimpleTooltip>
@@ -108,11 +100,11 @@ export function PaneTabButton<Id extends string>({
                     <span className="truncate">{tab.badge}</span>
                 </Badge>
             ) : null}
+            {/* Every tab keeps the slot; at rest only the open tab shows its ×. */}
             {close || dirty ? (
                 <span
                     className={cn(
                         "ml-0.5 grid shrink-0 grid-cols-[0.75rem] place-items-center",
-                        overlay && "[@media(hover:hover)]:absolute [@media(hover:hover)]:right-1",
                         // No hover on touch: the dot and the × stand side by side.
                         close &&
                             dirty &&

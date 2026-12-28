@@ -141,7 +141,8 @@ export function PaneBar<Id extends string>({
                         label={close.label ?? t("ui.pane.closePane")}
                         onClick={close.onClose}
                     >
-                        <SidebarSimpleIcon aria-hidden mirrored />
+                        {/* Filled: the pane is open. */}
+                        <SidebarSimpleIcon aria-hidden mirrored weight="fill" />
                     </PaneIconButton>
                 ) : null}
             </div>
