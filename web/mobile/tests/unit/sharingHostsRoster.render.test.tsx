@@ -165,7 +165,7 @@ describe("sharing hosts in a project with more than 50 members", () => {
         expect(panelProps.at(-1)!.owner).toEqual(member(77))
     })
 
-    it("the share dialog names a grantee past the first page", () => {
+    it("the share dialog names a grantee past the first page", async () => {
         const store = createStore()
         store.set(shareDialogRequestAtom, {
             sessionId: "session-1",
@@ -174,6 +174,11 @@ describe("sharing hosts in a project with more than 50 members", () => {
             projectId: "project-1",
         })
         mount(createElement(SessionShareHost), store)
+        // The host loads its dialog on first use.
+        await act(
+            async () => void (await import("../../src/features/chat/SessionShareDialogBound")),
+        )
+        await vi.waitFor(() => expect(dialogProps.length).toBeGreaterThan(0))
         const people = dialogProps.at(-1)!.people as {user_id: string; name: string}[]
         expect(people.find((person) => person.user_id === "u-90")).toEqual(member(90))
         expect(people.find((person) => person.user_id === "u-1")?.name).toBe("Member 1")

@@ -16,6 +16,7 @@
     },
     "exports": {
         ".": "./src/index.ts",
+        "./delete-host": "./src/SessionDeleteHost.tsx",
         "./sharing": "./src/sharing/index.ts"
     },
     "dependencies": {

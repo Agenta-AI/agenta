@@ -4,7 +4,7 @@ import {AgentActionHost} from "@agenta/entity-ui/agent-actions"
 import {EntityModalsProvider} from "@agenta/entity-ui/modals"
 import {configureAgentaSdk} from "@agenta/sdk/config"
 import {ProjectWatch} from "@agenta/sessions/watch"
-import {SessionDeleteHost} from "@agenta/sessions-ui"
+import {SessionDeleteHost} from "@agenta/sessions-ui/delete-host"
 import {schedulePersistedQueryGc} from "@agenta/shared/api/persist"
 
 import {AgentExportHost} from "@/features/agents/AgentExportHost"

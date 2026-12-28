@@ -5,6 +5,7 @@
  */
 import {act, createElement} from "react"
 
+import {deleteSessionRemote} from "@agenta/entities/session"
 import {atom} from "jotai"
 import {createRoot, type Root} from "react-dom/client"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
@@ -29,8 +30,6 @@ vi.mock("@agenta/ui/utils", () => ({copyToClipboard: vi.fn(async () => true)}))
 vi.mock("@tanstack/react-query", () => ({
     useQueryClient: () => ({invalidateQueries: vi.fn(), setQueriesData: vi.fn()}),
 }))
-
-import {deleteSessionRemote} from "@agenta/entities/session"
 
 import {SessionDeleteHost} from "../../src/SessionDeleteHost"
 import {sessionMenuAccess, useSessionActions} from "../../src/useSessionActions"
@@ -127,6 +126,9 @@ describe("session verbs by owner", () => {
             [...document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button')].find(
                 (item) => item.textContent === label,
             )
+        // The host loads its dialog on first use.
+        await act(async () => void (await import("../../src/SessionDeleteDialog")))
+        await vi.waitFor(() => expect(button("Delete")).toBeDefined())
         expect(deleteSessionRemote).not.toHaveBeenCalled()
         await act(async () => button("Delete")?.click())
         expect(deleteSessionRemote).toHaveBeenCalledOnce()
