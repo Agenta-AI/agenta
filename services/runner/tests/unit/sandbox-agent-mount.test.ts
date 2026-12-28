@@ -652,8 +652,8 @@ describe("isMounted", () => {
     const bin = mkdtempSync(join(tmpdir(), "mount-probe-"));
     const path = process.env.PATH;
     try {
-      // `ls` hangs as it does on a geesefs mount whose store refuses connections. The background
-      // child keeps the pipe open after the kill, like an `ls` that SIGKILL cannot free.
+      // `ls` hangs as it does on a geesefs mount whose store refuses connections. This one dies on
+      // SIGKILL; an `ls` that ignores it needs a real FUSE mount and is not covered here.
       writeFileSync(join(bin, "mountpoint"), "#!/bin/sh\nexit 0\n");
       writeFileSync(join(bin, "ls"), "#!/bin/sh\nexec sleep 30\n");
       chmodSync(join(bin, "mountpoint"), 0o755);
