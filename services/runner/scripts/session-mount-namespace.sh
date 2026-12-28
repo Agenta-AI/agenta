@@ -34,6 +34,11 @@ set -eu
 
 : "${AGENTA_SESSION_DAEMON_BINARY:?session-mount-namespace: no daemon binary}"
 
+# The C library removes these when a program with a file capability starts (`setpriv-sys-admin`
+# below), so the session's own values travel under another name until the capability is gone. It
+# removes more names, such as GCONV_PATH, which make a program load code and must not come along.
+carried_names="TMPDIR TZDIR LOCALDOMAIN RES_OPTIONS HOSTALIASES"
+
 # Become the program, with no capability left and no way to gain one.
 #
 # The uid and gid do NOT change, so every file the agent writes has the ownership it had before.
@@ -43,10 +48,12 @@ set -eu
 # recomputes the permitted set FROM the bounding set. It needs CAP_SETPCAP, which `node` does not
 # have; some libcap-ng versions ignore the flag then and others fail, so it is tried first.
 drop_privileges_and_exec() {
-    if [ -n "${AGENTA_SESSION_TMPDIR:-}" ]; then
-        export TMPDIR="$AGENTA_SESSION_TMPDIR"
-        unset AGENTA_SESSION_TMPDIR
-    fi
+    for name in $carried_names; do
+        eval "value=\${AGENTA_SESSION_CARRIED_$name:-}"
+        [ -n "$value" ] || continue
+        export "$name=$value"
+        unset "AGENTA_SESSION_CARRIED_$name"
+    done
     if command -v setpriv >/dev/null 2>&1; then
         bounding="--bounding-set=-all"
         if ! setpriv "$bounding" true 2>/dev/null; then
@@ -157,12 +164,12 @@ fi
 AGENTA_SESSION_MOUNT_NAMESPACE_STAGE=inside
 export AGENTA_SESSION_MOUNT_NAMESPACE_STAGE
 
-# The ordinary path in the images. The C library removes TMPDIR when a program with a file capability
-# starts, so the session's own value travels under another name.
+# The ordinary path in the images.
 # `--propagation private` stops a drive mounted later, for another session, from appearing here.
-if [ -n "${TMPDIR:-}" ]; then
-    export AGENTA_SESSION_TMPDIR="$TMPDIR"
-fi
+for name in $carried_names; do
+    eval "value=\${$name:-}"
+    [ -z "$value" ] || export "AGENTA_SESSION_CARRIED_$name=$value"
+done
 grant="setpriv-sys-admin --inh-caps=-all,+sys_admin --ambient-caps=-all,+sys_admin"
 if $grant unshare --mount --propagation private true 2>/dev/null; then
     exec $grant unshare --mount --propagation private "$0" "$@"

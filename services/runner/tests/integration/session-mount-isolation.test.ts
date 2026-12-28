@@ -31,15 +31,18 @@ echo "$me sees: $(cd "$ROOT/p" && echo *)"
 echo "$me from its folder sees: $(ls .. | xargs)"
 echo "$me capabilities: $(grep -E 'Cap(Inh|Prm|Eff|Amb)' /proc/self/status | grep -vc '0000000000000000$')"
 umount "$ROOT" 2>/dev/null && echo "$me removed the cover"
+setpriv-sys-admin --inh-caps=-all,+sys_admin --ambient-caps=-all,+sys_admin true 2>/dev/null && echo "$me took the capability"
+echo "$me TMPDIR: $TMPDIR"
 touch "$ROOT/p/$me/written-by-$me"
 [ "$me" = A ] && rm -rf "$ROOT"/p/*/victim
 exit 0
 `;
 
-/** The runner's side: root mounts the drives, then an ordinary user with an ambient CAP_SYS_ADMIN starts the sessions. */
+/** The runner's side: root mounts the drives, then an ordinary user without a capability starts the sessions. */
 const RUNNER = `set -eu
-# The images take the setuid bit off these two, because it clears the ambient capability.
+# As in the images: no setuid bit on these two, and a copy of setpriv with the file capability.
 mkdir -p "$BIN"; cp "$(command -v mount)" "$(command -v umount)" "$BIN"; PATH="$BIN:$PATH"
+cp "$(command -v setpriv)" "$BIN/setpriv-sys-admin"; setcap cap_sys_admin+p "$BIN/setpriv-sys-admin"
 mkdir -p "$ROOT/p" "$SYNC"
 for d in A A-drive-x B B-drive-x; do
     mkdir -p "$ROOT/p/$d"; mount -t tmpfs -o mode=0777 tmpfs "$ROOT/p/$d"; touch "$ROOT/p/$d/victim"
@@ -52,7 +55,7 @@ start() {
     AGENTA_SESSION_MOUNT_ROOT="$ROOT" \\
     AGENTA_SESSION_MOUNT_KEEP_PATHS="$ROOT/p/$1 $ROOT/p/$1-drive-x" \\
         setpriv --reuid=nobody --regid="$(id -g nobody)" --clear-groups \\
-        --inh-caps=-all,+sys_admin --ambient-caps=-all,+sys_admin "$PRELUDE" "$1" "$2"
+        --inh-caps=-all --ambient-caps=-all env TMPDIR=/tmp "$PRELUDE" "$1" "$2"
 }
 start A B & a=$!
 start B A & b=$!
@@ -115,6 +118,8 @@ describe.skipIf(!canMount)("two local sessions at the same time", () => {
     assert.ok(out.includes("A capabilities: 0\n"), out);
     assert.ok(out.includes("B capabilities: 0\n"), out);
     assert.ok(!out.includes("removed the cover"), out);
+    assert.ok(!out.includes("took the capability"), out);
+    assert.ok(out.includes("A TMPDIR: /tmp\n"), out);
   });
 
   it("keeps B's files when A deletes everything it can reach, and A's writes land", () => {

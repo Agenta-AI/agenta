@@ -185,10 +185,14 @@ describe("planSessionMountNamespace: the run this runner does not wrap at all", 
     assert.equal(plan({ driveOnRunner: false }), null);
   });
 
-  it("leaves the run alone when no daemon binary was resolved", () => {
-    // The local provider reports its own, precise error for this. Replacing it with a spawn of a
-    // script whose daemon variable is empty would only make the failure harder to read.
-    assert.equal(plan({ daemonBinary: undefined }), null);
+  it("refuses a local run without a daemon binary, under both policies", () => {
+    // The library would start one that it finds itself, without the capability drop.
+    for (const isolationPolicy of ["auto", "required"] as const) {
+      assert.throws(
+        () => plan({ isolationPolicy, daemonBinary: undefined }),
+        /no sandbox-agent binary/,
+      );
+    }
   });
 
   it("refuses a local daemon when the privilege-drop script is missing", () => {
@@ -384,12 +388,6 @@ describe("required isolation policy", () => {
   it("rejects unavailable isolation", () => {
     assert.throws(
       () => plan({ isolationPolicy: "required", canIsolate: () => false }),
-      /Required local mount isolation/,
-    );
-  });
-  it("refuses a run that would start a daemon without the script", () => {
-    assert.throws(
-      () => plan({ isolationPolicy: "required", daemonBinary: undefined }),
       /Required local mount isolation/,
     );
   });

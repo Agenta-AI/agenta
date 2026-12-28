@@ -190,13 +190,9 @@ export function planSessionMountNamespace(
 ): SessionMountNamespacePlan | null {
   if (!input.driveOnRunner) return null;
   if (!input.daemonBinary) {
-    // The sandbox-agent library then looks for a daemon on PATH and starts it without the script.
-    if (input.isolationPolicy === "required") {
-      throw new Error(
-        "Required local mount isolation unavailable: no sandbox-agent binary was found",
-      );
-    }
-    return null;
+    // Without this, the sandbox-agent library starts a daemon that it finds itself, and that one
+    // would not go through the script and its capability drop.
+    throw new Error("Cannot start a local run: no sandbox-agent binary was found");
   }
 
   const scriptPath = input.scriptPath ?? SESSION_MOUNT_NAMESPACE_SCRIPT;

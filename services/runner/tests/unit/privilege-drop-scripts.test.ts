@@ -97,11 +97,11 @@ describe("session-mount-namespace.sh: how it gets the capability", () => {
     `while [ $# -gt 0 ]; do case "$1" in --propagation) shift 2 ;; --*) shift ;; *) break ;; esac; done\n` +
     `exec "$@"`;
 
-  it("takes it through setpriv-sys-admin, and gives the program its own TMPDIR back", () => {
-    // The C library removes TMPDIR when a program with a file capability starts; the stub does too.
-    writeStub("setpriv-sys-admin", `unset TMPDIR\n${recordAndRun("launcher")}`);
+  it("takes it through setpriv-sys-admin, and gives the program back what that removes", () => {
+    // The C library removes these when a program with a file capability starts; the stub does too.
+    writeStub("setpriv-sys-admin", `unset TMPDIR RES_OPTIONS\n${recordAndRun("launcher")}`);
     writeStub("unshare", recordAndRun("unshare"));
-    writeStub("daemon", `echo "$TMPDIR/\${AGENTA_SESSION_TMPDIR-unset}" > "${workDir}/daemon.argv"`);
+    writeStub("daemon", `echo "$TMPDIR|$RES_OPTIONS|$(env | grep -c CARRIED)" > "${workDir}/daemon.argv"`);
 
     run(PRELUDE, ["serve"], {
       AGENTA_SESSION_DAEMON_BINARY: join(binDir, "daemon"),
@@ -109,6 +109,7 @@ describe("session-mount-namespace.sh: how it gets the capability", () => {
       AGENTA_SESSION_MOUNT_ROOT: join(workDir, "mounts"),
       AGENTA_SESSION_MOUNT_KEEP_PATHS: join(workDir, "mounts/p/m"),
       TMPDIR: "/tmp/own",
+      RES_OPTIONS: "ndots:1 timeout:2",
     });
 
     // An ambient capability must also be inheritable, or the kernel grants nothing and says nothing.
@@ -118,7 +119,7 @@ describe("session-mount-namespace.sh: how it gets the capability", () => {
       "unshare",
     ]);
     assert.ok(argvOf("setpriv").includes("--no-new-privs"));
-    assert.deepEqual(argvOf("daemon"), ["/tmp/own/unset"]);
+    assert.deepEqual(argvOf("daemon"), ["/tmp/own|ndots:1 timeout:2|0"]);
   });
 
   it("is in both images, which start the server without a capability and not as root", () => {

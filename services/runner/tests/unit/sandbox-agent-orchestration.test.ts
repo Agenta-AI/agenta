@@ -73,6 +73,9 @@ import { DEFAULT_TOOL_CALL_TIMEOUT_MS } from "../../src/engines/sandbox_agent/ru
 // Orchestration cases include Daytona runs: enable it (with a provisioning credential) on top of
 // the hermetic scrub, then drop the memoized config so the run plan reads the enabled set.
 beforeEach(() => {
+  // The answer must not depend on the host that runs the tests; a test of isolation sets its own.
+  resetMountNamespaceProbe();
+  canCreateMountNamespace(() => false);
   process.env.AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS = "local,daytona";
   process.env.AGENTA_RUNNER_DAYTONA_API_KEY = "test-key";
   resetRunnerConfigCache();
