@@ -1203,6 +1203,9 @@ class AgentaConfig(BaseModel):
 
     auth_key: str = os.getenv("AGENTA_AUTH_KEY") or ""
     crypt_key: str = os.getenv("AGENTA_CRYPT_KEY") or ""
+    # Read only by `entrypoints/secret_data_keys.py`, and only to open what the former
+    # AGENTA_CRYPT_KEY protected.
+    crypt_key_former: str = os.getenv("AGENTA_CRYPT_KEY_FORMER") or ""
     # The Google Cloud KMS key that wraps the data keys of the stored secrets, as
     # `projects/.../locations/.../keyRings/.../cryptoKeys/...`. Without it, the master key
     # is derived from AGENTA_CRYPT_KEY.
@@ -1214,7 +1217,8 @@ class AgentaConfig(BaseModel):
     ).strip().lower() in _TRUTHY
     # The two keys of the private port. The admin key opens the admin routes (accounts,
     # billing). The maintenance key opens the routes that the scheduled jobs call.
-    # Neither opens the other class. Only the API holds them today.
+    # Neither opens the other class. Only the API holds the admin key; the API and cron
+    # hold the maintenance key.
     admin_key: str = os.getenv("AGENTA_ADMIN_KEY") or ""
     maintenance_key: str = os.getenv("AGENTA_MAINTENANCE_KEY") or ""
     # Shared secret that proves a caller IS the platform runtime (the workflow service),

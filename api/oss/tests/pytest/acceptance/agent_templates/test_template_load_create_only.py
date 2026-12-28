@@ -3,7 +3,7 @@
 POST /agent-templates/load with `create_only: true` creates the agent from the template,
 starts no session, and answers the composed first message for the caller to send.
 
-Requires a live stack (AGENTA_API_URL/AGENTA_AUTH_KEY), see the pytest `acceptance` marker.
+Requires a live stack (AGENTA_API_URL/AGENTA_ADMIN_KEY), see the pytest `acceptance` marker.
 """
 
 import uuid

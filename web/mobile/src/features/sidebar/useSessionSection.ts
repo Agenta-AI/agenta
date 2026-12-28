@@ -12,7 +12,7 @@ import {
     headingZone,
     limitSessions,
     loadOlderSessionsAtomFamily,
-    retryPinnedSessionsAtom,
+    retryPinnedSessionsAtomFamily,
     sessionFiltersAtomFamily,
     sessionMark,
     sessionZone,
@@ -76,7 +76,7 @@ export const useSessionSection = ({
     const closed = useAtomValue(closedSessionGroupsAtomFamily(scope))
     const toggleGroup = useSetAtom(closedSessionGroupsAtomFamily(scope))
     const loadOlder = useSetAtom(loadOlderSessionsAtomFamily(scope))
-    const retryPinned = useSetAtom(retryPinnedSessionsAtom)
+    const retryPinned = useSetAtom(retryPinnedSessionsAtomFamily(scope))
     const verbsOf = useSessionVerbs(place)
     const noMatchText = useNoMatchText()
 
@@ -199,7 +199,9 @@ export const useSessionSection = ({
                 }
             case "ready": {
                 const shown = [...listGroups]
-                if (list.pins !== "ready")
+                if (list.pins !== "ready") {
+                    // Pins that did load stay, over the line that says the rest is missing.
+                    const loaded = shown.at(0)?.key === PINNED_KEY ? shown.shift() : undefined
                     shown.unshift({
                         key: PINNED_KEY,
                         title: t("sidebar.heading.pinned"),
@@ -208,12 +210,14 @@ export const useSessionSection = ({
                         open: !closed.includes(PINNED_KEY),
                         onToggle: () => toggleGroup(PINNED_KEY),
                         rows: [],
+                        ...loaded,
                         failure: {
                             text: t("sidebar.pinnedFailed"),
                             onRetry: retryPinned,
                             retrying: list.pins === "retrying",
                         },
                     })
+                }
                 if (!shown.length)
                     return active.length
                         ? {kind: "no-match", text: noMatchText(active, filters, nameOf)}

@@ -191,7 +191,7 @@ export const waitingFailedAtomFamily = atomFamily((scope: string) =>
 )
 
 /** The previous rows stay on screen for a new filter, never for another project. */
-const keepWithinProject =
+export const keepWithinProject =
     <T>(projectId: string | null) =>
     (previous: T | undefined, query?: {queryKey: readonly unknown[]}) =>
         query?.queryKey[1] === projectId ? previous : undefined

@@ -3,6 +3,7 @@ import {useRef} from "react"
 
 import {richText, useT} from "@agenta/i18n"
 import accountsCatalog from "@agenta/i18n/catalogs/entityUi.accounts"
+import needsSetupCatalog from "@agenta/i18n/catalogs/entityUi.needsSetup"
 import secretAttachmentCatalog from "@agenta/i18n/catalogs/entityUi.secretAttachment"
 import secretViewsCatalog from "@agenta/i18n/catalogs/entityUi.secretViews"
 import settingsSecretsCatalog from "@agenta/i18n/catalogs/settings.secrets"
@@ -21,6 +22,8 @@ import {
 import {Plus, Robot, Vault} from "@phosphor-icons/react"
 
 import {OwnerScopeField, SCOPE_OF_OWNER} from "../../accounts/OwnerScopeField"
+import {needsSetupAskText} from "../../DrillInView/SchemaControls/agentTemplate/needsSetupText"
+import {SetupNotice} from "../../DrillInView/SchemaControls/agentTemplate/SetupNotice"
 import type {AgentSecretRequestSeed} from "../agentSecretRules"
 import {SecretCreateFields} from "../SecretCreateFields"
 
@@ -48,6 +51,7 @@ export function SecretAttachFields({
         secretViewsCatalog,
         accountsCatalog,
         settingsSecretsCatalog,
+        needsSetupCatalog,
     )
     const {scopeChip} = usePaneFeatures()
     const nameRef = useRef<HTMLInputElement>(null)
@@ -55,7 +59,7 @@ export function SecretAttachFields({
     const creating = form.choice.kind === "new"
     const picked = form.entries.find((entry) => entry.value === form.selected)
     // A seeded name means the value is the only thing left to type.
-    const focusValue = Boolean(request?.name.trim())
+    const focusValue = Boolean(request?.name.trim()) || form.setup?.reason === "missing"
     const select = (value: string) =>
         value === NEW_SECRET && onCreateNew ? onCreateNew() : form.select(value)
     const createNew = (
@@ -79,6 +83,24 @@ export function SecretAttachFields({
 
     return (
         <div className="flex flex-col gap-4">
+            {form.setup ? (
+                <SetupNotice
+                    title={t(
+                        form.setup.reason === "missing"
+                            ? "entityUi.needsSetup.secretMissingTitle"
+                            : "entityUi.needsSetup.secretNotSharedTitle",
+                        {name: form.setup.name},
+                    )}
+                    body={
+                        form.setup.reason === "missing"
+                            ? t("entityUi.needsSetup.secretMissingBody", {
+                                  envVar: form.setup.envVar,
+                              })
+                            : t("entityUi.needsSetup.secretNotSharedBody")
+                    }
+                    ask={needsSetupAskText(form.setup.requirement)}
+                />
+            ) : null}
             {request ? (
                 <Banner tone="info" icon={<Robot />}>
                     {richText(t("entityUi.secretAttachment.agentAskedFor", {name: request.name}), {

@@ -27,6 +27,7 @@ const localSessionsHereAtom = atom((get): SidebarSession[] => {
                 ownerUserId: null,
                 activityAt: new Date(session.createdAt).toISOString(),
                 pinned: pinned.includes(session.sessionId),
+                underPin: false,
                 archived: false,
                 automation: false,
                 running: status === "running",

@@ -5,7 +5,6 @@ import type {JSX} from "react"
 import {createT} from "@agenta/i18n"
 import uiEditorCatalog from "@agenta/i18n/catalogs/ui.editor"
 import {$createCodeNode, $isCodeNode} from "@lexical/code"
-import {$convertFromMarkdownString} from "@lexical/markdown"
 import {AutoLinkPlugin, createLinkMatcherWithRegExp} from "@lexical/react/LexicalAutoLinkPlugin"
 import {CheckListPlugin} from "@lexical/react/LexicalCheckListPlugin"
 import {ClickableLinkPlugin} from "@lexical/react/LexicalClickableLinkPlugin"
@@ -37,7 +36,11 @@ import {
 } from "../../utils/largeDocument"
 import {showEditorLoadingOverlay} from "../code/utils/loadingOverlay"
 
-import {$convertToMarkdownStringCustom, PLAYGROUND_TRANSFORMERS} from "./assets/transformers"
+import {
+    $convertFromMarkdownStringCustom,
+    $convertToMarkdownStringCustom,
+    PLAYGROUND_TRANSFORMERS,
+} from "./assets/transformers"
 import {SET_MARKDOWN_VIEW, TOGGLE_MARKDOWN_VIEW} from "./commands"
 import TableCellResizerPlugin from "./TableCellResizerPlugin"
 import {importMarkdownWithHtmlBatches} from "./utils/htmlImport"
@@ -146,7 +149,7 @@ const MarkdownPlugin = ({
                 if (isLargeRichTextDocument(markdownSource)) {
                     importMarkdownWithHtmlBatches(editor, markdownSource)
                 } else {
-                    $convertFromMarkdownString(
+                    $convertFromMarkdownStringCustom(
                         markdownSource,
                         PLAYGROUND_TRANSFORMERS,
                         undefined,
@@ -335,7 +338,7 @@ const MarkdownPlugin = ({
     // HTML in the clipboard, so pasting from them creates unwanted code blocks.
     //
     // For markdown/plaintext sources, we parse the plain text as markdown
-    // using $convertFromMarkdownString so all constructs (headings, code
+    // using $convertFromMarkdownStringCustom so all constructs (headings, code
     // fences, lists, etc.) are converted to proper Lexical nodes.
     useEffect(() => {
         return editor.registerCommand(
@@ -452,7 +455,7 @@ const MarkdownPlugin = ({
                         root.getFirstChild()?.getTextContent() === ""
 
                     if (isEmpty) {
-                        $convertFromMarkdownString(
+                        $convertFromMarkdownStringCustom(
                             clipboardPlainText,
                             PLAYGROUND_TRANSFORMERS,
                             undefined,
@@ -460,7 +463,7 @@ const MarkdownPlugin = ({
                         )
                     } else {
                         // Pasting into existing content — insert as raw text
-                        // since $convertFromMarkdownString replaces root content
+                        // since $convertFromMarkdownStringCustom replaces root content
                         selection.insertRawText(clipboardPlainText)
                     }
                 })

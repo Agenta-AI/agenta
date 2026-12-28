@@ -504,7 +504,7 @@ default ports.
 | `supertokens`, 3567 | `api`, `test-connection` (the pod of `helm test`) |
 | `runner`, 8765 | `services`, `api`, `worker-queues` |
 | `services`, 80 | `api`, `worker-queues`, `worker-streams` |
-| `api` public port, 8000 | `services`, `runner`, `cron`, `web-mobile`, `seaweedfs`, `test-connection` |
+| `api` public port, 8000 | `services`, `runner`, `web-mobile`, `seaweedfs`, `test-connection` |
 | `api` private port, 8001 | `cron` |
 | `web-mobile`, 3000 | `test-connection` |
 
@@ -878,9 +878,10 @@ does the same thing with `AGENTA_STORE_TRAEFIK_ENABLE` and
 
 ## The API address inside the cluster
 
-Services, the web app, the cron jobs and the runner call the api at its Service,
+Services, the web app and the runner call the api at its Service,
 `http://<fullname>-api:<api port>`. The chart sets this address as `AGENTA_API_INTERNAL_URL`.
-`agenta.apiInternalUrl` replaces it on every pod.
+`agenta.apiInternalUrl` replaces it on every pod. The cron pod does not get it: the scheduled
+jobs call the private port.
 
 The chart leaves the default out in these cases, and the pod then calls the public
 `agenta.apiUrl`:

@@ -13,6 +13,8 @@ export interface SidebarSession {
     ownerUserId: string | null
     activityAt: string | null
     pinned: boolean
+    /** Below a pinned session, while started sessions show: it stands in Pinned, under its pin. */
+    underPin: boolean
     archived: boolean
     automation: boolean
     running: boolean
@@ -37,6 +39,7 @@ export const toSidebarSession = (
         ownerUserId: row.owner_user_id ?? null,
         activityAt: sessionActivityAt(row),
         pinned: pinned.has(row.session_id),
+        underPin: false,
         archived: Boolean(row.archived_at),
         automation: isAutomationSession(row),
         running: Boolean(row.flags?.is_running),

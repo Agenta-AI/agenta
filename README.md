@@ -402,6 +402,7 @@ Thanks goes to these wonderful people ([emoji key](https://allcontributors.org/d
       <td align="center" valign="top" width="14.28%"><a href="https://github.com/rahulsjha"><img src="https://avatars.githubusercontent.com/u/132360698?v=4&size=100" width="100px" height="100px" alt="Rahul"/><br /><sub><b>Rahul</b></sub></a><br /><a href="https://github.com/Agenta-AI/agenta/commits?author=rahulsjha" title="Code">💻</a></td>
       <td align="center" valign="top" width="14.28%"><a href="https://github.com/Athertasium"><img src="https://avatars.githubusercontent.com/u/176872010?v=4&size=100" width="100px" height="100px" alt="Abhishek Kumar"/><br /><sub><b>Abhishek Kumar</b></sub></a><br /><a href="https://github.com/Agenta-AI/agenta/commits?author=Athertasium" title="Code">💻</a></td>
       <td align="center" valign="top" width="14.28%"><a href="https://litmiq.com"><img src="https://avatars.githubusercontent.com/u/358034755?v=4&size=100" width="100px" height="100px" alt="Litmiq"/><br /><sub><b>Litmiq</b></sub></a><br /><a href="https://github.com/Agenta-AI/agenta/commits?author=litmiq" title="Documentation">📖</a></td>
+      <td align="center" valign="top" width="14.28%"><a href="https://github.com/Chinthak123"><img src="https://avatars.githubusercontent.com/u/149614220?v=4&size=100" width="100px" height="100px" alt="Chinthak Divan K"/><br /><sub><b>Chinthak Divan K</b></sub></a><br /><a href="https://github.com/Agenta-AI/agenta/commits?author=Chinthak123" title="Code">💻</a></td>
     </tr>
   </tbody>
 </table>

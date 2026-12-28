@@ -1,19 +1,22 @@
-import {useCallback, useMemo, useRef, useState} from "react"
+import {useCallback, useMemo, useRef, useState, type ReactNode} from "react"
 
 import {USER_ACCOUNT_SOURCE} from "@agenta/entities/accountChoice"
-import {useToolIntegrationDetail} from "@agenta/entities/gatewayTool"
+import {useToolConnectionsQuery, useToolIntegrationDetail} from "@agenta/entities/gatewayTool"
 import {agentRequirementsAtomFamily, requirementForItem} from "@agenta/entities/workflow"
 import {useT} from "@agenta/i18n"
 import integrationViewsCatalog from "@agenta/i18n/catalogs/entityUi.integrationViews"
+import needsSetupCatalog from "@agenta/i18n/catalogs/entityUi.needsSetup"
 import {Banner} from "@agenta/ui/composed"
 import {PaneBody} from "@agenta/ui/pane"
 import {useSetViewParams, useViewTitle, type ViewProps} from "@agenta/ui/view-stack"
 import {PlugsIcon} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
+import {useRefreshToolConnection} from "../../../../gatewayTool/hooks/useRefreshToolConnection"
 import {
     accountNameProblem,
     findIntegrationRow,
+    findTargetConnection,
     integrationRowConnection,
     integrationRowLabel,
     integrationRowsOf,
@@ -23,7 +26,9 @@ import {
 import {AccountNameField} from "../accounts/AccountNameField"
 import {IntegrationAccountBlock} from "../accounts/IntegrationAccountBlock"
 import {integrationItemRef, integrationTargetOf, removeIntegrationByRef} from "../configItemRef"
-import {needsSetupReasonText, needsSetupLabel} from "../needsSetupText"
+import {needsReplacement} from "../needsSetup"
+import {needsSetupAskText, needsSetupLabel, needsSetupReasonText} from "../needsSetupText"
+import {PermissionsLater, SetupNotice} from "../SetupNotice"
 import {useAgentConfigWriter} from "../useAgentConfigWriter"
 import {useAgentTools} from "../useAgentTools"
 
@@ -36,7 +41,7 @@ import {RemovedItemState} from "./RemovedItemState"
 import {useRemoveFromAgent} from "./useRemoveFromAgent"
 
 const IntegrationViewBody = ({params, target, nav}: ViewProps<IntegrationViewParams>) => {
-    const t = useT(integrationViewsCatalog)
+    const t = useT(integrationViewsCatalog, needsSetupCatalog)
     const writer = useAgentConfigWriter(target.kind === "agent_draft" ? target.revisionId : "")
     const onChange = useCallback(
         (next: Record<string, unknown>) => writer.update(() => next),
@@ -90,6 +95,8 @@ const IntegrationViewBody = ({params, target, nav}: ViewProps<IntegrationViewPar
     )
     // The server's needs-setup check, read as the section row reads it, so both say one state.
     const requirements = useAtomValue(agentRequirementsAtomFamily(writer.revisionId))
+    const {connections} = useToolConnectionsQuery()
+    const refresh = useRefreshToolConnection()
     const {push} = nav
     // The connect view can return after auto-save replaced the revision: write through the latest.
     const writerRef = useRef(writer)
@@ -156,13 +163,55 @@ const IntegrationViewBody = ({params, target, nav}: ViewProps<IntegrationViewPar
               integration: integrationTarget.integration,
           })
         : undefined
+    const setup = needsReplacement(requirement) ? requirement : undefined
     // Until the check answers (or for a revision it has not checked), the title reads the
     // connection's own status, as before.
     const attention = !requirements
         ? undefined
-        : requirement
-          ? (needsSetupReasonText(requirement.reason) ?? needsSetupLabel())
-          : null
+        : !requirement
+          ? null
+          : setup
+            ? needsSetupLabel()
+            : (needsSetupReasonText(requirement.reason) ?? needsSetupLabel())
+    const connection = findTargetConnection(connections, integrationTarget, connectionSlug)
+    const notice = (): ReactNode => {
+        if (setup) {
+            const off = setup.reason === "turned_off"
+            return (
+                <SetupNotice
+                    title={t(
+                        off
+                            ? "entityUi.needsSetup.appOffTitle"
+                            : "entityUi.needsSetup.appMissingTitle",
+                        {name},
+                    )}
+                    body={t(
+                        off
+                            ? "entityUi.needsSetup.appOffBody"
+                            : "entityUi.needsSetup.appMissingBody",
+                        {name},
+                    )}
+                    ask={needsSetupAskText(setup)}
+                />
+            )
+        }
+        if (requirement?.reason !== "needs_sign_in") return null
+        return (
+            <SetupNotice
+                title={t("entityUi.needsSetup.appSignInTitle", {name})}
+                body={t("entityUi.needsSetup.appSignInBody", {name})}
+                ask={needsSetupAskText(requirement)}
+                action={
+                    requirement.fix?.can_sign_in && connection
+                        ? {
+                              label: t("entityUi.needsSetup.actionReconnect"),
+                              onSelect: () => void refresh(connection),
+                          }
+                        : undefined
+                }
+            />
+        )
+    }
     const {entry} = row
     const convert = entry || writer.readOnly ? undefined : conversionOf(integrationTarget)
     return (
@@ -176,6 +225,7 @@ const IntegrationViewBody = ({params, target, nav}: ViewProps<IntegrationViewPar
             {writer.readOnly ? <ReadOnlyAgentBanner /> : null}
             {entry ? (
                 <>
+                    {notice()}
                     {row.account || siblingRows.length > 0 ? (
                         <AccountNamePart
                             target={integrationTarget}
@@ -196,16 +246,21 @@ const IntegrationViewBody = ({params, target, nav}: ViewProps<IntegrationViewPar
                         onConnect={connect}
                         disabled={writer.readOnly}
                     />
-                    <IntegrationPermissions
-                        target={integrationTarget}
-                        appName={name}
-                        permissions={entry.permissions}
-                        onChange={(next) => setIntegrationPermissions(integrationTarget, next)}
-                        onChangeTool={(toolKey, permission) =>
-                            setIntegrationToolPermission(integrationTarget, toolKey, permission)
-                        }
-                        disabled={writer.readOnly}
-                    />
+                    {setup ? (
+                        // No tool can run yet; the saved permissions come back with the account.
+                        <PermissionsLater name={name} />
+                    ) : (
+                        <IntegrationPermissions
+                            target={integrationTarget}
+                            appName={name}
+                            permissions={entry.permissions}
+                            onChange={(next) => setIntegrationPermissions(integrationTarget, next)}
+                            onChangeTool={(toolKey, permission) =>
+                                setIntegrationToolPermission(integrationTarget, toolKey, permission)
+                            }
+                            disabled={writer.readOnly}
+                        />
+                    )}
                 </>
             ) : (
                 <Banner

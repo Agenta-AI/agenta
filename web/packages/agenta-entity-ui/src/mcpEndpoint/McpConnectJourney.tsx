@@ -684,7 +684,7 @@ export function useMcpConnectScreens({
                         autoFocus
                         className="font-mono [&_input::placeholder]:font-sans"
                         // How an address starts, not words to translate.
-                        // eslint-disable-next-line agenta-i18n/no-hardcoded-text
+
                         placeholder="https://"
                         value={state.url}
                         // No typing during a connect; typing during a check drops its answer.

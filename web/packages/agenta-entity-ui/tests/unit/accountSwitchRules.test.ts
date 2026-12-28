@@ -65,16 +65,17 @@ describe("Your account", () => {
 })
 
 describe("Shared account", () => {
-    it("lists each project connection once and keeps a saved slug that is gone", () => {
+    it("lists each project connection once, without the ones another account uses", () => {
         const options = sharedAccountOptions(
             [
                 {slug: "acme-support", name: "acme-support"},
                 {slug: "acme-support", name: "dup"},
                 {slug: "acme-eu-support", name: ""},
+                {slug: "sales", name: "sales"},
             ],
-            {accountSource: "agent", connection: "old-slug"},
+            ["sales"],
         )
-        expect(options.map((o) => o.slug)).toEqual(["acme-support", "acme-eu-support", "old-slug"])
+        expect(options.map((o) => o.slug)).toEqual(["acme-support", "acme-eu-support"])
         expect(options[1].name).toBe("acme-eu-support")
     })
 })

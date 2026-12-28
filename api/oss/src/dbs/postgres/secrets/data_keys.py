@@ -31,7 +31,7 @@ WHERE o.id = COALESCE(
 )
 """
 
-_INSERT_SQL = """
+INSERT_DATA_KEY_SQL = """
 INSERT INTO secret_data_keys (id, organization_id, wrapped_key, master_key_name)
 VALUES (:id, :organization_id, :wrapped_key, :master_key_name)
 ON CONFLICT (organization_id) DO NOTHING
@@ -93,7 +93,7 @@ class SecretDataKeysDAO:
     async def _insert(self, wrapped: WrappedDataKey) -> bool:
         async with self.engine.transaction() as connection:
             result = await connection.execute(
-                text(_INSERT_SQL), wrapped.model_dump(mode="python")
+                text(INSERT_DATA_KEY_SQL), wrapped.model_dump(mode="python")
             )
             return result.first() is not None
 

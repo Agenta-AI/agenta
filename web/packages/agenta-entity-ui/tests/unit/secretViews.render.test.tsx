@@ -7,7 +7,7 @@ import {act, createElement} from "react"
 import {PaneShell} from "@agenta/ui/pane"
 import {ViewStackHost, useViewStack, type ViewDef, type ViewTarget} from "@agenta/ui/view-stack"
 import {QueryClient, QueryClientProvider} from "@tanstack/react-query"
-import {createStore, Provider} from "jotai"
+import {createStore, Provider, type PrimitiveAtom} from "jotai"
 import {createRoot, type Root} from "react-dom/client"
 import {afterEach, beforeAll, beforeEach, describe, expect, it, vi} from "vitest"
 
@@ -23,6 +23,8 @@ const {writer, fx} = vi.hoisted(() => ({
     },
     fx: {
         project: [] as Record<string, unknown>[],
+        organization: [] as Record<string, unknown>[],
+        requirements: null as unknown as PrimitiveAtom<unknown[] | null>,
         own: [] as Record<string, unknown>[],
         access: "on" as string,
         commits: [] as {revisionId: string; bindings: unknown[]}[],
@@ -73,6 +75,9 @@ vi.mock("@agenta/entities/secret", async (original) => {
             },
         }),
         personalAccountsAccessAtom: atom(() => fx.access),
+        vaultSecretsWithOrganizationQueryAtom: atom(() => ({
+            data: [...fx.project, ...fx.organization],
+        })),
         personalNamedSecretsAtom: atom(() => fx.own),
         personalSecretsQueryAtom: atom(() => ({
             data: fx.own,
@@ -87,8 +92,12 @@ vi.mock("@agenta/entities/workflow", async (original) => {
     const dirty = atom(false)
     fx.setDirty = (next) => store.set(dirty, next)
     const workflowId = atom("wf-1")
+    const requirements = atom<unknown[] | null>(null)
+    fx.requirements = requirements
     return {
         ...actual,
+        agentRequirementsAtomFamily: () => requirements,
+        invalidateAgentRequirements: async () => undefined,
         commitAgentCredentialsAtom: atom(
             null,
             async (_get, _set, input: {revisionId: string; bindings: unknown[]}) => {
@@ -248,6 +257,7 @@ beforeEach(() => {
     })
     Object.assign(fx, {
         project: [billing, githubBot],
+        organization: [],
         own: [mine],
         access: "on",
         commits: [],
@@ -488,6 +498,116 @@ describe("Attach a secret: Save and attach", () => {
         expect(fx.saved).toHaveLength(1)
         expect(fx.commits[0]!.bindings).toEqual([
             {secret: {slug: "crm-token"}, binding: {type: "env", name: "CRM_TOKEN"}},
+        ])
+    })
+})
+
+describe("Attach a secret: an attachment that needs setup", () => {
+    const missing = (reason = "not_found", namespace?: string, fix?: object) => [
+        {
+            kind: "secret",
+            reference: {slug: "cloudflare-token", ...(namespace ? {namespace} : {})},
+            reason,
+            blocks_run: false,
+            fix,
+        },
+    ]
+    /** What the needs-setup check says, also under an open form. */
+    const answer = (requirements: unknown[] | null) =>
+        act(async () => store.set(fx.requirements, requirements))
+    const openAttached = async (namespace?: string) => {
+        writer.agent = {
+            sandbox: {
+                credentials: [
+                    {
+                        secret: {slug: "cloudflare-token", ...(namespace ? {namespace} : {})},
+                        binding: {type: "env", name: "CLOUDFLARE_TOKEN"},
+                    },
+                ],
+            },
+        }
+        await openIn(secretAttachView, {envVar: "CLOUDFLARE_TOKEN"}, AGENT)
+        await findCurrentCrumb("CLOUDFLARE_TOKEN")
+    }
+    const valueField = () =>
+        document.querySelector<HTMLTextAreaElement>("#agent-secret-attach-value")!
+
+    it("asks for the value of a missing secret, and saves it under the same name", async () => {
+        await answer(missing())
+        await openAttached()
+        await findByText('Add the secret "cloudflare-token"')
+        const name = document.querySelector<HTMLInputElement>("#agent-secret-attach-name")!
+        expect(name.value).toBe("cloudflare-token")
+        expect(envField().value).toBe("CLOUDFLARE_TOKEN")
+        expect(isOff(saveButton("Save"))).toBe(true)
+        await change(valueField(), "a-value")
+        await click(saveButton("Save"))
+        await waitFor(() => expect(fx.commits).toHaveLength(1))
+        // Shared like the one it replaces, so the agent keeps the same reference.
+        expect(fx.saved[0]!.ownerKind).toBeUndefined()
+        expect(fx.commits[0]!.bindings).toEqual([
+            {
+                secret: {slug: "cloudflare-token"},
+                binding: {type: "env", name: "CLOUDFLARE_TOKEN"},
+            },
+        ])
+    })
+
+    it("keeps the typed value while the check runs again", async () => {
+        await answer(missing())
+        await openAttached()
+        await findByText('Add the secret "cloudflare-token"')
+        await change(valueField(), "a-value")
+        await answer(null)
+        await answer(missing())
+        expect(valueField().value).toBe("a-value")
+        expect(isOff(saveButton("Save"))).toBe(false)
+    })
+
+    it("keeps the person's pick when the check answers late", async () => {
+        await openAttached()
+        await choose(secretSelect(), "github-bot")
+        await answer(missing())
+        await findByText('Add the secret "cloudflare-token"')
+        expect(secretSelect()!.textContent).toContain("github-bot")
+    })
+
+    it("opens on a project secret that is meant for the variable", async () => {
+        fx.project = [{...billing, defaultEnvVar: "CLOUDFLARE_TOKEN"}]
+        await answer(missing())
+        await openAttached()
+        await waitFor(() => expect(secretSelect()?.textContent).toContain("billing-prod"))
+        await click(saveButton("Save"))
+        await waitFor(() => expect(fx.commits).toHaveLength(1))
+        expect(fx.commits[0]!.bindings).toEqual([
+            {secret: {slug: "billing-prod"}, binding: {type: "env", name: "CLOUDFLARE_TOKEN"}},
+        ])
+    })
+
+    it("does not save an organization secret that is not shared with the project", async () => {
+        // Only a manager of the organization's secrets gets this reason.
+        const fix = {can_connect: true, ask: {role: "organization_admin"}}
+        await answer(missing("not_shared", "organization", fix))
+        await openAttached("organization")
+        await findByText('"cloudflare-token" is not shared with this project')
+        expect(document.body.textContent).not.toContain("Ask an organization admin")
+        expect(isOff(saveButton("Save"))).toBe(true)
+    })
+
+    it("attaches an organization secret with its namespace", async () => {
+        fx.organization = [
+            {...billing, id: "o1", slug: "org-key", name: "Org key", ownerKind: "organization"},
+        ]
+        await openIn(secretAttachView, {}, AGENT)
+        await findCurrentCrumb("Attach a secret")
+        await choose(secretSelect(), "Org key")
+        await click(saveButton("Attach"))
+        await waitFor(() => expect(fx.commits).toHaveLength(1))
+        expect(fx.commits[0]!.bindings).toEqual([
+            {
+                secret: {slug: "org-key", namespace: "organization"},
+                binding: {type: "env", name: "BILLING_API_KEY"},
+            },
         ])
     })
 })

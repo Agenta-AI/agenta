@@ -8,7 +8,9 @@ import {
     CustomSecretFormat,
     isUserSecretBinding,
     useVaultSecret,
+    vaultSecretsWithOrganizationQueryAtom,
     type AgentSecretBinding,
+    type NamedSecretRow,
 } from "@agenta/entities/secret"
 import {
     agentRequirementsAtomFamily,
@@ -58,6 +60,10 @@ export interface SecretsSectionParams {
     saveDraft?: () => Promise<boolean>
 }
 
+/** A project secret and an organization secret can share a slug, so the key holds both. */
+const secretKey = ({slug, namespace}: {slug?: string; namespace?: string}) =>
+    `${namespace ?? "project"}:${slug ?? ""}`
+
 export const useSecretsSection = ({
     bindings,
     revisionId: shownRevisionId,
@@ -78,18 +84,27 @@ export const useSecretsSection = ({
     )
     const revisionId = shownRevisionId ?? ""
     const onPhone = usePhoneSections() !== null
-    const {namedSecrets, loading} = useVaultSecret()
+    const {loading} = useVaultSecret()
+    // With the organization's secrets, which an attachment can name too.
+    const agentRows = useAtomValue(vaultSecretsWithOrganizationQueryAtom).data
     const dirty = useAtomValue(workflowMolecule.selectors.isDirty(revisionId))
     const blockedByEdits = useHeldTrue(dirty, DIRTY_NOTICE_DELAY_MS)
 
-    const namesBySlug = useMemo(
+    const names = useMemo(
         () =>
             new Map(
-                namedSecrets
+                ((agentRows ?? []) as NamedSecretRow[])
                     .filter((secret) => secret.format === CustomSecretFormat.Text)
-                    .map((secret) => [secret.slug, secret.name]),
+                    .map((secret) => [
+                        secretKey({
+                            slug: secret.slug,
+                            namespace:
+                                secret.ownerKind === "organization" ? "organization" : undefined,
+                        }),
+                        secret.name,
+                    ]),
             ),
-        [namedSecrets],
+        [agentRows],
     )
 
     if (!revisionId) return false
@@ -125,7 +140,7 @@ export const useSecretsSection = ({
                     binding={binding}
                     bindings={bindings}
                     revisionId={revisionId}
-                    secretName={slug ? (namesBySlug.get(slug) ?? slug) : undefined}
+                    secretName={slug ? (names.get(secretKey(binding.secret)) ?? slug) : undefined}
                     editable={editable}
                     blockedReason={blockedReason}
                     openAttach={openAttach}
@@ -191,7 +206,11 @@ const SecretRow = ({
     const envVar = binding.binding.name
     const perPerson = isUserSecretBinding(binding)
     const requirement = requirements
-        ? requirementForItem(requirements, {kinds: ["secret"], slug: binding.secret.slug})
+        ? requirementForItem(requirements, {
+              kinds: ["secret"],
+              slug: binding.secret.slug,
+              namespace: binding.secret.namespace ?? null,
+          })
         : undefined
     const badge: RowBadge | undefined = requirement
         ? {

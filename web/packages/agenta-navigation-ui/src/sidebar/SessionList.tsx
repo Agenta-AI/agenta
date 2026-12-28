@@ -104,7 +104,6 @@ const SessionGroup = ({group, selectedKey}: {group: SidebarListGroup; selectedKe
             <HeightCollapse open={open} fold lazy>
                 {() => (
                     <div className="ag-sb-list">
-                        {failure ? <FailureLine {...failure} /> : null}
                         {branches.map((branch) => (
                             <Branch
                                 key={branch[0].key}
@@ -113,6 +112,7 @@ const SessionGroup = ({group, selectedKey}: {group: SidebarListGroup; selectedKe
                                 selectedKey={selectedKey}
                             />
                         ))}
+                        {failure ? <FailureLine {...failure} /> : null}
                     </div>
                 )}
             </HeightCollapse>

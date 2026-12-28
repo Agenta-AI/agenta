@@ -1,35 +1,54 @@
-import {useCallback, useMemo} from "react"
+import {useCallback, useMemo, useRef} from "react"
 
 import {USER_ACCOUNT_SOURCE} from "@agenta/entities/accountChoice"
 import {
     findCustomMcpEndpoint,
     getMcpConnectionStatus,
+    mcpEndpointsQueryAtom,
     readMcpConnectionSlug,
     readMcpPolicy,
     readMcpToolCount,
+    type MCPEndpoint,
     type McpServerPolicy,
 } from "@agenta/entities/mcpEndpoint"
+import {agentRequirementsAtomFamily, requirementForItem} from "@agenta/entities/workflow"
 import {useT} from "@agenta/i18n"
 import mcpViewsCatalog from "@agenta/i18n/catalogs/entityUi.mcpViews"
+import needsSetupCatalog from "@agenta/i18n/catalogs/entityUi.needsSetup"
 import {PaneBody} from "@agenta/ui/pane"
-import {useViewTitle, type ConfigItemRef, type ViewProps} from "@agenta/ui/view-stack"
+import {Field} from "@agenta/ui/ui"
+import {
+    useSetViewParams,
+    useViewTitle,
+    type ConfigItemRef,
+    type ViewProps,
+} from "@agenta/ui/view-stack"
 import {HardDrivesIcon} from "@phosphor-icons/react"
+import {useAtomValue} from "jotai"
 
 import {HiddenToolRules} from "../../../../mcpEndpoint/HiddenToolRules"
 import {McpHero} from "../../../../mcpEndpoint/McpHero"
 import {useMcpPermissionSource} from "../../../../mcpEndpoint/useMcpPermissionSource"
+import {AccountSelect} from "../accounts/AccountSelect"
 import {McpAccountBlock} from "../accounts/McpAccountBlock"
 import {
     findMcpIndex,
-    readMcpAccountSource,
+    mcpItemRef,
+    mcpReplacementOptions,
     mcpsOf,
+    readMcpAccountSource,
     removeMcpByRef,
     updateMcpByRef,
     withMcpAccountSource,
+    withMcpConnectionSlug,
 } from "../mcpRail"
+import {needsReplacement} from "../needsSetup"
+import {needsSetupAskText, needsSetupLabel} from "../needsSetupText"
+import {PermissionsLater, SetupNotice} from "../SetupNotice"
 import {ToolPermissionBody} from "../ToolPermissionBody"
 import {useAgentConfigWriter} from "../useAgentConfigWriter"
 
+import {mcpConnectView} from "./mcpConnectView"
 import type {McpServerViewParams} from "./mcpServerView"
 import {ReadOnlyAgentBanner} from "./ReadOnlyAgentBanner"
 import {RemovedItemState} from "./RemovedItemState"
@@ -68,6 +87,35 @@ const AgentServer = ({
         [writer, item],
     )
     const onReconnect = useReconnect(endpoint, nav)
+    // The server's needs-setup check, read as the section row reads it.
+    const requirements = useAtomValue(agentRequirementsAtomFamily(writer.revisionId))
+    const requirement = requirementForItem(requirements ?? [], {kinds: ["mcp_server"], slug})
+    const {isSuccess, isFetching} = useAtomValue(mcpEndpointsQueryAtom)
+    const setup = needsReplacement(requirement) ? requirement : undefined
+    // Without an answer from the check, the project's own list says that the server is gone.
+    const needsSetup =
+        Boolean(setup) || (!requirements && isSuccess && !isFetching && Boolean(slug) && !endpoint)
+    const setParams = useSetViewParams<McpServerViewParams>()
+    // The connect view can return after auto-save replaced the revision: write through the latest.
+    const writerRef = useRef(writer)
+    writerRef.current = writer
+    const pointAt = useCallback(
+        (nextSlug: string) => {
+            const latest = writerRef.current
+            if (latest.readOnly) return
+            const list = mcpsOf(latest.agent)
+            const at = findMcpIndex(list, item)
+            if (at < 0) return
+            const next = updateMcpByRef(list, item, (current) =>
+                withMcpConnectionSlug(current, nextSlug),
+            )
+            latest.update((agent) => ({...agent, mcps: next}))
+            // Two entries with one name are addressed by slug, so the address moves with it.
+            const ref = mcpItemRef(next[at], next)
+            if (ref) setParams({item: ref})
+        },
+        [item, setParams],
+    )
     const projectStatus = endpoint ? getMcpConnectionStatus(endpoint) : undefined
     // The list reads with the project's sign-in while there is one, else with the viewer's own.
     const personal = readMcpAccountSource(entry) === USER_ACCOUNT_SOURCE
@@ -112,6 +160,40 @@ const AgentServer = ({
     const status = personal ? undefined : needsSignIn ? "login_expired" : projectStatus
     const blocked = status === "login_expired"
 
+    if (needsSetup)
+        return (
+            <PaneBody>
+                <McpHero
+                    name={name}
+                    endpoint={endpoint}
+                    toolPrefix={typeof entry.name === "string" ? entry.name : undefined}
+                    status={undefined}
+                    needsSetup={needsSetupLabel()}
+                />
+                {writer.readOnly ? <ReadOnlyAgentBanner /> : null}
+                <ServerSetup
+                    name={name}
+                    turnedOff={setup?.reason === "turned_off"}
+                    ask={setup ? needsSetupAskText(setup) : null}
+                    options={mcpReplacementOptions(endpoints, mcps, entry)}
+                    onPick={pointAt}
+                    onConnect={() =>
+                        void nav.push?.(
+                            mcpConnectView,
+                            {
+                                // The sign-in goes to whoever the agent already uses.
+                                owners: [personal ? "user" : "project"],
+                                onConnected: (created) => pointAt(created.slug),
+                            },
+                            {kind: "project"},
+                        )
+                    }
+                    disabled={writer.readOnly}
+                />
+                {removeDialog}
+            </PaneBody>
+        )
+
     return (
         <PaneBody>
             <McpHero
@@ -137,6 +219,71 @@ const AgentServer = ({
             </ToolPermissionBody>
             {removeDialog}
         </PaneBody>
+    )
+}
+
+/** A missing or turned-off server: pick another of the project's, or connect one. */
+const ServerSetup = ({
+    name,
+    turnedOff,
+    ask,
+    options,
+    onPick,
+    onConnect,
+    disabled,
+}: {
+    name: string
+    turnedOff: boolean
+    ask: string | null
+    options: MCPEndpoint[]
+    onPick: (slug: string) => void
+    onConnect: () => void
+    disabled: boolean
+}) => {
+    const t = useT(needsSetupCatalog)
+    return (
+        <>
+            <SetupNotice
+                title={t(
+                    turnedOff
+                        ? "entityUi.needsSetup.serverOffTitle"
+                        : "entityUi.needsSetup.serverMissingTitle",
+                )}
+                body={t(
+                    turnedOff
+                        ? "entityUi.needsSetup.serverOffBody"
+                        : "entityUi.needsSetup.serverMissingBody",
+                    {name},
+                )}
+                ask={ask}
+            />
+            <Field
+                label={t("entityUi.needsSetup.server")}
+                tooltip={t("entityUi.needsSetup.serverNote")}
+            >
+                <AccountSelect
+                    icon={<HardDrivesIcon />}
+                    placeholder={t(
+                        options.length > 0
+                            ? "entityUi.needsSetup.chooseServer"
+                            : "entityUi.needsSetup.noServerYet",
+                    )}
+                    value=""
+                    options={options.flatMap(({slug, name}) =>
+                        slug ? [{value: slug, label: name || slug}] : [],
+                    )}
+                    onChange={onPick}
+                    onConnect={onConnect}
+                    connectLabel={t(
+                        options.length > 0
+                            ? "entityUi.needsSetup.connectAnotherServer"
+                            : "entityUi.needsSetup.connectServer",
+                    )}
+                    disabled={disabled}
+                />
+            </Field>
+            <PermissionsLater name={name} />
+        </>
     )
 }
 

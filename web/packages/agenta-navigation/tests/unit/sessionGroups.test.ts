@@ -14,6 +14,7 @@ const session = (sessionId: string, more: Partial<SidebarSession> = {}): Sidebar
     ownerUserId: null,
     activityAt: daysAgo(0),
     pinned: false,
+    underPin: false,
     archived: false,
     automation: false,
     running: false,

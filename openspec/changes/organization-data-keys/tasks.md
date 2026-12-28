@@ -29,9 +29,9 @@ Each numbered group is one pull request. Groups 1, 2 and 3 can be built at the s
 
 ## 4. The command (release one, after 3)
 
-- [ ] 4.1 `entrypoints/secret_data_keys.py` with `status`, `replace` (`--master-key local`, `AGENTA_CRYPT_KEY_FORMER`) and `restore-old-format`, with the check before each commit.
-- [ ] 4.2 Tests: second run, unreadable row in each format, a write during the first move, a failure in the middle, a damaged value that is deleted and then a second run, mixed rows after a changed `AGENTA_CRYPT_KEY`, the same values after `restore-old-format`.
-- [ ] 4.3 Docs: configuration, the KMS master key with its steps and alarms, and the pages about replacing the encryption key and upgrading. They say that `replace` does not change `AGENTA_CRYPT_KEY`.
+- [x] 4.1 `entrypoints/secret_data_keys.py` with `status`, `replace` (`--master-key local`, `AGENTA_CRYPT_KEY_FORMER`) and `restore-old-format`, with the check before each commit.
+- [x] 4.2 Tests: second run, unreadable row in each format, a write during the first move, a failure in the middle, a damaged value that is deleted and then a second run, mixed rows after a changed `AGENTA_CRYPT_KEY`, the same values after `restore-old-format`.
+- [x] 4.3 Docs: configuration, the KMS master key with its steps and alarms, and the pages about replacing the encryption key and upgrading. They say that `replace` does not change `AGENTA_CRYPT_KEY`.
 
 ## 5. Move every row (release two, after 1, 2 and 4)
 

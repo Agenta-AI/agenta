@@ -170,7 +170,7 @@ async def test_member_projection_drops_other_project_ids(world):
     world["dao"].records[limited.id] = limited.model_copy(
         update={"availability": SecretAvailability.SELECTED_PROJECTS}
     )
-    await world["vault"]._invalidate_organization(
+    await world["vault"].invalidate_organization(
         organization_id=world["organization_id"]
     )
     response = world["client"].get("/secrets/?include_organization=true")
@@ -315,7 +315,7 @@ async def _org_subscription(world, *, login=None):
             }
         )
         world["dao"].records[created.id] = record.model_copy(update={"data": data})
-        await world["vault"]._invalidate_organization(
+        await world["vault"].invalidate_organization(
             organization_id=world["organization_id"]
         )
     return created
@@ -358,7 +358,7 @@ async def test_the_release_route_refuses_a_project_the_login_is_not_available_to
         .records[created.id]
         .model_copy(update={"availability": SecretAvailability.SELECTED_PROJECTS})
     )
-    await world["vault"]._invalidate_organization(
+    await world["vault"].invalidate_organization(
         organization_id=world["organization_id"]
     )
     world["state"]["project"] = world["marketing"]
@@ -422,7 +422,7 @@ async def test_an_organization_login_push_needs_the_project_to_have_it(world):
         .records[created.id]
         .model_copy(update={"availability": SecretAvailability.SELECTED_PROJECTS})
     )
-    await world["vault"]._invalidate_organization(
+    await world["vault"].invalidate_organization(
         organization_id=world["organization_id"]
     )
     world["state"]["project"] = world["marketing"]

@@ -695,7 +695,7 @@ async def test_a_failed_decryption_statement_hides_the_key(world, monkeypatch):
     await _store_grant(world, '{"grant": {}}')
     monkeypatch.setattr(
         secrets_dao_module,
-        "_DECRYPT_OLD_FORMAT_SQL",
+        "DECRYPT_OLD_FORMAT_SQL",
         "SELECT CAST(:key AS text), CAST(:values AS bytea[]) FROM no_such_table",
     )
     with pytest.raises(AccountStorageError) as raised:

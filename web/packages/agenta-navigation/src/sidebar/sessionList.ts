@@ -6,9 +6,17 @@ import {
 } from "@agenta/entities/workflow"
 import {sessionOpenTarget} from "@agenta/sessions/row"
 import {pinnedSessionIdsAtom} from "@agenta/sessions/state"
+import {
+    pinnedSubtreeQueryOptions,
+    pinnedSubtreeState,
+    readAt,
+    splitPinnedSubtree,
+} from "@agenta/sessions/tree"
+import {projectIdAtom} from "@agenta/shared/state"
 import {atom} from "jotai"
 import {selectAtom} from "jotai/utils"
 import {atomFamily} from "jotai-family"
+import {atomWithQuery} from "jotai-tanstack-query"
 
 import {
     ACTIVITY_HOURS,
@@ -20,6 +28,7 @@ import {
     agentChatsQueryAtom,
     agentOfScope,
     byActivity,
+    keepWithinProject,
     latestSessionsQueryAtomFamily,
     olderSessionsQueryAtomFamily,
     pinnedSessionsQueryAtom,
@@ -43,14 +52,31 @@ const liveAgentIdsAtom = atom<ReadonlySet<string> | null>((get) => {
     return ids
 })
 
-/** An archived agent takes its sessions with it, except the pinned ones. */
+/**
+ * An archived agent takes its sessions with it, except the pinned ones. What it started under a pin
+ * moves up to the next session that shows.
+ */
 const withLiveAgent = (
     sessions: readonly SidebarSession[],
     live: ReadonlySet<string> | null,
-): SidebarSession[] =>
-    sessions.filter(
-        (session) => !live || session.pinned || !session.agentId || live.has(session.agentId),
-    )
+): SidebarSession[] => {
+    if (!live) return [...sessions]
+    const gone = new Map<string, string | null>()
+    const shown = sessions.filter((session) => {
+        if (session.pinned || !session.agentId || live.has(session.agentId)) return true
+        gone.set(session.sessionId, session.parentId)
+        return false
+    })
+    if (!gone.size) return shown
+    return shown.map((session) => {
+        if (!session.pinned && !session.underPin) return session
+        let {parentId} = session
+        // The count of steps ends a loop in bad data.
+        for (let step = 0; parentId && gone.has(parentId) && step < gone.size; step++)
+            parentId = gone.get(parentId) ?? null
+        return parentId === session.parentId ? session : {...session, parentId}
+    })
+}
 
 const catalogAgentNamesAtom = atom<ReadonlyMap<string, string>>(
     (get) =>
@@ -77,6 +103,8 @@ const passesFilters = (session: SidebarSession, filters: SessionFilters): boolea
     if (session.pinned) return true
     if (filters.archivedOnly || filters.type === "automation") return false
     if (filters.agentIds.length && !filters.agentIds.includes(session.agentId ?? "")) return false
+    const hours = ACTIVITY_HOURS[filters.activity]
+    if (hours && Date.parse(session.activityAt ?? "") < Date.now() - hours * 3_600_000) return false
     switch (filters.status) {
         case "all":
             return true
@@ -134,6 +162,46 @@ const keepSame = (next: SidebarSession[], previous: SidebarSession[] = []): Side
         : kept
 }
 
+/** The pinned sessions of a list; an agent's sidebar has only that agent's. */
+const pinsAtomFamily = atomFamily((scope: string) =>
+    atom((get): SessionStream[] => {
+        const agentId = agentOfScope(scope)
+        const read = get(pinnedSessionsQueryAtom)
+        const latest = get(latestSessionsQueryAtomFamily(scope))
+        const rows = pinnedRows({
+            pinned: new Set(get(pinnedSessionIdsAtom)),
+            read: read.data && !read.isPlaceholderData ? {...read.data, at: readAt(read)} : null,
+            latest: {rows: latest.data?.rows ?? [], at: readAt(latest)},
+            older: get(olderSessionsQueryAtomFamily(scope)).data?.rows ?? [],
+        })
+        return agentId ? rows.filter((row) => sessionOpenTarget(row)?.appId === agentId) : rows
+    }),
+)
+
+/** The sessions below the pins. They follow their pin past every filter, so they are read by parent. */
+const pinnedSubtreeQueryAtomFamily = atomFamily((scope: string) =>
+    atomWithQuery<SessionStream[]>((get) => {
+        const projectId = get(projectIdAtom)
+        return {
+            ...pinnedSubtreeQueryOptions(
+                projectId ?? "",
+                get(pinsAtomFamily(scope)).map((row) => row.session_id),
+                get(sessionFiltersAtomFamily(scope)).childSessions,
+            ),
+            placeholderData: keepWithinProject<SessionStream[]>(projectId),
+        }
+    }),
+)
+
+const pinnedSubtreeAtomFamily = atomFamily((scope: string) =>
+    atom((get) =>
+        pinnedSubtreeState(
+            get(pinnedSubtreeQueryAtomFamily(scope)),
+            get(sessionFiltersAtomFamily(scope)).childSessions,
+        ),
+    ),
+)
+
 const sessionsAtomFamily = atomFamily((scope: string) =>
     selectAtom(freshSessionsAtomFamily(scope), keepSame),
 )
@@ -146,27 +214,23 @@ const freshSessionsAtomFamily = atomFamily((scope: string) =>
             pinned: new Set(get(pinnedSessionIdsAtom)),
             waiting: new Set(get(waitingSessionIdsQueryAtom).data ?? []),
         }
-        const pinnedQuery = get(pinnedSessionsQueryAtom)
         const latestQuery = get(latestSessionsQueryAtomFamily(scope))
         const latest = latestQuery.data?.rows ?? []
         const older = get(olderSessionsQueryAtomFamily(scope)).data?.rows ?? []
-        const pins = pinnedRows({
-            pinned: marks.pinned,
-            read:
-                pinnedQuery.data && !pinnedQuery.isPlaceholderData
-                    ? {...pinnedQuery.data, at: pinnedQuery.dataUpdatedAt}
-                    : null,
-            latest: {
-                rows: latest,
-                at: latestQuery.isPlaceholderData ? 0 : latestQuery.dataUpdatedAt,
-            },
-            older,
+        const pins = get(pinsAtomFamily(scope))
+        const {subtree} = splitPinnedSubtree({
+            listRows: latest,
+            listAt: readAt(latestQuery),
+            ...get(pinnedSubtreeAtomFamily(scope)),
+            roots: pins.map((row) => row.session_id),
+            pinnedIds: marks.pinned,
+            agentId: agentId ?? undefined,
         })
         const local = new Map(
             get(localSidebarSessionsAtom).map((session) => [session.sessionId, session]),
         )
         const listed = new Map<string, SidebarSession>()
-        const add = (rows: readonly SessionStream[]) => {
+        const add = (rows: readonly SessionStream[], underPin = false) => {
             for (const row of rows) {
                 const session = toSidebarSession(row, marks)
                 if (!session || listed.has(session.sessionId)) continue
@@ -175,12 +239,14 @@ const freshSessionsAtomFamily = atomFamily((scope: string) =>
                 const here = local.get(session.sessionId)
                 listed.set(session.sessionId, {
                     ...session,
+                    underPin,
                     running: session.running || Boolean(here?.running),
                     waiting: session.waiting || Boolean(here?.waiting),
                 })
             }
         }
         add(pins)
+        add(subtree, true)
         const unpinned = (row: SessionStream) => !marks.pinned.has(row.session_id)
         const pinCount = listed.size
         add(latest.filter(unpinned))
@@ -211,6 +277,7 @@ export type SessionListData =
           paging: SessionPaging
           /** How many sessions follow the last row; null where the list does not count. */
           olderCount: number | null
+          /** The pins and, while started sessions show, the ones below them. */
           pins: "ready" | "failed" | "retrying"
       }
 
@@ -224,22 +291,39 @@ export const sessionListAtomFamily = atomFamily((scope: string) =>
             return {kind: "failed", retrying: get(waitingSessionIdsQueryAtom).isFetching}
         if (latest.isError && !latest.data) return {kind: "failed", retrying: latest.isFetching}
         const sessions = get(sessionsAtomFamily(scope))
+        const filters = get(sessionFiltersAtomFamily(scope))
+        const {subtreeAt, subtreeFailed} = get(pinnedSubtreeAtomFamily(scope))
         if (!latest.data && !sessions.length) return {kind: "loading"}
         const older = get(olderSessionsQueryAtomFamily(scope)).data?.rows ?? []
         const pinned = get(pinnedSessionsQueryAtom)
-        const pinsFailed = pinned.isError && !sessions.some((session) => session.pinned)
+        const noPins = pinned.isError && !sessions.some((session) => session.pinned)
+        const pinsBusy =
+            (noPins && pinned.isFetching) ||
+            (subtreeFailed && get(pinnedSubtreeQueryAtomFamily(scope)).isFetching)
         const total = latest.data?.total ?? null
-        const loaded = [...(latest.data?.rows ?? []), ...older].map((row) => row.session_id)
+        const loaded = new Set(
+            [...(latest.data?.rows ?? []), ...older].map((row) => row.session_id),
+        )
+        // The server counts these among the older ones, but they show under their pin.
+        const underPins = sessions.filter(
+            (session) =>
+                session.underPin &&
+                !loaded.has(session.sessionId) &&
+                passesFilters(session, filters),
+        )
+        // A tree read after the list may hold sessions the total does not count yet.
+        const counted = total !== null && !(underPins.length && subtreeAt > readAt(latest))
         return {
             kind: "ready",
             sessions,
             listedIds: new Set([
                 ...loaded,
                 ...(pinned.data?.rows ?? []).map((row) => row.session_id),
+                ...sessions.flatMap((session) => (session.underPin ? session.sessionId : [])),
             ]),
             paging: get(sessionPagingAtomFamily(scope)),
-            olderCount: total === null ? null : Math.max(0, total - new Set(loaded).size),
-            pins: pinsFailed ? (pinned.isFetching ? "retrying" : "failed") : "ready",
+            olderCount: counted ? Math.max(0, total - loaded.size - underPins.length) : null,
+            pins: noPins || subtreeFailed ? (pinsBusy ? "retrying" : "failed") : "ready",
         }
     }),
 )
@@ -251,9 +335,15 @@ export const retrySessionsAtomFamily = atomFamily((scope: string) =>
     }),
 )
 
-export const retryPinnedSessionsAtom = atom(null, (get) => {
-    void get(pinnedSessionsQueryAtom).refetch()
-})
+/** Reads what failed in Pinned again: the pins, the sessions below them, or both. */
+export const retryPinnedSessionsAtomFamily = atomFamily((scope: string) =>
+    atom(null, (get) => {
+        const pinned = get(pinnedSessionsQueryAtom)
+        if (pinned.isError) void pinned.refetch()
+        if (get(pinnedSubtreeAtomFamily(scope)).subtreeFailed)
+            void get(pinnedSubtreeQueryAtomFamily(scope)).refetch()
+    }),
+)
 
 /** How many of the latest chats each agent has: the agents' order before anyone arranges them. */
 export const agentChatCountsAtom = atom<ReadonlyMap<string, number>>((get) => {

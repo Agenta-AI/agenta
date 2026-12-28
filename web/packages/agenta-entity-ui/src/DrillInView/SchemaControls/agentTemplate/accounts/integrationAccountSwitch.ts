@@ -37,17 +37,14 @@ export const defaultAccountOf = (
 export interface SharedAccountOption {
     slug: string
     name: string
-    /** Saved in the agent, not in the project any more. */
-    gone?: boolean
 }
 
 /**
- * "Shared account" options: the project's connections of the app by slug, and a saved slug whose
- * connection is gone, so the select still shows what is saved.
+ * "Shared account" options: the project's connections of the app by slug. A saved slug whose
+ * connection is gone is not one of them: the person picks another.
  */
 export const sharedAccountOptions = (
     projectConnections: readonly Pick<ToolConnection, "slug" | "name">[],
-    entry: Pick<ParsedGatewayConnection, "accountSource" | "connection">,
     /** Slugs the integration's other accounts use: one connection serves one account. */
     usedByOtherAccounts: readonly string[] = [],
 ): SharedAccountOption[] => {
@@ -58,12 +55,6 @@ export const sharedAccountOptions = (
         seen.add(connection.slug)
         options.push({slug: connection.slug, name: connection.name || connection.slug})
     }
-    if (
-        entry.accountSource !== USER_ACCOUNT_SOURCE &&
-        entry.connection &&
-        !seen.has(entry.connection)
-    )
-        options.push({slug: entry.connection, name: entry.connection, gone: true})
     return options
 }
 

@@ -49,7 +49,9 @@ const dayHeading = (activityAt: string | null, now: number): [string, SessionHea
 const statusOf = (session: SidebarSession) =>
     session.waiting ? "waiting" : session.running ? "running" : session.alive ? "live" : "idle"
 
-/** Finds the session at the top of a session's tree. A pinned session never leads an unpinned one. */
+const inPinned = (session: SidebarSession) => session.pinned || session.underPin
+
+/** Finds the session at the top of a session's tree. A tree never spans Pinned and another heading. */
 const rootFinder = (sessions: readonly SidebarSession[]) => {
     const byId = new Map(sessions.map((session) => [session.sessionId, session]))
     return (session: SidebarSession): string => {
@@ -58,7 +60,7 @@ const rootFinder = (sessions: readonly SidebarSession[]) => {
         for (;;) {
             seen.add(at.sessionId)
             const parent = byId.get(at.parentId ?? "")
-            if (!parent || parent.pinned !== at.pinned || seen.has(parent.sessionId))
+            if (!parent || inPinned(parent) !== inPinned(at) || seen.has(parent.sessionId))
                 return at.sessionId
             at = parent
         }
@@ -86,14 +88,14 @@ const treeActivity = (sessions: readonly SidebarSession[]) => {
 /** How a list is arranged. Its type counts: a list of automation runs only needs no heading for them. */
 type SessionArrangement = Pick<SessionFilters, "groupBy" | "type">
 
-/** The heading one session sits under, with its key. Pins lead under every grouping. */
+/** The heading one session sits under, with its key. Pins and their trees lead under every grouping. */
 const headingOf = (
     session: SidebarSession,
     {groupBy, type}: SessionArrangement,
     now: number,
     activityAt: (id: string) => string | null,
 ): [string, SessionHeading] => {
-    if (session.pinned) return ["pinned", {kind: "pinned"}]
+    if (inPinned(session)) return ["pinned", {kind: "pinned"}]
     switch (groupBy) {
         case "none":
             return ["recent", {kind: "recent"}]

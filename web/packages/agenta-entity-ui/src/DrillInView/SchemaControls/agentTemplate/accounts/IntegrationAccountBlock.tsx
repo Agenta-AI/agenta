@@ -3,6 +3,8 @@ import {useMemo, useRef, useState} from "react"
 
 import {USER_ACCOUNT_SOURCE, userItemKey} from "@agenta/entities/accountChoice"
 import {
+    isConnectionActive,
+    isConnectionValid,
     usePersonalToolConnections,
     useToolConnectionsQuery,
     useToolIntegrationDetail,
@@ -12,6 +14,7 @@ import {useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import accountsCatalog from "@agenta/i18n/catalogs/entityUi.accounts"
 import accountSwitchCatalog from "@agenta/i18n/catalogs/entityUi.accountSwitch"
+import needsSetupCatalog from "@agenta/i18n/catalogs/entityUi.needsSetup"
 import {ListGroup, LoadErrorRow, ScopeSwitch} from "@agenta/ui/composed"
 import {usePaneToast} from "@agenta/ui/pane"
 import {Field, SkeletonBlock} from "@agenta/ui/ui"
@@ -62,7 +65,7 @@ export function IntegrationAccountBlock({
     disabled = false,
     siblings = [],
 }: IntegrationAccountBlockProps) {
-    const t = useT(accountSwitchCatalog, accountsCatalog)
+    const t = useT(accountSwitchCatalog, accountsCatalog, needsSetupCatalog)
     const {integration} = useToolIntegrationDetail(target.integration)
     const name = integration?.name || target.integration
     const {connections, isLoading, failed, retrying, refetch} = useToolConnectionsQuery()
@@ -72,15 +75,17 @@ export function IntegrationAccountBlock({
     const shared = useMemo(
         () =>
             sharedAccountOptions(
+                // A signed-out account is offered only while it is the saved one.
                 connections.filter(
                     (connection) =>
                         connection.provider_key === target.provider &&
-                        connection.integration_key === target.integration,
+                        connection.integration_key === target.integration &&
+                        isConnectionActive(connection) &&
+                        (connection.slug === entry.connection || isConnectionValid(connection)),
                 ),
-                entry,
                 siblings.map((sibling) => sibling.connection).filter(Boolean),
             ),
-        [connections, target.provider, target.integration, entry, siblings],
+        [connections, target.provider, target.integration, entry.connection, siblings],
     )
     // "Only me" drops the project's account from the saved entry; this brings it back.
     const lastProjectAccount = useRef(entry.connection)
@@ -146,15 +151,15 @@ export function IntegrationAccountBlock({
                 >
                     <AccountSelect
                         icon={<UsersThreeIcon />}
-                        placeholder={t("entityUi.accountSwitch.noSharedAccountYet")}
+                        placeholder={t(
+                            shared.length > 0
+                                ? "entityUi.needsSetup.chooseAccount"
+                                : "entityUi.accountSwitch.noSharedAccountYet",
+                        )}
                         value={savedAccount}
                         options={shared.map((option) => ({
                             value: option.slug,
                             label: option.name,
-                            meta: option.gone
-                                ? t("entityUi.accountSwitch.notInProject")
-                                : undefined,
-                            warning: option.gone,
                         }))}
                         onChange={(slug) => onChange({accountSource: "agent", slug})}
                         onConnect={() => onConnect("project")}

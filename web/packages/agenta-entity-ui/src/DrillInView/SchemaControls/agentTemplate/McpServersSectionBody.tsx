@@ -81,7 +81,6 @@ interface ServerRow {
     record: Record<string, unknown>
     /** Null when it has no name, or two entries share every address: only the place names it. */
     ref: ConfigItemRef | null
-    endpoint: MCPEndpoint | undefined
     requirement: AgentRequirementItem | undefined
 }
 
@@ -111,11 +110,9 @@ export function McpServersSectionBody({
             </EmptyRow>
         )
 
-    const open = ({ref, record, endpoint, requirement, index}: ServerRow) => {
-        // The head of the server view signs in again; every other problem needs the form.
-        const signIn = requirement?.kind === "mcp_sign_in" && endpoint
-        if (ref && (signIn || (!requirement && !mcpItemNeedsRepair(record, endpoint))))
-            openServer(ref)
+    const open = ({ref, record, index}: ServerRow) => {
+        // The server view signs in again, and sets up a missing or turned-off server.
+        if (ref && !mcpItemNeedsRepair(record)) openServer(ref)
         else openRepair(ref ? {item: ref} : {index})
     }
 
@@ -123,7 +120,7 @@ export function McpServersSectionBody({
         <>
             {items.map((item, index) => {
                 const fallback = t("entityUi.itemDescriptors.mcpServer")
-                const {record, slug, endpoint, ...names} = serverOf(item, endpoints, fallback)
+                const {record, slug, ...names} = serverOf(item, endpoints, fallback)
                 const title = query.isPending ? names.storedName : names.name
                 const name = title ?? fallback
                 const ref = mcpItemRef(item, items)
@@ -131,7 +128,6 @@ export function McpServersSectionBody({
                     index,
                     record,
                     ref: ref && findMcpIndex(items, ref) >= 0 ? ref : null,
-                    endpoint,
                     requirement: requirements
                         ? requirementForItem(requirements, {
                               kinds: ["mcp_server", "mcp_sign_in"],

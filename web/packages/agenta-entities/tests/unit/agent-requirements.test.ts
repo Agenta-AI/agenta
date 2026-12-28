@@ -71,6 +71,20 @@ describe("requirementForItem", () => {
         ).toBeUndefined()
     })
 
+    it("tells a project secret from an organization secret with the same slug", () => {
+        const inProject = req({kind: "secret", reference: {slug: "key"}})
+        const inOrganization = req({
+            kind: "secret",
+            reference: {slug: "key", namespace: "organization"},
+        })
+        const secret = (namespace: string | null) => ({kinds: ["secret"], slug: "key", namespace})
+        expect(requirementForItem([inProject], secret("organization"))).toBeUndefined()
+        expect(requirementForItem([inOrganization], secret(null))).toBeUndefined()
+        expect(requirementForItem([inProject, inOrganization], secret("organization"))).toBe(
+            inOrganization,
+        )
+    })
+
     it("never matches an item with no slug", () => {
         expect(requirementForItem(list, {kinds: ["app_connection"], slug: null})).toBeUndefined()
     })
