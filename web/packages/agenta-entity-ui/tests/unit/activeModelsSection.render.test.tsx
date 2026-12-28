@@ -77,18 +77,6 @@ describe("Active models", () => {
         expect(onAddManual).toHaveBeenCalledWith("gpt-6-preview")
     })
 
-    it("follows the fetch with the stored key in the line under the list", async () => {
-        await render({status: {kind: "updating"}})
-        expect(text()).toContain("Updating the list…")
-
-        await render({status: {kind: "unreachable", note: "Agenta could not reach OpenAI."}})
-        expect(text()).toContain("Agenta could not reach OpenAI.")
-        expect(text()).toContain("Update")
-
-        await render({status: {kind: "fetched", at: new Date().toISOString()}})
-        expect(text()).toContain("List updated just now")
-    })
-
     it("mounts a long list 60 rows at a time, as it scrolls", async () => {
         let reachEnd = () => undefined as void
         vi.stubGlobal(

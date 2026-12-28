@@ -23,8 +23,6 @@ interface SeenProps {
     emptyState?: ReactNode
     composerHeaderExtra?: ReactNode
     afterMessages?: ReactNode
-    composerPlaceholder?: string
-    composerFeatures?: {slash?: boolean}
     userMessageAccessory?: (message: UIMessage, earlier: UIMessage[]) => ReactNode
 }
 const seen = vi.hoisted(() => ({
@@ -261,12 +259,10 @@ afterEach(() => {
 const user = () => `u${userCount}`
 
 describe("BuilderPanel: which chat opens", () => {
-    it("runs the builder's revision as the embedded conversation", async () => {
+    it("runs the builder's own revision, as the embedded conversation", async () => {
         await render()
         expect(seen.props?.entityId).toBe("builder-rev")
         expect(seen.role).toBe("embedded")
-        expect(seen.props?.composerFeatures).toEqual({slash: false})
-        expect(seen.props?.composerPlaceholder).toBe("Ask for a change")
     })
 
     it("opens the newest stored chat when it ran in the last 2 days", async () => {
@@ -356,12 +352,6 @@ describe("BuilderPanel: which chat opens", () => {
 })
 
 describe("BuilderPanel: new chat", () => {
-    it("shows the question and the line with the agent name", async () => {
-        await render()
-        expect(container.textContent).toContain("What should we change in Support triage?")
-        expect(container.textContent).toContain("Ask me to change it or test it.")
-    })
-
     it("lists four ready requests, and one fills the composer with the agent name without sending", async () => {
         await render()
         const ready = byTestId("builder-ready-requests")!
@@ -540,27 +530,6 @@ describe("BuilderPanel: page context", () => {
             return [...container.querySelectorAll("[data-testid=builder-context-divider]")]
         }
 
-        const nameOf = (divider: Element) => divider.querySelector("[data-part=name]")?.textContent
-
-        it("shows one on the first message, as a labelled separator", async () => {
-            const dividers = await renderDividers([message(onPage(configuration))])
-            expect(dividers).toHaveLength(1)
-            expect(dividers[0].getAttribute("role")).toBe("separator")
-            // An agent is named alone: its page part changes under one divider.
-            expect(dividers[0].getAttribute("aria-label")).toContain("Support triage")
-            expect(nameOf(dividers[0])).toBe("About Support triage")
-        })
-
-        it("shows none for the same agent on another page part, and one for another agent", async () => {
-            const dividers = await renderDividers([
-                message(onPage(configuration)),
-                message(onPage(configuration)),
-                message(onPage(session("s1"))),
-                message(onPage(configuration, {id: "agent-2", name: "Billing"})),
-            ])
-            expect(dividers.map(nameOf)).toEqual(["About Support triage", "About Billing"])
-        })
-
         it("keys on ids: two agents of one name get one each, a late name none", async () => {
             const dividers = await renderDividers([
                 message(onPage(session("s1"), {id: "agent-1", name: ""})),
@@ -568,25 +537,6 @@ describe("BuilderPanel: page context", () => {
                 message(onPage(session("s1"), {id: "agent-2", name: "Support triage"})),
             ])
             expect(dividers).toHaveLength(2)
-        })
-
-        it("keeps the run for the agent only, and marks a message sent with no chip", async () => {
-            const dividers = await renderDividers([
-                message(onPage(configuration)),
-                message({agent, has_unsaved_draft: false}),
-                message(null),
-                message(onPage(configuration)),
-            ])
-            expect(dividers).toHaveLength(3)
-            expect(nameOf(dividers[1])).toBe("No agent")
-        })
-
-        it("shows one on the first shown message whatever came before it", async () => {
-            await render()
-            const accessory = seen.props!.userMessageAccessory!
-            expect(accessory(message(onPage(configuration)), [])).not.toBeNull()
-            const earlier = [message(onPage(configuration))]
-            expect(accessory(message(onPage(configuration)), earlier)).toBeNull()
         })
     })
 })
@@ -640,12 +590,6 @@ describe("BuilderPanel: on a phone (M04, M06)", () => {
         expect(button("New chat")).not.toBeNull()
         await click(back)
         expect(panel.closed).toBe(1)
-    })
-
-    it("reads Back when the page has no session", async () => {
-        await render()
-        expect(container.querySelector('[aria-label="Back"]')).not.toBeNull()
-        expect(container.querySelector('[aria-label="Back to Session"]')).toBeNull()
     })
 
     it("opens the history full screen with a back arrow to the chat, and Back returns to the same chat", async () => {

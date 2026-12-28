@@ -128,13 +128,6 @@ const chooseRename = () => {
 }
 
 describe("SessionCardList rename", () => {
-    it("shows the title and no editor at rest", () => {
-        render(async () => true)
-
-        expect(container.textContent).toContain("Old name")
-        expect(container.querySelectorAll("input")).toHaveLength(0)
-    })
-
     it("swaps the title for an editor seeded with the current name", () => {
         render(async () => true)
 

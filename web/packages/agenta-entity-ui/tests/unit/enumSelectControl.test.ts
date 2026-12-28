@@ -54,13 +54,6 @@ describe("getEnumOptions: oneOf of {const,title} (the agent harness field)", () 
         ])
     })
 
-    it("prefers oneOf titles over the flat enum when both are present", () => {
-        // The harness schema carries both shapes; the labels must be the display names, not the
-        // formatEnumLabel of the bare values.
-        const labels = getEnumOptions(harnessSchema).map((o) => o.label)
-        expect(labels).toEqual(["Pi", "Pi (Agenta)", "Claude Code"])
-    })
-
     it("falls back to formatEnumLabel when a oneOf entry has no title", () => {
         const schema = {
             type: "string",

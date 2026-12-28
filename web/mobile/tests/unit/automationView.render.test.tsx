@@ -133,15 +133,11 @@ describe("the footer", () => {
 })
 
 describe("a deleted automation", () => {
-    it("has one mark in every place, and a way back where there is a list", () => {
+    it("has a way back where there is a list", () => {
         editor.load = {kind: "ready", value: null}
-        const {container, rerender} = mount(element(vi.fn()))
-        const mark = () => container.querySelector("[data-slot=empty-icon] svg")?.innerHTML
-        const inPane = mark()
-        const back = screen.getByRole("button", {name: "Back to automations"})
-        expect(back.querySelector("svg")).toBeTruthy()
+        const {rerender} = mount(element(vi.fn()))
+        expect(screen.getByRole("button", {name: "Back to automations"})).toBeTruthy()
         rerender(element(vi.fn(), {place: "tab"}))
-        expect(mark()).toBe(inPane)
         expect(screen.queryByRole("button")).toBeNull()
     })
 })

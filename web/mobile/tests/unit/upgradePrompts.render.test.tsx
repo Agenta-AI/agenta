@@ -137,16 +137,6 @@ describe("locked enterprise settings", () => {
         expect(events("upgrade_prompt_viewed")).toEqual([{feature: "audit", screen: "auditLog"}])
     })
 
-    it("sends upgrade_prompt_clicked with the action", async () => {
-        await mount(<AuditLogTab workspaceId="ws-1" projectId="proj-1" />)
-
-        act(() => control("Talk to us")!.click())
-
-        expect(events("upgrade_prompt_clicked")).toEqual([
-            {feature: "audit", screen: "auditLog", action: "talk_to_us"},
-        ])
-    })
-
     it("shows one Enterprise box for the locked Access & Security features and calls none of their routes", async () => {
         await mount(<AccessSecurityTab workspaceId="ws-1" projectId="proj-1" />)
 

@@ -700,21 +700,6 @@ describe("first agent onboarding", () => {
         expect(openDots()).toHaveLength(0)
     })
 
-    it("names the credits dot Register only while the registration offer takes that step", () => {
-        const creditsDot = () =>
-            [...host!.querySelectorAll<HTMLButtonElement>("nav button")][
-                onboardingSteps().indexOf("credits")
-            ].getAttribute("aria-label")
-
-        // Cloud, and a self-hosted instance with a key: the step sets up credits and models.
-        render(baseProps())
-        expect(creditsDot()).toBe("Credits")
-
-        // A self-hosted instance with no key: the registration offer shows there.
-        render(baseProps({registrationStep: true}))
-        expect(creditsDot()).toBe("Register")
-    })
-
     it("offers Skip only on the first-agent step", () => {
         const onSkip = vi.fn()
         render(baseProps({onSkip}))

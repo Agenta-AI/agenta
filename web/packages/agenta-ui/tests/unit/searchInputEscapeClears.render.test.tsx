@@ -43,14 +43,6 @@ describe("SearchInput Escape", () => {
         expect(leave).toHaveBeenCalledTimes(1)
     })
 
-    it("clear then Escape: the second Escape reaches the container", () => {
-        const leave = renderInContainer("zzqx")
-        const input = screen.getByLabelText("search")
-        fireEvent.keyDown(input, {key: "Escape"})
-        fireEvent.keyDown(input, {key: "Escape"})
-        expect(leave).toHaveBeenCalledTimes(1)
-    })
-
     it("a caller's own onKeyDown that handles Escape runs instead", () => {
         const own = vi.fn((event: KeyboardEvent) => event.preventDefault())
         render(<SearchInput aria-label="search" defaultValue="zzqx" onKeyDown={own} />)

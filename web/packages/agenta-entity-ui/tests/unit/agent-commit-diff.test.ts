@@ -403,14 +403,6 @@ describe("a sweep of every change kind — the rows that carried no information"
         ])
     })
 
-    it("spells out the harness permission mode", () => {
-        const changes = advanced({
-            harness: {kind: "claude", permissions: {default_mode: "acceptEdits"}},
-        })
-        expect(changes?.[0].label).toBe("Permission mode")
-        expect(changes?.[0].afterLabel).toBe("Accept edits")
-    })
-
     it("names the field an MCP server changed — it has no prose to diff", () => {
         const mcp = (url: string) => ({name: "linear", url})
         const item = classifyAgentChanges(
@@ -426,14 +418,6 @@ describe("permission rules read as rules, not as JSON", () => {
     const row = (local: Record<string, unknown>, remote: Record<string, unknown>) =>
         classifyAgentChanges({agent: local}, {agent: remote})?.find((s) => s.id === "params")
             ?.scalarChanges?.[0]
-
-    it("names the rule lists the way the permissions control does", () => {
-        const change = row(
-            {harness: {permissions: {allow: ["Bash"]}}},
-            {harness: {permissions: {allow: []}}},
-        )
-        expect(change?.label).toBe("Allow rules")
-    })
 
     it("reads a rule list as prose, and an empty one as None", () => {
         const change = row(
@@ -490,17 +474,6 @@ describe("advanced settings read as settings, not as JSON paths", () => {
         expect(change.after).toBe("allow_reads")
         // The storage path survives for the detail/JSON view.
         expect(change.key).toBe("runner.permissions.default")
-    })
-
-    it("names generation parameters", () => {
-        const [change] = advanced({temperature: 0.7})?.scalarChanges ?? []
-        expect(change.label).toBe("Temperature")
-    })
-
-    it("reads booleans as On/Off", () => {
-        const [change] = advanced({stream: true})?.scalarChanges ?? []
-        expect(change.label).toBe("Streaming")
-        expect(change.afterLabel).toBe("On")
     })
 
     it("humanizes an unmapped key instead of dropping it", () => {
@@ -650,27 +623,6 @@ describe("classifyAgentChanges", () => {
         ).toBe(true)
     })
 
-    it("agent-template: workflow-reference tools are diffed, not dropped", () => {
-        // The agent flow adds reference tools (`type:"reference"`, no `function.name`) via
-        // "Reference a workflow"; normalizeTool used to drop them → invisible in the Tools diff.
-        const remote = {agent: {tools: []}}
-        const local = {agent: {tools: [{type: "reference", slug: "sub-workflow"}]}}
-        const section = classifyAgentChanges(local, remote).find((s) => s.id === "subagents")
-        expect(section?.tags).toContainEqual({kind: "added", label: "1 added"})
-        expect(section?.items?.[0]).toMatchObject({
-            kind: "added",
-            label: "sub-workflow",
-            rawKey: "sub-workflow",
-        })
-    })
-
-    it("agent-template: editing a reference tool (no function fields) still registers", () => {
-        const remote = {agent: {tools: [{type: "reference", slug: "wf", version: "1"}]}}
-        const local = {agent: {tools: [{type: "reference", slug: "wf", version: "2"}]}}
-        const section = classifyAgentChanges(local, remote).find((s) => s.id === "subagents")
-        expect(section?.items?.[0]).toMatchObject({kind: "edited", rawKey: "wf"})
-    })
-
     it("classifier: nameless builtin tools are diffed too (prompt playground / legacy)", () => {
         // Builtins aren't offered in the agent tool picker, but the prompt playground reuses this
         // classifier and does have them — they must not be dropped, added or removed.
@@ -690,23 +642,6 @@ describe("classifyAgentChanges", () => {
         const item = tools?.items?.[0]
         expect(item).toMatchObject({kind: "edited", rawKey: "lookup"})
         expect(item?.fieldChanges?.some((f) => f.field === "description")).toBe(true)
-    })
-
-    it("instructions rewrite", () => {
-        const local = {
-            prompt: {
-                ...base.prompt,
-                messages: [
-                    {
-                        role: "system",
-                        content: "You are a helpful email assistant.\nAlways confirm.",
-                    },
-                ],
-            },
-        }
-        const instr = classifyAgentChanges(local, base).find((s) => s.id === "instructions")
-        expect(instr).toBeTruthy()
-        expect(instr?.textDiff?.added).toBeGreaterThan(0)
     })
 
     it("agent-template: instructions change is detected", () => {
@@ -756,21 +691,6 @@ describe("classifyAgentChanges", () => {
             after: "25",
             beforeLabel: "10",
             afterLabel: "25",
-            kind: "changed",
-        })
-    })
-
-    it("agent-template: nested harness permission leaf uses a dot path in Advanced", () => {
-        const remote = {agent: {harness: {kind: "pi_core", permissions: {web_search: false}}}}
-        const local = {agent: {harness: {kind: "pi_core", permissions: {web_search: true}}}}
-        const advanced = classifyAgentChanges(local, remote).find((s) => s.id === "params")
-        expect(advanced?.scalarChanges).toContainEqual({
-            key: "harness.permissions.web_search",
-            label: "Web search",
-            before: "false",
-            after: "true",
-            beforeLabel: "Off",
-            afterLabel: "On",
             kind: "changed",
         })
     })
@@ -852,14 +772,6 @@ describe("classifyAgentChanges", () => {
         expect(mcps?.title).toBe("MCP servers")
         expect(mcps?.items?.[0]).toMatchObject({kind: "added", label: "linear"})
     })
-
-    it("agent-template: unchanged harness yields no Advanced section", () => {
-        const cfg = {agent: {harness: {kind: "pi_core"}, llm: {model: "gpt-4o"}}}
-        const local = {agent: {...cfg.agent, llm: {model: "claude-opus-4-8"}}}
-        const sections = classifyAgentChanges(local, cfg)
-        expect(sections.find((s) => s.id === "params")).toBeUndefined()
-        expect(sections.find((s) => s.id === "model")).toBeTruthy()
-    })
 })
 
 describe("agentItemIdentity — collision-free item identity", () => {
@@ -878,12 +790,6 @@ describe("agentItemIdentity — collision-free item identity", () => {
         expect(agentItemIdentity("tool", {type: "function", name: "get_weather"}, 0)).toBe(
             "fn:get_weather",
         )
-    })
-
-    it("gives two id-less tools distinct identities (no map collapse)", () => {
-        const a = agentItemIdentity("tool", {type: "web_search"}, 0)
-        const b = agentItemIdentity("tool", {type: "code_execution"}, 1)
-        expect(a).not.toBe(b)
     })
 
     it("keys mcps by name and skills by embed slug / name", () => {

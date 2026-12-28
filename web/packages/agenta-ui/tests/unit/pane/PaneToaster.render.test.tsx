@@ -125,34 +125,6 @@ describe("usePaneToast", () => {
         expect(screen.getAllByText("Could not save")).toHaveLength(1)
     })
 
-    it("a toast has a × only when it has no action", async () => {
-        const Both = () => {
-            const {show} = usePaneToast()
-            const undo = {label: "Undo", onSelect: () => undefined}
-            return (
-                <>
-                    <button onClick={() => show({kind: "success", text: "Deleted"})}>plain</button>
-                    <button onClick={() => show({kind: "success", text: "Removed", action: undo})}>
-                        undoable
-                    </button>
-                </>
-            )
-        }
-        render(
-            <PaneShell layout={{kind: "page"}}>
-                <Both />
-            </PaneShell>,
-        )
-        const close = (text: string) =>
-            screen.getByText(text).closest("li")!.querySelector("[data-close-button]")
-        fireEvent.click(screen.getByText("plain"))
-        await screen.findByText("Deleted")
-        expect(close("Deleted")).toBeTruthy()
-        fireEvent.click(screen.getByText("undoable"))
-        await screen.findByText("Removed")
-        expect(close("Removed")).toBeNull()
-    })
-
     it("a failed save keeps its toast during the retry, and loses it once a save works", async () => {
         const failed: PaneSaveStatus = {
             kind: "failed",

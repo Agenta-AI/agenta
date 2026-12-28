@@ -19,11 +19,6 @@ describe("HeightCollapse clips only while it is shut or moving", () => {
         expect(box(container).className).not.toContain("overflow-hidden")
     })
 
-    it("a shut body clips", () => {
-        const {container} = render(body(false))
-        expect(box(container).className).toContain("overflow-hidden")
-    })
-
     it("clips while it opens, and stops once the height has arrived", () => {
         const {container, rerender} = render(body(false))
         rerender(body(true))

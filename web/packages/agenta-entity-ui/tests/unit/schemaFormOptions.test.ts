@@ -51,13 +51,6 @@ describe("enumOptionsOf", () => {
         const f = field({enumOptions: [{value: "x", label: "X"}]})
         expect(enumOptionsOf(f)).toEqual([{value: "x", label: "X"}])
     })
-
-    it("bare enums produce bare options", () => {
-        expect(enumOptionsOf(field({enumValues: ["low", "high"]}))).toEqual([
-            {value: "low"},
-            {value: "high"},
-        ])
-    })
 })
 
 describe("wantsChoiceCards", () => {

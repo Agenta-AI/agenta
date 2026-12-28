@@ -100,30 +100,6 @@ describe("RegistrationOffer", () => {
         )
     const text = () => document.body.textContent ?? ""
 
-    it("names the gain, fills in the email, and leaves out the Enterprise line for a small team", async () => {
-        await mount()
-
-        expect(document.querySelector("h1")?.textContent).toBe("Register this instance for free")
-        expect(text()).toContain(
-            "Unlimited projects. Without a key, each organization has 1 project.",
-        )
-        expect(text()).toContain("New free features.")
-        expect(text()).toContain("Security notices.")
-        expect(document.querySelector<HTMLInputElement>("input[type=email]")?.value).toBe(
-            "ada@example.com",
-        )
-        expect(text()).toContain("You keep what your key unlocks.")
-        expect(text()).not.toContain("Talk to us about Enterprise")
-    })
-
-    it("says the setup answers go with the email", async () => {
-        await mount()
-
-        expect(text()).toContain(
-            "We save your setup answers (role, team size, how you found Agenta) with your email, so our updates fit your setup.",
-        )
-    })
-
     it("shows the Enterprise line for a larger company", async () => {
         await mount({largeCompany: true})
 

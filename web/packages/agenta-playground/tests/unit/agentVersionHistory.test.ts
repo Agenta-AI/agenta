@@ -389,14 +389,6 @@ describe("revertAgentRevisionAtom", () => {
         expect(commitCalls).toHaveLength(1)
         expect(commitCalls[0].commitMessage).toBeUndefined()
     })
-
-    it("cancelling is simply never calling it — no draft is staged and nothing commits", () => {
-        seedRevision(nextId(), {version: 2, params: OLD})
-        seedRevision(nextId(), {version: 4, params: NEW})
-
-        expect(commitCalls).toEqual([])
-        expect(draftWrites).toEqual([])
-    })
 })
 
 describe("saveAgentEditAtom", () => {

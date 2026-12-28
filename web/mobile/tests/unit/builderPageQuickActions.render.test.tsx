@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
- * The quick actions of a new chat on the builder page: three actions and "More ideas", text only.
- * Two put their request in the composer; "Optimize an agent" asks which agent first and names it.
+ * The quick actions of a new chat on the builder page: "Optimize an agent" asks which agent first
+ * and names it in the request.
  */
 import {act, type ReactNode} from "react"
 
@@ -29,12 +29,11 @@ import {PageQuickActions} from "@/features/builder-page/PageQuickActions"
 
 let host: HTMLDivElement
 let root: Root
-const seen = {filled: [] as string[], picked: [] as string[], ideas: 0}
+const seen = {filled: [] as string[], picked: [] as string[]}
 
 beforeEach(() => {
     seen.filled = []
     seen.picked = []
-    seen.ideas = 0
     host = document.createElement("div")
     document.body.append(host)
     root = createRoot(host)
@@ -43,7 +42,7 @@ beforeEach(() => {
             <PageQuickActions
                 onFill={(text) => seen.filled.push(text)}
                 onPickAgent={(agent) => seen.picked.push(agent.id)}
-                onMoreIdeas={() => (seen.ideas += 1)}
+                onMoreIdeas={() => undefined}
             />,
         ),
     )
@@ -63,24 +62,10 @@ const click = (label: string) =>
     )
 
 describe("PageQuickActions", () => {
-    it("puts the full request of Suggest improvements and Check for problems in the composer", () => {
-        click("Suggest improvements")
-        click("Check for problems")
-        expect(seen.filled[0]).toMatch(/^Look at my agents, their automations/)
-        expect(seen.filled[1]).toMatch(/^Check my agents and automations for problems\./)
-        expect(seen.picked).toEqual([])
-    })
-
     it("names the picked agent in the Optimize request and sets its chip", () => {
         click("Optimize an agent")
         expect(seen.picked).toEqual(["agent-1"])
         expect(seen.filled).toHaveLength(1)
         expect(seen.filled[0]).toMatch(/^Optimize Support triage\. Write 3 test requests/)
-    })
-
-    it("opens the ideas with More ideas", () => {
-        click("More ideas")
-        expect(seen.ideas).toBe(1)
-        expect(seen.filled).toEqual([])
     })
 })

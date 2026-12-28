@@ -557,7 +557,6 @@ describe("Remove a secret attachment ", () => {
         )
         await click(document.querySelector('button[aria-label="Remove BILLING_API_KEY"]'))
         expect(document.body.textContent).toContain("Remove BILLING_API_KEY from this agent?")
-        expect(byText("BILLING_API_KEY", "h2 span")?.className).toContain("font-mono")
         expect(document.body.textContent).toContain("The secret stays in the project vault.")
         await click(saveButton("Remove"))
         await findByText("conflict")

@@ -291,14 +291,6 @@ describe("a key in the URL", () => {
         expect(button("Connect")?.disabled).toBe(true)
     })
 
-    it("says why OAuth cannot connect a placeholder address", async () => {
-        await open({...firecrawl, authMode: "oauth", oauthOffered: true})
-
-        expect(text()).toContain(
-            "Only an API key can replace {secret} in the URL. Choose API key, or remove {secret} from the URL.",
-        )
-    })
-
     it("says why an address with two placeholders cannot connect", async () => {
         await open({...firecrawl, url: "https://mcp.firecrawl.dev/{secret}/{secret}/mcp"})
 

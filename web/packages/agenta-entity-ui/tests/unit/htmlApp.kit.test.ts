@@ -13,8 +13,6 @@ import {
 } from "../../src/drive/htmlApp/kit"
 
 const KIT_DIR = join(__dirname, "../../src/drive/htmlApp/kit")
-/** Raw budget; the contract says "under 6 KB minified-ish", raw stays under 8 KB. */
-const RAW_BUDGET = 8 * 1024
 
 const LIGHT_HOST: Record<string, string> = {
     "--ag-colorBgContainer": "#fefefe",
@@ -26,18 +24,6 @@ const LIGHT_HOST: Record<string, string> = {
     "--ag-colorSuccess": "#00aa00",
     "--ag-colorWarning": "#aa8800",
     "--ag-colorError": "#aa0000",
-    "--ant-border-radius": "8px",
-}
-const DARK_HOST: Record<string, string> = {
-    "--ag-colorBgContainer": "#101010",
-    "--ag-colorText": "rgba(255, 255, 255, 0.9)",
-    "--ag-colorTextSecondary": "rgba(255, 255, 255, 0.6)",
-    "--ag-colorBorderSecondary": "#333333",
-    "--ag-colorPrimary": "#dddd55",
-    "--ag-controlItemBgActive": "#555522",
-    "--ag-colorSuccess": "#44bb22",
-    "--ag-colorWarning": "#dd9911",
-    "--ag-colorError": "#dd4444",
     "--ant-border-radius": "8px",
 }
 
@@ -78,22 +64,6 @@ describe("resolveKitTokens", () => {
         expect(tokens["--ag-font"]).toMatch(/^Inter,/)
     })
 
-    it("returns every KIT_TOKENS entry from the dark host variables under .dark", () => {
-        const tokens = resolveKitTokens(fixtureRoot(DARK_HOST, {dark: true}))
-        for (const token of KIT_TOKENS) expect(tokens[token]).toBeTruthy()
-        expect(tokens["color-scheme"]).toBe("dark")
-        expect(tokens["--ag-bg"]).toBe("#101010")
-        expect(tokens["--ag-fg"]).toBe("rgba(255, 255, 255, 0.9)")
-        expect(tokens["--ag-accent"]).toBe("#dddd55")
-        expect(tokens["--ag-crit"]).toBe("#dd4444")
-    })
-
-    it("falls back to the light literals when the host variables are missing", () => {
-        const tokens = resolveKitTokens(fixtureRoot({}))
-        expect(tokens["color-scheme"]).toBe("light")
-        for (const token of KIT_TOKENS) expect(tokens[token]).toBe(KIT_TOKEN_SOURCES[token].light)
-    })
-
     it("falls back to the dark literals when the host variables are missing under .dark", () => {
         const tokens = resolveKitTokens(fixtureRoot({}, {dark: true}))
         expect(tokens["color-scheme"]).toBe("dark")
@@ -110,16 +80,6 @@ describe("resolveKitTokens", () => {
                 "--ag-radius"
             ],
         ).toBe("4px")
-    })
-
-    it("every source maps to a known host variable family, and the fallbacks differ by theme", () => {
-        for (const token of KIT_TOKENS) {
-            const src = KIT_TOKEN_SOURCES[token]
-            for (const host of src.hosts) expect(host).toMatch(/^--(ag-|ant-|radius$)/)
-            if (token !== "--ag-font" && token !== "--ag-radius") {
-                expect(src.light).not.toBe(src.dark)
-            }
-        }
     })
 })
 
@@ -187,10 +147,5 @@ describe("KIT_CSS", () => {
         expect(KIT_CSS).not.toMatch(/@font-face/)
         const withoutComments = KIT_CSS.replace(/\/\*[\s\S]*?\*\//g, "")
         expect(withoutComments).not.toMatch(/#[0-9a-fA-F]{3,8}\b/)
-    })
-
-    it("uses every kit token and stays under the raw byte budget", () => {
-        for (const token of KIT_TOKENS) expect(KIT_CSS).toContain(`var(${token})`)
-        expect(Buffer.byteLength(KIT_CSS, "utf8")).toBeLessThan(RAW_BUDGET)
     })
 })

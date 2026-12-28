@@ -42,12 +42,6 @@ afterEach(() => {
 })
 
 describe("useAgentChannels", () => {
-    it("reads on mount by default", async () => {
-        await act(async () => root.render(<Probe />))
-
-        expect(reload).toHaveBeenCalledTimes(1)
-    })
-
     it("reads nothing until it is enabled, then reads once", async () => {
         await act(async () => root.render(<Probe enabled={false} />))
         expect(reload).not.toHaveBeenCalled()

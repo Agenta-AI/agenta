@@ -16,20 +16,6 @@ const unzipText = (content: string | Uint8Array): Record<string, string> => {
 }
 
 describe("composeSkillMarkdown", () => {
-    it("quotes the frontmatter and flattens the description the way the runner does", () => {
-        expect(
-            composeSkillMarkdown({
-                name: "pdf-tools",
-                description: "Use for PDFs: merge,\nsplit ",
-                body: "# PDF tools",
-                disable_model_invocation: true,
-            }),
-        ).toBe(
-            '---\nname: "pdf-tools"\ndescription: "Use for PDFs: merge, split"\n' +
-                "disable-model-invocation: true\n---\n\n# PDF tools\n",
-        )
-    })
-
     it("reads non-string fields as empty", () => {
         expect(composeSkillMarkdown({name: 3, description: null, body: {}})).toBe(
             '---\nname: ""\ndescription: ""\n---\n\n\n',

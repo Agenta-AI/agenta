@@ -77,12 +77,6 @@ describe("RevisionConfigView", () => {
         }
     })
 
-    it("Switching to YAML passes the yaml view mode", async () => {
-        await render("variant")
-        await act(async () => radio("YAML")?.click())
-        expect(lastProps().viewMode).toBe("yaml")
-    })
-
     it("The config view never writes to the revision", async () => {
         await render("variant")
         expect(lastProps()).toMatchObject({

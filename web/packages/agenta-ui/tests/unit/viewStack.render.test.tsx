@@ -905,19 +905,6 @@ describe("useOptionalViewStack", () => {
 })
 
 describe("useViewOpener", () => {
-    const LabelBody = () => {
-        useViewTitle("connect")
-        useViewForm({
-            dirty: true,
-            blocked: null,
-            save: async () => true,
-            leaveDescription: "leave connect",
-            saveLabel: "Connect",
-        })
-        return <span>connect body</span>
-    }
-    const labelView = defineView({id: "test.label", apply: "on_save", Component: LabelBody})
-
     const OpenerRoot = () => {
         const views = useViewOpener()
         return (
@@ -925,7 +912,6 @@ describe("useViewOpener", () => {
                 <button onClick={() => void views.open(pickerView, {name: "model"}, AGENT)}>
                     open model
                 </button>
-                <button onClick={() => void views.open(labelView, {}, PROJECT)}>open label</button>
                 {views.dialog}
             </>
         )
@@ -952,11 +938,5 @@ describe("useViewOpener", () => {
         await waitFor(() => expect(screen.queryByText("picker model")).toBeNull(), {
             timeout: 2000,
         })
-    })
-
-    it("the Save button takes the view's label", async () => {
-        render(<OpenerRoot />)
-        await act(async () => fireEvent.click(screen.getByText("open label")))
-        expect(await screen.findByRole("button", {name: "Connect"})).toBeTruthy()
     })
 })

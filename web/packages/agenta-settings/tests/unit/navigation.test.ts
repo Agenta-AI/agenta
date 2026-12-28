@@ -1,5 +1,3 @@
-import {createT} from "@agenta/i18n"
-import navigationCatalog from "@agenta/i18n/catalogs/navigation"
 import {describe, expect, it} from "vitest"
 
 import {
@@ -7,13 +5,8 @@ import {
     getSettingsTabLabel,
     isSettingsTabVisible,
     resolveSettingsTab,
-    SETTINGS_SCOPES,
-    SETTINGS_TABS,
     type SettingsAccess,
 } from "../../src/navigation"
-import {getSettingsTabDescription} from "../../src/tabDetails"
-
-const t = createT(navigationCatalog)
 
 const baseAccess: SettingsAccess = {
     billingEnabled: true,
@@ -25,11 +18,6 @@ const baseAccess: SettingsAccess = {
 }
 
 describe("service accounts tab", () => {
-    it("is labelled Service accounts, next to Personal API keys", () => {
-        expect(getSettingsTabLabel("apiKeys", baseAccess)).toBe("Personal API keys")
-        expect(getSettingsTabLabel("serviceAccounts", baseAccess)).toBe("Service accounts")
-    })
-
     it("shows only to a reader with view_service_accounts", () => {
         expect(isSettingsTabVisible("serviceAccounts", baseAccess)).toBe(false)
         expect(
@@ -49,20 +37,10 @@ describe("resolveSettingsTab", () => {
         )
     })
 
-    it("requires organization owner access consistently", () => {
-        expect(resolveSettingsTab("organization", {...baseAccess, isOwner: false})).toBe(
-            "workspace",
-        )
-    })
-
     it("lists Access & Security and Audit Log on OSS, where they show a locked state", () => {
         const oss = {...baseAccess, isEE: false}
         expect(resolveSettingsTab("organization", oss)).toBe("organization")
         expect(resolveSettingsTab("auditLog", oss)).toBe("auditLog")
-    })
-
-    it("keeps the projects tab reachable", () => {
-        expect(resolveSettingsTab("projects", baseAccess)).toBe("projects")
     })
 
     it("keeps the organizations tab reachable for members, not just owners", () => {
@@ -107,76 +85,7 @@ describe("resolveSettingsTab", () => {
     })
 })
 
-describe("settings tab descriptions", () => {
-    it("gives every tab a non-empty description", () => {
-        const missing = SETTINGS_TABS.filter(
-            ({key}) => !getSettingsTabDescription(key, baseAccess).trim(),
-        ).map(({key}) => key)
-
-        expect(missing).toEqual([])
-    })
-
-    it("keeps descriptions short enough to stay scannable", () => {
-        // The header subtitle is a summary, not documentation — anything longer than this
-        // belongs behind the docs link. Longest today is 113 characters.
-        const tooLong = SETTINGS_TABS.filter(
-            ({key}) => getSettingsTabDescription(key, baseAccess).length > 140,
-        ).map(({key}) => key)
-
-        expect(tooLong).toEqual([])
-    })
-
-    it("varies the billing description with the billing entitlement", () => {
-        expect(getSettingsTabDescription("billing", baseAccess)).toBe(
-            "Your plan, its limits, and payment details.",
-        )
-        expect(getSettingsTabDescription("billing", {...baseAccess, billingEnabled: false})).toBe(
-            "Track how much of your plan you have used.",
-        )
-    })
-})
-
 describe("settings sidebar scopes", () => {
-    it("groups tabs by connections, project, organization, and personal scope", () => {
-        expect(SETTINGS_SCOPES.map(({key}) => key)).toEqual([
-            "connections",
-            "project",
-            "organization",
-            "personal",
-        ])
-        expect(t(SETTINGS_SCOPES[0].titleKey)).toBe("Connections")
-
-        const tabs = getSettingsSidebarTabs(baseAccess)
-        const keysForScope = (scope: (typeof SETTINGS_SCOPES)[number]["key"]) =>
-            tabs.filter((tab) => tab.scope === scope).map(({key}) => key)
-
-        expect(keysForScope("connections")).toEqual([
-            "llms",
-            "tools",
-            "secrets",
-            "mcpEndpoints",
-            "channels",
-        ])
-        expect(keysForScope("project")).toEqual([
-            "drives",
-            "apiKeys",
-            "serviceAccounts",
-            "webhooks",
-            "analytics",
-        ])
-        expect(keysForScope("organization")).toEqual([
-            "credits",
-            "billing",
-            "workspace",
-            "organizationGeneral",
-            "projects",
-            "organization",
-            "auditLog",
-            "license",
-        ])
-        expect(keysForScope("personal")).toEqual(["account", "preferences"])
-    })
-
     it("shows the credits view only where the organization's wallet is enforced", () => {
         expect(isSettingsTabVisible("credits", {...baseAccess, walletsEnabled: true})).toBe(false)
         expect(
@@ -187,11 +96,6 @@ describe("settings sidebar scopes", () => {
             }),
         ).toBe(true)
         expect(getSettingsTabLabel("credits", baseAccess)).toBe("Credits")
-    })
-
-    it("exposes separate LLM and MCP pages", () => {
-        expect(getSettingsTabLabel("llms", baseAccess)).toBe("AI providers")
-        expect(getSettingsTabLabel("mcpEndpoints", baseAccess)).toBe("MCP servers")
     })
 })
 

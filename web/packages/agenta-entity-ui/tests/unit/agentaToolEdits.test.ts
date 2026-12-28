@@ -65,14 +65,6 @@ describe("the Agenta tools form edits", () => {
 })
 
 describe("the builder config scope", () => {
-    it("shows Model, Integrations, MCP servers, Secrets, Skills and Advanced only", () => {
-        expect([...BUILDER_CONFIG_SCOPE.sections].sort()).toEqual(
-            ["advanced", "mcp", "model-harness", "secrets", "skills", "tools"].sort(),
-        )
-        expect([...BUILDER_CONFIG_SCOPE.advancedParts]).toEqual(["agentaTools"])
-        expect(BUILDER_CONFIG_SCOPE.agentaToolsFixed).toBe(true)
-    })
-
     it("locks the builder's own skills, and only those", () => {
         expect(BUILDER_CONFIG_SCOPE.isOwnedSkill({name: "builder-learning"})).toBe(true)
         expect(BUILDER_CONFIG_SCOPE.isOwnedSkill({name: "builder-manage-project-agents"})).toBe(

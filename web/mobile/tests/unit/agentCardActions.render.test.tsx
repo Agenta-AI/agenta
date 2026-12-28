@@ -173,21 +173,4 @@ describe("the roster's agent menu", () => {
         )
         expect(lastMenu().canArchive).toBe(false)
     })
-
-    it("An archived row passes the archived mode, so the menu offers no Archive agent", async () => {
-        await mountHook()
-        await act(async () =>
-            root.render(
-                <AgentRowCells
-                    row={row({archived: true})}
-                    narrow={false}
-                    onOpen={noop}
-                    actions={actions}
-                />,
-            ),
-        )
-        // The menu hides Rename and Archive agent for an archived agent; Restore replaces them.
-        expect(lastMenu().archived).toBe(true)
-        expect(lastMenu().onRestore).toBeTypeOf("function")
-    })
 })

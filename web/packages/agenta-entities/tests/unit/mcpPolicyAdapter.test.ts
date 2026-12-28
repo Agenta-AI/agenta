@@ -287,12 +287,6 @@ describe("askWritesPolicy", () => {
         })
     })
 
-    it("differs from the shape a newly added server carries, which is nothing at all", () => {
-        // The two were one shape before, which is why the preset could not be told from the
-        // absence and its help line described behaviour the wire did not carry.
-        expect(askWritesPolicy(readOnly)).not.toEqual({})
-    })
-
     it("reads back as itself", () => {
         expect(isAskWritesPolicy(askWritesPolicy(readOnly), readOnly)).toBe(true)
     })

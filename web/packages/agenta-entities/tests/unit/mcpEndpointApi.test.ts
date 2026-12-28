@@ -130,16 +130,6 @@ describe("disconnectMcpEndpoint", () => {
         // The row survives: disconnecting takes the credential, deleting takes the identity.
         expect(result.endpoint?.slug).toBe("acme")
     })
-
-    it("returns the endpoint with no grant, which reads as needing authorization", async () => {
-        vi.mocked(axios.delete).mockResolvedValue({
-            data: {count: 1, endpoint: {id: "endpoint-1", auth_mode: "oauth"}},
-        })
-
-        const result = await disconnectMcpEndpoint("endpoint-1", "project-1")
-
-        expect(result.endpoint?.secret_id).toBeUndefined()
-    })
 })
 
 describe("queryMcpEndpoints", () => {

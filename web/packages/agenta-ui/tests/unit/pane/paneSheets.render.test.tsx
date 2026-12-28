@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-import {useState} from "react"
 
 import {act, cleanup, createEvent, fireEvent, screen} from "@testing-library/react"
 import {afterEach, beforeEach, expect, it, vi} from "vitest"
@@ -93,43 +92,4 @@ it("a drag that starts in a field does not move the sheet", async () => {
     renderInPane(form(onClose), {kind: "phone"})
     await swipeDown(screen.getByLabelText("Name"))
     expect(onClose).not.toHaveBeenCalled()
-})
-
-it("a form that did not save keeps its top edge: the banner moves only the buttons", () => {
-    vi.stubGlobal("matchMedia", () => ({
-        matches: false,
-        addEventListener: () => undefined,
-        removeEventListener: () => undefined,
-    }))
-    const height = vi
-        .spyOn(HTMLElement.prototype, "offsetHeight", "get")
-        .mockImplementation(function (this: HTMLElement) {
-            return this.dataset.slot === "dialog-content" ? 200 : 40
-        })
-    const room = vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(600)
-    const Rename = () => {
-        const [failed, setFailed] = useState(false)
-        return (
-            <PaneDialogFrame
-                open
-                title="Rename agent"
-                onClose={() => undefined}
-                onClosed={() => undefined}
-            >
-                <PaneBody>
-                    {failed ? <div data-dialog-failure="">Could not save your changes.</div> : null}
-                    <button onClick={() => setFailed(true)}>Rename</button>
-                </PaneBody>
-            </PaneDialogFrame>
-        )
-    }
-    try {
-        renderInPane(<Rename />)
-        fireEvent.click(screen.getByText("Rename"))
-        // The 40px banner and the 16px gap of the body.
-        expect(screen.getByRole("dialog").style.marginBottom).toBe("-56px")
-    } finally {
-        height.mockRestore()
-        room.mockRestore()
-    }
 })

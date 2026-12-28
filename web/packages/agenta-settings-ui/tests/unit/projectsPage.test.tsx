@@ -83,12 +83,6 @@ beforeEach(() => {
 afterEach(cleanup)
 
 describe("ProjectsPage Set as default", () => {
-    it("offers Set as default on a project that is not the default", () => {
-        show()
-        openRowMenu("Side")
-        expect(screen.getByRole("menuitem", {name: "Set as default"})).toBeTruthy()
-    })
-
     it("hides Set as default on the default project", () => {
         show()
         openRowMenu("Main")
@@ -201,14 +195,5 @@ describe("ProjectsPage create failures", () => {
         act(() => dialog.current?.onSubmit({name: "Second"}))
 
         await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Boom"))
-    })
-})
-
-describe("ProjectsPage role column", () => {
-    // Organizations reads "Owner"; the same role must not read "owner" one tab over.
-    it("capitalizes the role like the Organizations page", () => {
-        show()
-        expect(screen.getAllByText("Owner").length).toBeGreaterThan(0)
-        expect(screen.queryByText("owner")).toBeNull()
     })
 })

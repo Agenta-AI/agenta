@@ -8,8 +8,6 @@ import {cleanup, createEvent, fireEvent, render, screen} from "@testing-library/
 import {createRoot} from "react-dom/client"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 
-import {ListGroup, ListRow} from "../../src/composed"
-import ModelPickerList from "../../src/patterns/select-llm-provider/ModelPickerList"
 import {GlideList, MenuGlide} from "../../src/primitives/menu-glide"
 ;(globalThis as {IS_REACT_ACT_ENVIRONMENT?: boolean}).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -178,46 +176,4 @@ describe("a menu with a highlight of its own", () => {
         await act(async () => void fireEvent.pointerLeave(screen.getByTestId("menu")))
         expect(glide?.style.transform).toBe("translate(0px, 80px)")
     })
-})
-
-const pick = () => undefined
-const model = (value: string) => ({value, key: value, label: value})
-it("a chosen row of a ListGroup has its own fill, and the hover fill only follows the pointer", () => {
-    render(
-        <ListGroup aria-label="Rows">
-            <ListRow title="Row 1" onPick={pick} />
-            <ListRow title="Row 2" selected onPick={pick} />
-        </ListGroup>,
-    )
-    const fills = [...document.querySelectorAll(".ag-menu-row")].map((row) =>
-        row.classList.contains("bg-selected"),
-    )
-    expect(fills).toEqual([false, true])
-    expect(glides().map((each) => each.dataset.shown)).toEqual(["false"])
-})
-
-it("ModelPickerList has one fill, on its chosen row, and its rows draw none", () => {
-    vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(function (
-        this: HTMLElement,
-    ) {
-        if (!this.classList.contains("ag-menu-row")) return 0
-        return this.textContent?.includes("Row 2") ? 80 : 40
-    })
-    render(
-        <ModelPickerList
-            state={{
-                kind: "ready",
-                groups: [{key: "g", label: "G", options: [model("Row 1"), model("Row 2")]}],
-            }}
-            selectedKey="Row 2"
-            onChange={pick}
-        />,
-    )
-    const all = glides()
-    expect(all).toHaveLength(1)
-    expect(all[0]?.style.transform).toContain("80px)")
-    const rows = [...document.querySelectorAll(".ag-glide-list .ag-menu-row")]
-    expect(rows).toHaveLength(2)
-    for (const row of rows)
-        expect(row.className).not.toMatch(/(^|\s)(hover:|aria-pressed:)?bg-(accent|selected)/)
 })

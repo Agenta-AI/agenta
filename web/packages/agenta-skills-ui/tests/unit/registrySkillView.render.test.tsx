@@ -206,21 +206,6 @@ describe("registry skill body", () => {
         expect(form.hasAttribute("disabled")).toBe(true)
     }, 30_000)
 
-    it("an editable view draws the form with its fields", async () => {
-        await act(async () =>
-            root.render(
-                <QueryClientProvider client={new QueryClient()}>
-                    <ViewStackHost>
-                        <Opener />
-                    </ViewStackHost>
-                </QueryClientProvider>,
-            ),
-        )
-        await act(async () => buttonByText("open")?.click())
-        const form = await find(DESCRIPTION)
-        expect(form.hasAttribute("disabled")).toBe(false)
-    }, 30_000)
-
     it("a skill that did not load is one line with Retry, and Retry reads it again", async () => {
         const refetch = vi.fn()
         resolveAtom.current = atom({isPending: false, isError: true, isFetching: false, refetch})

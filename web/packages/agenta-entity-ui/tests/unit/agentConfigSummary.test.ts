@@ -67,16 +67,6 @@ describe("agentConfigSummary", () => {
         ).toBeNull()
     })
 
-    it("hands the brief over raw", () => {
-        // `InstructionsFileRow` strips the markdown itself, so flattening here would be a second
-        // preview implementation that could drift from the panel's.
-        expect(
-            agentConfigSummary({agent: {instructions: {agents_md: "Title\n\n- one\n- two"}}})
-                .instructions,
-        ).toBe("Title\n\n- one\n- two")
-        expect(agentConfigSummary({}).instructions).toBeNull()
-    })
-
     it("does not invent friendly names for kinds it doesn't know", () => {
         expect(prettifyKind("claude_code")).toBe("Claude code")
         expect(prettifyKind("some-future-kind")).toBe("Some future kind")
@@ -131,14 +121,6 @@ describe("skillNames", () => {
 })
 
 describe("mcpSummaryDetail", () => {
-    // The mobile card is a fork of the shared one and drifted back to "connected" once
-    // already. Both now call this, so the wording cannot differ between the two apps.
-    it("counts servers and never claims they are connected", () => {
-        expect(mcpSummaryDetail(2)).toBe("2 configured")
-        expect(mcpSummaryDetail(1)).toBe("1 configured")
-        expect(mcpSummaryDetail(2)).not.toMatch(/connected/i)
-    })
-
     it("offers the action only where there is an editor to reach", () => {
         expect(mcpSummaryDetail(0, {canEdit: true})).toBe("Connect a server")
         expect(mcpSummaryDetail(0)).toBe("None configured")

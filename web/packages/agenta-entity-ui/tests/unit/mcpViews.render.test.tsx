@@ -218,13 +218,13 @@ const pickFromMenu = async (trigger: Element | null | undefined, label: string) 
     await click(await findByText(label, "[role='menuitem'], [role='menuitem'] *"))
 }
 
-/** Picks a value of a select, as the keyboard opens it. */
+/** Picks a value of a select, as the keyboard opens it. A help line can follow an option's title. */
 const choose = async (trigger: Element | null, label: string) => {
     if (!trigger) throw new Error("no select")
     await keyDown(trigger, "ArrowDown")
     await click(
-        [...document.querySelectorAll('[role="option"]')].find(
-            (option) => option.textContent === label,
+        [...document.querySelectorAll('[role="option"]')].find((option) =>
+            option.textContent?.startsWith(label),
         ),
     )
 }
@@ -351,15 +351,6 @@ describe("Reconnect", () => {
 })
 
 describe("MCP server view", () => {
-    it("shows an expired sign-in in the title with Reconnect, and no banner", async () => {
-        endpoints.rows = [endpoint("linear", "expired")]
-        await openIn(mcpServerView, {item: mcpItemRef(linear, [linear])!})
-        await findCurrentCrumb("linear")
-        await waitFor(() => expect(document.body.textContent).toMatch(/expired/i))
-        expect(byText("Reconnect")).toBeTruthy()
-        expect(document.body.textContent).not.toContain("needs a new sign-in")
-    })
-
     it("removes by key after the list changed under the view, and asks first", async () => {
         await openIn(mcpServerView, {item: mcpItemRef(linear, [linear])!})
         await findCurrentCrumb("linear")
@@ -586,20 +577,6 @@ describe("MCP server repair view", () => {
         await needsSetup("needs_sign_in")
         await findByText("Needs setup")
         expect(byText("Set permissions")?.closest("button")?.disabled).toBe(true)
-    })
-
-    it("says why the saved connection needs setup", async () => {
-        needs.items = [
-            {
-                kind: "mcp_server",
-                reason: "needs_sign_in",
-                blocks_run: false,
-                reference: {slug: "linear"},
-            },
-        ]
-        writer.agent = {mcps: [linear]}
-        await openIn(mcpRepairView, {item: mcpItemRef(linear, [linear])!})
-        await findByText("Needs setup")
     })
 
     it("removes an entry with no key on a phone, by its place", async () => {

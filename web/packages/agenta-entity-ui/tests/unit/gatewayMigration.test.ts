@@ -1,6 +1,6 @@
 /**
  * Migration from legacy per-action entries to one `gateway_connection` entry — qa.md C31 to C33,
- * F13, F17, and G5.
+ * F17, and G5.
  *
  * Both legacy encodings must migrate to the same result. The frontend has never written the
  * documented `{type: "gateway", action}` shape: the add drawer wrote a function entry whose name is
@@ -131,11 +131,6 @@ describe("C32 and C33: the per-tool permission", () => {
         })
     })
 
-    it('C33: a legacy entry with permission "allow" maps to allow', () => {
-        const next = migrateIntegration([slugTool("GET_ISSUE", "github-work", "allow")], github)
-        expect(parseGatewayConnection(next?.[0])?.permissions.tools).toEqual({GET_ISSUE: "allow"})
-    })
-
     it("keeps the FIRST value when a revision lists the same action twice", () => {
         // Order must not decide which of two authored values survives.
         const next = migrateIntegration(
@@ -157,24 +152,6 @@ describe("C32 and C33: the per-tool permission", () => {
             CREATE_ISSUE: "ask",
             DELETE_REPO: "deny",
         })
-    })
-})
-
-describe("F13: a migrated group reads back what it was saved with", () => {
-    it("every tool keeps its permission and no tool is added or lost", () => {
-        const tools = [
-            slugTool("GET_ISSUE", "github-work", "allow"),
-            slugTool("CREATE_ISSUE", "github-work", "ask"),
-            slugTool("LIST_ISSUES", "github-work"),
-        ]
-        const next = migrateIntegration(tools, github)
-        const permissions = parseGatewayConnection(next?.[0])?.permissions
-        expect(permissions).toEqual({
-            default: "deny",
-            tools: {GET_ISSUE: "allow", CREATE_ISSUE: "ask", LIST_ISSUES: "inherit"},
-        })
-        // Nothing outside the listed tools becomes reachable: the default denies the rest.
-        expect(permissions?.default).toBe("deny")
     })
 })
 

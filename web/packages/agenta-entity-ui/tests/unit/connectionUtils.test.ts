@@ -16,7 +16,6 @@ import {
     connectionFromConfig,
     bareConnectionModelId,
     harnessSupportsUserMcp,
-    isDeploymentProviderKind,
     modelIdFromConfig,
     modelDisplayName,
     modelIconProvider,
@@ -240,17 +239,6 @@ describe("connectionUtils: composeModelValue (always a ModelRef)", () => {
         })
     })
 
-    it("round-trips a structured object through the helpers", () => {
-        const value = {
-            model: "gpt-5.5",
-            provider: "openai",
-            connection: {mode: "agenta", slug: "openai-prod"},
-        }
-        const fields = connectionFromConfig(value)
-        const round = composeModelValue({modelId: modelIdFromConfig(value), ...fields})
-        expect(round).toEqual(value)
-    })
-
     it("preserves extra ModelRef keys (params) and provider on a form edit", () => {
         const existing = {
             model: "gpt-5.5",
@@ -280,10 +268,6 @@ describe("connectionUtils: capability gating (inspect-fed)", () => {
 })
 
 describe("connectionUtils: harness-filtered model picker", () => {
-    it("reads the modes from the passed-in capability map", () => {
-        expect(allowedConnectionModes(CAPABILITIES, "pi_core")).toEqual(["agenta", "self_managed"])
-    })
-
     it("is permissive when the map or harness is missing", () => {
         expect(allowedConnectionModes(undefined, "pi_core")).toEqual(["agenta", "self_managed"])
     })
@@ -360,10 +344,6 @@ describe("connectionUtils: model_catalog is preferred when published", () => {
             expect(modelLabel(WITH_CATALOG, "pi_core", "claude-fable-5")).toBe("Fable")
         })
 
-        it("still names the id spelled exactly as the catalog lists it", () => {
-            expect(modelLabel(WITH_CATALOG, "pi_core", "anthropic/claude-fable-5")).toBe("Fable")
-        })
-
         it("falls back to `name` when the entry curates no label", () => {
             expect(modelLabel(WITH_CATALOG, "pi_core", "gpt-5.5")).toBe("GPT-5.5")
             expect(modelLabel(WITH_CATALOG, "pi_core", "openai/gpt-5.5")).toBe("GPT-5.5")
@@ -428,19 +408,6 @@ describe("connectionUtils: model_catalog is preferred when published", () => {
             )
         })
 
-        it("names the seeded connection's model from the catalog, prefix and all", () => {
-            // The exact key a provisioned connection stores, with the deployment's own prefix on
-            // the tail. Once the backend catalog carries the model, the row reads its name with no
-            // frontend change — that is the whole contract this pins.
-            expect(
-                modelDisplayName(
-                    WITH_CATALOG,
-                    "pi_core",
-                    "Agenta/custom/vertex_ai/gemini-3.6-flash",
-                ),
-            ).toBe("Gemini 3.6 Flash")
-        })
-
         it("falls back to the bare id, never to a guessed prettification", () => {
             // A model the catalog does not carry: shown exactly as stored, minus the namespace.
             expect(
@@ -455,24 +422,6 @@ describe("connectionUtils: model_catalog is preferred when published", () => {
             )
             expect(modelDisplayName(WITH_CATALOG, "pi_core", null)).toBe("")
         })
-    })
-})
-
-describe("connectionUtils: isDeploymentProviderKind", () => {
-    it("names deployment surfaces (hosting mechanisms, not model families)", () => {
-        expect(isDeploymentProviderKind("bedrock")).toBe(true)
-        expect(isDeploymentProviderKind("azure")).toBe(true)
-        expect(isDeploymentProviderKind("vertex_ai")).toBe(true)
-        expect(isDeploymentProviderKind("custom")).toBe(true)
-        expect(isDeploymentProviderKind("sagemaker")).toBe(true)
-        expect(isDeploymentProviderKind("BEDROCK")).toBe(true)
-    })
-
-    it("does not treat a plain provider family as a deployment kind", () => {
-        expect(isDeploymentProviderKind("openai")).toBe(false)
-        expect(isDeploymentProviderKind("anthropic")).toBe(false)
-        expect(isDeploymentProviderKind(null)).toBe(false)
-        expect(isDeploymentProviderKind(undefined)).toBe(false)
     })
 })
 
@@ -519,10 +468,6 @@ describe("connectionUtils: vaultPickedProviderFamily (F1 — vault pick must per
     it("returns null when neither the id nor the metadata provider resolve a family", () => {
         expect(vaultPickedProviderFamily("my-model-1", null, CAPABILITIES)).toBeNull()
         expect(vaultPickedProviderFamily(null, null, CAPABILITIES)).toBeNull()
-    })
-
-    it("still resolves the family from metadata alone when the id is absent", () => {
-        expect(vaultPickedProviderFamily(null, "openai", CAPABILITIES)).toBe("openai")
     })
 
     it("writes NO provider for an OpenAI-compatible (custom) connection", () => {

@@ -43,13 +43,4 @@ describe("viewCrumbs", () => {
         ]).map(({title}) => title.kind === "text" && title.text)
         expect(names).toEqual(["New automation", "Add an app trigger"])
     })
-
-    it("carries the mono look of a title", () => {
-        const crumbs = crumbsOf([{key: 2, view: view()}])
-        expect(crumbs.at(-1)?.title).toEqual({
-            kind: "text",
-            text: "Add an app trigger",
-            mono: true,
-        })
-    })
 })

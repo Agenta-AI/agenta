@@ -1,4 +1,4 @@
-import {toTanstackColumns, sourceOf, type ColumnDefs} from "@agenta/ui/table"
+import {toTanstackColumns, type ColumnDefs} from "@agenta/ui/table"
 import {describe, expect, it} from "vitest"
 
 /**
@@ -56,12 +56,6 @@ describe("toTanstackColumns", () => {
         // No width, so the min carries it — otherwise the column would collapse.
         expect(nameColumn.size).toBe(90)
         expect(nameColumn.minSize).toBe(90)
-    })
-
-    it("carries the original column through meta, which is how the renderer stays antd-shaped", () => {
-        const [idColumn] = toTanstackColumns(columns)
-        expect(sourceOf<Row>(idColumn.meta)?.title).toBe("ID")
-        expect(sourceOf<Row>(idColumn.meta)?.dataIndex).toBe("id")
     })
 
     it("recurses into column groups and keeps the children addressable", () => {

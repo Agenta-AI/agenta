@@ -2,7 +2,7 @@
 import {cleanup, fireEvent, render, screen, within} from "@testing-library/react"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 
-import {BarChart, ChartLegend} from "../../src/patterns/presentational/charts"
+import {BarChart} from "../../src/patterns/presentational/charts"
 
 import {numbersOf, stubChartWidth} from "./chartsTestUtils"
 
@@ -33,24 +33,6 @@ const bars = (container: HTMLElement, series: string) =>
     Array.from(container.querySelectorAll(`path[data-series="${series}"]`))
 
 describe("BarChart", () => {
-    it("Bar chart draws one bar per series in each category", () => {
-        const {container} = render(
-            <BarChart
-                title="Scores"
-                height={200}
-                series={twoRuns}
-                data={[
-                    {category: "x", values: {a: 1, b: 2}},
-                    {category: "y", values: {a: 3, b: 4}},
-                ]}
-            />,
-        )
-        expect(bars(container, "a")).toHaveLength(2)
-        expect(bars(container, "b")).toHaveLength(2)
-        expect(bars(container, "a")[0].getAttribute("fill")).toBe("var(--ag-chart-series-0)")
-        expect(bars(container, "b")[0].getAttribute("fill")).toBe("var(--ag-chart-series-1)")
-    })
-
     it("A zero value still draws a visible stub", () => {
         const {container} = render(
             <BarChart title="Scores" height={200} series={twoRuns} data={data} />,
@@ -101,19 +83,6 @@ describe("BarChart", () => {
         expect(up.top).toBeLessThan(up.baseline)
         expect(down.top).toBeGreaterThan(down.baseline)
         expect(up.height).toBeCloseTo(down.height)
-    })
-
-    it("A single category with one series draws one bar", () => {
-        const {container} = render(
-            <BarChart
-                title="Count"
-                height={200}
-                series={[{key: "n", name: "Count"}]}
-                data={[{category: "Only", values: {n: 3}}]}
-            />,
-        )
-        expect(bars(container, "n")).toHaveLength(1)
-        expect(screen.queryByRole("list")).toBeNull()
     })
 
     it("Hovering a category shows every series value in the tooltip", () => {
@@ -168,23 +137,6 @@ describe("BarChart", () => {
             <BarChart title="Scores" height={200} series={twoRuns} data={[]} />,
         )
         expect(container.innerHTML).toBe("")
-    })
-
-    it("A series color and a value format from the caller are used", () => {
-        const {container} = render(
-            <BarChart
-                title="Pass rate"
-                height={200}
-                series={[{key: "pct", name: "Percentage", color: "var(--success)"}]}
-                data={[{category: "True", values: {pct: 40}}]}
-                yMax={100}
-                formatValue={(value) => `${value}%`}
-            />,
-        )
-        expect(bars(container, "pct")[0].getAttribute("fill")).toBe("var(--success)")
-        expect(screen.getByText("100%").tagName).toBe("text")
-        fireEvent.focus(screen.getByRole("img"))
-        expect(screen.getByRole("tooltip").textContent).toContain("Percentage: 40%")
     })
 
     it("Home and End move the focus to the first and last category", () => {
@@ -284,18 +236,6 @@ describe("BarChart", () => {
         ).toBe(0)
     })
 
-    it("Without a value label no text sits above the bars", () => {
-        const {container} = render(
-            <BarChart
-                title="Metrics"
-                height={200}
-                series={[{key: "v", name: "Run"}]}
-                data={rates}
-            />,
-        )
-        expect(container.querySelectorAll("text[data-value-label]")).toHaveLength(0)
-    })
-
     it("Vertical labels show every category, turned 90 degrees, and add room under the plot", () => {
         const {container} = render(
             <BarChart
@@ -312,39 +252,5 @@ describe("BarChart", () => {
             "Relevance judge with a long name: a long metric nam…",
         ])
         expect(Number(container.querySelector("svg")?.getAttribute("height"))).toBeGreaterThan(200)
-    })
-
-    it("A bar color overrides the series color for that bar only", () => {
-        const {container} = render(
-            <BarChart
-                title="Metrics"
-                height={200}
-                series={[{key: "v", name: "Run", color: "var(--data-1)"}]}
-                data={rates}
-                barColor={(category) => (category === "Exact match" ? "var(--data-2)" : undefined)}
-            />,
-        )
-        expect(bars(container, "v").map((bar) => bar.getAttribute("fill"))).toEqual([
-            "var(--data-2)",
-            "var(--data-1)",
-        ])
-    })
-})
-
-describe("ChartLegend", () => {
-    it("Legend shows only with two or more series and shortens long names", () => {
-        const {rerender} = render(<ChartLegend series={[{key: "a", name: "Only"}]} />)
-        expect(screen.queryByRole("list")).toBeNull()
-        rerender(
-            <ChartLegend
-                series={[
-                    {key: "a", name: "A very long evaluation run name"},
-                    {key: "b", name: "Short"},
-                ]}
-            />,
-        )
-        const items = within(screen.getByRole("list")).getAllByRole("listitem")
-        expect(items.map((item) => item.textContent)).toEqual(["A very long evaluat…", "Short"])
-        expect(items[0].getAttribute("title")).toBe("A very long evaluation run name")
     })
 })

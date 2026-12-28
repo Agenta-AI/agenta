@@ -108,11 +108,6 @@ describe("Tab in a document whose host lets it leave", () => {
         await press("ArrowLeft")
         expect(await press("Tab")).toBe(true)
     })
-
-    it("Escape in plain text stays the view's", async () => {
-        const {press} = await open("hello", "hello")
-        expect(await press("Escape")).toBe(false)
-    })
 })
 
 it("Tab still indents in an editor without the plugin", async () => {

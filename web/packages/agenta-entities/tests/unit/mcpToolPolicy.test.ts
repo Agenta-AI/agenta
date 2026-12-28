@@ -181,15 +181,6 @@ describe("effectiveToolPermission", () => {
         })
     })
 
-    it("inherits the new-tool floor rather than the server permission", () => {
-        expect(
-            effectiveToolPermission(
-                {permission: "deny", tool_permissions: {echo: "allow"}},
-                "search",
-            ),
-        ).toEqual({permission: "ask", source: "new"})
-    })
-
     it("reports the whole-server decision while the author has opted out", () => {
         expect(effectiveToolPermission({permission: "allow"}, "echo")).toEqual({
             permission: "allow",

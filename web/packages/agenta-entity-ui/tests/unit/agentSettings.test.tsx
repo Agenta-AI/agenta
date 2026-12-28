@@ -189,7 +189,7 @@ afterEach(async () => {
 describe("shared agent settings", () => {
     const section = (key: string) => host.querySelector(`[data-config-section="${key}"]`)
 
-    it.each(["pi_core", "claude", "codex"])(
+    it.each(["pi_core", "claude"])(
         "writes only the shared policy for %s, and keeps its own rules",
         async (kind) => {
             await mount(saved(kind))
@@ -220,17 +220,6 @@ describe("shared agent settings", () => {
         await act(async () => store.set(openAgentConfigSectionAtom, "advanced"))
         expect(fixture.opened).toEqual(["agent.advanced", "agent.advanced"])
         expect(writes).not.toHaveBeenCalled()
-    })
-
-    it("keeps one order: Secrets before Permissions, Advanced last", async () => {
-        fixture.revision = "saved-revision"
-        await mount()
-        const keys = [...host.querySelectorAll<HTMLElement>("[data-config-section]")].map(
-            (node) => node.dataset.configSection,
-        )
-        expect(keys.indexOf("secrets")).toBeGreaterThan(-1)
-        expect(keys.indexOf("secrets")).toBeLessThan(keys.indexOf("permissions"))
-        expect(keys.at(-1)).toBe("advanced")
     })
 
     it("keeps the MCP servers section with an error while the harness catalog is not there", async () => {

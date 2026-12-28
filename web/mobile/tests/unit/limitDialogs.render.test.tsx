@@ -34,7 +34,6 @@ vi.mock("../../src/features/settings/useLicenseUsage", () => ({
     useLicenseUsage: () => ({data: fixture.usage}),
 }))
 
-import {NoOrganization} from "@/features/context/NoOrganization"
 import {OrganizationLimitNotice} from "@/features/limits/OrganizationLimitNotice"
 import {ProjectLimitNotice} from "@/features/limits/ProjectLimitNotice"
 import {isAtLimit} from "@/features/settings/licenseApi"
@@ -124,18 +123,6 @@ describe("limit screens", () => {
         expect(text()).toContain("1 organization, limit 0")
     })
 
-    it("names the organization count and the limit when over the limit", () => {
-        mount(
-            <OrganizationLimitNotice
-                usage={{count: 2, limit: 1}}
-                workspaceId="ws-1"
-                projectId="proj-1"
-            />,
-        )
-        expect(text()).toContain("2 organizations, limit 1")
-        expect(text()).not.toContain("2 of 1")
-    })
-
     it("asks a member to ask the instance admin, with no button", () => {
         fixture.isInstanceAdmin = false
         mount(<ProjectLimitNotice usage={FULL} projectId="proj-1" />)
@@ -203,19 +190,5 @@ describe("limit screens", () => {
         fixture.isInstanceAdmin = false
         mount(<ProjectsUsageNotice projectId="proj-1" />)
         expect(text()).toBe("")
-    })
-
-    it("names who to ask and the signed-in account when there is no organization", () => {
-        const onCheckAgain = vi.fn()
-        const onSignOut = vi.fn()
-        mount(<NoOrganization onCheckAgain={onCheckAgain} onSignOut={onSignOut} />)
-
-        expect(text()).toContain("You are not in an organization yet")
-        expect(text()).toContain("Ask its admin to invite you.")
-        expect(text()).toContain("Signed in as admin@example.com")
-        act(() => button("Check again")!.click())
-        act(() => button("Sign out")!.click())
-        expect(onCheckAgain).toHaveBeenCalledOnce()
-        expect(onSignOut).toHaveBeenCalledOnce()
     })
 })

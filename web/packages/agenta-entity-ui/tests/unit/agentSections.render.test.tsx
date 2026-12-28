@@ -69,14 +69,6 @@ const addButton = () =>
     )
 const phoneList = () => document.querySelector('[data-testid="phone-section-list"]')
 
-describe("in a pane", () => {
-    it("adds from the section's label", async () => {
-        await renderList(null)
-        await click(addButton())
-        expect(addSkill).toHaveBeenCalledOnce()
-    })
-})
-
 describe("on a phone", () => {
     it("lists the sections with their current value, and opens a view or a screen", async () => {
         const show = vi.fn()

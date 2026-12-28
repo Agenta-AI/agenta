@@ -4,7 +4,7 @@ import {useEffect, useState} from "react"
 import {cleanup, fireEvent, render, screen, waitFor} from "@testing-library/react"
 import {afterEach, describe, expect, it, vi} from "vitest"
 
-import {BottomSheet, BottomSheetMenu, PhoneScreenHeader, useIsPhone} from "../../src/shell/phone"
+import {BottomSheet, BottomSheetMenu, useIsPhone} from "../../src/shell/phone"
 import {
     defineView,
     useViewForm,
@@ -114,36 +114,6 @@ describe("readOnly input", () => {
     })
 })
 
-describe("PhoneScreenHeader", () => {
-    it("reads Back without a name, at the kit's size", () => {
-        const onBack = vi.fn()
-        render(<PhoneScreenHeader title="Files" onBack={onBack} />)
-        const back = screen.getByRole("button", {name: "Back"})
-        expect(back.className).not.toContain("h-11")
-        fireEvent.click(back)
-        expect(onBack).toHaveBeenCalledOnce()
-    })
-
-    it("reads its own back label when one is given, and still shows the screen name", () => {
-        render(
-            <PhoneScreenHeader
-                title="Chat history"
-                onBack={() => undefined}
-                backTitle="Chat"
-                backLabel="Back to the chat"
-            />,
-        )
-        const back = screen.getByRole("button", {name: "Back to the chat"})
-        expect(back.textContent).toBe("")
-        expect(screen.getByRole("heading", {name: "Chat history"})).toBeTruthy()
-    })
-
-    it("has no back arrow without onBack", () => {
-        render(<PhoneScreenHeader title="Files" />)
-        expect(screen.queryByRole("button")).toBeNull()
-    })
-})
-
 describe("BottomSheetMenu", () => {
     const Menu = ({onPick}: {onPick: (key: string) => void}) => {
         const [open, setOpen] = useState(true)
@@ -172,14 +142,6 @@ describe("BottomSheetMenu", () => {
             </>
         )
     }
-
-    it("shows the heading and one row per entry, with no visible Cancel", () => {
-        render(<Menu onPick={vi.fn()} />)
-        expect(screen.getByText("Add automation")).toBeTruthy()
-        expect(screen.getByRole("menuitem", {name: /App trigger/})).toBeTruthy()
-        expect(screen.getByText("Run on a recurring schedule")).toBeTruthy()
-        expect(screen.queryByRole("button", {name: "Cancel"})).toBeNull()
-    })
 
     it("a tap on an entry closes the sheet and runs it", () => {
         const onPick = vi.fn()

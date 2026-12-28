@@ -13,7 +13,7 @@ vi.mock("@agenta/ui/ui", () => ({
 import {lazyPanel} from "../../src/channels/lazyPanel"
 import {PanelLoadBoundary} from "../../src/channels/PanelLoadBoundary"
 
-it("loads the panel again after a failed load when Try again is clicked", async () => {
+it("loads the panel again after a failed load when Retry is clicked", async () => {
     globalThis.IS_REACT_ACT_ENVIRONMENT = true
     const Panel = () => <p>panel loaded</p>
     const load = vi
@@ -39,7 +39,7 @@ it("loads the panel again after a failed load when Try again is clicked", async 
             </PanelLoadBoundary>,
         ),
     )
-    await vi.waitFor(() => expect(container.textContent).toContain("Try again"))
+    await vi.waitFor(() => expect(container.textContent).toContain("Retry"))
 
     await act(async () => container.querySelector("button")!.click())
     await vi.waitFor(() => expect(container.textContent).toContain("panel loaded"))

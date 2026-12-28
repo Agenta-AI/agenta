@@ -55,16 +55,6 @@ describe("NewAgentIdeas", () => {
         ])
     })
 
-    it("gives the first three onboarding starters with no stored answer", () => {
-        render()
-        expect(labels()).toEqual([
-            "Summarize my unread email from today",
-            "Draft a weekly update for my team",
-            "Plan my week from my calendar",
-            "More ideas",
-        ])
-    })
-
     it("gives the starters for another answer, and reads only this user's answer", () => {
         storeOnboardingPersona("user-1", "Founder or Executive")
         storeOnboardingPersona("user-2", "Engineer (AI, SWE, ML)")

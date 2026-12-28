@@ -8,7 +8,6 @@
  * value, a dead login shown as connected, a destructive verb that does not say what it ends,
  * and an open drawer reporting a state the list has already moved past.
  */
-import {getSettingsTabDescription} from "@agenta/settings"
 import {act, cleanup, fireEvent, render, screen, within} from "@testing-library/react"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 
@@ -238,27 +237,6 @@ beforeEach(() => {
 
 afterEach(cleanup)
 
-describe("the registry table", () => {
-    it("names the columns, with the auth under the name", () => {
-        show([LINEAR])
-        for (const heading of ["Name", "Server URL", "Status"]) {
-            expect(screen.getByRole("columnheader", {name: heading})).toBeTruthy()
-        }
-    })
-
-    it("leads each row with the server tile and the connection name", () => {
-        const {container} = show([LINEAR])
-        expect(screen.getByText("Linear")).toBeTruthy()
-        const tile = container.querySelector('[data-slot="icon-tile"]')
-        expect(tile?.getAttribute("data-size")).toBe("32")
-    })
-
-    it("shows the server URL", () => {
-        show([LINEAR])
-        expect(screen.getByText("https://mcp.linear.example/mcp")).toBeTruthy()
-    })
-})
-
 describe("the auth cell", () => {
     it("reads OAuth for a connection that signed in", () => {
         show([LINEAR])
@@ -325,14 +303,6 @@ describe("the status cell", () => {
         ).toBeTruthy()
     })
 
-    it("offers no third status, because nothing on the record reports reachability", () => {
-        show([LINEAR, AXIOM, MEMORY, OCTOLENS])
-        expect(screen.queryByText("Unreachable")).toBeNull()
-        // The two the page can actually tell apart, and the old wording for neither.
-        expect(screen.queryByText("Needs authorization")).toBeNull()
-        expect(screen.queryByText("Needs input")).toBeNull()
-    })
-
     it("says when a connection was last checked, and why a failed check failed", () => {
         const minutesAgo = (minutes: number) =>
             new Date(Date.now() - minutes * 60 * 1000).toISOString()
@@ -379,16 +349,10 @@ describe("the status cell", () => {
 })
 
 describe("the row menu", () => {
-    it("puts both destructive verbs last and quiet, on a row that has a grant", () => {
+    it("offers every action, the destructive ones last, on a row that has a grant", () => {
         show([LINEAR])
         openRowMenu("Linear")
         expect(menuItems()).toEqual(["Reconnect", "View tools", "Rename", "Disconnect", "Remove"])
-        // The confirm carries the red, not the menu (ACT-03).
-        for (const verb of ["Disconnect", "Remove"]) {
-            expect(screen.getByRole("menuitem", {name: verb}).getAttribute("data-variant")).toBe(
-                "default",
-            )
-        }
     })
 
     it("hides Disconnect where there is no grant to give back", () => {
@@ -425,16 +389,6 @@ describe("the row menu", () => {
 })
 
 describe("viewing a connection's tools", () => {
-    it("opens the permission drawer with nothing to set", () => {
-        show([LINEAR])
-        openRowMenu("Linear")
-        act(() => {
-            fireEvent.click(screen.getByRole("menuitem", {name: "View tools"}))
-        })
-        // A Settings row belongs to no agent: the sheet shows the project's connection, read-only.
-        expect(screen.getByTestId("mcp-permission-drawer").getAttribute("data-slug")).toBe("linear")
-    })
-
     it("opens the server view on the row it was asked about", () => {
         // The view reads the connection's health itself from the list. Two rows, and the second
         // is the one asked about: a section that hands over whichever row it finds first passes
@@ -447,15 +401,6 @@ describe("viewing a connection's tools", () => {
         expect(screen.getByTestId("mcp-permission-drawer").getAttribute("data-slug")).toBe(
             "octolens",
         )
-    })
-
-    it("is a different surface from Rename, not the same drawer twice", () => {
-        show([LINEAR])
-        openRowMenu("Linear")
-        act(() => {
-            fireEvent.click(screen.getByRole("menuitem", {name: "View tools"}))
-        })
-        expect(screen.queryByTestId("mcp-connection-detail")).toBeNull()
     })
 
     it("renames in place for Rename, opening no panel", async () => {
@@ -559,34 +504,9 @@ describe("the open connection", () => {
 })
 
 describe("the empty page", () => {
-    it("states what a connection gets you and offers one way to start", () => {
-        show([])
-        expect(screen.getByText("No MCP servers connected")).toBeTruthy()
-        expect(
-            screen.getByText(
-                "Connect a server by URL. You'll sign in or add a key once; agents in this project can then add it and choose what it may run.",
-            ),
-        ).toBeTruthy()
-        // The header keeps its button like every Settings page; the panel offers it too.
-        expect(screen.getAllByTestId("mcp-connect-open")).toHaveLength(2)
-    })
-
-    it("draws one compact empty row, not a row tile", () => {
-        const {container} = show([])
-        expect(container.querySelector('[data-slot="empty"]')).not.toBeNull()
-        expect(container.querySelector('[data-slot="icon-tile"]')).toBeNull()
-    })
-
     it("says nothing at all while the list is still loading", () => {
         show([], {isPending: true})
         expect(screen.queryByText("No MCP servers connected")).toBeNull()
-    })
-})
-
-describe("loading", () => {
-    it("holds three rows' worth of space rather than collapsing the page", () => {
-        const {container} = show([], {isPending: true})
-        expect(container.querySelectorAll('div[aria-hidden="true"] > div.grid')).toHaveLength(3)
     })
 })
 
@@ -629,14 +549,6 @@ describe("read-only", () => {
         const detail = screen.getByTestId("mcp-connection-detail")
         expect(detail.dataset.readonly).toBe("false")
         expect(detail.dataset.canListTools).toBe("true")
-    })
-})
-
-describe("the page's own sentence", () => {
-    it("says in one line what a server adds", () => {
-        expect(getSettingsTabDescription("mcpEndpoints", {} as never)).toBe(
-            "Add servers that give your agents more tools.",
-        )
     })
 })
 

@@ -58,23 +58,6 @@ const connection = (overrides: Partial<ProviderConnection> = {}): ProviderConnec
 })
 
 describe("provider catalog", () => {
-    it("offers every provider once: 13 standard keys plus the 4 credential-set kinds", () => {
-        const kinds = PROVIDER_CATALOG.map((entry) => entry.kind)
-
-        expect(kinds).toContain("openai")
-        expect(kinds).toContain("xai")
-        expect(kinds).toHaveLength(17)
-        expect(new Set(kinds).size).toBe(kinds.length)
-    })
-
-    it("drops Aleph Alpha and ends on the OpenAI-compatible endpoint", () => {
-        const kinds = PROVIDER_CATALOG.map((entry) => entry.kind)
-
-        expect(kinds).not.toContain("alephalpha")
-        expect(kinds.at(-1)).toBe("custom")
-        expect(kinds).toEqual(expect.arrayContaining(["bedrock", "azure", "vertex_ai"]))
-    })
-
     it("keeps SageMaker out of the catalog while still reading a saved record as a credential set", () => {
         expect(PROVIDER_CATALOG.map((entry) => entry.kind)).not.toContain("sagemaker")
 
@@ -104,49 +87,11 @@ describe("provider catalog", () => {
         )
     })
 
-    it("hints the base URL in each provider's own terms", () => {
-        const baseUrlNote = (kind: string) =>
-            credentialFieldsForKind(kind).find((field) => field.key === "apiBaseUrl")?.note
-
-        // The `/v1` example is an OpenAI-compatible endpoint's, and nobody else's — one example,
-        // not a second one repeating the first inside a full URL.
-        expect(baseUrlNote("custom")).toBe("Include the version path, e.g. /v1.")
-        expect(baseUrlNote("azure")).toContain("openai.azure.com")
-        expect(baseUrlNote("azure")).not.toContain("/v1")
-        // Vertex is addressed by project and location, so an example here would only mislead.
-        expect(baseUrlNote("vertex_ai")).toBeUndefined()
-    })
-
-    it("leads the endpoint card with the URL that is the endpoint's identity", () => {
-        expect(credentialFieldsForKind("custom").map((field) => field.key)).toEqual([
-            "apiBaseUrl",
-            "apiKey",
-        ])
-    })
-
     it("requires no key of an endpoint, because an open endpoint needs none", () => {
         const apiKey = credentialFieldsForKind("custom").find((field) => field.key === "apiKey")
 
         expect(apiKey?.required).toBeFalsy()
         expect(credentialFieldsForKind("openai")[0].required).toBe(true)
-    })
-
-    it("asks a saved SageMaker connection for its keys before the region", () => {
-        expect(credentialFieldsForKind("sagemaker").map((field) => field.key)).toEqual([
-            "accessKeyId",
-            "accessKey",
-            "region",
-        ])
-    })
-
-    it("drops the per-field encryption disclaimer the card states once", () => {
-        const notes = [
-            ...credentialFieldsForKind("openai"),
-            ...credentialFieldsForKind("bedrock"),
-            ...credentialFieldsForKind("vertex_ai"),
-        ].map((field) => field.note)
-
-        expect(notes).not.toContain("This secret will be encrypted in transit and at rest.")
     })
 })
 

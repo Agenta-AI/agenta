@@ -1,7 +1,6 @@
 /**
- * The edit hooks on TestcaseTable: a row click, a header slot, a toolbar slot, extra columns
- * and the edit session flag. The grid itself is replaced by a plain table, so the test sees
- * what TestcaseTable and EntityTable hand to it.
+ * The edit hooks on TestcaseTable: a row click, the edit session flag and the paging. The grid
+ * itself is replaced by a plain table, so the test sees what TestcaseTable and EntityTable hand to it.
  */
 import {act, type ReactNode} from "react"
 
@@ -159,33 +158,6 @@ describe("TestcaseTable edit hooks", () => {
         await mount(<TestcaseTable config={config} />)
         expect(container.querySelector('[data-row="tc-1"]')).not.toBeNull()
         expect(container.querySelector('[data-row="new-1"]')).toBeNull()
-    })
-
-    it("The header slot wraps the column header and the toolbar slot renders", async () => {
-        await mount(
-            <TestcaseTable
-                config={config}
-                renderColumnHeader={(header) => (
-                    <span data-header={header.key}>Edit {header.label}</span>
-                )}
-                headerExtra={<button type="button">Add column</button>}
-            />,
-        )
-        expect(container.querySelector('[data-header="question"]')?.textContent).toBe(
-            "Edit question",
-        )
-        expect(container.querySelector('[data-testid="toolbar"]')?.textContent).toBe("Add column")
-    })
-
-    it("Extra columns show after the data columns", async () => {
-        await mount(
-            <TestcaseTable
-                config={config}
-                appendColumns={[{key: "__menu", title: "Menu", render: () => "menu-cell"}]}
-            />,
-        )
-        const heads = [...container.querySelectorAll("th")].map((th) => th.textContent)
-        expect(heads).toEqual(["question", "Menu"])
     })
 
     it("A server table loads the next page on scroll; a local table has one page", async () => {

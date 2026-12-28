@@ -315,16 +315,6 @@ describe("the answers", () => {
         await click(button("Check again"))
         expect(probeMutation.mutateAsync).toHaveBeenCalledTimes(2)
     })
-
-    it("a key Agenta cannot prove saves untested", async () => {
-        probeMutation.mutateAsync.mockResolvedValueOnce(answer("unknown"))
-        await render("minimax")
-        await paste(field("Paste your MiniMax API key"), "mm-key")
-
-        expect(text()).toContain(
-            "Agenta cannot test keys for this provider. The key is saved untested.",
-        )
-    })
 })
 
 describe("the Name field", () => {

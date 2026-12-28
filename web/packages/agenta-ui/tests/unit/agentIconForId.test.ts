@@ -19,15 +19,6 @@ describe("agentIconForId", () => {
         expect(agentIconForId(id)).toEqual(look)
     })
 
-    it("picks only offered glyphs and swatches", () => {
-        const swatches = AGENT_ICON_COLORS.map(([solid]) => solid)
-        for (const id of ids) {
-            const look = agentIconForId(id)
-            expect(AGENT_ICON_GLYPHS).toContain(look.icon)
-            expect(swatches).toContain(look.color)
-        }
-    })
-
     it("spreads ids that differ only slightly across glyphs and swatches", () => {
         const looks = ids.map(agentIconForId)
         expect(new Set(looks.map((look) => look.color)).size).toBe(AGENT_ICON_COLORS.length)

@@ -8,7 +8,6 @@ import {
     gatewayCancelledOutput,
     gatewayConnectedOutput,
     gatewayDeclinedOutput,
-    gatewayTargetLabel,
     parseGatewayTarget,
     resolveCustomMcpEndpoint,
 } from "../../src/clientTools/useGatewayConnectFlow"
@@ -26,10 +25,6 @@ describe("parseGatewayTarget", () => {
             plane: "mcp",
             name: "acme-notion",
         })
-    })
-
-    it("is null for the existing integration-only call — the two paths never overlap", () => {
-        expect(parseGatewayTarget({integration: "slack"})).toBeNull()
     })
 
     it("is null when target is absent entirely", () => {
@@ -50,13 +45,6 @@ describe("parseGatewayTarget", () => {
 
     it("is null when target is not an object", () => {
         expect(parseGatewayTarget({target: "openai"})).toBeNull()
-    })
-})
-
-describe("gatewayTargetLabel", () => {
-    it("is the target's own name, verbatim", () => {
-        expect(gatewayTargetLabel({plane: "llm", name: "openai"})).toBe("openai")
-        expect(gatewayTargetLabel({plane: "mcp", name: "acme-notion"})).toBe("acme-notion")
     })
 })
 

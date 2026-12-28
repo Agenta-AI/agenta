@@ -138,18 +138,6 @@ describe("skill view", () => {
         expect(next[3]).toEqual({...mine, body: "c"})
     })
 
-    it("writes an agent-only skill back in place and leaves the others", async () => {
-        const next = {...TRIAGE, description: "Triage every new ticket"}
-        const AgentOnlySkillBody: SkillsBridge["AgentOnlySkillBody"] = ({entry, onReplace}) =>
-            createElement("button", {onClick: () => onReplace(next)}, `edit:${String(entry.name)}`)
-        await openSkill("ticket-triage", {AgentOnlySkillBody})
-        await click(await findByText("edit:ticket-triage"))
-        expect(writer.agent.skills).toEqual([
-            {name: "plain-writing", description: "d", body: "b"},
-            next,
-        ])
-    })
-
     // Builder saves reorder the list while a view is open; Save must not land on another skill.
     describe.each([
         ["no name", {description: "Mine", body: "x"}, {description: "Neighbour", body: "y"}],

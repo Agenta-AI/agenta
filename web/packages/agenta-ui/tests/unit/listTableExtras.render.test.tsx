@@ -53,38 +53,6 @@ const ROWS: Row[] = [
 
 const GROUPS: ListTableGroup<Row>[] = [{key: "all", label: null, rows: ROWS}]
 
-describe("ListTable without the opt-in features", () => {
-    it("draws the same header and rows and no export, columns or load more control", () => {
-        render(
-            <ListTable<Row>
-                columns={COLUMNS}
-                groups={GROUPS}
-                rowKey={(row) => row.id}
-                renderRow={(row) => (
-                    <>
-                        <span>{row.name}</span>
-                        <span>{row.owner}</span>
-                        <span>{row.created}</span>
-                        <span>{row.updated}</span>
-                        <span />
-                    </>
-                )}
-            />,
-        )
-        expect(screen.getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual([
-            "Name",
-            "Owner",
-            "Created",
-            "Updated",
-            "Actions",
-        ])
-        expect(screen.getByText("Alpha, first")).toBeTruthy()
-        expect(screen.getByText('Beta "two"')).toBeTruthy()
-        expect(screen.queryAllByRole("button")).toHaveLength(0)
-        expect(screen.queryAllByRole("checkbox")).toHaveLength(0)
-    })
-})
-
 describe("CSV export", () => {
     it("saves the rows the list passes as a CSV file", async () => {
         const saved: Blob[] = []

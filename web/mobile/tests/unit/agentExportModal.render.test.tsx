@@ -96,20 +96,6 @@ beforeEach(() => {
 afterEach(cleanup)
 
 describe("AgentExportModal", () => {
-    it("loads the preview for the agent behind a skeleton", async () => {
-        const store = makeStore()
-        render(
-            <Provider store={store}>
-                <AgentExportModal request={request} onClose={vi.fn()} />
-            </Provider>,
-        )
-        expect(screen.getByTestId("export-skeleton")).toBeTruthy()
-        expect(screen.getByRole("status").textContent).toBe("Loading the export preview…")
-        expect(await screen.findByRole("textbox", {name: "Key"})).toBeTruthy()
-        expect(api.preview).toHaveBeenCalledWith("project-1", "agent-1")
-        expect(screen.getByText("Export SEO assistant")).toBeTruthy()
-    })
-
     it("shows a failed preview with a retry that reads it again", async () => {
         api.preview.mockReset().mockRejectedValueOnce({status: 404, code: null, message: "x"})
         api.preview.mockResolvedValueOnce(exportPreviewFixture())

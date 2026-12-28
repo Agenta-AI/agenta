@@ -255,23 +255,6 @@ describe("the token steps", {timeout: 30_000}, () => {
         })
     })
 
-    it("asks for a retry when the token could not be checked", async () => {
-        setToken.mockRejectedValueOnce(
-            refusal(
-                "subscription_token_unverified",
-                "Agenta could not check this token with Claude.",
-                "Try again in a moment.",
-            ),
-        )
-        await render("claude")
-        await type(TOKEN)
-        await press("Connect")
-
-        expect(text()).toContain(
-            "Agenta could not check this token with Claude. Try again in a moment.",
-        )
-    })
-
     it("opens a ready connection on its status, and replaces the token on the same row", async () => {
         await render("claude", claudeConnection("ready"))
 

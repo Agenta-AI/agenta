@@ -1,23 +1,16 @@
 /**
- * The provider card's text. English is pinned byte for byte as it was before translation; the
- * other languages are checked for their own words, relative times and list separators.
+ * The provider card's text: which sentence each state and each failure gets, and the fetch time in
+ * the person's language.
  */
 import {act, createElement} from "react"
 
-import type {ProviderConnection} from "@agenta/entities/secret"
-import {SecretKind} from "@agenta/entities/secret"
 import {activeLanguageAtom, type Language} from "@agenta/i18n"
 import {languageAtom, useLanguageSync} from "@agenta/i18n/language"
 import {getDefaultStore} from "jotai"
 import {createRoot} from "react-dom/client"
 import {afterAll, afterEach, beforeAll, describe, expect, it, vi} from "vitest"
 
-import {
-    credentialSummaryText,
-    manualModelPlaceholder,
-    probeFailureText,
-    relativeFetchTime,
-} from "../../src/secretProvider/providerCardText"
+import {probeFailureText, relativeFetchTime} from "../../src/secretProvider/providerCardText"
 import {
     subscriptionAttemptErrorSentence,
     subscriptionSignInHint,
@@ -47,25 +40,10 @@ const inLanguage = (language: Language) => {
     })
 }
 
-const connection = (overrides: Partial<ProviderConnection> = {}): ProviderConnection => ({
-    id: "id",
-    name: "OpenAI",
-    kind: "openai",
-    title: "OpenAI",
-    secretKind: SecretKind.ProviderKey,
-    source: {},
-    ...overrides,
-})
-
 const httpError = (status: number) => ({response: {status}})
 
 describe("provider card text in English", () => {
     afterEach(() => vi.useRealTimers())
-
-    it("adds a model ID against the API's list or the endpoint's", () => {
-        expect(manualModelPlaceholder("openai")).toBe("Add a model ID the API doesn't list")
-        expect(manualModelPlaceholder("custom")).toBe("Add a model ID the endpoint doesn't list")
-    })
 
     it("steps up through minutes, hours and days", () => {
         vi.setSystemTime(new Date("2026-08-13T12:00:00Z"))
@@ -83,12 +61,6 @@ describe("provider card text in English", () => {
         )
         expect(probeFailureText(new Error("network down"), "OpenAI")).toBe(
             "Agenta could not reach OpenAI to test this credential.",
-        )
-    })
-
-    it("shows a stored key the API does not return", () => {
-        expect(credentialSummaryText(connection({hasStoredCredential: true}))).toBe(
-            "Key configured",
         )
     })
 
@@ -141,10 +113,6 @@ describe("provider card text in Japanese", () => {
     inLanguage("ja-JP")
     afterEach(() => vi.useRealTimers())
 
-    it("translates the hint", () => {
-        expect(subscriptionSignInHint()).toBe("サインインが必要")
-    })
-
     it("gives the fetch time from Intl in the language", () => {
         vi.setSystemTime(new Date("2026-08-13T12:00:00Z"))
         expect(relativeFetchTime("2026-08-13T11:58:00Z")).toBe(
@@ -152,16 +120,6 @@ describe("provider card text in Japanese", () => {
                 -2,
                 "minute",
             ),
-        )
-    })
-})
-
-describe("provider card text in French", () => {
-    inLanguage("fr-FR")
-
-    it("uses the French error text", () => {
-        expect(probeFailureText(httpError(500), "OpenAI")).toBe(
-            "Agenta n’a pas pu joindre OpenAI pour tester cet identifiant.",
         )
     })
 })

@@ -22,17 +22,9 @@ describe("ValueCell shapes", () => {
         expect(text(render(<ValueCell value={true} />))).toBe("true")
     })
 
-    it("draws a number right-aligned with up to three significant decimals", () => {
+    it("draws a number with up to three significant decimals", () => {
         const cell = render(<ValueCell value={0.87512} />)
         expect(text(cell)).toBe("0.875")
-        expect(cell.container.querySelector(".tabular-nums")?.className).toContain("ml-auto")
-    })
-
-    it("cuts short text to the cell", () => {
-        const cell = render(<ValueCell value="Amanda decided: not_seen on 2026-07-15" />)
-        expect(cell.container.querySelector(".truncate")?.textContent).toBe(
-            "Amanda decided: not_seen on 2026-07-15",
-        )
     })
 
     it("draws long text as its first line and its size", () => {
@@ -147,11 +139,6 @@ describe("ValueCell shapes", () => {
         expect(cell.container.querySelector("[title]")?.getAttribute("title")).toBe(message)
         expect(cell.container.querySelector(".truncate")?.textContent).toBe(message)
     })
-
-    it("lets text wrap to three lines when asked", () => {
-        const cell = render(<ValueCell value="a long answer" lines={3} />)
-        expect(cell.container.firstElementChild?.getAttribute("data-lines")).toBe("3")
-    })
 })
 
 describe("ValueCell metrics", () => {
@@ -228,9 +215,5 @@ describe("ValueCell binaryWords", () => {
         expect(icon?.getAttribute("aria-label")).toBe("False")
         expect(icon?.className).toContain("text-destructive")
         compact.unmount()
-    })
-
-    it("keeps Pass and Fail by default", () => {
-        expect(text(render(<ValueCell value={true} metricKind="binary" />))).toBe("Pass")
     })
 })

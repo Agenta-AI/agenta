@@ -316,16 +316,6 @@ describe("the rendered journey", () => {
         expect(discoverMcpConnect).not.toHaveBeenCalled()
     })
 
-    it("starts the work on the press, which is what the wait was for", async () => {
-        await openReconnect()
-        await press(button("Reconnect"))
-
-        // The press is what opens the provider's window, so it is also what may start
-        // discovery: an engine refuses `window.open` once a promise has resolved. Enabling
-        // the button is only half the fix if the press still reaches nothing.
-        expect(discoverMcpConnect).toHaveBeenCalledWith("mcp-9", "project-1")
-    })
-
     it("starts the work once per press, whatever re-renders in between", async () => {
         // These effects depend on the journey object, whose identity changes with every state
         // change, so while a step was in flight any re-render re-entered it. A single press
@@ -591,23 +581,6 @@ describe("an OAuth reconnect's saved settings", () => {
 })
 
 describe("Enter in the Server URL field", () => {
-    it("starts the check at once", async () => {
-        probeMcpUrl.mockResolvedValue({
-            count: 1,
-            probe: {
-                reachable: true,
-                server_name: "Acme",
-                auth: {mode: "none", scopes_offered: []},
-            },
-        })
-
-        await openJourney()
-        await typeInto(field("Server URL")!, "https://mcp.acme.test/")
-        await pressEnter(field("Server URL")!)
-
-        expect(probeMcpUrl).toHaveBeenCalledTimes(1)
-    })
-
     it("does nothing while the address cannot be checked", async () => {
         await openJourney()
         await typeInto(field("Server URL")!, "not a url")

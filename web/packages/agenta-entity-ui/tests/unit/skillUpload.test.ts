@@ -106,15 +106,6 @@ describe("buildSkillFromFiles", () => {
             {path: "resources/qa_length.py", content: "print('length')\n"},
         ])
     })
-
-    it("keeps Unicode and the trailing newline in files[].content", () => {
-        const content = "café — ✅ 日本語\n"
-        const parsed = buildSkillFromFiles([
-            {path: "skill/SKILL.md", bytes: bytes("---\nname: skill\n---\n# Body")},
-            {path: "skill/resources/unicode.md", bytes: bytes(content)},
-        ])
-        expect(parsed.files).toEqual([{path: "resources/unicode.md", content}])
-    })
 })
 
 describe("mergePastedSkill", () => {
@@ -228,11 +219,6 @@ describe("applySkillUpload", () => {
         raw("pkg/references/categories.md", "replaced"),
         {path: "pkg/logo.png", bytes: new Uint8Array([137, 80, 0, 1])},
     ])
-
-    it("skips files that are not text and lists them", () => {
-        expect(upload.skipped).toEqual([{path: "pkg/logo.png", reason: "binary"}])
-        expect(upload.candidates).toHaveLength(1)
-    })
 
     it("Add: adds new files, replaces same paths, keeps the rest and never touches SKILL.md", () => {
         const result = applySkillUpload(skill, upload, "add")

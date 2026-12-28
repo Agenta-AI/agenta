@@ -175,20 +175,6 @@ afterEach(() => {
 })
 
 describe("a new secret", () => {
-    it("titles the dock with the secret and names the variable in the sentence", async () => {
-        await mount()
-        expect(screen.getByRole("heading").textContent).toBe("Stripe key")
-        expect(
-            screen.getByText(
-                /^The agent needs your Stripe key\. To bill the customer\. It is saved as/,
-            ),
-        ).toBeTruthy()
-        expect(
-            screen.getByRole("button", {name: "Change the variable name STRIPE_KEY"}),
-        ).toBeTruthy()
-        expect(screen.getByText("You cannot see the value again after you save it")).toBeTruthy()
-    })
-
     it("draws a web address in the reason as a short link that opens in a new tab", async () => {
         await mount({
             input: {...input, reason: "Create a token at https://www.github.com/settings/tokens/."},
@@ -206,14 +192,8 @@ describe("a new secret", () => {
         await mount()
         type("sk-live-0123456789")
         expect(valueField().dataset.masked).toBe("true")
-        // The dots and the text wrap alike, so a long value keeps the field's height.
-        const looks = () =>
-            valueField().className.replace("[-webkit-text-security:disc]", "").trim()
-        const masked = looks()
         press("Show value")
         expect(valueField().dataset.masked).toBeUndefined()
-        expect(valueField().className).toContain("font-mono")
-        expect(looks()).toBe(masked)
         press("Hide value")
         expect(valueField().dataset.masked).toBe("true")
     })

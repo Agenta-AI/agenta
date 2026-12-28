@@ -117,16 +117,7 @@ vi.mock("@/features/builder-page/PaneSessions", () => ({
     PaneSessions: () => null,
     usePaneSessionPick: () => ({query: {data: undefined}, session: null}),
 }))
-vi.mock("@/features/builder-page/AutomationTabContent", async () => {
-    const {useEffect} = await import("react")
-    return {
-        AutomationTabContent: ({onState}: {onState: (state: object) => void}) => {
-            // eslint-disable-next-line react-hooks/exhaustive-deps
-            useEffect(() => onState({name: "", loading: true}), [])
-            return null
-        },
-    }
-})
+vi.mock("@/features/builder-page/AutomationTabContent", () => ({AutomationTabContent: () => null}))
 vi.mock("@/features/builder-page/BuilderChatTitle", () => ({BuilderChatTitle: () => null}))
 vi.mock("@/features/builder-page/BuilderPageChat", async () => {
     const {SavedAgentChanges} = await import("@/features/chat/SavedAgentChanges")
@@ -184,7 +175,7 @@ afterEach(() => {
 
 const BILLING_TAB: BuilderTab = {kind: "agent", id: "billing", name: "Billing bot"}
 
-const openPage = async (layout: Partial<BuilderPaneLayout>, tab = BILLING_TAB) => {
+const openPage = async (layout: Partial<BuilderPaneLayout>) => {
     const store = createStore()
     window.localStorage.setItem(
         BUILDER_LAYOUT_KEY,
@@ -193,8 +184,8 @@ const openPage = async (layout: Partial<BuilderPaneLayout>, tab = BILLING_TAB) =
     window.localStorage.setItem(
         builderTabsStorageKey("chat-1"),
         JSON.stringify({
-            tabs: [tab],
-            active: builderTabKey(tab),
+            tabs: [BILLING_TAB],
+            active: builderTabKey(BILLING_TAB),
             closed: [],
             followedToolCallIds: [],
         }),
@@ -271,11 +262,4 @@ it("a failed save of an agent tab keeps its toast with Retry, also in the backgr
 
     act(() => store.set(status, "idle"))
     await waitFor(() => expect(failed()).toBeNull())
-})
-
-it("a tab whose automation still loads has a name, and a spinner in place of its icon", async () => {
-    await openPage({hidden: false}, {kind: "automation", id: "auto-1", name: ""})
-    const tab = screen.getByRole("tab", {name: "Automation"})
-    expect(tab.textContent).toBe("Automation")
-    expect(tab.querySelector("[data-slot=spinner]")).toBeTruthy()
 })

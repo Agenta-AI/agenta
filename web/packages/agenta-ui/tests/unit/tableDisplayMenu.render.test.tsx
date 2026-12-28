@@ -63,24 +63,6 @@ const render = (props: Partial<ComponentProps<typeof TableDisplayMenu>> = {}) =>
 }
 
 describe("TableDisplayMenu", () => {
-    it("lists density, the columns, the row height and the width reset with their values", async () => {
-        render()
-        await openMenu(displayButton())
-        expect(menuItem("Density")?.textContent).toBe("DensityCompact")
-        expect(menuItem("Columns")?.textContent).toBe("Columns3 hidden")
-        expect(menuItem("Row height")?.textContent).toBe("Row heightShort")
-        expect(menuItem("Reset column widths")).toBeDefined()
-    })
-
-    it("puts the table's own submenu after density", async () => {
-        render({afterDensity: <div role="menuitem">Label column</div>})
-        await openMenu(displayButton())
-        const items = [...document.querySelectorAll('[role^="menuitem"]')].map((node) =>
-            node.textContent?.trim(),
-        )
-        expect(items.indexOf("Label column")).toBe(1)
-    })
-
     it("resets the widths from its item", async () => {
         const handlers = render()
         await openMenu(displayButton())

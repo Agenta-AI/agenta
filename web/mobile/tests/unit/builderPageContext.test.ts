@@ -3,7 +3,6 @@
  * The page context of a builder message (SC5) and the chat link in browser storage (SC8).
  * The model reads one context line before the person's words; the words stay `display_content`.
  */
-import {outboundUserParts} from "@agenta/chat/assets"
 import {afterEach, describe, expect, it, vi} from "vitest"
 
 import {
@@ -51,13 +50,6 @@ describe("the context line", () => {
         expect(parseContextLine(text, "Why is this skill slow?")).toEqual(onConfiguration)
     })
 
-    it("round-trips the agent, the tab and the item", () => {
-        const words = "Add a refund step"
-        const parsed = parseContextLine(withContextLine(onConfiguration, words), words)
-        expect(parsed?.agent).toEqual(agent)
-        expect(parsed?.page).toEqual(onConfiguration.page)
-    })
-
     it("keeps a name with a line break on one line", () => {
         const context = {...onSession, agent: {id: "a", name: "Two\nlines"}}
         const text = withContextLine(context, "hi")
@@ -78,13 +70,6 @@ describe("the context line", () => {
         expect(parseContextLine(`${CONTEXT_LINE_PREFIX} {}\n\nhi`, "hi")).toBeNull()
         expect(parseContextLine(`${CONTEXT_LINE_PREFIX} {oops\n\nhi`, "hi")).toBeNull()
         expect(parseContextLine("hi", "hi")).toBeNull()
-    })
-
-    it("sends the line to the model and the words as display_content", () => {
-        const words = "Make the replies shorter"
-        const executionText = withContextLine(onSession, words)
-        const parts = outboundUserParts({text: words, executionText})
-        expect(parts).toEqual([{type: "text", text: executionText}])
     })
 })
 

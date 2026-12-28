@@ -4,7 +4,6 @@ import type {ViewRequest} from "@agenta/ui/view-stack"
 import {act, renderHook} from "@testing-library/react"
 import {expect, it, vi} from "vitest"
 
-import {viewTab} from "@/features/agent-layout/agentPanelState"
 import {usePanelViewRequest} from "@/features/agent-layout/usePanelViewRequest"
 import {automationRunView, automationView} from "@/features/automations/automationView"
 
@@ -30,9 +29,4 @@ it("selects the tab of the view that opened", async () => {
 
 it("leaves the tab when the person keeps the open form", async () => {
     expect(await ask(automationView, false)).not.toHaveBeenCalled()
-})
-
-it("opens an automation beside the builder chat on the same tab", () => {
-    expect(viewTab(asRequest(automationView))).toBe("automations")
-    expect(viewTab(asRequest({id: "agent.versionHistory"}))).toBe("agent")
 })

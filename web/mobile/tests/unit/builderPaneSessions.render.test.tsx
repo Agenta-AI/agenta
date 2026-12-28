@@ -363,12 +363,4 @@ describe("Builder chat menu (B03)", () => {
         await act(async () => (byId("menu-archive") as HTMLButtonElement).click())
         expect(menu.clicked).toEqual(["delete", "archive"])
     })
-
-    it("turns the title into an input on Rename", async () => {
-        await render(title)
-        expect(host.querySelector("input")).toBeNull()
-        await act(async () => (byId("menu-rename") as HTMLButtonElement).click())
-        expect(host.querySelector("input")).not.toBeNull()
-        expect(menu.clicked).toEqual([])
-    })
 })

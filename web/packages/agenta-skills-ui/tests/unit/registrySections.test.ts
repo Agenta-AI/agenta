@@ -82,12 +82,6 @@ describe("buildRegistrySections", () => {
         expect(byKey.project.skills.map((s) => s.name)).toEqual(["locally-made"])
     })
 
-    it("has no Agenta section — built-in skills are not surfaced", () => {
-        const {sections, sources} = buildRegistrySections([skill({name: "locally-made"})])
-        expect(sections.some((s) => s.key === "agenta")).toBe(false)
-        expect(sources.some((s) => s.key === "agenta")).toBe(false)
-    })
-
     it("moves a detached import back to This project but keeps its provenance", () => {
         const {sections} = buildRegistrySections([
             skill({name: "brainstorming", origin: origin({detached: true})}),

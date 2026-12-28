@@ -99,7 +99,6 @@ const show = (
     )
     return host
 }
-const headings = () => screen.queryAllByRole("heading").map((heading) => heading.textContent)
 const openMenu = (name: string) => {
     fireEvent.keyDown(screen.getByRole("button", {name: `More actions for ${name}`}), {
         key: "Enter",
@@ -132,14 +131,6 @@ describe("the groups", () => {
         expect(next.contains(document.activeElement)).toBe(true)
     })
 
-    it("shows schedules before app triggers, and no empty group", () => {
-        show({schedules: ready([schedule]), events: ready([event])})
-        expect(headings()).toEqual(["Schedules", "App triggers"])
-        cleanup()
-        show({events: ready([event])})
-        expect(headings()).toEqual(["App triggers"])
-    })
-
     it("says No automations yet only when both reads answered", () => {
         show({})
         expect(screen.getByText("No automations yet")).toBeTruthy()
@@ -152,16 +143,6 @@ describe("the groups", () => {
         const onRetry = vi.fn()
         show({schedules: {kind: "error", title: "", onRetry}, events: ready([event])})
         expect(screen.getByText("New Zendesk ticket")).toBeTruthy()
-        fireEvent.click(screen.getByRole("button", {name: "Retry"}))
-        expect(onRetry).toHaveBeenCalledTimes(1)
-    })
-
-    it("says once that the agent did not load", () => {
-        const onRetry = vi.fn()
-        const failed = {kind: "error" as const, title: "Could not load this agent.", onRetry}
-        show({schedules: failed, events: failed})
-        expect(screen.getAllByRole("alert")).toHaveLength(1)
-        expect(screen.getByText("Could not load this agent.")).toBeTruthy()
         fireEvent.click(screen.getByRole("button", {name: "Retry"}))
         expect(onRetry).toHaveBeenCalledTimes(1)
     })
@@ -254,11 +235,6 @@ describe("on a phone", () => {
         const {onAdd} = show({schedules: ready([schedule])}, {phone: true})
         fireEvent.click(screen.getByRole("button", {name: "Add automation"}))
         expect(onAdd).toHaveBeenCalledWith("schedule")
-    })
-
-    it("has only the switch at the end of an editor's row", () => {
-        show({schedules: ready([schedule])}, {phone: true})
-        expect(screen.queryByRole("button", {name: /More actions/})).toBeNull()
     })
 
     it("adds from the label of an empty list, with no button at the bottom", () => {

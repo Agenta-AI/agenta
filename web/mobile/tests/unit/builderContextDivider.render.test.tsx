@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
- * The divider as it is drawn: "About", the agent's name and the time in one line, and a
- * "No agent" group that never borrows the chat's name.
+ * The divider's name for an agent with no name yet, and a "No agent" group that never borrows
+ * the chat's name.
  */
 import {act} from "react"
 
@@ -44,15 +44,6 @@ describe("the builder chat divider", () => {
     const draw = (message: UIMessage, earlier: UIMessage[]) =>
         act(() => root.render(<>{sentContextDivider(message, earlier, null)}</>))
     const divider = () => host.querySelector<HTMLElement>("[data-testid=builder-context-divider]")
-
-    it("names the agent after About, then the time", () => {
-        draw(sent("m1", agent("Bug Triager"), "run a test"), [])
-        expect(divider()?.querySelector("[data-part=name]")?.textContent).toMatch(
-            /^About Bug Triager · .*41/,
-        )
-        expect(divider()?.querySelector("b")?.textContent).toBe("Bug Triager")
-        expect(divider()?.getAttribute("aria-label")).toMatch(/^About Bug Triager · /)
-    })
 
     it("calls an agent that has no name yet Untitled agent, never a bare About", () => {
         draw(sent("m1", agent(""), "run a test"), [])

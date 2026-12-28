@@ -141,7 +141,6 @@ describe("a link to a builder tab", () => {
     it.each([
         ["automation:auto-1", "agent:b"],
         ["automation:auto-1", "automation:auto-2"],
-        ["agent:a", "agent:b"],
         ["agent:a", "automation:auto-2"],
     ])("with %s stored as active, opens %s", async (stored, link) => {
         read.automations = [

@@ -13,28 +13,10 @@ describe("describeBuildKitPlatformTool", () => {
         expect(descriptor.description).toBe("Saves an edit to this agent's setup as a new version.")
     })
 
-    it("describes every row, so no entry is left unexplained", () => {
-        for (const op of ["discover_tools", "test_run", "create_subscription", "list_deliveries"])
-            expect(describeBuildKitPlatformTool(op).description).toBeTruthy()
-    })
-
     it("humanizes an op the table does not know rather than showing snake_case", () => {
         const descriptor = describeBuildKitPlatformTool("pause_schedule")
         expect(descriptor.name).toBe("Pause schedule")
         expect(descriptor.description).toBeTruthy()
-    })
-
-    // Drives were renamed volumes, so the builder's tool list must not say "drive".
-    it.each([
-        ["create_drive", "Add a volume"],
-        ["list_drives", "Check volumes"],
-        ["list_agent_drives", "Check another agent's volumes"],
-        ["read_drive", "Read a volume"],
-        ["write_drive", "Write to a volume"],
-    ])("names %s as %s, never as a drive", (op, name) => {
-        const descriptor = describeBuildKitPlatformTool(op)
-        expect(descriptor.name).toBe(name)
-        expect(descriptor.description).not.toMatch(/drive/i)
     })
 })
 

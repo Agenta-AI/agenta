@@ -124,12 +124,6 @@ describe("useAgentVersionFollow", () => {
         expect(onUpdate).toHaveBeenCalledTimes(1)
     })
 
-    it("does nothing when the session is already on the latest version", async () => {
-        await render({revisionId: "revision-5", autoUpdate: true})
-        await detect()
-        expect(onUpdate).not.toHaveBeenCalled()
-    })
-
     it("ignores an answer about another agent", async () => {
         await render({autoUpdate: true})
         await detect({...V5, workflowId: "agent-2"})

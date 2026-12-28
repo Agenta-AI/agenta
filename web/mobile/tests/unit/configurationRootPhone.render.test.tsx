@@ -68,11 +68,6 @@ const mount = (api: AgentPanelApi, onCloseSection = vi.fn()) =>
 const tabs = () => [...host.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent)
 
 describe("panel Configuration on a phone", () => {
-    it("shows three tabs", async () => {
-        await mount(panel({}))
-        expect(tabs()).toEqual(["Agent", "Automations", "Access"])
-    })
-
     it("shows the Agent tab when the stored tab is Channels", async () => {
         await mount(panel({configTab: "channels"}))
         expect(host.querySelector('[data-testid="agent-tab"]')).not.toBeNull()

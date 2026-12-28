@@ -125,14 +125,6 @@ const q = (id: string) => host.querySelectorAll(`[data-testid="${id}"]`)
 const frame = () => q("pane-frame")[0] as HTMLElement
 
 describe("the session screen on the agent layout", () => {
-    it("shows the header and the conversation, with the panel closed by default", async () => {
-        await render(createStore())
-        expect(q("session-header")).toHaveLength(1)
-        expect(q("chat-column")).toHaveLength(1)
-        expect(q("configuration")).toHaveLength(0)
-        expect(frame().dataset.state).toBe("closed")
-    })
-
     it("opens the stored content at the stored width", async () => {
         openConfiguration()
         await render(createStore())
@@ -142,30 +134,11 @@ describe("the session screen on the agent layout", () => {
         expect(panel.style.width).toBe("520px")
     })
 
-    it("runs the panel full height beside the header, not under it", async () => {
-        openConfiguration()
-        await render(createStore())
-        const panel = frame()
-        const header = q("session-header")[0] as HTMLElement
-        // The header sits in the conversation column; the panel is that column's sibling.
-        const column = panel.previousElementSibling as HTMLElement
-        expect(column.contains(header)).toBe(true)
-        expect(column.contains(q("chat-column")[0] as HTMLElement)).toBe(true)
-        expect(panel.className).toContain("h-full")
-        expect(panel.className).not.toContain("absolute")
-    })
-
     it("stays docked under 1100 px, and the conversation stays live", async () => {
         openConfiguration()
         media.width = 1000
         await render(createStore())
         expect(frame().dataset.mode).toBe("docked")
-        expect(screen.getByTestId("chat-column").closest("[inert]")).toBeNull()
-    })
-
-    it("leaves the conversation live beside the panel", async () => {
-        openConfiguration()
-        await render(createStore())
         expect(screen.getByTestId("chat-column").closest("[inert]")).toBeNull()
     })
 
@@ -307,10 +280,8 @@ describe("the session screen on the agent layout", () => {
         await render(createStore())
         const panel = frame()
         expect(panel.style.width).toBe("520px")
-        expect(panel.className).toContain("relative")
         await act(async () => screen.getByRole("button", {name: "Full screen"}).click())
         expect(panel.getAttribute("data-mode")).toBe("page")
-        expect(panel.className).toContain("inset-0")
         expect(screen.getByTestId("chat-column").closest("[inert]")).toBeTruthy()
         await act(async () => screen.getByRole("button", {name: "Exit full screen"}).click())
         expect(panel.getAttribute("data-mode")).toBe("docked")

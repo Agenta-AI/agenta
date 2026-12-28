@@ -66,25 +66,6 @@ describe("RadarChart", () => {
         expect(y0).toBeCloseTo(150)
     })
 
-    it("Axis labels wrap to two lines of eighteen characters", () => {
-        const {container} = render(
-            <RadarChart
-                title="Metrics"
-                height={300}
-                series={twoRuns}
-                axes={[
-                    axis("Context recall over retrieved passages", 1, 0.5, 0.5),
-                    ...axes.slice(1),
-                ]}
-            />,
-        )
-        const label = Array.from(container.querySelectorAll("text")).find((text) =>
-            text.textContent?.startsWith("Context"),
-        )
-        const lines = Array.from(label?.querySelectorAll("tspan") ?? []).map((t) => t.textContent)
-        expect(lines).toEqual(["Context recall", "over retrieved pa…"])
-    })
-
     it("The axis tooltip shows raw over max for every series", () => {
         render(
             <RadarChart

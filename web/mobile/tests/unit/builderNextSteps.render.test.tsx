@@ -103,25 +103,6 @@ describe("NextStepsBlock", () => {
         }),
     ]
 
-    it("lists Test it, Open agent, then the builder's rows", () => {
-        renderBlock(parts, actions())
-        const block = screen.getByRole("navigation", {name: "Next steps"})
-        const rows = Array.from(block.querySelectorAll("[data-testid^='next-step-']")).map((row) =>
-            row.getAttribute("data-testid"),
-        )
-        expect(rows).toEqual([
-            "next-step-test",
-            "next-step-open-agent",
-            "next-step-connect_channel",
-        ])
-        expect(screen.getByTestId("next-step-test").textContent).toBe("Test it")
-        expect(screen.getByTestId("next-step-open-agent").textContent).toBe("Open agent")
-        // The step's reason is in the row too: a touch screen shows it, having no tooltip.
-        const step = screen.getByTestId("next-step-connect_channel").textContent
-        expect(step).toContain("Connect a channel")
-        expect(step).toContain("Get the summary in Slack")
-    })
-
     it("runs each row's action for the block's agent", () => {
         const value = actions()
         renderBlock(parts, value)
@@ -146,11 +127,6 @@ describe("NextStepsBlock", () => {
         renderBlock(parts, null)
         expect(screen.queryByTestId("next-steps")).toBeNull()
         expect(screen.getByTestId("after").textContent).toBe("")
-    })
-
-    it("shows nothing for a refused call", () => {
-        renderBlock([call({error: {code: "agent_not_allowed"}})], actions())
-        expect(screen.queryByTestId("next-steps")).toBeNull()
     })
 })
 

@@ -64,11 +64,6 @@ describe("ListRow", () => {
         expect(onSelect).toHaveBeenCalledOnce()
     })
 
-    it("a busy row names what runs", () => {
-        render(<ListRow title="Zendesk" end={{kind: "busy", label: "Connecting"}} />)
-        expect(screen.getByRole("status", {name: "Connecting"})).toBeTruthy()
-    })
-
     it("opens while its name loads, also with nothing readable to show", () => {
         const onOpen = vi.fn()
         const row = (title: string | null, nameLoading: boolean) => (

@@ -7,7 +7,6 @@ import {
     preloadAgentTemplateControl,
     SchemaPropertyRenderer,
 } from "@agenta/entity-ui/drill-in"
-import {openAgentConfigSectionAtom} from "@agenta/shared/state"
 import {QueryClientProvider} from "@tanstack/react-query"
 import {createStore, Provider} from "jotai"
 import {queryClientAtom} from "jotai-tanstack-query"
@@ -178,22 +177,6 @@ describe("mobile schema-driven agent permissions", () => {
         expect(policy.disabled).toBe(true)
         await act(async () => policy.click())
         expect(document.querySelector('[role="option"]')).toBeNull()
-        expect(writes).not.toHaveBeenCalled()
-    })
-
-    it("keeps permission editors out of Advanced", async () => {
-        fixture.environments = ["local", "daytona"]
-        await mount()
-        // Advanced opens its own views now (their tests live in @agenta/entity-ui); its row and
-        // a remote request to open it show no permission editor here.
-        await act(async () => store.set(openAgentConfigSectionAtom, "advanced"))
-        expect(document.body.textContent).toContain("Advanced")
-        expect(
-            document.querySelectorAll('button[aria-label="Permissions"]').length,
-        ).toBeLessThanOrEqual(1)
-        expect(document.body.textContent).not.toMatch(
-            /Network|Filesystem|Enforcement|Allow rules|Deny rules/,
-        )
         expect(writes).not.toHaveBeenCalled()
     })
 

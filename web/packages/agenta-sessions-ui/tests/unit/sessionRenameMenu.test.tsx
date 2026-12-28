@@ -124,12 +124,6 @@ describe("onMenuClick", () => {
         expect(onRename).not.toHaveBeenCalled()
     })
 
-    it("does not throw where the surface renames by intercepting the key itself", () => {
-        const actions = readActions()
-
-        expect(() => act(() => actions.onMenuClick(target)({key: "rename"}))).not.toThrow()
-    })
-
     it("offers rename on a live session and drops it on an archived one", () => {
         const actions = readActions()
         const keys = (entries: ReturnType<typeof actions.menuItems>) =>

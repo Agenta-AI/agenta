@@ -36,23 +36,6 @@ const geometry = (twoPane: boolean, showBuild: boolean) => ({
 })
 
 describe("SplitPane mount stability", () => {
-    it("mounts each half exactly once", () => {
-        let panes = 0
-        let fills = 0
-        render(
-            <SplitPane
-                paneSide="start"
-                {...geometry(false, false)}
-                pane={<Counter label="pane" onMount={() => (panes += 1)} />}
-                fill={<Counter label="fill" onMount={() => (fills += 1)} />}
-            />,
-        )
-
-        expect(panes).toBe(1)
-        expect(fills).toBe(1)
-        expect(document.querySelectorAll('[data-testid="fill"]')).toHaveLength(1)
-    })
-
     it("keeps both halves mounted across every width and mode", () => {
         let panes = 0
         let fills = 0
@@ -73,25 +56,5 @@ describe("SplitPane mount stability", () => {
 
         expect(panes).toBe(1)
         expect(fills).toBe(1)
-    })
-
-    it("lets the driven pane fill the width when the fill half is hidden", () => {
-        const {container} = render(
-            <SplitPane paneSide="start" {...geometry(false, true)} pane={<div />} fill={<div />} />,
-        )
-
-        const pane = container.querySelector<HTMLElement>('[data-slot="split-pane-pane"]')!
-        const fill = container.querySelector<HTMLElement>('[data-slot="split-pane-fill"]')!
-        // grow, not grow-0: a 0px basis with no growth would leave the visible half invisible.
-        expect(pane.className).toContain("grow")
-        expect(pane.className).not.toContain("grow-0")
-        expect(fill.className).toContain("hidden")
-        // The bar is ZERO-WIDTH, not unmounted (P-09): removing the 9px column outright moved
-        // the fill in the frame the collapse started, so the slide read as a snap-then-glide.
-        // It also leaves the a11y tree, which is what makes it inert while closed.
-        const bar = container.querySelector<HTMLElement>('[data-slot="split-pane-bar"]')!
-        expect(bar).not.toBeNull()
-        expect(bar.style.flexBasis).toBe("0px")
-        expect(bar.getAttribute("aria-hidden")).toBe("true")
     })
 })

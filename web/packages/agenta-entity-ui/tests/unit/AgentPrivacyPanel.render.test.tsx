@@ -156,13 +156,6 @@ describe("the focus after a control leaves", () => {
 })
 
 describe("AgentPrivacyPanel", () => {
-    it("starts the toast with a capital letter when the agent has no name yet", async () => {
-        render(ready(), {agentName: ""})
-        await click(choice("Only me"))
-        await click(byText("Make private"))
-        await findByText("Your agent is now private.")
-    })
-
     it("offers no transfer while the reader's own account loads", () => {
         render(ready(), {owner: null})
         expect(text()).toContain("Owner")

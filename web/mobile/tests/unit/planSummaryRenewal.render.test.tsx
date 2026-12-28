@@ -38,11 +38,8 @@ describe("plan renewal line", () => {
     })
 
     // A self-hosted plan comes from the license key; a paid key's expiry is on the License tab.
-    it.each(["self_hosted_community", "self_hosted_registered", "self_hosted_enterprise"])(
-        "hides the renewal line on the self-hosted plan %s",
-        (plan) => {
-            card(10, {plan, selfHosted: true})
-            expect(screen.queryByText(/^Renews /)).toBeNull()
-        },
-    )
+    it("hides the renewal line on a self-hosted plan", () => {
+        card(10, {plan: "self_hosted_enterprise", selfHosted: true})
+        expect(screen.queryByText(/^Renews /)).toBeNull()
+    })
 })

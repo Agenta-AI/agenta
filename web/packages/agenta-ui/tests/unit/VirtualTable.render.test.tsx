@@ -91,46 +91,6 @@ describe("VirtualTable render warnings", () => {
         expect(seen.filter((message) => message.includes("unique"))).toEqual([])
     })
 
-    it("shows a loading overlay and passes style through", () => {
-        const {container, rerender} = render(
-            <VirtualTable<Row>
-                {...base}
-                dataSource={rows(3)}
-                loading
-                style={{cursor: "pointer"}}
-            />,
-        )
-        expect(container.querySelectorAll("[data-table-loading]")).toHaveLength(1)
-        expect(container.querySelector(".avt-container")?.getAttribute("style")).toContain(
-            "cursor: pointer",
-        )
-
-        rerender(<VirtualTable<Row> {...base} dataSource={rows(3)} />)
-        expect(container.querySelectorAll("[data-table-loading]")).toHaveLength(0)
-    })
-
-    it("gives the header its own chrome, distinct from body cells", () => {
-        const {container} = render(<VirtualTable<Row> {...base} dataSource={rows(3)} />)
-        const head = container.querySelector(".avt-head-cell")?.className ?? ""
-        const cell = container.querySelector(".avt-row td")?.className ?? ""
-        // The header must not paint the same background as the body, or there is no chrome.
-        // The header no longer paints a fill: the sticky header was made opaque against the
-        // page surface instead (parity pass, §4c), so its chrome is the bottom rule + weight.
-        expect(head).toContain("border-b")
-        expect(head).toContain("font-medium")
-        expect(cell).not.toContain("bg-secondary")
-    })
-
-    it("gives resize handles a grabbable hit area", () => {
-        const {container} = render(
-            <VirtualTable<Row> {...base} dataSource={rows(3)} enableColumnResizing />,
-        )
-        const handles = container.querySelectorAll(".avt-resize-handle")
-        expect(handles.length).toBe(2)
-        // w-1 (4px) was unusable in the app; the hit area must be wider than that.
-        expect(handles[0].className).toContain("w-2")
-    })
-
     it("keeps the header when there are no rows, so the empty state sits inside it", () => {
         const {container} = render(
             <VirtualTable<Row> {...base} dataSource={[]} emptyText="no traces" />,

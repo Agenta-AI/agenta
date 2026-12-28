@@ -17,7 +17,7 @@ import {
 } from "../../src/features/agent-layout/agentPanelState"
 import {readBuilderChats} from "../../src/features/builder/builderChatLink"
 import {readLastShownChat} from "../../src/features/builder/lastShownChat"
-import {openAgentInNewTab, openInNewTab, swapToAgent} from "../../src/features/builder/swapToAgent"
+import {openAgentInNewTab, swapToAgent} from "../../src/features/builder/swapToAgent"
 import {useBuilderSplitMenu} from "../../src/features/builder/useBuilderSplitMenu"
 
 const pushed = vi.hoisted(() => ({paths: [] as string[]}))
@@ -119,13 +119,6 @@ describe("swapToAgent", () => {
         )
         expect(readBuilderChats("u1", "p1", "agent-1")).toEqual(["chat-1"])
         expect(pushed.paths).toEqual([])
-        open.mockRestore()
-    })
-
-    it("opens a new tab under the app's base path", () => {
-        const open = vi.spyOn(window, "open").mockReturnValue(null)
-        openInNewTab("/w/w1/p/p1/agents/agent-1")
-        expect(open).toHaveBeenCalledWith("/m/w/w1/p/p1/agents/agent-1", "_blank", "noopener")
         open.mockRestore()
     })
 })

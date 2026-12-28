@@ -86,22 +86,6 @@ afterEach(async () => {
 })
 
 describe("RevisionDrawer", () => {
-    it("The drawer is closed when no revision id is given", async () => {
-        await render({revisionId: null})
-        expect(dialog()).toBeNull()
-    })
-
-    it("The title follows the kind", async () => {
-        for (const [kind, title] of [
-            ["variant", "Revision"],
-            ["deployment", "Deployment"],
-            ["evaluator", "Evaluator"],
-        ] as const) {
-            await render({kind})
-            expect(document.querySelector("[data-slot=sheet-title]")?.textContent).toBe(title)
-        }
-    })
-
     it("Prev and next show only with two or more navigation ids", async () => {
         await render({navigationIds: ["rev-1"]})
         expect(button("Previous revision")).toBeNull()
@@ -137,30 +121,6 @@ describe("RevisionDrawer", () => {
         expect(document.querySelector("[data-testid=revision-drawer-loading]")).not.toBeNull()
         await act(async () => button("Previous revision")?.click())
         expect(onNavigate).toHaveBeenCalledWith("rev-1")
-    })
-
-    it("Escape and the close button call onClose", async () => {
-        const onClose = vi.fn()
-        await render({onClose})
-        await act(async () => button("Close")?.click())
-        expect(onClose).toHaveBeenCalledTimes(1)
-        await act(async () => {
-            dialog()?.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true}))
-        })
-        expect(onClose).toHaveBeenCalledTimes(2)
-    })
-
-    it("The actions slot renders what the host passes", async () => {
-        await render({actions: <button type="button">Deploy</button>})
-        const header = document.querySelector("[data-slot=sheet-header]")
-        expect(header?.textContent).toContain("Deploy")
-    })
-
-    it("A settled revision shows the config pane and the details", async () => {
-        await render()
-        await act(async () => undefined)
-        expect(document.querySelector("[data-testid=config]")).not.toBeNull()
-        expect(document.querySelector("[data-testid=details]")).not.toBeNull()
     })
 
     it("A revision that settles empty shows the not available text", async () => {

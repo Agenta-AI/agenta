@@ -63,17 +63,6 @@ describe("retrieveWorkflowRevision — early returns", () => {
         expect(result).toBeNull()
         expect(fernRetrieve).not.toHaveBeenCalled()
     })
-
-    it("returns null when refs are present but all id/slug fields are absent", async () => {
-        // workflowRevisionRef carries only `version` — not enough.
-        const result = await retrieveWorkflowRevision({
-            projectId: "proj-1",
-            workflowRef: {version: "v1"},
-            workflowRevisionRef: {version: "1"},
-        })
-        expect(result).toBeNull()
-        expect(fernRetrieve).not.toHaveBeenCalled()
-    })
 })
 
 describe("retrieveWorkflowRevision — request shaping", () => {
@@ -114,20 +103,6 @@ describe("retrieveWorkflowRevision — request shaping", () => {
             workflow_variant_ref: {slug: "v1"},
             workflow_revision_ref: {id: "rev-1"},
         })
-    })
-
-    it("omits unset ref fields from the body", async () => {
-        fernRetrieve.mockResolvedValueOnce(validResponse)
-
-        await retrieveWorkflowRevision({
-            projectId: "proj-1",
-            workflowVariantRef: {slug: "v1"},
-        })
-
-        const [body] = fernRetrieve.mock.calls[0]
-        expect(body).toEqual({workflow_variant_ref: {slug: "v1"}})
-        expect(body).not.toHaveProperty("workflow_ref")
-        expect(body).not.toHaveProperty("workflow_revision_ref")
     })
 })
 

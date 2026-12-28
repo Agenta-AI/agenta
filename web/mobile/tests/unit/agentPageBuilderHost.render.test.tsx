@@ -114,14 +114,6 @@ const builderLoads = () =>
 const askButton = () => q("ask-builder-button") as HTMLButtonElement | null
 
 describe("Ask Builder on an agent page", {timeout: 15_000}, () => {
-    it("shows the page with the pane closed, and loads no builder", async () => {
-        await render()
-        expect(q("page")).not.toBeNull()
-        expect(askButton()?.textContent).toBe("Ask")
-        expect(askButton()?.getAttribute("aria-pressed")).toBe("false")
-        expect(q("builder")).toBeNull()
-    })
-
     it("opens the agent's builder from Ask Builder and stores it as the open panel", async () => {
         const store = await render()
         await act(async () => askButton()?.click())

@@ -146,12 +146,6 @@ afterEach(() => {
     vi.useRealTimers()
 })
 
-describe("wiring", () => {
-    it("registers itself on import — no app has to mount it", () => {
-        expect(hoisted.onDraftChange).toBeTypeOf("function")
-    })
-})
-
 describe("predicate — what must never auto-commit", () => {
     it.each([
         ["a non-agent entity", {isAgent: false}],

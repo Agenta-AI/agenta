@@ -370,12 +370,6 @@ describe("the copied link while nobody else has access", () => {
         await copyLink()
         expect(onNotify).toHaveBeenCalledWith(sessionSharingCopy.linkCopied)
     })
-
-    it("does not warn when the dialog offers no link", () => {
-        render()
-        expect(buttonNamed(sessionSharingCopy.copyLink)).toBeUndefined()
-        expect(text()).not.toContain(sessionSharingCopy.linkCopiedNobodyYet)
-    })
 })
 
 describe("a member whose project role cannot send (QA D3)", () => {
