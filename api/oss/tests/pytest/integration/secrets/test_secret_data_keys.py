@@ -1209,7 +1209,7 @@ async def test_a_reader_outside_of_the_vault_hides_the_key_of_a_failed_statement
     await reader.store(world.dao(kms=False))
     monkeypatch.setattr(
         secrets_dao_module,
-        "_DECRYPT_OLD_FORMAT_SQL",
+        "DECRYPT_OLD_FORMAT_SQL",
         "SELECT CAST(:key AS text), CAST(:values AS bytea[]) FROM no_such_table",
     )
     with pytest.raises(Exception) as caught:

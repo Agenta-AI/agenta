@@ -1093,7 +1093,7 @@ class VaultService:
         await invalidate_cache(project_id=str(project_id))
         clear_request_memo()
 
-    async def _invalidate_organization(self, *, organization_id: UUID) -> List[UUID]:
+    async def invalidate_organization(self, *, organization_id: UUID) -> List[UUID]:
         """After an organization-credential write commits: the `effective_secrets` entry
         of each project of the organization (exact keys, batched), then the memo. A
         failure is logged and never fails the writer. Returns the projects read."""
@@ -1258,7 +1258,7 @@ class VaultService:
             )
         elif changed and organization_id is not None:
             # Every project entry of the organization holds the row.
-            await self._invalidate_organization(organization_id=organization_id)
+            await self.invalidate_organization(organization_id=organization_id)
         return secret_dto
 
     async def update_managed_secret(
@@ -1692,7 +1692,7 @@ class VaultService:
         publish one audit event (ids and kinds only). The event is published even when
         the cache invalidation fails; it needs only the organization's project list, which
         is also the event's home (the event store is keyed by project)."""
-        project_ids = await self._invalidate_organization(
+        project_ids = await self.invalidate_organization(
             organization_id=organization_id
         )
         if not project_ids:
