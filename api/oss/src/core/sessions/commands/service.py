@@ -146,6 +146,7 @@ class InteractionContinuationAdmission:
         execution_state: SessionExecutionState = SessionExecutionState.pending_delivery,
         interactions: Optional[List[SessionInteraction]] = None,
         waiting_for_interactions: bool = False,
+        replayed: bool = False,
     ) -> None:
         self.interaction = interaction
         self.interactions = interactions or [interaction]
@@ -153,6 +154,8 @@ class InteractionContinuationAdmission:
         self.execution_id = execution_id
         self.execution_state = execution_state
         self.waiting_for_interactions = waiting_for_interactions
+        # True when an earlier call with the same key already admitted `command`.
+        self.replayed = replayed
 
 
 class InputContinuationAdmission:
@@ -637,6 +640,60 @@ class SessionCommandsService:
             command=command, execution_id=target_turn_id, accepted=True
         )
 
+    async def cancel_current_turn(
+        self,
+        *,
+        project_id: UUID,
+        user_id: Optional[UUID],
+        session_id: str,
+    ) -> Optional[CancelAdmission]:
+        """Stop what the session does now, for a caller that knows no execution id (a
+        chat's stop command): the last turn when it waits for a person, else the
+        running turn. None when the turn ended without a cancel command."""
+        stream = await self._streams.fetch_header(
+            project_id=project_id, session_id=session_id
+        )
+        turn_id = stream.turn_id if stream else None
+        if turn_id is not None and await self._execution_is_parked_on_a_gate(
+            project_id=project_id, session_id=session_id, execution_id=turn_id
+        ):
+            try:
+                return await self.request_cancel(
+                    project_id=project_id,
+                    user_id=user_id,
+                    session_id=session_id,
+                    expected_execution_id=turn_id,
+                )
+            except ExecutionExpectationFailed:
+                # The watchdog released an idle wait, so no lock names this turn, or a
+                # person answered it just now and its continuation runs.
+                if await self._end_released_wait(
+                    project_id=project_id,
+                    session_id=session_id,
+                    execution_id=turn_id,
+                ):
+                    return None
+        try:
+            return await self.request_cancel(
+                project_id=project_id, user_id=user_id, session_id=session_id
+            )
+        except ExecutionExpectationFailed:
+            return None  # the turn ended while the stop was on its way
+
+    async def _end_released_wait(
+        self, *, project_id: UUID, session_id: str, execution_id: str
+    ) -> bool:
+        """End a turn that waits for a person after its lock is gone. False when an
+        answer continued it first. Settled before its questions close: a retry finds
+        the turn by its open questions."""
+        settled = await self.settle_execution_killed(
+            project_id=project_id, session_id=session_id, execution_id=execution_id
+        )
+        cancelled = await self._interactions.cancel_session_pending(
+            project_id=project_id, session_id=session_id, only_turn_id=execution_id
+        )
+        return settled or bool(cancelled)
+
     async def cancelled_by_steer(
         self,
         *,
@@ -823,6 +880,7 @@ class SessionCommandsService:
                     command=existing,
                     execution_id=execution_id,
                     interactions=[by_id[item] for item in requested],
+                    replayed=True,
                 )
             else:
                 if source.terminal_outcome is not None or source.state in (

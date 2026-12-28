@@ -190,6 +190,8 @@ class ChannelControls(BaseModel):
     # "native" uses only the platform's own typing signal, for platforms that
     # cannot remove a message once sent (WhatsApp).
     indicator: Literal["message", "native"] = "message"
+    # Whether a running turn also shows the name of each tool it uses.
+    steps: bool = False
 
 
 class ChannelButtons(BaseModel):

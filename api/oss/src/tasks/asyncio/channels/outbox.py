@@ -5,6 +5,7 @@ from typing import Dict, List, Literal, Optional, Tuple
 from uuid import UUID
 
 from agenta.sdk.agents.fold import fold
+from agenta.sdk.agents.tools import is_housekeeping_tool
 from redis.asyncio import Redis
 
 from oss.src.core.channels.dtos import (
@@ -25,12 +26,19 @@ from oss.src.core.channels.dtos import (
     ChannelThreadQuery,
 )
 from oss.src.core.channels.render.dtos import RenderItem, RenderPart
-from oss.src.core.sessions.interactions.dtos import SessionInteractionStatus
+from oss.src.core.channels.render.approval import step_label
+from oss.src.core.sessions.interactions.dtos import (
+    SessionInteraction,
+    SessionInteractionKind,
+    SessionInteractionStatus,
+)
 from oss.src.core.channels.render.render import (
     extract_answer_text,
     extract_final_answer,
     render_indicator,
     FAILED_START_TEXT,
+    STOPPED_TEXT,
+    UNANSWERABLE_TEXT,
     WORKING_TEXT,
     render_no_answer,
     render_notice,
@@ -291,6 +299,17 @@ class ChannelsOutboxWorker:
                 session_id=session_id,
                 connection=connection,
                 capabilities=capabilities,
+            )
+        elif session_id and capabilities.rendering.controls.steps:
+            self._track(
+                turn_id,
+                lambda: self._run_steps(
+                    project_id=project_id,
+                    thread=thread,
+                    turn_id=turn_id,
+                    session_id=session_id,
+                    connection=connection,
+                ),
             )
 
     # --- progress: keep the chat alive while the turn runs ------------------#
@@ -618,13 +637,66 @@ class ChannelsOutboxWorker:
         finally:
             self._progress_tasks.pop(turn_id, None)
 
+    async def _run_steps(
+        self,
+        *,
+        project_id: UUID,
+        thread: ChannelThread,
+        turn_id: str,
+        session_id: str,
+        connection: ChannelConnection,
+    ) -> None:
+        """Post the name of each tool the turn uses, once per call. The list is
+        a help, not a record: a step that fails to post is not tried again."""
+
+        adapter = self.channels_service.adapter_registry.get(connection.channel)
+        loop = asyncio.get_running_loop()
+        started = loop.time()
+        posted = set()
+        try:
+            while loop.time() - started <= self.progress_max_seconds:
+                await asyncio.sleep(self.progress_interval_seconds)
+                try:
+                    folded = await self._fold_turn(
+                        project_id=project_id, session_id=session_id, turn_id=turn_id
+                    )
+                    if folded.get("stop_reason") is not None:
+                        return  # the turn is over; turn_ended posts the result
+                    for message in folded.get("messages") or []:
+                        tool = message.get("tool_name")
+                        call_id = message.get("tool_call_id")
+                        if not tool or call_id in posted or is_housekeeping_tool(tool):
+                            continue
+                        posted.add(call_id)
+                        # stop_progress waits for a step that is on its way, so
+                        # the answer never overtakes it.
+                        await _finish_even_if_cancelled(
+                            adapter.post_step(
+                                connection=connection,
+                                locator=thread.data.external_locator or {},
+                                label=step_label(tool),
+                            )
+                        )
+                except asyncio.CancelledError:
+                    raise
+                except Exception as exc:  # one bad tick never ends the loop
+                    log.warning(
+                        "[SESSIONS-OUTBOX] step tick failed turn=%s: %s",
+                        turn_id,
+                        str(exc)[:200],
+                    )
+        finally:
+            self._progress_tasks.pop(turn_id, None)
+
     async def _fold_turn(
         self, *, project_id: UUID, session_id: str, turn_id: str
     ) -> Dict:
         """This turn's agent records, folded. The inbound user turn is
         persisted into the same log and fold() labels every message record
         `assistant`, so the source filter is what keeps the reply from
-        repeating the user back to themselves."""
+        repeating the user back to themselves. `failed` is added to the fold:
+        a run that threw or was lost ends with an `error` record and a `done`
+        that carries no stop reason."""
 
         records = await self.records_service.get_records(
             project_id=project_id, session_id=session_id
@@ -634,7 +706,12 @@ class ChannelsOutboxWorker:
             for record in records
             if record.turn_id == turn_id and record.record_source == "agent"
         ]
-        return fold(turn_events, stop_reason=None)
+        folded = fold(turn_events, stop_reason=None)
+        stop_reason = folded["stop_reason"]
+        folded["failed"] = stop_reason == "error" or (
+            stop_reason is None and any(e["type"] == "error" for e in turn_events)
+        )
+        return folded
 
     # --- turn ended ---------------------------------------------------------#
 
@@ -669,6 +746,7 @@ class ChannelsOutboxWorker:
         # design question (QA, 2026-08-17).
         folded: Dict = {}
         has_answer = False
+        stopped = False
         for attempt in range(_EMPTY_FOLD_ATTEMPTS):
             folded = await self._fold_turn(
                 project_id=project_id, session_id=session_id, turn_id=turn_id
@@ -677,12 +755,13 @@ class ChannelsOutboxWorker:
                 extract_final_answer(folded.get("messages") or [])
                 or folded.get("pending_interaction")
             )
-            if has_answer or attempt == _EMPTY_FOLD_ATTEMPTS - 1:
+            stopped = folded.get("stop_reason") == "cancelled"
+            if has_answer or stopped or attempt == _EMPTY_FOLD_ATTEMPTS - 1:
                 break
             await asyncio.sleep(_EMPTY_FOLD_BACKOFF_SECONDS)
 
-        # Still empty after the bounded re-reads: say so in the chat and fail
-        # LOUDLY in the log. Never a blank bubble (a silent empty delivery
+        # Still empty after the bounded re-reads: say so in the chat and, unless
+        # a person stopped the run, fail LOUDLY in the log. Never a blank bubble (a silent empty delivery
         # erases the only signal that the answer was lost, DM-wave finding,
         # 2026-08-17), and never a "Thinking…" that sits there forever.
         if not has_answer:
@@ -693,12 +772,13 @@ class ChannelsOutboxWorker:
                 turn_id=turn_id,
                 status="failed",
             )
-            log.error(
-                "[SESSIONS-OUTBOX] answer still empty after re-reads; telling "
-                "the chat the run failed turn=%s session=%s",
-                turn_id,
-                session_id,
-            )
+            if not stopped:
+                log.error(
+                    "[SESSIONS-OUTBOX] answer still empty after re-reads; telling "
+                    "the chat the run failed turn=%s session=%s",
+                    turn_id,
+                    session_id,
+                )
             event = await self._get_or_create_item(
                 project_id=project_id,
                 connection_id=connection.id,
@@ -719,7 +799,11 @@ class ChannelsOutboxWorker:
                 event=event,
                 connection=connection,
                 capabilities=capabilities,
-                item=render_no_answer(capabilities=capabilities),
+                item=(
+                    render_notice(capabilities=capabilities, text=STOPPED_TEXT)
+                    if stopped
+                    else render_no_answer(capabilities=capabilities)
+                ),
                 thread=thread,
                 final=True,
                 # A duplicate handler may already have sent the real answer;
@@ -728,7 +812,19 @@ class ChannelsOutboxWorker:
             )
             return
 
-        items = render_turn_result(capabilities=capabilities, folded=folded)
+        items = render_turn_result(
+            capabilities=capabilities, folded=folded, failed=bool(folded.get("failed"))
+        )
+        if folded.get("pending_interaction"):
+            waiting = await self._open_interactions(
+                project_id=project_id, session_id=session_id, turn_id=turn_id
+            )
+            # Approve and Deny answer one approval. A form, or several open
+            # questions, can only be answered in Agenta.
+            if waiting and not _is_one_approval(waiting):
+                items = [
+                    render_notice(capabilities=capabilities, text=UNANSWERABLE_TEXT)
+                ]
         all_delivered = bool(items)
 
         for item_index, item in enumerate(items):
@@ -931,28 +1027,35 @@ class ChannelsOutboxWorker:
                 type(exc).__name__,
             )
 
+    async def _open_interactions(
+        self, *, project_id: UUID, session_id: str, turn_id: str
+    ) -> List[SessionInteraction]:
+        """What the turn still waits for. Only an interaction still waiting can
+        take an answer: a delayed park signal must not put a card back for one
+        answered or cancelled elsewhere."""
+        if self.interactions_service is None:
+            return []
+        # No try/except: a transient lookup failure must raise so the stream
+        # worker retries, not store an unusable (None) interaction id.
+        rows = await self.interactions_service.fetch_turn_interactions(
+            project_id=project_id, session_id=session_id, turn_id=turn_id
+        )
+        return [
+            row
+            for row in rows
+            if getattr(row, "status", None)
+            in (None, SessionInteractionStatus.pending, "pending")
+        ]
+
     async def _resolve_interaction_row_id(
         self, *, project_id, session_id: str, turn_id: str, token: Optional[str]
     ) -> Optional[str]:
         """The SessionInteraction row id for this turn's open approval, which the
         sessions respond path answers by. The fold carries the ACP `token`;
         match on it, else take the turn's single open interaction."""
-        if self.interactions_service is None:
-            return None
-        # No try/except: a transient lookup failure must raise so the stream
-        # worker retries, not store an unusable (None) interaction id.
-        rows = await self.interactions_service.fetch_turn_interactions(
+        pending = await self._open_interactions(
             project_id=project_id, session_id=session_id, turn_id=turn_id
         )
-        # Only an interaction still waiting can take an answer: a delayed park
-        # signal must not put a card back for one answered or cancelled
-        # elsewhere.
-        pending = [
-            row
-            for row in rows
-            if getattr(row, "status", None)
-            in (None, SessionInteractionStatus.pending, "pending")
-        ]
         if token:
             for row in pending:
                 if row.token == token:
@@ -1657,6 +1760,13 @@ def _entry_time_ms(msg_id: bytes) -> int:
         return int(raw.split("-", 1)[0])
     except ValueError:
         return 0
+
+
+def _is_one_approval(waiting: List[SessionInteraction]) -> bool:
+    return len(waiting) == 1 and getattr(waiting[0], "kind", None) in (
+        None,
+        SessionInteractionKind.user_approval,
+    )
 
 
 def _holds_failed_start_notice(event: ChannelOutboxEvent) -> bool:

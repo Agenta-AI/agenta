@@ -234,6 +234,15 @@ approval both require knowing what the platform called the message we posted. A
 bridge that cannot supply one declares `controls.update: false`, and core stops
 offering edits rather than silently losing them.
 
+A delivery command carries the message as a list of parts in `data.content`. Two
+optional flags on a part say what the message is for, so a bridge can show it in
+the form its platform has:
+
+- `indicator: true` marks the message that says a turn started ("Thinking…").
+- `error: true` marks a message that tells the person the run failed: a run that
+  could not start, a run that ended with no answer, or the last text of a run that
+  failed after it wrote text. A bridge whose platform has no error form ignores it.
+
 **Following Linear's example**, a bridge that can cheaply supply prior context
 should include it on the event that creates a thread, and never afterwards.
 Pushing context is strictly better than making core fetch it, and the platform is

@@ -29,8 +29,10 @@ import {
     NOOP_ACTIONS,
     ROW_BUTTON,
     SECTION_LABEL,
+    acceptsAnySecret,
     answeringAgentName,
     botHandle,
+    canSaveSecrets,
     connectionKindLabel,
     connectionRowText,
     connectionScope,
@@ -464,7 +466,9 @@ export const ChannelManagePanel = ({
                 const value = tokenValues[field.name]?.trim()
                 if (value) credentials[field.name] = value
             }
-            await actions.updateCredentials(connectionId, credentials)
+            await actions.updateCredentials(connectionId, credentials, {
+                turnOn: connection.status === "revoked",
+            })
             setTokenValues({})
             setTokenOpen(false)
             setTokenSaved(true)
@@ -481,10 +485,12 @@ export const ChannelManagePanel = ({
         }
     }
 
-    // Only the first secret (the token) must be re-entered: the backend keeps a secondary
-    // secret left empty, so a token rotation does not force the operator to find it again.
-    const tokenValid = (tokenFields ?? []).every(
-        (field, index) => index > 0 || !field.required || tokenValues[field.name]?.trim(),
+    // The backend keeps a secret left empty, so a token rotation does not force the operator
+    // to find the others again.
+    const tokenValid = canSaveSecrets(
+        connection,
+        tokenFields ?? [],
+        (field) => !!tokenValues[field.name]?.trim(),
     )
 
     // Everything below hangs off this agent's channel agent row, which "elsewhere" lacks.
@@ -632,7 +638,7 @@ export const ChannelManagePanel = ({
                 tokenFields.map((field, index) => (
                     <label key={field.name} className="flex flex-col gap-1.5">
                         <span className={BLOCK_TITLE}>{field.label}</span>
-                        {index > 0 ? (
+                        {index > 0 || acceptsAnySecret(connection) ? (
                             <span className="text-meta text-muted-foreground">
                                 {t("channels.manage.leaveEmpty")}
                             </span>

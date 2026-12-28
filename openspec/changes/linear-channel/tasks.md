@@ -32,28 +32,28 @@ These tests need a Linear test workspace with an admin, and a public HTTPS addre
 
 ## 1. Connection and inbound (backend)
 
-- [ ] 1.1 Add `ChannelSecretKind.LINEAR` and the capability declaration of D6, and read `linear_organization_name` before `application_name` for the default connection name.
+- [x] 1.1 Add `ChannelSecretKind.LINEAR` and the capability declaration of D6, and read `linear_organization_name` before `application_name` for the default connection name.
 - [ ] 1.2 Build the manifest and the prefilled link, with the name rules and the public address check.
 - [ ] 1.3 Write `verify_connection` with the token request, the workspace query and the error messages.
-- [ ] 1.4 Write the token cache with one new token after a 401.
+- [x] 1.4 Write the token cache with one new token after a 401.
 - [ ] 1.5 Write the signature check, the locator and the event mapping, with the payloads of task 0.4 as test data.
 - [ ] 1.6 Add the route with status 200, the registry entry and the four public endpoint entries.
 - [ ] 1.7 List the workspace's active human members for the people picker.
-- [ ] 1.8 Return the disconnect notice from `revoke_installation`.
+- [x] 1.8 Return the disconnect notice from `revoke_installation`.
 - [ ] 1.9 Unit tests for each scenario of `linear-connection` and `linear-conversation`.
 
 ## 2. Shared pipeline (backend)
 
-- [ ] 2.1 Add `post_received` to the interface and call it from the dispatcher after the queue decision, and after an approval answer that continues the run.
-- [ ] 2.2 Add `error` to `RenderPart` and set it for a failed start, a run with no answer and a run that failed after some text.
-- [ ] 2.3 Correct the stop command: the waiting turn, also after the watchdog released its lock, and the consumed event. Test it with the real `SessionCommandsService`, and check that the queue in Agenta accepts the next message.
-- [ ] 2.4 Forget a closed approval after a stop and after a late answer.
-- [ ] 2.5 Post "Stopped." for a cancelled turn with no text.
-- [ ] 2.6 Move the tool name rule into one helper for approvals and steps.
-- [ ] 2.7 Add `rendering.controls.steps`, `post_step` and the step loop.
-- [ ] 2.8 Post the text for a turn that waits for anything other than one approval. First reproduce today's card on one channel.
-- [ ] 2.9 Name the new `error` field in the bridge documentation.
-- [ ] 2.10 Unit tests for `channel-progress` and `channel-stop`. The existing channel tests pass with no changes apart from the stop text.
+- [x] 2.1 Add `post_received` to the interface and call it from the dispatcher after the queue decision, and after an approval answer that continues the run.
+- [x] 2.2 Add `error` to `RenderPart` and set it for a failed start, a run with no answer and a run that failed after some text.
+- [x] 2.3 Correct the stop command: the waiting turn, also after the watchdog released its lock, and the consumed event. Test it with the real `SessionCommandsService`, and check that the queue in Agenta accepts the next message.
+- [x] 2.4 Forget a closed approval after a stop and after a late answer.
+- [x] 2.5 Post "Stopped." for a cancelled turn with no text.
+- [x] 2.6 Move the tool name rule into one helper for approvals and steps.
+- [x] 2.7 Add `rendering.controls.steps`, `post_step` and the step loop.
+- [x] 2.8 Post the text for a turn that waits for anything other than one approval. First reproduce today's card on one channel.
+- [x] 2.9 Name the new `error` field in the bridge documentation.
+- [x] 2.10 Unit tests for `channel-progress` and `channel-stop`. The existing channel tests pass with no changes, apart from the stop text and the tests that list every adapter method, every capability field and every method of the session commands service.
 
 ## 3. Delivery (backend)
 
@@ -67,7 +67,7 @@ These tests need a Linear test workspace with an admin, and a public HTTPS addre
 - [ ] 4.1 Add Linear to the platform list, labels, icon and texts in `@agenta/settings-ui`, in every language.
 - [ ] 4.2 Build the setup flow and the states of D5 from the approved design. Read `document.link`, `oauth.client_name` and `webhook.url` from `document.content`, `linear_organization_name`, `linear_url_key` and `application_name`.
 - [ ] 4.3 Build the manage view without place rules, with the people list, the new secrets form and disconnect.
-- [ ] 4.4 Change the shared form for new secrets to the rules of D5: `flags.is_active` for every channel, and any one secret for Linear only. Check that Slack and WhatsApp still require the first secret, and show the notice of the archive response for Linear.
+- [x] 4.4 Change the shared form for new secrets to the rules of D5: `flags.is_active` for every channel, and any one secret for Linear only. Check that Slack and WhatsApp still require the first secret, and show the notice of the archive response for Linear.
 - [ ] 4.5 Write the "Connect Linear" guide, with the self-hosting needs (a public HTTPS address in `AGENTA_API_URL`), the steps for an owner who is not a Linear admin, the webhook check after a reconnect, and what happens to a waiting message after a stop.
 
 ## 5. Live check

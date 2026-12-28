@@ -169,13 +169,14 @@ async def dispatch_stop(
     project_id: UUID,
     user_id: UUID,
     thread: ChannelThread,
-) -> CancelAdmission:
+) -> Optional[CancelAdmission]:
     """`!stop` — the same durable cancel the Stop button sends through
     `POST /sessions/{session_id}/cancel`, no new cancellation mechanism. The
-    runner stops the running turn and keeps its partial answer.
+    runner stops the running turn and keeps its partial answer. A turn that
+    waits for an approval or another answer is stopped too.
     """
 
-    return await commands_service.request_cancel(
+    return await commands_service.cancel_current_turn(
         project_id=project_id,
         user_id=user_id,
         session_id=thread.session_id,
@@ -211,7 +212,7 @@ async def resolve_use_target(
     return target
 
 
-DispatchResult = Union[List[ChannelThread], ChannelThread, CancelAdmission]
+DispatchResult = Union[List[ChannelThread], ChannelThread, Optional[CancelAdmission]]
 
 
 async def dispatch_command(

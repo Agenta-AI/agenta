@@ -56,7 +56,9 @@ vi.mock("@agenta/ui/composed", () => {
 })
 vi.mock("../../src/channels/icons", () => ({AgentaMark: () => null, platformLogo: () => null}))
 vi.mock("../../src/channels/qr", () => ({QrCode: () => null}))
-import {NOOP_ACTIONS} from "../../src/channels/helpers"
+import {message} from "@agenta/ui/app-message"
+
+import {EMPTY_CONNECTIONS, NOOP_ACTIONS} from "../../src/channels/helpers"
 import type {ChannelConnection, ChannelConnections, ChannelsActions} from "../../src/channels/types"
 import type {ChannelsPanelRenderProps} from "../../src/channels/useChannelPanel"
 
@@ -321,4 +323,20 @@ it("opens the manage view of the connection picked in the list", async () => {
     )!
     await act(async () => confirm.click())
     expect(disconnect).toHaveBeenCalledWith("telegram", "bot-b")
+})
+
+it("says what is left to do on the platform", async () => {
+    const success = vi.spyOn(message, "success").mockImplementation(() => undefined as never)
+    const actions = {
+        ...NOOP_ACTIONS,
+        disconnect: vi.fn().mockResolvedValue("One step left."),
+        reload: vi.fn().mockResolvedValue(EMPTY_CONNECTIONS),
+    }
+    await act(async () =>
+        root.render(<Host initial={{...EMPTY_CONNECTIONS, slack: SLACK}} actions={actions} />),
+    )
+
+    await openAndDisconnect()
+
+    expect(success).toHaveBeenCalledWith("One step left.")
 })

@@ -3,7 +3,7 @@ import channelsActionsCatalog from "@agenta/i18n/catalogs/channels.actions"
 import channelsLabelsCatalog from "@agenta/i18n/catalogs/channels.labels"
 import channelsTeamsCatalog from "@agenta/i18n/catalogs/channels.teams"
 
-import {hasChannels, platformLabel} from "./helpers"
+import {hasChannels, platformLabel, showsDisconnectNotice} from "./helpers"
 import type {
     ChannelAudiencePerson,
     ChannelBehaviorState,
@@ -738,10 +738,18 @@ export const buildAgentChannelsActions = ({
     const updateCredentials = async (
         connectionId: string,
         credentials: Record<string, string>,
+        {turnOn}: {turnOn: boolean},
     ): Promise<void> => {
         await client
             .editChannelConnection(
-                {connection_id: connectionId, connection: {id: connectionId, credentials}},
+                {
+                    connection_id: connectionId,
+                    connection: {
+                        id: connectionId,
+                        credentials,
+                        ...(turnOn ? {flags: {is_active: true}} : {}),
+                    },
+                },
                 scope(),
             )
             .catch(rethrow(t("channels.actions.credentialsRejected")))
@@ -996,10 +1004,11 @@ export const buildAgentChannelsActions = ({
             )
     }
 
-    const disconnect = async (_platform: ChannelPlatform, connectionId: string) => {
-        await client
+    const disconnect = async (platform: ChannelPlatform, connectionId: string) => {
+        const res = await client
             .archiveChannelConnection({connection_id: connectionId}, scope())
             .catch(rethrow(t("channels.actions.disconnectFailed")))
+        return showsDisconnectNotice(platform) ? asString(asRecord(res).platform_notice) : null
     }
 
     return {
