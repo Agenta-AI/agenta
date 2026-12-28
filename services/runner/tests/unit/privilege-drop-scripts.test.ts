@@ -223,8 +223,8 @@ exec "$@"`,
 
 describe("session-mount-namespace.sh: the program keeps no capability", () => {
   it("strips every capability before becoming the daemon, isolation or not", () => {
-    // An operator can run the runner as root, so the strip is unconditional. --bounding-set=-all is the load-bearing flag: it is what
-    // makes this correct in a container where the operator runs it as uid 0.
+    // An operator can run the runner as uid 0, so the strip is unconditional, and
+    // --bounding-set=-all is the flag that makes it correct there.
     run(PRELUDE, ["server", "--port", "7"], {
       AGENTA_SESSION_DAEMON_BINARY: join(binDir, "daemon"),
       AGENTA_SESSION_MOUNT_ISOLATION: "0",

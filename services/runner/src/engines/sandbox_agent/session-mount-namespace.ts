@@ -99,14 +99,15 @@ const hasWhitespace = (path: string): boolean => /\s/.test(path);
  * the namespace and still refuse the mounts inside it, and then `auto` must fall back.
  *
  * Cached for the life of the process: neither the container's capabilities nor the host's policy
- * changes underneath a running runner.
+ * changes underneath a running runner. A probe that did not finish proves nothing, so it is not
+ * cached and the next run asks again.
  */
 let mountNamespaceProbe: boolean | undefined;
 
 /** Bounds the only blocking spawn in the runner; the script needs a few milliseconds. */
 const PROBE_TIMEOUT_MS = 10_000;
 
-function probeMountNamespace(): boolean {
+function probeMountNamespace(): boolean | undefined {
   let root: string | undefined;
   try {
     root = mkdtempSync(join(tmpdir(), "agenta-mount-probe-"));
@@ -123,18 +124,20 @@ function probeMountNamespace(): boolean {
       stdio: "ignore",
       timeout: PROBE_TIMEOUT_MS,
     });
-    return status === 0;
+    return status === null ? undefined : status === 0;
   } catch {
-    return false;
+    return undefined;
   } finally {
     if (root) rmSync(root, { recursive: true, force: true });
   }
 }
 
 /** Overridable for tests; the real probe runs the script once per process. */
-export function canCreateMountNamespace(probe = probeMountNamespace): boolean {
-  if (mountNamespaceProbe === undefined) mountNamespaceProbe = probe();
-  return mountNamespaceProbe;
+export function canCreateMountNamespace(
+  probe: () => boolean | undefined = probeMountNamespace,
+): boolean {
+  mountNamespaceProbe ??= probe();
+  return mountNamespaceProbe ?? false;
 }
 
 /** Test-only: drop the memoized probe result so the next call re-measures. */

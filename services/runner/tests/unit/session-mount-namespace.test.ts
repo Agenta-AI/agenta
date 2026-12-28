@@ -26,7 +26,9 @@ import assert from "node:assert/strict";
 import { accessSync, constants, statSync } from "node:fs";
 
 import {
+  canCreateMountNamespace,
   planSessionMountNamespace,
+  resetMountNamespaceProbe,
   sharedMountRootOf,
   SESSION_DAEMON_BINARY_ENV_VAR,
   SESSION_MOUNT_ISOLATION_ENV_VAR,
@@ -400,5 +402,15 @@ describe("required isolation policy", () => {
       }),
       null,
     );
+  });
+});
+
+describe("the probe result", () => {
+  it("is kept once it is known, and asked for again after a probe that did not finish", () => {
+    resetMountNamespaceProbe();
+    assert.equal(canCreateMountNamespace(() => undefined), false);
+    assert.equal(canCreateMountNamespace(() => true), true);
+    assert.equal(canCreateMountNamespace(() => false), true);
+    resetMountNamespaceProbe();
   });
 });

@@ -245,7 +245,8 @@ for untrusted execution.
 
 The runner holds no capability itself. The script takes `CAP_SYS_ADMIN` while it builds the view,
 through `setpriv-sys-admin`, a copy of `setpriv` in the images with that file capability. This works
-with any `user:` override. It needs a container that has `SYS_ADMIN` and does not set
+with any `user:` override; a session of a root runner has no capability either, so its `HOME` must
+belong to root. It needs a container that has `SYS_ADMIN` and does not set
 `no-new-privileges` (`allowPrivilegeEscalation: false` on Kubernetes); elsewhere the script tries a
 user namespace.
 
