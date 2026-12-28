@@ -307,6 +307,7 @@ If either key is unset, blank, or `replace-me`, follow these steps before you up
         printf '\\set old_key %s\n' "$(printf '%s' "$old" | base64 | tr -d '\n')"
         printf '\\set new_key %s\n' "$(printf '%s' "$new" | base64 | tr -d '\n')"
         cat <<'SQL'
+      \set ON_ERROR_STOP on
       BEGIN;
       SET LOCAL lock_timeout = '10s';
       -- Keep the keys out of the server log, or stop.
@@ -344,7 +345,7 @@ If either key is unset, blank, or `replace-me`, follow these steps before you up
       COMMIT;
       \echo CHANGED
       SQL
-      } | "${PSQL[@]}" -X -v ON_ERROR_STOP=1)
+      } | "${PSQL[@]}" -X)
 
       [[ "$output" == *CHANGED* ]] || { echo "The database did not confirm the change."; exit 1; }
       echo "Done. All stored secrets use the new key."
@@ -353,12 +354,19 @@ If either key is unset, blank, or `replace-me`, follow these steps before you up
       Change the `PSQL` line if your setup differs:
       - **Enterprise edition:** use `hosting/docker-compose/ee/docker-compose.gh.yml`, `hosting/docker-compose/ee/.env.ee.gh` and the database `agenta_ee_core`.
       - **Another database user:** if you set `POSTGRES_USER`, use that value in place of `username`.
-      - **Kubernetes:** keep the `-i`, for example `PSQL=(kubectl -n agenta exec -i agenta-postgresql-0 -- psql -U agenta -d agenta_oss_core)`.
+      - **Kubernetes:** for the bundled database, use these lines. They read the password in the database pod.
+
+        ```bash
+        PSQL=(kubectl -n agenta exec -i agenta-postgresql-0 -- sh -c
+          'PGPASSWORD="${POSTGRES_PASSWORD:-$(cat "$POSTGRES_PASSWORD_FILE")}" exec psql "$@"'
+          psql -U agenta -d agenta_oss_core)
+        ```
+
       - **External database:** use your own `psql`, for example `PSQL=(psql "postgresql://user@host:5432/agenta_oss_core")`. Let `psql` ask for the password. If a proxy in front of the database records statement parameters, connect to the database directly.
    3. Run `bash change-crypt-key.sh` and enter the keys when it asks for them. Enter the values without the quotes of the env file. If you never set `AGENTA_CRYPT_KEY` or left it empty, the old key is `replace-me`. If it held only spaces, use that exact value as the old key.
    4. Continue only when the last line says `Done`. Keep both keys until Agenta runs again and reads the secrets. If the script stops without `Done`, correct the error it shows and run it again with the same keys. If it says `Wrong key or corrupt data`, run it once with the new key for all three questions:
       - `Done` means that all secrets already use the new key, for example because the connection was lost after the change. Continue with the next step.
-      - `Wrong key or corrupt data` means that the secrets are unchanged. The old key is wrong, or some rows use another key.
+      - `Wrong key or corrupt data` means that the secrets do not use this new key. The old key is wrong, some rows use another key, or you entered the new key differently in the first run. If you can't find the right key, restore the backup.
    5. Clear the cached entries that were encrypted with the old key, while the services are still stopped. They are in the volatile Redis (`redis-volatile` in Docker Compose). Do not clear the durable Redis, which holds the queues.
 
       ```bash
