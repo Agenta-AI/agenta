@@ -89,7 +89,9 @@ place in the code.
   saved secret. It never makes a second one.
 - **Built-in skills** open read only, or their view has no way in.
 - **Upload into a skill** is in the ··· menu of the skill view.
-- **Create with AI** opens the Builder chat with a starter text.
+- **Create with AI** writes a starter text in the chat of the agent being configured: the session's
+  own composer, or a new session from the Configuration page. On the Builder page it is the Builder
+  chat. The boards still name the Builder here.
 - **"+" on an automation group** adds the kind of its own group. Rows keep ··· on the phone.
 - **Outside the pane** (chat cards, onboarding, wallet) a view opens in the pane when the page has
   one, else in the one shared host. No other drawer stays.

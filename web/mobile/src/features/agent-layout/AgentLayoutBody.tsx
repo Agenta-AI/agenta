@@ -323,15 +323,16 @@ const AgentLayout = ({
         selectTab,
     )
 
-    // "Create with AI" writes its prompt in the Builder chat.
+    // "Create with AI" writes its prompt in the session's composer: a panel over it makes room.
     const prefillRequest = useAtomValue(composerPrefillRequestAtom)
     const lastPrefill = useRef(prefillRequest)
     useEffect(() => {
         if (prefillRequest === lastPrefill.current) return
         lastPrefill.current = prefillRequest
-        if (!prefillRequest || content === "builder") return
-        void confirmLeave("swap").then((ok) => ok && setContent("builder"))
-    }, [prefillRequest, content, confirmLeave, setContent])
+        if (!prefillRequest) return
+        if (phone) void close()
+        else setFull(false)
+    }, [prefillRequest, phone, close, setFull])
 
     const builderSubject = useMemo<BuilderSubject>(
         () => ({kind: "agent", id: agentId ?? "", name: ""}),

@@ -19,7 +19,7 @@ export function SkillCreateWays({
     onImport,
     read = IDLE,
 }: {
-    /** Absent: the host has no Builder chat to open. */
+    /** Absent: the host has no chat to write in. */
     onCreateWithAi?: () => void
     onWrite: () => void
     onUpload: (pending: PendingSkillUpload) => void

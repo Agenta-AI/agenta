@@ -17,6 +17,7 @@ import {builderChatLinkVersionAtom} from "../builder/useBuilderChatList"
 import {BuilderChatContext} from "../chat/builderChat"
 import {ConversationRoleContext} from "../chat/conversationRole"
 import {LiveConversation} from "../chat/LiveConversation"
+import {useComposerPrefill} from "../chat/useComposerPrefill"
 import {viewFormDirtyAtom} from "../chat/viewFormDirty"
 import {useLivenessPoll} from "../sessions/useLivenessPoll"
 
@@ -141,6 +142,7 @@ export const BuilderPageChat = ({
 
     // A ready request or an idea replaces the composer text and is not sent.
     const inputRef = useRef<RichChatInputHandle | null>(null)
+    useComposerPrefill(inputRef)
     const fillComposer = useCallback((text: string) => {
         const input = inputRef.current
         if (!input) return
