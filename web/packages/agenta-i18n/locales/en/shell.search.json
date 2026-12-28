@@ -1,0 +1,17 @@
+{
+    "title": "Search",
+    "placeholder": "Search sessions, agents, pages…",
+    "builderNone": "No Builder sessions match “{{search}}”.",
+    "everything": "Search everything",
+    "everythingFor": "Search everything for “{{search}}”",
+    "nothingMatches": "Nothing matches “{{search}}”.",
+    "searching": "Searching…",
+    "move": "Move",
+    "open": "Open",
+    "close": "Close",
+    "groupPages": "Pages",
+    "groupPrompts": "Prompts",
+    "groupEvaluators": "Evaluators",
+    "groupCreate": "Create",
+    "goTo": "Go to {{page}}"
+}

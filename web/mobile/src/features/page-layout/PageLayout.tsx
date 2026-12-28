@@ -1,6 +1,5 @@
 import type {CSSProperties, ReactNode, RefObject, UIEventHandler} from "react"
 
-import type {SidebarScope} from "@agenta/navigation"
 import {useIsExpandedWindow} from "@agenta/ui/hooks"
 import {PaneToaster} from "@agenta/ui/pane"
 
@@ -39,8 +38,6 @@ export interface PageLayoutProps {
     documentTitle?: string
     /** What the page is about, after the title in the browser tab (an automation's name). */
     documentContext?: string
-    /** Replaces the main nav in the sidebar and the drawer (Settings). */
-    scope?: SidebarScope
     /** One line under the title. */
     description?: ReactNode
     /**
@@ -87,7 +84,6 @@ export const PageLayout = ({
     title,
     documentTitle,
     documentContext,
-    scope,
     description,
     back,
     actions,
@@ -113,7 +109,6 @@ export const PageLayout = ({
                 <PageCompactBar
                     workspaceId={workspaceId}
                     projectId={projectId}
-                    scope={scope}
                     width={width}
                     actions={expanded ? undefined : actions}
                 />
@@ -152,7 +147,7 @@ export const PageLayout = ({
                 title={documentTitle ?? (typeof title === "string" ? title : undefined)}
                 context={documentContext}
             />
-            <AppShell workspaceId={workspaceId} projectId={projectId} scope={scope}>
+            <AppShell workspaceId={workspaceId} projectId={projectId}>
                 <ScreenScaffold
                     header={screen ? screen.header : header}
                     scrollRef={scrollRef}

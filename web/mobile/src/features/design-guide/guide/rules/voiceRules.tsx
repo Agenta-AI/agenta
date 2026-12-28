@@ -1,11 +1,6 @@
+import {AutomationIcon} from "@agenta/ui/icons"
 import {Badge, Button} from "@agenta/ui/ui"
-import {
-    CheckCircleIcon,
-    CircleNotchIcon,
-    LightningIcon,
-    RobotIcon,
-    WarningCircleIcon,
-} from "@phosphor-icons/react"
+import {CheckCircleIcon, CircleNotchIcon, RobotIcon, WarningCircleIcon} from "@phosphor-icons/react"
 
 import {MotionSwapDemo} from "../MotionSwapDemo"
 import type {RuleExample} from "../types"
@@ -102,7 +97,7 @@ export const quietRules: RuleExample[] = [
                         <RobotIcon /> Agents
                     </span>
                     <span className="flex items-center gap-2">
-                        <LightningIcon /> Automations
+                        <AutomationIcon /> Automations
                     </span>
                     <span className="flex items-center gap-2 text-success">
                         <CheckCircleIcon /> Passed
@@ -118,7 +113,7 @@ export const quietRules: RuleExample[] = [
                         <RobotIcon color="#7c3aed" /> Agents
                     </span>
                     <span className="flex items-center gap-2">
-                        <LightningIcon color="#f59e0b" /> Automations
+                        <AutomationIcon color="#f59e0b" /> Automations
                     </span>
                     <span className="flex items-center gap-2">
                         <CheckCircleIcon color="#10b981" /> Passed

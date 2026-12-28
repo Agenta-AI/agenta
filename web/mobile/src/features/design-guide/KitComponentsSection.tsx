@@ -1,6 +1,7 @@
 import type {ReactNode} from "react"
 
 import {EmptyState, IconTile} from "@agenta/ui/composed"
+import {SkillIcon} from "@agenta/ui/icons"
 import {
     Alert,
     Badge,
@@ -15,7 +16,7 @@ import {
     TabsList,
     TabsTrigger,
 } from "@agenta/ui/ui"
-import {CompassIcon, MagnifyingGlassIcon, PlusIcon, RobotIcon} from "@phosphor-icons/react"
+import {MagnifyingGlassIcon, PlusIcon, RobotIcon} from "@phosphor-icons/react"
 
 import {OverlaysRow} from "./OverlaysRow"
 
@@ -98,7 +99,7 @@ export function KitComponentsSection() {
                     </IconTile>
                 ))}
                 <IconTile size={24}>
-                    <CompassIcon />
+                    <SkillIcon />
                 </IconTile>
                 <IconTile size={24} tone="brand">
                     D

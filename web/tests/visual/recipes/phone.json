@@ -54,10 +54,10 @@
     },
     {
         "id": "phone-sidebar-sheet-light",
-        "story": "builderlayout-phone-phone-kit--sidebar-sheet-open",
+        "story": "agenta-navigation-ui-sidebar--phone",
         "width": 390,
         "height": 844,
         "theme": "light",
-        "ready": "text=Channels"
+        "ready": "text=Automations"
     }
 ]

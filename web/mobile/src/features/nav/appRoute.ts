@@ -2,7 +2,7 @@ import {atom} from "jotai"
 
 /**
  * Which pages show the app menu, kept apart from the menu itself: every page with a rail reads
- * this, and only a page inside an app loads the menu (`appNavScope`).
+ * this, and only a page inside an app loads the menu (`sidebar/appScope`).
  */
 const APP_ROUTE = /\/apps\/\[app_id\]\/[^/]+$/
 

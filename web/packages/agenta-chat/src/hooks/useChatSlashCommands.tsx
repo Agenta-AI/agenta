@@ -40,7 +40,8 @@ import {SHIPPED_TOOL_NAMES} from "@agenta/shared/shippedTools"
 import {draftConfigChangeSignalAtom} from "@agenta/shared/state"
 import {skillDisplayName} from "@agenta/shared/utils"
 // Same icons the config panel gives these sections (AgentTemplateControl / itemKinds).
-import {Compass, Cpu, HardDrives, Plus, ShieldCheck, Wrench} from "@phosphor-icons/react"
+import {SkillIcon} from "@agenta/ui/icons"
+import {Cpu, HardDrives, Plus, ShieldCheck, Wrench} from "@phosphor-icons/react"
 import {useAtomValue, useSetAtom} from "jotai"
 
 /** The `/` list for the agent composer; a skill chip sends as `/name`, a hint, not a dispatch. */
@@ -273,7 +274,7 @@ export function useChatSlashCommands({
                 tail: descriptor.tags[0],
                 icon:
                     prefix === "skill" ? (
-                        <Compass size={14} />
+                        <SkillIcon size={14} />
                     ) : prefix === "mcp" ? (
                         <HardDrives size={14} />
                     ) : (

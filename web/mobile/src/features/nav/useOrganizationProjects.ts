@@ -1,8 +1,8 @@
-import {useMemo} from "react"
+import {useMemo, useState} from "react"
 
 import {useQuery} from "@tanstack/react-query"
 
-import {fetchProjects} from "@/lib/context"
+import {fetchProjects, type ProjectsResult} from "@/lib/context"
 
 import {groupByOrganization, type OrganizationGroup} from "../context/workspaceGroups"
 
@@ -13,9 +13,13 @@ export const useOrganizationProjects = (workspaceId: string, projectId: string) 
         queryFn: () => fetchProjects(),
         staleTime: 30_000,
     })
+    // A failed refresh keeps the names that were there.
+    const [known, setKnown] = useState<Extract<ProjectsResult, {kind: "ok"}>>()
+    const latest = query.data?.kind === "ok" ? query.data : known
+    if (latest !== known) setKnown(latest)
     const groups = useMemo<OrganizationGroup[]>(
-        () => (query.data?.kind === "ok" ? groupByOrganization(query.data.projects) : []),
-        [query.data],
+        () => (latest ? groupByOrganization(latest.projects) : []),
+        [latest],
     )
     // Match on the project: the route segment may be a workspace id or an organization id.
     const currentGroup =

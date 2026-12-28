@@ -72,21 +72,8 @@ export const selectedSidebarAtom = atomWithStorage<SelectedSidebar>(
     tabStorage,
 )
 
-/** A sidebar change made in this tab (a pick, Fold, Back, an open button), not one restored from
- * storage on load. The rail slides only for these, and clears the flag when it shows the change. */
-let sidebarChangeToShow = false
-
-export const setSelectedSidebar = (sidebar: SelectedSidebar) => {
-    sidebarChangeToShow = true
+export const setSelectedSidebar = (sidebar: SelectedSidebar) =>
     getDefaultStore().set(selectedSidebarAtom, sidebar)
-}
-
-/** Whether the next sidebar the rail shows comes from `setSelectedSidebar`. */
-export const sidebarChangePending = (): boolean => sidebarChangeToShow
-
-export const clearSidebarChange = () => {
-    sidebarChangeToShow = false
-}
 
 /** The choice now, outside React: a pending action checks it is still the one it made. */
 export const currentSidebar = (): SelectedSidebar => getDefaultStore().get(selectedSidebarAtom)

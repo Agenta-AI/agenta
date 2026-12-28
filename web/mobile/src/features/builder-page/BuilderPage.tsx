@@ -43,7 +43,6 @@ import {viewTab} from "../agent-layout/agentPanelState"
 import {PANE_FEATURES} from "../agent-layout/paneFeatures"
 import {useConfigSaveStatus} from "../agent-layout/useConfigSaveStatus"
 import type {PageViewStackGuardApi} from "../agent-pages/PageViewStackGuard"
-import {openMainSidebar, useSelectedSidebar} from "../agent-sidebar/selectedSidebar"
 import {linkedAgentIdOf} from "../builder/builderChatLink"
 import {newBuilderSessionId} from "../builder/newBuilderSession"
 import {BuilderChatLoading} from "../builder/states/BuilderChatLoading"
@@ -69,7 +68,6 @@ import {
 import {BuilderPageChat} from "./BuilderPageChat"
 import {BuilderPaneContext, type BuilderPaneApi} from "./builderPaneContext"
 import {BuilderPaneHome} from "./BuilderPaneHome"
-import {createBuilderSidebarScope} from "./builderSidebarScope"
 import {BuilderTabContent} from "./BuilderTabContent"
 import {
     builderTabKey,
@@ -254,13 +252,6 @@ const BuilderPageBody = ({
             writeBuilderPaneLayout(value)
             return value
         })
-
-    const selectedSidebar = useSelectedSidebar()
-    const scope = useMemo(
-        () => createBuilderSidebarScope(workspaceId, projectId, openMainSidebar),
-        [projectId, workspaceId],
-    )
-    const sidebarScope = selectedSidebar.kind === "builder" ? scope : undefined
 
     // Dialog layer over the page, not the sidebar (B02); `contained` mode is non-modal and blurs.
     const [dialogHost, setDialogHost] = useState<HTMLDivElement | null>(null)
@@ -617,7 +608,7 @@ const BuilderPageBody = ({
     const chatHeader = (
         <PaneToastContext.Provider value={chatToasts}>
             <header className="box-border flex h-header shrink-0 md:h-12 items-center gap-2 border-0 border-b border-solid border-border-muted bg-background px-3 md:pl-4">
-                <NavDrawer workspaceId={workspaceId} projectId={projectId} scope={sidebarScope} />
+                <NavDrawer workspaceId={workspaceId} projectId={projectId} />
                 {routeChatId && routeChatId === sessionId ? (
                     <BuilderChatTitle
                         title={title}
@@ -725,7 +716,7 @@ const BuilderPageBody = ({
     return (
         <BuilderPaneContext.Provider value={paneApi}>
             <PageTitle title={title} />
-            <AppShell workspaceId={workspaceId} projectId={projectId} scope={sidebarScope}>
+            <AppShell workspaceId={workspaceId} projectId={projectId}>
                 <div className="relative h-full min-h-0" data-testid="builder-page">
                     <PaneToastContext.Provider value={chatToasts}>
                         <PaneFrame

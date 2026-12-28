@@ -111,6 +111,7 @@ function SheetContent({
     children,
     side = "right",
     container,
+    overlayClassName,
     onOpenAutoFocus,
     onCloseAutoFocus,
     ...props
@@ -118,11 +119,13 @@ function SheetContent({
     VariantProps<typeof sheetVariants> & {
         /** Portal target; defaults to document.body. */
         container?: HTMLElement | null
+        /** For a sheet over another sheet: its scrim must cover the first one. */
+        overlayClassName?: string
     }) {
     const {handlers: focusHandlers, probe} = useOpenerFocus({onOpenAutoFocus, onCloseAutoFocus})
     return (
         <SheetPortal container={container}>
-            <SheetOverlay />
+            <SheetOverlay className={overlayClassName} />
             <SheetPrimitive.Content
                 data-slot="sheet-content"
                 data-side={side}

@@ -3,7 +3,7 @@ import {builderAgentWorkflowIdAtom} from "@agenta/entities/workflow"
 import {useT} from "@agenta/i18n"
 import lockedFilterCatalog from "@agenta/i18n/catalogs/agentPages.lockedFilter"
 import builderPageCatalog from "@agenta/i18n/catalogs/builder.page"
-import {agentDisplayNameAtomFamily} from "@agenta/navigation"
+import {agentNameAtomFamily} from "@agenta/navigation/sidebar"
 import {SimpleTooltip} from "@agenta/ui/composed"
 import {LockSimple} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
@@ -29,7 +29,7 @@ export const LockedAgentChip = ({
     // The agent list leaves out the Builder: it is named as the session list names it.
     const builderId = useAtomValue(builderAgentWorkflowIdAtom)
     const isBuilder = Boolean(builderId) && agentId === builderId
-    const builderName = useAtomValue(agentDisplayNameAtomFamily(isBuilder ? agentId : ""))
+    const builderName = useAtomValue(agentNameAtomFamily(isBuilder ? agentId : ""))
     const name = isBuilder ? builderName || t("builder.page.builder") : row?.name || row?.slug || ""
     return (
         <SimpleTooltip title={t("agentPages.lockedFilter.onlyThisAgent")}>

@@ -1,132 +1,104 @@
-import {useEffect, useMemo, useRef, useState} from "react"
+import {useEffect, useMemo, useRef} from "react"
 
-import type {SidebarScope} from "@agenta/navigation"
+import type {SidebarScope} from "@agenta/navigation/sidebar"
 import {betaDeveloperModeActiveAtom} from "@agenta/shared/state"
-import {useAtomValue, useSetAtom} from "jotai"
+import {atom, useAtomValue, useSetAtom} from "jotai"
+import {unwrap} from "jotai/utils"
 import {useRouter} from "next/router"
 
-import {
-    clearSidebarChange,
-    sidebarChangePending,
-    useSelectedSidebar,
-} from "../agent-sidebar/selectedSidebar"
+import {isBuilderRoute} from "../agent-sidebar/agentSidebarRoute"
+import {useSelectedSidebar} from "../agent-sidebar/selectedSidebar"
+import {isNestedSettingsNavEnabled} from "../settings/nestedNav"
+import {createAgentScope} from "../sidebar/agentScope"
+import {createBuilderScope} from "../sidebar/builderScope"
+import {createMainScope} from "../sidebar/mainScope"
+import {createSettingsScope} from "../sidebar/settingsScope"
 
 import {appScopeAppId, lastMainRailPathAtom} from "./appRoute"
 import {isSettingsPath} from "./lastNonSettingsPath"
-import {useMobileNavScope} from "./mobileNavScope"
 
-/** The app a page shows in the app menu: beta developer mode only, and only on an app page. */
-const useAppMenuAppId = (): string | null => {
-    const router = useRouter()
+/** Which sidebar a page shows. */
+type RailTarget =
+    | {kind: "main"}
+    | {kind: "settings"}
+    | {kind: "builder"}
+    | {kind: "agent"; agentId: string}
+    | {kind: "app"; appId: string}
+
+// Only a page of an app loads its sidebar. A load that fails leaves the main one in place.
+const appScopeModuleAtom = unwrap(atom(() => import("../sidebar/appScope").catch(() => undefined)))
+const NOT_NEEDED = atom(undefined)
+
+/** The page decides on Settings and an app; between, this tab's own choice does. */
+const useRailTarget = (): RailTarget => {
+    const {pathname, query} = useRouter()
     const developerMode = useAtomValue(betaDeveloperModeActiveAtom)
-    return developerMode ? appScopeAppId(router.pathname, router.query) : null
-}
-
-/**
- * A module loaded the first time `needed` turns true, and kept after. Pages that never need it
- * never download it: the app menu (beta developer mode, inside an app) and the agent sidebar.
- */
-const useLazyModule = <T>(needed: boolean, load: () => Promise<T>): T | null => {
-    const [loaded, setLoaded] = useState<T | null>(null)
-    useEffect(() => {
-        if (!needed || loaded) return
-        let live = true
-        // A failed load (a stale chunk after a deploy) leaves the current rail in place.
-        load().then(
-            (module) => {
-                if (live) setLoaded(module)
-            },
-            () => undefined,
-        )
-        return () => {
-            live = false
-        }
-        // `load` is a fixed import per call site.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [loaded, needed])
-    return loaded
-}
-
-const loadAppMenu = () => import("./appNavScope")
-const loadAgentSidebar = () => import("../agent-sidebar/agentSidebarScope")
-
-/**
- * The rail for the docked rail and the drawer: the screen's scope, else the agent sidebar this
- * tab selected, else the app menu, else main.
- */
-export const useRailScope = (
-    workspaceId: string,
-    projectId: string,
-    scopeOverride?: SidebarScope,
-): SidebarScope => {
-    const mainScope = useMobileNavScope(workspaceId, projectId)
     const selected = useSelectedSidebar()
-    const agentId = selected.kind === "agent" ? selected.agentId : null
-    const agentSidebar = useLazyModule(agentId !== null, loadAgentSidebar)
-    const agentScope = useMemo(
-        () =>
-            agentId && agentSidebar
-                ? agentSidebar.createAgentSidebarScope(workspaceId, projectId, agentId)
-                : null,
-        [agentId, agentSidebar, projectId, workspaceId],
-    )
-    const appId = useAppMenuAppId()
-    const appMenu = useLazyModule(appId !== null, loadAppMenu)
-    const appScope = useMemo(
-        () =>
-            appId && appMenu
-                ? appMenu.createMobileAppNavScope(workspaceId, projectId, appId)
-                : null,
-        [appId, appMenu, projectId, workspaceId],
-    )
-    return scopeOverride ?? agentScope ?? appScope ?? mainScope
+    if (isSettingsPath(pathname) && !isNestedSettingsNavEnabled()) return {kind: "settings"}
+    if (selected.kind === "builder" && isBuilderRoute(pathname)) return {kind: "builder"}
+    if (selected.kind === "agent") return {kind: "agent", agentId: selected.agentId}
+    const appId = developerMode ? appScopeAppId(pathname, query) : null
+    return appId ? {kind: "app", appId} : {kind: "main"}
 }
 
-/** Records the last page the main rail showed, where the app menu's "Back" returns. */
+/** The sidebar of the page on screen, for the docked sidebar and the drawer. */
+export const useRailScope = (workspaceId: string, projectId: string): SidebarScope => {
+    const target = useRailTarget()
+    const {kind} = target
+    const entityId =
+        target.kind === "agent" ? target.agentId : target.kind === "app" ? target.appId : ""
+    const appModule = useAtomValue(kind === "app" ? appScopeModuleAtom : NOT_NEEDED)
+    return useMemo(() => {
+        switch (kind) {
+            case "settings":
+                return createSettingsScope(workspaceId, projectId)
+            case "builder":
+                return createBuilderScope(workspaceId, projectId)
+            case "agent":
+                return createAgentScope(workspaceId, projectId, entityId)
+            case "app":
+                return (
+                    appModule?.createAppScope(workspaceId, projectId, entityId) ??
+                    createMainScope(workspaceId, projectId)
+                )
+            case "main":
+                return createMainScope(workspaceId, projectId)
+            default: {
+                const unknown: never = kind
+                return unknown
+            }
+        }
+    }, [appModule, entityId, kind, projectId, workspaceId])
+}
+
+/** Records the last page of the main sidebar, where the way back from an app goes. */
 export const useTrackLastMainRailPath = () => {
-    const router = useRouter()
+    const {asPath} = useRouter()
     const setLastPath = useSetAtom(lastMainRailPathAtom)
-    const inAppMenu = useAppMenuAppId() !== null
+    const isApp = useRailTarget().kind === "app"
     useEffect(() => {
-        const settings = isSettingsPath(router.asPath)
-        if (!inAppMenu && !settings) setLastPath(router.asPath)
-    }, [inAppMenu, router.asPath, setLastPath])
+        if (!isApp && !isSettingsPath(asPath)) setLastPath(asPath)
+    }, [asPath, isApp, setLastPath])
 }
 
-const isAgentSidebar = (scopeId: string) => scopeId.startsWith("agent-sidebar:")
+/** The sidebar on screen before this one. Each screen mounts its own, so it lives out here. */
+let lastScopeId: string | null = null
 
-/**
- * The side a new rail slides in from (A11, A12): focusing on one agent slides the agent sidebar
- * in from the end, and leaving it slides the other sidebar in from the start. A first mount and
- * a move from one agent's sidebar to another's do not slide.
- */
-export const sidebarEnterFrom = (
-    previousScopeId: string | null,
-    scopeId: string,
-): "start" | "end" | undefined => {
-    if (previousScopeId === null || previousScopeId === scopeId) return undefined
-    const from = isAgentSidebar(previousScopeId)
-    const to = isAgentSidebar(scopeId)
-    if (to && !from) return "end"
-    if (from && !to) return "start"
-    return undefined
-}
-
-/**
- * `sidebarEnterFrom` for the scope on screen, against the one shown before it. Only for a change
- * the person made in this tab: the agent sidebar restored on load does not slide in.
- */
-export const useSidebarEnterFrom = (scopeId: string) => {
-    const previous = useRef<string | null>(null)
-    const enterFrom = useMemo(
-        () => (sidebarChangePending() ? sidebarEnterFrom(previous.current, scopeId) : undefined),
-        // Read once per scope change; the ref and the flag move in the effect below.
-
-        [scopeId],
-    )
+/** The side a sidebar slides in from: inward from the end, back to the main one from the start. */
+export const useSidebarEnterFrom = (scopeId: string): "start" | "end" | undefined => {
+    const shown = useRef<{id: string; from: "start" | "end" | undefined} | null>(null)
+    if (shown.current?.id !== scopeId) {
+        const changed = lastScopeId !== null && lastScopeId !== scopeId
+        const from =
+            changed && scopeId === "main"
+                ? "start"
+                : changed && lastScopeId === "main"
+                  ? "end"
+                  : undefined
+        shown.current = {id: scopeId, from}
+    }
     useEffect(() => {
-        previous.current = scopeId
-        clearSidebarChange()
+        lastScopeId = scopeId
     }, [scopeId])
-    return enterFrom
+    return shown.current.from
 }

@@ -35,6 +35,10 @@ export interface SimpleTooltipProps {
     /** Tooltip body. Empty/undefined renders the child bare — antd `Tooltip title` semantics. */
     title?: React.ReactNode
     side?: React.ComponentProps<typeof TooltipContent>["side"]
+    /** Lines the label up with an edge of the child, with no pointer triangle. */
+    align?: React.ComponentProps<typeof TooltipContent>["align"]
+    /** Past what stands beside the child, so the label covers none of it. */
+    sideOffset?: number
     /** Keyboard shortcut printed after `title`, e.g. `["⌘", "K"]`. */
     shortcut?: TooltipShortcut
     /** Repeats a text of the child: it opens only while that text is cut. */
@@ -77,6 +81,8 @@ const hasText = (title: React.ReactNode) => title != null && title !== ""
 export function SteadyTooltip({
     title,
     side,
+    align,
+    sideOffset,
     shortcut,
     onlyWhenCut = false,
     className,
@@ -99,7 +105,14 @@ export function SteadyTooltip({
                     {children}
                 </TooltipTrigger>
                 {hasText(title) ? (
-                    <TooltipContent side={side} shortcut={shortcut} className={className}>
+                    <TooltipContent
+                        side={side}
+                        align={align}
+                        sideOffset={sideOffset}
+                        arrow={align === undefined || align === "center"}
+                        shortcut={shortcut}
+                        className={className}
+                    >
                         {title}
                     </TooltipContent>
                 ) : null}

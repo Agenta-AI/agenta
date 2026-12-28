@@ -11,9 +11,10 @@ import {
     type GroupLabelAction,
 } from "@agenta/ui/composed"
 import {useSwapsIn} from "@agenta/ui/hooks"
+import {AutomationIcon} from "@agenta/ui/icons"
 import {PanePinnedAction, useIsPanePhone, type PaneLoad} from "@agenta/ui/pane"
 import {cn} from "@agenta/ui/ui"
-import {Lightning, Plus} from "@phosphor-icons/react"
+import {Plus} from "@phosphor-icons/react"
 
 import {AutomationDeleteDialog} from "../AutomationDeleteDialog"
 import type {Automation, AutomationKind} from "../automationModel"
@@ -121,7 +122,7 @@ export const AutomationList = ({load, onAdd, page, ...row}: AutomationListProps)
         each.kind === "error" ? [each.onRetry] : [],
     )
     const emptyBlock = {
-        icon: <Lightning />,
+        icon: <AutomationIcon />,
         title: t("automations.panel.noAutomations"),
         description: t("automations.panel.automationsHint"),
     }

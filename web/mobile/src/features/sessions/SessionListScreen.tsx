@@ -8,7 +8,7 @@ import {useT} from "@agenta/i18n"
 import agentPagesPageCatalog from "@agenta/i18n/catalogs/agentPages.page"
 import builderPageCatalog from "@agenta/i18n/catalogs/builder.page"
 import sessionsMobileListCatalog from "@agenta/i18n/catalogs/sessions.mobileList"
-import {agentDisplayNameAtomFamily} from "@agenta/navigation"
+import {agentNameAtomFamily} from "@agenta/navigation/sidebar"
 import {
     applySessionScopeAtom,
     createSessionFilterAtoms,
@@ -221,8 +221,7 @@ const SessionListBody = ({
     const agentsQuery = useAtomValue(agentWorkflowsListQueryStateAtom)
     const builderId = useAtomValue(builderAgentWorkflowIdAtom)
     const builderName =
-        useAtomValue(agentDisplayNameAtomFamily(builderId ?? "")) ||
-        tBuilder("builder.page.builder")
+        useAtomValue(agentNameAtomFamily(builderId ?? "")) || tBuilder("builder.page.builder")
     // The menu's Agent row offers this roster; the group headings label from it.
     const agents = useMemo(
         () =>

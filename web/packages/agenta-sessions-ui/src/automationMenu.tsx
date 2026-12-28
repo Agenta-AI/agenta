@@ -1,7 +1,8 @@
 import {createT} from "@agenta/i18n"
 import sessionsRowsCatalog from "@agenta/i18n/catalogs/sessions.rows"
 import type {SessionRowVm} from "@agenta/sessions/row"
-import {LightningIcon, PlayIcon} from "@phosphor-icons/react"
+import {AutomationIcon} from "@agenta/ui/icons"
+import {PlayIcon} from "@phosphor-icons/react"
 
 import type {SessionMenuEntry} from "./menu"
 
@@ -25,7 +26,7 @@ export function sessionAutomationMenuEntries(
         entries.push({
             key: OPEN_SESSION_AUTOMATION_ACTION,
             label: tNow("sessions.rows.openAutomation"),
-            icon: <LightningIcon size={14} />,
+            icon: <AutomationIcon size={14} />,
         })
     }
     if (row.deliveryId) {

@@ -5,3 +5,4 @@
 export {GitHubMark} from "./github-mark"
 export {LogoMarks, type LogoMark, type LogoMarksProps} from "./logo-marks"
 export {DotsIcon, DotsVerticalIcon} from "./dots-icons"
+export {AutomationIcon, SkillIcon} from "./feature-icons"

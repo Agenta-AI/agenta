@@ -20,14 +20,12 @@ const sessions = vi.hoisted(() => ({failed: false, retry: vi.fn()}))
 const actions = vi.hoisted(() => ({rename: vi.fn(), remove: vi.fn(), copy: vi.fn()}))
 const renameAgent = vi.hoisted(() => vi.fn(async () => true))
 const agentNames = vi.hoisted(() => new Map<string, string>())
-vi.mock("@agenta/navigation", async () => {
+vi.mock("@agenta/navigation/sidebar", async () => {
     const {atom} = await import("jotai")
     const {atomFamily} = await import("jotai-family")
     // One atom per id, like the real family: a new atom each render would render forever.
     return {
-        agentDisplayNameAtomFamily: atomFamily((id: string) =>
-            atom(() => agentNames.get(id) ?? null),
-        ),
+        agentNameAtomFamily: atomFamily((id: string) => atom(() => agentNames.get(id) ?? null)),
     }
 })
 vi.mock("next/router", () => ({useRouter: () => ({push: vi.fn(), query: {}, asPath: "/"})}))

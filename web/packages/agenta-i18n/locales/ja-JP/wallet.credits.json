@@ -18,8 +18,6 @@
     "notInUse": "この組織ではクレジットは使用されていません。",
     "ofAmount": "/ {{amount}}",
     "purchased": "購入済み",
-    "remainingOfTotal": "{{remaining}} / {{total}}",
-    "remainingTitle": "クレジット",
     "resets": "{{date}} にリセット",
     "resetsDaily": "毎日リセット",
     "statusEmpty": "残高なし",

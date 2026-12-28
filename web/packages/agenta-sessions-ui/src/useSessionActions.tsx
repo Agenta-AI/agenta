@@ -125,7 +125,7 @@ export interface UseSessionActionsOptions {
     /** Shows a failed verb the host's way; the default is a plain error message. */
     onFailed?: (failure: SessionActionFailure) => void
     /** Says how a "Copy share link" ended the host's way; the default is a plain message. */
-    onLinkResult?: (result: SessionLinkResult) => void
+    onLinkResult?: (result: SessionLinkResult, retry: () => void) => void
     words?: SessionActionWords
     /** Omit on a surface with no local tab cache — every action then goes straight to the server. */
     localCache?: SessionLocalCache
@@ -231,6 +231,16 @@ export const useSessionActions = ({
         [isCached, localCache, projectId, queryClient],
     )
 
+    /** What follows an archive or a delete that landed. A pinned row leads every list, so the pin goes. */
+    const settleRemoved = useCallback(
+        async (target: SessionActionTarget) => {
+            unpin(target.sessionId)
+            await onRemoved?.(target)
+            revalidate()
+        },
+        [onRemoved, revalidate, unpin],
+    )
+
     const setArchived = useCallback(
         async function archive(target: SessionActionTarget): Promise<void> {
             if (isCached(target)) {
@@ -246,15 +256,10 @@ export const useSessionActions = ({
                     return
                 }
             }
-            // Archiving drops the pin: a pinned row leads every list, which is the opposite of
-            // what archiving asks for, and the menu will not pin it back until it is unarchived.
-            if (!target.archived) {
-                unpin(target.sessionId)
-                await onRemoved?.(target)
-            }
-            revalidate()
+            if (target.archived) revalidate()
+            else await settleRemoved(target)
         },
-        [isCached, localCache, onFailed, onRemoved, projectId, revalidate, unpin],
+        [isCached, localCache, onFailed, projectId, revalidate, settleRemoved],
     )
 
     const remove = useCallback(
@@ -270,9 +275,7 @@ export const useSessionActions = ({
                         return
                     }
                 }
-                unpin(target.sessionId)
-                await onRemoved?.(target)
-                revalidate()
+                await settleRemoved(target)
             }
             askDelete({
                 title: words?.deleteTitle ?? tNow("sessions.rows.deleteTitle"),
@@ -286,14 +289,15 @@ export const useSessionActions = ({
                 onDelete: deleteNow,
             })
         },
-        [askDelete, isCached, localCache, onFailed, onRemoved, projectId, revalidate, unpin, words],
+        [askDelete, isCached, localCache, onFailed, projectId, settleRemoved, words],
     )
 
     const copyShareLink = useCallback(
-        async (target: SessionActionTarget) => {
+        async function copy(target: SessionActionTarget): Promise<void> {
+            const retry = () => void copy(target)
             const link = shareUrl(sharePathFor?.(target) ?? "")
-            if (!link) return void onLinkResult("no-link")
-            onLinkResult((await copyToClipboard(link)) ? "copied" : "failed")
+            if (!link) return onLinkResult("no-link", retry)
+            onLinkResult((await copyToClipboard(link)) ? "copied" : "failed", retry)
         },
         [onLinkResult, sharePathFor],
     )
@@ -417,6 +421,7 @@ export const useSessionActions = ({
     return {
         commitRename,
         setArchived,
+        settleRemoved,
         remove,
         togglePin,
         copyShareLink,

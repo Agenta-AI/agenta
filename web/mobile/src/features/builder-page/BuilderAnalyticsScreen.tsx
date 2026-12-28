@@ -1,5 +1,3 @@
-import {useMemo} from "react"
-
 import {
     builderAgentRevisionIdQueryAtom,
     builderAgentWorkflowIdAtom,
@@ -12,12 +10,9 @@ import {ErrorBlock} from "@agenta/ui/composed"
 import {useAtomValue} from "jotai"
 
 import {AnalyticsBodySkeleton} from "../agent-pages/states/AnalyticsBodySkeleton"
-import {openMainSidebar, useSelectedSidebar} from "../agent-sidebar/selectedSidebar"
 import {useBindProjectContext} from "../context/useBindProjectContext"
 import {PageLayout} from "../page-layout/PageLayout"
 import {AnalyticsTab} from "../settings/AnalyticsTab"
-
-import {createBuilderSidebarScope} from "./builderSidebarScope"
 
 /** The Builder's Analytics page: the agent Analytics page, locked to the Builder. */
 export const BuilderAnalyticsScreen = ({
@@ -34,12 +29,6 @@ export const BuilderAnalyticsScreen = ({
     // The raw query, not the selector: Retry refetches it too.
     const revision = useAtomValue(workflowMolecule.atoms.query(builderRevisionId))
     const builderWorkflowId = useAtomValue(builderAgentWorkflowIdAtom)
-
-    const selectedSidebar = useSelectedSidebar()
-    const scope = useMemo(
-        () => createBuilderSidebarScope(workspaceId, projectId, openMainSidebar),
-        [projectId, workspaceId],
-    )
 
     // The page locks its Agent filter once, when it mounts: it mounts only with the Builder's id.
     const loading =
@@ -75,7 +64,6 @@ export const BuilderAnalyticsScreen = ({
             workspaceId={workspaceId}
             projectId={projectId}
             title={t("agentSidebar.analytics")}
-            scope={selectedSidebar.kind === "builder" ? scope : undefined}
             // The error is centred in the page.
             fillBody={!builderWorkflowId && !loading}
         >

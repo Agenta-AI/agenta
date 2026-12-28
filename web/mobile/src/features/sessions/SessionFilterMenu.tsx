@@ -5,13 +5,13 @@ import {useT} from "@agenta/i18n"
 import sessionsMobileListCatalog from "@agenta/i18n/catalogs/sessions.mobileList"
 import {useSessionFilters, type SessionStatusFilter} from "@agenta/sessions/state"
 import {FilterMenu, type FilterMenuItem} from "@agenta/ui/filter-menu"
+import {AutomationIcon} from "@agenta/ui/icons"
 import {
     Archive,
     ArrowBendDownRight,
     Asterisk,
     ChatCircle,
     Clock,
-    Lightning,
     Minus,
     Pulse,
     Robot,
@@ -96,7 +96,7 @@ export const SessionFilterMenu = ({
             {
                 key: "type",
                 label: t("sessions.mobileList.type"),
-                // Shapes, the Type facet icon (ICON-05); the options carry the chat and bolt.
+                // Shapes, the Type facet icon (ICON-05); the options carry the chat and automation icons.
                 icon: <Shapes size={ICON} />,
                 value: mode ? "automation" : "chat",
                 defaultValue: "chat",
@@ -109,7 +109,7 @@ export const SessionFilterMenu = ({
                     {
                         value: "automation",
                         label: t("sessions.mobileList.automation"),
-                        icon: <Lightning size={ICON} />,
+                        icon: <AutomationIcon size={ICON} />,
                     },
                 ],
                 // One list at a time, the way the sidebar's Type facet works. Chat is the default

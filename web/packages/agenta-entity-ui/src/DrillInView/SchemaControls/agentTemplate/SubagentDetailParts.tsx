@@ -7,8 +7,9 @@ import {useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import subagentViewsCatalog from "@agenta/i18n/catalogs/entityUi.subagentViews"
 import {Banner, EmptyRow, IconTile, ListGroup, ListRow} from "@agenta/ui/composed"
+import {SkillIcon} from "@agenta/ui/icons"
 import {getProviderIcon} from "@agenta/ui/select-llm-provider"
-import {Compass, Cpu, FileText, Plugs} from "@phosphor-icons/react"
+import {Cpu, FileText, Plugs} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
 import {modelLabel} from "../connectionUtils"
@@ -140,7 +141,7 @@ const LoadedParts = ({detail}: {detail: SubagentDetail}) => {
             </Part>
             <Part
                 label={t("entityUi.subagentViews.skills")}
-                icon={<Compass />}
+                icon={<SkillIcon />}
                 none={t("entityUi.subagentViews.noSkills")}
             >
                 {skills.map((skill) => (
@@ -148,7 +149,7 @@ const LoadedParts = ({detail}: {detail: SubagentDetail}) => {
                         key={skill}
                         mark={
                             <IconTile>
-                                <Compass />
+                                <SkillIcon />
                             </IconTile>
                         }
                         title={skill}

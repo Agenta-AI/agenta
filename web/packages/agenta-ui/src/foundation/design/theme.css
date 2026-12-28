@@ -5,6 +5,8 @@
     --foreground: #1f1e1c;
     --muted: #f8f6f4;
     --muted-foreground: #605d59;
+    --sidebar-soft: #4f4e4c;
+    --sidebar-soft-icon: #767472;
     --secondary: #1f1e1c0a;
     --accent: #1f1e1c0d;
     --selected: #ebe9e6;
@@ -165,6 +167,8 @@
     --foreground: #eeecea;
     --muted: #151412;
     --muted-foreground: #9a9893;
+    --sidebar-soft: #bebcba;
+    --sidebar-soft-icon: #979694;
     --secondary: #eeecea0a;
     --accent: #eeecea0f;
     --selected: #262422;

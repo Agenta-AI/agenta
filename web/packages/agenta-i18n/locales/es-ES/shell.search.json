@@ -1,0 +1,17 @@
+{
+    "title": "Buscar",
+    "placeholder": "Buscar sesiones, agentes, páginas…",
+    "builderNone": "Ninguna sesión de Builder coincide con “{{search}}”.",
+    "everything": "Buscar en todo",
+    "everythingFor": "Buscar “{{search}}” en todo",
+    "nothingMatches": "Nada coincide con “{{search}}”.",
+    "searching": "Buscando…",
+    "move": "Mover",
+    "open": "Abrir",
+    "close": "Cerrar",
+    "groupPages": "Páginas",
+    "groupPrompts": "Prompts",
+    "groupEvaluators": "Evaluadores",
+    "groupCreate": "Crear",
+    "goTo": "Ir a {{page}}"
+}

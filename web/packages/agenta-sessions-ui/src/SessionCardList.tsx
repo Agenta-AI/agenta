@@ -18,8 +18,9 @@ import {
 import type {SessionTreeRow} from "@agenta/sessions/tree"
 import {timeAgo} from "@agenta/shared/utils"
 import {SimpleTooltip} from "@agenta/ui/composed"
+import {AutomationIcon} from "@agenta/ui/icons"
 import {GlideList, SkeletonBlock, Spinner} from "@agenta/ui/ui"
-import {ArrowRightIcon, ChatCircleIcon, ChatsIcon, LightningIcon} from "@phosphor-icons/react"
+import {ArrowRightIcon, ChatCircleIcon, ChatsIcon} from "@phosphor-icons/react"
 import clsx from "clsx"
 import {AnimatePresence, MotionConfig, motion} from "motion/react"
 
@@ -81,7 +82,7 @@ const COMPACT_SKELETON_TITLE_WIDTHS = ["w-[58%]", "w-[42%]", "w-[66%]", "w-[36%]
 
 /**
  * The menu row's 16px icon: the Session term icon (ICON-05), a spinner while a turn runs, the
- * Automation bolt for a run; amber when it waits on you, ink while its sandbox is alive.
+ * automation icon for a run; amber when it waits on you, ink while its sandbox is alive.
  */
 const CompactStatusGlyph = ({vm}: {vm: SessionRowVm}) => {
     const {status} = vm.status
@@ -92,7 +93,7 @@ const CompactStatusGlyph = ({vm}: {vm: SessionRowVm}) => {
             : status === "alive"
               ? "text-foreground"
               : undefined
-    if (vm.automation) return <LightningIcon size={16} className={tone} />
+    if (vm.automation) return <AutomationIcon size={16} className={tone} />
     return <ChatsIcon size={16} className={tone} />
 }
 
@@ -219,11 +220,11 @@ const Row = ({
             onClick={() => onOpenRow(vm)}
             className="group box-border flex w-full pointer-coarse:relative cursor-pointer items-start gap-3 border-0 border-b border-solid border-border-muted bg-transparent px-2 py-3 text-left hover:bg-accent"
         >
-            {/* A glyph for the KIND of row, with the status as a dot on its shoulder — the bolt
-                and the chat bubble separate automation runs from conversations without a heading. */}
+            {/* A glyph for the KIND of row, with the status as a dot on its shoulder — the automation
+                icon and the chat bubble separate automation runs from conversations without a heading. */}
             <SimpleTooltip title={vm.status.label}>
                 <span className="relative mt-0.5 flex shrink-0 text-muted-foreground">
-                    {origin ? <LightningIcon size={18} /> : <ChatCircleIcon size={18} />}
+                    {origin ? <AutomationIcon size={18} /> : <ChatCircleIcon size={18} />}
                     <span
                         className={`absolute -right-0.5 -top-0.5 h-2 w-2 rounded-round border border-solid border-background ${vm.status.dotClassName} ${
                             vm.status.pulse ? "motion-safe:animate-pulse" : ""

@@ -8,11 +8,11 @@ import {
     PanelSection,
 } from "@agenta/ui/components/presentational"
 import {IconTile, ListRow} from "@agenta/ui/composed"
+import {SkillIcon} from "@agenta/ui/icons"
 import {SkeletonBlock} from "@agenta/ui/ui"
 import {
     CpuIcon,
     FileTextIcon,
-    CompassIcon,
     HardDrivesIcon,
     ShieldCheckIcon,
     WrenchIcon,
@@ -137,7 +137,7 @@ export const AgentConfigSummaryCard = ({
         },
         {
             key: "skills",
-            icon: <CompassIcon size={16} />,
+            icon: <SkillIcon size={16} />,
             title: AGENT_CONFIG_ROW_TITLES.skills,
             ...(summary.skills
                 ? stated(skillsSummaryDetail(summary.skills))

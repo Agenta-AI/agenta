@@ -1,0 +1,855 @@
+/* The sidebar's rows, headings and menus. States that depend on a neighbour (a hovered row and its
+   mark, a hovered list and its filter) live here; single boxes use utilities. */
+
+.ag-sb {
+    --sb-row: 28px;
+    --sb-action-gap: 0;
+}
+.ag-sb[data-touch="true"]:not([data-surface="docked"]) {
+    --sb-row: 44px;
+    --sb-action-gap: 8px;
+}
+
+/* One hover fill per area. It glides between rows and stays over the gaps. */
+.ag-sb-area {
+    position: relative;
+}
+.ag-sb-glide {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 0;
+    border-radius: var(--radius-md);
+    background: var(--accent);
+    opacity: 0;
+    pointer-events: none;
+    transition:
+        transform var(--duration-base) var(--ease-out),
+        width var(--duration-base) var(--ease-out),
+        height var(--duration-base) var(--ease-out),
+        opacity var(--duration-fast) var(--ease-out);
+}
+.ag-sb-glide[data-shown="true"] {
+    opacity: 1;
+}
+.ag-sb-glide[data-jump="true"] {
+    transition: opacity var(--duration-fast) var(--ease-out);
+}
+[role="menu"] .ag-sb-glide {
+    border-radius: var(--radius-sm);
+}
+
+.ag-sb-list {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+/* ── Rows ─────────────────────────────────────────────────────────────── */
+.ag-sb-row {
+    position: relative;
+    z-index: 1;
+    box-sizing: border-box;
+    flex: none;
+    height: var(--sb-row);
+    margin: 0 8px;
+    border-radius: var(--radius-md);
+    color: var(--sidebar-soft);
+    user-select: none;
+}
+.ag-sb-row-main {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    box-sizing: border-box;
+    width: 100%;
+    padding: 0 8px;
+    border: 0;
+    border-radius: inherit;
+    background: none;
+    color: inherit !important;
+    font-family: inherit;
+    text-align: left;
+    text-decoration: none;
+    cursor: pointer;
+}
+.ag-sb-row-main > svg {
+    flex: none;
+}
+/* A row's own icon is a little lighter than its name, until the row has its dark color. */
+.ag-sb-row:not(.ag-sb-back) > .ag-sb-row-main > svg:first-child {
+    color: var(--sb-row-icon, var(--sidebar-soft-icon));
+    transition: color var(--duration-fast) var(--ease-out);
+}
+.ag-sb-name {
+    min-width: 0;
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    transition: color var(--duration-fast) var(--ease-out);
+}
+/* A row stays marked while a menu of it is open: its own, or one of a button at its end. */
+.ag-sb-row:is(
+    :hover,
+    :has(:focus-visible, .ag-sb-end button[data-state="open"]),
+    [data-open="true"],
+    [data-current="true"]
+) {
+    --sb-row-icon: currentColor;
+    color: var(--foreground);
+}
+/* What waits for a person stands out at rest too, and the light needs a dark name. */
+.ag-sb-row:is([data-mark="waiting"], [data-mark="running"]) {
+    color: var(--foreground);
+}
+.ag-sb-row[data-mark="archived"]:not(:hover, :has(:focus-visible), [data-current="true"]) {
+    color: var(--muted-foreground);
+}
+.ag-sb-row[data-current="true"] {
+    background-color: var(--selected);
+}
+.ag-sb-row[data-current="true"] .ag-sb-name {
+    font-weight: 500;
+}
+/* The accent over the opaque selected fill, and on a row whose menu is open: under the pointer
+   the gliding fill is there already. */
+.ag-sb-row[data-current="true"]:hover,
+.ag-sb-row:is([data-open="true"], :has(.ag-sb-end button[data-state="open"])):is(
+        [data-current="true"],
+        :not(:hover)
+    ) {
+    background-image: linear-gradient(var(--accent), var(--accent));
+}
+
+/* The way back is as wide as its name. */
+.ag-sb-row.ag-sb-back {
+    width: fit-content;
+    max-width: 100%;
+    margin: 0;
+}
+.ag-sb-back > .ag-sb-row-main {
+    position: static;
+    height: 100%;
+}
+
+/* A light moves over the name while a turn runs. */
+.ag-sb-running {
+    background: linear-gradient(
+            90deg,
+            var(--muted-foreground) 0%,
+            var(--foreground) 50%,
+            var(--muted-foreground) 100%
+        )
+        0 0 / 200% 100%;
+    background-clip: text;
+    -webkit-background-clip: text;
+    color: transparent;
+    animation: ag-sb-light 2.4s linear infinite;
+}
+@keyframes ag-sb-light {
+    to {
+        background-position: -200% 0;
+    }
+}
+
+/* What sits at the end of a row: controls, or a session's mark and its menu. */
+.ag-sb-end {
+    position: absolute;
+    z-index: 2;
+    top: 0;
+    right: 2px;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    height: 100%;
+    pointer-events: none;
+}
+.ag-sb-end > * {
+    pointer-events: auto;
+}
+.ag-sb-reveal {
+    opacity: 0;
+    transition: opacity var(--duration-fast) var(--ease-out);
+}
+.ag-sb-row:is(
+        :hover,
+        :has(:focus-visible, .ag-sb-end button[data-state="open"]),
+        [data-open="true"]
+    )
+    .ag-sb-reveal {
+    opacity: 1;
+}
+.ag-sb-mark {
+    display: flex;
+    justify-content: center;
+    width: 12px;
+    transition: opacity var(--duration-fast) var(--ease-out);
+}
+.ag-sb-end > .ag-sb-mark {
+    margin-right: 6px;
+}
+.ag-sb-end > .ag-sb-kebab {
+    display: flex;
+    position: absolute;
+    right: 0;
+}
+.ag-sb-row:is(:hover, :has(:focus-visible), [data-open="true"]) .ag-sb-mark {
+    opacity: 0;
+}
+/* The name ends before what shows after it. */
+.ag-sb-row[data-mark] .ag-sb-row-main,
+.ag-sb-row[data-session="true"]:is(:hover, :has(:focus-visible), [data-open="true"])
+    .ag-sb-row-main {
+    padding-right: 28px;
+}
+.ag-sb-row[data-branch="true"]:is(:hover, :has(:focus-visible), [data-open="true"])
+    .ag-sb-row-main {
+    padding-right: 56px;
+}
+.ag-sb-row[data-session="true"][data-branch="closed"] .ag-sb-row-main {
+    padding-right: 68px;
+}
+.ag-sb-branch {
+    margin-right: 28px;
+}
+.ag-sb-row[data-mark] .ag-sb-branch {
+    margin-right: 6px;
+}
+
+/* ── Headings ─────────────────────────────────────────────────────────── */
+.ag-sb-group {
+    display: flow-root;
+}
+.ag-sb-group + .ag-sb-group {
+    margin-top: 16px;
+    transition: margin-top var(--duration-base) var(--ease-in-out);
+}
+.ag-sb-group[data-open="false"] + .ag-sb-group {
+    margin-top: 8px;
+}
+.ag-sb-heading {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    display: flex;
+    align-items: center;
+    height: var(--sb-row);
+    margin: 0 8px 2px;
+    border-radius: var(--radius-sm);
+    color: var(--muted-foreground);
+}
+/* Square: a filled row that scrolls under must not show at the round corners. */
+.ag-sb-heading::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: var(--muted);
+}
+.ag-sb-heading-main {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    flex: 1;
+    height: 100%;
+    padding: 0 8px;
+    border: 0;
+    border-radius: inherit;
+    background: none;
+    color: inherit;
+    font-family: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+.ag-sb-heading-main > :is(.truncate, .ag-sb-heading-icon) {
+    transition: color var(--duration-fast) var(--ease-out);
+}
+/* In the place of a page's icon, so the name stands in line with the pages. */
+.ag-sb-heading-icon {
+    display: flex;
+    flex: none;
+    margin-right: 4px;
+    color: var(--sidebar-soft-icon);
+}
+.ag-sb-heading:is(:hover, :has(.ag-sb-heading-main:focus-visible)) {
+    color: var(--foreground);
+}
+.ag-sb-heading:is(:hover, :has(.ag-sb-heading-main:focus-visible)) .ag-sb-heading-icon {
+    color: inherit;
+}
+.ag-sb-heading > .ag-sb-mark {
+    flex: none;
+    margin-right: 8px;
+}
+/* The ring stands around the whole line, controls and all. */
+.ag-sb-heading:has(.ag-sb-heading-main:focus-visible) {
+    outline: 2px solid var(--ring);
+    box-shadow: inset 0 0 0 1px var(--foreground);
+}
+.ag-sb-heading-main > [data-slot="collapse-caret"] {
+    opacity: 0;
+    transition:
+        transform var(--duration-fast) var(--ease-out),
+        opacity var(--duration-fast) var(--ease-out);
+}
+.ag-sb-heading:is(:hover, :has(:focus-visible)) [data-slot="collapse-caret"],
+.ag-sb-group[data-open="false"] > .ag-sb-heading [data-slot="collapse-caret"] {
+    opacity: 1;
+}
+/* Out of the line at rest but not "display: none": Tab must still find them. */
+.ag-sb-heading-actions {
+    position: absolute;
+    right: 0;
+    display: flex;
+    gap: var(--sb-action-gap);
+    /* Into the end of the name's button, so a name of 14 letters still fits beside three controls. */
+    margin: 0 2px 0 -8px;
+    opacity: 0;
+    transition: opacity var(--duration-fast) var(--ease-out);
+}
+/* The heading on top also has the list's own control: a pointer anywhere on the list shows them. */
+.ag-sb-heading:is(:hover, :has(:focus-visible)) .ag-sb-heading-actions,
+.ag-sb-sessions:is(
+        :hover,
+        :has(:focus-visible, .ag-sb-list-action [aria-expanded="true"]),
+        [data-action-on="true"]
+    )
+    .ag-sb-heading-actions:has(.ag-sb-list-action) {
+    position: static;
+    opacity: 1;
+}
+/* The mark of a closed heading gives its place to the controls. */
+.ag-sb-heading:is(:hover, :has(:focus-visible)) > .ag-sb-mark,
+.ag-sb-sessions:is(
+        :hover,
+        :has(:focus-visible, .ag-sb-list-action [aria-expanded="true"]),
+        [data-action-on="true"]
+    )
+    .ag-sb-heading:has(.ag-sb-list-action)
+    > .ag-sb-mark {
+    display: none;
+}
+.ag-sb-slot {
+    display: flex;
+}
+.ag-sb-slot:empty {
+    display: none;
+}
+/* A list with no heading: the control stands at the end of its first line. */
+.ag-sb-list-line {
+    position: relative;
+    z-index: 4;
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    height: var(--sb-row);
+    margin: 0 10px calc(-1 * var(--sb-row));
+    opacity: 0;
+    transition: opacity var(--duration-fast) var(--ease-out);
+}
+.ag-sb-sessions:is(:hover, :has(:focus-visible), [data-action-on="true"]) .ag-sb-list-line {
+    opacity: 1;
+}
+
+/* ── Scrolling ────────────────────────────────────────────────────────── */
+.ag-sb-scroll {
+    position: relative;
+    min-height: 0;
+    flex: 1;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+}
+.ag-sb-scroll::-webkit-scrollbar {
+    display: none;
+}
+.ag-sb-more[data-more="true"] {
+    mask-image: linear-gradient(#000 calc(100% - 28px), transparent);
+}
+
+/* ── Dragging ─────────────────────────────────────────────────────────── */
+/* The dragged row's own box is the space at the new place; a copy follows the pointer. */
+.ag-sb-dragging [data-drag-id] {
+    transition: transform var(--duration-base) var(--ease-out);
+}
+.ag-sb-dragging .ag-sb-glide {
+    opacity: 0;
+}
+.ag-sb [data-drag-source="space"] {
+    margin-inline: 8px;
+    border-radius: var(--radius-md);
+    outline: 1px dashed var(--border-strong);
+    outline-offset: -1px;
+    background: var(--accent);
+    transition: none;
+}
+.ag-sb [data-drag-source="space"] > * {
+    visibility: hidden;
+    margin-inline: 0;
+}
+.ag-sb [data-drag-source="faded"] {
+    opacity: 0.4;
+}
+.ag-sb-lifted {
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: var(--z-tooltip);
+    overflow: hidden;
+    box-sizing: border-box;
+    min-width: 140px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--popover);
+    box-shadow: var(--shadow-raised);
+    pointer-events: none;
+}
+.ag-sb-lifted .ag-sb-row-main {
+    position: static;
+    height: 100%;
+}
+.ag-sb-lifted > * {
+    margin: 0;
+    background: none;
+    color: var(--foreground);
+}
+.ag-sb-drop-text,
+[data-drag-hide="true"] .ag-sb-rest-text {
+    display: none;
+}
+[data-drag-hide="true"] .ag-sb-drop-text {
+    display: inline;
+}
+[data-drag-hide="true"].ag-sb-row {
+    color: var(--muted-foreground);
+    outline: 1px dashed var(--border-strong);
+    outline-offset: -1px;
+    background: var(--accent);
+}
+
+/* ── Menus ────────────────────────────────────────────────────────────── */
+.ag-sb-menu,
+.ag-sb-toast {
+    box-shadow: var(--shadow-menu, var(--shadow-overlay));
+}
+.ag-sb-menu {
+    transform-origin: var(--radix-popover-content-transform-origin);
+}
+.ag-sb-menu[data-state="open"][data-state] {
+    animation: ag-sb-unfold var(--duration-base) var(--ease-out);
+}
+.ag-sb-menu[data-state="closed"][data-state] {
+    animation: ag-sb-fold var(--duration-fast) ease-in forwards;
+}
+@keyframes ag-sb-unfold {
+    from {
+        opacity: 0;
+        transform: scaleY(0.8);
+    }
+}
+@keyframes ag-sb-fold {
+    to {
+        opacity: 0;
+        transform: scaleY(0.8);
+    }
+}
+.ag-sb-item {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 8px;
+    box-sizing: border-box;
+    width: 100%;
+    height: 32px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: none;
+    color: var(--foreground);
+    font-family: inherit;
+    text-align: left;
+    text-decoration: none;
+    white-space: nowrap;
+    cursor: pointer;
+}
+.ag-sb-item > svg {
+    flex: none;
+}
+/* An item with its own control beside it, over its end. */
+.ag-sb-beside {
+    position: relative;
+}
+.ag-sb-beside > .ag-sb-item {
+    padding-right: 36px;
+}
+/* A filter keeps its whole name; its value is cut first. */
+.ag-sb-choice > .truncate:first-of-type {
+    flex: 1 0 auto;
+}
+.ag-sb-item[data-danger="true"] {
+    color: var(--destructive);
+}
+.ag-sb-item:is(:disabled, [aria-disabled="true"]) {
+    opacity: 0.5;
+    pointer-events: none;
+}
+.ag-sb-menu [data-drag-source] {
+    opacity: 0.4;
+}
+.ag-sb-sheet .ag-sb-item {
+    height: 44px;
+}
+
+/* A panel that replaces another slides 4px. */
+.ag-sb-slide-end {
+    animation: ag-sb-slide-end var(--duration-base) var(--ease-out);
+}
+.ag-sb-slide-start {
+    animation: ag-sb-slide-start var(--duration-base) var(--ease-out);
+}
+@keyframes ag-sb-slide-end {
+    from {
+        opacity: 0;
+        transform: translateX(4px);
+    }
+}
+@keyframes ag-sb-slide-start {
+    from {
+        opacity: 0;
+        transform: translateX(-4px);
+    }
+}
+
+/* The project's tile: the brand mark on ink, and on the selected fill in the dark theme. */
+.ag-sb-logo {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+    border-radius: 4px;
+    background: var(--foreground);
+}
+.dark .ag-sb-logo {
+    background: var(--selected);
+}
+.ag-sb-logo path {
+    fill: var(--brand);
+}
+
+/* ── Trigger rows ─────────────────────────────────────────────────────── */
+.ag-sb-updown {
+    flex: none;
+    margin-left: auto;
+    color: var(--muted-foreground);
+    opacity: 0;
+    transition: opacity var(--duration-fast) var(--ease-out);
+}
+.ag-sb-updown[data-always="true"],
+:is(:hover, :focus-visible, [data-state="open"]) > .ag-sb-updown {
+    opacity: 1;
+}
+:is(:hover, [data-state="open"]) > .ag-sb-updown {
+    color: var(--foreground);
+}
+
+/* The credits row: the name and the number over a bar. */
+.ag-sb-row.ag-sb-credits {
+    height: 44px;
+    margin-bottom: 4px;
+}
+.ag-sb-credits > .ag-sb-row-main {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    padding: 4px 8px 8px;
+}
+
+/* Enter in the field opens the first row. The fill under the pointer takes its place. */
+.ag-sb-glide:not([data-shown="true"])
+    ~ .ag-sb-search:has(input:focus)
+    + .ag-sb-list
+    > [data-menu-item]:first-child {
+    background: var(--accent);
+}
+
+/* A placeholder bar shows only when the wait is long enough to notice. */
+.ag-sb-wait {
+    animation: ag-sb-appear 1ms linear 200ms both;
+}
+@keyframes ag-sb-appear {
+    from {
+        opacity: 0;
+    }
+}
+
+/* What comes after a wait. */
+.ag-sb-fade {
+    animation: ag-sb-appear var(--duration-fast) var(--ease-out);
+}
+.ag-sb-family[data-live="true"] > .ag-sb-row {
+    transition:
+        height var(--duration-base) var(--ease-in-out),
+        opacity var(--duration-fast) var(--ease-in-out);
+
+    @starting-style {
+        height: 0;
+        opacity: 0;
+    }
+}
+
+/* The version leaves first when the sidebar is at its narrowest. */
+.ag-sb-foot {
+    container-type: inline-size;
+}
+@container (max-width: 210px) {
+    .ag-sb-version {
+        display: none;
+    }
+}
+
+/* Help shows on hover. In a row it stands where the version is, so nothing moves. */
+.ag-sb-support {
+    position: relative;
+    display: flex;
+    gap: 4px;
+    min-height: 24px;
+}
+.ag-sb:not([data-touch="true"]) {
+    .ag-sb-help {
+        opacity: 0;
+    }
+    .ag-sb-row .ag-sb-help {
+        position: absolute;
+        top: 0;
+        right: calc(100% + 4px);
+    }
+    .ag-sb-row .ag-sb-help:only-child {
+        right: 0;
+    }
+    :is(.ag-sb-help, .ag-sb-version) {
+        transition: opacity var(--duration-fast) var(--ease-out);
+    }
+    :is(.ag-sb-row, .ag-sb-foot-line):is(
+        :hover,
+        :has(:focus-visible, .ag-sb-help [data-state="open"])
+    ) {
+        .ag-sb-help {
+            opacity: 1;
+        }
+        .ag-sb-version {
+            opacity: 0;
+        }
+    }
+}
+
+.ag-sb-version {
+    font-size: 10px;
+    font-weight: 500;
+    line-height: 16px;
+    letter-spacing: 0.01em;
+}
+
+/* The pointer is on a button of the row, not on the row. */
+.ag-sb-row:has([data-own-hover] :hover) {
+    --sb-row-icon: var(--sidebar-soft-icon);
+    color: var(--sidebar-soft);
+}
+
+/* The icon of a button takes its size from its place; elsewhere it keeps the button's own. */
+.ag-sb :is(.ag-sb-header, .ag-sb-row, .ag-sb-rail-button) {
+    --sb-button-icon: 16px;
+}
+.ag-sb :is(.ag-sb-heading, .ag-sb-list-line, .ag-sb-foot, .ag-sb-foot .ag-sb-row) {
+    --sb-button-icon: 14px;
+}
+.ag-sb :is([data-size="icon-xs"], [data-size="xs"]) > svg:not([data-slot="collapse-caret"]) {
+    width: var(--sb-button-icon, 12px);
+    height: var(--sb-button-icon, 12px);
+}
+
+/* As high as the name beside it. */
+.ag-sb .ag-sb-header-button {
+    width: 28px;
+    height: 28px;
+}
+
+/* The icon rail: the same rows, narrower; icons keep their place. */
+.ag-sb .ag-sb-rail-button {
+    margin: 0 8px;
+    width: 32px;
+    height: 28px;
+}
+.ag-sb .ag-sb-rail-button:is(:hover, [data-state="open"]) {
+    background: var(--accent);
+}
+.ag-sb .ag-sb-rail-button.ag-sb-rail-mark {
+    width: 28px;
+    margin: 2px 10px 0;
+}
+.ag-sb[data-collapsed="true"] .ag-sb-row {
+    width: 32px;
+}
+
+/* ── Touch ────────────────────────────────────────────────────────────── */
+/* A finger has no hover: every control shows, and a mark stands left of the menu button. */
+.ag-sb[data-touch="true"] {
+    .ag-sb-row[data-open="true"] {
+        background-image: linear-gradient(var(--accent), var(--accent));
+    }
+    .ag-sb-reveal,
+    .ag-sb-updown,
+    .ag-sb-list-line,
+    .ag-sb-heading-main > [data-slot="collapse-caret"] {
+        opacity: 1;
+    }
+    .ag-sb-heading-actions {
+        position: static;
+        opacity: 1;
+    }
+    .ag-sb-heading > .ag-sb-mark {
+        display: flex;
+    }
+    .ag-sb-row .ag-sb-end > .ag-sb-mark {
+        margin-right: 26px;
+        opacity: 1;
+    }
+    .ag-sb-row[data-session="true"] .ag-sb-row-main {
+        padding-right: 24px;
+    }
+    .ag-sb-row[data-mark] .ag-sb-row-main {
+        padding-right: 48px;
+    }
+    .ag-sb-row[data-branch] .ag-sb-row-main {
+        padding-right: 80px;
+    }
+    .ag-sb-row[data-branch="closed"][data-branch] .ag-sb-row-main {
+        padding-right: 92px;
+    }
+    .ag-sb-row:not([data-mark]) .ag-sb-branch {
+        margin-right: 46px;
+    }
+}
+/* The tap area grows, the button does not. */
+:is(.ag-sb[data-touch="true"], .ag-sb-sheet) {
+    .ag-sb-tap {
+        position: relative;
+    }
+    .ag-sb-tap::after {
+        content: "";
+        position: absolute;
+        inset: -10px -4px;
+    }
+    /* The last button of a line has the room up to the edge. */
+    .ag-sb-edge::after {
+        inset: -10px -10px -10px -4px;
+    }
+    .ag-sb-header .ag-sb-header-button::after {
+        inset: -10px -8px;
+    }
+    .ag-sb-row .ag-sb-reveal .ag-sb-tap::after {
+        inset: -10px -10px -10px -14px;
+    }
+    .ag-sb-row .ag-sb-branch .ag-sb-tap::after {
+        inset: -10px -8px -10px -12px;
+    }
+}
+
+/* ── Phone ────────────────────────────────────────────────────────────── */
+/* 16px keeps the page from zooming in on a field. */
+:is(.ag-sb[data-surface="phone"], .ag-sb-sheet) input {
+    font-size: 16px;
+}
+.ag-sb[data-surface="phone"] .ag-sb-rename {
+    height: 32px;
+}
+.ag-sb[data-surface="phone"] .ag-sb-toast {
+    bottom: calc(8px + env(safe-area-inset-bottom));
+    min-height: 44px;
+}
+/* The search stays while the rows under it scroll. */
+.ag-sb-sheet .ag-sb-search {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    height: 44px;
+    margin: 0 0 2px;
+    padding: 0 8px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--popover);
+    box-shadow: 0 0 0 4px var(--popover);
+}
+.ag-sb-sheet .ag-sb-search:focus-within {
+    border-color: var(--ring);
+}
+.ag-sb-sheet .ag-sb-search input {
+    outline: none;
+    box-shadow: none;
+}
+.ag-sb-sheet .ag-sb-separator {
+    margin-inline: 0;
+}
+/* The question before a delete stands at the bottom edge. */
+@media (max-width: 767.98px) {
+    [data-slot="alert-dialog-positioner"]:has(> .ag-sb-delete) {
+        align-items: flex-end;
+        padding: 0;
+    }
+    .ag-sb-delete {
+        max-width: none;
+        padding-bottom: calc(16px + env(safe-area-inset-bottom));
+        border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+    }
+    .ag-sb-delete[data-state="open"] {
+        animation: var(--animate-sheet-in-bottom);
+        animation-duration: var(--duration-slow);
+    }
+    .ag-sb-delete [data-slot="alert-dialog-footer"] {
+        flex-direction: row;
+        justify-content: flex-end;
+    }
+    .ag-sb-delete button {
+        height: 44px;
+    }
+}
+:is(.ag-sb-phone, .ag-sb-sheet)[data-state="open"] {
+    animation-duration: var(--duration-slow);
+}
+:is(.ag-sb-phone, .ag-sb-sheet)[data-state="closed"] {
+    animation-timing-function: ease-in;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ag-sb-glide,
+    .ag-sb-name,
+    .ag-sb-reveal,
+    .ag-sb-mark {
+        transition: none;
+    }
+    .ag-sb-running {
+        background: none;
+        color: inherit;
+        animation: none;
+    }
+    .ag-sb-slide-end,
+    .ag-sb-slide-start,
+    .ag-sb-fade {
+        animation: none;
+    }
+    .ag-sb-family[data-live="true"] > .ag-sb-row,
+    .ag-sb-group + .ag-sb-group {
+        transition: none;
+    }
+    /* Not "none": Radix waits for the end of the animation. */
+    .ag-sb-menu[data-state][data-state] {
+        animation-duration: 1ms;
+    }
+}

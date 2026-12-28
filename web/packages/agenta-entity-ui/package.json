@@ -42,6 +42,7 @@
         "./drive": "./src/drive/index.ts",
         "./tool-permission": "./src/DrillInView/SchemaControls/toolPermission.ts",
         "./harness-meta": "./src/DrillInView/SchemaControls/harnessMeta.ts",
+        "./agent-chip": "./src/agent/AgentChip.tsx",
         "./agent-actions": "./src/agent/AgentActionHost.tsx",
         "./needs-setup": "./src/DrillInView/SchemaControls/agentTemplate/needsSetupText.ts",
         "./schedule-text": "./src/gatewayTrigger/scheduleText.ts",

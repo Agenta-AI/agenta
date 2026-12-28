@@ -38,7 +38,7 @@ export {
     type AutosizeTextareaProps,
 } from "./controls/input-affix"
 export {CarouselDots, type CarouselDotsProps} from "./controls/carousel-dots"
-export {SimpleTooltip, type SimpleTooltipProps} from "./feedback/simple-tooltip"
+export {SimpleTooltip, SteadyTooltip, type SimpleTooltipProps} from "./feedback/simple-tooltip"
 export {
     CopyTooltip,
     type CopyTooltipProps,

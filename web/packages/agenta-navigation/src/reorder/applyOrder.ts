@@ -129,18 +129,3 @@ export const applyManualOrderByActivity = <T>(
     }
     return [...leads, ...known, ...trails]
 }
-
-/** Moves `id` one slot within `ids`. Returns null when the move would leave the list. */
-export const movedManualOrder = (
-    ids: readonly string[],
-    id: string,
-    delta: -1 | 1,
-): string[] | null => {
-    const from = ids.indexOf(id)
-    const to = from + delta
-    if (from < 0 || to < 0 || to >= ids.length) return null
-    const next = [...ids]
-    next[from] = next[to]
-    next[to] = id
-    return next
-}

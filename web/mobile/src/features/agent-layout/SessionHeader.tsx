@@ -5,7 +5,7 @@ import {useT} from "@agenta/i18n"
 import agentLayoutHeaderCatalog from "@agenta/i18n/catalogs/agentLayout.header"
 import chatMobileScreenCatalog from "@agenta/i18n/catalogs/chat.mobileScreen"
 import uiControlsCatalog from "@agenta/i18n/catalogs/ui.controls"
-import {agentDisplayNameAtomFamily} from "@agenta/navigation"
+import {agentNameAtomFamily} from "@agenta/navigation/sidebar"
 import {useAgentVersionFollow} from "@agenta/playground-ui/agent-version-history"
 import {getShortcut, shortcutAria, shortcutFaces} from "@agenta/shared/utils"
 import {BuilderIcon} from "@agenta/ui/agent-icon"
@@ -84,7 +84,7 @@ export const SessionHeader = ({
     // By the agent id first, as the sidebar heading reads it: the name is known before the
     // revision loads.
     const name =
-        useAtomValue(agentDisplayNameAtomFamily(agentId ?? entityId ?? "")) ||
+        useAtomValue(agentNameAtomFamily(agentId ?? entityId ?? "")) ||
         tScreen("chat.mobileScreen.agent")
     const heldCommit = useAtomValue(heldCommitAtomFamily(sessionId))
     const session = useSessionHeader(projectId, sessionId)

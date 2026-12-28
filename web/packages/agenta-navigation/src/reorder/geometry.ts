@@ -15,12 +15,6 @@ export const insertionIndex = (slots: readonly DragSlot[], contentY: number): nu
     return index
 }
 
-/** Where the insertion line sits, in content coordinates. */
-export const insertionOffset = (slots: readonly DragSlot[], index: number): number => {
-    if (!slots.length) return 0
-    return index === 0 ? slots[0].top : slots[Math.min(index, slots.length) - 1].bottom
-}
-
 /** The zone's ids after moving `from` into the gap at `index`. */
 export const reorderedIds = (ids: readonly string[], from: number, index: number): string[] => {
     const next = [...ids]

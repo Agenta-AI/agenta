@@ -32,13 +32,16 @@ export const routeAgentId = (pathname: string, query: Query): string | null => {
  * - Builder keeps the choice; leaving a Builder sidebar returns to main.
  * - Other pages outside an agent (Home, Settings, the Agents list) show main.
  * - A page of another agent, opened while an agent sidebar shows, switches it to that agent.
- * - The main sidebar stays the main sidebar: a click on a session there keeps it.
+ * - An agent's own page shows that agent, however it was opened.
+ * - A session opened from the main sidebar keeps the main sidebar.
  */
 export const sidebarAfterRoute = (
     current: SelectedSidebar,
     pathname: string,
     pageAgentId: string | null,
 ): SelectedSidebar | null => {
+    if (current.kind !== "agent" && pageAgentId && AGENT_ROUTE.test(pathname))
+        return {kind: "agent", agentId: pageAgentId, from: "agents"}
     if (current.kind === "main") return null
     if (isBuilderRoute(pathname)) return null
     if (current.kind === "builder") return {kind: "main"}

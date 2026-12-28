@@ -1,6 +1,6 @@
 import {useCallback, useMemo, useSyncExternalStore} from "react"
 
-import {sidebarSessionFiltersAtomFamily} from "@agenta/navigation"
+import {MAIN_SESSIONS_SCOPE, sessionFiltersAtomFamily} from "@agenta/navigation/sidebar"
 import {
     sessionTabScope,
     usePublishRenderedSessionTabs,
@@ -12,11 +12,9 @@ import {SESSION_MENU_TREE_LIST} from "@agenta/sessions-ui"
 import {useQueryClient, type Query} from "@tanstack/react-query"
 import {useAtomValue} from "jotai"
 
-import {MOBILE_NAV_SCOPE_ID} from "@/features/nav/useMobileNavItems"
-
 /** The rail's "Show sessions created…" switch: the session menu follows it. */
 export const useSessionMenuChildSessions = (): boolean =>
-    useAtomValue(sidebarSessionFiltersAtomFamily(MOBILE_NAV_SCOPE_ID)).childSessions
+    useAtomValue(sessionFiltersAtomFamily(MAIN_SESSIONS_SCOPE)).childSessions
 
 /** The session menu's list. The header reads the same list, so both share one set of requests. */
 export const sessionMenuListArgs = (

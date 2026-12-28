@@ -19,8 +19,8 @@ const openersOf = (active: Element | null): HTMLElement[] => {
     let next = active
     while (next instanceof HTMLElement && next !== document.body && !openers.includes(next)) {
         openers.push(next)
-        const overlay = next.closest("[role=menu], [role=listbox], [role=dialog]")
-        next = overlay?.id ? document.querySelector(`[aria-controls="${overlay.id}"]`) : null
+        const overlay = next.closest(":is([role=menu], [role=listbox], [role=dialog])[id]")
+        next = overlay ? document.querySelector(`[aria-controls="${overlay.id}"]`) : null
     }
     return openers
 }
