@@ -5,6 +5,7 @@ import os
 import re
 import shutil
 import subprocess
+from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from threading import Thread
@@ -24,28 +25,29 @@ _PATHS = {
     "telemetry.sh": "/admin/telemetry/heartbeat",
     "triggers.sh": "/admin/triggers/schedules/refresh",
 }
+_REFRESH = ["queries.sh", "triggers.sh"]
 _SCRIPTS = {path.name: path for path in _API_DIR.glob("*/src/crons/*.sh")}
 
 
 @pytest.fixture
 def server():
     requests = []
+    body = bytearray(b'{"status":"success"}')
 
     class _Handler(BaseHTTPRequestHandler):
         def do_POST(self):
             requests.append((self.path, self.headers.get_all("Authorization")))
-            body = b'{"status":"success"}'
             self.send_response(200)
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
-            self.wfile.write(body)
+            self.wfile.write(bytes(body))
 
         def log_message(self, *_args):
             pass
 
     http = HTTPServer(("127.0.0.1", 0), _Handler)
     Thread(target=http.serve_forever, daemon=True).start()
-    yield f"http://127.0.0.1:{http.server_port}", requests
+    yield f"http://127.0.0.1:{http.server_port}", requests, body
     http.shutdown()
     http.server_close()
 
@@ -82,20 +84,53 @@ def test_every_script_is_covered():
 
 @pytest.mark.parametrize("name", sorted(_PATHS))
 def test_the_job_calls_its_route_with_the_maintenance_key(server, name):
-    url, requests = server
+    url, requests, _ = server
 
     result = _run(name, AGENTA_API_PRIVATE_URL=url, AGENTA_MAINTENANCE_KEY=_KEY)
 
     assert result.returncode == 0, result.stderr
     assert "✅" in result.stdout, result.stdout
-    # No query string: the API takes the window of a refresh from its own clock.
-    assert requests == [(_PATHS[name], [f"Access {_KEY}"])]
+    [(target, authorization)] = requests
+    path, _, query = target.partition("?")
+    assert (path, authorization) == (_PATHS[name], [f"Access {_KEY}"])
+    assert bool(query) == (name in _REFRESH)
+
+
+@pytest.mark.parametrize("name", _REFRESH)
+def test_the_refresh_jobs_send_the_current_minute(server, name):
+    """v0.133.9 runs nothing without it."""
+    url, requests, _ = server
+    before = datetime.now(timezone.utc)
+
+    _run(name, AGENTA_API_PRIVATE_URL=url, AGENTA_MAINTENANCE_KEY=_KEY)
+
+    prefix = f"{_PATHS[name]}?trigger_datetime="
+    [(target, _)] = requests
+    assert target.startswith(prefix)
+    minute = datetime.strptime(target.removeprefix(prefix), "%Y-%m-%dT%H:%M:00Z")
+    minute = minute.replace(tzinfo=timezone.utc)
+    assert before - timedelta(minutes=1) < minute <= datetime.now(timezone.utc)
+
+
+@pytest.mark.parametrize(
+    ("status", "succeeded"),
+    [("success", True), ("skipped", True), ("error", False), ("failure", False)],
+)
+@pytest.mark.parametrize("name", _REFRESH)
+def test_a_refresh_reports_the_status_in_the_body(server, name, status, succeeded):
+    url, _, body = server
+    body[:] = b'{"status":"%s"}' % status.encode()
+
+    result = _run(name, AGENTA_API_PRIVATE_URL=url, AGENTA_MAINTENANCE_KEY=_KEY)
+
+    assert ("✅" in result.stdout) == succeeded
+    assert ("❌" in result.stdout) == (not succeeded)
 
 
 @pytest.mark.parametrize("key", [_KEY, r"""a"b'c\d%s$HOME `e` #: f"""])
 @pytest.mark.parametrize("name", sorted(_PATHS))
 def test_the_key_is_in_no_process_arguments(server, recorded_commands, name, key):
-    url, requests = server
+    url, requests, _ = server
     commands, log = recorded_commands
 
     result = _run(
@@ -106,16 +141,16 @@ def test_the_key_is_in_no_process_arguments(server, recorded_commands, name, key
     )
 
     assert "✅" in result.stdout, result.stderr
-    assert requests == [(_PATHS[name], [f"Access {key}"])]
+    assert [authorization for _, authorization in requests] == [[f"Access {key}"]]
     recorded = log.read_text()
-    assert f"{_PATHS[name]}\n" in recorded
+    assert _PATHS[name] in recorded
     assert key not in recorded
 
 
 @pytest.mark.parametrize("key", ["", "  ", "replace-me", " replace-me "])
 @pytest.mark.parametrize("name", sorted(_PATHS))
 def test_the_job_stops_without_a_maintenance_key(server, name, key):
-    url, requests = server
+    url, requests, _ = server
 
     result = _run(
         name,
