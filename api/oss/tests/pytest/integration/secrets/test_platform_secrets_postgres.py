@@ -391,6 +391,30 @@ async def test_concurrent_create_platform_secret_once_creates_one_row(org, monke
     )
 
 
+async def test_storing_a_created_secret_needs_no_second_connection(org, monkeypatch):
+    seeded, _ = org
+    dao = SecretsDAO()
+    usual_session = dao.engine.session
+
+    async def _create():
+        def _full_pool():
+            raise AssertionError("a second connection after the secret was made")
+
+        monkeypatch.setattr(dao.engine, "session", _full_pool)
+        return {"project_id": "prj_1", "api_key": SENTINEL_KEY}
+
+    created = await dao.create_platform_secret_once(
+        organization_id=seeded.organization_id,
+        kind=SecretKind.COMPOSIO_PROJECT,
+        create=_create,
+    )
+    monkeypatch.setattr(dao.engine, "session", usual_session)
+
+    assert created == await dao.get_platform_secret(
+        organization_id=seeded.organization_id, kind=SecretKind.COMPOSIO_PROJECT
+    )
+
+
 async def test_platform_secret_is_encrypted_at_rest(org):
     seeded, _ = org
     dao = SecretsDAO()

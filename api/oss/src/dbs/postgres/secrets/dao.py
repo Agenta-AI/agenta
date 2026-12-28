@@ -1150,8 +1150,8 @@ class SecretsDAO(SecretsDAOInterface):
         try:
             # `create` cannot be undone, so a data key that does not open stops it here.
             await self._data_keys.of_owner(_organization(organization_id), create=True)
-            # Its own connection: the data key is looked up in `engine.session()`, which would
-            # commit a shared session and give the lock back before the row is stored.
+            # One connection of its own. A nested `engine.session()` would commit a shared
+            # session and give the lock back before the row is stored.
             async with self.engine.transaction() as connection:
                 await connection.execute(
                     text(f"SET LOCAL lock_timeout = '{PLATFORM_LOCK_TIMEOUT}'")
@@ -1198,7 +1198,9 @@ class SecretsDAO(SecretsDAOInterface):
         or replaced since. Then hold it until the commit, as `_write_session`."""
         owner = _organization(organization_id)
         for _ in range(2):
-            data_key = await self._data_keys.of_owner(owner, create=True)
+            data_key = await self._data_keys.of_owner(
+                owner, create=True, connection=connection
+            )
             if data_key is not None:
                 held = await connection.execute(
                     text(_HOLD_DATA_KEY_SQL), {"id": data_key.id}
