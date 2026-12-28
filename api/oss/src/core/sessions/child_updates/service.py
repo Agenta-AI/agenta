@@ -19,7 +19,12 @@ from copy import deepcopy
 from typing import Any, Awaitable, Callable, Dict, List, Optional, Protocol, Tuple
 from uuid import UUID
 
+from agenta.sdk.engines.running.utils import has_pinned_revision_reference
+
 from oss.src.core.access.dtos import RunContext, RunEnvelope, RunOrigin
+from oss.src.core.access.permissions.types import Permission
+from oss.src.core.access.service import get_access_service
+from oss.src.core.access.types import AccessDenied
 from oss.src.core.sessions.child_updates.dtos import (
     ChildCancelledBy,
     ChildTurnAgent,
@@ -144,6 +149,7 @@ class SessionChildUpdatesService:
         agent_lookup: Optional[AgentLookup] = None,
         delete_still_running_schedule: Optional[ScheduleDelete] = None,
         cancel_cause: Optional[CancelCause] = None,
+        access_service: Optional[Any] = None,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
     ) -> None:
         self._streams = streams_dao
@@ -156,6 +162,7 @@ class SessionChildUpdatesService:
         self._agent_lookup = agent_lookup
         self._delete_still_running_schedule = delete_still_running_schedule
         self._cancel_cause = cancel_cause
+        self._access = access_service
         self._sleep = sleep
 
     async def handle_turn_ended(
@@ -300,11 +307,41 @@ class SessionChildUpdatesService:
             ),
             approved_by=None,
         )
+        references = keyed_references(calling_turn.references) or keyed_references(
+            calling.references
+        )
+        data: Dict[str, Any] = {"inputs": {"messages": [message]}}
+        calling_parameters = calling_turn.parameters
+        if isinstance(calling_parameters, dict) and calling_parameters:
+            access = self._access if self._access is not None else get_access_service()
+            try:
+                await access.require(
+                    envelope=update_envelope, action=Permission.EDIT_WORKFLOWS
+                )
+            except AccessDenied:
+                if not has_pinned_revision_reference(references):
+                    log.warning(
+                        "[CHILD-UPDATES] calling turn parameters cannot be replayed "
+                        "without edit_workflows or a pinned revision reference; "
+                        "no update is written",
+                        calling_session_id=calling_session_id,
+                        calling_turn_id=child_input.calling_turn_id,
+                        **context,
+                    )
+                    return None
+                log.info(
+                    "[CHILD-UPDATES] replaying child update by pinned revision "
+                    "reference without edit_workflows",
+                    calling_session_id=calling_session_id,
+                    calling_turn_id=child_input.calling_turn_id,
+                    **context,
+                )
+            else:
+                data["parameters"] = deepcopy(calling_parameters)
         content = {
             "session_id": calling_session_id,
-            "references": keyed_references(calling_turn.references)
-            or keyed_references(calling.references),
-            "data": {"inputs": {"messages": [message]}},
+            "references": references,
+            "data": data,
         }
         return await self._starts.enqueue_session_input(
             project_id=project_id,

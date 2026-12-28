@@ -11,8 +11,10 @@ from oss.src.dbs.postgres.sessions.turns.dbas import SessionTurnDBA
 class SessionTurnDBE(Base, SessionTurnDBA):
     """One row per turn — the transcript twin of a trace. 1:many by session_id.
 
-    No data/flags/tags/meta: every field is first-class/queryable. Resume state
-    (agent_session_id/sandbox_id/turn_index) is read off the latest row, not folded.
+    No data/flags/tags/meta: every field is first-class/queryable (except `parameters`,
+    which holds the redacted turn config solely for server-side child update replay).
+    Resume state (agent_session_id/sandbox_id/turn_index) is read off the latest row,
+    not folded.
     """
 
     __tablename__ = "session_turns"

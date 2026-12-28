@@ -1,9 +1,9 @@
 from datetime import datetime
 from enum import Enum
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 from uuid import UUID
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from agenta.sdk.agents.dtos import HarnessKind
 
@@ -39,6 +39,8 @@ class SessionTurn(Identifier, Lifecycle):
     agent_session_id: Optional[str] = None
     sandbox_id: Optional[str] = None
     references: Optional[List[SessionReference]] = None
+    # Server-only redacted effective config for child update replay; never returned.
+    parameters: Optional[Dict[str, Any]] = Field(default=None, exclude=True, repr=False)
     trace_id: Optional[UUID] = None
     span_id: Optional[OTelSpanId] = None
     start_time: Optional[datetime] = None
@@ -61,6 +63,8 @@ class SessionTurnCreate(BaseModel):
     agent_session_id: Optional[str] = None
     sandbox_id: Optional[str] = None
     references: Optional[List[SessionReference]] = None
+    # Runner-only redacted effective config for child update replay.
+    parameters: Optional[Dict[str, Any]] = None
     trace_id: Optional[UUID] = None
     span_id: Optional[OTelSpanId] = None
     start_time: Optional[datetime] = None
