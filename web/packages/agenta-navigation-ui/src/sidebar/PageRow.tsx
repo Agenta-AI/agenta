@@ -52,8 +52,13 @@ export const PageRow = ({page, current, onSelect, nested = false}: PageRowProps)
             {collapsed ? null : <span className="ag-sb-name">{page.title}</span>}
         </RowLink>
     )
-    const row = (
-        <div {...GLIDE_ROW} className="ag-sb-row" data-current={current || undefined}>
+    const row = (open = false) => (
+        <div
+            {...GLIDE_ROW}
+            className="ag-sb-row"
+            data-current={current || undefined}
+            data-open={open || undefined}
+        >
             {link}
             {collapsed || !(page.suffix || page.action || page.trailing) ? null : (
                 <span className="ag-sb-end">
@@ -64,7 +69,7 @@ export const PageRow = ({page, current, onSelect, nested = false}: PageRowProps)
             )}
         </div>
     )
-    if (!collapsed) return row
+    if (!collapsed) return row()
     if (page.flyout)
         return (
             <HoverFlyout
@@ -81,7 +86,7 @@ export const PageRow = ({page, current, onSelect, nested = false}: PageRowProps)
         )
     return (
         <SimpleTooltip title={page.title} side="right">
-            {row}
+            {row()}
         </SimpleTooltip>
     )
 }

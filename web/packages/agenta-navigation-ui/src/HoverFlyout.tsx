@@ -34,7 +34,8 @@ export const HoverFlyout = ({
     /** The icon is no link: a press opens the flyout. */
     pressOpens?: boolean
     content: (close: () => void) => ReactNode
-    children: ReactNode
+    /** The icon: it stays marked while its flyout is open. */
+    children: (open: boolean) => ReactNode
 }) => {
     const [open, setOpen] = useState(false)
     const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -146,7 +147,7 @@ export const HoverFlyout = ({
                     }}
                     onContextMenu={onContextMenu}
                 >
-                    {children}
+                    {children(open)}
                 </div>
             </PopoverAnchor>
             <PopoverContent

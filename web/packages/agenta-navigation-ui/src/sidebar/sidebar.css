@@ -86,7 +86,12 @@
     white-space: nowrap;
     transition: color var(--duration-fast) var(--ease-out);
 }
-.ag-sb-row:is(:hover, :has(:focus-visible), [data-open="true"]) {
+/* A row stays marked while a menu of it is open: its own, or one of a button at its end. */
+.ag-sb-row:is(
+    :hover,
+    :has(:focus-visible, .ag-sb-end button[data-state="open"]),
+    [data-open="true"]
+) {
     color: var(--foreground);
 }
 /* Sessions are what a person looks for: their names are dark, except an archived one. */
@@ -105,8 +110,11 @@
 }
 /* The accent over the opaque selected fill, and on a row whose menu is open: under the pointer
    the gliding fill is there already. */
-.ag-sb-row[data-current="true"]:is(:hover, [data-open="true"]),
-.ag-sb-row[data-open="true"]:not(:hover) {
+.ag-sb-row[data-current="true"]:hover,
+.ag-sb-row:is([data-open="true"], :has(.ag-sb-end button[data-state="open"])):is(
+        [data-current="true"],
+        :not(:hover)
+    ) {
     background-image: linear-gradient(var(--accent), var(--accent));
 }
 
@@ -160,7 +168,12 @@
     opacity: 0;
     transition: opacity var(--duration-fast) var(--ease-out);
 }
-.ag-sb-row:is(:hover, :has(:focus-visible), [data-open="true"]) .ag-sb-reveal {
+.ag-sb-row:is(
+        :hover,
+        :has(:focus-visible, .ag-sb-end button[data-state="open"]),
+        [data-open="true"]
+    )
+    .ag-sb-reveal {
     opacity: 1;
 }
 .ag-sb-mark {
