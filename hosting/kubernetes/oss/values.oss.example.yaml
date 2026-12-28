@@ -410,6 +410,9 @@ supertokens:
 # serviceAccount:
 #   create: false
 #   name: agenta
+#   # One ServiceAccount per workload (agenta-api, agenta-worker-streams, ...).
+#   # Bind your cloud rights to the new names before you turn it on.
+#   perWorkload: true
 
 # ================================================================== #
 # === postgresql — Bitnami subchart (bundled deployment) ===
