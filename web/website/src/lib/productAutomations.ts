@@ -1,7 +1,7 @@
 // Content of the AI automations product page (/product/automations).
 
 export const START_FREE = "https://cloud.agenta.ai/";
-export const DOCS = "https://docs.agenta.ai/";
+export const DOCS = "https://agenta.ai/docs/";
 
 /* ── hero: the three stages of an automation ──────────────────── */
 

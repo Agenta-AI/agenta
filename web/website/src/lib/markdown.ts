@@ -11,7 +11,7 @@ const MACHINE_READABLE = [
   { label: "Sitemap", href: `${SITE_URL}/sitemap-index.xml` },
   { label: "llms.txt", href: `${SITE_URL}/llms.txt` },
   { label: "OpenAPI specification", href: `${SITE_URL}/openapi.json` },
-  { label: "Documentation", href: "https://docs.agenta.ai" },
+  { label: "Documentation", href: "https://agenta.ai/docs/" },
 ];
 
 export interface MarkdownPage {

@@ -46,7 +46,7 @@ const { badge, title, subtitle, steps } = Astro.props;
         <div class="pp-hero-acts" style="display:flex;flex-wrap:wrap;justify-content:center;gap:12px;">
           <slot name="actions">
             <Button variant="primary" href="https://cloud.agenta.ai/">Try for free</Button>
-            <Button variant="outline" href="https://docs.agenta.ai/" external>Read the docs</Button>
+            <Button variant="outline" href="https://agenta.ai/docs/" external>Read the docs</Button>
           </slot>
         </div>
         <slot name="demo">{steps && <HeroTour client:idle steps={steps} />}</slot>

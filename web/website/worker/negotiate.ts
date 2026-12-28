@@ -173,7 +173,7 @@ const RECOVERY = {
   sitemap: `${SITE}/sitemap-index.xml`,
   llms_txt: `${SITE}/llms.txt`,
   openapi: `${SITE}/openapi.json`,
-  docs: "https://docs.agenta.ai",
+  docs: "https://agenta.ai/docs/",
 };
 
 /** Short markdown body for a 404, pointing agents at the machine-readable map. */
