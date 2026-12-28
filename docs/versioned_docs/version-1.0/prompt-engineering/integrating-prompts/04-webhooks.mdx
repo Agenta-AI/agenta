@@ -450,7 +450,7 @@ A `3xx` or `4xx` response is final. Agenta records the delivery as failed and do
 
 Each new try uses the current settings of the webhook. If you change the URL while a delivery waits, the next try goes to the new URL. If you stop or delete the webhook, Agenta does not send the delivery.
 
-The delivery record in the API has the status `retrying` between tries. It changes to `success` or `failed` at the end, or to `skipped` if you stop the webhook while a delivery waits.
+The delivery record in the API has the status `retrying` between tries. It changes to `success` or `failed` at the end, or to `skipped` if you stop the webhook, or remove the event type from it, while a delivery waits.
 
 ### Duplicate deliveries
 

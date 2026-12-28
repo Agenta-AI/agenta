@@ -30,7 +30,7 @@ One delivery record exists per (subscription, event) pair. It says `retrying` wh
 
 ## Reliability
 - Queueing is delegated to TaskIQ. Retries are planned by the worker, see [README.md](README.md#retry-semantics).
-- DB does not store retry-attempt counters. The number of the try is in the message label `_taskiq_retry_count`.
+- DB does not store retry-attempt counters. The message label `_taskiq_retry_count` counts the tries after the first request.
 
 ## Security
 - Secrets are stored in the Vault/Secrets subsystem.

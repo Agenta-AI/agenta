@@ -32,11 +32,11 @@ The task gets a function that plans the next try, or none on the last try. It wr
 
 ### D4. The same try gives the same entry while it waits
 
-The entry has the task id `<delivery id>:<try>`, so a try that is planned twice waits once. When a worker stops after the entry moved and before the acknowledgement, the event can be sent more than six times. The receiver detects this with the `Idempotency-Key`. A lasting marker for each try is not worth its state for this short window.
+The entry has the task id `<delivery id>:<retry count>`, so a try that is planned twice waits once. When a worker stops after the entry moved and before the acknowledgement, the event can be sent more than six times. The receiver detects this with the `Idempotency-Key`. A lasting marker for each try is not worth its state for this short window.
 
 ### D5. The label keeps its name
 
-`_taskiq_retry_count` stays, so workers of the release before read the try number during a deploy or a rollback.
+`_taskiq_retry_count` stays, so workers of the release before read the retry count during a deploy or a rollback.
 
 ## Risks / Trade-offs
 
@@ -49,3 +49,5 @@ The entry has the task id `<delivery id>:<try>`, so a try that is planned twice 
 ## Migration
 
 None. Deliveries that failed before the deploy are not sent again.
+
+While workers of two releases run, or after a rollback, an older worker can take a new try. It sends the request, but it plans no more tries, and the record stays at `retrying` when that request fails. This lasts only while older workers run, and before this change the event was lost after the first request. A second queue for the new tries is not worth it.

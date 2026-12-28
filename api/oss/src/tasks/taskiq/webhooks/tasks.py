@@ -12,6 +12,7 @@ Outcome of a try:
   - 2xx                   → "success"
   - 1xx / 3xx / 4xx       → "failed", no new try (the receiver understood)
   - refused address       → "failed", no new try
+  - stopped, or the event type was removed → "skipped", nothing is sent
   - secret not readable   → "failed", or as an error when it is temporary
   - 5xx / timeout / error → "retrying" and a new try later, or "failed" on the last try
 """

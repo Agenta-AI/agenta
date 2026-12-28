@@ -43,7 +43,7 @@ No secret identifiers or secret values are sent to webhook receivers.
 - TaskIQ does not retry these tasks. The worker plans each new try itself (`tasks/taskiq/webhooks/retries.py`).
 - A new try waits in the Redis sorted set `queues:webhooks:retries` until it is due. A webhook worker then moves it to the queue as a `webhooks.deliver_event` message.
 - The waits are `WEBHOOK_RETRY_DELAYS`: 10 seconds, 1 minute, 5 minutes, 30 minutes, 2 hours.
-- The label `_taskiq_retry_count` holds the number of the try.
+- The label `_taskiq_retry_count` counts the tries after the first request.
 - **2xx**: the record says `success`.
 - **1xx / 3xx / 4xx** and a refused address: the record says `failed`, no new try.
 - **5xx / timeout / error**: the record says `retrying`, or `failed` on the last try.
