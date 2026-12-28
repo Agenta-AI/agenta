@@ -849,6 +849,23 @@ async def test_a_store_error_carries_no_key():
     assert "key-of-" not in str(raised_write.value)
 
 
+async def test_the_key_is_read_from_the_vault_for_each_call():
+    """No process keeps the open key, so a vault that fails stops the next call too."""
+    from oss.src.core.secrets.types import SecretStorageError
+
+    projects, vault = _projects(FakeComposio(), per_organization=True)
+    vault.put(organization_id=ORG_A, provider_project_id="pr_a", api_key="key-a")
+    scope = ProviderScope(organization_id=ORG_A)
+    assert (await projects.credentials(scope=scope)).api_key == "key-a"
+
+    async def _fails(*, organization_id, kind):
+        raise SecretStorageError()
+
+    vault.get_platform_secret = _fails
+    with pytest.raises(ComposioProjectSetupError):
+        await projects.credentials(scope=scope)
+
+
 async def test_a_warm_mcp_session_is_checked_again_before_it_is_used(refusals):
     """Same organization, same connection: a session in the cache is still refused once
     the connection's project no longer belongs to the organization."""
@@ -2510,6 +2527,23 @@ async def test_a_change_that_ends_after_a_stop_does_not_undo_it(
         assert (status["trigger_id"], status["enabled"]) == ("ti_old", False)
 
 
+async def test_a_save_that_only_starts_does_not_undo_a_stop(automation):
+    from oss.src.core.triggers.exceptions import SubscriptionBusyError
+
+    paused = automation.stored.model_copy(deep=True)
+    paused.provider_account_id = "ca_new"
+    paused.flags.is_active = False
+    automation.dao.fetch_subscription.return_value = paused
+    automation.dao.edit_subscription.side_effect = SubscriptionBusyError()
+
+    with pytest.raises(SubscriptionBusyError):
+        await _save_unchanged(automation)
+
+    automation.adapter.create_subscription.assert_not_awaited()
+    calls = automation.adapter.set_subscription_status.await_args_list
+    assert [call.kwargs["enabled"] for call in calls] == [True, False]
+
+
 @pytest.mark.parametrize(
     "url, public",
     [
@@ -2573,6 +2607,11 @@ async def test_a_webhook_at_another_address_refuses_a_setup_and_verifies_events(
         await resolver.resolve(organization_id=ORG_A, for_setup=True)
     # An event that arrives through the older address is still verified.
     assert await resolver.resolve(organization_id=ORG_A) == "whsec"
+
+    # Composio names no address, so nobody knows where the events go.
+    ensure.return_value = _at(None)
+    with pytest.raises(WebhookAddressError):
+        await resolver.resolve(organization_id=ORG_A, for_setup=True)
 
     ensure.return_value = _at(f"{base}{ORG_A}/")
     assert await resolver.resolve(organization_id=ORG_A, for_setup=True) == "whsec"

@@ -1705,14 +1705,20 @@ class TriggersService:
                 )
 
             # The target agent follows the edited references.
-            return await self.dao.edit_subscription(
-                project_id=project_id,
-                user_id=user_id,
-                subscription=subscription,
-                artifact_id=artifact_id,
-                principal=principal,
-                unless_stopped_since=existing,
-            )
+            try:
+                return await self.dao.edit_subscription(
+                    project_id=project_id,
+                    user_id=user_id,
+                    subscription=subscription,
+                    artifact_id=artifact_id,
+                    principal=principal,
+                    unless_stopped_since=existing,
+                )
+            except SubscriptionBusyError:
+                await self._disable_stopped_trigger(
+                    project_id=project_id, subscription=existing
+                )
+                raise
 
         if target_changed:
             # The upsert would return another subscription's ti_* for its

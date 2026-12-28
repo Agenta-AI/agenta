@@ -42,13 +42,11 @@ if TYPE_CHECKING:
 log = get_module_logger(__name__)
 
 _ORGANIZATION_ENTITY_PREFIX = "org:"
-_RECORD_TTL_SECONDS = 300.0
-# Only stored projects are cached, so the cache holds at most one entry per organization
-# that has a project. The bound is a guard, not an expected size.
-_CACHE_MAX_ENTRIES = 10_000
 # After a failed creation, calls of the organization are refused this long without a
 # lock or a call to Composio.
 _CREATE_RETRY_SECONDS = 30.0
+# A guard on the memory for these refusals, not an expected size.
+_CREATE_RETRY_MAX_ENTRIES = 10_000
 # The whole creation call, connect retries included. Below the vault's lock wait.
 _CREATE_DEADLINE_SECONDS = 45.0
 # Each creation holds a database connection while Composio answers.
@@ -197,7 +195,6 @@ class ComposioProjects:
         self._vault = vault
         self._project_organization = project_organization
         self._organization_client = organization_client
-        self._cache: Dict[UUID, Tuple[ComposioProject, float]] = {}
         self._creations: Dict[UUID, "asyncio.Task[ComposioProject]"] = {}
         self._create_retry_at: Dict[UUID, float] = {}
         self._creation_slots = asyncio.Semaphore(_MAX_PARALLEL_CREATIONS)
@@ -209,7 +206,6 @@ class ComposioProjects:
     async def close(self) -> None:
         # A creation in progress ends first, so its key is stored.
         await asyncio.gather(*self._creations.values(), return_exceptions=True)
-        self._cache.clear()
         if self._organization_client is not None:
             await self._organization_client.close()
 
@@ -248,13 +244,6 @@ class ComposioProjects:
                     project is None
                     or project.provider_project_id != scope.provider_project_id
                 ):
-                    project = await self.project(
-                        organization_id=organization_id, fresh=True
-                    )
-                if (
-                    project is None
-                    or project.provider_project_id != scope.provider_project_id
-                ):
                     self._refuse(
                         organization_id=organization_id,
                         reason="the connection's Composio project is not this organization's",
@@ -276,17 +265,11 @@ class ComposioProjects:
             return self._shared()
         return self._project_credentials(project)
 
-    async def project(
-        self, *, organization_id: UUID, fresh: bool = False
-    ) -> Optional[ComposioProject]:
-        """The organization's own project, or None when it has none."""
+    async def project(self, *, organization_id: UUID) -> Optional[ComposioProject]:
+        """The organization's own project, or None when it has none. Read from the vault
+        each time: no process keeps the open key."""
         if self._vault is None:
             return None
-        now = time.monotonic()
-        if not fresh:
-            cached = self._cache.get(organization_id)
-            if cached is not None and cached[1] > now:
-                return cached[0]
         try:
             data = await self._vault.get_platform_secret(
                 organization_id=organization_id,
@@ -296,14 +279,9 @@ class ComposioProjects:
             raise ComposioProjectSetupError(
                 "the Composio project store failed"
             ) from None
-        # A missing project is not cached: another pod may make it at any moment.
         if data is None:
             return None
-        project = _project_from_secret(organization_id, data)
-        if len(self._cache) >= _CACHE_MAX_ENTRIES:
-            self._cache.clear()
-        self._cache[organization_id] = (project, now + _RECORD_TTL_SECONDS)
-        return project
+        return _project_from_secret(organization_id, data)
 
     # ------------------------------------------------------------------
     # Checks
@@ -394,7 +372,7 @@ class ComposioProjects:
             def _done(task: "asyncio.Task[ComposioProject]") -> None:
                 self._creations.pop(organization_id, None)
                 if task.cancelled() or task.exception() is not None:
-                    if len(self._create_retry_at) >= _CACHE_MAX_ENTRIES:
+                    if len(self._create_retry_at) >= _CREATE_RETRY_MAX_ENTRIES:
                         self._create_retry_at.clear()
                     self._create_retry_at[organization_id] = (
                         time.monotonic() + _CREATE_RETRY_SECONDS
@@ -457,9 +435,6 @@ class ComposioProjects:
                 ) from None
             raise
         project = _project_from_secret(organization_id, data)
-        if len(self._cache) >= _CACHE_MAX_ENTRIES:
-            self._cache.clear()
-        self._cache[organization_id] = (project, time.monotonic() + _RECORD_TTL_SECONDS)
         log.info(
             "[composio.projects] organization project ready",
             organization_id=str(organization_id),
