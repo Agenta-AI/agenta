@@ -39,7 +39,7 @@ const checkboxVariants = cva([
     // antd disabled: colorBgContainerDisabled bg + colorBorder border, not-allowed (wins over checked).
     "disabled:cursor-not-allowed disabled:bg-secondary disabled:border-border",
     // Disabled and checked: the dark box at 50%.
-    "disabled:data-[state=checked]:border-foreground disabled:data-[state=checked]:bg-foreground disabled:data-[state=checked]:opacity-50",
+    "disabled:data-[state=checked]:border-transparent disabled:data-[state=checked]:bg-foreground disabled:data-[state=checked]:opacity-50",
 ])
 
 export interface CheckboxProps extends React.ComponentProps<typeof CheckboxPrimitive.Root> {}
