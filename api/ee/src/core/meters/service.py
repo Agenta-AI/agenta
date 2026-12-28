@@ -128,8 +128,8 @@ class MetersService:
             error_count = 0
             # Meters to bump = flush from dump(). Includes both successfully
             # reported meters AND non-reportable meters (no subscription,
-            # missing customer_id, etc.). Only actual Stripe API failures
-            # are excluded so they get retried on the next run.
+            # missing customer_id, etc.). Only Stripe API failures and meters
+            # whose amount was not saved are excluded, so they get retried.
             meters_to_bump: List[MeterDTO] = []
 
             for idx, meter in enumerate(meters, 1):
@@ -257,6 +257,15 @@ class MetersService:
                                 skipped_count += 1
                                 meters_to_bump.append(meter)
                                 continue
+                            # An earlier run may have sent this amount without recording
+                            # it. Stripe refuses a repeated identifier whatever its
+                            # delta, so the repeat must carry the same amount.
+                            pending = (
+                                meter.reporting is not None
+                                and meter.reporting > meter.synced
+                            )
+                            if pending:
+                                meter.value = meter.reporting
                             delta = max(meter.value - meter.synced, 0)
 
                             if delta == 0:
@@ -265,13 +274,23 @@ class MetersService:
                                 meters_to_bump.append(meter)
                                 continue
 
-                            payload = {"delta": delta, "customer_id": customer_id}
                             event_identifier = (
                                 f"{meter.organization_id}:"
                                 f"{meter.key.value}:"
                                 f"{meter.year}:{meter.month}:"
                                 f"{meter.synced}"
                             )
+
+                            if not pending and not await self.meters_dao.claim(
+                                meter=meter
+                            ):
+                                log.warn(
+                                    f"[report] Skipping meter {meter.organization_id}/{meter.key} - row changed since the dump"
+                                )
+                                skipped_count += 1
+                                continue
+
+                            payload = {"delta": delta, "customer_id": customer_id}
 
                             log.info(
                                 f"[stripe] counter-event attempt: job={job_id} "
@@ -294,7 +313,7 @@ class MetersService:
                                 f"event={event_name} customer={customer_id} identifier={event_identifier}"
                             )
                             log.info(
-                                f"[stripe] reporting: {meter.organization_id} | {(('0' if (meter.month != 0 and meter.month < 10) else '') + str(meter.month)) if meter.month != 0 else '  '}.{meter.year if meter.year else '    '} | {'sync ' if meter.key.value in REPORTS else '     '} | {meter.key}: {meter.value - meter.synced}"
+                                f"[stripe] reporting: {meter.organization_id} | {(('0' if (meter.month != 0 and meter.month < 10) else '') + str(meter.month)) if meter.month != 0 else '  '}.{meter.year if meter.year else '    '} | {'sync ' if meter.key.value in REPORTS else '     '} | {meter.key}: {delta}"
                             )
 
                         except stripe.error.InvalidRequestError as e:
@@ -314,8 +333,8 @@ class MetersService:
                             raise
 
                         except Exception:  # pylint: disable=broad-exception-caught
-                            # Actual Stripe API failure — do NOT bump so it
-                            # gets retried on the next run.
+                            # The Stripe call or the save of the amount failed: do NOT
+                            # bump, so it gets retried.
                             log.error(
                                 f"[report] Error creating meter event for "
                                 f"job={job_id} org={meter.organization_id} key={meter.key} "
@@ -339,7 +358,7 @@ class MetersService:
 
             # Set synced = value for all meters we want to flush from dump().
             # This includes both successfully reported AND non-reportable meters.
-            # Only actual Stripe API failures are excluded (not in meters_to_bump).
+            # Only Stripe API failures and unsaved amounts are excluded (not in meters_to_bump).
             # Keep the dumped `synced` of each row: the bump is a compare-and-set on it,
             # so a row moved, recreated or folded since the dump is not overwritten.
             synced_read = {meter.meter_id: meter.synced for meter in meters_to_bump}
