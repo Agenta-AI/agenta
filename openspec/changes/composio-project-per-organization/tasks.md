@@ -23,8 +23,8 @@
 
 ## 4. Before the setting is turned on in a deployment
 
-- [ ] 4.1 Check with a test project: connect, run a tool, search, one automation event
-- [ ] 4.2 Find the function limits a project key needs there and set them
+- [x] 4.1 Check with a test project: connect, run a tool, search, one automation event
+- [x] 4.2 Find the function limits a project key needs there and set them
 - [ ] 4.3 Check the limit by outbound address on staging
 - [x] 4.4 Add the settings to the Helm chart, for the API workload only
 - [ ] 4.5 Choose a quiet moment for the switch

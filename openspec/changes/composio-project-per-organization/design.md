@@ -5,13 +5,13 @@
 1. The project key goes into the vault, as a kind that an agent cannot read. No separate table.
 2. Old connections are not migrated. They are swapped and show "Needs reconnect".
 3. One shared key may read the tool catalog.
-4. Each project key gets limits. The function limits need a live check first (see Open work).
+4. Each project key gets limits. The function limits come from a live check (decision 9).
 
 5. Old connections stop at the first API start with the setting. There is no period in which both work. The operator picks a quiet moment.
 6. Automations stop with their connection and are set up again after the reconnect. Events in between are not run.
 7. The Composio project is made at the first use, a tool search included.
 8. The limit by outbound address stays an optional setting. A hosted deployment uses it after a staging check.
-9. The limit by function waits until a test project shows which functions a key needs, before people use the setting.
+9. A new project key gets only the functions that Agenta calls (`api_key_permissions` in the create call). A test at Composio showed that search, connect, reconnect, delete, tools, automations and MCP work with this list. A key keeps the limits it was made with, so a feature that needs another function also needs new keys for the existing projects.
 10. The way back is to remove the setting and run the statement under "Way back". The old shared project is kept for a time after the switch.
 
 ## Where a call goes
@@ -94,7 +94,3 @@ A code version without the new kind must not run on a database that holds rows o
 - Removal of the accounts that stay in the old shared project. The operator does it at Composio.
 - Removal of an organization's Composio project when the organization is deleted.
 - An orphan project (made at Composio, row not stored): the log names it, and an operator deletes it.
-
-## Open work
-
-- Function limits of a project key (`api_key_permissions`). Composio's documents do not say which presets connect, run, trigger and search need. Check on a test project, then set them in the create call.

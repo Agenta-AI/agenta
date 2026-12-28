@@ -1716,6 +1716,24 @@ async def test_organization_client_sends_allowed_ips_only_when_non_empty():
     ]
 
 
+async def test_a_project_key_gets_only_the_rights_agenta_uses():
+    fake = FakeComposio()
+    client = ComposioOrganizationClient(
+        org_api_key=ORG_KEY, api_url=API, client=fake.client()
+    )
+    await client.create_project(name=project_name(ORG_A))
+    assert json.loads(fake.requests[-1].content)["api_key_permissions"] == [
+        {"preset": "toolkits", "access": "read"},
+        {"preset": "auth_configs", "access": "write"},
+        {"preset": "connected_accounts", "access": "read_write"},
+        {"preset": "tool_execution", "access": "write"},
+        {"preset": "session_management", "access": "write"},
+        {"preset": "session_tool_execution", "access": "write"},
+        {"preset": "triggers", "access": "write"},
+        {"preset": "webhooks", "access": "read_write"},
+    ]
+
+
 def test_needs_reconnect_property_and_tools_usable_message():
     from uuid import uuid4
 

@@ -14,6 +14,7 @@ A deployment uses one Composio project and one Composio key for all of its organ
 - Each call that touches an account, a Composio user or a trigger first passes one check of its organization.
 - Existing connections are swapped, not moved. Composio cannot move an account between projects. When the setting is on, a connection made in the shared project is marked and the app shows "Needs reconnect". The owner uses the existing reconnect action once.
 - When a connection is linked again, its automations are set up again on the new account.
+- A project key can use only the Composio functions that Agenta calls.
 - An optional setting, `COMPOSIO_PROJECT_KEY_ALLOWED_IPS`, limits new project keys to the outbound addresses of the deployment.
 
 ## Capabilities

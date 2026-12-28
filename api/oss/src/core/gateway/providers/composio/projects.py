@@ -52,6 +52,18 @@ _CREATE_DEADLINE_SECONDS = 45.0
 # Each creation holds a database connection while Composio answers.
 _MAX_PARALLEL_CREATIONS = 3
 _CREATION_SLOT_WAIT_SECONDS = 10.0
+# What a project key may do, as tested at Composio. Check this list before a new kind of call
+# uses the key. A key keeps the limits it was made with.
+_PROJECT_KEY_PERMISSIONS = (
+    {"preset": "toolkits", "access": "read"},
+    {"preset": "auth_configs", "access": "write"},
+    {"preset": "connected_accounts", "access": "read_write"},
+    {"preset": "tool_execution", "access": "write"},
+    {"preset": "session_management", "access": "write"},
+    {"preset": "session_tool_execution", "access": "write"},
+    {"preset": "triggers", "access": "write"},
+    {"preset": "webhooks", "access": "read_write"},
+)
 
 
 class ComposioProjectSetupError(Exception):
@@ -142,7 +154,11 @@ class ComposioOrganizationClient:
                 "[composio.projects] the Composio address is not HTTPS; no project made"
             )
             raise ComposioProjectSetupError("the Composio address is not HTTPS")
-        payload: Dict[str, Any] = {"name": name, "should_create_api_key": True}
+        payload: Dict[str, Any] = {
+            "name": name,
+            "should_create_api_key": True,
+            "api_key_permissions": list(_PROJECT_KEY_PERMISSIONS),
+        }
         if self._project_key_allowed_ips:
             payload["api_key_allowed_ips"] = list(self._project_key_allowed_ips)
         try:
