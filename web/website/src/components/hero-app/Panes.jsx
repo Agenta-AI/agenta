@@ -419,11 +419,11 @@ export function BuilderPane({ a, s, ctxAgent }) {
         <div className="bpempty">
           <div className="nchero">
             <OrbArt />
-            <h1>
+            <h2>
               {ctxAgent
                 ? `What should we change in ${ctxAgent.name}?`
                 : "What should we build?"}
-            </h1>
+            </h2>
             <p>
               {ctxAgent
                 ? "I can change it, test it and explain how it works."
