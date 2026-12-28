@@ -4,6 +4,7 @@ import sys
 import click
 
 from entrypoints.memberships_check import run_materialize
+from oss.src.dbs.postgres.secrets.data_keys import check_data_keys
 from oss.src.dbs.postgres.shared.engine import get_transactions_engine
 from oss.src.utils.env import env
 
@@ -74,6 +75,13 @@ async def _materialize_memberships() -> None:
     )
 
 
+async def _check_data_keys() -> None:
+    try:
+        await check_data_keys(workload="alembic")
+    finally:
+        await get_transactions_engine().close()
+
+
 def main() -> None:
     legacy_core_chain_needed = _legacy_core_chain_needed()
 
@@ -100,6 +108,7 @@ def main() -> None:
         if open_source:
             asyncio.run(_materialize_memberships())
         migrate_core_ee()
+    asyncio.run(_check_data_keys())
     migrate_tracing()
     migrate_tracing_oss()
     migrate_tracing_ee()

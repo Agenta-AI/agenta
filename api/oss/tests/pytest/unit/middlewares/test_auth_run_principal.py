@@ -6,6 +6,7 @@ from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
+from fastapi import HTTPException
 from jwt import encode
 from starlette.requests import Request
 from starlette.responses import JSONResponse
@@ -276,8 +277,8 @@ async def test_key_state_is_cached_under_the_stored_hash(monkeypatch, cache):
     from oss.src.core.access.api_keys import (
         API_KEY_STATE_NAMESPACE,
         api_key_state_cache_key,
+        deny_api_key_states,
         hashed_key_of_token,
-        invalidate_api_key_states,
     )
     from oss.src.utils import caching
 
@@ -291,11 +292,14 @@ async def test_key_state_is_cached_under_the_stored_hash(monkeypatch, cache):
     # The old namespace keyed by the raw token is not written any more.
     assert cache.names("verify_apikey_token") == []
 
-    # A key delete clears it: the next request reads the key again.
-    await invalidate_api_key_states(hashed_keys=[hashed])
-    assert name not in cache.store
-    await auth.verify_apikey_token(request=_request(), apikey_token="k.secret")
-    assert len(world.calls) == 2
+    # A key delete replaces it with a refusal: the next request is refused without a
+    # read of the key.
+    await deny_api_key_states(hashed_keys=[hashed])
+    assert cache.store[name] == caching._serialize({"deny": True})
+    with pytest.raises(HTTPException) as refused:
+        await auth.verify_apikey_token(request=_request(), apikey_token="k.secret")
+    assert refused.value.status_code == 401
+    assert len(world.calls) == 1
 
 
 async def test_cached_state_of_an_expired_key_is_refused(monkeypatch, cache):
@@ -333,6 +337,9 @@ async def test_cached_api_key_state_without_principal_is_a_miss(monkeypatch, cac
     await auth.verify_apikey_token(request=again, apikey_token="k.secret")
     assert again.state.principal.id == creator
     assert len(world.calls) == 2
+
+    await auth.verify_apikey_token(request=_request(), apikey_token="k.secret")
+    assert len(world.calls) == 2  # the refreshed entry answers
 
 
 async def test_a_cold_personal_key_request_reuses_the_user_row_for_its_decision(

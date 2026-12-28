@@ -5,6 +5,7 @@ from uuid import UUID
 from oss.src.core.sessions.interactions.dtos import (
     SessionInteraction,
     SessionInteractionCreate,
+    SessionInteractionKind,
     SessionInteractionQuery,
     SessionInteractionTransition,
 )
@@ -61,6 +62,8 @@ class SessionInteractionsDAOInterface(ABC):
         except_turn_id: Optional[str] = None,
         except_tokens: Optional[List[str]] = None,
         only_turn_id: Optional[str] = None,
+        kinds: Optional[List[SessionInteractionKind]] = None,
+        except_carried_into_turn_id: Optional[str] = None,
         transaction: Optional[Any] = None,
     ) -> List[SessionInteraction]: ...
 

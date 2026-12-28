@@ -31,6 +31,7 @@ def test_the_build_kit_keeps_every_tool_it_has_today():
         "list_starters",
         "create_app",
         "validate_template",
+        "export_agent_package",
     )
 
 
@@ -61,8 +62,14 @@ SESSION_TOOLS = {
 }
 
 
+# Offers the agent's users one-tap replies; it helps no one author the agent.
+PERSON_TOOLS = {"suggest_replies"}
+
+
 def test_every_agenta_tool_but_the_session_tools_is_also_a_build_kit_tool():
-    assert set(AGENTA_TOOLS) - SESSION_TOOLS <= set(DEFAULT_BUILD_KIT_OPS)
+    assert set(AGENTA_TOOLS) - SESSION_TOOLS - PERSON_TOOLS <= set(
+        DEFAULT_BUILD_KIT_OPS
+    )
     assert SESSION_TOOLS <= set(AGENTA_TOOLS)
     assert not SESSION_TOOLS & set(DEFAULT_BUILD_KIT_OPS)
 

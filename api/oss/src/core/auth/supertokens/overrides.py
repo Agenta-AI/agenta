@@ -1,10 +1,15 @@
 import asyncio
 import hashlib
+import json
 import time
+from base64 import b64decode
 from typing import Callable, Dict, Any, List, Optional, Union
+from socket import gaierror
+from traceback import extract_tb
 from urllib.parse import urlparse
 
 import httpx
+from fastapi import HTTPException
 
 from oss.src.utils.logging import get_module_logger
 from oss.src.utils.lazy import _load_posthog
@@ -76,6 +81,7 @@ from oss.src.utils.exceptions import (
     TooManyRequestsException,
     UnauthorizedException,
 )
+from oss.src.utils.request_text import INVALID_REQUEST_DETAIL, loggable_text
 from oss.src.utils.validators import is_input_email
 from oss.src.core.auth.helper import (
     email_domain,
@@ -636,12 +642,16 @@ async def _create_account(
     ):
         raise SignupsPausedError()
 
-    log.info("[AUTH] _create_account start", email=auth_info.email, uid=uid)
+    log.info(
+        "[AUTH] _create_account start",
+        email_ref=email_log_ref(auth_info.email),
+        uid=uid,
+    )
     existing_user = await get_user_with_email(email=auth_info.email)
     if existing_user is not None and allow_existing:
         log.info(
             "[AUTH] _create_account skip existing user",
-            email=auth_info.email,
+            email_ref=email_log_ref(auth_info.email),
             uid=uid,
         )
         return False
@@ -691,7 +701,9 @@ async def _create_account(
                 "[AUTH] PostHog signup event capture skipped",
                 reason=str(exc),
             )
-    log.info("[AUTH] _create_account done", email=auth_info.email, uid=uid)
+    log.info(
+        "[AUTH] _create_account done", email_ref=email_log_ref(auth_info.email), uid=uid
+    )
     return True
 
 
@@ -1392,10 +1404,97 @@ def override_passwordless_apis(
     return original_implementation
 
 
+SIGN_IN_FAILED_DETAIL = "Sign-in failed. Please try again."
+_PROVIDER_STEPS = ("exchange_auth_code_for_oauth_tokens", "get_user_info")
+_PROVIDER_UNREACHABLE = (
+    httpx.TimeoutException,
+    httpx.NetworkError,
+    httpx.RemoteProtocolError,
+)
+
+
+def _answer_failed_provider_steps(provider: Provider) -> None:
+    """Answer a failed exchange with the identity provider with a fixed text.
+
+    The provider can refuse the code or the tokens of the request, for example because
+    they expired. SuperTokens then raises a plain exception, and the answer is 400. When
+    the provider cannot be reached, the answer is 502. The log gets the error type and
+    the place in the code, not the message, which can hold a token of the request.
+    SuperTokens builds the provider object for each request.
+    """
+
+    def _wrap(step_name: str):
+        original_step = getattr(provider, step_name)
+
+        async def step(*args, **kwargs):
+            try:
+                return await original_step(*args, **kwargs)
+            except Exception as exc:
+                failed_at = extract_tb(exc.__traceback__)[-1]
+                # The address check of a provider URL wraps a DNS failure in a ValueError.
+                unreachable = isinstance(exc, _PROVIDER_UNREACHABLE) or isinstance(
+                    exc.__cause__, gaierror
+                )
+                log.warning(
+                    "[AUTH] thirdparty sign-in failed at the provider",
+                    provider_id=loggable_text(str(provider.id), 128),
+                    step=step_name,
+                    error_type=type(exc).__name__,
+                    failed_at=f"{failed_at.name}:{failed_at.lineno}",
+                )
+                raise HTTPException(
+                    status_code=502 if unreachable else 400,
+                    detail=SIGN_IN_FAILED_DETAIL,
+                ) from exc
+
+        return step
+
+    for step_name in _PROVIDER_STEPS:
+        setattr(provider, step_name, _wrap(step_name))
+
+
+def _app_origins() -> set:
+    origins = set()
+    for url in (env.agenta.web_url, *env.agenta.app_origins):
+        parsed = urlparse(url)
+        if parsed.scheme and parsed.netloc:
+            origins.add((parsed.scheme.lower(), parsed.netloc.lower()))
+    return origins
+
+
+def _is_apple_redirect_to_the_app(form_post_info: Dict[str, Any]) -> bool:
+    """Whether the `state` of an Apple form post names an origin of this app."""
+    try:
+        state = json.loads(b64decode(form_post_info["state"]).decode("utf-8"))
+        address = state["frontendRedirectURI"]
+        if not (address.isascii() and address.isprintable()):
+            # It goes into a response header.
+            return False
+        parsed = urlparse(address)
+        return (parsed.scheme.lower(), parsed.netloc.lower()) in _app_origins()
+    except (KeyError, TypeError, ValueError, AttributeError, RecursionError):
+        return False
+
+
 def override_thirdparty_apis(
     original_implementation: ThirdPartyAPIInterface,
 ):
     original_sign_in_up = original_implementation.sign_in_up_post
+    original_apple_redirect = original_implementation.apple_redirect_handler_post
+
+    async def apple_redirect_handler_post(
+        form_post_info: Dict[str, Any],
+        api_options: APIOptions,
+        user_context: Dict[str, Any],
+    ):
+        if not _is_apple_redirect_to_the_app(form_post_info):
+            log.info(
+                "[AUTH] sign-in request refused",
+                reason="apple_state_not_for_the_app",
+                client_ip=get_client_ip(api_options.request),
+            )
+            raise HTTPException(status_code=400, detail=INVALID_REQUEST_DETAIL)
+        return await original_apple_redirect(form_post_info, api_options, user_context)
 
     async def thirdparty_sign_in_up_post(
         provider: Provider,
@@ -1436,6 +1535,7 @@ def override_thirdparty_apis(
                 signed_in_session = None
         user_context[_SIGNED_IN_SESSION_KEY] = signed_in_session
 
+        _answer_failed_provider_steps(provider)
         response = await original_sign_in_up(
             provider,
             redirect_uri_info,
@@ -1450,7 +1550,24 @@ def override_thirdparty_apis(
         return response
 
     original_implementation.sign_in_up_post = thirdparty_sign_in_up_post  # type: ignore
+    original_implementation.apple_redirect_handler_post = apple_redirect_handler_post  # type: ignore
+    # Only Apple posts to this route. Without Apple sign-in it answers 404.
+    original_implementation.disable_apple_redirect_handler_post = (
+        not env.identity.apple.enabled
+    )
 
+    return original_implementation
+
+
+def disable_oauth2provider_apis(original_implementation):
+    """Turn off the routes of the SuperTokens OAuth2 provider recipe: they answer 404.
+
+    SuperTokens adds this recipe by itself. The product is not an OAuth2 provider and no
+    client calls the routes.
+    """
+    for name in vars(original_implementation):
+        if name.startswith("disable_"):
+            setattr(original_implementation, name, True)
     return original_implementation
 
 
@@ -1505,6 +1622,7 @@ def override_thirdparty_functions(
                 "[AUTH] SSO sign-in refused for unverified domain",
                 third_party_id=third_party_id,
                 email_domain=email_domain(auth_info.email),
+                email_ref=email_log_ref(auth_info.email),
             )
             return SignInUpNotAllowed("Access Denied.")
 
@@ -1596,6 +1714,7 @@ def override_thirdparty_functions(
                         "[AUTH] Refusing third-party sign-in link to unverified emailpassword account",
                         third_party_id=third_party_id,
                         email_domain=email_domain(auth_info.email),
+                        email_ref=email_log_ref(auth_info.email),
                     )
                     return SignInUpNotAllowed(_EXISTING_ACCOUNT_MESSAGE)
 
@@ -2058,6 +2177,7 @@ def override_emailpassword_functions(
                     log.warning(
                         "[AUTH] Refusing recipe-level emailpassword sign-up for existing user",
                         email_domain=email_domain(auth_info.email),
+                        email_ref=email_log_ref(auth_info.email),
                     )
                     return EmailAlreadyExistsError()
 

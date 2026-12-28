@@ -7,6 +7,7 @@ never raise ``HTTPException`` directly.
 
 import json
 
+from agenta.sdk.utils.header_masking import MaskedHeaderValueError
 from math import isfinite
 from typing import Any, Dict, List, Optional
 
@@ -116,6 +117,48 @@ def _json_safe_echo(value: Any) -> Any:
     if isinstance(value, (str, int, float)):
         return value
     return str(value)
+
+
+class EmbedInWorkflowUriError(Exception):
+    """A save carries a URI that holds an embed or a reference."""
+
+    code = "embed_in_workflow_uri"
+
+    def __init__(self) -> None:
+        self.message = "The URI of a workflow cannot hold an embed."
+        super().__init__(self.message)
+
+    def to_detail(self) -> Dict[str, Any]:
+        """The canonical agent-actionable envelope. See `api/AGENTS.md`."""
+        return {
+            "code": self.code,
+            "message": self.message,
+            "retryable": False,
+            "next_step": "Write the full URI, for example agenta:builtin:chat:v0.",
+        }
+
+
+class AgentNotAnEvaluatorError(Exception):
+    """An evaluator save names an agent, or carries the agent URI.
+
+    An agent's configuration needs `edit_workflows`. The evaluator routes ask for
+    `edit_evaluators`, so they never store one.
+    """
+
+    code = "agent_not_an_evaluator"
+
+    def __init__(self) -> None:
+        self.message = "An agent cannot be saved as an evaluator."
+        super().__init__(self.message)
+
+    def to_detail(self) -> Dict[str, Any]:
+        """The canonical agent-actionable envelope. See `api/AGENTS.md`."""
+        return {
+            "code": self.code,
+            "message": self.message,
+            "retryable": False,
+            "next_step": "Save the agent as a workflow instead.",
+        }
 
 
 class InvalidAgentHarnessError(Exception):
@@ -511,6 +554,16 @@ class WorkflowDetachedStartNeverSent(WorkflowDetachedStartFailed):
     """
 
 
+class WorkflowSandboxRefused(WorkflowDetachedStartNeverSent):
+    """The deployment sandbox policy blocked the invoke before dispatch."""
+
+    def __init__(self):
+        super().__init__(
+            "This cannot run on this deployment. "
+            "Ask your deployment operator to check the sandbox settings."
+        )
+
+
 class WorkflowDetachedStartRejected(WorkflowDetachedStartFailed):
     """The service itself answered the start with a failure: a stamped non-2xx response, or a
     failure as the first record. The stamp proves who answered, not that nothing ran. For an
@@ -631,6 +684,8 @@ _NEVER_DISPATCHED = (
     ParentRunExpired,
     WorkflowServiceUrlMissing,
     WorkflowDetachedStartNeverSent,
+    # Refused in `_prepare_invoke`, before any request is built.
+    MaskedHeaderValueError,
 )
 
 

@@ -1,9 +1,11 @@
+import type {PendingApproval} from "@agenta/chat/model"
 import type {UIMessage} from "ai"
 import {describe, expect, it} from "vitest"
 
 import type {EmbedConversation} from "../../src/features/embed/embedClient"
 import {
     choiceToken,
+    openApproval,
     currentConversation,
     isAwaitingSatisfied,
     sendOutcome,
@@ -44,12 +46,38 @@ describe("the conversation list after a command (D12)", () => {
     })
 })
 
+const gate = (approvalId: string): PendingApproval => ({approvalId, toolName: "bash", input: {}})
+const tokens = ["row-b:approve", "row-b:deny"]
+
+describe("openApproval", () => {
+    it("is the step the open choice names, not the first one", () => {
+        const pending = [gate("a"), gate("b"), gate("c")]
+        expect(openApproval(pending, {approvalId: "b", tokens})?.approvalId).toBe("b")
+    })
+
+    it("is the last step until a choice names one: the server asks about the last", () => {
+        expect(openApproval([gate("a"), gate("b")], null)?.approvalId).toBe("b")
+        expect(openApproval([], null)).toBe(null)
+    })
+})
+
 describe("choiceToken", () => {
-    it("picks the open choice's approve or deny token", () => {
-        const tokens = ["row-1:approve", "row-1:deny"]
-        expect(choiceToken(tokens, true)).toBe("row-1:approve")
-        expect(choiceToken(tokens, false)).toBe("row-1:deny")
-        expect(choiceToken([], true)).toBe(null)
+    it("picks the approve or deny token of the step the choice names", () => {
+        const choice = {approvalId: "b", tokens}
+        const pending = [gate("a"), gate("b")]
+        expect(choiceToken(choice, "b", pending, true)).toBe("row-b:approve")
+        expect(choiceToken(choice, "b", pending, false)).toBe("row-b:deny")
+        expect(choiceToken(null, "b", pending, true)).toBe(null)
+    })
+
+    it("gives no token for another step than the one the choice names", () => {
+        expect(choiceToken({approvalId: "b", tokens}, "a", [gate("a"), gate("b")], true)).toBe(null)
+    })
+
+    it("trusts a choice with no step name only when one step waits", () => {
+        const unnamed = {approvalId: null, tokens}
+        expect(choiceToken(unnamed, "b", [gate("b")], true)).toBe("row-b:approve")
+        expect(choiceToken(unnamed, "b", [gate("a"), gate("b")], true)).toBe(null)
     })
 })
 

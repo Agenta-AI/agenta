@@ -229,7 +229,8 @@ class MockConnectionsService:
         return [
             c
             for c in self._connections
-            if (provider_key is None or c.provider_key.value == provider_key)
+            if (is_active is None or c.is_active == is_active)
+            and (provider_key is None or c.provider_key.value == provider_key)
             and (integration_key is None or c.integration_key == integration_key)
         ]
 
@@ -2923,15 +2924,19 @@ async def test_a_key_connection_to_a_server_that_publishes_oauth_relays_with_the
     asking for consent.
     """
     adapter = MockUpstreamAdapter()
+    scope = _scope()
+    resolved = _resolved_secret()
+    # The caller typed the key, so the caller may name the address it goes to.
+    resolved.secret.value_set_by = scope.user_id
     service = _relay_service(
-        resolver=MockResolver(secret=_resolved_secret()),
+        resolver=MockResolver(secret=resolved),
         adapters={"http": adapter},
     )
     secret_id = uuid4()
 
     created = await service.create_endpoint(
-        scope=_scope(),
-        can_view_secrets=True,
+        scope=scope,
+        can_view_secrets=False,
         project_id=uuid4(),
         user_id=uuid4(),
         endpoint=MCPEndpointCreate(
@@ -2967,6 +2972,7 @@ async def test_the_url_secret_is_the_project_secret_the_relay_would_send():
     from unittest.mock import AsyncMock
 
     secret_id = uuid4()
+    scope = _scope()
     resolver = AsyncMock()
     resolver.resolve.return_value = SimpleNamespace(
         secret=SecretResponseDTO(
@@ -2974,15 +2980,15 @@ async def test_the_url_secret_is_the_project_secret_the_relay_would_send():
             kind=SecretKind.CUSTOM_SECRET,
             data={"secret": {"format": "text", "content": "test-key-one"}},
             header=Header(name="token"),
+            value_set_by=scope.user_id,
         )
     )
-    scope = _scope()
 
     value = await _service(resolver=resolver).probe_secret_value(
         scope=scope,
         secret_id=secret_id,
         url="https://mcp.acme.io/{secret}/mcp",
-        can_view_secrets=True,
+        can_view_secrets=False,
     )
 
     assert value == "test-key-one"
@@ -3239,3 +3245,29 @@ async def test_a_switch_to_oauth_cancels_the_consents_and_retires_every_token():
 
     assert refresher.cancelled == [endpoint.id]
     assert refresher.deleted_sign_ins == [token_slug(endpoint.id)]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("name", ["my-notion", "my notion", "my.notion"])
+async def test_custom_connection_cannot_take_a_brokered_prefix(name):
+    brokered = _connection(is_active=False)
+    service = _service(connections_service=MockConnectionsService([brokered]))
+    caller = dict(
+        scope=_scope(), can_view_secrets=False, project_id=uuid4(), user_id=uuid4()
+    )
+
+    with pytest.raises(MCPConnectionNameTakenError) as error:
+        await service.create_endpoint(**caller, endpoint=_endpoint_create(name=name))
+    assert error.value.conflicting_slug == brokered.slug
+
+    custom = await service.create_endpoint(
+        **caller, endpoint=_endpoint_create(name="personal")
+    )
+    with pytest.raises(MCPConnectionNameTakenError):
+        await service.edit_endpoint(
+            **caller,
+            organization_id=uuid4(),
+            endpoint=MCPEndpointEdit(
+                id=custom.id, name=name, auth_mode=MCPAuthScheme.NONE, data=custom.data
+            ),
+        )

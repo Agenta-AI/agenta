@@ -12,7 +12,6 @@
     "higherPlanRaises": "上位プランでこの上限が引き上げられます。",
     "keyHeadline": "モデルプロバイダーが {{key}} を拒否しました。",
     "keyRemedy": "エージェントの設定でキーを確認してから、もう一度お試しください。",
-    "messageNotSent": "メッセージは送信されませんでした",
     "modelKey": "モデルのキー",
     "openAiProviders": "AIプロバイダーを開く",
     "openProvider": "{{provider}} を開く",
@@ -26,7 +25,6 @@
     "rateRemedy": "しばらく待ってから、もう一度お試しください。",
     "reconnectSubscription": "サブスクリプションを再接続",
     "replaceRejectedKey": "プロバイダーに拒否されたキーを置き換えてください。",
-    "runStopped": "実行が停止しました",
     "seePlans": "プランを見る",
     "signInAgain": "もう一度サインインするか、新しいトークンを貼り付けてください。",
     "topUpAtProvider": "プロバイダーでチャージするか、キーを交換してください。",
@@ -35,5 +33,6 @@
     "updateKey": "キーを更新",
     "upgradeAndKey": "プランをアップグレードするか、自分のプロバイダーキーを追加して続けてください。",
     "upgradeToContinue": "プランをアップグレードして続けてください。",
-    "useOwnKey": "自分のプロバイダーキーを使う"
+    "useOwnKey": "自分のプロバイダーキーを使う",
+    "askOwner": "このプロジェクトのオーナーにキーの確認を依頼してください。"
 }

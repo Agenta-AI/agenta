@@ -117,7 +117,7 @@
     --btn-default-active-bg: #ffffff;
     --btn-text-hover-bg: rgba(36, 36, 36, 0.06);
     --btn-text-active-bg: rgba(36, 36, 36, 0.15);
-    --btn-link: #5e5e08;
+    --btn-link: #1c2c3d;
     --btn-link-hover: #242424;
     --btn-link-active: #1e1c1d;
     --ag-ring: #a3a19f;
@@ -265,9 +265,9 @@
     --btn-default-active-bg: rgba(255, 255, 255, 0.08);
     --btn-text-hover-bg: rgba(255, 255, 255, 0.08);
     --btn-text-active-bg: rgba(255, 255, 255, 0.18);
-    --btn-link: #8ccfff;
-    --btn-link-hover: #b0deff;
-    --btn-link-active: #54b5fa;
+    --btn-link: #f2f25c;
+    --btn-link-hover: #e8e47e;
+    --btn-link-active: #d1d151;
     --ag-ring: rgba(255, 255, 255, 0.45);
     --ag-controlOutline: rgba(255, 255, 255, 0.25);
     --ag-errorOutline: rgba(238, 38, 56, 0.4);

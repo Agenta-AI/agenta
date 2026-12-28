@@ -2,6 +2,7 @@
 import {useEffect, useRef, useState} from "react"
 
 import {richText, useT} from "@agenta/i18n"
+import needsSetupCatalog from "@agenta/i18n/catalogs/entityUi.needsSetup"
 import secretAttachmentCatalog from "@agenta/i18n/catalogs/entityUi.secretAttachment"
 import secretViewsCatalog from "@agenta/i18n/catalogs/entityUi.secretViews"
 import {
@@ -20,6 +21,8 @@ import {ACCOUNT_COPY} from "../../accounts/copy"
 import {OwnerChip} from "../../accounts/OwnerChip"
 import {OwnerField} from "../../accounts/OwnerField"
 import {useProjectName} from "../../accounts/useProjectName"
+import {needsSetupAskText} from "../../DrillInView/SchemaControls/agentTemplate/needsSetupText"
+import {SetupNotice} from "../../DrillInView/SchemaControls/agentTemplate/SetupNotice"
 import {NewSecretButton} from "../../mcpEndpoint/components/NewSecretButton"
 import type {AgentSecretRequestSeed, SecretOwner} from "../agentSecretRules"
 import {SecretCreateFields} from "../SecretCreateFields"
@@ -58,6 +61,7 @@ export function SecretAttachFields({
     agentDirty = false,
     container,
     popupZIndex,
+    onCreateNew,
 }: {
     form: SecretAttachForm
     request?: AgentSecretRequestSeed
@@ -66,22 +70,44 @@ export function SecretAttachFields({
     /** A host panel the select's list stays within. */
     container?: HTMLElement | null
     popupZIndex?: number
+    /** "Create new secret" goes elsewhere (the right pane's form) instead of opening fields here. */
+    onCreateNew?: () => void
 }) {
-    const t = useT(secretAttachmentCatalog, secretViewsCatalog)
+    const t = useT(secretAttachmentCatalog, secretViewsCatalog, needsSetupCatalog)
     const nameRef = useRef<HTMLInputElement>(null)
     const valueRef = useRef<HTMLTextAreaElement>(null)
     const creating = form.choice.kind === "new"
     const projectName = useProjectName(Boolean(form.owners))
     const showDirtyNotice = useHeldTrue(agentDirty, DIRTY_NOTICE_DELAY_MS)
     // A seeded name means the value is the only thing left to type.
-    const focusNewSecretField = () =>
-        (request?.name?.trim() ? valueRef.current : nameRef.current)?.focus()
+    const nameSeeded = Boolean(request?.name?.trim()) || form.setup?.reason === "missing"
+    const focusNewSecretField = () => (nameSeeded ? valueRef.current : nameRef.current)?.focus()
+    const select = (value: string) =>
+        value === NEW_SECRET && onCreateNew ? onCreateNew() : form.select(value)
 
     if (form.skeleton) return <SecretAttachSkeleton {...form.skeleton} />
 
     return (
         // One gap at every width (SIZE-02), as the MCP connect form on the canvas.
         <div className="flex flex-col gap-3">
+            {form.setup ? (
+                <SetupNotice
+                    title={t(
+                        form.setup.reason === "missing"
+                            ? "entityUi.needsSetup.secretMissingTitle"
+                            : "entityUi.needsSetup.secretNotSharedTitle",
+                        {name: form.setup.name},
+                    )}
+                    body={
+                        form.setup.reason === "missing"
+                            ? t("entityUi.needsSetup.secretMissingBody", {
+                                  envVar: form.setup.envVar,
+                              })
+                            : t("entityUi.needsSetup.secretNotSharedBody")
+                    }
+                    ask={needsSetupAskText(form.setup.requirement)}
+                />
+            ) : null}
             {request ? (
                 <p className="m-0 text-meta text-muted-foreground">
                     {richText(t("entityUi.secretAttachment.agentAskedFor", {name: request.name}), {
@@ -100,16 +126,12 @@ export function SecretAttachFields({
                             <NewSecretButton
                                 disabled={form.loading}
                                 // The new Name field takes focus as it mounts.
-                                onClick={() => form.select(NEW_SECRET)}
+                                onClick={() => select(NEW_SECRET)}
                             />
                         ) : undefined
                     }
                 >
-                    <Select
-                        value={form.selected}
-                        onValueChange={form.select}
-                        disabled={form.loading}
-                    >
+                    <Select value={form.selected} onValueChange={select} disabled={form.loading}>
                         <SelectTrigger
                             id={SECRET_FIELD_ID}
                             size="compact"
@@ -184,7 +206,7 @@ export function SecretAttachFields({
                 <>
                     <SecretCreateFields
                         controller={form.createController}
-                        focusValue={!!request?.name?.trim()}
+                        focusValue={nameSeeded}
                         valueTooltip={
                             form.owner === "user"
                                 ? undefined

@@ -16,6 +16,7 @@
     "slugCopied": "Slug copiado",
     "couldNotCopySlug": "No se ha podido copiar el slug",
     "restore": "Restaurar",
+    "exportAgent": "Exportar agente",
     "archiveAgent": "Archivar agente",
     "waitingOnYou_one": "{{count}} pendiente de ti",
     "waitingOnYou_many": "{{count}} pendientes de ti",

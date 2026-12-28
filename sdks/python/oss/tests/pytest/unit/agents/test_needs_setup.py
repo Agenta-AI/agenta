@@ -5,6 +5,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 from typing import Any, List
 
+import httpx
 import pytest
 
 from agenta.sdk.agents.connections import (
@@ -396,7 +397,7 @@ async def test_the_mcp_readiness_check_sends_nothing_without_a_named_mcp_server(
             sent.append(url)
             return SimpleNamespace(status_code=200, json=lambda: {"requirements": []})
 
-    monkeypatch.setattr(platform_requirements.httpx, "AsyncClient", _Client)
+    monkeypatch.setattr(httpx, "AsyncClient", _Client)
     connection = SimpleNamespace(
         base_url=lambda: "https://api.x/api", headers=lambda: {}, timeout=5
     )
@@ -538,7 +539,7 @@ async def test_the_mcp_readiness_check_sends_nothing_for_a_user_server(monkeypat
         def __init__(self, *args, **kwargs):
             sent.append(kwargs)
 
-    monkeypatch.setattr(platform_requirements.httpx, "AsyncClient", _Client)
+    monkeypatch.setattr(httpx, "AsyncClient", _Client)
     servers = parse_mcp_server_configs(_user_agent()["agent"]["mcps"])
     connection = SimpleNamespace(
         base_url=lambda: "https://api.x/api", headers=lambda: {}, timeout=5

@@ -118,7 +118,12 @@ describe("Daytona Secret planning", () => {
     );
   });
 
-  it("rejects reserved credential bindings", () => {
+  it.each([
+    "DAYTONA_API_KEY",
+    "AGENTA_AUTH_KEY",
+    "AGENTA_ADMIN_KEY",
+    "AGENTA_MAINTENANCE_KEY",
+  ])("rejects the reserved credential binding %s", (name) => {
     assert.throws(
       () =>
         buildDaytonaSecretPlan({
@@ -127,12 +132,12 @@ describe("Daytona Secret planning", () => {
             credentials: [
               {
                 ...modelConnection.credentials[0],
-                binding: { kind: "environment", name: "DAYTONA_API_KEY" },
+                binding: { kind: "environment", name },
               },
             ],
           },
         }),
-      /credential binding 'DAYTONA_API_KEY' is reserved/,
+      new RegExp(`credential binding '${name}' is reserved`),
     );
   });
 

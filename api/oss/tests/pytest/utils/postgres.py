@@ -192,20 +192,20 @@ def api_under_test() -> Tuple[str, str]:
     has nothing to report.
     """
     api_url = (os.getenv("AGENTA_API_URL") or "").strip().rstrip("/")
-    auth_key = (os.getenv("AGENTA_AUTH_KEY") or "").strip()
-    if not api_url or not auth_key:
+    admin_key = (os.getenv("AGENTA_ADMIN_KEY") or "").strip()
+    if not api_url or not admin_key:
         raise AssertionError(
             "The integration layer cannot tell which deployment it is testing. "
             "AGENTA_API_URL names the API whose database these cases must run against, and "
-            "AGENTA_AUTH_KEY lets the suite write one row through it to prove the database "
+            "AGENTA_ADMIN_KEY lets the suite write one row through it to prove the database "
             f"is that API's (read {api_url or 'no API URL'} and "
-            f"{'a key' if auth_key else 'no key'}). Both are in the stack's env file; "
+            f"{'a key' if admin_key else 'no key'}). Both are in the stack's env file; "
             "`load-env <env-file>` exports them."
         )
-    return api_url, auth_key
+    return api_url, admin_key
 
 
-def mint_deployment_marker(api_url: str, auth_key: str) -> UUID:
+def mint_deployment_marker(api_url: str, admin_key: str) -> UUID:
     """A row the API under test writes into its own database, and hands back the id of.
 
     Identity, not reachability: an address that opens a connection proves a server is
@@ -223,7 +223,7 @@ def mint_deployment_marker(api_url: str, auth_key: str) -> UUID:
     try:
         response = httpx.post(
             f"{api_url}{_ACCOUNTS_PATH}",
-            headers={"Authorization": f"Access {auth_key}"},
+            headers={"Authorization": f"Access {admin_key}"},
             json={
                 "accounts": {
                     "marker": {
@@ -244,7 +244,7 @@ def mint_deployment_marker(api_url: str, auth_key: str) -> UUID:
     if response.status_code != 200:
         raise AssertionError(
             f"The API under test at {api_url} refused to mint the account that identifies "
-            f"its database: {response.status_code}. AGENTA_AUTH_KEY has to be the key that "
+            f"its database: {response.status_code}. AGENTA_ADMIN_KEY has to be the key that "
             "deployment accepts."
         )
 
@@ -260,7 +260,7 @@ def mint_deployment_marker(api_url: str, auth_key: str) -> UUID:
     return UUID(str(identifier))
 
 
-def remove_deployment_marker(api_url: str, auth_key: str, identifier: UUID) -> None:
+def remove_deployment_marker(api_url: str, admin_key: str, identifier: UUID) -> None:
     """Take the marker account back out, through the same API that created it.
 
     Called whatever the verdict was, including a refusal: the account is in the deployment
@@ -272,7 +272,7 @@ def remove_deployment_marker(api_url: str, auth_key: str, identifier: UUID) -> N
         response = httpx.request(
             "DELETE",
             f"{api_url}{_ACCOUNTS_PATH}",
-            headers={"Authorization": f"Access {auth_key}"},
+            headers={"Authorization": f"Access {admin_key}"},
             json={"accounts": {"marker": {"user": {"id": str(identifier)}}}},
             timeout=_ACCOUNTS_TIMEOUT,
         )
@@ -338,9 +338,9 @@ def _write_verdict(path: Path, verdict: Dict[str, object]) -> None:
     interim.replace(path)
 
 
-def _decide(uri: str, api_url: str, auth_key: str) -> Dict[str, object]:
+def _decide(uri: str, api_url: str, admin_key: str) -> Dict[str, object]:
     """Mint one marker, look for it, take it back out, and say what that proved."""
-    identifier = mint_deployment_marker(api_url, auth_key)
+    identifier = mint_deployment_marker(api_url, admin_key)
 
     detail = ""
     try:
@@ -352,7 +352,7 @@ def _decide(uri: str, api_url: str, auth_key: str) -> Dict[str, object]:
             present = False
             detail = f" Reading it back failed: {failure.__class__.__name__}."
     finally:
-        remove_deployment_marker(api_url, auth_key, identifier)
+        remove_deployment_marker(api_url, admin_key, identifier)
 
     if present:
         return {"confirmed": True}
@@ -372,7 +372,7 @@ def _decide(uri: str, api_url: str, auth_key: str) -> Dict[str, object]:
     }
 
 
-def _verdict_for(uri: str, api_url: str, auth_key: str) -> Dict[str, object]:
+def _verdict_for(uri: str, api_url: str, admin_key: str) -> Dict[str, object]:
     """This run's verdict, decided once however many workers ask for it.
 
     The check writes to the deployment, so it is worth exactly one account per run rather
@@ -406,7 +406,7 @@ def _verdict_for(uri: str, api_url: str, auth_key: str) -> Dict[str, object]:
         try:
             published = _read_verdict(path)
             if published is None:
-                published = _decide(uri, api_url, auth_key)
+                published = _decide(uri, api_url, admin_key)
                 _write_verdict(path, published)
             return published
         finally:
@@ -444,8 +444,8 @@ def confirm_deployment_under_test(uri: str) -> None:
     The API is read from the environment first, so a run that cannot say which deployment it
     is testing ends before anything is written anywhere.
     """
-    api_url, auth_key = api_under_test()
-    verdict = _verdict_for(uri, api_url, auth_key)
+    api_url, admin_key = api_under_test()
+    verdict = _verdict_for(uri, api_url, admin_key)
     if verdict.get("confirmed"):
         return
 

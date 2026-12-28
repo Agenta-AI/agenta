@@ -323,6 +323,220 @@ async def test_prepare_invoke_without_a_session_names_none(prelude):
     assert "run_session_id" not in _claims(credentials)
 
 
+@pytest.mark.parametrize(
+    "allowed,uri,parameters,inline,default_provider,code_runner,refused",
+    [
+        (
+            False,
+            "agent",
+            {"agent": {"sandbox": {"kind": "local"}}},
+            None,
+            "daytona",
+            "local",
+            True,
+        ),
+        (
+            False,
+            "agent",
+            {"agent": {"sandbox": {"kind": "daytona"}}},
+            None,
+            "local",
+            "local",
+            False,
+        ),
+        (
+            False,
+            "agent",
+            {"sandbox": {"kind": "inprocess"}},
+            None,
+            "local",
+            "local",
+            False,
+        ),
+        (
+            False,
+            "agent",
+            {"sandbox": {"kind": "daytona"}},
+            {"agent": {"sandbox": {"kind": "local"}}},
+            "daytona",
+            "local",
+            True,
+        ),
+        (
+            False,
+            "agent",
+            {"sandbox": {"kind": "local"}},
+            {"sandbox": {"kind": "daytona"}},
+            "local",
+            "local",
+            False,
+        ),
+        (False, "agent", {"sandbox": {"kind": "local"}}, {}, "daytona", "local", True),
+        (False, "agent", {}, None, "local", "daytona", True),
+        (False, "agent", {}, None, "daytona", "local", False),
+        (
+            False,
+            "agenta:builtin:auto_custom_code_run:v0",
+            {},
+            None,
+            "daytona",
+            "local",
+            True,
+        ),
+        (False, "agenta:custom:code:v0", {}, None, "local", "Daytona", False),
+        (True, "agent", {}, None, "local", "local", False),
+        (True, "agenta:custom:code:v0", {}, None, "local", "local", False),
+    ],
+)
+async def test_prepare_invoke_sandbox_policy(
+    prelude,
+    monkeypatch,
+    allowed,
+    uri,
+    parameters,
+    default_provider,
+    code_runner,
+    refused,
+    inline,
+):
+    await _check_sandbox_policy(
+        prelude,
+        monkeypatch,
+        allowed,
+        uri,
+        parameters,
+        inline,
+        default_provider,
+        code_runner,
+        refused,
+    )
+
+
+_EMBED = {"@ag.embed": {"@ag.references": {"workflow": {"slug": "config"}}}}
+
+
+@pytest.mark.parametrize(
+    "allowed,uri,url,parameters,refused",
+    [
+        (
+            False,
+            "chat",
+            "http://services/base/agent/v0",
+            {"sandbox": {"kind": "local"}},
+            True,
+        ),
+        (False, "agent", "http://services/base/code/v0", {}, True),
+        (False, None, "http://services/base/auto_custom_code_run/v0", {}, True),
+        (
+            False,
+            "agent",
+            "http://tenant/agent/v0",
+            {"sandbox": {"kind": "local"}},
+            False,
+        ),
+        (False, "agenta:builtin:code:v0", None, {}, True),
+        # The services root picks the handler from the URI.
+        (False, "agenta:custom:code:v0", "http://services/base", {}, True),
+        (
+            False,
+            "agenta:builtin:agent:v0",
+            "http://services/base/",
+            {"sandbox": {"kind": "local"}},
+            True,
+        ),
+        (False, "agenta:builtin:chat:v0", "http://services/base", {}, False),
+        (False, None, "http://services/base", {}, True),
+        (False, "user:custom:mine:v0", "http://services/base", {}, True),
+        (True, None, "http://services/base", {}, False),
+        # A repeated public prefix reaches the same mounts, whatever the URI says.
+        (False, "chat", "http://services/base/services/code/v0", {}, True),
+        (False, "chat", "http://services/base/services/services/code/v0", {}, True),
+        (False, "code", "http://services/base/services/chat/v0", {}, False),
+        (False, "chat", "http://services/base/other/code/v0", {}, True),
+        # Webhook evaluators: the user's own address, and the platform's hook service.
+        (False, "agenta:custom:hook:v0", "http://tenant/hook", {}, False),
+        (False, "agenta:custom:hook:v0", None, {}, False),
+        (False, "agenta:builtin:auto_webhook_test:v0", None, {}, False),
+        (False, "agent", None, _EMBED, True),
+        (False, "agent", None, {"agent": _EMBED}, True),
+        (False, "agent", None, {"agent": {"sandbox": _EMBED}}, True),
+        (False, "agent", None, {"sandbox": {"kind": "@ag.embed[config]"}}, True),
+        (
+            False,
+            "chat",
+            "http://services/base/agent/v0",
+            {"sandbox": {"kind": "daytona"}},
+            False,
+        ),
+        (False, "agent", None, {"skills": [_EMBED]}, False),
+        (True, "chat", "http://services/base/agent/v0", {"sandbox": _EMBED}, False),
+    ],
+)
+async def test_prepare_invoke_sandbox_target(
+    prelude, monkeypatch, allowed, uri, url, parameters, refused
+):
+    await _check_sandbox_policy(
+        prelude,
+        monkeypatch,
+        allowed,
+        uri,
+        {},
+        parameters,
+        "daytona",
+        "local",
+        refused,
+        url,
+    )
+
+
+async def _check_sandbox_policy(
+    prelude,
+    monkeypatch,
+    allowed,
+    uri,
+    parameters,
+    inline,
+    default_provider,
+    code_runner,
+    refused,
+    url=None,
+):
+    env = workflows_service_module.env
+    monkeypatch.setattr(env.agenta, "services_url", "http://services/base")
+    monkeypatch.setattr(env.agenta, "unsandboxed_code_allowed", allowed)
+    monkeypatch.setattr(env.runner, "default_sandbox_provider", default_provider)
+    monkeypatch.setattr(env.agenta.services.code, "sandbox_runner", code_runner)
+    sign = AsyncMock(return_value="token")
+    monkeypatch.setattr(workflows_service_module, "sign_secret_token", sign)
+    prelude.service._get_revision_data = lambda request: SimpleNamespace(
+        uri=uri, parameters=parameters, url=url
+    )
+    envelope = make_envelope(
+        project_id=prelude.project_id, organization_id=prelude.organization_id
+    )
+    invoke = prelude.service._prepare_invoke(
+        project_id=prelude.project_id,
+        user_id=envelope.authority.principal.id,
+        request=SimpleNamespace(
+            session_id=None,
+            meta={},
+            data=SimpleNamespace(revision=None, parameters=inline),
+        ),
+        envelope=envelope,
+    )
+    if refused:
+        with pytest.raises(workflows_service_module.WorkflowSandboxRefused) as error:
+            await invoke
+        assert str(error.value) == (
+            "This cannot run on this deployment. "
+            "Ask your deployment operator to check the sandbox settings."
+        )
+        sign.assert_not_awaited()
+    else:
+        credentials, _ = await invoke
+        assert credentials == "Secret token"
+
+
 async def test_prepare_invoke_starts_a_run_credential_deadline(prelude):
     envelope = make_envelope(
         project_id=prelude.project_id, organization_id=prelude.organization_id

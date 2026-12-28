@@ -45,6 +45,10 @@ BASE_ARGS = [
     "--set",
     "agenta.authKey=test-auth-key",
     "--set",
+    "agenta.adminKey=test-admin-key-0123456789abcdef0123",  # gitleaks:allow
+    "--set",
+    "agenta.maintenanceKey=test-maintenance-key-0123456789abcdef",  # gitleaks:allow
+    "--set",
     "agenta.cryptKey=test-crypt-key",
     "--set",
     "agenta.servicesInternalKey=test-services-internal-key",
@@ -129,6 +133,8 @@ def render_notes(extra_args: list[str]) -> str:
 EXISTING_SECRET_ARGS = [
     "--set",
     "secrets.existingSecret=my-secret",
+    "--set",
+    "secrets.existingAdminKeySecret=my-agenta-admin-key",
     "--set",
     "global.postgresql.auth.existingSecret=my-secret",
 ]

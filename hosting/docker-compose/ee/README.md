@@ -61,6 +61,8 @@ Open `.env.ee.gh` and set the required values:
 ```bash
 AGENTA_LICENSE=ee
 AGENTA_AUTH_KEY=<generate with: openssl rand -hex 32>
+AGENTA_ADMIN_KEY=<generate with: openssl rand -hex 32>
+AGENTA_MAINTENANCE_KEY=<generate with: openssl rand -hex 32>
 AGENTA_CRYPT_KEY=<generate with: openssl rand -hex 32>
 AGENTA_SERVICES_INTERNAL_KEY=<generate with: openssl rand -hex 32>
 SUPERTOKENS_API_KEY=<generate with: openssl rand -hex 32>
@@ -175,6 +177,8 @@ cp hosting/docker-compose/ee/env.ee.gh.example hosting/docker-compose/ee/.env.ee
 |----------|-------------|
 | `AGENTA_LICENSE` | Must be `ee`. |
 | `AGENTA_AUTH_KEY` | Secret for internal service authentication. Generate with `openssl rand -hex 32`. |
+| `AGENTA_ADMIN_KEY` | Key of the admin routes on the API's private port (8001, not published). Only the `api` container gets it. Generate with `openssl rand -hex 32`; do not reuse another key. |
+| `AGENTA_MAINTENANCE_KEY` | Key of the routes of the scheduled jobs on the API's private port. The `api` and `cron` containers get it. Generate with `openssl rand -hex 32`; do not reuse another key. |
 | `AGENTA_CRYPT_KEY` | Encryption key for sensitive data at rest. Generate with `openssl rand -hex 32`. |
 | `AGENTA_SERVICES_INTERNAL_KEY` | Proves the Services container is the platform runtime, so a run can read write-only secret values. Set the same value on the API and the Services container; no fallback to `AGENTA_AUTH_KEY`. Generate with `openssl rand -hex 32`. |
 | `SUPERTOKENS_API_KEY` | Key for the SuperTokens core. The core gets the same value as `API_KEYS` and refuses calls without it. Docker Compose refuses to start while it is unset or empty. Generate with `openssl rand -hex 32`. |
@@ -195,6 +199,7 @@ Most optional variables can be left empty. A few are worth calling out:
 
 | Variable | Description |
 |----------|-------------|
+| `AGENTA_SERVICES_INTERNAL_URL` | Address at which the API and the workers call the services container (default: `http://services:8080`). Set it when the services container runs outside this stack. |
 | `AGENTA_SERVICES_ALLOWED_ORIGINS` | Comma-separated web origins that may call the services API. Set this when the development web app runs on a different origin from `AGENTA_SERVICES_URL`, for example `http://localhost:3000,http://192.0.2.10:8680`. Recreate the `services` container after changing it. |
 
 The example file lists all variables with descriptions, grouped by category.

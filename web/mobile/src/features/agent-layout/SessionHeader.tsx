@@ -1,5 +1,6 @@
 import {useCallback, useState, type ReactNode} from "react"
 
+import {AgentMark} from "@agenta/chat/dock"
 import {useT} from "@agenta/i18n"
 import agentLayoutHeaderCatalog from "@agenta/i18n/catalogs/agentLayout.header"
 import chatMobileScreenCatalog from "@agenta/i18n/catalogs/chat.mobileScreen"
@@ -27,9 +28,11 @@ import {NavDrawer} from "../nav/NavDrawer"
 import {AgentMenu, type AgentMenuEntry} from "./AgentMenu"
 import {useAgentPanel} from "./agentPanelContext"
 import type {PanelContent} from "./agentPanelState"
+import {BackToCallingSession} from "./BackToCallingSession"
 import {MoreSheet} from "./MoreSheet"
 import {SessionMenu} from "./SessionMenu"
 import {useAgentSessionOrder} from "./useAgentSessionOrder"
+import {useCallingSession} from "./useCallingSession"
 
 /** The header's icon buttons: the kit's `icon-sm`, the same size as the other header controls. */
 const HEADER_ICON_CLASS = "shrink-0 text-muted-foreground"
@@ -45,8 +48,6 @@ interface SessionHeaderProps {
     onUpdate: (revisionId: string) => void
     autoUpdate: boolean
     agentHidden: boolean
-    /** False when the reader may not send here: no Export agent (it sends a request). */
-    canSend: boolean
     workspaceId: string
     projectId: string
 }
@@ -62,7 +63,6 @@ export const SessionHeader = ({
     onUpdate,
     autoUpdate,
     agentHidden,
-    canSend,
     workspaceId,
     projectId,
 }: SessionHeaderProps) => {
@@ -78,6 +78,7 @@ export const SessionHeader = ({
         tScreen("chat.mobileScreen.agent")
     const heldCommit = useAtomValue(heldCommitAtomFamily(sessionId))
     const session = useSessionHeader(projectId, sessionId)
+    const calling = useCallingSession(projectId, session.data)
     // The agent's session order: archiving the open session moves to the next one.
     const sessionOrder = useAgentSessionOrder(agentId, sessionId)
     const showAgentActions = Boolean(agentId) && !agentHidden
@@ -163,6 +164,7 @@ export const SessionHeader = ({
         const moreLabel = tControls("ui.controls.moreActions")
         const moreButton = (
             <Button
+                id="agent-panel-more"
                 variant="ghost"
                 size="icon-sm"
                 aria-label={moreLabel}
@@ -179,6 +181,10 @@ export const SessionHeader = ({
                 <PageTitle title={session.data?.name} />
                 {shortcuts}
                 <NavDrawer workspaceId={workspaceId} projectId={projectId} />
+                <BackToCallingSession calling={calling} base={base} iconOnly />
+                {calling.kind === "session" ? (
+                    <AgentMark workflowId={agentId ?? undefined} size={20} />
+                ) : null}
                 {agentHidden ? (
                     <LockSimpleIcon
                         size={14}
@@ -215,8 +221,6 @@ export const SessionHeader = ({
                         phone
                         agentId={agentId}
                         name={name}
-                        sessionId={sessionId}
-                        canSend={canSend && Boolean(entityId)}
                         projectId={projectId}
                         base={base}
                         phoneTrigger={moreButton}
@@ -237,6 +241,7 @@ export const SessionHeader = ({
             <PageTitle title={session.data?.name} />
             {shortcuts}
             <NavDrawer workspaceId={workspaceId} projectId={projectId} />
+            <BackToCallingSession calling={calling} base={base} />
             {agentHidden ? (
                 <span className="flex min-w-0 items-center gap-1.5 text-label">
                     <LockSimpleIcon size={14} aria-hidden className="shrink-0" />
@@ -245,14 +250,7 @@ export const SessionHeader = ({
             ) : agentId ? (
                 // shrink-[4]: the agent name gives way first; no gap, the name button's 8px padding spaces it from the tile.
                 <div className="flex min-w-24 shrink-[4] items-center overflow-hidden">
-                    <AgentMenu
-                        agentId={agentId}
-                        name={name}
-                        sessionId={sessionId}
-                        canSend={canSend && Boolean(entityId)}
-                        projectId={projectId}
-                        base={base}
-                    />
+                    <AgentMenu agentId={agentId} name={name} projectId={projectId} base={base} />
                 </div>
             ) : (
                 <span className="truncate text-label">{name}</span>

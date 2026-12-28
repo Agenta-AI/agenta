@@ -19,6 +19,11 @@ AGENTA_AUTH_KEY="${AGENTA_AUTH_KEY:-}"
 AGENTA_CRYPT_KEY="${AGENTA_CRYPT_KEY:-}"
 AGENTA_SERVICES_INTERNAL_KEY="${AGENTA_SERVICES_INTERNAL_KEY:-}"
 AGENTA_RUNNER_TOKEN="${AGENTA_RUNNER_TOKEN:-}"
+# The keys of the API's admin and maintenance routes. Only the api service gets them.
+# resolve_private_port_keys keeps the values the environment has and creates new ones
+# for a fresh environment.
+AGENTA_ADMIN_KEY="${AGENTA_ADMIN_KEY:-}"
+AGENTA_MAINTENANCE_KEY="${AGENTA_MAINTENANCE_KEY:-}"
 POSTGRES_PASSWORD="${POSTGRES_PASSWORD:-}"
 AGENTA_STORE_ACCESS_KEY="${AGENTA_STORE_ACCESS_KEY:-}"
 AGENTA_STORE_SECRET_KEY="${AGENTA_STORE_SECRET_KEY:-}"
@@ -105,6 +110,20 @@ resolve_supertokens_api_key() {
 
     SUPERTOKENS_API_KEY="$(_store_variable_from_json "$API_VARIABLES_JSON" SUPERTOKENS_API_KEY)"
     SUPERTOKENS_API_KEY="${SUPERTOKENS_API_KEY:-$(openssl rand -hex 32)}"
+}
+
+# An explicit operator value wins; otherwise keep the API service's current value, or
+# create one for a new project.
+resolve_private_port_keys() {
+    if [ -z "$AGENTA_ADMIN_KEY" ]; then
+        AGENTA_ADMIN_KEY="$(_store_variable_from_json "$API_VARIABLES_JSON" AGENTA_ADMIN_KEY)"
+    fi
+    if [ -z "$AGENTA_MAINTENANCE_KEY" ]; then
+        AGENTA_MAINTENANCE_KEY="$(_store_variable_from_json "$API_VARIABLES_JSON" AGENTA_MAINTENANCE_KEY)"
+    fi
+
+    AGENTA_ADMIN_KEY="${AGENTA_ADMIN_KEY:-$(openssl rand -hex 32)}"
+    AGENTA_MAINTENANCE_KEY="${AGENTA_MAINTENANCE_KEY:-$(openssl rand -hex 32)}"
 }
 
 require_cmd() {
@@ -217,13 +236,9 @@ _cli_set_vars() {
 
 # _vars_to_json KEY=VALUE ... -> {"KEY":"VALUE",...}  (split on the first '=')
 _vars_to_json() {
-    local json='{}' kv key val
-    for kv in "$@"; do
-        key="${kv%%=*}"
-        val="${kv#*=}"
-        json="$(jq -c --arg k "$key" --arg v "$val" '. + {($k): $v}' <<<"$json")"
-    done
-    printf '%s' "$json"
+    # Through standard input: other processes can read the arguments of a command.
+    printf '%s\0' "$@" \
+        | jq -Rsc 'split("\u0000")[:-1] | map(index("=") as $i | {(.[:$i]): .[$i + 1:]}) | add // {}'
 }
 
 # upsert_service_vars <service> KEY=VALUE ...
@@ -260,13 +275,12 @@ upsert_service_vars() {
     # future default change silently wiping earlier variables.)
     local vars_json payload
     vars_json="$(_vars_to_json "$@")"
-    payload="$(jq -nc \
+    payload="$(jq -c \
         --arg p "$RAILWAY_PROJECT_ID" \
         --arg e "$RAILWAY_ENVIRONMENT_ID" \
         --arg s "$svc_id" \
-        --argjson vars "$vars_json" \
         '{query: "mutation($input: VariableCollectionUpsertInput!){ variableCollectionUpsert(input: $input) }",
-          variables: {input: {projectId: $p, environmentId: $e, serviceId: $s, skipDeploys: true, replace: false, variables: $vars}}}')"
+          variables: {input: {projectId: $p, environmentId: $e, serviceId: $s, skipDeploys: true, replace: false, variables: .}}}' <<<"$vars_json")"
 
     _railway_graphql "$payload" >/dev/null
 }
@@ -321,6 +335,33 @@ remove_required_vars() {
         echo "$service still has ${left[*]}. Remove them from $service in Railway, then run this again." >&2
         return 1
     fi
+}
+
+# cron needs only what template.json gives it. Every other name that the template knows,
+# for any service, goes, and so do the names that only an older release gave to cron. A
+# name that is in neither is the operator's own: it stays, and a line on stderr names it.
+# The settings of Railway itself (RAILWAY_*) stay too, but not its two tokens.
+remove_unread_cron_vars() {
+    local template names own cron_vars
+    template="$(dirname "${BASH_SOURCE[0]}")/../template/template.json"
+    names="$(railway_call variable list --json --service cron --environment "$ENV_NAME" \
+        | jq -c --slurpfile template "$template" '
+            $template[0].services as $services
+            | ["RAILWAY_API_TOKEN", "RAILWAY_TOKEN"] as $tokens
+            | ([$services[] | ((.variables // {} | keys) + (.optionalVariables // []))[]]
+               + ["ALEMBIC_CFG_PATH_CORE", "ALEMBIC_CFG_PATH_TRACING", "AGENTA_LICENSE_KEY",
+                  "AGENTA_TELEMETRY_ENABLED"] + $tokens) as $known
+            | [keys[] | select((startswith("RAILWAY_") | not) or IN($tokens[]))]
+              - ($services.cron.variables | keys)
+            | {own: (. - $known)} + {remove: (. - (. - $known))}')" || return 1
+    own="$(jq -r '.own | join(" ")' <<<"$names")"
+    if [ -n "$own" ]; then
+        printf 'cron has settings that the Railway template of Agenta does not know: %s\n' "$own" >&2
+        printf 'cron does not need them. If one of them is a key or a password, remove it from cron in Railway.\n' >&2
+    fi
+    cron_vars="$(jq -r '.remove[]' <<<"$names")"
+    # shellcheck disable=SC2086
+    [ -z "$cron_vars" ] || remove_required_vars cron $cron_vars
 }
 
 unset_vars() {
@@ -413,8 +454,26 @@ require_configured_keys() {
     fi
 }
 
+# The API, the queue worker and the runner refuse to start when the default sandbox provider is not
+# in the enabled list. Stop before any service gets such a pair.
+require_enabled_default_provider() {
+    local enabled default
+    enabled="$(printf '%s' "${AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS:-local}" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')"
+    default="$(printf '%s' "${AGENTA_RUNNER_DEFAULT_SANDBOX_PROVIDER:-local}" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')"
+    # `inprocess` is enabled together with `daytona`.
+    case ",$enabled," in *,daytona,*) enabled="$enabled,inprocess" ;; esac
+    case ",$enabled," in
+        *",$default,"*) ;;
+        *)
+            printf "AGENTA_RUNNER_DEFAULT_SANDBOX_PROVIDER is '%s', which is not in AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS ('%s'). Set both.\n" "$default" "$enabled" >&2
+            exit 1
+            ;;
+    esac
+}
+
 main() {
     require_cmd railway
+    require_enabled_default_provider
     require_railway_auth
 
     require_configured_keys
@@ -430,6 +489,7 @@ main() {
     read_api_variables
     resolve_store_configuration
     resolve_supertokens_api_key
+    resolve_private_port_keys
 
     railway_call domain --service gateway --json >/dev/null 2>&1 || true
 
@@ -448,6 +508,8 @@ main() {
     agent_runner_host_ref='${{runner.RAILWAY_PRIVATE_DOMAIN}}'
     local agent_runner_url
     agent_runner_url="http://${agent_runner_host_ref}:8765"
+    local services_internal_url
+    services_internal_url='http://${{services.RAILWAY_PRIVATE_DOMAIN}}:8080'
 
     local seaweedfs_host_ref
     seaweedfs_host_ref='${{seaweedfs.RAILWAY_PRIVATE_DOMAIN}}'
@@ -485,7 +547,8 @@ main() {
 
     set_optional_vars web-mobile \
         "POSTHOG_API_KEY=${POSTHOG_API_KEY:-}" \
-        "SENDGRID_API_KEY=${SENDGRID_API_KEY:-}"
+        "SENDGRID_API_KEY=${SENDGRID_API_KEY:-}" \
+        "AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS=${AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS:-local}"
 
     unset_vars web-mobile AGENTA_MOBILE_GATE AGENTA_MOBILE_REVERSE_GATE AGENTA_MOBILE_ENABLED AGENTA_LICENSE PORT SCRIPT_NAME REDIS_URI REDIS_URI_VOLATILE REDIS_URI_DURABLE SUPERTOKENS_CONNECTION_URI AGENTA_API_INTERNAL_URL ALEMBIC_CFG_PATH_CORE ALEMBIC_CFG_PATH_TRACING
 
@@ -493,7 +556,11 @@ main() {
         AGENTA_WEB_URL="https://${public_domain_ref}" \
         AGENTA_API_URL="https://${public_domain_ref}/api" \
         AGENTA_SERVICES_URL="https://${public_domain_ref}/services" \
+        AGENTA_SERVICES_INTERNAL_URL="$services_internal_url" \
         AGENTA_AUTH_KEY="$AGENTA_AUTH_KEY" \
+        AGENTA_API_PRIVATE_PORT=8001 \
+        AGENTA_ADMIN_KEY="$AGENTA_ADMIN_KEY" \
+        AGENTA_MAINTENANCE_KEY="$AGENTA_MAINTENANCE_KEY" \
         AGENTA_CRYPT_KEY="$AGENTA_CRYPT_KEY" \
         AGENTA_SERVICES_INTERNAL_KEY="$AGENTA_SERVICES_INTERNAL_KEY" \
         POSTGRES_URI_CORE="$pg_async_core" \
@@ -514,7 +581,15 @@ main() {
 
     unset_vars api AGENTA_LICENSE PORT SCRIPT_NAME REDIS_URI REDIS_URI_VOLATILE REDIS_URI_DURABLE SUPERTOKENS_CONNECTION_URI AGENTA_API_INTERNAL_URL ALEMBIC_CFG_PATH_CORE ALEMBIC_CFG_PATH_TRACING
 
+    # The API, the queue worker and the services container read the same sandbox settings as the
+    # runner, so all of them get the same values.
     set_optional_vars api \
+        "AGENTA_SECRETS_KMS_KEY_NAME=${AGENTA_SECRETS_KMS_KEY_NAME:-}" \
+        "AGENTA_SECRETS_LOCAL_KEY_ALLOWED=${AGENTA_SECRETS_LOCAL_KEY_ALLOWED:-}" \
+        "AGENTA_UNSANDBOXED_CODE_ALLOWED=${AGENTA_UNSANDBOXED_CODE_ALLOWED:-}" \
+        "AGENTA_SERVICES_CODE_SANDBOX_RUNNER=${AGENTA_SERVICES_CODE_SANDBOX_RUNNER:-}" \
+        "AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS=${AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS:-local}" \
+        "AGENTA_RUNNER_DEFAULT_SANDBOX_PROVIDER=${AGENTA_RUNNER_DEFAULT_SANDBOX_PROVIDER:-local}" \
         "COMPOSIO_API_KEY=${COMPOSIO_API_KEY:-}" \
         "AGENTA_STORE_NAMESPACE=${AGENTA_STORE_NAMESPACE:-}" \
         "AGENTA_TELEMETRY_INSTANCE_KIND=${AGENTA_TELEMETRY_INSTANCE_KIND:-}"
@@ -544,7 +619,15 @@ main() {
     remove_required_vars services AGENTA_AUTH_KEY AGENTA_CRYPT_KEY SUPERTOKENS_API_KEY POSTGRES_URI_CORE POSTGRES_URI_TRACING POSTGRES_URI_SUPERTOKENS AGENTA_STORE_ACCESS_KEY AGENTA_STORE_SECRET_KEY AGENTA_STORE_SIGNING_KEY
 
     set_optional_vars services \
-        "DAYTONA_API_KEY=${DAYTONA_API_KEY:-}"
+        "AGENTA_UNSANDBOXED_CODE_ALLOWED=${AGENTA_UNSANDBOXED_CODE_ALLOWED:-}" \
+        "AGENTA_SERVICES_CODE_SANDBOX_RUNNER=${AGENTA_SERVICES_CODE_SANDBOX_RUNNER:-}" \
+        "AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS=${AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS:-local}" \
+        "AGENTA_RUNNER_DEFAULT_SANDBOX_PROVIDER=${AGENTA_RUNNER_DEFAULT_SANDBOX_PROVIDER:-local}" \
+        "DAYTONA_API_KEY=${DAYTONA_API_KEY:-}" \
+        "DAYTONA_API_URL=${DAYTONA_API_URL:-}" \
+        "DAYTONA_TARGET=${DAYTONA_TARGET:-}" \
+        "DAYTONA_SNAPSHOT=${DAYTONA_SNAPSHOT:-}" \
+        "DAYTONA_SNAPSHOT_CODE=${DAYTONA_SNAPSHOT_CODE:-}"
 
     set_vars runner \
         AGENTA_RUNNER_HOST=0.0.0.0 \
@@ -561,6 +644,7 @@ main() {
     # on the runner service via Settings → Linux Capabilities (SYS_ADMIN, /dev/fuse).
 
     set_optional_vars runner \
+        "AGENTA_UNSANDBOXED_CODE_ALLOWED=${AGENTA_UNSANDBOXED_CODE_ALLOWED:-}" \
         "AGENTA_API_URL=${AGENTA_API_URL:-}" \
         "AGENTA_API_KEY=${AGENTA_API_KEY:-}" \
         "AGENTA_RUNNER_DAYTONA_API_KEY=${AGENTA_RUNNER_DAYTONA_API_KEY:-}" \
@@ -577,6 +661,7 @@ main() {
     set_vars worker-streams \
         AGENTA_WEB_URL="https://${public_domain_ref}" \
         AGENTA_SERVICES_URL="https://${public_domain_ref}/services" \
+        AGENTA_SERVICES_INTERNAL_URL="$services_internal_url" \
         AGENTA_AUTH_KEY="$AGENTA_AUTH_KEY" \
         AGENTA_CRYPT_KEY="$AGENTA_CRYPT_KEY" \
         POSTGRES_URI_CORE="$pg_async_core" \
@@ -587,11 +672,14 @@ main() {
     unset_vars worker-streams AGENTA_LICENSE REDIS_URI REDIS_URI_VOLATILE REDIS_URI_DURABLE SUPERTOKENS_CONNECTION_URI ALEMBIC_CFG_PATH_CORE ALEMBIC_CFG_PATH_TRACING AGENTA_API_URL AGENTA_API_INTERNAL_URL PORT SCRIPT_NAME
 
     set_optional_vars worker-streams \
+        "AGENTA_SECRETS_KMS_KEY_NAME=${AGENTA_SECRETS_KMS_KEY_NAME:-}" \
+        "AGENTA_SECRETS_LOCAL_KEY_ALLOWED=${AGENTA_SECRETS_LOCAL_KEY_ALLOWED:-}" \
         "AGENTA_TELEMETRY_INSTANCE_KIND=${AGENTA_TELEMETRY_INSTANCE_KIND:-}"
 
     set_vars worker-queues \
         AGENTA_WEB_URL="https://${public_domain_ref}" \
         AGENTA_SERVICES_URL="https://${public_domain_ref}/services" \
+        AGENTA_SERVICES_INTERNAL_URL="$services_internal_url" \
         AGENTA_AUTH_KEY="$AGENTA_AUTH_KEY" \
         AGENTA_CRYPT_KEY="$AGENTA_CRYPT_KEY" \
         POSTGRES_URI_CORE="$pg_async_core" \
@@ -602,22 +690,20 @@ main() {
     unset_vars worker-queues AGENTA_LICENSE REDIS_URI REDIS_URI_VOLATILE REDIS_URI_DURABLE SUPERTOKENS_CONNECTION_URI ALEMBIC_CFG_PATH_CORE ALEMBIC_CFG_PATH_TRACING AGENTA_API_URL AGENTA_API_INTERNAL_URL PORT SCRIPT_NAME
 
     set_optional_vars worker-queues \
+        "AGENTA_SECRETS_KMS_KEY_NAME=${AGENTA_SECRETS_KMS_KEY_NAME:-}" \
+        "AGENTA_SECRETS_LOCAL_KEY_ALLOWED=${AGENTA_SECRETS_LOCAL_KEY_ALLOWED:-}" \
+        "AGENTA_UNSANDBOXED_CODE_ALLOWED=${AGENTA_UNSANDBOXED_CODE_ALLOWED:-}" \
+        "AGENTA_SERVICES_CODE_SANDBOX_RUNNER=${AGENTA_SERVICES_CODE_SANDBOX_RUNNER:-}" \
+        "AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS=${AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS:-local}" \
+        "AGENTA_RUNNER_DEFAULT_SANDBOX_PROVIDER=${AGENTA_RUNNER_DEFAULT_SANDBOX_PROVIDER:-local}" \
         "AGENTA_TELEMETRY_INSTANCE_KIND=${AGENTA_TELEMETRY_INSTANCE_KIND:-}"
 
+    # The scheduled jobs only call the private port with the maintenance key.
     set_vars cron \
-        AGENTA_WEB_URL="https://${public_domain_ref}" \
-        AGENTA_SERVICES_URL="https://${public_domain_ref}/services" \
-        AGENTA_AUTH_KEY="$AGENTA_AUTH_KEY" \
-        AGENTA_CRYPT_KEY="$AGENTA_CRYPT_KEY" \
-        POSTGRES_URI_CORE="$pg_async_core" \
-        POSTGRES_URI_TRACING="$pg_async_tracing" \
-        POSTGRES_URI_SUPERTOKENS="$pg_sync_supertokens" \
-        SUPERTOKENS_API_KEY="$SUPERTOKENS_API_KEY"
+        AGENTA_API_PRIVATE_URL=http://api.railway.internal:8001 \
+        AGENTA_MAINTENANCE_KEY="$AGENTA_MAINTENANCE_KEY"
 
-    unset_vars cron AGENTA_LICENSE REDIS_URI REDIS_URI_VOLATILE REDIS_URI_DURABLE SUPERTOKENS_CONNECTION_URI ALEMBIC_CFG_PATH_CORE ALEMBIC_CFG_PATH_TRACING AGENTA_API_URL AGENTA_API_INTERNAL_URL PORT SCRIPT_NAME
-
-    set_optional_vars cron \
-        "AGENTA_TELEMETRY_INSTANCE_KIND=${AGENTA_TELEMETRY_INSTANCE_KIND:-}"
+    remove_unread_cron_vars
 
     set_vars alembic \
         AGENTA_WEB_URL="https://${public_domain_ref}" \
@@ -630,6 +716,10 @@ main() {
         POSTGRES_URI_SUPERTOKENS="$pg_sync_supertokens"
 
     unset_vars alembic AGENTA_LICENSE REDIS_URI REDIS_URI_VOLATILE REDIS_URI_DURABLE SUPERTOKENS_CONNECTION_URI ALEMBIC_CFG_PATH_CORE ALEMBIC_CFG_PATH_TRACING AGENTA_API_INTERNAL_URL PORT SCRIPT_NAME
+
+    set_optional_vars alembic \
+        "AGENTA_SECRETS_KMS_KEY_NAME=${AGENTA_SECRETS_KMS_KEY_NAME:-}" \
+        "AGENTA_SECRETS_LOCAL_KEY_ALLOWED=${AGENTA_SECRETS_LOCAL_KEY_ALLOWED:-}"
 
     # The core reads its key from API_KEYS; the API and workers read it as SUPERTOKENS_API_KEY.
     set_vars supertokens \

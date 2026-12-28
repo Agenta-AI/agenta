@@ -2,13 +2,14 @@
     "badAnswer": "回答不好",
     "copied": "已复制",
     "copy": "复制",
-    "editAndRerun": "编辑并重新运行",
+    "editMessage": "编辑消息",
     "goodAnswer": "回答很好",
-    "rerunTurn": "重新运行这一轮",
-    "saveFailed": "无法保存你的反馈。请重试。",
+    "saveFailed": "未保存",
     "send": "发送",
     "skip": "跳过",
-    "tryAgain": "重试",
+    "runAgain": "重新运行",
     "viewTrace": "查看追踪",
-    "whyPrompt": "想说说原因吗？（可选）"
+    "whyPrompt": "想说说原因吗？（可选）",
+    "whatWorked": "哪里做得好？",
+    "whatBetter": "哪里需要改进？"
 }

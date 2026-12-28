@@ -21,6 +21,8 @@
     "testRunDescription": "Führt diesen Agent einmal mit Testnachrichten aus und meldet das Ergebnis.",
     "renameSessionName": "Diesen Chat umbenennen",
     "renameSessionDescription": "Gibt diesem Chat einen Namen und eine Zusammenfassung, damit er später leicht zu finden ist.",
+    "suggestRepliesName": "Antworten vorschlagen",
+    "suggestRepliesDescription": "Bietet unter der Antwort Antworten zum Antippen an. Ein Tippen sendet die Antwort als deine Nachricht.",
     "renameAgentName": "Agent umbenennen",
     "renameAgentDescription": "Gibt diesem Agent einen Namen und eine Beschreibung.",
     "discoverTriggersName": "Auslöser finden",

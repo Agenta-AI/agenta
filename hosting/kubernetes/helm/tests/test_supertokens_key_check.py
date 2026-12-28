@@ -34,6 +34,8 @@ BASE = [
     "--set",
     f"secrets.existingSecret={SECRET}",
     "--set",
+    "secrets.existingAdminKeySecret=my-agenta-admin-key",
+    "--set",
     f"global.postgresql.auth.existingSecret={SECRET}",
 ]
 
@@ -61,6 +63,8 @@ def _key_check() -> dict:
             "agenta.servicesUrl=https://agenta.example.com/services",
             "--set",
             f"secrets.existingSecret={SECRET}",
+            "--set",
+            "secrets.existingAdminKeySecret=my-agenta-admin-key",
             "--set",
             f"global.postgresql.auth.existingSecret={SECRET}",
         ],

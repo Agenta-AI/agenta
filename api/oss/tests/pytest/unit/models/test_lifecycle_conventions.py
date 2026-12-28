@@ -34,9 +34,12 @@ MODULES = [
 # its role, so it carries `created_at` and `created_by_id` only (interfaces 1.3).
 # `session_trace_tombstones` (M3, defined by the session-trace-privacy design): a
 # tombstone records when its session was deleted, and nothing else changes on it.
+# `secret_data_keys`: a data key is created or replaced by a new row, never edited, and no
+# person creates it.
 PARTIAL_LIFECYCLE = {
     "session_grants": {"created_at", "created_by_id"},
     "session_trace_tombstones": {"deleted_at"},
+    "secret_data_keys": {"created_at"},
 }
 
 # Single-row instance tables, not scoped rows: `instances` (the installation id, written

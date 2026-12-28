@@ -7,6 +7,8 @@
  * @packageDocumentation
  */
 
+import {quoteCsvCell} from "@agenta/shared/utils"
+
 import {formatMetricValue, METRIC_PLACEHOLDER} from "./metricFormat"
 import type {MetricStats} from "./metricStats"
 import {deriveEvaluationKind, EVALUATION_KIND_LABELS, type RunKindInput} from "./runKind"
@@ -23,13 +25,11 @@ export function csvCell(value: unknown): string {
         value === null || value === undefined
             ? ""
             : typeof value === "string"
-              ? value
+              ? quoteCsvCell(value)
               : typeof value === "number" || typeof value === "boolean"
                 ? String(value)
                 : JSON.stringify(value)
-    // A text cell that starts like a formula would run in a spreadsheet: prefix it with a quote.
-    const safe = typeof value === "string" && /^[=+\-@\t\r]/.test(text) ? `'${text}` : text
-    return /[",\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe
+    return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
 }
 
 /** A header row and the data rows as one CSV text, one line per row. */

@@ -3,7 +3,7 @@ import billingPlanOptionCardCatalog from "@agenta/i18n/catalogs/billing.planOpti
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import type {BillingPlanOption} from "@agenta/settings-ui"
 import {Button, cn} from "@agenta/ui/ui"
-import {Check, Coins} from "@phosphor-icons/react"
+import {Check, Wallet} from "@phosphor-icons/react"
 
 import {CONTACT_URL} from "./billingFormat"
 import {creditsLine, splitLead} from "./planCatalog"
@@ -123,7 +123,7 @@ export const PlanOptionCard = ({
                         recommended ? "bg-brand/15" : "bg-secondary",
                     )}
                 >
-                    <Coins size={16} className={muted} />
+                    <Wallet size={16} className={muted} />
                     {credits}
                 </span>
             ) : null}

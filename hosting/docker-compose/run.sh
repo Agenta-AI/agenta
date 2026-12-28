@@ -18,6 +18,7 @@ BUILD=false  # Default to no forced build
 NO_CACHE=false  # Default to using cache
 PULL_ENABLED=  # Stage-dependent default applied after parsing: gh→true, dev→false
 NUKE=false  # Default to not nuking volumes
+COMPOSE_ACTION=""
 DOWN=false  # Default to up; --down only stops containers
 WITH_TUNNEL=true  # Composio trigger-event tunnel; disable with --no-tunnel
 LOCAL_OVERRIDES=true  # Auto-include docker-compose.<stage>.*.local.yml; disable with --no-local-overrides
@@ -72,6 +73,9 @@ show_usage() {
     echo "Database:"
     echo "  --nuke                  Remove related volumes on shutdown"
     echo "  --down                  Stop containers and exit (no up); keeps volumes unless --nuke"
+    echo ""
+    echo "  --up [OPTIONS] [SERVICE...]  Run Compose up after preflight (must be last)"
+    echo "  --migrate               Run Alembic after preflight (must be last)"
     echo ""
     echo "Network:"
     echo "  --ssl                   Use SSL proxy stage (requires --image gh)"
@@ -190,6 +194,14 @@ while [[ "$#" -gt 0 ]]; do
             esac
             shift
             ;;
+        --up|--migrate)
+            COMPOSE_ACTION="$1"
+            shift
+            if [[ "$COMPOSE_ACTION" == "--migrate" && "$#" -gt 0 ]]; then
+                error_exit "--migrate must be the last option. Put other options before it."
+            fi
+            break
+            ;;
         --ssl)
             SSL_ENABLED=true
             ;;
@@ -220,7 +232,7 @@ while [[ "$#" -gt 0 ]]; do
             if [[ -z "${2:-}" ]]; then
                 error_exit "Missing value for --web-url."
             fi
-            AGENTA_WEB_URL="$2"
+            export AGENTA_WEB_URL="$2"
             shift
             ;;
         -e|--env|--env-file)
@@ -433,8 +445,16 @@ if [[ -f "$AGENTA_DEV_LICENSES_FILE" ]]; then
     set +a
 fi
 
+# The bundled store needs keys of its own per installation. Generate the missing ones once
+# into the env file; the API refuses to start the bundled store without them.
+if ! $DOWN; then
+    bash ./hosting/docker-compose/store-keys.sh "$ENV_FILE_PATH" || error_exit "Could not generate the store keys in $ENV_FILE_PATH."
+    # Store keys always come from the env file, so the api and seaweedfs read the same values; shell exports of them are ignored.
+    unset AGENTA_STORE_ACCESS_KEY AGENTA_STORE_SECRET_KEY AGENTA_STORE_SIGNING_KEY AGENTA_STORE_JWT_PRIVATE_KEY
+fi
+
 # Export the ENV_FILE to the environment
-export ENV_FILE="$ENV_FILE"
+export ENV_FILE="$(realpath "$ENV_FILE_PATH")"
 
 # Always append --env-file flag to COMPOSE_CMD
 COMPOSE_CMD+=" --env-file $ENV_FILE_PATH"
@@ -462,6 +482,16 @@ if $WITH_TUNNEL; then
     COMPOSE_CMD+=" --profile with-tunnel"
 fi
 
+# Validate before stopping the previous stack or starting any migration.
+if ! $DOWN || [[ -n "$COMPOSE_ACTION" ]]; then
+    python3 ./hosting/docker-compose/check-secret-inputs.py "$ENV_FILE" "$WEB_MODE" $COMPOSE_CMD ||
+        error_exit "Compose secret preflight failed."
+fi
+
+if [[ "$COMPOSE_ACTION" == "--migrate" ]]; then
+    exec $COMPOSE_CMD run --rm -e ALEMBIC_AUTO_MIGRATIONS=true alembic
+fi
+
 # web-mode none/local: list every service except web-mobile, since it has no profile to skip.
 declare -a STACK_SERVICES=()
 if [[ "$WEB_MODE" != "docker" ]]; then
@@ -473,6 +503,23 @@ if [[ "$WEB_MODE" != "docker" ]]; then
         fi
     done <<< "$_all_services"
     echo "Web mode $WEB_MODE: leaving out web-mobile."
+fi
+
+if [[ "$COMPOSE_ACTION" == "--up" ]]; then
+    # Apply the filtered list only when the caller supplied no service names.
+    _takes_value=false
+    for _arg in "$@"; do
+        if $_takes_value; then
+            _takes_value=false
+            continue
+        fi
+        case "$_arg" in
+            --attach|--exit-code-from|--no-attach|--pull|--scale|-t|--timeout|--wait-timeout) _takes_value=true ;;
+            -*) ;;
+            *) STACK_SERVICES=(); break ;;
+        esac
+    done
+    exec $COMPOSE_CMD up -d --remove-orphans "$@" ${STACK_SERVICES[@]+"${STACK_SERVICES[@]}"}
 fi
 
 # --------------------------------------------------------------------------------------------

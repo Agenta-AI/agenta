@@ -1,0 +1,16 @@
+---
+// A file in a figure: a page with a folded corner and the file type on a label in the type's colour.
+interface Props {
+  type: "xls" | "doc" | "pdf" | "md";
+  size?: number;
+}
+const { type, size = 30 } = Astro.props;
+const fill = { xls: "#1F7A47", doc: "#2B62C4", pdf: "#D6453D", md: "#242424" }[type];
+---
+
+<svg class="tw-file" width={size} height={Math.round((size * 36) / 30)} viewBox="0 0 30 36" aria-hidden="true">
+  <path d="M5 1h13l8 8v24a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V3a2 2 0 0 1 2-2z" fill="var(--lp-surface)" stroke="rgb(72 70 68 / 0.3)"></path>
+  <path d="M18 1v6a2 2 0 0 0 2 2h6" fill="none" stroke="rgb(72 70 68 / 0.3)"></path>
+  <rect x="0" y="16" width="23" height="12" rx="2.5" fill={fill}></rect>
+  <text x="11.5" y="25" text-anchor="middle" font-family="Inter, sans-serif" font-size="8" font-weight="700" fill="#fff">{type.toUpperCase()}</text>
+</svg>

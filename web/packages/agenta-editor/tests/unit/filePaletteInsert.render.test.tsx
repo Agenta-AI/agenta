@@ -1,11 +1,8 @@
 /**
  * @vitest-environment jsdom
  *
- * What an `@` mention actually ships.
- *
- * `$convertToMarkdownString` escapes a backtick typed as ordinary text, so a path inserted as
- * plain characters would leave the composer as \`a/b.md\` and never resolve to a file chip. The
- * insert has to write an inline-code node instead, and the caret must not stay inside it.
+ * What an `@` mention draws and ships: one chip in the draft, inline code in the message, and the
+ * caret outside the chip.
  */
 import {createRef} from "react"
 
@@ -17,12 +14,20 @@ import type {PaletteSpec} from "../../src/rich-chat-input/assets/palette"
 
 afterEach(cleanup)
 
+// The palette's hover fill re-measures on resize; jsdom has no ResizeObserver.
+globalThis.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+} as unknown as typeof ResizeObserver
+
 const filePalette: PaletteSpec = {
     key: "files",
     trigger: "@",
     allowSlashInQuery: true,
     label: "Files",
     filterMode: "none",
+    pickVerb: "insert",
     sections: [
         {
             key: "root",
@@ -33,7 +38,8 @@ const filePalette: PaletteSpec = {
                     label: "slop-report.md",
                     kind: "insert",
                     insertText: "audits/2026-08/slop-report.md",
-                    insertAs: "code",
+                    insertAs: "chip",
+                    chip: "file",
                 },
             ],
         },
@@ -56,6 +62,20 @@ const pickFirstRow = async () => {
 }
 
 describe("the @ palette's insertion", () => {
+    it("draws the pick as one chip with the file name", async () => {
+        const {ref, view} = setup()
+
+        await act(async () => {
+            ref.current?.focus()
+            ref.current?.insertText("@")
+        })
+        await pickFirstRow()
+
+        const chips = view.container.querySelectorAll('[data-slot="mention-chip"]')
+        expect(chips).toHaveLength(1)
+        expect(chips[0].textContent).toBe("slop-report.md")
+    })
+
     it("ships the path as inline code, not as escaped backticks", async () => {
         const {onSubmit, ref, view} = setup()
 
@@ -67,10 +87,10 @@ describe("the @ palette's insertion", () => {
 
         const send = view.container.querySelector<HTMLButtonElement>('button[aria-label="Send"]')
         await act(async () => send?.click())
-        expect(onSubmit).toHaveBeenCalledWith("Compare `audits/2026-08/slop-report.md`")
+        expect(onSubmit).toHaveBeenCalledWith("Compare @`audits/2026-08/slop-report.md`")
     })
 
-    it("leaves the caret outside the code span, so the next word is plain text", async () => {
+    it("leaves the caret outside the chip, so the next word is plain text", async () => {
         const {onSubmit, ref, view} = setup()
 
         await act(async () => {
@@ -82,7 +102,7 @@ describe("the @ palette's insertion", () => {
 
         const send = view.container.querySelector<HTMLButtonElement>('button[aria-label="Send"]')
         await act(async () => send?.click())
-        expect(onSubmit).toHaveBeenCalledWith("`audits/2026-08/slop-report.md` now")
+        expect(onSubmit).toHaveBeenCalledWith("@`audits/2026-08/slop-report.md` now")
     })
 
     it("puts one separator after a mention placed mid-sentence, not two", async () => {
@@ -104,6 +124,6 @@ describe("the @ palette's insertion", () => {
 
         const send = view.container.querySelector<HTMLButtonElement>('button[aria-label="Send"]')
         await act(async () => send?.click())
-        expect(onSubmit).toHaveBeenCalledWith("see `audits/2026-08/slop-report.md` later")
+        expect(onSubmit).toHaveBeenCalledWith("see @`audits/2026-08/slop-report.md` later")
     })
 })

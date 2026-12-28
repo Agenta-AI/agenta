@@ -1,18 +1,12 @@
+import {quoteCsvCell} from "@agenta/shared/utils"
+
 import type {ListTableCsvColumn} from "./types"
 
 type CsvValue = string | number | boolean | null | undefined
 
-/**
- * A spreadsheet runs a cell that starts with one of these as a formula. A list exports names the
- * user typed, so a text value is prefixed with `'` to stay text. Numbers are left alone: `-5` is
- * a value, not a formula.
- */
-const FORMULA_START = /^[=+\-@\t\r]/
-
 const field = (value: CsvValue): string => {
     if (value === null || value === undefined) return ""
-    let text = String(value)
-    if (typeof value === "string" && FORMULA_START.test(text)) text = `'${text}`
+    const text = typeof value === "string" ? quoteCsvCell(value) : String(value)
     return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
 }
 

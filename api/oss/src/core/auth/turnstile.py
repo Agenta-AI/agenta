@@ -27,13 +27,6 @@ def _normalize_hostname(hostname: str | None) -> str:
     return (hostname or "").strip().lower()
 
 
-def _get_turnstile_disabled_reason() -> str | None:
-    if not env.cloudflare.turnstile.enabled:
-        return "missing_keys"
-
-    return None
-
-
 async def verify_turnstile_or_raise(
     *,
     request: BaseRequest,
@@ -41,13 +34,21 @@ async def verify_turnstile_or_raise(
 ) -> None:
     global _turnstile_disabled_reason_logged
 
-    disabled_reason = _get_turnstile_disabled_reason()
-    if disabled_reason:
+    config = env.cloudflare.turnstile
+
+    # Required, or set up with one key only: the check cannot run, so it refuses.
+    if config.misconfigured:
+        log.error(
+            "[AUTH] Turnstile refused: the check is required or half configured "
+            "but its site key or secret key is missing auth_flow=%s",
+            auth_flow,
+        )
+        raise UnauthorizedException(message=TURNSTILE_FAILURE_MESSAGE)
+
+    # Not configured at all (no key, not required): the bot check is off.
+    if not config.enabled:
         if not _turnstile_disabled_reason_logged:
-            log.info(
-                "[AUTH] Turnstile verification skipped reason=%s",
-                disabled_reason,
-            )
+            log.info("[AUTH] Turnstile verification skipped reason=not_configured")
             _turnstile_disabled_reason_logged = True
         return
 

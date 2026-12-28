@@ -347,7 +347,10 @@ def test_overlay_drafts_keep_the_hand_format():
     text = audit.apply_overlay(
         OVERLAY,
         {
-            "openai/gpt-6-luna": {"description": "Small and fast."},
+            "openai/gpt-6-luna": {
+                "tagline": "Small, low cost",
+                "description": "Small and fast.",
+            },
             "gemini/gemini-4-neon": {
                 "ratings": {"cost": 2, "intelligence": 5, "speed": 3}
             },
@@ -358,6 +361,7 @@ def test_overlay_drafts_keep_the_hand_format():
     assert '      "ratings": {"cost": 2, "intelligence": 5, "speed": 3}\n' in text
     assert json.loads(text)["overlay"]["openai/gpt-6-luna"] == {
         "label": "GPT-6 Luna",
+        "tagline": "Small, low cost",
         "description": "Small and fast.",
         "ratings": {"cost": 5, "intelligence": 3, "speed": 5},
     }
@@ -487,3 +491,17 @@ def test_the_gemini_default_is_the_newest_flash_that_is_not_lite():
 
     assert proposal["proposed"][0] == "gemini/gemini-4-flash"
     assert proposal["tiers"]["small"] == "gemini/gemini-4-flash-lite"
+
+
+def test_gemini_helium_is_the_everyday_tier_after_hydrogen():
+    models = {
+        "gemini-4-hydrogen": {"type": "chat", "release_date": "2026-11-18"},
+        "gemini-helium": {"type": "chat", "release_date": "2026-12-18"},
+    }
+
+    proposal = audit.tier_proposal(
+        "gemini", models, {f"gemini/{m}" for m in models}, []
+    )
+
+    assert proposal["tiers"]["everyday"] == "gemini/gemini-helium"
+    assert proposal["unplaced"] == []

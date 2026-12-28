@@ -16,6 +16,7 @@
     "slugCopied": "已复制 Slug",
     "couldNotCopySlug": "无法复制 Slug",
     "restore": "恢复",
+    "exportAgent": "导出 Agent",
     "archiveAgent": "归档 Agent",
     "waitingOnYou_other": "{{count}} 项等待你处理",
     "waitingCount_other": "{{count}} 项待处理",

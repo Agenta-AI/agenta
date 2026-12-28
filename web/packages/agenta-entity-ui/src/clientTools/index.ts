@@ -12,13 +12,19 @@ export {default as ConnectToolWidget} from "./ConnectToolWidget"
 export {default as GatewayConnectToolWidget} from "./GatewayConnectToolWidget"
 export {
     useGatewayConnectFlow,
+    gatewayDeclinedOutput,
     parseGatewayTarget,
     gatewayTargetLabel,
     resolveCustomMcpEndpoint,
     type GatewayTarget,
     type GatewayPlane,
 } from "./useGatewayConnectFlow"
-export {useConnectFlow} from "./useConnectFlow"
+export {
+    useConnectFlow,
+    type ConnectOwner,
+    type ConnectPhase,
+    type ConnectProblem,
+} from "./useConnectFlow"
 export {isDeferredByRunner} from "./deferred"
 export {IntegrationTile, type IntegrationTileProps} from "./IntegrationTile"
 export {
@@ -27,5 +33,3 @@ export {
     connectIntegrationKey,
 } from "./useIntegrationIdentity"
 export {ConnectFocusContextProvider, useConnectFocus, type ConnectFocusValue} from "./connectFocus"
-
-export {SecretRequestDock} from "./SecretRequestDock"

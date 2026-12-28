@@ -2,43 +2,25 @@ import contextvars
 from contextlib import contextmanager
 
 
-# Global context variable for data encryption context
-data_encryption_context = contextvars.ContextVar(
-    "data_encryption_context", default=None
-)
+# `AGENTA_CRYPT_KEY` for the code that reads and writes the old format of stored secrets.
+crypt_key_context = contextvars.ContextVar("crypt_key_context", default=None)
 
 
 @contextmanager
-def set_data_encryption_key(data_encryption_key):
-    """
-    Context manager to set and reset the encryption passphrase
+def set_crypt_key(crypt_key):
+    """Set `AGENTA_CRYPT_KEY` for the reads and writes inside the block."""
 
-    Args:
-        data_encryption_key (str): The encryption key to use
-
-    Yields:
-        Context with passphrase set
-    """
-
-    token = data_encryption_context.set(data_encryption_key)
+    token = crypt_key_context.set(crypt_key)
     try:
         yield
     finally:
-        data_encryption_context.reset(token)
+        crypt_key_context.reset(token)
 
 
-def get_data_encryption_key():
-    """
-    Retrieve the current passphrase from context
+def get_crypt_key():
+    """The value set by `set_crypt_key`. Raises ValueError outside of one."""
 
-    Returns:
-        Current passphrase or None
-
-    Exceptions:
-        raises ValueError: If no mastersecret is set
-    """
-
-    data_encryption_key = data_encryption_context.get()
-    if data_encryption_key is None:
-        raise ValueError("Data encryption key must be set in the context.")
-    return data_encryption_key
+    crypt_key = crypt_key_context.get()
+    if crypt_key is None:
+        raise ValueError("The crypt key must be set in the context.")
+    return crypt_key

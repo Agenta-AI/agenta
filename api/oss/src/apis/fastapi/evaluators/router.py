@@ -3,6 +3,7 @@ from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Request, status, Depends, HTTPException
 
+from oss.src.apis.fastapi.shared.headers import HeaderMaskingRoute
 from oss.src.utils.logging import get_module_logger
 from oss.src.utils.exceptions import intercept_exceptions, suppress_exceptions
 from oss.src.utils.caching import invalidate_cache
@@ -155,7 +156,7 @@ class EvaluatorsRouter:
         self.evaluators_service = evaluators_service
         self.environments_service = environments_service
 
-        self.router = APIRouter()
+        self.router = APIRouter(route_class=HeaderMaskingRoute)
 
         # EVALUATOR CATALOG ----------------------------------------------------
         # NOTE: Must be registered BEFORE /{evaluator_id} routes
@@ -706,6 +707,7 @@ class EvaluatorsRouter:
         )
 
     @intercept_exceptions()
+    @handle_workflow_exceptions()
     async def edit_evaluator(
         self,
         request: Request,
@@ -885,6 +887,7 @@ class EvaluatorsRouter:
     # EVALUATOR VARIANTS -------------------------------------------------------
 
     @intercept_exceptions()
+    @handle_workflow_exceptions()
     async def create_evaluator_variant(
         self,
         request: Request,
@@ -964,6 +967,7 @@ class EvaluatorsRouter:
         return evaluator_variant_response
 
     @intercept_exceptions()
+    @handle_workflow_exceptions()
     async def edit_evaluator_variant(
         self,
         request: Request,
@@ -1149,6 +1153,7 @@ class EvaluatorsRouter:
 
     @intercept_exceptions()  # TODO: FIX ME
     @handle_git_exceptions()
+    @handle_workflow_exceptions()
     async def fork_evaluator_variant(
         self,
         request: Request,
@@ -1633,6 +1638,7 @@ class EvaluatorsRouter:
         return response
 
     @intercept_exceptions()
+    @handle_workflow_exceptions()
     async def edit_evaluator_revision(
         self,
         request: Request,
@@ -1966,7 +1972,7 @@ class SimpleEvaluatorsRouter:
         self.simple_evaluators_service = simple_evaluators_service
         self.evaluators_service = self.simple_evaluators_service.evaluators_service
 
-        self.router = APIRouter()
+        self.router = APIRouter(route_class=HeaderMaskingRoute)
 
         # SIMPLE EVALUATORS ----------------------------------------------------
 

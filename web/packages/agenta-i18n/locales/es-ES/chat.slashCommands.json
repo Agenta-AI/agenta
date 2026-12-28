@@ -3,13 +3,15 @@
     "alwaysAllowMany": "Permitir siempre {{count}} herramientas",
     "alwaysAllowOne": "Permitir siempre {{name}}",
     "commands": "Comandos",
-    "modelDescription": "Cambia el modelo de este agente",
+    "modelDescription": "Cambiar el modelo",
     "modelSetTo": "Modelo establecido en {{label}}",
     "modelSetToHarness": "Modelo establecido en {{label}} · {{harness}}",
-    "newDescription": "Inicia una sesión nueva con este agente",
-    "permissionsDescription": "Define lo que el agente puede hacer antes de tener que preguntar",
+    "newDescription": "Iniciar una sesión nueva",
+    "permissions": "Permisos",
+    "permissionsDescription": "Lo que el agente puede hacer antes de preguntar",
     "permissionsSetTo": "Permisos establecidos en {{label}}",
     "skills": "Skills",
     "tools": "Herramientas",
-    "toolsCount": "{{count}} herramientas"
+    "toolsCount": "{{count}} herramientas",
+    "verbSet": "aplicar"
 }

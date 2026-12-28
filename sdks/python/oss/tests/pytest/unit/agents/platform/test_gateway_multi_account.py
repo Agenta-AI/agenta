@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 
 from agenta.sdk.agents import HarnessKind, Message, PiAgentTemplate, ToolCallback
-from agenta.sdk.agents.platform import AgentaGatewayToolResolver, gateway
+from agenta.sdk.agents.platform import AgentaGatewayToolResolver
 from agenta.sdk.agents.platform.gateway import GatewayToolResolutionError
 from agenta.sdk.agents.platform_instructions import compose_platform_instructions
 from agenta.sdk.agents.tools import GatewayConnectionToolConfig
@@ -60,7 +60,7 @@ _SLACK = [{"key": "SEND_MESSAGE", "read_only": False}]
 
 async def _wire_text(fake_http, connection, entries, slices, content):
     """The canonical text of the run request a Pi run of these entries sends."""
-    fake_http(gateway, payload={"gateway_connections": slices})
+    fake_http(payload={"gateway_connections": slices})
     resolution = await AgentaGatewayToolResolver(
         connection=connection
     ).resolve_connections(entries, mode="allow_reads")
@@ -150,7 +150,6 @@ async def test_an_unavailable_account_is_left_out_and_the_other_keeps_its_name(
 ):
     """The runner then still requires ``account`` for gmail, so ``personal`` is no default."""
     fake_http(
-        gateway,
         payload={
             "gateway_connections": [_slice("gmail", "20250901_00", _GMAIL)],
             "unavailable_connections": [
@@ -185,7 +184,6 @@ async def test_run_tool_keeps_account_while_every_account_needs_setup(
 ):
     """The schema follows the configuration, so availability changes keep warm sessions."""
     fake_http(
-        gateway,
         payload={
             "gateway_connections": [_slice("slack", "20250827_00", _SLACK)],
             "unavailable_connections": [
@@ -220,7 +218,6 @@ async def test_run_tool_keeps_account_while_every_account_needs_setup(
 
 async def test_the_resolve_request_carries_the_account(fake_http, connection):
     capture = fake_http(
-        gateway,
         payload={"gateway_connections": [_slice("gmail", "20250901_00", _GMAIL)]},
     )
     await AgentaGatewayToolResolver(connection=connection).resolve_connections(
@@ -234,7 +231,6 @@ async def test_accounts_whose_slices_disagree_on_the_toolkit_version_fail_the_ru
 ):
     """The accounts share one catalog; two versions would compile one against the other."""
     fake_http(
-        gateway,
         payload={
             "gateway_connections": [
                 _slice("gmail", "20250901_00", _GMAIL),

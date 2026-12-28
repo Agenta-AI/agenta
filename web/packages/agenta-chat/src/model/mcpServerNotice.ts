@@ -5,22 +5,8 @@
  * projects it to the browser as a `data-mcp-server-failed` part. A disconnected OAuth connection
  * refuses that handshake with the remedy attached: `detail.code` is `auth_required` and
  * `detail.details.requirement.connect` names the endpoint that reconnects it.
- *
- * Until now nothing in the chat read that part. What the reader saw instead was the harness's own
- * account of the consequence — a red "Echo failed" card wrapping
- * `<tool_use_error>Error: No such tool available: mcp__mock-mcp__echo</tool_use_error>` — which
- * says nothing about authorization and offers nothing to do, while the agent's configuration rail
- * on the same page reads "Needs authorization · Connect". The product knew the state and had the
- * action; the run used neither (UI QA round 3, D2).
- *
- * This module is the mapping from the notice to what is shown, and nothing else: no React, no
- * queries. The refusal inside `detail` is read through `gatewayRefusalMessage` — the reader the MCP
- * connect dialog and the permission editor use — so the marker the runner addresses to itself
- * (`⟦agenta_code:auth_required⟧`) never reaches a screen through this path either.
  */
-import {gatewayRefusalCode, gatewayRefusalMessage} from "@agenta/entities/mcpEndpoint/refusal"
-import {createT} from "@agenta/i18n"
-import chatMcpServerNoticeCatalog from "@agenta/i18n/catalogs/chat.mcpServerNotice"
+import {gatewayRefusalCode} from "@agenta/entities/mcpEndpoint/refusal"
 import type {UIMessage} from "ai"
 
 /**
@@ -35,20 +21,13 @@ export const MCP_SERVER_NOTICE_PART = "data-mcp-server-failed"
 /** The failure class a disconnected connection refuses its handshake with. */
 export const MCP_AUTH_REQUIRED_CODE = "auth_required"
 
-/** The gateway has no endpoint for the server the agent's configuration names. */
-const MCP_NOT_SET_UP_CODES = new Set(["endpoint_not_found", "adapter_not_found"])
-
 export interface McpServerNotice {
     /** The server as the agent's configuration names it (`mock-mcp`). */
     serverName: string
-    /** The refusal's own sentence, marker stripped; the runner's line when there was no refusal. */
-    statedMessage: string | null
     /** The slug the requirement's target names, which resolves to the endpoint row. */
     slug: string | null
     /** This server is disconnected and reconnecting is what fixes it. */
     needsAuthorization: boolean
-    /** The project has no endpoint for this server yet. */
-    notSetUp: boolean
 }
 
 const readString = (value: unknown): string | null =>
@@ -78,17 +57,14 @@ export const readMcpServerNotice = (data: unknown): McpServerNotice | null => {
     // connect dialog. It strips the code marker and appends `next_step` when one is named.
     const shaped = {response: {data: {detail}}}
     const code = detail ? gatewayRefusalCode(shaped) : null
-    const refusal = detail ? gatewayRefusalMessage(shaped) : null
 
     const requirement = asRecord(asRecord(detail?.details)?.requirement)
 
     return {
         serverName,
-        statedMessage: refusal ?? readString(record?.message),
         slug: slugFromMcpTarget(readString(requirement?.target)),
         needsAuthorization:
             code === MCP_AUTH_REQUIRED_CODE || readString(requirement?.state) === "needs_auth",
-        notSetUp: !!code && MCP_NOT_SET_UP_CODES.has(code),
     }
 }
 
@@ -113,55 +89,6 @@ export const mcpServerNotices = (parts: UIMessage["parts"]): McpServerNotice[] =
         if (notice) notices.push(notice)
     }
     return notices
-}
-
-const tNow = createT(chatMcpServerNoticeCatalog)
-
-export interface McpServerNoticeCopy {
-    /** The first sentence, which the banner sets in the foreground weight. */
-    lead: string
-    /** The rest, or null when the notice is one sentence. */
-    detail: string | null
-}
-
-/**
- * What the turn says about a server that did not join it, split the way the banner sets it.
- *
- * The expired-login wording is the spec's D4 banner copy, so the sentence a run shows is the
- * sentence the permission drawer shows for the same connection. D4's third sentence, "Permissions
- * below are kept", is dropped here: it points at controls that exist in the drawer and at nothing
- * in a transcript.
- *
- * `displayName` is the connection's own name once a caller has resolved the endpoint row; without
- * one the server name from the agent's configuration is the closest thing the notice itself holds.
- * A server that failed for any other reason keeps the sentence the run already wrote, because
- * inventing a second wording for a cause we have not classified would say less, not more.
- */
-export const mcpServerNoticeCopy = (
-    notice: McpServerNotice,
-    displayName?: string | null,
-): McpServerNoticeCopy => {
-    const name = readString(displayName) ?? notice.serverName
-    if (notice.needsAuthorization)
-        return {
-            lead: tNow("chat.mcpServerNotice.needsSignIn", {name}),
-            detail: tNow("chat.mcpServerNotice.needsSignInDetail"),
-        }
-    // The gateway's own sentence names an endpoint path and a hint the reader cannot act on.
-    if (notice.notSetUp) return {lead: tNow("chat.mcpServerNotice.notSetUp", {name}), detail: null}
-    return {
-        lead: notice.statedMessage ?? tNow("chat.mcpServerNotice.didNotConnect", {name}),
-        detail: null,
-    }
-}
-
-/** The same account of the server as one string, for a caller with one slot to put it in. */
-export const mcpServerNoticeSentence = (
-    notice: McpServerNotice,
-    displayName?: string | null,
-): string => {
-    const {lead, detail} = mcpServerNoticeCopy(notice, displayName)
-    return detail ? `${lead} ${detail}` : lead
 }
 
 /**

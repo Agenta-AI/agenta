@@ -21,6 +21,7 @@ import {getDefaultStore} from "jotai/vanilla"
 import {atomFamily} from "jotai-family"
 import {atomWithQuery, queryClientAtom} from "jotai-tanstack-query"
 
+import {projectPermissionAtomFamily, projectPermissionPendingAtomFamily} from "../../access/state"
 import {nestEvaluatorConfiguration, nestEvaluatorSchema} from "../../runnable/evaluatorTransforms"
 import {syncPromptInputKeysInParameters} from "../../runnable/utils"
 import type {StoreOptions, ListQueryState} from "../../shared"
@@ -55,7 +56,7 @@ import type {
     WorkflowVariantsResponse,
     WorkflowRevisionsResponse,
 } from "../core"
-import {buildWorkflowUri, parseWorkflowKeyFromUri} from "../core/schema"
+import {buildWorkflowUri, isAgentUri, parseWorkflowKeyFromUri} from "../core/schema"
 
 import {evaluatorTemplateByKeyAtomFamily} from "./evaluatorTemplateAtoms"
 import {
@@ -1484,11 +1485,6 @@ export const workflowInspectAtomFamily = atomFamily((revisionId: string) =>
 
 export type AgentTemplate = Record<string, unknown>
 
-const AGENT_BUILTIN_URI_PREFIX = "agenta:builtin:agent"
-
-const isAgentBuiltinUri = (uri: unknown): boolean =>
-    typeof uri === "string" && uri.startsWith(AGENT_BUILTIN_URI_PREFIX)
-
 const isAgentTemplateOverlay = (
     overlay: AgentBuildKitOverlay | AgentTemplate | null | undefined,
 ): overlay is AgentTemplate => !!overlay && typeof overlay === "object" && !Array.isArray(overlay)
@@ -1550,8 +1546,12 @@ export const workflowAgentTemplateOverlayAtomFamily = atomFamily((revisionId: st
         const baseEntity = get(workflowBaseEntityAtomFamily(revisionId))
         const explicitIsAgent = revisionData?.flags?.is_agent ?? baseEntity?.flags?.is_agent
         const targetUri = revisionData?.data?.uri ?? baseEntity?.data?.uri
-        const isAgent = explicitIsAgent ?? isAgentBuiltinUri(targetUri)
+        const isAgent = explicitIsAgent ?? isAgentUri(targetUri)
         if (!isAgent || !get(sessionAtom)) return null
+        // The build kit adds tools and runner permissions to the run, which makes it an edit.
+        // A reader who may not edit workflows gets no build kit, so a run of a saved revision
+        // goes by reference and is not refused.
+        if (!get(projectPermissionAtomFamily("edit_workflows"))) return null
 
         const slugQuery = get(agentBuildKitOverlayAtom)
         if (isAgentTemplateOverlay(slugQuery.data)) {
@@ -1700,9 +1700,13 @@ export const workflowBuildKitOverlayReadyAtomFamily = atomFamily((revisionId: st
         if (!baseEntity && revisionQuery.isLoading) return false
         const explicitIsAgent = revisionData?.flags?.is_agent ?? baseEntity?.flags?.is_agent
         const targetUri = revisionData?.data?.uri ?? baseEntity?.data?.uri
-        const isAgent = explicitIsAgent ?? isAgentBuiltinUri(targetUri)
+        const isAgent = explicitIsAgent ?? isAgentUri(targetUri)
         // Not an agent, or no session to fetch under — nothing to wait for.
         if (!isAgent || !get(sessionAtom)) return true
+        // The overlay depends on the edit check: wait for it, and a reader who may not edit
+        // gets no overlay, so there is nothing more to wait for.
+        if (get(projectPermissionPendingAtomFamily("edit_workflows"))) return false
+        if (!get(projectPermissionAtomFamily("edit_workflows"))) return true
 
         const slugQuery = get(agentBuildKitOverlayAtom)
         if (isAgentTemplateOverlay(slugQuery.data)) return true

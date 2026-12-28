@@ -11,6 +11,9 @@ from pydantic import (
 
 from oss.src.core.sharing.dtos import Visibility
 from oss.src.core.agent_templates.dtos import (
+    AgentTemplateExportMetadata,
+    AgentTemplateExportPin,
+    AgentTemplateExportSelection,
     TemplateLoadCommand,
     TemplateSource,
     TemplateSourcePin,
@@ -133,3 +136,14 @@ class TemplatesResponse(BaseModel):
 
 class TemplateResponse(BaseModel):
     template: AgentTemplateEntry
+
+
+class AgentTemplateExportPreviewRequest(_StrictRequestModel):
+    agent_id: UUID
+
+
+class AgentTemplateExportRequest(_StrictRequestModel):
+    agent_id: UUID
+    metadata: AgentTemplateExportMetadata
+    selection: AgentTemplateExportSelection
+    pin: AgentTemplateExportPin | None = None

@@ -16,6 +16,13 @@ export const sharingCopy = {
     get composerPrivateAgent() {
         return t("chat.sharingAccess.composerPrivateAgent")
     },
+    get composerPrivateAgentAsk() {
+        return t("chat.sharingAccess.composerPrivateAgentAsk")
+    },
+    get composerRoleAsk() {
+        return t("chat.sharingAccess.composerRoleAsk")
+    },
+
     // A channel chat the reader's project role cannot send to (the Share panel's sentence).
     get composerRoleViewOnly() {
         return sessionSharingCopy.panelYouViewOnly
@@ -41,12 +48,6 @@ export const sharingCopy = {
 
     // A send refused because the sender lost access to the agent. The rejection row prints the
     // subject and the reason as one sentence.
-    get refusedSubject() {
-        return t("chat.sharingAccess.refusedSubject")
-    },
-    get refusedNoAgentAccess() {
-        return t("chat.sharingAccess.refusedNoAgentAccess")
-    },
 
     // The chat was readable and is not any more.
     get accessRemovedTitle() {

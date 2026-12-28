@@ -164,6 +164,12 @@ const sidebar: SidebarsConfig = {
         },
         {
           type: "doc",
+          id: "reference/api/revoke-all-organization-api-keys",
+          label: "Revoke All Organization Api Keys",
+          className: "api-method post",
+        },
+        {
+          type: "doc",
           id: "reference/api/create-workspace",
           label: "Create Workspace",
           className: "api-method post",
@@ -321,6 +327,12 @@ const sidebar: SidebarsConfig = {
           id: "reference/api/delete-api-key",
           label: "Delete Api Key",
           className: "api-method delete",
+        },
+        {
+          type: "doc",
+          id: "reference/api/revoke-all-api-keys",
+          label: "Revoke All Api Keys",
+          className: "api-method post",
         },
       ],
     },
@@ -586,6 +598,18 @@ const sidebar: SidebarsConfig = {
           type: "doc",
           id: "reference/api/resolve-workflow-revision",
           label: "Resolve Workflow Revision Endpoint",
+          className: "api-method post",
+        },
+        {
+          type: "doc",
+          id: "reference/api/preview-agent-template-export",
+          label: "Preview Export",
+          className: "api-method post",
+        },
+        {
+          type: "doc",
+          id: "reference/api/export-agent-template",
+          label: "Export Template",
           className: "api-method post",
         },
         {
@@ -1664,6 +1688,22 @@ const sidebar: SidebarsConfig = {
           type: "doc",
           id: "reference/api/query-invocations",
           label: "Query Invocations",
+          className: "api-method post",
+        },
+      ],
+    },
+    {
+      type: "category",
+      label: "Services",
+      link: {
+        type: "doc",
+        id: "reference/api/services",
+      },
+      items: [
+        {
+          type: "doc",
+          id: "reference/api/invoke-service",
+          label: "Invoke Service",
           className: "api-method post",
         },
       ],
@@ -3136,13 +3176,13 @@ const sidebar: SidebarsConfig = {
           type: "doc",
           id: "reference/api/set-session-stream-header",
           label: "Set Session Stream Header",
-          className: "api-method post",
+          className: "api-method put",
         },
         {
           type: "doc",
           id: "reference/api/set-session-stream-header",
           label: "Set Session Stream Header",
-          className: "api-method put",
+          className: "api-method post",
         },
         {
           type: "doc",

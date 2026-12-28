@@ -12,7 +12,7 @@ vi.mock("@agenta/sdk/resources", () => ({
     getAccessClient: () => ({
         checkPermissions: async ({action}: {action: string}) => {
             check.calls.push(action)
-            if (!check.allowed) throw new Error("403")
+            if (!check.allowed) throw {statusCode: 403}
             return {}
         },
     }),

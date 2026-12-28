@@ -40,9 +40,9 @@ If none of these moved, you probably do not need this skill.
    names, the old field, the old behavior:
 
    ```bash
-   grep -rn "<old name or field>" docs/ --include=*.md
+   grep -rn "<old name or field>" docs/ --include=*.md --include=*.mdx
    rg -l "<old name or field>" --glob '**/AGENTS.md' --glob '**/CLAUDE.md' .
-   grep -rln "<old name or field>" .claude/skills .agents/skills
+   grep -rln "<old name or field>" .claude/skills .agents/skills skills/
    ```
 
    For an agent-workflows change, the usual surface is:

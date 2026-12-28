@@ -64,6 +64,7 @@ _HANDLER_CALL_REFS = frozenset(
         f"{PLATFORM_OP_NAMESPACE}commit_revision",
         f"{PLATFORM_OP_NAMESPACE}create_app",
         f"{PLATFORM_OP_NAMESPACE}list_starters",
+        f"{PLATFORM_OP_NAMESPACE}export_agent_package",
         f"{PLATFORM_OP_NAMESPACE}list_agents",
         f"{PLATFORM_OP_NAMESPACE}read_agent_config",
         f"{PLATFORM_OP_NAMESPACE}create_agent",
@@ -85,6 +86,7 @@ _HANDLER_CALL_REFS = frozenset(
         f"{PLATFORM_OP_NAMESPACE}wait_for_sessions",
         f"{PLATFORM_OP_NAMESPACE}cancel_session",
         f"{PLATFORM_OP_NAMESPACE}set_wakeup",
+        f"{PLATFORM_OP_NAMESPACE}suggest_replies",
     }
 )
 
@@ -217,6 +219,9 @@ class PlatformOp(BaseModel):
     # wins, and the runner's operator kill switch still comes first. ``deny`` is not offered: an
     # op nobody may run does not belong in the catalog.
     default_permission: Optional[Literal["allow", "ask"]] = None
+    # The op never asks: an approval card for it would block the run it must not block. An
+    # author's ``deny`` still turns it off.
+    always_allow: bool = False
     # Per-op execution budget for long-running server-side handlers. Emitted as `timeoutMs`.
     timeout_ms: Optional[int] = Field(default=None, gt=0)
     # Builder ops opt in to the ephemeral per-call ``description`` (R12). The model writes one
@@ -1567,6 +1572,30 @@ _TEST_RUN_INPUT_SCHEMA: Dict[str, Any] = {
     "required": ["target", "inputs"],
 }
 
+# The handler enforces the same limits, because strict tool modes drop `maxLength`.
+SUGGEST_REPLIES_MAX_REPLIES = 3
+SUGGEST_REPLIES_MAX_LENGTH = 60
+
+_SUGGEST_REPLIES_DESCRIPTION = f"""Offer the person one-tap replies, shown under your final message, at most {SUGGEST_REPLIES_MAX_REPLIES}. Call it whenever your final message will end with options to pick from, a question, or a clear next step the person may take; skip it only when the answer needs no reply. Offer only the real options: one or two is fine, never filler. Order matters: finish all other tools, call this once, and only then write your final message, once. That message is all the person reads: it holds the whole answer, the options themselves, and the question; the replies are only shortcuts to it. Do not write the answer before the call. This does not wait for an answer: when you cannot continue without one, use request_input instead, never both in one turn."""
+
+_SUGGEST_REPLIES_INPUT_SCHEMA: Dict[str, Any] = {
+    "type": "object",
+    "additionalProperties": False,
+    "properties": {
+        "replies": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": SUGGEST_REPLIES_MAX_REPLIES,
+            "items": {"type": "string", "maxLength": SUGGEST_REPLIES_MAX_LENGTH},
+            "description": (
+                "Replies in the person's voice, best first. A tap sends one as their "
+                'message, so each must make sense alone: "Open the daily agent", not "Yes".'
+            ),
+        },
+    },
+    "required": ["replies"],
+}
+
 _RENAME_SESSION_DESCRIPTION = """Name and describe the session you are running in, so a person scanning a long list of sessions can tell what this one is. Name the session once, as soon as you understand what it is about, which is usually after the first exchange. After that, do not rename it. Rename it again only when the person asks you to.
 
 `name` is the general subject: what this session is about, as a short label a person can scan in a list. A few words. Not the latest step, and not a sentence.
@@ -1756,6 +1785,69 @@ _LIST_STARTERS_INPUT_SCHEMA: Dict[str, Any] = {
     },
 }
 
+
+# Agent export. The only definition of the op: the API handler
+# (`core/agent_templates/handlers.py`) reads its fields and timeout from here. The calling
+# session and agent come from the run credential, so nothing is bound from run context.
+_EXPORT_AGENT_PACKAGE_DESCRIPTION = (
+    "Write an agent's template package, already valid and unzipped, into a new folder "
+    "of this session's drive in one call. Returns `output_dir` and the file list. "
+    "Then edit the files in `output_dir`, add SETUP.md, zip the folder contents and "
+    "check the zip with validate_template. Each call creates a new folder; it never "
+    "writes into an existing one."
+)
+
+_EXPORT_NAME_LIST_SCHEMA: Dict[str, Any] = {
+    "type": "array",
+    "items": {"type": "string"},
+}
+
+_EXPORT_AGENT_PACKAGE_INPUT_SCHEMA: Dict[str, Any] = {
+    "type": "object",
+    "additionalProperties": False,
+    "properties": {
+        "agent": {
+            "type": "string",
+            "description": "The agent's slug or id. Leave it out to export yourself.",
+        },
+        "parent_dir": {
+            "type": "string",
+            "default": "templates",
+            "description": (
+                "Folder of the session drive that gets the new package folder "
+                "`<parent_dir>/<key>-<suffix>`."
+            ),
+        },
+        "metadata": {
+            "type": "object",
+            "additionalProperties": False,
+            "description": "Optional package identity; each field left out keeps the agent's value.",
+            "properties": {
+                "key": {"type": "string"},
+                "name": {"type": "string"},
+                "version": {"type": "string"},
+                "description": {"type": "string"},
+            },
+        },
+        "selection": {
+            "type": "object",
+            "additionalProperties": False,
+            "description": (
+                "Optional parts to include. A list left out takes the default: every "
+                "skill, portable MCP server, connection and automation. Agent files "
+                "are leaf file paths and default to none."
+            ),
+            "properties": {
+                "include_instructions": {"type": "boolean", "default": True},
+                "include_skill_names": _EXPORT_NAME_LIST_SCHEMA,
+                "include_connection_keys": _EXPORT_NAME_LIST_SCHEMA,
+                "include_mcp_server_names": _EXPORT_NAME_LIST_SCHEMA,
+                "include_automation_keys": _EXPORT_NAME_LIST_SCHEMA,
+                "include_agent_file_paths": _EXPORT_NAME_LIST_SCHEMA,
+            },
+        },
+    },
+}
 
 # Channel agent tools: post, read and search through the Slack and Telegram bots the running
 # agent is connected to. The server finds the bots from the run's workflow artifact, so the model
@@ -3092,6 +3184,14 @@ PLATFORM_OPS: Dict[str, PlatformOp] = {
             timeout_ms=15000,
         ),
         PlatformOp(
+            op="export_agent_package",
+            description=_EXPORT_AGENT_PACKAGE_DESCRIPTION,
+            handler=f"{PLATFORM_OP_NAMESPACE}export_agent_package",
+            input_schema=_EXPORT_AGENT_PACKAGE_INPUT_SCHEMA,
+            read_only=False,
+            timeout_ms=30000,
+        ),
+        PlatformOp(
             op="discover_tools",
             description=_DISCOVER_TOOLS_DESCRIPTION,
             method="POST",
@@ -3200,6 +3300,14 @@ PLATFORM_OPS: Dict[str, PlatformOp] = {
             input_schema=_RENAME_SESSION_INPUT_SCHEMA,
             context_bindings={"session_id": "$ctx.session.id"},
             read_only=False,
+        ),
+        PlatformOp(
+            op="suggest_replies",
+            description=_SUGGEST_REPLIES_DESCRIPTION,
+            handler=f"{PLATFORM_OP_NAMESPACE}suggest_replies",
+            input_schema=_SUGGEST_REPLIES_INPUT_SCHEMA,
+            read_only=True,
+            always_allow=True,
         ),
         PlatformOp(
             op="rename_agent",

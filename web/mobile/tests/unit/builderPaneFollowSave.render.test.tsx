@@ -61,12 +61,17 @@ vi.mock("@agenta/ui/view-stack", async (importOriginal) => ({
 }))
 
 import {AgentPane} from "@/features/builder-page/AgentPane"
+import type {PaneTabRequest} from "@/features/builder-page/nextSteps"
 import type {PaneSessionRequest} from "@/features/builder-page/paneSessionRequest"
 
 const pane = (
     save: {toolCallId: string; revisionId: string} | null,
     guardRef: {current: unknown} = {current: null},
-    more: {following?: boolean; sessionRequest?: PaneSessionRequest | null} = {},
+    more: {
+        following?: boolean
+        sessionRequest?: PaneSessionRequest | null
+        tabRequest?: PaneTabRequest | null
+    } = {},
 ) =>
     createElement(AgentPane, {
         ...more,
@@ -214,6 +219,14 @@ describe("AgentPane follows a new test session", () => {
         )
         expect(selected()).toMatch(/Sessions/)
         expect(sessionPick.show).toHaveBeenCalledWith(testSession)
+    })
+
+    it("opens the tab that a next step asks for", async () => {
+        const guardRef = guard()
+        const view = render(pane(null, guardRef))
+        const tabRequest = {agentId: "agent-a", tab: "access"} as const
+        await act(async () => view.rerender(pane(null, guardRef, {tabRequest})))
+        expect(selected()).toMatch(/Access/)
     })
 
     it("starts a new session for a request with no session", async () => {

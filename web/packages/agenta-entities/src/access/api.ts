@@ -1,23 +1,5 @@
 import {getAccessClient} from "@agenta/sdk/resources"
 
-/**
- * Does the signed-in person hold `action` in `projectId`?
- *
- * The backend answers with a status, not a body: it allows the call or refuses it. Any failure,
- * a refusal and a network error alike, reads as "no", so a control gated on this stays hidden
- * rather than opening a screen whose every request the API would refuse.
- */
-export const fetchProjectPermission = async (
-    projectId: string,
-    action: string,
-): Promise<boolean> => {
-    try {
-        return await checkProjectPermission(projectId, action)
-    } catch {
-        return false
-    }
-}
-
 const httpStatusOf = (error: unknown): number | undefined => {
     if (typeof error !== "object" || error === null) return undefined
     const fern = (error as {statusCode?: unknown}).statusCode
@@ -27,8 +9,11 @@ const httpStatusOf = (error: unknown): number | undefined => {
 }
 
 /**
- * The same check, but only a refusal (HTTP 403) reads as "no". A network error or a server error
- * throws, so a caller can tell "not allowed" from "could not find out" and ask again.
+ * Does the signed-in person hold `action` in `projectId`?
+ *
+ * The backend answers with a status, not a body. Only a refusal (HTTP 403) reads as "no". A
+ * network error or a server error throws, so a caller can tell "not allowed" from "could not find
+ * out" and ask again, and a cached answer survives a failed refetch.
  */
 export const checkProjectPermission = async (
     projectId: string,

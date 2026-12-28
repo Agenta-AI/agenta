@@ -15,7 +15,7 @@
  * disk.
  */
 
-import {downloadCsv} from "@agenta/shared/utils"
+import {downloadCsv, quoteCsvCell} from "@agenta/shared/utils"
 import Papa from "papaparse"
 
 /**
@@ -88,7 +88,7 @@ export const createExportWriter = async ({
     filename: string
     headers: string[]
 }): Promise<ExportWriter | typeof PICKER_CANCELLED> => {
-    const csvHeader = Papa.unparse({fields: headers, data: []})
+    const csvHeader = Papa.unparse({fields: headers.map(quoteCsvCell), data: []})
 
     // ─── Streaming path ──────────────────────────────────────────────────
     // The File System Access API materializes the file at `createWritable`
@@ -176,3 +176,13 @@ export const createExportWriter = async ({
         },
     }
 }
+
+export const serializeTraceRows = (headers: string[], rows: Record<string, unknown>[]) =>
+    Papa.unparse(
+        rows.map((row) =>
+            headers.map((header) => {
+                const value = row[header]
+                return typeof value === "string" ? quoteCsvCell(value) : value
+            }),
+        ),
+    )

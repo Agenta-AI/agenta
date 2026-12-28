@@ -4,7 +4,7 @@ and /sessions/mounts/sign (OSS edition).
 PUT /sessions/streams/header is the rename edit -- a full-PUT of {name, description}
 -- and GET /sessions/streams/ reads it back.
 
-Requires a live stack (AGENTA_API_URL/AGENTA_AUTH_KEY) -- see the pytest.ini
+Requires a live stack (AGENTA_API_URL/AGENTA_ADMIN_KEY) -- see the pytest.ini
 `acceptance` marker.
 """
 

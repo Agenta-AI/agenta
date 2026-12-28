@@ -523,6 +523,9 @@ def _simple_service(drives):
     workflows_service.reject_unusable_agent_drives = (
         service.reject_unusable_agent_drives
     )
+    workflows_service.restore_masked_header_values = (
+        service.restore_masked_header_values
+    )
     return SimpleWorkflowsService(
         workflows_service=workflows_service
     ), workflows_service

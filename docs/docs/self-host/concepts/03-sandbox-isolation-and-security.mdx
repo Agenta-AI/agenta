@@ -100,6 +100,11 @@ harness with a [personal subscription login](/self-host/agents/use-your-own-subs
 an agent may do inside the container with the agent's own tool permissions. See
 [Run agents locally](/self-host/agents/run-agents-locally).
 
+To keep user code out of the platform containers, set `AGENTA_UNSANDBOXED_CODE_ALLOWED=false`.
+The runner then refuses the local provider, and the services container refuses the `local` and
+`restricted` code runners for custom-code evaluators. See
+[User code outside a sandbox](/self-host/reference/configuration#unsandboxed-code).
+
 ## Next
 
 - [Run agents in a cloud sandbox (Daytona)](/self-host/agents/daytona) enables Daytona.

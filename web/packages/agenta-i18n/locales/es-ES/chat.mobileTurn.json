@@ -1,12 +1,10 @@
 {
     "agentReply": "Respuesta del agente",
-    "attachment": "Archivo adjunto",
-    "messageNotSent": "Mensaje no enviado",
-    "noResponse": "Sin respuesta: el agente terminó su turno sin responder.",
-    "retryMessage": "Reintentar mensaje",
-    "savedAttachments": "Archivos adjuntos guardados",
-    "sendFailedNote": "El mensaje no se envió. Inténtalo de nuevo.",
     "somethingWentWrong": "Algo salió mal.",
-    "stopped": "Detenido",
-    "textSaved": "Tu texto y tus archivos adjuntos están guardados."
+    "entityOpenAgent": "Abrir agente",
+    "entityOpenSkill": "Abrir habilidad",
+    "entityOpenAutomation": "Abrir automatización",
+    "entityOpenSession": "Abrir sesión",
+    "entityDetailsFailed": "No se pudieron cargar los detalles",
+    "entityNoDescription": "Sin descripción"
 }

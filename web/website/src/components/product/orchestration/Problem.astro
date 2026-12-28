@@ -1,0 +1,66 @@
+---
+// The problem and the answer: four reasons agent rollouts are slow (icons, one line each), then what Agenta changes in three cells: self-serve inside rules IT sets once, one place for access, and the platform on your own Kubernetes, Docker and S3.
+import Badge from "../../Badge.astro";
+import Mark from "../Mark.astro";
+import Person from "../workspace/Person.astro";
+import { icon } from "./icons";
+---
+
+<section class="nsec or-s2 or-paper" data-screen-label="The problem">
+  <header class="nhd">
+    <Badge>The problem</Badge>
+    <h2>Building an agent takes an afternoon. Deploying it to a company takes months.</h2>
+    <p class="pp-sub">Each new agent brings the same questions: where it runs, how it is deployed, and who gets access. Answered one project at a time, they keep IT tied up and teams waiting.</p>
+  </header>
+  <div class="ngrid or-four"><div class="nc"><div class="ntx fg"><span class="fg-ic sq" set:html={icon("clock")} /><b>Every agent waits for its own approval.</b><p>Each launch means another security and architecture review.</p></div></div><div class="nc"><div class="ntx fg"><span class="fg-ic sq" set:html={icon("split")} /><b>Where and how to deploy is decided again.</b><p>Every team picks hosting, sandboxes, and storage from scratch.</p></div></div><div class="nc"><div class="ntx fg"><span class="fg-ic sq" set:html={icon("key")} /><b>Access is settled case by case.</b><p>Who can use the agent and what it can reach gets worked out per project.</p></div></div><div class="nc"><div class="ntx fg"><span class="fg-ic sq" set:html={icon("blocks")} /><b>An internal platform takes time from the core business.</b><p>Building and maintaining one pulls engineers off the product.</p></div></div></div>
+  <div class="or-turn">
+    <Badge>With Agenta</Badge>
+    <h3>Approve one platform, and every team can ship agents on it.</h3>
+  </div>
+  <div class="ngrid or-sol">
+    <div class="nc or-span">
+      <div class="ntx">
+        <b>Let teams self-serve, safely.</b>
+        <p>Set the rules once: who can build, which tools agents can reach, and what needs approval. Teams launch their own agents inside those rules, and IT gets its time back.</p>
+      </div>
+      <div class="pp-vis or-mid">
+        <div class="fg or-serve" role="img" aria-label="IT approves the platform once. Engineering, Finance and Support then launch their own agents on it.">
+          <div class="fg-card lift or-serve-a"><span class="fg-ic sq" set:html={icon("shield")} /><div><b>Platform approved</b><span class="fg-lbl">Once, by IT</span></div></div>
+          <svg class="or-fan" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M0 50 C55 50 45 16.67 100 16.67 M0 50 H100 M0 50 C55 50 45 83.33 100 83.33"/></svg>
+          <div class="or-serve-t"><div class="fg-card"><Person letter="M" tone={0} size={30} /><b>Engineering</b><span class="fg-ic sq" set:html={icon("bot")} /><span class="s">Dev crew</span></div><div class="fg-card"><Person letter="J" tone={1} size={30} /><b>Finance</b><span class="fg-ic sq" set:html={icon("bot")} /><span class="s">Invoice agent</span></div><div class="fg-card"><Person letter="T" tone={2} size={30} /><b>Support</b><span class="fg-ic sq" set:html={icon("bot")} /><span class="s">Support agent</span></div></div>
+        </div>
+      </div>
+    </div>
+    <div class="nc">
+      <div class="ntx">
+        <b>Control who can access what.</b>
+        <p>Roles, private agents, and per-user tool logins live in one place. Access is decided once for the platform instead of again for every agent.</p>
+      </div>
+      <div class="pp-vis or-mid">
+    <div class="fg"><div class="fg-card lift">
+<div class="or-mx">
+  <span class="h"></span><span class="h"><span class="fg-ic sq" set:html={icon("bot")} />Dev crew</span><span class="h"><span class="fg-ic sq" set:html={icon("bot")} />Invoices</span><span class="h"><span class="fg-ic sq" set:html={icon("bot")} />Support</span>
+  <span class="r p"><Person letter="M" tone={0} size={30} /></span><span class="r"><Fragment set:html={icon("check", 14)} /></span><span class="r"><i class="no"></i></span><span class="r"><Fragment set:html={icon("check", 14)} /></span>
+  <span class="r p"><Person letter="J" tone={1} size={30} /></span><span class="r"><i class="no"></i></span><span class="r"><Fragment set:html={icon("check", 14)} /></span><span class="r"><i class="no"></i></span>
+  <span class="r p"><Person letter="T" tone={2} size={30} /></span><span class="r"><i class="no"></i></span><span class="r"><i class="no"></i></span><span class="r"><Fragment set:html={icon("check", 14)} /></span>
+</div>
+    </div></div></div>
+    </div>
+    <div class="nc">
+      <div class="ntx">
+        <b>Run agents at scale on your premises.</b>
+        <p>Sessions, sandboxes, secrets, and storage come with the platform. Install it on Kubernetes or with Docker Compose, connect your S3 storage, and every agent runs on the same stack.</p>
+      </div>
+      <div class="pp-vis or-mid">
+        <div class="fg or-infra" role="img" aria-label="Agenta runs on your Kubernetes or Docker with your S3 storage.">
+          <div class="fg-card lift or-infra-top"><span class="or-core-s"><Mark name="agenta" size={18} /></span><div><b>Agenta</b><span class="fg-lbl">On your servers</span></div></div>
+          <div class="fg-tray">
+            <div class="fg-card"><span class="fg-ic sq or-lt lg"><Mark name="kubernetes" size={22} /></span><b>Kubernetes</b></div>
+            <div class="fg-card"><span class="fg-ic sq or-lt lg"><Mark name="docker" size={22} /></span><b>Docker</b></div>
+            <div class="fg-card"><span class="fg-ic sq or-lt lg"><Fragment set:html={icon("bucket", 21)} /></span><b>S3 storage</b></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>

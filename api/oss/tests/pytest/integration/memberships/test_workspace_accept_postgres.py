@@ -1048,12 +1048,14 @@ async def test_delete_paths_keep_their_statement_counts():
     try:
         with count_statements(engine) as statements:
             await db_manager.admin_delete_organization(cross.extra_organization_ids[0])
-        assert len(statements) == 1, statements
+        # Lock organizations, then projects in a fresh snapshot. Delete keys with
+        # RETURNING for cache refusals before the organization cascade.
+        assert len(statements) == 4, statements
         # Step 2b: the project of another organization stays.
         assert await _project_exists(cross.project_ids[0])
         with count_statements(engine) as statements:
             await db_manager.delete_organization(str(seeded.organization_id))
-        assert len(statements) == 2, statements  # the read, then one delete
+        assert len(statements) == 5, statements  # includes the existence check
         assert not await _project_exists(seeded.project_ids[0])
     finally:
         await delete_seeded_organization(seeded)
@@ -1076,7 +1078,8 @@ async def test_batch_organization_delete_takes_its_own_projects_in_one_statement
             await db_manager.admin_delete_accounts_batch(
                 org_ids=[other], project_ids=[], user_ids=[]
             )
-        assert len(statements) == 1, statements
+        # Lock the organization, lock its projects, delete their keys, cascade.
+        assert len(statements) == 4, statements
         # Step 2b: a project of another organization in its workspace stays.
         assert await _project_exists(cross.project_ids[0])
         for project_id in own:

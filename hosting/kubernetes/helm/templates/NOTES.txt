@@ -67,14 +67,27 @@ https://docs.agenta.ai/self-host/upgrades/v0.100.3-migration
 ╚══════════════════════════════════════════════════════════════════════╝
 {{- end }}
 
+{{- $networkPolicy := default dict $values.networkPolicy }}
 {{- if or (and (eq (include "agenta.redisVolatile.enabled" .) "true") (not $redisVolatile.password)) (and (eq (include "agenta.redisDurable.enabled" .) "true") (not $redisDurable.password)) }}
 
 NOTE: bundled Redis is running without a password (the default). This is
 fine for local/dev clusters where pod-to-pod traffic is trusted (Redis
-is ClusterIP-only), but exposes the cache/queue to any pod in the cluster.
+is ClusterIP-only).
+{{- if $networkPolicy.enabled }} If the network plugin of the cluster does not
+enforce NetworkPolicy, any pod in the cluster can connect to it.
+{{- else }} Any pod in the cluster can connect to it.
+{{- end }}
 For shared or production clusters, set `redisVolatile.password` and
-`redisDurable.password` in your values file, and consider adding a
-NetworkPolicy restricting access to the agenta pods.
+`redisDurable.password` in your values file.
+{{- if not $networkPolicy.enabled }} Also set
+`networkPolicy.enabled: true`. If the network plugin of the cluster
+enforces NetworkPolicy, only the pods that use Redis can then connect to it.
+{{- end }}
+{{- end }}
+
+{{- if and $networkPolicy.enabled (not $networkPolicy.ingressControllerFrom) }}
+
+NOTE: networkPolicy.ingressControllerFrom is empty, so the api port {{ include "agenta.api.port" . }}, the services port {{ include "agenta.services.port" . }} and the web-mobile port {{ include "agenta.webMobile.port" . }} accept connections from every source.
 {{- end }}
 
 {{- if eq (include "agenta.ingress.enabled" .) "true" }}
@@ -129,6 +142,7 @@ Ensure it contains the following keys:
 
   Required:
     - AGENTA_AUTH_KEY
+    - AGENTA_MAINTENANCE_KEY
     - AGENTA_CRYPT_KEY
     - AGENTA_SERVICES_INTERNAL_KEY
     - AGENTA_RUNNER_TOKEN          # unless agentRunner.auth.tokenSecretRef is set
@@ -137,6 +151,9 @@ Ensure it contains the following keys:
     - SUPERTOKENS_API_KEY          # with the bundled SuperTokens core
                                    # (helm upgrade stops when the Secret lacks it)
 {{- end }}
+
+  The admin key comes from a second Secret: {{ $secrets.existingAdminKeySecret }}
+  Ensure it contains the key AGENTA_ADMIN_KEY, and no other workload reads it.
 
   Optional (only if you enabled the corresponding feature):
 {{- if ne (include "agenta.supertokens.enabled" .) "true" }}
@@ -172,6 +189,8 @@ IMPORTANT: Required credentials must be set in your values file:
 
   agenta:
     authKey: "<your-auth-key>"
+    adminKey: "<your-admin-key>"
+    maintenanceKey: "<your-maintenance-key>"
     cryptKey: "<your-crypt-key>"
     servicesInternalKey: "<your-services-internal-key>"
     runnerToken: "<your-runner-token>"
@@ -182,4 +201,12 @@ Then install with:
 
   helm install agenta hosting/kubernetes/helm \
     -f hosting/kubernetes/oss/values.oss.example.yaml
+{{- end }}
+{{- $secretAccess := default dict $values.secretAccess }}
+{{- if eq (toString $secretAccess.enforce) "false" }}
+
+WARNING: secretAccess.enforce is false. The chart does not stop a render in which
+env, extraEnv, envFrom or the runner's Daytona key setting gives a workload a platform Secret key
+that is not on its list in secretAccess.keys. Move those keys to the lists and remove
+secretAccess.enforce. The switch is meant for one release.
 {{- end }}

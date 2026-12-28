@@ -42,6 +42,9 @@ BASE_ARGS = [
     "agentRunner.enabled=true",
     "--set",
     f"secrets.existingSecret={EXISTING_SECRET}",
+    # The admin key has a Secret of its own; tests/test_private_port.py covers it.
+    "--set",
+    "secrets.existingAdminKeySecret=my-agenta-admin-key",
     # The bundled PostgreSQL subchart must be pointed at the same Secret; the chart's own
     # agenta.validatePgauthSecret fails the render otherwise.
     "--set",

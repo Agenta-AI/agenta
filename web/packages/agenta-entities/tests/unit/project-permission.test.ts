@@ -9,9 +9,9 @@ vi.mock("@agenta/sdk/resources", () => ({
     getAccessClient: () => ({checkPermissions}),
 }))
 
-import {fetchProjectPermission} from "../../src/access"
+import {checkProjectPermission} from "../../src/access"
 
-describe("fetchProjectPermission", () => {
+describe("checkProjectPermission", () => {
     beforeEach(() => {
         checkPermissions.mockReset()
     })
@@ -19,7 +19,7 @@ describe("fetchProjectPermission", () => {
     it("scopes the auth context to the project it checks", async () => {
         checkPermissions.mockResolvedValueOnce({})
 
-        const allowed = await fetchProjectPermission("proj-123", "edit_secret")
+        const allowed = await checkProjectPermission("proj-123", "edit_secret")
 
         expect(allowed).toBe(true)
         expect(checkPermissions).toHaveBeenCalledWith(
@@ -34,8 +34,14 @@ describe("fetchProjectPermission", () => {
     })
 
     it("returns false when the backend denies", async () => {
-        checkPermissions.mockRejectedValueOnce(new Error("403"))
+        checkPermissions.mockRejectedValueOnce({statusCode: 403})
 
-        await expect(fetchProjectPermission("proj-123", "edit_secret")).resolves.toBe(false)
+        await expect(checkProjectPermission("proj-123", "edit_secret")).resolves.toBe(false)
+    })
+
+    it("throws when the answer could not be read, so it is not cached as a refusal", async () => {
+        checkPermissions.mockRejectedValueOnce(new Error("network"))
+
+        await expect(checkProjectPermission("proj-123", "edit_secret")).rejects.toThrow("network")
     })
 })

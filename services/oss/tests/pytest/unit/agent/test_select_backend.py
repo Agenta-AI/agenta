@@ -30,6 +30,7 @@ def _clean_env(monkeypatch, runner_wrapper: Path):
     # transport/harness selection, so enable both providers; the enabled-provider gate has
     # its own tests below.
     monkeypatch.delenv("AGENTA_RUNNER_INTERNAL_URL", raising=False)
+    monkeypatch.delenv("AGENTA_UNSANDBOXED_CODE_ALLOWED", raising=False)
     monkeypatch.setenv("AGENTA_RUNNER_DIR", str(runner_wrapper))
     monkeypatch.setenv("AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS", "local,daytona")
 
@@ -96,6 +97,26 @@ def test_local_sandbox_allowed_by_default_when_unset(monkeypatch):
 
     assert isinstance(backend, SandboxAgentBackend)
     assert backend._sandbox == "local"
+
+
+def test_enabled_local_sandbox_refused_when_code_must_run_in_a_sandbox(monkeypatch):
+    monkeypatch.setenv("AGENTA_UNSANDBOXED_CODE_ALLOWED", "false")
+
+    with pytest.raises(SandboxNotAllowedError) as excinfo:
+        select_backend(_sel("pi_core", "local"))
+
+    assert excinfo.value.sandbox == "local"
+    # The person who starts the run reads this, so it names no setting.
+    assert "AGENTA_" not in excinfo.value.message
+
+
+@pytest.mark.parametrize("sandbox", ["daytona", "inprocess"])
+def test_sandboxed_providers_allowed_when_code_must_run_in_a_sandbox(
+    monkeypatch, sandbox
+):
+    monkeypatch.setenv("AGENTA_UNSANDBOXED_CODE_ALLOWED", "false")
+
+    assert select_backend(_sel("pi_core", sandbox))._sandbox == sandbox
 
 
 def test_local_sandbox_allowed_when_explicitly_enabled(monkeypatch):

@@ -5,6 +5,7 @@ from typing import Dict, List, Optional
 
 import httpx
 
+from oss.src.core.gateways.dtos import CredentialEchoScanner, stored_header_values
 from oss.src.core.gateways.mcps.dtos import (
     MCPBrokeredAuth,
     MCPCallContext,
@@ -190,10 +191,15 @@ class HttpMCPAdapter(MCPUpstreamInterface):
         # OR75: an upstream that returns the grant it was sent would hand a vault
         # credential to the sandbox. The whole response is in hand, so it is checked
         # before any of it is relayed.
+        # A credential in the endpoint's stored route headers is protected too.
+        scanner = credential_echo_scanner(
+            credentials.headers, url_values=credentials.url_values
+        )
+        scanner = CredentialEchoScanner(
+            tuple(dict.fromkeys(scanner.secrets + stored_header_values(route.headers)))
+        )
         refuse_credential_echo(
-            scanner=credential_echo_scanner(
-                credentials.headers, url_values=credentials.url_values
-            ),
+            scanner=scanner,
             target=route.url,
             status_code=response.status_code,
             headers=response.headers,

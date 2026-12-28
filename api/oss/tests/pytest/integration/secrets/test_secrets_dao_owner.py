@@ -7,7 +7,7 @@ from uuid import uuid4
 import pytest
 from sqlalchemy import text
 
-from oss.src.core.secrets.context import set_data_encryption_key
+from oss.src.core.secrets.context import set_crypt_key
 from oss.src.core.secrets.dtos import CreateSecretDTO, SecretOwner, UpdateSecretDTO
 from oss.src.core.secrets.enums import SecretAvailability, SecretOwnerKind
 from oss.src.core.secrets.types import (
@@ -43,7 +43,7 @@ def _create(**kwargs) -> CreateSecretDTO:
 
 @pytest.fixture(autouse=True)
 def _key():
-    with set_data_encryption_key(data_encryption_key=env.agenta.crypt_key):
+    with set_crypt_key(crypt_key=env.agenta.crypt_key):
         yield
 
 
@@ -103,7 +103,7 @@ async def test_user_owner_is_refused_in_m5(org):
         )
 
 
-async def test_load_effective_is_one_statement(org):
+async def test_load_effective_is_one_statement_and_one_for_old_values(org):
     seeded, _ = org
     dao = SecretsDAO()
     project_id = seeded.project_ids[0]
@@ -124,7 +124,8 @@ async def test_load_effective_is_one_statement(org):
     )
     with count_statements(get_transactions_engine()) as statements:
         entry = await dao.load_effective(project_id=project_id)
-    assert len(statements) == 1
+    # The organization has no data key, so Postgres decrypts the values in a second one.
+    assert len(statements) == 2
     assert [s.id for s in entry.secrets] == [own.id]
     assert [s.id for s in entry.organization] == [shared.id]
     assert entry.organization[0].selected_project_ids is None

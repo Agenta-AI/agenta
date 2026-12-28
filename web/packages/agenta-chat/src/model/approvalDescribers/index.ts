@@ -11,6 +11,7 @@ import {
     describeCreateAgentSchedule,
     describeCreateAgentSubscription,
     describeWriteAgentFile,
+    describeWriteDrive,
 } from "./describeAgentWrites"
 import {describeCommitRevision} from "./describeCommitRevision"
 import {describeRunTool} from "./describeRunTool"
@@ -45,4 +46,5 @@ export const BUILTIN_APPROVAL_DESCRIBERS: Record<string, ApprovalDescriber> = {
     run_tool: describeRunTool,
     start_session: describeStartSession,
     write_agent_file: describeWriteAgentFile,
+    write_drive: describeWriteDrive,
 }

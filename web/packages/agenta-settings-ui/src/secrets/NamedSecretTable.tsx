@@ -2,7 +2,6 @@ import {type ReactNode, useMemo, useState} from "react"
 
 import {secretChoicesQueryAtomFamily} from "@agenta/entities/accountChoice"
 import {
-    CustomSecretFormat,
     personalAccountsAccessAtom,
     personalNamedSecretsAtom,
     personalSecretsQueryAtom,
@@ -47,20 +46,7 @@ import {SettingsEmpty} from "../shared/SettingsEmpty"
 import {SettingsRowMenu} from "../shared/SettingsRowMenu"
 import {usePhoneColumns} from "../shared/usePhoneColumns"
 
-const STARS = "*******"
-
-/** `abc*******xyz` for text (the server's preview when the value is write-only); key names for json. */
-const maskContent = (record: NamedSecretRow): string => {
-    const {format, content, keyPreview} = record
-    if (format === CustomSecretFormat.Json) {
-        const keys = content && typeof content === "object" ? Object.keys(content) : []
-        return keys.length ? `{ ${keys.join(", ")} }` : "{ }"
-    }
-    const text = typeof content === "string" ? content : ""
-    if (text.length > 12) return `${text.slice(0, 3)}${STARS}${text.slice(-3)}`
-    if (text) return STARS
-    return keyPreview ? keyPreview.replace(/\*+/, STARS) : STARS
-}
+import {maskContent} from "./maskContent"
 
 export interface NamedSecretTableProps {
     /** The host's create/edit dialog; `owners` lists a new secret's owners, the default first. */

@@ -701,7 +701,12 @@ export function DriveExplorer({
         !drive.otherDrives?.length &&
         !browseEmpty
     ) {
-        body = <DriveEmptyState scope={scope} />
+        // A failed lookup says nothing about the files, so it must not read as an empty drive.
+        body = drive.partialErrored ? (
+            <DriveErrorState drive={drive} />
+        ) : (
+            <DriveEmptyState scope={scope} />
+        )
     } else {
         // The folder's verbs — row 2's ⋯ and the blank-space right-click menu share them.
         const folderMenu: DriveFolderMenuProps | undefined =

@@ -42,6 +42,7 @@ spec:
         {{- include "agenta.selectorLabels" . | nindent 8 }}
         app.kubernetes.io/component: alembic
     spec:
+      enableServiceLinks: false
       {{- include "agenta.imagePullSecrets" . | nindent 6 }}
       {{- /* On a FRESH INSTALL in the pre phase this Job runs before any release resource is
              applied, so the ServiceAccount the chart creates does not exist yet. A pod that
@@ -49,8 +50,9 @@ spec:
              the Job never starts a pod, and `helm install` sits in pending-install until it
              times out.
 
-             The migration talks to PostgreSQL only and needs no Kubernetes API access, so on
-             that one install the Job names no ServiceAccount at all. The pod lands on the
+             The migration talks to PostgreSQL, and to the volatile Redis when a migration takes
+             a lock. It needs no Kubernetes API access, so on that one install the Job names no
+             ServiceAccount at all. The pod lands on the
              namespace's default ServiceAccount, which Kubernetes creates with the namespace,
              and mounts no token.
 
@@ -104,8 +106,9 @@ spec:
             - sh
             - -c
             - "python -m ee.databases.postgres.migrations.runner"
+          {{- include "agenta.secretAccess.validate" (dict "ctx" . "component" "alembic" "section" "alembic" "extraEnv" $alembic.extraEnv "envFrom" $alembic.envFrom) }}
           env:
-            {{- include "agenta.commonEnv" . | nindent 12 }}
+            {{- include "agenta.secretAccess.filter" (dict "ctx" . "component" "alembic" "env" (include "agenta.commonEnv" .)) | nindent 12 }}
             - name: ALEMBIC_AUTO_MIGRATIONS
               {{- if hasKey $alembic "autoMigrations" }}
               value: {{ $alembic.autoMigrations | quote }}

@@ -47,6 +47,10 @@ BASE_ARGS = [
     "--set",
     "agenta.cryptKey=test-crypt-key",
     "--set",
+    "agenta.adminKey=test-admin-key-0123456789abcdef0123",  # gitleaks:allow
+    "--set",
+    "agenta.maintenanceKey=test-maintenance-key-0123456789abcdef",  # gitleaks:allow
+    "--set",
     "agenta.servicesInternalKey=test-services-internal-key",
     "--set",
     "agenta.runnerToken=test-runner-token",
@@ -56,11 +60,19 @@ BASE_ARGS = [
 
 REMOTE_ONLY = [
     "--set",
+    "agentRunner.providers.daytona.apiKeySecretRef.name=external-daytona",
+    "--set",
+    "agentRunner.providers.daytona.apiKeySecretRef.key=api-key",
+    "--set",
     "agentRunner.providers.enabled={daytona}",
     "--set",
     "agentRunner.providers.default=daytona",
 ]
 LOCAL_AND_REMOTE = [
+    "--set",
+    "agentRunner.providers.daytona.apiKeySecretRef.name=external-daytona",
+    "--set",
+    "agentRunner.providers.daytona.apiKeySecretRef.key=api-key",
     "--set",
     "agentRunner.providers.enabled={local,daytona}",
     "--set",

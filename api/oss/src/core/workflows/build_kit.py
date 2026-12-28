@@ -59,6 +59,8 @@ DEFAULT_BUILD_KIT_OPS: tuple[str, ...] = (
     "create_app",
     # Checks the zip the create-template skill builds; read-only, it creates nothing.
     "validate_template",
+    # Writes the agent's validated, unzipped template package for the create-template skill.
+    "export_agent_package",
 )
 
 # (slug, name) pairs — reserved static client tools embedded in every build kit, in order.

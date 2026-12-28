@@ -33,3 +33,6 @@ export const TOUCH_SHEET_QUERY = "(max-width: 639px) and (pointer: coarse)"
 
 /** True on touch (a coarse pointer). */
 export const useIsTouch = (): boolean => useWindowMatch(TOUCH_QUERY)
+
+/** True on a compact window (under 640px), where the composer's menus open as bottom sheets. */
+export const useIsCompactWindow = (): boolean => useWindowMatch(COMPACT_WINDOW_QUERY)

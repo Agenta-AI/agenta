@@ -1,12 +1,11 @@
 name: "13 - check PR contribution"
 
 # Enforces the contribution requirements on pull requests opened by external
-# contributors: the PR template must be filled in, and any PR that changes
-# functional code (SDK, API, or frontend) must include a demo recording or
-# screenshot. PRs that do not comply are commented on, labelled, and closed.
+# contributors: the PR description must have a non-empty `## Summary` section.
+# PRs that do not comply are commented on, labelled, and closed.
 #
 # Uses pull_request_target so the workflow has a write token even for fork PRs.
-# It only reads PR metadata (body and changed-file list) and posts a comment.
+# It only reads PR metadata (the description) and posts a comment.
 # It never checks out or runs the PR's code, so this is safe.
 
 on:
@@ -67,32 +66,6 @@ jobs:
               'junaway',
             ].map((h) => h.toLowerCase());
 
-            // Files that are non-functional. A PR touching only these may skip the demo.
-            const EXEMPT = [
-              /(^|\/)tests?\//i,
-              /(^|\/)__tests__\//i,
-              /(^|\/)test_[^/]*\.py$/i,
-              /_test\.py$/i,
-              /\.(test|spec)\.[jt]sx?$/i,
-              /^docs\//i,
-              /\.mdx?$/i,
-              /^\.github\//i,
-              /(^|\/)(package-lock\.json|pnpm-lock\.yaml|yarn\.lock|poetry\.lock|uv\.lock|Cargo\.lock)$/i,
-              /\.(png|jpe?g|gif|svg|webp|ico)$/i,
-            ];
-
-            // What counts as a demo in the Demo section.
-            const MEDIA = [
-              /!\[[^\]]*\]\([^)]+\)/,                                  // markdown image
-              /<img\s/i,
-              /<video\s/i,
-              /https?:\/\/[^\s)]+\.(mp4|mov|webm|gif)/i,               // direct video/gif
-              /https?:\/\/(www\.)?(youtube\.com|youtu\.be)\//i,
-              /https?:\/\/(www\.)?loom\.com\//i,
-              /https?:\/\/[^\s)]*\/user-attachments\//i,               // GitHub uploads
-              /https?:\/\/[^\s)]*githubusercontent\.com\//i,
-            ];
-
             const owner = context.repo.owner;
             const repo = context.repo.repo;
             const dispatch = context.eventName === 'workflow_dispatch';
@@ -139,22 +112,11 @@ jobs:
 
             // 1) The PR is described. We only require a non-empty Summary, not the
             //    full template. Missing Testing/Checklist sections do not close a PR;
-            //    a thorough PR with a demo should never be closed over a checklist.
+            //    a thorough PR should never be closed over a checklist.
             if (!body.trim()) {
               reasons.push('The pull request description is empty. Please fill in the PR template.');
             } else if (!section('Summary')) {
               reasons.push('The **Summary** section is missing or empty. Describe what changed and why using the PR template.');
-            }
-
-            // 2) Demo is present for functional changes. Scan the whole body, not
-            //    just the Demo section, so a screenshot or video placed anywhere counts.
-            const files = await github.paginate(github.rest.pulls.listFiles, {
-              owner, repo, pull_number: number, per_page: 100,
-            });
-            const functional = files.some((f) => !EXEMPT.some((r) => r.test(f.filename)));
-            const hasMedia = MEDIA.some((r) => r.test(body));
-            if (functional && !hasMedia) {
-              reasons.push('This PR changes functional code (SDK, API, or frontend) but includes no demo. Add a screenshot or short video of the change. Only test-only, docs-only, or chore changes may skip it.');
             }
 
             async function upsertComment(text) {
@@ -179,10 +141,10 @@ jobs:
                 '',
                 list,
                 '',
-                'We ask for this so every change is documented and demonstrably tested before review.',
+                'We ask for this so every change is documented before review.',
                 '',
                 '**How to get it reopened**',
-                'Update the PR description (and add a demo recording if your change touches functional code). The bot reopens the PR automatically once the requirements are met. No need to open a new one.',
+                'Update the PR description with a non-empty Summary section. The bot reopens the PR automatically once the requirements are met. No need to open a new one.',
                 '',
                 'See the [Contributing guide](https://agenta.ai/docs/contributing/overview) and [Creating your first PR](https://agenta.ai/docs/contributing/first-pr). If you think this was closed in error, leave a comment and a maintainer will take a look.',
               ].join('\n');

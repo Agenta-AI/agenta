@@ -14,7 +14,7 @@ and the MCP gateway serves regardless.
 
 To run it again, point it at a deployment with the plane off:
 
-    cd api && AGENTA_API_URL=<api> AGENTA_AUTH_KEY=<key> \
+    cd api && AGENTA_API_URL=<api> AGENTA_ADMIN_KEY=<key> \
         AGENTA_SERVICES_INTERNAL_KEY=<the deployment's runtime key> \
         pytest oss/tests/pytest/acceptance/gateways -m acceptance -k llm_gateway_disabled
 

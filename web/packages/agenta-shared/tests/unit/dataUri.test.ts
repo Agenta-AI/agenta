@@ -1,3 +1,4 @@
+/** @vitest-environment jsdom */
 import {afterEach, describe, expect, it, vi} from "vitest"
 
 import {
@@ -103,7 +104,7 @@ describe("dataUriToObjectUrl", () => {
         let capturedBlob: Blob | undefined
         vi.spyOn(URL, "createObjectURL").mockImplementation((obj) => {
             capturedBlob = obj as Blob
-            return "blob:https://example.test/mock-id"
+            return `blob:${window.location.origin}/mock-id`
         })
 
         const url = dataUriToObjectUrl(dataUri)
@@ -129,7 +130,7 @@ describe("dataUriToObjectUrl", () => {
     ])("preserves allowlisted MIME type %s as %s", (declaredType, expectedType) => {
         const {url, blob} = createUrlCapturingBlob(`data:${declaredType};base64,${PAYLOAD_BASE64}`)
 
-        expect(url).toBe("blob:https://example.test/mock-id")
+        expect(url).toBe(`blob:${window.location.origin}/mock-id`)
         expect(blob.type).toBe(expectedType)
     })
 
@@ -147,7 +148,7 @@ describe("dataUriToObjectUrl", () => {
     ])("downgrades non-allowlisted MIME type %j to application/octet-stream", (declaredType) => {
         const {url, blob} = createUrlCapturingBlob(`data:${declaredType};base64,${PAYLOAD_BASE64}`)
 
-        expect(url).toBe("blob:https://example.test/mock-id")
+        expect(url).toBe(`blob:${window.location.origin}/mock-id`)
         expect(blob.type).toBe("application/octet-stream")
     })
 
@@ -156,7 +157,7 @@ describe("dataUriToObjectUrl", () => {
             `DATA:TEXT/HTML;charset=utf-8;BASE64,${PAYLOAD_BASE64}`,
         )
 
-        expect(url).toBe("blob:https://example.test/mock-id")
+        expect(url).toBe(`blob:${window.location.origin}/mock-id`)
         expect(blob.type).toBe("application/octet-stream")
     })
 
@@ -178,7 +179,7 @@ describe("sanitizeDataWithBlobUrls", () => {
         const createdBlobs: Blob[] = []
         vi.spyOn(URL, "createObjectURL").mockImplementation((obj) => {
             createdBlobs.push(obj as Blob)
-            return `blob:https://example.test/${createdBlobs.length}`
+            return `blob:${window.location.origin}/${createdBlobs.length}`
         })
 
         const payload = {
@@ -201,7 +202,7 @@ describe("sanitizeDataWithBlobUrls", () => {
                 format: "application/pdf",
                 mimeType: "application/octet-stream",
                 size: undefined,
-                data: "blob:https://example.test/1",
+                data: `blob:${window.location.origin}/1`,
             },
         ])
     })
@@ -210,7 +211,7 @@ describe("sanitizeDataWithBlobUrls", () => {
         const createdBlobs: Blob[] = []
         vi.spyOn(URL, "createObjectURL").mockImplementation((obj) => {
             createdBlobs.push(obj as Blob)
-            return `blob:https://example.test/${createdBlobs.length}`
+            return `blob:${window.location.origin}/${createdBlobs.length}`
         })
 
         const payload = {

@@ -79,9 +79,12 @@ Daytona account. Every sandbox the runner creates starts from one, so whatever t
 contains is what your agents can run.
 
 Agenta ships the build recipe rather than a prebuilt snapshot, so you build it in your own Daytona
-account:
+account. The clone from the quick start does not contain the recipe, so the first command adds it. Start in
+the root of your clone, and go back there when the build is done. The script needs
+[uv](https://docs.astral.sh/uv/):
 
 ```bash
+git sparse-checkout add services/runner
 cd services/runner/images/sandbox/daytona
 DAYTONA_API_KEY=<daytona-api-key> DAYTONA_TARGET=eu uv run build_snapshot.py
 ```
@@ -90,7 +93,7 @@ The recipe starts from the sandbox base image, which already contains Claude Cod
 OpenCode. It adds the Pi harness at the version the runner expects, the FUSE tooling that
 mounts durable working directories inside the sandbox, and the everyday shell tools agents reach
 for on their own: `python3` (also available as `python`), `unzip`, `zip`, `rg` (ripgrep), `fd`,
-`jq`, `ps`, `file`, and `tree`. It builds a snapshot named `agenta-agent-sandbox-v8` and sets each
+`jq`, `ps`, `file`, and `tree`. It builds a snapshot named `agenta-agent-sandbox-v10` and sets each
 sandbox to 2 vCPU, 4 GB of memory, and 5 GB of disk.
 
 The number at the end of the name is the recipe version. A release that changes the recipe
@@ -117,7 +120,7 @@ version it was built for.
 If you must pin the name, for example to point at a custom snapshot, set it:
 
 ```bash
-AGENTA_RUNNER_DAYTONA_SNAPSHOT=agenta-agent-sandbox-v8
+AGENTA_RUNNER_DAYTONA_SNAPSHOT=agenta-agent-sandbox-v10
 ```
 
 For Helm:
@@ -126,7 +129,7 @@ For Helm:
 agentRunner:
   providers:
     daytona:
-      snapshot: agenta-agent-sandbox-v8
+      snapshot: agenta-agent-sandbox-v10
 ```
 
 A pin overrides the runner's default. When you pin the name, you must update the pin on every
@@ -138,7 +141,7 @@ resources, add them to the recipe. See
 
 :::info
 `AGENTA_RUNNER_DAYTONA_SNAPSHOT` and `AGENTA_RUNNER_DAYTONA_IMAGE` are mutually exclusive. Set one
-or the other. If you set neither, the runner starts sandboxes from `agenta-agent-sandbox-v8`.
+or the other. If you set neither, the runner starts sandboxes from `agenta-agent-sandbox-v10`.
 :::
 
 ## 4. Make the store reachable from the sandbox
@@ -174,12 +177,14 @@ and never rewrites the path, which the S3 request signature requires, so do not 
 behind a path prefix.
 
 To verify, run an agent on Daytona (step 6) and write a file. The runner logs
-`remote mounted ... (verified alive)` for the session instead of a `mount degraded` line, and the
-file is still there on the next turn.
+`remote mounted ... (verified alive)` for the session, and the file is still there on the next turn. If
+the sandbox cannot reach the store, the runner logs `mount SKIPPED`, `remote mount not alive`,
+`remote mount failed` or `drive could not be mounted` instead.
 
-**Point the store at an external S3 endpoint.** Use an external S3-compatible bucket (AWS S3,
-Cloudflare R2, MinIO) that is already reachable from the internet, and set the store endpoint to
-its URL:
+**Point the store at an external S3 endpoint.** Use an external S3-compatible bucket (AWS S3
+or MinIO) that is already reachable from the internet, and set the store endpoint to its URL.
+Cloudflare R2 does not work, see
+[Store](/self-host/reference/configuration#store-durable-object-store):
 
 ```bash
 AGENTA_STORE_ENDPOINT_URL=https://<your-bucket-endpoint>
@@ -247,11 +252,12 @@ Recreate the runner, then run an agent with the Daytona sandbox selected. The ru
 resolved configuration on startup:
 
 ```text
-runner providers enabled=[local,daytona] default=daytona
-runner daytona target=eu artifact=snapshot:agenta-agent-sandbox-v8
+runner providers enabled=[local,daytona,inprocess] default=daytona
+runner daytona target=eu artifact=snapshot:agenta-agent-sandbox-v10
+runner inprocess sandbox_start=on-first-tool-call artifact=snapshot:agenta-agent-sandbox-v10 max_running_sandboxes=40 max_sessions=200
 ```
 
-The first run creates a sandbox in your Daytona account. Later turns reuse a warm sandbox until it
+The first tool call creates a sandbox in your Daytona account. Later turns reuse a warm sandbox until it
 stops or is deleted. See
 [warm sessions and scale](/self-host/reference/configuration#warm-sessions-and-scale).
 

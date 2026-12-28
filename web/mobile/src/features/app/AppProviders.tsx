@@ -5,6 +5,7 @@ import {configureAgentaSdk} from "@agenta/sdk/config"
 import {ProjectWatch} from "@agenta/sessions/watch"
 import {schedulePersistedQueryGc} from "@agenta/shared/api/persist"
 
+import {AgentExportHost} from "@/features/agents/AgentExportHost"
 import {Analytics} from "@/features/analytics/Analytics"
 import {SessionShareHost} from "@/features/chat/SessionShareHost"
 import {isEmbedPath} from "@/features/embed/embedRoute"
@@ -46,5 +47,7 @@ export const AppProviders = ({children}: PropsWithChildren) => (
         <PostAuthLoader />
         {/* The chat Share dialog: the tab strip and every session row menu open it. */}
         <SessionShareHost />
+        {/* The Export agent modal: the overview title, the roster menus and the session header open it. */}
+        <AgentExportHost />
     </BareProviders>
 )

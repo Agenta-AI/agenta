@@ -39,11 +39,12 @@ from oss.src.core.gateways.dtos import MIN_SCANNED_CREDENTIAL_LENGTH
 from oss.src.core.gateways.llms.registrar import custom_provider_deployment_kind
 from oss.src.core.gateways.llms.types import LLM_GATEWAY_SERVED_DEPLOYMENT_KINDS
 from oss.src.core.secrets.interfaces import (
+    AlsoWrite,
     LLMEndpointRegistrarInterface,
     ProjectLimitsInterface,
     SecretsDAOInterface,
 )
-from oss.src.core.secrets.context import set_data_encryption_key
+from oss.src.core.secrets.context import set_crypt_key
 from oss.src.core.secrets.redaction import (
     AWS_SESSION_TOKEN_KEYS,
     AWS_SIGN_IN_WAYS,
@@ -58,6 +59,7 @@ from oss.src.core.secrets.types import (
     OrganizationSecretValueTooShort,
     PersonalSecretKindNotSupported,
     ProjectLimitNotAllowed,
+    SecretDoesNotOpen,
     SecretSlugConflict,
     ServerOwnedFieldNotWritable,
 )
@@ -69,6 +71,7 @@ from oss.src.core.secrets.scopes import (
 from oss.src.core.secrets.dtos import (
     CachedEffectiveSecrets,
     CreateSecretDTO,
+    EffectiveSecrets,
     SecretOwner,
     subscription_provider_slug,
     SecretResponseDTO,
@@ -254,12 +257,12 @@ def may_send_secret_to(
     """Whether a caller may make the platform send `secret` to `url`.
 
     Sending a stored value to an address the caller chooses shows them the value. So it
-    is allowed only when the caller could know the value already: they may read it (a
-    readable secret and the permission to view secrets), they typed it (`value_set_by`),
-    or `url` is the address the secret was saved with.
+    is allowed only when the caller could know the value already: they typed it
+    (`value_set_by`), or `url` is the address the secret was saved with.
+
+    `can_view_secrets` grants nothing: no user-facing read returns a stored value
+    (`redaction._projected`), so the permission to view secrets is not a way to know one.
     """
-    if can_view_secrets and not secret.write_only:
-        return True
     if user_id is not None and secret.value_set_by == user_id:
         return True
     saved_url = _provider_url(secret.data)
@@ -671,7 +674,7 @@ class VaultService:
         self.secrets_dao = secrets_dao
         self.llm_endpoint_registrar = llm_endpoint_registrar
         self.project_limits = project_limits
-        self._data_encryption_key = env.agenta.crypt_key
+        self._crypt_key = env.agenta.crypt_key
 
     async def create_secret(
         self,
@@ -680,13 +683,16 @@ class VaultService:
         organization_id: UUID | None = None,
         create_secret_dto: CreateSecretDTO,
         user_id: UUID | None = None,
+        also_write: AlsoWrite | None = None,
     ):
+        """`also_write` runs in the same transaction (see `AlsoWrite`)."""
         return await self._create_secret(
             project_id=project_id,
             organization_id=organization_id,
             create_secret_dto=create_secret_dto,
             management=None,
             user_id=user_id,
+            also_write=also_write,
         )
 
     async def create_managed_secret(
@@ -714,6 +720,7 @@ class VaultService:
         create_secret_dto: CreateSecretDTO,
         management: SecretManagementDTO | None,
         user_id: UUID | None = None,
+        also_write: AlsoWrite | None = None,
     ):
         reject_server_owned_fields(secret=create_secret_dto.secret)
         owner = _owner_from_ids(project_id=project_id, organization_id=organization_id)
@@ -744,14 +751,15 @@ class VaultService:
                 create_secret_dto=create_secret_dto,
             )
 
-        with set_data_encryption_key(
-            data_encryption_key=self._data_encryption_key,
+        with set_crypt_key(
+            crypt_key=self._crypt_key,
         ):
             secret_dto = await self.secrets_dao.create(
                 owner=owner,
                 create_secret_dto=create_secret_dto,
                 management=management,
                 user_id=user_id,
+                also_write=also_write,
             )
 
         if project_id is not None:
@@ -841,8 +849,8 @@ class VaultService:
         header = create_secret_dto.header
 
         if not header.name:
-            with set_data_encryption_key(
-                data_encryption_key=self._data_encryption_key,
+            with set_crypt_key(
+                crypt_key=self._crypt_key,
             ):
                 secrets_dtos = await self.secrets_dao.list(owner=owner)
 
@@ -902,8 +910,8 @@ class VaultService:
         project_id: UUID | None = None,
         organization_id: UUID | None = None,
     ):
-        with set_data_encryption_key(
-            data_encryption_key=self._data_encryption_key,
+        with set_crypt_key(
+            crypt_key=self._crypt_key,
         ):
             secret_dto = await self.secrets_dao.get_by_id(
                 secret_id=secret_id,
@@ -919,8 +927,8 @@ class VaultService:
         project_id: UUID | None = None,
         organization_id: UUID | None = None,
     ):
-        with set_data_encryption_key(
-            data_encryption_key=self._data_encryption_key,
+        with set_crypt_key(
+            crypt_key=self._crypt_key,
         ):
             return await self.secrets_dao.get_by_slug(
                 secret_slug=secret_slug,
@@ -944,7 +952,7 @@ class VaultService:
             entry = await self._effective_entry(project_id=project_id)
             return list(entry.secrets)
 
-        with set_data_encryption_key(data_encryption_key=self._data_encryption_key):
+        with set_crypt_key(crypt_key=self._crypt_key):
             return await self.secrets_dao.list(
                 owner=_owner_from_ids(
                     project_id=project_id, organization_id=organization_id
@@ -953,18 +961,20 @@ class VaultService:
 
     # -- the effective set (M5) ---------------------------------------------------
 
-    async def _effective_entry(self, *, project_id: UUID) -> CachedEffectiveSecrets:
-        """The project's one cache entry, read through today's `get_cache` path.
+    async def _effective_entry(self, *, project_id: UUID) -> EffectiveSecrets:
+        """The project's one cache entry, opened, read through today's `get_cache` path.
 
-        Warm: one GET. Cold: the lock path and ONE `load_effective` statement. The entry
+        Warm: one GET. Cold: the lock path and one `load_effective`. The opened entry
         stays in the request memo for the rest of the request. A cached value whose
-        project id differs is a miss."""
+        project id differs is a miss, and so is one that does not open. Only an entry
+        that opened is cached."""
         memo = get_request_memo()
         memo_key = (_EFFECTIVE_MEMO, project_id)
         if memo is not None and memo_key in memo:
             return memo[memo_key]
 
         cache_key = {"p": str(project_id)}
+        effective: Optional[EffectiveSecrets] = None
         entry = await get_cache(
             namespace=_EFFECTIVE_NAMESPACE,
             project_id=str(project_id),
@@ -979,9 +989,28 @@ class VaultService:
             )
             entry = None
 
-        if entry is None:
-            with set_data_encryption_key(data_encryption_key=self._data_encryption_key):
+        if entry is not None:
+            try:
+                effective = await self.secrets_dao.open_effective(
+                    project_id=project_id, entry=entry
+                )
+            except SecretDoesNotOpen:
+                log.warning(
+                    "[secrets] cached entry refused",
+                    project_id=str(project_id),
+                )
+                await invalidate_cache(
+                    namespace=_EFFECTIVE_NAMESPACE,
+                    project_id=str(project_id),
+                    key=cache_key,
+                )
+
+        if effective is None:
+            with set_crypt_key(crypt_key=self._crypt_key):
                 entry = await self.secrets_dao.load_effective(project_id=project_id)
+            effective = await self.secrets_dao.open_effective(
+                project_id=project_id, entry=entry
+            )
             await set_cache(
                 namespace=_EFFECTIVE_NAMESPACE,
                 project_id=str(project_id),
@@ -990,11 +1019,11 @@ class VaultService:
             )
 
         if memo is not None:
-            memo[memo_key] = entry
-        return entry
+            memo[memo_key] = effective
+        return effective
 
     def _organization_rows(
-        self, *, entry: CachedEffectiveSecrets, organization_id: Optional[UUID]
+        self, *, entry: EffectiveSecrets, organization_id: Optional[UUID]
     ) -> List[SecretResponseDTO]:
         if not organization_matches(entry=entry, organization_id=organization_id):
             if entry.organization and entry.organization_id is not None:
@@ -1064,7 +1093,7 @@ class VaultService:
         await invalidate_cache(project_id=str(project_id))
         clear_request_memo()
 
-    async def _invalidate_organization(self, *, organization_id: UUID) -> List[UUID]:
+    async def invalidate_organization(self, *, organization_id: UUID) -> List[UUID]:
         """After an organization-credential write commits: the `effective_secrets` entry
         of each project of the organization (exact keys, batched), then the memo. A
         failure is logged and never fails the writer. Returns the projects read."""
@@ -1107,7 +1136,9 @@ class VaultService:
         project_id: UUID | None = None,
         organization_id: UUID | None = None,
         user_id: UUID | None = None,
+        also_write: AlsoWrite | None = None,
     ):
+        """`also_write` runs in the same transaction (see `AlsoWrite`)."""
         reject_server_owned_fields(secret=update_secret_dto.secret)
 
         # The row as it was, captured under the DAO's write lock the way `delete_secret`
@@ -1123,8 +1154,8 @@ class VaultService:
             replaced.append(stored_secret_dto)
             return resolved
 
-        with set_data_encryption_key(
-            data_encryption_key=self._data_encryption_key,
+        with set_crypt_key(
+            crypt_key=self._crypt_key,
         ):
             secret_dto = await self.secrets_dao.update(
                 secret_id=secret_id,
@@ -1134,6 +1165,7 @@ class VaultService:
                 ),
                 user_id=user_id,
                 resolve_update=resolve_update,
+                also_write=also_write,
             )
 
         if project_id is not None:
@@ -1197,8 +1229,8 @@ class VaultService:
             changed = update is not None
             return update
 
-        with set_data_encryption_key(
-            data_encryption_key=self._data_encryption_key,
+        with set_crypt_key(
+            crypt_key=self._crypt_key,
         ):
             secret_dto = await self.secrets_dao.update(
                 secret_id=secret_id,
@@ -1226,7 +1258,7 @@ class VaultService:
             )
         elif changed and organization_id is not None:
             # Every project entry of the organization holds the row.
-            await self._invalidate_organization(organization_id=organization_id)
+            await self.invalidate_organization(organization_id=organization_id)
         return secret_dto
 
     async def update_managed_secret(
@@ -1243,8 +1275,8 @@ class VaultService:
         Refuses any row another manager owns, and any unmanaged row: this path exists to
         repair what the platform seeded, never to edit what a user saved.
         """
-        with set_data_encryption_key(
-            data_encryption_key=self._data_encryption_key,
+        with set_crypt_key(
+            crypt_key=self._crypt_key,
         ):
             secret_dto = await self.secrets_dao.update(
                 secret_id=secret_id,
@@ -1284,8 +1316,8 @@ class VaultService:
             if management is None or management.manager != manager:
                 raise ManagedSecretReadOnlyError()
 
-        with set_data_encryption_key(
-            data_encryption_key=self._data_encryption_key,
+        with set_crypt_key(
+            crypt_key=self._crypt_key,
         ):
             deleted = await self.secrets_dao.delete(
                 secret_id=secret_id,
@@ -1319,8 +1351,8 @@ class VaultService:
         organization_id: UUID | None = None,
     ) -> None:
         # The DAO returns the row it deleted, which names the endpoint slug to drop.
-        with set_data_encryption_key(
-            data_encryption_key=self._data_encryption_key,
+        with set_crypt_key(
+            crypt_key=self._crypt_key,
         ):
             deleted = await self.secrets_dao.delete(
                 secret_id=secret_id,
@@ -1359,7 +1391,7 @@ class VaultService:
             create_secret_dto.slug = get_slug_from_name_and_id(
                 create_secret_dto.header.name, uuid4()
             )
-        with set_data_encryption_key(data_encryption_key=self._data_encryption_key):
+        with set_crypt_key(crypt_key=self._crypt_key):
             return await self.secrets_dao.create(
                 owner=SecretOwner.for_user(
                     organization_id=organization_id, user_id=user_id
@@ -1372,7 +1404,7 @@ class VaultService:
     ) -> List[SecretResponseDTO]:
         """The person's own custom secrets in the organization. Their MCP sign-ins and
         any other kind stay out: the vault routes serve only `PERSONAL_SECRET_KINDS`."""
-        with set_data_encryption_key(data_encryption_key=self._data_encryption_key):
+        with set_crypt_key(crypt_key=self._crypt_key):
             secrets = await self.secrets_dao.list(
                 owner=SecretOwner.for_user(
                     organization_id=organization_id, user_id=user_id
@@ -1383,7 +1415,7 @@ class VaultService:
     async def get_personal_secret_by_id(
         self, *, organization_id: UUID, user_id: UUID, secret_id: UUID
     ) -> Optional[SecretResponseDTO]:
-        with set_data_encryption_key(data_encryption_key=self._data_encryption_key):
+        with set_crypt_key(crypt_key=self._crypt_key):
             return await self.secrets_dao.get_by_id(
                 owner=SecretOwner.for_user(
                     organization_id=organization_id, user_id=user_id
@@ -1398,7 +1430,7 @@ class VaultService:
         read of a run's "user" secrets."""
         if not secret_ids:
             return []
-        with set_data_encryption_key(data_encryption_key=self._data_encryption_key):
+        with set_crypt_key(crypt_key=self._crypt_key):
             secrets = await self.secrets_dao.list_by_ids(
                 owner=SecretOwner.for_user(
                     organization_id=organization_id, user_id=user_id
@@ -1410,7 +1442,7 @@ class VaultService:
     async def get_personal_secret_by_slug(
         self, *, organization_id: UUID, user_id: UUID, slug: str
     ) -> Optional[SecretResponseDTO]:
-        with set_data_encryption_key(data_encryption_key=self._data_encryption_key):
+        with set_crypt_key(crypt_key=self._crypt_key):
             return await self.secrets_dao.get_by_slug(
                 owner=SecretOwner.for_user(
                     organization_id=organization_id, user_id=user_id
@@ -1442,7 +1474,7 @@ class VaultService:
                 raise PersonalSecretKindNotSupported(kind=merged.secret.kind)
             return merged
 
-        with set_data_encryption_key(data_encryption_key=self._data_encryption_key):
+        with set_crypt_key(crypt_key=self._crypt_key):
             return await self.secrets_dao.update(
                 owner=SecretOwner.for_user(
                     organization_id=organization_id, user_id=user_id
@@ -1456,7 +1488,7 @@ class VaultService:
     async def delete_personal_secret(
         self, *, organization_id: UUID, user_id: UUID, secret_id: UUID
     ) -> bool:
-        with set_data_encryption_key(data_encryption_key=self._data_encryption_key):
+        with set_crypt_key(crypt_key=self._crypt_key):
             deleted = await self.secrets_dao.delete(
                 owner=SecretOwner.for_user(
                     organization_id=organization_id, user_id=user_id
@@ -1488,7 +1520,7 @@ class VaultService:
         slug = create_secret_dto.slug
         if not slug:
             raise ValueError("put_personal_secret needs a slug")
-        with set_data_encryption_key(data_encryption_key=self._data_encryption_key):
+        with set_crypt_key(crypt_key=self._crypt_key):
             for _ in range(2):
                 stored = await self.secrets_dao.get_by_slug(
                     owner=owner, secret_slug=slug
@@ -1537,7 +1569,7 @@ class VaultService:
         """The person's MCP sign-ins at these slugs, in one statement."""
         if not slugs:
             return []
-        with set_data_encryption_key(data_encryption_key=self._data_encryption_key):
+        with set_crypt_key(crypt_key=self._crypt_key):
             return await self.secrets_dao.list_sign_ins(
                 owner=SecretOwner.for_user(
                     organization_id=organization_id, user_id=user_id
@@ -1660,7 +1692,7 @@ class VaultService:
         publish one audit event (ids and kinds only). The event is published even when
         the cache invalidation fails; it needs only the organization's project list, which
         is also the event's home (the event store is keyed by project)."""
-        project_ids = await self._invalidate_organization(
+        project_ids = await self.invalidate_organization(
             organization_id=organization_id
         )
         if not project_ids:
@@ -1704,7 +1736,7 @@ class VaultService:
         self, *, organization_id: UUID
     ) -> List[SecretResponseDTO]:
         """Every connection of the organization, read from Postgres (management)."""
-        with set_data_encryption_key(data_encryption_key=self._data_encryption_key):
+        with set_crypt_key(crypt_key=self._crypt_key):
             return await self.secrets_dao.list(
                 owner=_organization(organization_id), shareable=True
             )
@@ -1712,7 +1744,7 @@ class VaultService:
     async def fetch_organization_secret(
         self, *, organization_id: UUID, secret_id: UUID
     ) -> Optional[SecretResponseDTO]:
-        with set_data_encryption_key(data_encryption_key=self._data_encryption_key):
+        with set_crypt_key(crypt_key=self._crypt_key):
             return await self.secrets_dao.get_by_id(
                 owner=_organization(organization_id),
                 secret_id=secret_id,
@@ -1753,7 +1785,7 @@ class VaultService:
                 uuid4(),
             )
 
-        with set_data_encryption_key(data_encryption_key=self._data_encryption_key):
+        with set_crypt_key(crypt_key=self._crypt_key):
             secret_dto = await self.secrets_dao.create(
                 owner=owner,
                 create_secret_dto=create_secret_dto,
@@ -1793,7 +1825,7 @@ class VaultService:
                 self._check_organization_secret(secret=merged.secret)
             return merged
 
-        with set_data_encryption_key(data_encryption_key=self._data_encryption_key):
+        with set_crypt_key(crypt_key=self._crypt_key):
             secret_dto = await self.secrets_dao.update(
                 owner=_organization(organization_id),
                 secret_id=secret_id,
@@ -1822,7 +1854,7 @@ class VaultService:
         secret_id: UUID,
         user_id: Optional[UUID] = None,
     ) -> bool:
-        with set_data_encryption_key(data_encryption_key=self._data_encryption_key):
+        with set_crypt_key(crypt_key=self._crypt_key):
             deleted = await self.secrets_dao.delete(
                 owner=_organization(organization_id),
                 secret_id=secret_id,
@@ -1853,7 +1885,7 @@ class VaultService:
         await self._check_project_limit(
             organization_id=organization_id, availability=availability
         )
-        with set_data_encryption_key(data_encryption_key=self._data_encryption_key):
+        with set_crypt_key(crypt_key=self._crypt_key):
             secret_dto = await self.secrets_dao.set_availability(
                 owner=_organization(organization_id),
                 secret_id=secret_id,

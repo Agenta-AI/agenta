@@ -7,10 +7,10 @@
     "history": "Verlauf",
     "loadFailed": "Sitzungen konnten nicht geladen werden",
     "newSession": "Neue Sitzung",
-    "noSessions": "Mit diesem Agent gibt es noch keine Sitzungen.",
     "rename": "Umbenennen",
     "retry": "Erneut versuchen",
     "sessions": "Sitzungen",
     "shareConversation": "Unterhaltung teilen",
-    "untitledSession": "Unbenannte Sitzung"
+    "untitledSession": "Unbenannte Sitzung",
+    "backToSession": "Zurück zu {{name}}"
 }

@@ -102,7 +102,7 @@ describe("BuilderPageChat", () => {
         )
         expect(seen.props?.belowComposer).toBeUndefined()
         expect(byId("composer")?.getAttribute("data-placeholder")).toBe(
-            "Describe the job, or pick a start below",
+            "Describe the job, or pick an agent",
         )
     })
 
@@ -116,7 +116,7 @@ describe("BuilderPageChat", () => {
     it("does not ask what to build in a chat opened from the address", async () => {
         await render(false)
         expect(byId("composer")?.getAttribute("data-placeholder")).not.toBe(
-            "Describe the job, or pick a start below",
+            "Describe the job, or pick an agent",
         )
         expect(byId("above")?.childElementCount).toBe(0)
     })

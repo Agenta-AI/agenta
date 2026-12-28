@@ -1,6 +1,5 @@
 import {useState} from "react"
 
-import {ApprovalCard} from "@agenta/chat/components"
 import {useT} from "@agenta/i18n"
 import builderPanelCatalog from "@agenta/i18n/catalogs/builder.panel"
 import type {Meta, StoryObj} from "@storybook/nextjs"
@@ -20,6 +19,7 @@ import {
     PAGE_SESSION,
     URGENCY_CHANGE,
 } from "../../../fixtures/builderLayout/builder-phone"
+import {ApprovalDockDemo} from "../../dock/ApprovalDockDemo"
 
 const noop = () => undefined
 const SUBJECT: BuilderSubject = {kind: "agent", id: "story-agent", name: BUILDER_PANEL_AGENT}
@@ -27,7 +27,7 @@ const SUBJECT: BuilderSubject = {kind: "agent", id: "story-agent", name: BUILDER
 /**
  * The builder full screen on a phone, at 390 x 844: M04 new chat, M05 change card, M06 chat
  * history. The header, the new chat, the chip, the ready requests, the recent chats, the history
- * and the change card are the production components with `phone` on; the composer frame stands in
+ * and the approval dock are the production components with `phone` on; the composer frame stands in
  * for the production composer, which needs a live conversation.
  */
 const BuilderPhoneFrame = ({
@@ -82,12 +82,7 @@ const BuilderPhoneFrame = ({
                 />
             ) : view === "card" ? (
                 <div className="flex min-h-0 flex-1 flex-col justify-end gap-3 px-3 pb-3">
-                    <ApprovalCard
-                        approvals={[URGENCY_CHANGE]}
-                        touch
-                        onRespond={noop}
-                        onApproveAll={noop}
-                    />
+                    <ApprovalDockDemo approvals={[URGENCY_CHANGE]} className="w-full" />
                     {composer}
                 </div>
             ) : (

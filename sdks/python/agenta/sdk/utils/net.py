@@ -70,6 +70,12 @@ def _is_blocked_ip(
 ) -> bool:
     if _ALLOW_INSECURE if allow_insecure is None else allow_insecure:
         return False
+    # An IPv4-mapped address (`::ffff:a.b.c.d`) is judged as the IPv4 address it carries.
+    # Python versions disagree on these: some mark every one reserved, and some do not mark
+    # `::ffff:127.0.0.1` as loopback.
+    embedded = getattr(ip, "ipv4_mapped", None)
+    if embedded is not None:
+        ip = embedded
     return (
         ip.is_private
         or ip.is_loopback

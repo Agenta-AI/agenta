@@ -660,6 +660,8 @@ class DeltaResolution(BaseModel):
     """
 
     commit: WorkflowRevisionCommit
+    # The commit's data as a person may see it: header values masked, typed ones marked.
+    shown_data: WorkflowRevisionData
     head: Optional[WorkflowRevision] = None
     warnings: List[CommitWarning] = Field(default_factory=list)
 

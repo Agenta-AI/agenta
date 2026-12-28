@@ -15,7 +15,7 @@ export {
 // Platform detection (modifier-key naming)
 export {isMacPlatform, modifierKeyLabel, altKeyPrefix, pushToTalkLabel} from "./platform"
 // Overlay ownership detection
-export {isOnScreen, isOverlayOpen} from "./overlay"
+export {isField, isOnScreen, isOverlayOpen} from "./overlay"
 
 // The playground's keyboard shortcut registry
 export {
@@ -199,7 +199,13 @@ export {
     isSafeAttachmentMimeType,
     isUrl,
 } from "./dataUri"
-export {sanitizeDataWithBlobUrls, type FileAttachment} from "./attachments"
+export {
+    isOwnBlobUrl,
+    isSafeAttachmentUrl,
+    sanitizeDataWithBlobUrls,
+    type FileAttachment,
+} from "./attachments"
+export {quoteCsvCell} from "./csv"
 export {downloadBlob, downloadCsv, downloadText} from "./download"
 
 // Value extraction utilities (strip enhanced wrappers / metadata)
@@ -316,6 +322,7 @@ export {
     type ElicitationStep,
     type ElicitationStepKind,
     type ElicitationStepOption,
+    type ElicitationStepProblem,
 } from "./elicitationSteps"
 
 // Polling utilities

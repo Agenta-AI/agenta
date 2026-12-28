@@ -38,6 +38,8 @@ const optionFor = (row: PickerConnectionRow, model: PickerModelRow, ambiguous: b
     return {
         label: name,
         ...(hint ? {hint} : {}),
+        ...(model.tagline ? {tagline: model.tagline} : {}),
+        ...(model.description ? {description: model.description} : {}),
         ...(ambiguous ? {tag: model.harnessLabel} : {}),
         value: model.modelId,
         key: modelRowKey(row.key, model),

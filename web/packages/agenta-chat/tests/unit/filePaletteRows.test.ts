@@ -101,3 +101,26 @@ describe("parentPath", () => {
         expect(parentPath("audits")).toBe("")
     })
 })
+
+describe("files the agent keeps for itself", () => {
+    const SCRATCH = [
+        file("notes.md", {size: 10}),
+        file(".git/", {is_folder: true}),
+        file(".env", {size: 1}),
+        file("__ag__builder__learning/", {is_folder: true}),
+        file("__ag__builder__learning/notes.md", {size: 1}),
+        file("src/__pycache__/main.pyc", {size: 1}),
+        file("draft.md~", {size: 1}),
+        file("report.tmp", {size: 1}),
+        file(".notes.md.swp", {size: 1}),
+    ]
+
+    it("are not listed, searched or shown as recent", () => {
+        expect(browseRows(SCRATCH, "").map((r) => r.path)).toEqual(["notes.md"])
+        expect(searchRows(SCRATCH, "", "notes").map((r) => r.path)).toEqual(["notes.md"])
+        expect(searchRows(SCRATCH, "", "main").map((r) => r.path)).toEqual([])
+        expect(recentRows(SCRATCH.map((f) => ({...f, touchedAt: 1}))).map((r) => r.path)).toEqual([
+            "notes.md",
+        ])
+    })
+})

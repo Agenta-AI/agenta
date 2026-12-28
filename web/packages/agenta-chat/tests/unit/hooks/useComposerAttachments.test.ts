@@ -15,8 +15,7 @@ import {
 } from "../../../src/hooks/useComposerAttachments"
 import {attachmentsBySession} from "../../../src/state/sessionEphemera"
 
-// Real module except the network call: `uploadExtraFiles` must forward the project, and the
-// no-project guard must reject before the transport is ever reached.
+// Real module except the network call.
 vi.mock("../../../src/assets/attachmentTransport", async (importOriginal) => ({
     ...(await importOriginal<typeof import("../../../src/assets/attachmentTransport")>()),
     uploadAttachment: vi.fn(),
@@ -89,17 +88,13 @@ describe("useComposerAttachments", () => {
         })
         expect(result.current.files).toHaveLength(DEFAULT_ATTACHMENT_LIMITS.maxCount)
         expect(result.current.atMax).toBe(true)
-        expect(result.current.rejections).toHaveLength(2)
+        expect(result.current.rejections).toHaveLength(1)
         act(() => {
             result.current.addFiles([makeFile("extra.txt")])
         })
         expect(result.current.files).toHaveLength(DEFAULT_ATTACHMENT_LIMITS.maxCount)
         // Rejections accumulate: a later add must not erase a failure the user has not read yet.
-        expect(result.current.rejections.map((r) => r.name)).toEqual([
-            "f100.txt",
-            "f101.txt",
-            "extra.txt",
-        ])
+        expect(result.current.rejections.map((r) => r.name)).toEqual(["2 more files", "extra.txt"])
     })
 
     // A paste and a drop can both fire before React re-renders. Reading the count from the
@@ -194,47 +189,6 @@ describe("useComposerAttachments", () => {
         })
         expect(result.current.files).toHaveLength(0)
         expect(result.current.rejections).toHaveLength(0)
-    })
-})
-
-describe("uploadExtraFiles project scoping", () => {
-    const store = getDefaultStore()
-
-    afterEach(() => {
-        store.set(projectIdAtom, null)
-        vi.mocked(uploadAttachment).mockReset()
-    })
-
-    it("forwards the session's project to the transport", async () => {
-        store.set(projectIdAtom, "project-ext")
-        vi.mocked(uploadAttachment).mockResolvedValue({
-            count: 1,
-            attachment: {id: "att-1"},
-        } as never)
-        const {result} = setup()
-        await act(async () => {
-            await expect(
-                result.current.uploadExtraFiles([makeFile("take.txt")]),
-            ).resolves.toHaveLength(1)
-        })
-        expect(vi.mocked(uploadAttachment)).toHaveBeenCalledWith(
-            expect.objectContaining({projectId: "project-ext"}),
-        )
-    })
-
-    it("refuses to upload without an active project", async () => {
-        store.set(projectIdAtom, null)
-        const {result} = setup()
-        await act(async () => {
-            await expect(
-                result.current.uploadExtraFiles([makeFile("take.txt")]),
-            ).resolves.toBeNull()
-        })
-        expect(vi.mocked(uploadAttachment)).not.toHaveBeenCalled()
-        // The failure is adopted into the tray as a visible, retryable error row.
-        expect(result.current.files.map((f) => [f.status, f.error])).toEqual([
-            ["error", "This upload needs an active project."],
-        ])
     })
 })
 

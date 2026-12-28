@@ -40,11 +40,14 @@ const credentialsOf = (revision: Pick<Workflow, "data">): unknown => {
     return sandbox?.credentials ?? []
 }
 
-/** A "user" secret has no slug (contract section 5.1); a project secret names only its slug. */
+/**
+ * A "user" secret has no slug (contract section 5.1); a project secret names only its slug; an
+ * organization secret keeps its namespace, without which it reads as a missing project secret.
+ */
 const credentialSecret = (secret: AgentSecretBinding["secret"]): Record<string, string> =>
     secret.account_source === USER_ACCOUNT_SOURCE
         ? {account_source: USER_ACCOUNT_SOURCE}
-        : {slug: secret.slug}
+        : {slug: secret.slug, ...(secret.namespace ? {namespace: secret.namespace} : {})}
 
 /** The revision data with only the credentials replaced. Every other field rides along. */
 const withCredentials = (

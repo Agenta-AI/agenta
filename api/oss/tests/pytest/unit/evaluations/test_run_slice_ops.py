@@ -496,7 +496,7 @@ async def test_add_scenarios_floors_timestamp_and_sets_interval():
 
     _, kwargs = evaluations_service.create_scenarios.await_args
     scenario = kwargs["scenarios"][0]
-    # floored to the minute; interval fixed at 1 (DEFAULT_REFRESH_INTERVAL)
+    # floored to the minute; interval fixed at 1 (REFRESH_INTERVAL_MINUTES)
     assert scenario.timestamp == datetime(2026, 6, 2, 14, 23, 0, 0)
     assert scenario.interval == 1
 

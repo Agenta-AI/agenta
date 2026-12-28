@@ -244,6 +244,98 @@ class TestTokenUsageStreamText:
 
         assert features.metrics["unit.tokens.cached"] == 10
 
+    def test_maps_v6_input_token_details_cache_counts(self, adapter):
+        bag = _make_bag(
+            {
+                "ai.usage.inputTokens": 10000,
+                "ai.usage.outputTokens": 500,
+                "ai.usage.cachedInputTokens": 2000,
+                "ai.usage.inputTokenDetails.cacheWriteTokens": 3000,
+                "ai.usage.inputTokenDetails.cacheReadTokens": 2000,
+            }
+        )
+        features = SpanFeatures()
+        adapter.process(bag, features)
+
+        assert features.metrics["unit.tokens.cache_creation"] == 3000
+        assert features.metrics["unit.tokens.cache_read"] == 2000
+        assert "usage.input_tokens_includes_cache" not in features.meta
+
+    def test_parent_span_keeps_the_usage_of_all_steps(self, adapter):
+        # Two steps: the usage is the sum, the metadata is the last step's.
+        bag = _make_bag(
+            {
+                "ai.operationId": "ai.streamText",
+                "ai.usage.inputTokens": 10000,
+                "ai.usage.cachedInputTokens": 4000,
+                "ai.response.providerMetadata": dumps(
+                    {
+                        "anthropic": {
+                            "usage": {
+                                "input_tokens": 5000,
+                                "cache_read_input_tokens": 2000,
+                                "cache_creation_input_tokens": 3000,
+                            }
+                        }
+                    }
+                ),
+            }
+        )
+        features = SpanFeatures()
+        adapter.process(bag, features)
+
+        assert features.metrics["unit.tokens.cached"] == 4000
+        assert "unit.tokens.cache_read" not in features.metrics
+        assert "unit.tokens.cache_creation" not in features.metrics
+
+    def test_skips_a_cache_count_that_is_not_finite(self, adapter):
+        bag = _make_bag(
+            {
+                "ai.operationId": "ai.generateText.doGenerate",
+                "ai.usage.promptTokens": 5000,
+                "ai.response.providerMetadata": (
+                    '{"anthropic":{"cacheCreationInputTokens":1e309,'
+                    '"usage":{"cache_creation_input_tokens":3000}}}'
+                ),
+            }
+        )
+        features = SpanFeatures()
+        adapter.process(bag, features)
+
+        assert features.metrics["unit.tokens.prompt"] == 5000
+        assert features.metrics["unit.tokens.cache_creation"] == 3000
+
+    def test_metadata_that_cannot_be_parsed_keeps_the_other_attributes(self, adapter):
+        bag = _make_bag(
+            {
+                "ai.operationId": "ai.generateText.doGenerate",
+                "ai.usage.promptTokens": 5000,
+                "ai.response.providerMetadata": "[" * 200_000,
+            }
+        )
+        features = SpanFeatures()
+        adapter.process(bag, features)
+
+        assert features.metrics["unit.tokens.prompt"] == 5000
+
+    def test_ignores_non_anthropic_provider_metadata(self, adapter):
+        bag = _make_bag(
+            {
+                "ai.operationId": "ai.generateText.doGenerate",
+                "ai.usage.inputTokens": 1000,
+                "ai.usage.cachedInputTokens": 200,
+                "ai.response.providerMetadata": dumps(
+                    {"openai": {"cachedPromptTokens": 200}}
+                ),
+            }
+        )
+        features = SpanFeatures()
+        adapter.process(bag, features)
+
+        assert "unit.tokens.cache_read" not in features.metrics
+        assert "unit.tokens.cache_creation" not in features.metrics
+        assert "usage.input_tokens_includes_cache" not in features.meta
+
 
 # ── Settings Mapping ─────────────────────────────────────────────────
 
@@ -321,9 +413,11 @@ class TestOperationTypeMapping:
         "operation_id,expected_type",
         [
             ("ai.generateText", "task"),
-            ("ai.generateText.doGenerate", "task"),
+            ("ai.generateText.doGenerate", "chat"),
             ("ai.streamText", "task"),
-            ("ai.streamText.doStream", "task"),
+            ("ai.streamText.doStream", "chat"),
+            ("ai.generateObject.doGenerate", "chat"),
+            ("ai.streamObject.doStream", "chat"),
             ("ai.toolCall", "tool"),
             ("ai.embed", "embedding"),
             ("ai.embedMany", "embedding"),

@@ -146,7 +146,6 @@ def _custom_provider(
 async def test_resolve_uses_the_core_gateway_resolver(fake_http, connection):
     # The API core owns vault selection. The SDK receives route metadata only, never a key.
     capture = fake_http(
-        connections,
         payload={
             "connection": {
                 "namespace": "standard",
@@ -181,7 +180,6 @@ async def test_resolve_uses_the_core_gateway_resolver(fake_http, connection):
 async def test_a_builtin_pick_sends_its_namespace_with_the_slug(fake_http, connection):
     # A custom endpoint may share the builtin's slug; only the namespace says which was picked.
     capture = fake_http(
-        connections,
         payload={
             "connection": {
                 "namespace": "builtin",
@@ -214,7 +212,6 @@ async def test_a_builtin_gemini_pick_routes_as_an_openai_compatible_custom_route
     # it as an OpenAI-compatible custom route, which is the shape a Pi harness drives with
     # `openai-completions`; no provider secret reaches the sandbox.
     fake_http(
-        connections,
         payload={
             "connection": {
                 "namespace": "builtin",
@@ -251,7 +248,6 @@ async def test_a_claude_model_on_a_bedrock_connection_routes_as_anthropic_throug
     # API key, so Pi drives the route with its Anthropic client and no AWS key reaches it.
     model = "us.anthropic.claude-haiku-4-5-20251001-v1:0"
     fake_http(
-        connections,
         payload={
             "connection": {
                 "namespace": "custom",
@@ -299,7 +295,6 @@ async def test_an_organization_pick_sends_its_scope_and_routes_in_its_namespace(
     fake_http, connection
 ):
     capture = fake_http(
-        connections,
         payload={
             "connection": {
                 "namespace": "organization",
@@ -386,7 +381,6 @@ async def test_gateway_credentials_carry_the_session_and_agent_labels(
     # The gateway stamps a platform-funded call's measurement with the session and agent
     # the credential names, so the exchange must carry them from the run context.
     capture = fake_http(
-        connections,
         payload={
             "connection": {
                 "namespace": "builtin",
@@ -423,7 +417,7 @@ async def test_self_managed_short_circuits_without_api_base(fake_http):
 
 
 async def test_default_connection_requires_unique_provider_match(fake_http, connection):
-    fake_http(connections, payload=[_provider_key("default", "openai", "sk-default")])
+    fake_http(payload=[_provider_key("default", "openai", "sk-default")])
     resolved = await VaultConnectionResolver(connection).resolve(
         model=_model(slug=None), context=_context()
     )
@@ -431,7 +425,7 @@ async def test_default_connection_requires_unique_provider_match(fake_http, conn
 
 
 async def test_managed_connection_with_empty_key_fails_closed(fake_http, connection):
-    fake_http(connections, payload=[_provider_key("default", "openai", "")])
+    fake_http(payload=[_provider_key("default", "openai", "")])
     with pytest.raises(MissingCredentialError, match="self_managed"):
         await VaultConnectionResolver(connection).resolve(
             model=_model(slug=None), context=_context()
@@ -439,7 +433,7 @@ async def test_managed_connection_with_empty_key_fails_closed(fake_http, connect
 
 
 async def test_empty_vault_reports_missing_not_ambiguous(fake_http, connection):
-    fake_http(connections, payload=[])
+    fake_http(payload=[])
     with pytest.raises(MissingCredentialError):
         await VaultConnectionResolver(connection).resolve(
             model=_model(slug=None), context=_context()
@@ -448,7 +442,6 @@ async def test_empty_vault_reports_missing_not_ambiguous(fake_http, connection):
 
 async def test_default_connection_ambiguous(fake_http, connection):
     fake_http(
-        connections,
         payload=[
             _provider_key("openai-a", "openai", "sk-a"),
             _provider_key("openai-b", "openai", "sk-b"),
@@ -467,7 +460,6 @@ async def test_default_connection_picks_the_one_declaring_the_model(
     # exactly one of those connections saved the requested model, that is the connection the
     # picker offered it from — resolve it instead of failing ambiguous.
     fake_http(
-        connections,
         payload=[
             _provider_key("openai-a", "openai", "sk-a", slug="a", models=["gpt-4o"]),
             _provider_key("openai-b", "openai", "sk-b", slug="b", models=["gpt-5.5"]),
@@ -489,7 +481,6 @@ async def test_an_explicit_model_declaration_beats_a_connection_with_no_list(
     # A connection that saved no list only implies the model (it means "use Agenta's defaults");
     # one that saved it claims it outright. The explicit claim wins the tie.
     fake_http(
-        connections,
         payload=[
             _provider_key("openai-a", "openai", "sk-a", slug="a"),
             _provider_key("openai-b", "openai", "sk-b", slug="b", models=["gpt-5.5"]),
@@ -506,7 +497,6 @@ async def test_two_connections_declaring_the_same_model_stay_ambiguous(
 ):
     # Narrowing resolves only unambiguous models; duplicate claims remain an error.
     fake_http(
-        connections,
         payload=[
             _provider_key("openai-a", "openai", "sk-a", slug="a", models=["gpt-5.5"]),
             _provider_key("openai-b", "openai", "sk-b", slug="b", models=["gpt-5.5"]),
@@ -525,7 +515,6 @@ async def test_ambiguous_default_is_a_client_error_naming_the_candidates(
     # server fault. It is a config problem, and "name one in the config" is only actionable when
     # the message says which names exist.
     fake_http(
-        connections,
         payload=[
             _provider_key("openai-a", "openai", "sk-a", slug="openai-a"),
             _provider_key("openai-b", "openai", "sk-b", slug="openai-b"),
@@ -544,7 +533,7 @@ async def test_bare_model_without_provider_fails_loud(fake_http, connection):
     # id AND is absent from the supported-models catalog has no provider to look a credential
     # up against. It must fail loud with an actionable message, not degrade silently to
     # no-credential. On a Pi harness the hint suggests an openai/ prefix.
-    fake_http(connections, payload=[_provider_key("openai-prod", "openai", "sk-prod")])
+    fake_http(payload=[_provider_key("openai-prod", "openai", "sk-prod")])
     with pytest.raises(MissingProviderError) as exc:
         await VaultConnectionResolver(connection).resolve(
             model=ModelRef.coerce("unknown-model-x"), context=_context()
@@ -556,7 +545,7 @@ async def test_bare_model_without_provider_fails_loud(fake_http, connection):
 async def test_bare_catalog_model_infers_provider(fake_http, connection):
     # A bare id listed under exactly one provider in the supported-models catalog is
     # unambiguous: the provider is inferred instead of failing loud on the missing prefix.
-    fake_http(connections, payload=[_provider_key("openai-prod", "openai", "sk-prod")])
+    fake_http(payload=[_provider_key("openai-prod", "openai", "sk-prod")])
     resolved = await VaultConnectionResolver(connection).resolve(
         model=ModelRef.coerce("gpt-4o-mini"), context=_context()
     )
@@ -570,9 +559,7 @@ async def test_missing_provider_hint_is_harness_correct_for_claude(
     # F-031: the missing-provider hint must name a harness-REACHABLE provider. On a Claude
     # harness (Anthropic only) an unrecognized bare id must read "anthropic/<m>", never
     # "openai/<m>" (which Claude cannot reach). Use a non-alias bare id so it still fails loud.
-    fake_http(
-        connections, payload=[_provider_key("anthropic-prod", "anthropic", "sk-ant")]
-    )
+    fake_http(payload=[_provider_key("anthropic-prod", "anthropic", "sk-ant")])
     with pytest.raises(MissingProviderError) as exc:
         await VaultConnectionResolver(connection).resolve(
             model=ModelRef.coerce("some-unknown-model"),
@@ -589,9 +576,7 @@ async def test_bare_claude_alias_infers_anthropic_and_routes_through_the_gateway
     # F-031: a bare Claude alias from the curated Claude alias list is unambiguously Anthropic,
     # so the F-017 prefix rule must NOT reject it — provider inference still happens. The
     # gateway, not the SDK, decides whether the protocol is servable, so resolution routes.
-    fake_http(
-        connections, payload=[_provider_key("anthropic-prod", "anthropic", "sk-ant")]
-    )
+    fake_http(payload=[_provider_key("anthropic-prod", "anthropic", "sk-ant")])
     # `opus[1m]` is no longer listed, but agents saved with it still infer Anthropic.
     for alias in ("haiku", "sonnet", "opus", "fable", "opus[1m]"):
         resolved = await VaultConnectionResolver(connection).resolve(
@@ -617,9 +602,7 @@ async def test_bare_claude_dated_id_infers_anthropic_and_routes_through_the_gate
 ):
     # F-031: a bare dated Anthropic id (claude-opus-4-8) is also unambiguously Anthropic via the
     # claude-* naming convention, so provider inference still fires and the route resolves.
-    fake_http(
-        connections, payload=[_provider_key("anthropic-prod", "anthropic", "sk-ant")]
-    )
+    fake_http(payload=[_provider_key("anthropic-prod", "anthropic", "sk-ant")])
     resolved = await VaultConnectionResolver(connection).resolve(
         model=ModelRef.coerce("claude-opus-4-8"),
         context=RuntimeAuthContext(harness="claude"),
@@ -634,7 +617,6 @@ async def test_bare_model_matching_a_candidate_infers_the_provider(
     # F-017: a bare model id still resolves when a vault candidate matches it by model id; the
     # provider is then inferred from the matched candidate. Only the no-match case fails loud.
     fake_http(
-        connections,
         payload=[
             _custom_provider("my-gw", "openai", key="sk-gw", models=["gpt-4o-mini"])
         ],
@@ -655,7 +637,6 @@ async def test_known_direct_custom_provider_uses_direct_deployment(
     endpoint = "https://93.184.216.34/v1"
     model_id = "vendor/model-v1"
     fake_http(
-        connections,
         payload=[
             _custom_provider(
                 "custom-direct",
@@ -687,7 +668,6 @@ async def test_known_direct_custom_provider_for_anthropic_routes_through_the_gat
     endpoint = "https://93.184.216.34/v1"
     model_id = "vendor/model-v1"
     fake_http(
-        connections,
         payload=[
             _custom_provider(
                 "custom-direct",
@@ -708,7 +688,7 @@ async def test_known_direct_custom_provider_for_anthropic_routes_through_the_gat
 
 
 async def test_missing_named_connection_fails_loud(fake_http, connection):
-    fake_http(connections, payload=[_provider_key("openai-prod", "openai", "sk-prod")])
+    fake_http(payload=[_provider_key("openai-prod", "openai", "sk-prod")])
     with pytest.raises(ConnectionNotFoundError):
         await VaultConnectionResolver(connection).resolve(
             model=_model("missing"), context=_context()
@@ -716,9 +696,7 @@ async def test_missing_named_connection_fails_loud(fake_http, connection):
 
 
 async def test_provider_mismatch_fails_loud(fake_http, connection):
-    fake_http(
-        connections, payload=[_provider_key("anthropic-prod", "anthropic", "sk-ant")]
-    )
+    fake_http(payload=[_provider_key("anthropic-prod", "anthropic", "sk-ant")])
     with pytest.raises(ProviderMismatchError):
         await VaultConnectionResolver(connection).resolve(
             model=_model("anthropic", provider="openai"), context=_context()
@@ -731,7 +709,6 @@ async def test_custom_provider_snake_case_extras_normalize_for_bedrock(
     # Bedrock extras normalize the same as any custom connection; the SDK routes it through
     # the gateway's custom namespace and leaves servability to the gateway.
     fake_http(
-        connections,
         payload=[
             _custom_provider(
                 "my-bedrock",
@@ -758,7 +735,6 @@ async def test_custom_provider_snake_case_extras_normalize_for_bedrock(
 
 async def test_bedrock_bearer_token_routes_through_the_gateway(fake_http, connection):
     fake_http(
-        connections,
         payload=[
             _custom_provider(
                 "my-bedrock",
@@ -785,7 +761,6 @@ async def test_custom_provider_vertex_snake_case_extras(fake_http, connection):
     # Vertex extras normalize the same as any custom connection and route through the
     # gateway's custom namespace.
     fake_http(
-        connections,
         payload=[
             _custom_provider(
                 "my-vertex",
@@ -809,7 +784,6 @@ async def test_custom_provider_vertex_snake_case_extras(fake_http, connection):
 
 async def test_vertex_api_key_mode_is_rejected_as_out_of_scope(fake_http, connection):
     fake_http(
-        connections,
         payload=[
             _custom_provider(
                 "vertex-key",
@@ -836,7 +810,6 @@ async def test_custom_gateway_api_key_from_extras_and_endpoint(fake_http, connec
     # gateway regardless of the vault row's own `data.kind`; it routes through the gateway's
     # custom namespace instead of injecting `ANTHROPIC_API_KEY`.
     fake_http(
-        connections,
         payload=[
             _custom_provider(
                 "anthropic-gw",
@@ -863,7 +836,6 @@ async def test_custom_provider_private_url_fails_loud_not_dropped(
     # silently continue endpoint-less onto a provider default. The error names the slug, points
     # at AGENTA_INSECURE_EGRESS_ALLOWED, and never carries the API key.
     fake_http(
-        connections,
         payload=[
             _custom_provider(
                 "internal-gw",
@@ -889,7 +861,6 @@ async def test_custom_provider_loopback_url_fails_loud_not_dropped(
     fake_http, connection
 ):
     fake_http(
-        connections,
         payload=[
             _custom_provider(
                 "loopback-gw",
@@ -916,7 +887,6 @@ async def test_custom_provider_ssrf_guard_defaults_secure(fake_http, connection)
     )
 
     fake_http(
-        connections,
         payload=[
             _custom_provider(
                 "private-gw",
@@ -945,7 +915,6 @@ async def test_openai_compatible_custom_normalizes_to_openai(fake_http, connecti
     endpoint = "https://93.184.216.34/v1"
     model_id = "qwen2.5-coder:7b"
     fake_http(
-        connections,
         payload=[
             _custom_provider(
                 "my-ollama",
@@ -972,7 +941,6 @@ async def test_openai_compatible_custom_missing_url_fails_loud(fake_http, connec
     # Decision 4: an explicit named custom connection with no base URL fails loud (naming the
     # slug), rather than resolving with endpoint=None and letting the harness pick a default.
     fake_http(
-        connections,
         payload=[
             _custom_provider(
                 "my-ollama",
@@ -1002,7 +970,6 @@ async def test_full_custom_model_key_selects_and_strips_to_backend_model(
     # The full `slug/deployment/model` key still selects the right candidate and strips down
     # to the backend model id before it routes through the gateway's custom namespace.
     fake_http(
-        connections,
         payload=[
             _custom_provider(
                 "my-bedrock",
@@ -1055,7 +1022,7 @@ async def test_namespaced_custom_model_key_strips_when_a_provider_is_set(
     # has no provider prefix, so matching and stripping must both compare the unprefixed
     # spelling; otherwise the connection matches but the upstream is asked for a model literally
     # named "Starter credits/custom/vertex_ai/gemini-3.6-flash".
-    fake_http(connections, payload=[_starter_credits()])
+    fake_http(payload=[_starter_credits()])
 
     resolved = await VaultConnectionResolver(connection).resolve(
         model=ModelRef(
@@ -1077,7 +1044,7 @@ async def test_namespaced_custom_model_key_strips_without_a_provider(
 ):
     # The same config with no provider set already worked; pin it so the fix keeps both
     # spellings resolving to the same backend model id.
-    fake_http(connections, payload=[_starter_credits()])
+    fake_http(payload=[_starter_credits()])
 
     resolved = await VaultConnectionResolver(connection).resolve(
         model=ModelRef(
@@ -1097,7 +1064,6 @@ async def test_namespaced_custom_model_key_strips_when_name_contains_slash(
     name = "Starter/credits"
     model_key = f"{name}/custom/{_BACKEND_MODEL}"
     fake_http(
-        connections,
         payload=[_starter_credits(name=name, model_keys=[model_key])],
     )
 
@@ -1117,7 +1083,7 @@ async def test_legacy_none_namespaced_custom_model_key_strips(fake_http, connect
     # Rows written before the connection carried a name are namespaced with the literal
     # "None"; they must strip the same way.
     legacy_key = f"None/custom/{_BACKEND_MODEL}"
-    fake_http(connections, payload=[_starter_credits(model_keys=[legacy_key])])
+    fake_http(payload=[_starter_credits(model_keys=[legacy_key])])
 
     resolved = await VaultConnectionResolver(connection).resolve(
         model=ModelRef(
@@ -1134,7 +1100,7 @@ async def test_legacy_none_namespaced_custom_model_key_strips(fake_http, connect
 async def test_bare_backend_model_id_is_left_untouched(fake_http, connection):
     # A request that already names the backend model (slashes and all) must pass through
     # unchanged: there is no namespace to strip, and nothing may be cut off the front.
-    fake_http(connections, payload=[_starter_credits()])
+    fake_http(payload=[_starter_credits()])
 
     resolved = await VaultConnectionResolver(connection).resolve(
         model=ModelRef(
@@ -1150,9 +1116,7 @@ async def test_bare_backend_model_id_is_left_untouched(fake_http, connection):
 
 async def test_provider_key_model_id_is_unaffected(fake_http, connection):
     # A plain provider key stores no namespaced model keys; its model id must survive verbatim.
-    fake_http(
-        connections, payload=[_provider_key("My OpenAI key", "openai", "sk-prod")]
-    )
+    fake_http(payload=[_provider_key("My OpenAI key", "openai", "sk-prod")])
 
     resolved = await VaultConnectionResolver(connection).resolve(
         model=_model("openai", provider="openai", model="gpt-5.5"),
@@ -1192,7 +1156,7 @@ def test_exact_namespaced_model_key_wins_over_an_alias():
 
 
 async def test_resolve_fails_loud_on_http_error(fake_http, connection):
-    fake_http(connections, status=404)
+    fake_http(status=404)
     with pytest.raises(ConnectionResolutionError):
         await VaultConnectionResolver(connection).resolve(
             model=_model("missing"), context=_context()
@@ -1213,7 +1177,7 @@ _NOT_FOUND_ENVELOPE = {
 
 
 async def test_a_404_envelope_survives_into_the_typed_refusal(fake_http, connection):
-    fake_http(connections, status=404, payload={"detail": _NOT_FOUND_ENVELOPE})
+    fake_http(status=404, payload={"detail": _NOT_FOUND_ENVELOPE})
 
     with pytest.raises(GatewayConnectionRefusedError) as raised:
         await VaultConnectionResolver(connection).resolve(
@@ -1241,7 +1205,7 @@ async def test_a_422_envelope_survives_into_the_typed_refusal(fake_http, connect
         "retryable": False,
         "next_step": "Send a provider_key, or name the connection to resolve.",
     }
-    fake_http(connections, status=422, payload={"detail": envelope})
+    fake_http(status=422, payload={"detail": envelope})
 
     with pytest.raises(GatewayConnectionRefusedError) as raised:
         await VaultConnectionResolver(connection).resolve(
@@ -1264,7 +1228,6 @@ async def test_a_bare_string_detail_still_carries_a_code_and_the_message(
     sentence reaches the user, which is the half that tells them what to fix.
     """
     fake_http(
-        connections,
         status=404,
         payload={"detail": "LLM endpoint not found: custom/absent-gw"},
     )
@@ -1287,7 +1250,6 @@ async def test_a_bare_string_detail_still_carries_a_code_and_the_message(
 async def test_a_control_plane_fault_keeps_a_server_status(fake_http, connection):
     """A 5xx is the one case that IS a server fault, so it must not be reported as a 422."""
     fake_http(
-        connections,
         status=500,
         payload={
             "detail": {
@@ -1311,7 +1273,7 @@ async def test_a_control_plane_fault_keeps_a_server_status(fake_http, connection
 
 async def test_an_unreadable_refusal_body_still_names_the_status(fake_http, connection):
     """No JSON, no detail: the old message is the floor, never a traceback."""
-    fake_http(connections, status=403, payload={})
+    fake_http(status=403, payload={})
 
     with pytest.raises(GatewayConnectionRefusedError) as raised:
         await VaultConnectionResolver(connection).resolve(
@@ -1323,7 +1285,7 @@ async def test_an_unreadable_refusal_body_still_names_the_status(fake_http, conn
 
 
 async def test_resolve_fails_loud_on_network_exception(fake_http, connection):
-    fake_http(connections, raises=RuntimeError("network down"))
+    fake_http(raises=RuntimeError("network down"))
     with pytest.raises(ConnectionResolutionError):
         await VaultConnectionResolver(connection).resolve(
             model=_model(), context=_context()
@@ -1341,7 +1303,6 @@ async def test_saved_slug_selects_one_of_two_keys_for_one_provider(
     fake_http, connection
 ):
     fake_http(
-        connections,
         payload=[
             _provider_key("OpenAI", "openai", "sk-first", slug="openai-aaaaaaaaaaaa"),
             _provider_key(
@@ -1361,7 +1322,6 @@ async def test_a_slugged_record_still_resolves_provider_only_when_unique(
     fake_http, connection
 ):
     fake_http(
-        connections,
         payload=[
             _provider_key("OpenAI", "openai", "sk-one", slug="openai-aaaaaaaaaaaa")
         ],
@@ -1377,7 +1337,7 @@ async def test_a_slugged_record_still_resolves_provider_only_when_unique(
 async def test_legacy_record_without_a_slug_stays_addressable_by_provider(
     fake_http, connection
 ):
-    fake_http(connections, payload=[_provider_key("My key", "openai", "sk-legacy")])
+    fake_http(payload=[_provider_key("My key", "openai", "sk-legacy")])
 
     # Both the provider-only default and the provider-as-slug form existing agent
     # configurations committed still reach the record.
@@ -1420,7 +1380,6 @@ def test_saved_models_and_harnesses_are_carried_on_the_candidate():
 
 async def test_saved_models_do_not_filter_resolution_yet(fake_http, connection):
     fake_http(
-        connections,
         payload=[
             _provider_key(
                 "OpenAI",
@@ -1448,7 +1407,6 @@ async def test_custom_connection_resolves_by_its_stored_slug(fake_http, connecti
     # its stored slug even though the display name now says something else.
     endpoint = "https://93.184.216.34/v1"
     fake_http(
-        connections,
         payload=[
             _custom_provider(
                 "Renamed gateway",
@@ -1483,7 +1441,6 @@ async def test_legacy_custom_connection_without_a_slug_resolves_by_name(
 ):
     endpoint = "https://93.184.216.34/v1"
     fake_http(
-        connections,
         payload=[
             _custom_provider(
                 "my-gateway",
@@ -1561,7 +1518,7 @@ def _subscription_model(slug: str | None = "chatgpt") -> ModelRef:
 async def test_subscription_resolves_to_runtime_provided_with_the_login(
     fake_http, connection
 ):
-    capture = fake_http(connections, payload=[_subscription_secret()])
+    capture = fake_http(payload=[_subscription_secret()])
 
     resolved = await VaultConnectionResolver(connection).resolve(
         model=_subscription_model(), context=_context()
@@ -1598,7 +1555,7 @@ async def test_a_subscription_on_another_harness_fails_loud(
     Handing it over anyway would start a run that authenticates with nothing and reports a
     provider auth error the person cannot act on.
     """
-    fake_http(connections, payload=[_subscription_secret()])
+    fake_http(payload=[_subscription_secret()])
 
     with pytest.raises(SubscriptionNotSupportedError) as raised:
         await VaultConnectionResolver(connection).resolve(
@@ -1627,7 +1584,7 @@ async def test_a_subscription_on_another_harness_fails_loud(
 async def test_subscription_without_a_ready_login_fails_loud(
     fake_http, connection, payload_kwargs
 ):
-    fake_http(connections, payload=[_subscription_secret(**payload_kwargs)])
+    fake_http(payload=[_subscription_secret(**payload_kwargs)])
 
     with pytest.raises(SubscriptionLoginRequiredError) as raised:
         await VaultConnectionResolver(connection).resolve(
@@ -1649,7 +1606,7 @@ async def test_subscription_with_an_unknown_slug_names_the_connection(
     It used to raise the sign-in error, which sent a user with a typo to the AI providers
     page to sign in again. No sign-in can fix a name.
     """
-    fake_http(connections, payload=[_subscription_secret(slug="other")])
+    fake_http(payload=[_subscription_secret(slug="other")])
 
     with pytest.raises(SubscriptionConnectionMissingError) as raised:
         await VaultConnectionResolver(connection).resolve(
@@ -1700,7 +1657,7 @@ def _claude_model(slug: str = "claude") -> ModelRef:
 async def test_a_claude_subscription_resolves_to_the_claude_code_token(
     fake_http, connection
 ):
-    fake_http(connections, payload=[_claude_secret()])
+    fake_http(payload=[_claude_secret()])
 
     resolved = await VaultConnectionResolver(connection).resolve(
         model=_claude_model(),
@@ -1723,7 +1680,7 @@ async def test_a_claude_subscription_resolves_to_the_claude_code_token(
 async def test_a_claude_subscription_on_another_harness_names_claude_code(
     fake_http, connection, harness
 ):
-    fake_http(connections, payload=[_claude_secret()])
+    fake_http(payload=[_claude_secret()])
 
     with pytest.raises(SubscriptionNotSupportedError) as raised:
         await VaultConnectionResolver(connection).resolve(
@@ -1739,7 +1696,7 @@ async def test_a_claude_subscription_on_another_harness_names_claude_code(
 
 
 async def test_a_chatgpt_subscription_on_claude_code_names_pi(fake_http, connection):
-    fake_http(connections, payload=[_subscription_secret()])
+    fake_http(payload=[_subscription_secret()])
 
     with pytest.raises(SubscriptionNotSupportedError) as raised:
         await VaultConnectionResolver(connection).resolve(
@@ -1753,7 +1710,7 @@ async def test_a_chatgpt_subscription_on_claude_code_names_pi(fake_http, connect
 async def test_a_claude_subscription_without_a_token_names_claude(
     fake_http, connection
 ):
-    fake_http(connections, payload=[_claude_secret(state="pending_login")])
+    fake_http(payload=[_claude_secret(state="pending_login")])
 
     with pytest.raises(SubscriptionLoginRequiredError) as raised:
         await VaultConnectionResolver(connection).resolve(
@@ -1770,7 +1727,7 @@ async def test_a_claude_subscription_without_a_token_names_claude(
 async def test_a_subscription_provider_this_sdk_does_not_know_fails_loud(
     fake_http, connection
 ):
-    fake_http(connections, payload=[_claude_secret(provider="gemini")])
+    fake_http(payload=[_claude_secret(provider="gemini")])
 
     with pytest.raises(SubscriptionNotSupportedError) as raised:
         await VaultConnectionResolver(connection).resolve(
@@ -1782,7 +1739,7 @@ async def test_a_subscription_provider_this_sdk_does_not_know_fails_loud(
 
 
 async def test_subscription_error_never_names_the_login(fake_http, connection):
-    fake_http(connections, payload=[_subscription_secret(state="needs_login")])
+    fake_http(payload=[_subscription_secret(state="needs_login")])
 
     with pytest.raises(SubscriptionLoginRequiredError) as raised:
         await VaultConnectionResolver(connection).resolve(
@@ -1821,7 +1778,6 @@ async def test_a_hosted_subscription_never_takes_the_gateway_route(
     never asks for it in the first place.
     """
     capture = fake_http(
-        connections,
         payload={
             "connection": {
                 "namespace": "standard",
@@ -1882,7 +1838,7 @@ async def test_custom_connection_preserves_catalog_capabilities(
             )
         ]
     )
-    fake_http(connections, payload=payload)
+    fake_http(payload=payload)
     resolved = await VaultConnectionResolver(connection).resolve(
         model=ModelRef(
             model=f"Agenta/custom/{upstream_model}",
@@ -1912,7 +1868,7 @@ _DENIAL = {
 async def test_a_refused_gateway_mint_is_access_denied(fake_http, connection):
     from agenta.sdk.agents.connections import ConnectionAccessDeniedError
 
-    fake_http(connections, status=403, payload=_DENIAL)
+    fake_http(status=403, payload=_DENIAL)
     with pytest.raises(ConnectionAccessDeniedError) as raised:
         await VaultConnectionResolver(connection).resolve(
             model=_model(), context=_context()
@@ -1930,7 +1886,7 @@ async def test_a_refused_vault_read_is_access_denied_not_500(
 ):
     from agenta.sdk.agents.connections import ConnectionAccessDeniedError
 
-    fake_http(connections, status=status, payload={"detail": "Forbidden"})
+    fake_http(status=status, payload={"detail": "Forbidden"})
     with pytest.raises(ConnectionAccessDeniedError) as raised:
         await VaultConnectionResolver(connection)._resolve_from_vault(
             api_base="https://api.x/api",
@@ -1980,7 +1936,7 @@ async def test_a_401_is_not_an_access_refusal(fake_http, connection, body):
         ConnectionResolutionError,
     )
 
-    fake_http(connections, status=401, payload=body)
+    fake_http(status=401, payload=body)
     with pytest.raises(ConnectionResolutionError) as raised:
         await VaultConnectionResolver(connection)._resolve_from_vault(
             api_base="https://api.x/api",
@@ -1997,7 +1953,6 @@ async def test_a_builtin_gemini_route_carries_the_native_protocol_to_the_runner(
     # The gateway also serves the built-in Gemini route natively. The hint rides to the runner,
     # while the base URL stays the OpenAI-compatible route for a runner that ignores it.
     fake_http(
-        connections,
         payload={
             "connection": {
                 "namespace": "builtin",
@@ -2026,7 +1981,6 @@ async def test_a_builtin_gemini_route_carries_the_native_protocol_to_the_runner(
 
 async def test_a_route_without_a_protocol_puts_none_on_the_wire(fake_http, connection):
     fake_http(
-        connections,
         payload={
             "connection": {
                 "namespace": "builtin",
@@ -2068,7 +2022,7 @@ async def test_an_organization_subscription_reads_its_own_route_and_rides_its_ow
 ):
     secret = _subscription_secret()
     secret["owner"] = {"kind": "organization", "id": "org-1"}
-    capture = fake_http(connections, payload=secret)
+    capture = fake_http(payload=secret)
 
     resolved = await VaultConnectionResolver(connection).resolve(
         model=_organization_subscription_model(), context=_context()
@@ -2092,7 +2046,7 @@ async def test_an_organization_subscription_reads_its_own_route_and_rides_its_ow
 async def test_a_project_subscription_keeps_the_subscription_wire_key(
     fake_http, connection
 ):
-    fake_http(connections, payload=[_subscription_secret()])
+    fake_http(payload=[_subscription_secret()])
     resolved = await VaultConnectionResolver(connection).resolve(
         model=_subscription_model(), context=_context()
     )
@@ -2102,7 +2056,7 @@ async def test_a_project_subscription_keeps_the_subscription_wire_key(
 
 
 async def test_a_missing_organization_subscription_is_typed(fake_http, connection):
-    fake_http(connections, status=404, payload={"detail": "Secret not found"})
+    fake_http(status=404, payload={"detail": "Secret not found"})
     with pytest.raises(SubscriptionConnectionMissingError):
         await VaultConnectionResolver(connection).resolve(
             model=_organization_subscription_model(), context=_context()
@@ -2117,7 +2071,7 @@ async def test_an_organization_claude_login_resolves_like_a_project_one(
     released it differs."""
     secret = _claude_secret()
     secret["owner"] = {"kind": "organization", "id": "org-1"}
-    capture = fake_http(connections, payload=secret)
+    capture = fake_http(payload=secret)
 
     resolved = await VaultConnectionResolver(connection).resolve(
         model=ModelRef(
@@ -2150,7 +2104,6 @@ async def test_an_ambiguous_gateway_resolve_is_the_direct_routes_error(
     # pick, the agent fails with the same error type and text as on the direct route.
     direct = AmbiguousConnectionError(provider="openai", candidates=["b-1", "a-1"])
     fake_http(
-        connections,
         status=422,
         payload={
             "detail": {

@@ -50,6 +50,9 @@ from oss.src.core.gateways.llms.providers.passthrough.routing import (
 from oss.src.core.gateways.llms.registrar import map_custom_provider_secret_to_endpoint
 from oss.src.core.gateways.llms.registry import LLMUpstreamRegistry, select_upstream
 from oss.src.core.secrets.enums import ORGANIZATION_GATEWAY_KINDS, SecretKind
+from oss.src.core.secrets.headers import (
+    restore_data_header_values,
+)
 from oss.src.core.gateways.llms.types import (
     LLM_GATEWAY_SERVED_DEPLOYMENT_KINDS,
     LLMCapabilityNotAllowedError,
@@ -708,6 +711,8 @@ class LLMGatewayService:
         #
         endpoint: LLMEndpointCreate,
     ) -> Optional[LLMEndpoint]:
+        # A new row has no stored value a mask could stand for, so a mask is refused.
+        endpoint = restore_data_header_values(endpoint, stored=None)
         bindings = await check_secret_destinations(
             resolver=self.resolver,
             scope=scope,
@@ -751,6 +756,13 @@ class LLMGatewayService:
         )
         if current is None:
             return None
+        # Reads mask `route.headers`; a form sends the masks back to keep the values.
+        # With no `base_url`, the provider, the region and the Vertex project choose the
+        # host, so a kept value is bound to them too: a change of one refuses the masks.
+        same_address = _same_derived_address(current, endpoint)
+        endpoint = restore_data_header_values(
+            endpoint, stored=current if same_address else None
+        )
         bindings = await check_secret_destinations(
             resolver=self.resolver,
             scope=scope,
@@ -761,7 +773,7 @@ class LLMGatewayService:
                     [(current.secret_id, current.data.route.base_url)],
                     current.data.secret_bindings,
                 )
-                if _same_derived_address(current, endpoint)
+                if same_address
                 else []
             ),
         )

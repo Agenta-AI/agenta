@@ -6,6 +6,8 @@ import agenta as ag
 from agenta.sdk.engines.running.handlers import chat_v0
 from agenta.sdk.types import Messages, PromptTemplate
 
+from oss.src import forward_user_runs_enabled
+
 
 class ChatConfig(BaseModel):
     prompt: PromptTemplate = Field(
@@ -33,7 +35,7 @@ async def _chat(
 
 
 def create_chat_app():
-    app = ag.create_app()
+    app = ag.create_app(forward_user_runs=forward_user_runs_enabled())
     routed = ag.workflow(uri="agenta:builtin:chat:v0")(_chat)
     ag.route("/", app=app, flags={"is_chat": True})(routed)
     return app

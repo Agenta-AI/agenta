@@ -57,15 +57,25 @@ from agenta.sdk.agents.platform.op_catalog import (
     READ_SESSION_MAX_LIMIT,
     READ_SESSION_SPANS_DEFAULT_LIMIT,
     READ_SESSION_SPANS_MAX_LIMIT,
+    SUGGEST_REPLIES_MAX_LENGTH,
+    SUGGEST_REPLIES_MAX_REPLIES,
 )
 from agenta.sdk.agents.tools.models import (
     CANCEL_SESSION_CALL_REF,
     SEND_SESSION_MESSAGE_CALL_REF,
     START_SESSION_CALL_REF,
+    SUGGEST_REPLIES_CALL_REF,
 )
 from agenta.sdk.engines.tracing.propagation import inject
 from agenta.sdk.models.workflows import WorkflowServiceStatus
 
+from oss.src.utils.logging import get_module_logger
+from oss.src.core.secrets.headers import (
+    MaskedHeaderValueError,
+    mask_header_values,
+    mask_revision_data,
+    mask_typed_revision_data,
+)
 from oss.src.core.access.dtos import (
     RequestAccess,
     RequestCredentialKind,
@@ -106,8 +116,14 @@ from oss.src.core.apps.handlers import (
     handle_create_app,
     handle_list_starters,
 )
+from oss.src.core.agent_templates.handlers import (
+    EXPORT_AGENT_PACKAGE_CALL_REF,
+    EXPORT_AGENT_PACKAGE_DEFAULT_TIMEOUT_MS,
+    handle_export_agent_package,
+)
 from oss.src.core.shared.dtos import Reference, Windowing
 from oss.src.core.tools.dtos import (
+    SuggestedReplies,
     TestRunExpectations,
     TestRunRequest,
     TestRunResolved,
@@ -154,6 +170,8 @@ if (
     from oss.src.core.tools.gate import GateReader
     from oss.src.core.tools.session_writes import SessionWriteServices
 
+log = get_module_logger(__name__)
+
 
 AGENTA_TOOL_CALL_REF_PREFIX = "tools.agenta."
 TEST_RUN_CALL_REF = "tools.agenta.test_run"
@@ -163,6 +181,14 @@ READ_CONFIG_DEFAULT_TIMEOUT_MS = 15_000
 COMMIT_REVISION_DEFAULT_TIMEOUT_MS = 30_000
 READ_CONFIG_CALL_REF = "tools.agenta.read_config"
 COMMIT_REVISION_CALL_REF = "tools.agenta.commit_revision"
+# It only checks its arguments, so a slow answer means something else is wrong.
+SUGGEST_REPLIES_DEFAULT_TIMEOUT_MS = 5_000
+# A bare echo reads as "now answer", so a model that already answered would write it all again.
+SUGGEST_REPLIES_NOTE = (
+    "These replies show as buttons below your final message. If you have not "
+    "written your answer yet, write it now, in full: the person does not see your "
+    "thinking. If you have, end your turn without repeating it."
+)
 TEST_RUN_DEFAULT_TIMEOUT_MS = 120_000
 TEST_RUN_SERVER_TIMEOUT_CEILING_MS = 120_000
 TEST_RUN_RECURSION_HEADER = "x-agenta-run-kind"
@@ -237,6 +263,7 @@ async def handle_test_run(
     effective_timeout_ms = min(timeout_ms, TEST_RUN_SERVER_TIMEOUT_CEILING_MS)
     response = await _invoke_child_workflow(
         workflows_service=workflows_service,
+        project_id=project_id,
         service_url=service_url,
         credentials=credentials,
         request=workflow_request,
@@ -377,6 +404,7 @@ async def _build_test_workflow_request(
 async def _invoke_child_workflow(
     *,
     workflows_service: WorkflowsService,
+    project_id: UUID,
     service_url: str,
     credentials: str,
     request: WorkflowServiceRequest,
@@ -384,6 +412,7 @@ async def _invoke_child_workflow(
 ) -> WorkflowServiceBatchResponse:
     payload = request.model_dump(mode="json", exclude_none=True)
     timeout_s = max(timeout_ms / 1000, 0.001)
+    url = f"{service_url}/invoke"
     headers = inject(
         {
             "Authorization": credentials,
@@ -392,9 +421,13 @@ async def _invoke_child_workflow(
         }
     )
     try:
-        target_url, target_headers, extensions = await WorkflowsService._open_service(
-            url=f"{service_url}/invoke",
-            headers=headers,
+        (
+            target_url,
+            target_headers,
+            extensions,
+            mounts,
+        ) = await WorkflowsService._open_service(
+            url=url, headers=headers, project_id=project_id
         )
     except EgressRefusedError as e:
         return WorkflowServiceBatchResponse(
@@ -410,6 +443,7 @@ async def _invoke_child_workflow(
             timeout=httpx.Timeout(timeout_s),
             follow_redirects=False,
             cookies=no_cookie_jar(),
+            mounts=mounts,
         ) as client:
             raw_response = await client.post(
                 target_url,
@@ -417,7 +451,8 @@ async def _invoke_child_workflow(
                 headers=target_headers,
                 extensions=extensions,
             )
-    except httpx.TimeoutException:
+    except httpx.TimeoutException as e:
+        WorkflowsService._log_connect_failure(url=url, target_url=target_url, error=e)
         return WorkflowServiceBatchResponse(
             status=WorkflowServiceStatus(
                 code=504,
@@ -425,6 +460,7 @@ async def _invoke_child_workflow(
             )
         )
     except httpx.HTTPError as e:
+        WorkflowsService._log_connect_failure(url=url, target_url=target_url, error=e)
         return WorkflowServiceBatchResponse(
             status=WorkflowServiceStatus(
                 code=502, message=f"test_run invoke failed: {e}"
@@ -919,6 +955,24 @@ def _revision_summary(revision: Any) -> Optional[Dict[str, Any]]:
     return {"id": str(revision.id), "version": getattr(revision, "version", None)}
 
 
+def _masked_header_refusal(
+    error: MaskedHeaderValueError, *, project_id: Any, user_id: Any
+) -> AgentError:
+    # Logged with who and where, the header name capped, never a value.
+    log.warn(
+        "[HEADERS] Refused a masked header value in an agent tool",
+        header=repr(error.name[:100]),
+        project_id=str(project_id),
+        user_id=str(user_id),
+    )
+    return AgentError(
+        code="header_value_hidden",
+        message=str(error),
+        retryable=False,
+        next_step="Set the header value again in the same change, or keep the address.",
+    )
+
+
 def _commit_payload_refusal(error: Exception) -> AgentError:
     return AgentError(
         code="commit_payload_invalid",
@@ -1004,6 +1058,10 @@ async def _commit_as_agent(
                     "Wait for the commit in flight to finish, then send this commit again."
                 ),
             )
+        ) from e
+    except MaskedHeaderValueError as e:
+        raise _Refusal(
+            _masked_header_refusal(e, project_id=project_id, user_id=user_id)
         ) from e
     except VariantNotFound as e:
         raise _Refusal(
@@ -1165,7 +1223,12 @@ async def handle_commit_revision(
     return PlatformHandlerResult(
         content={
             "status": outcome.status,
-            "workflow_revision": revision.model_dump(mode="json") if revision else None,
+            # The answer reaches a model and, through it, a person: masked as on a read.
+            "workflow_revision": (
+                mask_header_values(revision.model_dump(mode="json"))
+                if revision
+                else None
+            ),
             "warnings": [w.model_dump(mode="json") for w in outcome.warnings],
         },
         # A commit event evicts the warm session, so `no_change` must identify nothing:
@@ -2124,6 +2187,12 @@ async def handle_create_agent(
             ) from e
         except ValidationError as e:
             raise _Refusal(_create_refusal(_commit_payload_refusal(e))) from e
+        except MaskedHeaderValueError as e:
+            raise _Refusal(
+                _create_refusal(
+                    _masked_header_refusal(e, project_id=project_id, user_id=user_id)
+                )
+            ) from e
         except (
             AgentDriveError,
             ChangeSetError,
@@ -2258,6 +2327,7 @@ async def handle_preview_agent_change(
                 result, _, _ = SimpleWorkflowsService(
                     workflows_service=workflows_service
                 ).compose_new_agent(operations, caller_agent=caller_agent)
+                result = mask_typed_revision_data(result)
             else:
                 workflow, head = await _resolve_other_agent(
                     workflows_service=workflows_service,
@@ -2289,7 +2359,7 @@ async def handle_preview_agent_change(
                     if base_revision and base_revision.data
                     else {}
                 )
-                result = resolution.commit.data.model_dump(
+                result = resolution.shown_data.model_dump(
                     mode="json", exclude_none=True
                 )
         except ChangeSetError as e:
@@ -2298,12 +2368,18 @@ async def handle_preview_agent_change(
             )
         except RevisionConflictError as e:
             raise _Refusal(AgentError(**e.to_detail())) from e
+        except MaskedHeaderValueError as e:
+            raise _Refusal(
+                _masked_header_refusal(e, project_id=project_id, user_id=user_id)
+            ) from e
     except _Refusal as e:
         return PlatformHandlerResult.failure(e.error)
 
+    # The card reaches a person who may only view the agent: header values show masked,
+    # as on every read.
     return PlatformHandlerResult(
         content=build_change_preview(
-            base=base,
+            base=mask_revision_data(base),
             result=result,
             operations=operations,
             base_revision=_revision_summary(base_revision),
@@ -4557,6 +4633,34 @@ async def handle_read_session_spans(
     )
 
 
+async def handle_suggest_replies(
+    *,
+    arguments: Any,
+    **_: Any,
+) -> PlatformHandlerResult:
+    """Check the replies and return them trimmed. It stores nothing: the session record of the
+    call already holds them, and the app draws the card from this result."""
+    try:
+        parsed = SuggestedReplies.model_validate(_parse_arguments(arguments))
+    except _ArgumentsRefused as e:
+        return PlatformHandlerResult.failure(e.error)
+    except ValidationError:
+        return PlatformHandlerResult.failure(
+            AgentError(
+                code="invalid_arguments",
+                message="suggest_replies takes only `replies`: 1 to "
+                f"{SUGGEST_REPLIES_MAX_REPLIES} non-empty strings of at most "
+                f"{SUGGEST_REPLIES_MAX_LENGTH} characters.",
+                retryable=False,
+                next_step=f"Send 1 to {SUGGEST_REPLIES_MAX_REPLIES} short replies, or end "
+                "your turn without suggestions.",
+            )
+        )
+    return PlatformHandlerResult(
+        content={**parsed.model_dump(mode="json"), "note": SUGGEST_REPLIES_NOTE}
+    )
+
+
 # ---------------------------------------------------------------------------
 # Registry — the only handlers a reserved call_ref can reach, plus their
 # per-handler policy (timeout budget, elevation). The API boundary consults
@@ -4703,9 +4807,17 @@ class PlatformToolHandlerRegistration:
     # The session writes that wait take the router's check for a caller that closed the
     # request as `is_disconnected`, so a wait stops and consumes nothing.
     needs_disconnect_check: bool = False
+    # `export_agent_package` takes the router's `AgentTemplateExporter` as
+    # `agent_template_exporter`.
+    needs_agent_template_exporter: bool = False
 
 
 PLATFORM_TOOL_HANDLERS: Dict[str, PlatformToolHandlerRegistration] = {
+    SUGGEST_REPLIES_CALL_REF: PlatformToolHandlerRegistration(
+        call_ref=SUGGEST_REPLIES_CALL_REF,
+        timeout_ms=SUGGEST_REPLIES_DEFAULT_TIMEOUT_MS,
+        handler=handle_suggest_replies,
+    ),
     TEST_RUN_CALL_REF: PlatformToolHandlerRegistration(
         call_ref=TEST_RUN_CALL_REF,
         timeout_ms=TEST_RUN_DEFAULT_TIMEOUT_MS,
@@ -4897,6 +5009,19 @@ PLATFORM_TOOL_HANDLERS: Dict[str, PlatformToolHandlerRegistration] = {
         needs_mounts=True,
         elevated_permission=Permission.VIEW_MOUNTS,
     ),
+    # Reads an agent with the read checks of the export routes and writes a new folder
+    # in the calling session's drive. No elevation here: the handler checks
+    # `EDIT_SESSIONS` and `EDIT_MOUNTS` itself, before any mount row is written, so a
+    # refusal reaches the model as `access_denied` with a next step, not a bare 403.
+    EXPORT_AGENT_PACKAGE_CALL_REF: PlatformToolHandlerRegistration(
+        call_ref=EXPORT_AGENT_PACKAGE_CALL_REF,
+        timeout_ms=EXPORT_AGENT_PACKAGE_DEFAULT_TIMEOUT_MS,
+        handler=handle_export_agent_package,
+        needs_mounts=True,
+        needs_agent_read_scope=True,
+        needs_session_caller=True,
+        needs_agent_template_exporter=True,
+    ),
     # Session reads. They demand what the session list and read routes demand,
     # VIEW_SESSIONS, and each target session is checked again for its own right.
     LIST_SESSIONS_CALL_REF: PlatformToolHandlerRegistration(
@@ -5040,6 +5165,7 @@ async def dispatch_platform_tool_handler(
     gate_reader: Optional[GateReader] = None,
     session_writes: Optional[SessionWriteServices] = None,
     is_disconnected: Optional[Callable[[], Awaitable[bool]]] = None,
+    agent_template_exporter: Any = None,
 ) -> PlatformHandlerResult:
     registration = PLATFORM_TOOL_HANDLERS.get(call_ref)
     if registration is None:
@@ -5081,6 +5207,8 @@ async def dispatch_platform_tool_handler(
         extra["session_writes"] = session_writes
     if registration.needs_disconnect_check:
         extra["is_disconnected"] = is_disconnected
+    if registration.needs_agent_template_exporter:
+        extra["agent_template_exporter"] = agent_template_exporter
     return await registration.handler(
         arguments=arguments,
         headers=headers,

@@ -4,6 +4,7 @@ import {useLayoutEffect, useRef, useState} from "react"
 import {useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import uiQuoteSelectionCatalog from "@agenta/i18n/catalogs/ui.quoteSelection"
+import {Unfold} from "@agenta/ui/layout"
 import {Copy, Quotes} from "@phosphor-icons/react"
 
 const GAP = 8
@@ -45,13 +46,14 @@ export const QuoteToolbar = ({anchor, bounds, onCopy, onReply, touch}: QuoteTool
     )
 
     return (
-        <div
+        <Unfold
             ref={ref}
+            from={flipped ? "top" : "bottom"}
             data-quote-ignore="true"
             role="toolbar"
             aria-label={t("ui.quoteSelection.quoteActions")}
             className="absolute z-30 flex items-center rounded-lg bg-popover p-0.5 shadow-overlay"
-            style={{top, left, opacity: size.height ? 1 : 0}}
+            style={{top, left}}
             // A mousedown inside the pill would collapse the very selection it acts on.
             onMouseDown={(e) => e.preventDefault()}
         >
@@ -64,6 +66,6 @@ export const QuoteToolbar = ({anchor, bounds, onCopy, onReply, touch}: QuoteTool
                 <Quotes size={12} weight="fill" />
                 {t("ui.quoteSelection.reply")}
             </button>
-        </div>
+        </Unfold>
     )
 }

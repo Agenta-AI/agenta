@@ -176,6 +176,9 @@ class RequestCredentialKind(str, Enum):
     BEARER_SESSION = "bearer_session"
     API_KEY = "api_key"
     RUN_CREDENTIAL = "run_credential"
+    # The two keys of the private port. They carry no user, organization or project.
+    ADMIN = "admin"
+    MAINTENANCE = "maintenance"
 
 
 class RefusalReason(str, Enum):

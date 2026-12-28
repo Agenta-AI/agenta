@@ -1,7 +1,8 @@
 {
-    "taskPlaceholder": "Describe the task, or start the conversation…",
-    "createPlaceholder": "Describe the agent you want — what it does, when it runs…",
+    "agent": "Agent",
+    "chooseAgent": "Choose agent",
     "clearTemplate": "Clear this template",
+    "createPlaceholder": "Describe the agent you want — what it does, when it runs…",
     "newAgent": "New agent",
-    "agent": "Agent"
+    "taskPlaceholder": "Describe a task"
 }

@@ -3,7 +3,7 @@ import {atom} from "jotai"
 import {atomFamily} from "jotai-family"
 import {atomWithQuery} from "jotai-tanstack-query"
 
-import {fetchProjectPermission, projectPermissionQueryKey} from "./api"
+import {checkProjectPermission, projectPermissionQueryKey} from "./api"
 
 /**
  * One effective permission of the signed-in person in the project on screen.
@@ -16,10 +16,11 @@ const projectPermissionQueryAtomFamily = atomFamily((action: string) =>
         const projectId = get(projectIdAtom)
         return {
             queryKey: projectPermissionQueryKey(projectId ?? "", action),
-            queryFn: () => fetchProjectPermission(projectId ?? "", action),
+            queryFn: () => checkProjectPermission(projectId ?? "", action),
             enabled: Boolean(get(sessionAtom) && projectId),
             staleTime: 30_000,
-            retry: false,
+            // One failed request must not read as "may not": ask once more.
+            retry: 1,
         }
     }),
 )
@@ -30,6 +31,25 @@ const projectPermissionQueryAtomFamily = atomFamily((action: string) =>
  */
 export const projectPermissionAtomFamily = atomFamily((action: string) =>
     atom((get) => get(projectPermissionQueryAtomFamily(action)).data === true),
+)
+
+/**
+ * Did the backend refuse `action`? False while the answer is unknown (in flight or failed), so a
+ * caller can tell "may not" from "not known yet".
+ */
+export const projectPermissionDeniedAtomFamily = atomFamily((action: string) =>
+    atom((get) => get(projectPermissionQueryAtomFamily(action)).data === false),
+)
+
+/**
+ * Can the answer for `action` still become "yes"? True while a check is in flight, including a
+ * refetch over a cached "no". A cached "yes" is usable at once, so its refetch is not waited for.
+ */
+export const projectPermissionPendingAtomFamily = atomFamily((action: string) =>
+    atom((get) => {
+        const query = get(projectPermissionQueryAtomFamily(action))
+        return query.isFetching && query.data !== true
+    }),
 )
 
 /**

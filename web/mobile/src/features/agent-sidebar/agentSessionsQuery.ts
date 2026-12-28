@@ -1,10 +1,11 @@
 import {
+    MAX_SESSION_IDS_PER_QUERY,
     sessionListQueryOptions,
     type SessionListFilters,
     type SessionStream,
 } from "@agenta/entities/session"
 import {
-    MAX_SESSION_IDS_PER_QUERY,
+    MAX_SESSION_QUERY_LIMIT,
     sidebarSessionRequestFilters,
     type SidebarSessionFilters,
 } from "@agenta/navigation"
@@ -77,6 +78,36 @@ export const matchesAgentSessionsNarrowing = (
     return true
 }
 
+/**
+ * The server's total less the sessions that show under a pin instead: the loaded ones that moved
+ * there, and the ones not loaded yet that the list's own filters would return. "Show N older
+ * sessions" then counts only sessions the list does not show.
+ */
+export const totalOutsidePins = (
+    serverTotal: number | null,
+    loaded: readonly SessionStream[],
+    subtree: readonly SessionStream[],
+    narrowing: AgentSessionsNarrowing | null,
+    newerSubtree = false,
+): number | "more" | null => {
+    if (serverTotal === null) return null
+    const loadedIds = new Set(loaded.map((row) => row.session_id))
+    const counted = subtree.filter(
+        (row) =>
+            loadedIds.has(row.session_id) ||
+            (narrowing !== null && matchesAgentSessionsNarrowing(row, narrowing)),
+    )
+    // A later tree may include new children absent from the older total. Keep the link
+    // without claiming an exact count until the list catches up.
+    if (
+        newerSubtree &&
+        serverTotal > loaded.length &&
+        counted.some((row) => !loadedIds.has(row.session_id))
+    )
+        return "more"
+    return serverTotal - counted.length
+}
+
 /** How the agent sidebar reads its pinned sessions: by id, archived ones included. */
 type AgentPinnedSessions = Pick<SessionListFilters, "sessionIds" | "includeArchived" | "expand">
 
@@ -121,7 +152,9 @@ export const agentSessionsQuery = (
         projectId,
         agentId,
         includeTotal: true,
-        limit,
+        // The pinned read asks for one row per pin, up to 500 ids. The server answers 422 above
+        // a page of 200, which failed the whole Pinned group instead of showing 200 of them.
+        limit: Math.min(limit, MAX_SESSION_QUERY_LIMIT),
         ...narrowing,
     })
     return {

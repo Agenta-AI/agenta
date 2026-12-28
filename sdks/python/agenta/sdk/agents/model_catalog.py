@@ -4,7 +4,7 @@ This is the decoration layer over the harness's accepted model set (``capabiliti
 map). Each :class:`ModelCatalogEntry` separates three semantic groups: identity (``id`` /
 ``provider`` — the join key to the accepted set), sourced facts (``name`` / ``pricing`` /
 ``context_window`` / ``modalities`` — objective, provenanced), and curated judgments (``label`` /
-``description`` / ``ratings`` — subjective, human, sourced from current public info). The catalog
+``tagline`` / ``description`` / ``ratings`` — subjective, human, sourced from current public info). The catalog
 never gates selection; the runtime accepted set does. Its ``modalities`` fact feeds the runtime
 delivery gate through the connection resolver, but the catalog still gates nothing itself. See
 ``docs/design/agent-workflows/projects/model-catalog-schema/design.md``.
@@ -14,7 +14,7 @@ code:
 
 - ``data/pi_models.generated.json`` — machine-generated from the newest ``@earendil-works/pi-ai``
   on npm. Objective facts only; curated fields absent.
-- ``data/pi_models.curated.json`` — human overlay (id -> ``{label?, description?, ratings?}``),
+- ``data/pi_models.curated.json`` — human overlay (id -> ``{label?, tagline?, description?, ratings?}``),
   merged onto the generated facts at load time so a regeneration never overwrites judgments.
 - ``data/claude_models.curated.json`` — hand-curated Claude alias entries (facts + judgments).
 - ``data/codex_models.curated.json``: hand-curated Codex entries (facts + judgments), with the
@@ -36,7 +36,7 @@ _DATA_DIR = Path(__file__).parent / "data"
 
 # Only these curated fields may come from an overlay; the objective facts always win from the
 # generated file.
-_OVERLAY_FIELDS = ("label", "description", "ratings")
+_OVERLAY_FIELDS = ("label", "tagline", "description", "ratings")
 
 
 class ModelPricing(BaseModel):
@@ -93,6 +93,8 @@ class ModelCatalogEntry(BaseModel):
 
     # curated judgments (subjective)
     label: Optional[str] = None
+    # A menu's second line ("Most capable"); the frontend writes one from the facts when absent.
+    tagline: Optional[str] = None
     description: Optional[str] = None
     ratings: Optional[ModelRatings] = None
 
@@ -112,7 +114,7 @@ def _read_json(name: str) -> dict:
 def load_pi_model_catalog() -> ModelCatalog:
     """The Pi catalog: generated facts with the human overlay merged on by id.
 
-    The overlay only ever supplies ``label`` / ``description`` / ``ratings``; every objective fact
+    The overlay only ever supplies ``label`` / ``tagline`` / ``description`` / ``ratings``; every objective fact
     comes from the generated file. ``pydantic`` validates each entry on construction (including the
     1-5 rating range), so a malformed data file fails loud here.
     """

@@ -12,7 +12,11 @@ from typing import Any, Dict, List, Optional
 
 import httpx
 
-from oss.src.core.gateway.providers.composio.client import composio_timeout
+from oss.src.core.gateway.providers.composio.client import (
+    ComposioIdentifierError,
+    composio_timeout,
+    path_segment,
+)
 from oss.src.utils.logging import get_module_logger
 from oss.src.core.tools.dtos import (
     ToolAuthScheme,
@@ -84,7 +88,7 @@ class ComposioCatalogClient:
         """Resolve an alias through Composio's documented ``meta.version`` field."""
         try:
             resp = await self._client.get(
-                f"{self.api_url}/toolkits/{integration_key}",
+                f"{self.api_url}/toolkits/{path_segment(integration_key)}",
                 headers={"x-api-key": self.api_key, "Content-Type": "application/json"},
                 params={"version": version},
                 timeout=composio_timeout(15.0),
@@ -151,13 +155,15 @@ class ComposioCatalogClient:
         """
         try:
             resp = await self._client.get(
-                f"{self.api_url}/toolkits/{integration_key}",
+                f"{self.api_url}/toolkits/{path_segment(integration_key)}",
                 headers={"x-api-key": self.api_key, "Content-Type": "application/json"},
                 timeout=composio_timeout(15.0),
             )
             if resp.status_code == 404:
                 return None
             resp.raise_for_status()
+        except ComposioIdentifierError:
+            return None
         except httpx.HTTPStatusError as e:
             if e.response.status_code == 404:
                 return None

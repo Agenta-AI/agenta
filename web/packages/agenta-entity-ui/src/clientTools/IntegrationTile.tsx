@@ -50,7 +50,7 @@ export const IntegrationTile = ({label, logo, size = 20, className = ""}: Integr
                 width: size,
                 height: size,
                 borderRadius: Math.max(4, Math.round(size / 4)),
-                fontSize: size <= 16 ? 8 : size <= 22 ? 9 : 11,
+                fontSize: size <= 16 ? 9 : size <= 22 ? 9 : 11,
             }}
             aria-hidden
         >
@@ -62,7 +62,7 @@ export const IntegrationTile = ({label, logo, size = 20, className = ""}: Integr
                     onError={() => setBroken(true)}
                 />
             ) : (
-                initialsOf(label)
+                initialsOf(label).slice(0, size <= 16 ? 1 : 2)
             )}
         </span>
     )

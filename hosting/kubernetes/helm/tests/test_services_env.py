@@ -48,11 +48,13 @@ SERVICES_ENV = set(
     AGENTA_SCOPE_TYPE AGENTA_SCOPE_ID AGENTA_REGION AGENTA_RUNTIME_PREFIX
     AGENTA_SERVICES_PATH_PREFIX AGENTA_SERVICES_ALLOWED_ORIGINS AGENTA_USE_CORS
     AGENTA_SERVICES_MIDDLEWARE_AUTH_ENABLED AGENTA_SERVICES_MIDDLEWARE_CACHING_ENABLED
+    AGENTA_SERVICES_FORWARD_USER_RUNS
     AGENTA_SERVICE_MIDDLEWARE_AUTH_ENABLED AGENTA_SERVICE_MIDDLEWARE_CACHE_ENABLED
     AGENTA_MIDDLEWARE_CACHE_CAPACITY AGENTA_MIDDLEWARE_CACHE_TTL
     AGENTA_SERVICES_ENV_PROVIDER_KEYS_ENABLED
     AGENTA_SERVICES_CODE_SANDBOX_RUNNER AGENTA_SERVICES_SANDBOX_RUNNER
     AGENTA_SERVICES_CODE_SANDBOX_TIMEOUT AGENTA_SERVICES_CODE_SANDBOX_WAIT_TIMEOUT
+    AGENTA_UNSANDBOXED_CODE_ALLOWED
     AGENTA_INSECURE_EGRESS_ALLOWED AGENTA_SERVICES_HOOK_ALLOW_INSECURE
     AGENTA_WEBHOOKS_ALLOW_INSECURE AGENTA_WEBHOOK_ALLOW_INSECURE
     AGENTA_CUSTOM_PROVIDER_ALLOW_INSECURE
@@ -123,6 +125,8 @@ HELM_ARGS = [
     "--set", "agenta.apiUrl=https://agenta.example.com/api",
     "--set", "agenta.servicesUrl=https://agenta.example.com/services",
     "--set", "agenta.authKey=test-auth-key",
+    "--set", "agenta.adminKey=test-admin-key-0123456789abcdef0123",  # gitleaks:allow
+    "--set", "agenta.maintenanceKey=test-maintenance-key-0123456789abcdef",  # gitleaks:allow
     "--set", "supertokens.apiKey=test-only-supertokens-core-key-0000",  # gitleaks:allow
     "--set", "agenta.cryptKey=test-crypt-key",
     "--set", "agenta.servicesInternalKey=test-services-internal-key",
@@ -321,27 +325,27 @@ def _shell_list(script: str, name: str) -> set[str]:
 
 
 def _clone_call_failures(clone: str) -> list[str]:
-    """remove_services_platform_vars runs once in main, stops the script on failure, and
+    """remove_unread_vars runs once for services in main, stops the script on failure, and
     comes before every deploy."""
     lines = [line.strip() for line in clone.splitlines()]
     calls = [
         index
         for index, line in enumerate(lines)
-        if line.startswith("remove_services_platform_vars ")
+        if line.startswith("remove_unread_vars services ")
     ]
     deploys = [
         index for index, line in enumerate(lines) if line.startswith("deploy_all ")
     ]
     if len(calls) != 1 or not lines[calls[0]].startswith(
-        'remove_services_platform_vars || die "'
+        'remove_unread_vars services $SERVICES_REMOVED_VARS || die "'
     ):
         return [
-            "railway preview clone: remove_services_platform_vars must be called once "
-            'as `remove_services_platform_vars || die "..."`'
+            "railway preview clone: remove_unread_vars services must be called once "
+            'as `remove_unread_vars services $SERVICES_REMOVED_VARS || die "..."`'
         ]
     if not deploys or any(index < calls[0] for index in deploys):
         return [
-            "railway preview clone: remove_services_platform_vars must run before deploy_all"
+            "railway preview clone: remove_unread_vars services must run before deploy_all"
         ]
     return []
 
@@ -397,12 +401,8 @@ def railway_failures() -> list[str]:
         )
 
     clone = (RAILWAY_DIR / "scripts" / "preview-clone-create.sh").read_text()
-    loop = next(
-        line
-        for line in clone.splitlines()
-        if line.strip().startswith("for svc in web-mobile")
-    )
-    if " services " in f"{loop} ":
+    key_services = clone.split("local key_services=(")[1].split(")")[0].split()
+    if "web-mobile" not in key_services or "services" in key_services:
         failures.append(
             "railway preview clone: apply_ci_keys must not give services a key"
         )
@@ -503,13 +503,16 @@ def railway_behavior_failures() -> list[str]:
     body = (
         _GRAPHQL_STUB
         + "PROJECT_ID=p\nCLONE_ENV_ID=e\n"
-        + 'SERVICES_REMOVED_VARS="AGENTA_AUTH_KEY AGENTA_CRYPT_KEY"\n'
-        + _shell_function(clone, "services_var_names")
-        + _shell_function(clone, "remove_services_platform_vars")
+        + _shell_function(clone, "service_vars")
+        + _shell_function(clone, "service_var_names")
+        + _shell_function(clone, "remove_unread_vars")
     )
     # Called as the script calls it, in an `||` list, where errexit does not apply inside
     # the function, so each failure must be returned by the helper itself.
-    call = 'echo 0 >"$STUB_COUNT_FILE"; remove_services_platform_vars || exit 1'
+    call = (
+        'echo 0 >"$STUB_COUNT_FILE"; '
+        "remove_unread_vars services AGENTA_AUTH_KEY AGENTA_CRYPT_KEY || exit 1"
+    )
     with tempfile.TemporaryDirectory() as count_dir:
         failures += _clone_helper_failures(body, call, count_dir)
     return failures
@@ -532,7 +535,7 @@ def _clone_helper_failures(body: str, call: str, count_dir: str) -> list[str]:
         code = _run_helper(body, call, env)
         if (code == 0) != (expected == 0):
             failures.append(
-                f"railway preview clone remove_services_platform_vars {label}: exit {code}"
+                f"railway preview clone remove_unread_vars {label}: exit {code}"
             )
     return failures
 

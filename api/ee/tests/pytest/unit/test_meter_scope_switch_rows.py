@@ -63,6 +63,7 @@ def test_dump_converts_a_row_without_a_workspace():
         key=Counter.TRACES_RETRIEVED,
         value=5,
         synced=3,
+        reporting=None,
         meter_id=stored,
         subscription=None,
     )

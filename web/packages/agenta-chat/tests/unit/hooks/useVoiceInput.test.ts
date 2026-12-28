@@ -105,6 +105,32 @@ afterEach(() => {
 })
 
 describe("useVoiceInput", () => {
+    it("shows no 'no speech' error after a cancel that came before any words", () => {
+        const {result} = renderHook(() => useVoiceInput())
+        act(() => result.current.start())
+        act(() => live()[0].onspeechstart?.())
+        act(() => result.current.abort())
+        expect(result.current.active).toBe(false)
+        expect(result.current.error).toBeNull()
+    })
+
+    it("drops a cancelled session's trailing result instead of starting the next one with it", () => {
+        const {result} = renderHook(() => useVoiceInput())
+        act(() => result.current.start())
+        const cancelled = live()[0]
+        act(() => void cancelled.say("drop these", false))
+        act(() => result.current.abort())
+        act(() => result.current.start())
+        // The browser can still deliver the cancelled session's final result late.
+        act(() =>
+            cancelled.onresult?.({
+                resultIndex: 0,
+                results: {length: 1, 0: {isFinal: true, 0: {transcript: "drop these"}}},
+            }),
+        )
+        expect(result.current.finalText).toBe("")
+    })
+
     it("transcribes committed words and the volatile tail separately", () => {
         const {result} = renderHook(() => useVoiceInput())
         act(() => result.current.start())
@@ -225,7 +251,9 @@ describe("useVoiceInput", () => {
         act(() => FakeRecognition.instances[0].onerror?.({error: "not-allowed"}))
 
         expect(result.current.recording).toBe(false)
-        expect(result.current.error).toBe("Microphone access denied")
+        expect(result.current.error).toBe(
+            "Microphone blocked. Allow it in the browser’s site settings.",
+        )
     })
 
     it("rides out the errors that punctuate a long dictation", () => {
@@ -308,7 +336,9 @@ describe("useVoiceInput", () => {
         act(() => result.current.start())
         act(() => FakeRecognition.instances[0].onerror?.({error: "not-allowed"}))
         act(() => FakeRecognition.instances[0].endOnSilence())
-        expect(result.current.error).toBe("Microphone access denied")
+        expect(result.current.error).toBe(
+            "Microphone blocked. Allow it in the browser’s site settings.",
+        )
     })
 
     it("reports unsupported where the API is absent, and start is inert", () => {

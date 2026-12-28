@@ -27,7 +27,7 @@ export const EmbedConversationList = ({
     onOpen: (conversation: EmbedConversation) => void
     onNewChat: () => void
 }) => (
-    <nav aria-label="Conversations" className="flex flex-col p-2">
+    <nav aria-label="Conversations" className="flex min-h-0 grow flex-col overflow-y-auto p-2">
         <button
             type="button"
             disabled={!canStartNew}

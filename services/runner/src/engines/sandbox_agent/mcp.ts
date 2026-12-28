@@ -1,3 +1,4 @@
+import { isOwnApiEndpoint, ownApiBasePaths } from "../../apiBase.ts";
 import type {
   HarnessCapabilities,
   McpServerConfig,
@@ -185,6 +186,9 @@ function mcpHostAllowlist(): Set<string> {
   );
 }
 
+/** The path of Agenta's own MCP gateway routes, under the API base path. */
+const GATEWAY_MCP_ROUTE = "/gateways/mcps/";
+
 export async function validateUserMcpUrl(
   rawUrl: string,
 ): Promise<string | undefined> {
@@ -193,6 +197,18 @@ export async function validateUserMcpUrl(
     parsed = new URL(rawUrl);
   } catch {
     return `http MCP server url is not a valid URL: ${rawUrl}`;
+  }
+  if (
+    isOwnApiEndpoint(rawUrl) &&
+    // URL drops tab, LF and CR, reads a backslash as a slash and normalizes encoded dot
+    // segments, so check the original string.
+    !/[\t\n\r\\]/.test(rawUrl) &&
+    !/%2f|%5c|%2e%2e/i.test(rawUrl.split(/[?#]/, 1)[0]) &&
+    ownApiBasePaths(parsed.origin).some((path) =>
+      parsed.pathname.startsWith(path + GATEWAY_MCP_ROUTE),
+    )
+  ) {
+    return undefined;
   }
   if (insecureEgressAllowed()) return undefined;
   const allowlist = mcpHostAllowlist();

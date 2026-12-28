@@ -644,6 +644,11 @@ _AGENTA_ROLE_TABLE: dict = {
 }
 
 
+def is_managed_key(key: Optional[str]) -> bool:
+    """Whether ``key`` names a workflow kind that the platform itself serves."""
+    return any(known == key for _, known in _AGENTA_ROLE_TABLE)
+
+
 # Slugs in this namespace are platform-owned: served from code by the catalogue, never the
 # database. A reserved slug is what makes a revision static; the detection is a pure function so
 # every layer (SDK flag inference, API write/read paths) shares one definition. The `__ag__`
@@ -1000,6 +1005,18 @@ def is_code_execution_uri(uri: Optional[str]) -> bool:
     return (kind == "custom" and key == "code") or (
         kind == "builtin" and key == "auto_custom_code_run"
     )
+
+
+def is_agent_uri(uri: Any) -> bool:
+    """Return True if *uri* names the managed agent, in any form `parse_uri` accepts.
+
+    `agent` and `builtin:agent` run the same handler as `agenta:builtin:agent:v0`, so
+    every access decision about agents uses this check, never a text comparison.
+    """
+    if not isinstance(uri, str):
+        return False
+    provider, kind, key, _version = parse_uri(uri)
+    return (provider, kind, key) == ("agenta", "builtin", "agent")
 
 
 def has_pinned_revision_reference(references: Optional[Dict[str, Any]]) -> bool:

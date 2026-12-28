@@ -1,5 +1,5 @@
-import {ApprovalCard, ChangeResultRows} from "@agenta/chat/components"
 import type {PendingApproval} from "@agenta/chat/model"
+import {AgentChanges} from "@agenta/chat/transcript"
 import type {Meta, StoryObj} from "@storybook/nextjs"
 
 import type {AgentaDataParameters} from "../../../.storybook/decorators/withAgentaData"
@@ -11,10 +11,11 @@ import {
     RESULT_PARTS,
     TWO_CALLS_ONE_BASE,
 } from "../../../fixtures/builderLayout/card-states"
+import {ApprovalDockDemo} from "../../dock/ApprovalDockDemo"
 
 /**
- * Change card states and results (task 26): the five result rows of canvas C01, the grouped card
- * of several calls, the answered and read-only cards, and the same card in an agent's own chat.
+ * Change results and docks (task 26): the five result rows of canvas C01, the grouped dock of
+ * several calls, the read-only dock, and the same dock in an agent's own chat.
  */
 const noop = () => undefined
 const ACTIONS = {onView: noop, onRevert: noop, onTryAgain: noop}
@@ -22,27 +23,29 @@ const ACTIONS = {onView: noop, onRevert: noop, onTryAgain: noop}
 const Demo = ({
     approvals,
     parts,
-    answered,
     readOnly,
 }: {
     approvals?: PendingApproval[]
     parts?: unknown[][]
-    answered?: boolean
     readOnly?: boolean
 }) => (
-    <div data-testid="change-card" className="flex w-[440px] flex-col gap-3 bg-background p-4">
+    <div data-testid="change-card" className="flex w-[480px] flex-col gap-3 bg-background p-4">
         {approvals ? (
-            <ApprovalCard
+            <ApprovalDockDemo
                 approvals={approvals}
-                answered={answered}
-                readOnly={readOnly}
-                onRespond={noop}
-                onApproveAll={noop}
-                onDenyAll={noop}
+                className="w-full"
+                access={
+                    readOnly
+                        ? {
+                              kind: "read-only",
+                              line: "Waiting for the owner or someone who can send in this chat.",
+                          }
+                        : undefined
+                }
             />
         ) : null}
         {parts?.map((one, index) => (
-            <ChangeResultRows key={index} parts={one} actions={ACTIONS} />
+            <AgentChanges key={index} parts={one} actions={ACTIONS} finished />
         ))}
     </div>
 )
@@ -76,7 +79,7 @@ export const ResultRows: Story = {
 
 export const GroupedCard: Story = {args: {approvals: GROUPED_CALLS}}
 
-/** A newer version landed after the builder read v4: each group shows the conflict. */
+/** A newer version landed after the builder read v4: the dock closes on its own. */
 export const GroupedConflict: Story = {
     args: {approvals: GROUPED_CALLS},
     parameters: {
@@ -88,10 +91,8 @@ export const GroupedConflict: Story = {
 
 export const TwoCallsOneBase: Story = {args: {parts: [TWO_CALLS_ONE_BASE]}}
 
-export const Answered: Story = {args: {approvals: [GROUPED_CALLS[2]], answered: true}}
-
 export const ReadOnly: Story = {args: {approvals: [GROUPED_CALLS[0]], readOnly: true}}
 
-/** The agent's own chat: the same card for its own commit, and a tool call with no version. */
+/** The agent's own chat: the same dock for its own commit, and a tool call with no version. */
 export const AgentOwnChat: Story = {args: {approvals: [OWN_COMMIT]}}
 export const AgentToolCall: Story = {args: {approvals: [CLOSE_TICKET]}}

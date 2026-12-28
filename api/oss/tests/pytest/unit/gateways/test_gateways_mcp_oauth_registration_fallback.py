@@ -31,6 +31,7 @@ from oss.src.core.secrets.dtos import OAuthGrantSettingsDTO, SecretResponseDTO
 from oss.src.core.secrets.services import VaultService
 from oss.tests.pytest.utils.organization_secrets import (
     load_effective_from_list,
+    open_plain_effective,
     owner_scope,
 )
 
@@ -54,6 +55,7 @@ _AS_METADATA = {
 
 class _FakeSecretsDAO:
     load_effective = load_effective_from_list
+    open_effective = open_plain_effective
 
     def __init__(self) -> None:
         self.records: List[Tuple[UUID, SecretResponseDTO]] = []

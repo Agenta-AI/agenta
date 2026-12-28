@@ -14,13 +14,14 @@
 .nag { width:22px; height:22px; border-radius:6px; background:var(--lp-fixed-ink); box-shadow:inset 0 0 0 1px var(--lp-line); display:inline-flex; align-items:center; justify-content:center; }
 .aph { display:flex; align-items:center; gap:8px; padding:11px 14px; border-bottom:1px solid var(--lp-line-soft); }
 .aph b { font-weight:500; }
-.wt { margin-left:auto; display:inline-flex; align-items:center; gap:6px; font-size:11px; color:var(--lp-body); background:rgba(242, 242, 92, 0.22); border-radius:5px; padding:2px 7px; }
+.wt { margin-left:auto; display:inline-flex; align-items:center; gap:6px; font-size:11px; color:var(--lp-body); background:var(--lp-surface-3); border-radius:5px; padding:2px 7px; }
 .wt i { width:6px; height:6px; border-radius:50%; background:var(--lp-text-2); }
 .apb { padding:12px 14px 14px; display:flex; flex-direction:column; gap:10px; }
 .mail { padding:10px 12px; border-radius:9px; background:var(--lp-surface-2); box-shadow:var(--lp-line) 0px 0px 0px 1px inset; color:var(--lp-text-2); }
 .acts { display:flex; gap:6px; }
 .acts span { height:28px; padding:0px 11px; border-radius:7px; display:inline-flex; align-items:center; font-size:12px; font-weight:500; }
-.acts .b1 { background:var(--yellow-400); box-shadow:var(--yellow-border) 0px 0px 0px 1px inset; color:var(--ink-900);}
+/* drawn primary action inside a figure: dark. Real CTAs stay yellow. */
+.acts .b1 { background:var(--lp-ink-bg); box-shadow:none; color:var(--lp-surface);}
 .acts .b2 { background:var(--lp-surface); box-shadow:var(--lp-line) 0px 0px 0px 1px inset; }
 .acts .b3 { color:var(--lp-mut); }
 .ch2 { display:flex; align-items:center; justify-content:space-between; padding:10px 14px; border-bottom:1px solid var(--lp-line-soft); }
@@ -76,7 +77,7 @@
 .ctlx .chs { width:100%; height:90px; overflow:visible; }
 .ctlx .chs .ar { fill:rgba(184, 225, 255, 0.45); }
 .ctlx .chs .ln { fill:none; stroke:rgb(95, 169, 222); stroke-width:1.6; vector-effect:non-scaling-stroke; }
-.ctlx .chw .dot { position:absolute; width:10px; height:10px; margin:-5px 0px 0px -5px; border-radius:50%; background:var(--yellow-400); box-shadow:var(--lp-text) 0px 0px 0px 2px; color:var(--ink-900);}
+.ctlx .chw .dot { position:absolute; width:10px; height:10px; margin:-5px 0px 0px -5px; border-radius:50%; background:var(--lp-surface); box-shadow:var(--lp-text) 0px 0px 0px 2px; color:var(--ink-900);}
 .ctlx .chw .tip { position:absolute; transform:translate(-50%, -34px); white-space:nowrap; font-size:10.5px; font-weight:500; color:var(--lp-on-ink); background:var(--lp-ink-bg); border-radius:6px; padding:3px 7px; }
 /* Governance is a dark grey band in both themes, the grey of the live site's controls section. */
 html body .lp .ctlx section.nsec, html body .lp .ctlx .nc { background:#413f3e !important; }
@@ -92,6 +93,6 @@ html body .lp .ctlx .stk .ghost1 { top:8px; transform:scale(0.94); opacity:0.85;
 html body .lp .ctlx .stk .front { top:16px; }
 html body .lp .ctlx .stk .cnt { top:6px; right:14px; }
 html body .lp .ctlx .pop { top:84px; right:13px; }
-html body .lp .ctlx .rl.open { background:var(--yellow-400); box-shadow:var(--yellow-border) 0px 0px 0px 1px inset; color:var(--ink-900); }
+html body .lp .ctlx .rl.open { background:var(--lp-ink-bg); box-shadow:none; color:var(--lp-surface); }
 html body .lp .ctlx .chs .ar { fill:var(--lp-line-soft) !important; }
 html body .lp .ctlx .chs .ln { stroke:var(--lp-text) !important; }

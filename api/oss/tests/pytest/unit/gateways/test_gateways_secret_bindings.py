@@ -143,7 +143,7 @@ async def test_a_value_typed_by_someone_else_is_not_sent_where_the_approver_chos
             _custom_secret(value_set_by=MEMBER),
             BoundSecretDestination(url=OTHER_URL, by=MEMBER),
         ),
-        # Anyone may read the value, and it is the value the approver saw.
+        # A readable secret, and the value is the same as when the binding was saved.
         (
             _custom_secret(value_set_by=ADMIN, write_only=False),
             BoundSecretDestination(
@@ -252,7 +252,7 @@ async def test_an_mcp_create_records_its_approver_and_ignores_a_sent_binding():
 @pytest.mark.asyncio
 async def test_an_mcp_create_with_a_readable_secret_records_its_fingerprint():
     dao = MockMCPEndpointsDAO()
-    secret = _custom_secret(value_set_by=ADMIN, write_only=False)
+    secret = _custom_secret(value_set_by=MEMBER, write_only=False)
     service = _mcp(
         dao=dao,
         secret=ResolvedSecret(
@@ -262,10 +262,8 @@ async def test_an_mcp_create_with_a_readable_secret_records_its_fingerprint():
         ),
     )
 
-    # The member may read the value, so they may bind it.
-    row = await _mcp_create_as(
-        service, MEMBER, _mcp_create(url=OTHER_URL), can_view_secrets=True
-    )
+    # The member typed the value, so they may bind it.
+    row = await _mcp_create_as(service, MEMBER, _mcp_create(url=OTHER_URL))
 
     assert dao._by_id[row.id].data.secret_bindings == {
         SECRET_ID: GatewaySecretBinding(by=MEMBER, value_id=value_fingerprint(secret))

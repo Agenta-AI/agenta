@@ -98,7 +98,7 @@ cat > /tmp/find_missing.py << 'SCRIPT'
 import litellm, re
 
 AGENTA_ANTHROPIC = set()   # fill from assets.py (bare names, no prefix)
-AGENTA_OPENAI    = set()   # fill from assets.py
+AGENTA_OPENAI    = set()   # fill from assets.py, with the ids of retired_llm_models
 AGENTA_GEMINI    = set()   # fill from assets.py (with gemini/ prefix)
 
 mc = set(litellm.model_cost.keys())
@@ -154,7 +154,7 @@ File: `sdks/python/agenta/sdk/utils/assets.py`
 
 - Add models inside the correct provider list, newest first.
 - For **Gemini 1.5** models (still widely used): add under `"gemini"`.
-- For **OpenAI o-series pro tiers** (`o1-pro`, `o3-pro`): add after their base model.
+- When a provider **shuts a model down**, move its id from `supported_llm_models` to `retired_llm_models` in the same file. Pickers then stop offering it, and saved prompts still find their provider. Never add an id from `retired_llm_models` back while the provider refuses it.
 - For **Groq**: always cross-check `litellm.groq_models` — Groq rotates its model catalogue frequently.
 - For **DeepInfra / Together AI**: check `litellm.deepinfra_models` / `litellm.together_ai_models` for current names.
 

@@ -1,8 +1,7 @@
 import os
 
-import httpx
-
 import agenta as ag
+from agenta.sdk.utils.http_clients import api_http_client, async_api_http_client
 from agenta.sdk.utils.logging import get_module_logger
 
 BASE_TIMEOUT = 10
@@ -39,7 +38,7 @@ def authed_api():
         headers = kwargs.pop("headers", {})
         headers.setdefault("Authorization", authorization)
 
-        with httpx.Client() as client:
+        with api_http_client(api_url) as client:
             return client.request(
                 method=method,
                 url=url,
@@ -70,7 +69,7 @@ def authed_async_api():
         headers = kwargs.pop("headers", {})
         headers.setdefault("Authorization", authorization)
 
-        async with httpx.AsyncClient() as client:
+        async with async_api_http_client(api_url) as client:
             return await client.request(
                 method=method,
                 url=url,

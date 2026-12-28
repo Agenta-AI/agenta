@@ -232,7 +232,13 @@ async def _noop_revision_default_call_next(_request):
 
 
 @pytest.mark.asyncio
-async def test_inline_agent_revision_without_parameters_uses_default_template():
+async def test_inline_agent_revision_without_parameters_uses_default_template(
+    monkeypatch,
+):
+    from agenta.sdk.middlewares.routing import auth as auth_module
+
+    # A local SDK run: no server in this process, so no caller to check.
+    monkeypatch.setattr(auth_module, "_SERVES_REQUESTS", False)
     from agenta.sdk.contexts.running import RunningContext, running_context_manager
     from agenta.sdk.contexts.tracing import TracingContext, tracing_context_manager
     from agenta.sdk.middlewares.running.resolver import ResolverMiddleware
@@ -264,7 +270,11 @@ async def test_inline_agent_revision_without_parameters_uses_default_template():
 
 
 @pytest.mark.asyncio
-async def test_inline_agent_revision_with_parameters_stays_authoritative():
+async def test_inline_agent_revision_with_parameters_stays_authoritative(monkeypatch):
+    from agenta.sdk.middlewares.routing import auth as auth_module
+
+    # A local SDK run: no server in this process, so no caller to check.
+    monkeypatch.setattr(auth_module, "_SERVES_REQUESTS", False)
     from agenta.sdk.contexts.running import RunningContext, running_context_manager
     from agenta.sdk.contexts.tracing import TracingContext, tracing_context_manager
     from agenta.sdk.middlewares.running.resolver import ResolverMiddleware

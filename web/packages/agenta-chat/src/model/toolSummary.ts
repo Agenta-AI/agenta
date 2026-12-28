@@ -111,31 +111,6 @@ export const isNonFinalRunnerError = (errorText: string | undefined): boolean =>
     (errorText.startsWith(DEFERRED_NOT_EXECUTED_PREFIX) ||
         errorText.startsWith(APPROVED_EXECUTION_RESULT_UNKNOWN_PREFIX))
 
-const errorTextOf = (part: ToolUIPart): string | undefined =>
-    (part as {errorText?: string}).errorText
-
-const partHasFailed = (part: ToolUIPart): boolean =>
-    (part.state as string) === "output-error" && !isNonFinalRunnerError(errorTextOf(part))
-
-/** Whether the call actually ran — a denial or a deferral never did, so neither takes past tense. */
-const partHasLanded = (part: ToolUIPart): boolean =>
-    (part.state as string) === "output-available" || partHasFailed(part)
-
-/**
- * What ONE tool row says, in the tense the part is actually in.
- *
- * Shared because both chat surfaces render the same row: a failure reads as one thought
- * ("Reading a file failed") rather than claiming the action completed and contradicting it a few
- * words later.
- */
-export const partSentence = (
-    part: ToolUIPart,
-    activity: {running: string; done: string; failed?: string},
-): string => {
-    if (partHasFailed(part)) return activity.failed ?? `${activity.running} failed`
-    return partHasLanded(part) ? activity.done : activity.running
-}
-
 /**
  * What an answered gate says it was answered WITH.
  *

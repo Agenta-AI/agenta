@@ -40,8 +40,10 @@ No intermediate states are persisted. Exactly one delivery record is written per
 ## Security
 - Secrets are stored in the Vault/Secrets subsystem.
 - The subscription cache stores the resolved secret **encrypted** (HMAC-SHA256 keystream XOR, stdlib only) using `AGENTA_CRYPT_KEY`.
-- The TaskIQ delivery task carries the `encrypted_secret` inline in its payload — no vault round-trip during delivery.
-- The worker decrypts the secret locally, signs the payload with HMAC SHA-256, and sends:
+- The worker accepts two messages. The dispatcher sends `webhooks.deliver`, which carries the `encrypted_secret` inline. `webhooks.deliver_event` carries the subscription id and the event, and the worker reads the subscription and its secret in one statement, so an address is never used with the secret of another address. The dispatcher does not send it yet: all workers must accept it first.
+- An edit of a subscription writes the address and the secret in one transaction.
+- A secret that does not open is not the same as no secret. It is not cached, the delivery is recorded as failed, and the other subscriptions of the project are delivered. For `webhooks.deliver_event`, a temporary failure is tried again for 30 seconds inside the task. A test delivery answers 503.
+- The worker opens the secret (`webhooks.deliver`: from the message, `webhooks.deliver_event`: Postgres opens the stored value), signs the payload with HMAC SHA-256, and sends:
   - `X-Agenta-Signature: t=<timestamp>,v1=<hex_digest>`
   - `X-Agenta-Event-Type`
 - Secret identifiers and secret values are never forwarded to webhook receivers.
@@ -50,7 +52,7 @@ No intermediate states are persisted. Exactly one delivery record is written per
 - Subscriptions (with encrypted secrets) are cached in Redis per `project_id` (list) and per `subscription_id` (single).
 - Cache is backed by a local TTL cache (60 s) + Redis (5 min) using the existing `utils/caching.py` infrastructure.
 - Cache is invalidated on every subscription mutation: create, edit, archive, unarchive.
-- Both cache keys (list and single) are invalidated together on any mutation.
+- Both cache keys (list and single) are invalidated together on any mutation. The key `subscriptions_without_secrets` is cleared with them: nothing fills it yet, and pods of the next release will.
 
 ## Events Integration
 Internal events are ingested by `worker_events` from the Redis durable stream `streams:events`.

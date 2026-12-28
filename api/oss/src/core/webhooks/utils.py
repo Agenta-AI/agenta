@@ -49,6 +49,12 @@ def _is_blocked_ip(
     """
     if _WEBHOOK_ALLOW_INSECURE if allow_insecure is None else allow_insecure:
         return False
+    # An IPv4-mapped address (`::ffff:a.b.c.d`) is judged as the IPv4 address it carries.
+    # Python versions disagree on these: some mark every one reserved, and some do not mark
+    # `::ffff:127.0.0.1` as loopback.
+    embedded = getattr(ip, "ipv4_mapped", None)
+    if embedded is not None:
+        ip = embedded
     return (
         ip.is_private
         or ip.is_loopback
@@ -74,8 +80,7 @@ def is_internal_ip(ip_str: str) -> bool:
         ip = ipaddress.ip_address(ip_str)
     except (ValueError, TypeError):
         return True
-    embedded = getattr(ip, "ipv4_mapped", None)
-    return _is_blocked_ip(embedded or ip, allow_insecure=False)
+    return _is_blocked_ip(ip, allow_insecure=False)
 
 
 def resolve_validated_ip(

@@ -246,7 +246,7 @@ async def test_invoke_workflow_preserves_by_reference_wire_payload_for_pinned_co
     svc._prepare_invoke = _fake_prepare_invoke
     posted: List[Dict[str, Any]] = []
 
-    async def _fake_post(*, url, credentials, payload, timeout):
+    async def _fake_post(*, url, credentials, payload, timeout, project_id):
         posted.append({"url": url, "payload": payload})
         return SimpleNamespace(headers={}, status_code=200), {
             "status": {"code": 200},
@@ -305,7 +305,7 @@ async def test_invoke_workflow_does_not_strip_revision_for_unpinned_code_request
     svc._prepare_invoke = _fake_prepare_invoke
     posted: List[Dict[str, Any]] = []
 
-    async def _fake_post(*, url, credentials, payload, timeout):
+    async def _fake_post(*, url, credentials, payload, timeout, project_id):
         posted.append({"url": url, "payload": payload})
         return SimpleNamespace(headers={}, status_code=403, text="Forbidden"), {
             "status": {"code": 403, "message": "Forbidden"}
@@ -327,3 +327,29 @@ async def test_invoke_workflow_does_not_strip_revision_for_unpinned_code_request
 
     assert len(posted) == 1
     assert "revision" in posted[0]["payload"]["data"]
+
+
+@pytest.mark.parametrize(
+    "uri", ["agenta:builtin:agent:v0", "agenta:builtin:agent", "builtin:agent", "agent"]
+)
+async def test_saved_agent_is_sent_by_its_pinned_reference(uri):
+    revision_id = str(uuid4())
+    service = _RecordingWorkflowsService()
+    await APIWorkflowRunner(workflows_service=service).execute(
+        project_id=uuid4(),
+        user_id=uuid4(),
+        envelope=make_envelope(),
+        request=_evaluator_execution_request(
+            revision={
+                "id": revision_id,
+                "version": "1",
+                "data": {"uri": uri, "parameters": {"agent": {"instructions": "x"}}},
+            },
+            references={"evaluator_revision": {"id": revision_id, "version": "1"}},
+        ),
+    )
+
+    sent = service.calls[0]["request"]
+    assert sent.data.revision is None
+    assert sent.data.parameters is None
+    assert str(sent.references["evaluator_revision"].id) == revision_id

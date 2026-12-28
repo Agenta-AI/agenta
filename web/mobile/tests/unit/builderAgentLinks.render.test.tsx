@@ -114,8 +114,8 @@ vi.mock("@/features/builder-page/BuilderTabContent", () => ({
         <div data-testid="tab-content">{`${tab.kind}:${tab.id}`}</div>
     ),
 }))
-vi.mock("@/features/builder-page/useBuilderTestSessions", () => ({
-    useBuilderTestSessions: () => ({
+vi.mock("@/features/chat/useChildSessions", () => ({
+    useChildSessions: () => ({
         byCallId: new Map(),
         claimNew: () => false,
         onMessagesChanged: () => undefined,
@@ -140,6 +140,8 @@ import {
     type BuilderTabsState,
 } from "@/features/builder-page/builderTabs"
 import {AssistantMarkdown} from "@/features/chat/AssistantMarkdown"
+
+import {WithQueryClient} from "../support/queryClient"
 
 const agentUrl = (project: string, agent: string, origin = window.location.origin) =>
     `${origin}/m/w/${WS}/p/${project}/agents/${agent}`
@@ -182,14 +184,16 @@ const renderPage = async ({
     if (tabs) window.localStorage.setItem(builderTabsStorageKey(chatId()), JSON.stringify(tabs))
     await act(async () => {
         render(
-            <Provider store={store}>
-                <BuilderPage
-                    workspaceId={WS}
-                    projectId={PROJECT}
-                    routeChatId={chatId()}
-                    tab={undefined}
-                />
-            </Provider>,
+            <WithQueryClient>
+                <Provider store={store}>
+                    <BuilderPage
+                        workspaceId={WS}
+                        projectId={PROJECT}
+                        routeChatId={chatId()}
+                        tab={undefined}
+                    />
+                </Provider>
+            </WithQueryClient>,
         )
     })
 }

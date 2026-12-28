@@ -49,7 +49,7 @@ describe("AccordionTreePanel file attachments", () => {
         const createdBlobs: Blob[] = []
         vi.spyOn(URL, "createObjectURL").mockImplementation((obj) => {
             createdBlobs.push(obj as Blob)
-            return `blob:https://example.test/${createdBlobs.length}`
+            return `blob:${window.location.origin}/${createdBlobs.length}`
         })
 
         const container = mountPanel({
@@ -67,7 +67,7 @@ describe("AccordionTreePanel file attachments", () => {
 
         const link = container.querySelector("a")
         expect(link).not.toBeNull()
-        expect(link?.getAttribute("href")).toBe("blob:https://example.test/1")
+        expect(link?.getAttribute("href")).toBe(`blob:${window.location.origin}/1`)
         expect(link?.hasAttribute("download")).toBe(false)
     })
 
@@ -75,7 +75,7 @@ describe("AccordionTreePanel file attachments", () => {
         const createdBlobs: Blob[] = []
         vi.spyOn(URL, "createObjectURL").mockImplementation((obj) => {
             createdBlobs.push(obj as Blob)
-            return `blob:https://example.test/${createdBlobs.length}`
+            return `blob:${window.location.origin}/${createdBlobs.length}`
         })
 
         const container = mountPanel({
@@ -93,7 +93,7 @@ describe("AccordionTreePanel file attachments", () => {
 
         const link = container.querySelector("a")
         expect(link).not.toBeNull()
-        expect(link?.getAttribute("href")).toBe("blob:https://example.test/1")
+        expect(link?.getAttribute("href")).toBe(`blob:${window.location.origin}/1`)
         expect(link?.getAttribute("download")).toBe("report.pdf")
     })
 
@@ -101,7 +101,7 @@ describe("AccordionTreePanel file attachments", () => {
         const createdBlobs: Blob[] = []
         vi.spyOn(URL, "createObjectURL").mockImplementation((obj) => {
             createdBlobs.push(obj as Blob)
-            return `blob:https://example.test/${createdBlobs.length}`
+            return `blob:${window.location.origin}/${createdBlobs.length}`
         })
 
         const container = mountPanel({
@@ -127,5 +127,21 @@ describe("AccordionTreePanel file attachments", () => {
         expect(links).toHaveLength(2)
         expect(links[0]?.getAttribute("download")).toBe("diagram.svg")
         expect(links[1]?.getAttribute("download")).toBe("page.xhtml")
+    })
+
+    it("offers a download for http and https links only", () => {
+        const container = mountPanel({
+            attachments: [
+                {filename: "a.txt", file_data: "javascript:alert(1)"},
+                {filename: "b.txt", file_data: "java\tscript:alert(1)"},
+                {filename: "c.txt", file_data: " JavaScript:alert(1)"},
+                {filename: "d.txt", file_data: "vbscript:msgbox(1)"},
+                {filename: "e.txt", file_data: "https://example.test/e.txt"},
+            ],
+        })
+
+        const hrefs = [...container.querySelectorAll("a")].map((a) => a.getAttribute("href"))
+        expect(hrefs).toEqual(["https://example.test/e.txt"])
+        expect(container.textContent).not.toContain("a.txt")
     })
 })

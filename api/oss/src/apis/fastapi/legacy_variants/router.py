@@ -4,6 +4,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Body, HTTPException, Request, status
 
+from oss.src.apis.fastapi.shared.headers import HeaderMaskingRoute
 from oss.src.apis.fastapi.legacy_variants.models import (
     ConfigResponseModel,
     LegacyLifecycleDTO,
@@ -72,7 +73,7 @@ class LegacyVariantsRouter:
     ):
         self.applications_service = applications_service
         self.environments_service = environments_service
-        self.router = APIRouter()
+        self.router = APIRouter(route_class=HeaderMaskingRoute)
 
         self.router.add_api_route(
             "/configs/fetch",

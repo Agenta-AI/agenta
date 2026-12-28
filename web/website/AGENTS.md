@@ -100,7 +100,7 @@ negotiation, `Vary`, a `406`, or a structured JSON error.
 
 What it does, and the invariants that keep it safe:
 
-- **Markdown twins.** Every route has a `.md` twin built by `src/pages/*.md.ts`
+- **Markdown twins.** Every route except `/product/*` has a `.md` twin built by `src/pages/*.md.ts`
   (`/pricing` → `/pricing.md`). `Accept: text/markdown` gets the twin with
   `Vary: Accept` and `X-Robots-Tag: noindex`; the HTML page stays canonical. The
   twin filenames are flat on purpose (`blog.md.ts`, not `blog/index.md.ts`) —

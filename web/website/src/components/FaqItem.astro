@@ -93,7 +93,8 @@ const { question, open = false } = Astro.props;
   }
   .faq-a {
     margin: 12px 0 0;
-    max-width: 680px;
+    /* Stop where the question stops: before the icon (22px) and its gap (24px). */
+    max-width: min(680px, calc(100% - 46px));
     font: var(--text-body-md);
     color: var(--th-text-body);
   }

@@ -77,9 +77,11 @@ on:
         required: false
         type: string
         default: ""
-    # The secret comes from the railway-preview environment of the test jobs,
-    # not from the caller, so it is not required at the call.
+    # The secrets come from the railway-preview environment of the test jobs,
+    # not from the caller, so none is required at the call.
     secrets:
+      AGENTA_TEST_OSS_ADMIN_KEY:
+        required: false
       AGENTA_TEST_OSS_AUTH_KEY:
         required: false
   workflow_dispatch:
@@ -185,10 +187,12 @@ jobs:
           AGENTA_API_URL="${AGENTA_API_URL_INPUT:-${BASE_URL}/api}"
           AGENTA_SERVICES_URL="${AGENTA_SERVICES_URL_INPUT:-${BASE_URL}/services}"
 
-          echo "agenta_web_url=${AGENTA_WEB_URL_INPUT}" >> "$GITHUB_OUTPUT"
-          echo "base_url=${BASE_URL}" >> "$GITHUB_OUTPUT"
-          echo "agenta_api_url=${AGENTA_API_URL}" >> "$GITHUB_OUTPUT"
-          echo "agenta_services_url=${AGENTA_SERVICES_URL}" >> "$GITHUB_OUTPUT"
+          {
+            echo "agenta_web_url=${AGENTA_WEB_URL_INPUT}"
+            echo "base_url=${BASE_URL}"
+            echo "agenta_api_url=${AGENTA_API_URL}"
+            echo "agenta_services_url=${AGENTA_SERVICES_URL}"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Resolve test layers
         id: layers
@@ -293,6 +297,8 @@ jobs:
         layer: ${{ fromJson(needs.prepare.outputs.layers_json) }}
     env:
       AGENTA_API_URL: ${{ needs.prepare.outputs.agenta_api_url }}
+      AGENTA_ADMIN_KEY: ${{ secrets.AGENTA_TEST_OSS_ADMIN_KEY }}
+      # Some tests sign a run credential with this key.
       AGENTA_AUTH_KEY: ${{ secrets.AGENTA_TEST_OSS_AUTH_KEY }}
       AGENTA_TEST_REQUIRE_MOUNT_STORAGE: "true"
       # This job tests a deployed Railway stack over HTTP and has no route to its Postgres.
@@ -393,7 +399,7 @@ jobs:
         layer: ${{ fromJson(needs.prepare.outputs.layers_json) }}
     env:
       AGENTA_API_URL: ${{ needs.prepare.outputs.agenta_api_url }}
-      AGENTA_AUTH_KEY: ${{ secrets.AGENTA_TEST_OSS_AUTH_KEY }}
+      AGENTA_ADMIN_KEY: ${{ secrets.AGENTA_TEST_OSS_ADMIN_KEY }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -480,7 +486,7 @@ jobs:
     env:
       AGENTA_API_URL: ${{ needs.prepare.outputs.agenta_api_url }}
       AGENTA_SERVICES_URL: ${{ needs.prepare.outputs.agenta_services_url }}
-      AGENTA_AUTH_KEY: ${{ secrets.AGENTA_TEST_OSS_AUTH_KEY }}
+      AGENTA_ADMIN_KEY: ${{ secrets.AGENTA_TEST_OSS_ADMIN_KEY }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:

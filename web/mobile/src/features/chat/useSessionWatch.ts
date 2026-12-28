@@ -60,6 +60,19 @@ export const isSidebarSessionHeadQuery = (queryKey: readonly unknown[]) =>
     queryKey[0] === "sidebar-sessions" && queryKey[2] !== "older"
 
 /**
+ * A first page of this project's session list: the agent sidebar's list and its pinned read
+ * (`agentSessionsQuery`), which draw the same dots as the main rail.
+ *
+ * Matched on the `"first-page"` marker those reads append, not on the `session-list` prefix: the
+ * Sessions page's infinite list shares the prefix, and invalidating it re-reads every page it has
+ * loaded, one request each.
+ */
+export const isSessionListFirstPageQuery = (queryKey: readonly unknown[], projectId: string) =>
+    queryKey[0] === "session-list" &&
+    queryKey[1] === projectId &&
+    queryKey[queryKey.length - 1] === "first-page"
+
+/**
  * One EventSource per foregrounded chat screen. Most events invalidate existing
  * queries; interaction events also carry committed row state for immediate gate retirement:
  *
@@ -137,6 +150,10 @@ export const useSessionWatch = ({
             })
             void queryClient.invalidateQueries({queryKey: ["sidebar-sessions-pinned"]})
             void queryClient.invalidateQueries({queryKey: ["sidebar-sessions-waiting"]})
+            // The agent sidebar draws the same dots, pinned rows included, off its own reads.
+            void queryClient.invalidateQueries({
+                predicate: (query) => isSessionListFirstPageQuery(query.queryKey, projectId),
+            })
         })
 
         // One session switch opens more than one stream (the replay screen, then the live one),
@@ -160,6 +177,14 @@ export const useSessionWatch = ({
                 {
                     predicate: (query) =>
                         isSidebarSessionHeadQuery(query.queryKey) && readBeforeConnect(query),
+                },
+                options,
+            )
+            void queryClient.invalidateQueries(
+                {
+                    predicate: (query) =>
+                        isSessionListFirstPageQuery(query.queryKey, projectId) &&
+                        readBeforeConnect(query),
                 },
                 options,
             )

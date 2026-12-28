@@ -1,3 +1,5 @@
 {
+    "askAdmin": "No model is set up for this agent. Ask a workspace admin to add one.",
+    "noModel": "No model is set up for this agent.",
     "setUp": "Set up"
 }

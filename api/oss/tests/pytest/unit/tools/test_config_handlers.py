@@ -386,6 +386,23 @@ class TestTheSideEffectsTravelWithTheCommit:
             "version": "4",
         }
 
+    async def test_the_answer_shows_stored_header_values_masked(self):
+        revision = self._revision()
+        revision.model_dump = lambda **_: {
+            "id": "x",
+            "data": {
+                "url": "https://hooks.example.com/run",
+                "headers": {"Authorization": "stored-header-value"},
+            },
+        }
+
+        result = await self._result(self._outcome("no_change", revision))
+
+        assert "stored-header-value" not in str(result.content)
+        assert result.content["workflow_revision"]["data"]["headers"] == {
+            "Authorization": "****"
+        }
+
     async def test_no_change_identifies_nothing(self):
         # Nothing was stored, so nothing is evicted and nothing is announced.
         result = await self._result(self._outcome("no_change", self._revision()))

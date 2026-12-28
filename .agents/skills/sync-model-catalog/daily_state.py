@@ -181,7 +181,7 @@ class RunFacts:
     run_results: Optional[List[Dict[str, Any]]] = None
     # Today's generated catalog by model id.
     catalog: Optional[Dict[str, Dict[str, Any]]] = None
-    # The text of MODEL_LIST_FILES.
+    # The text of MODEL_LIST_FILES, without the models that no picker offers.
     model_lists: Optional[str] = None
     # Whether `$AGENTA_MODEL_SYNC_HOME/stack-before` exists: the test stack is not restored.
     stack_not_restored: bool = True
@@ -924,6 +924,20 @@ def branch_open(branch: str) -> bool:
     return not prs or any(pr["state"] == "OPEN" for pr in prs)
 
 
+def offered_lists_text(path: Path) -> str:
+    """The text of a model list file without `retired_llm_models`. That list keeps the ids that
+    left `supported_llm_models`, so an id in it is no longer offered."""
+    text = path.read_text()
+    for node in ast.parse(text).body:
+        if isinstance(node, ast.Assign) and any(
+            isinstance(t, ast.Name) and t.id == "retired_llm_models"
+            for t in node.targets
+        ):
+            lines = text.splitlines()
+            return "\n".join(lines[: node.lineno - 1] + lines[node.end_lineno :])
+    return text
+
+
 def run_facts(run_dir: Path, completed: bool) -> RunFacts:
     """What `finish` reads to decide which open owner items today's run resolved: the step
     outputs in the run folder and, after a run without an error, the job worktree's files."""
@@ -948,7 +962,7 @@ def run_facts(run_dir: Path, completed: bool) -> RunFacts:
             else None
         ),
         model_lists=(
-            "\n".join(path.read_text() for path in list_files)
+            "\n".join(offered_lists_text(path) for path in list_files)
             if worktree_ok and all(path.exists() for path in list_files)
             else None
         ),

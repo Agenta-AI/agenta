@@ -48,7 +48,7 @@ def _mock_runner(monkeypatch, handler):
     monkeypatch.setattr(
         runtime_status,
         "_client",
-        lambda: httpx.AsyncClient(transport=httpx.MockTransport(_handler)),
+        lambda _base_url: httpx.AsyncClient(transport=httpx.MockTransport(_handler)),
     )
     return seen
 

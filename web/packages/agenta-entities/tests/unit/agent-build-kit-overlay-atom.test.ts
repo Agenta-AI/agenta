@@ -16,6 +16,7 @@ vi.mock("../../src/workflow/api", async (importOriginal) => {
     }
 })
 
+import {projectPermissionQueryKey} from "../../src/access/api"
 import {AGENT_BUILD_KIT_WORKFLOW_SLUG} from "../../src/workflow/api"
 import type {Workflow} from "../../src/workflow/core"
 import {
@@ -40,12 +41,17 @@ const FALLBACK_OVERLAY = {
 function makeStore({
     session = true,
     seedSlugOverlay = true,
-}: {session?: boolean; seedSlugOverlay?: boolean} = {}) {
+    canEditWorkflows = true,
+}: {session?: boolean; seedSlugOverlay?: boolean; canEditWorkflows?: boolean} = {}) {
     const queryClient = new QueryClient()
     const store = createStore()
     store.set(queryClientAtom, queryClient)
     store.set(projectIdAtom, PROJECT_ID)
     store.set(sessionAtom, session)
+    queryClient.setQueryData(
+        projectPermissionQueryKey(PROJECT_ID, "edit_workflows"),
+        canEditWorkflows,
+    )
 
     if (seedSlugOverlay) {
         queryClient.setQueryData(SLUG_QUERY_KEY, SLUG_OVERLAY)
@@ -149,6 +155,20 @@ describe("workflowAgentTemplateOverlayAtomFamily", () => {
         const overlay = store.get(workflowAgentTemplateOverlayAtomFamily("local-agent-uri-only"))
 
         expect(overlay).toEqual(SLUG_OVERLAY)
+    })
+
+    it("returns null for a reader who may not edit workflows", () => {
+        const {store, queryClient} = makeStore({canEditWorkflows: false})
+        seedCommittedRevision(queryClient, {
+            id: "rev-agent-viewer",
+            workflow_id: "wf-agent-viewer",
+            flags: {is_agent: true},
+            data: {uri: "agenta:builtin:agent:v0"},
+        })
+
+        const overlay = store.get(workflowAgentTemplateOverlayAtomFamily("rev-agent-viewer"))
+
+        expect(overlay).toBeNull()
     })
 
     it("returns null for a non-agent entity", () => {

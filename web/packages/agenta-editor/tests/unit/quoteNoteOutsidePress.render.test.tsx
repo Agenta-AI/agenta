@@ -2,7 +2,7 @@
 import {cleanup, render} from "@testing-library/react"
 import {afterEach, describe, expect, it, vi} from "vitest"
 
-import {pressClosedNote, QuoteNote} from "../../src/quote-selection/QuoteNote"
+import {pressClosedNote, QuoteNote, QuoteNoteField} from "../../src/quote-selection/QuoteNote"
 
 afterEach(cleanup)
 
@@ -21,13 +21,12 @@ describe("QuoteNote outside press", () => {
         const onCancel = vi.fn()
         render(
             <QuoteNote
-                quote={quote}
                 anchor={{top: 0, left: 0, bottom: 10}}
                 bounds={{width: 400, height: 400}}
-                onStage={vi.fn()}
-                onSend={vi.fn()}
                 onCancel={onCancel}
-            />,
+            >
+                <QuoteNoteField quote={quote} onStage={vi.fn()} onSend={vi.fn()} />
+            </QuoteNote>,
         )
         const inside = new MouseEvent("pointerdown", {bubbles: true})
         document.querySelector("textarea")!.dispatchEvent(inside)

@@ -11,6 +11,7 @@ from starlette.requests import Request
 from starlette.routing import Match
 
 import oss.src.middlewares.auth as auth_module
+import oss.src.middlewares.private_port as private_port_module
 from oss.src.utils.logging import colored_console_renderer
 from entrypoints.routers import app
 
@@ -29,7 +30,6 @@ _ADMIN_SPELLINGS = [
     ("POST", "/api/admin/accounts/"),
     ("POST", "/api/admin/simple/accounts/reset-password"),
     ("POST", "/api/%61dmin/simple/accounts/"),
-    ("POST", "/api/admin%2Fsimple%2Faccounts/"),
     ("POST", "/%61pi/admin/simple/accounts/"),
     ("POST", "/api/api/admin/simple/accounts/"),
     ("GET", "/api/admin/triggers/"),
@@ -137,6 +137,16 @@ def test_admin_path_without_valid_key_answers_like_an_unknown_route(
     assert "www-authenticate" not in response.headers
 
 
+@pytest.mark.parametrize(
+    "path", ["/api/admin%2Fsimple%2Faccounts/", "/api/admin%5csimple/accounts/"]
+)
+@pytest.mark.parametrize("headers", _BAD_CREDENTIALS)
+def test_auth_rejects_encoded_separators_after_prefix_strip(client, path, headers):
+    response = client.post(path, headers=headers)
+
+    assert response.status_code == 400
+
+
 def test_admin_path_answers_not_found_when_no_admin_key_is_configured(monkeypatch):
     monkeypatch.setattr(auth_module, "_SECRET_KEY", None)
     client = TestClient(app, raise_server_exceptions=False)
@@ -224,7 +234,9 @@ def test_admin_routes_refuse_on_their_own_without_the_middleware(monkeypatch, pa
     monkeypatch.setattr(auth_module, "_check_organization_policy", _pass)
     events = []
     monkeypatch.setattr(
-        auth_module.log, "info", lambda event, **fields: events.append((event, fields))
+        private_port_module.log,
+        "info",
+        lambda event, **fields: events.append((event, fields)),
     )
     client = TestClient(app, raise_server_exceptions=False)
 
@@ -263,7 +275,9 @@ async def test_require_admin_passes_with_admin_state():
 def test_admin_refusal_is_logged_with_path_and_reason(client, monkeypatch):
     events = []
     monkeypatch.setattr(
-        auth_module.log, "info", lambda event, **fields: events.append((event, fields))
+        private_port_module.log,
+        "info",
+        lambda event, **fields: events.append((event, fields)),
     )
     warnings = []
     monkeypatch.setattr(
@@ -288,7 +302,9 @@ def test_admin_refusal_is_logged_with_path_and_reason(client, monkeypatch):
 def test_admin_refusal_log_escapes_the_caller_path(monkeypatch):
     events = []
     monkeypatch.setattr(
-        auth_module.log, "info", lambda event, **fields: events.append((event, fields))
+        private_port_module.log,
+        "info",
+        lambda event, **fields: events.append((event, fields)),
     )
     path = "/admin/x\nnext\x1b[31m" + "\u00e9" * 500
     request = Request({"type": "http", "method": "POST", "path": path, "headers": []})
@@ -312,7 +328,9 @@ def test_admin_refusal_log_escapes_the_caller_path(monkeypatch):
 def test_admin_refusal_log_path_cannot_add_a_field(monkeypatch):
     events = []
     monkeypatch.setattr(
-        auth_module.log, "info", lambda event, **fields: events.append((event, fields))
+        private_port_module.log,
+        "info",
+        lambda event, **fields: events.append((event, fields)),
     )
     path = '/admin/x reason=ok method="GET"'
     request = Request({"type": "http", "method": "POST", "path": path, "headers": []})
@@ -333,7 +351,9 @@ def test_admin_refusal_log_path_cannot_add_a_field(monkeypatch):
 def test_admin_refusal_log_keeps_the_quotes_of_a_long_path(monkeypatch):
     events = []
     monkeypatch.setattr(
-        auth_module.log, "info", lambda event, **fields: events.append((event, fields))
+        private_port_module.log,
+        "info",
+        lambda event, **fields: events.append((event, fields)),
     )
     path = "/admin/x y" + "\u00e9" * 600
     request = Request({"type": "http", "method": "POST", "path": path, "headers": []})

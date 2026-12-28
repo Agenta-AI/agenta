@@ -48,13 +48,13 @@ def api(monkeypatch):
     calls = []
     reply = {"response": _response(200, {"effect": "allow", "credentials": NARROWED})}
 
-    def fake_get(url, params=None, headers=None, timeout=None):
+    def fake_get(self, url, params=None, headers=None, timeout=None):
         calls.append({"url": url, "params": params, "headers": headers})
         if isinstance(reply["response"], Exception):
             raise reply["response"]
         return reply["response"]
 
-    monkeypatch.setattr(httpx, "get", fake_get)
+    monkeypatch.setattr(httpx.Client, "get", fake_get)
     return calls, reply
 
 

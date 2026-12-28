@@ -154,7 +154,9 @@ Organization-scoped decisions and organization credentials (M5):
   rows available to the project without values (also for the `secret-resolve` grant).
 - A project's vault lives in ONE cache entry (`effective_secrets`, keyed on the full
   project id), filled by one statement (`SecretsDAO.load_effective`), with the project's
-  rows and the available organization rows. Do not add a second cache read for
+  rows and the available organization rows. A row with a data key stays encrypted in the
+  entry, and `SecretsDAO.open_effective` opens it after every read. A row in the old format
+  costs a second statement at the fill, which decrypts it. Do not add a second cache read for
   organization rows. Project writes invalidate it with the project-wide invalidation;
   organization writes delete each project's entry after the commit.
 - Project and organization rows are two slug spaces; no write checks one against the

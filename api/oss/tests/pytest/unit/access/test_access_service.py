@@ -99,6 +99,24 @@ async def test_roles_apply_without_the_rbac_entitlement():
     assert world.rbac.calls == []
 
 
+@pytest.mark.parametrize("role", ["admin", "member"])
+async def test_only_owners_delete_projects_without_the_rbac_entitlement(role):
+    # A plan without RBAC offers admin and member. Neither deletes a project; both
+    # create one, so a member can set up a project of their own.
+    world = _World(entitled=False)
+    world.member(world.user, organization_role=role)
+    decision = await world.check(Permission.DELETE_WORKSPACE)
+    assert (decision.allowed, decision.reason) == (
+        False,
+        DecisionReason.MISSING_CAPABILITY,
+    )
+    assert (await world.check(Permission.CREATE_WORKSPACE)).allowed is True
+
+    world.member(world.owner, organization_role=role)
+    assert (await world.check(Permission.DELETE_WORKSPACE, user=world.owner)).allowed
+    assert world.rbac.calls == []
+
+
 async def test_organization_owner_member_is_allowed():
     world = _World()
     world.member(world.owner, organization_role="viewer")

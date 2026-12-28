@@ -21,6 +21,8 @@
     "testRunDescription": "Executa este agente uma vez com mensagens de teste e informa o resultado.",
     "renameSessionName": "Renomear este chat",
     "renameSessionDescription": "Dá a este chat um nome e um resumo para facilitar encontrá-lo depois.",
+    "suggestRepliesName": "Sugerir respostas",
+    "suggestRepliesDescription": "Oferece respostas de um toque abaixo da resposta. Um toque envia a resposta como sua mensagem.",
     "renameAgentName": "Renomear o agente",
     "renameAgentDescription": "Dá a este agente um nome e uma descrição.",
     "discoverTriggersName": "Encontrar gatilhos",

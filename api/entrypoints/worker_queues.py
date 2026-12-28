@@ -78,6 +78,7 @@ from oss.src.core.tracing.service import TracingService
 from oss.src.core.workflows.service import WorkflowsService
 from oss.src.core.workflows.static_catalog import StaticWorkflowCatalog
 from oss.src.core.mounts.service import MountsService
+from oss.src.dbs.postgres.secrets.data_keys import check_data_keys
 from oss.src.dbs.postgres.mounts.dao import MountsDAO
 from oss.src.dbs.postgres.blobs.dao import BlobsDAO
 from oss.src.dbs.postgres.environments.dbes import (
@@ -652,6 +653,11 @@ def _build_evaluations_broker() -> tuple[AsyncBroker, int]:
         VariantDBE=WorkflowVariantDBE,
         RevisionDBE=WorkflowRevisionDBE,
     )
+    environments_dao = GitDAO(
+        ArtifactDBE=EnvironmentArtifactDBE,
+        VariantDBE=EnvironmentVariantDBE,
+        RevisionDBE=EnvironmentRevisionDBE,
+    )
     evaluations_dao = EvaluationsDAO()
 
     tracing_service = TracingService(tracing_dao=tracing_dao)
@@ -667,6 +673,14 @@ def _build_evaluations_broker() -> tuple[AsyncBroker, int]:
         watch_publisher=SessionsWatchPublisher(),
     )
     _install_mount_lookup(workflows_service)
+    environments_service = EnvironmentsService(environments_dao=environments_dao)
+    embeds_service = EmbedsService(
+        workflows_service=workflows_service,
+        environments_service=environments_service,
+    )
+    workflows_service.environments_service = environments_service
+    workflows_service.embeds_service = embeds_service
+    environments_service.embeds_service = embeds_service
     evaluators_service = EvaluatorsService(workflows_service=workflows_service)
     simple_evaluators_service = SimpleEvaluatorsService(
         evaluators_service=evaluators_service
@@ -765,6 +779,7 @@ async def main_async() -> int:
         )
 
         validate_cloud_license()
+        await check_data_keys(workload="worker-queues")
         bootstrap_entitlements_services()
 
         bootstrap_access()

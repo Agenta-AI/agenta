@@ -11,12 +11,12 @@ import type {UIMessage} from "ai"
 import {getDefaultStore} from "jotai"
 import {afterEach, describe, expect, it} from "vitest"
 
+import {getMessageTraceIds} from "../../../src/assets/trace"
 import {
     attachmentContentUrl,
     reconcileInteractionRowStates,
     transcriptToMessages,
 } from "../../../src/assets/transcriptToMessages"
-
 import {getPendingApprovals} from "../../../src/model/approvals"
 import {readMcpServerNotice} from "../../../src/model/mcpServerNotice"
 import {buildTurnRenderItems, executedToolIdentities} from "../../../src/model/renderModel"
@@ -254,11 +254,12 @@ describe("transcriptToMessages", () => {
         const steered = pausedThenSteered("steer")
         expect(steered?.map((message) => message.role)).toEqual(["user", "assistant", "user"])
         expect(steered?.[1].metadata?.runStopped).toBeUndefined()
+        expect(steered?.[1].metadata?.runInterrupted).toBe(true)
 
         expect(pausedThenSteered()?.[1].metadata).toMatchObject({runStopped: true})
     })
 
-    it("adds no empty row for a content-free turn a Steer cancelled", () => {
+    it("keeps a row for a content-free turn a Steer cancelled, to say it was interrupted", () => {
         const messages = transcriptToMessages([
             record("u1", {type: "message", text: "go"}, "user", "turn-1"),
             record(
@@ -270,7 +271,8 @@ describe("transcriptToMessages", () => {
             record("u2", {type: "message", text: "do this instead"}, "user", "turn-2"),
         ])
 
-        expect(messages?.map((message) => message.role)).toEqual(["user", "user"])
+        expect(messages?.map((message) => message.role)).toEqual(["user", "assistant", "user"])
+        expect(messages?.[1].metadata).toMatchObject({runInterrupted: true})
     })
 
     it("suppresses an abort error when the same durable turn is explicitly user-stopped", () => {
@@ -629,6 +631,8 @@ describe("transcriptToMessages approval resume", () => {
         expect((assistant as unknown as {metadata?: {traceId?: string}}).metadata?.traceId).toBe(
             "trace-resume",
         )
+        // The steps before the pause keep their times in the first trace.
+        expect(getMessageTraceIds(assistant)).toEqual(["trace-paused", "trace-resume"])
     })
 
     it("settles a resumed turn's gate even when the log has no interaction_response", () => {
@@ -805,6 +809,7 @@ describe("transcriptToMessages cold approval resume (re-raised tool call id)", (
 
         expect(parts).toHaveLength(1)
         expect(parts[0]).toMatchObject({
+            toolCallId: "tool-new",
             state: "output-error",
             errorText: "boom",
             approval: {id: "approval-1", approved: true},
@@ -822,6 +827,7 @@ describe("transcriptToMessages cold approval resume (re-raised tool call id)", (
 
         expect(parts).toHaveLength(1)
         expect(parts[0]).toMatchObject({
+            toolCallId: "tool-new",
             state: "output-error",
             errorText: "boom",
             approval: {id: "approval-1", approved: true},

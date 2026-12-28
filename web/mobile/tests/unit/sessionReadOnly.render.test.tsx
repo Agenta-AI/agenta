@@ -3,18 +3,12 @@
  * The read-only chat on /m: which notice takes the composer's place for each sharing state, and
  * that the notice keeps the composer's frame. Unknown sharing never hides the composer.
  */
-import {SendRefusedError} from "@agenta/chat/model"
 import type {SessionSharingState} from "@agenta/entities/sharing"
 import {renderToStaticMarkup} from "react-dom/server"
 import {describe, expect, it} from "vitest"
 
 import {ReadOnlyComposerNotice} from "../../src/features/chat/ReadOnlyComposerNotice"
-import {
-    isAgentAccessRefusal,
-    sendRefusalRejections,
-    sessionReadOnlyReason,
-    sessionReadOnlyText,
-} from "../../src/features/chat/sessionReadOnly"
+import {sessionReadOnlyReason, sessionReadOnlyText} from "../../src/features/chat/sessionReadOnly"
 
 const state = (overrides: Partial<SessionSharingState> = {}): SessionSharingState => ({
     policy: {visibility: "private", owner_user_id: "alice"},
@@ -28,13 +22,15 @@ const state = (overrides: Partial<SessionSharingState> = {}): SessionSharingStat
 
 const noticeFor = (sharing: SessionSharingState | null, agentHidden = false) => {
     const reason = sessionReadOnlyReason({sharing, agentHidden})
-    return reason ? sessionReadOnlyText(reason, "Alice Martin") : null
+    if (!reason) return null
+    const {text, ask} = sessionReadOnlyText(reason, "Alice Martin")
+    return ask ? `${text} ${ask}` : text
 }
 
 describe("the composer notice per state", () => {
     it("Viewer: asks the owner for Can send", () => {
         expect(noticeFor(state())).toBe(
-            'You can view this chat, but you cannot send to it. Ask Alice Martin for "Can send" access.',
+            "You can view this chat, but you cannot send to it. Ask Alice Martin for “Can send” access.",
         )
     })
 
@@ -82,7 +78,9 @@ describe("the composer notice per state", () => {
                     not_shareable_reason: "channel",
                 }),
             ),
-        ).toBe("You can view this chat, but you cannot send to it.")
+        ).toBe(
+            "You can view this chat, but you cannot send to it. Ask a workspace admin for a role that can send.",
+        )
     })
 
     it("owner left", () => {
@@ -108,26 +106,5 @@ describe("the composer notice per state", () => {
         expect(html).toContain("border-dashed")
         expect(html).toContain("rounded-lg")
         expect(html).toContain("Read only.")
-    })
-})
-
-describe("a send refused for lost agent access", () => {
-    it("says why in the rejection row", () => {
-        const error = new SendRefusedError({
-            status: 403,
-            statedReason: "Access denied",
-            refusalCode: "access_denied",
-        })
-        expect(isAgentAccessRefusal(error)).toBe(true)
-        const [row] = sendRefusalRejections(error)
-        expect(`${row.name} ${row.reason}`).toBe(
-            "This message did not run. You no longer have access to the agent of this chat.",
-        )
-    })
-
-    it("keeps the standing text for any other refusal", () => {
-        const error = new SendRefusedError({status: 429, statedReason: null, refusalCode: null})
-        expect(isAgentAccessRefusal(error)).toBe(false)
-        expect(sendRefusalRejections(error)[0].name).toBe("Message")
     })
 })

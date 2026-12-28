@@ -1,11 +1,13 @@
-"""Postgres storage of account choices, and the one-statement resolution of a person's
-accounts for an agent's "user" items."""
+"""Postgres storage of account choices, and the read of a person's accounts for an agent's
+"user" items."""
 
 from datetime import datetime, timezone
-from typing import List, Optional, Sequence
+from types import SimpleNamespace
+from typing import Dict, List, Optional, Sequence
 from uuid import UUID
 
 from sqlalchemy import delete, select, text
+from sqlalchemy.engine import RowMapping
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.dialects.postgresql import insert
 
@@ -18,17 +20,24 @@ from oss.src.core.account_choices.dtos import (
     AccountMatch,
     ChosenAccount,
     ItemAccount,
+    StoredItemAccount,
 )
 from oss.src.core.account_choices.exceptions import (
     AccountDataUnreadable,
     AccountStorageError,
 )
 from oss.src.core.account_choices.interfaces import AccountChoicesDAOInterface
-from oss.src.core.secrets.context import get_data_encryption_key
+from oss.src.core.secrets.dtos import SecretOwner
 from oss.src.core.secrets.enums import SecretKind
+from oss.src.core.secrets.types import (
+    MasterKeyNotAccepted,
+    SecretDoesNotOpen,
+    SecretStorageError,
+)
 from oss.src.core.shared.dtos import Windowing
 from oss.src.dbs.postgres.account_choices.dbes import AccountChoiceDBE
 from oss.src.dbs.postgres.account_choices.mappings import map_account_choice_dbe_to_dto
+from oss.src.dbs.postgres.secrets.dao import SecretsDAO
 from oss.src.dbs.postgres.shared.engine import (
     TransactionsEngine,
     get_transactions_engine,
@@ -50,9 +59,9 @@ TOKEN_SLUG_SQL = "'mcp-token-' || right(replace(e.id::text, '-', ''), 12)"
 # - secret: the person's chosen custom secret; always ready. Candidates: their custom
 #   secrets.
 # - mcp_server: the person's sign-in to the project's server of that slug, at the slug
-#   the server's auth mode selects; a token is ready, a grant unless it expired with no
-#   refresh token. Candidates: 0 or 1. A server with no sign-in method (`none`) is ready
-#   with no account and no match.
+#   the server's auth mode selects; a token is ready, and a grant comes back encrypted,
+#   for the service to decide. Candidates: 0 or 1. A server with no sign-in method
+#   (`none`) is ready with no account and no match.
 # - subscription: never matched in this step.
 #
 # Every account must be the person's own, in the agent's organization. A choice whose
@@ -99,18 +108,9 @@ open_servers AS (
       AND e.auth_mode = 'NONE'
 ),
 sign_ins AS (
-    -- The name is the account the grant signed in as; a token has none.
-    SELECT e.slug AS endpoint_slug, s.id, g ->> 'account_name' AS name,
-           CASE WHEN s.kind = 'MCP_TOKEN' THEN true ELSE (
-               coalesce(g ->> 'refresh_token', '') <> ''
-               OR g ->> 'expires_at' IS NULL
-               -- A malformed expiry reads as expired, never as an error.
-               OR (
-                   g ->> 'expires_at' ~ '^[0-9]+(\.[0-9]+)?$'
-                   AND (g ->> 'expires_at')::double precision
-                       > extract(epoch FROM now())
-               )
-           ) END AS is_ready
+    SELECT e.slug AS endpoint_slug, s.id, s.kind = 'MCP_TOKEN' AS is_ready,
+           CASE WHEN s.kind = 'OAUTH_GRANT' THEN s.data END AS grant_data,
+           s.data_key_id
     FROM mcps_endpoints e
     JOIN secrets s
       ON s.organization_id = CAST(:organization_id AS uuid)
@@ -119,15 +119,12 @@ sign_ins AS (
          (e.auth_mode = 'OAUTH' AND s.kind = 'OAUTH_GRANT' AND s.slug = {GRANT_SLUG_SQL})
          OR (e.auth_mode = 'API_KEY' AND s.kind = 'MCP_TOKEN' AND s.slug = {TOKEN_SLUG_SQL})
      )
-    CROSS JOIN LATERAL (
-        SELECT CASE WHEN s.kind = 'OAUTH_GRANT' THEN
-            pgp_sym_decrypt(s.data, CAST(:key AS text))::jsonb -> 'grant'
-        END AS g
-    ) grant_data
     WHERE e.project_id = CAST(:project_id AS uuid)
       AND e.slug = ANY(CAST(:mcp_texts AS text[]))
 )
-SELECT i.item_key, m.match, m.secret_id, m.gateway_connection_id, m.name,
+SELECT i.item_key, m.match, m.secret_id, m.gateway_connection_id, m.name, m.grant_data,
+       m.data_key_id, k.organization_id AS key_organization_id, k.wrapped_key,
+       k.master_key_name,
        coalesce(m.is_ready, false) OR (
            i.kind = 'mcp_server' AND EXISTS (
                SELECT 1 FROM open_servers o WHERE o.slug = i.match_text)
@@ -144,27 +141,32 @@ FROM items i
 LEFT JOIN LATERAL (
     SELECT * FROM (
         SELECT 'choice' AS match, NULL::uuid AS secret_id,
-               x.id AS gateway_connection_id, x.name, x.is_ready, 1 AS rank
+               x.id AS gateway_connection_id, x.name, x.is_ready,
+               NULL::bytea AS grant_data, NULL::uuid AS data_key_id, 1 AS rank
         FROM choices ch JOIN connections x ON x.id = ch.gateway_connection_id
         WHERE i.kind = 'app_connection' AND ch.item_key = i.item_key
           AND x.integration_key = i.match_text
         UNION ALL
-        SELECT 'default', NULL::uuid, x.id, x.name, x.is_ready, 2
+        SELECT 'default', NULL::uuid, x.id, x.name, x.is_ready, NULL::bytea,
+               NULL::uuid, 2
         FROM connections x
         WHERE i.kind = 'app_connection' AND x.is_default
           AND x.integration_key = i.match_text
         UNION ALL
-        SELECT 'choice', cs.id, NULL::uuid, cs.name, true, 1
+        SELECT 'choice', cs.id, NULL::uuid, cs.name, true, NULL::bytea,
+               NULL::uuid, 1
         FROM choices ch JOIN custom_secrets cs ON cs.id = ch.secret_id
         WHERE i.kind = 'secret' AND ch.item_key = i.item_key
         UNION ALL
-        SELECT 'sign_in', si.id, NULL::uuid, si.name, si.is_ready, 1
+        SELECT 'sign_in', si.id, NULL::uuid, NULL, si.is_ready, si.grant_data,
+               si.data_key_id, 1
         FROM sign_ins si
         WHERE i.kind = 'mcp_server' AND si.endpoint_slug = i.match_text
     ) candidates
     ORDER BY rank
     LIMIT 1
 ) m ON true
+LEFT JOIN secret_data_keys k ON k.id = m.data_key_id
 ORDER BY i.position
 """
 
@@ -194,6 +196,7 @@ def _sqlstate(error: DBAPIError) -> str:
 class AccountChoicesDAO(AccountChoicesDAOInterface):
     def __init__(self, engine: Optional[TransactionsEngine] = None):
         self.engine = engine or get_transactions_engine()
+        self._secrets_dao = SecretsDAO(engine=self.engine)
 
     @staticmethod
     def _mine(*, project_id: UUID, user_id: UUID) -> tuple:
@@ -335,7 +338,7 @@ class AccountChoicesDAO(AccountChoicesDAOInterface):
         artifact_id: Optional[UUID],
         user_id: UUID,
         items: Sequence[UserItem],
-    ) -> List[ItemAccount]:
+    ) -> List[StoredItemAccount]:
         texts_of = lambda kind: [i.match_text for i in items if i.kind == kind]  # noqa: E731
         params = {
             "item_keys": [item.item_key for item in items],
@@ -348,29 +351,70 @@ class AccountChoicesDAO(AccountChoicesDAOInterface):
             "project_id": project_id,
             "artifact_id": artifact_id,
             "user_id": user_id,
-            "key": get_data_encryption_key() or "",
         }
         try:
             async with self.engine.session() as session:
                 result = await session.execute(text(RESOLVE_SQL), params)
                 rows = result.mappings().all()
         except DBAPIError as error:
-            # The statement binds the data encryption key, and a failed cast can quote
-            # decrypted text, so the driver error never leaves this method.
             raise (
                 AccountDataUnreadable()
-                if _sqlstate(error)[:2] in ("22", "39")
+                if _sqlstate(error)[:2] == "22"
                 else AccountStorageError()
             ) from None
+        grants = await self._open_grants(
+            rows, organization_id=organization_id, user_id=user_id
+        )
         return [
-            ItemAccount(
-                item_key=row["item_key"],
-                match=AccountMatch(row["match"]) if row["match"] else None,
-                secret_id=row["secret_id"],
-                gateway_connection_id=row["gateway_connection_id"],
-                name=row["name"],
-                is_ready=bool(row["is_ready"]),
-                candidates=int(row["candidates"] or 0),
+            StoredItemAccount(
+                account=ItemAccount(
+                    item_key=row["item_key"],
+                    match=AccountMatch(row["match"]) if row["match"] else None,
+                    secret_id=row["secret_id"],
+                    gateway_connection_id=row["gateway_connection_id"],
+                    name=row["name"],
+                    is_ready=bool(row["is_ready"]),
+                    candidates=int(row["candidates"] or 0),
+                ),
+                grant=grants.get(row["secret_id"]),
             )
             for row in rows
         ]
+
+    async def _open_grants(
+        self, rows: Sequence[RowMapping], *, organization_id: UUID, user_id: UUID
+    ) -> Dict[UUID, str]:
+        """The opened OAuth sign-ins of the person, by secret id."""
+        grants = [
+            SimpleNamespace(
+                id=row["secret_id"],
+                kind=SecretKind.OAUTH_GRANT,
+                encrypted_data=row["grant_data"],
+                data_key_id=row["data_key_id"],
+                data=None,
+                key=SimpleNamespace(
+                    id=row["data_key_id"],
+                    organization_id=row["key_organization_id"],
+                    wrapped_key=row["wrapped_key"],
+                    master_key_name=row["master_key_name"],
+                ),
+            )
+            for row in rows
+            if row["grant_data"] is not None
+        ]
+        try:
+            await self._secrets_dao.open_rows(
+                [(grant, grant.key, organization_id) for grant in grants],
+                owner=SecretOwner.for_user(
+                    organization_id=organization_id, user_id=user_id
+                ),
+            )
+        except MasterKeyNotAccepted:
+            # Only the settings refuse it. The sign-in is not lost, so a run must not leave
+            # it out, and nobody may ask the person to sign in again.
+            raise
+        except SecretDoesNotOpen:
+            raise AccountDataUnreadable() from None
+        except SecretStorageError:
+            raise AccountStorageError() from None
+        return {grant.id: grant.data for grant in grants}

@@ -21,8 +21,8 @@ import {
     invalidateSessionLivenessQueries,
     fetchSessionInteractionStatesAtom,
     interactionStatesFromWatchEvent,
-    isApprovalNotPendingError,
-    isSettledInteractionConflict,
+    isApprovalLostError,
+    isRequestEndedError,
     respondInteractionAnswerAtom,
     respondInteractionAnswersAtom,
     resumeSessionContinuationAtom,
@@ -63,7 +63,7 @@ import {
     reloadSessionMessages,
     type SessionTranscript,
 } from "../assets/loadSession"
-import {mergePendingSendEchoRows} from "../assets/pendingSendEchoes"
+import {type FailedSend, mergePendingSendEchoRows} from "../assets/pendingSendEchoes"
 import {sideEffectingToolsInRange} from "../assets/rewind"
 import {submitServerOwnedApproval} from "../assets/serverOwnedApproval"
 import {startupPhaseFromDataPart} from "../assets/startupPhases"
@@ -106,6 +106,7 @@ import {
     type TurnDeliverySource,
 } from "../state/sessionEphemera"
 import {
+    cachedSessionMessagesAtom,
     persistSessionMessagesAtom,
     sessionMessagesAtom,
     sessionRecordCountsReadAtom,
@@ -117,7 +118,6 @@ import {clearTurnClockAtom, startTurnClockAtom} from "../state/turnClock"
 
 import {useAgentChatQueue, type QueuedMessage} from "./useAgentChatQueue"
 import {useApprovalDock, type ApprovalDock} from "./useApprovalDock"
-import type {ComposerAttachment} from "./useComposerAttachments"
 import {useMountGeneration} from "./useMountGeneration"
 import {useServerSessionInputs} from "./useServerSessionInputs"
 import {useSessionChat} from "./useSessionChat"
@@ -136,11 +136,6 @@ export interface SendInput {
     /** Prebuilt file parts (server-uploaded attachment references) — appended after `files`. */
     parts?: FileUIPart[]
     /**
-     * The composer entries behind `parts`. Carried with the send so a refusal can put them back
-     * in the tray; without them a refused send with files can only keep its transcript row.
-     */
-    stagedFiles?: ComposerAttachment[]
-    /**
      * The text the model reads, when it differs from `text` (the builder chat puts its context
      * line first). `text` stays the person's words and goes out as `display_content`.
      */
@@ -155,6 +150,8 @@ export interface RewindPlan {
     sideEffects: string[]
     /** For a user-message rewind: the message text to put back into the composer. */
     restoreText?: string
+    /** How many messages after this one the rewind removes. */
+    removed: number
     /** Execute the rewind: truncate before a user message, regenerate an assistant one. */
     confirm: () => void
 }
@@ -177,9 +174,6 @@ export interface UseAgentConversationArgs {
     sharedReaderRunning?: boolean
     /** Timestamp of the liveness snapshot behind `sharedReaderRunning`. */
     sharedReaderLivenessUpdatedAt?: number
-    /** Hand a late-refused send back to the composer; return whether it took the text (and the
-     * staged files it carried). See `restoreRefusedSend` in `@agenta/chat/assets`. */
-    restoreRefusedSend?: (message: QueuedMessage) => boolean | Promise<boolean>
     /** A durable send was admitted: the turn it started, or `null` for a parked input. */
     onSendAccepted?: (message: {text: string}, executionId: string | null) => void
     /** A durable send was rejected (with the error that rejected it) or refused; no turn will
@@ -208,7 +202,7 @@ export interface AgentConversation {
     /** Pre-grouped per-turn view models (render items, status, empty-collapse, active turn). */
     turns: TurnViewModel[]
     /** Send a user message (routes through the queue: sends now, or holds while busy/paused). */
-    send: (input: SendInput) => Promise<void>
+    send: (input: SendInput, options?: {after?: Promise<unknown>}) => Promise<void>
     /**
      * A send this mount admitted is still on its way: the runner has neither named its turn nor
      * refused it. `status` stays "ready" on the server-owned send path, so a skin that wants to
@@ -235,7 +229,7 @@ export interface AgentConversation {
     /** Server hydration for a known session FAILED (network, timeout, 5xx): its history may well
      * exist, so skins say it could not load rather than that it is gone. */
     historyReadFailed: boolean
-    /** Read the history again after `historyReadFailed`. */
+    /** Read the history again; `historyReadFailed` holds until the read answers. */
     retryHistory: () => void
     /** The last assistant turn was user-stopped (cleared on the next send/regenerate). */
     stopped: boolean
@@ -243,6 +237,8 @@ export interface AgentConversation {
     queued: QueuedMessage[]
     /** The server currently owns an execution, including one started in another browser. */
     inputBusy: boolean
+    /** The server has not said yet whether it runs anything for this session. */
+    runStateLoading: boolean
     /** Submit the current composer value as a priority Steer input. Pass `after` when the input
      * must follow another write (a dismissed card): the message shows at once, the request waits. */
     steer: (input: SendInput, options?: {after?: Promise<unknown>}) => Promise<void>
@@ -262,8 +258,10 @@ export interface AgentConversation {
     /** Rewrite the edited message with the composer's content (or queue it anew if it drained).
      *  Returns the draft the session displaced, for the host to put back. */
     commitEdit: (item: {text: string; fileParts?: FileUIPart[]}) => string | Promise<string>
-    /** Keep a refused send as a flagged row when the composer already holds a newer draft. */
-    keepRefusedSend: (item: {text: string; fileParts?: FileUIPart[]}) => void
+    /** Messages that were not sent. They are not in `messages`. */
+    failedSends: FailedSend[]
+    /** Take a failed send off the screen, to send it again or to edit it. */
+    takeFailedSend: (id: string) => FailedSend | null
     /** Headless approval-dock state wired to the live-gate-aware response path. */
     approvals: ApprovalDock
     /** Settle a parked client tool part (widgets call this; the resume predicate auto-resends). */
@@ -298,7 +296,6 @@ export const useAgentConversation = ({
     sharedReaderAdvertised = false,
     sharedReaderRunning = false,
     sharedReaderLivenessUpdatedAt = 0,
-    restoreRefusedSend,
     onSendAccepted,
     onSendFailed,
     isClientToolPart,
@@ -329,7 +326,9 @@ export const useAgentConversation = ({
 
     // Seed once from the persisted store (read imperatively so our own writes don't feed back).
     const [initialMessages] = useState(() =>
-        withoutSharedSenderAcceptanceMessages(store.get(sessionMessagesAtom)[sessionId] ?? []),
+        withoutSharedSenderAcceptanceMessages(
+            store.get(cachedSessionMessagesAtom)[sessionId] ?? [],
+        ),
     )
     // Only the last assistant turn can carry the current stopped state.
     const [userStoppedState, dispatchStopped] = useReducer(
@@ -352,8 +351,11 @@ export const useAgentConversation = ({
     // count-only guard rejects the finished server copy forever. Seeded from the watermark the
     // cached transcript was persisted with; cleared when a live turn supersedes it (we can't know
     // what the server logged for that one), so the next open re-syncs from the log.
+    // A watermark only certifies a cached transcript; one left without it must not veto the re-sync.
     const recordWatermarkRef = useRef<number | undefined>(
-        store.get(sessionRecordCountsReadAtom)[sessionId],
+        store.get(sessionMessagesAtom)[sessionId]?.length
+            ? store.get(sessionRecordCountsReadAtom)[sessionId]
+            : undefined,
     )
     // Durable sequence coverage is connection-local and must never be stored as a row count.
     const sequenceWatermarkRef = useRef<number | undefined>(undefined)
@@ -628,7 +630,6 @@ export const useAgentConversation = ({
     // Bumped by `retryHistory` to run the hydration below again.
     const [hydrateAttempt, setHydrateAttempt] = useState(0)
     const retryHistory = useCallback(() => {
-        setHistoryReadFailed(false)
         setIsHydrating(true)
         setHydrateAttempt((n) => n + 1)
     }, [])
@@ -674,8 +675,11 @@ export const useAgentConversation = ({
             serverMsgs.forEach((m) => restoredIdsRef.current.add(m.id))
             // Adopting a non-empty server transcript settles the question the notice asks, so it
             // clears here for every path (the revalidate copy did this, the hydration one didn't).
-            setHistoryUnavailable(false)
+            // A log that holds only what was sent here still misses the older messages.
+            if (serverMsgs.length > messagesRef.current.length) setHistoryUnavailable(false)
             setHistoryReadFailed(false)
+            // In the same commit: a skeleton between the error and the messages would drop the focus.
+            setIsHydrating(false)
             // Written synchronously, ahead of any React commit: `messagesRef` lags a commit behind,
             // so two deliveries landing back-to-back (the disk-restored result and the background
             // refetch) can both see the pre-adoption transcript. It is this watermark, not the
@@ -731,10 +735,11 @@ export const useAgentConversation = ({
                     // not blank out.
                     if (adopted) return
                     // The read failed: the history may exist, so do not claim it is gone.
-                    if (readFailed) setHistoryReadFailed(true)
+                    setHistoryReadFailed(readFailed)
+                    if (readFailed) return
                     // Known session, but the server has no records for it → history was pruned
                     // or never persisted. Flag it so the skin shows the "unavailable" notice.
-                    else setHistoryUnavailable(true)
+                    setHistoryUnavailable(true)
                     return
                 }
                 adoptServerTranscript(transcript, generation)
@@ -823,7 +828,8 @@ export const useAgentConversation = ({
         beginEdit,
         cancelEdit,
         commitEdit,
-        keepRefusedSend,
+        failedSends,
+        takeFailedSend,
         pendingSendRows,
         sendInFlight,
     } = useAgentChatQueue({
@@ -831,9 +837,6 @@ export const useAgentConversation = ({
         messages,
         stopped,
         continuationExecutionId,
-        // Not wired on this host yet: the composer lives below this hook and has no handle here,
-        // so a late refusal keeps its flagged row instead of restoring the draft.
-        restoreRefusedSend,
         onSendAccepted,
         onSendFailed,
         server: serverInputs,
@@ -847,7 +850,7 @@ export const useAgentConversation = ({
 
     // The server owns continuation after its 202.
     const handleApprovalResponse = useCallback(
-        async (args: {id: string; approved: boolean}) => {
+        async (args: {id: string; approved: boolean; reason?: string}) => {
             approvalResponseOwnerRef.current = args.id
             liveGateInteractionRef.current = {kind: "approval", id: args.id}
             const outcome = await submitServerOwnedApproval({
@@ -856,6 +859,7 @@ export const useAgentConversation = ({
                         sessionId,
                         toolCallId: args.id,
                         approved: args.approved,
+                        ...(args.reason ? {message: args.reason} : {}),
                     }),
                 retire: () => {
                     liveGateInteractionRef.current = null
@@ -915,7 +919,8 @@ export const useAgentConversation = ({
         respond: handleApprovalResponse,
         respondAll: handleApprovalResponses,
     })
-    const pendingApprovalId = approvals.current?.approvalId
+    const {mustQueue} = approvals
+    const pendingApprovalId = approvals.approvals[0]?.approvalId
     if (pendingApprovalId && approvalResponseOwnerRef.current !== pendingApprovalId) {
         approvalResponseOwnerRef.current = pendingApprovalId
     }
@@ -984,18 +989,12 @@ export const useAgentConversation = ({
                     },
                 })
             } catch (error) {
-                // A transcript reloaded after an approved gate replays its tool output, and the
-                // gate the first submit settled is not pending any more. The answer is already in;
-                // only this second submit is redundant. Nothing caught it before, so the rejection
-                // reached no handler at all: dev showed the Next error overlay and production got
-                // a silently dead approval. The mobile dock has always read it this way.
-                // Two ways to learn the same thing. The local guard finds no pending row; the
-                // server answers 409 when the row moved on underneath the decision, and says
-                // WHICH conflict in the body's code. Status alone would swallow
-                // `execution_mismatch`, which is the interaction belonging to a different
-                // execution, and that one the reader has to see.
-                const settled =
-                    isApprovalNotPendingError(error) || isSettledInteractionConflict(error)
+                // Only the server can say that the request is over; a missing row is no answer.
+                if (isApprovalLostError(error)) {
+                    settle({recoverable: false})
+                    throw error
+                }
+                const settled = isRequestEndedError(error)
                 if (!settled) stampRunError(parseAgentRunError(error))
                 settle({recoverable: false})
                 return settled
@@ -1081,7 +1080,7 @@ export const useAgentConversation = ({
     // one. `store.get` reads without subscribing, so this adds no re-renders mid-stream.
     useEffect(() => {
         if (status === "streaming") return
-        const persisted = store.get(sessionMessagesAtom)
+        const persisted = store.get(cachedSessionMessagesAtom)
         const live = new Set<string>()
         for (const sid in persisted)
             for (const key of expandedKeysForMessages(persisted[sid])) live.add(key)
@@ -1253,7 +1252,10 @@ export const useAgentConversation = ({
     }, [sessionId])
 
     const send = useCallback(
-        async ({text, files, parts, stagedFiles, executionText}: SendInput) => {
+        async (
+            {text, files, parts, executionText}: SendInput,
+            options?: {after?: Promise<unknown>},
+        ) => {
             const trimmed = text.trim()
             const fileObjs = files ?? []
             const refParts = parts ?? []
@@ -1271,14 +1273,16 @@ export const useAgentConversation = ({
             clearSessionTurnId(sessionId)
             setStopped(false)
             // One path: `submit` sends now or queues behind held messages via the release gate.
-            await submit({
-                text: trimmed,
-                // An edit keeps the original message's model text, context line included.
-                executionText:
-                    editedExecutionText(editedSourceRef.current, trimmed) ?? executionText,
-                fileParts,
-                stagedFiles,
-            })
+            await submit(
+                {
+                    text: trimmed,
+                    // An edit keeps the original message's model text, context line included.
+                    executionText:
+                        editedExecutionText(editedSourceRef.current, trimmed) ?? executionText,
+                    fileParts,
+                },
+                options,
+            )
             editedSourceRef.current = null
             saveDisplayEdit(sessionId, null)
             // The message left the composer — drop its persisted draft (per-session store).
@@ -1289,9 +1293,14 @@ export const useAgentConversation = ({
 
     const steerInput = useCallback(
         async (
-            {text, files, parts, stagedFiles, executionText}: SendInput,
+            {text, files, parts, executionText}: SendInput,
             options?: {after?: Promise<unknown>},
         ) => {
+            // A steer would cancel the run that carries an action the person approved.
+            if (mustQueue()) {
+                options?.after?.catch(() => undefined)
+                return send({text, files, parts, executionText}, options)
+            }
             const trimmed = text.trim()
             const fileObjs = files ?? []
             const refParts = parts ?? []
@@ -1303,13 +1312,12 @@ export const useAgentConversation = ({
                     text: trimmed,
                     executionText,
                     fileParts: merged.length ? merged : undefined,
-                    stagedFiles,
                 },
                 options,
             )
             composerDraftBySession.delete(sessionId)
         },
-        [sessionId, steer],
+        [mustQueue, send, sessionId, steer],
     )
 
     const regenerateTurn = useCallback(
@@ -1354,6 +1362,7 @@ export const useAgentConversation = ({
             return {
                 sideEffects,
                 restoreText: isUser ? displayMessageText(msgs[idx]) : undefined,
+                removed: msgs.length - idx - 1,
                 confirm,
             }
         },
@@ -1411,6 +1420,7 @@ export const useAgentConversation = ({
         stopped,
         queued,
         inputBusy: serverBusy,
+        runStateLoading: serverInputs.loading,
         steer: steerInput,
         hitlPending,
         removeQueued,
@@ -1420,7 +1430,8 @@ export const useAgentConversation = ({
         beginEdit,
         cancelEdit,
         commitEdit,
-        keepRefusedSend,
+        failedSends,
+        takeFailedSend,
         approvals,
         sendToolOutput,
         adoptRevision,

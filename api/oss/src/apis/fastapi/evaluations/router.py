@@ -1,6 +1,5 @@
 from typing import Optional
 from uuid import UUID
-from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Request, Query, HTTPException, status as http_status
 
@@ -10,6 +9,10 @@ from oss.src.utils.exceptions import (
     BadRequestException,
     intercept_exceptions,
     suppress_exceptions,
+)
+from oss.src.utils.refresh_window import (
+    REFRESH_INTERVAL_MINUTES,
+    claim_refresh_window,
 )
 
 from oss.src.apis.fastapi.shared.utils import compute_next_windowing
@@ -146,12 +149,12 @@ class EvaluationsRouter:
 
         self.router = APIRouter()
 
-        self.admin_router = APIRouter()
+        self.maintenance_router = APIRouter()
 
-        # ADMIN EVALUATION REFRESH ---------------------------------------------
+        # MAINTENANCE EVALUATION REFRESH ---------------------------------------
 
-        # POST /api/evaluations/runs/refresh
-        self.admin_router.add_api_route(
+        # POST /api/admin/evaluations/runs/refresh
+        self.maintenance_router.add_api_route(
             path="/runs/refresh",
             methods=["POST"],
             endpoint=self.refresh_runs,
@@ -553,26 +556,19 @@ class EvaluationsRouter:
 
     # POST /evaluations/runs/refresh
     @intercept_exceptions()
-    async def refresh_runs(
-        self,
-        *,
-        trigger_interval: Optional[int] = Query(1, ge=1, le=60),
-        trigger_datetime: Optional[datetime] = Query(None),
-    ):
+    async def refresh_runs(self):
         # ----------------------------------------------------------------------
-        # THIS IS AN ADMIN ENDPOINT
+        # THIS IS A MAINTENANCE ENDPOINT
         # NO CHECK FOR PERMISSIONS / ENTITLEMENTS
         # ----------------------------------------------------------------------
 
-        if not trigger_datetime or not trigger_interval:
-            return {"status": "error"}
-
-        timestamp = trigger_datetime - timedelta(minutes=trigger_interval)
-        interval = trigger_interval
+        timestamp = await claim_refresh_window("runs:refresh")
+        if timestamp is None:
+            return {"status": "skipped"}
 
         check = await self.evaluations_service.refresh_runs(
             timestamp=timestamp,
-            interval=interval,
+            interval=REFRESH_INTERVAL_MINUTES,
         )
 
         if not check:

@@ -1,7 +1,6 @@
 /**
  * The frame of a setup card: the header (title, badge, dismiss), the body, and the footer (a
- * muted line beside the primary action). Shared by the pre-create "Connect what it needs" card
- * and the chat's "Connect your accounts" card, so both read as the same card.
+ * muted line beside the primary action). Used by the pre-create "Connect what it needs" card.
  */
 import type {ReactNode} from "react"
 

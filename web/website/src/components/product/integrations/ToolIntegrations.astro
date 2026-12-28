@@ -1,0 +1,158 @@
+---
+// S2 "Tool integrations": white grid combining the 1,000+ app showcase (full-width first
+// card) with the two MCP gateway cards (URL auto-detect + connect once, share across agents).
+import Badge from "../../Badge.astro";
+import Mark from "../Mark.astro";
+import { icon } from "./icons";
+import { CATALOG_APPS, CATALOG_TABS } from "../../../lib/productIntegrations";
+
+const mcpIcon = icon("mcp", 16);
+---
+
+<section id="tool-integrations" class="nsec pi-white" data-screen-label="Tool integrations">
+  <header class="nhd">
+    <Badge>Tool integrations</Badge>
+    <h2>Connect 1,000+ apps and any internal system.</h2>
+    <p class="pp-sub">
+      Connect the tools your team works in, or plug in internal APIs, ERPs, and databases through
+      the MCP gateway.
+    </p>
+  </header>
+
+  <div class="ngrid">
+    <div class="nc pi-wide pi-split">
+      <div class="ntx">
+        <b>Connect the stack your team works in.</b>
+        <p>
+          Connect Gmail, Slack, HubSpot, Salesforce, Linear, Notion, Stripe, Jira, and 1,000+ more
+          apps. Pick the specific actions each agent gets instead of opening the entire app.
+        </p>
+      </div>
+      <div class="pp-vis pi-mid">
+        <div class="fg fg-tray" data-pi-catalog>
+          <div class="pi-cat-tabs" role="group" aria-label="Filter app categories">
+            {
+              CATALOG_TABS.map((tab, i) => (
+                <button
+                  type="button"
+                  class="pi-cat-tab"
+                  data-cat={tab.id}
+                  aria-pressed={i === 0 ? "true" : "false"}
+                >
+                  {tab.label}
+                </button>
+              ))
+            }
+          </div>
+          <div class="pi-app-grid">
+            {
+              CATALOG_APPS.map((app) => (
+                <div class="pi-app-tile" data-cat={app.cat}>
+                  <span class="pi-app-ic"><Mark name={app.mark} size={20} /></span>
+                  <span>{app.label}</span>
+                </div>
+              ))
+            }
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="nc" id="mcp-gateway">
+      <div class="ntx">
+        <b>Plug in any system through the MCP gateway.</b>
+        <p>
+          Use Agenta's MCP gateway to connect internal APIs, ERPs, databases, or vendor MCP
+          servers by URL. Agenta inspects the endpoint and detects OAuth, API key, or open auth
+          automatically.
+        </p>
+      </div>
+      <div class="pp-vis">
+        <div class="fg fg-card lift col">
+          <div class="fg-h">
+            <span class="fg-ic sq" set:html={mcpIcon} />
+            <b>MCP gateway</b>
+          </div>
+          <div class="pi-url-bar">
+            <code>https://erp.acme.internal/mcp</code>
+            <span class="fg-pill ink">OAuth detected</span>
+          </div>
+          <div class="fg-rows">
+            <div class="fg-row">
+              <div><b class="pi-mono">get_invoice</b><span>Read invoice by ID</span></div>
+              <span class="fg-pill fg-end">Read</span>
+            </div>
+            <div class="fg-row">
+              <div><b class="pi-mono">list_open_orders</b><span>List active purchase orders</span></div>
+              <span class="fg-pill fg-end">Read</span>
+            </div>
+            <div class="fg-row">
+              <div><b class="pi-mono">create_credit_note</b><span>Issue customer credit</span></div>
+              <span class="fg-pill fg-end">Write</span>
+            </div>
+          </div>
+          <div class="fg-act"><span class="fg-btn">Connect server</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="nc">
+      <div class="ntx">
+        <b>Connect once, share across agents and teammates.</b>
+        <p>
+          Set up an MCP server once in your project and reuse it across every agent. Keep separate
+          named accounts for the same server when needed. If a login expires, the agent offers
+          Reconnect right in chat.
+        </p>
+      </div>
+      <div class="pp-vis pi-mid">
+        <div class="fg pi-mcp-fan">
+          <div class="pi-mcp-src">
+            <div class="fg-card lift">
+              <div class="fg-h pi-h-sm">
+                <span class="fg-ic sq" set:html={mcpIcon} />
+                <b>Internal ERP</b>
+              </div>
+              <span class="fg-lbl">Connected once in project</span>
+            </div>
+            <div class="fg-card pi-dim-card">
+              <b>Internal ERP (Sandbox)</b>
+              <span class="fg-lbl">Second named account</span>
+            </div>
+          </div>
+
+          <Fragment set:html={'<svg class="pi-fan" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M0 38 C55 38 45 16.67 100 16.67 M0 38 C55 38 45 50 100 50 M0 38 C55 38 45 83.33 100 83.33"></path></svg>'} />
+
+          <div class="pi-mcp-dest">
+            <div class="pi-mcp-agent">
+              <span class="fg-ic ink"><Mark name="agenta" size={13} /></span>
+              <div><b>Order to cash</b><span class="fg-lbl">Read &amp; draft</span></div>
+            </div>
+            <div class="pi-mcp-agent">
+              <span class="fg-ic ink"><Mark name="agenta" size={13} /></span>
+              <div><b>Finance ops</b><span class="fg-lbl">Ask on credit</span></div>
+            </div>
+            <div class="pi-mcp-agent">
+              <span class="fg-ic ink"><Mark name="agenta" size={13} /></span>
+              <div><b>Support triage</b><span class="fg-lbl">Read only</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script is:inline>
+  document.querySelectorAll("[data-pi-catalog]").forEach((root) => {
+    const buttons = Array.from(root.querySelectorAll(".pi-cat-tab"));
+    const tiles = Array.from(root.querySelectorAll(".pi-app-tile"));
+    buttons.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const cat = btn.dataset.cat;
+        buttons.forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
+        tiles.forEach((t) => t.classList.toggle("dim", cat !== "all" && t.dataset.cat !== cat));
+      });
+    });
+  });
+</script>

@@ -15,7 +15,10 @@ from oss.src.core.triggers.exceptions import AdapterError
 from oss.src.core.triggers.providers.composio.catalog import (
     ComposioTriggersCatalogClient,
 )
-from oss.src.core.gateway.providers.composio.client import composio_http_client
+from oss.src.core.gateway.providers.composio.client import (
+    composio_http_client,
+    path_segment,
+)
 from oss.src.core.gateway.providers.composio.errors import composio_error_detail
 from oss.src.utils.env import env
 
@@ -230,7 +233,7 @@ class ComposioTriggersAdapter(ComposioTriggersCatalogClient, TriggersGatewayInte
         }
         try:
             result = await self._post(
-                f"/trigger_instances/{event_key}/upsert",
+                f"/trigger_instances/{path_segment(event_key)}/upsert",
                 json=payload,
             )
         except httpx.HTTPError as e:
@@ -258,7 +261,7 @@ class ComposioTriggersAdapter(ComposioTriggersCatalogClient, TriggersGatewayInte
         status = "enable" if enabled else "disable"
         try:
             await self._patch(
-                f"/trigger_instances/manage/{trigger_id}",
+                f"/trigger_instances/manage/{path_segment(trigger_id)}",
                 json={"status": status},
             )
         except httpx.HTTPStatusError as e:
@@ -283,7 +286,7 @@ class ComposioTriggersAdapter(ComposioTriggersCatalogClient, TriggersGatewayInte
         trigger_id: str,
     ) -> None:
         try:
-            await self._delete(f"/trigger_instances/manage/{trigger_id}")
+            await self._delete(f"/trigger_instances/manage/{path_segment(trigger_id)}")
         except httpx.HTTPStatusError as e:
             if e.response.status_code == 404:
                 return

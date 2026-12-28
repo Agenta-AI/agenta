@@ -1,0 +1,66 @@
+---
+id: revoke-all-api-keys
+title: "Revoke All Api Keys"
+description: "Delete every API key that acts as the authenticated user, in every project: their"
+sidebar_label: "Revoke All Api Keys"
+hide_title: true
+hide_table_of_contents: true
+api: eJztVE1z4zYM/SsYnFnZbacXndbTPWwmh2aS9mR7MgiFtbihSS4JOvV69N87oGxnk9nr3qqLJOLh6wGPJxTaFezXeMvHgluDAxebXRIXA/b4kT0LAx84H2F1dwPPfAQZSYCsFKACMjJQlZGDOEvCA9TC2YALZ6+U4xe20ivS5U1InEsM5DVUAQrDbADPO7LHdtrBA+eDs3zGZIYQBVywvg48dLBqddTCA0jcBEveg4yuQI5VGFyBoRWu5thtwiasQnnhXOCP5e+mJZ0BRQOPLuwMvIwcWjeW7MhDy1CEFGMpaP4nhpoG7bGFvGepOZR+EwAA7vkQn3lY3d0ok/dcUgyFe/gUX2BPYW4MXjjzpbYODcbEmZTrmwF7zC3GI3n/SMk9qgcazOdYBfsT/rZc6uvtlB6qtVzK5+rhkhgN2hiEgyicUvI6HRfD4ktRnxMWO/Ke9CtlLUPcnMHGOjvJMTH26ILwjjMaFCdeT/5siGkyF0h80gm3Ur9Wl3nQhZrjbF/dfswQTvoY3LOMUUlIsWioRDJijwslYTET8wt5jwYL5wNnXdoT1uwVRMnhZC6/o0gq/WLBtbM+1qGjHQehjtwM3GoMW7OTYwsyV/SJaeCM/Xr7PeBBWZqJeQu78kPJ3fIRDQba6/+qyhiz+9bYRoNOJzTOXtqoC59jcz/TsmrFqbjwvfremHScZNtkLpmaGc27tl+7RYO8J6dGYdp/uFpwMqgczmmW3a/dUo+U+j2F71LMM4OV97BKDm7njXxT5el10f6/Ln7ydXFeOeF/ZZE8uaBTa9M/nQWzxuutcZXM1uCoourXeDo9UeF/sp8mPf5aOasGtgYPlB096Uaut5O5LKzK45mPumzWclJhHsjXee/f3Skqm6uK7/56+Bun6T/o9je2
+sidebar_class_name: "post api-method"
+info_path: reference/api/agenta-api
+custom_edit_url: null
+---
+
+import MethodEndpoint from "@theme/ApiExplorer/MethodEndpoint";
+import ParamsDetails from "@theme/ParamsDetails";
+import RequestSchema from "@theme/RequestSchema";
+import StatusCodes from "@theme/StatusCodes";
+import OperationTabs from "@theme/OperationTabs";
+import TabItem from "@theme/TabItem";
+import Heading from "@theme/Heading";
+import Translate from "@docusaurus/Translate";
+
+<Heading
+  as={"h1"}
+  className={"openapi__heading"}
+  children={"Revoke All Api Keys"}
+>
+</Heading>
+
+<MethodEndpoint
+  method={"post"}
+  path={"/keys/revoke-all"}
+  context={"endpoint"}
+>
+  
+</MethodEndpoint>
+
+
+
+Delete every API key that acts as the authenticated user, in every project: their
+personal keys and their legacy keys. Service keys are not included. A key used to
+call this route is deleted too.
+
+Answers 503, and deletes nothing, when the cached key states cannot be updated.
+
+Returns:
+    RevokedAPIKeysResponse: How many keys were deleted.
+
+<ParamsDetails>
+  
+</ParamsDetails>
+
+<RequestSchema
+  {...require("./revoke-all-api-keys.RequestSchema.json")}
+>
+  
+</RequestSchema>
+
+<StatusCodes
+  {...require("./revoke-all-api-keys.StatusCodes.json")}
+>
+  
+</StatusCodes>
+
+
+      

@@ -9,7 +9,7 @@
     "backToChat": "Retour au chat",
     "question": "Que devons-nous changer dans {{agent}} ?",
     "intro": "Je peux le modifier, le tester et expliquer comment il fonctionne.",
-    "placeholder": "Demandez une modification, un test ou une explication",
+    "placeholder": "Demandez une modification",
     "recentChats": "Chats récents",
     "viewAll": "Tout afficher",
     "searchChats": "Rechercher des chats…",

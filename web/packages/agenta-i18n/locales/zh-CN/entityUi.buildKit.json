@@ -21,6 +21,8 @@
     "testRunDescription": "使用测试消息运行此 Agent 一次并报告结果。",
     "renameSessionName": "重命名此对话",
     "renameSessionDescription": "为此对话设置名称和摘要，方便以后查找。",
+    "suggestRepliesName": "建议回复",
+    "suggestRepliesDescription": "在回答下方提供一键回复。点击即可将该回复作为你的消息发送。",
     "renameAgentName": "重命名 Agent",
     "renameAgentDescription": "为此 Agent 设置名称和描述。",
     "discoverTriggersName": "查找触发器",

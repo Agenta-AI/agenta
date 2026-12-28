@@ -15,6 +15,11 @@ from pydantic import BaseModel, Field
 
 from agenta.sdk.utils import net
 from agenta.sdk.utils.constants import TRUTHY
+from agenta.sdk.utils.header_masking import (
+    credential_values,
+    hide_values,
+    is_public_header,
+)
 from agenta.sdk.utils.logging import get_module_logger
 from agenta.sdk.utils.lazy import (
     _load_litellm,
@@ -2271,6 +2276,9 @@ async def remote_forward_v0(
         if isinstance(headers, dict)
         else {}
     )
+    # The caller may only run the workflow, so an answer never shows a stored credential.
+    sends_stored_value = any(not is_public_header(name) for name in request_headers)
+    hidden = credential_values(request_headers)
     request_headers["Host"] = original_hostname
 
     async with httpx.AsyncClient() as client:
@@ -2283,6 +2291,9 @@ async def remote_forward_v0(
                 extensions={"sni_hostname": original_hostname},
             )
         except Exception as e:
+            if sends_stored_value:
+                # A transport error can quote a header value: only its type is kept.
+                raise WebhookClientV0Error(message=type(e).__name__) from None
             raise WebhookClientV0Error(
                 message=str(e),
             ) from e
@@ -2294,7 +2305,7 @@ async def remote_forward_v0(
                 message = response.text
             raise WebhookServerV0Error(
                 code=response.status_code,
-                message=message,
+                message=hide_values(message, hidden),
             )
 
         content_length = response.headers.get("content-length")
@@ -2306,9 +2317,10 @@ async def remote_forward_v0(
             raise WebhookClientV0Error(message="Webhook response exceeded size limit.")
 
         try:
-            return json.loads(response_bytes)
+            answer = json.loads(response_bytes)
         except Exception:
-            return response_bytes.decode("utf-8")
+            answer = response_bytes.decode("utf-8")
+        return hide_values(answer, hidden)
 
 
 async def hook_v0(

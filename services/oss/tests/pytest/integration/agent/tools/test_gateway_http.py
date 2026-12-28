@@ -25,7 +25,7 @@ _GATEWAY = {
 
 
 async def test_no_gateway_short_circuits_without_http(install_http):
-    capture = install_http(gateway, raises=AssertionError("must not call HTTP"))
+    capture = install_http(raises=AssertionError("must not call HTTP"))
     resolved = await resolve_tools(["read"])
     # A bare built-in name is a legacy entry: accepted, ignored, and never a resolved spec.
     assert resolved.tool_specs == []
@@ -33,14 +33,13 @@ async def test_no_gateway_short_circuits_without_http(install_http):
 
 
 async def test_missing_api_base_raises_typed_error(install_http):
-    install_http(gateway, api_base=None)
+    install_http(api_base=None)
     with pytest.raises(GatewayToolResolutionError, match="API base URL"):
         await resolve_tools([_GATEWAY])
 
 
 async def test_gateway_metadata_and_description_fallback_are_preserved(install_http):
     capture = install_http(
-        gateway,
         payload={
             "custom": [
                 {
@@ -96,7 +95,7 @@ async def test_each_gateway_tool_resolves_on_its_own_call_carrying_its_metadata(
         action = request_json["tools"][0]["action"]
         return {"custom": [specs_by_ref[action]]}
 
-    install_http(gateway, responder=responder)
+    install_http(responder=responder)
     resolved = await resolve_tools(
         [
             {
@@ -145,7 +144,7 @@ async def test_one_dead_action_is_dropped_and_the_rest_resolve(install_http):
             ]
         }
 
-    install_http(gateway, responder=responder)
+    install_http(responder=responder)
     resolved = await resolve_tools(
         [
             {**_GATEWAY, "action": "GET_USER", "connection": "c1"},
@@ -179,7 +178,7 @@ async def test_a_non_404_gateway_failure_still_fails_the_run(install_http):
             ]
         }
 
-    install_http(gateway, responder=responder)
+    install_http(responder=responder)
     with pytest.raises(GatewayToolResolutionError) as caught:
         await resolve_tools(
             [
@@ -205,7 +204,7 @@ async def test_transport_failure_is_logged_and_normalized(
         )(),
     )
     request = httpx.Request("POST", "https://api.x/api/tools/resolve")
-    install_http(gateway, raises=httpx.ConnectError("offline", request=request))
+    install_http(raises=httpx.ConnectError("offline", request=request))
     with pytest.raises(GatewayToolResolutionError) as caught:
         await resolve_tools([_GATEWAY])
     assert isinstance(caught.value.__cause__, httpx.ConnectError)
@@ -236,13 +235,13 @@ async def test_invalid_gateway_response_fails_fast(
     payload,
     message,
 ):
-    install_http(gateway, payload=payload)
+    install_http(payload=payload)
     with pytest.raises(GatewayToolResolutionError, match=message):
         await resolve_tools([_GATEWAY])
 
 
 async def test_http_status_failure_is_typed(install_http):
-    install_http(gateway, status=400, text="bad request")
+    install_http(status=400, text="bad request")
     with pytest.raises(GatewayToolResolutionError) as caught:
         await resolve_tools([_GATEWAY])
     assert caught.value.status == 400
@@ -253,7 +252,7 @@ async def test_agenta_mcp_exchanges_the_run_credential_for_callback_tools(
     monkeypatch,
 ):
     capture = {}
-    install_http(agent_tool_resolver)
+    install_http()
 
     class Response:
         # The exchange reads `status_code` so a refusal becomes a typed
@@ -281,7 +280,7 @@ async def test_agenta_mcp_exchanges_the_run_credential_for_callback_tools(
             capture.update(url=url, json=json, headers=headers)
             return Response()
 
-    monkeypatch.setattr(agent_tool_resolver.httpx, "AsyncClient", Client)
+    monkeypatch.setattr(httpx, "AsyncClient", Client)
     resolved = await agent_tool_resolver.resolve_mcp_servers(
         [
             {

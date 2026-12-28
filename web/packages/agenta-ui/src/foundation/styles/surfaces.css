@@ -146,7 +146,9 @@
     height: 0;
 }
 
-/* Fades content at an edge with more to scroll; the owner sets data-fade-top/-bottom. */
+/* Fades content at an edge with more to scroll, on an eased curve; the owner sets
+   data-fade-top/-bottom. A stuck sticky head stays solid: the top fade starts under it
+   (`--ag-fade-inset`, set by the hooks). */
 @property --ag-fade-top {
     syntax: "<length>";
     inherits: false;
@@ -159,19 +161,29 @@
     initial-value: 0px;
 }
 
+/* Defined on the box itself: a var() in a custom property resolves where it is declared. */
+.ag-scroll-fade,
+.ag-list-fade {
+    --ag-fade-mask: linear-gradient(
+        to bottom,
+        #000 var(--ag-fade-inset, 0px),
+        transparent var(--ag-fade-inset, 0px),
+        rgb(0 0 0 / 0.15) calc(var(--ag-fade-inset, 0px) + var(--ag-fade-top) * 0.3),
+        rgb(0 0 0 / 0.5) calc(var(--ag-fade-inset, 0px) + var(--ag-fade-top) * 0.55),
+        rgb(0 0 0 / 0.85) calc(var(--ag-fade-inset, 0px) + var(--ag-fade-top) * 0.8),
+        #000 calc(var(--ag-fade-inset, 0px) + var(--ag-fade-top)),
+        #000 calc(100% - var(--ag-fade-bottom)),
+        rgb(0 0 0 / 0.85) calc(100% - var(--ag-fade-bottom) * 0.8),
+        rgb(0 0 0 / 0.5) calc(100% - var(--ag-fade-bottom) * 0.55),
+        rgb(0 0 0 / 0.15) calc(100% - var(--ag-fade-bottom) * 0.3),
+        transparent 100%
+    );
+}
+
 .ag-scroll-fade {
     --ag-fade-top: 0px;
     --ag-fade-bottom: 0px;
-    /* --ag-fade-inset: height of a sticky heading the top fade starts below. */
-    mask-image: linear-gradient(
-        to bottom,
-        #000 0,
-        #000 var(--ag-fade-inset, 0px),
-        transparent var(--ag-fade-inset, 0px),
-        #000 calc(var(--ag-fade-inset, 0px) + var(--ag-fade-top)),
-        #000 calc(100% - var(--ag-fade-bottom)),
-        transparent 100%
-    );
+    mask-image: var(--ag-fade-mask);
     transition:
         --ag-fade-top 150ms ease,
         --ag-fade-bottom 150ms ease;
@@ -294,35 +306,365 @@
     }
 }
 
-/* The activity timeline's wire while the run is live: a short glow travels down it, the current
-   the steps arrive on. Wire and glow share the wire's own colour; only the glow's alpha moves. */
-@keyframes ag-activity-current {
-    from {
-        background-position: 0 -120%;
-    }
-    to {
-        background-position: 0 220%;
-    }
+/* SURF-05: one hover fill per list (`MenuGlide`). It glides between rows on `duration-base`,
+   fades on `duration-fast`; rows inside such a list draw no fill of their own. */
+.ag-glide-list {
+    position: relative;
 }
 
-.ag-activity-wire-live {
-    overflow: hidden;
-}
-
-.ag-activity-wire-live::after {
-    content: "";
+.ag-menu-glide {
     position: absolute;
-    inset: 0;
-    background: linear-gradient(transparent, var(--primary) 45%, transparent);
-    background-size: 100% 60%;
-    background-repeat: no-repeat;
-    animation: ag-activity-current 2.6s linear infinite;
+    top: 0;
+    left: 0;
+    z-index: 0;
+    border-radius: var(--radius-sm);
+    background: var(--accent);
+    pointer-events: none;
+    opacity: 0;
+    transition:
+        transform var(--duration-base) var(--ease-out),
+        height var(--duration-base) var(--ease-out),
+        opacity var(--duration-fast) var(--ease-out);
+}
+
+.ag-menu-glide[data-shown="true"] {
+    opacity: 1;
+}
+
+.ag-menu-glide[data-instant="true"] {
+    transition: opacity var(--duration-fast) var(--ease-out);
+}
+
+.ag-glide-list
+    .ag-menu-row:is(
+        [data-highlighted],
+        [data-selected="true"],
+        [aria-selected="true"],
+        [data-glide-active],
+        :hover
+    ) {
+    background-color: transparent;
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .ag-activity-wire-live::after {
-        animation: none;
+    .ag-menu-glide {
+        transition: none;
+    }
+}
+
+/* The chat's activity timeline. Its timings are the one exception to the theme's durations: a step
+   arrives in 520ms out of a light blur while the line grows to its dot, and the running step's dot
+   and words move on a 1.6s loop. `ag-tl-arrive` goes only on a step that arrives live. */
+@keyframes ag-tl-step {
+    from {
+        opacity: 0;
+        transform: translateY(6px);
+        filter: blur(3px);
+    }
+}
+
+@keyframes ag-tl-rail {
+    from {
+        transform: scaleY(0);
+    }
+}
+
+@keyframes ag-tl-chip {
+    from {
+        opacity: 0;
+        transform: translateY(4px) scale(0.92);
+    }
+}
+
+@keyframes ag-tl-ring {
+    from {
+        box-shadow: 0 0 0 0 color-mix(in srgb, var(--foreground) 35%, transparent);
+    }
+    to {
+        box-shadow: 0 0 0 7px transparent;
+    }
+}
+
+@keyframes ag-tl-sweep {
+    from {
+        background-position: 100% 0;
+    }
+    to {
+        background-position: 0 0;
+    }
+}
+
+.ag-tl-step {
+    position: relative;
+    padding-left: 26px;
+}
+
+/* The line from this step's dot to the next one's, across the 12px between two rows. */
+.ag-tl-step[data-line]::before,
+.ag-tl-from-header::before {
+    content: "";
+    position: absolute;
+    left: 9px;
+    width: 1px;
+    background: var(--border-strong);
+}
+
+.ag-tl-step[data-line]::before {
+    top: 12px;
+    bottom: -24px;
+}
+
+/* From under the run line to the first dot; `ag-tl-mark-line` draws the part under the mark. */
+.ag-tl-from-header::before {
+    top: -12px;
+    height: 24px;
+}
+
+.ag-tl-mark-line {
+    position: absolute;
+    left: 9px;
+    top: 22px;
+    bottom: 0;
+    width: 1px;
+    background: var(--border-strong);
+}
+
+.ag-tl-dot {
+    position: absolute;
+    left: 6.5px;
+    top: 9px;
+    width: 6px;
+    height: 6px;
+    border-radius: var(--radius-round);
+    background: var(--foreground);
+}
+
+.ag-tl-dot[data-state="waiting"] {
+    background: var(--background);
+    box-shadow: inset 0 0 0 1.5px var(--foreground);
+}
+
+.ag-tl-dot[data-state="running"] {
+    left: 5.5px;
+    top: 8px;
+    width: 8px;
+    height: 8px;
+    animation: ag-tl-ring 1.6s ease-out infinite;
+}
+
+.ag-tl-sweep {
+    color: transparent;
+    background: linear-gradient(
+            90deg,
+            var(--muted-foreground) 35%,
+            var(--foreground) 50%,
+            var(--muted-foreground) 65%
+        )
+        100% 0 / 250% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    animation: ag-tl-sweep 1.6s linear infinite;
+}
+
+.ag-tl-arrive {
+    animation: ag-tl-step 520ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ag-tl-arrive::before {
+    transform-origin: top;
+    animation: ag-tl-rail 520ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ag-tl-arrive .ag-tl-chip {
+    animation: ag-tl-chip 420ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    animation-delay: calc(120ms + var(--chip, 0) * 160ms);
+}
+
+/* Forced colours drop author fills, so the line and the dots take the system's text colour. */
+@media (forced-colors: active) {
+    .ag-tl-step[data-line]::before,
+    .ag-tl-from-header::before,
+    .ag-tl-mark-line,
+    .ag-tl-dot,
+    .ag-pulse-dots > i {
+        background: CanvasText;
+    }
+
+    .ag-tl-dot[data-state="waiting"] {
+        background: Canvas;
+        border: 1.5px solid CanvasText;
+    }
+}
+
+/* A changed file's "open in full": beside the counts on hover, in their place in a small space, and
+   on a phone in their place once the card is open. */
+.ag-open-full {
+    display: none;
+}
+
+@media (hover: none) {
+    .ag-open-full[data-open="true"] {
+        display: flex;
+    }
+
+    .ag-open-full[data-open="true"] + .ag-line-counts {
         display: none;
+    }
+}
+
+@media (hover: hover) {
+    .ag-open-full {
+        display: flex;
+        opacity: 0;
+        transition: opacity var(--duration-fast);
+    }
+
+    [data-slot="card-row"]:is(:hover, :focus-within) .ag-open-full {
+        opacity: 1;
+    }
+
+    @container (max-width: 607px) {
+        .ag-open-full {
+            position: absolute;
+            right: 32px;
+        }
+
+        [data-slot="card-row"]:is(:hover, :focus-within) .ag-open-full + .ag-line-counts {
+            visibility: hidden;
+        }
+    }
+}
+
+/* A child session that runs: three 3px dots in its 18px box. */
+@keyframes ag-pulse-dot {
+    0%,
+    60%,
+    100% {
+        opacity: 0.35;
+    }
+    30% {
+        opacity: 1;
+    }
+}
+
+.ag-pulse-dots {
+    display: inline-flex;
+    gap: 2px;
+}
+
+.ag-pulse-dots > i {
+    width: 3px;
+    height: 3px;
+    border-radius: var(--radius-round);
+    background: currentColor;
+    animation: ag-pulse-dot 1.2s var(--ease-in-out) infinite;
+}
+
+.ag-pulse-dots > i:nth-child(2) {
+    animation-delay: 0.15s;
+}
+
+.ag-pulse-dots > i:nth-child(3) {
+    animation-delay: 0.3s;
+}
+
+/* A line that takes another's place in a turn's 24px slot. */
+.ag-fade-in {
+    animation: ag-fade-in var(--duration-fast) var(--ease-out);
+}
+
+/* What a turn's slot holds fades in when it changes; a history turn mounts with no change. */
+.ag-turn-live .ag-slot-in {
+    animation: ag-fade-in var(--duration-fast) var(--ease-out);
+}
+
+/* Cards, a failure, suggested replies: what a watched run brings at its end opens from zero height,
+   with the 8px gap over it, so the meta line slides down (MOTION-01). */
+@keyframes ag-turn-end {
+    from {
+        height: 0;
+        margin-top: -8px;
+        opacity: 0;
+        overflow: hidden;
+    }
+    to {
+        height: auto;
+        overflow: hidden;
+    }
+}
+
+@supports (interpolate-size: allow-keywords) {
+    @media (prefers-reduced-motion: no-preference) {
+        .ag-turn-watched .ag-turn-end {
+            interpolate-size: allow-keywords;
+            animation: ag-turn-end var(--duration-base) var(--ease-out);
+        }
+    }
+}
+
+/* An older turn's meta line, and the ways out of a failure: on hover and focus, always on touch. */
+.ag-meta-line:not([data-always]),
+.ag-slot-reveal {
+    opacity: 0;
+    transition: opacity var(--duration-fast) var(--ease-out);
+}
+
+.ag-turn:is(:hover, :focus-within) :is(.ag-meta-line, .ag-slot-reveal),
+.ag-turn:has([data-turn-toolbar-hold]) .ag-meta-line {
+    opacity: 1;
+}
+
+@media (hover: none) {
+    .ag-meta-line:not([data-always]),
+    .ag-slot-reveal {
+        opacity: 1;
+    }
+}
+
+/* The floating run bar rises 4px over the composer and fades out when the reader is back. */
+.ag-run-bar {
+    opacity: 1;
+    transition:
+        opacity var(--duration-base) var(--ease-out),
+        transform var(--duration-base) var(--ease-out);
+}
+
+.ag-run-bar[data-show="false"] {
+    opacity: 0;
+    transform: translateY(4px);
+    transition-duration: var(--duration-fast);
+}
+
+.ag-run-bar[data-show="false"] * {
+    pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ag-run-bar,
+    .ag-meta-line:not([data-always]),
+    .ag-slot-reveal {
+        transition: none;
+    }
+
+    .ag-turn-live .ag-slot-in {
+        animation: none;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ag-tl-arrive,
+    .ag-tl-arrive::before,
+    .ag-tl-arrive .ag-tl-chip,
+    .ag-tl-dot[data-state="running"],
+    .ag-pulse-dots > i,
+    .ag-fade-in {
+        animation: none;
+    }
+
+    .ag-tl-sweep {
+        color: inherit;
+        background: none;
+        animation: none;
     }
 }
 
@@ -367,5 +709,264 @@
     .ag-view-root-back > :not(:has([data-view-body])),
     .ag-view-root-back [data-view-body] {
         animation: none;
+    }
+}
+
+/* COMPACT-04: a menu as a bottom sheet (`MenuSheet`). Up in `duration-base`, down in
+   `duration-fast`; a released drag that does not close settles back on `duration-base`. */
+@keyframes ag-menu-sheet-in {
+    from {
+        transform: translateY(100%);
+    }
+}
+
+@keyframes ag-menu-sheet-out {
+    to {
+        transform: translateY(100%);
+    }
+}
+
+@keyframes ag-menu-scrim-in {
+    from {
+        opacity: 0;
+    }
+}
+
+@keyframes ag-menu-scrim-out {
+    to {
+        opacity: 0;
+    }
+}
+
+.ag-menu-sheet[data-state="open"] {
+    animation: ag-menu-sheet-in var(--duration-base) var(--ease-out);
+}
+
+.ag-menu-sheet[data-state="closed"] {
+    animation: ag-menu-sheet-out var(--duration-fast) var(--ease-in-out);
+}
+
+.ag-menu-sheet[data-settling="true"] {
+    transition: transform var(--duration-base) var(--ease-out);
+}
+
+.ag-menu-sheet-scrim[data-state="open"] {
+    animation: ag-menu-scrim-in var(--duration-base) var(--ease-out);
+}
+
+.ag-menu-sheet-scrim[data-state="closed"] {
+    animation: ag-menu-scrim-out var(--duration-fast) var(--ease-in-out);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ag-menu-sheet,
+    .ag-menu-sheet-scrim {
+        animation-duration: 1ms !important;
+        transition: none !important;
+    }
+}
+
+/* MOTION-03: content that arrives inside a surface. `ag-enter` fades and rises 4px (`duration-base`),
+   `ag-pop` scales from .9 (`duration-fast`), */
+@keyframes ag-enter {
+    from {
+        opacity: 0;
+        transform: translateY(4px);
+    }
+}
+
+@keyframes ag-pop {
+    from {
+        opacity: 0;
+        transform: scale(0.9);
+    }
+}
+
+.ag-enter {
+    animation: ag-enter var(--duration-base) var(--ease-out);
+}
+
+.ag-pop {
+    animation: ag-pop var(--duration-fast) var(--ease-out);
+}
+
+/* A tooltip that fades in (`duration-fast`); Radix's open states are `delayed-open` and `instant-open`. */
+@keyframes ag-fade-in {
+    from {
+        opacity: 0;
+    }
+}
+
+/* The drop layer fades in fast (drop). */
+.ag-drop {
+    animation: ag-fade-in var(--duration-fast) var(--ease-out);
+}
+@media (prefers-reduced-motion: reduce) {
+    .ag-drop {
+        animation: none;
+    }
+}
+
+.ag-tip-fade[data-state$="open"] {
+    animation: ag-fade-in var(--duration-fast) var(--ease-out);
+}
+
+/* The docks above the composer (docks spec, Motion). A dock opens like a composer menu,
+   from its bottom edge, folds back toward the bottom over duration-fast with
+   ease-in when it is answered, swaps its parts with a 4px rise when an edge brings it forward,
+   and slides its body 8px between questions. Under reduced motion every move is off. */
+@keyframes ag-dock-fold {
+    to {
+        opacity: 0;
+        transform: scaleY(0.8);
+    }
+}
+
+@keyframes ag-dock-swap {
+    from {
+        opacity: 0;
+        transform: translateY(4px);
+    }
+}
+
+@keyframes ag-dock-next {
+    from {
+        opacity: 0;
+        transform: translateX(8px);
+    }
+}
+
+@keyframes ag-dock-back {
+    from {
+        opacity: 0;
+        transform: translateX(-8px);
+    }
+}
+
+@keyframes ag-dock-fade-in {
+    from {
+        opacity: 0;
+    }
+}
+
+.ag-dock-open {
+    transform-origin: bottom center;
+    animation: ag-overlay-in var(--duration-base) var(--ease-out);
+}
+
+.ag-dock-fold {
+    transform-origin: bottom center;
+    animation: ag-dock-fold var(--duration-fast) var(--ease-in) forwards;
+}
+
+.ag-dock-swap {
+    animation: ag-dock-swap var(--duration-fast) var(--ease-out);
+}
+
+.ag-dock-next {
+    animation: ag-dock-next var(--duration-fast) var(--ease-out);
+}
+
+.ag-dock-back {
+    animation: ag-dock-back var(--duration-fast) var(--ease-out);
+}
+
+/* Content that comes into an open dock (a banner, a field error) fades in while the height grows. */
+.ag-dock-enter {
+    animation: ag-dock-fade-in var(--duration-fast) var(--ease-out);
+}
+
+/* A live recording: the dot breathes every 1.5s; a level bar with no mic level to show sways. */
+@keyframes ag-pulse {
+    50% {
+        opacity: 0.3;
+    }
+}
+
+@keyframes ag-level {
+    0%,
+    100% {
+        transform: scaleY(0.3);
+    }
+    50% {
+        transform: scaleY(1);
+    }
+}
+
+.ag-pulse {
+    animation: ag-pulse 1.5s var(--ease-in-out) infinite;
+}
+
+.ag-level {
+    animation: ag-level 1.2s ease-in-out infinite;
+}
+
+/* A long list: the same eased fade as `.ag-scroll-fade`, top and bottom, while rows hide past
+   an edge. `useScrollEdges` sets the sizes: a fade grows with what it hides, up to 24px. */
+.ag-list-fade {
+    --ag-fade-label: 28px;
+    --ag-fade-top: 0px;
+    --ag-fade-bottom: 0px;
+    --ag-scrollbar: 0px;
+    /* The arrow keys stop the active row clear of the sticky label and both fades. */
+    scroll-padding-top: calc(var(--ag-fade-label) + 24px);
+    scroll-padding-bottom: 24px;
+    scrollbar-width: thin;
+    overscroll-behavior: contain;
+}
+
+/* The fade covers the rows only; the scrollbar strip on the right stays whole. */
+.ag-list-fade:is([data-fade="top"], [data-fade="bottom"], [data-fade="both"]) {
+    mask-image: var(--ag-fade-mask), linear-gradient(#000, #000);
+    mask-size:
+        calc(100% - max(var(--ag-scrollbar), 10px)) 100%,
+        max(var(--ag-scrollbar), 10px) 100%;
+    mask-position:
+        left top,
+        right top;
+    mask-repeat: no-repeat;
+}
+
+/* The composer shell (FORM-03): a 1px edge that darkens to 28% ink on focus, then a 3px 5% halo. */
+.ag-composer-shell {
+    border: 1px solid var(--border);
+    box-shadow: 0 1px 2px color-mix(in oklab, var(--foreground) 4%, transparent);
+    transition:
+        border-color var(--duration-fast) var(--ease-out),
+        box-shadow var(--duration-base) var(--ease-out);
+}
+
+/* Focused, or a menu it opened is open, or it is dictating (`data-active`). */
+.ag-composer-shell:is(:focus-within, [data-active="true"]) {
+    border-color: color-mix(in oklab, var(--foreground) 28%, transparent);
+    box-shadow:
+        0 0 0 3px color-mix(in oklab, var(--foreground) 5%, transparent),
+        0 1px 2px color-mix(in oklab, var(--foreground) 4%, transparent);
+}
+
+/* Inside a floating box, which brings the surface and the shadow. */
+.ag-composer-shell.ag-composer-bare {
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ag-enter,
+    .ag-tip-fade[data-state$="open"],
+    .ag-pop,
+    .ag-dock-open,
+    .ag-dock-fold,
+    .ag-dock-swap,
+    .ag-dock-next,
+    .ag-dock-back,
+    .ag-dock-enter,
+    .ag-pulse,
+    .ag-level {
+        animation: none;
+    }
+
+    .ag-composer-shell {
+        transition: none;
     }
 }

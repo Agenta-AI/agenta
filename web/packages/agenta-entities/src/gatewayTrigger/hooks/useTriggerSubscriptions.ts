@@ -33,6 +33,7 @@ export const useTriggerSubscriptions = () => {
         subscriptions,
         count: query.data?.count ?? 0,
         isLoading: query.isPending,
+        isFetching: query.isFetching,
         error: query.error,
         refetch: query.refetch,
     }

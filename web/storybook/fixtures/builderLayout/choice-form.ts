@@ -1,4 +1,3 @@
-import type {ElicitationDockState} from "@agenta/chat/hooks"
 import type {ClientToolMeta} from "@agenta/chat/skin"
 
 /**
@@ -61,7 +60,7 @@ export const CHOICE_FORM_INPUT = {
 export const CHOICE_FORM_NOTES = "Escalate any ticket that mentions a refund."
 
 /** The parked call, as the dock reads it from the transcript. */
-const CHOICE_FORM_META = {
+export const CHOICE_FORM_META = {
     toolCallId: "call_choice_form",
     toolName: "request_input",
     renderKind: "elicitation",
@@ -71,14 +70,3 @@ const CHOICE_FORM_META = {
     settled: false,
     part: {},
 } as unknown as ClientToolMeta
-
-export const makeChoiceFormDockState = (): ElicitationDockState =>
-    ({
-        open: true,
-        front: CHOICE_FORM_META,
-        queue: [CHOICE_FORM_META],
-        shortcutsEnabled: true,
-        dismiss: async () => undefined,
-        settle: async () => true,
-        settlingIds: new Set<string>(),
-    }) as ElicitationDockState

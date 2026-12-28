@@ -16,7 +16,11 @@ const UnhandledClientTool = ({meta, settle}: ClientToolHandlerProps) => {
     useEffect(() => {
         if (settledRef.current || meta.settled) return
         settledRef.current = true
-        settle({output: {status: "not_handled", message: "Not handled by this client."}})
+        const sent = settle({
+            output: {status: "not_handled", message: "Not handled by this client."},
+        })
+        // A request with no saved row cannot be answered, and nobody waits for this answer.
+        void Promise.resolve(sent).catch(() => undefined)
     }, [meta.settled, settle])
 
     return (

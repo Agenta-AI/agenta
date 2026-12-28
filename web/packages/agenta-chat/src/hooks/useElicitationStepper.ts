@@ -1,21 +1,12 @@
 /**
- * The answer state for one docked question form: which step is showing, what has been answered,
- * what blocks the next step, and the auto-advance timer.
+ * The answer state for one question form: which question shows, what is answered or skipped, what
+ * blocks the next step, and which way the last move went (for the Next and Back motion).
  *
- * Deliberately NOT built on antd `Form` / `@rc-component/form`, for three reasons. This package is
- * contract-tested antd-free (tests/unit/package.test.ts) so /m can ship it. The old inline card's
- * two whole-tree `useWatch([])` subscriptions — one in the widget, one in `SchemaForm` — re-rendered
- * everything on every keystroke, which was a named cause of the jitter this redesign exists to fix.
- * And the flat dialect shows one control at a time with one rule set, so the reducer is smaller than
- * the adapter would be.
- *
- * Split from `useElicitationDock` (which owns WHICH call is parked) so the answer logic is testable
- * with `renderHook` and no DOM.
+ * Not built on a form library: this package is antd-free (tests/unit/package.test.ts), and a
+ * whole-tree watch re-rendered every control on every keystroke.
  */
 import {useCallback, useEffect, useMemo, useReducer, useRef} from "react"
 
-import {createT} from "@agenta/i18n"
-import chatElicitationCatalog from "@agenta/i18n/catalogs/chat.elicitation"
 import {
     collectStepContent,
     initialStepValues,
@@ -23,10 +14,10 @@ import {
     validateStep,
     type ElicitationForm,
     type ElicitationStep,
+    type ElicitationStepProblem,
 } from "@agenta/shared/utils"
 
-/** How long a picked option sits visible before the card advances. */
-export const AUTO_ADVANCE_MS = 900
+import {selectedRowFor, selectedRowsFor} from "../components/elicitation/options"
 
 const DRAFT_PREFIX = "agenta:elicitation-draft:"
 const DRAFT_DEBOUNCE_MS = 400
@@ -38,7 +29,6 @@ interface Draft {
     values: Record<string, unknown>
     /** Without this a reload turns a skipped default back into an answer and sends it. */
     skipped?: string[]
-    /** Restoring the VALUES but not the place would drop the user back at question one. */
     at: Place
 }
 
@@ -49,17 +39,13 @@ const readDraft = (toolCallId: string, steps: ElicitationStep[]): Draft | null =
         const parsed = JSON.parse(raw) as Partial<Draft>
         const values = parsed?.values
         if (typeof values !== "object" || values === null || Array.isArray(values)) return null
-        // Tolerate a schema that moved on: keep only keys this form still asks about, and clamp the
-        // place. A stale draft should degrade to "some answers survived", never to a crash.
+        // Keep only what this form still asks about: a stale draft degrades, it never crashes.
         const names = new Set(steps.map((step) => step.name))
         const kept = Object.fromEntries(Object.entries(values).filter(([name]) => names.has(name)))
         const skipped = Array.isArray(parsed.skipped)
             ? parsed.skipped.filter((name): name is string => names.has(name))
             : []
-        // Skips count as content: a draft whose only news is "the user declined these" still has
-        // something to restore, and dropping it resurrects the defaults they declined.
         if (Object.keys(kept).length === 0 && !skipped.length) return null
-        // An unknown place (including an old index-based draft) restarts at question one.
         const at =
             typeof parsed.at === "string" && names.has(parsed.at)
                 ? parsed.at
@@ -76,11 +62,12 @@ const writeDraft = (toolCallId: string, draft: Draft): void => {
     try {
         window.localStorage?.setItem(DRAFT_PREFIX + toolCallId, JSON.stringify(draft))
     } catch {
-        // Private mode, quota, no storage at all — a lost draft must never break the form.
+        // Private mode, quota, no storage: a lost draft must never break the form.
     }
 }
 
-const clearDraft = (toolCallId: string): void => {
+/** Drops a form's saved answers. The host's dismiss calls it once its write lands. */
+export const discardElicitationDraft = (toolCallId: string): void => {
     try {
         window.localStorage?.removeItem(DRAFT_PREFIX + toolCallId)
     } catch {
@@ -88,88 +75,78 @@ const clearDraft = (toolCallId: string): void => {
     }
 }
 
-/**
- * Drop a parked form's saved answers from outside the card — the dock's host-driven dismiss must
- * leave no more behind than the card's own ✕. Call it AFTER the settle write lands: the card
- * unmounts as soon as the dock closes, and its unmount flush would write the draft straight back.
- */
-export const discardElicitationDraft = clearDraft
+export type StepMotion = "next" | "back" | null
 
 interface State {
     at: Place
+    motion: StepMotion
     values: Record<string, unknown>
-    /** Explicitly skipped, which is not the same as "not answered yet" — it clears any default. */
+    /** Skipped, which is not "not answered yet": it clears a default. */
     skipped: string[]
-    error: string | null
-    /** Per-question problems from the last `acceptAll`, keyed by question name. The one-screen
-     * layout shows each under its question; a change to that question clears its entry. */
-    errors: Record<string, string>
-    /** The "Picked Blue" line shown while the auto-advance timer runs. The sequence restarts the
-     * timer when the same option is picked twice — the label alone would not change. */
-    hold: {label: string; seq: number} | null
-    /** Highlighted row on an enum/boolean step, for ↑ ↓ ↵. */
-    cursor: number
+    /** The problem with the question that shows (one at a time). */
+    error: ElicitationStepProblem | null
+    /** Problems from the last `acceptAll`, by question name (all at once). */
+    errors: Record<string, ElicitationStepProblem>
+    /** The keyboard cursor in an option list or the review list; null until it moves. */
+    cursor: number | null
+    /** The furthest place reached, as an index; › moves forward only up to it. */
+    furthest: number
 }
 
 type Action =
-    | {type: "goTo"; at: Place}
+    | {type: "goTo"; at: Place; motion: StepMotion; reach: number}
     | {type: "setValue"; name: string; value: unknown}
-    | {type: "setCursor"; cursor: number}
-    | {
-          type: "pick"
-          name: string
-          value: unknown
-          label: string
-          cursor: number
-          /** Advance now instead of holding — a digit or Enter. */
-          immediate: boolean
-          next: Place
-      }
-    | {type: "cancelHold"}
-    | {type: "error"; error: string}
-    | {type: "errors"; errors: Record<string, string>}
+    | {type: "pick"; name: string; value: unknown; next: Place; reach: number}
     | {type: "toggle"; name: string; option: string}
-    | {type: "skip"; name: string}
-    | {type: "restore"; values: Record<string, unknown>; skipped: string[]; at: Place}
+    | {type: "skip"; name: string; next: Place; reach: number}
+    | {type: "setCursor"; cursor: number}
+    | {type: "error"; error: ElicitationStepProblem}
+    | {type: "errors"; errors: Record<string, ElicitationStepProblem>}
+    | {type: "clearErrors"}
+    | {
+          type: "restore"
+          values: Record<string, unknown>
+          skipped: string[]
+          at: Place
+          reach: number
+      }
 
-const withoutError = (errors: Record<string, string>, name: string): Record<string, string> => {
-    if (!Object.hasOwn(errors, name)) return errors
-    const next = {...errors}
+const without = <V>(record: Record<string, V>, name: string): Record<string, V> => {
+    if (!Object.hasOwn(record, name)) return record
+    const next = {...record}
     delete next[name]
     return next
 }
 
+const answered = (state: State, name: string, value: unknown): State => ({
+    ...state,
+    values: {...state.values, [name]: value},
+    skipped: state.skipped.filter((item) => item !== name),
+    error: null,
+    errors: without(state.errors, name),
+})
+
 const reducer = (state: State, action: Action): State => {
     switch (action.type) {
         case "goTo":
-            return {...state, at: action.at, error: null, hold: null, cursor: 0}
-        case "setValue":
             return {
                 ...state,
-                values: {...state.values, [action.name]: action.value},
-                skipped: state.skipped.filter((name) => name !== action.name),
+                at: action.at,
+                motion: action.motion,
                 error: null,
-                errors: withoutError(state.errors, action.name),
-                hold: null,
+                cursor: null,
+                furthest: Math.max(state.furthest, action.reach),
             }
-        case "setCursor":
-            return {...state, cursor: action.cursor, hold: null}
-        // ONE action, not a setValue + hold pair: the hold's sequence is what restarts the
-        // auto-advance timer, and a separate setValue in between nulls it and freezes the seq at 1.
-        case "pick": {
-            const picked = {
-                ...state,
-                values: {...state.values, [action.name]: action.value},
-                skipped: state.skipped.filter((name) => name !== action.name),
-                cursor: action.cursor,
-                error: null,
-                errors: withoutError(state.errors, action.name),
+        case "setValue":
+            return answered(state, action.name, action.value)
+        case "pick":
+            return {
+                ...answered(state, action.name, action.value),
+                at: action.next,
+                motion: "next",
+                cursor: null,
+                furthest: Math.max(state.furthest, action.reach),
             }
-            if (action.immediate) return {...picked, at: action.next, hold: null, cursor: 0}
-            return {...picked, hold: {label: action.label, seq: (state.hold?.seq ?? 0) + 1}}
-        }
-        // Multi-select never auto-advances: you are still picking, and moving on mid-selection
-        // would be exactly the bug the single-select hold exists to avoid.
         case "toggle": {
             const current = Array.isArray(state.values[action.name])
                 ? (state.values[action.name] as string[])
@@ -177,141 +154,97 @@ const reducer = (state: State, action: Action): State => {
             const next = current.includes(action.option)
                 ? current.filter((item) => item !== action.option)
                 : [...current, action.option]
-            return {
-                ...state,
-                values: {...state.values, [action.name]: next},
-                skipped: state.skipped.filter((name) => name !== action.name),
-                error: null,
-                errors: withoutError(state.errors, action.name),
-                hold: null,
-            }
+            return answered(state, action.name, next)
         }
-        case "cancelHold":
-            return state.hold === null ? state : {...state, hold: null}
-        case "error":
-            return {...state, error: action.error, hold: null}
-        case "errors":
-            return {...state, errors: action.errors, hold: null}
-        case "skip": {
-            const values = {...state.values}
-            delete values[action.name]
+        case "skip":
             return {
                 ...state,
-                values,
+                values: without(state.values, action.name),
                 skipped: state.skipped.includes(action.name)
                     ? state.skipped
                     : [...state.skipped, action.name],
+                errors: without(state.errors, action.name),
                 error: null,
-                errors: withoutError(state.errors, action.name),
-                hold: null,
+                at: action.next,
+                motion: "next",
+                cursor: null,
+                furthest: Math.max(state.furthest, action.reach),
             }
-        }
+        case "setCursor":
+            return {...state, cursor: action.cursor}
+        case "error":
+            return {...state, error: action.error}
+        case "errors":
+            return {...state, errors: action.errors}
+        case "clearErrors":
+            return {...state, error: null, errors: {}}
         case "restore":
             return {
                 ...state,
                 values: {...state.values, ...action.values},
                 skipped: action.skipped,
                 at: action.at,
+                furthest: Math.max(state.furthest, action.reach),
             }
         default:
             return state
     }
 }
 
-export interface ElicitationStepperState {
+export interface ElicitationStepper {
     steps: ElicitationStep[]
-    /** The showing step, or null on the review screen. */
+    /** The question that shows, or null on the review screen. */
     step: ElicitationStep | null
     index: number
-    /** 1-based, for the `3/5` counter. Clamped so the review screen reads `5/5`. */
+    /** 1-based, for the pager "2 of 4". */
     position: number
     total: number
     isReview: boolean
-    /**
-     * Whether a review screen exists at all. A one-question form goes straight to `Send answers` —
-     * a summary of a single answer is noise.
-     */
-    hasReview: boolean
-    /**
-     * Whether the form is a sequence at all. A single question has nothing to step through, so the
-     * card drops the counter, the nav arrows, the progress rail and the question number.
-     */
     isMultiStep: boolean
-    /**
-     * Whether `pick` settles the form on the spot. True only for a one-question form whose answer
-     * is one row: there is nothing after the pick to step to, so a Send press would only restate
-     * it. Multi-selects, free text and every multi-question form keep explicit submission.
-     */
+    /** One question whose answer is one row: a pick is the answer. */
     submitsOnPick: boolean
+    /** The question that shows is the last one; the next step is the review. */
+    isLastQuestion: boolean
+    motion: StepMotion
     values: Record<string, unknown>
-    error: string | null
-    /** Per-question problems from the last `acceptAll`, keyed by question name. */
-    errors: Record<string, string>
-    hold: string | null
+    error: ElicitationStepProblem | null
+    errors: Record<string, ElicitationStepProblem>
     cursor: number
     canGoBack: boolean
+    /** The next place was reached before, so › can go to it without answering again. */
     canGoForward: boolean
     answeredCount: number
     skippedCount: number
-    /** `Next` / `Review` / `Send answers`, matching where the user is. */
-    primaryLabel: string
-    /** Answered values keyed by property name — what `accept` sends. */
-    content: Record<string, unknown>
-    /** Is this step answered? Drives the progress segments. */
     isAnswered: (step: ElicitationStep) => boolean
     setValue: (name: string, value: unknown) => void
     setCursor: (cursor: number) => void
-    moveCursor: (delta: number, rowCount: number) => void
-    /**
-     * Set a value and move on. `immediate` advances now (a digit or Enter — the user meant it and a
-     * pause fights fast entry); otherwise the card holds ~900ms showing what it recorded, which is
-     * the affordance a misclick needs. On a `submitsOnPick` form the pick completes at once
-     * instead, whatever `immediate` says.
-     */
-    pick: (name: string, value: unknown, label: string, cursor: number, immediate?: boolean) => void
-    /** Add or remove one option on a multi-select. Never advances. */
+    /** Sets a pick-one answer and moves on at once; on a `submitsOnPick` form it sends. */
+    pick: (name: string, value: unknown) => void
     toggle: (name: string, option: string) => void
-    cancelHold: () => void
     goTo: (index: number) => void
     back: () => void
+    /** Checks the question that shows, then goes to the next place already reached. */
     forward: () => void
-    /** Validate and advance, or complete on the last screen. */
+    /** Checks the question that shows, then moves on, or sends from the last screen. */
     primary: () => void
-    /**
-     * The one-screen layout's Accept: validate every question that is not skipped and send all
-     * answers, or record the problems in `errors`. Returns the first failing question's name, or
-     * null when the answers were sent.
-     */
+    /** Checks every question that is not skipped and sends, or returns the first failing name. */
     acceptAll: () => string | null
+    /** Skips the question that shows and moves on. */
     skip: () => void
-    /** Drop the saved draft. `send` drops it itself; the dock calls this on every other settle. */
+    /** Skips one question by name and stays in place: the all-at-once form's Skip. */
+    skipQuestion: (name: string) => void
+    /** Whether the question was skipped and not answered since. */
+    isSkipped: (name: string) => boolean
+    clearErrors: () => void
+    /** Drops the saved draft for good; call it once the answer landed. */
     discardDraft: () => void
-}
-
-const tNow = createT(chatElicitationCatalog)
-
-/** `Next` until the last question, `Review` into the summary, `Send answers` to settle. */
-const primaryLabelFor = ({
-    index,
-    lastIndex,
-    hasReview,
-    total,
-}: {
-    index: number
-    lastIndex: number
-    hasReview: boolean
-    total: number
-}): string => {
-    if (index >= lastIndex) return tNow("chat.elicitation.sendAnswers")
-    if (hasReview && index === total - 1) return tNow("chat.elicitation.review")
-    return tNow("chat.elicitation.next")
 }
 
 export interface UseElicitationStepperArgs {
     form: ElicitationForm
-    /** Draft key, and the identity that resets the whole machine when the agent asks again. */
+    /** The draft key. */
     toolCallId: string
-    /** Called by `primary()` on the last screen, with the answered values. */
+    /** Called with the answered values when the form is sent. */
     onComplete: (content: Record<string, unknown>) => void
 }
 
@@ -319,38 +252,39 @@ export const useElicitationStepper = ({
     form,
     toolCallId,
     onComplete,
-}: UseElicitationStepperArgs): ElicitationStepperState => {
+}: UseElicitationStepperArgs): ElicitationStepper => {
     const {steps} = form
     const total = steps.length
-    // A single question is not a sequence: nothing to step through, and nothing to compare.
     const isMultiStep = total > 1
-    // A review screen is worth a step of its own only when there is something to compare.
-    const hasReview = isMultiStep
-    const lastIndex = hasReview ? total : Math.max(total - 1, 0)
-    // One question, one row as the answer: the pick IS the submission.
+    // A review screen follows the last question of a form with several.
+    const lastIndex = isMultiStep ? total : Math.max(total - 1, 0)
     const submitsOnPick =
         !isMultiStep && (steps[0]?.kind === "enum" || steps[0]?.kind === "boolean")
 
-    // Defaults prefill; they never skip the user past a question.
     const [state, dispatch] = useReducer(reducer, steps, (initial) => ({
         at: undefined,
+        motion: null,
         values: initialStepValues(initial),
         skipped: [],
         error: null,
         errors: {},
-        hold: null,
-        cursor: 0,
+        cursor: null,
+        furthest: 0,
     }))
 
-    const index =
-        state.at === undefined
-            ? 0
-            : state.at === null
-              ? lastIndex
-              : Math.max(
-                    0,
-                    steps.findIndex((s) => s.name === state.at),
-                )
+    const indexOf = useCallback(
+        (at: Place | undefined) =>
+            at === undefined
+                ? 0
+                : at === null
+                  ? lastIndex
+                  : Math.max(
+                        0,
+                        steps.findIndex((s) => s.name === at),
+                    ),
+        [steps, lastIndex],
+    )
+    const index = indexOf(state.at)
     const placeAt = useCallback(
         (target: number): Place => {
             const clamped = Math.max(0, Math.min(target, lastIndex))
@@ -358,11 +292,8 @@ export const useElicitationStepper = ({
         },
         [steps, total, lastIndex],
     )
-    // Read by the `pick` callback and the hold timer, which must stay identity-stable across steps.
-    const nextPlaceRef = useRef<Place>(undefined)
-    nextPlaceRef.current = placeAt(index + 1)
 
-    // Restore once per parked call. Values merge OVER the schema defaults: what the user typed wins.
+    // Restore once per call. Saved values win over the schema defaults.
     const restoredRef = useRef<string | null>(null)
     useEffect(() => {
         if (restoredRef.current === toolCallId) return
@@ -374,37 +305,30 @@ export const useElicitationStepper = ({
                 values: draft.values,
                 skipped: draft.skipped ?? [],
                 at: draft.at,
+                reach: indexOf(draft.at),
             })
-    }, [toolCallId, steps])
+    }, [toolCallId, steps, indexOf])
 
-    // Debounced, not per keystroke: a synchronous JSON.stringify + setItem on every character was a
-    // named cause of the jitter. Flushed eagerly on unmount so a reload never loses the last word.
+    // Debounced, and flushed on unmount so a reload keeps the last word.
     const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
     const pendingRef = useRef<Draft | null>(null)
+    const discardedRef = useRef(false)
     const flushDraft = useCallback(() => {
-        if (timerRef.current) {
-            clearTimeout(timerRef.current)
-            timerRef.current = null
-        }
-        if (pendingRef.current) {
-            writeDraft(toolCallId, pendingRef.current)
-            pendingRef.current = null
-        }
+        if (timerRef.current) clearTimeout(timerRef.current)
+        timerRef.current = null
+        if (pendingRef.current && !discardedRef.current) writeDraft(toolCallId, pendingRef.current)
+        pendingRef.current = null
     }, [toolCallId])
 
     const discardDraft = useCallback(() => {
+        discardedRef.current = true
         pendingRef.current = null
         if (timerRef.current) clearTimeout(timerRef.current)
-        clearDraft(toolCallId)
+        discardElicitationDraft(toolCallId)
     }, [toolCallId])
 
-    // A one-question pick changes state in the handler that sends it; that render must not re-save.
-    const skipNextSaveRef = useRef(false)
     useEffect(() => {
-        if (skipNextSaveRef.current) {
-            skipNextSaveRef.current = false
-            return undefined
-        }
+        if (discardedRef.current) return undefined
         pendingRef.current = {values: state.values, skipped: state.skipped, at: state.at}
         if (timerRef.current) clearTimeout(timerRef.current)
         timerRef.current = setTimeout(flushDraft, DRAFT_DEBOUNCE_MS)
@@ -415,19 +339,14 @@ export const useElicitationStepper = ({
 
     useEffect(() => flushDraft, [flushDraft])
 
-    // Auto-advance. Any interaction that dispatches `cancelHold` clears `state.hold`, which tears
-    // this effect down before it fires — the hold IS the timer, so there is no second source of truth.
-    useEffect(() => {
-        if (state.hold === null) return undefined
-        const timer = setTimeout(
-            () => dispatch({type: "goTo", at: nextPlaceRef.current}),
-            AUTO_ADVANCE_MS,
-        )
-        return () => clearTimeout(timer)
-    }, [state.hold?.seq])
-
-    const isReview = hasReview && index >= total
+    const isReview = isMultiStep && index >= total
     const step = isReview ? null : (steps[index] ?? null)
+    const value = step ? state.values[step.name] : undefined
+    // Until the cursor moves it rests on the picked row, or on the first row.
+    const pickedRow = Math.max(
+        0,
+        [...selectedRowsFor(step, value)][0] ?? selectedRowFor(step, value),
+    )
 
     const isAnswered = useCallback(
         (candidate: ElicitationStep) =>
@@ -446,38 +365,40 @@ export const useElicitationStepper = ({
     )
 
     const goTo = useCallback(
-        (target: number) => dispatch({type: "goTo", at: placeAt(target)}),
-        [placeAt],
+        (target: number) =>
+            dispatch({
+                type: "goTo",
+                at: placeAt(target),
+                motion: target < index ? "back" : target > index ? "next" : null,
+                reach: Math.min(Math.max(target, 0), lastIndex),
+            }),
+        [placeAt, index, lastIndex],
     )
 
-    // Not in an effect: the host can unmount the card before this render's effects run.
-    const send = useCallback(
-        (answers: Record<string, unknown>) => {
-            discardDraft()
-            onComplete(answers)
-        },
-        [discardDraft, onComplete],
-    )
+    // A skipped question is declined, not empty: checking it again would trap it.
+    const blocks = useCallback((): boolean => {
+        if (!step || state.skipped.includes(step.name)) return false
+        const blocked = validateStep(step, state.values[step.name])
+        if (blocked) dispatch({type: "error", error: blocked})
+        return blocked !== null
+    }, [step, state.skipped, state.values])
+
+    const canGoForward = index < lastIndex && index < state.furthest
+    const forward = useCallback(() => {
+        if (canGoForward && !blocks()) goTo(index + 1)
+    }, [canGoForward, blocks, goTo, index])
 
     const primary = useCallback(() => {
-        // A skipped step is not an empty answer, it is a declined one: validating it again traps a
-        // one-question required form, whose skip has no next step to move to.
-        if (step && !state.skipped.includes(step.name)) {
-            const blocked = validateStep(step, state.values[step.name])
-            if (blocked) {
-                dispatch({type: "error", error: blocked})
-                return
-            }
-        }
+        if (blocks()) return
         if (index >= lastIndex) {
-            send(content)
+            onComplete(content)
             return
         }
         goTo(index + 1)
-    }, [step, state.skipped, state.values, index, lastIndex, send, content, goTo])
+    }, [blocks, index, lastIndex, onComplete, content, goTo])
 
     const acceptAll = useCallback((): string | null => {
-        const errors: Record<string, string> = {}
+        const errors: Record<string, ElicitationStepProblem> = {}
         for (const candidate of steps) {
             if (state.skipped.includes(candidate.name)) continue
             const blocked = validateStep(candidate, state.values[candidate.name])
@@ -488,14 +409,44 @@ export const useElicitationStepper = ({
             dispatch({type: "errors", errors})
             return failing.name
         }
-        send(content)
+        onComplete(content)
         return null
-    }, [steps, state.skipped, state.values, send, content])
+    }, [steps, state.skipped, state.values, onComplete, content])
+
+    const pick = useCallback(
+        (name: string, value: unknown) => {
+            if (submitsOnPick) {
+                dispatch({type: "setValue", name, value})
+                // From the pick itself: `content` still holds the value from before it.
+                onComplete(collectStepContent(steps, {[name]: value}))
+                return
+            }
+            dispatch({
+                type: "pick",
+                name,
+                value,
+                next: placeAt(index + 1),
+                reach: Math.min(index + 1, lastIndex),
+            })
+        },
+        [submitsOnPick, onComplete, steps, placeAt, index, lastIndex],
+    )
 
     const skip = useCallback(() => {
-        if (step) dispatch({type: "skip", name: step.name})
-        goTo(index + 1)
-    }, [step, index, goTo])
+        if (step)
+            dispatch({
+                type: "skip",
+                name: step.name,
+                next: placeAt(index + 1),
+                reach: Math.min(index + 1, lastIndex),
+            })
+    }, [step, placeAt, index, lastIndex])
+
+    const skipQuestion = useCallback(
+        (name: string) => dispatch({type: "skip", name, next: placeAt(index), reach: index}),
+        [placeAt, index],
+    )
+    const isSkipped = useCallback((name: string) => state.skipped.includes(name), [state.skipped])
 
     const answeredCount = steps.filter(isAnswered).length
 
@@ -506,65 +457,38 @@ export const useElicitationStepper = ({
         position: Math.min(index + 1, Math.max(total, 1)),
         total,
         isReview,
-        hasReview,
         isMultiStep,
         submitsOnPick,
+        isLastQuestion: isMultiStep && index === total - 1,
+        motion: state.motion,
         values: state.values,
         error: state.error,
         errors: state.errors,
-        hold: state.hold?.label ?? null,
-        cursor: state.cursor,
+        cursor: state.cursor ?? pickedRow,
         canGoBack: index > 0,
-        canGoForward: index < lastIndex,
+        canGoForward,
         answeredCount,
         skippedCount: steps.length - answeredCount,
-        primaryLabel: primaryLabelFor({index, lastIndex, hasReview, total}),
-        content,
         isAnswered,
         setValue: useCallback(
             (name: string, value: unknown) => dispatch({type: "setValue", name, value}),
             [],
         ),
         setCursor: useCallback((cursor: number) => dispatch({type: "setCursor", cursor}), []),
-        moveCursor: useCallback(
-            (delta: number, rowCount: number) => {
-                if (rowCount <= 0) return
-                const next = (state.cursor + delta + rowCount) % rowCount
-                dispatch({type: "setCursor", cursor: next})
-            },
-            [state.cursor],
-        ),
-        pick: useCallback(
-            (name: string, value: unknown, label: string, cursor: number, immediate = false) => {
-                dispatch({
-                    type: "pick",
-                    name,
-                    value,
-                    label,
-                    cursor,
-                    immediate: immediate || submitsOnPick,
-                    next: nextPlaceRef.current,
-                })
-                // Built from the pick itself, not from `content`: that memo still holds the value
-                // from before this dispatch. A one-step form has no other answers to carry.
-                if (submitsOnPick) {
-                    skipNextSaveRef.current = true
-                    send(collectStepContent(steps, {[name]: value}))
-                }
-            },
-            [submitsOnPick, steps, send],
-        ),
+        pick,
         toggle: useCallback(
             (name: string, option: string) => dispatch({type: "toggle", name, option}),
             [],
         ),
-        cancelHold: useCallback(() => dispatch({type: "cancelHold"}), []),
         goTo,
         back: useCallback(() => goTo(index - 1), [goTo, index]),
-        forward: useCallback(() => goTo(index + 1), [goTo, index]),
+        forward,
         primary,
         acceptAll,
         skip,
+        skipQuestion,
+        isSkipped,
+        clearErrors: useCallback(() => dispatch({type: "clearErrors"}), []),
         discardDraft,
     }
 }

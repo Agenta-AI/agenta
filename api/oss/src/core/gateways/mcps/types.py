@@ -146,7 +146,7 @@ class MCPConnectionNameTakenError(GatewaysError):
     would let that pair through.
     """
 
-    def __init__(self, *, name: str, conflicting_slug: str):
+    def __init__(self, *, name: str, conflicting_slug: Optional[str] = None):
         self.name = name
         self.conflicting_slug = conflicting_slug
         super().__init__(

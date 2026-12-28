@@ -19,6 +19,7 @@ from agenta.sdk.utils.cache import TTLLRUCache
 from agenta.sdk.utils.helpers import parse_url, strip_trailing_api_segment
 from agenta.sdk.utils.lazy import _load_daytona
 
+from agenta.sdk.utils.http_clients import api_http_client
 from agenta.sdk.utils.logging import get_module_logger
 
 if TYPE_CHECKING:
@@ -126,16 +127,16 @@ def _sandbox_credentials(credentials: str, api_url: str) -> str:
     reason = "no API URL is configured"
     if api_url:
         try:
-            response = httpx.get(
-                f"{api_url.rstrip('/')}/access/permissions/check",
-                headers={"Authorization": credentials},
-                params={
-                    "action": "run_service",
-                    "resource_type": "service",
-                    "without_grants": "true",
-                },
-                timeout=10.0,
-            )
+            with api_http_client(api_url, timeout=10.0) as client:
+                response = client.get(
+                    f"{api_url.rstrip('/')}/access/permissions/check",
+                    headers={"Authorization": credentials},
+                    params={
+                        "action": "run_service",
+                        "resource_type": "service",
+                        "without_grants": "true",
+                    },
+                )
             if response.is_success:
                 narrowed = response.json().get("credentials")
                 reason = "the API did not return a credential without grants"

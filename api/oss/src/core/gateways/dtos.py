@@ -13,6 +13,7 @@ from uuid import UUID
 
 import httpx
 from agenta.sdk.agents.connections.credentials import CREDENTIAL_EXTRAS_KEYS
+from agenta.sdk.utils.header_masking import credential_values
 from pydantic import BaseModel, Field
 
 
@@ -170,6 +171,12 @@ def injected_credential_values(headers: Mapping[str, str]) -> Tuple[bytes, ...]:
         if len(token) >= MIN_SCANNED_CREDENTIAL_LENGTH:
             values[token.encode()] = None
     return tuple(values)
+
+
+def stored_header_values(headers: Optional[Mapping[str, str]]) -> Tuple[bytes, ...]:
+    """The credentials in an endpoint's stored route headers that a relayed response must
+    not contain (see `credential_values`)."""
+    return tuple(text.encode() for text in credential_values(dict(headers or {})))
 
 
 def secret_credential_values(secret: Any) -> Tuple[bytes, ...]:
@@ -526,8 +533,8 @@ class GatewaySecretBinding(BaseModel):
     """Who approved sending one stored secret to an endpoint's address, and for which value.
 
     The gateway sends the secret's current value there only while `binding_allows` holds:
-    the approver typed it, the address is the secret's saved one, or it is still the value
-    the approver saw. Set by the service on every create and edit, never by the caller. A
+    the approver typed it, the address is the secret's saved one, or the secret is
+    readable and its value is the same as when the binding was saved. Set by the service on every create and edit, never by the caller. A
     row saved before bindings existed has none, and keeps working as it did.
     """
 

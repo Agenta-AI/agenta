@@ -26,11 +26,15 @@ from oss.src.core.accounts import service as accounts_service
 from oss.src.core.accounts.dtos import (
     AdminAccountCreateOptions,
     AdminAccountsCreate,
+    AdminAccountsResponse,
+    AdminSimpleAccountCreate,
+    AdminSimpleAccountsCreate,
     AdminSimpleAccountsUsersIdentitiesCreate,
     AdminUserCreate,
     AdminUserIdentityCreate,
     EntityRef,
 )
+from oss.src.core.accounts.errors import AdminUserAlreadyExistsError
 from oss.src.core.auth import passwordless_guard, rate_limit
 from oss.src.core.auth.supertokens import overrides
 from oss.src.utils.env import env
@@ -897,6 +901,99 @@ async def test_admin_batch_over_the_limit_makes_no_user(redis, admin_service):
         )
 
     assert admin_service.users == {}
+
+
+def _simple_payload(*emails, **entry):
+    return AdminSimpleAccountsCreate(
+        accounts={
+            f"a{i}": AdminSimpleAccountCreate(
+                user=AdminUserCreate(email=email), **entry
+            )
+            for i, email in enumerate(emails)
+        }
+    )
+
+
+@pytest.fixture
+def simple_accounts_made(admin_service, monkeypatch):
+    """The addresses that a keyed batch made, without the organization setup."""
+    made = []
+
+    async def create_counted_accounts(*, dto):
+        email = dto.users["user"].email
+        made.append(email)
+        admin_service.users[email] = SimpleNamespace(id=uuid4(), email=email)
+        return AdminAccountsResponse()
+
+    monkeypatch.setattr(
+        admin_service.service, "_create_counted_accounts", create_counted_accounts
+    )
+    return made
+
+
+async def test_admin_keyed_batch_counts_each_account_once(
+    redis, admin_service, simple_accounts_made
+):
+    emails = [_email(n) for n in range(LIMIT)]
+
+    await admin_service.service.create_simple_accounts(dto=_simple_payload(*emails))
+
+    assert simple_accounts_made == emails
+    assert redis.counts["auth:total:signup:admin"] == LIMIT
+
+
+async def test_admin_keyed_batch_over_the_limit_makes_no_account(
+    redis, admin_service, simple_accounts_made
+):
+    emails = [_email(n) for n in range(LIMIT + 1)]
+
+    with pytest.raises(TooManyRequestsException):
+        await admin_service.service.create_simple_accounts(dto=_simple_payload(*emails))
+
+    assert simple_accounts_made == []
+
+
+async def test_admin_keyed_batch_counts_the_identities_first(
+    redis, admin_service, simple_accounts_made
+):
+    payload = _simple_payload(
+        _email(0),
+        user_identities=[_admin_identity(n) for n in range(1, LIMIT + 1)],
+    )
+
+    with pytest.raises(TooManyRequestsException):
+        await admin_service.service.create_simple_accounts(dto=payload)
+
+    assert simple_accounts_made == []
+
+
+async def test_admin_keyed_batch_counts_an_address_of_two_accounts_once(
+    redis, admin_service, simple_accounts_made
+):
+    # Each account names the address of the second account as an identity.
+    payload = _simple_payload(
+        _email(0), _email(1), user_identities=[_admin_identity(1)]
+    )
+
+    await admin_service.service.create_simple_accounts(dto=payload)
+
+    assert simple_accounts_made == [_email(0), _email(1)]
+    assert redis.counts["auth:total:signup:admin"] == 2
+
+
+@pytest.mark.parametrize("last", [0, 1], ids=["repeated", "existing"])
+async def test_admin_keyed_batch_with_a_known_address_makes_no_account(
+    redis, admin_service, simple_accounts_made, last
+):
+    admin_service.users[_email(1)] = SimpleNamespace(id=uuid4(), email=_email(1))
+
+    with pytest.raises(AdminUserAlreadyExistsError):
+        await admin_service.service.create_simple_accounts(
+            dto=_simple_payload(_email(0), _email(last))
+        )
+
+    assert simple_accounts_made == []
+    assert "auth:total:signup:admin" not in redis.counts
 
 
 class _AdminUserRead:

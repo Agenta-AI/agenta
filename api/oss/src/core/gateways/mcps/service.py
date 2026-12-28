@@ -11,6 +11,7 @@ from uuid import UUID, uuid4
 
 from agenta.sdk.agents.accounts import AccountSource, user_item_key
 
+from oss.src.core.secrets.headers import restore_data_header_values
 from oss.src.core.access.context import get_request_access
 from oss.src.core.access.permissions.types import Permission
 from oss.src.core.account_choices.claims import run_account
@@ -334,6 +335,8 @@ class MCPGatewayService:
         #
         endpoint: MCPEndpointCreate,
     ) -> Optional[MCPEndpoint]:
+        # A new row has no stored value a mask could stand for, so a mask is refused.
+        endpoint = restore_data_header_values(endpoint, stored=None)
         bindings = await check_secret_destinations(
             resolver=self.resolver,
             scope=scope,
@@ -378,13 +381,6 @@ class MCPGatewayService:
         prefix = tool_prefix(name)
         if not prefix:
             return
-        # A project-wide read, and the only way to ask this question today: the compared
-        # value is the rendered prefix, which is derived rather than stored, so no filter
-        # can be pushed into the query. It is also a check-then-act with no constraint
-        # behind it, so two concurrent creates with one name both succeed. Both close
-        # together by storing the prefix as a column with a partial unique index on
-        # `(project_id, tool_prefix)`, which is a migration rather than a change here
-        # (D12). Until then the scan is skipped wherever the answer cannot have changed.
         existing = await self.mcp_endpoints_dao.query_endpoints(project_id=project_id)
         for other in existing:
             if excluding is not None and other.id == excluding:
@@ -393,6 +389,21 @@ class MCPGatewayService:
                 raise MCPConnectionNameTakenError(
                     name=name or "", conflicting_slug=other.slug or str(other.id)
                 )
+
+        for connection in await self._brokered_connections(project_id=project_id):
+            if tool_prefix(connection.name) == prefix:
+                raise MCPConnectionNameTakenError(
+                    name=name or "",
+                    conflicting_slug=connection.slug or str(connection.id),
+                )
+
+    async def _brokered_connections(self, *, project_id: UUID) -> List[Connection]:
+        # Inactive connections still appear in the list and reserve their tool prefix.
+        return await self.connections_service.query_connections(
+            project_id=project_id,
+            provider_key="composio",
+            is_active=None,
+        )
 
     async def fetch_endpoint(
         self,
@@ -487,6 +498,8 @@ class MCPGatewayService:
             current = await self.mcp_endpoints_dao.fetch_endpoint(
                 project_id=project_id, endpoint_id=endpoint.id
             )
+            # Reads mask `route.headers`; a form sends the masks back to keep the values.
+            endpoint = restore_data_header_values(endpoint, stored=current)
             # Only when the rendered prefix actually moves, and excluding itself, so
             # re-saving a connection is never a collision with the name it already has
             # (D12).
@@ -709,12 +722,7 @@ class MCPGatewayService:
         project_id = scope.project_id
         custom = await self.mcp_endpoints_dao.query_endpoints(project_id=project_id)
 
-        # Include inactive connections so their endpoint can report its connection state.
-        connections = await self.connections_service.query_connections(
-            project_id=project_id,
-            provider_key="composio",
-            is_active=None,
-        )
+        connections = await self._brokered_connections(project_id=project_id)
         builtin = [self._builtin_endpoint(connection) for connection in connections]
 
         provider_keys = await self.resolver.available_provider_keys(scope=scope)

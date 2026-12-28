@@ -907,6 +907,9 @@ class RunContext(BaseModel):
         return out
 
 
+SessionOrigin = Literal["manual", "trigger", "channel", "api", "calling_session"]
+
+
 class SessionContext(BaseModel):
     """API-supplied facts rendered by the SDK for the current turn.
 
@@ -926,6 +929,9 @@ class SessionContext(BaseModel):
     first_turn: Optional[bool] = None
     runner_address: Optional[str] = None
     runner_replica_id: Optional[str] = None
+    # Who created the session; a session with no row yet reads ``manual``, as the API reads an
+    # unrecorded origin. Not rendered; it gates the tools only a person in the app can use.
+    origin: Optional[SessionOrigin] = None
 
 
 # ---------------------------------------------------------------------------

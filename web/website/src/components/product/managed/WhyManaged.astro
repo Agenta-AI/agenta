@@ -1,0 +1,43 @@
+---
+// "Why a managed runtime": the Without / With cards of the Agent builder page
+// (product.css: .pp-vs, .pp-step, .pp-arr), here four pairs side by side. The two
+// cards share the grid's rows (subgrid), so each pair lines up across the arrows.
+import Badge from "../../Badge.astro";
+import Mark from "../Mark.astro";
+import { icon, withCode } from "./icons";
+import { WITHOUT_LABEL, WITHOUT_WITH, WITH_LABEL } from "../../../lib/productManagedAgents";
+
+const check = icon("check", 12);
+---
+
+<section class="nsec pm-why" data-screen-label="Why a managed runtime">
+  <header class="nhd">
+    <Badge>Why a managed runtime</Badge>
+    <h2>Building a demo agent takes an hour. Running one for a team takes months of plumbing.</h2>
+    <p class="pp-sub">
+      A coding agent on your laptop stalls the moment work needs to survive disconnects, pause
+      for approval, or serve ten teammates safely.
+    </p>
+  </header>
+  <div class="fg pm-side">
+    <div class="fg-card quiet">
+      <div class="fg-h"><b>{WITHOUT_LABEL}</b></div>
+      <ul class="fg-rows">
+        {WITHOUT_WITH.map(([without]) => <li class="fg-row"><b set:html={withCode(without)} /></li>)}
+      </ul>
+    </div>
+    <div class="fg-card lift">
+      <div class="fg-h"><span class="fg-ic"><Mark name="agenta" size={13} /></span><b>{WITH_LABEL}</b></div>
+      <ul class="fg-rows">
+        {
+          WITHOUT_WITH.map(([, withIt]) => (
+            <li class="fg-row">
+              <Fragment set:html={check} />
+              <b set:html={withCode(withIt)} />
+            </li>
+          ))
+        }
+      </ul>
+    </div>
+  </div>
+</section>

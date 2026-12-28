@@ -40,6 +40,7 @@ spec:
         {{- include "agenta.selectorLabels" . | nindent 8 }}
         app.kubernetes.io/component: services
     spec:
+      enableServiceLinks: false
       {{- include "agenta.imagePullSecrets" . | nindent 6 }}
       serviceAccountName: {{ include "agenta.serviceAccountName" . }}
       {{- if hasKey $services "terminationGracePeriodSeconds" }}
@@ -51,11 +52,6 @@ spec:
       {{- with $services.podSecurityContext }}
       securityContext:
         {{- toYaml . | nindent 8 }}
-      {{- end }}
-      {{- $init := include "agenta.initContainers" . }}
-      {{- if $init }}
-      initContainers:
-        {{- $init | nindent 8 }}
       {{- end }}
       containers:
         - name: services
@@ -94,12 +90,13 @@ spec:
             - name: http
               containerPort: {{ include "agenta.services.port" . }}
               protocol: TCP
+          {{- include "agenta.secretAccess.validate" (dict "ctx" . "component" "services" "section" "services" "extraEnv" $services.extraEnv "envFrom" $services.envFrom) }}
           env:
-            {{- include "agenta.servicesCommonEnv" . | nindent 12 }}
-            {{- include "agenta.servicesInternalEnv" . | nindent 12 }}
+            {{- include "agenta.secretAccess.filter" (dict "ctx" . "component" "services" "env" (include "agenta.servicesCommonEnv" .)) | nindent 12 }}
+            {{- include "agenta.secretAccess.filter" (dict "ctx" . "component" "services" "env" (include "agenta.servicesInternalEnv" .)) | nindent 12 }}
             - name: SCRIPT_NAME
               value: "/services"
-            {{- include "agenta.agentRunner.servicesEnv" . | nindent 12 }}
+            {{- include "agenta.secretAccess.filter" (dict "ctx" . "component" "services" "env" (include "agenta.agentRunner.servicesEnv" .)) | nindent 12 }}
             {{- range $key, $val := $services.env }}
             - name: {{ $key }}
               value: {{ $val | quote }}
@@ -114,6 +111,8 @@ spec:
           envFrom:
             {{- toYaml . | nindent 12 }}
           {{- end }}
+          # A cold node can take close to 3 minutes to import the services app,
+          # so allow 5 minutes before the startup probe restarts the container.
           startupProbe:
             httpGet:
               path: /health
@@ -121,7 +120,7 @@ spec:
             initialDelaySeconds: 5
             periodSeconds: 5
             timeoutSeconds: 5
-            failureThreshold: 30
+            failureThreshold: 60
           livenessProbe:
             httpGet:
               path: /health
