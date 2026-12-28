@@ -228,8 +228,10 @@ async def test_changed_wrapped_bytes_or_another_place_never_use_the_memory(refus
     world = World()
     wrapped = await world.wrapped()
     await world.ring.unwrap(wrapped)
+    last = wrapped.wrapped_key[-1]
+    other_bytes = wrapped.wrapped_key[:-1] + bytes([last ^ 1])
     for change in (
-        {"wrapped_key": wrapped.wrapped_key[:-1] + b"x"},
+        {"wrapped_key": other_bytes},
         {"organization_id": uuid4()},
         {"id": uuid4()},
     ):
