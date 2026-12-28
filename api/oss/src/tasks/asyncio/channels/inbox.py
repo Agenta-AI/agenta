@@ -467,11 +467,6 @@ class InboxDispatcher:
         """
 
         is_stop = parsed.command == COMMAND_STOP
-        if is_stop and event.flags.is_consumed:
-            # A repeated delivery: this stop did its work, and the run that is
-            # active now is another one.
-            return
-
         user_id = await self._invoking_user_id(
             project_id=project_id,
             connection_id=connection_id,
@@ -490,8 +485,8 @@ class InboxDispatcher:
                 thread=resolution.thread,
                 capabilities=capabilities,
                 parsed=parsed,
-                # A retried event must not stop the run that came after.
-                idempotency_key=f"channels:{event.id}",
+                # Stored once, so a retry never stops the run that came after.
+                received_at=event.created_at,
             )
         except (CommandNotOffered, CommandArgumentInvalid, ChannelThreadNotFound) as e:
             log.info(
@@ -541,11 +536,11 @@ class InboxDispatcher:
         event: ChannelInboxEvent,
         resolution: ChannelResolution,
     ) -> None:
-        """After a stop, the thread's open approval can no longer be answered,
-        and the stop command itself never reaches the agent."""
+        """After a stop, the approval that was open when it arrived can no longer
+        be answered, and the stop command itself never reaches the agent."""
 
         pending = resolution.thread.data.pending_choice
-        if pending is not None:
+        if pending is not None and pending.posted_at <= event.created_at:
             await self.channels_service.set_pending_choice(
                 project_id=project_id,
                 thread_id=resolution.thread.id,

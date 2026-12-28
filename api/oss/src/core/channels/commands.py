@@ -5,6 +5,7 @@ commands read and write through `ChannelsService` only.
 """
 
 import re
+from datetime import datetime
 from typing import List, Optional, Union
 from uuid import UUID
 
@@ -169,7 +170,7 @@ async def dispatch_stop(
     project_id: UUID,
     user_id: UUID,
     thread: ChannelThread,
-    idempotency_key: str,
+    received_at: datetime,
 ) -> Optional[CancelAdmission]:
     """`!stop` — the same durable cancel the Stop button sends through
     `POST /sessions/{session_id}/cancel`, no new cancellation mechanism. The
@@ -181,7 +182,7 @@ async def dispatch_stop(
         project_id=project_id,
         user_id=user_id,
         session_id=thread.session_id,
-        idempotency_key=idempotency_key,
+        received_at=received_at,
     )
 
 
@@ -226,7 +227,7 @@ async def dispatch_command(
     thread: ChannelThread,
     capabilities: ChannelCapabilities,
     parsed: ParsedCommand,
-    idempotency_key: str,
+    received_at: datetime,
 ) -> DispatchResult:
     """Routes an already-parsed command to its handler.
 
@@ -266,7 +267,7 @@ async def dispatch_command(
             project_id=project_id,
             user_id=user_id,
             thread=thread,
-            idempotency_key=idempotency_key,
+            received_at=received_at,
         )
 
     if parsed.command == COMMAND_USE:

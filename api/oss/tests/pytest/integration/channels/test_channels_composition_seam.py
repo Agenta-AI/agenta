@@ -52,7 +52,9 @@ class _FakeCommandsService:
     def __init__(self):
         self.calls = []
 
-    async def cancel_current_turn(self, *, project_id, user_id, session_id):
+    async def cancel_current_turn(
+        self, *, project_id, user_id, session_id, received_at
+    ):
         self.calls.append((project_id, user_id, session_id))
 
 

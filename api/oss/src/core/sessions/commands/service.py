@@ -649,20 +649,14 @@ class SessionCommandsService:
         project_id: UUID,
         user_id: Optional[UUID],
         session_id: str,
-        idempotency_key: str,
+        received_at: datetime,
     ) -> Optional[CancelAdmission]:
         """Stop what the session does now, for a caller that knows no execution id (a
         chat's stop command): the last turn when it waits for a person, else the
-        running turn. A repeated `idempotency_key` gets the first answer and never
-        stops a later turn. None when the turn ended while the stop was on its way."""
-        received_at = datetime.now(timezone.utc)
-        existing = await self._dao.fetch_by_idempotency_key(
-            project_id=project_id,
-            session_id=session_id,
-            idempotency_key=idempotency_key,
-        )
-        if existing is not None:
-            return self._admission_for_existing(existing)
+        running turn. `received_at` is when the person's request arrived, the same on
+        every retry: a turn that started later is never stopped. None when no cancel
+        command was needed: a wait without a runner ended here, or the turn ended or
+        started too late."""
         stream = await self._streams.fetch_header(
             project_id=project_id, session_id=session_id
         )
@@ -670,13 +664,14 @@ class SessionCommandsService:
         if turn_id is not None and await self._execution_is_parked_on_a_gate(
             project_id=project_id, session_id=session_id, execution_id=turn_id
         ):
+            if stream.turn_started_at and stream.turn_started_at > received_at:
+                return None
             try:
                 return await self.request_cancel(
                     project_id=project_id,
                     user_id=user_id,
                     session_id=session_id,
                     expected_execution_id=turn_id,
-                    idempotency_key=idempotency_key,
                     received_at=received_at,
                 )
             except ExecutionExpectationFailed:
@@ -687,26 +682,12 @@ class SessionCommandsService:
                     session_id=session_id,
                     execution_id=turn_id,
                 ):
-                    # No runner holds this turn, so the command is stored as done.
-                    created = await self._insert(
-                        project_id=project_id,
-                        user_id=user_id,
-                        session_id=session_id,
-                        received_at=received_at,
-                        target_turn_id=turn_id,
-                        expected_turn_id=turn_id,
-                        idempotency_key=idempotency_key,
-                        data=None,
-                        state=SessionCommandState.applied,
-                        outcome=SessionCommandOutcome.stopped,
-                    )
-                    return self._admission_for_existing(created.command)
+                    return None
         try:
             return await self.request_cancel(
                 project_id=project_id,
                 user_id=user_id,
                 session_id=session_id,
-                idempotency_key=idempotency_key,
                 received_at=received_at,
             )
         except ExecutionExpectationFailed:
@@ -2246,7 +2227,8 @@ class SessionCommandsService:
         `stopped` by the watchdog, only when it has no terminal outcome. The sweep's
         third query then writes the missing `done` when no runner `done` exists, and a
         runner `done` that arrives later reads as late output. It does not mark a
-        continuation recoverable and does not promote a queued input: the session ended, or its next message starts a turn.
+        continuation recoverable and does not promote a queued input: the session ended,
+        or its next message starts a turn.
 
         Returns whether this call settled it."""
         if self._executions is None:

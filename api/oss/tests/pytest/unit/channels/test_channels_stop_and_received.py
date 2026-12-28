@@ -1,7 +1,7 @@
 """The dispatcher's side of a stop, of an answer to a closed approval, and of
 the message posted before a run starts."""
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid4
 
@@ -37,19 +37,17 @@ class _Dispatch:
     """One event through the dispatcher. `log` holds what the platform, the
     run and the session saw, in order."""
 
-    def __init__(
-        self, *, text="hello", answered=False, consumed=False, capabilities=None
-    ):
+    def __init__(self, *, text="hello", answered=False, capabilities=None):
         self.log = []
         self.event = _make_event()
         self.event.data.processed.content = [{"type": "text", "text": text}]
-        self.event.flags.is_consumed = consumed
+        self.event.created_at = datetime.now(timezone.utc)
         self.resolution = _make_resolution()
         self.resolution.thread.data = ChannelThreadData(
             external_locator=LOCATOR,
             pending_choice=ChannelPendingChoice(
                 choices=[],
-                posted_at=datetime.now(timezone.utc),
+                posted_at=self.event.created_at - timedelta(minutes=1),
                 interaction_id=INTERACTION,
             ),
         )
@@ -204,15 +202,17 @@ async def test_a_stop_forgets_the_approval_and_is_never_read_by_the_agent():
     assert [part["text"] for part in posted] == ["Stopping the current run."]
 
 
-async def test_a_stop_delivered_again_leaves_the_new_run_alone():
-    dispatch = _Dispatch(text="!stop", consumed=True, capabilities=_stops())
+async def test_a_retried_stop_leaves_the_approval_of_a_newer_run_alone():
+    dispatch = _Dispatch(text="!stop", capabilities=_stops())
+    pending = dispatch.resolution.thread.data.pending_choice
+    pending.posted_at = dispatch.event.created_at + timedelta(seconds=1)
 
-    assert await dispatch.run() == []
+    assert await dispatch.run() == ["cancel", "consume", "message"]
 
 
-async def test_a_retried_stop_names_the_same_event():
+async def test_a_retried_stop_arrived_when_the_first_one_did():
     """The cancel and its bookkeeping are separate writes. When the second one
-    fails, the key keeps the retry away from the run that came after."""
+    fails, the arrival time keeps the retry away from the run that came after."""
     dispatch = _Dispatch(text="!stop", capabilities=_stops())
     dispatch.service.mark_event_consumed.side_effect = RuntimeError("database")
 
@@ -220,11 +220,11 @@ async def test_a_retried_stop_names_the_same_event():
         with pytest.raises(RuntimeError):
             await dispatch.run()
 
-    keys = [
-        call.kwargs["idempotency_key"]
+    arrived = [
+        call.kwargs["received_at"]
         for call in dispatch.commands.cancel_current_turn.await_args_list
     ]
-    assert keys == [f"channels:{dispatch.event.id}"] * 2
+    assert arrived == [dispatch.event.created_at] * 2
 
 
 async def test_a_stop_that_failed_is_retried():

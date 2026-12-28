@@ -5,6 +5,7 @@ broker, no HTTP: `ChannelsService` and `SessionCommandsService` are faked with
 sigil and command list are both varied under test.
 """
 
+from datetime import datetime, timezone
 from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid4
 
@@ -32,6 +33,8 @@ from oss.src.core.channels.dtos import (
     ChannelThreadFlags,
 )
 from oss.src.core.channels.types import ChannelThreadNotFound
+
+_ARRIVED = datetime(2026, 1, 1, tzinfo=timezone.utc)
 
 
 def _capabilities(*, sigil="!", commands=None):
@@ -345,7 +348,7 @@ class TestDispatchStop:
         user_id = uuid4()
 
         result = await dispatch_stop(
-            idempotency_key="channels:event",
+            received_at=_ARRIVED,
             commands_service=commands_service,
             project_id=project_id,
             user_id=user_id,
@@ -357,7 +360,7 @@ class TestDispatchStop:
             project_id=project_id,
             user_id=user_id,
             session_id="sess-123",
-            idempotency_key="channels:event",
+            received_at=_ARRIVED,
         )
 
 
@@ -434,7 +437,7 @@ class TestDispatchCommand:
         commands_service = _make_commands_service()
 
         result = await dispatch_command(
-            idempotency_key="channels:event",
+            received_at=_ARRIVED,
             channels_service=channels_service,
             commands_service=commands_service,
             project_id=uuid4(),
@@ -453,7 +456,7 @@ class TestDispatchCommand:
         commands_service = _make_commands_service()
 
         await dispatch_command(
-            idempotency_key="channels:event",
+            received_at=_ARRIVED,
             channels_service=channels_service,
             commands_service=commands_service,
             project_id=uuid4(),
@@ -472,7 +475,7 @@ class TestDispatchCommand:
         commands_service = _make_commands_service()
 
         await dispatch_command(
-            idempotency_key="channels:event",
+            received_at=_ARRIVED,
             channels_service=channels_service,
             commands_service=commands_service,
             project_id=uuid4(),
@@ -497,7 +500,7 @@ class TestDispatchCommand:
         commands_service = _make_commands_service()
 
         result = await dispatch_command(
-            idempotency_key="channels:event",
+            received_at=_ARRIVED,
             channels_service=channels_service,
             commands_service=commands_service,
             project_id=uuid4(),
@@ -521,7 +524,7 @@ class TestDispatchCommand:
 
         with pytest.raises(CommandArgumentInvalid):
             await dispatch_command(
-                idempotency_key="channels:event",
+                received_at=_ARRIVED,
                 channels_service=channels_service,
                 commands_service=commands_service,
                 project_id=uuid4(),
@@ -538,7 +541,7 @@ class TestDispatchCommand:
 
         with pytest.raises(CommandArgumentInvalid):
             await dispatch_command(
-                idempotency_key="channels:event",
+                received_at=_ARRIVED,
                 channels_service=channels_service,
                 commands_service=commands_service,
                 project_id=uuid4(),
@@ -561,7 +564,7 @@ class TestDispatchCommand:
 
         with pytest.raises(CommandNotOffered):
             await dispatch_command(
-                idempotency_key="channels:event",
+                received_at=_ARRIVED,
                 channels_service=channels_service,
                 commands_service=commands_service,
                 project_id=uuid4(),
@@ -596,7 +599,7 @@ class TestDispatchCommand:
         commands_service = _make_commands_service()
 
         result_text = await dispatch_command(
-            idempotency_key="channels:event",
+            received_at=_ARRIVED,
             channels_service=channels_service_a,
             commands_service=commands_service,
             project_id=uuid4(),
@@ -606,7 +609,7 @@ class TestDispatchCommand:
             parsed=from_text,
         )
         result_native = await dispatch_command(
-            idempotency_key="channels:event",
+            received_at=_ARRIVED,
             channels_service=channels_service_b,
             commands_service=commands_service,
             project_id=uuid4(),
