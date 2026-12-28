@@ -30,6 +30,14 @@ These tests need a Linear test workspace with an admin, and a public HTTPS addre
 - [ ] 0.11 Check that `read` lists the workspace's members, and how the list marks app users.
 - [ ] 0.12 Write the results into the design, and correct the specs and the tasks. Keep one of the two texts for a wrong client ID or client secret, and remove the other scenario. If an install is necessary, add requirements and tasks for the install link, "Check approval", the static page and its redirect address. Add the state "Not installed yet" only if the check passes before the approval and another Linear call shows the approval. Name that call. If the body of an approval answer holds the label (task 0.5), add the guard against a repeated answer to section 2. Choose one or two requests to the admin.
 
+**Not covered by the prepared install test.** Nobody has tested these points. Do not read them as facts. They do not block a first build.
+
+- 0.1: if the install link works after some days.
+- 0.3: what a member who is not an admin sees, and the roles on Enterprise.
+- 0.4: a mention in a document or a project, and a delegation by an automation.
+- 0.7: the second and third retries of a failed delivery, after 1 hour and 6 hours.
+- 0.10: a mention of one agent in the answer of another agent.
+
 ## 1. Connection and inbound (backend)
 
 - [ ] 1.1 Add `ChannelSecretKind.LINEAR` and the capability declaration of D6, and read `linear_organization_name` before `application_name` for the default connection name.
