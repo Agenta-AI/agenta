@@ -228,7 +228,7 @@
     transition: margin-top var(--duration-base) var(--ease-in-out);
 }
 .ag-sb-group[data-open="false"] + .ag-sb-group {
-    margin-top: 4px;
+    margin-top: 8px;
 }
 .ag-sb-heading {
     position: sticky;
