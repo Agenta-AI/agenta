@@ -64,7 +64,7 @@
   "api" (concat $backend (list "AGENTA_SERVICES_INTERNAL_KEY" "AGENTA_ADMIN_KEY" "AGENTA_MAINTENANCE_KEY"))
   "workerStreams" $backend "workerQueues" $backend
   "services" (list "AGENTA_SERVICES_INTERNAL_KEY")
-  "cron" (list "AGENTA_AUTH_KEY")
+  "cron" (list "AGENTA_MAINTENANCE_KEY")
   "alembic" $migration
   "supertokens" (list "POSTGRES_PASSWORD" "SUPERTOKENS_API_KEY")
   "webMobile" (list) "agentRunner" (list) -}}

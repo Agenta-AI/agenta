@@ -412,7 +412,7 @@ def check_ingress(
         "supertokens": ("supertokens", "http", "api"),
         "runner": ("runner", "http", "api"),
         "api private port": ("api", "private", "cron"),
-        "api public port": ("api", "http", "cron"),
+        "api public port": ("api", "http", "services"),
         "services": ("services", "http", "api"),
         # No long-running pod of the release calls the web pods, so the control is the pod
         # itself. A connection to its own address does not leave the pod. The request
@@ -445,7 +445,7 @@ def check_ingress(
         "services": [*refused_to_both, "seaweedfs", "supertokens", "api private port"],
         # A pod of the release that does not call the runner. Something else than the chart's
         # policy can stop the pod in the other namespace.
-        "cron": ["runner"],
+        "cron": ["runner"] + (["api public port"] if closed else []),
         OUTSIDE_POD: [
             *refused_to_both,
             "seaweedfs",

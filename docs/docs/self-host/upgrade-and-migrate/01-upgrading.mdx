@@ -47,13 +47,13 @@ If a container can reach one of the three addresses only through the proxy, the 
 
 - **The runner,** for example one outside the cluster that you set with `agentRunner.externalUrl`. Give the containers a direct route to it before you upgrade.
 - **The services container.** Give the API and the workers a direct route to it, or set `AGENTA_SERVICES_INTERNAL_URL` to the same value as `AGENTA_SERVICES_URL`. The API and the workers then call the public address and use your proxy.
-- **The API.** Give services a direct route to it, or set `AGENTA_API_INTERNAL_URL` to the same value as `AGENTA_API_URL` for the `services` container only: in Docker Compose, in the `environment` of `services` in an override file; in Helm, in `services.env`. Services then calls the public address and uses your proxy. Do not use the Compose env file or `agenta.apiInternalUrl` for this, because they also change the address for the runner, the web app and the cron jobs.
+- **The API.** Give services a direct route to it, or set `AGENTA_API_INTERNAL_URL` to the same value as `AGENTA_API_URL` for the `services` container only: in Docker Compose, in the `environment` of `services` in an override file; in Helm, in `services.env`. Services then calls the public address and uses your proxy. Do not use the Compose env file or `agenta.apiInternalUrl` for this, because they also change the address for the runner and the web app.
 
 ## Upgrading past 0.133.9 with Helm: services and the web app call the API inside the cluster {#upgrading-helm-api-internal-url}
 
 This applies to Helm installs that do not set `agenta.apiInternalUrl`. Docker Compose works this way already.
 
-The services pod and the web pod used to call the API at its public address, through your Ingress. The chart now sets `AGENTA_API_INTERNAL_URL` to the API Service, `http://<fullname>-api:<api port>`, so these calls stay inside the cluster. The runner and the cron jobs used the API Service before and still do.
+The services pod and the web pod used to call the API at its public address, through your Ingress. The chart now sets `AGENTA_API_INTERNAL_URL` to the API Service, `http://<fullname>-api:<api port>`, so these calls stay inside the cluster. The runner used the API Service before and still does.
 
 The services pod keeps the public address when you set the runner's address yourself (`agentRunner.externalUrl`, or `AGENTA_RUNNER_INTERNAL_URL` in `services.env` or `services.extraEnv`) and when the chart's runner is off. It also keeps the public address when you set `AGENTA_API_INTERNAL_URL` for the runner pod in `agentRunner.env` or `agentRunner.extraEnv`. No pod gets the default when `api.enabled` is `false`.
 
@@ -77,7 +77,7 @@ webMobile:
     AGENTA_API_INTERNAL_URL: "https://agenta.example.com/api"
 ```
 
-Do not use `agenta.apiInternalUrl` for this, because it also moves the runner and the cron jobs to the public address. A value in `envFrom` has no effect, because Kubernetes uses the chart's entry first.
+Do not use `agenta.apiInternalUrl` for this, because it also moves the runner to the public address. A value in `envFrom` has no effect, because Kubernetes uses the chart's entry first.
 
 ## Data keys for stored secrets {#upgrading-data-keys}
 
@@ -111,6 +111,16 @@ During the upgrade, a services pod of the old version that Kubernetes has to cre
 
 Two new values, `networkPolicy.ingressControllerFrom` and `networkPolicy.egress.enabled`, are off until you set them. See [Restrict connections between the pods](/self-host/deploy/kubernetes-production#lock-down-the-bundled-data-stores).
 
+## Upgrading past 0.133.9: the scheduled jobs use the private port {#upgrading-scheduled-jobs-private-port}
+
+The scheduled jobs now call the API on [the private port](/self-host/reference/configuration#the-private-port) with `AGENTA_MAINTENANCE_KEY`. The cron container no longer gets `AGENTA_AUTH_KEY`. Upgrade the API and cron together. If you upgrade from 0.133.8 or older, create the two keys first, as the next section describes.
+
+- **Docker Compose:** use the Compose files of the new release. They give the cron container the key and the address. If you keep your own copy, start the API with the second `--bind`, and set `AGENTA_MAINTENANCE_KEY` and `AGENTA_API_PRIVATE_URL` (`http://api:8001`) on `cron` in place of `AGENTA_AUTH_KEY`.
+- **Helm:** if you set `secretAccess.keys.cron` yourself, replace `AGENTA_AUTH_KEY` with `AGENTA_MAINTENANCE_KEY` in it. Until you do, the render fails with `secretAccess.keys.cron must list AGENTA_MAINTENANCE_KEY`. The jobs no longer read `AGENTA_API_INTERNAL_URL`: if you set it in `cron.env` or `cron.extraEnv`, remove it. If the jobs call an API outside the release, set `cron.env.AGENTA_API_PRIVATE_URL` to its private port. If the release has no API (`api.enabled=false`) and needs no scheduled jobs, set `cron.enabled=false`. Until you do one of these, the render fails with a message that names the setting. If you have your own network policies, allow the cron pods to reach the API pods on port `8001`. The policies of the chart already allow it.
+- **Railway:** run the upgrade script. It starts the API with the private port, gives the `cron` service the key and the address, and removes the other Agenta settings from `cron`. A setting that Agenta does not know stays, and the script prints its name. The jobs do not need it: if it is a key or a password, remove it from `cron`.
+
+**Move your own scripts now.** The public port still serves the `/admin/` routes with `AGENTA_AUTH_KEY` in this release. A later release removes them there. Every script that calls a path under `/admin/` must call the private port. Use `AGENTA_ADMIN_KEY` for the account and billing routes. Use `AGENTA_MAINTENANCE_KEY` for the routes that the scheduled jobs call, for example to refresh the trigger schedules. Neither key opens the routes of the other. See the [Platform Administration API](/administration/access-control/platform-administration-api) for examples.
+
 ## Upgrading past 0.133.8: the private port and its two keys {#upgrading-private-port-keys}
 
 From this release, the API serves its admin and maintenance routes on a second port, the private port (`8001`). It needs two new keys, and it does not start without them:
@@ -118,7 +128,7 @@ From this release, the API serves its admin and maintenance routes on a second p
 - `AGENTA_ADMIN_KEY` opens the admin routes (accounts and billing) on the private port.
 - `AGENTA_MAINTENANCE_KEY` opens the routes that the scheduled jobs call, on the private port.
 
-The public port still serves the same routes with the same key in this release: the scheduled jobs and your scripts still call `/admin/` there with `AGENTA_AUTH_KEY`. A later release moves the scheduled jobs to the private port, and the release after that removes the admin routes from the public port and retires `AGENTA_AUTH_KEY`. Move your own admin scripts to the private port and `AGENTA_ADMIN_KEY` before then. See [the private port](/self-host/reference/configuration#the-private-port).
+The public port still serves the same routes to a caller that sends `AGENTA_AUTH_KEY`. A later release removes them there. Move your own admin scripts to the private port and `AGENTA_ADMIN_KEY` before then. See [the private port](/self-host/reference/configuration#the-private-port).
 
 Before you upgrade, create one new value for each key:
 
@@ -134,7 +144,7 @@ One admin request check is stricter, on both ports. The API refuses a `null` wit
 ### Docker Compose {#upgrading-private-port-keys-docker-compose}
 
 1. Add both keys to your env file (`.env.oss.gh` or `.env.ee.gh`).
-2. Use the Compose file of the new release. It starts the API with a second `--bind` for the private port, and gives both keys to the `api` container only. If you keep your own copy of the Compose file, copy these changes from the new file.
+2. Use the Compose file of the new release. It starts the API with a second `--bind` for the private port, gives both keys to the `api` container, and gives `AGENTA_MAINTENANCE_KEY` to the `cron` container. If you keep your own copy of the Compose file, copy these changes from the new file.
 3. Recreate the containers as in [Standard Upgrade Process](#standard-upgrade-process) below.
 
 The private port is not published on the host, and no proxy routes to it.
@@ -147,13 +157,13 @@ If your own setup already serves the public API on port `8001`, set `AGENTA_API_
 2. If you use `secrets.existingSecret`, add the key `AGENTA_MAINTENANCE_KEY` to that Secret. Create a second Secret with the key `AGENTA_ADMIN_KEY` only, and set `secrets.existingAdminKeySecret` to its name. The chart refuses to render without it. With the bundled PostgreSQL, also set `postgresql.auth.usePasswordFiles=false`. By default its pod mounts every key of the shared Secret as files; with this setting it reads only `POSTGRES_PASSWORD`. Changing the setting restarts the PostgreSQL pod.
 3. Upgrade the release. The chart adds the Service `<fullname>-api-private`, which the Ingress never names. `<fullname>` is the release name when it contains `agenta`, and `<release>-agenta` when it does not.
 
-If you use `secrets.existingSecret` or `secrets.existingAdminKeySecret`, restart the API pods after you rotate either key because the chart cannot read the contents of the Secret.
+If you use `secrets.existingSecret` or `secrets.existingAdminKeySecret`, restart the API pods after you rotate either key, and the cron pod after you rotate `AGENTA_MAINTENANCE_KEY`. The chart cannot read the contents of the Secret, so it does not restart them.
 
 See [Deploy to Kubernetes](/self-host/deploy/deploy-to-kubernetes#the-private-port) for the NetworkPolicy and for how to reach the private port.
 
 ### Railway {#upgrading-private-port-keys-railway}
 
-`configure.sh` creates both keys on the `api` service when the environment has none, and keeps the values it finds. Railway installs start the API with one port in this release, so the admin routes stay where they are.
+`configure.sh` creates both keys on the `api` service when the environment has none, and keeps the values it finds. It starts the API with the private port, and gives `AGENTA_MAINTENANCE_KEY` and the address of that port to the `cron` service.
 
 ## Upgrading past 0.133.8: the outbound address guard is on by default {#upgrading-outbound-address-guard}
 
@@ -220,7 +230,7 @@ reads, and takes their values from the file you pass with `--env-file`. Pass `--
 commands in these guides do. A container gets a platform Secret key (the keys the Helm chart keeps
 in its Secret) or a connection string only when the key is on its workload's list
 (`secretAccess.keys` in the Helm chart's `values.yaml`). For example, `cron` gets
-`AGENTA_AUTH_KEY`, the internal API address and the heartbeat file path, and no other setting of the API image,
+`AGENTA_MAINTENANCE_KEY`, the private API address and the heartbeat file path, and no other setting of the API image,
 `api` gets no model provider key, and `web-mobile` gets neither `AGENTA_AUTH_KEY` nor
 `AGENTA_CRYPT_KEY`. Other settings that the API image
 reads, including other credentials such as Stripe, Slack or Telegram settings, still reach `api`,
@@ -307,6 +317,7 @@ If either key is unset, blank, or `replace-me`, follow these steps before you up
         printf '\\set old_key %s\n' "$(printf '%s' "$old" | base64 | tr -d '\n')"
         printf '\\set new_key %s\n' "$(printf '%s' "$new" | base64 | tr -d '\n')"
         cat <<'SQL'
+      \set ON_ERROR_STOP on
       BEGIN;
       SET LOCAL lock_timeout = '10s';
       -- Keep the keys out of the server log, or stop.
@@ -344,7 +355,7 @@ If either key is unset, blank, or `replace-me`, follow these steps before you up
       COMMIT;
       \echo CHANGED
       SQL
-      } | "${PSQL[@]}" -X -v ON_ERROR_STOP=1)
+      } | "${PSQL[@]}" -X)
 
       [[ "$output" == *CHANGED* ]] || { echo "The database did not confirm the change."; exit 1; }
       echo "Done. All stored secrets use the new key."
@@ -353,12 +364,19 @@ If either key is unset, blank, or `replace-me`, follow these steps before you up
       Change the `PSQL` line if your setup differs:
       - **Enterprise edition:** use `hosting/docker-compose/ee/docker-compose.gh.yml`, `hosting/docker-compose/ee/.env.ee.gh` and the database `agenta_ee_core`.
       - **Another database user:** if you set `POSTGRES_USER`, use that value in place of `username`.
-      - **Kubernetes:** keep the `-i`, for example `PSQL=(kubectl -n agenta exec -i agenta-postgresql-0 -- psql -U agenta -d agenta_oss_core)`.
+      - **Kubernetes:** for the bundled database, use these lines. They read the password in the database pod.
+
+        ```bash
+        PSQL=(kubectl -n agenta exec -i agenta-postgresql-0 -- sh -c
+          'PGPASSWORD="${POSTGRES_PASSWORD:-$(cat "$POSTGRES_PASSWORD_FILE")}" exec psql "$@"'
+          psql -U agenta -d agenta_oss_core)
+        ```
+
       - **External database:** use your own `psql`, for example `PSQL=(psql "postgresql://user@host:5432/agenta_oss_core")`. Let `psql` ask for the password. If a proxy in front of the database records statement parameters, connect to the database directly.
    3. Run `bash change-crypt-key.sh` and enter the keys when it asks for them. Enter the values without the quotes of the env file. If you never set `AGENTA_CRYPT_KEY` or left it empty, the old key is `replace-me`. If it held only spaces, use that exact value as the old key.
    4. Continue only when the last line says `Done`. Keep both keys until Agenta runs again and reads the secrets. If the script stops without `Done`, correct the error it shows and run it again with the same keys. If it says `Wrong key or corrupt data`, run it once with the new key for all three questions:
       - `Done` means that all secrets already use the new key, for example because the connection was lost after the change. Continue with the next step.
-      - `Wrong key or corrupt data` means that the secrets are unchanged. The old key is wrong, or some rows use another key.
+      - `Wrong key or corrupt data` means that the secrets do not use this new key. The old key is wrong, some rows use another key, or you entered the new key differently in the first run. If you can't find the right key, restore the backup.
    5. Clear the cached entries that were encrypted with the old key, while the services are still stopped. They are in the volatile Redis (`redis-volatile` in Docker Compose). Do not clear the durable Redis, which holds the queues.
 
       ```bash

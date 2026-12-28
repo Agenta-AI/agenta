@@ -68,7 +68,7 @@ Dimensions apply **only** to E2E tests, and do **not** apply to unit-layer tests
 
 Required environment variables for API E2E:
 - `AGENTA_API_URL`
-- `AGENTA_AUTH_KEY`
+- `AGENTA_ADMIN_KEY`
 
 Notes:
 - `--coverage full` means **no coverage filter** is applied.

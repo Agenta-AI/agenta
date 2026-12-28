@@ -451,7 +451,7 @@ The default lists are in the `secretAccess` block of the chart's `values.yaml`. 
 | `api`                           | Every key the chart writes, except the model provider keys                                                                                                           |
 | `services`                      | `AGENTA_SERVICES_INTERNAL_KEY`, `AGENTA_RUNNER_TOKEN`, `DAYTONA_API_KEY` and model provider keys |
 | `workerStreams`, `workerQueues` | `AGENTA_RUNNER_TOKEN`, the database and Redis passwords, `AGENTA_AUTH_KEY`, `AGENTA_CRYPT_KEY`, the store keys, `SENDGRID_API_KEY`, `SMTP_PASSWORD`                                         |
-| `cron`                          | `AGENTA_AUTH_KEY`                                                                                                                                                    |
+| `cron`                          | `AGENTA_MAINTENANCE_KEY`                                                                                                                                             |
 | `alembic` (the migration job)   | `POSTGRES_PASSWORD`, `REDIS_VOLATILE_PASSWORD`, `AGENTA_CRYPT_KEY`                                                                                                   |
 | `webMobile`                     | `SENDGRID_API_KEY`, `COMPOSIO_API_KEY`, `CLOUDFLARE_TURNSTILE_SECRET_KEY`, the sign-in provider keys, the keys of `secrets.oauth`                                    |
 | `agentRunner`                   | `AGENTA_RUNNER_TOKEN`                                                                                                                                                |
@@ -506,6 +506,7 @@ The render also fails when a list leaves out a key its workload cannot start wit
   is set, in the chart or with `agentRunner.externalUrl`). The token is `AGENTA_RUNNER_TOKEN`, or
   the key that `agentRunner.auth.tokenSecretRef` names in the platform Secret.
 - `AGENTA_ADMIN_KEY` and `AGENTA_MAINTENANCE_KEY`, on the API list.
+- `AGENTA_MAINTENANCE_KEY`, on the cron list (when cron is on).
 - `POSTGRES_PASSWORD`, on the SuperTokens list.
 - `CLOUDFLARE_TURNSTILE_SECRET_KEY`, on the API list, when `cloudflare.turnstile.secretKey` is set.
 

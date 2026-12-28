@@ -389,9 +389,10 @@ docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml --env-file ho
 ```
 
 The private port exists where the API starts with two `--bind` arguments: the Compose files that
-run released images, and the Helm chart. The development Compose files and Railway start the API
+run released images, the Helm chart, and Railway. The development Compose files start the API
 with one port. The private port is only as safe as the places that hold its keys: keep
-`AGENTA_ADMIN_KEY` in the API and in your password manager, and nowhere else. In Docker Compose,
+`AGENTA_ADMIN_KEY` in the API and in your password manager, and nowhere else. Only the API and the
+cron container get `AGENTA_MAINTENANCE_KEY`. In Docker Compose,
 and in a Kubernetes cluster without an enforced NetworkPolicy, every container on the internal
 network can connect to the private port, so there the keys are the only gate.
 
@@ -400,8 +401,13 @@ The API refuses to start while `AGENTA_ADMIN_KEY` or `AGENTA_MAINTENANCE_KEY` is
 `AGENTA_AUTH_KEY`, `AGENTA_CRYPT_KEY`, `AGENTA_SERVICES_INTERNAL_KEY` or `AGENTA_RUNNER_TOKEN`.
 Create each value with `openssl rand -hex 32`.
 
+The scheduled jobs call the private port. The cron container gets the port's address in
+`AGENTA_API_PRIVATE_URL` (default `http://api:8001`) and sends `AGENTA_MAINTENANCE_KEY`. The Compose
+files and the Helm chart set both. The cron container does not get `AGENTA_AUTH_KEY`.
+
 In this release the public port still serves the `/admin/` routes for a caller that sends
-`AGENTA_AUTH_KEY`, as before. The scheduled jobs use that path. A later release removes it.
+`AGENTA_AUTH_KEY`, as before. Nothing in Agenta uses that path any more. A later release removes it,
+so move your own scripts to the private port and `AGENTA_ADMIN_KEY` now.
 
 On an isolated test stack, set both `AGENTA_TEST_STACK_ENABLED=true` and
 `AGENTA_API_PRIVATE_ROUTES_ON_PUBLIC_PORT_ENABLED=true` to serve the private routes

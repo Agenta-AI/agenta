@@ -1217,7 +1217,8 @@ class AgentaConfig(BaseModel):
     ).strip().lower() in _TRUTHY
     # The two keys of the private port. The admin key opens the admin routes (accounts,
     # billing). The maintenance key opens the routes that the scheduled jobs call.
-    # Neither opens the other class. Only the API holds them today.
+    # Neither opens the other class. Only the API holds the admin key; the API and cron
+    # hold the maintenance key.
     admin_key: str = os.getenv("AGENTA_ADMIN_KEY") or ""
     maintenance_key: str = os.getenv("AGENTA_MAINTENANCE_KEY") or ""
     # Shared secret that proves a caller IS the platform runtime (the workflow service),

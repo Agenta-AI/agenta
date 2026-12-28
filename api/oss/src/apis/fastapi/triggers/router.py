@@ -1,5 +1,4 @@
 import asyncio
-from datetime import datetime, timedelta
 from functools import wraps
 from json import JSONDecodeError, loads
 from typing import Any, Optional, Tuple
@@ -19,6 +18,10 @@ from oss.src.core.tools.dtos import AgentError
 from oss.src.utils.exceptions import intercept_exceptions
 from oss.src.utils.logging import get_module_logger
 from oss.src.utils.caching import get_cache, set_cache
+from oss.src.utils.refresh_window import (
+    REFRESH_INTERVAL_MINUTES,
+    claim_refresh_window,
+)
 
 from oss.src.apis.fastapi.triggers.models import (
     TriggerCatalogEventResponse,
@@ -1632,25 +1635,19 @@ class TriggersRouter:
         )
 
     @intercept_exceptions()
-    async def refresh_schedules(
-        self,
-        *,
-        trigger_interval: int = Query(1, ge=1, le=60),
-        trigger_datetime: datetime = Query(None),
-    ) -> Any:
+    async def refresh_schedules(self) -> Any:
         # ----------------------------------------------------------------------
-        # THIS IS AN ADMIN ENDPOINT
+        # THIS IS A MAINTENANCE ENDPOINT
         # NO CHECK FOR PERMISSIONS / ENTITLEMENTS
         # ----------------------------------------------------------------------
 
-        if not trigger_datetime or not trigger_interval:
-            return {"status": "error"}
-
-        timestamp = trigger_datetime - timedelta(minutes=trigger_interval)
+        timestamp = await claim_refresh_window("schedules:refresh")
+        if timestamp is None:
+            return {"status": "skipped"}
 
         check = await self.triggers_service.refresh_schedules(
             timestamp=timestamp,
-            interval=trigger_interval,
+            interval=REFRESH_INTERVAL_MINUTES,
         )
 
         if not check:

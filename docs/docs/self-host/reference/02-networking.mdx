@@ -117,7 +117,8 @@ the install. The API and the services container also have a public address, for 
 | Browser, SDK client | API | `AGENTA_API_URL` | `agenta.apiUrl` |
 | Browser, SDK client | Services container | `AGENTA_SERVICES_URL` | `agenta.servicesUrl` |
 | API, workers | Services container | `AGENTA_SERVICES_INTERNAL_URL`, default `http://services:8080` | `agenta.servicesInternalUrl`, default the services Service |
-| Services container, web server, runner, cron | API | `AGENTA_API_INTERNAL_URL`, default `http://api:8000` | `agenta.apiInternalUrl`, default the API Service. See [the exceptions](/self-host/deploy/deploy-to-kubernetes#api-internal-url) |
+| Services container, web server, runner | API | `AGENTA_API_INTERNAL_URL`, default `http://api:8000` | `agenta.apiInternalUrl`, default the API Service. See [the exceptions](/self-host/deploy/deploy-to-kubernetes#api-internal-url) |
+| Cron | API, [private port](/self-host/reference/configuration#the-private-port) | `AGENTA_API_PRIVATE_URL`, default `http://api:8001` | `cron.env.AGENTA_API_PRIVATE_URL`, default the Service `<fullname>-api-private` |
 | API, services container | Runner | `AGENTA_RUNNER_INTERNAL_URL`, default `http://runner:8765` | Set from `agentRunner.*` |
 | Daytona sandbox | API | `AGENTA_API_URL` | `agenta.apiUrl` |
 

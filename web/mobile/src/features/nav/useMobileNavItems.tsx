@@ -1,6 +1,7 @@
 import {createElement, useCallback, useEffect, useMemo, type ReactNode} from "react"
 
 import {createT, useT} from "@agenta/i18n"
+import agentSidebarCatalog from "@agenta/i18n/catalogs/agentSidebar"
 import builderPageCatalog from "@agenta/i18n/catalogs/builder.page"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import agentSectionsCatalog from "@agenta/i18n/catalogs/nav.agentSections"
@@ -331,7 +332,7 @@ export const useMobileNavPages = (projectURL: string): MobileNavPages => {
 }
 
 export const useMobileNavItems = (projectURL: string): MobileNavItems => {
-    const t = useT(navigationCatalog)
+    const t = useT(navigationCatalog, commonCatalog, agentSidebarCatalog)
     // Sessions this client created ride the shared local seam until the server lists them.
     useSyncLocalSessionRefs(MOBILE_NAV_SCOPE_ID)
     const rawSource = useAtomValue(mobileSessionsEntity.activeSourceAtom)
@@ -399,6 +400,8 @@ export const useMobileNavItems = (projectURL: string): MobileNavItems => {
                 undefined,
                 undefined,
                 wrapSessionRow,
+                t("common.retry"),
+                t("agentSidebar.loadError"),
             ),
         }),
         [loadMoreSessions, source, projectURL, wrapSessionRow, t],

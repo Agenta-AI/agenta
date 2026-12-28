@@ -113,9 +113,9 @@ WORKLOADS: dict[str, set[str]] = {
 REQUIRED_NAMES = {"supertokens": {"API_KEYS"}, "cron": {"AGENTA_HEARTBEAT_FILE"}}
 # The cron jobs read three settings. DOCKER_NETWORK_MODE is a setting of the Compose files.
 CRON_NAMES = {
-    "AGENTA_API_INTERNAL_URL",
-    "AGENTA_AUTH_KEY",
+    "AGENTA_API_PRIVATE_URL",
     "AGENTA_HEARTBEAT_FILE",
+    "AGENTA_MAINTENANCE_KEY",
     "DOCKER_NETWORK_MODE",
 }
 # Quoted names in env.py that are not settings from the env file: log level words, and two

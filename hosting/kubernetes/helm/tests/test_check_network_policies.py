@@ -214,7 +214,7 @@ class FakeCluster:
             return "closed"
         is_open = (
             source == "api"
-            or (source == "cron" and host == IPS["api"])
+            or (source, host, port) == ("cron", IPS["api"], 8001)
             or (not self.closed and (host, port) in SERVED)
             # A pod without an ingress policy accepts every source.
             or any(

@@ -20,7 +20,7 @@ For each managed workflow in the workflow or evaluator catalog the suite:
 Run with:
     pytest services/oss/tests/pytest/acceptance/test_managed_workflow_lifecycle.py -v -m acceptance
 
-Requires AGENTA_API_URL and AGENTA_AUTH_KEY env vars (see hosting/docker-compose/ee/.env.ee.dev).
+Requires AGENTA_API_URL and AGENTA_ADMIN_KEY env vars (see hosting/docker-compose/ee/.env.ee.dev).
 """
 
 from __future__ import annotations

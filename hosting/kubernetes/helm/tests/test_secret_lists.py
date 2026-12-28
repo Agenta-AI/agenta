@@ -99,7 +99,7 @@ EXPECTED: dict[str, set[str]] = {
         "SENDGRID_API_KEY",
         "SMTP_PASSWORD",
     },
-    "cron": {"AGENTA_AUTH_KEY"},
+    "cron": {"AGENTA_MAINTENANCE_KEY"},
     "alembic": {"AGENTA_CRYPT_KEY", "POSTGRES_PASSWORD", "REDIS_VOLATILE_PASSWORD"},
     "runner": {"DAYTONA_API_KEY", "AGENTA_RUNNER_TOKEN"},
     "supertokens": {"POSTGRES_PASSWORD", "SUPERTOKENS_API_KEY"},
@@ -263,7 +263,7 @@ REQUIRED_KEYS = {
     "workerStreams": BACKEND,
     "workerQueues": BACKEND,
     "services": ["AGENTA_RUNNER_TOKEN", "AGENTA_SERVICES_INTERNAL_KEY"],
-    "cron": ["AGENTA_AUTH_KEY"],
+    "cron": ["AGENTA_MAINTENANCE_KEY"],
     "alembic": ["AGENTA_CRYPT_KEY", "POSTGRES_PASSWORD", "REDIS_VOLATILE_PASSWORD"],
     "supertokens": ["POSTGRES_PASSWORD", "SUPERTOKENS_API_KEY"],
 }
@@ -1042,6 +1042,13 @@ def collect_failures() -> list[str]:
         ],
         "webMobile.extraEnv reads AGENTA_RUNNER_TOKEN",
         "map entry named like a platform key",
+    )
+
+    # An install that set its own list before the jobs moved to the maintenance key.
+    failures += render_must_fail(
+        ["--set-json", 'secretAccess.keys.cron=["AGENTA_AUTH_KEY"]'],
+        "secretAccess.keys.cron must list AGENTA_MAINTENANCE_KEY",
+        "cron list with the old key only",
     )
 
     # The schema rejects a misspelled workload name.
