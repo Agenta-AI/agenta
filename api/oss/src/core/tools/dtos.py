@@ -1,5 +1,5 @@
 from enum import Enum
-from typing import Any, Dict, List, Literal, Optional, Union
+from typing import Annotated, Any, Dict, List, Literal, Optional, Union
 from uuid import UUID
 
 from agenta.sdk.agents.tools import (
@@ -8,7 +8,11 @@ from agenta.sdk.agents.tools import (
     GatewayToolConfig,
 )
 from agenta.sdk.models.workflows import JsonSchemas
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from agenta.sdk.agents.platform.op_catalog import (
+    SUGGEST_REPLIES_MAX_LENGTH,
+    SUGGEST_REPLIES_MAX_REPLIES,
+)
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 from agenta.sdk.agents.accounts import AccountSource
 
@@ -624,3 +628,21 @@ class CapabilitiesResult(BaseModel):
     ready: bool = False
     # Top-level scope notes, e.g. a trigger/listen ask that v1 does not cover (D5).
     notes: List[str] = Field(default_factory=list)
+
+
+SuggestedReply = Annotated[
+    str,
+    StringConstraints(
+        strip_whitespace=True, min_length=1, max_length=SUGGEST_REPLIES_MAX_LENGTH
+    ),
+]
+
+
+class SuggestedReplies(BaseModel):
+    """The replies of a `suggest_replies` call, trimmed."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    replies: List[SuggestedReply] = Field(
+        min_length=1, max_length=SUGGEST_REPLIES_MAX_REPLIES
+    )

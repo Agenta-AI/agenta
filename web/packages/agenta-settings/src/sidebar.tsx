@@ -9,7 +9,6 @@ import {
     Certificate,
     ChartLineUp,
     ClockCounterClockwise,
-    Coins,
     Cpu,
     FolderSimple,
     HardDrive,
@@ -24,6 +23,7 @@ import {
     UsersThree,
     Vault,
     WebhooksLogo,
+    Wallet,
 } from "@phosphor-icons/react"
 
 import {SETTINGS_SCOPES, type SettingsScopeKey, type SettingsTabKey} from "./navigation"
@@ -66,7 +66,7 @@ export const getSettingsSidebarIcon = (key: SettingsTabKey): ReactNode => {
         case "billing":
             return <Receipt size={16} />
         case "credits":
-            return <Coins size={16} />
+            return <Wallet size={16} />
         case "account":
             return <User size={16} />
         case "preferences":

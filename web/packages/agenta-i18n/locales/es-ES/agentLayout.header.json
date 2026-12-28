@@ -7,10 +7,10 @@
     "history": "Historial",
     "loadFailed": "No se pudieron cargar las sesiones",
     "newSession": "Nueva sesión",
-    "noSessions": "Aún no hay sesiones con este agente.",
     "rename": "Cambiar nombre",
     "retry": "Reintentar",
     "sessions": "Sesiones",
     "shareConversation": "Compartir la conversación",
-    "untitledSession": "Sesión sin título"
+    "untitledSession": "Sesión sin título",
+    "backToSession": "Volver a {{name}}"
 }

@@ -131,7 +131,7 @@ changed. After a run that ends with `error`, only the branch rule below can reso
 | --- | --- |
 | `held_price` | Today's `catalog-changes.json` does not list the model in `held_prices`. |
 | `price_check` | Today's generated catalog has no such model, or its input and output prices are not below its cache-read price. |
-| `model_removed` | Today's generated catalog lists the model again (not retired), or no model list file names it any more (in any spelling, also an OpenAI id without `openai/`). |
+| `model_removed` | Today's generated catalog lists the model again (not retired), or no model list file names it any more (in any spelling, also an OpenAI id without `openai/`). An id that is only in `retired_llm_models` (`assets.py`) counts as removed. |
 | `unplaced_family` | Today's `proposal.json` checked every provider and does not list the model in `unplaced`. |
 | `harness_update_pending` | Today's `harness.json` has no `errors` and no `pending` entry for that package and version. |
 | `harness_update_failed` | Today's `harness.json` has no `errors` and no `updates_needed` or `pending` entry for that package and version. |
@@ -284,7 +284,7 @@ decision). The tiers, in list order:
 | Provider | Order of the list (first is the default) |
 | --- | --- |
 | `anthropic` | Sonnet (balanced), Fable, Opus, Haiku: the newest active model of each line |
-| `gemini` | newest Flash that is not Lite (balanced; the newest by release date, also when it is of an older generation than the largest models), largest (Pro, Argon, Carbon), Neon, Hydrogen, Flash Lite |
+| `gemini` | newest Flash that is not Lite (balanced; the newest by release date, also when it is of an older generation than the largest models), largest (Pro, Argon, Carbon), Neon, Helium (or Hydrogen), Flash Lite |
 | `openai` | middle tier, today Terra (balanced), Astra (largest), Sol (large), Luna or mini (small) |
 | `openrouter` | the 10 most used; a `:free` id is never in the list. The order is stable: today's first model stays first while it is among the 3 most used non-free models that the Pi catalog lists, else the most used of those is first; the others keep today's order when the 10 models are the same, else they follow usage order |
 
@@ -295,7 +295,7 @@ decision). The tiers, in list order:
 - `not_in_catalog`, `skipped_preview`: report only.
 
 Drafts. For each model that enters a recommended list and has no overlay entry with a
-description and ratings, write `$RUN/drafts.json` (`{"<model id>": {"label", "description",
+description and ratings, write `$RUN/drafts.json` (`{"<model id>": {"label", "tagline", "description",
 "ratings": {"cost", "intelligence", "speed"}}}`). Read the description from the source in this
 table, never from memory, and name the URL in the drafts table:
 

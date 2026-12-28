@@ -1180,6 +1180,12 @@ class AgentaConfig(BaseModel):
 
     web_url: str = os.getenv("AGENTA_WEB_URL") or "http://localhost"
     services_url: str = os.getenv("AGENTA_SERVICES_URL") or "http://localhost/services"
+    # Where the API and the workers dial the services container. `services_url` is the
+    # address for browsers. The address in force is
+    # `effective_services_internal_url` (utils/helpers.py).
+    services_internal_url: str | None = (
+        os.getenv("AGENTA_SERVICES_INTERNAL_URL", "").strip() or None
+    )
     api_url: str = os.getenv("AGENTA_API_URL") or "http://localhost/api"
     api_internal_url: str | None = os.getenv("AGENTA_API_INTERNAL_URL")
     # Every origin this deployment's app is served from, beyond `web_url`.
@@ -1197,11 +1203,27 @@ class AgentaConfig(BaseModel):
 
     auth_key: str = os.getenv("AGENTA_AUTH_KEY") or ""
     crypt_key: str = os.getenv("AGENTA_CRYPT_KEY") or ""
+    # Read only by `entrypoints/secret_data_keys.py`, and only to open what the former
+    # AGENTA_CRYPT_KEY protected.
+    crypt_key_former: str = os.getenv("AGENTA_CRYPT_KEY_FORMER") or ""
+    # The Google Cloud KMS key that wraps the data keys of the stored secrets, as
+    # `projects/.../locations/.../keyRings/.../cryptoKeys/...`. Without it, the master key
+    # is derived from AGENTA_CRYPT_KEY.
+    secrets_kms_key_name: str = (os.getenv("AGENTA_SECRETS_KMS_KEY_NAME") or "").strip()
+    # On only while an install moves to or from KMS: secrets that depend on
+    # AGENTA_CRYPT_KEY are then accepted next to KMS.
+    secrets_local_key_allowed: bool = (
+        os.getenv("AGENTA_SECRETS_LOCAL_KEY_ALLOWED") or "false"
+    ).strip().lower() in _TRUTHY
     # The two keys of the private port. The admin key opens the admin routes (accounts,
     # billing). The maintenance key opens the routes that the scheduled jobs call.
-    # Neither opens the other class. Only the API holds them today.
+    # Neither opens the other class. Only the API holds the admin key; the API and cron
+    # hold the maintenance key.
     admin_key: str = os.getenv("AGENTA_ADMIN_KEY") or ""
     maintenance_key: str = os.getenv("AGENTA_MAINTENANCE_KEY") or ""
+    # Verifies the secret tokens whose header names the key id `secret-token-1`. Optional:
+    # the API still signs with `auth_key`. Held by the API and the two workers only.
+    secret_token_key: str = os.getenv("AGENTA_SECRET_TOKEN_KEY") or ""
     # Shared secret that proves a caller IS the platform runtime (the workflow service),
     # as opposed to a browser or an ApiKey holder reaching the same public route. Only a
     # caller holding it can be issued a credential that reads write-only secret values.

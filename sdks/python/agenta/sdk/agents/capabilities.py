@@ -88,6 +88,7 @@ PI_SUBSCRIPTION_MODELS: Dict[str, List[str]] = {
     "openai-codex": [
         # GPT-6.1 Sol stays first, the ChatGPT default.
         "gpt-6.1-sol",
+        "gpt-6.3-astra",
         "gpt-6.2-sol",
         "gpt-6.2-astra",
         "gpt-6.1-terra",
@@ -147,29 +148,29 @@ PROVIDER_ENV_VARS: Dict[str, str] = {
 # ids are the shared catalog spelling (``provider/id``); each harness republishes them below in
 # the spelling it accepts. A saved list on a connection — including an empty one — always wins.
 PROVIDER_DEFAULT_MODELS: Dict[str, List[str]] = {
-    # Set by audit_provider_models.py on 2026-12-04: the newest stable OpenAI model of each
+    # Set by audit_provider_models.py on 2026-12-25: the newest stable OpenAI model of each
     # tier, from models.dev.
     "openai": [
         "openai/gpt-6.1-terra",
-        "openai/gpt-6.2-astra",
+        "openai/gpt-6.3-astra",
         "openai/gpt-6.2-sol",
         "openai/gpt-6-luna",
     ],
-    # Set by audit_provider_models.py on 2026-12-04: the newest active Anthropic model of each
-    # line, from GET /v1/models.
+    # Set by audit_provider_models.py on 2026-12-25: the newest active Anthropic model of each
+    # line, from Anthropic's models overview page.
     "anthropic": [
-        "anthropic/claude-sonnet-5-5",
+        "anthropic/claude-sonnet-5-6",
         "anthropic/claude-fable-5-2",
-        "anthropic/claude-opus-5-5",
+        "anthropic/claude-opus-5-6",
         "anthropic/claude-haiku-5-5",
     ],
-    # Set by audit_provider_models.py on 2026-12-04: the newest stable Google model of each
+    # Set by audit_provider_models.py on 2026-12-25: the newest stable Google model of each
     # tier, from models.dev.
     "gemini": [
         "gemini/gemini-3.8-flash",
         "gemini/gemini-4-carbon",
         "gemini/gemini-4-neon",
-        "gemini/gemini-4-hydrogen",
+        "gemini/gemini-helium",
         "gemini/gemini-3.5-flash-lite",
     ],
     "mistral": [
@@ -189,20 +190,20 @@ PROVIDER_DEFAULT_MODELS: Dict[str, List[str]] = {
         "together_ai/moonshotai/Kimi-K3",
         "together_ai/zai-org/GLM-5.2",
     ],
-    # Set by audit_provider_models.py on 2026-12-07: the 10 most used OpenRouter models with
+    # Set by audit_provider_models.py on 2026-12-25: the 10 most used OpenRouter models with
     # tools that the Pi catalog lists, from GET
     # /api/v1/models?sort=most-popular&supported_parameters=tools&output_modalities=text.
     "openrouter": [
         "openrouter/deepseek/deepseek-v4.1-flash-1017",
-        "openrouter/tencent/hy4-flash",
+        "openrouter/deepseek/deepseek-v4.1-flash-1214",
         "openrouter/deepseek/deepseek-v4.1-flash",
+        "openrouter/openai/gpt-6-luna",
         "openrouter/z-ai/glm-5.3-flash",
         "openrouter/anthropic/claude-opus-5.5",
-        "openrouter/openai/gpt-6-luna",
-        "openrouter/minimax/minimax-m3.1-flash",
+        "openrouter/meta/muse-ember-1.1",
+        "openrouter/tencent/hy4-flash",
         "openrouter/moonshotai/kimi-k3.1-pro",
-        "openrouter/google/gemini-4-neon",
-        "openrouter/z-ai/glm-5.3",
+        "openrouter/upstage/solar-mini-4-5",
     ],
     "xai": [
         "xai/grok-4.7",

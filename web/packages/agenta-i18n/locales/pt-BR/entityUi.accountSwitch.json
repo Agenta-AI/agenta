@@ -1,8 +1,8 @@
 {
     "chooseWhose": "Escolha de quem é a conta do {{name}} que o agente usa",
-    "eachPersonsOwnNote": "Cada pessoa usa a própria conta do {{name}}.",
+    "eachPersonsOwnNote": "Cada pessoa conecta a própria conta do {{name}}.",
     "oneShared": "Uma conta compartilhada",
-    "oneSharedNote": "Todos usam a conta que você escolher.",
+    "oneSharedNote": "Todos usam uma conta compartilhada que você escolhe.",
     "yourAccount": "Sua conta",
     "yourAccountNote": "A conta do {{name}} que suas próprias execuções usam",
     "sharedAccount": "Conta compartilhada",

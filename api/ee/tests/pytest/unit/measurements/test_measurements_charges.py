@@ -372,6 +372,48 @@ def test_gemini_neon_is_priced_at_the_list_price_times_one_point_zero_five():
     assert _gemini_charge("google/gemini-4-neon") == (10741, RATE_CARD_VERSION)
 
 
+_LAST_SECOND_BEFORE_PAID_CACHE_WRITES = datetime(
+    2027, 1, 11, 23, 59, 59, tzinfo=timezone.utc
+)
+_FIRST_SECOND_OF_PAID_CACHE_WRITES = datetime(2027, 1, 12, 0, 0, 0, tzinfo=timezone.utc)
+
+
+@pytest.mark.parametrize(
+    "model, created_at, amount",
+    [
+        # Vendor cache write $1.50, then $1.875, x 1.05. The rest is 965_160_000 cache read
+        # + 535_500_000 output = 1_500_660_000 on both days.
+        # 2457 x 1_575_000 + 1_500_660_000 = 5_370_435_000
+        ("google/gemini-4-hydrogen", _LAST_SECOND_BEFORE_PAID_CACHE_WRITES, 5371),
+        # 2457 x 1_968_750 + 1_500_660_000 = 6_337_878_750
+        ("google/gemini-4-hydrogen", _FIRST_SECOND_OF_PAID_CACHE_WRITES, 6338),
+        # Vendor cache write $3, then $3.75, x 1.05. The rest is 1_930_320_000 cache read
+        # + 1_071_000_000 output = 3_001_320_000 on both days.
+        # 2457 x 3_150_000 + 3_001_320_000 = 10_740_870_000
+        ("google/gemini-4-neon", _LAST_SECOND_BEFORE_PAID_CACHE_WRITES, 10741),
+        # 2457 x 3_937_500 + 3_001_320_000 = 12_675_757_500
+        ("google/gemini-4-neon", _FIRST_SECOND_OF_PAID_CACHE_WRITES, 12676),
+        # Vertex lists no cache write price for Argon and Carbon: still priced as input,
+        # 14322, worked out in the Argon test above.
+        ("google/gemini-4-argon", _FIRST_SECOND_OF_PAID_CACHE_WRITES, 14322),
+        ("google/gemini-4-carbon", _FIRST_SECOND_OF_PAID_CACHE_WRITES, 14322),
+    ],
+)
+def test_gemini_cache_writes_cost_more_from_january_12_2027(model, created_at, amount):
+    command = build_measurement_command(
+        resource_key=f"llm:agenta:{model}",
+        resource_locator={"provider": "agenta", "model": model},
+        components=[
+            MeasurementComponentV1(key="cache_write_tokens", value=2457),
+            MeasurementComponentV1(key="cache_read_tokens", value=12256),
+            MeasurementComponentV1(key="output_tokens", value=68),
+        ],
+        created_at=created_at,
+    )
+
+    assert calculate_charge(command=command) == (amount, RATE_CARD_VERSION)
+
+
 _DOCS_PAGE = (
     Path(__file__).resolve().parents[6]
     / "docs/docs/administration/billing/01-plans-and-credits.mdx"
@@ -401,6 +443,7 @@ def _docs_rows_from_the_rate_card():
                     f"{day:%B} {day.day}, {day.year}",
                     _credits(billed.input_musd_per_million),
                     _credits(billed.cache_read_musd_per_million),
+                    _credits(billed.cache_write_musd_per_million),
                     _credits(billed.output_musd_per_million),
                 ]
             )
@@ -423,16 +466,22 @@ def test_the_docs_credit_table_by_hand():
     = 78.75 / 7.875 / 393.75 credits. Flash from 2027: 1_575_000 / 157_500 / 7_875_000
     = 157.5 / 15.75 / 787.5. Hydrogen: 157.5 / 7.875 / 787.5. Argon and Carbon:
     4_200_000 / 210_000 / 21_000_000 = 420 / 21 / 2,100. Neon: 3_150_000 / 157_500 /
-    15_750_000 = 315 / 15.75 / 1,575. Halves round up."""
-    flash_2026 = ["October 2, 2026", "About 79", "About 8", "About 394"]
-    flash_2027 = ["January 1, 2027", "About 158", "About 16", "About 788"]
+    15_750_000 = 315 / 15.75 / 1,575. A cache write costs the input price, except from
+    2027-01-12: Hydrogen 1_968_750 = 196.875, Neon 3_937_500 = 393.75. Halves round up."""
+    flash_2026 = ["October 2, 2026", "About 79", "About 8", "About 79", "About 394"]
+    flash_2027 = ["January 1, 2027", "About 158", "About 16", "About 158", "About 788"]
+    hydrogen = ["About 158", "About 8"]  # input, cached input
+    argon_carbon = ["About 420", "About 21", "About 420", "About 2,100"]
+    neon = ["About 315", "About 16"]
     assert _docs_rows_from_the_rate_card() == [
         ["Gemini 3.7 Flash", *flash_2026],
         ["Gemini 3.7 Flash", *flash_2027],
         ["Gemini 3.8 Flash", *flash_2026],
         ["Gemini 3.8 Flash", *flash_2027],
-        ["Gemini 4 Hydrogen", "November 19, 2026", "About 158", "About 8", "About 788"],
-        ["Gemini 4 Argon", "December 1, 2026", "About 420", "About 21", "About 2,100"],
-        ["Gemini 4 Carbon", "December 1, 2026", "About 420", "About 21", "About 2,100"],
-        ["Gemini 4 Neon", "November 19, 2026", "About 315", "About 16", "About 1,575"],
+        ["Gemini 4 Hydrogen", "November 19, 2026", *hydrogen, "About 158", "About 788"],
+        ["Gemini 4 Hydrogen", "January 12, 2027", *hydrogen, "About 197", "About 788"],
+        ["Gemini 4 Argon", "December 1, 2026", *argon_carbon],
+        ["Gemini 4 Carbon", "December 1, 2026", *argon_carbon],
+        ["Gemini 4 Neon", "November 19, 2026", *neon, "About 315", "About 1,575"],
+        ["Gemini 4 Neon", "January 12, 2027", *neon, "About 394", "About 1,575"],
     ]

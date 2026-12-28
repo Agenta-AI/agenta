@@ -1,25 +1,26 @@
 #!/bin/sh
 set -eu
 
-_trimmed_auth_key=$(printf '%s' "${AGENTA_AUTH_KEY:-}" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
-if [ -z "${_trimmed_auth_key}" ] || [ "${_trimmed_auth_key}" = "replace-me" ]; then
-    echo "❌ AGENTA_AUTH_KEY is required and must not use the placeholder ('replace-me'). Generate one with: openssl rand -hex 32" >&2
+_trimmed_maintenance_key=$(printf '%s' "${AGENTA_MAINTENANCE_KEY:-}" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+if [ -z "${_trimmed_maintenance_key}" ] || [ "${_trimmed_maintenance_key}" = "replace-me" ]; then
+    echo "❌ AGENTA_MAINTENANCE_KEY is required and must not use the placeholder ('replace-me'). Generate one with: openssl rand -hex 32" >&2
     exit 1
 fi
-AGENTA_API_INTERNAL_URL="${AGENTA_API_INTERNAL_URL:-http://api:8000}"
+AGENTA_API_PRIVATE_URL="${AGENTA_API_PRIVATE_URL:-http://api:8001}"
 
 echo "--------------------------------------------------------"
 echo "[$(date)] events.sh running from cron"
 
 # Make POST request with 30 minute timeout (retention can be slow)
-RESPONSE=$(curl \
+# The header goes through stdin, so the key is in no process arguments.
+RESPONSE=$(printf 'Authorization: Access %s\n' "${AGENTA_MAINTENANCE_KEY}" | curl \
     --max-time 1800 \
     --connect-timeout 10 \
     -s \
     -w "\nHTTP_STATUS:%{http_code}\n" \
     -X POST \
-    -H "Authorization: Access ${AGENTA_AUTH_KEY}" \
-    "${AGENTA_API_INTERNAL_URL%/}/admin/events/flush" 2>&1) || CURL_EXIT=$?
+    -H @- \
+    "${AGENTA_API_PRIVATE_URL%/}/admin/events/flush" 2>&1) || CURL_EXIT=$?
 
 if [ -n "${CURL_EXIT:-}" ]; then
     echo "❌ CURL failed with exit code: ${CURL_EXIT}"

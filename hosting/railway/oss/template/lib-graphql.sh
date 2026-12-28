@@ -106,6 +106,14 @@ _rw_is_rate_limit_rejection() {
     ' "$1" >/dev/null 2>&1
 }
 
+# rw_vars_to_json KEY=VALUE ... -> {"KEY":"VALUE",...}, split on the first "=".
+rw_vars_to_json() {
+    printf '%s\0' "$@" \
+        | jq -Rsc 'split("\u0000")[:-1] | map(index("=") as $i | {(.[:$i]): .[$i + 1:]}) | add // {}'
+}
+
+# Other processes can read the arguments of a command, so the variables, the payload
+# and the token go to jq and curl through standard input or a file descriptor.
 rw_graphql() {
     local query="$1"
     local variables="${2:-}"
@@ -120,7 +128,7 @@ rw_graphql() {
     local attempt=1
 
     local payload
-    payload="$(jq -nc --arg q "$query" --argjson v "$variables" '{query: $q, variables: $v}')" || {
+    payload="$(jq -c --arg q "$query" '{query: $q, variables: .}' <<<"$variables")" || {
         printf "rw_graphql: could not build payload (bad variables JSON?)\n" >&2
         return 1
     }
@@ -134,9 +142,9 @@ rw_graphql() {
         http="$(set +Ee; curl -sS --connect-timeout 10 --max-time "$timeout_s" \
             -D "$RW_LAST_HEADERS_FILE" -o "$body_file" -w '%{http_code}' \
             -X POST "$endpoint" \
-            -H "Authorization: Bearer ${RAILWAY_API_TOKEN}" \
+            -H @<(printf 'Authorization: Bearer %s\n' "$RAILWAY_API_TOKEN") \
             -H "Content-Type: application/json" \
-            --data "$payload" 2>/dev/null)" && curl_rc=0 || curl_rc=$?
+            --data-binary @- 2>/dev/null <<<"$payload")" && curl_rc=0 || curl_rc=$?
         RW_LAST_HTTP="$http"
 
         if [ "$curl_rc" -eq 0 ] && [ "$http" = "200" ] \

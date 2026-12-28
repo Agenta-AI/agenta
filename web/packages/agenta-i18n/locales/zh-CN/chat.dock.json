@@ -1,0 +1,19 @@
+{
+    "accessChecking": "正在检查谁可以回答",
+    "accessUnknown": "无法确认谁可以回答。",
+    "answerFailed": "你的回答未能送达，Agent 仍在等待。请重试。",
+    "bringForward": "移到前面：{{name}}，{{status}}",
+    "more": "更多选项",
+    "outcome": "{{outcome}}：{{name}}",
+    "region": "{{status}}：{{name}}",
+    "statusApproval": "需要审批",
+    "statusKey": "需要密钥",
+    "statusQuestion": "有一个问题",
+    "statusQueue": "等待你的回答",
+    "statusSecret": "需要机密",
+    "statusSession": "来自另一个会话",
+    "statusSignIn": "需要登录",
+    "tryAgain": "重试",
+    "untitledSession": "未命名会话",
+    "place": "第 {{at}} 个，共 {{count}} 个"
+}

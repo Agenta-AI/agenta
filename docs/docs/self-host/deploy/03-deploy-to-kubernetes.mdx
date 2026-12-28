@@ -36,7 +36,7 @@ echo "127.0.0.1 agenta.example.com" | sudo tee -a /etc/hosts
 sudo kubectl -n traefik port-forward svc/traefik 80:80 &
 ```
 
-Then set `agenta.webUrl: http://agenta.example.com` (and matching `apiUrl`/`servicesUrl`) in your values file. See [Path Prefix Stripping](#path-prefix-stripping) for the StripPrefix middleware Traefik needs.
+Then set `agenta.webUrl: http://agenta.example.com` (and matching `apiUrl`/`servicesUrl`) in your values file. Traefik needs no path rewrite (see [Path Handling](#path-prefix-stripping)).
 :::
 
 ## Quick Start
@@ -181,7 +181,8 @@ Configuration is done through Helm values. Defaults live in `hosting/kubernetes/
 | `agenta.webUrl` | Public web URL | derived from `ingress.host` |
 | `agenta.apiUrl` | Public API URL | derived from `ingress.host`, plus `/api` |
 | `agenta.servicesUrl` | Public services URL | derived from `ingress.host`, plus `/services` |
-| `agenta.apiInternalUrl` | API address inside the cluster. The runner calls the LLM gateway here for a run on the local sandbox | `http://<fullname>-api:8000` for the runner |
+| `agenta.servicesInternalUrl` | Services address inside the cluster. The API and the workers call the services pods here. Set it to the value of `agenta.servicesUrl` to use the public address instead | `http://<fullname>-services:<services port>`, or unset when `services.enabled` is `false` |
+| `agenta.apiInternalUrl` | API address inside the cluster, for calls from services, the web app and the runner. The runner also calls the LLM gateway here for a run on the local sandbox. See [API address inside the cluster](#api-internal-url) | `http://<fullname>-api:<api port>` |
 | `global.imagePullSecrets` | Image pull secrets (Bitnami subchart convention) | `[]` |
 
 The three URLs have no fixed default. The chart derives each one from `ingress.host` when
@@ -189,6 +190,25 @@ The three URLs have no fixed default. The chart derives each one from `ingress.h
 the Ingress uses is not used for the URLs. The chart uses `https` when `ingress.tls` is a non-empty
 list. Otherwise, or with ingress disabled, set all three yourself. The chart fails the install, with a message naming the
 keys, if any of the three resolves to empty.
+
+#### API address inside the cluster {#api-internal-url}
+
+The chart gives each pod the address of the API Service as `AGENTA_API_INTERNAL_URL`, so calls
+from these pods to the API do not pass your Ingress. The default changes in these cases:
+
+- With `api.enabled: false`, no pod gets a default. The pods call `agenta.apiUrl`.
+- The services pod gets no default when the chart's runner is off, or when you set the runner's
+  address with `agentRunner.externalUrl`, `services.env` or `services.extraEnv`. Services sends its
+  API address to the runner, and a runner outside the cluster cannot open an address inside it.
+- The services pod also gets no default when you set `AGENTA_API_INTERNAL_URL` for the runner pod in
+  `agentRunner.env` or `agentRunner.extraEnv`. Services then calls `agenta.apiUrl`.
+
+The cron pod gets no such address: the scheduled jobs call [the private port](#the-private-port).
+
+A value in `agenta.apiInternalUrl` applies to every other pod. To change one pod, set
+`AGENTA_API_INTERNAL_URL` in that pod's `env`, for example `services.env`. If you change it for the
+runner pod and also set `agenta.apiInternalUrl`, set the same value, or the public address, in
+`services.env`.
 
 ### Secrets {#secrets}
 
@@ -200,6 +220,7 @@ keys, if any of the three resolves to empty.
 | `agenta.authKey` | Authorization key (**required**) | `""` |
 | `agenta.adminKey` | Key of the admin routes on the [private port](#the-private-port) (**required**) | `""` |
 | `agenta.maintenanceKey` | Key of the routes of the scheduled jobs on the private port (**required**) | `""` |
+| `agenta.secretTokenKey` | Key for the internal tokens of agent runs. Only the API and the two workers get it. Optional now, required in a later version. Use at least 32 characters and a value that no other key has | `""` |
 | `agenta.cryptKey` | Encryption key (**required**) | `""` |
 | `agenta.servicesInternalKey` | Shared secret proving the Services pod is the platform runtime, so a run can read write-only secret values (**required**) | `""` |
 | `agenta.runnerToken` | Shared secret between the agent runner and its caller (**required**) | `""` |
@@ -210,7 +231,9 @@ keys, if any of the three resolves to empty.
 
 To use an existing Kubernetes Secret instead of having the chart create one, set `secrets.existingSecret` to the name of your Secret. It must contain `AGENTA_AUTH_KEY`, `AGENTA_MAINTENANCE_KEY`, `AGENTA_CRYPT_KEY`, `AGENTA_SERVICES_INTERNAL_KEY`, `AGENTA_RUNNER_TOKEN`, and `POSTGRES_PASSWORD`, and `SUPERTOKENS_API_KEY` when you use the bundled SuperTokens core. `AGENTA_ADMIN_KEY` goes into a second Secret, named by `secrets.existingAdminKeySecret`, so that only the API reads it.
 
-If you use `secrets.existingSecret` or `secrets.existingAdminKeySecret`, restart the API pods after you rotate either key because the chart cannot read the contents of the Secret.
+Also add `AGENTA_SECRET_TOKEN_KEY` to the Secret that `secrets.existingSecret` names. This version works without it, and a later version requires it. The chart cannot see when you add the key, so restart the API and the two workers after you add or change it.
+
+If you use `secrets.existingSecret` or `secrets.existingAdminKeySecret`, restart the pods that read a key after you rotate it, because the chart cannot read the contents of the Secret. The API pods read both keys. The cron pod reads `AGENTA_MAINTENANCE_KEY`: until it restarts, the API refuses the scheduled jobs.
 
 `AGENTA_RUNNER_TOKEN` is the one exception. You can leave it out of the Secret if you point the runner at a Secret of its own with `agentRunner.auth.tokenSecretRef`.
 
@@ -263,12 +286,12 @@ In this section, `<fullname>` is the name that the chart gives its resources: th
 | Value | Purpose | Default |
 |-------|---------|---------|
 | `api.privatePort` | The private port of the API container and of the Service `<fullname>-api-private`. Must differ from `api.port`. | `8001` |
-| `networkPolicy.enabled` | Also renders a NetworkPolicy for the API pods: the public port stays open, and only the cron pods of the release reach the private port. | `false` |
+| `networkPolicy.enabled` | Renders NetworkPolicies for the pods of the release. For the API pods, only the cron pods of the release reach the private port, and the public port stays open until you set `networkPolicy.ingressControllerFrom`. See [Restrict connections between the pods](/self-host/deploy/kubernetes-production#lock-down-the-bundled-data-stores). | `false` |
 
 The chart keeps the private port away from the internet in three ways:
 
 - The Ingress never names the Service `<fullname>-api-private`.
-- The chart stores `agenta.adminKey` in a Secret of its own, `<fullname>-admin-key`, and only the API Deployment reads it. The other workloads of the chart do not get the admin key or the maintenance key. One exception: with `secrets.existingSecret` and the bundled PostgreSQL, the PostgreSQL pod mounts the shared Secret, which holds the maintenance key, unless you set `postgresql.auth.usePasswordFiles=false`.
+- The chart stores `agenta.adminKey` in a Secret of its own, `<fullname>-admin-key`, and only the API Deployment reads it. The cron Deployment gets the maintenance key, because the scheduled jobs call the private port with it. The other workloads of the chart get neither key. One exception: with `secrets.existingSecret` and the bundled PostgreSQL, the PostgreSQL pod mounts the shared Secret, which holds the maintenance key, unless you set `postgresql.auth.usePasswordFiles=false`.
 - The chart refuses to render with `AGENTA_API_PRIVATE_ROUTES_ON_PUBLIC_PORT_ENABLED` or `AGENTA_TEST_STACK_ENABLED` in `api.env` or `api.extraEnv`. These settings are for test stacks.
 
 To call an admin route, forward the private port to your machine and send the admin key:
@@ -446,6 +469,12 @@ The bundled PostgreSQL init scripts run only when the database volume is first c
 | `postgresql.enabled` | Enable bundled PostgreSQL | `true` |
 | `postgresql.auth.username` | Database user | `agenta` |
 | `postgresql.primary.persistence.size` | PVC size | `10Gi` |
+| `postgresql.primary.resourcesPreset` | CPU and memory of the database. `small` requests 500m CPU and 512Mi of memory, and limits at 750m and 768Mi | `small` |
+| `postgresql.primary.resources` | Your own requests and limits. They replace the preset | `{}` |
+
+The default fits a small install. For a larger one, set `postgresql.primary.resources`. When the
+database needs more memory than its limit, Kubernetes stops it (`OOMKilled`) and starts it again, and
+requests fail in the meantime.
 
 Set the password only once, under `postgres.password`. The chart writes it to a Secret named
 `<release>-pgauth` and points the Bitnami subchart at that Secret. `postgresql.auth.password` is
@@ -493,7 +522,7 @@ Each instance runs one pod and holds state, so losing the pod takes that compone
 too.
 
 :::caution
-By default both Redis instances run without authentication. In shared or multi-tenant clusters, set passwords for both instances or use Kubernetes NetworkPolicies to restrict access to the Agenta namespace.
+By default both Redis instances run without authentication. In shared or multi-tenant clusters, set passwords for both instances and set `networkPolicy.enabled: true`, which lets in only the pods of the release that use Redis. See [Restrict connections between the pods](/self-host/deploy/kubernetes-production#lock-down-the-bundled-data-stores).
 :::
 
 ### Alembic (Database Migrations)
@@ -596,8 +625,8 @@ You therefore do **not** need path rewriting in your ingress controller. This is
 work behind a managed load balancer such as the GKE Ingress, which cannot rewrite a path.
 
 An ingress controller that strips the prefix also works. After the strip the request arrives with no
-prefix, which both backends route as well. The two examples below are both valid configurations,
-not requirements.
+prefix, which both backends route as well. If you already use a Traefik `StripPrefix` Middleware for
+one or both prefixes, you can keep it.
 
 To publish the services backend under a different prefix, change three values together. The
 variable alone is not enough: the Ingress still routes `/services`, and the derived
@@ -617,26 +646,12 @@ services:
 
 Set `AGENTA_SERVICES_PATH_PREFIX` to an empty string to turn the strip off.
 
-**Traefik**: Use a `StripPrefix` Middleware via `extraObjects`:
+**Traefik**: Set the class. The default paths need no rewrite:
 
 ```yaml
 ingress:
   className: "traefik"
   host: "agenta.example.com"
-  annotations:
-    traefik.ingress.kubernetes.io/router.middlewares: agenta-strip-prefixes@kubernetescrd
-
-extraObjects:
-  - apiVersion: traefik.io/v1alpha1
-    kind: Middleware
-    metadata:
-      name: strip-prefixes
-      namespace: "{{ .Release.Namespace }}"
-    spec:
-      stripPrefix:
-        prefixes:
-          - /api
-          - /services
 ```
 
 **NGINX Ingress Controller**: Set the class. The default paths need no rewrite:
@@ -944,6 +959,7 @@ kubectl -n agenta logs -l app.kubernetes.io/component=api --prefix
 Common causes:
 - Public URLs incorrect: check `agenta.webUrl`, `agenta.apiUrl`, and `agenta.servicesUrl`
 - Redis not ready: check Redis pod status
+- `This container cannot reach the services container.` in the API or worker log: a NetworkPolicy blocks the API and worker pods, or `agenta.servicesInternalUrl` has a wrong value. See [Allow the API and the workers to reach the services pods](/self-host/deploy/kubernetes-production#allow-api-to-services)
 
 ### The API URL must include `/api`
 
@@ -971,8 +987,8 @@ Route all three through a single public origin using path-based routing:
 
 ```
 https://agenta.example.com            -> web app (redirects to /m)
-https://agenta.example.com/api        -> API (with prefix stripping)
-https://agenta.example.com/services   -> services (with prefix stripping)
+https://agenta.example.com/api        -> API
+https://agenta.example.com/services   -> services
 ```
 
 You can do this with the built-in Ingress resource or with an external reverse proxy (Traefik, NGINX, Caddy, etc.).

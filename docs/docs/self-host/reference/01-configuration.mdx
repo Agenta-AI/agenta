@@ -53,12 +53,17 @@ API reads it.
 | `AGENTA_WEB_URL` | `agenta.web_url` | `agenta.webUrl` |
 | `AGENTA_APP_ORIGINS` | `agenta.app_origins` | n/a |
 | `AGENTA_SERVICES_URL` | `agenta.services_url` | `agenta.servicesUrl` |
+| `AGENTA_SERVICES_INTERNAL_URL` | `agenta.services_internal_url` | `agenta.servicesInternalUrl` |
 | `AGENTA_API_URL` | `agenta.api_url` | `agenta.apiUrl` |
 | `AGENTA_API_INTERNAL_URL` | `agenta.api_internal_url` | `agenta.apiInternalUrl` |
 | `AGENTA_AUTH_KEY` | `agenta.auth_key` | `agenta.authKey` |
 | `AGENTA_ADMIN_KEY` | `agenta.admin_key` | `agenta.adminKey` |
 | `AGENTA_MAINTENANCE_KEY` | `agenta.maintenance_key` | `agenta.maintenanceKey` |
+| `AGENTA_SECRET_TOKEN_KEY` | `agenta.secret_token_key` | `agenta.secretTokenKey` |
 | `AGENTA_CRYPT_KEY` | `agenta.crypt_key` | `agenta.cryptKey` |
+| `AGENTA_SECRETS_KMS_KEY_NAME` | `agenta.secrets_kms_key_name` | `agenta.secretsKmsKeyName` |
+| `AGENTA_SECRETS_LOCAL_KEY_ALLOWED` | `agenta.secrets_local_key_allowed` | `agenta.secretsLocalKeyAllowed` |
+| `AGENTA_CRYPT_KEY_FORMER` | `agenta.crypt_key_former` | n/a (read only by [a command](#secret-data-keys-command)) |
 | `AGENTA_SERVICES_INTERNAL_KEY` | `agenta.services_internal_key` | `agenta.servicesInternalKey` |
 | `AGENTA_RUNNER_TOKEN` | n/a (read by the runner and its caller) | `agenta.runnerToken` |
 
@@ -90,6 +95,13 @@ for each (for example with `openssl rand -hex 32`). The API and workers refuse t
 
 `AGENTA_ADMIN_KEY` and `AGENTA_MAINTENANCE_KEY` are the two keys of the API's private port. They are
 required too. See [the private port](#the-private-port).
+
+`AGENTA_SECRET_TOKEN_KEY` is the key for the short-lived internal tokens that agent runs use to
+call the API. It is optional in this version, and a later version requires it. Set it now: then runs
+in progress continue when you upgrade to that version. Create it with `openssl rand -hex 32`. Only
+the API and the two workers get it. They refuse to start when the value is `replace-me`, starts or
+ends with white space, has fewer than 32 characters, or is the value of another Agenta key. The key
+does not open the admin routes.
 
 `AGENTA_APP_ORIGINS` lists every other address your deployment's app answers on, comma separated.
 Set it only when there is more than one. A deployment reachable at a single address needs nothing
@@ -128,6 +140,70 @@ There is no fallback to `AGENTA_AUTH_KEY`. The API logs a warning at start while
 still `replace-me`. The services container uses the key when `AGENTA_SERVICES_FORWARD_USER_RUNS` is
 `false`. It is never sent to the runner or into a sandbox.
 
+### Encryption of stored secrets {#stored-secrets}
+
+Agenta encrypts the secrets it stores, such as LLM provider keys. A stored secret has one of two
+formats:
+
+- **Old format:** `AGENTA_CRYPT_KEY` encrypts the secret directly.
+- **New format:** the data key of the organization encrypts the secret, and a master key encrypts the
+  data key. An organization gets its first data key from [the command](#secret-data-keys-command)
+  below. With KMS, an organization without a data key also gets one with the next secret that somebody
+  adds or changes. While `AGENTA_SECRETS_LOCAL_KEY_ALLOWED` is `true`, this starts only after the
+  command has created the first data key that KMS protects.
+
+| Env var | Default | Description |
+|---|---|---|
+| `AGENTA_SECRETS_KMS_KEY_NAME` | unset | The Google Cloud KMS key to use as the master key, as `projects/<project>/locations/<location>/keyRings/<ring>/cryptoKeys/<key>`. When it is unset, the master key is derived from `AGENTA_CRYPT_KEY`. |
+| `AGENTA_SECRETS_LOCAL_KEY_ALLOWED` | `false` | With KMS, `true` also accepts secrets that depend on `AGENTA_CRYPT_KEY`. Set it only while secrets move to or from KMS. |
+
+The API, both workers and the migration job need the same values. They do not start when the values do
+not fit the stored secrets, for example when KMS protects the secrets and
+`AGENTA_SECRETS_KMS_KEY_NAME` is unset. For the steps, see
+[Encrypt stored secrets with Google Cloud KMS](/self-host/deploy/encrypt-secrets-with-kms).
+
+#### The `secret_data_keys` command {#secret-data-keys-command}
+
+`python -m entrypoints.secret_data_keys` replaces the data keys of organizations and encrypts their
+secrets again. It is part of the API image and needs the settings of the migration job.
+[Run the command](/self-host/deploy/encrypt-secrets-with-kms#run-the-command) shows how to start it with
+Docker Compose and Kubernetes.
+
+| Command | Description |
+|---|---|
+| `status` | Counts the stored secrets for each format and each master key, and how many secrets in the old format are readable. Changes nothing. |
+| `replace` | Gives each organization a new data key and encrypts its secrets with it, also when the organization has a data key already. |
+| `restore-old-format` | Encrypts the secrets with `AGENTA_CRYPT_KEY` again and deletes the data keys. It does not run while `AGENTA_SECRETS_KMS_KEY_NAME` is set. |
+
+| Option | Description |
+|---|---|
+| `--organization <id>` | For `replace` and `restore-old-format`. Only this organization. Default: all. |
+| `--master-key local` | For `replace`. Use the master key from `AGENTA_CRYPT_KEY` although KMS is set. Needs `AGENTA_SECRETS_LOCAL_KEY_ALLOWED=true`. |
+
+- Each organization changes in one transaction. Before it is saved, the command opens every secret and
+  compares it with the value it read. If one differs, nothing changes for this organization.
+- The API and the workers can run at the same time. You can run the command again at any time, also
+  after an interrupted run.
+- The output has counts and ids, and no secret. The exit code is `1` when an organization is not finished.
+- A secret in the old format that no known `AGENTA_CRYPT_KEY` opens stays as it is, and the command
+  prints its id. If no secret of an organization opens, the organization does not change.
+- A secret in the new format that does not open stops the move of its organization. Delete this secret
+  in Agenta, run the command again, and enter the secret again. During a change of `AGENTA_CRYPT_KEY`,
+  follow [these steps](/self-host/upgrade-and-migrate/replace-crypt-key#troubleshooting) instead.
+- With KMS and without `AGENTA_SECRETS_LOCAL_KEY_ALLOWED=true`, each secret in the old format stops the
+  move of its organization. Run `status` first. It works without this setting as
+  soon as KMS protects a data key. Find out where the secrets come from. Set it to `true` only to move
+  secrets that you expect, and remove it after the move.
+- To read or write the old format, the command sends `AGENTA_CRYPT_KEY` to PostgreSQL. It first turns off
+  the logging of statement parameters for its own transaction, which needs a database superuser. If the
+  database user cannot do this and the server logs parameters, the command stops. The organizations
+  before this point are saved. Turn off this logging on the server, for example
+  `log_min_duration_statement`, and run the command again. If a proxy in front of the database records
+  statement parameters, connect to the database directly.
+- `replace` does not change `AGENTA_CRYPT_KEY`. After you change that value, give the command the former
+  one in `AGENTA_CRYPT_KEY_FORMER`. See
+  [Replace the encryption key](/self-host/upgrade-and-migrate/replace-crypt-key).
+
 ## Agenta access
 
 The first four variables (allowed/blocked domains and emails, allowed owner
@@ -159,7 +235,10 @@ that append to `X-Forwarded-For`, so the API reads the IP those proxies saw and 
 client adds itself. When it is set, the access log uses the same rule for `client_ip`. The bundled Traefik and nginx setups need `1`. When it is unset, the API
 uses the first `X-Forwarded-For` entry, which a client can set. The API reads `CF-Connecting-IP`
 only when `AGENTA_ACCESS_TRUST_CLOUDFLARE_IP` is `true`. Turn it on only when Cloudflare proxies
-every request to the API.
+every request to the API. This is not the case when `AGENTA_API_INTERNAL_URL` is set, as it is by
+default in Docker Compose and in the Helm chart: a run that a user starts then goes from services to the API inside
+the deployment, and not through Cloudflare. In that case, turn the setting on only when Cloudflare also
+proxies the public services address.
 
 `AGENTA_ACCESS_PERSONAL_ACCOUNTS_ENABLED` defaults to `true`. People can then store their own
 accounts (custom secrets, Composio connections, MCP sign-ins), and an agent's `user` items use
@@ -318,9 +397,10 @@ docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml --env-file ho
 ```
 
 The private port exists where the API starts with two `--bind` arguments: the Compose files that
-run released images, and the Helm chart. The development Compose files and Railway start the API
+run released images, the Helm chart, and Railway. The development Compose files start the API
 with one port. The private port is only as safe as the places that hold its keys: keep
-`AGENTA_ADMIN_KEY` in the API and in your password manager, and nowhere else. In Docker Compose,
+`AGENTA_ADMIN_KEY` in the API and in your password manager, and nowhere else. Only the API and the
+cron container get `AGENTA_MAINTENANCE_KEY`. In Docker Compose,
 and in a Kubernetes cluster without an enforced NetworkPolicy, every container on the internal
 network can connect to the private port, so there the keys are the only gate.
 
@@ -329,8 +409,13 @@ The API refuses to start while `AGENTA_ADMIN_KEY` or `AGENTA_MAINTENANCE_KEY` is
 `AGENTA_AUTH_KEY`, `AGENTA_CRYPT_KEY`, `AGENTA_SERVICES_INTERNAL_KEY` or `AGENTA_RUNNER_TOKEN`.
 Create each value with `openssl rand -hex 32`.
 
+The scheduled jobs call the private port. The cron container gets the port's address in
+`AGENTA_API_PRIVATE_URL` (default `http://api:8001`) and sends `AGENTA_MAINTENANCE_KEY`. The Compose
+files and the Helm chart set both. The cron container does not get `AGENTA_AUTH_KEY`.
+
 In this release the public port still serves the `/admin/` routes for a caller that sends
-`AGENTA_AUTH_KEY`, as before. The scheduled jobs use that path. A later release removes it.
+`AGENTA_AUTH_KEY`, as before. Nothing in Agenta uses that path any more. A later release removes it,
+so move your own scripts to the private port and `AGENTA_ADMIN_KEY` now.
 
 On an isolated test stack, set both `AGENTA_TEST_STACK_ENABLED=true` and
 `AGENTA_API_PRIVATE_ROUTES_ON_PUBLIC_PORT_ENABLED=true` to serve the private routes
@@ -564,12 +649,27 @@ sends the run to the API route `POST /api/services/invoke/...`, and the API chec
 starts the run. With `false`, it checks the user with the API and runs the request itself. The
 container reads the value once, at start, so recreate it after a change.
 
-With `true`, the API container must reach the address in `AGENTA_SERVICES_URL`. If it cannot, for
-example because the published port listens only on `127.0.0.1`, a firewall blocks the container, or
-the API does not trust the TLS certificate, user runs fail with `Services unavailable.` or
-`Services request timed out.`, and the API log has a line with
-`The API cannot reach AGENTA_SERVICES_URL`. Make the address reachable from the API container, or
-set `AGENTA_SERVICES_FORWARD_USER_RUNS=false`.
+`AGENTA_SERVICES_INTERNAL_URL` is the address at which the API and the two workers call the services
+container. They use it to start runs and to deliver approval answers and queued messages. Browsers
+and SDK clients keep using `AGENTA_SERVICES_URL`.
+
+- **Default.** The Docker Compose files set `http://services:8080`. The Helm chart sets the address
+  of its services Service, `http://<fullname>-services:<port>`, and sets nothing when
+  `services.enabled` is `false`. The Railway scripts set the private address of the services service.
+- **Allowed values.** An `http` or `https` URL with a host, an optional port and an optional path.
+  It cannot contain a user name, a password, a query or a fragment. The API and the workers do not
+  start with any other value.
+- **Unset, or equal to `AGENTA_SERVICES_URL`.** The API and the workers call the public address.
+  Because the Compose files and the chart fill in an empty value, set the variable to the same value
+  as `AGENTA_SERVICES_URL` to get this behavior there.
+- **Outbound proxy.** Calls to the internal address do not go through a proxy set with `HTTP_PROXY`,
+  `HTTPS_PROXY` or `ALL_PROXY`.
+
+If the API or a worker cannot open a connection to the services container, runs fail. A run that a
+user starts shows `Services unavailable.` or `Services request timed out.`. The log of the API or the
+worker has a line with `This container cannot reach the services container.` and the host and port
+that it called. See
+[Private networks and access gateways](/self-host/reference/networking#private-networks-and-access-gateways).
 
 `AGENTA_SERVICES_PATH_PREFIX` is the public path prefix the services backend strips from an inbound
 request. The default is `/services`. The backend strips it in a loop, so a request arrives correctly
@@ -706,7 +806,7 @@ same runner HTTP surface, not routed through Services, so both containers need b
 
 | Variable | Role | Read by | Default | Secret | Helm |
 |---|---|---|---|---|---|
-| `AGENTA_RUNNER_INTERNAL_URL` | Runner locator | Services API and the platform API (both caller-side) | Compose: `http://runner:8765` on both callers (the `gh.local` and `gh.ssl` files set it on `api` from v0.115.3) | no | `agentRunner.externalUrl`, else derived from `agentRunner.enabled` |
+| `AGENTA_RUNNER_INTERNAL_URL` | Runner locator | Services API and the platform API (both caller-side) | Compose: `http://runner:8765` on both callers (the `gh.local` and `gh.ssl` files set it on `api` from v0.115.3). Services, the API and the workers connect to the runner directly and never through `HTTP_PROXY`, `HTTPS_PROXY` or `ALL_PROXY` | no | `agentRunner.externalUrl`, else derived from `agentRunner.enabled` |
 | `AGENTA_RUNNER_TOKEN` | Shared request credential | Services and the platform API send it; runner verifies it | **Required — no default** | yes | `agenta.runnerToken`, or `agentRunner.auth.tokenSecretRef` to source it from your own Secret |
 | `AGENTA_RUNNER_TIMEOUT_SECONDS` | Idle timeout the caller allows on the run request | Services API and SDK (caller-side) | `1980` | no | n/a |
 
@@ -781,14 +881,14 @@ Read by the `runner` service. Required only when `daytona` is enabled.
 | `AGENTA_RUNNER_DAYTONA_API_KEY` | Provisioning credential | Unset | yes | `agentRunner.providers.daytona.apiKeySecretRef` |
 | `AGENTA_RUNNER_DAYTONA_API_URL` | Daytona API locator | Unset | no | `...daytona.apiUrl` |
 | `AGENTA_RUNNER_DAYTONA_TARGET` | Region or target | Unset | no | `...daytona.target` |
-| `AGENTA_RUNNER_DAYTONA_SNAPSHOT` | Snapshot to start from | Runner's pinned `agenta-agent-sandbox-v8` | no | `...daytona.snapshot` |
+| `AGENTA_RUNNER_DAYTONA_SNAPSHOT` | Snapshot to start from | Runner's pinned `agenta-agent-sandbox-v10` | no | `...daytona.snapshot` |
 | `AGENTA_RUNNER_DAYTONA_IMAGE` | Image to start from | Unset | no | `...daytona.image` |
 | `AGENTA_RUNNER_DAYTONA_AUTOSTOP_MINUTES` | Idle minutes before stop | `15` | no | `...daytona.autostopMinutes` |
 | `AGENTA_RUNNER_DAYTONA_AUTODELETE_MINUTES` | Idle minutes before delete | `30` | no | `...daytona.autodeleteMinutes` |
 | `AGENTA_RUNNER_DAYTONA_OPAQUE_SECRETS` | Set to `off` to stop hiding API keys from the sandbox | Unset (hiding is on) | no | `...daytona.opaqueSecrets` |
 
 When neither `AGENTA_RUNNER_DAYTONA_SNAPSHOT` nor `AGENTA_RUNNER_DAYTONA_IMAGE` is set, the runner
-starts from its pinned default snapshot `agenta-agent-sandbox-v8`. The two variables are mutually
+starts from its pinned default snapshot `agenta-agent-sandbox-v10`. The two variables are mutually
 exclusive. The autostop and autodelete values must be positive integers. See
 [Run agents in a cloud sandbox (Daytona)](/self-host/agents/daytona) for the setup flow,
 and [Customize the agent runtime](/self-host/agents/customize-the-agent-runtime) for the
@@ -1103,15 +1203,15 @@ logged.
 
 ```text
 runner providers enabled=[local,daytona,inprocess] default=local
-runner daytona target=eu artifact=snapshot:agenta-agent-sandbox-v8
-runner inprocess sandbox_start=on-first-tool-call artifact=snapshot:agenta-agent-sandbox-v8 max_running_sandboxes=40 max_sessions=200
+runner daytona target=eu artifact=snapshot:agenta-agent-sandbox-v10
+runner inprocess sandbox_start=on-first-tool-call artifact=snapshot:agenta-agent-sandbox-v10 max_running_sandboxes=40 max_sessions=200
 ```
 
 The first line always prints and shows the effective list: `local,daytona` in the variable prints as
 `local,daytona,inprocess`. The second line appears only when `daytona` is enabled. The third
 line appears only when `inprocess` is enabled. `target`
 reads `default` when `AGENTA_RUNNER_DAYTONA_TARGET` is unset, and `artifact` reads
-`snapshot:agenta-agent-sandbox-v8` (the pinned default), `snapshot:<name>`, or `image:<name>`
+`snapshot:agenta-agent-sandbox-v10` (the pinned default), `snapshot:<name>`, or `image:<name>`
 depending on what is set.
 
 ### Troubleshooting

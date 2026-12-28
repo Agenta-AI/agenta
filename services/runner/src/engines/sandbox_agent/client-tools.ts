@@ -14,6 +14,7 @@
  * ladder), the single `client_tool` payload shape, the pause bookkeeping, and the
  * ACP-tool-call correlation live in ONE place instead of being re-derived per path.
  */
+import { acpToolName } from "../../acp-tool-name.ts";
 import type { AgentEvent, RenderHint } from "../../protocol.ts";
 import type { GateDescriptor } from "../../permission-plan.ts";
 import { approvedCallKey, type Responder } from "../../responder.ts";
@@ -70,8 +71,9 @@ export function relayWritesPausedAnswer(
  * tool-call id Claude surfaced on the event stream, so the paused `client_tool` interaction
  * attaches to Claude's actual tool-call bubble (and `markPausedToolCall` suppresses that
  * bubble's late teardown frames, the F-024 lineage). Populated from `session.onEvent`
- * `tool_call` updates. Claude's ACP adapter titles an internal-MCP tool
- * `mcp__agenta-tools__<name>` while `lookup()` is called with the bare spec name, so `record()`
+ * `tool_call` updates. Claude's ACP adapter names an internal-MCP tool
+ * `mcp__agenta-tools__<name>` in `_meta.claudeCode.toolName` (its `title` is display text,
+ * `agenta-tools: <name>`) while `lookup()` is called with the bare spec name, so `record()`
  * strips that prefix and indexes under the bare name. A `lookup()` match CONSUMES the id
  * (per-key FIFO): a duplicate identical call correlates to its OWN recorded id, never re-homing
  * a first, already-settled call's id. Best-effort; the MCP-minted id / name+args is the
@@ -93,7 +95,7 @@ export interface ToolCallCorrelationIndex {
 
 /**
  * Strip the harness's MCP tool prefix (`mcp__<server>__` for Claude or `mcp.<server>.` for
- * Codex) so an ACP title indexes under the bare spec name `lookup()` receives. Each match ends
+ * Codex) so an ACP tool name indexes under the bare spec name `lookup()` receives. Each match ends
  * at the first separator after the server name, so separators in the tool name survive intact.
  * The `agenta-tools` server name contains neither separator.
  *
@@ -174,13 +176,14 @@ export function createToolCallCorrelationIndex(): ToolCallCorrelationIndex {
           : undefined;
       // Each ACP call is recorded once (a re-sent frame for the same id must not enqueue twice).
       if (!toolCallId || byId.has(toolCallId)) return;
-      // The name comes from the ACP `title` only. ACP `kind` is a CATEGORY (read/fetch/execute/
-      // other), not a name — indexing under it could mis-correlate unrelated calls.
-      const name =
-        typeof u.title === "string" && u.title
-          ? bareToolName(u.title)
-          : undefined;
-      if (!name) return;
+      // The harness's own tool name when the frame carries one, else the ACP `title`. ACP `kind`
+      // is a CATEGORY (read/fetch/execute/other), not a name — indexing under it could
+      // mis-correlate unrelated calls.
+      const rawName =
+        acpToolName(u) ??
+        (typeof u.title === "string" && u.title ? u.title : undefined);
+      if (!rawName) return;
+      const name = bareToolName(rawName);
       const entry: Entry = { id: toolCallId, consumed: false };
       byId.set(toolCallId, entry);
       const argsKey = approvedCallKey(name, u.rawInput);

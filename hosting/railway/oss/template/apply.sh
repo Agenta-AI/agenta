@@ -453,15 +453,15 @@ apply_missing_vars() {
     local sid="${LIVE_SID[$svc]}" name vars_json='{}' count=0
     while IFS= read -r name; do
         resolve_variable_value_into "$svc" "$name"
-        vars_json="$(jq -c --arg k "$name" --arg v "$RESOLVED_VALUE" '. + {($k): $v}' <<<"$vars_json")"
+        vars_json="$(jq -sc add <<<"$vars_json $(rw_vars_to_json "$name=$RESOLVED_VALUE")")"
         count=$((count + 1))
     done < <(grep -E "^DRIFT var-missing service=$svc " "$DRIFT_FILE" | sed -E 's/.* name=//' || true)
     [ "$count" -gt 0 ] || return 0
     printf 'upserting %d variable(s) on %s\n' "$count" "$svc"
     rw_graphql \
         'mutation($in: VariableCollectionUpsertInput!) { variableCollectionUpsert(input: $in) }' \
-        "$(jq -nc --arg p "$PROJECT_ID" --arg e "$ENV_ID" --arg s "$sid" --argjson vars "$vars_json" \
-            '{in: {projectId: $p, environmentId: $e, serviceId: $s, skipDeploys: true, replace: false, variables: $vars}}')" \
+        "$(jq -c --arg p "$PROJECT_ID" --arg e "$ENV_ID" --arg s "$sid" \
+            '{in: {projectId: $p, environmentId: $e, serviceId: $s, skipDeploys: true, replace: false, variables: .}}' <<<"$vars_json")" \
         >/dev/null
 }
 

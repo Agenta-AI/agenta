@@ -266,15 +266,4 @@ export {
     type UseCollapseToggleReturn,
 } from "./buttons"
 export {HeightCollapse} from "../../layout/HeightCollapse"
-export {
-    ChatActionIconButton,
-    ChatBubble,
-    ChatBubbleAvatar,
-    ChatJumpToLatest,
-    ChatTypingDots,
-    turnRowClass,
-    turnToolbarClass,
-    turnToolbarRevealClass,
-    userBubbleContentClass,
-    type ChatBubbleProps,
-} from "./chat"
+export {ChatActionIconButton, ChatBubbleAvatar} from "./chat"

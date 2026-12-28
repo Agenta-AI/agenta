@@ -33,6 +33,7 @@ from agenta.sdk.engines.running.handlers import (
     remote_forward_v0,
 )
 from agenta.sdk.litellm.refusals import caller_fields
+from agenta.sdk.utils.http_clients import async_api_http_client
 from agenta.sdk.utils.logging import get_module_logger
 from agenta.sdk.utils.header_masking import (
     MaskedHeaderValueError,
@@ -452,7 +453,7 @@ async def resolve_references_with_info(
             retrieve_url = f"{api_url}/workflows/revisions/retrieve"
             response_key = "workflow_revision"
 
-        async with httpx.AsyncClient() as client:
+        async with async_api_http_client(api_url) as client:
             response = await client.post(
                 retrieve_url,
                 headers=headers,
@@ -597,7 +598,7 @@ async def resolve_embeds(
         if credentials:
             headers["Authorization"] = credentials
 
-        async with httpx.AsyncClient() as client:
+        async with async_api_http_client(api_url) as client:
             response = await client.post(
                 f"{api_url}/workflows/revisions/resolve",
                 headers=headers,

@@ -68,20 +68,13 @@ class _RecordingClient:
         )
 
 
-class _AuthHttpxProxy:
-    """Module proxy so patching auth_middleware.httpx does not mutate global httpx."""
-
-    AsyncClient = _RecordingClient
-
-    def __getattr__(self, name: str) -> Any:
-        return getattr(httpx, name)
-
-
 @pytest.fixture(name="exchange")
 def _exchange(monkeypatch):
     monkeypatch.setattr(auth_middleware, "_AUTH_ENABLED", True)
     monkeypatch.setattr(auth_middleware, "_CACHE_ENABLED", False)
-    monkeypatch.setattr(auth_middleware, "httpx", _AuthHttpxProxy())
+    monkeypatch.setattr(
+        auth_middleware, "async_api_http_client", lambda _url: _RecordingClient()
+    )
     _RecordingClient.last_headers = None
     return _RecordingClient
 
@@ -315,7 +308,7 @@ async def test_services_entrypoint_forwards_root_and_v0_invoke(
     monkeypatch.setattr(
         routing_module,
         "_default_forward_client_factory",
-        lambda: bridge,
+        lambda _url: bridge,
     )
 
     local_calls: List[str] = []
@@ -447,7 +440,7 @@ async def test_services_mock_probe_forwards_and_runs_without_provider_call(
     monkeypatch.setattr(
         routing_module,
         "_default_forward_client_factory",
-        lambda: _ForwardBridge(_api_hop),
+        lambda _url: _ForwardBridge(_api_hop),
     )
 
     async with REAL_ASYNC_CLIENT(
@@ -650,7 +643,7 @@ def _prepare_forwarded_stream_asgi(
     monkeypatch.setattr(
         routing_module,
         "_default_forward_client_factory",
-        lambda: bridge,
+        lambda _url: bridge,
     )
 
     body_sent = False

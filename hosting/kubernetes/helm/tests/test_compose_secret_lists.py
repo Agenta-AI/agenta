@@ -13,8 +13,10 @@ fails when:
   and its list does not have the password key of that string;
 - a container loads the env file whole with env_file;
 - a compose service has no row in WORKLOADS, so a new container cannot skip the rule;
+- a container that calls the runner or the services container has no default address for it;
 - the api container does not get a setting that api/oss/src/utils/env.py reads, apart from the
-  model provider keys, which only services gets;
+  model provider keys, which only services gets, and the former crypt key;
+- a container gets the former crypt key, which only one run of a command may have;
 - API code reads a model provider key;
 - the web-mobile container does not get a setting that web/entrypoint.sh reads.
 
@@ -40,15 +42,22 @@ WEB_ENTRYPOINT = REPO / "web" / "entrypoint.sh"
 sys.path.insert(0, str(TESTS_DIR))
 from test_secret_lists import EXPECTED, PROVIDER_KEYS  # noqa: E402
 
+# An operator gives this key to one run of entrypoints/secret_data_keys.py. No list has it, so
+# no service may get it.
+COMMAND_ONLY = {"AGENTA_CRYPT_KEY_FORMER"}
 # The keys of the platform Secret: every key templates/secrets.yaml writes, plus the runner's
 # Daytona key, which Compose reads from the env file.
-KEYS = set(
-    re.findall(
-        r"^\s+([A-Z][A-Z0-9_]+):",
-        (CHART_DIR / "templates" / "secrets.yaml").read_text(),
-        re.M,
+KEYS = (
+    set(
+        re.findall(
+            r"^\s+([A-Z][A-Z0-9_]+):",
+            (CHART_DIR / "templates" / "secrets.yaml").read_text(),
+            re.M,
+        )
     )
-) | {"AGENTA_RUNNER_DAYTONA_API_KEY"}
+    | {"AGENTA_RUNNER_DAYTONA_API_KEY"}
+    | COMMAND_ONLY
+)
 # Sign-in secrets that the chart takes from the secrets.oauth map. Compose reads them from the
 # env file, so a list stands for them when it has "secrets.oauth".
 OAUTH_MAP = re.compile(r"_OAUTH_CLIENT_SECRET$")
@@ -104,9 +113,9 @@ WORKLOADS: dict[str, set[str]] = {
 REQUIRED_NAMES = {"supertokens": {"API_KEYS"}, "cron": {"AGENTA_HEARTBEAT_FILE"}}
 # The cron jobs read three settings. DOCKER_NETWORK_MODE is a setting of the Compose files.
 CRON_NAMES = {
-    "AGENTA_API_INTERNAL_URL",
-    "AGENTA_AUTH_KEY",
+    "AGENTA_API_PRIVATE_URL",
     "AGENTA_HEARTBEAT_FILE",
+    "AGENTA_MAINTENANCE_KEY",
     "DOCKER_NETWORK_MODE",
 }
 # Quoted names in env.py that are not settings from the env file: log level words, and two
@@ -216,7 +225,7 @@ def isolation_errors(name: str, fields: dict, folder: Path) -> list[str]:
     return errors
 
 
-def has_runner_default(value: str | None) -> bool:
+def has_address_default(value: str | None) -> bool:
     # Follow nested Compose defaults with all variables unset.
     while value and (match := re.fullmatch(r"\$\{\w+:-(.*)\}", value)):
         value = match[1]
@@ -283,10 +292,16 @@ def check_file(path: Path) -> list[str]:
                 f"{rel}: {name} {error}"
                 for error in isolation_errors(name, fields, path.parent)
             )
-        if name in {"worker-streams", "worker-queues"} and not has_runner_default(
+        if name in {"worker-streams", "worker-queues"} and not has_address_default(
             service["environment"].get("AGENTA_RUNNER_INTERNAL_URL")
         ):
             failures.append(f"{rel}: {name} lacks a runner address default")
+        if name in {"api", "worker-streams", "worker-queues"} and not (
+            has_address_default(
+                service["environment"].get("AGENTA_SERVICES_INTERNAL_URL")
+            )
+        ):
+            failures.append(f"{rel}: {name} lacks a services address default")
         if service["env_file"]:
             failures.append(f"{rel}: {name} loads the env file whole (env_file)")
         # ${...} in command, entrypoint, healthcheck, labels, build args and the other fields.
@@ -319,7 +334,10 @@ def check_file(path: Path) -> list[str]:
                 re.findall(r"[\"']([A-Z][A-Z0-9_]{2,})[\"']", ENV_PY.read_text())
             )
             failures += missing_names(
-                rel, name, env_py - NOT_FROM_ENV_FILE - PROVIDER_KEYS, service
+                rel,
+                name,
+                env_py - NOT_FROM_ENV_FILE - PROVIDER_KEYS - COMMAND_ONLY,
+                service,
             )
         if name == "web-mobile":
             failures += missing_names(rel, name, entrypoint_inputs(), service)
@@ -355,6 +373,7 @@ def self_check() -> list[str]:
                 "pid": "host",
             },
             "supertokens": {"environment": {"POSTGRESQL_HOST": "postgres"}},
+            "alembic": {"environment": ["X=${AGENTA_CRYPT_KEY_FORMER:-}"]},
             "cron": {
                 "environment": [
                     "AGENTA_CRYPT_KEY",
@@ -373,7 +392,7 @@ def self_check() -> list[str]:
                 "command": "run --key ${AGENTA_AUTH_KEY}",
                 "volumes": [{"source": "..", "target": "/hosting"}],
             },
-            "api": {"environment": ["OPENAI_API_KEY"]},
+            "api": {"environment": ["OPENAI_API_KEY", "AGENTA_CRYPT_KEY_FORMER"]},
             "web-mobile": {
                 "env_file": ["./.env"],
                 "environment": ["AGENTA_CRYPT_KEY", "SENDGRID_API_KEY"],
@@ -403,12 +422,17 @@ def self_check() -> list[str]:
         "worker-streams mounts the Docker socket",
         "worker-streams lacks a runner address default",
         "worker-queues lacks a runner address default",
+        "api lacks a services address default",
+        "worker-streams lacks a services address default",
+        "worker-queues lacks a services address default",
         "worker-streams loads the env file whole",
         "worker-streams.COMPOSIO_API_KEY reads COMPOSIO_API_KEY",
         "postgres.(other fields) reads AGENTA_AUTH_KEY, not on its list",
         "worker-streams.(other fields) reads AGENTA_SERVICES_INTERNAL_KEY, not on its list",
         "supertokens does not pass API_KEYS",
         "api.OPENAI_API_KEY reads OPENAI_API_KEY, not on its list",
+        "api.AGENTA_CRYPT_KEY_FORMER reads AGENTA_CRYPT_KEY_FORMER, not on its list",
+        "alembic.X reads AGENTA_CRYPT_KEY_FORMER, not on its list",
         "web-mobile loads the env file whole",
         "web-mobile.AGENTA_CRYPT_KEY reads AGENTA_CRYPT_KEY, not on its list",
         "uses top-level secrets",

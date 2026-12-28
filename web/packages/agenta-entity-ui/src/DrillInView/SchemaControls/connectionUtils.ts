@@ -35,6 +35,8 @@ import type {
     ModelCatalogEntry,
 } from "@agenta/entities/workflow"
 
+import {taglineFromFacts} from "./modelTagline"
+
 export type {HarnessCapabilities, HarnessCapabilitiesMap, ModelCatalogEntry}
 
 /**
@@ -377,11 +379,11 @@ export function buildModelOptionGroups(
  * entry normalizes against ITS OWN provider, which is the same rule `curatedModelName` applies on
  * the completion side.
  */
-export function modelLabel(
+function catalogEntry(
     capabilities: HarnessCapabilitiesMap | null | undefined,
     harness: string | null | undefined,
     modelId: string | null | undefined,
-): string | null {
+): ModelCatalogEntry | null {
     if (!modelId) return null
     const catalog = capsFor(capabilities, harness)?.model_catalog
     if (!catalog) return null
@@ -397,8 +399,31 @@ export function modelLabel(
 
     // An exact hit wins over a normalized one, so a catalog that lists both spellings is not
     // decided by array order.
-    const hit = catalog.find((entry) => entry.id === modelId) ?? catalog.find(matches)
+    return catalog.find((entry) => entry.id === modelId) ?? catalog.find(matches) ?? null
+}
+
+export function modelLabel(
+    capabilities: HarnessCapabilitiesMap | null | undefined,
+    harness: string | null | undefined,
+    modelId: string | null | undefined,
+): string | null {
+    const hit = catalogEntry(capabilities, harness, modelId)
     return hit?.label ?? hit?.name ?? null
+}
+
+/** The catalog's short and full summaries of a model; with no curated tagline, one from its facts. */
+export function modelSummary(
+    capabilities: HarnessCapabilitiesMap | null | undefined,
+    harness: string | null | undefined,
+    modelId: string | null | undefined,
+): {tagline: string | null; description: string | null} {
+    if (!modelId) return {tagline: null, description: null}
+    const bare = bareConnectionModelId(modelId)
+    const hit =
+        catalogEntry(capabilities, harness, modelId) ??
+        (bare === modelId ? null : catalogEntry(capabilities, harness, bare))
+    if (!hit) return {tagline: null, description: null}
+    return {tagline: hit.tagline || taglineFromFacts(hit), description: hit.description || null}
 }
 
 /**

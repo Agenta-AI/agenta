@@ -35,6 +35,7 @@ export const useTriggerSchedules = () => {
         schedules,
         count: query.data?.count ?? 0,
         isLoading: query.isPending,
+        isFetching: query.isFetching,
         error: query.error,
         refetch: query.refetch,
     }

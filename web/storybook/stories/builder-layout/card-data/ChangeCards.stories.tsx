@@ -1,4 +1,3 @@
-import {ApprovalCard} from "@agenta/chat/components"
 import type {PendingApproval} from "@agenta/chat/model"
 import type {Meta, StoryObj} from "@storybook/nextjs"
 
@@ -15,18 +14,12 @@ import {
     REMOVE_INTEGRATION,
     SEVERAL_CHANGES,
 } from "../../../fixtures/builderLayout/card-data"
+import {ApprovalDockDemo} from "../../dock/ApprovalDockDemo"
 
-/**
- * The change cards of canvas C01 (task 25.1, 25.2): the header with the change's path, the four
- * detail forms, the warning lines, and the footer "Saves as v5" with Deny and Approve.
- */
+/** Builder agent changes in the approval dock: the rows, the diff forms and the risk lines. */
 const ChangeCardDemo = ({approval}: {approval: PendingApproval}) => (
-    <div data-testid="change-card" className="w-[440px] bg-background p-4">
-        <ApprovalCard
-            approvals={[approval]}
-            onRespond={() => undefined}
-            onApproveAll={() => undefined}
-        />
+    <div data-testid="change-card" className="bg-background p-4">
+        <ApprovalDockDemo approvals={[approval]} className="w-[480px]" />
     </div>
 )
 
@@ -49,7 +42,7 @@ export const RemoveIntegration: Story = {args: {approval: REMOVE_INTEGRATION}}
 export const NoPreview: Story = {args: {approval: EDIT_INSTRUCTIONS_NO_PREVIEW}}
 export const SeveralChanges: Story = {args: {approval: SEVERAL_CHANGES}}
 
-/** A newer version landed after the builder read v4: the conflict shows before a click. */
+/** A newer version landed after the builder read v4: the dock closes on its own. */
 export const Conflict: Story = {
     args: {approval: CHANGE_MODEL},
     parameters: {

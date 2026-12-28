@@ -321,8 +321,8 @@ class TriggerSubscriptionQuery(BaseModel):
 # Trigger Schedules
 #
 # A cron-driven analogue to a trigger subscription. Same mapping + bound-workflow
-# reference, but fired by our own cron tick (``croniter.match`` on the rounded
-# trigger_datetime) instead of a Composio event. No connection_id, no trigger_id.
+# reference, but fired by our own cron tick (``croniter.match`` on the minute of
+# the tick) instead of a Composio event. No connection_id, no trigger_id.
 # ---------------------------------------------------------------------------
 
 

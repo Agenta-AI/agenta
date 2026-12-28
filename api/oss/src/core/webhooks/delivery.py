@@ -5,26 +5,28 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, Dict, Optional
 from urllib.parse import urlparse, urlunparse
-from uuid import UUID
+from uuid import NAMESPACE_DNS, UUID, uuid5
 
 import httpx
 
 from agenta.sdk.utils.resolvers import resolve_target_fields
 
 from agenta.sdk.utils.header_masking import is_public_header
+from oss.src.core.shared.dtos import Status
 from oss.src.core.webhooks.types import (
     EVENT_CONTEXT_FIELDS,
     SUBSCRIPTION_CONTEXT_FIELDS,
     WEBHOOK_TIMEOUT,
     WebhookDelivery,
+    WebhookDeliveryCreate,
     WebhookDeliveryData,
     WebhookEventType,
+    WebhookSubscription,
 )
 from oss.src.core.webhooks.utils import (
     is_internal_ip,
     resolve_validated_webhook_ip,
 )
-from oss.src.utils.crypting import decrypt
 from oss.src.utils.logging import get_module_logger
 
 log = get_module_logger(__name__)
@@ -48,6 +50,61 @@ REDACTED_HEADERS = {
 }
 
 REDACTED_VALUE = "[REDACTED]"
+
+SECRET_NOT_READABLE_ERROR = (
+    "Not sent, because the secret of this webhook could not be opened."
+)
+
+# Deterministic delivery_id: same (event_id, subscription_id) always derives the same id, so a
+# Redis-Streams redelivery re-mints an identical id instead of a fresh one (dedup backstop).
+_DELIVERY_NAMESPACE = uuid5(uuid5(NAMESPACE_DNS, "agenta"), "webhooks.delivery")
+
+
+def make_delivery_id(*, event_id: UUID, subscription_id: UUID) -> UUID:
+    return uuid5(_DELIVERY_NAMESPACE, f"{event_id}:{subscription_id}")
+
+
+def subscription_context(subscription: WebhookSubscription) -> Dict[str, Any]:
+    """The subscription as a delivery payload may use it, without its secret."""
+    return subscription.model_dump(
+        mode="json",
+        exclude_none=True,
+        exclude={"secret", "secret_id"},
+    )
+
+
+def unsent_delivery(
+    *,
+    subscription_id: UUID,
+    event_id: UUID,
+    event_type: str,
+    url: str,
+    error: str,
+    status_message: str = "failed",
+) -> WebhookDeliveryCreate:
+    """The record of a delivery that never left. Code "0": the receiver gave no answer."""
+    return WebhookDeliveryCreate(
+        id=make_delivery_id(event_id=event_id, subscription_id=subscription_id),
+        subscription_id=subscription_id,
+        event_id=event_id,
+        status=Status(code="0", message=status_message),
+        data=WebhookDeliveryData(
+            event_type=_typed_event_type(event_type),
+            url=url,
+            error=error,
+        ),
+    )
+
+
+def _typed_event_type(event_type: str) -> Optional[WebhookEventType]:
+    try:
+        return WebhookEventType(event_type)
+    except ValueError:
+        log.warning(
+            "[WEBHOOKS DELIVERY] Unrecognized event_type %r — storing None in delivery data",
+            event_type,
+        )
+        return None
 
 
 @dataclass
@@ -109,16 +166,9 @@ def prepare_webhook_request(
     auth_mode: Optional[str],
     event: Dict[str, Any],
     subscription: Dict[str, Any],
-    encrypted_secret: str,
+    signing_secret: str,
 ) -> PreparedWebhookRequest:
-    try:
-        typed_event_type = WebhookEventType(event_type)
-    except ValueError:
-        log.warning(
-            "[WEBHOOKS DELIVERY] Unrecognized event_type %r — storing None in delivery data",
-            event_type,
-        )
-        typed_event_type = None
+    typed_event_type = _typed_event_type(event_type)
 
     context = {
         "event": {k: v for k, v in event.items() if k in EVENT_CONTEXT_FIELDS},
@@ -142,7 +192,6 @@ def prepare_webhook_request(
     except ValueError as exc:
         raise PreparedWebhookRequestError(str(exc), data=base_data) from exc
 
-    signing_secret = decrypt(encrypted_secret)
     resolved_auth_mode = auth_mode or "signature"
     payload_json = json.dumps(payload, sort_keys=True, separators=(",", ":"))
     timestamp = str(int(datetime.now(timezone.utc).timestamp()))

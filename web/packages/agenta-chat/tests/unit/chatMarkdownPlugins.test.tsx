@@ -73,6 +73,23 @@ describe("ChatMarkdown", () => {
     })
 })
 
+describe("a text that streams", () => {
+    it("keeps its finished paragraphs when a fence arrives and when it ends", async () => {
+        const show = (content: string, streaming: boolean) => (
+            <ChatMarkdown baseClassName="md" content={content} streaming={streaming} />
+        )
+        const {rerender, container} = render(show("First words.\n\nMore", true))
+        await waitFor(() => expect(container.querySelectorAll("p")).toHaveLength(2))
+        const first = container.querySelector("p")
+        rerender(show("First words.\n\nMore\n\n```ts\nconst a = 1\n```", true))
+        await waitFor(() => expect(container.textContent).toContain("const a"))
+        expect(container.querySelector("p")).toBe(first)
+        rerender(show("First words.\n\nMore\n\n```ts\nconst a = 1\n```", false))
+        await new Promise((resolve) => setTimeout(resolve, 20))
+        expect(container.querySelector("p")).toBe(first)
+    })
+})
+
 describe("ChatMarkdown with a real renderer", () => {
     it("formats finished math once its plugin lands", async () => {
         const {container} = render(<ChatMarkdown content={"$$E=mc^2$$"} />)

@@ -1,6 +1,14 @@
 import {useMemo, useState, type RefObject} from "react"
 
-import {ApprovalCard} from "@agenta/chat/components"
+import {
+    ApprovalDock,
+    DockFeaturesProvider,
+    DockStack,
+    useApprovalDockIdentity,
+    useApprovalDockKey,
+} from "@agenta/chat/dock"
+import {useT} from "@agenta/i18n"
+import chatDockCatalog from "@agenta/i18n/catalogs/chat.dock"
 
 import {getApiUrl} from "@/lib/env"
 
@@ -34,6 +42,14 @@ export const EmbedChat = ({
         [embedId, visitorKey],
     )
     const chat = useEmbedConversation({client, embedId, visitorKey, host})
+    const tDock = useT(chatDockCatalog)
+    // One step at a time: the server takes an answer for one step only.
+    const approvals = useMemo(
+        () => (chat.openApproval ? [chat.openApproval] : []),
+        [chat.openApproval],
+    )
+    const approvalIdentity = useApprovalDockIdentity(approvals)
+    const approvalKey = useApprovalDockKey(approvals)
     const [listOpen, setListOpen] = useState(false)
 
     if (chat.unavailable) return <EmbedUnavailable />
@@ -66,10 +82,9 @@ export const EmbedChat = ({
                 key={chat.viewing?.session_id ?? "new"}
                 messages={chat.messages}
                 sessionId={chat.viewing?.session_id ?? embedId}
-                running={chat.running}
-                waitingForReply={chat.waitingForReply}
+                running={chat.running || chat.waitingForReply}
                 waitingOnUser={chat.pendingApprovals.length > 0}
-                resuming={chat.approvalResponding || chat.approvalAnswered}
+                resuming={chat.answering}
                 fileBlob={chat.fileBlob}
                 greeting={
                     empty ? (
@@ -94,18 +109,36 @@ export const EmbedChat = ({
                 onToggleList={() => setListOpen((open) => !open)}
                 onNewChat={newChat}
             />
-            <div className="flex min-h-0 grow flex-col overflow-y-auto">{body}</div>
-            {chat.pendingApprovals.length > 0 && !listOpen && !chat.switching ? (
+            <div className="flex min-h-0 grow flex-col">{body}</div>
+            {approvals.length > 0 && !listOpen && !chat.switching ? (
                 <div className="px-3 pb-2">
-                    <ApprovalCard
-                        approvals={chat.pendingApprovals}
-                        responding={chat.approvalResponding}
-                        answered={chat.approvalAnswered}
-                        touch
-                        onRespond={({approved}) => void chat.answerApproval(approved)}
-                        onApproveAll={() => void chat.answerApproval(true)}
-                        className="gap-2.5 rounded-md border border-solid border-border bg-background p-3"
-                    />
+                    {/* A visitor edits no agent: no Always allow. */}
+                    <DockFeaturesProvider features={{alwaysAllow: false}}>
+                        <DockStack
+                            key={chat.approvalRound}
+                            entries={[
+                                {
+                                    key: approvalKey,
+                                    asks: approvals.map((approval) => approval.approvalId),
+                                    kind: "approval",
+                                    name: approvalIdentity.name,
+                                    mark: approvalIdentity.mark,
+                                    status: tDock("chat.dock.statusApproval"),
+                                    render: () => (
+                                        <ApprovalDock
+                                            approvals={approvals}
+                                            respond={chat.answerApproval}
+                                            respondAll={(ids, approved) =>
+                                                chat.answerApproval(ids[0], approved)
+                                            }
+                                            access={{kind: "can-answer"}}
+                                            composerHasDraft={false}
+                                        />
+                                    ),
+                                },
+                            ]}
+                        />
+                    </DockFeaturesProvider>
                 </div>
             ) : null}
             {chat.notice ? <EmbedNotice text={chat.notice} onDismiss={chat.dismissNotice} /> : null}

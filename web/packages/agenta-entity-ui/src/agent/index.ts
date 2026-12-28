@@ -76,4 +76,4 @@ export {
     useUpdateAgentDescription,
     type AgentActionTarget,
 } from "./useAgentActions"
-export {AgentIntroCard, capabilityLabel} from "./AgentIntroCard"
+export {AgentIntroCard} from "./AgentIntroCard"

@@ -847,6 +847,8 @@ async def test_pending_interaction_writes_the_thread_s_pending_choice(
     # the parked interaction the answer must go to, so the click can resume it
     # the row id the sessions respond path answers by, resolved from the token
     assert stored.data.pending_choice.interaction_id == "row-int-1"
+    # the gate id in the session's records: the widget shows the step it names
+    assert stored.data.pending_choice.interaction_token == "int-1"
 
 
 @pytest.mark.asyncio

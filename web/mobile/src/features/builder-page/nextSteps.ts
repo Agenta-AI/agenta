@@ -22,8 +22,6 @@ export interface NextStep {
 export interface NextSteps {
     agent: AgentRef
     steps: NextStep[]
-    /** The `suggest_next_steps` call the block shows: a closed block stays closed per call. */
-    callId: string
 }
 
 const isKind = (value: unknown): value is NextStepKind =>
@@ -50,7 +48,7 @@ export const readNextSteps = (parts: readonly unknown[] | undefined): NextSteps 
             const {kind, detail} = (step ?? {}) as {kind?: unknown; detail?: unknown}
             return isKind(kind) && typeof detail === "string" ? [{kind, detail}] : []
         })
-        return {agent: {id, name}, steps, callId: tool.toolCallId}
+        return {agent: {id, name}, steps}
     }
     return null
 }
@@ -62,8 +60,6 @@ export const readNextSteps = (parts: readonly unknown[] | undefined): NextSteps 
  */
 export interface NextStepsActions {
     testIt: (agent: AgentRef) => void
-    /** Resolves false when the pane did not switch (the person kept the open tab). */
-    openAgent: (agent: AgentRef) => void | Promise<boolean>
     openStep: (agent: AgentRef, kind: NextStepKind) => void
 }
 

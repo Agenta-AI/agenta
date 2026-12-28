@@ -246,7 +246,7 @@ async def test_invoke_workflow_preserves_by_reference_wire_payload_for_pinned_co
     svc._prepare_invoke = _fake_prepare_invoke
     posted: List[Dict[str, Any]] = []
 
-    async def _fake_post(*, url, credentials, payload, timeout):
+    async def _fake_post(*, url, credentials, payload, timeout, project_id):
         posted.append({"url": url, "payload": payload})
         return SimpleNamespace(headers={}, status_code=200), {
             "status": {"code": 200},
@@ -305,7 +305,7 @@ async def test_invoke_workflow_does_not_strip_revision_for_unpinned_code_request
     svc._prepare_invoke = _fake_prepare_invoke
     posted: List[Dict[str, Any]] = []
 
-    async def _fake_post(*, url, credentials, payload, timeout):
+    async def _fake_post(*, url, credentials, payload, timeout, project_id):
         posted.append({"url": url, "payload": payload})
         return SimpleNamespace(headers={}, status_code=403, text="Forbidden"), {
             "status": {"code": 403, "message": "Forbidden"}

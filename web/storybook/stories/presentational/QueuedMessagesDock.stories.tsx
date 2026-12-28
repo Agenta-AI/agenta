@@ -1,6 +1,6 @@
 import {useState} from "react"
 
-import type {ChildUpdate, ChildUpdateStatus} from "@agenta/chat/assets"
+import type {ChildUpdateStatus} from "@agenta/chat/assets"
 import {QueuedMessagesDock} from "@agenta/chat/components"
 import type {QueuedMessage} from "@agenta/chat/hooks"
 import type {Meta, StoryObj} from "@storybook/react"
@@ -70,11 +70,6 @@ export const Default: Story = {
 /** One message: the header reads singular. */
 export const Single: Story = {
     render: () => <Live initial={[THREE[0]]} />,
-}
-
-/** The run is parked on the user, so the queue is held rather than merely waiting its turn. */
-export const Held: Story = {
-    render: () => <Live initial={THREE} held />,
 }
 
 /** Durable rows are shared across browsers, with a selected-row Send Now action. */
@@ -194,21 +189,6 @@ const childUpdate = (id: string, status: ChildUpdateStatus | null): QueuedMessag
     childUpdate: {sessionId: id, turnId: `${id}-turn`, status},
 })
 
-const CHILD_NAMES: Record<string, string> = {
-    "child-done": "Email writer",
-    "child-failed": "Market research: Globex",
-    "child-paused": "Email writer: send step",
-    "child-running": "Market research: Initech",
-}
-
-/** The host names and links the child session; a fake link stands in for the app's. */
-const renderChildSession = (update: ChildUpdate) => (
-    <a href={`#${update.sessionId}`} className="text-colorText hover:underline">
-        {CHILD_NAMES[update.sessionId] ?? update.sessionId}
-    </a>
-)
-
-/** A completed, a failed and a paused child, and a still-running update, queued in a busy chat. */
 export const ChildUpdates: Story = {
     render: () => (
         <Live
@@ -219,7 +199,6 @@ export const ChildUpdates: Story = {
                 childUpdate("child-running", "running"),
             ]}
             onSendNow={noop}
-            renderChildSession={renderChildSession}
         />
     ),
 }
@@ -230,7 +209,6 @@ export const ChildUpdateBesidePersonMessage: Story = {
         <Live
             initial={[{...THREE[0], source: "server"}, childUpdate("child-done", "completed")]}
             onSendNow={noop}
-            renderChildSession={renderChildSession}
         />
     ),
 }
@@ -238,9 +216,6 @@ export const ChildUpdateBesidePersonMessage: Story = {
 /** A child update row without its structured part: a plain label, no link, still removable. */
 export const ChildUpdateWithoutPart: Story = {
     render: () => (
-        <Live
-            initial={[{...childUpdate("child-unknown", null), childUpdate: undefined}]}
-            renderChildSession={renderChildSession}
-        />
+        <Live initial={[{...childUpdate("child-unknown", null), childUpdate: undefined}]} />
     ),
 }

@@ -13,7 +13,7 @@ import { InProcessHarnessHost } from "../../src/engines/inprocess/harness-host.t
 import { SessionLedger } from "../../src/engines/inprocess/session-ledger.ts";
 import type { InProcessAcpSession } from "../../src/engines/inprocess/pi/acp-session.ts";
 import { boundedDaytonaApi } from "../../src/engines/inprocess/sandbox/daytona-api.ts";
-import type { InRunnerRunFacts } from "../../src/engines/sandbox_agent/runtime-contracts.ts";
+import type { InRunnerHarness, InRunnerRunFacts } from "../../src/engines/sandbox_agent/runtime-contracts.ts";
 import { sandboxSettings, TEST_DEADLINES, testOwner } from "./inprocess-workspace.ts";
 import { LocalDaytona } from "./local-daytona.ts";
 import { LinkMounter, memoryObjects, type ObjectFaults, TEST_CREDENTIALS, TEST_TRANSCRIPT_CREDENTIALS } from "./local-drive.ts";
@@ -45,6 +45,8 @@ export interface HostFixture {
 export interface RunnerFixture {
   registry: ConversationRegistry;
   ledger: SessionLedger;
+  /** The host as `acquireEnvironment` starts it, with the run facts the engine built. */
+  harness: InRunnerHarness;
   host(options?: { persist?: InMemorySessionPersistDriver; gating?: boolean }): {
     host: InProcessHarnessHost;
     persist: InMemorySessionPersistDriver;
@@ -180,6 +182,7 @@ export function createHostFixture(
       return {
         registry,
         ledger,
+        harness: { start: async ({ facts, persist }) => new InProcessHarnessHost(runtime, facts, persist) },
         host: (hostOptions = {}) => {
           const persist = hostOptions.persist ?? new InMemorySessionPersistDriver();
           const host = new InProcessHarnessHost(runtime, facts(!!hostOptions.gating), persist);

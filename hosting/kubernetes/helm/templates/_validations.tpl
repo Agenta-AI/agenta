@@ -682,19 +682,7 @@ sandbox. Remove agenta.unsandboxedCodeAllowed and run that code in Daytona:
   agentRunner.providers.default: daytona
 ` -}}
 {{- end -}}
-{{- range $component, $config := $values -}}
-{{- if kindIs "map" $config -}}
-{{- $source := "" -}}
-{{- if and (kindIs "map" $config.env) (hasKey $config.env $name) -}}
-{{- $source = printf "%s.env" $component -}}
-{{- end -}}
-{{- if kindIs "slice" $config.extraEnv -}}
-{{- range $entry := $config.extraEnv -}}
-{{- if and (kindIs "map" $entry) (eq (toString $entry.name) $name) -}}
-{{- $source = printf "%s.extraEnv" $component -}}
-{{- end -}}
-{{- end -}}
-{{- end -}}
+{{- $source := include "agenta.sourceOfEnvEntry" (dict "values" $values "name" $name) -}}
 {{- if $source -}}
 {{- fail (printf `
 
@@ -704,8 +692,34 @@ Every container must see the same value. Set it once, with
 agenta.unsandboxedCodeAllowed or agenta.sandboxRequired.
 ` $source $name $source) -}}
 {{- end -}}
+{{- end }}
+
+{{/* The first env or extraEnv of a values section that has an entry with this name, for
+     example "web.extraEnv". Empty when no section has one. */}}
+{{- define "agenta.sourceOfEnvEntry" -}}
+{{- $name := .name -}}
+{{- $source := "" -}}
+{{- range $section, $settings := .values -}}
+{{- if and (not $source) (kindIs "map" $settings) -}}
+{{- if and (kindIs "map" $settings.env) (hasKey $settings.env $name) -}}
+{{- $source = printf "%s.env" $section -}}
+{{- end -}}
+{{- if kindIs "slice" $settings.extraEnv -}}
+{{- range $entry := $settings.extraEnv -}}
+{{- if and (kindIs "map" $entry) (eq (toString $entry.name) $name) -}}
+{{- $source = printf "%s.extraEnv" $section -}}
 {{- end -}}
 {{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- $source -}}
+{{- end }}
+
+{{/* "true" when the argument is a port number in plain digits, else "false". */}}
+{{- define "agenta.isPortNumber" -}}
+{{- $port := toString . -}}
+{{- and (regexMatch "^[1-9][0-9]{0,4}$" $port) (le (int $port) 65535) -}}
 {{- end }}
 
 {{/* ================================================================
@@ -726,10 +740,13 @@ agenta.unsandboxedCodeAllowed or agenta.sandboxRequired.
 {{- define "agenta.validatePrivatePort" -}}
 {{- $secrets := default dict .Values.secrets -}}
 {{- $api := default dict .Values.api -}}
-{{- if or (not (regexMatch "^[1-9][0-9]{0,4}$" (include "agenta.api.privatePort" .))) (gt (include "agenta.api.privatePort" . | int) 65535) -}}
+{{- if ne (include "agenta.isPortNumber" (include "agenta.api.privatePort" .)) "true" -}}
 {{- fail (printf "\n\nCONFIGURATION ERROR: api.privatePort (%s) must be a port number.\n" (include "agenta.api.privatePort" .)) -}}
 {{- end -}}
-{{- if eq (include "agenta.api.privatePort" . | int) (include "agenta.api.port" . | int) -}}
+{{- /* The manifests hold api.port without quotes, so compare what YAML reads there. For
+       example, "8001 " with a space at the end is the port 8001. */ -}}
+{{- $publicPort := (printf "port: %s" (include "agenta.api.port" .) | fromYaml).port | toString -}}
+{{- if eq (include "agenta.api.privatePort" .) $publicPort -}}
 {{- fail (printf "\n\nCONFIGURATION ERROR: api.privatePort (%s) must differ from api.port. The private port serves the admin and maintenance routes and must not be the port that the Ingress exposes.\n" (include "agenta.api.privatePort" .)) -}}
 {{- end -}}
 {{- /* No Ingress of the chart may route to the private port. The ingress values take
@@ -754,7 +771,11 @@ agenta.unsandboxedCodeAllowed or agenta.sandboxRequired.
 {{- /* agenta.values also maps the deprecated value paths of the older keys. */ -}}
 {{- $agenta := default dict (include "agenta.values" . | fromYaml).agenta -}}
 {{- $others := dict "agenta.authKey" $agenta.authKey "agenta.cryptKey" $agenta.cryptKey "agenta.servicesInternalKey" $agenta.servicesInternalKey "agenta.runnerToken" $agenta.runnerToken -}}
-{{- range $name := list "agenta.adminKey" "agenta.maintenanceKey" -}}
+{{- $names := list "agenta.adminKey" "agenta.maintenanceKey" -}}
+{{- if $agenta.secretTokenKey -}}
+  {{- $names = append $names "agenta.secretTokenKey" -}}
+{{- end -}}
+{{- range $name := $names -}}
   {{- $value := get $agenta (trimPrefix "agenta." $name) | toString -}}
   {{- if ne $value (trim $value) -}}
   {{- fail (printf "\n\nCONFIGURATION ERROR: %s must not start or end with white space.\n" $name) -}}
@@ -771,13 +792,24 @@ agenta.unsandboxedCodeAllowed or agenta.sandboxRequired.
 {{- if eq ($agenta.adminKey | toString) ($agenta.maintenanceKey | toString) -}}
 {{- fail "\n\nCONFIGURATION ERROR: agenta.adminKey and agenta.maintenanceKey must be different values. Create each with: openssl rand -hex 32\n" -}}
 {{- end -}}
+{{- range $name := list "adminKey" "maintenanceKey" -}}
+  {{- if eq ($agenta.secretTokenKey | toString) (get $agenta $name | toString) -}}
+  {{- fail (printf "\n\nCONFIGURATION ERROR: agenta.secretTokenKey must not have the value of agenta.%s. Create a new value with: openssl rand -hex 32\n" $name) -}}
+  {{- end -}}
+{{- end -}}
 {{- end -}}
 {{- range $map := list "llmProviders" "oauth" -}}
-  {{- range $name := list "AGENTA_ADMIN_KEY" "AGENTA_MAINTENANCE_KEY" -}}
+  {{- range $name := list "AGENTA_ADMIN_KEY" "AGENTA_MAINTENANCE_KEY" "AGENTA_SECRET_TOKEN_KEY" -}}
     {{- if hasKey (default dict (get $secrets $map)) $name -}}
-      {{- fail (printf "\n\nCONFIGURATION ERROR: %s must not be set in secrets.%s. Only the api may read this key.\n" $name $map) -}}
+      {{- fail (printf "\n\nCONFIGURATION ERROR: %s must not be set in secrets.%s. The chart gives this key only to the workloads that use it.\n" $name $map) -}}
     {{- end -}}
   {{- end -}}
+{{- end -}}
+{{- /* As plain text the key is readable without access to Secrets, and it can differ
+       between the workloads that share it. */ -}}
+{{- $source := include "agenta.sourceOfEnvEntry" (dict "values" (include "agenta.values" . | fromYaml) "name" "AGENTA_SECRET_TOKEN_KEY") -}}
+{{- if $source -}}
+{{- fail (printf "\n\nCONFIGURATION ERROR: AGENTA_SECRET_TOKEN_KEY must not be set in %s. The chart gives this key only to the api and the two workers. Set it with agenta.secretTokenKey, or add it to the Secret that secrets.existingSecret names.\n" $source) -}}
 {{- end -}}
 {{- /* The chart owns these settings of the api container. An entry in api.env or
        api.extraEnv would override the chart's own. */ -}}
@@ -791,3 +823,57 @@ agenta.unsandboxedCodeAllowed or agenta.sandboxRequired.
   {{- end -}}
 {{- end -}}
 {{- end -}}
+
+{{/* ================================================================
+   networkPolicy.enabled is the parent switch. egress.enabled and
+   ingressControllerFrom stop the render without it. extraIngressFrom does
+   not: it has no effect then.
+
+   The egress switch also needs two addresses inside the release. A
+   runner outside the release needs the public api address in each run
+   request, so the services pod cannot have an internal one. Without an
+   internal api address, the services pod calls the api through the
+   release's own Ingress, and the policy can block that route.
+
+   Kubernetes reads a policy port without a value as every port. A blank
+   port value of a component becomes such a port, so it stops the render.
+   ================================================================ */}}
+{{- define "agenta.validateNetworkPolicy" -}}
+{{- $values := include "agenta.values" . | fromYaml -}}
+{{- $networkPolicy := default dict $values.networkPolicy -}}
+{{- $services := default dict $values.services -}}
+{{- if (default dict $networkPolicy.egress).enabled -}}
+{{- if not $networkPolicy.enabled -}}
+{{- fail "\n\nCONFIGURATION ERROR: networkPolicy.egress.enabled needs networkPolicy.enabled: true. Set both, or remove networkPolicy.egress.enabled.\n" -}}
+{{- end -}}
+{{- if eq (include "agenta.services.enabled" .) "true" -}}
+{{- $runnerSetting := "" -}}
+{{- range $services.extraEnv -}}
+{{- if eq .name "AGENTA_RUNNER_INTERNAL_URL" -}}{{- $runnerSetting = "services.extraEnv sets AGENTA_RUNNER_INTERNAL_URL" -}}{{- end -}}
+{{- end -}}
+{{- if hasKey (default dict $services.env) "AGENTA_RUNNER_INTERNAL_URL" -}}{{- $runnerSetting = "services.env sets AGENTA_RUNNER_INTERNAL_URL" -}}{{- end -}}
+{{- if (default dict $values.agentRunner).externalUrl -}}{{- $runnerSetting = "agentRunner.externalUrl is set" -}}{{- end -}}
+{{- if $runnerSetting -}}
+{{- fail (printf "\n\nCONFIGURATION ERROR: networkPolicy.egress.enabled does not support a runner outside this release, and %s. Such a runner needs the public api address in each run request, so the services pods must call the api through the Ingress, and the egress policy can block that route. Remove networkPolicy.egress.enabled, or use the runner of this chart.\n" $runnerSetting) -}}
+{{- end -}}
+{{- range $services.extraEnv -}}
+{{- if and (eq .name "AGENTA_API_INTERNAL_URL") .valueFrom -}}
+{{- fail "\n\nCONFIGURATION ERROR: networkPolicy.egress.enabled needs a literal AGENTA_API_INTERNAL_URL for the services pods, and services.extraEnv reads it with valueFrom. The chart cannot check that value, and an empty one sends the calls through the Ingress. Set a literal value, for example with agenta.apiInternalUrl, and remove the valueFrom entry.\n" -}}
+{{- end -}}
+{{- end -}}
+{{- if ne (include "agenta.services.hasApiInternalUrl" .) "true" -}}
+{{- fail (printf "\n\nCONFIGURATION ERROR: networkPolicy.egress.enabled needs an internal api address for the services pods (AGENTA_API_INTERNAL_URL). Without it they call the api through the Ingress, and the egress policy can block that route. Set agenta.apiInternalUrl, for example to http://%s-api:%s.\n" (include "agenta.fullname" .) (include "agenta.api.port" .)) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- if and $networkPolicy.ingressControllerFrom (not $networkPolicy.enabled) -}}
+{{- fail "\n\nCONFIGURATION ERROR: networkPolicy.ingressControllerFrom needs networkPolicy.enabled: true. Set both, or remove networkPolicy.ingressControllerFrom.\n" -}}
+{{- end -}}
+{{- if $networkPolicy.enabled -}}
+{{- range $target := include "agenta.networkPolicy.callers" . | fromYaml -}}
+{{- if ne (include "agenta.isPortNumber" $target.port) "true" -}}
+{{- fail (printf "\n\nCONFIGURATION ERROR: networkPolicy.enabled needs a port number from 1 to 65535 for each pod that a policy covers, and %s is empty or not such a number. Correct %s, or remove it to use the default.\n" $target.portValue $target.portValue) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end }}

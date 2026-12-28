@@ -1,6 +1,6 @@
 /**
  * One section of a setup card: a slim header (state icon, title, state text, chevron) over a body
- * that folds. Shared by the template card's rows and the chat's "Connect your accounts" rows.
+ * that folds. Used by the template card rows.
  */
 import type {ReactNode} from "react"
 

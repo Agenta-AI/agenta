@@ -1,12 +1,10 @@
 {
     "agentReply": "Réponse de l’agent",
-    "attachment": "Pièce jointe",
-    "messageNotSent": "Message non envoyé",
-    "noResponse": "Aucune réponse : l’agent a terminé son tour sans répondre.",
-    "retryMessage": "Renvoyer le message",
-    "savedAttachments": "Pièces jointes enregistrées",
-    "sendFailedNote": "Le message n’a pas été envoyé. Réessayez.",
     "somethingWentWrong": "Une erreur s’est produite.",
-    "stopped": "Arrêté",
-    "textSaved": "Votre texte et vos pièces jointes sont enregistrés."
+    "entityOpenAgent": "Ouvrir l’agent",
+    "entityOpenSkill": "Ouvrir la compétence",
+    "entityOpenAutomation": "Ouvrir l’automatisation",
+    "entityOpenSession": "Ouvrir la session",
+    "entityDetailsFailed": "Impossible de charger les détails",
+    "entityNoDescription": "Aucune description"
 }

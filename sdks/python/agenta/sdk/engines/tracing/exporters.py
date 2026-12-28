@@ -16,6 +16,7 @@ from opentelemetry.sdk.trace.export import (
 )
 
 from agenta.sdk.utils.constants import TRUTHY
+from agenta.sdk.utils.http_clients import requests_proxies_for_api
 from agenta.sdk.utils.logging import get_module_logger
 from agenta.sdk.utils.exceptions import suppress
 from agenta.sdk.utils.cache import TTLLRUCache
@@ -109,6 +110,10 @@ class OTLPExporter(OTLPSpanExporter):
             if credentials:
                 headers = {**(headers or {}), "Authorization": credentials}
 
+            proxies = requests_proxies_for_api(url)
+            if proxies is not None:
+                # `requests_proxies_for_api` needs a call that follows no redirect.
+                kwargs.update(proxies=proxies, allow_redirects=False)
             return request(method, url, *args, headers=headers, **kwargs)
 
         session.request = request_with_credentials

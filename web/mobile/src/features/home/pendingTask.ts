@@ -1,4 +1,3 @@
-import {refusedSendReason} from "@agenta/chat/model"
 import {markSessionFresh} from "@agenta/chat/state"
 import {registerLocalSessionAtom} from "@agenta/entities/session"
 import type {FileUIPart} from "ai"
@@ -15,10 +14,6 @@ export interface PendingTask {
     executionText?: string
     parts?: FileUIPart[]
     delivery?: "sending" | "failed"
-    /** The refusal's own sentence, when the send was refused with one. */
-    failureReason?: string
-    /** Not sent because the model checks did not answer in time; it goes out once they do. */
-    waitedOut?: boolean
 }
 
 /**
@@ -50,30 +45,13 @@ export const takePendingTaskAtom = atom(null, (get, set, sessionId: string) => {
     return task
 })
 
+/** A held task the person overtook with a message of their own: sending it again is their call. */
 export const failPendingTaskAtom = atom(null, (get, set, sessionId: string) => {
     const tasks = get(pendingTasksAtom)
     const task = tasks[sessionId]
-    if (task && task.delivery !== "sending") {
-        set(pendingTasksAtom, {
-            ...tasks,
-            [sessionId]: {...task, delivery: "failed", waitedOut: true},
-        })
-    }
-})
-
-/**
- * Keep a send that failed after its chat screen closed. No composer is left to take the text back,
- * so it waits here as a failed task, and the chat screen offers it again with a retry when the user
- * comes back. A slot already in use is a Home task, whose own send marks it failed.
- */
-export const keepFailedSendAtom = atom(
-    null,
-    (get, set, {sessionId, task}: {sessionId: string; task: PendingTask}) => {
-        const tasks = get(pendingTasksAtom)
-        if (tasks[sessionId]) return
+    if (task && !task.delivery)
         set(pendingTasksAtom, {...tasks, [sessionId]: {...task, delivery: "failed"}})
-    },
-)
+})
 
 /**
  * The chat screen of a session closed while its task was not on its way. A held task (the
@@ -117,34 +95,17 @@ export const sendPendingTaskAtom = atom(
     ) => {
         const task = get(pendingTasksAtom)[sessionId]
         if (!task || task.delivery === "sending" || (task.delivery === "failed" && !retry)) return
-        // A send attempt ends the late-checks wait: a failed send waits for the person's retry.
-        const {waitedOut: _waitedOut, ...unsent} = task
-        const sending: PendingTask = {...unsent, delivery: "sending"}
+        const sending: PendingTask = {...task, delivery: "sending"}
         set(pendingTasksAtom, {...get(pendingTasksAtom), [sessionId]: sending})
+        // A refused message is the conversation's to keep, so the slot empties either way.
         try {
             await send(sending)
-        } catch (error: unknown) {
+        } finally {
             const tasks = get(pendingTasksAtom)
             if (tasks[sessionId] === sending) {
-                // Keep the refusal's own sentence with the task: the chat screen is the only
-                // surface this send has, so a reason dropped here is a reason the user never sees.
-                // Write the slot unconditionally: `sending` carries the PREVIOUS attempt's reason
-                // on a retry, and leaving it in place would caption this failure with that one.
-                const reason = refusedSendReason(error)
-                set(pendingTasksAtom, {
-                    ...tasks,
-                    [sessionId]: {
-                        ...sending,
-                        delivery: "failed",
-                        failureReason: reason ?? undefined,
-                    },
-                })
+                const {[sessionId]: _sent, ...rest} = tasks
+                set(pendingTasksAtom, rest)
             }
-            return
         }
-        const tasks = get(pendingTasksAtom)
-        if (tasks[sessionId] !== sending) return
-        const {[sessionId]: _sent, ...rest} = tasks
-        set(pendingTasksAtom, rest)
     },
 )

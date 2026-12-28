@@ -14,7 +14,16 @@ from fastapi import Request, HTTPException
 from fastapi.responses import JSONResponse
 from fastapi.exceptions import RequestValidationError
 from supertokens_python.recipe.session.asyncio import get_session
-from jwt import encode, decode, DecodeError, ExpiredSignatureError, InvalidTokenError
+from jwt import (
+    encode,
+    decode,
+    get_unverified_header,
+    DecodeError,
+    ExpiredSignatureError,
+    InvalidAlgorithmError,
+    InvalidSignatureError,
+    InvalidTokenError,
+)
 from supertokens_python.recipe.session.exceptions import TryRefreshTokenError
 from supertokens_python.asyncio import get_user as get_supertokens_user_by_id
 
@@ -247,6 +256,10 @@ _INVITATION_POLICY_ROUTE_RE = re.compile(
 )
 
 _SECRET_KEY = env.agenta.auth_key
+_SECRET_TOKEN_KEY = env.agenta.secret_token_key
+# The key id (`kid`) in the header of a token signed with AGENTA_SECRET_TOKEN_KEY. A token
+# without a key id is signed with AGENTA_AUTH_KEY.
+_SECRET_TOKEN_KEY_ID = "secret-token-1"
 _SECRET_EXP = 15 * 60  # 15 minutes
 # Signer and verifier can be different replicas with drifting clocks, and `iat` makes PyJWT
 # reject a token minted a moment "in the future". Tolerate that much drift on `iat` and `exp`.
@@ -259,6 +272,37 @@ def _configured_secret_key() -> Optional[str]:
     if is_unconfigured_key(_SECRET_KEY):
         return None
     return _SECRET_KEY
+
+
+def _secret_token_keys() -> Dict[Optional[str], str]:
+    """The key of each key id. `None` is a token without a key id."""
+    return {None: _SECRET_KEY, _SECRET_TOKEN_KEY_ID: _SECRET_TOKEN_KEY}
+
+
+class _SigningKeyUnavailable(DecodeError):
+    """The key id of a token selects no usable key. `reason` is a fixed literal for the
+    log: the caller chooses the key id, so the log never shows it."""
+
+    def __init__(self, reason: str):
+        super().__init__(reason)
+        self.reason = reason
+
+
+def _verification_key(secret_token: str) -> str:
+    """The one key that may verify this token, chosen by the key id in its header.
+
+    The header is not verified here: it only selects the key, and the signature must then
+    match that key. Raises `_SigningKeyUnavailable`, a `DecodeError`, for a key id that is
+    not in the table and for a key that is not configured.
+    """
+    # PyJWT refuses a `kid` that is not a string, so `None` means that there is none.
+    key_id = get_unverified_header(secret_token).get("kid")
+    keys = _secret_token_keys()
+    if key_id not in keys:
+        raise _SigningKeyUnavailable("signing_key_id_unknown")
+    if is_unconfigured_key(keys[key_id]):
+        raise _SigningKeyUnavailable("signing_key_not_configured")
+    return keys[key_id]
 
 
 # A grant ADDS one capability to an otherwise general-purpose token, instead of
@@ -1755,13 +1799,9 @@ async def verify_secret_token(
     secret_token: str,
 ):
     try:
-        secret_key = _configured_secret_key()
-        if not secret_key:
-            raise UnauthorizedException()
-
         auth_context = decode(
             jwt=secret_token,
-            key=secret_key,
+            key=_verification_key(secret_token),
             algorithms=["HS256"],
             leeway=_SECRET_LEEWAY,
             # The audience decides which routes accept the token, so this middleware
@@ -1923,6 +1963,28 @@ async def verify_secret_token(
 
         raise UnauthorizedException(reason="expired_signature") from exc
 
+    except (
+        _SigningKeyUnavailable,
+        InvalidSignatureError,
+        InvalidAlgorithmError,
+    ) as exc:
+        # A caller can cause each of these. They can also mean that the containers of this
+        # install hold different signing keys, hence warning.
+        if isinstance(exc, _SigningKeyUnavailable):
+            reason = exc.reason
+        elif isinstance(exc, InvalidSignatureError):
+            reason = "invalid_signature"
+        else:
+            reason = "invalid_algorithm"
+        log.warn(
+            "[auth] secret token unauthorized",
+            path=client_text(request.scope.get("path") or "", 256),
+            method=request.method,
+            reason=reason,
+        )
+
+        raise UnauthorizedException(reason="invalid_token") from exc
+
     except DecodeError as exc:
         log.debug(
             "[auth] secret token unauthorized",
@@ -1960,12 +2022,9 @@ def _signature_verified_claims(secret_token: str) -> dict:
     Empty when the signature does not verify. Never feeds a decision.
     """
     try:
-        key = _configured_secret_key()
-        if not key:
-            return {}
         return decode(
             jwt=secret_token,
-            key=key,
+            key=_verification_key(secret_token),
             algorithms=["HS256"],
             options={"verify_exp": False, "verify_iat": False, "verify_aud": False},
         )
@@ -2015,7 +2074,6 @@ def _expired_seconds_ago(secret_token: str) -> Optional[int]:
     try:
         claims = decode(
             jwt=secret_token,
-            key=_SECRET_KEY,
             algorithms=["HS256"],
             options={"verify_signature": False, "verify_exp": False},
         )

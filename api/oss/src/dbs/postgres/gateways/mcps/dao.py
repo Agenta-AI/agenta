@@ -20,7 +20,10 @@ from oss.src.core.gateways.mcps.dtos import (
 from oss.src.core.gateways.mcps.interfaces import (
     MCPEndpointsDAOInterface,
 )
-from oss.src.core.gateways.mcps.types import MCPConnectionBusyError
+from oss.src.core.gateways.mcps.types import (
+    MCPConnectionBusyError,
+    MCPConnectionNameTakenError,
+)
 from oss.src.core.shared.dtos import Windowing
 from oss.src.core.shared.exceptions import EntityCreationConflict
 from oss.src.dbs.postgres.gateways.mcps.dbes import MCPEndpointDBE
@@ -66,7 +69,12 @@ class MCPEndpointsDAO(MCPEndpointsDAOInterface):
     # debug than a refusal. The slug-unique case is still converted below into the
     # `EntityCreationConflict` callers expect; everything else now reaches the caller.
     @suppress_exceptions(
-        exclude=[EntityCreationConflict, SecretInvalidError, IntegrityError]
+        exclude=[
+            EntityCreationConflict,
+            SecretInvalidError,
+            IntegrityError,
+            MCPConnectionNameTakenError,
+        ]
     )
     async def create_endpoint(
         self,
@@ -93,7 +101,7 @@ class MCPEndpointsDAO(MCPEndpointsDAOInterface):
                 )
 
                 session.add(dbe)
-                await session.commit()
+                await self._commit_endpoint(session, name=endpoint.name)
                 await session.refresh(dbe)
 
                 return map_mcp_endpoint_dbe_to_dto(dbe=dbe)
@@ -156,7 +164,9 @@ class MCPEndpointsDAO(MCPEndpointsDAOInterface):
 
             return map_mcp_endpoint_dbe_to_dto(dbe=dbe)
 
-    @suppress_exceptions(default=None, exclude=[SecretInvalidError])
+    @suppress_exceptions(
+        default=None, exclude=[SecretInvalidError, MCPConnectionNameTakenError]
+    )
     async def edit_endpoint(
         self,
         *,
@@ -203,10 +213,19 @@ class MCPEndpointsDAO(MCPEndpointsDAOInterface):
             flag_modified(dbe, "data")
             flag_modified(dbe, "flags")
 
-            await session.commit()
+            await self._commit_endpoint(session, name=endpoint.name)
             await session.refresh(dbe)
 
             return map_mcp_endpoint_dbe_to_dto(dbe=dbe)
+
+    @staticmethod
+    async def _commit_endpoint(session, *, name: Optional[str]) -> None:
+        try:
+            await session.commit()
+        except IntegrityError as exc:
+            if "uq_project_mcp_tool_prefix" in str(exc.orig):
+                raise MCPConnectionNameTakenError(name=name or "") from exc
+            raise
 
     @asynccontextmanager
     async def oauth_lock(self, *, project_id: UUID, endpoint_id: UUID):

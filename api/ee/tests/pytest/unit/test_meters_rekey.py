@@ -252,6 +252,7 @@ def _row(**overrides):
         key=Meters.TRACES_RETRIEVED,
         value=5,
         synced=3,
+        reporting=None,
         subscription=None,
     )
     values.update(overrides)

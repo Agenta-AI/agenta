@@ -1,6 +1,6 @@
+import {projectIdAtom} from "@agenta/shared/state"
 import {atom, createStore} from "jotai"
 import {beforeEach, describe, expect, it, vi} from "vitest"
-import {projectIdAtom} from "@agenta/shared/state"
 
 const api = vi.hoisted(() => ({commit: vi.fn(), retrieve: vi.fn(), adopt: vi.fn()}))
 vi.mock("@agenta/sdk/resources", () => ({
@@ -115,13 +115,30 @@ describe("secret attachment transaction", () => {
         ])
     })
 
+    it("keeps the namespace of an organization secret when another attachment changes", async () => {
+        const mixed = [
+            {
+                secret: {slug: "shared-key", namespace: "organization" as const},
+                binding: {type: "env" as const, name: "SHARED_KEY"},
+            },
+            {secret: {slug: "jira-token"}, binding: {type: "env" as const, name: "JIRA_TOKEN"}},
+        ]
+        await store.set(commitAgentCredentialsAtom, {revisionId: "rev-1", bindings: mixed})
+        const [payload] = api.commit.mock.calls[0]
+        expect(payload.workflow_revision.data.parameters.agent.sandbox.credentials).toEqual(mixed)
+    })
+
     it("saves the default Agenta tools entry on an agent saved without one", async () => {
         await store.set(commitAgentCredentialsAtom, {revisionId: "rev-1", bindings})
         const [payload] = api.commit.mock.calls[0]
         expect(payload.workflow_revision.data.parameters.agent.tools).toEqual([
             {
                 type: "agenta_tools",
-                tools: {get_current_session: "allow", rename_session: "allow"},
+                tools: {
+                    get_current_session: "allow",
+                    rename_session: "allow",
+                    suggest_replies: "allow",
+                },
             },
         ])
     })
@@ -255,7 +272,11 @@ describe("secret attachment transaction", () => {
                         tools: [
                             {
                                 type: "agenta_tools",
-                                tools: {get_current_session: "allow", rename_session: "allow"},
+                                tools: {
+                                    get_current_session: "allow",
+                                    rename_session: "allow",
+                                    suggest_replies: "allow",
+                                },
                             },
                         ],
                     },

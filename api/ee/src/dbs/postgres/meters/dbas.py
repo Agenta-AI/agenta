@@ -18,3 +18,4 @@ class MeterDBA(
     key = Column(SQLEnum(Meters, name="meters_type"), nullable=False)
     value = Column(BigInteger, nullable=False)
     synced = Column(BigInteger, nullable=False)
+    reporting = Column(BigInteger, nullable=True)

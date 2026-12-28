@@ -21,6 +21,8 @@
     "testRunDescription": "Runs this agent once against test messages and reports the result.",
     "renameSessionName": "Rename this chat",
     "renameSessionDescription": "Gives this chat a name and a recap so it is easy to find later.",
+    "suggestRepliesName": "Suggest replies",
+    "suggestRepliesDescription": "Offers one-tap replies under its answer. A tap sends the reply as your message.",
     "renameAgentName": "Rename the agent",
     "renameAgentDescription": "Gives this agent a name and a description.",
     "discoverTriggersName": "Find triggers",

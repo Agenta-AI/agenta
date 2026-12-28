@@ -7,5 +7,7 @@
     "quoteAdded": "引用を追加しました。{{count}} 件を添付済み。",
     "reply": "返信",
     "replyToSelection": "選択した部分に返信",
-    "sendNow": "今すぐ送信"
+    "sendNow": "今すぐ送信",
+    "agentReply": "エージェントの返信",
+    "askAboutPart": "この部分について質問"
 }

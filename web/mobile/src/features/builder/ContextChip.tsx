@@ -1,72 +1,69 @@
+import {ComposerChip} from "@agenta/chat/composer-chip"
+import {AgentChip} from "@agenta/entity-ui/agent"
 import {useT} from "@agenta/i18n"
 import builderAskCatalog from "@agenta/i18n/catalogs/builder.ask"
 import builderContextCatalog from "@agenta/i18n/catalogs/builder.context"
-import {SimpleTooltip} from "@agenta/ui/composed"
-import {Button} from "@agenta/ui/ui"
-import {Plus, X} from "@phosphor-icons/react"
+import {useIsTouch} from "@agenta/ui/hooks"
+import {Plus} from "@phosphor-icons/react"
 import {useAtom} from "jotai"
 
 import {cn} from "@/lib/utils"
 
 import {chipClass, useContextText} from "./chipText"
 import {ContextPicker} from "./ContextPicker"
-import {pickedPagePartAtom, type BuilderSubject} from "./pageContext"
+import {pickedPagePartAtom, type BuilderItemKind, type BuilderSubject} from "./pageContext"
 import {usePagePart} from "./pagePart"
 import {isListSubject, LIST_COPY} from "./subjectCopy"
 import {subjectIcon} from "./subjectIcon"
 
-/**
- * The context chip of the builder composer: what the next message carries. It reads the page
- * itself (design D13): no prop brings the page or its session id into the builder, so a move on
- * the page renders only this chip. On a list page the chip opens a picker of one item. The chip
- * and its x keep the kit sizes on every window (SIZE-02).
- */
+/** What the next Builder message carries; it reads the page itself (D13), so moves render only it. */
 export const ContextChip = ({projectId, subject}: {projectId: string; subject: BuilderSubject}) => {
     const t = useT(builderContextCatalog)
     const tAsk = useT(builderAskCatalog)
     const text = useContextText()
     const part = usePagePart(projectId)
     const [picked, setPicked] = useAtom(pickedPagePartAtom)
-    const remove = (label: string, onClick: () => void) => (
-        <SimpleTooltip title={label}>
-            <Button
-                variant="ghost"
-                size="icon-xs"
-                aria-label={label}
-                onClick={onClick}
-                className="-my-1 text-muted-foreground hover:text-foreground"
-            >
-                <X aria-hidden />
-            </Button>
-        </SimpleTooltip>
-    )
+    const touch = useIsTouch()
+    const markFor = (kind: BuilderSubject["kind"] | BuilderItemKind, id?: string) => {
+        if (kind === "agent" && id) return <AgentChip workflowId={id} size={16} />
+        const Icon = subjectIcon(kind)
+        return (
+            <span className="flex size-4 items-center justify-center text-muted-foreground">
+                <Icon aria-hidden size={12} />
+            </span>
+        )
+    }
 
     if (isListSubject(subject) && LIST_COPY[subject.kind].pick) {
-        const Icon = subjectIcon(picked ? picked.item.kind : subject.kind)
+        const name = text(subject, part.page)
         return (
-            <span data-testid="builder-context-chip" className={cn(chipClass, "self-start p-0")}>
-                <ContextPicker
-                    list={subject.kind}
-                    picked={Boolean(picked)}
-                    onPick={(item) => setPicked(item ? {kind: "pick", item} : null)}
-                    trigger={
-                        <button
-                            type="button"
-                            className={cn(
-                                "focus-ring flex h-full min-w-0 cursor-pointer items-center gap-1.5 rounded-sm border-0 bg-transparent px-2 text-inherit outline-none hover:text-foreground",
-                                picked && "pr-1",
-                            )}
-                        >
-                            <Icon aria-hidden size={12} className="shrink-0" />
-                            <span className="truncate">{text(subject, part.page)}</span>
-                        </button>
+            <span data-testid="builder-context-chip" className="flex min-w-0">
+                <ComposerChip
+                    mark={
+                        picked ? markFor(picked.item.kind, picked.item.id) : markFor(subject.kind)
+                    }
+                    name={name}
+                    touch={touch}
+                    menu={{
+                        label: `${t("builder.context.title")}: ${name}`,
+                        wrap: (trigger) => (
+                            <ContextPicker
+                                list={subject.kind}
+                                picked={Boolean(picked)}
+                                onPick={(item) => setPicked(item ? {kind: "pick", item} : null)}
+                                trigger={trigger}
+                            />
+                        ),
+                    }}
+                    remove={
+                        picked
+                            ? {
+                                  label: tAsk("builder.ask.askAboutAll"),
+                                  onRemove: () => setPicked(null),
+                              }
+                            : undefined
                     }
                 />
-                {picked ? (
-                    <span className="flex pr-1">
-                        {remove(tAsk("builder.ask.askAboutAll"), () => setPicked(null))}
-                    </span>
-                ) : null}
             </span>
         )
     }
@@ -86,17 +83,20 @@ export const ContextChip = ({projectId, subject}: {projectId: string; subject: B
                 {t("builder.context.add")}
             </button>
         )
-    const Icon = subjectIcon(subject.kind)
     const label = text(subject, part.page)
     return (
-        <span data-testid="builder-context-chip" className={cn(chipClass, "self-start pr-1")}>
-            <Icon aria-hidden size={12} className="shrink-0" />
-            <SimpleTooltip title={`${t("builder.context.title")}: ${label}`}>
-                <span className="truncate">{label}</span>
-            </SimpleTooltip>
-            {part.page && part.page.kind !== "pick"
-                ? remove(t("builder.context.remove"), part.remove)
-                : null}
+        <span data-testid="builder-context-chip" className="flex min-w-0">
+            <ComposerChip
+                mark={markFor(subject.kind, "id" in subject ? subject.id : undefined)}
+                name={label}
+                nameTip={`${t("builder.context.title")}: ${label}`}
+                touch={touch}
+                remove={
+                    part.page && part.page.kind !== "pick"
+                        ? {label: t("builder.context.remove"), onRemove: part.remove}
+                        : undefined
+                }
+            />
         </span>
     )
 }

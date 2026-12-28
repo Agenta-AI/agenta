@@ -4,5 +4,6 @@
     "add": "このページをコンテキストに追加",
     "configuration": "設定",
     "noAgent": "エージェントなし",
-    "session": "セッション：{{name}}"
+    "session": "セッション：{{name}}",
+    "about": "<name>{{name}}</name> について"
 }

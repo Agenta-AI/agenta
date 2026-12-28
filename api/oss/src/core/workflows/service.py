@@ -31,7 +31,7 @@ from oss.src.core.access.types import MissingPrincipal
 from oss.src.core.account_choices.claims import sign_run_accounts
 from oss.src.core.account_choices.items import user_items_of_revision
 from oss.src.core.git.dtos import RevisionGrouping
-from urllib.parse import unquote, urlparse
+from urllib.parse import ParseResult, unquote, urlparse
 from uuid import UUID, uuid4
 
 import httpx
@@ -46,7 +46,7 @@ if TYPE_CHECKING:
 from oss.src.utils.logging import get_module_logger
 from oss.src.utils.caching import get_cache, invalidate_cache, set_cache
 from oss.src.utils.env import env
-from oss.src.utils.helpers import parse_url
+from oss.src.utils.helpers import effective_services_internal_url, parse_url
 from oss.src.core.gateways.dtos import no_cookie_jar
 from oss.src.core.gateways.egress import EgressRefusedError, open_egress
 from oss.src.core.events.utils import publish_revision_event
@@ -576,6 +576,80 @@ def _effective_port(parsed) -> Optional[int]:
     if port is not None:
         return port
     return {"http": 80, "https": 443}.get((parsed.scheme or "").lower())
+
+
+def _parse_service_url(url: str) -> ParseResult:
+    return urlparse(parse_url(url).rstrip("/"))
+
+
+def service_dial_url(url: str) -> str:
+    """The URL to dial for `url`, a route at or under this install's public services address.
+
+    With an internal address set, the route moves to it. Without one, `url` is returned.
+    Raises `ValueError` when `url` is not a platform service URL: every other URL goes
+    through the outbound address guard. With an internal address set, raises
+    `httpx.InvalidURL` when the HTTP client does not accept `url`.
+    """
+    if not WorkflowsService._is_platform_service_url(url):
+        raise ValueError("The URL is not under the public services address.")
+
+    internal = effective_services_internal_url()
+    if internal is None:
+        return url
+
+    # `urlparse` drops tabs and line breaks without an error, and the HTTP client refuses them.
+    httpx.URL(url)
+
+    base_path = _parse_service_url(env.agenta.services_url).path.rstrip("/")
+    public = _parse_service_url(url)
+    # From the URL itself: the parsed form above has no trailing slash, also in the query.
+    query = urlparse(url).query
+
+    route = public.path[len(base_path) :]
+    if public.params:
+        route = f"{route};{public.params}"
+    if query:
+        route = f"{route}?{query}"
+
+    # The route is added after the internal address, so it starts a path or a query.
+    if route and not route.startswith(("/", "?")):
+        raise ValueError("The route does not start with a slash.")
+
+    # Joined as text: a relative URL join reads a route that starts with two slashes as a host.
+    dial_url = f"{internal}{route}"
+
+    dialled, configured = httpx.URL(dial_url), httpx.URL(internal)
+    if (dialled.scheme, dialled.host, dialled.port) != (
+        configured.scheme,
+        configured.host,
+        configured.port,
+    ):
+        raise ValueError("The route changes the host of the internal services address.")
+
+    return dial_url
+
+
+def service_dial_mounts() -> Dict[str, None]:
+    """The httpx `mounts` that make a client dial the internal services address directly.
+
+    An outbound proxy from the environment is for destinations outside the install.
+    """
+    internal = effective_services_internal_url()
+    if internal is None:
+        return {}
+
+    url = httpx.URL(internal)
+    return {f"{url.scheme}://{url.netloc.decode('ascii')}": None}
+
+
+def log_services_unreachable(dialled: httpx.URL, error: Exception) -> None:
+    log.warning(
+        "[services] This container cannot reach the services container. Set "
+        "AGENTA_SERVICES_INTERNAL_URL to an address this container can open.",
+        host=dialled.host,
+        port=dialled.port,
+        error=type(error).__name__,
+    )
 
 
 # `resolve_agent_artifact_id`: the most specific reference wins, revision before variant
@@ -1828,8 +1902,8 @@ class WorkflowsService:
         if not url:
             return False
 
-        base = urlparse(parse_url(env.agenta.services_url).rstrip("/"))
-        target = urlparse(parse_url(url).rstrip("/"))
+        base = _parse_service_url(env.agenta.services_url)
+        target = _parse_service_url(url)
 
         if target.username is not None or target.password is not None:
             return False
@@ -1871,20 +1945,46 @@ class WorkflowsService:
         *,
         url: str,
         headers: dict,
-    ) -> tuple[str, Any, dict]:
-        """Resolve where one service call goes: ``(url, headers, extensions)``.
+        project_id: Optional[UUID] = None,
+    ) -> tuple[str, Any, dict, Dict[str, None]]:
+        """Resolve where one service call goes: ``(url, headers, extensions, mounts)``.
 
-        A URL under ``AGENTA_SERVICES_URL`` is the operator's own service and is dialled as
-        is. Any other URL came from tenant data, so it goes through the gateway egress
-        boundary: blocked ranges refused, connection pinned to the checked address. Raises
-        :class:`EgressRefusedError`.
+        A URL under ``AGENTA_SERVICES_URL`` is the operator's own service and is dialled at
+        the internal services address when one is set. Any other URL came from tenant data,
+        so it goes through the gateway egress boundary: blocked ranges refused, connection
+        pinned to the checked address. Raises :class:`EgressRefusedError`.
         """
         if WorkflowsService._is_platform_service_url(url):
-            return url, headers, {}
+            try:
+                return service_dial_url(url), headers, {}, service_dial_mounts()
+            except (ValueError, httpx.InvalidURL):
+                reason = "the service URL is not valid"
+                log.warning(
+                    "[services] A workflow service URL was refused",
+                    reason=reason,
+                    project_id=str(project_id) if project_id else None,
+                )
+                # The parser's own text can quote the URL.
+                raise EgressRefusedError(url=url, detail=reason) from None
 
         target = await open_egress(url, above_caller=headers)
 
-        return target.url, target.headers, target.extensions
+        return target.url, target.headers, target.extensions, {}
+
+    @staticmethod
+    def _log_connect_failure(
+        *,
+        url: str,
+        target_url: str,
+        error: Exception,
+    ) -> None:
+        """Log `error` when it is a failed connection to the platform's own services
+        container. For a tenant URL the advice would be wrong and the host is tenant data,
+        so nothing is logged."""
+        if not isinstance(error, (httpx.ConnectError, httpx.ConnectTimeout)):
+            return
+        if WorkflowsService._is_platform_service_url(url):
+            log_services_unreachable(httpx.URL(target_url), error)
 
     @staticmethod
     async def _post_service_json(
@@ -1893,6 +1993,7 @@ class WorkflowsService:
         credentials: str,
         payload: dict,
         timeout: float = 60.0,
+        project_id: Optional[UUID] = None,
     ) -> tuple[httpx.Response, Optional[dict]]:
         headers = inject(
             {
@@ -1902,9 +2003,13 @@ class WorkflowsService:
             }
         )
 
-        target_url, target_headers, extensions = await WorkflowsService._open_service(
-            url=url,
-            headers=headers,
+        (
+            target_url,
+            target_headers,
+            extensions,
+            mounts,
+        ) = await WorkflowsService._open_service(
+            url=url, headers=headers, project_id=project_id
         )
 
         # Redirects are never followed: a 3xx would re-point a credentialed request at a
@@ -1913,13 +2018,20 @@ class WorkflowsService:
             timeout=timeout,
             follow_redirects=False,
             cookies=no_cookie_jar(),
+            mounts=mounts,
         ) as client:
-            response = await client.post(
-                target_url,
-                json=payload,
-                headers=target_headers,
-                extensions=extensions,
-            )
+            try:
+                response = await client.post(
+                    target_url,
+                    json=payload,
+                    headers=target_headers,
+                    extensions=extensions,
+                )
+            except httpx.RequestError as error:
+                WorkflowsService._log_connect_failure(
+                    url=url, target_url=target_url, error=error
+                )
+                raise
 
         body = None
 
@@ -1940,6 +2052,7 @@ class WorkflowsService:
         payload: dict,
         run_id: str,
         strict_first_record: bool = False,
+        project_id: Optional[UUID] = None,
     ) -> WorkflowServiceDetachedResponse:
         """Stream the service ``/invoke`` and return on the FIRST record (the started handshake).
 
@@ -1972,7 +2085,10 @@ class WorkflowsService:
                 target_url,
                 target_headers,
                 extensions,
-            ) = await WorkflowsService._open_service(url=url, headers=headers)
+                mounts,
+            ) = await WorkflowsService._open_service(
+                url=url, headers=headers, project_id=project_id
+            )
         except EgressRefusedError as error:
             # Refused before any request left, so the start provably never reached the
             # service: a caller holding a dispatch claim may release it.
@@ -1987,6 +2103,7 @@ class WorkflowsService:
                 timeout=timeout,
                 follow_redirects=False,
                 cookies=no_cookie_jar(),
+                mounts=mounts,
             ) as client:
                 async with client.stream(
                     "POST",
@@ -2055,6 +2172,9 @@ class WorkflowsService:
         # caller may start over. On a redirect hop it proves nothing, and `transport_never_sent`
         # is what tells the two apart.
         except (httpx.RequestError, httpx.InvalidURL) as error:
+            WorkflowsService._log_connect_failure(
+                url=url, target_url=target_url, error=error
+            )
             if transport_never_sent(error, url=target_url):
                 raise WorkflowDetachedStartNeverSent(
                     f"Workflow service was never reached on detached start: {error!r}"
@@ -5928,6 +6048,7 @@ class WorkflowsService:
                 credentials=credentials,
                 payload=payload,
                 timeout=timeout,
+                project_id=project_id,
             )
         except EgressRefusedError as error:
             return WorkflowServiceBatchResponse(
@@ -6012,6 +6133,7 @@ class WorkflowsService:
             payload=payload,
             run_id=run_id,
             strict_first_record=strict_start or bool(meta.get("control_command_id")),
+            project_id=project_id,
         )
 
     async def resolve_workflow_revision(

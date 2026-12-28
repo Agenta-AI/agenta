@@ -91,6 +91,10 @@ const BUILD_KIT_TOOL_COPY: Record<string, BuildKitCopyKeys> = {
         name: "entityUi.buildKit.renameSessionName",
         description: "entityUi.buildKit.renameSessionDescription",
     },
+    suggest_replies: {
+        name: "entityUi.buildKit.suggestRepliesName",
+        description: "entityUi.buildKit.suggestRepliesDescription",
+    },
     rename_agent: {
         name: "entityUi.buildKit.renameAgentName",
         description: "entityUi.buildKit.renameAgentDescription",

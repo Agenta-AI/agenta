@@ -87,7 +87,7 @@ describe("a direct Anthropic connection with a bearer token", () => {
         const fixture = createHostFixture(model.baseUrl, { anthropic });
         const { host } = fixture.runner().host();
         const session = await host.createSession({ agent: "pi", cwd: fixture.cwd, sessionInit: { cwd: fixture.cwd, mcpServers: [] } });
-        await session.setModel("anthropic/claude-sonnet-4-5");
+        await session.setModel("anthropic/claude-haiku-5-5");
         return { session, turn: capture(session) };
       }),
     );

@@ -1,4 +1,4 @@
-from typing import List, Dict
+from typing import Dict, List, Optional
 from uuid import UUID
 import os
 import sys
@@ -7,6 +7,7 @@ import re
 from urllib.parse import urlparse
 
 import click
+import httpx
 
 from oss.src.utils.env import PLACEHOLDER_KEY, env, is_unconfigured_key
 from oss.src.utils.logging import get_module_logger
@@ -126,6 +127,22 @@ def parse_url(url: str) -> str:
     )
 
 
+def effective_services_internal_url() -> Optional[str]:
+    """The internal address of the services container, without a trailing slash.
+
+    None when `AGENTA_SERVICES_INTERNAL_URL` is unset or equal to `AGENTA_SERVICES_URL`.
+    The calls to the services container then use the public address.
+    """
+    internal = env.agenta.services_internal_url
+    if not internal:
+        return None
+
+    internal = internal.rstrip("/")
+    if internal == env.agenta.services_url.strip().rstrip("/"):
+        return None
+    return internal
+
+
 def warn_deprecated_env_vars():
     deprecated_env_map = {
         "AGENTA_HOST": None,
@@ -234,8 +251,26 @@ def validate_unsandboxed_code_setting():
     )
 
 
-PRIVATE_PORT_KEY_MIN_LENGTH = 32
+_KEY_MIN_LENGTH = 32
 _LIVE_STRIPE_KEY_PREFIXES = ("sk_live_", "rk_live_")
+
+
+def _weak_key_problem(value: str) -> Optional[str]:
+    if value != value.strip():
+        # A request header never carries the surrounding space.
+        return "must not start or end with white space"
+    if len(value) < _KEY_MIN_LENGTH:
+        return f"must have at least {_KEY_MIN_LENGTH} characters"
+    return None
+
+
+def _shared_platform_keys() -> dict[str, Optional[str]]:
+    return {
+        "AGENTA_AUTH_KEY": env.agenta.auth_key,
+        "AGENTA_CRYPT_KEY": env.agenta.crypt_key,
+        "AGENTA_SERVICES_INTERNAL_KEY": env.agenta.services_internal_key,
+        "AGENTA_RUNNER_TOKEN": env.runner.token,
+    }
 
 
 def validate_private_port_keys():
@@ -256,21 +291,9 @@ def validate_private_port_keys():
                 f"{name} is required and must not use the placeholder "
                 f"(`{PLACEHOLDER_KEY}`)."
             )
-        elif value != value.strip():
-            # A request header never carries the surrounding space, so the key could
-            # not be used.
-            problems.append(f"{name} must not start or end with white space.")
-        elif len(value) < PRIVATE_PORT_KEY_MIN_LENGTH:
-            problems.append(
-                f"{name} must have at least {PRIVATE_PORT_KEY_MIN_LENGTH} characters."
-            )
+        elif problem := _weak_key_problem(value):
+            problems.append(f"{name} {problem}.")
 
-    others = {
-        "AGENTA_AUTH_KEY": env.agenta.auth_key,
-        "AGENTA_CRYPT_KEY": env.agenta.crypt_key,
-        "AGENTA_SERVICES_INTERNAL_KEY": env.agenta.services_internal_key,
-        "AGENTA_RUNNER_TOKEN": env.runner.token,
-    }
     configured = {
         name: value for name, value in keys.items() if not is_unconfigured_key(value)
     }
@@ -279,7 +302,7 @@ def validate_private_port_keys():
             "AGENTA_ADMIN_KEY and AGENTA_MAINTENANCE_KEY must be different values."
         )
     for name, value in configured.items():
-        for other_name, other_value in others.items():
+        for other_name, other_value in _shared_platform_keys().items():
             if value == other_value:
                 problems.append(f"{name} must not have the value of {other_name}.")
 
@@ -312,6 +335,44 @@ def validate_private_port_keys():
         )
 
 
+def _validate_secret_token_key():
+    """Stop startup when AGENTA_SECRET_TOKEN_KEY is set to a placeholder, weak or reused
+    value. The messages name variables, never values.
+
+    It compares only the keys this process has: the workers do not hold the keys of the
+    private port. The object store and the SuperTokens core hold some of these keys too.
+    """
+    key = env.agenta.secret_token_key
+    if not key:
+        return
+
+    problems = []
+    if key.strip() == PLACEHOLDER_KEY:
+        problems.append(f"it must not use the placeholder (`{PLACEHOLDER_KEY}`)")
+    elif problem := _weak_key_problem(key):
+        problems.append(f"it {problem}")
+    others = _shared_platform_keys() | {
+        "AGENTA_ADMIN_KEY": env.agenta.admin_key,
+        "AGENTA_MAINTENANCE_KEY": env.agenta.maintenance_key,
+        "AGENTA_STORE_ACCESS_KEY": env.store.access_key,
+        "AGENTA_STORE_SECRET_KEY": env.store.secret_key,
+        "AGENTA_STORE_SIGNING_KEY": env.store.signing_key,
+        "SUPERTOKENS_API_KEY": env.supertokens.api_key,
+    }
+    problems += [
+        f"it must not have the value of {name}"
+        for name, value in others.items()
+        if not is_unconfigured_key(value) and value.strip() == key.strip()
+    ]
+
+    if problems:
+        raise RuntimeError(
+            f"AGENTA_SECRET_TOKEN_KEY is not valid: {'; '.join(problems)}. "
+            "Create a new value with `openssl rand -hex 32` and do not reuse the value "
+            "of another key."
+        )
+
+
 def validate_run_credential_deadline():
     """Stop startup when the run credential deadline is below the runner's total run
     deadline: a run's credential would stop working while the runner lets it continue."""
@@ -328,6 +389,52 @@ def validate_run_credential_deadline():
         "continue. Raise AGENTA_RUN_CREDENTIAL_DEADLINE_SECONDS to at least "
         f"{-(-run_total_timeout_ms // 1000)}, or lower AGENTA_RUNNER_RUN_TOTAL_TIMEOUT_MS on the "
         "runner and on the API."
+    )
+
+
+_HOST_PATTERN = re.compile(rb"[A-Za-z0-9._-]+|[0-9A-Fa-f:.]+")
+
+
+def _internal_url_problem(value: str) -> Optional[str]:
+    """The rule that `value` breaks as an internal address, or None. The text names the
+    rule and never contains the value."""
+    try:
+        url = httpx.URL(value)
+    except httpx.InvalidURL:
+        return "is not a valid URL"
+
+    if url.scheme not in ("http", "https"):
+        return "must start with http:// or https://"
+    if "@" in value.partition("://")[2].partition("/")[0]:
+        return "must not contain a user name or a password"
+    if "?" in value:
+        return "must not contain a query"
+    if "#" in value:
+        return "must not contain a fragment"
+    if not url.raw_host:
+        return "must contain a host"
+    if not _HOST_PATTERN.fullmatch(url.raw_host):
+        return "must contain a valid host"
+    if url.port is not None and not 1 <= url.port <= 65535:
+        return "must have a port between 1 and 65535"
+    return None
+
+
+def validate_services_internal_url():
+    """Stop startup on a bad `AGENTA_SERVICES_INTERNAL_URL`, so it does not fail later on
+    the first call to the services container."""
+    internal = effective_services_internal_url()
+    if internal is None:
+        return
+
+    problem = _internal_url_problem(internal)
+    if problem is None:
+        return
+
+    raise RuntimeError(
+        f"AGENTA_SERVICES_INTERNAL_URL {problem}. Set it to the address at which the API "
+        "and the workers reach the services container, for example http://services:8080, "
+        "or set it to the value of AGENTA_SERVICES_URL to use the public address."
     )
 
 
@@ -387,7 +494,9 @@ def validate_required_env_vars():
             "for example generated with `openssl rand -hex 32`."
         )
 
+    _validate_secret_token_key()
     _validate_bundled_store_keys()
+    validate_services_internal_url()
 
     required = {
         "AGENTA_API_URL": env.agenta.api_url,

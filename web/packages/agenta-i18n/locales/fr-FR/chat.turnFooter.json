@@ -2,13 +2,14 @@
     "badAnswer": "Mauvaise réponse",
     "copied": "Copié",
     "copy": "Copier",
-    "editAndRerun": "Modifier et relancer",
+    "editMessage": "Modifier le message",
     "goodAnswer": "Bonne réponse",
-    "rerunTurn": "Relancer ce tour",
-    "saveFailed": "Impossible d’enregistrer votre retour. Réessayez.",
+    "saveFailed": "Non enregistré",
     "send": "Envoyer",
     "skip": "Ignorer",
-    "tryAgain": "Réessayer",
+    "runAgain": "Relancer",
     "viewTrace": "Voir la trace",
-    "whyPrompt": "Voulez-vous dire pourquoi ? (facultatif)"
+    "whyPrompt": "Voulez-vous dire pourquoi ? (facultatif)",
+    "whatWorked": "Qu’est-ce qui a bien marché ?",
+    "whatBetter": "Qu’est-ce qui devrait être mieux ?"
 }

@@ -21,8 +21,13 @@ export const sessionInteractionRowsQueryKey = (projectId: string, sessionId: str
 
 const sessionInteractionRowsQueryOptions = (projectId: string, sessionId: string) => ({
     queryKey: sessionInteractionRowsQueryKey(projectId, sessionId),
-    queryFn: async (): Promise<SessionInteraction[]> =>
-        (await queryInteractions({sessionId, projectId})) ?? [],
+    queryFn: async (): Promise<SessionInteraction[]> => {
+        const rows = await queryInteractions({sessionId, projectId})
+        // `null` is a failed read. Kept apart from an empty list, which means "no request".
+        if (!rows) throw new Error("The requests of this chat could not be read. Try again.")
+        return rows
+    },
+    retry: false,
     staleTime: SESSION_INTERACTION_ROWS_STALE_MS,
 })
 
@@ -72,6 +77,19 @@ export function interactionStatesFromWatchEvent(
     }
 }
 
+/** The rows through the shared query cache. Throws when the read fails or has no scope. */
+export const readSessionInteractionStatesAtom = atom(
+    null,
+    async (get, _set, sessionId: string): Promise<SessionInteractionRowStates> => {
+        const projectId = get(projectIdAtom) ?? ""
+        if (!projectId || !sessionId) throw new Error("This chat has no project or session.")
+        const client = get(queryClientAtom)
+        return interactionStatesFromRows(
+            await client.fetchQuery(sessionInteractionRowsQueryOptions(projectId, sessionId)),
+        )
+    },
+)
+
 /**
  * Imperative, best-effort fetch through the shared query cache. Never throws — a failure (network,
  * missing project scope) resolves to an empty map, so a replay-join miss degrades to today's
@@ -79,15 +97,10 @@ export function interactionStatesFromWatchEvent(
  */
 export const fetchSessionInteractionStatesAtom = atom(
     null,
-    async (get, _set, sessionId: string): Promise<SessionInteractionRowStates> => {
-        const projectId = get(projectIdAtom) ?? ""
-        if (!projectId || !sessionId) return new Map()
+    async (get, set, sessionId: string): Promise<SessionInteractionRowStates> => {
+        if (!get(projectIdAtom) || !sessionId) return new Map()
         try {
-            const client = get(queryClientAtom)
-            const rows = await client.fetchQuery(
-                sessionInteractionRowsQueryOptions(projectId, sessionId),
-            )
-            return interactionStatesFromRows(rows)
+            return await set(readSessionInteractionStatesAtom, sessionId)
         } catch (err) {
             console.warn("[fetchSessionInteractionStatesAtom] fetch failed:", err)
             return new Map()

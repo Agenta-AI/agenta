@@ -183,7 +183,7 @@ export const colors: ThemeVariable<ColorValue>[] = [
     {name: "brand-foreground", value: {light: "#242424", dark: "#141414"}, usage: "Text on brand."},
     {
         name: "link",
-        value: {light: "#5e5e08", dark: "#8ccfff"},
+        value: {light: "#1c2c3d", dark: "#f2f25c"},
         usage: "LOCKED. Inline links, always underlined.",
     },
     {
@@ -493,6 +493,11 @@ export const sizes: ThemeVariable[] = [
     {name: "row-dense", value: "28px", usage: "Height of a tree row or a rail row."},
     {name: "row-single", value: "36px", usage: "Height of a one-line list row."},
     {name: "row-double", value: "48px", usage: "Height of a two-line list row (title + meta)."},
+    {
+        name: "dock-body",
+        value: "236px",
+        usage: "Height cap of a dock body on expanded windows; past it the body scrolls with a bottom fade.",
+    },
     {name: "border-w", value: "1px", usage: "Every border and divider."},
 ]
 
@@ -504,6 +509,7 @@ export const durations: ThemeVariable[] = [
 
 export const easings: ThemeVariable[] = [
     {name: "ease-out", value: "cubic-bezier(0.2, 0.8, 0.2, 1)", usage: "Things that enter."},
+    {name: "ease-in", value: "cubic-bezier(0.4, 0, 1, 1)", usage: "Things that leave."},
     {
         name: "ease-in-out",
         value: "cubic-bezier(0.4, 0, 0.2, 1)",
@@ -547,7 +553,15 @@ export const shadows: ThemeVariable<{light: string; dark: string}>[] = [
             light: "0 8px 24px -6px rgba(31, 30, 28, 0.16), 0 2px 6px -2px rgba(31, 30, 28, 0.10), 0 0 0 1px rgba(31, 30, 28, 0.06)",
             dark: "0 8px 24px -6px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.07)",
         },
-        usage: "Menus, popovers, tooltips, toasts.",
+        usage: "Popovers, tooltips, toasts.",
+    },
+    {
+        name: "shadow-menu",
+        value: {
+            light: "0 4px 12px -4px rgba(31, 30, 28, 0.08)",
+            dark: "0 4px 12px -4px rgba(0, 0, 0, 0.5)",
+        },
+        usage: "Menus and lists that open from a control; the 1px border draws the edge.",
     },
     {
         name: "shadow-modal",

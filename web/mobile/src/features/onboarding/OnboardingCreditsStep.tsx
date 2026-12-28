@@ -8,7 +8,7 @@ import creditsCatalog from "@agenta/i18n/catalogs/onboarding.credits"
 import {LoadError} from "@agenta/ui/components/presentational"
 import {Button} from "@agenta/ui/ui"
 import {useViewOpener} from "@agenta/ui/view-stack"
-import {ArrowRight, Check, Coins, OpenAiLogo} from "@phosphor-icons/react"
+import {ArrowRight, Check, OpenAiLogo, Wallet} from "@phosphor-icons/react"
 
 import {cn} from "@/lib/utils"
 
@@ -83,7 +83,7 @@ export const OnboardingCreditsStep = ({
                 <OnboardingWayRow
                     delay={0.2}
                     highlight
-                    icon={<Coins size={15} />}
+                    icon={<Wallet size={15} />}
                     title={t("onboarding.credits.creditsTitle")}
                     hint={t("onboarding.credits.creditsHint")}
                     action={

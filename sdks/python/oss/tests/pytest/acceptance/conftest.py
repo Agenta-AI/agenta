@@ -8,7 +8,7 @@ These fixtures provide:
 
 Environment variables required:
 - AGENTA_API_URL: e.g. http://localhost:10180/api
-- AGENTA_AUTH_KEY: e.g. change-me-auth
+- AGENTA_ADMIN_KEY: the admin key of the stack
 """
 
 import os
@@ -27,18 +27,18 @@ from oss.tests.pytest.utils.accounts import create_account
 
 def _env_available() -> bool:
     """Check if the required env vars are set."""
-    return bool(os.getenv("AGENTA_API_URL")) and bool(os.getenv("AGENTA_AUTH_KEY"))
+    return bool(os.getenv("AGENTA_API_URL")) and bool(os.getenv("AGENTA_ADMIN_KEY"))
 
 
 @pytest.fixture(autouse=True)
 def _skip_e2e_if_missing_env(request):
     if request.node.get_closest_marker("e2e") and not _env_available():
-        pytest.skip("E2E env not available (set AGENTA_API_URL and AGENTA_AUTH_KEY)")
+        pytest.skip("E2E env not available (set AGENTA_API_URL and AGENTA_ADMIN_KEY)")
 
 
 @pytest.fixture(scope="session")
 def ag_env():
-    """Session-scoped environment (reads AGENTA_API_URL / AGENTA_AUTH_KEY)."""
+    """Session-scoped environment (reads AGENTA_API_URL / AGENTA_ADMIN_KEY)."""
     return get_ag_env()
 
 

@@ -1,4 +1,4 @@
-@auth_key = {{$dotenv.AGENTA_AUTH_KEY}} || replace-me
+@admin_key = {{$dotenv.AGENTA_ADMIN_KEY}} || replace-me
 @api_url = {{$dotenv AGENTA_API_URL}}
 @api_key = {{$dotenv AGENTA_API_KEY}}
 
@@ -7,7 +7,7 @@
 # @name create_account
 POST {{api_url}}/admin/account
 Content-Type: application/json
-Authorization: Access {{auth_key}}
+Authorization: Access {{admin_key}}
 
 ###
 @user_id = {{create_account.response.body.user.id}}

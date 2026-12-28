@@ -1,0 +1,245 @@
+{
+    "records": [
+        {
+            "id": "d1caf1ac-06fb-4334-aa4f-da9156e6b8ff",
+            "session_id": "e75ef430-069a-4f9e-9320-b564e369dc3a",
+            "project_id": "project-1",
+            "sequence": 1,
+            "event_index": 0,
+            "sender": "user",
+            "session_update": "message",
+            "payload": {
+                "text": "MCP2 tag-onerow663 one row then message",
+                "type": "message",
+                "attachments": []
+            },
+            "turn_id": "37027d7a-fd2d-4ced-9e17-aaee5b6644bc",
+            "created_at": "2026-12-24T12:13:31.296538+00:00"
+        },
+        {
+            "id": "6618eac1-9a3a-5e83-8766-07e98ac49c3d",
+            "session_id": "e75ef430-069a-4f9e-9320-b564e369dc3a",
+            "project_id": "project-1",
+            "sequence": 2,
+            "event_index": 1,
+            "sender": "agent",
+            "session_update": "tool_call",
+            "payload": {
+                "id": "call_1a396e582a45",
+                "name": "mcp__notes__add_note",
+                "type": "tool_call",
+                "input": {
+                    "text": "note-onerow663-1"
+                }
+            },
+            "turn_id": "37027d7a-fd2d-4ced-9e17-aaee5b6644bc",
+            "created_at": "2026-12-24T12:13:35.815306+00:00"
+        },
+        {
+            "id": "5f821118-4ce1-5cc1-af66-89e34a2fb89d",
+            "session_id": "e75ef430-069a-4f9e-9320-b564e369dc3a",
+            "project_id": "project-1",
+            "sequence": 3,
+            "event_index": 2,
+            "sender": "agent",
+            "session_update": "tool_call",
+            "payload": {
+                "id": "call_3b4ae9a0d4eb",
+                "name": "mcp__notes__add_note",
+                "type": "tool_call",
+                "input": {
+                    "text": "note-onerow663-2"
+                }
+            },
+            "turn_id": "37027d7a-fd2d-4ced-9e17-aaee5b6644bc",
+            "created_at": "2026-12-24T12:13:35.815306+00:00"
+        },
+        {
+            "id": "9713d969-497c-574d-a2eb-d383c0489ac7",
+            "session_id": "e75ef430-069a-4f9e-9320-b564e369dc3a",
+            "project_id": "project-1",
+            "sequence": 4,
+            "event_index": 3,
+            "sender": "agent",
+            "session_update": "interaction_request",
+            "payload": {
+                "id": "544a86bf-1044-4c8a-87b7-802fb82b18e0",
+                "kind": "user_approval",
+                "type": "interaction_request",
+                "payload": {
+                    "options": [
+                        {
+                            "kind": "allow_once",
+                            "name": "Yes",
+                            "optionId": "yes"
+                        },
+                        {
+                            "kind": "reject_once",
+                            "name": "No",
+                            "optionId": "no"
+                        }
+                    ],
+                    "toolCall": {
+                        "kind": "other",
+                        "title": "agenta-approval",
+                        "status": "pending",
+                        "rawInput": {
+                            "text": "note-onerow663-1"
+                        },
+                        "toolCallId": "call_1a396e582a45",
+                        "resolvedName": "mcp__notes__add_note"
+                    },
+                    "mcpServer": "notes",
+                    "toolCallId": "call_1a396e582a45",
+                    "mcpToolName": "add_note",
+                    "availableReplies": ["once", "reject"]
+                }
+            },
+            "turn_id": "37027d7a-fd2d-4ced-9e17-aaee5b6644bc",
+            "created_at": "2026-12-24T12:13:35.815306+00:00"
+        },
+        {
+            "id": "dba4ca61-672b-5da4-be02-cd2cbb55d142",
+            "session_id": "e75ef430-069a-4f9e-9320-b564e369dc3a",
+            "project_id": "project-1",
+            "sequence": 5,
+            "event_index": 4,
+            "sender": "agent",
+            "session_update": "interaction_request",
+            "payload": {
+                "id": "9405c82b-78d5-4460-8fcd-58a9ba59251c",
+                "kind": "user_approval",
+                "type": "interaction_request",
+                "payload": {
+                    "options": [
+                        {
+                            "kind": "allow_once",
+                            "name": "Yes",
+                            "optionId": "yes"
+                        },
+                        {
+                            "kind": "reject_once",
+                            "name": "No",
+                            "optionId": "no"
+                        }
+                    ],
+                    "toolCall": {
+                        "kind": "other",
+                        "title": "agenta-approval",
+                        "status": "pending",
+                        "rawInput": {
+                            "text": "note-onerow663-2"
+                        },
+                        "toolCallId": "call_3b4ae9a0d4eb",
+                        "resolvedName": "mcp__notes__add_note"
+                    },
+                    "mcpServer": "notes",
+                    "toolCallId": "call_3b4ae9a0d4eb",
+                    "mcpToolName": "add_note",
+                    "availableReplies": ["once", "reject"]
+                }
+            },
+            "turn_id": "37027d7a-fd2d-4ced-9e17-aaee5b6644bc",
+            "created_at": "2026-12-24T12:13:35.815306+00:00"
+        },
+        {
+            "id": "e4f9f66b-ce40-4774-9fff-425d61812dd5",
+            "session_id": "e75ef430-069a-4f9e-9320-b564e369dc3a",
+            "project_id": "project-1",
+            "sequence": 6,
+            "event_index": 5,
+            "sender": "agent",
+            "session_update": "done",
+            "payload": {
+                "type": "done",
+                "traceId": "d87d61d07f1d73a06bc8da9c7a8a7b6a",
+                "stopReason": "paused"
+            },
+            "turn_id": "37027d7a-fd2d-4ced-9e17-aaee5b6644bc",
+            "created_at": "2026-12-24T12:13:35.815306+00:00"
+        }
+    ],
+    "webRows": [
+        {
+            "id": "01a2a7f8-939f-7e31-8d28-130277bffe16",
+            "session_id": "e75ef430-069a-4f9e-9320-b564e369dc3a",
+            "turn_id": "37027d7a-fd2d-4ced-9e17-aaee5b6644bc",
+            "token": "544a86bf-1044-4c8a-87b7-802fb82b18e0",
+            "kind": "user_approval",
+            "status": "resolved",
+            "data": {
+                "request": {
+                    "args": {
+                        "text": "note-onerow663-1"
+                    },
+                    "tool": "mcp__notes__add_note",
+                    "tool_call_id": "call_1a396e582a45"
+                },
+                "resolution": {
+                    "approved": true,
+                    "tool_call_id": "544a86bf-1044-4c8a-87b7-802fb82b18e0"
+                }
+            }
+        },
+        {
+            "id": "01a2a7f8-93aa-7a02-9f99-cea3706a90fb",
+            "session_id": "e75ef430-069a-4f9e-9320-b564e369dc3a",
+            "turn_id": "37027d7a-fd2d-4ced-9e17-aaee5b6644bc",
+            "token": "9405c82b-78d5-4460-8fcd-58a9ba59251c",
+            "kind": "user_approval",
+            "status": "resolved",
+            "data": {
+                "request": {
+                    "args": {
+                        "text": "note-onerow663-2"
+                    },
+                    "tool": "mcp__notes__add_note",
+                    "tool_call_id": "call_3b4ae9a0d4eb"
+                },
+                "resolution": {
+                    "approved": false,
+                    "tool_call_id": "9405c82b-78d5-4460-8fcd-58a9ba59251c"
+                }
+            }
+        }
+    ],
+    "widgetRows": [
+        {
+            "id": "01a2a7ef-ac68-73d1-8333-09c28367834b",
+            "session_id": "62f060f4-d7ff-4a66-8b95-c38a58353b7b",
+            "turn_id": "c445b1ea-0328-4a75-943b-2d86fab99397",
+            "token": "cb888b93-c1f9-41d5-aa74-1a248dcb0337",
+            "kind": "user_approval",
+            "status": "pending",
+            "data": {
+                "request": {
+                    "tool": "mcp__notes__add_note",
+                    "args": {
+                        "text": "note-wnew-1"
+                    },
+                    "tool_call_id": "call_b85c289a188f"
+                }
+            }
+        },
+        {
+            "id": "01a2a7ef-ac69-7b53-8ada-7d9ca4d2386e",
+            "session_id": "62f060f4-d7ff-4a66-8b95-c38a58353b7b",
+            "turn_id": "c445b1ea-0328-4a75-943b-2d86fab99397",
+            "token": "22ab3ea8-429d-4c00-ad33-c5346661b1e7",
+            "kind": "user_approval",
+            "status": "responded",
+            "data": {
+                "request": {
+                    "args": {
+                        "text": "note-wnew-2"
+                    },
+                    "tool": "mcp__notes__add_note",
+                    "tool_call_id": "call_89b65a3629f1"
+                },
+                "resolution": {
+                    "approved": true
+                }
+            }
+        }
+    ]
+}

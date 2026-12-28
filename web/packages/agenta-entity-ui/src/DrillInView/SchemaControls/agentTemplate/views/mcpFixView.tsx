@@ -1,0 +1,22 @@
+import {defineView} from "@agenta/ui/view-stack"
+
+import {lazyView} from "./lazyView"
+
+/** A server that did not join a run, as the run's notice names it. */
+export interface McpServerToFix {
+    name: string
+    slug: string | null
+    needsAuthorization: boolean
+}
+
+export interface McpFixViewParams {
+    servers: readonly McpServerToFix[]
+}
+
+/** The servers that did not join a run: each with its reason and the one thing that fixes it. */
+export const mcpFixView = defineView<McpFixViewParams>({
+    id: "mcp.fix",
+    apply: "immediate",
+    actionRow: false,
+    Component: lazyView(() => import("./McpFixViewBody")),
+})

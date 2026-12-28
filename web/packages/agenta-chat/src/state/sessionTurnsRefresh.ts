@@ -7,6 +7,7 @@ interface TerminalMetadata {
     traceId?: unknown
     recordTerminal?: unknown
     runStopped?: unknown
+    runInterrupted?: unknown
     paused?: unknown
 }
 
@@ -15,7 +16,11 @@ export const endedTurnTraceIds = (messages: UIMessage[]): string[] =>
     messages.flatMap((message) => {
         if (message.role !== "assistant") return []
         const metadata = (message.metadata ?? {}) as TerminalMetadata
-        const ended = metadata.recordTerminal || metadata.runStopped || metadata.paused
+        const ended =
+            metadata.recordTerminal ||
+            metadata.runStopped ||
+            metadata.runInterrupted ||
+            metadata.paused
         return ended && typeof metadata.traceId === "string" ? [metadata.traceId] : []
     })
 

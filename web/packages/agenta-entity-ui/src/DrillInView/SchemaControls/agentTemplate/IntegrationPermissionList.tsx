@@ -81,6 +81,9 @@ const permissionGroupsExpandedAtom = atomWithStorage<Record<string, boolean>>(
     {},
 )
 
+/** One menu for every tool, or a menu per tool key. */
+type ToolOptions = PermissionPolicyOption[] | ((toolKey: string) => PermissionPolicyOption[])
+
 /** What one row's control shows, where it is not the saved default. */
 export interface PermissionRowValue {
     value: GatewayPermission
@@ -155,8 +158,8 @@ export interface PermissionDrawerSource {
     /** Group headers. Defaults to the Composio wording. */
     readOnlyLabel?: string
     writeLabel?: string
-    /** The per-tool menu, when a source needs its own labels. Defaults to the four shared values. */
-    toolOptions?: PermissionPolicyOption[]
+    /** The per-tool menu, when a source needs its own labels (or per tool). Defaults to the four shared values. */
+    toolOptions?: ToolOptions
     /**
      * The default-permission menu, when the Composio five do not describe this source. A source
      * that brings its own owns its help lines too.
@@ -217,6 +220,8 @@ export interface IntegrationPermissionListProps {
      * in the same style. Absent, no account block shows.
      */
     account?: ReactNode
+    /** Said above everything else, for example that the account must sign in again. */
+    banner?: ReactNode
 }
 
 /** The Composio five, in the shape a source supplies its own presets in. */
@@ -381,7 +386,7 @@ function ToolGroup({
     permissions: GatewayConnectionPermissions
     onChangeToolPermission: (toolKey: string, permission: GatewayPermission) => void
     disabled?: boolean
-    options: PermissionPolicyOption[]
+    options: ToolOptions
     lockedTool?: (toolKey: string) => string | null
     rowValue?: (toolKey: string) => PermissionRowValue | undefined
     readOnly?: boolean
@@ -438,7 +443,9 @@ function ToolGroup({
                                 }
                                 onChange={onChangeToolPermission}
                                 disabled={disabled}
-                                options={options}
+                                options={
+                                    typeof options === "function" ? options(tool.key) : options
+                                }
                                 lockedReason={lockedTool?.(tool.key)}
                                 readOnly={readOnly}
                                 valuesAsText={valuesAsText}
@@ -839,18 +846,16 @@ export function IntegrationTitle({
             // work"): the key and the connection slug are internal ids.
             title={integrationRowLabel(displayName, target.account)}
             status={
-                notConnected || missing ? (
+                attention ? (
+                    <Badge variant="warning" className="shrink-0">
+                        {attention}
+                    </Badge>
+                ) : notConnected || missing ? (
                     // The kit's neutral tone, no restyle (KIT-01).
                     <Badge variant="default" className="shrink-0">
                         {tCommon("common.notConnected")}
                     </Badge>
-                ) : attention !== undefined ? (
-                    attention ? (
-                        <Badge variant="warning" className="shrink-0">
-                            {attention}
-                        </Badge>
-                    ) : null
-                ) : connection && !healthy ? (
+                ) : attention === null ? null : connection && !healthy ? (
                     <span className="shrink-0 text-meta font-normal">
                         <ConnectionStatusBadge connection={connection} />
                     </span>

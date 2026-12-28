@@ -3,11 +3,15 @@
  * the last sent message, including to none (the chip removed), or where another item is picked
  * on a list page. A session page part alone never splits.
  */
+import {pendingSendEchoMessages} from "@agenta/chat/assets"
 import type {UIMessage} from "ai"
 import {describe, expect, it} from "vitest"
 
 import {withContextLine, type PageContext} from "@/features/builder/pageContext"
-import {sentContextDivider} from "@/features/builder/SentContextDivider"
+import {sentContextDivider as dividerFor} from "@/features/builder/SentContextDivider"
+
+const sentContextDivider = (message: UIMessage, earlier: UIMessage[]) =>
+    dividerFor(message, earlier, null)
 
 let nextId = 0
 const sent = (context: PageContext | null, words: string): UIMessage => ({
@@ -88,6 +92,20 @@ describe("sentContextDivider", () => {
         const first = sent(null, "hello")
         expect(sentContextDivider(first, [])).toBeNull()
         expect(sentContextDivider(sent(null, "again"), [first])).toBeNull()
+    })
+
+    it("keeps the group while a message is on its way, as the saved copy will", () => {
+        const first = sent(agentOnly("a2", "Bug"), "hi")
+        const context = agentOnly("a2", "Bug")
+        const [onItsWay] = pendingSendEchoMessages([
+            {
+                id: "e1",
+                text: "and then?",
+                executionText: withContextLine(context, "and then?"),
+                coveredAtUserCount: 1,
+            },
+        ])
+        expect(sentContextDivider(onItsWay, [first])).toBeNull()
     })
 
     it("compares with the last sent message, not the last one with an agent", () => {

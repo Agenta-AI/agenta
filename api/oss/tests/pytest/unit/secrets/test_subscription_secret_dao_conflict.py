@@ -1,8 +1,10 @@
 """A slug collision on a subscription login is the generic slug conflict."""
 
 from contextlib import asynccontextmanager
+from types import SimpleNamespace
 from uuid import uuid4
 
+from oss.src.core.secrets.context import set_crypt_key
 from oss.src.core.secrets.dtos import SecretOwner
 from oss.src.core.secrets.enums import SecretOwnerKind
 
@@ -15,6 +17,10 @@ from oss.src.dbs.postgres.secrets.dao import SecretsDAO
 
 
 class _ConflictingSession:
+    async def execute(self, *_args):
+        # The look for the organization's data key finds nothing.
+        return SimpleNamespace(first=lambda: None)
+
     def add(self, _dbe):
         pass
 
@@ -55,7 +61,7 @@ async def test_concurrent_subscription_create_returns_domain_conflict(anyio_back
         }
     )
 
-    with pytest.raises(SecretSlugConflict) as exc_info:
+    with set_crypt_key(crypt_key="test"), pytest.raises(SecretSlugConflict) as exc_info:
         await dao.create(
             owner=SecretOwner(kind=SecretOwnerKind.PROJECT, id=uuid4()),
             create_secret_dto=create,

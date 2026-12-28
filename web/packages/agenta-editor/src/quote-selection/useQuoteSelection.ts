@@ -101,6 +101,12 @@ export const rectIn = (root: HTMLElement, range: Range): QuoteCandidate["rect"] 
     }
 }
 
+const sameRange = (a: Range, b: Range) =>
+    a.startContainer === b.startContainer &&
+    a.startOffset === b.startOffset &&
+    a.endContainer === b.endContainer &&
+    a.endOffset === b.endOffset
+
 export const useQuoteSelection = ({
     rootRef,
     enabled,
@@ -115,7 +121,12 @@ export const useQuoteSelection = ({
     const candidateRef = useRef<QuoteCandidate | null>(null)
     candidateRef.current = candidate
 
-    const dismiss = useCallback(() => setCandidate(null), [])
+    /** The range the reader closed the bar on: no key offers it again until it changes. */
+    const dismissedRef = useRef<Range | null>(null)
+    const dismiss = useCallback(() => {
+        dismissedRef.current = candidateRef.current?.range ?? null
+        setCandidate(null)
+    }, [])
 
     useEffect(() => {
         if (!enabled) return
@@ -132,6 +143,8 @@ export const useQuoteSelection = ({
                 return
             }
             const range = selection.getRangeAt(0)
+            if (dismissedRef.current && sameRange(dismissedRef.current, range)) return
+            dismissedRef.current = null
             if (isOwnUi(range.commonAncestorContainer)) return
             const target = readTarget(range.commonAncestorContainer)
             if (!target || !root.contains(target)) {
@@ -177,10 +190,12 @@ export const useQuoteSelection = ({
         const onPointerDown = (e: PointerEvent) => {
             if (e.button !== 0 || isOwnUi(e.target as Node)) return
             dragging = true
-            if (candidateRef.current) {
+            // Pressed on selected words, the browser starts no new selection.
+            if (candidateRef.current || dismissedRef.current) {
                 setCandidate(null)
                 window.getSelection()?.removeAllRanges()
             }
+            dismissedRef.current = null
         }
 
         const onPointerUp = () => {

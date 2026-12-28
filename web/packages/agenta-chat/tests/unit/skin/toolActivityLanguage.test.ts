@@ -143,12 +143,12 @@ describe("tool activity in German", () => {
         expect(found.activity.done).toBe("für timeout gefunden")
     })
 
-    it("uses the plain form of tools after a direct verb and the dative after a search verb", () => {
+    it("names the app it searched, and takes the dative when it names none", () => {
         expect(
             resolveToolDisplay("search_tools", {}, undefined, {
                 results: [{integration: "github", tool: "x"}],
             }).activity.running,
-        ).toBe("Sucht Werkzeuge")
+        ).toBe("Durchsucht Github-Werkzeuge")
         expect(resolveToolDisplay("discover_tools").activity.running).toBe("Sucht nach Werkzeugen")
     })
 

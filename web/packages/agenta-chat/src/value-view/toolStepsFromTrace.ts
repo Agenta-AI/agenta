@@ -42,7 +42,7 @@ const durationOf = (span: TraceSpan): number | undefined => {
     return start !== null && end !== null ? end - start : undefined
 }
 
-/** One tool span as the settled step `ActivityTimeline` draws: input, result or error, duration. */
+/** One tool span as the settled step `Timeline` draws: input, result or error, duration. */
 const toolStep = (span: TraceSpan): ActivityStep => {
     const failed = span.status_code === "STATUS_CODE_ERROR"
     const data = at(span.attributes, ["ag", "data"])
@@ -63,7 +63,14 @@ const toolStep = (span: TraceSpan): ActivityStep => {
               }
             : {state: "output-available", output}),
     } as unknown as ToolUIPart
-    return {kind: "tool", key: span.span_id, part, files: [], durationMs: durationOf(span)}
+    return {
+        kind: "tool",
+        key: span.span_id,
+        part,
+        later: [],
+        files: [],
+        durationMs: durationOf(span),
+    }
 }
 
 /**

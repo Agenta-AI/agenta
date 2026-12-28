@@ -528,7 +528,6 @@ async def test_a_webhook_test_of_a_stored_row_sends_the_stored_values(
         raise _Stop()
 
     monkeypatch.setattr(webhooks_module, "prepare_webhook_request", _prepare)
-    monkeypatch.setattr(webhooks_module, "encrypt", lambda value: value)
 
     with pytest.raises(_Stop):
         await webhooks_service.test_subscription(
@@ -571,7 +570,6 @@ async def test_a_signature_test_at_a_new_url_signs_with_the_stored_secret(
         raise _Stop()
 
     monkeypatch.setattr(webhooks_module, "prepare_webhook_request", _prepare)
-    monkeypatch.setattr(webhooks_module, "encrypt", lambda value: value)
 
     with pytest.raises(_Stop):
         await webhooks_service.test_subscription(

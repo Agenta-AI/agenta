@@ -175,6 +175,7 @@ export const agentSidebarItems = ({
     sessionsActions,
     filtered = false,
     tree,
+    pinnedGroupKeys,
 }: {
     projectURL: string
     agentId: string
@@ -182,14 +183,15 @@ export const agentSidebarItems = ({
     newSessionHref: string
     onNewSession: () => void
     sessions: AgentSidebarSession[]
-    /** This agent's pinned sessions: their own group above the day groups, not in the tree. */
+    /** This agent's pinned sessions: their own group above the day groups. While the tree shows,
+     * the sessions below them follow them here, and the group is a tree of its own. */
     pinned?: AgentSidebarSession[]
-    /** The pinned read failed: the Pinned group says so, with Retry. */
+    /** The pinned read, or the read below the pins, failed: the Pinned group says so, with Retry. */
     pinnedFailed?: boolean
     /** The pinned read has not answered yet: the list cannot say no session matches. */
     pinsLoading?: boolean
     onRetryPinned?: () => void
-    total: number | null
+    total: number | "more" | null
     /** Loads the next page; set while more pages load, which fill the rail and follow the scroll. */
     onLoadMore?: () => void
     /** The session list's state. A failed refresh keeps the sessions it had. */
@@ -212,6 +214,8 @@ export const agentSidebarItems = ({
     filtered?: boolean
     /** The session tree, when the filter shows child sessions: rows in tree order with guides. */
     tree?: SessionTree<AgentSidebarSession>
+    /** With the tree: the rows of the Pinned group, the pins and the sessions below them. */
+    pinnedGroupKeys?: ReadonlySet<string>
 }): {pages: SidebarConfig[]; sessions: SidebarConfig} => {
     const sessionsHref = agentPageHref(projectURL, agentId, "sessions")
     const pageRow = (view: AgentPageView, title: string, icon: ReactNode): SidebarConfig => ({
@@ -224,8 +228,16 @@ export const agentSidebarItems = ({
     })
 
     const entries: SidebarEntry[] = tree
-        ? treeEntries(tree.rows, sessions)
+        ? treeEntries(
+              tree.rows.filter((row) => !pinnedGroupKeys?.has(row.id)),
+              sessions,
+          )
         : sessions.map((session) => ({session, row: null, anchor: session.activityAt}))
+    const pinnedEntries: Pick<SidebarEntry, "session" | "row">[] = tree
+        ? tree.rows
+              .filter((row) => pinnedGroupKeys?.has(row.id))
+              .map((row) => ({session: row.item, row}))
+        : pinned.map((session) => ({session, row: null}))
     const toRow = ({session, row}: Pick<SidebarEntry, "session" | "row">): SidebarConfig => ({
         key: agentSidebarSessionKey(session.sessionId),
         title: session.title,
@@ -254,26 +266,27 @@ export const agentSidebarItems = ({
         title: t("agentSidebar.pinned"),
         isGroupLabel: true,
     }
+    const pinnedError: SidebarConfig[] = pinnedFailed
+        ? [
+              {
+                  key: "agent-sidebar-pinned-error",
+                  title: t("agentSidebar.loadError"),
+                  disabled: true,
+                  isPlaceholder: true,
+              },
+              {
+                  key: "agent-sidebar-pinned-retry",
+                  title: t("agentSidebar.retry"),
+                  icon: createElement(ArrowClockwiseIcon, {size: 16}),
+                  onClick: () => onRetryPinned?.(),
+              },
+          ]
+        : []
     const rows: SidebarConfig[] = [
-        ...(pinned.length
-            ? [pinnedHeading, ...pinned.map((session) => toRow({session, row: null}))]
-            : pinnedFailed
-              ? [
-                    pinnedHeading,
-                    {
-                        key: "agent-sidebar-pinned-error",
-                        title: t("agentSidebar.loadError"),
-                        disabled: true,
-                        isPlaceholder: true,
-                    },
-                    {
-                        key: "agent-sidebar-pinned-retry",
-                        title: t("agentSidebar.retry"),
-                        icon: createElement(ArrowClockwiseIcon, {size: 16}),
-                        onClick: () => onRetryPinned?.(),
-                    },
-                ]
-              : []),
+        // A failed read below the pins shows under the pins it failed for.
+        ...(pinned.length || pinnedFailed
+            ? [pinnedHeading, ...pinnedEntries.map(toRow), ...pinnedError]
+            : []),
         ...dayGroupedRows(entries, {
             activityAt: (entry) => entry.anchor,
             keyPrefix: "agent-sidebar-day",
@@ -317,13 +330,14 @@ export const agentSidebarItems = ({
             disabled: true,
             isPlaceholder: true,
         })
-    const older = total !== null && !filtered && !onLoadMore ? total - sessions.length : 0
-    if (older > 0)
+    const older = typeof total === "number" ? total - sessions.length : 0
+    if (!filtered && !onLoadMore && (total === "more" || older > 0))
         rows.push({
             key: "agent-sidebar-older",
-            title: phone
-                ? t("agentSidebar.showOlderSessionsShort")
-                : t("agentSidebar.showOlderSessions", {count: older}),
+            title:
+                phone || total === "more"
+                    ? t("agentSidebar.showOlderSessionsShort")
+                    : t("agentSidebar.showOlderSessions", {count: older}),
             link: sessionsHref,
             matchLinks: [],
             prefetch: false,

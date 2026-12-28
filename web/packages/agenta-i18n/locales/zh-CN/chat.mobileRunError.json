@@ -12,7 +12,6 @@
     "higherPlanRaises": "更高的套餐可提高此上限。",
     "keyHeadline": "模型供应商拒绝了{{key}}。",
     "keyRemedy": "请检查 Agent 设置中的密钥，然后重试。",
-    "messageNotSent": "消息未发送",
     "modelKey": "模型密钥",
     "openAiProviders": "打开 AI 供应商",
     "openProvider": "打开 {{provider}}",
@@ -26,7 +25,6 @@
     "rateRemedy": "请稍等片刻，然后重试。",
     "reconnectSubscription": "重新连接你的订阅",
     "replaceRejectedKey": "替换被供应商拒绝的密钥。",
-    "runStopped": "运行已停止",
     "seePlans": "查看套餐",
     "signInAgain": "重新登录，或粘贴新的令牌。",
     "topUpAtProvider": "在供应商处充值，或更换密钥。",
@@ -35,5 +33,6 @@
     "updateKey": "更新密钥",
     "upgradeAndKey": "升级你的套餐，或添加你自己的供应商密钥以继续使用。",
     "upgradeToContinue": "升级你的套餐以继续使用。",
-    "useOwnKey": "使用你自己的供应商密钥"
+    "useOwnKey": "使用你自己的供应商密钥",
+    "askOwner": "请让此项目的所有者检查密钥。"
 }

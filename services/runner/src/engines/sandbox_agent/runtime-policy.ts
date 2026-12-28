@@ -220,8 +220,8 @@ export function claudeMcpToolTimeoutMs(): number {
 
 /**
  * Codex gives up on an MCP tool call after its `tool_timeout_sec`, 60 s by default. codex-acp
- * (2.8.0) builds the server entry from the ACP request with only `url` and `http_headers`, so the
- * runner cannot raise it; the API fits every wait inside this limit instead.
+ * (2.18.0) reads no timeout from the ACP request: it takes only `url` and `http_headers`, so the
+ * runner cannot raise it there; the API fits every wait inside this limit instead.
  */
 export const CODEX_MCP_TOOL_TIMEOUT_MS = 60_000;
 

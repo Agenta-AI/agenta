@@ -107,6 +107,8 @@ function tailwindCss(): string {
         "--spacing-header: var(--header-h);",
         "--spacing-page-margin: var(--page-margin);",
         "--container-panel-side: var(--panel-side);",
+        // max-h-dock-body: the dock body cap.
+        "--spacing-dock-body: var(--dock-body);",
         ...easings.map((e) => `--${e.name}: var(--${e.name});`),
         // A bare `transition-colors` moves on the theme's hover timing, not Tailwind's 150ms
         // default (MOTION-01: no duration or easing written in a component).
@@ -117,11 +119,19 @@ function tailwindCss(): string {
     const monoUtilities = textStyles
         .filter((t) => t.family === "mono")
         .map((t) => block(`@utility ${t.name}`, ["font-family: var(--font-mono);"]))
+    // duration-fast / -base / -slow: Tailwind has no duration theme key, so each is a utility.
+    const durationUtilities = durations.map((d) =>
+        block(`@utility ${d.name}`, [
+            `--tw-duration: var(--${d.name});`,
+            `transition-duration: var(--${d.name});`,
+        ]),
+    )
     return [
         HEADER,
         "/* Imported by src/styles/globals.css. */",
         block("@theme inline", lines),
         ...monoUtilities,
+        ...durationUtilities,
         "",
     ].join("\n")
 }

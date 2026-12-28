@@ -16,6 +16,7 @@ bottom.
 - `clients/`, `sdks/` — SDKs and client codegen.
 - `docs/` — documentation (Docusaurus).
 - `examples/`, `services/` — example apps and supporting services.
+- `skills/` — skills we publish to users. Skills for contributors are in `.agents/skills/`.
 
 ## Where conventions live
 
@@ -107,8 +108,9 @@ file and the `run.sh` flags always agree:
   (`py-run-tests` = `uv sync --locked && uv run --no-sync python run-tests.py`).
 - Postgres is reachable locally with `username:password`; EE DB name is `agenta_ee_core`.
 - Tests mint ephemeral accounts + API keys via the admin endpoint
-  `POST /admin/simple/accounts/` (with `Authorization: Access AUTH_KEY`,
-  `create_api_keys/return_api_keys: true`). Reuse the fixtures in
+  `POST /admin/simple/accounts/` (with `Authorization: Access AGENTA_ADMIN_KEY`,
+  `create_api_keys/return_api_keys: true`). The dev stacks accept that key on the public
+  port; an image stack (`--gh`) accepts it only on the private port, so test against `--dev`. Reuse the fixtures in
   `api/oss/tests/pytest/utils/accounts.py` (`foo_account`/`cls_account`/`mod_account` →
   `{api_url, credentials: "ApiKey ..."}`); do not hand-roll account creation.
 
@@ -117,6 +119,11 @@ file and the `run.sh` flags always agree:
 - For API configuration, add new environment variables to `api/oss/src/utils/env.py` and
   consume them via the shared `env` object. Do not call `os.getenv(...)` directly for
   application config. Full detail: `api/AGENTS.md`.
+- **Self-hosting changes update the self-host skill.** Users install `skills/self-host-agenta/`
+  to set up Agenta. When a pull request changes how people self-host (an environment variable or
+  its default, a required secret, a port, a compose service, a `run.sh` flag, a startup check, or
+  a page under `docs/docs/self-host/`), search that folder for the old name or behavior and update
+  it in the same pull request. Add a new step or a new startup error if a user will meet one.
 
 ## Testing
 

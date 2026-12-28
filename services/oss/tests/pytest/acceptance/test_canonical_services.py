@@ -9,7 +9,7 @@ Covers:
 - POST /hook/v0/invoke   — webhook forwarder without URL (expect error response)
 
 Requires a running services server reachable at AGENTA_SERVICES_URL
-(or derived from AGENTA_API_URL).  Auth is supplied via AGENTA_AUTH_KEY.
+(or derived from AGENTA_API_URL).  Auth is supplied via AGENTA_ADMIN_KEY.
 
 Run with:
     pytest services/oss/tests/pytest/acceptance/ -v -m acceptance

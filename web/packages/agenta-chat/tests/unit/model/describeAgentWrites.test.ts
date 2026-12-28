@@ -182,3 +182,29 @@ describe("the outside-server line (D15)", () => {
         ).toEqual(["data_egress"])
     })
 })
+
+describe("write_drive", () => {
+    const describeDrive = (input: unknown) =>
+        describeApproval({approvalId: "w1", toolName: "write_drive", input} as never)
+
+    it("says what is saved and shows the file's first lines, not the path as a row", () => {
+        const preview = describeDrive({
+            action: "write",
+            drive_id: "0f6e",
+            path: "profile.md",
+            text: "# About me\n\nShared profile.\n## Role\nEngineer",
+        })
+        expect(preview.sentence).toBe(
+            "Save the file profile.md to a volume. If the file exists, this replaces it.",
+        )
+        expect(preview.items).toEqual([
+            {title: "Content", detail: "# About me\nShared profile.\n## Role"},
+        ])
+    })
+
+    it("says what a delete removes", () => {
+        const preview = describeDrive({action: "delete", drive_id: "0f6e", path: "old.md"})
+        expect(preview.sentence).toBe("Delete old.md from a volume.")
+        expect(preview.items).toEqual([])
+    })
+})

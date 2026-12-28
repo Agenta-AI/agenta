@@ -3,8 +3,8 @@
 These tests wire the real resolver code against a mocked HTTP boundary (no live backend, no
 respx/pytest-httpx dependency). ``install_http`` patches the two ``PlatformConnection`` helpers
 (``_derive_base_url`` / ``_derive_authorization`` in the SDK platform connection module) plus
-``httpx.AsyncClient`` in the given SDK platform module that performs the HTTP, and returns a
-``capture`` dict the test can assert the outgoing request against.
+``httpx.AsyncClient`` for the whole process, and returns a ``capture`` dict the test can
+assert the outgoing request against.
 """
 
 from __future__ import annotations
@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 from typing import Any, Callable, Dict, Optional
 
+import httpx
 import pytest
 
 from agenta.sdk.agents.platform import connection as platform_connection
@@ -56,7 +57,6 @@ def _fake_async_client(*, make_response, raises, capture: Dict[str, Any]):
 @pytest.fixture
 def install_http(monkeypatch):
     def _install(
-        module,
         *,
         status: int = 200,
         payload: Any = None,
@@ -87,7 +87,7 @@ def install_http(monkeypatch):
             return _FakeResponse(status, payload, text)
 
         monkeypatch.setattr(
-            module.httpx,
+            httpx,
             "AsyncClient",
             _fake_async_client(
                 make_response=make_response, raises=raises, capture=capture

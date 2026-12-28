@@ -159,9 +159,10 @@ async def test_test_subscription_permissive_saved_internal_persists_no_body(
     subscription_id = uuid4()
     secret_id = uuid4()
     dao = MagicMock()
-    dao.fetch_subscription = AsyncMock(
+    dao.fetch_subscription_with_secret = AsyncMock(
         return_value=SimpleNamespace(
             secret_id=secret_id,
+            secret="saved-secret",
             data=WebhookSubscriptionData(
                 url="http://169.254.169.254/latest/meta-data/"
             ),
@@ -170,7 +171,6 @@ async def test_test_subscription_permissive_saved_internal_persists_no_body(
     dao.create_delivery = AsyncMock(side_effect=lambda **kw: kw["delivery"])
 
     service = WebhooksService(webhooks_dao=dao, vault_service=MagicMock())
-    service._resolve_secret = AsyncMock(return_value="saved-secret")  # type: ignore[attr-defined]
 
     subscription = WebhookSubscriptionEdit(
         id=subscription_id,

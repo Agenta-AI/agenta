@@ -53,7 +53,7 @@ describe("design theme contrast", () => {
             "primary-hover": ["#413f3f", "#e8e47e"],
             brand: ["#f2f25c", "#d1d151"],
             "brand-hover": ["#e7e712", "#dcdc6b"],
-            link: ["#5e5e08", "#8ccfff"],
+            link: ["#1c2c3d", "#f2f25c"],
         }
         for (const [name, [light, dark]] of Object.entries(locked)) {
             expect([resolveColor(name, "light"), resolveColor(name, "dark")]).toEqual([light, dark])

@@ -107,6 +107,8 @@ const twMerge = extendTailwindMerge({
             w: [{w: CONTROL_DIMS}],
             size: [{size: CONTROL_DIMS}],
             rounded: [{rounded: [...CONTROL_BOX, "control-round", "control-check"]}],
+            // Design-system elevations, so a menu surface can replace a popover's shadow.
+            shadow: [{shadow: ["raised", "overlay", "menu", "modal"]}],
         },
     },
 })

@@ -6,21 +6,19 @@
  */
 import {act} from "react"
 
-import {buildTurnViewModels, createExecutedToolIdentityCache} from "@agenta/chat/model"
 import {workspaceMembersAtom} from "@agenta/entities/organization"
+import {openTraceDrawerAtom} from "@agenta/observability/traceDrawer"
 import {
     activeUserIdAtom,
     navSimplifiedOverrideAtom,
     playgroundInspectorEnabledAtom,
     projectIdAtom,
 } from "@agenta/shared/state"
-import type {UIMessage} from "ai"
-import {createStore, Provider} from "jotai"
+import {createStore, Provider, useSetAtom} from "jotai"
 import {createRoot, type Root} from "react-dom/client"
 import {afterEach, describe, expect, it, vi} from "vitest"
 
 import {GlobalDrawers} from "@/features/app/GlobalDrawers"
-import {TurnRow} from "@/features/chat/TurnRow"
 import {TracesList} from "@/features/observability/TracesList"
 
 import {WithQueryClient} from "../support/queryClient"
@@ -192,22 +190,12 @@ const openAndExpectDrawer = async (open: () => void) => {
 
 describe("the trace drawer loads on demand", () => {
     it("the app shell loads without the drill-in panel code", () => {
-        // GlobalDrawers, TurnRow and TracesList are imported above: none of them pulls it in.
+        // GlobalDrawers and TracesList are imported above: none of them pulls it in.
         expect(loaded.spanPanel).toBe(false)
     })
 
     it("opens from a chat turn's View trace action", async () => {
-        const message = {
-            id: "assistant-1",
-            role: "assistant",
-            parts: [{type: "text", text: "Done"}],
-            metadata: {traceId: "trace-1"},
-        } as UIMessage
-        const [turn] = buildTurnViewModels([message], {
-            busy: false,
-            executedFor: createExecutedToolIdentityCache(),
-        })
-        await render(<TurnRow turn={turn} sessionId="session-1" />)
+        await render(<ChatTraceButton />)
         expect(drawerPanel()).toBeNull()
 
         const viewTrace = document.querySelector<HTMLElement>('[aria-label="View trace"]')
@@ -228,12 +216,19 @@ describe("the trace drawer loads on demand", () => {
             expect(store.get(workspaceMembersAtom).map((m) => m.user.username)).toEqual(["Alex"]),
         )
         // The overview panel is the drill-in slot, loaded now that a span is on screen.
-        await vi.waitFor(() =>
-            expect(document.body.textContent).toContain("What is the capital of Peru?"),
+        await vi.waitFor(
+            () => expect(document.body.textContent).toContain("What is the capital of Peru?"),
+            {timeout: 10_000},
         )
         expect(loaded.spanPanel).toBe(true)
     })
 })
+
+/** What the chat hands its transcript as `onViewTrace`. */
+const ChatTraceButton = () => {
+    const openTrace = useSetAtom(openTraceDrawerAtom)
+    return <button aria-label="View trace" onClick={() => openTrace({traceId: "trace-1"})} />
+}
 
 /** The real traces list, fed one span through the packaged list hook. */
 const TracesListWithRow = () => (

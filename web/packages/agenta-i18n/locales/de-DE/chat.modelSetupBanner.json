@@ -1,3 +1,5 @@
 {
+    "askAdmin": "Für diesen Agenten ist kein Modell eingerichtet. Bitte einen Workspace-Admin, eines hinzuzufügen.",
+    "noModel": "Für diesen Agenten ist kein Modell eingerichtet.",
     "setUp": "Einrichten"
 }
