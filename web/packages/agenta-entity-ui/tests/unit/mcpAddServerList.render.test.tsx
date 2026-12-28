@@ -72,7 +72,7 @@ describe("McpAddServerList", () => {
 
     it("names the problem of a server that is not connected, with its fix", async () => {
         const {onReconnect} = await render()
-        expect(row("Octolens")?.textContent).toContain("expired")
+        expect(row("Octolens")?.textContent).toContain("Sign-in needed")
         await click([...row("Octolens")!.querySelectorAll("button")].at(-1))
         expect(onReconnect).toHaveBeenCalledWith(OPTIONS[2])
     })
