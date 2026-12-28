@@ -808,6 +808,58 @@ async def test_a_cached_mcp_session_is_not_served_to_another_organization(refusa
     assert refusals[0]["organization_id"] == str(ORG_B)
 
 
+async def test_an_mcp_call_without_a_project_logs_the_organization(monkeypatch):
+    from unittest.mock import AsyncMock
+    from uuid import uuid4
+
+    from oss.src.core.gateway.connections.dtos import (
+        Connection,
+        ConnectionProviderKind,
+    )
+    from oss.src.core.gateways.mcps.dtos import (
+        MCPBrokeredAuth,
+        MCPCallContext,
+        MCPResolvedRoute,
+    )
+    from oss.src.core.gateways.mcps.providers.composio import ComposioMCPAdapter
+    from oss.src.core.gateways.mcps.providers.composio import adapter as adapter_module
+    from oss.src.core.gateways.mcps.types import MCPUpstreamError
+
+    lines = []
+    monkeypatch.setattr(
+        adapter_module.log, "error", lambda message, **fields: lines.append(fields)
+    )
+    projects, _ = _projects(FakeComposio(), per_organization=True)
+    projects.credentials = AsyncMock(
+        side_effect=ComposioProjectSetupError("the Composio project store failed")
+    )
+    adapter = ComposioMCPAdapter(projects=projects, api_url=API)
+    connection = Connection(
+        id=uuid4(),
+        slug="gmail",
+        provider_key=ConnectionProviderKind.COMPOSIO,
+        integration_key="gmail",
+        flags={"is_active": True, "is_valid": True},
+        data={"project_id": str(PROJECT_A), "connected_account_id": "ca_a"},
+    )
+    with pytest.raises(MCPUpstreamError) as refused:
+        await adapter.relay(
+            route=MCPResolvedRoute(url="composio://composio/gmail/gmail"),
+            auth=MCPBrokeredAuth(connection=connection, organization_id=ORG_A),
+            context=MCPCallContext(method="tools/list"),
+            body=b"{}",
+            headers={},
+        )
+
+    assert refused.value.status_code == 503
+    assert lines == [
+        {
+            "organization_id": str(ORG_A),
+            "reason": "the Composio project store failed",
+        }
+    ]
+
+
 async def test_a_store_error_carries_no_key():
     from oss.src.core.secrets.types import SecretStorageError
 
@@ -1863,6 +1915,7 @@ async def test_restore_subscriptions_recreates_active_and_inactive_and_continues
     dao = SimpleNamespace(
         query_subscriptions=AsyncMock(return_value=list(rows.values())),
         fetch_subscription=_fetch,
+        fetch_subscription_by_trigger_id=AsyncMock(return_value=None),
         replace_trigger_id=_replace,
     )
     status_calls = []
@@ -1921,17 +1974,18 @@ async def test_restore_subscriptions_recreates_active_and_inactive_and_continues
     dao.query_subscriptions.assert_not_awaited()
 
 
-@pytest.mark.parametrize("latest_trigger, removed", [(None, True), ("ti_new", False)])
+@pytest.mark.parametrize("in_use", [False, True])
 async def test_a_restore_that_was_overtaken_leaves_no_unused_trigger(
-    automation, latest_trigger, removed
+    automation, in_use
 ):
     from unittest.mock import AsyncMock
 
     current = automation.stored
-    latest = latest_trigger and current.model_copy(
-        update={"trigger_id": latest_trigger, "provider_account_id": "ca_new"}
+    # Deleted while its trigger was made. A new automation may have the trigger already.
+    automation.dao.fetch_subscription.side_effect = [current, None]
+    automation.dao.fetch_subscription_by_trigger_id = AsyncMock(
+        return_value=current if in_use else None
     )
-    automation.dao.fetch_subscription.side_effect = [current, latest, latest]
     automation.dao.replace_trigger_id = AsyncMock(return_value=False)
 
     await automation.service._restore_subscription(
@@ -1944,7 +1998,7 @@ async def test_a_restore_that_was_overtaken_leaves_no_unused_trigger(
         call.kwargs["trigger_id"]
         for call in automation.adapter.delete_subscription.await_args_list
     ]
-    assert deleted == (["ti_new"] if removed else [])
+    assert deleted == ([] if in_use else ["ti_new"])
 
 
 @pytest.mark.parametrize("area", ["tools", "triggers"])

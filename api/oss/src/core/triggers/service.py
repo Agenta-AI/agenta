@@ -1641,12 +1641,11 @@ class TriggersService:
                         project_id=project_id, subscription=current
                     )
                 return
-            # The row was deleted or changed: remove the new trigger unless the row has it.
-            latest = await self.dao.fetch_subscription(
-                project_id=project_id, subscription_id=subscription_id
-            )
-            if trigger.trigger_id != current.trigger_id and (
-                latest is None or latest.trigger_id != trigger.trigger_id
+            # The row was deleted or changed: remove the new trigger unless it is in use.
+            # Another subscription can have it, because the provider returns one trigger
+            # for each connection and event.
+            if not await self.dao.fetch_subscription_by_trigger_id(
+                project_id=project_id, trigger_id=trigger.trigger_id
             ):
                 await self._discard_provider_trigger(
                     project_id=project_id,
