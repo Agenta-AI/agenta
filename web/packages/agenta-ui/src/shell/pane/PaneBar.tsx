@@ -116,6 +116,9 @@ export function PaneBar<Id extends string>({
                         }
                     />
                 ) : null}
+                {add && features.addTab && (shown.length || full || close) ? (
+                    <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-border" />
+                ) : null}
                 {shown.map((action) => (
                     <PaneIconButton
                         key={action.key}
