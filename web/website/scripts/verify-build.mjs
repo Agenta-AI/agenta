@@ -58,6 +58,12 @@ for (const post of posts) {
     `${post} embeds remote media (${[...remoteMedia].join(", ")}); mirror it to the R2-backed /media/ path`,
   );
 
+  const slashedAuthorUrls = builtHtml.match(/\/authors\/[^"/]+\/(?=")/g) ?? [];
+  check(
+    slashedAuthorUrls.length === 0,
+    `${post} has author URLs that redirect (${[...new Set(slashedAuthorUrls)].join(", ")}); drop the trailing slash`,
+  );
+
   const twin = `blog/${slug}.md`;
   check(existsSync(resolve(dist, twin)), `missing markdown twin: dist/${twin}`);
 }

@@ -63,7 +63,7 @@ const articleJsonLd = {
   author: authors.map((a) => ({
     "@type": "Person",
     name: a.data.name,
-    url: new URL(`/authors/${a.id}/`, Astro.site).toString(),
+    url: new URL(`/authors/${a.id}`, Astro.site).toString(),
   })),
   publisher: {
     "@type": "Organization",

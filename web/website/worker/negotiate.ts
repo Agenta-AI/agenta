@@ -154,9 +154,8 @@ export function acceptedRepresentations(
  *
  * Returns null for anything that already names a file (assets, /llms.txt,
  * /openapi.json, and the twins themselves) — those are served verbatim and
- * never negotiated. A trailing slash is stripped first: the live sitemap
- * advertises the slash form, and a Cloudflare Transform Rule may re-add it for
- * /authors/<slug>/.
+ * never negotiated. A trailing slash is stripped first, because
+ * the worker sees the slash form before the asset handler redirects it.
  */
 export function mdPath(pathname: string): string | null {
   const lastSegment = pathname.split("/").pop() ?? "";

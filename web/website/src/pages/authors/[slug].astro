@@ -6,12 +6,9 @@ import PostCard from "../../components/PostCard.astro";
 import { getCollection } from "astro:content";
 import { authorPosts, socialIcon } from "../../lib/blog";
 
-// Author profile pages live at /authors/<slug>/ to match the live agenta.ai URL
-// map (trailing-slash canonical — see
-// docs/design/marketing-website/research/live-url-link-map.md). Astro's default
-// directory build format emits /authors/<slug>/index.html, so the URL resolves
-// with the trailing slash. A post appears here when the author is the PRIMARY
-// author OR a co-author (authorPosts handles the union).
+// Author profile pages live at /authors/<slug>, with no trailing slash, like every
+// other page. A post appears here when the author is the PRIMARY author OR a
+// co-author (authorPosts handles the union).
 export const getStaticPaths = (async () => {
   const authors = await getCollection("authors");
   const posts = await getCollection("posts");
