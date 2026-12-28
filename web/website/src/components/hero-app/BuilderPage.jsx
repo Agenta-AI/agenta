@@ -262,7 +262,7 @@ function BuilderAgentPane({ a, agent, onHide }) {
   return (
     <section className="hx-bpane" aria-label="Open items">
       <div className="hx-bpane-h">
-        <div className="hx-btab on" role="button" tabIndex={0}>
+        <div className="hx-btab on">
           <Robot size={14} />
           <span className="cut grow">{agent.name}</span>
           <button

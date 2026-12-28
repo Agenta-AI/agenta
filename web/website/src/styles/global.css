@@ -1291,6 +1291,27 @@ html,
   border: 0;
 }
 
+/* First tab stop of every page: off screen until it has keyboard focus. */
+.ag-skip {
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  z-index: 1000;
+  padding: 10px 16px;
+  border-radius: 8px;
+  background: var(--th-text-hi);
+  color: var(--th-bg-1);
+  font: var(--text-label);
+  text-decoration: none;
+  transform: translateY(-200%);
+}
+.ag-skip:focus {
+  transform: none;
+}
+#main:focus {
+  outline: none;
+}
+
 /* ── phone tap targets and tables (site audit 2026-11) ───────────────── */
 @media (max-width: 600px) {
   /* Footer, breadcrumb, back and contact links: at least 32px to tap. */
