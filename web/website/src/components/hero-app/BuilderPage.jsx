@@ -187,7 +187,7 @@ function NewChat({ autoType }) {
         <div className="hx-ringbox">
           <BuilderRing ref={ring} state={heroState} size={180} />
         </div>
-        <h1>What should we build?</h1>
+        <h2>What should we build?</h2>
         <p>
           Describe the job in plain words. I build the agent, test it with you
           and improve it.
@@ -363,7 +363,7 @@ export function BuilderPageView({ a, s, agent, autoType }) {
         aria-label="New chat"
       >
         <header className="hx-aph">
-          <h1 className="grow">New chat</h1>
+          <h2 className="grow">New chat</h2>
           {paneOpen ? null : (
             <Ib label="Open items" onClick={() => setPaneOpen(true)}>
               <SidebarSimple size={16} mirrored />

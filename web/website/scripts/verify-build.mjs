@@ -146,6 +146,15 @@ if (existsSync(resolve(dist, "index.html"))) {
 // 4. The 404 page is a real asset — the worker fetches it by path.
 check(existsSync(resolve(dist, "404.html")), "missing dist/404.html.");
 
+// 4b. Every page has one H1. Product mockups must not add their own.
+for (const file of readdirSync(dist, { recursive: true })) {
+  if (!file.endsWith(".html")) continue;
+  const count = (
+    readFileSync(resolve(dist, file), "utf8").match(/<h1[\s>]/g) ?? []
+  ).length;
+  check(count === 1, `dist/${file} has ${count} H1 headings, expected 1.`);
+}
+
 // 5. The published API specification.
 const specPath = resolve(dist, "openapi.json");
 check(existsSync(specPath), "missing dist/openapi.json.");
