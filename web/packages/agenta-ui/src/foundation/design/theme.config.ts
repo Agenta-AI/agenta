@@ -499,6 +499,11 @@ export const sizes: ThemeVariable[] = [
         usage: "Height cap of a dock body on expanded windows; past it the body scrolls with a bottom fade.",
     },
     {name: "border-w", value: "1px", usage: "Every border and divider."},
+    {
+        name: "border-w-thin",
+        value: "0.5px",
+        usage: "The line around a group of rows and between its rows, and the frame of a block that stands in for a group.",
+    },
 ]
 
 export const durations: ThemeVariable[] = [

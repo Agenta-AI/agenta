@@ -3,7 +3,7 @@ import {useEffect, useRef, useState} from "react"
 import {useT} from "@agenta/i18n"
 import channelsConnectCatalog from "@agenta/i18n/catalogs/channels.connect"
 import commonCatalog from "@agenta/i18n/catalogs/common"
-import {GroupLabel, LoadingButton} from "@agenta/ui/composed"
+import {GroupLabel, LoadingButton, PART} from "@agenta/ui/composed"
 import {SkeletonBlock} from "@agenta/ui/ui"
 import {Check, Copy, DownloadSimple} from "@phosphor-icons/react"
 
@@ -14,8 +14,7 @@ import {QrCode} from "../qr"
 const QR_FILE = "telegram-agenta-qr.png"
 const QR_FILE_SIZE = 480
 
-const BOX =
-    "flex flex-col items-center gap-2 rounded-md px-3 pb-3 pt-4 shadow-[0_0_0_0.5px_var(--border)]"
+const BOX = `flex flex-col items-center gap-2 rounded-md px-3 pb-3 pt-4 ${PART.ring}`
 
 /** Draws the code's svg onto a white canvas and saves it as a PNG. */
 const downloadQrPng = (svg: SVGSVGElement | null | undefined) => {

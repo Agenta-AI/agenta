@@ -144,6 +144,7 @@
     --row-double: 48px;
     --dock-body: 236px;
     --border-w: 1px;
+    --border-w-thin: 0.5px;
     --duration-fast: 120ms;
     --duration-base: 200ms;
     --duration-slow: 320ms;

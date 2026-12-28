@@ -49,7 +49,7 @@
                     "rule": "Thin lines, soft shadows",
                     "why": "A heavy frame is louder than its content.",
                     "avoid": "Lines of 2px or more; hard or colored shadows",
-                    "do": "1px lines; 2px only for focus, the active tab underline and a diff or recent-change gutter marker; translucent shadows on floating things only",
+                    "do": "1px lines (`border-w`), or `border-w-thin` (0.5px) around and between the rows of a group; 2px only for focus, the active tab underline and a diff or recent-change gutter marker; translucent shadows on floating things only",
                     "checkedBy": ["review"]
                 }
             ]

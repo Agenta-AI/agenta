@@ -148,7 +148,7 @@ export const MoreIdeasDialog = ({
                                         type="button"
                                         data-testid="builder-idea"
                                         onClick={() => onPick(entry.prompt)}
-                                        className="focus-ring flex h-full min-h-11 cursor-pointer flex-col rounded-md border-0 bg-transparent px-0 py-1.75 text-left [font-family:inherit] sm:px-3 sm:py-2.5 sm:shadow-[0_0_0_0.5px_var(--border)] sm:hover:bg-accent"
+                                        className="focus-ring flex h-full min-h-11 cursor-pointer flex-col rounded-md border-0 bg-transparent px-0 py-1.75 text-left [font-family:inherit] sm:px-3 sm:py-2.5 sm:shadow-[0_0_0_var(--border-w-thin)_var(--border)] sm:hover:bg-accent"
                                     >
                                         <span className="text-body leading-5 text-foreground sm:text-label sm:font-medium sm:leading-5">
                                             {entry.title}
