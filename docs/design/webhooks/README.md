@@ -6,8 +6,8 @@ Webhooks are project-scoped subscriptions stored in core Postgres. Delivery reco
 Current flow:
 1. Internal events land in `streams:events` (Redis durable stream).
 2. `worker_events` ingests events into Postgres and, in the same batch loop, fans out TaskIQ tasks to `streams:webhooks` — one task per matching `(event, subscription)` pair.
-3. `worker_webhooks` (TaskIQ) picks up each task and attempts HTTP delivery with automatic retries.
-4. Exactly one `webhook_deliveries` row is written per `(subscription_id, event_id)` — on the **final outcome** (success or failure after retries). No intermediate records are created.
+3. `worker_webhooks` (TaskIQ) picks up each task and attempts HTTP delivery. It plans a new try when the request fails.
+4. One `webhook_deliveries` row exists per `(subscription_id, event_id)`. Each try updates it.
 
 ## Data Model
 
@@ -40,11 +40,13 @@ Current flow:
 No secret identifiers or secret values are sent to webhook receivers.
 
 ## Retry Semantics
-- Retries are handled by TaskIQ (`worker_webhooks`).
-- Retry count is read from `_taskiq_retry_count` in TaskIQ's internal task labels.
-- **2xx** — success delivery record written, task completes.
-- **1xx / 3xx / 4xx** — failure delivery record written, no retry (permanent error).
-- **5xx / timeout / error** — exception raised so TaskIQ retries; on the last attempt, failure record written before re-raising.
+- TaskIQ does not retry these tasks. The worker plans each new try itself (`tasks/taskiq/webhooks/retries.py`).
+- A new try waits in the Redis sorted set `queues:webhooks:retries` until it is due. A webhook worker then moves it to the queue as a `webhooks.deliver_event` message.
+- The waits are `WEBHOOK_RETRY_DELAYS`: 10 seconds, 1 minute, 5 minutes, 30 minutes, 2 hours.
+- The label `_taskiq_retry_count` holds the number of the try.
+- **2xx**: the record says `success`.
+- **1xx / 3xx / 4xx** and a refused address: the record says `failed`, no new try.
+- **5xx / timeout / error**: the record says `retrying`, or `failed` on the last try.
 
 ## Workers
 
@@ -56,8 +58,8 @@ No secret identifiers or secret values are sent to webhook receivers.
 
 ### `worker_webhooks` (TaskIQ)
 - Consumes `streams:webhooks` (TaskIQ Redis Stream broker).
-- Executes HTTP delivery with automatic retries (`max_retries` from config).
-- Writes exactly one `webhook_deliveries` record per task on its final outcome.
+- Executes HTTP delivery and plans new tries.
+- Writes the `webhook_deliveries` record after each try.
 
 ## Worker Topology Options
 

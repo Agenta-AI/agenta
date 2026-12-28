@@ -6,18 +6,17 @@ Two messages reach the worker:
   - `deliver_event`: only the subscription id and the event. The worker reads the
     subscription and its secret from Postgres when it sends.
 
-Only one write happens: a delivery record created on the final outcome.
+One delivery record exists per subscription and event. Each try updates it.
 
-Retry policy (enforced by TaskIQ):
-  - 2xx                   → success delivery record, task completes normally
-  - 1xx / 3xx / 4xx       → failure delivery record, task completes normally
-                            (receiver understood; no retry makes sense)
-  - 5xx / timeout / error → raise exception so TaskIQ retries
-  - retries exhausted     → failure delivery record, re-raise
+Outcome of a try:
+  - 2xx                   → "success"
+  - 1xx / 3xx / 4xx       → "failed", no new try (the receiver understood)
+  - refused address       → "failed", no new try
+  - 5xx / timeout / error → "retrying" and a new try later, or "failed" on the last try
 """
 
 import asyncio
-from typing import Any, Dict, Optional
+from typing import Any, Awaitable, Callable, Dict, Optional
 from uuid import UUID
 
 import httpx
@@ -29,7 +28,6 @@ from oss.src.core.webhooks.delivery import (
     delivery_error,
     format_webhook_response_body,
     make_delivery_id,
-    retry_exception,
     prepare_webhook_request,
     send_webhook_request,
     subscription_context,
@@ -37,7 +35,6 @@ from oss.src.core.webhooks.delivery import (
 )
 from oss.src.core.webhooks.exceptions import WebhookSecretNotReadableError
 from oss.src.core.webhooks.types import (
-    WEBHOOK_MAX_RETRIES,
     WebhookDeliveryCreate,
     WebhookDeliveryResponseInfo,
     WebhookEventType,
@@ -51,6 +48,10 @@ log = get_module_logger(__name__)
 
 # Waits between the tries to open a secret that cannot be opened right now.
 SECRET_RETRY_DELAYS = (10.0, 10.0, 10.0)  # seconds
+
+
+# Plans the next try of a delivery. None in its place: this is the last try.
+ScheduleRetry = Callable[[], Awaitable[None]]
 
 
 def _is_retryable(status_code: int) -> bool:
@@ -111,7 +112,7 @@ async def deliver_webhook(
     #
     encrypted_secret: str,
     #
-    retry_count: int,
+    schedule_retry: Optional[ScheduleRetry],
     #
     dao: WebhooksDAOInterface,
 ) -> None:
@@ -151,7 +152,7 @@ async def deliver_webhook(
         event=event,
         subscription=subscription,
         signing_secret=signing_secret,
-        retry_count=retry_count,
+        schedule_retry=schedule_retry,
         dao=dao,
     )
 
@@ -162,9 +163,8 @@ async def _fetch_subscription_with_secret(
     subscription_id: UUID,
     dao: WebhooksDAOInterface,
 ) -> Optional[WebhookSubscription]:
-    """Waits inside the task while the secret cannot be opened right now, because nothing
-    runs a failed task again. An error of the read itself is raised at once: without the
-    database there is no record to write either."""
+    """Waits inside the task while the secret cannot be opened right now. An error of the
+    read itself is raised at once."""
     for delay in (*SECRET_RETRY_DELAYS, None):
         try:
             return await dao.fetch_subscription_with_secret(
@@ -193,7 +193,7 @@ async def deliver_event(
     subscription_id: UUID,
     event: Dict[str, Any],
     #
-    retry_count: int,
+    schedule_retry: Optional[ScheduleRetry],
     #
     dao: WebhooksDAOInterface,
 ) -> None:
@@ -211,6 +211,11 @@ async def deliver_event(
     except WebhookSecretNotReadableError as error:
         readable = False
         subscription = error.subscription
+    except Exception:
+        # No record: without the database there is none to write either.
+        if schedule_retry is not None:
+            await schedule_retry()
+        raise
 
     if subscription is None:
         # Its delivery records are deleted with it, so there is nothing to record.
@@ -273,7 +278,7 @@ async def deliver_event(
         event=event,
         subscription=subscription_context(subscription),
         signing_secret=subscription.secret,
-        retry_count=retry_count,
+        schedule_retry=schedule_retry,
         dao=dao,
     )
 
@@ -298,7 +303,7 @@ async def _send(
     #
     signing_secret: str,
     #
-    retry_count: int,
+    schedule_retry: Optional[ScheduleRetry],
     #
     dao: WebhooksDAOInterface,
 ) -> None:
@@ -338,7 +343,20 @@ async def _send(
             payload_json=prepared.payload_json,
             headers=prepared.request_headers,
         )
-
+    except Exception as e:
+        prefix = "Timeout: " if isinstance(e, httpx.TimeoutException) else ""
+        error = delivery_error(e, prepared, prefix=prefix)
+        log.error(
+            "[WEBHOOKS TASK] No answer from %s delivery=%s error=%s",
+            url,
+            delivery_id,
+            error,
+        )
+        code = "0"
+        message = "failed"
+        retryable = True
+        data = prepared.data.model_copy(update={"error": error})
+    else:
         response_info = WebhookDeliveryResponseInfo(
             status_code=response.status_code,
             body=format_webhook_response_body(
@@ -347,105 +365,30 @@ async def _send(
                 request_headers=prepared.request_headers,
             ),
         )
-
         _log_response(
             response,
             delivery_id=delivery_id,
             url=url,
             body=response_info.body,
         )
+        code = str(response.status_code)
+        message = "success" if response.is_success else "failed"
+        retryable = _is_retryable(response.status_code)
+        data = prepared.data.model_copy(update={"response": response_info})
 
-        final_data = prepared.data.model_copy(update={"response": response_info})
+    if retryable and schedule_retry is not None:
+        # Before the record, so that a record that cannot be written loses no new try.
+        await schedule_retry()
+        message = "retrying"
 
-        if response.is_success:
-            # 2xx — record success, task done
-            await dao.create_delivery(
-                project_id=project_id,
-                user_id=None,
-                delivery=WebhookDeliveryCreate(
-                    id=delivery_id,
-                    subscription_id=subscription_id,
-                    event_id=event_id,
-                    status=Status(code=str(response.status_code), message="success"),
-                    data=final_data,
-                ),
-            )
-            return
-
-        if _is_retryable(response.status_code):
-            # 5xx — retry; record only on final attempt
-            is_last_attempt = retry_count >= WEBHOOK_MAX_RETRIES
-
-            if is_last_attempt:
-                await dao.create_delivery(
-                    project_id=project_id,
-                    user_id=None,
-                    delivery=WebhookDeliveryCreate(
-                        id=delivery_id,
-                        subscription_id=subscription_id,
-                        event_id=event_id,
-                        status=Status(code=str(response.status_code), message="failed"),
-                        data=final_data,
-                    ),
-                )
-            response.raise_for_status()  # triggers TaskIQ retry
-
-        else:
-            # 1xx / 3xx / 4xx — permanent failure, no retry
-            await dao.create_delivery(
-                project_id=project_id,
-                user_id=None,
-                delivery=WebhookDeliveryCreate(
-                    id=delivery_id,
-                    subscription_id=subscription_id,
-                    event_id=event_id,
-                    status=Status(code=str(response.status_code), message="failed"),
-                    data=final_data,
-                ),
-            )
-
-    except httpx.TimeoutException as e:
-        is_last_attempt = retry_count >= WEBHOOK_MAX_RETRIES
-
-        if is_last_attempt:
-            await dao.create_delivery(
-                project_id=project_id,
-                user_id=None,
-                delivery=WebhookDeliveryCreate(
-                    id=delivery_id,
-                    subscription_id=subscription_id,
-                    event_id=event_id,
-                    status=Status(code="0", message="failed"),
-                    data=prepared.data.model_copy(
-                        update={
-                            "error": delivery_error(e, prepared, prefix="Timeout: ")
-                        }
-                    ),
-                ),
-            )
-
-        raise retry_exception(e, prepared) from None
-
-    except httpx.HTTPStatusError:
-        # Already handled above via raise_for_status — re-raise for TaskIQ
-        raise
-
-    except Exception as e:
-        is_last_attempt = retry_count >= WEBHOOK_MAX_RETRIES
-
-        if is_last_attempt:
-            await dao.create_delivery(
-                project_id=project_id,
-                user_id=None,
-                delivery=WebhookDeliveryCreate(
-                    id=delivery_id,
-                    subscription_id=subscription_id,
-                    event_id=event_id,
-                    status=Status(code="0", message="failed"),
-                    data=prepared.data.model_copy(
-                        update={"error": delivery_error(e, prepared)}
-                    ),
-                ),
-            )
-
-        raise retry_exception(e, prepared) from None
+    await dao.create_delivery(
+        project_id=project_id,
+        user_id=None,
+        delivery=WebhookDeliveryCreate(
+            id=delivery_id,
+            subscription_id=subscription_id,
+            event_id=event_id,
+            status=Status(code=code, message=message),
+            data=data,
+        ),
+    )

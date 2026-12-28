@@ -284,21 +284,6 @@ def delivery_error(
     return f"{prefix}{exc}"
 
 
-class WebhookTransportError(Exception):
-    """A transport error re-raised for a retry without its message, for a request that
-    carried the stored secret. Only its type name says what failed."""
-
-
-def retry_exception(
-    exc: BaseException, prepared: "PreparedWebhookRequest"
-) -> BaseException:
-    """The exception to raise for a retry: `exc` itself, or, when the request carried the
-    stored secret, a `WebhookTransportError` that names only its type."""
-    if _sends_secret(prepared.request_headers):
-        return WebhookTransportError(type(exc).__name__)
-    return exc
-
-
 def format_webhook_response_body(
     response: httpx.Response,
     *,

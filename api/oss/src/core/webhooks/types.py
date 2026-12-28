@@ -16,7 +16,8 @@ from oss.src.core.shared.dtos import (
 
 # --- CONFIGURATION --------------------------------------------------------- #
 
-WEBHOOK_MAX_RETRIES = 5
+# Seconds before each new try of a delivery that failed. One entry is one more try.
+WEBHOOK_RETRY_DELAYS = (10, 60, 5 * 60, 30 * 60, 2 * 60 * 60)
 
 WEBHOOK_TIMEOUT = 10.0  # seconds per request
 

@@ -14,7 +14,6 @@ import pytest
 
 from oss.src.core.webhooks.service import WebhooksService
 from oss.src.core.webhooks.types import (
-    WEBHOOK_MAX_RETRIES,
     WebhookSubscriptionCreate,
     WebhookSubscriptionData,
     WebhookSubscriptionEdit,
@@ -291,7 +290,7 @@ async def test_test_subscription_strict_public_target_keeps_body(
 # ---------------------------------------------------------------------------
 
 
-def _delivery_kwargs(*, url: str, dao: MagicMock, retry_count: int = 0) -> dict:
+def _delivery_kwargs(*, url: str, dao: MagicMock) -> dict:
     return {
         "project_id": uuid4(),
         "delivery_id": uuid4(),
@@ -314,7 +313,7 @@ def _delivery_kwargs(*, url: str, dao: MagicMock, retry_count: int = 0) -> dict:
             "name": "Delivery test hook",
         },
         "encrypted_secret": encrypt("delivery-signing-secret"),
-        "retry_count": retry_count,
+        "schedule_retry": None,
         "dao": dao,
     }
 
@@ -375,15 +374,15 @@ async def test_deliver_webhook_permissive_hostname_resolving_to_internal_ip_omit
 
 @pytest.mark.anyio
 @pytest.mark.parametrize(
-    ("status_code", "log_method", "expect_raise"),
+    ("status_code", "log_method"),
     [
-        (302, "warning", False),
-        (403, "error", False),
-        (500, "error", True),
+        (302, "warning"),
+        (403, "error"),
+        (500, "error"),
     ],
 )
 async def test_deliver_webhook_permissive_internal_non_2xx_omits_stored_and_logged_body(
-    status_code, log_method, expect_raise, monkeypatch, _configured_crypt_key
+    status_code, log_method, monkeypatch, _configured_crypt_key
 ):
     monkeypatch.setattr("oss.src.core.webhooks.utils._WEBHOOK_ALLOW_INSECURE", True)
 
@@ -396,16 +395,7 @@ async def test_deliver_webhook_permissive_internal_non_2xx_omits_stored_and_logg
         patch("oss.src.tasks.taskiq.webhooks.tasks.send_webhook_request", send_mock),
         patch(f"oss.src.tasks.taskiq.webhooks.tasks.log.{log_method}") as mock_log,
     ):
-        kwargs = _delivery_kwargs(
-            url=url,
-            dao=dao,
-            retry_count=WEBHOOK_MAX_RETRIES if expect_raise else 0,
-        )
-        if expect_raise:
-            with pytest.raises(httpx.HTTPStatusError):
-                await deliver_webhook(**kwargs)
-        else:
-            await deliver_webhook(**kwargs)
+        await deliver_webhook(**_delivery_kwargs(url=url, dao=dao))
 
     dao.create_delivery.assert_awaited_once()
     delivery = dao.create_delivery.await_args.kwargs["delivery"]

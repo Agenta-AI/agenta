@@ -21,26 +21,21 @@ Subscription-specific fields are normalized through shared DBAs:
 - Secret linkage: `secret_id` (vault secret)
 
 ## Delivery Representation
-Each delivery row captures the **final outcome** of a single `(subscription_id, event_id)` delivery attempt:
+Each delivery row captures the state of a single `(subscription_id, event_id)` delivery:
 - `id`, `subscription_id`, `event_id`, `status`, `data`, lifecycle
 
 `data` carries response code, response body, duration, and error text.
 
-No intermediate states are persisted. Exactly one delivery record is written per (subscription, event) pair — on final success or final failure after all retries.
+One delivery record exists per (subscription, event) pair. It says `retrying` while a new try waits, and `success` or `failed` at the end.
 
 ## Reliability
-- Queueing and retries are delegated to TaskIQ.
-- DB does not store retry-attempt counters.
-- Retry count is read from `_taskiq_retry_count` in TaskIQ's internal task labels via `Context = TaskiqDepends()`.
-- **Single delivery record per outcome**: the record is created once, on the final attempt.
-  - 2xx → success record written, task completes.
-  - 1xx / 3xx / 4xx → failure record written, task completes without retry (the receiver understood; retrying would not help).
-  - 5xx / timeout / unexpected error → if retries remain, raise exception (TaskIQ retries); on last attempt, write failure record then re-raise.
+- Queueing is delegated to TaskIQ. Retries are planned by the worker, see [README.md](README.md#retry-semantics).
+- DB does not store retry-attempt counters. The number of the try is in the message label `_taskiq_retry_count`.
 
 ## Security
 - Secrets are stored in the Vault/Secrets subsystem.
 - The subscription cache stores the resolved secret **encrypted** (HMAC-SHA256 keystream XOR, stdlib only) using `AGENTA_CRYPT_KEY`.
-- The worker accepts two messages. The dispatcher sends `webhooks.deliver`, which carries the `encrypted_secret` inline. `webhooks.deliver_event` carries the subscription id and the event, and the worker reads the subscription and its secret in one statement, so an address is never used with the secret of another address. The dispatcher does not send it yet: all workers must accept it first.
+- The worker accepts two messages. The dispatcher sends `webhooks.deliver`, which carries the `encrypted_secret` inline. `webhooks.deliver_event` carries the subscription id and the event, and the worker reads the subscription and its secret in one statement, so an address is never used with the secret of another address. The dispatcher does not send it yet: all workers must accept it first. Each new try after a failure is a `webhooks.deliver_event` message.
 - An edit of a subscription writes the address and the secret in one transaction.
 - A secret that does not open is not the same as no secret. It is not cached, the delivery is recorded as failed, and the other subscriptions of the project are delivered. For `webhooks.deliver_event`, a temporary failure is tried again for 30 seconds inside the task. A test delivery answers 503.
 - The worker opens the secret (`webhooks.deliver`: from the message, `webhooks.deliver_event`: Postgres opens the stored value), signs the payload with HMAC SHA-256, and sends:
