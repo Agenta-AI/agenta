@@ -97,7 +97,7 @@ export const SessionWorkspace = ({
             artifactId={agentId ?? null}
             revisionId={configEntityId}
         >
-            <div className="ag-app-ground flex h-[calc(var(--ag-viewport-height,100dvh)-var(--ag-top-bars-h,0px))] min-w-0 flex-col pt-[var(--ag-screen-safe-top,env(safe-area-inset-top))]">
+            <div className="ag-app-ground flex h-[var(--ag-screen-h,calc(var(--ag-viewport-height,100dvh)-var(--ag-top-bars-h,0px)))] min-w-0 flex-col pt-[var(--ag-screen-safe-top,env(safe-area-inset-top))]">
                 <AgentLayout
                     agentId={agentId ?? null}
                     sessionId={sessionId}

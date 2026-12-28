@@ -13,7 +13,10 @@
     "dictationLanguage": "Dictation language",
     "dictationLanguageDescription": "The language and accent you speak when you dictate a message. Pick your accent to get fewer wrong words.",
     "featureFlags": "Feature flags",
+    "insetLayout": "Inset layout",
+    "insetLayoutDescription": "Show the page and the side pane as cards with space around them.",
     "language": "Language",
+    "layout": "Layout",
     "playgroundInspector": "Playground inspector",
     "playgroundInspectorDescription": "Show controls for inspecting Playground sessions and turns."
 }

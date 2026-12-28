@@ -13,7 +13,10 @@
     "dictationLanguage": "听写语言",
     "dictationLanguageDescription": "你听写消息时使用的语言和口音。选择你的口音可减少识别错误。",
     "featureFlags": "功能开关",
+    "insetLayout": "卡片布局",
+    "insetLayoutDescription": "将页面和侧边面板显示为四周留白的卡片。",
     "language": "语言",
+    "layout": "布局",
     "playgroundInspector": "调试台检查器",
     "playgroundInspectorDescription": "显示用于检查调试台会话和轮次的控件。"
 }

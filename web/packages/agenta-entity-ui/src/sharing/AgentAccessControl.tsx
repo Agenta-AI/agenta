@@ -5,7 +5,14 @@ import {useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import sharingCatalog from "@agenta/i18n/catalogs/entityUi.sharing"
 import {PersonAvatar, personName} from "@agenta/sessions-ui/sharing"
-import {Banner, ListGroup, ListRow, ListRowSkeleton, LoadingButton} from "@agenta/ui/composed"
+import {
+    Banner,
+    ListGroup,
+    ListRow,
+    ListRowSkeleton,
+    LoadingButton,
+    SteadyTooltip,
+} from "@agenta/ui/composed"
 import {PaneDialog} from "@agenta/ui/pane"
 import {Button, Popover, PopoverContent, PopoverTrigger, SkeletonBlock} from "@agenta/ui/ui"
 import {LockIcon, UsersThreeIcon, WarningCircleIcon} from "@phosphor-icons/react"
@@ -23,12 +30,14 @@ const STATUS = {
 export interface AgentAccessControlProps {
     /** What the agent's list row says: null while it loads, "unknown" when it could not. */
     status: Visibility | "unknown" | null
+    /** No room for the name: it moves to the tooltip. */
+    iconOnly?: boolean
     /** Reads the agent's sharing state; it runs only while the popover or the dialog is open. */
     read: (render: (props: AgentPrivacyProps) => ReactNode) => ReactNode
 }
 
 /** Who can see the agent, in a header: a button, a summary, and the dialog that changes it. */
-export const AgentAccessControl = ({status, read}: AgentAccessControlProps) => {
+export const AgentAccessControl = ({status, iconOnly = false, read}: AgentAccessControlProps) => {
     const t = useT(sharingCatalog, commonCatalog)
     const [open, setOpen] = useState(false)
     const [dialog, setDialog] = useState<{notice: AgentSharingNotice | null} | null>(null)
@@ -41,12 +50,20 @@ export const AgentAccessControl = ({status, read}: AgentAccessControlProps) => {
     return (
         <>
             <Popover open={open} onOpenChange={setOpen}>
-                <PopoverTrigger asChild>
-                    <Button variant="ghost" size="sm" className="shrink-0">
-                        <Icon aria-hidden />
-                        {t(label)}
-                    </Button>
-                </PopoverTrigger>
+                <SteadyTooltip title={iconOnly ? t(label) : undefined}>
+                    <span className="inline-flex shrink-0">
+                        <PopoverTrigger asChild>
+                            <Button
+                                variant="ghost"
+                                size={iconOnly ? "icon-sm" : "sm"}
+                                aria-label={iconOnly ? t(label) : undefined}
+                            >
+                                <Icon aria-hidden />
+                                {iconOnly ? null : t(label)}
+                            </Button>
+                        </PopoverTrigger>
+                    </span>
+                </SteadyTooltip>
                 <PopoverContent align="end" className="flex w-82.5 flex-col gap-3 p-3">
                     <h2 className="m-0 text-label font-medium leading-5 text-foreground">
                         {t("entityUi.sharing.whoSection")}

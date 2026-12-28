@@ -13,7 +13,10 @@
     "dictationLanguage": "Idioma de dictado",
     "dictationLanguageDescription": "El idioma y el acento con los que dictas un mensaje. Elige tu acento para que haya menos palabras incorrectas.",
     "featureFlags": "Marcas de características",
+    "insetLayout": "Diseño con tarjetas",
+    "insetLayoutDescription": "Muestra la página y el panel lateral como tarjetas con espacio alrededor.",
     "language": "Idioma",
+    "layout": "Diseño",
     "playgroundInspector": "Inspector del Playground",
     "playgroundInspectorDescription": "Muestra controles para inspeccionar las sesiones y los turnos del Playground."
 }

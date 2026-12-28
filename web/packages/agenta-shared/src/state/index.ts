@@ -10,6 +10,7 @@ export {
     activeUserIdAtom,
     agentaChannelSurfaceEnabledAtom,
     channelDebugEnabledAtom,
+    insetLayoutEnabledAtom,
     playgroundInspectorEnabledAtom,
     userScopedFlagAtom,
     userSettingsKey,

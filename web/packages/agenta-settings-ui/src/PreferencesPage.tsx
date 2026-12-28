@@ -4,6 +4,7 @@ import {
     agentaChannelSurfaceEnabledAtom,
     channelDebugEnabledAtom,
     classicModeEnabledAtom,
+    insetLayoutEnabledAtom,
     playgroundInspectorEnabledAtom,
 } from "@agenta/shared/state"
 import {Switch} from "@agenta/ui/ui"
@@ -16,6 +17,7 @@ import {ThemePicker, type ThemePickerProps} from "./ThemePicker"
 
 /** One switch on the Preferences page. The key names the row, not its storage. */
 export type PreferenceKey =
+    | "inset-layout"
     | "classic-mode"
     | "playground-inspector"
     | "channel-debug"
@@ -40,6 +42,17 @@ export interface PreferenceSection {
  * how each row is bound.
  */
 export const PREFERENCE_SECTIONS: PreferenceSection[] = [
+    {
+        key: "layout",
+        title: "settings.preferences.layout",
+        items: [
+            {
+                key: "inset-layout",
+                title: "settings.preferences.insetLayout",
+                description: "settings.preferences.insetLayoutDescription",
+            },
+        ],
+    },
     {
         key: "feature-flags",
         title: "settings.preferences.featureFlags",
@@ -84,12 +97,14 @@ export type PreferenceBindings = Partial<Record<PreferenceKey, PreferenceBinding
 
 /** Every row bound to its shared atom. A host replaces a binding only where its behavior differs. */
 export const usePreferenceBindings = (): Record<PreferenceKey, PreferenceBinding> => {
+    const [insetLayout, setInsetLayout] = useAtom(insetLayoutEnabledAtom)
     const [classicMode, setClassicMode] = useAtom(classicModeEnabledAtom)
     const [inspector, setInspector] = useAtom(playgroundInspectorEnabledAtom)
     const [channelDebug, setChannelDebug] = useAtom(channelDebugEnabledAtom)
     const [channelProbe, setChannelProbe] = useAtom(agentaChannelSurfaceEnabledAtom)
 
     return {
+        "inset-layout": {enabled: insetLayout, onChange: setInsetLayout},
         "classic-mode": {enabled: classicMode, onChange: setClassicMode},
         "playground-inspector": {enabled: inspector, onChange: setInspector},
         "channel-debug": {enabled: channelDebug, onChange: setChannelDebug},

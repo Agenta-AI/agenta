@@ -67,7 +67,7 @@ export const ScreenScaffold = ({
         className={`@container/page bg-background text-foreground flex min-h-0 flex-col ${
             embedded
                 ? "h-full"
-                : "h-[calc(var(--ag-viewport-height,100dvh)-var(--ag-top-bars-h,0px))] pt-[var(--ag-screen-safe-top,env(safe-area-inset-top))]"
+                : "h-[var(--ag-screen-h,calc(var(--ag-viewport-height,100dvh)-var(--ag-top-bars-h,0px)))] pt-[var(--ag-screen-safe-top,env(safe-area-inset-top))]"
         }`}
     >
         {header}

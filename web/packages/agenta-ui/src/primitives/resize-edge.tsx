@@ -16,6 +16,7 @@ export function ResizeEdgeLine({active, className}: {active?: boolean; className
     return (
         <span
             aria-hidden
+            data-slot="resize-edge-line"
             className={cn(
                 "absolute inset-y-0 left-1/2 w-0.5 -translate-x-1/2 bg-transparent transition-colors group-hover:bg-border-strong group-focus-visible:bg-ring",
                 active && "bg-border-strong",

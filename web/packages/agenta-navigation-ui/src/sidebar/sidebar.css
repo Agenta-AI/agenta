@@ -899,3 +899,25 @@
         animation-duration: 1ms;
     }
 }
+
+/* The inset layout (`inset-layout.css` of @agenta/ui): the header starts at the card's top edge,
+   8px from the window and 8px from the first row. The space around the card takes the place of
+   the edge's line. */
+[data-app-layout="inset"] .ag-sb[data-surface="docked"] > aside {
+    padding-top: calc(var(--spacing) * 2);
+    border-color: transparent;
+}
+[data-app-layout="inset"] .ag-sb[data-surface="docked"] .ag-sb-header {
+    height: var(--sb-row);
+    margin-bottom: calc(var(--spacing) * 2);
+}
+/* The rows right under the header bring no space of their own. */
+[data-app-layout="inset"] .ag-sb-header + nav {
+    padding-top: 0;
+}
+[data-app-layout="inset"] .ag-sb-header + div nav {
+    margin-top: 0;
+}
+[data-app-layout="inset"] .ag-sb-rail-top {
+    margin-top: -6px;
+}

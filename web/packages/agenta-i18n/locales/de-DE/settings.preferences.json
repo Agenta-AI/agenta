@@ -13,7 +13,10 @@
     "dictationLanguage": "Diktiersprache",
     "dictationLanguageDescription": "Die Sprache und der Akzent, in denen Sie eine Nachricht diktieren. Wählen Sie Ihren Akzent, damit weniger Wörter falsch erkannt werden.",
     "featureFlags": "Feature-Flags",
+    "insetLayout": "Layout mit Karten",
+    "insetLayoutDescription": "Zeigt die Seite und den Seitenbereich als Karten mit Abstand.",
     "language": "Sprache",
+    "layout": "Layout",
     "playgroundInspector": "Playground-Inspektor",
     "playgroundInspectorDescription": "Steuerelemente zur Untersuchung von Playground-Sitzungen und -Turns anzeigen."
 }
