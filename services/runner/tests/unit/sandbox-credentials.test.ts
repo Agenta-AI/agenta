@@ -75,6 +75,7 @@ describe("sandbox credentials", () => {
       "AGENTA_SESSION_MOUNT_ISOLATION",
       "LD_PRELOAD",
       "LD_AUDIT",
+      "LD_LIBRARY_PATH",
     ]) {
       assert.equal(materializeSandboxCredentials(request(name)).ok, false, name);
     }

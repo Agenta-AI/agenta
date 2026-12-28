@@ -3,8 +3,8 @@
 # a mount namespace that shows only the session's OWN drives.
 #
 # Why this exists. On the local provider the runner geesefs-mounts EVERY session's drives in its own
-# mount namespace, and the harness runs as a descendant of the runner. So one session's shell could
-# read, write and delete every other session's drives, and on 2026-09-10 one did.
+# mount namespace, and the harness runs as a descendant of the runner, so without a view of its own a
+# session's shell sees the drives of every other session too.
 #
 # Two programs start through here: the sandbox-agent daemon, and the shell that restores the agent's
 # own tools (it runs the agent's `.tools/setup.sh`). For the daemon this file takes the place of the
@@ -15,8 +15,12 @@
 # TWO jobs, and the second runs whether or not the first was asked for:
 #
 #   1. Build the private mount view (the `inside` stage below).
-#   2. Drop every capability before the hand-over. The runner holds CAP_SYS_ADMIN so that it can do
-#      job 1; a program that inherited it could unmount the cover that confines it.
+#   2. Drop every capability before the hand-over, so the program cannot change the view.
+#
+# The runner itself holds no capability. This script takes CAP_SYS_ADMIN for job 1 through
+# `setpriv-sys-admin`, a copy of `setpriv` in the images that carries it as a FILE capability, and
+# job 2 removes it again. The uid never changes, so an operator's own `user:` works the same way. The
+# program cannot take the same route: --no-new-privs makes the kernel ignore file capabilities.
 #
 # Deliberately NOT unshared: the network namespace (the runner and the daemon talk over loopback)
 # and the PID namespace. /tmp stays shared too, apart from other sessions' drives: the relay,
@@ -39,6 +43,10 @@ set -eu
 # recomputes the permitted set FROM the bounding set. It needs CAP_SETPCAP, which `node` does not
 # have; some libcap-ng versions ignore the flag then and others fail, so it is tried first.
 drop_privileges_and_exec() {
+    if [ -n "${AGENTA_SESSION_TMPDIR:-}" ]; then
+        export TMPDIR="$AGENTA_SESSION_TMPDIR"
+        unset AGENTA_SESSION_TMPDIR
+    fi
     if command -v setpriv >/dev/null 2>&1; then
         bounding="--bounding-set=-all"
         if ! setpriv "$bounding" true 2>/dev/null; then
@@ -106,7 +114,8 @@ MOUNTS
         # Park this session's own paths outside the root BEFORE covering it, because covering the
         # root makes them unreachable. A bind is a second reference to the same files, not a copy:
         # writes the runner makes through the original path stay visible here.
-        holding="$(mktemp -d)"
+        # Not under TMPDIR, which can be a folder that the cover hides.
+        holding="$(mktemp -d /tmp/agenta-session-mounts.XXXXXX)"
         index=0
         for path in $keep; do
             case "$path" in "$root"/*) ;; *) continue ;; esac
@@ -148,8 +157,18 @@ fi
 AGENTA_SESSION_MOUNT_NAMESPACE_STAGE=inside
 export AGENTA_SESSION_MOUNT_NAMESPACE_STAGE
 
-# The ordinary path in the images: the runner holds an ambient CAP_SYS_ADMIN (runner-entrypoint.sh).
+# The ordinary path in the images. The C library removes TMPDIR when a program with a file capability
+# starts, so the session's own value travels under another name.
 # `--propagation private` stops a drive mounted later, for another session, from appearing here.
+if [ -n "${TMPDIR:-}" ]; then
+    export AGENTA_SESSION_TMPDIR="$TMPDIR"
+fi
+grant="setpriv-sys-admin --inh-caps=-all,+sys_admin --ambient-caps=-all,+sys_admin"
+if $grant unshare --mount --propagation private true 2>/dev/null; then
+    exec $grant unshare --mount --propagation private "$0" "$@"
+fi
+
+# A runner that already has the capability, such as one that runs as root outside the images.
 if unshare --mount --propagation private true 2>/dev/null; then
     exec unshare --mount --propagation private "$0" "$@"
 fi

@@ -1,12 +1,9 @@
 /**
- * The two shell scripts that decide what privilege the agent daemon runs with.
+ * `session-mount-namespace.sh` decides what a local session's programs may do and see: it takes
+ * CAP_SYS_ADMIN, builds the session's mount view, and removes every capability before it starts the
+ * program. It is shell, so nothing else in the suite would notice a flag that is dropped or misspelled.
  *
- * `runner-entrypoint.sh` gives the runner server an ambient CAP_SYS_ADMIN without making it root;
- * `session-mount-namespace.sh` takes every capability away again before the daemon starts. Between
- * them they are the whole reason one session cannot reach another session's drive, and both are
- * shell, so nothing else in the suite would notice a flag being dropped or misspelled.
- *
- * These tests run the scripts for real with `setpriv`, `unshare` and `id` stubbed on PATH, because
+ * These tests run the script for real with `setpriv`, `unshare` and `id` stubbed on PATH, because
  * the flags ARE the contract: `--ambient-caps` without `--inh-caps` silently grants nothing, and
  * `--bounding-set=-all` is what stops a uid-0 agent from unmounting its cover. The kernel's side is
  * checked in tests/integration/session-mount-isolation.test.ts.
@@ -28,12 +25,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 
 import { PKG_ROOT } from "../../src/engines/sandbox_agent/daemon.ts";
-import {
-  ambientCapabilities,
-  withoutAmbientCapabilities,
-} from "../../src/engines/sandbox_agent/session-mount-namespace.ts";
 
-const ENTRYPOINT = join(PKG_ROOT, "scripts", "runner-entrypoint.sh");
 const PRELUDE = join(PKG_ROOT, "scripts", "session-mount-namespace.sh");
 
 let workDir: string;
@@ -99,51 +91,88 @@ function run(
   });
 }
 
-describe("runner-entrypoint.sh: a capability without root", () => {
+describe("session-mount-namespace.sh: how it gets the capability", () => {
   const recordAndRun = (argvFile: string) =>
     `for arg in "$@"; do echo "$arg" >> "${workDir}/${argvFile}.argv"; done\n` +
-    `while [ $# -gt 0 ]; do case "$1" in --*) shift ;; *) break ;; esac; done\n` +
+    `while [ $# -gt 0 ]; do case "$1" in --propagation) shift 2 ;; --*) shift ;; *) break ;; esac; done\n` +
     `exec "$@"`;
 
-  it("carries CAP_SYS_ADMIN into the server and changes no uid", () => {
-    // --ambient-caps is the whole point: the capability has to survive the execve into the server,
-    // and it can only be made ambient while it is ALSO inheritable. Losing --inh-caps here grants
-    // nothing at all, silently, and every session then starts without mount isolation.
-    writeStub("setpriv-sys-admin", recordAndRun("launcher"));
+  it("takes it through setpriv-sys-admin, and gives the program its own TMPDIR back", () => {
+    // The C library removes TMPDIR when a program with a file capability starts; the stub does too.
+    writeStub("setpriv-sys-admin", `unset TMPDIR\n${recordAndRun("launcher")}`);
+    writeStub("unshare", recordAndRun("unshare"));
+    writeStub("daemon", `echo "$TMPDIR/\${AGENTA_SESSION_TMPDIR-unset}" > "${workDir}/daemon.argv"`);
 
-    run(ENTRYPOINT, [join(binDir, "daemon"), "serve"], {});
+    run(PRELUDE, ["serve"], {
+      AGENTA_SESSION_DAEMON_BINARY: join(binDir, "daemon"),
+      AGENTA_SESSION_MOUNT_ISOLATION: "1",
+      AGENTA_SESSION_MOUNT_ROOT: join(workDir, "mounts"),
+      AGENTA_SESSION_MOUNT_KEEP_PATHS: join(workDir, "mounts/p/m"),
+      TMPDIR: "/tmp/own",
+    });
 
-    // The first call is the probe, which runs `true`.
-    const grant = ["--inh-caps=-all,+sys_admin", "--ambient-caps=-all,+sys_admin"];
-    assert.deepEqual(argvOf("launcher"), [
-      ...grant,
-      "true",
-      ...grant,
-      join(binDir, "daemon"),
-      "serve",
+    // An ambient capability must also be inheritable, or the kernel grants nothing and says nothing.
+    assert.deepEqual(argvOf("launcher").slice(0, 3), [
+      "--inh-caps=-all,+sys_admin",
+      "--ambient-caps=-all,+sys_admin",
+      "unshare",
     ]);
-    assert.deepEqual(argvOf("daemon"), ["serve"]);
+    assert.ok(argvOf("setpriv").includes("--no-new-privs"));
+    assert.deepEqual(argvOf("daemon"), ["/tmp/own/unset"]);
   });
 
-  it("starts the server unchanged when the container refuses the grant", () => {
-    writeStub("setpriv-sys-admin", "exit 127");
-
-    run(ENTRYPOINT, [join(binDir, "daemon"), "serve"], {});
-
-    assert.deepEqual(argvOf("daemon"), ["serve"]);
-  });
-
-  it("is what both images start through, and neither image runs as root", () => {
+  it("is in both images, which start the server without a capability and not as root", () => {
     for (const name of ["Dockerfile.gh", "Dockerfile.dev"]) {
-      const lines = readFileSync(join(PKG_ROOT, "docker", name), "utf8").split("\n");
+      const text = readFileSync(join(PKG_ROOT, "docker", name), "utf8");
+      const lines = text.split("\n");
       assert.equal(lines.filter((l) => l.startsWith("USER ")).at(-1), "USER node", name);
-      assert.ok(
-        lines.includes(
-          'ENTRYPOINT ["/app/scripts/runner-entrypoint.sh", "tini", "-s", "--"]',
-        ),
-        name,
-      );
+      assert.ok(lines.includes('ENTRYPOINT ["tini", "-s", "--"]'), name);
+      assert.ok(text.includes("setcap cap_sys_admin+p /usr/local/bin/setpriv-sys-admin"), name);
     }
+  });
+});
+
+describe("session-mount-namespace.sh: the drives of other sessions", () => {
+  /** Runs the second stage on a mount table with one own drive and two of other sessions. */
+  function buildView(): { root: string; own: string; other: string; scratch: string } {
+    const root = join(workDir, "mounts");
+    const own = join(root, "p", "own");
+    const other = join(root, "p", "other");
+    const scratch = join(workDir, "scratch-drive");
+    for (const dir of [own, other, scratch]) mkdirSync(dir, { recursive: true });
+    const line = (path: string, type: string) => `1 2 0:3 / ${path} rw,nosuid - ${type} src rw`;
+    writeFileSync(
+      join(workDir, "mountinfo"),
+      [own, other, scratch].map((p) => line(p, "fuse.geesefs")).concat(line("/proc", "proc")).join("\n"),
+    );
+    writeStub("cat", `/bin/cat "${workDir}/mountinfo"`);
+    run(PRELUDE, [], {
+      AGENTA_SESSION_DAEMON_BINARY: join(binDir, "daemon"),
+      AGENTA_SESSION_MOUNT_NAMESPACE_STAGE: "inside",
+      AGENTA_SESSION_MOUNT_ROOT: root,
+      AGENTA_SESSION_MOUNT_KEEP_PATHS: own,
+    });
+    return { root, own, other, scratch };
+  }
+
+  it("detaches each of them, inside and outside the root, and keeps its own", () => {
+    writeStub("umount", `echo "$*" >> "${workDir}/umount.argv"`);
+    const { other, scratch } = buildView();
+    assert.deepEqual(
+      argvOf("umount").filter((l) => l.startsWith("-l ")),
+      [`-l ${other}`, `-l ${scratch}`],
+    );
+  });
+
+  it("covers one outside the root when the kernel refuses to detach it", () => {
+    // A user namespace may not detach the mounts it inherited.
+    writeStub("umount", `[ "$1" != "-l" ]`);
+    const { root, scratch } = buildView();
+    const covers = readFileSync(join(workDir, "mount.argv"), "utf8")
+      .split("--\n")
+      .filter((call) => call.startsWith("-t\ntmpfs\n"))
+      .map((call) => call.trim().split("\n").at(-1));
+    assert.deepEqual(covers, [scratch, root]);
   });
 });
 
@@ -164,20 +193,6 @@ describe("startup regression coverage", () => {
     assert.throws(() =>
       run(PRELUDE, [], {
         AGENTA_SESSION_DAEMON_BINARY: join(binDir, "daemon"),
-      }),
-    );
-    assert.throws(() => argvOf("daemon"));
-  });
-
-  it("refuses the namespace fallback when isolation is required", () => {
-    writeStub("unshare", "exit 1");
-    assert.throws(() =>
-      run(PRELUDE, [], {
-        AGENTA_SESSION_DAEMON_BINARY: join(binDir, "daemon"),
-        AGENTA_SESSION_MOUNT_ISOLATION: "1",
-        AGENTA_RUNNER_MOUNT_ISOLATION: "required",
-        AGENTA_SESSION_MOUNT_ROOT: workDir,
-        AGENTA_SESSION_MOUNT_KEEP_PATHS: join(workDir, "drive"),
       }),
     );
     assert.throws(() => argvOf("daemon"));
@@ -205,11 +220,9 @@ exec "$@"`,
   });
 });
 
-describe("session-mount-namespace.sh: the agent never keeps the runner's capability", () => {
+describe("session-mount-namespace.sh: the program keeps no capability", () => {
   it("strips every capability before becoming the daemon, isolation or not", () => {
-    // A run with no durable mount has nothing to hide, but the runner still holds CAP_SYS_ADMIN,
-    // and an agent that inherited it could unmount the cover on any OTHER session's behalf. The
-    // strip is therefore unconditional. --bounding-set=-all is the load-bearing flag: it is what
+    // An operator can run the runner as root, so the strip is unconditional. --bounding-set=-all is the load-bearing flag: it is what
     // makes this correct in a container where the operator runs it as uid 0.
     run(PRELUDE, ["server", "--port", "7"], {
       AGENTA_SESSION_DAEMON_BINARY: join(binDir, "daemon"),
@@ -323,66 +336,6 @@ describe("session-mount-namespace.sh: the agent never keeps the runner's capabil
     // An empty variable would otherwise exec the empty string and fail with nothing to read.
     assert.throws(() =>
       run(PRELUDE, ["server"], { AGENTA_SESSION_MOUNT_ISOLATION: "0" }),
-    );
-  });
-});
-
-describe("nothing else the runner spawns inherits the capability", () => {
-  // The runner carries an ambient CAP_SYS_ADMIN so it can build each session's mount namespace,
-  // and the kernel hands ambient capabilities to EVERY child. The agent's daemon is stripped by
-  // the prelude. This covers the others, and geesefs above all: it is long-lived and serves
-  // object data the agent writes, so it must run with the capabilities it had before any of this.
-  it("wraps a command in a capability drop when this process holds one", () => {
-    const wrapped = withoutAmbientCapabilities(
-      "geesefs",
-      ["--region", "us-east-1", "bucket:prefix", "/mnt"],
-      () => 0x200000n,
-    );
-
-    assert.equal(wrapped.command, "setpriv");
-    assert.deepEqual(wrapped.args.slice(0, 2), [
-      "--inh-caps=-all",
-      "--ambient-caps=-all",
-    ]);
-    assert.deepEqual(wrapped.args.slice(2), [
-      "geesefs",
-      "--region",
-      "us-east-1",
-      "bucket:prefix",
-      "/mnt",
-    ]);
-    // --no-new-privs would break the mount: geesefs elevates through the SETUID `fusermount`
-    // helper, and that flag is exactly what stops a setuid binary elevating.
-    assert.ok(
-      !wrapped.args.includes("--no-new-privs"),
-      "geesefs still needs the setuid fusermount helper",
-    );
-  });
-
-  it("changes nothing when this process holds no ambient capability", () => {
-    // A container whose image has no entrypoint grant, and one where the runner is root
-    // and its children inherit root's capabilities exactly as they always did.
-    const plain = withoutAmbientCapabilities("geesefs", ["-f"], () => 0n);
-
-    assert.equal(plain.command, "geesefs");
-    assert.deepEqual(plain.args, ["-f"]);
-  });
-
-  it("reads the ambient set from /proc, and reports none when it cannot", () => {
-    assert.equal(
-      ambientCapabilities(() => "Name:\tnode\nCapAmb:\t0000000000200000\n"),
-      0x200000n,
-    );
-    assert.equal(
-      ambientCapabilities(() => "Name:\tnode\n"),
-      0n,
-    );
-    assert.equal(
-      ambientCapabilities(() => {
-        throw new Error("no /proc here");
-      }),
-      0n,
-      "an unreadable /proc must degrade to 'no capability', never throw into a mount",
     );
   });
 });

@@ -13,6 +13,10 @@ import { join } from "node:path";
 import { beforeEach, vi } from "vitest";
 
 import { resetRunnerConfigCache } from "../../src/config/runner-config.ts";
+import {
+  canCreateMountNamespace,
+  resetMountNamespaceProbe,
+} from "../../src/engines/sandbox_agent/session-mount-namespace.ts";
 import { resetCapabilityProbeCache } from "../../src/environment/harness-session-lifecycle.ts";
 
 // The permission-enforcing Pi extension bundle is built by `pnpm run build:extension` into
@@ -55,6 +59,7 @@ const SCRUBBED = [
   "AGENTA_CREDENTIALS",
   // The wallet switch: on, a Daytona run with a credential would ask the network for admission.
   "AGENTA_WALLETS_ENABLED",
+  "AGENTA_RUNNER_MOUNT_ISOLATION",
 ];
 
 for (const name of SCRUBBED) delete process.env[name];
@@ -94,4 +99,7 @@ beforeEach(() => {
   resetRunnerConfigCache();
   // The probe result is kept per process; each test starts with none, as a new runner would.
   resetCapabilityProbeCache();
+  // The answer must not depend on the host that runs the tests. A test of isolation sets its own.
+  resetMountNamespaceProbe();
+  canCreateMountNamespace(() => false);
 });

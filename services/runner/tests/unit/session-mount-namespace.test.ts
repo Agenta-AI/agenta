@@ -6,9 +6,8 @@
  * ============================================================================================
  *
  * On the local provider every session's drive is mounted under one shared root in the runner's
- * mount namespace, so a harness could read, modify and delete drives it did not own (2026-09-10
- * data loss). The fix starts the daemon inside a private mount namespace that holds a bind of its
- * OWN drive only, with the shared root covered by an empty tmpfs.
+ * mount namespace. The runner starts the daemon inside a private mount namespace that holds a bind
+ * of its OWN drive only, with the shared root covered by an empty tmpfs.
  *
  * Two classes of failure are worth tests rather than review:
  *
@@ -57,6 +56,7 @@ const plan = (
   planSessionMountNamespace({
     daemonBinary: DAEMON,
     driveOnRunner: true,
+    isolationPolicy: "auto",
     cwd: CWD,
     drivePaths: [],
     scriptPath: SCRIPT,
@@ -102,8 +102,7 @@ describe("planSessionMountNamespace: the isolated run", () => {
   });
 
   it("isolates a run on a scratch folder, whose drives are mounted beside it in /tmp", () => {
-    // A run without a session folder used to be left on the runner's own view, where it could read
-    // and delete every drive on the deployment.
+    // Its own folder is outside the root and needs no bind, but it must not see the root either.
     const scratch = "/tmp/agenta-sandbox-agent-x1";
     const result = plan({
       cwd: scratch,
@@ -143,7 +142,7 @@ describe("sharedMountRootOf: the root is derived from the path actually mounted"
 
   it("strips the same two segments from the Daytona cwd shape", () => {
     // Deriving rather than importing a constant is the point: the two providers put their roots in
-    // different places, and a per-deployment storage namespace can sit between root and project.
+    // different places, and a per-deployment storage namespace can sit before `mounts`.
     assert.equal(
       sharedMountRootOf(
         `${DAYTONA_DURABLE_MOUNT_ROOT}/mounts/proj-1/mount-abc`,
@@ -152,10 +151,10 @@ describe("sharedMountRootOf: the root is derived from the path actually mounted"
     );
   });
 
-  it("survives a deployment storage namespace between the root and the project", () => {
+  it("keeps the storage namespace that the API puts before `mounts`", () => {
     assert.equal(
-      sharedMountRootOf("/var/lib/agenta/mounts/eu-prod/proj-1/mount-abc"),
-      "/var/lib/agenta/mounts/eu-prod",
+      sharedMountRootOf("/var/lib/agenta/eu-prod/mounts/proj-1/mount-abc"),
+      "/var/lib/agenta/eu-prod/mounts",
     );
   });
 });
@@ -202,9 +201,8 @@ describe("planSessionMountNamespace: the run this runner does not wrap at all", 
 
 describe("planSessionMountNamespace: a host that cannot isolate says so", () => {
   it("refuses to isolate, and names the exposure in the reason", () => {
-    // The script's own fail-open warning goes to the daemon's stderr, which the sandbox-agent
-    // library does not surface. This reason string is the only thing an operator sees, so it has
-    // to say what is not being enforced rather than that something was skipped.
+    // This reason string is the only thing an operator sees, so it has to say what is not being
+    // enforced rather than that something was skipped.
     const result = plan({ canIsolate: () => false });
     assertWrappedWithoutIsolation(
       result,
@@ -215,7 +213,7 @@ describe("planSessionMountNamespace: a host that cannot isolate says so", () => 
     assert.match(reason, /cannot create a mount namespace/);
     assert.match(
       reason,
-      /read, modify and delete/,
+      /stay visible to this session/,
       "the reason must state the exposure, not just the failure",
     );
     assert.ok(
@@ -226,9 +224,8 @@ describe("planSessionMountNamespace: a host that cannot isolate says so", () => 
 });
 
 describe("planSessionMountNamespace: every isolation refusal still strips capabilities", () => {
-  // The runner holds CAP_SYS_ADMIN on every local session so that it CAN isolate. An agent that
-  // inherited it could unmount the cover, so the capability strip is not optional even when the
-  // mount view is left alone — which is why each case below returns a plan rather than null.
+  // The capability strip is not optional even when the mount view is left alone, which is why each
+  // case below returns a plan rather than null.
   it("refuses a cwd containing a space rather than binding the wrong path", () => {
     // The script splits the keep list on whitespace. `/var/lib/agenta/mounts/p 1/m` would arrive
     // as two paths, and the second bind would target a directory this session does not own.
@@ -259,8 +256,7 @@ describe("planSessionMountNamespace: every isolation refusal still strips capabi
 describe("the script itself ships with the package", () => {
   it("exists at the derived path and is executable", () => {
     // Everything above injects `scriptExists`, so nothing else in this file would notice the
-    // script being dropped from the image or losing its exec bit — and the runner's own fallback
-    // would then quietly turn isolation off on every host.
+    // script being dropped from the image or losing its exec bit, and every local run would fail.
     const stats = statSync(SESSION_MOUNT_NAMESPACE_SCRIPT);
     assert.ok(stats.isFile(), "the script must be a regular file");
     assert.doesNotThrow(
@@ -354,6 +350,8 @@ describe("ENOTCONN: an isolated daemon is rebuilt, never remounted in place", ()
       "no remount may be started: it would spend the one-shot budget on a repair the daemon cannot see",
     );
     assert.equal(signCount(), 0, "and no credential may be re-signed");
+    remountLocalCwdAfterRuntimeEnotconn(context, deps, { code: "ENOTCONN" });
+    assert.equal(logs.length, 1, "later events of the same dead mount add no more lines");
     assert.ok(
       logs.some((line) => line.includes("isolated mount namespace")),
       "the operator must be told WHY this session rebuilds instead of repairing",
@@ -386,6 +384,12 @@ describe("required isolation policy", () => {
   it("rejects unavailable isolation", () => {
     assert.throws(
       () => plan({ isolationPolicy: "required", canIsolate: () => false }),
+      /Required local mount isolation/,
+    );
+  });
+  it("refuses a run that would start a daemon without the script", () => {
+    assert.throws(
+      () => plan({ isolationPolicy: "required", daemonBinary: undefined }),
       /Required local mount isolation/,
     );
   });

@@ -93,6 +93,9 @@ export function createAcquireContext(
     get daemonMountNamespaceIsolated() {
       return environment.daemonMountNamespaceIsolated;
     },
+    get daemonMountViewStale() {
+      return environment.daemonMountViewStale;
+    },
   };
 
   const context: AcquireContext = {

@@ -1597,13 +1597,9 @@ describe("runSandboxAgent orchestration", () => {
   );
 
   it("rebuilds instead of remounting when an ACP event reports durable cwd ENOTCONN during prompt", async () => {
-    // BEHAVIOUR CHANGED WITH PER-SESSION MOUNT ISOLATION. This case used to assert the in-place
-    // repair: re-sign, remount, and carry on. A cwd under the shared durable root now gets an
-    // isolated daemon, which holds a BIND of the mount it started with in its own namespace. A
-    // remount here would replace the mount in the RUNNER's namespace only; `--propagation private`
-    // keeps it from reaching the daemon, the harness keeps reading the dead mount, and the
-    // one-shot remount budget is gone — a bricked session that looks repaired in the log. So the
-    // repair must not be attempted at all, and the session is marked for a cold rebuild.
+    // An isolated daemon holds a BIND of the mount it started with, in its own namespace. A remount
+    // would replace the mount in the RUNNER's namespace only, and the harness would keep reading the
+    // dead one. So no repair is attempted, and the session is marked for a cold rebuild.
     //
     // The in-place repair is still the right fix for a daemon that shares the runner's namespace,
     // and it still runs there: see the sibling `#5692` case and

@@ -12,18 +12,19 @@
  * and offers no hook to prepend a command, so for the daemon the script takes the place of the
  * binary.
  *
- * EVERY local run goes through the script, isolated or not. The runner holds CAP_SYS_ADMIN so that
- * it can build namespaces, and the script strips it: an agent that inherited it could unmount the
- * cover it is confined by.
+ * EVERY local run goes through the script, isolated or not: it also removes the capabilities of the
+ * program it starts. The runner itself holds none; the script takes CAP_SYS_ADMIN when it needs it.
  *
  * A host that cannot create a namespace runs the session without one and says so, unless
  * `AGENTA_RUNNER_MOUNT_ISOLATION=required`. That choice is made here, from a probe. Once the script
  * is asked to isolate it either does or refuses to start, so "isolated" in the log is always true.
  */
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
+import type { MountIsolationPolicy } from "../../config/runner-config.ts";
 import { PKG_ROOT } from "./daemon.ts";
 import { LOCAL_DURABLE_MOUNT_ROOT } from "./run-plan.ts";
 
@@ -65,12 +66,12 @@ export interface SessionMountNamespaceInput {
   cwd: string;
   /** Where the run's drives are mounted. A drive that failed to mount is not in the list. */
   drivePaths: readonly string[];
-  isolationPolicy?: "auto" | "required";
+  isolationPolicy: MountIsolationPolicy;
   /** Overridable for tests; defaults to the script shipped with the package. */
   scriptPath?: string;
   /** Overridable for tests; defaults to a real filesystem check. */
   scriptExists?: (path: string) => boolean;
-  /** Overridable for tests; defaults to the cached `unshare` probe. */
+  /** Overridable for tests; defaults to the cached probe of this host. */
   canIsolate?: () => boolean;
 }
 
@@ -92,44 +93,45 @@ export interface SessionMountNamespacePlan {
 const hasWhitespace = (path: string): boolean => /\s/.test(path);
 
 /**
- * Can this process create a private mount namespace at all?
+ * Can this host isolate a session?
  *
- * Measured, not inferred. The two routes are the same two the script takes: CAP_SYS_ADMIN
- * directly (which the images' entrypoint supplies as an ambient capability), or a user namespace that grants it. Guessing from the uid would be wrong in
- * both directions — a non-root process CAN hold the capability here, and a root process in a
- * container without `cap_add: SYS_ADMIN` cannot.
+ * Measured by the script itself, with a throwaway root and `true` as the program. A host can allow
+ * the namespace and still refuse the mounts inside it, and then `auto` must fall back.
  *
- * Cached for the life of the process: neither this process's capabilities nor the host's
- * unprivileged-user-namespace policy changes underneath a running runner.
+ * Cached for the life of the process: neither the container's capabilities nor the host's policy
+ * changes underneath a running runner.
  */
 let mountNamespaceProbe: boolean | undefined;
 
+/** Bounds the only blocking spawn in the runner; the script needs a few milliseconds. */
+const PROBE_TIMEOUT_MS = 10_000;
+
 function probeMountNamespace(): boolean {
-  const attempt = (args: string[]): boolean => {
-    try {
-      return (
-        spawnSync("unshare", [...args, "true"], { stdio: "ignore" }).status ===
-        0
-      );
-    } catch {
-      return false;
-    }
-  };
-  if (attempt(["--mount", "--propagation", "private"])) return true;
-  const user = `${process.getuid?.() ?? 0}`;
-  const group = `${process.getgid?.() ?? 0}`;
-  return attempt([
-    "--user",
-    "--keep-caps",
-    `--map-user=${user}`,
-    `--map-group=${group}`,
-    "--mount",
-    "--propagation",
-    "private",
-  ]);
+  let root: string | undefined;
+  try {
+    root = mkdtempSync(join(tmpdir(), "agenta-mount-probe-"));
+    const own = join(root, "own");
+    mkdirSync(own);
+    const { status } = spawnSync(SESSION_MOUNT_NAMESPACE_SCRIPT, [], {
+      env: {
+        PATH: process.env.PATH,
+        [SESSION_DAEMON_BINARY_ENV_VAR]: "/bin/true",
+        [SESSION_MOUNT_ISOLATION_ENV_VAR]: "1",
+        [SESSION_MOUNT_ROOT_ENV_VAR]: root,
+        [SESSION_MOUNT_KEEP_PATHS_ENV_VAR]: own,
+      },
+      stdio: "ignore",
+      timeout: PROBE_TIMEOUT_MS,
+    });
+    return status === 0;
+  } catch {
+    return false;
+  } finally {
+    if (root) rmSync(root, { recursive: true, force: true });
+  }
 }
 
-/** Overridable for tests; the real probe spawns `unshare` once per process. */
+/** Overridable for tests; the real probe runs the script once per process. */
 export function canCreateMountNamespace(probe = probeMountNamespace): boolean {
   if (mountNamespaceProbe === undefined) mountNamespaceProbe = probe();
   return mountNamespaceProbe;
@@ -151,7 +153,9 @@ function planIsolation(
   input: SessionMountNamespaceInput,
 ): { root: string; keepPaths: string[] } | string {
   // A scratch folder is outside the root and needs no bind; the run must still not see the drives
-  // under the root, so the root is covered all the same.
+  // under the root, so the root is covered all the same. With AGENTA_STORE_NAMESPACE set on the API,
+  // the root has that name before `mounts`, which a scratch run cannot know: the script then still
+  // hides every mounted drive one by one, but not the plain folder of a session whose mount failed.
   const durable = input.cwd.startsWith(`${LOCAL_DURABLE_MOUNT_ROOT}/`);
   const root = durable
     ? sharedMountRootOf(input.cwd)
@@ -168,10 +172,10 @@ function planIsolation(
   }
   if (!(input.canIsolate ?? canCreateMountNamespace)()) {
     return (
-      `this runner cannot create a mount namespace on this host, so every session's drive ` +
-      `under ${root} stays visible to this session's agent, which can read, modify and delete ` +
-      `drives it does not own. Its container does not have the SYS_ADMIN capability, or sets ` +
-      `no-new-privileges, and unprivileged user namespaces are refused here (on Ubuntu 23.10+ see kernel.apparmor_restrict_unprivileged_userns)`
+      `this runner cannot create a mount namespace on this host, so the drives of every session ` +
+      `under ${root} stay visible to this session. The container does not have the SYS_ADMIN ` +
+      `capability, or sets no-new-privileges, and unprivileged user namespaces are refused here ` +
+      `(on Ubuntu 23.10+ see kernel.apparmor_restrict_unprivileged_userns)`
     );
   }
   return { root, keepPaths };
@@ -185,9 +189,15 @@ export function planSessionMountNamespace(
   input: SessionMountNamespaceInput,
 ): SessionMountNamespacePlan | null {
   if (!input.driveOnRunner) return null;
-  // The local provider resolves the daemon binary itself and reports a clear error when it cannot;
-  // pre-empting that here would replace a precise message with a confusing one about a script.
-  if (!input.daemonBinary) return null;
+  if (!input.daemonBinary) {
+    // The sandbox-agent library then looks for a daemon on PATH and starts it without the script.
+    if (input.isolationPolicy === "required") {
+      throw new Error(
+        "Required local mount isolation unavailable: no sandbox-agent binary was found",
+      );
+    }
+    return null;
+  }
 
   const scriptPath = input.scriptPath ?? SESSION_MOUNT_NAMESPACE_SCRIPT;
   // Never bypass the mandatory capability drop, even in a partial deployment.
@@ -196,15 +206,9 @@ export function planSessionMountNamespace(
     throw new Error("Local session privilege-drop script is missing");
   }
 
-  const policy =
-    input.isolationPolicy ??
-    (process.env.AGENTA_RUNNER_MOUNT_ISOLATION || "auto");
-  if (policy !== "auto" && policy !== "required") {
-    throw new Error("AGENTA_RUNNER_MOUNT_ISOLATION must be auto or required");
-  }
   const isolation = planIsolation(input);
   if (typeof isolation === "string") {
-    if (policy === "required") {
+    if (input.isolationPolicy === "required") {
       throw new Error(`Required local mount isolation unavailable: ${isolation}`);
     }
     return {
@@ -226,58 +230,5 @@ export function planSessionMountNamespace(
       [SESSION_MOUNT_ROOT_ENV_VAR]: isolation.root,
       [SESSION_MOUNT_KEEP_PATHS_ENV_VAR]: isolation.keepPaths.join(" "),
     },
-  };
-}
-
-/**
- * This process's ambient capability set, or `0n` when it cannot be read.
- *
- * Ambient capabilities are the mechanism `runner-entrypoint.sh` uses to give the server
- * CAP_SYS_ADMIN without making it root, and the kernel passes them to EVERY child. So this is
- * also the question "does anything I spawn inherit a capability it did not use to have?".
- */
-export function ambientCapabilities(
-  readStatus = (): string => readFileSync("/proc/self/status", "utf8"),
-): bigint {
-  try {
-    const line = readStatus()
-      .split("\n")
-      .find((row) => row.startsWith("CapAmb:"));
-    if (!line) return 0n;
-    return BigInt(`0x${line.split(/\s+/)[1]}`);
-  } catch {
-    // Not Linux, or /proc is not mounted. Treat it as "no ambient capability", which is the
-    // behavior this whole mechanism degrades to anyway.
-    return 0n;
-  }
-}
-
-/**
- * Wrap an argv so the child runs WITHOUT the ambient capability this process carries.
- *
- * The runner holds an ambient CAP_SYS_ADMIN so that it can build each session's mount namespace,
- * and the kernel hands ambient capabilities to every child. The agent daemon is stripped by the
- * prelude, which is the one child the agent can reach. This is for the others: nothing else the
- * runner spawns needs the capability, and geesefs in particular is long-lived and serves object
- * data the agent writes, so it must run with exactly the capabilities it had before any of this
- * existed.
- *
- * `--no-new-privs` is deliberately NOT set here, unlike in the prelude. geesefs mounts through the
- * setuid `fusermount` helper, and no-new-privs is precisely what stops a setuid binary elevating.
- *
- * Wrapping only when an ambient capability is actually present makes this a no-op everywhere the
- * mechanism is not in play, and means `setpriv` is provably installed whenever it is needed: the
- * only thing that sets an ambient capability here is the entrypoint, which is itself a setpriv
- * call.
- */
-export function withoutAmbientCapabilities(
-  command: string,
-  args: string[],
-  ambient = ambientCapabilities,
-): { command: string; args: string[] } {
-  if (ambient() === 0n) return { command, args };
-  return {
-    command: "setpriv",
-    args: ["--inh-caps=-all", "--ambient-caps=-all", command, ...args],
   };
 }

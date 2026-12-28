@@ -57,7 +57,6 @@ import {
 import { shellQuote, type SandboxExec } from "./mount.ts";
 import {
   SESSION_DAEMON_BINARY_ENV_VAR,
-  withoutAmbientCapabilities,
   type SessionMountNamespacePlan,
 } from "./session-mount-namespace.ts";
 
@@ -226,7 +225,7 @@ export const localAgentToolsExecIn = (
     new Promise((resolve, reject) => {
       const shell = namespace
         ? { command: namespace.binaryPath, args: ["-c", script] }
-        : withoutAmbientCapabilities("sh", ["-c", script]);
+        : { command: "sh", args: ["-c", script] };
       const child = spawn(shell.command, shell.args, {
         cwd,
         env: namespace

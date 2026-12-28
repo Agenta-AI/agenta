@@ -95,7 +95,8 @@ export async function refreshDriveViewsAtTurnStart(env: TurnStartViews, plan: Tu
     } else {
       const roots = [env.mountedCwd, ...driveRoots(env)].filter((p): p is string => !!p);
       if (roots.length === 0) return;
-      await execFileAsync("python3", ["-c", REFRESH_ROOTS_SCRIPT, ...roots], { timeout: REFRESH_TIMEOUT_MS });
+      // `-I`: this runs beside the runner, so it must not load packages from the agent's home folder.
+      await execFileAsync("python3", ["-I", "-c", REFRESH_ROOTS_SCRIPT, ...roots], { timeout: REFRESH_TIMEOUT_MS });
     }
     log(`[turn-start] drive views refreshed ms=${Date.now() - t0}`);
   } catch (err) {

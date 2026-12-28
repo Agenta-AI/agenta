@@ -86,11 +86,12 @@ Every local run executes in the same runner container. The runner hides the sess
 and the drives of every other session from an agent, so a command such as `rm -rf` on a wrong path
 cannot delete another session's saved files. A run without a session folder works in a scratch folder
 under `/tmp`, which stays shared. This protects against accidents. It is not a security boundary:
-the agents run as the same user and share the container's processes, network, `/tmp`,
-environment, and mounts, so an agent that sets out to reach another session's files still can.
+the agents run as the same user and share the container's processes, network, `/tmp`, and
+environment.
 
-Hiding the files needs the `SYS_ADMIN` capability, which the shipped Compose files and the Helm chart
-grant. Without it, or with `no-new-privileges` set, the runner needs a host that allows unprivileged
+Hiding the files needs the `SYS_ADMIN` capability. The shipped Compose files grant it. The Helm chart
+grants it when the store and `agentRunner.fuse.enabled` are on and you do not set your own
+`agentRunner.securityContext`. Without it, or with `no-new-privileges` set, the runner needs a host that allows unprivileged
 user namespaces. Where neither is possible, the run continues without this protection
 and the runner logs `per-session mount isolation OFF`. To refuse such runs instead, set
 [`AGENTA_RUNNER_MOUNT_ISOLATION=required`](/self-host/reference/configuration#agent-runner).

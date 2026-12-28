@@ -156,6 +156,7 @@ export interface EnvironmentView {
   readonly durableCwdSafeToDelete: boolean;
   readonly runtimeRemount: Promise<boolean> | undefined;
   readonly daemonMountNamespaceIsolated: boolean;
+  readonly daemonMountViewStale: boolean;
 }
 
 /**

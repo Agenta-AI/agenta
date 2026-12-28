@@ -233,10 +233,9 @@ On the `local` provider, everything a session runs (its daemon, and the agent's 
 `.tools/setup.sh`) starts through `scripts/session-mount-namespace.sh`. The script gives it a private
 mount namespace that shows only the session's own drives, and removes every capability.
 
-This stops accidents, such as an `rm -rf` on the wrong path. It is not a boundary against a hostile
-agent: sessions share the uid and the PID namespace, so `/proc/<pid>/root` of another session's
-process still leads to its files. `/tmp`, the network and the runner's IPC paths are shared too. Use
-Daytona for untrusted execution.
+This stops accidents, such as an `rm -rf` on the wrong path. It is not a security boundary: local
+sessions share the user, the processes, `/tmp`, the network and the runner's IPC paths. Use Daytona
+for untrusted execution.
 
 `AGENTA_RUNNER_MOUNT_ISOLATION` decides what happens on a host that cannot create the namespace:
 
@@ -244,10 +243,11 @@ Daytona for untrusted execution.
   `per-session mount isolation OFF` with the reason.
 - `required`: the run is refused.
 
-The images run as `node`. `scripts/runner-entrypoint.sh` gives the runner an ambient `CAP_SYS_ADMIN`
-through `setpriv-sys-admin`, a copy of `setpriv` with that file capability. This works with any `user:`
-override. It needs a container that has `SYS_ADMIN` and does not set `no-new-privileges`
-(`allowPrivilegeEscalation: false` on Kubernetes); elsewhere the script tries a user namespace.
+The runner holds no capability itself. The script takes `CAP_SYS_ADMIN` while it builds the view,
+through `setpriv-sys-admin`, a copy of `setpriv` in the images with that file capability. This works
+with any `user:` override. It needs a container that has `SYS_ADMIN` and does not set
+`no-new-privileges` (`allowPrivilegeEscalation: false` on Kubernetes); elsewhere the script tries a
+user namespace.
 
 An isolated daemon cannot see a mount that the runner repairs, so a disconnected mount rebuilds the
 session's environment instead.

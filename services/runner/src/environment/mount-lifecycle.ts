@@ -364,6 +364,7 @@ export function remountLocalCwdAfterRuntimeEnotconn(
   // the log said the mount was restored — and the one-shot remount budget would be spent, leaving
   // no retry. Only a new daemon gets a new namespace, so mark it for a cold rebuild instead.
   if (ctx.env.daemonMountNamespaceIsolated) {
+    if (ctx.env.daemonMountViewStale) return;
     ctx.markDaemonMountViewStale();
     ctx.log(
       `local durable mount ENOTCONN observed in ACP event session=${ctx.sessionForMount} cwd=${plan.workspace.cwd}; the daemon runs in an isolated mount namespace and cannot see an in-place remount, so this session will be rebuilt cold`,

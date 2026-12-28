@@ -858,6 +858,7 @@ async function acquireEnvironmentOnce(
     const mountNamespacePlan = planSessionMountNamespace({
       daemonBinary: binaryPath,
       driveOnRunner: plan.driveOnRunner,
+      isolationPolicy: loadRunnerConfig().local.mountIsolation,
       cwd: plan.workspace.cwd,
       drivePaths: environment.drives.flatMap((d) => d.mountedPath ?? []),
     });
