@@ -13,7 +13,10 @@
     "dictationLanguage": "音声入力の言語",
     "dictationLanguageDescription": "メッセージを音声入力するときの言語とアクセントです。アクセントを選ぶと、誤認識が減ります。",
     "featureFlags": "機能フラグ",
+    "insetLayout": "カード型レイアウト",
+    "insetLayoutDescription": "ページとサイドパネルを、余白のあるカードとして表示します。",
     "language": "言語",
+    "layout": "レイアウト",
     "playgroundInspector": "プレイグラウンドインスペクター",
     "playgroundInspectorDescription": "プレイグラウンドのセッションとターンを調べるためのコントロールを表示します。"
 }

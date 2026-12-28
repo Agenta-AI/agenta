@@ -65,6 +65,9 @@ export const userScopedFlagAtom = (key: string, defaultValue = false) => {
     )
 }
 
+/** The page and the side pane as cards on the sidebar's color, instead of edge to edge. */
+export const insetLayoutEnabledAtom = userScopedFlagAtom("inset-layout")
+
 /** Experimental switch for the Playground's session/turn inspector controls. */
 export const playgroundInspectorEnabledAtom = userScopedFlagAtom("playground-inspector")
 

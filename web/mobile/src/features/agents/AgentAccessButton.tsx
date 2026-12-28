@@ -31,13 +31,17 @@ const AgentAccessReader = lazyPaneContent<AgentAccessReaderProps>({
 })
 
 /** The header's Private, Shared or Access button of one agent. */
-export const AgentAccessButton = (props: Omit<AgentAccessReaderProps, "children">) => {
+export const AgentAccessButton = ({
+    iconOnly,
+    ...props
+}: Omit<AgentAccessReaderProps, "children"> & {iconOnly?: boolean}) => {
     const agents = useAtomValue(agentWorkflowsListQueryStateAtom)
     const row = agents.data?.find((agent) => agent.id === props.agentId)
     const status = row ? (row.access?.visibility ?? "project") : agents.isPending ? null : "unknown"
     return (
         <AgentAccessControl
             status={status}
+            iconOnly={iconOnly}
             read={(render) => <AgentAccessReader {...props}>{render}</AgentAccessReader>}
         />
     )

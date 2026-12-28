@@ -12,7 +12,7 @@ import {isModifiedClick, RowLink} from "./RowLink"
 import {SidebarIconButton} from "./SidebarIconButton"
 import {HeaderToolsContext, useSidebarView} from "./view"
 
-/** The first 48px: the project or the way back, then the button that puts the sidebar away. */
+/** The first 48px, 28px in the inset layout: the project or the way back, then the button that puts the sidebar away. */
 export const SidebarHeader = ({
     children,
     onToggle,

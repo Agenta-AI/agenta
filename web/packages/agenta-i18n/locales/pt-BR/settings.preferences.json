@@ -13,7 +13,10 @@
     "dictationLanguage": "Idioma do ditado",
     "dictationLanguageDescription": "O idioma e o sotaque que você usa ao ditar uma mensagem. Escolha seu sotaque para ter menos palavras erradas.",
     "featureFlags": "Sinalizadores de recursos",
+    "insetLayout": "Layout em cartões",
+    "insetLayoutDescription": "Mostrar a página e o painel lateral como cartões com espaço ao redor.",
     "language": "Idioma",
+    "layout": "Layout",
     "playgroundInspector": "Inspetor do Playground",
     "playgroundInspectorDescription": "Mostrar controles para inspecionar as sessões e os turnos do Playground."
 }
