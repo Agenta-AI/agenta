@@ -2,9 +2,8 @@
 # Run one program for a local session with no capabilities and, when the runner asks for it, inside
 # a mount namespace that shows only the session's OWN drives.
 #
-# Why this exists. On the local provider the runner geesefs-mounts EVERY session's drives in its own
-# mount namespace, and the harness runs as a descendant of the runner, so without a view of its own a
-# session's shell sees the drives of every other session too.
+# On the local provider the runner geesefs-mounts EVERY session's drives in its own mount namespace,
+# and the harness runs as a descendant of the runner, so each session needs a view of its own.
 #
 # Two programs start through here: the sandbox-agent daemon, and the shell that restores the agent's
 # own tools (it runs the agent's `.tools/setup.sh`). For the daemon this file takes the place of the

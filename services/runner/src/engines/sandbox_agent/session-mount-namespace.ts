@@ -2,9 +2,8 @@
  * Per-session mount isolation for the LOCAL sandbox provider: the runner's decision about it.
  *
  * On the local provider every session's drives are geesefs-mounted in the runner's own mount
- * namespace, and everything a session runs is a descendant of the runner. So a session's shell can
- * reach every other session's drives. The fix is to start those programs inside a private mount
- * namespace that shows them only their own.
+ * namespace, and everything a session runs is a descendant of the runner. Those programs start
+ * inside a private mount namespace that shows them only the session's own drives.
  *
  * `scripts/session-mount-namespace.sh` builds that namespace and then `exec`s the program in place,
  * so the PID and the process group stay the same. This module holds the DECISION and the variable
