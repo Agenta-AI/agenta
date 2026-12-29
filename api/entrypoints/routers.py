@@ -33,6 +33,7 @@ from oss.src.core.access.service import get_access_service
 from oss.src.core.sharing.admission import RunAdmission
 from oss.src.core.sharing.service import get_sharing_service
 from oss.src.core.memberships.service import get_memberships_service
+from oss.src.dbs.postgres.secrets.data_keys import check_data_keys
 from oss.src.dbs.postgres.shared.engine import (
     get_transactions_engine,
     get_analytics_engine,
@@ -411,6 +412,7 @@ async def lifespan(*args, **kwargs):
 
     await check_for_new_core_migrations()
     await check_for_new_tracing_migrations()
+    await check_data_keys(workload="api")
     from ee.src.core.licenses.cloud import validate_cloud_license  # noqa: PLC0415
 
     validate_cloud_license()

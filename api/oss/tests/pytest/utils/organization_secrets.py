@@ -13,6 +13,7 @@ from uuid import UUID, uuid4
 
 from oss.src.core.secrets.dtos import (
     CachedEffectiveSecrets,
+    EffectiveSecrets,
     CreateSecretDTO,
     SecretOwner,
     SecretResponseDTO,
@@ -170,6 +171,7 @@ class InMemorySecretsDAO:
         availability=None,
         project_ids=(),
         user_id=None,
+        also_write=None,
     ):
         self.calls.append("create")
         selected = (
@@ -189,6 +191,8 @@ class InMemorySecretsDAO:
         )
         if selected:
             self.selected[row.id] = selected
+        if also_write is not None:
+            await also_write(None, row.id)
         return self._with_selected(row) if availability is not None else row
 
     def _find(self, owner, secret_id, shareable):
@@ -219,6 +223,7 @@ class InMemorySecretsDAO:
         user_id=None,
         resolve_update=None,
         shareable=False,
+        also_write=None,
     ):
         self.calls.append("update")
         stored = self._find(owner, secret_id, shareable)
@@ -229,6 +234,8 @@ class InMemorySecretsDAO:
             if resolved is None:
                 return stored
             update_secret_dto = resolved
+        if also_write is not None:
+            await also_write(None, secret_id)
         updated = self._store(self._updated(stored, update_secret_dto))
         return self._with_selected(updated) if shareable else updated
 
@@ -316,6 +323,9 @@ class InMemorySecretsDAO:
             secrets=own,
             organization=organization,
         )
+
+    async def open_effective(self, *, project_id, entry):
+        return await open_plain_effective(self, project_id=project_id, entry=entry)
 
     # organization operations ------------------------------------------------------
 
@@ -430,3 +440,13 @@ async def load_effective_from_list(self, *, project_id):
         owner=SecretOwner(kind=SecretOwnerKind.PROJECT, id=project_id)
     )
     return CachedEffectiveSecrets(project_id=project_id, secrets=list(secrets or []))
+
+
+async def open_plain_effective(self, *, project_id, entry):
+    """`open_effective` for the in-memory fakes, which hold plain rows only."""
+    return EffectiveSecrets(
+        project_id=project_id,
+        organization_id=entry.organization_id,
+        secrets=list(entry.secrets),
+        organization=list(entry.organization),
+    )

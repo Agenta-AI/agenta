@@ -37,6 +37,7 @@ from oss.src.dbs.postgres.secrets.mappings import (
 )
 from oss.tests.pytest.utils.organization_secrets import (
     load_effective_from_list,
+    open_plain_effective,
     owner_scope,
 )
 
@@ -80,6 +81,7 @@ def _later(minutes: int = 10) -> str:
 
 class _FakeSecretsDAO:
     load_effective = load_effective_from_list
+    open_effective = open_plain_effective
 
     def __init__(self):
         self.rows: dict = {}

@@ -17,6 +17,9 @@ class ConnectionsDAOInterface(ABC):
     """Connection persistence contract — owns the gateway_connections table."""
 
     @abstractmethod
+    async def check_mcp_name(self, *, project_id: UUID, name: str) -> None: ...
+
+    @abstractmethod
     async def create_connection(
         self,
         *,

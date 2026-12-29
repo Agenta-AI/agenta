@@ -273,7 +273,7 @@ async def test_leaving_an_organization_ends_the_persons_accounts():
     async def no_invalidate(**kwargs):
         return None
 
-    service._invalidate_organization = no_invalidate
+    service.invalidate_organization = no_invalidate
     service.set_member_removed_hook(
         AccountsLifecycle(
             vault_service=_Vault(), connections_service=_Connections()

@@ -89,10 +89,9 @@ NOTE: networkPolicy.ingressControllerFrom is empty, so the api port {{ include "
 {{- if eq (include "agenta.ingress.enabled" .) "true" }}
 
 NOTE: ingress.enabled=true assumes a cluster-installed Ingress controller.
-The example values default to Traefik v3 with a StripPrefix Middleware
-(see `extraObjects` in the example values file) so /api and /services
-are routed correctly. If you use a different controller, replace the
-class + annotations and provide an equivalent path-rewrite mechanism.
+The default ingress.className is traefik. If you use a different controller,
+set its class and annotations. No path rewrite is needed: the API and services
+accept requests with and without the /api and /services prefixes.
 {{- end }}
 {{- if eq (include "agenta.ingress.enabled" .) "true" }}
 

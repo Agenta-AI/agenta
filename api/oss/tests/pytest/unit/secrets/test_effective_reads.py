@@ -228,7 +228,7 @@ async def test_organization_write_deletes_each_project_key_and_clears_the_memo(w
         for project in (world["sales"], world["marketing"], other_project):
             await vault.list_secrets(project_id=project)
         engine.commands.clear()
-        await vault._invalidate_organization(organization_id=world["organization_id"])
+        await vault.invalidate_organization(organization_id=world["organization_id"])
         assert get_request_memo() == {}
     assert engine.commands == ["DEL"]
     remaining = {k for k in engine.store if ":effective_secrets:" in k}
@@ -247,7 +247,7 @@ async def test_failed_invalidation_logs_and_does_not_raise(world, caplog, monkey
 
     monkeypatch.setattr(world["dao"], "list_organization_project_ids", broken)
     with caplog.at_level("WARNING"):
-        await world["vault"]._invalidate_organization(
+        await world["vault"].invalidate_organization(
             organization_id=world["organization_id"]
         )
     assert any("cache invalidation failed" in r.getMessage() for r in caplog.records)

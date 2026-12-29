@@ -121,6 +121,13 @@ ServiceAccount, create the ServiceAccount yourself and set
 `serviceAccount.create: false` with `serviceAccount.name`. The chart names that
 one in every phase, because it exists before the install starts.
 
+`serviceAccount.perWorkload: true` removes that exception. Each workload then has
+its own ServiceAccount, and the chart creates the one of the migration Job as a
+hook that runs before the Job, on an install and on every upgrade. It is off by
+default, because a cloud right bound to the shared name does not follow a
+workload to its new name. The steps are in
+[Give each workload its own service account](../../docs/docs/self-host/deploy/05-kubernetes-production.mdx#service-account-per-workload).
+
 ## A managed ingress (GKE)
 
 ```yaml

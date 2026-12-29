@@ -14,4 +14,9 @@ describe.each(["Dockerfile.dev", "Dockerfile.gh"])("%s", (name) => {
   it.each([LOCAL_DURABLE_MOUNT_ROOT, DAYTONA_DURABLE_MOUNT_ROOT])("bakes %s/mounts writable for any uid before dropping root", (root) => {
     expect(beforeUser).toContain(`mkdir -p ${root}/mounts && chmod 1777 ${root} ${root}/mounts`);
   });
+  // Docker adds /etc/mtab to a container itself, so only Kubernetes shows a missing link: the
+  // unmount of every idle local session then fails and leaves its geesefs process behind.
+  it("bakes /etc/mtab, which fusermount needs to unmount as a non-root user", () => {
+    expect(beforeUser).toMatch(/^[^#\n]*\bln -sf \/proc\/mounts \/etc\/mtab$/m);
+  });
 });

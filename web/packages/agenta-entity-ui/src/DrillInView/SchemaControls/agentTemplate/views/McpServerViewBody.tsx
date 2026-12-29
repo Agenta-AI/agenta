@@ -1,4 +1,4 @@
-import {useCallback, useMemo, useState} from "react"
+import {useCallback, useMemo, useRef, useState} from "react"
 
 import {USER_ACCOUNT_SOURCE} from "@agenta/entities/accountChoice"
 import {
@@ -14,31 +14,49 @@ import {
     type McpConnectionStatus,
     type McpServerPolicy,
 } from "@agenta/entities/mcpEndpoint"
+import {agentRequirementsAtomFamily, requirementForItem} from "@agenta/entities/workflow"
 import {useT} from "@agenta/i18n"
 import integrationViewsCatalog from "@agenta/i18n/catalogs/entityUi.integrationViews"
 import mcpPermissionsCatalog from "@agenta/i18n/catalogs/entityUi.mcpPermissions"
 import mcpViewsCatalog from "@agenta/i18n/catalogs/entityUi.mcpViews"
+import needsSetupCatalog from "@agenta/i18n/catalogs/entityUi.needsSetup"
 import {McpServerMark} from "@agenta/ui/agent-icon"
 import {ItemViewTitle} from "@agenta/ui/composed"
 import {Badge, Button} from "@agenta/ui/ui"
-import {useViewTitle, type ConfigItemRef, type ViewNav, type ViewProps} from "@agenta/ui/view-stack"
-import {ArrowClockwise} from "@phosphor-icons/react"
+import {
+    useSetViewParams,
+    useViewTitle,
+    type ConfigItemRef,
+    type ViewNav,
+    type ViewProps,
+} from "@agenta/ui/view-stack"
+import {ArrowClockwise, HardDrives, Plus} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
 import {useMcpPermissionSource} from "../../../../mcpEndpoint/McpPermissionDrawer"
+import {AccountSelect, CONNECT_ANOTHER} from "../accounts/AccountSelect"
+import {EmptyAccountBox} from "../accounts/EmptyAccountBox"
+import {FieldHeading} from "../accounts/FieldHeading"
 import {McpAccountBlock} from "../accounts/McpAccountBlock"
 import {PermissionDrawerBody} from "../IntegrationPermissionList"
 import {
     findMcpIndex,
     readMcpAccountSource,
     customMcpEndpoints,
+    mcpItemRef,
+    mcpReplacementOptions,
     mcpsOf,
     removeMcpByRef,
     updateMcpByRef,
     withMcpAccountSource,
+    withMcpConnectionSlug,
 } from "../mcpRail"
+import {needsReplacement} from "../needsSetup"
+import {needsSetupAskText, needsSetupLabel} from "../needsSetupText"
+import {PermissionsLater, SetupNotice} from "../SetupNotice"
 import {useAgentConfigWriter} from "../useAgentConfigWriter"
 
+import {PART_BODY_CLASS} from "./AdvancedPartHeader"
 import {mcpConnectView} from "./mcpConnectView"
 import type {McpServerViewParams} from "./mcpServerView"
 import {RemovedItemState} from "./RemovedItemState"
@@ -68,9 +86,12 @@ const useReconnect = (endpoint: MCPEndpoint | undefined, nav: ViewNav) => {
 const ServerTitle = ({
     name,
     status,
+    needsSetup,
     onReconnect,
 }: {
     name: string
+    /** The server is missing or turned off, so it has no sign-in state to show. */
+    needsSetup?: boolean
     /** The project's sign-in state; absent when it is not the one this place uses. */
     status: McpConnectionStatus | undefined
     onReconnect?: () => void
@@ -82,14 +103,18 @@ const ServerTitle = ({
             mark={<McpServerMark size={24} name={name} />}
             title={name}
             status={
-                status && status !== "connected" ? (
+                needsSetup ? (
+                    <Badge variant="warning" className="shrink-0">
+                        {needsSetupLabel()}
+                    </Badge>
+                ) : status && status !== "connected" ? (
                     <Badge variant="warning" className="shrink-0">
                         {getMcpConnectionStatusLabel(status)}
                     </Badge>
                 ) : null
             }
             actions={
-                status && status !== "connected" && onReconnect ? (
+                !needsSetup && status && status !== "connected" && onReconnect ? (
                     <Button variant="outline" size="compact" onClick={onReconnect}>
                         <ArrowClockwise data-icon="inline-start" />
                         {t("entityUi.mcpPermissions.reconnect")}
@@ -133,6 +158,35 @@ const AgentServer = ({
         [writer, item],
     )
     const onReconnect = useReconnect(endpoint, nav)
+    // The server's needs-setup check, read as the section row reads it.
+    const requirements = useAtomValue(agentRequirementsAtomFamily(writer.revisionId))
+    const requirement = requirementForItem(requirements ?? [], {kinds: ["mcp_server"], slug})
+    const {isSuccess, isFetching} = useAtomValue(mcpEndpointsQueryAtom)
+    const setup = needsReplacement(requirement) ? requirement : undefined
+    // Without an answer from the check, the project's own list says that the server is gone.
+    const needsSetup =
+        Boolean(setup) || (!requirements && isSuccess && !isFetching && Boolean(slug) && !endpoint)
+    const setParams = useSetViewParams<McpServerViewParams>()
+    // The connect view can return after auto-save replaced the revision: write through the latest.
+    const writerRef = useRef(writer)
+    writerRef.current = writer
+    const pointAt = useCallback(
+        (nextSlug: string) => {
+            const latest = writerRef.current
+            if (latest.readOnly) return
+            const list = mcpsOf(latest.agent)
+            const at = findMcpIndex(list, item)
+            if (at < 0) return
+            const next = updateMcpByRef(list, item, (current) =>
+                withMcpConnectionSlug(current, nextSlug),
+            )
+            latest.update((agent) => ({...agent, mcps: next}))
+            // Two entries with one name are addressed by slug, so the address moves with it.
+            const ref = mcpItemRef(next[at], next)
+            if (ref) setParams({item: ref})
+        },
+        [item, setParams],
+    )
     const projectStatus = endpoint ? getMcpConnectionStatus(endpoint) : undefined
     // Each person's own sign-in: the project's sign-in state is not whose account runs, so the
     // title says nothing about it. The tool list reads with the project's sign-in while there is
@@ -181,29 +235,55 @@ const AgentServer = ({
         <div className="flex min-h-0 flex-1 flex-col">
             <ServerTitle
                 name={name}
+                needsSetup={needsSetup}
                 status={personal ? undefined : projectStatus}
                 onReconnect={writer.readOnly ? undefined : onReconnect}
             />
-            <div className="flex min-h-0 flex-1 flex-col">
-                <PermissionDrawerBody
-                    {...mcp.source}
-                    permissions={mcp.permissions}
-                    onChangePermissions={mcp.write}
-                    onChangeToolPermission={mcp.setTool}
-                    disabled={writer.readOnly}
-                    account={
-                        <McpAccountBlock
-                            endpoint={endpoint}
-                            source={readMcpAccountSource(entry)}
-                            onChange={(source) =>
-                                update((current) => withMcpAccountSource(current, source))
-                            }
-                            context={accountContext}
-                            disabled={writer.readOnly}
-                        />
+            {needsSetup ? (
+                <ServerSetup
+                    name={name}
+                    turnedOff={setup?.reason === "turned_off"}
+                    ask={setup ? needsSetupAskText(setup) : null}
+                    options={mcpReplacementOptions(endpoints, mcps, entry)}
+                    onPick={pointAt}
+                    onConnect={
+                        nav.push
+                            ? () =>
+                                  void nav.push?.(
+                                      mcpConnectView,
+                                      {
+                                          // The sign-in goes to whoever the agent already uses.
+                                          owners: personal ? ["user"] : undefined,
+                                          onConnected: (created) => pointAt(created.slug),
+                                      },
+                                      {kind: "project"},
+                                  )
+                            : undefined
                     }
+                    disabled={writer.readOnly}
                 />
-            </div>
+            ) : (
+                <div className="flex min-h-0 flex-1 flex-col">
+                    <PermissionDrawerBody
+                        {...mcp.source}
+                        permissions={mcp.permissions}
+                        onChangePermissions={mcp.write}
+                        onChangeToolPermission={mcp.setTool}
+                        disabled={writer.readOnly}
+                        account={
+                            <McpAccountBlock
+                                endpoint={endpoint}
+                                source={readMcpAccountSource(entry)}
+                                onChange={(source) =>
+                                    update((current) => withMcpAccountSource(current, source))
+                                }
+                                context={accountContext}
+                                disabled={writer.readOnly}
+                            />
+                        }
+                    />
+                </div>
+            )}
             {writer.readOnly ? null : <RemoveFromAgentFooter onClick={() => setConfirming(true)} />}
             <RemoveFromAgentDialog
                 open={confirming}
@@ -212,6 +292,94 @@ const AgentServer = ({
                 onConfirm={remove}
                 onCancel={() => setConfirming(false)}
             />
+        </div>
+    )
+}
+
+/** The view of a missing or turned-off server: pick another of the project's, or connect one. */
+const ServerSetup = ({
+    name,
+    turnedOff,
+    ask,
+    options,
+    onPick,
+    onConnect,
+    disabled,
+}: {
+    name: string
+    turnedOff: boolean
+    ask: string | null
+    options: MCPEndpoint[]
+    onPick: (slug: string) => void
+    onConnect?: () => void
+    disabled?: boolean
+}) => {
+    const t = useT(needsSetupCatalog)
+    const canConnect = Boolean(onConnect) && !disabled
+    return (
+        <div className={`flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto ${PART_BODY_CLASS}`}>
+            <SetupNotice
+                title={t(
+                    turnedOff
+                        ? "entityUi.needsSetup.serverOffTitle"
+                        : "entityUi.needsSetup.serverMissingTitle",
+                )}
+                body={t(
+                    turnedOff
+                        ? "entityUi.needsSetup.serverOffBody"
+                        : "entityUi.needsSetup.serverMissingBody",
+                    {name},
+                )}
+                ask={ask}
+            />
+            <div className="flex flex-col gap-2">
+                <FieldHeading
+                    label={t("entityUi.needsSetup.server")}
+                    note={t("entityUi.needsSetup.serverNote")}
+                />
+                {options.length === 0 ? (
+                    <EmptyAccountBox
+                        text={t("entityUi.needsSetup.noServerYet")}
+                        icon={<HardDrives />}
+                    >
+                        {canConnect ? (
+                            <Button size="compact" onClick={onConnect}>
+                                {t("entityUi.needsSetup.connectServer")}
+                            </Button>
+                        ) : null}
+                    </EmptyAccountBox>
+                ) : (
+                    <>
+                        <AccountSelect
+                            value=""
+                            placeholder={t("entityUi.needsSetup.chooseServer")}
+                            options={options.map((endpoint) => ({
+                                value: endpoint.slug as string,
+                                label: endpoint.name || (endpoint.slug as string),
+                            }))}
+                            connectLabel={t("entityUi.needsSetup.connectAnotherServer")}
+                            onChange={(value) =>
+                                value === CONNECT_ANOTHER ? onConnect?.() : onPick(value)
+                            }
+                            aria-label={t("entityUi.needsSetup.server")}
+                            disabled={disabled}
+                            icon={<HardDrives size={14} />}
+                        />
+                        {canConnect ? (
+                            <Button
+                                size="compact"
+                                variant="outline"
+                                className="self-start"
+                                onClick={onConnect}
+                            >
+                                <Plus data-icon="inline-start" />
+                                {t("entityUi.needsSetup.connectAnotherServer")}
+                            </Button>
+                        ) : null}
+                    </>
+                )}
+            </div>
+            <PermissionsLater name={name} />
         </div>
     )
 }

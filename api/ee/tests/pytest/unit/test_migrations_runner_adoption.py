@@ -2,6 +2,8 @@
 when automatic migrations are on, because the membership step needs the core_oss
 head. The replay against real databases is `ee/tests/replay/migrations_replay.py`."""
 
+from types import SimpleNamespace
+
 import pytest
 
 from ee.databases.postgres.migrations import runner
@@ -33,6 +35,14 @@ def steps(monkeypatch):
         calls.append("memberships")
 
     monkeypatch.setattr(runner, "_materialize_memberships", materialize)
+
+    async def check(*, workload):
+        calls.append(f"check {workload}")
+
+    monkeypatch.setattr(runner, "check_data_keys", check)
+    monkeypatch.setattr(
+        runner, "get_transactions_engine", lambda: SimpleNamespace(close=_async())
+    )
     return calls
 
 
@@ -64,3 +74,21 @@ def test_ee_database_runs_core_ee_without_the_membership_step(
     _run(monkeypatch, open_source=False, auto_migrations=auto_migrations)
     assert "memberships" not in steps
     assert "migrate_core_ee" in steps
+
+
+@pytest.mark.parametrize("open_source", [True, False])
+def test_the_data_key_check_runs_after_the_core_schema(monkeypatch, steps, open_source):
+    _run(monkeypatch, open_source=open_source, auto_migrations=True)
+    check = steps.index("check alembic")
+    assert steps.index("migrate_core_oss") < check
+    assert steps.index("migrate_core_ee") < check
+
+
+def test_a_failed_data_key_check_stops_the_job(monkeypatch, steps):
+    async def refuse(*, workload):
+        raise RuntimeError(workload)
+
+    monkeypatch.setattr(runner, "check_data_keys", refuse)
+    with pytest.raises(RuntimeError, match="alembic"):
+        _run(monkeypatch, open_source=False, auto_migrations=True)
+    assert "migrate_tracing" not in steps

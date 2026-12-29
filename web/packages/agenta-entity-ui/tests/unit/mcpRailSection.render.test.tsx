@@ -9,6 +9,7 @@
  */
 import {act, createElement} from "react"
 
+import {readMcpConnectionSlug, RESERVED_TOOL_PREFIX} from "@agenta/entities/mcpEndpoint"
 import {createRoot} from "react-dom/client"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 
@@ -21,12 +22,6 @@ import {
 } from "../../src/DrillInView/SchemaControls/agentTemplate/mcpRail"
 import {needsSetupStatus} from "../../src/DrillInView/SchemaControls/agentTemplate/needsSetup"
 
-import {
-    readMcpConnectionSlug,
-    RESERVED_TOOL_PREFIX,
-    type MCPEndpoint,
-} from "@agenta/entities/mcpEndpoint"
-
 /** A saved agent item pointing at a project connection. */
 const item = (name: string, slug: string) => ({
     name,
@@ -36,18 +31,6 @@ const item = (name: string, slug: string) => ({
 
 const LINEAR = item("linear", "linear")
 const OCTOLENS = item("octolens", "octolens")
-
-/** A registered connection, in the two health states the product can tell apart. */
-const endpoint = (slug: string, {expired = false} = {}): MCPEndpoint => ({
-    id: `mcp-${slug}`,
-    slug,
-    name: slug,
-    auth_mode: "oauth",
-    namespace: "custom",
-    // A usable secret is what "connected" is derived from; an expired login has none.
-    secret_id: expired ? null : `secret-${slug}`,
-    data: {route: {base_url: `https://mcp.${slug}.test`}},
-})
 
 let host: HTMLDivElement
 let root: ReturnType<typeof createRoot>
@@ -59,28 +42,15 @@ let root: ReturnType<typeof createRoot>
  */
 const renderSection = async ({
     items,
-    registry = new Set(["linear", "octolens"]),
     expired = new Set<string>(),
     openEdit = vi.fn(),
     openPermissions = vi.fn(),
 }: {
     items: Record<string, unknown>[]
-    /** The slugs the project actually has, so a row can name one that is gone. */
-    registry?: Set<string>
     expired?: Set<string>
     openEdit?: ReturnType<typeof vi.fn>
     openPermissions?: ReturnType<typeof vi.fn>
 }) => {
-    /**
-     * The project registry this agent's rows resolve against. The slug comes from
-     * readMcpConnectionSlug, which is what the panel uses: a legacy item resolves through
-     * its name, so it can name a live connection and still need repairing.
-     */
-    const endpointFor = (row: unknown) => {
-        const slug = readMcpConnectionSlug((row ?? {}) as Record<string, unknown>)
-        if (!slug || !registry.has(slug)) return undefined
-        return endpoint(slug, {expired: expired.has(slug)})
-    }
     // The server's needs-setup check reports an expired sign-in; the test plays its answer.
     const signInRequirement = (row: unknown) => {
         const slug = readMcpConnectionSlug((row ?? {}) as Record<string, unknown>)
@@ -104,7 +74,7 @@ const renderSection = async ({
                 // The panel's own rule, not a description of it: mcpItemNeedsRepair is
                 // the function AgentTemplateControl calls on a row click.
                 openEdit: (kind, index, row) =>
-                    mcpItemNeedsRepair(row as Record<string, unknown>, endpointFor(row))
+                    mcpItemNeedsRepair(row as Record<string, unknown>)
                         ? openEdit(kind, index, row)
                         : openPermissions(index),
                 removeItem: vi.fn(),
@@ -162,23 +132,23 @@ describe("the MCP rail rows", () => {
         expect(rowNodes()[0]!.getAttribute("style") ?? "").not.toContain("Warning")
     })
 
-    it("tags an expired sign-in Needs setup, with the reason on a second line", async () => {
+    it("offers Reconnect for a signed-out server, with the reason on a second line", async () => {
         await renderSection({items: [LINEAR, OCTOLENS], expired: new Set(["octolens"])})
 
         expect(rowNodes()[1]!.getAttribute("style")).toContain("var(--warning)")
-        expect(rowNodes()[1]!.textContent).toContain("Needs setup")
-        expect(rowNodes()[1]!.textContent).toContain("Sign-in expired")
+        expect(rowNodes()[1]!.textContent).toContain("Reconnect")
+        expect(rowNodes()[1]!.textContent).toContain("Sign-in needed")
         // The healthy row beside it stays unmarked, so the mark means something.
         expect(rowNodes()[0]!.getAttribute("style") ?? "").not.toContain("var(--warning)")
-        expect(rowNodes()[0]!.textContent).not.toContain("Needs setup")
+        expect(rowNodes()[0]!.textContent).not.toContain("Reconnect")
     })
 
     it("states the reason once, in place of the row's description", async () => {
         await renderSection({items: [OCTOLENS], expired: new Set(["octolens"])})
 
         const row = rowNodes()[0]!
-        expect((row.textContent ?? "").split("Sign-in expired").length - 1).toBe(1)
-        expect((row.textContent ?? "").split("Needs setup").length - 1).toBe(1)
+        expect((row.textContent ?? "").split("Sign-in needed").length - 1).toBe(1)
+        expect(row.textContent).not.toContain("Needs setup")
     })
 
     it("keeps the Remove control on every row", async () => {
@@ -210,15 +180,15 @@ describe("where an MCP rail row goes", () => {
         expect(openPermissions).toHaveBeenCalledWith(0)
     })
 
-    it("sends a row naming a connection the project no longer has to the form", async () => {
+    it("opens the server view, which sets it up, for a server the project does not have", async () => {
         const {openPermissions, openEdit} = await renderSection({
             items: [item("gone", "gone")],
         })
 
         await clickRow(0)
 
-        expect(openEdit).toHaveBeenCalledOnce()
-        expect(openPermissions).not.toHaveBeenCalled()
+        expect(openPermissions).toHaveBeenCalledWith(0)
+        expect(openEdit).not.toHaveBeenCalled()
     })
 
     it("sends a server saved before shared connections to the form, even though it resolves", async () => {

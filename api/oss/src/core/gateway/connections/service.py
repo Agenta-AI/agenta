@@ -166,6 +166,12 @@ class ConnectionsService:
 
         adapter = self.adapter_registry.get(provider_key)
 
+        # Reject known collisions before the provider creates an account link.
+        if owner is None and provider_key == "composio" and connection_create.name:
+            await self.connections_dao.check_mcp_name(
+                project_id=project_id, name=connection_create.name
+            )
+
         # Callback URL is server-owned. Do not trust/require client-provided values.
         # Embed a signed state token so the callback can scope the activation.
         state = make_oauth_state(

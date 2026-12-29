@@ -4,9 +4,14 @@ from sqlalchemy import (
     ForeignKeyConstraint,
     Index,
     PrimaryKeyConstraint,
+    String,
+    TIMESTAMP,
+    UniqueConstraint,
     UUID,
+    func,
     text,
 )
+from sqlalchemy.dialects.postgresql import BYTEA
 
 from oss.src.dbs.postgres.shared.base import Base
 from oss.src.dbs.postgres.shared.dbas import LifecycleDBA
@@ -32,6 +37,21 @@ class SecretsDBE(Base, SecretsDBA):
             ["users.id"],
             ondelete="CASCADE",
             name="fk_secrets_user_id",
+        ),
+        # Checked at the commit, so one transaction can replace a data key and encrypt
+        # the secrets again.
+        ForeignKeyConstraint(
+            ["data_key_id"],
+            ["secret_data_keys.id"],
+            name="fk_secrets_data_key_id",
+            deferrable=True,
+            initially="DEFERRED",
+        ),
+        # The delete of a data key looks for the secrets that still name it.
+        Index(
+            "ix_secrets_data_key_id",
+            "data_key_id",
+            postgresql_where=text("data_key_id IS NOT NULL"),
         ),
         Index(
             "uq_secrets_project_id_slug",
@@ -79,6 +99,34 @@ class SecretsDBE(Base, SecretsDBA):
             "availability IN ('all_projects', 'selected_projects')",
             name="ck_secrets_availability",
         ),
+    )
+
+
+class SecretDataKeyDBE(Base):
+    """The data key of one organization, encrypted with a master key."""
+
+    __tablename__ = "secret_data_keys"
+
+    __table_args__ = (
+        PrimaryKeyConstraint("id", name="pk_secret_data_keys"),
+        UniqueConstraint("organization_id", name="uq_secret_data_keys_organization_id"),
+        ForeignKeyConstraint(
+            ["organization_id"],
+            ["organizations.id"],
+            ondelete="CASCADE",
+            name="fk_secret_data_keys_organization_id",
+        ),
+    )
+
+    id = Column(UUID(as_uuid=True), nullable=False)
+    organization_id = Column(UUID(as_uuid=True), nullable=False)
+    wrapped_key = Column(BYTEA, nullable=False)
+    # The KMS key name, or `local:` and the id of the local master key.
+    master_key_name = Column(String, nullable=False)
+    created_at = Column(
+        TIMESTAMP(timezone=True),
+        server_default=func.current_timestamp(),
+        nullable=True,
     )
 
 

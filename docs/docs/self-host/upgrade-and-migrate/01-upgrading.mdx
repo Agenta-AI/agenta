@@ -122,6 +122,10 @@ From this release, three kinds of calls connect directly and never use that prox
 
 You no longer need to list these three addresses in `NO_PROXY`. Calls to every other address, such as a model provider or Daytona, still use your proxy.
 
+:::warning Keep SuperTokens in `NO_PROXY`
+The calls from the API to SuperTokens still use your proxy. If the proxy cannot reach SuperTokens, nobody can sign in: the API answers sign-in requests with status `500`. Keep the host name of SuperTokens in `NO_PROXY` on the API: `supertokens` with Docker Compose, `<fullname>-supertokens` with Helm (`agenta-supertokens` for the release `agenta`).
+:::
+
 If a container can reach one of the three addresses only through the proxy, the calls to that address fail after the upgrade:
 
 - **The runner,** for example one outside the cluster that you set with `agentRunner.externalUrl`. Give the containers a direct route to it before you upgrade.
@@ -158,6 +162,20 @@ webMobile:
 
 Do not use `agenta.apiInternalUrl` for this, because it also moves the runner to the public address. A value in `envFrom` has no effect, because Kubernetes uses the chart's entry first.
 
+## Data keys for stored secrets {#upgrading-data-keys}
+
+Agenta can encrypt the stored secrets of each organization with a data key of its own. The upgrade to the first version with this feature needs no action and changes no stored secret. To use data keys, or to protect them with Google Cloud KMS, see [Encryption of stored secrets](/self-host/reference/configuration#stored-secrets).
+
+### Go back to a version without data keys {#downgrading-data-keys}
+
+An older version cannot read the secrets that have a data key. Restore the old format before you install the older version:
+
+1. [Run the command](/self-host/deploy/encrypt-secrets-with-kms#run-the-command) `status`. If it shows `Data keys: 0` and you do not use KMS, continue with step 4.
+2. If you use KMS, follow [Stop using KMS](/self-host/deploy/encrypt-secrets-with-kms#stop).
+3. Run `restore-old-format`, and then `status` again. It must show `Data keys: 0`.
+4. Set `ALEMBIC_AUTO_MIGRATIONS=false` in your env file (Helm: `alembic.autoMigrations: false`), and install the older version. Its migration job does not know the newer database schema and would fail. The schema can stay, because the older version ignores it.
+5. Remove the setting when you upgrade again.
+
 ## Upgrading past 0.133.9 with Helm: network policies between the pods {#upgrading-helm-network-policies}
 
 This applies to Helm installs. The services pod no longer waits for PostgreSQL and Redis before it starts, because it does not use them. If `networkPolicy.enabled` is off, which is the default, no policy changes. Two checks stop the render with the policies off too: the check of the entries in `networkPolicy.extraIngressFrom`, described below, and the check that `api.port` and `api.privatePort` differ. The second one now also finds equal ports in different notations, such as `"8001 "` with a space at the end.
@@ -175,6 +193,26 @@ If you set `networkPolicy.enabled: true`, the chart now admits only the pods tha
 During the upgrade, a services pod of the old version that Kubernetes has to create again can stay in `Init` until the rollout replaces it, because it still waits for the stores and the new policies refuse it. The other old pods keep serving until the new ones are ready.
 
 Two new values, `networkPolicy.ingressControllerFrom` and `networkPolicy.egress.enabled`, are off until you set them. See [Restrict connections between the pods](/self-host/deploy/kubernetes-production#lock-down-the-bundled-data-stores).
+
+## Upgrading past 0.133.9 with Helm: more memory for the bundled PostgreSQL {#upgrading-helm-postgresql-memory}
+
+This applies to Helm installs that use the bundled PostgreSQL. The chart used to limit it to 192Mi of memory, and Kubernetes could stop the database for lack of memory. The new default is the preset `small`:
+
+| | CPU request | CPU limit | Memory request | Memory limit |
+|---|---|---|---|---|
+| Before (`nano`) | 100m | 150m | 128Mi | 192Mi |
+| Now (`small`) | 500m | 750m | 512Mi | 768Mi |
+
+- **The database restarts once.** The upgrade replaces the PostgreSQL pod, and requests fail until the new pod is ready. The volume and the data stay as they are.
+- **Your node needs room.** The pod needs 400m CPU and 384Mi of memory more than before. If no node that can mount the volume has that much free, the new pod stays `Pending` and the database stays down. Check the free capacity first, or set `postgresql.primary.resources` to values that fit. If the pod is already `Pending`, set smaller values, run the upgrade again, and then delete the pod `<release>-postgresql-0`. Kubernetes does not replace a `Pending` pod by itself. The volume stays.
+- **Your own settings stay.** If you set `postgresql.primary.resources`, or a `postgresql.primary.resourcesPreset` of your own, nothing changes and the database does not restart for this reason.
+- **`helm upgrade --reuse-values` and `hosting/kubernetes/run.sh` keep the old limit.** Both reuse the defaults of the installed chart. Add the new preset to your values file:
+
+```yaml
+postgresql:
+  primary:
+    resourcesPreset: small
+```
 
 ## Upgrading past 0.133.9: the scheduled jobs use the private port {#upgrading-scheduled-jobs-private-port}
 
@@ -458,7 +496,7 @@ If either key is unset, blank, or `replace-me`, follow these steps before you up
 5. If `AGENTA_CRYPT_KEY` changed, restart the agent runs that were running and start again any OAuth connection that was not finished. Ask users to reload open agent app pages, because their folder access tokens use the old key and fail until the page reloads.
 6. If a script calls the `/admin/` endpoints with `Authorization: Access <AGENTA_AUTH_KEY>`, update it to use the new `AGENTA_AUTH_KEY`.
 
-After the upgrade, keep `AGENTA_CRYPT_KEY` stable. A later change needs the same re-encryption step.
+After the upgrade, keep `AGENTA_CRYPT_KEY` stable. For a later change, do not use the script above. It is only for installs without [data keys](/self-host/reference/configuration#stored-secrets). It stops at the first secret that has a data key, and it does not change the data keys. Follow [Replace the encryption key](/self-host/upgrade-and-migrate/replace-crypt-key) instead.
 
 :::note
 In the Enterprise edition, `AGENTA_CRYPT_KEY` also keys the hashes of deleted accounts. These hashes cannot be re-keyed. After a change of the key, the signup credit wait period starts again for accounts that were deleted before the change.

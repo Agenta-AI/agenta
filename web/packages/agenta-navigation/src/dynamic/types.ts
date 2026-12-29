@@ -43,6 +43,8 @@ export interface SidebarEntitySource<TRef extends SidebarEntityRef = SidebarEnti
     emptyLabel?: string
     /** Which of this source's rows and headings the user may hand-arrange. Absent = none. */
     reorder?: SidebarEntityReorder
+    /** A heading whose rows failed in part: it says so under its rows, with Retry. */
+    groupError?: {groupKey: string; onRetry: () => void}
 }
 
 /**

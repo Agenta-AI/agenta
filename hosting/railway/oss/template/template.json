@@ -210,7 +210,9 @@
         "AGENTA_UNSANDBOXED_CODE_ALLOWED",
         "AGENTA_SERVICES_CODE_SANDBOX_RUNNER",
         "AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS",
-        "AGENTA_RUNNER_DEFAULT_SANDBOX_PROVIDER"
+        "AGENTA_RUNNER_DEFAULT_SANDBOX_PROVIDER",
+        "AGENTA_SECRETS_KMS_KEY_NAME",
+        "AGENTA_SECRETS_LOCAL_KEY_ALLOWED"
       ]
     },
     "services": {
@@ -319,7 +321,11 @@
           "secret": "SUPERTOKENS_API_KEY"
         },
         "AGENTA_TELEMETRY_INSTANCE_KIND": "test"
-      }
+      },
+      "optionalVariables": [
+        "AGENTA_SECRETS_KMS_KEY_NAME",
+        "AGENTA_SECRETS_LOCAL_KEY_ALLOWED"
+      ]
     },
     "worker-queues": {
       "image": "ghcr.io/agenta-ai/agenta-api:{app_tag}",
@@ -356,7 +362,9 @@
         "AGENTA_UNSANDBOXED_CODE_ALLOWED",
         "AGENTA_SERVICES_CODE_SANDBOX_RUNNER",
         "AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS",
-        "AGENTA_RUNNER_DEFAULT_SANDBOX_PROVIDER"
+        "AGENTA_RUNNER_DEFAULT_SANDBOX_PROVIDER",
+        "AGENTA_SECRETS_KMS_KEY_NAME",
+        "AGENTA_SECRETS_LOCAL_KEY_ALLOWED"
       ]
     },
     "cron": {
@@ -396,7 +404,11 @@
         "PGPASSWORD": "${{Postgres.POSTGRES_PASSWORD}}",
         "PGDATABASE": "postgres",
         "AGENTA_TELEMETRY_INSTANCE_KIND": "test"
-      }
+      },
+      "optionalVariables": [
+        "AGENTA_SECRETS_KMS_KEY_NAME",
+        "AGENTA_SECRETS_LOCAL_KEY_ALLOWED"
+      ]
     },
     "supertokens": {
       "image": "supertokens/supertokens-postgresql:11",

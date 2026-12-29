@@ -126,6 +126,10 @@ def test_a_header_only_update_keeps_the_writer():
 
 
 class _Session:
+    async def execute(self, *_args):
+        # The look for the organization's data key finds nothing.
+        return SimpleNamespace(first=lambda: None)
+
     def add(self, row):
         self.row = row
 

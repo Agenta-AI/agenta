@@ -76,7 +76,7 @@ async def sign_run_accounts(
     """The one function that resolves the accounts of a new run.
 
     None, with no read at all, when the run has no "user" items or the deployment switch
-    is off. Otherwise one SQL statement, for the run person (none for an API key, an
+    is off. Otherwise one read, for the run person (none for an API key, an
     installation or a child run: then every item is left out). A run whose agent is not
     known by id reads no account choices; defaults and sign-ins still apply."""
     if not items or not personal_accounts_enabled():
@@ -116,7 +116,7 @@ async def exchange_run_accounts(
     gateway credentials exchange (`POST /gateways/credentials`). A run credential carries
     its own claim on, unchanged. Otherwise this is a first mint: the item keys name the
     caller's "user" items (a playground or chat turn, or the server view's tool list), and
-    the accounts resolve in one statement for the run person of the caller's own
+    the accounts resolve in one read for the run person of the caller's own
     envelope. The keys only select which of the caller's own accounts to look up, so a
     caller can never reach another person's account. No keys: no read."""
     access = get_request_access()

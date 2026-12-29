@@ -16,10 +16,17 @@ import {
     personalAccountsAccessAtom,
     personalNamedSecretsAtom,
     useVaultSecret,
+    vaultSecretsWithOrganizationQueryAtom,
     type AgentSecretBinding,
     type NamedSecretRow,
 } from "@agenta/entities/secret"
-import {workflowMolecule} from "@agenta/entities/workflow"
+import {
+    agentRequirementsAtomFamily,
+    invalidateAgentRequirements,
+    requirementForItem,
+    workflowMolecule,
+    type AgentRequirementItem,
+} from "@agenta/entities/workflow"
 import {useT} from "@agenta/i18n"
 import secretAttachmentCatalog from "@agenta/i18n/catalogs/entityUi.secretAttachment"
 import type {OwnerKind} from "@agenta/shared/types"
@@ -82,7 +89,17 @@ export interface SecretAttachFormOptions {
     onAttached?: (result: {credential: AgentSecretBinding; revisionId: string}) => void
 }
 
+/** Why the edited attachment gives the agent nothing, for the notice at the top of the form. */
+export interface SecretSetup {
+    reason: "missing" | "not_shared"
+    name: string
+    envVar: string
+    requirement: AgentRequirementItem
+}
+
 export interface SecretAttachForm {
+    /** Set while the attachment names a secret the project cannot use. */
+    setup: SecretSetup | null
     entries: SecretListEntry[]
     loading: boolean
     /** The opening choice waits for the vault: the skeleton to draw meanwhile, else null. */
@@ -130,7 +147,7 @@ export const useSecretAttachForm = ({
     const {namedSecrets, loading, mutate: refetchVault} = useVaultSecret()
     const access = useAtomValue(personalAccountsAccessAtom)
     const ownRows = useAtomValue(personalNamedSecretsAtom)
-    // The vault list holds the project's and the organization's secrets: both are "Everyone".
+    const agentRows = useAtomValue(vaultSecretsWithOrganizationQueryAtom).data
     const projectSecrets = useMemo(
         () =>
             namedSecrets.filter(
@@ -138,6 +155,17 @@ export const useSecretAttachForm = ({
                     secret.format === CustomSecretFormat.Text && secret.ownerKind !== "user",
             ),
         [namedSecrets],
+    )
+    // The organization's secrets the project may use, which only an agent can name.
+    const organizationSecrets = useMemo(
+        () =>
+            ((agentRows ?? []) as NamedSecretRow[]).filter(
+                (row) =>
+                    row.ownerKind === "organization" &&
+                    row.type === "custom_secret" &&
+                    row.format === CustomSecretFormat.Text,
+            ),
+        [agentRows],
     )
     const ownSecrets = useMemo(
         () => (access === "on" ? personalTextSecrets(ownRows) : []),
@@ -175,9 +203,13 @@ export const useSecretAttachForm = ({
                 value: sharedSecretValue(secret.slug ?? ""),
                 name: secret.name ?? secret.slug ?? "",
                 owner: "shared" as const,
-                ownerKind: (secret.ownerKind === "organization"
-                    ? "organization"
-                    : "project") as OwnerKind,
+                ownerKind: "project" as OwnerKind,
+            })),
+            ...organizationSecrets.map((secret) => ({
+                value: sharedSecretValue(secret.slug ?? "", "organization"),
+                name: secret.name ?? secret.slug ?? "",
+                owner: "shared" as const,
+                ownerKind: "organization" as OwnerKind,
             })),
             ...ownSecrets.map((secret) => ({
                 value: userSecretValue(secret.id as string),
@@ -186,7 +218,45 @@ export const useSecretAttachForm = ({
                 ownerKind: "user" as OwnerKind,
             })),
         ],
-        [allProjectSecrets, ownSecrets],
+        [allProjectSecrets, organizationSecrets, ownSecrets],
+    )
+
+    // The server's needs-setup check of the edited attachment, as its row reads it.
+    const original = editingBinding?.value
+    const originalSlug = original?.secret.slug
+    const originalValue = originalSlug
+        ? sharedSecretValue(originalSlug, original?.secret.namespace)
+        : ""
+    const requirements = useAtomValue(agentRequirementsAtomFamily(revisionId))
+    const requirement = requirementForItem(requirements ?? [], {
+        kinds: ["secret"],
+        slug: originalSlug,
+        namespace: original?.secret.namespace ?? null,
+    })
+    const setupReason = !requirement
+        ? null
+        : requirement.reason === "not_shared"
+          ? "not_shared"
+          : "missing"
+    // The check can answer late, and answers again when the revision changes under the open form.
+    // An opening is taken as "missing" once, and only while the person has changed nothing.
+    const [missingAt, setMissingAt] = useState<number | null>(null)
+    const opensMissing = editingBinding !== undefined && missingAt === editingBinding.index
+    const untouched = !picked && envVar === initialEnv
+    useEffect(() => {
+        if (!open) setMissingAt(null)
+        else if (editingBinding && setupReason === "missing" && untouched)
+            setMissingAt(editingBinding.index)
+    }, [open, editingBinding?.index, setupReason, untouched])
+    // A missing secret is asked for as the chat's request does: its name and variable are filled
+    // in. Under the same name a new project secret also repairs the other agents that name it.
+    const seedRequest = useMemo<AgentSecretRequestSeed | undefined>(
+        () =>
+            request ??
+            (opensMissing && originalSlug && original
+                ? {name: originalSlug, envVar: original.binding.name}
+                : undefined),
+        [request, opensMissing, originalSlug, original?.binding.name],
     )
 
     const suggestion = (secret?: Pick<NamedSecretRow, "name" | "defaultEnvVar">) =>
@@ -214,19 +284,16 @@ export const useSecretAttachForm = ({
 
     useEffect(() => {
         if (!open) return
-        const original = editingBinding?.value
-        const initialValue =
-            original && !isUserSecretBinding(original)
-                ? sharedSecretValue(original.secret.slug ?? "")
-                : ""
         const initialSecret = projectSecrets.find(
-            (secret) => sharedSecretValue(secret.slug ?? "") === initialValue,
+            (secret) => sharedSecretValue(secret.slug ?? "") === originalValue,
         )
         const startNew = canCreate && !original && initialMode === "create"
-        choiceMade.current = Boolean(original && !isUserSecretBinding(original)) || startNew
-        setSelected(startNew ? NEW_SECRET : initialValue)
+        // A missing secret leaves the choice open: a match or a new one, once the vault loaded.
+        choiceMade.current = (Boolean(originalValue) && !opensMissing) || startNew
+        setSelected(startNew ? NEW_SECRET : originalValue)
         setCreatedSecret(null)
-        setOwner(defaultOwner)
+        // A shared secret is replaced by a shared one, unless the person picks another owner.
+        setOwner(opensMissing ? "project" : defaultOwner)
         const openingEnv = original?.binding.name ?? suggestion(initialSecret)
         setEnvVarState(openingEnv)
         setInitialEnv(openingEnv)
@@ -236,7 +303,7 @@ export const useSecretAttachForm = ({
         setError(null)
         // An opening is the open flag and the edited attachment. A new revision under the open
         // form (auto-save, a builder save) and query refreshes keep what the person typed.
-    }, [open, editingBinding?.index, initialMode, canCreate])
+    }, [open, editingBinding?.index, initialMode, canCreate, opensMissing])
 
     const selectValue = (value: string, byPerson: boolean, keepEnv = envTouched) => {
         choiceMade.current = true
@@ -255,7 +322,9 @@ export const useSecretAttachForm = ({
         // The variable follows the picked secret, a shared one or the person's own.
         const secret =
             next.kind === "shared"
-                ? allProjectSecrets.find((candidate) => candidate.slug === next.slug)
+                ? (next.namespace ? organizationSecrets : allProjectSecrets).find(
+                      (candidate) => candidate.slug === next.slug,
+                  )
                 : ownSecrets.find((candidate) => candidate.id === next.secretId)
         setEnvVarState(
             preserveAgentSecretEnvOverride({
@@ -294,12 +363,18 @@ export const useSecretAttachForm = ({
     // is nothing to pick from.
     useEffect(() => {
         if (!open || loading || !vaultFresh || choiceMade.current || editingOwn) return
-        const match = matchRequestedSecret(projectSecrets, request)
+        const match = matchRequestedSecret(projectSecrets, seedRequest)
         if (match?.slug) selectValue(sharedSecretValue(match.slug), false)
-        else if (canCreate && projectSecrets.length === 0 && ownSecrets.length === 0)
+        else if (
+            canCreate &&
+            (opensMissing ||
+                (projectSecrets.length === 0 &&
+                    organizationSecrets.length === 0 &&
+                    ownSecrets.length === 0))
+        )
             selectValue(NEW_SECRET, false)
         else choiceMade.current = true
-    }, [open, loading, vaultFresh, projectSecrets, ownSecrets])
+    }, [open, loading, vaultFresh, projectSecrets, organizationSecrets, ownSecrets, opensMissing])
 
     const choice = readSecretChoice(selected)
     const creating = choice.kind === "new"
@@ -352,8 +427,8 @@ export const useSecretAttachForm = ({
 
     const createController = useSecretForm({
         open: open && creating,
-        initialName: request?.name,
-        initialDefaultEnvVar: request?.envVar,
+        initialName: seedRequest?.name,
+        initialDefaultEnvVar: seedRequest?.envVar,
         ownerKind: owner === "user" ? "user" : undefined,
     })
 
@@ -366,14 +441,20 @@ export const useSecretAttachForm = ({
             ? !!createController.name.trim() &&
               !!createController.textValue.trim() &&
               !createController.okDisabled
-            : choice.kind !== "none")
+            : choice.kind !== "none" &&
+              // A secret this form just saved can be attached before the check reads it again.
+              !(setupReason && !createdSecret && selected === originalValue))
 
     const submit = async (): Promise<boolean> => {
         if (!canSubmit) return false
         setSubmitting(true)
         setError(null)
         try {
-            if (choice.kind === "shared") return await attach({slug: choice.slug})
+            if (choice.kind === "shared")
+                return await attach({
+                    slug: choice.slug,
+                    ...(choice.namespace ? {namespace: choice.namespace} : {}),
+                })
             if (choice.kind === "user") return await attachOwn(choice.secretId)
             if (choice.kind !== "new") return false
             const saved = await createController.submit()
@@ -388,6 +469,8 @@ export const useSecretAttachForm = ({
                 return await attachOwn(saved.id, saved)
             }
             setCreatedSecret(saved)
+            // Other agents can name the same secret; their checks read again.
+            void invalidateAgentRequirements()
             selectValue(sharedSecretValue(saved.slug), false, true)
             return await attach({slug: saved.slug}, saved)
         } finally {
@@ -412,6 +495,15 @@ export const useSecretAttachForm = ({
             : null
 
     return {
+        setup:
+            requirement && setupReason && originalSlug && original
+                ? {
+                      reason: setupReason,
+                      name: originalSlug,
+                      envVar: original.binding.name,
+                      requirement,
+                  }
+                : null,
         entries,
         loading,
         skeleton,
@@ -437,10 +529,10 @@ export const useSecretAttachForm = ({
         dirty: formDirty,
         canSubmit,
         submitting: submitting || createController.saving,
-        submitLabel: creating
-            ? t("entityUi.secretAttachment.saveAndAttach")
-            : editingBinding
-              ? t("entityUi.secretAttachment.save")
+        submitLabel: editingBinding
+            ? t("entityUi.secretAttachment.save")
+            : creating
+              ? t("entityUi.secretAttachment.saveAndAttach")
               : t("entityUi.secretAttachment.attach"),
         submit,
     }

@@ -79,19 +79,19 @@ Internet → Traefik (80/443) → Internal Services
 ### Internal Service Communication
 ```
 Web Container:
-├── → api:8000 (Backend API calls)
-└── → services:8080 (Playground and model interaction endpoints)
+└── → api:8000 (server-side calls; the browser calls the API and services through Traefik)
 
 API Container:
 ├── → postgres:5432 (Database operations)
 ├── → redis-volatile:6379, redis-durable:6381 (queues, streams, caching)
 ├── → supertokens:3567 (Authentication)
+├── → seaweedfs:8333 or external S3 endpoint (file storage)
 ├── → services:8080 (starts runs, delivers approval answers and queued messages, via AGENTA_SERVICES_INTERNAL_URL)
 ├── → runner:8765 (Stop and kill via AGENTA_RUNNER_INTERNAL_URL)
 └── → worker pool (Task delegation via queues/streams)
 
 Services API Container:
-├── → postgres:5432 (agent and service state)
+├── → api:8000 (configuration, credentials and traces for each run, via AGENTA_API_INTERNAL_URL)
 ├── → LLM providers (model calls)
 └── → runner:8765 (agent run dispatch via AGENTA_RUNNER_INTERNAL_URL)
 
@@ -102,9 +102,14 @@ Runner:
 Worker Pool:
 ├── → redis-volatile:6379, redis-durable:6381 (task and event consumption)
 ├── → postgres:5432 (Data access)
-├── → api:8000 (coordination and shared backend logic)
+├── → seaweedfs:8333 or external S3 endpoint (file storage)
+├── → api:8001 (scheduled jobs from cron, on the private port)
 ├── → services:8080 (triggers and evaluations, via AGENTA_SERVICES_INTERNAL_URL)
+├── → runner:8765 (Stop from worker-queues, via AGENTA_RUNNER_INTERNAL_URL)
 └── → external webhook destinations (worker-queues, webhooks loop)
+
+SeaweedFS (bundled store):
+└── → api:8000 (signing keys of the store credentials)
 ```
 
 ### Who uses which address
@@ -119,7 +124,7 @@ the install. The API and the services container also have a public address, for 
 | API, workers | Services container | `AGENTA_SERVICES_INTERNAL_URL`, default `http://services:8080` | `agenta.servicesInternalUrl`, default the services Service |
 | Services container, web server, runner | API | `AGENTA_API_INTERNAL_URL`, default `http://api:8000` | `agenta.apiInternalUrl`, default the API Service. See [the exceptions](/self-host/deploy/deploy-to-kubernetes#api-internal-url) |
 | Cron | API, [private port](/self-host/reference/configuration#the-private-port) | `AGENTA_API_PRIVATE_URL`, default `http://api:8001` | `cron.env.AGENTA_API_PRIVATE_URL`, default the Service `<fullname>-api-private` |
-| API, services container | Runner | `AGENTA_RUNNER_INTERNAL_URL`, default `http://runner:8765` | Set from `agentRunner.*` |
+| API, `worker-queues`, services container | Runner | `AGENTA_RUNNER_INTERNAL_URL`, default `http://runner:8765` | Set from `agentRunner.*` |
 | Daytona sandbox | API | `AGENTA_API_URL` | `agenta.apiUrl` |
 
 ## Network Environment Variables
@@ -152,8 +157,8 @@ These variables configure how containers communicate internally. Use `REDIS_URI`
 | `REDIS_URI` | Single Redis (fallback) | `redis://redis:6379/0` | Used when split URLs are not set |
 | `REDIS_URI_VOLATILE` | Redis for caches/channels | `redis://redis-volatile:6379/0` | Falls back to `REDIS_URI` |
 | `REDIS_URI_DURABLE` | Redis for queues/streams | `redis://redis-durable:6381/0` | Falls back to `REDIS_URI` |
-| `SUPERTOKENS_CONNECTION_URI` | Auth service | `http://supertokens:3567` | SuperTokens service URL |
-| `AGENTA_RUNNER_INTERNAL_URL` | Runner URL | `http://runner:8765` | Points the Services API (runs) and the platform API (Stop, kill) at the agent runner; default in compose, generated from `agentRunner.*` in Helm. Services, the API and the workers connect to the runner directly and never through `HTTP_PROXY`, `HTTPS_PROXY` or `ALL_PROXY` |
+| `SUPERTOKENS_CONNECTION_URI` | Auth service | `http://supertokens:3567` | SuperTokens service URL. The API uses `HTTP_PROXY`, `HTTPS_PROXY` and `ALL_PROXY` for these calls. If you set one of them on the API, add the host name of SuperTokens to `NO_PROXY` (Compose: `supertokens`, Helm: `<fullname>-supertokens`) |
+| `AGENTA_RUNNER_INTERNAL_URL` | Runner URL | `http://runner:8765` | Points the Services API (runs), the platform API and `worker-queues` (Stop, kill) at the agent runner; default in compose, generated from `agentRunner.*` in Helm. Services, the API and the workers connect to the runner directly and never through `HTTP_PROXY`, `HTTPS_PROXY` or `ALL_PROXY` |
 
 :::note Daytona sandboxes and the store tunnel
 Compose deployments using Daytona remote sandboxes require the `with-tunnel` compose profile, which starts an ngrok tunnel (it needs an `NGROK_AUTHTOKEN`). The remote sandbox mounts durable storage over the public internet, so the store endpoint must be reachable. Railway and Kubernetes deployments expose the store endpoint publicly and do not need ngrok.
@@ -186,8 +191,7 @@ SSL: Automatic (production)
 # Route: /api/ → api:8000
 Rule: Host(`${TRAEFIK_DOMAIN}`) && PathPrefix(`/api/`)
 Target: api:8000
-Processing: Strip `/api` prefix
-Middleware: Path prefix stripping
+Processing: Direct forwarding (the API strips the `/api` prefix itself)
 ```
 
 #### Services Routing
