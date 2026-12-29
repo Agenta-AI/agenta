@@ -315,9 +315,8 @@ class InboxDispatcher:
         )
         # The answer belongs to the parked interaction, never to a later turn
         # as conversation. Marked before the response is admitted: a failure
-        # here retries the task with nothing admitted yet, while a failure
         # after admission could only be logged, and the answer would reach
-        # the agent again on the next mention. Idempotent on a retry.
+        # the agent again on the next mention.
         await self.channels_service.mark_event_consumed(
             project_id=project_id, event_id=event.id
         )

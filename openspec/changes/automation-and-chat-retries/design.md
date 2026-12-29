@@ -39,6 +39,7 @@ A late `!stop` can stop a newer turn, and a late "approve" can approve a newer c
 - A worker that stops between the claim and the start leaves the run "Running" and the message without a reply. The same holds when the database fails after the claim. Both exist today.
 - When the database is still down on the last try, the row stays at `retrying`, and the chat gets no message.
 - When the chat connection is deleted or the conversation restarts during the wait, the message ends without a notice.
+- When a typed "approve" fails before it is recorded, and someone answers the card by a click during the wait, the text reaches the agent as an ordinary message.
 - A failure during the work of the agent is not repeated.
 - A chat can answer a newer message before one that waits.
 - While workers of two releases run, an older worker can take a new try. It never starts an agent twice, but it stores no further try, and it does not know the waiting state of a chat trigger. The run or the message can then stay at `retrying`.
