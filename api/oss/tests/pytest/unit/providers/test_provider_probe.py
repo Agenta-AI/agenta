@@ -12,8 +12,8 @@ from typing import List
 from uuid import uuid4
 
 import httpx
-import oss.src.core.webhooks.utils as webhook_utils
 import pytest
+from agenta.sdk.utils.net import insecure_egress_allowed, tenant_egress
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from oss.src.apis.fastapi.providers import router as router_module
@@ -638,8 +638,7 @@ async def test_custom_endpoint_authenticated_200_proves_the_key_there(public_dns
     assert result.discovery.models == ["local-model"]
 
     sent = recorder.requests[0]
-    # Pinned to the validated IP, with the original authority preserved for TLS and routing.
-    assert sent.url.host == PUBLIC_IP
+    assert sent.url.host == "llm.example.com"
     assert sent.url.path == "/v1/models"
     assert sent.headers["Host"] == "llm.example.com"
     assert sent.headers["Authorization"] == f"Bearer {CANARY}"
@@ -708,6 +707,44 @@ async def test_ssrf_targets_are_rejected_before_any_request(url):
     assert recorder.requests == []
 
 
+async def test_custom_probe_honors_provider_alias(monkeypatch):
+    monkeypatch.setenv("AGENTA_INSECURE_EGRESS_ALLOWED", "")
+    monkeypatch.setenv("AGENTA_CUSTOM_PROVIDER_ALLOW_INSECURE", "true")
+    monkeypatch.setenv("AGENTA_WEBHOOKS_ALLOW_INSECURE", "false")
+    service, recorder = probe_service(json_response({"data": []}))
+    await service.probe(
+        kind="custom",
+        credentials=ProviderCredentials(key=CANARY, url="http://127.0.0.1/v1"),
+    )
+    assert len(recorder.requests) == 1
+
+
+@pytest.mark.parametrize(
+    "kind, allowed", [("custom", True), ("azure", True), ("openai", False)]
+)
+async def test_only_probes_of_a_named_url_honor_the_alias(
+    monkeypatch, public_dns, kind, allowed
+):
+    monkeypatch.setenv("AGENTA_INSECURE_EGRESS_ALLOWED", "")
+    monkeypatch.setenv("AGENTA_CUSTOM_PROVIDER_ALLOW_INSECURE", "true")
+    monkeypatch.setenv("AGENTA_WEBHOOKS_ALLOW_INSECURE", "false")
+    seen = []
+
+    async def handle(self, request):
+        seen.append(insecure_egress_allowed())
+        return httpx.Response(200, json={"data": []}, request=request)
+
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", handle)
+    with tenant_egress(policy=lambda: not allowed):
+        await ProviderProbeService().probe(
+            kind=kind,
+            credentials=ProviderCredentials(
+                key=CANARY, url="http://llm.example.com", version="2024-10-21"
+            ),
+        )
+    assert seen and set(seen) == {allowed}
+
+
 async def test_a_hostname_resolving_to_a_private_address_is_rejected(monkeypatch):
     """The literal-IP check is not enough: the guard resolves before it connects."""
 
@@ -734,9 +771,7 @@ async def test_a_hostname_resolving_to_a_private_address_is_rejected(monkeypatch
     assert recorder.requests == []
 
 
-async def test_the_probe_connects_to_the_address_it_checked(monkeypatch):
-    """One lookup, and the connection uses its answer."""
-
+async def test_the_probe_checks_the_connected_address(monkeypatch):
     import socket
 
     answers = [PUBLIC_IP, "127.0.0.1"]
@@ -749,19 +784,14 @@ async def test_the_probe_connects_to_the_address_it_checked(monkeypatch):
 
     monkeypatch.setattr(socket, "getaddrinfo", _getaddrinfo)
 
-    result, recorder = await run_probe(
-        json_response({"data": []}),
+    result = await ProviderProbeService().probe(
         kind="custom",
         credentials=ProviderCredentials(
             key=CANARY, url="https://pinned.example.com/v1"
         ),
     )
-
-    (sent,) = recorder.requests
-    assert sent.url.host == PUBLIC_IP
-    assert sent.headers["host"] == "pinned.example.com"
-    assert sent.extensions["sni_hostname"] == "pinned.example.com"
-    assert lookups == ["pinned.example.com"]
+    assert result.discovery.status.value == "failed"
+    assert lookups == ["pinned.example.com"] * 2
 
 
 @pytest.mark.parametrize(
@@ -792,7 +822,7 @@ async def test_an_ipv6_form_of_a_blocked_address_is_rejected(monkeypatch, addres
             (socket.AF_INET6, socket.SOCK_STREAM, 6, "", (address, 443, 0, 0))
         ],
     )
-    monkeypatch.setattr(webhook_utils, "_WEBHOOK_ALLOW_INSECURE", False)
+    monkeypatch.setenv("AGENTA_INSECURE_EGRESS_ALLOWED", "false")
     service, recorder = probe_service(json_response({"data": []}))
 
     with pytest.raises(ProviderEndpointNotAllowed):

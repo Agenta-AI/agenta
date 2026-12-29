@@ -4,14 +4,16 @@ Pure function, no network required for IP-based cases.
 DNS-dependent cases use a monkeypatched socket.getaddrinfo.
 """
 
-import importlib
-import os
-
+import httpx
 import pytest
+from agenta.sdk.utils.net import insecure_egress_allowed, tenant_egress
+from oss.src.core.webhooks.delivery import send_webhook_request
 
 from oss.src.core.webhooks.utils import (
     is_internal_ip,
+    resolve_validated_ip,
     resolve_validated_webhook_ip,
+    validate_url_format_and_literal_ip,
     validate_webhook_url,
 )
 
@@ -34,7 +36,7 @@ from oss.src.core.webhooks.utils import (
     ],
 )
 def test_format_errors_always_rejected(url, monkeypatch):
-    monkeypatch.setattr("oss.src.core.webhooks.utils._WEBHOOK_ALLOW_INSECURE", True)
+    monkeypatch.setenv("AGENTA_INSECURE_EGRESS_ALLOWED", "true")
     with pytest.raises(ValueError):
         validate_webhook_url(url)
 
@@ -65,13 +67,32 @@ def test_format_errors_always_rejected(url, monkeypatch):
     ],
 )
 def test_secure_mode_rejects_private_and_insecure_urls(url, monkeypatch):
-    monkeypatch.setattr("oss.src.core.webhooks.utils._WEBHOOK_ALLOW_INSECURE", False)
+    monkeypatch.setenv("AGENTA_INSECURE_EGRESS_ALLOWED", "false")
     with pytest.raises(ValueError):
         validate_webhook_url(url)
 
 
+@pytest.mark.parametrize(
+    "validate", [resolve_validated_ip, validate_url_format_and_literal_ip]
+)
+@pytest.mark.parametrize(
+    "host, error",
+    [
+        ("127。0。0。1", "blocked IP range"),
+        ("127.0.0.1.", "blocked IP range"),
+        ("ｍetadata.google.internal", "hostname is not allowed"),
+    ],
+)
+def test_normalized_hosts_rejected_before_dns(validate, host, error, monkeypatch):
+    monkeypatch.setattr(
+        "socket.getaddrinfo", lambda *_: pytest.fail("unexpected lookup")
+    )
+    with pytest.raises(ValueError, match=error):
+        validate(f"https://{host}/hook", allow_insecure=False)
+
+
 def test_secure_mode_accepts_public_ip(monkeypatch):
-    monkeypatch.setattr("oss.src.core.webhooks.utils._WEBHOOK_ALLOW_INSECURE", False)
+    monkeypatch.setenv("AGENTA_INSECURE_EGRESS_ALLOWED", "false")
     # 93.184.216.34 is example.com — a routable, non-private address
     validate_webhook_url("https://93.184.216.34/hook")
 
@@ -93,7 +114,7 @@ def test_secure_mode_accepts_public_ip(monkeypatch):
     ],
 )
 def test_insecure_mode_allows_local_urls(url, monkeypatch):
-    monkeypatch.setattr("oss.src.core.webhooks.utils._WEBHOOK_ALLOW_INSECURE", True)
+    monkeypatch.setenv("AGENTA_INSECURE_EGRESS_ALLOWED", "true")
     # Should not raise
     validate_webhook_url(url)
 
@@ -106,7 +127,7 @@ def test_insecure_mode_allows_local_urls(url, monkeypatch):
 def test_unresolvable_hostname_raises(monkeypatch):
     import socket
 
-    monkeypatch.setattr("oss.src.core.webhooks.utils._WEBHOOK_ALLOW_INSECURE", False)
+    monkeypatch.setenv("AGENTA_INSECURE_EGRESS_ALLOWED", "false")
     monkeypatch.setattr(
         "oss.src.core.webhooks.utils.socket.getaddrinfo",
         lambda *a, **kw: (_ for _ in ()).throw(
@@ -118,7 +139,7 @@ def test_unresolvable_hostname_raises(monkeypatch):
 
 
 def test_hostname_resolving_to_private_ip_is_rejected(monkeypatch):
-    monkeypatch.setattr("oss.src.core.webhooks.utils._WEBHOOK_ALLOW_INSECURE", False)
+    monkeypatch.setenv("AGENTA_INSECURE_EGRESS_ALLOWED", "false")
     monkeypatch.setattr(
         "oss.src.core.webhooks.utils.socket.getaddrinfo",
         lambda *a, **kw: [(None, None, None, None, ("192.168.1.100", 0))],
@@ -128,7 +149,7 @@ def test_hostname_resolving_to_private_ip_is_rejected(monkeypatch):
 
 
 def test_hostname_resolving_to_public_ip_is_accepted(monkeypatch):
-    monkeypatch.setattr("oss.src.core.webhooks.utils._WEBHOOK_ALLOW_INSECURE", False)
+    monkeypatch.setenv("AGENTA_INSECURE_EGRESS_ALLOWED", "false")
     monkeypatch.setattr(
         "oss.src.core.webhooks.utils.socket.getaddrinfo",
         lambda *a, **kw: [(None, None, None, None, ("93.184.216.34", 0))],
@@ -143,7 +164,7 @@ def test_hostname_resolving_to_public_ip_is_accepted(monkeypatch):
 
 
 def test_resolve_returns_the_literal_ip_for_a_hostname(monkeypatch):
-    monkeypatch.setattr("oss.src.core.webhooks.utils._WEBHOOK_ALLOW_INSECURE", False)
+    monkeypatch.setenv("AGENTA_INSECURE_EGRESS_ALLOWED", "false")
     monkeypatch.setattr(
         "oss.src.core.webhooks.utils.socket.getaddrinfo",
         lambda *a, **kw: [(None, None, None, None, ("93.184.216.34", 0))],
@@ -152,12 +173,12 @@ def test_resolve_returns_the_literal_ip_for_a_hostname(monkeypatch):
 
 
 def test_resolve_returns_the_ip_itself_for_an_ip_literal_url(monkeypatch):
-    monkeypatch.setattr("oss.src.core.webhooks.utils._WEBHOOK_ALLOW_INSECURE", False)
+    monkeypatch.setenv("AGENTA_INSECURE_EGRESS_ALLOWED", "false")
     assert resolve_validated_webhook_ip("https://93.184.216.34/hook") == "93.184.216.34"
 
 
 def test_resolve_rejects_blocked_ip_before_pinning(monkeypatch):
-    monkeypatch.setattr("oss.src.core.webhooks.utils._WEBHOOK_ALLOW_INSECURE", False)
+    monkeypatch.setenv("AGENTA_INSECURE_EGRESS_ALLOWED", "false")
     monkeypatch.setattr(
         "oss.src.core.webhooks.utils.socket.getaddrinfo",
         lambda *a, **kw: [(None, None, None, None, ("10.0.0.5", 0))],
@@ -167,159 +188,58 @@ def test_resolve_rejects_blocked_ip_before_pinning(monkeypatch):
 
 
 # ---------------------------------------------------------------------------
-# Default posture — allow_insecure defaults to True (permissive, zero-config self-host)
-# ---------------------------------------------------------------------------
+# Both validation paths use the current setting.
 
 
-def test_allow_insecure_defaults_false(monkeypatch):
-    from oss.src.utils import env
+def test_webhook_setting_changes_per_call(monkeypatch):
+    from oss.src.utils.env import WebhooksConfig
 
-    monkeypatch.delenv("AGENTA_INSECURE_EGRESS_ALLOWED", raising=False)
+    url = "https://10.0.0.5/hook"
     monkeypatch.delenv("AGENTA_WEBHOOKS_ALLOW_INSECURE", raising=False)
     monkeypatch.delenv("AGENTA_WEBHOOK_ALLOW_INSECURE", raising=False)
-    try:
-        importlib.reload(env)
-        assert env.WebhooksConfig().allow_insecure is False
-    finally:
-        importlib.reload(env)
-
-
-def test_allow_insecure_canonical_env_var(monkeypatch):
-    # allow_insecure is a class-level default evaluated at import time; reload to re-run it.
-    from oss.src.utils import env
-
-    monkeypatch.setenv("AGENTA_INSECURE_EGRESS_ALLOWED", "true")
-    monkeypatch.delenv("AGENTA_WEBHOOKS_ALLOW_INSECURE", raising=False)
-    monkeypatch.delenv("AGENTA_WEBHOOK_ALLOW_INSECURE", raising=False)
-    try:
-        importlib.reload(env)
-        assert env.WebhooksConfig().allow_insecure is True
-    finally:
-        monkeypatch.delenv("AGENTA_INSECURE_EGRESS_ALLOWED", raising=False)
-        importlib.reload(env)
-
-
-def test_allow_insecure_legacy_alias_still_honored(monkeypatch):
-    from oss.src.utils import env
-
-    monkeypatch.delenv("AGENTA_INSECURE_EGRESS_ALLOWED", raising=False)
-    monkeypatch.setenv("AGENTA_WEBHOOKS_ALLOW_INSECURE", "true")
-    monkeypatch.delenv("AGENTA_WEBHOOK_ALLOW_INSECURE", raising=False)
-    try:
-        importlib.reload(env)
-        assert env.WebhooksConfig().allow_insecure is True
-    finally:
-        monkeypatch.delenv("AGENTA_WEBHOOKS_ALLOW_INSECURE", raising=False)
-        importlib.reload(env)
-
-
-def test_allow_insecure_canonical_wins_over_legacy_alias(monkeypatch):
-    from oss.src.utils import env
-
-    monkeypatch.setenv("AGENTA_INSECURE_EGRESS_ALLOWED", "false")
-    monkeypatch.setenv("AGENTA_WEBHOOKS_ALLOW_INSECURE", "true")
-    monkeypatch.delenv("AGENTA_WEBHOOK_ALLOW_INSECURE", raising=False)
-    try:
-        importlib.reload(env)
-        assert env.WebhooksConfig().allow_insecure is False
-    finally:
-        monkeypatch.delenv("AGENTA_INSECURE_EGRESS_ALLOWED", raising=False)
-        monkeypatch.delenv("AGENTA_WEBHOOKS_ALLOW_INSECURE", raising=False)
-        importlib.reload(env)
-
-
-# ---------------------------------------------------------------------------
-# End-to-end: the env var itself, not a monkeypatched module constant, drives
-# the refusal. Every other SSRF test in this repo pins `_WEBHOOK_ALLOW_INSECURE`
-# directly (see `tests/pytest/utils/egress.py`), which proves the guard's logic
-# but not that AGENTA_INSECURE_EGRESS_ALLOWED=false — the value every shared
-# deployment now sets — actually reaches it.
-# ---------------------------------------------------------------------------
-
-
-# The three names that decide the flag, newest first. The last two are deprecated aliases
-# and any of the three may already be exported by the process running the suite.
-_EGRESS_VARIABLES = (
-    "AGENTA_INSECURE_EGRESS_ALLOWED",
-    "AGENTA_WEBHOOKS_ALLOW_INSECURE",
-    "AGENTA_WEBHOOK_ALLOW_INSECURE",
-)
-
-
-def _reload_egress_modules() -> None:
-    from oss.src.utils import env
-    from oss.src.core.webhooks import utils as webhook_utils
-
-    importlib.reload(env)
-    importlib.reload(webhook_utils)
-
-
-def test_insecure_egress_allowed_false_blocks_private_address_end_to_end():
-    """Deliberately not using `monkeypatch`, which is what made this leak.
-
-    The modules are reloaded here rather than by pytest, and `monkeypatch` restores the
-    environment only after the test function has returned. The reload in the `finally`
-    therefore ran while the deprecated aliases were still deleted, so on a process that
-    exported one the flag was left pinned to the wrong value for every later test in that
-    worker — a false green in whatever ran next, not in this case (P6).
-
-    Restoring by hand, before the reload, removes the ordering question entirely.
-    """
-    from oss.src.core.webhooks import utils as webhook_utils
-
-    original = {name: os.environ.get(name) for name in _EGRESS_VARIABLES}
-    os.environ["AGENTA_INSECURE_EGRESS_ALLOWED"] = "false"
-    for alias in _EGRESS_VARIABLES[1:]:
-        os.environ.pop(alias, None)
-    try:
-        _reload_egress_modules()
-        assert webhook_utils._WEBHOOK_ALLOW_INSECURE is False
-        with pytest.raises(ValueError, match="blocked IP"):
-            webhook_utils.resolve_validated_webhook_ip("https://10.0.0.5/hook")
-    finally:
-        for name, value in original.items():
-            if value is None:
-                os.environ.pop(name, None)
+    monkeypatch.setenv("AGENTA_INSECURE_EGRESS_ALLOWED", "")
+    for name, value, expected in [
+        ("AGENTA_CUSTOM_PROVIDER_ALLOW_INSECURE", "true", False),
+        ("AGENTA_WEBHOOK_ALLOW_INSECURE", "yes", True),
+        ("AGENTA_WEBHOOKS_ALLOW_INSECURE", "false", False),
+        ("AGENTA_WEBHOOKS_ALLOW_INSECURE", "", True),
+        ("AGENTA_CUSTOM_PROVIDER_ALLOW_INSECURE", "false", True),
+        ("AGENTA_INSECURE_EGRESS_ALLOWED", "false", False),
+        ("AGENTA_INSECURE_EGRESS_ALLOWED", "true", True),
+    ]:
+        monkeypatch.setenv(name, value)
+        assert WebhooksConfig().allow_insecure is expected
+        for check in (resolve_validated_webhook_ip, validate_url_format_and_literal_ip):
+            if expected:
+                check(url)
             else:
-                os.environ[name] = value
-        _reload_egress_modules()
+                with pytest.raises(ValueError, match="blocked IP"):
+                    check(url)
 
 
-def test_the_end_to_end_case_leaves_the_flag_as_it_found_it():
-    """The leak itself, reproduced by exporting an alias the way a deployment might.
+@pytest.mark.parametrize("allowed", [True, False])
+async def test_delivery_uses_webhook_policy_even_inside_another_policy(
+    monkeypatch, allowed
+):
+    monkeypatch.setenv("AGENTA_INSECURE_EGRESS_ALLOWED", "")
+    monkeypatch.setenv("AGENTA_CUSTOM_PROVIDER_ALLOW_INSECURE", str(not allowed))
+    monkeypatch.setenv("AGENTA_WEBHOOKS_ALLOW_INSECURE", str(allowed))
+    url = "https://10.0.0.5/hook"
 
-    Nothing about the case above should be visible afterwards, and what made it visible
-    was restoring the environment after the reload rather than before it.
-    """
-    from oss.src.core.webhooks import utils as webhook_utils
+    async def send(self, request, **kwargs):
+        assert insecure_egress_allowed() is allowed
+        return httpx.Response(200)
 
-    original = {name: os.environ.get(name) for name in _EGRESS_VARIABLES}
-    os.environ.pop("AGENTA_INSECURE_EGRESS_ALLOWED", None)
-    # `false`, not `true`: the flag defaults to ON, so an alias saying ON is restored by
-    # accident and proves nothing. This value is the one the reload can only reach by
-    # actually reading the alias.
-    os.environ["AGENTA_WEBHOOKS_ALLOW_INSECURE"] = "false"
-    try:
-        _reload_egress_modules()
-        assert webhook_utils._WEBHOOK_ALLOW_INSECURE is False
-
-        test_insecure_egress_allowed_false_blocks_private_address_end_to_end()
-
-        # The alias is still exported, so the flag must still be what it says.
-        assert os.environ["AGENTA_WEBHOOKS_ALLOW_INSECURE"] == "false"
-        assert webhook_utils._WEBHOOK_ALLOW_INSECURE is False, (
-            "the end-to-end case left the guard pinned to the default"
-        )
-    finally:
-        for name, value in original.items():
-            if value is None:
-                os.environ.pop(name, None)
-            else:
-                os.environ[name] = value
-        _reload_egress_modules()
+    monkeypatch.setattr(httpx.AsyncClient, "send", send)
+    with tenant_egress(policy=lambda: not allowed):
+        if allowed:
+            resolve_validated_webhook_ip(url)
+        else:
+            with pytest.raises(ValueError, match="blocked IP"):
+                resolve_validated_webhook_ip(url)
+        await send_webhook_request(url=url, payload_json="{}", headers={})
 
 
-# ---------------------------------------------------------------------------
 # is_internal_ip — classifies IPs strictly even when allow_insecure is True
 # ---------------------------------------------------------------------------
 
@@ -350,7 +270,7 @@ def test_the_end_to_end_case_leaves_the_flag_as_it_found_it():
 def test_is_internal_ip_true_for_non_public_and_invalid_even_in_permissive_mode(
     ip_str, monkeypatch
 ):
-    monkeypatch.setattr("oss.src.core.webhooks.utils._WEBHOOK_ALLOW_INSECURE", True)
+    monkeypatch.setenv("AGENTA_INSECURE_EGRESS_ALLOWED", "true")
     assert is_internal_ip(ip_str) is True
 
 
