@@ -82,6 +82,9 @@ drop_privileges_and_exec() {
 # --- second stage: we are inside the new namespace, so build the view and hand over --- #
 if [ "${AGENTA_SESSION_MOUNT_NAMESPACE_STAGE:-}" = "inside" ]; then
     unset AGENTA_SESSION_MOUNT_NAMESPACE_STAGE
+    # The keep list is split on spaces below. Its paths are names, not patterns: a storage namespace
+    # such as `ns[ab]` must not match a sibling folder.
+    set -f
     root="$AGENTA_SESSION_MOUNT_ROOT"
     keep="${AGENTA_SESSION_MOUNT_KEEP_PATHS:-}"
 

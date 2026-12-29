@@ -156,6 +156,25 @@ describe("session-mount-namespace.sh: the drives of other sessions", () => {
     return { root, own, other, scratch };
   }
 
+  it("takes a kept path literally when it has pattern characters", () => {
+    // A storage namespace such as `ns[ab]` would match the sibling `nsa`, and the session would
+    // lose its own folder and get the sibling's.
+    writeStub("cat", "");
+    const root = join(workDir, "ns[ab]");
+    const own = join(root, "p", "m");
+    mkdirSync(own, { recursive: true });
+    mkdirSync(join(workDir, "nsa", "p", "m"), { recursive: true });
+    run(PRELUDE, [], {
+      AGENTA_SESSION_DAEMON_BINARY: join(binDir, "daemon"),
+      AGENTA_SESSION_MOUNT_NAMESPACE_STAGE: "inside",
+      AGENTA_SESSION_MOUNT_ROOT: root,
+      AGENTA_SESSION_MOUNT_KEEP_PATHS: own,
+    });
+    const mounts = argvOf("mount");
+    assert.deepEqual(mounts.slice(0, 2), ["--bind", own]);
+    assert.equal(mounts.at(-2), own, "the folder returns to its own path");
+  });
+
   it("detaches each of them, inside and outside the root, and keeps its own", () => {
     writeStub("umount", `echo "$*" >> "${workDir}/umount.argv"`);
     const { other, scratch } = buildView();
@@ -271,6 +290,9 @@ describe("session-mount-namespace.sh: the program keeps no capability", () => {
         `while [ $# -gt 0 ]; do case "$1" in --propagation) shift 2 ;; --*) shift ;; *) break ;; esac; done\n` +
         `exec "$@"`,
     );
+
+    // No drives are mounted, whatever runs on this host.
+    writeStub("cat", "");
 
     // A root under the test's own directory, because the second stage really does `mkdir` inside
     // the cover it just laid down. The shape is what matters, not the literal path.
