@@ -10,6 +10,7 @@ from sqlalchemy.exc import IntegrityError
 
 from oss.src.core.channels.redaction import ONE_TIME_DATA_KEYS
 from oss.src.core.channels.dtos import (
+    CHANNEL_TRIGGER_RETRYING,
     channel_agent_references,
     ChannelAgent,
     ChannelAgentCreate,
@@ -2985,7 +2986,7 @@ class ChannelsService:
             ),
         )
 
-    async def was_carried_by_later_turn(
+    async def can_start_again(
         self,
         *,
         project_id: UUID,
@@ -2993,32 +2994,41 @@ class ChannelsService:
         event: ChannelInboxEvent,
         capabilities: ChannelCapabilities,
     ) -> bool:
-        """True when a newer message's turn already gave this event to the agent as
-        context, because no turn of its own was recorded. ``event`` is the row as read
-        before `resolve`: only an event that an earlier try attached to its space could
-        be carried."""
+        """Whether a new try of this event may open its turn: no earlier try started one,
+        and no newer message gave the event to the agent as context. The conversation can
+        have been restarted since, so this reads its earlier threads too. ``event`` is the
+        row as read before `resolve`."""
 
-        if (
-            not resolution.policy.forwardfill
-            or event.space_id is None
-            or event.kind is ChannelEventKind.ACTION
-        ):
-            return False
-        latest = await self.channels_dao.fetch_latest_trigger(
-            project_id=project_id, thread_id=resolution.thread.id
-        )
-        if latest is None or latest.event_id <= event.id:
-            return False
         own = await self.channels_dao.query_inbox_triggers(
             project_id=project_id,
-            trigger=ChannelInboxTriggerQuery(
-                thread_id=resolution.thread.id, event_id=event.id
-            ),
+            trigger=ChannelInboxTriggerQuery(event_id=event.id),
         )
         if own:
-            return False
-        return bool(
-            _filter_thread_events(
+            return all(
+                trigger.thread_id == resolution.thread.id
+                and trigger.state is ChannelTriggerState.STARTED
+                and trigger.status is not None
+                and trigger.status.code == CHANNEL_TRIGGER_RETRYING
+                for trigger in own
+            )
+        if not resolution.policy.forwardfill or event.space_id is None:
+            return True
+
+        thread = resolution.thread
+        for conversation in await self.channels_dao.query_threads(
+            project_id=project_id,
+            thread=ChannelThreadQuery(
+                space_id=thread.space_id,
+                agent_id=thread.agent_id,
+                external_key=thread.external_key,
+            ),
+        ):
+            latest = await self.channels_dao.fetch_latest_trigger(
+                project_id=project_id, thread_id=conversation.id
+            )
+            if latest is None or latest.event_id <= event.id:
+                continue
+            if conversation.id != thread.id or _filter_thread_events(
                 [event],
                 event_id=latest.event_id,
                 resolution=resolution,
@@ -3026,8 +3036,9 @@ class ChannelsService:
                 restarted=await self._thread_was_restarted(
                     project_id=project_id, resolution=resolution
                 ),
-            )
-        )
+            ):
+                return False
+        return True
 
     async def close_waiting_turns(self, *, project_id: UUID, event_id: UUID) -> None:
         """No try follows: the event's turns that wait for one never ran."""

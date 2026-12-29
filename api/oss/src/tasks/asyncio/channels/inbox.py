@@ -12,10 +12,9 @@ thread get-or-create) stays inside the service.
 
 import asyncio
 from datetime import datetime, timezone
-from contextlib import contextmanager
 from functools import partial
 import mimetypes
-from typing import Any, Awaitable, Callable, Dict, Iterator, List, Optional, Tuple
+from typing import Any, Awaitable, Callable, Dict, List, Optional, Tuple
 from uuid import UUID, uuid4, uuid5
 
 from oss.src.core.access.dtos import (
@@ -143,19 +142,6 @@ class TurnRefused(Exception):
     """
 
 
-class ChannelActionFailed(Exception):
-    """A step that must not run twice failed after it may have acted: a second `!stop`
-    could stop the next turn, and a second answer could resume the agent again."""
-
-
-@contextmanager
-def _acts_once() -> Iterator[None]:
-    try:
-        yield
-    except Exception as error:
-        raise ChannelActionFailed(str(error)) from error
-
-
 class InboxDispatcher:
     """Resolves and runs one already-logged inbound event against its
     addressed agent, if any."""
@@ -230,7 +216,7 @@ class InboxDispatcher:
                     next_try=next_try,
                     is_retry=is_retry,
                 )
-        except (ChannelActionFailed, ChannelConnectionNotFound):
+        except ChannelConnectionNotFound:
             raise
         except Exception:
             if next_try is None:
@@ -250,6 +236,12 @@ class InboxDispatcher:
                 await self._close_waiting_turns(
                     project_id=project_id, event_id=event.id
                 )
+
+    @staticmethod
+    def _log_not_repeated(event: ChannelInboxEvent) -> None:
+        """A late command or answer could hit a newer turn or a newer card, and a message
+        that may have reached the agent could reach it twice."""
+        log.info("[INBOX DISPATCHER] event=%s is not tried again", event.id)
 
     async def _close_waiting_turns(self, *, project_id: UUID, event_id: UUID) -> None:
         try:
@@ -334,22 +326,21 @@ class InboxDispatcher:
         # a user turn after the tool result, and here it could only ever be the
         # button label: the agent read the user saying "Approve" and replied to
         # it ("What would you like me to approve?", live QA 2026-09-23).
-        with _acts_once():
-            await self._respond_interaction_fn(
-                project_id=project_id,
-                user_id=user_id or resolution.agent.created_by_id,
-                interaction_id=UUID(interaction_id),
-                answer={"approved": approved},
-                approved_by=approved_by,
-            )
-            # Clear only the answered card; a continuation may already have parked
-            # on a newer interaction while the response admission was returning.
-            await self.channels_service.set_pending_choice(
-                project_id=project_id,
-                thread_id=resolution.thread.id,
-                pending_choice=None,
-                expected_interaction_id=interaction_id,
-            )
+        await self._respond_interaction_fn(
+            project_id=project_id,
+            user_id=user_id or resolution.agent.created_by_id,
+            interaction_id=UUID(interaction_id),
+            answer={"approved": approved},
+            approved_by=approved_by,
+        )
+        # Clear only the answered card; a continuation may already have parked
+        # on a newer interaction while the response admission was returning.
+        await self.channels_service.set_pending_choice(
+            project_id=project_id,
+            thread_id=resolution.thread.id,
+            pending_choice=None,
+            expected_interaction_id=interaction_id,
+        )
         try:
             await self.channels_service.dismiss_approval_choices(
                 project_id=project_id,
@@ -725,6 +716,12 @@ class InboxDispatcher:
         under that order. A matched command never opens a turn.
         """
 
+        if is_retry and (
+            event.kind is ChannelEventKind.ACTION or event.flags.is_consumed
+        ):
+            self._log_not_repeated(event)
+            return
+
         routing = await self.channels_service.resolve_or_refuse(
             project_id=project_id,
             connection_id=connection_id,
@@ -770,6 +767,9 @@ class InboxDispatcher:
             return
 
         if resolution.answered_interaction_id is not None:
+            if is_retry:
+                self._log_not_repeated(event)
+                return
             # The message answered a parked approval. The answer belongs to the
             # turn that parked, so it goes to the sessions respond path and no
             # new turn opens; the continuation's own turn events reach the
@@ -800,27 +800,26 @@ class InboxDispatcher:
             capabilities=capabilities,
         )
         if parsed is not None:
-            with _acts_once():
-                await self._dispatch_command(
-                    project_id=project_id,
-                    connection_id=connection_id,
-                    event=event,
-                    resolution=resolution,
-                    capabilities=capabilities,
-                    parsed=parsed,
-                )
+            if is_retry:
+                self._log_not_repeated(event)
+                return
+            await self._dispatch_command(
+                project_id=project_id,
+                connection_id=connection_id,
+                event=event,
+                resolution=resolution,
+                capabilities=capabilities,
+                parsed=parsed,
+            )
             return
 
-        if is_retry and await self.channels_service.was_carried_by_later_turn(
+        if is_retry and not await self.channels_service.can_start_again(
             project_id=project_id,
             resolution=resolution,
             event=event,
             capabilities=capabilities,
         ):
-            log.info(
-                "[INBOX DISPATCHER] event=%s reached the agent with a newer message",
-                event.id,
-            )
+            self._log_not_repeated(event)
             return
 
         await self._run_backfill(

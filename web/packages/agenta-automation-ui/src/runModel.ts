@@ -173,7 +173,7 @@ export function readableEventKey(eventKey: string): string {
 }
 
 /** The start request may have left and its answer was lost, so the agent may have run. */
-const isUnconfirmed = (delivery: TriggerDelivery): boolean =>
+export const isUnconfirmed = (delivery: TriggerDelivery): boolean =>
     String(delivery.status?.code ?? "") === "504"
 
 export const skippedNeedsSetupLabel = (): string => tNow("automations.model.skippedNeedsSetup")

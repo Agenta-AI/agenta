@@ -28,13 +28,17 @@ It already fires a failed one-time schedule again. A second source of tries woul
 
 Its trigger stays `started` with the code `retrying`. It counts as handled, so a newer message does not take it along as context, and the agent does not read it twice. When the first try failed before the trigger was written, a newer message can take it along. The new try checks this and stops.
 
+The claim is per thread, and `!new` gives the chat a new thread. So a new try reads the triggers of its message in every thread, and stops when the message started, was taken along, or waited in an earlier conversation.
+
 ### D6. Commands and approval answers are never repeated
 
-A second `!stop` can stop the next turn, and a second approval can resume the agent again.
+A late `!stop` can stop a newer turn, and a late "approve" can approve a newer card. A new try that finds a command or an answer does nothing, whichever step failed before.
 
 ## Risks / Trade-offs
 
 - A worker that stops between the claim and the start leaves the run "Running" and the message without a reply. The same holds when the database fails after the claim. Both exist today.
+- When the database is still down on the last try, the row stays at `retrying`, and the chat gets no message.
+- When the chat connection is deleted or the conversation restarts during the wait, the message ends without a notice.
 - A failure during the work of the agent is not repeated.
 - A chat can answer a newer message before one that waits.
 - While workers of two releases run, an older worker can take a new try. It never starts an agent twice, but it stores no further try, and it does not know the waiting state of a chat trigger. The run or the message can then stay at `retrying`.

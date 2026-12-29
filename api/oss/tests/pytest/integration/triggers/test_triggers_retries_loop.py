@@ -188,3 +188,22 @@ async def test_a_pause_during_the_wait_ends_the_tries(automation):
     delivery = await automation.delivery()
     assert (delivery.status.code, delivery.status.message) == ("500", "failed")
     assert delivery.data.error == worker_module._NOT_TRIED_AGAIN
+
+
+async def test_the_labels_of_a_try_reach_the_queue(automation):
+    next_try = automation.worker.retries.next_try(
+        task_id="task",
+        task_name="triggers.dispatch",
+        kwargs={},
+        retry_count=0,
+        delays=(0,),
+    )
+    next_try.labels["project_id"] = str(automation.project_id)
+
+    await next_try()
+
+    async with Redis.from_url(env.redis.uri_durable) as redis:
+        [stored] = await redis.zrange(automation.worker.retries.key, 0, -1)
+    message = automation.broker.formatter.loads(stored)
+    assert message.labels["project_id"] == str(automation.project_id)
+    assert int(message.labels[retries.RETRY_COUNT_LABEL]) == 1

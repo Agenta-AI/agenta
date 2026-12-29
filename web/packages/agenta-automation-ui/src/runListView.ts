@@ -3,7 +3,7 @@ import {createT} from "@agenta/i18n"
 import automationsModelCatalog from "@agenta/i18n/catalogs/automations.model"
 
 import {deliveryOutcome} from "./automationModel"
-import {runDayGroups, runOutcomeLabel, sortRuns, type RunDayGroup} from "./runModel"
+import {isUnconfirmed, runDayGroups, runOutcomeLabel, sortRuns, type RunDayGroup} from "./runModel"
 
 /**
  * Narrow and group the run history — pure, like `runModel`, so the list renders what this
@@ -96,7 +96,11 @@ export function runGroups(runs: TriggerDelivery[], grouping: RunGrouping): RunDa
     const buckets = new Map<string, RunDayGroup>()
     for (const delivery of runs) {
         const key =
-            grouping === "status" ? deliveryOutcome(delivery) : (runType(delivery) as string)
+            grouping !== "status"
+                ? (runType(delivery) as string)
+                : isUnconfirmed(delivery)
+                  ? "unconfirmed"
+                  : deliveryOutcome(delivery)
         const label =
             grouping === "status" ? runOutcomeLabel(delivery) : runTypeLabel(runType(delivery))
         const bucket = buckets.get(key)

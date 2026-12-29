@@ -1,6 +1,7 @@
 import {
     DEFAULT_RUN_LIST_VIEW,
     deriveRunList,
+    runGroups,
     runFailureReason,
     runOutcomeLabel,
     runSessionId,
@@ -40,6 +41,11 @@ describe("a run whose start answer was lost", () => {
     it("says that the agent may have run", () => {
         expect(runOutcomeLabel(unconfirmed)).toBe("May have run")
         expect(runOutcomeLabel(delivery("failed", "500"))).toBe("Failed")
+    })
+
+    it("has its own group beside the failed runs", () => {
+        const groups = runGroups([unconfirmed, delivery("failed", "500")], "status")
+        expect(groups.map((group) => group.label)).toEqual(["May have run", "Failed"])
     })
 
     it("opens the session and leaves the technical detail out", () => {

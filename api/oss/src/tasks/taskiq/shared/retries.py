@@ -43,11 +43,13 @@ def retry_count_of(context: Context) -> int:
 
 
 class NextTry:
-    """The next try of a running task. Await a call to store it."""
+    """The next try of a running task. Await a call to store it. `labels` travel with it;
+    a worker of an earlier release ignores them, where a new task argument would fail."""
 
     def __init__(self, *, retries: "TaskRetries", **entry: Any):
         self._retries = retries
         self._entry = entry
+        self.labels: Dict[str, str] = {}
         self.is_stored = False
         self.is_cancelled = False
 
@@ -56,7 +58,7 @@ class NextTry:
         self.is_cancelled = True
 
     async def __call__(self) -> None:
-        await self._retries.add(**self._entry)
+        await self._retries.add(**self._entry, labels=self.labels)
         self.is_stored = True
 
 
@@ -81,6 +83,7 @@ class TaskRetries:
         kwargs: Dict[str, Any],
         retry_count: int,
         delay: float,
+        labels: Optional[Dict[str, str]] = None,
     ) -> None:
         """Returns when the try is stored. The queue drops a message when its task ends,
         with an error too, so an error here would lose the try.
@@ -90,7 +93,7 @@ class TaskRetries:
             TaskiqMessage(
                 task_id=task_id,
                 task_name=task_name,
-                labels={RETRY_COUNT_LABEL: retry_count},
+                labels={**(labels or {}), RETRY_COUNT_LABEL: retry_count},
                 args=[],
                 kwargs=kwargs,
             )

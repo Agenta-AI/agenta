@@ -85,6 +85,8 @@ class _Automation:
                 flags=TriggerSubscriptionFlags(is_active=True, is_valid=True),
             )
 
+        self.entity_id = self.entity.id
+
         dao = MagicMock()
         dao.fetch_schedule_to_fire = AsyncMock(side_effect=self._fetch_schedule)
         dao.get_project_and_subscription_by_trigger_id = AsyncMock(
@@ -148,15 +150,16 @@ class _Automation:
             row["status"] = SimpleNamespace(code="500", message="failed")
             row["error"] = error
 
-    async def deliver(self, retry_count=0):
+    async def deliver(self, entry=None):
         """What the queue does with one message of this event."""
-        context = SimpleNamespace(
-            message=SimpleNamespace(labels={RETRY_COUNT_LABEL: retry_count})
-        )
+        labels = {}
+        if entry is not None:
+            labels = {**entry["labels"], RETRY_COUNT_LABEL: entry["retry_count"]}
+        context = SimpleNamespace(message=SimpleNamespace(labels=labels))
         if self.kind == "schedule":
             await self.worker.dispatch_schedule(
                 project_id=str(self.project_id),
-                schedule_id=str(self.entity.id) if self.entity else str(uuid4()),
+                schedule_id=str(self.entity_id),
                 event_id=EVENT_ID,
                 event={},
                 context=context,
@@ -170,7 +173,7 @@ class _Automation:
         """The event and each of its next tries."""
         await self.deliver()
         while self.queue:
-            await self.deliver(self.queue.pop(0)["retry_count"])
+            await self.deliver(self.queue.pop(0))
 
     @property
     def outcome(self):
@@ -188,7 +191,7 @@ async def test_a_start_that_never_left_is_tried_again(monkeypatch, kind):
     await automation.deliver()
     assert automation.outcome == ("500", "retrying")
 
-    await automation.deliver(automation.queue.pop()["retry_count"])
+    await automation.deliver(automation.queue.pop())
     assert automation.outcome == ("202", "dispatched")
     assert automation.start.await_count == 2
     assert automation.waits == [10]
@@ -262,7 +265,7 @@ async def test_a_database_failure_before_the_claim_is_tried_again(
     await automation.deliver()
     assert automation.deliveries == {}
     broken.side_effect = works
-    await automation.deliver(automation.queue.pop()["retry_count"])
+    await automation.deliver(automation.queue.pop())
 
     assert automation.start.await_count == 1
     assert automation.outcome == ("202", "dispatched")
@@ -286,11 +289,26 @@ async def test_a_paused_automation_stops_the_tries(monkeypatch, kind):
 
     await automation.deliver()
     automation.entity.flags.is_active = False
-    await automation.deliver(automation.queue.pop()["retry_count"])
+    await automation.deliver(automation.queue.pop())
 
     assert automation.start.await_count == 1
     assert automation.queue == []
     assert automation.outcome == ("500", "failed")
+
+
+@both_kinds
+async def test_a_deleted_automation_stops_the_tries(monkeypatch, kind):
+    automation = _Automation(monkeypatch, start=[NOT_SENT, "run-2"], kind=kind)
+
+    await automation.deliver()
+    schedule_or_subscription, automation.entity = automation.entity, None
+    await automation.deliver(automation.queue.pop())
+
+    assert automation.start.await_count == 1
+    assert automation.outcome == ("500", "failed")
+    owner = automation.dao.close_waiting_delivery.await_args.kwargs
+    assert owner["project_id"] == automation.project_id
+    assert owner[f"{kind}_id"] == schedule_or_subscription.id
 
 
 async def test_the_minute_tick_alone_repeats_a_one_time_schedule(monkeypatch):

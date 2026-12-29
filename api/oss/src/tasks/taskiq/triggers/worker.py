@@ -106,7 +106,15 @@ class TriggersWorker:
                 delays=TRIGGER_RETRY_DELAYS,
             )
 
-            owner: Dict[str, UUID] = {}
+            # The lookup below finds nothing once the subscription is deleted or has a new
+            # provider trigger, and the row of the earlier try still has to end.
+            owner: Dict[str, UUID] = {
+                name: UUID(context.message.labels[name])
+                for name in ("project_id", "subscription_id")
+                if name in context.message.labels
+            }
+            if next_try is not None:
+                next_try.labels.update({name: str(id) for name, id in owner.items()})
 
             async def fire() -> None:
                 resolved = (
@@ -125,6 +133,10 @@ class TriggersWorker:
 
                 project_id, subscription = resolved
                 owner.update(project_id=project_id, subscription_id=subscription.id)
+                if next_try is not None:
+                    next_try.labels.update(
+                        project_id=str(project_id), subscription_id=str(subscription.id)
+                    )
 
                 await self.dispatcher.dispatch_subscription(
                     project_id=project_id,

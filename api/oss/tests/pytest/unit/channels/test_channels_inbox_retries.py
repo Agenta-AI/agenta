@@ -23,7 +23,7 @@ from oss.src.core.workflows.types import (
     WorkflowDetachedStartNeverSent,
     WorkflowDetachedStartRejected,
 )
-from oss.src.tasks.asyncio.channels.inbox import ChannelActionFailed, InboxDispatcher
+from oss.src.tasks.asyncio.channels.inbox import InboxDispatcher
 from oss.src.tasks.taskiq.channels.inbox_worker import ChannelsInboxWorker
 from oss.src.tasks.taskiq.shared.retries import RETRY_COUNT_LABEL, TaskRetries
 from oss.tests.pytest.utils.sharing import NoopRunAdmission
@@ -223,15 +223,82 @@ async def test_a_deleted_connection_stops_the_tries(monkeypatch):
     assert trigger.status.code == CHANNEL_TRIGGER_NEVER_SENT
 
 
-async def test_a_failed_command_is_not_repeated(monkeypatch):
+async def test_a_started_message_does_not_follow_into_a_new_conversation(monkeypatch):
+    chat = _Chat(monkeypatch, start=["turn", "turn"])
+    settle = chat.dao.transition_inbox_trigger
+    works, settle.side_effect = settle.side_effect, DATABASE_DOWN
+
+    await chat.send("hello")
+    settle.side_effect = works
+    chat.channels.restart()
+    await chat.finish()
+
+    assert chat.start.await_count == 1
+
+
+async def test_a_waiting_message_does_not_follow_into_a_new_conversation(monkeypatch):
+    chat = _Chat(monkeypatch, start=[NOT_SENT, "turn"])
+
+    await chat.send("hello")
+    chat.channels.restart()
+    await chat.finish()
+
+    assert chat.start.await_count == 1
+    assert chat.channels.triggers[0].state is ChannelTriggerState.FAILED
+
+
+async def test_a_carried_message_does_not_follow_into_a_new_conversation(monkeypatch):
+    chat = _Chat(monkeypatch, start=["turn", "turn"])
+    claim = chat.dao.record_inbox_trigger
+    works, claim.side_effect = claim.side_effect, DATABASE_DOWN
+
+    await chat.send("first")
+    claim.side_effect = works
+    await chat.send("second")
+    chat.channels.restart()
+    await chat.finish()
+
+    assert chat.received == [["first", "second"]]
+
+
+@pytest.mark.parametrize("fails_in", ["before", "inside"])
+async def test_a_command_is_never_repeated(monkeypatch, fails_in):
     chat = _Chat(monkeypatch, start=[])
-    chat.dispatcher._dispatch_command = AsyncMock(side_effect=DATABASE_DOWN)
+    run = AsyncMock(side_effect=DATABASE_DOWN)
+    chat.dispatcher._dispatch_command = run
     monkeypatch.setattr(
         "oss.src.tasks.asyncio.channels.inbox.parse_command",
-        lambda **_kwargs: SimpleNamespace(command="stop", args=str(uuid4())),
+        lambda **_kwargs: SimpleNamespace(command="stop", args=None),
     )
+    connection = chat.dao.fetch_connection
+    works = connection.side_effect
+    if fails_in == "before":
+        connection.side_effect = DATABASE_DOWN
 
-    with pytest.raises(ChannelActionFailed):
-        await chat.send("!stop")
+    await chat.send("!stop")
+    connection.side_effect = works
+    await chat.finish()
 
-    assert chat.queue == []
+    assert run.await_count == (0 if fails_in == "before" else 1)
+    assert chat.start.await_count == 0
+
+
+async def test_a_late_answer_does_not_reach_a_newer_card(monkeypatch):
+    chat = _Chat(monkeypatch, start=["turn"])
+    answer = AsyncMock()
+    chat.dispatcher._answer_interaction = answer
+    resolve = chat.channels.service.resolve_or_refuse
+    chat.channels.service.resolve_or_refuse = AsyncMock(side_effect=DATABASE_DOWN)
+
+    await chat.send("approve")
+
+    async def answers_a_card(**kwargs):
+        routing = await resolve(**kwargs)
+        routing.resolution.answered_interaction_id = str(uuid4())
+        return routing
+
+    chat.channels.service.resolve_or_refuse = answers_a_card
+    await chat.finish()
+
+    answer.assert_not_awaited()
+    assert chat.start.await_count == 0

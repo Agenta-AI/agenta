@@ -267,7 +267,8 @@ class InMemoryChannels:
         return [
             row
             for row in self.triggers
-            if row.thread_id == trigger.thread_id and row.event_id == trigger.event_id
+            if trigger.thread_id in (None, row.thread_id)
+            and row.event_id == trigger.event_id
         ]
 
     def _close_waiting(self, *, project_id, event_id):
@@ -331,6 +332,17 @@ class InMemoryChannels:
         event = self.store(text, addressed=addressed)
         await self.resolve(event)
         return event
+
+    def restart(self):
+        """What `!new` does: close the conversation and open a fresh one."""
+        old = self.threads[-1]
+        self.threads[-1] = old.model_copy(
+            update={"flags": ChannelThreadFlags(is_active=False)}
+        )
+        self._create_thread(project_id=self.project_id, user_id=None, thread=old)
+        self.threads[-1] = self.threads[-1].model_copy(
+            update={"session_id": str(uuid4())}
+        )
 
     def fetch(self, event_id):
         """The stored row as the worker would read it back."""

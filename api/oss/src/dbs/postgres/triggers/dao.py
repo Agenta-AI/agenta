@@ -661,8 +661,9 @@ class TriggersDAO(TriggersDAOInterface):
     ) -> Optional[TriggerDelivery]:
         """Record a refused delivery and pause its trigger, in one transaction.
 
-        The delivery is inserted with the existing dedup key `ON CONFLICT DO NOTHING`, so a
-        repeated event writes nothing (no delivery, no trigger update). The schedule or subscription (tenant-scoped by
+        The delivery takes the existing dedup key only when it is free or its row is
+        retryable (a new try of the same event), so a repeated event writes nothing (no
+        delivery, no trigger update). The schedule or subscription (tenant-scoped by
         `project_id`) gets `flags.is_active = false` and `meta.paused_reason = reason`.
         No session is created and no provider is synced. `write_subscription_delivery_if_live`
         cannot do this: it needs `is_active = true` and refuses schedules.
@@ -679,15 +680,18 @@ class TriggersDAO(TriggersDAOInterface):
         )
         values = build_trigger_delivery_values(delivery_dbe)
         index_elements, index_where = build_trigger_delivery_conflict(by_schedule)
-        insert_stmt = (
-            insert(TriggerDeliveryDBE)
-            .values(**values)
-            .on_conflict_do_nothing(
-                index_elements=index_elements,
-                index_where=index_where,
-            )
-            .returning(TriggerDeliveryDBE)
-        )
+        insert_stmt = insert(TriggerDeliveryDBE).values(**values)
+        insert_stmt = insert_stmt.on_conflict_do_update(
+            index_elements=index_elements,
+            index_where=index_where,
+            where=TriggerDeliveryDBE.status["code"].astext
+            == TRIGGER_DELIVERY_RETRYABLE_STATUS_CODE,
+            set_={
+                "status": insert_stmt.excluded.status,
+                "data": insert_stmt.excluded.data,
+                "updated_at": datetime.now(timezone.utc),
+            },
+        ).returning(TriggerDeliveryDBE)
 
         TriggerDBE = TriggerScheduleDBE if by_schedule else TriggerSubscriptionDBE
         trigger_id = delivery.schedule_id if by_schedule else delivery.subscription_id
