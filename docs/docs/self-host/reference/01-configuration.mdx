@@ -59,6 +59,7 @@ API reads it.
 | `AGENTA_AUTH_KEY` | `agenta.auth_key` | `agenta.authKey` |
 | `AGENTA_ADMIN_KEY` | `agenta.admin_key` | `agenta.adminKey` |
 | `AGENTA_MAINTENANCE_KEY` | `agenta.maintenance_key` | `agenta.maintenanceKey` |
+| `AGENTA_SECRET_TOKEN_KEY` | `agenta.secret_token_key` | `agenta.secretTokenKey` |
 | `AGENTA_CRYPT_KEY` | `agenta.crypt_key` | `agenta.cryptKey` |
 | `AGENTA_SECRETS_KMS_KEY_NAME` | `agenta.secrets_kms_key_name` | `agenta.secretsKmsKeyName` |
 | `AGENTA_SECRETS_LOCAL_KEY_ALLOWED` | `agenta.secrets_local_key_allowed` | `agenta.secretsLocalKeyAllowed` |
@@ -94,6 +95,13 @@ for each (for example with `openssl rand -hex 32`). The API and workers refuse t
 
 `AGENTA_ADMIN_KEY` and `AGENTA_MAINTENANCE_KEY` are the two keys of the API's private port. They are
 required too. See [the private port](#the-private-port).
+
+`AGENTA_SECRET_TOKEN_KEY` is the key for the short-lived internal tokens that agent runs use to
+call the API. It is optional in this version, and a later version requires it. Set it now: then runs
+in progress continue when you upgrade to that version. Create it with `openssl rand -hex 32`. Only
+the API and the two workers get it. They refuse to start when the value is `replace-me`, starts or
+ends with white space, has fewer than 32 characters, or is the value of another Agenta key. The key
+does not open the admin routes.
 
 `AGENTA_APP_ORIGINS` lists every other address your deployment's app answers on, comma separated.
 Set it only when there is more than one. A deployment reachable at a single address needs nothing
@@ -1510,6 +1518,9 @@ otherwise reserved IP address. An IPv4-mapped IPv6 address, such as `::ffff:10.0
 judged as the IPv4 address it carries. The guard applies to webhooks, workflow hooks, the
 check of a custom model provider URL when the API saves or tests it, organization single
 sign-on (OIDC) providers, and the MCP servers that an agent calls through the runner. Public HTTPS URLs are not affected.
+
+Agenta connects directly to these endpoints. It does not use `HTTP_PROXY`, `HTTPS_PROXY` or
+`ALL_PROXY` for them.
 
 The setting does not control the calls that the Agenta gateway makes to a custom model
 provider URL or to an MCP server connection. `AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED`

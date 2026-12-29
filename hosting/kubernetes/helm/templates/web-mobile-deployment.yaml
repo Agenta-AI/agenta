@@ -35,7 +35,7 @@ spec:
     spec:
       enableServiceLinks: false
       {{- include "agenta.imagePullSecrets" . | nindent 6 }}
-      serviceAccountName: {{ include "agenta.serviceAccountName" . }}
+      serviceAccountName: {{ include "agenta.workloadServiceAccountName" (dict "ctx" . "component" "web-mobile") }}
       {{- if hasKey $webMobile "terminationGracePeriodSeconds" }}
       terminationGracePeriodSeconds: {{ $webMobile.terminationGracePeriodSeconds }}
       {{- else }}

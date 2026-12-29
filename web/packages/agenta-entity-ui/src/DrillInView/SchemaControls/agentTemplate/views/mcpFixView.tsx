@@ -9,6 +9,8 @@ export interface McpServerToFix {
     name: string
     slug: string | null
     needsAuthorization: boolean
+    /** The missing sign-in is the viewer's own, not the project's. */
+    needsOwnSignIn: boolean
 }
 
 export interface McpFixViewParams {

@@ -3,6 +3,7 @@
     "connectName": "Conectar {{name}}",
     "name": "Nombre",
     "required": "Escribe un nombre para esta conexión.",
+    "nameTaken": "Elige un nombre que no use otra conexión",
     "namePlaceholder": "p. ej. Buzón de soporte",
     "authMethod": "Método de autenticación",
     "apiKey": "Clave de API",

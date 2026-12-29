@@ -3,6 +3,7 @@
     "connectName": "Connect {{name}}",
     "name": "Name",
     "required": "Enter a name for this connection.",
+    "nameTaken": "Pick a name no other connection uses",
     "namePlaceholder": "e.g. Support inbox",
     "authMethod": "Auth method",
     "apiKey": "API Key",

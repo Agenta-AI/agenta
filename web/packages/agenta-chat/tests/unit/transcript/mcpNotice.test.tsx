@@ -41,7 +41,7 @@ vi.mock("@agenta/entity-ui/mcpEndpoint", () => ({
 vi.mock("@agenta/ui/view-stack", async () => {
     const {useEffect} = await import("react")
     interface Params {
-        servers?: {name: string}[]
+        servers?: {name: string; slug: string | null; needsOwnSignIn: boolean}[]
         reconnect?: {slug?: string; name?: string} | null
     }
     return {
@@ -57,8 +57,8 @@ vi.mock("@agenta/ui/view-stack", async () => {
             if (connects) return <div data-testid="mcp-connect-journey" />
             return (
                 <ul aria-label="servers to fix">
-                    {params.servers?.map(({name}) => (
-                        <li key={name}>{name}</li>
+                    {params.servers?.map(({name, slug, needsOwnSignIn}) => (
+                        <li key={name}>{needsOwnSignIn ? `own sign-in: ${slug}` : name}</li>
                     ))}
                 </ul>
             )
@@ -107,6 +107,20 @@ const OTHER_FAILURE = {
     reasonCode: "handshake_unreachable",
     message: "MCP server mock-mcp failed to connect: handshake_unreachable",
     detail: null,
+}
+
+/** Each person uses their own sign-in, and the person of the run has none. */
+const OWN_SIGN_IN_MISSING = {
+    serverName: "mock-mcp",
+    reasonCode: "handshake_http_error",
+    status: 404,
+    message: "MCP server mock-mcp failed to connect: 404",
+    detail: {
+        code: "sign_in_missing",
+        message: "Sign in to Mock MCP to use it. ⟦agenta_code:sign_in_missing⟧",
+        retryable: false,
+        details: {cause: "sign_in_missing", target: "custom/mock-mcp-slug"},
+    },
 }
 
 const UNSEEN = {
@@ -169,6 +183,15 @@ describe("act-mcp-states: the MCP notice card", () => {
         expect(listed.getAllByRole("listitem").map((item) => item.textContent)).toEqual(
             records.map((record) => record.serverName),
         )
+        expect(opened).toEqual([])
+    })
+
+    it("asks the person for their own sign-in and opens it, not the project's", () => {
+        show([OWN_SIGN_IN_MISSING])
+        expect(screen.getByRole("status").textContent).toContain("Sign in to Mock MCP to use it")
+        expect(reconnect()).toBeNull()
+        fireEvent.click(screen.getByRole("button", {name: "Sign in"}))
+        expect(screen.getByRole("listitem").textContent).toBe("own sign-in: mock-mcp-slug")
         expect(opened).toEqual([])
     })
 

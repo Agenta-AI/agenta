@@ -1,3 +1,4 @@
+import { fetchApi } from "../tools/api-fetch.ts";
 import { basename } from "node:path";
 
 import { apiBase } from "../apiBase.ts";
@@ -105,7 +106,7 @@ export async function fetchAttachment(
     `${apiBase()}/sessions/attachments/${encodeURIComponent(attachmentId)}/content` +
     `?session_id=${encodeURIComponent(sessionId)}`;
   try {
-    const response = await fetch(url, {
+    const response = await fetchApi(url, {
       headers: { authorization: auth() },
       signal: AbortSignal.timeout(attachmentFetchTimeoutMs()),
     });
@@ -153,7 +154,7 @@ export async function claimAttachments(
   if (attachmentIds.length === 0) return true;
   const url = `${apiBase()}/sessions/attachments/reference`;
   try {
-    const response = await fetch(url, {
+    const response = await fetchApi(url, {
       method: "POST",
       headers: {
         "content-type": "application/json",

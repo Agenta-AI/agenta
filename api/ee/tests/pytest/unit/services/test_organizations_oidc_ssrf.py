@@ -1,5 +1,6 @@
 """SSRF guard on OrganizationProvidersService.test_oidc_connection's issuer_url."""
 
+import httpcore
 import pytest
 
 from ee.src.core.organizations.service import OrganizationProvidersService
@@ -35,6 +36,17 @@ class _FakeAsyncClient:
         return _FakeResponse()
 
 
+def _record_connections(monkeypatch):
+    connected = []
+
+    async def connect(self, address, *args, **kwargs):
+        connected.append(address)
+        raise OSError("test network is closed")
+
+    monkeypatch.setattr(httpcore.AnyIOBackend, "connect_tcp", connect)
+    return connected
+
+
 @pytest.fixture(autouse=True)
 def _reset_calls():
     _FakeAsyncClient.calls = []
@@ -54,9 +66,7 @@ def _reset_calls():
     ],
 )
 async def test_oidc_connection_blocks_internal_issuer_url(issuer_url, monkeypatch):
-    monkeypatch.setattr(
-        "ee.src.core.organizations.service.httpx.AsyncClient", _FakeAsyncClient
-    )
+    connected = _record_connections(monkeypatch)
 
     result = await OrganizationProvidersService.test_oidc_connection(
         issuer_url=issuer_url,
@@ -65,18 +75,14 @@ async def test_oidc_connection_blocks_internal_issuer_url(issuer_url, monkeypatc
     )
 
     assert result is False
-    # Fails closed before any request is attempted against the blocked target.
-    assert _FakeAsyncClient.calls == []
+    # Fails closed before a socket opens to the blocked target.
+    assert connected == []
 
 
 @pytest.mark.asyncio
 async def test_oidc_connection_allows_public_issuer_url(monkeypatch):
     monkeypatch.setattr(
-        "ee.src.core.organizations.service.httpx.AsyncClient", _FakeAsyncClient
-    )
-    monkeypatch.setattr(
-        "ee.src.core.organizations.service.resolve_validated_webhook_ip",
-        lambda url: "93.184.216.34",
+        "ee.src.core.organizations.service.tenant_client", _FakeAsyncClient
     )
 
     result = await OrganizationProvidersService.test_oidc_connection(
@@ -87,16 +93,13 @@ async def test_oidc_connection_allows_public_issuer_url(monkeypatch):
 
     assert result is True
     assert len(_FakeAsyncClient.calls) == 1
-    called_url, kwargs = _FakeAsyncClient.calls[0]
-    assert "93.184.216.34" in called_url
-    assert kwargs["headers"]["Host"] == "idp.example"
+    called_url, _ = _FakeAsyncClient.calls[0]
+    assert called_url == "https://idp.example/.well-known/openid-configuration"
 
 
 @pytest.mark.asyncio
 async def test_oidc_connection_blocks_private_ip_by_default(monkeypatch):
-    monkeypatch.setattr(
-        "ee.src.core.organizations.service.httpx.AsyncClient", _FakeAsyncClient
-    )
+    connected = _record_connections(monkeypatch)
 
     result = await OrganizationProvidersService.test_oidc_connection(
         issuer_url="https://10.0.0.9",
@@ -105,4 +108,4 @@ async def test_oidc_connection_blocks_private_ip_by_default(monkeypatch):
     )
 
     assert result is False
-    assert _FakeAsyncClient.calls == []
+    assert connected == []

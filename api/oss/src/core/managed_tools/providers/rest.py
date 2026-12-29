@@ -4,6 +4,7 @@ import json
 from typing import Any, Dict, Optional
 
 import httpx
+from agenta.sdk.utils.net import tenant_client
 
 from oss.src.core.gateways.dtos import no_cookie_jar
 from oss.src.core.gateways.mcps.echo import credential_echo_scanner
@@ -42,12 +43,15 @@ class RestActionProvider(ManagedActionProviderInterface):
         self._credential_header = credential_header
         self._credential = credential
         self._echo = credential_echo_scanner({credential_header: credential})
-        self._client = httpx.AsyncClient(
-            base_url=base_url.rstrip("/") + "/",
-            transport=transport or httpx.AsyncHTTPTransport(retries=0),
-            follow_redirects=False,
-            # One client serves every organization, so no upstream state may ride along.
-            cookies=no_cookie_jar(),
+        if isinstance(transport, httpx.AsyncHTTPTransport):
+            raise ValueError("this provider opens its own connections")
+        base_url = base_url.rstrip("/") + "/"
+        self._client = (
+            httpx.AsyncClient(
+                base_url=base_url, transport=transport, cookies=no_cookie_jar()
+            )
+            if transport is not None
+            else tenant_client(base_url=base_url)
         )
 
     async def invoke(

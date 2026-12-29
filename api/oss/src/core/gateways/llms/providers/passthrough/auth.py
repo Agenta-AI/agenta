@@ -385,7 +385,6 @@ class _VertexTokenMinter:
                 target.url,
                 data={"grant_type": _VERTEX_JWT_GRANT_TYPE, "assertion": assertion},
                 headers=headers,
-                extensions=target.extensions,
             ) as response:
                 if 300 <= response.status_code < 400:
                     raise LLMUpstreamError(

@@ -11,15 +11,6 @@ disagreement waiting in it, deliberately left for its own change. Its cases belo
 therefore written against the webhook flag and the MCP ones against the gateway flag, and
 neither set is a template for the other.
 
-Both flags resolve once at import — `_WEBHOOK_ALLOW_INSECURE` as a module constant in
-`core/webhooks/utils.py`, and `env.gateway_egress.insecure_allowed` on the shared settings
-object — so exporting an env var has no effect on an already-imported process. Every case
-here monkeypatches the value directly, mirroring `test_webhooks_utils.py` and
-`test_gateways_egress.py`. The repo's autouse `secure_egress_by_default` fixture
-(`tests/pytest/utils/egress.py`) pins both closed for the whole suite; this file pins them
-again locally so its assertions do not depend on that other fixture being wired up, and a
-case that wants one open opens it for itself.
-
 `custom` only — every endpoint this router can create/edit is custom by construction
 (no way to express a builtin/agenta identity through these DTOs).
 """
@@ -43,15 +34,12 @@ FIXED_SCOPE = AuthScope(
 )
 
 
-WEBHOOK_FLAG = "oss.src.core.webhooks.utils._WEBHOOK_ALLOW_INSECURE"
 GATEWAY_FLAG = "oss.src.core.gateways.egress.env.gateway_egress.insecure_allowed"
 
 
 @pytest.fixture(autouse=True)
 def _secure_egress(monkeypatch):
-    """The two load-bearing flags: patched directly (not via the env vars — see module
-    docstring), explicitly `False` for every test in this file."""
-    monkeypatch.setattr(WEBHOOK_FLAG, False, raising=False)
+    monkeypatch.setenv("AGENTA_INSECURE_EGRESS_ALLOWED", "false")
     monkeypatch.setattr(GATEWAY_FLAG, False)
 
 
@@ -316,7 +304,7 @@ _INSECURE_PRIVATE_URL = "http://10.0.0.1/mcp"
 def test_mcp_registration_follows_the_gateway_flag_not_the_webhook_one(
     mcp_client, monkeypatch, no_dns, webhook_open, gateway_open, accepted
 ):
-    monkeypatch.setattr(WEBHOOK_FLAG, webhook_open, raising=False)
+    monkeypatch.setenv("AGENTA_INSECURE_EGRESS_ALLOWED", str(webhook_open))
     monkeypatch.setattr(GATEWAY_FLAG, gateway_open)
 
     response = mcp_client.post(
@@ -372,7 +360,7 @@ def test_mcp_registration_admits_an_allowlisted_host_with_the_gateway_flag_close
 def test_llm_create_endpoint_accepts_the_same_private_url_when_insecure_allowed(
     llm_client, monkeypatch
 ):
-    monkeypatch.setattr(WEBHOOK_FLAG, True, raising=False)
+    monkeypatch.setenv("AGENTA_INSECURE_EGRESS_ALLOWED", "true")
 
     response = llm_client.post(
         "/endpoints/", json=_llm_create_body("http://10.0.0.1/v1")

@@ -14,6 +14,8 @@ echo "[$(date)] queries.sh running from cron"
 # Make POST request with bounded timeouts; decode curl/HTTP failures instead of
 # masking them (mirrors api/ee/src/crons/{meters,events,spans}.sh).
 # The header goes through stdin, so the key is in no process arguments.
+# v0.133.9 runs nothing without `trigger_datetime`, and a rolling update can still reach
+# it. Newer APIs ignore the parameter. Remove it in the release after v0.133.10.
 RESPONSE=$(printf 'Authorization: Access %s\n' "${AGENTA_MAINTENANCE_KEY}" | curl \
     --max-time 30 \
     --connect-timeout 10 \
@@ -21,7 +23,7 @@ RESPONSE=$(printf 'Authorization: Access %s\n' "${AGENTA_MAINTENANCE_KEY}" | cur
     -w "\nHTTP_STATUS:%{http_code}\n" \
     -X POST \
     -H @- \
-    "${AGENTA_API_PRIVATE_URL%/}/admin/evaluations/runs/refresh" 2>&1) || CURL_EXIT=$?
+    "${AGENTA_API_PRIVATE_URL%/}/admin/evaluations/runs/refresh?trigger_datetime=$(date -u +%Y-%m-%dT%H:%M:00Z)" 2>&1) || CURL_EXIT=$?
 
 if [ -n "${CURL_EXIT:-}" ]; then
     echo "❌ CURL failed with exit code: ${CURL_EXIT}"
@@ -36,7 +38,8 @@ if [ -n "${CURL_EXIT:-}" ]; then
 else
     echo "${RESPONSE}"
     HTTP_CODE=$(echo "${RESPONSE}" | grep "HTTP_STATUS:" | cut -d: -f2)
-    if [ "${HTTP_CODE}" = "200" ]; then
+    # A refresh that ran nothing or failed also answers 200, with the status in the body.
+    if [ "${HTTP_CODE}" = "200" ] && ! echo "${RESPONSE}" | grep -qE '"status":"(error|failure)"'; then
         echo "✅ Runs refresh completed successfully"
     else
         echo "❌ Runs refresh failed with HTTP ${HTTP_CODE}"

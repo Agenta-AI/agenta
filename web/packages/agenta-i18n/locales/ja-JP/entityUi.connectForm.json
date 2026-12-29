@@ -3,6 +3,7 @@
     "connectName": "{{name}} を接続",
     "name": "名前",
     "required": "この接続の名前を入力してください。",
+    "nameTaken": "他の接続で使われていない名前を選んでください",
     "namePlaceholder": "例: サポート受信箱",
     "authMethod": "認証方式",
     "apiKey": "API キー",

@@ -477,3 +477,22 @@ async def test_mcp_withholds_a_key_hidden_in_json_text_content():
     response = await _invoke(_mcp_with_key(upstream, KEY), operation="search_companies")
 
     assert response.failure.message == "the answer was withheld"
+
+
+async def test_rest_checks_the_address_at_connection(monkeypatch):
+    from agenta.sdk.utils.net import EgressRefused, validate_endpoint_url
+
+    answers = iter(["93.184.216.34", "127.0.0.1"])
+    monkeypatch.setattr(
+        "socket.getaddrinfo", lambda *_: [(None, None, None, None, (next(answers), 0))]
+    )
+    monkeypatch.setenv("AGENTA_INSECURE_EGRESS_ALLOWED", "false")
+    url = "https://api.acme.example"
+    validate_endpoint_url(url)
+    provider = RestActionProvider(
+        name="acme_rest", base_url=url, credential_header="x-api-key", credential=KEY
+    )
+    async with provider._client:
+        with pytest.raises(ManagedActionNotSentError) as error:
+            await _invoke(provider)
+    assert isinstance(error.value.__cause__, EgressRefused)

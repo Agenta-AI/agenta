@@ -5,6 +5,7 @@
  * Agenta credential; upstream URLs and credentials never enter this configuration.
  */
 
+import { mcpFetchOptions } from "../tools/mcp-egress.ts";
 import {
   isRecord,
   mcpToolPermission,
@@ -456,6 +457,7 @@ class PiHttpMcpClient {
     const timer = setTimeout(abort, timeoutMs);
     try {
       const response = await fetch(this.server.url, {
+        ...mcpFetchOptions(this.server.url),
         method: "POST",
         // CR9, on this path as on the handshake probe. Every request here carries the gateway
         // credential, so a 302 would hand it to a host nothing validated. `manual` surfaces the

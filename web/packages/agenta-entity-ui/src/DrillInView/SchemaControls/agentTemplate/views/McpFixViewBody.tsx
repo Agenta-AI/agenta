@@ -8,6 +8,7 @@ import {
     mcpReconnectTarget,
     recordMcpEndpointCheck,
     refreshMcpEndpointsAtom,
+    type MCPEndpoint,
 } from "@agenta/entities/mcpEndpoint"
 import {useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
@@ -22,6 +23,7 @@ import {CircleNotchIcon} from "@phosphor-icons/react"
 import {useAtomValue, useSetAtom} from "jotai"
 
 import {MCP_STATUS_FIX} from "../../../../mcpEndpoint/mcpStatusFix"
+import {McpOwnSignIn} from "../accounts/McpAccountBlock"
 
 import {mcpConnectView} from "./mcpConnectView"
 import type {McpFixViewParams, McpServerToFix} from "./mcpFixView"
@@ -82,6 +84,16 @@ const ServerRow = ({server, push}: {server: McpServerToFix; push: ViewNav["push"
                 },
             }
         if (endpoints.isPending) return undefined
+        // The person can hold no sign-in of their own, and the project's does not help here.
+        if (server.needsOwnSignIn && endpoint)
+            return {
+                kind: "badge",
+                badge: {
+                    kind: "status",
+                    tone: "warning",
+                    label: t("entityUi.needsSetup.reasonSignInNeeded"),
+                },
+            }
         const status = endpoint && getMcpConnectionStatus(endpoint)
         const fix = !target
             ? MCP_STATUS_FIX.not_signed_in
@@ -106,17 +118,36 @@ const ServerRow = ({server, push}: {server: McpServerToFix; push: ViewNav["push"
 
 const McpFixViewBody = ({params, nav}: ViewProps<McpFixViewParams>) => {
     const t = useT(mcpViewsCatalog)
+    const endpoints = useAtomValue(mcpEndpointsQueryAtom)
+    const rows: McpServerToFix[] = []
+    const own: {server: McpServerToFix; endpoint: MCPEndpoint}[] = []
+    for (const server of params.servers) {
+        const endpoint = findCustomMcpEndpoint(endpoints.data, server.slug ?? server.name)
+        if (server.needsOwnSignIn && endpoint?.user_sign_in !== undefined)
+            own.push({server, endpoint})
+        else rows.push(server)
+    }
     useViewTitle(t("entityUi.mcpViews.fixTitle"))
     return (
         <PaneBody>
             <p className="m-0 text-label text-muted-foreground">
                 {t("entityUi.mcpViews.fixIntro")}
             </p>
-            <ListGroup aria-label={t("entityUi.mcpViews.fixTitle")}>
-                {params.servers.map((server) => (
-                    <ServerRow key={server.name} server={server} push={nav.push} />
-                ))}
-            </ListGroup>
+            {rows.length ? (
+                <ListGroup aria-label={t("entityUi.mcpViews.fixTitle")}>
+                    {rows.map((server) => (
+                        <ServerRow key={server.name} server={server} push={nav.push} />
+                    ))}
+                </ListGroup>
+            ) : null}
+            {/* The project's sign-in does not help these: each holds the viewer's own. */}
+            {own.map(({server, endpoint}) => (
+                <McpOwnSignIn
+                    key={server.name}
+                    endpoint={endpoint}
+                    label={endpoint.name || server.name}
+                />
+            ))}
         </PaneBody>
     )
 }

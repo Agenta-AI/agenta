@@ -14,6 +14,7 @@
  * Uses scoped STS credentials instead of a bucket-wide master key.
  */
 
+import { fetchApi } from "../../tools/api-fetch.ts";
 import { execFile, spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { promisify } from "node:util";
@@ -81,7 +82,7 @@ export async function signSessionMountCredentials(
   name: string = "cwd",
 ): Promise<MountCredentials | null> {
   const log = deps.log ?? defaultLog;
-  const doFetch = deps.fetchImpl ?? fetch;
+  const doFetch = deps.fetchImpl ?? fetchApi;
   const url = `${deps.apiBase}/sessions/mounts/sign?session_id=${encodeURIComponent(sessionId)}&name=${encodeURIComponent(name)}`;
   try {
     const res = await doFetch(url, {
@@ -290,6 +291,27 @@ function credEnv(creds: MountCredentials): Record<string, string> {
   return env;
 }
 
+/** How long a local mount may take to serve I/O, for one probe and for the whole wait. */
+const MOUNT_READY_TIMEOUT_MS = 15_000;
+
+/**
+ * `ls -A cwd`, rejecting after `timeoutMs`. It does not wait for `ls` to die: a process blocked in
+ * a FUSE request ignores SIGKILL until geesefs answers or exits.
+ */
+function listWithin(cwd: string, timeoutMs: number): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const child = execFile("ls", ["-A", cwd], (err) => {
+      clearTimeout(timer);
+      if (err) reject(err);
+      else resolve();
+    });
+    const timer = setTimeout(() => {
+      child.kill("SIGKILL");
+      reject(new Error(`no answer within ${timeoutMs} ms`));
+    }, timeoutMs);
+  });
+}
+
 /**
  * True only when `cwd` is a mountpoint AND the FUSE backend still serves I/O.
  *
@@ -298,10 +320,14 @@ function credEnv(creds: MountCredentials): Record<string, string> {
  * file op with ENOTCONN ("Transport endpoint is not connected"), yet a bare `mountpoint`
  * check trusts it, so `mountStorage` short-circuits and the next session inherits a dead cwd.
  * Probe with a real access (`ls -A`) and treat ENOTCONN as NOT-mounted so the caller remounts.
+ *
+ * The access has a time limit: geesefs retries an unreachable store forever, so `ls` would never
+ * return and the run would stay in its first startup phase with no error.
  */
 export async function isMounted(
   cwd: string,
   log: (m: string) => void,
+  timeoutMs = MOUNT_READY_TIMEOUT_MS,
 ): Promise<boolean> {
   try {
     await pExecFile("mountpoint", ["-q", cwd]);
@@ -310,7 +336,7 @@ export async function isMounted(
   }
   // Mountpoint present — verify the backend is alive, not a stale ENOTCONN node.
   try {
-    await pExecFile("ls", ["-A", cwd]);
+    await listWithin(cwd, timeoutMs);
     log(`mount alive: ${cwd}`);
     return true;
   } catch (err) {
@@ -343,7 +369,7 @@ export async function waitForMountReady(
   opts: WaitForMountReadyOptions,
 ): Promise<boolean> {
   const now = opts.now ?? Date.now;
-  const deadline = now() + (opts.timeoutMs ?? 15_000);
+  const deadline = now() + (opts.timeoutMs ?? MOUNT_READY_TIMEOUT_MS);
   const maxInterval = opts.maxIntervalMs ?? 100;
   let interval = opts.firstIntervalMs ?? 50;
   for (;;) {
