@@ -62,8 +62,8 @@ API refuses to start with public access enabled if the marker is missing or Stri
 live key. Keep both settings off in production.
 
 A PR preview is one Railway **environment** cloned from a pre-built template
-environment inside a single shared project (about 65 API calls for a new
-preview, about 50 of them for its variables; the script prints its count as `api_calls`;
+environment inside a single shared project (about 70 API calls for a new
+preview, about 55 of them for its variables; the script prints its count as `api_calls`;
 design: issue #5650). The template itself is code:
 `template/template.json`, converged by `template/apply.sh` and guarded by the
 daily drift workflow (47). See `template/README.md` for the template
@@ -255,6 +255,9 @@ if it is a key or a password, remove it from `cron`. For both keys the script ke
 the environment has and creates new ones for a fresh environment. Export them only
 when you want to choose the values yourself.
 
+`configure.sh` sets `AGENTA_SECRET_TOKEN_KEY`, the key for the internal tokens of agent
+runs, on the `api`, `worker-streams` and `worker-queues` services in the same way.
+
 `configure.sh` creates the bundled mount store credentials on a fresh Railway
 project and reuses them on later deployments. You can provide
 `AGENTA_STORE_ACCESS_KEY`, `AGENTA_STORE_SECRET_KEY`,
@@ -445,7 +448,7 @@ The standalone deploy scripts use a `railway_call` wrapper (defined in
 `CONFIGURE_SKIP_UNSETS=true` skips ~73 unnecessary variable-delete API calls
 where appropriate. The PR preview flow does not use the CLI at all: it drives
 the GraphQL API through `template/lib-graphql.sh` (bounded retries, call
-accounting) and makes about 65 calls for a new preview.
+accounting) and makes about 70 calls for a new preview.
 
 ## Notes
 

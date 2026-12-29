@@ -1,12 +1,16 @@
 """The private port serves the admin and maintenance routes, each class with its own
 key. Without a valid key every answer is the 404 of a path that no route claims."""
 
+import asyncio
 import re
+from datetime import datetime, timezone
 from pathlib import Path
+from uuid import uuid4
 
 import pytest
 from fastapi import APIRouter, Depends, FastAPI, Request
 from fastapi.testclient import TestClient
+from jwt import encode
 from starlette.websockets import WebSocketDisconnect
 
 import oss.src.middlewares.access_log as access_log_module
@@ -18,14 +22,18 @@ from oss.src.middlewares.private_port import (
     require_admin_key,
     require_maintenance_key,
 )
+from oss.src.core.access.principals import envelope_to_claims
+from oss.src.core.accounts.dtos import AdminSimpleAccountsResponse
 from oss.src.utils.env import env
-from entrypoints.routers import app, private_app
+from oss.tests.pytest.utils.principals import envelope_for_claims
+from entrypoints.routers import app, platform_admin_accounts_service, private_app
 
 pytestmark = pytest.mark.usefixtures("supertokens_initialized")
 
 _ADMIN_KEY = "unit-test-admin-key-0123456789abcdef"  # gitleaks:allow
 _MAINTENANCE_KEY = "unit-test-maintenance-key-0123456789"  # gitleaks:allow
 _OLD_KEY = "unit-test-old-auth-key-0123456789abc"  # gitleaks:allow
+_SECRET_TOKEN_KEY = "unit-test-secret-token-key-0123456789"  # gitleaks:allow
 _PRIVATE_PORT = 8001
 
 _ADMIN = {"Authorization": f"Access {_ADMIN_KEY}"}
@@ -267,6 +275,71 @@ def test_old_key_still_opens_admin_routes_on_the_public_port(public, heartbeat):
 
 def test_public_routes_stay_on_the_public_port(public):
     assert public.get("/health").json() == {"status": "ok"}
+
+
+# THE SECRET TOKEN KEY ----------------------------------------------------------
+
+
+def _run_credential() -> str:
+    """A valid run credential, signed with the secret token key."""
+    now = int(datetime.now(timezone.utc).timestamp())
+    scope = {
+        name: str(uuid4()) for name in ("user_id", "project_id", "organization_id")
+    }
+    token = encode(
+        payload={
+            **scope,
+            **envelope_to_claims(envelope=envelope_for_claims(**scope)),
+            "iat": now,
+            "exp": now + 600,
+            "run_deadline_at": now + 3600,
+        },
+        key=_SECRET_TOKEN_KEY,
+        algorithm="HS256",
+        headers={"kid": "secret-token-1"},
+    )
+    request = Request({"type": "http", "method": "GET", "path": "/", "headers": []})
+    asyncio.run(auth_module.verify_secret_token(request=request, secret_token=token))
+    assert request.state.user_id == scope["user_id"]
+    return token
+
+
+@pytest.mark.parametrize("port", [8000, _PRIVATE_PORT])
+@pytest.mark.parametrize("on_test_stack", [False, True])
+def test_the_secret_token_key_opens_no_admin_or_maintenance_route(
+    request, monkeypatch, port, on_test_stack
+):
+    handled = []
+
+    async def _create(**_):
+        handled.append(_ADMIN_ROUTE)
+        return AdminSimpleAccountsResponse()
+
+    async def _sent():
+        handled.append(_MAINTENANCE_ROUTE)
+        return "sent"
+
+    monkeypatch.setattr(
+        platform_admin_accounts_service, "create_simple_accounts", _create
+    )
+    monkeypatch.setattr("oss.src.apis.fastapi.telemetry.router.send_heartbeat", _sent)
+    monkeypatch.setattr(auth_module, "_SECRET_TOKEN_KEY", _SECRET_TOKEN_KEY)
+    if on_test_stack:
+        request.getfixturevalue("test_stack")
+    client = _client(port)
+    calls = [(_ADMIN_ROUTE, _ADMIN), (_MAINTENANCE_ROUTE, _MAINTENANCE)]
+
+    for credential in (f"Secret {_run_credential()}", f"Access {_SECRET_TOKEN_KEY}"):
+        for path, _ in calls:
+            headers = {"Authorization": credential}
+            _assert_not_found(client.post(path, headers=headers, json={"accounts": {}}))
+    assert handled == []
+
+    # The same calls reach the handlers with the key of the route.
+    for path, key in calls:
+        headers = key if port == _PRIVATE_PORT else _OLD
+        assert client.post(path, headers=headers, json={"accounts": {}}).is_success
+    assert handled == [_ADMIN_ROUTE, _MAINTENANCE_ROUTE]
 
 
 # THE TEST-STACK SETTING --------------------------------------------------------

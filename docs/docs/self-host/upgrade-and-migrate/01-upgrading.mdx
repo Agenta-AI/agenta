@@ -15,6 +15,26 @@ Agenta follows semantic versioning with new releases every week. Stay updated by
 The multi-organization release flips OSS from invite-only to open signup. If your instance is reachable beyond a trusted network, set `AGENTA_ACCESS_ALLOWED_OWNER_EMAILS` (and optionally `AGENTA_ACCESS_ALLOWED_DOMAINS`) before upgrading. See [Migrate to Multi-Organization OSS](/self-host/upgrade-and-migrate/multi-org-migration).
 :::
 
+## Upgrading past 0.133.9: set the secret token key {#upgrading-secret-token-key}
+
+Agent runs call the API with short-lived internal tokens. Today `AGENTA_AUTH_KEY` signs them. A later version signs them with a key of their own, `AGENTA_SECRET_TOKEN_KEY`.
+
+This release accepts tokens signed with the new key and still signs with `AGENTA_AUTH_KEY`. The new key is optional: an install without it keeps working. Set it now. The next release then finds the key on every container, and runs in progress continue during that upgrade.
+
+1. Create a value:
+
+   ```bash
+   openssl rand -hex 32  # AGENTA_SECRET_TOKEN_KEY
+   ```
+
+   Do not use the value of another key. The API and the workers refuse to start with a reused value, or with fewer than 32 characters.
+2. Give it to the API and the two workers:
+   - **Docker Compose:** add `AGENTA_SECRET_TOKEN_KEY` to your env file, use the Compose files of this release and recreate the containers.
+   - **Helm:** set `agenta.secretTokenKey` and upgrade the release. With `secrets.existingSecret`, add the key `AGENTA_SECRET_TOKEN_KEY` to that Secret and restart the API and the two workers. If you set `secretAccess.keys.api`, `secretAccess.keys.workerStreams` or `secretAccess.keys.workerQueues` yourself, add the name to each of these lists.
+   - **Railway:** `configure.sh` creates the key and keeps it on later runs.
+
+Keep `AGENTA_AUTH_KEY`. It is still required.
+
 ## Upgrading past 0.133.9: the API calls the services container inside the network {#upgrading-services-internal-url}
 
 From this release, the API and the workers call the services container at `AGENTA_SERVICES_INTERNAL_URL` (Helm: `agenta.servicesInternalUrl`). Before, they called the public address in `AGENTA_SERVICES_URL`. The Compose files, the Helm chart and the Railway scripts set the new address for you. Browsers and SDK clients still use `AGENTA_SERVICES_URL`.
@@ -42,6 +62,10 @@ From this release, three kinds of calls connect directly and never use that prox
 - The calls from services, the API and the workers to the runner at `AGENTA_RUNNER_INTERNAL_URL`.
 
 You no longer need to list these three addresses in `NO_PROXY`. Calls to every other address, such as a model provider or Daytona, still use your proxy.
+
+:::warning Keep SuperTokens in `NO_PROXY`
+The calls from the API to SuperTokens still use your proxy. If the proxy cannot reach SuperTokens, nobody can sign in: the API answers sign-in requests with status `500`. Keep the host name of SuperTokens in `NO_PROXY` on the API: `supertokens` with Docker Compose, `<fullname>-supertokens` with Helm (`agenta-supertokens` for the release `agenta`).
+:::
 
 If a container can reach one of the three addresses only through the proxy, the calls to that address fail after the upgrade:
 
@@ -110,6 +134,26 @@ If you set `networkPolicy.enabled: true`, the chart now admits only the pods tha
 During the upgrade, a services pod of the old version that Kubernetes has to create again can stay in `Init` until the rollout replaces it, because it still waits for the stores and the new policies refuse it. The other old pods keep serving until the new ones are ready.
 
 Two new values, `networkPolicy.ingressControllerFrom` and `networkPolicy.egress.enabled`, are off until you set them. See [Restrict connections between the pods](/self-host/deploy/kubernetes-production#lock-down-the-bundled-data-stores).
+
+## Upgrading past 0.133.9 with Helm: more memory for the bundled PostgreSQL {#upgrading-helm-postgresql-memory}
+
+This applies to Helm installs that use the bundled PostgreSQL. The chart used to limit it to 192Mi of memory, and Kubernetes could stop the database for lack of memory. The new default is the preset `small`:
+
+| | CPU request | CPU limit | Memory request | Memory limit |
+|---|---|---|---|---|
+| Before (`nano`) | 100m | 150m | 128Mi | 192Mi |
+| Now (`small`) | 500m | 750m | 512Mi | 768Mi |
+
+- **The database restarts once.** The upgrade replaces the PostgreSQL pod, and requests fail until the new pod is ready. The volume and the data stay as they are.
+- **Your node needs room.** The pod needs 400m CPU and 384Mi of memory more than before. If no node that can mount the volume has that much free, the new pod stays `Pending` and the database stays down. Check the free capacity first, or set `postgresql.primary.resources` to values that fit. If the pod is already `Pending`, set smaller values, run the upgrade again, and then delete the pod `<release>-postgresql-0`. Kubernetes does not replace a `Pending` pod by itself. The volume stays.
+- **Your own settings stay.** If you set `postgresql.primary.resources`, or a `postgresql.primary.resourcesPreset` of your own, nothing changes and the database does not restart for this reason.
+- **`helm upgrade --reuse-values` and `hosting/kubernetes/run.sh` keep the old limit.** Both reuse the defaults of the installed chart. Add the new preset to your values file:
+
+```yaml
+postgresql:
+  primary:
+    resourcesPreset: small
+```
 
 ## Upgrading past 0.133.9: the scheduled jobs use the private port {#upgrading-scheduled-jobs-private-port}
 

@@ -61,7 +61,7 @@ Not every tool will solve this. A prompt management platform for cross-functiona
 
 The starting point is a browser-based interface where anyone can edit a prompt template, fill in test inputs, and see the model’s output. No terminal. No IDE. No Git commands.
 
-A good playground uses template variables (like `{{customer_name}}` or `{{product_description}}`) so that anyone can understand the prompt structure at a glance. The [Agenta playground](https://agenta.ai/docs/prompt-engineering/playground/using-playground), for example, supports both simple curly-bracket variables and Jinja2 templating for more complex logic. Variables are automatically detected and turned into input fields.
+A good playground uses template variables (like `{{customer_name}}` or `{{product_description}}`) so that anyone can understand the prompt structure at a glance. The [Agenta playground](https://agenta.ai/docs/1.0/prompt-engineering/playground/using-playground), for example, supports both simple curly-bracket variables and Jinja2 templating for more complex logic. Variables are automatically detected and turned into input fields.
 
 ### Side-by-Side Comparison Mode
 
@@ -79,11 +79,11 @@ Test sets are typically CSV files with one row per test case. Each column maps t
 
 You should be able to experiment freely without any risk of affecting real users. This means the system should separate experimentation from production through environments (like development, staging, and production) and through variants (like branches in Git).
 
-In Agenta, [variants work like branches](https://agenta.ai/docs/prompt-engineering/concepts). Each variant has its own history. You can create a new variant, try changes, and if the results are good, deploy that variant to staging. If not, discard it. Production stays untouched throughout.
+In Agenta, [variants work like branches](https://agenta.ai/docs/1.0/prompt-engineering/concepts). Each variant has its own history. You can create a new variant, try changes, and if the results are good, deploy that variant to staging. If not, discard it. Production stays untouched throughout.
 
 ### Human Evaluation Built In
 
-Automated metrics catch some issues, but for many use cases (tone, accuracy, helpfulness) human judgment is required. The system should let you set up [human evaluation workflows](https://agenta.ai/docs/evaluation/human-evaluation/quick-start) where reviewers score outputs against criteria you define. This turns informal “looks good to me” assessments into structured, comparable data.
+Automated metrics catch some issues, but for many use cases (tone, accuracy, helpfulness) human judgment is required. The system should let you set up [human evaluation workflows](https://agenta.ai/docs/1.0/evaluation/human-evaluation/quick-start) where reviewers score outputs against criteria you define. This turns informal “looks good to me” assessments into structured, comparable data.
 
 ### Role-Based Access Controls
 

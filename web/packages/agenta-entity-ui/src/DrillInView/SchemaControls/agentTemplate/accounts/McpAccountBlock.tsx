@@ -83,18 +83,27 @@ export function McpAccountBlock({
             {perPerson ? <NoPersonBanner context={context} /> : null}
             {/* No sign-in for a viewer who may not edit, or who can hold no own sign-in. */}
             {perPerson && !disabled && endpoint && endpoint.user_sign_in !== undefined ? (
-                endpoint.auth_mode === "api_key" &&
-                (!endpoint.user_sign_in?.is_ready || signInRefused) ? (
-                    <YourToken endpoint={endpoint} onSignedIn={onSignedIn} />
-                ) : (
-                    <YourSignIn
-                        endpoint={endpoint}
-                        refused={signInRefused}
-                        onSignedIn={onSignedIn}
-                    />
-                )
+                <McpOwnSignIn endpoint={endpoint} refused={signInRefused} onSignedIn={onSignedIn} />
             ) : null}
         </>
+    )
+}
+
+interface McpOwnSignInProps {
+    endpoint: MCPEndpoint
+    /** Over the block, where several servers stand together: the server's name. */
+    label?: string
+    refused?: boolean
+    onSignedIn?: () => void
+}
+
+/** The viewer's own sign-in to a server, or the token it takes. */
+export function McpOwnSignIn({refused = false, ...props}: McpOwnSignInProps) {
+    const {endpoint} = props
+    return endpoint.auth_mode === "api_key" && (!endpoint.user_sign_in?.is_ready || refused) ? (
+        <YourToken {...props} />
+    ) : (
+        <YourSignIn {...props} refused={refused} />
     )
 }
 
@@ -116,15 +125,7 @@ function useSignIn(onSignedIn: (() => void) | undefined) {
 }
 
 /** The viewer's own sign-in: signed in, expired, or not yet. */
-function YourSignIn({
-    endpoint,
-    refused,
-    onSignedIn,
-}: {
-    endpoint: MCPEndpoint
-    refused: boolean
-    onSignedIn?: () => void
-}) {
+function YourSignIn({endpoint, label: heading, refused, onSignedIn}: McpOwnSignInProps) {
     const t = useT(mcpAccountCatalog, commonCatalog)
     const {pendingId, error, signIn, signOut} = useSignIn(onSignedIn)
     const own = endpoint.user_sign_in
@@ -139,7 +140,7 @@ function YourSignIn({
             {action.label}
         </LoadingButton>
     )
-    const label = t("entityUi.mcpAccount.yourSignIn")
+    const label = heading ?? t("entityUi.mcpAccount.yourSignIn")
     if (!own && !error)
         return (
             <div className={cn("flex min-w-0 flex-col", PART.labelGap)}>
@@ -189,12 +190,13 @@ function YourSignIn({
 }
 
 /** The viewer's own token, for a server that takes one. */
-function YourToken({endpoint, onSignedIn}: {endpoint: MCPEndpoint; onSignedIn?: () => void}) {
+function YourToken({endpoint, label: heading, onSignedIn}: McpOwnSignInProps) {
     const t = useT(mcpAccountCatalog, commonCatalog)
     const id = useId()
     const {pendingId, error, signInWithToken} = useSignIn(onSignedIn)
     const [token, setToken] = useState("")
-    const label = t("entityUi.mcpAccount.yourToken")
+    const placeholder = t("entityUi.mcpAccount.yourToken")
+    const label = heading ?? placeholder
     const value = token.trim()
     return (
         <Field label={label} htmlFor={id} error={error}>
@@ -202,7 +204,7 @@ function YourToken({endpoint, onSignedIn}: {endpoint: MCPEndpoint; onSignedIn?: 
                 id={id}
                 value={token}
                 onChange={setToken}
-                placeholder={label}
+                placeholder={placeholder}
                 aria-invalid={error ? true : undefined}
                 aria-describedby={error ? `${id}-error` : undefined}
                 trailing={

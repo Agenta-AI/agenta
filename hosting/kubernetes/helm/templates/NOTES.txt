@@ -93,10 +93,9 @@ NOTE: networkPolicy.ingressControllerFrom is empty, so the api port {{ include "
 {{- if eq (include "agenta.ingress.enabled" .) "true" }}
 
 NOTE: ingress.enabled=true assumes a cluster-installed Ingress controller.
-The example values default to Traefik v3 with a StripPrefix Middleware
-(see `extraObjects` in the example values file) so /api and /services
-are routed correctly. If you use a different controller, replace the
-class + annotations and provide an equivalent path-rewrite mechanism.
+The default ingress.className is traefik. If you use a different controller,
+set its class and annotations. No path rewrite is needed: the API and services
+accept requests with and without the /api and /services prefixes.
 {{- end }}
 {{- if eq (include "agenta.ingress.enabled" .) "true" }}
 
@@ -155,6 +154,9 @@ Ensure it contains the following keys:
   The admin key comes from a second Secret: {{ $secrets.existingAdminKeySecret }}
   Ensure it contains the key AGENTA_ADMIN_KEY, and no other workload reads it.
 
+  Recommended (a later version of Agenta requires it):
+    - AGENTA_SECRET_TOKEN_KEY
+
   Optional (only if you enabled the corresponding feature):
 {{- if ne (include "agenta.supertokens.enabled" .) "true" }}
     - SUPERTOKENS_API_KEY
@@ -191,6 +193,7 @@ IMPORTANT: Required credentials must be set in your values file:
     authKey: "<your-auth-key>"
     adminKey: "<your-admin-key>"
     maintenanceKey: "<your-maintenance-key>"
+    secretTokenKey: "<your-secret-token-key>"   # recommended, a later version requires it
     cryptKey: "<your-crypt-key>"
     servicesInternalKey: "<your-services-internal-key>"
     runnerToken: "<your-runner-token>"
@@ -203,6 +206,13 @@ Then install with:
     -f hosting/kubernetes/oss/values.oss.example.yaml
 {{- end }}
 {{- $secretAccess := default dict $values.secretAccess }}
+{{- range $component := list "api" "workerStreams" "workerQueues" }}
+{{- if not (has "AGENTA_SECRET_TOKEN_KEY" (default list (get (default dict $secretAccess.keys) $component))) }}
+
+WARNING: secretAccess.keys.{{ $component }} does not list AGENTA_SECRET_TOKEN_KEY, so this workload
+does not get the key. A later version of Agenta requires it. Add the name to the list.
+{{- end }}
+{{- end }}
 {{- if eq (toString $secretAccess.enforce) "false" }}
 
 WARNING: secretAccess.enforce is false. The chart does not stop a render in which

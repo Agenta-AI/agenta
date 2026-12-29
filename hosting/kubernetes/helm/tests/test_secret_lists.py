@@ -50,6 +50,7 @@ EXPECTED: dict[str, set[str]] = {
         "AGENTA_AUTH_KEY",
         "AGENTA_CRYPT_KEY",
         "AGENTA_RUNNER_TOKEN",
+        "AGENTA_SECRET_TOKEN_KEY",
         "AGENTA_SERVICES_INTERNAL_KEY",
         "AGENTA_STORE_ACCESS_KEY",
         "AGENTA_STORE_JWT_PRIVATE_KEY",
@@ -75,6 +76,7 @@ EXPECTED: dict[str, set[str]] = {
         "AGENTA_RUNNER_TOKEN",
         "AGENTA_AUTH_KEY",
         "AGENTA_CRYPT_KEY",
+        "AGENTA_SECRET_TOKEN_KEY",
         "AGENTA_STORE_ACCESS_KEY",
         "AGENTA_STORE_JWT_PRIVATE_KEY",
         "AGENTA_STORE_SECRET_KEY",
@@ -89,6 +91,7 @@ EXPECTED: dict[str, set[str]] = {
         "AGENTA_RUNNER_TOKEN",
         "AGENTA_AUTH_KEY",
         "AGENTA_CRYPT_KEY",
+        "AGENTA_SECRET_TOKEN_KEY",
         "AGENTA_STORE_ACCESS_KEY",
         "AGENTA_STORE_JWT_PRIVATE_KEY",
         "AGENTA_STORE_SECRET_KEY",
@@ -996,8 +999,12 @@ def collect_failures() -> list[str]:
         "inconsistent Secret secret-lists-test-pgauth key POSTGRES_PASSWORD",
         "legacy map changes the bundled database password",
     )
-    # The chart refuses these two keys in the legacy maps (agenta.validatePrivatePort).
-    written -= {"AGENTA_ADMIN_KEY", "AGENTA_MAINTENANCE_KEY"}
+    # The chart refuses these keys in the legacy maps (agenta.validatePrivatePort).
+    written -= {
+        "AGENTA_ADMIN_KEY",
+        "AGENTA_MAINTENANCE_KEY",
+        "AGENTA_SECRET_TOKEN_KEY",
+    }
     probe_values = dict.fromkeys(sorted(written), "placeholder-for-tests-only")
     probe_values["POSTGRES_PASSWORD"] = yaml.safe_load(VALUES.read_text())["postgres"][
         "password"

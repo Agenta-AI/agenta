@@ -76,7 +76,7 @@ Detecting drift requires three capabilities working together: observability, eva
 
 ### Step 1: Instrument Your Application with Tracing
 
-You can’t detect drift if you can’t see what’s happening. The first step is to add [observability](https://agenta.ai/docs/observability/overview) to your LLM application.
+You can’t detect drift if you can’t see what’s happening. The first step is to add [observability](https://agenta.ai/docs/1.0/observability/concepts) to your LLM application.
 
 Tracing captures every interaction: the prompt sent, the model used, the parameters, and the output returned. When you connect traces to specific prompt versions, you create a record that lets you answer the question: “Did outputs change even though the prompt didn’t?”
 
@@ -84,7 +84,7 @@ Agenta’s observability is built on OpenTelemetry, so it integrates with your e
 
 ### Step 2: Run Automated Evaluation on Production Traffic
 
-Tracing tells you what happened. [Evaluation](https://agenta.ai/docs/evaluation/online-evaluation/quick-start) tells you whether what happened was good.
+Tracing tells you what happened. [Evaluation](https://agenta.ai/docs/1.0/evaluation/online-evaluation/quick-start) tells you whether what happened was good.
 
 Set up automated evaluators that score a sample of your production traffic. These can be LLM-as-judge evaluators that check for tone, accuracy, or adherence to format. They can be programmatic checks (regex for required fields, length checks, classification accuracy against labeled data).
 
@@ -119,7 +119,7 @@ Create a set of test cases that represent your application’s most important be
 
 You can build these test sets from production data. Agenta lets you create test sets directly from [production traces](/blog/building-the-data-flywheel-how-to-use-production-data-to-improve-your-llm-application), so your tests reflect real user behavior rather than synthetic examples.
 
-The [evaluation SDK](https://agenta.ai/docs/evaluation/evaluation-from-sdk/quick-start) lets you run these tests programmatically, which means you can integrate drift checks into your CI/CD pipeline.
+The [evaluation SDK](https://agenta.ai/docs/1.0/evaluation/evaluation-from-sdk/quick-start) lets you run these tests programmatically, which means you can integrate drift checks into your CI/CD pipeline.
 
 ### Set Up Monitoring Alerts
 
@@ -135,9 +135,9 @@ Use [prompt management](/blog/the-definitive-guide-to-prompt-management-systems)
 
 Here’s how the pieces fit together:
 
-1. **Add observability.** Instrument your application with Agenta’s Python SDK or OpenTelemetry integration. This captures every trace and links it to your prompt versions. ([Observability docs](https://agenta.ai/docs/observability/overview))
-2. **Set up online evaluation.** Configure evaluators to automatically score a sample of your production traces. Monitor quality in real time without manual review. ([Online evaluation docs](https://agenta.ai/docs/evaluation/online-evaluation/quick-start))
-3. **Build regression tests.** Create test sets from production data and run them with the evaluation SDK before switching model versions. ([Evaluation SDK docs](https://agenta.ai/docs/evaluation/evaluation-from-sdk/quick-start))
+1. **Add observability.** Instrument your application with Agenta’s Python SDK or OpenTelemetry integration. This captures every trace and links it to your prompt versions. ([Observability docs](https://agenta.ai/docs/1.0/observability/concepts))
+2. **Set up online evaluation.** Configure evaluators to automatically score a sample of your production traces. Monitor quality in real time without manual review. ([Online evaluation docs](https://agenta.ai/docs/1.0/evaluation/online-evaluation/quick-start))
+3. **Build regression tests.** Create test sets from production data and run them with the evaluation SDK before switching model versions. ([Evaluation SDK docs](https://agenta.ai/docs/1.0/evaluation/evaluation-from-sdk/quick-start))
 4. **Version your prompts.** Use Agenta’s prompt management to track every change and link each trace to a specific prompt version. ([Prompt versioning guide](/blog/prompt-versioning-guide))
 
 Prompt drift is inevitable when you depend on third-party models. The question isn’t whether it will happen; it’s whether you’ll catch it before your users do.

@@ -181,6 +181,8 @@ These environment variables control the deployment scripts. All have sensible de
 | `AGENTA_CRYPT_KEY` | placeholder | Required encryption key for stored secrets (API refuses to start while unset or `replace-me`) |
 | `AGENTA_SERVICES_INTERNAL_KEY` | placeholder | Proves the Services container is the platform runtime, so a run can read write-only secret values (required; no fallback to `AGENTA_AUTH_KEY`) |
 
+`configure.sh` also creates `AGENTA_SECRET_TOKEN_KEY`, the key for the internal tokens of agent runs, on the API and the two workers. It keeps the value that the API service has. Export your own value to replace it.
+
 The API needs `AGENTA_ADMIN_KEY` and `AGENTA_MAINTENANCE_KEY` to start. They open the routes on [the private port](/self-host/reference/configuration#the-private-port) (`8001`), which only the services of your Railway project reach, at `http://api.railway.internal:8001`. The scheduled jobs call it there. To call an admin route yourself, open a shell in the `api` service with `railway ssh`. The container has `curl` and both keys.
 
 ### Optional Integrations
