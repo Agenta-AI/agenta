@@ -1,6 +1,6 @@
 /**
- * The agent's MCP servers section body: the saved rows. A row opens the server's view; a row that
- * no longer resolves opens the item form, which explains and repairs it. The row bin asks first
+ * The agent's MCP servers section body: the saved rows. A row opens the server's view; a row in
+ * an old format opens the item form, which explains and repairs it. The row bin asks first
  * (F06 f2).
  *
  * It is a component rather than part of the panel so that the project's connection registry is
@@ -102,24 +102,17 @@ export function McpServersSectionBody({
     const openRow = useCallback(
         (_kind: "mcp" | "tool" | "skill", index: number, item: unknown) => {
             const record = (item ?? {}) as Record<string, unknown>
-            const endpoint = endpointForItem(item)
-            const req = requirementFor(item)
             // Two identical entries share every address: then only the index names this one.
             const address = mcpItemRef(item, items)
             const ref = address && findMcpIndex(items, address) >= 0 ? address : null
-            // An expired sign-in opens the server view, whose title offers "Reconnect".
-            if (ref && req?.kind === "mcp_sign_in" && endpoint) {
-                openServer(ref)
-                return
-            }
-            // A missing or turned-off server opens the form, where another one is picked or connected.
-            if (!ref || req || mcpItemNeedsRepair(record, endpoint)) {
+            // The server view signs in again, and sets up a missing or turned-off server.
+            if (!ref || mcpItemNeedsRepair(record)) {
                 openForm(index, item)
                 return
             }
             openServer(ref)
         },
-        [endpointForItem, items, openForm, openServer, requirementFor],
+        [items, openForm, openServer],
     )
 
     // The rows name a server as every other place does, by its connection's name

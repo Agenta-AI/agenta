@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import {createRef} from "react"
 
-import {cleanup, fireEvent, render, screen} from "@testing-library/react"
+import {cleanup, fireEvent, render, screen, waitFor} from "@testing-library/react"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 
 vi.mock("@agenta/shared/utils", () => ({generateId: () => "quote-scroll-test"}))
@@ -66,7 +66,7 @@ describe("quote reply focus preserves the file pane's scroll position", () => {
 
     it.each(["Enter", "button", "Escape", "outside", "send"])(
         "restores focus without scrolling after %s",
-        (action) => {
+        async (action) => {
             const submit = vi.fn()
             const unregister = registerQuoteSubmit(sessionId, submit)
             try {
@@ -81,7 +81,7 @@ describe("quote reply focus preserves the file pane's scroll position", () => {
                         key: action === "Escape" ? "Escape" : "Enter",
                         ctrlKey: action === "send",
                     })
-                expect(screen.queryByRole("dialog")).toBeNull()
+                await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
                 expect(document.activeElement).toBe(root)
                 expect(focus).toHaveBeenCalledWith({preventScroll: true})
                 if (action === "Escape" || action === "outside")

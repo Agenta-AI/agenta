@@ -1,88 +1,87 @@
 {{- /* ================================================================
-   NetworkPolicy for the bundled data stores and the api pods.
+   NetworkPolicies for the pods of the release.
 
    Off by default (`networkPolicy.enabled: false`), because a cluster whose
-   CNI does not implement NetworkPolicy ignores these objects, and a cluster
+   network plugin does not implement NetworkPolicy ignores these objects, and a cluster
    that does implement it may already be governed by policies the operator
    owns.
 
-   When on, the chart renders one policy per bundled data store it deploys:
-   the volatile Redis, the durable Redis and the bundled SeaweedFS. Each
-   policy selects that store's pods and allows ingress only from pods of this
-   release, in the same namespace, on that store's port. Selecting a pod
-   turns off its default allow-everything, so the single allow rule is also
-   the deny for every other source and port. The same switch also renders
-   a policy for the api pods, at the end of this file: the public port from
-   anywhere, the private port only from the cron pods.
+   The table in agenta.networkPolicy.callers (_helpers.tpl) says who calls
+   whom. Every policy here comes from it: a new row gets a policy with no
+   change in this file.
 
-   Policies are additive, so that deny holds only while no other policy
+   Ingress, with `networkPolicy.enabled`. Selecting a pod turns off its
+   default allow-everything, so the allow rules are also the deny for every
+   other source and port:
+
+     * the bundled stores: the callers, plus `extraIngressFrom`;
+     * the runner and SuperTokens: the callers;
+     * the api's private port: the cron pods;
+     * the three ports that the Ingress serves (the api's public port, the
+       services port and the web-mobile port): open to every source until
+       `ingressControllerFrom` names the Ingress controller, because the
+       chart cannot know from which address it connects.
+
+   Egress, with `networkPolicy.egress.enabled`, for the services pods and the
+   runner pods only, because these two can run code that users write.
+
+   Policies are additive, so a deny holds only while no other policy
    selects the same pods. A namespace-wide allow policy still lets its own
-   sources in, and this policy takes nothing away from it. The README says
-   so too, under "Restricting the bundled data stores".
-
-   Egress stays unrestricted: `policyTypes` lists Ingress only. That is not
-   the same as permitting egress. A policy elsewhere that restricts egress
-   for these pods keeps doing so.
+   sources in, and these policies take nothing away from it. The README says
+   so too, under "Restricting connections between the pods".
 
    The bundled PostgreSQL has no policy here, for the same additive reason.
    The Bitnami subchart renders its own NetworkPolicy and that one allows
    every source by default, so a second, narrower policy from this chart
    would not take anything away. Restrict PostgreSQL through the subchart's
-   own values instead; the README section "Restricting the bundled data
-   stores" gives the exact keys.
+   own values instead; the README section gives the exact keys.
    ================================================================ */}}
 {{- $values := include "agenta.values" . | fromYaml -}}
 {{- $networkPolicy := default dict $values.networkPolicy -}}
 {{- if $networkPolicy.enabled }}
-{{- $stores := list -}}
-{{- if eq (include "agenta.redisVolatile.enabled" .) "true" -}}
-{{- $stores = append $stores (dict "component" "redis-volatile" "port" (include "agenta.redisVolatile.port" .)) -}}
-{{- end -}}
-{{- if eq (include "agenta.redisDurable.enabled" .) "true" -}}
-{{- $stores = append $stores (dict "component" "redis-durable" "port" (include "agenta.redisDurable.port" .)) -}}
-{{- end -}}
-{{- if eq (include "agenta.seaweedfs.enabled" .) "true" -}}
-{{- $stores = append $stores (dict "component" "seaweedfs" "port" (include "agenta.seaweedfs.port" .)) -}}
-{{- end -}}
-{{- range $store := $stores }}
+{{- $table := include "agenta.networkPolicy.callers" . | fromYaml -}}
+{{- $controller := default list $networkPolicy.ingressControllerFrom -}}
+{{- /* The api has two rows and one policy, below. */ -}}
+{{- range $target := omit $table "api" "api-private" }}
+{{- $sources := default "" $target.sources }}
+{{- $more := default list (get $networkPolicy $sources) }}
+{{- if or (ne $sources "ingressControllerFrom") $more }}
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: {{ include "agenta.fullname" $ }}-{{ $store.component }}
+  name: {{ include "agenta.fullname" $ }}-{{ $target.component }}
   labels:
     {{- include "agenta.labels" $ | nindent 4 }}
-    app.kubernetes.io/component: {{ $store.component }}
+    app.kubernetes.io/component: {{ $target.component }}
 spec:
   podSelector:
     matchLabels:
       {{- include "agenta.selectorLabels" $ | nindent 6 }}
-      app.kubernetes.io/component: {{ $store.component }}
+      app.kubernetes.io/component: {{ $target.component }}
   policyTypes:
     - Ingress
   ingress:
     - ports:
-        - port: {{ $store.port }}
+        - port: {{ $target.port }}
           protocol: TCP
-      {{- /* A podSelector with no namespaceSelector means "this namespace only".
-             Matching on the instance label alone covers every pod of the release,
-             including the PostgreSQL subchart's, which carry a different
-             app.kubernetes.io/name. */}}
       from:
-        - podSelector:
-            matchLabels:
-              app.kubernetes.io/instance: {{ $.Release.Name }}
-        {{- with $networkPolicy.extraIngressFrom }}
+        {{- range $target.callers }}
+        {{- include "agenta.networkPolicy.peer" (dict "root" $ "component" .) | nindent 8 }}
+        {{- end }}
+        {{- with $more }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
 {{- end }}
-{{- /* The api. The public port stays open to every source: the load balancer, its
-       health checks and the other workloads reach it. The private port, which serves
-       the admin and maintenance routes, takes connections only from the cron pods of
-       this release. `extraIngressFrom` does not apply to it. `kubectl port-forward`
-       does not pass through the pod network, so this policy does not block an
-       operator; the right to port-forward is the gate there. */}}
+{{- end }}
+{{- /* The api. The private port, which serves the admin and maintenance routes, takes
+       connections only from the cron pods of this release; neither `extraIngressFrom` nor
+       `ingressControllerFrom` applies to it. `kubectl port-forward` does not pass through
+       the pod network, so this policy does not block an operator; the right to
+       port-forward is the gate there. */}}
 {{- if eq (include "agenta.api.enabled" .) "true" }}
+{{- $public := get $table "api" }}
+{{- $private := get $table "api-private" }}
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -100,15 +99,69 @@ spec:
     - Ingress
   ingress:
     - ports:
-        - port: {{ include "agenta.api.port" . }}
+        - port: {{ $public.port }}
           protocol: TCP
+      {{- if $controller }}
+      from:
+        {{- range $public.callers }}
+        {{- include "agenta.networkPolicy.peer" (dict "root" $ "component" .) | nindent 8 }}
+        {{- end }}
+        {{- toYaml $controller | nindent 8 }}
+      {{- end }}
     - ports:
-        - port: {{ include "agenta.api.privatePort" . }}
+        - port: {{ $private.port }}
           protocol: TCP
       from:
-        - podSelector:
-            matchLabels:
-              {{- include "agenta.selectorLabels" . | nindent 14 }}
-              app.kubernetes.io/component: cron
+        {{- range $private.callers }}
+        {{- include "agenta.networkPolicy.peer" (dict "root" $ "component" .) | nindent 8 }}
+        {{- end }}
+{{- end }}
+{{- $egress := default dict $networkPolicy.egress }}
+{{- if $egress.enabled }}
+{{- $dnsRules := include "agenta.networkPolicy.defaultDnsRules" . | fromYamlArray }}
+{{- if hasKey $egress "dnsRules" }}
+{{- $dnsRules = $egress.dnsRules }}
+{{- end }}
+{{- $blocked := concat (include "agenta.networkPolicy.defaultBlockedCidrs" . | fromYamlArray) (default list $egress.extraBlockedCidrs) }}
+{{- range $caller := list "services" "runner" }}
+{{- if hasKey $table $caller }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "agenta.fullname" $ }}-{{ $caller }}-egress
+  labels:
+    {{- include "agenta.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $caller }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "agenta.selectorLabels" $ | nindent 6 }}
+      app.kubernetes.io/component: {{ $caller }}
+  policyTypes:
+    - Egress
+  egress:
+    {{- range $target := $table }}
+    {{- if has $caller $target.callers }}
+    - to:
+        {{- include "agenta.networkPolicy.peer" (dict "root" $ "component" $target.component) | nindent 8 }}
+      ports:
+        - port: {{ $target.port }}
+          protocol: TCP
+    {{- end }}
+    {{- end }}
+    {{- with $dnsRules }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              {{- toYaml $blocked | nindent 14 }}
+    {{- with get (default dict $egress.extraRules) $caller }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+{{- end }}
+{{- end }}
 {{- end }}
 {{- end }}

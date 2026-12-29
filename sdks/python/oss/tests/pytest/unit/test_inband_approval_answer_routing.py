@@ -1115,7 +1115,7 @@ async def test_forwarded_approval_without_run_service_stores_no_answer_and_does_
     monkeypatch.setattr(
         routing_module,
         "_default_forward_client_factory",
-        lambda: _ForwardBridgeClient(_forward_handler),
+        lambda _url: _ForwardBridgeClient(_forward_handler),
     )
 
     app = create_app(forward_user_runs=True)
@@ -1225,7 +1225,7 @@ async def test_forwarded_approval_without_run_service_refuses_with_hand_set_meta
     monkeypatch.setattr(
         routing_module,
         "_default_forward_client_factory",
-        lambda: _ForwardBridgeClient(_forward_handler),
+        lambda _url: _ForwardBridgeClient(_forward_handler),
     )
 
     app = create_app(forward_user_runs=True)
@@ -1308,7 +1308,7 @@ async def test_forwarded_approval_bypasses_cache_on_second_request_and_refuses(
     monkeypatch.setattr(
         routing_module,
         "_default_forward_client_factory",
-        lambda: _ForwardBridgeClient(_forward_handler),
+        lambda _url: _ForwardBridgeClient(_forward_handler),
     )
 
     app = create_app(forward_user_runs=True)
@@ -1438,7 +1438,7 @@ async def test_forwarded_final_approval_continuation_preserves_assistant_message
     monkeypatch.setattr(
         routing_module,
         "_default_forward_client_factory",
-        lambda: _ForwardBridgeClient(_api_hop),
+        lambda _url: _ForwardBridgeClient(_api_hop),
     )
 
     original_messages = _vercel_approval_messages(assistant_id="msg-paused-42")
@@ -1585,7 +1585,7 @@ async def test_forwarded_partial_two_gate_approval_sets_inband_answers_recorded_
     monkeypatch.setattr(
         routing_module,
         "_default_forward_client_factory",
-        lambda: _ForwardBridgeClient(_api_hop),
+        lambda _url: _ForwardBridgeClient(_api_hop),
     )
 
     with offline_workflow_runtime(monkeypatch):
@@ -1675,7 +1675,7 @@ async def test_forwarded_approvals_handle_omitted_null_and_populated_meta(
     monkeypatch.setattr(
         routing_module,
         "_default_forward_client_factory",
-        lambda: _ForwardBridgeClient(_forward_handler),
+        lambda _url: _ForwardBridgeClient(_forward_handler),
     )
 
     app = create_app(forward_user_runs=True)
@@ -1772,7 +1772,7 @@ async def test_forwarded_approval_rejection_forwards_continuation_project_and_wo
     monkeypatch.setattr(
         routing_module,
         "_default_forward_client_factory",
-        lambda: _ForwardBridgeClient(_forward_handler),
+        lambda _url: _ForwardBridgeClient(_forward_handler),
     )
 
     app = create_app(forward_user_runs=True)
@@ -1910,7 +1910,7 @@ async def test_forwarded_approval_with_cookie_only_reuses_same_cookie_across_all
     monkeypatch.setattr(
         routing_module,
         "_default_forward_client_factory",
-        lambda: _ForwardBridgeClient(_forward_handler),
+        lambda _url: _ForwardBridgeClient(_forward_handler),
     )
 
     app = create_app(forward_user_runs=True)

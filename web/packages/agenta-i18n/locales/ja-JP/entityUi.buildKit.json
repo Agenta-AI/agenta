@@ -21,6 +21,8 @@
     "testRunDescription": "テストメッセージでこのエージェントを 1 回実行し、結果を報告します。",
     "renameSessionName": "このチャットの名前を変更",
     "renameSessionDescription": "あとで見つけやすいように、このチャットに名前と要約を付けます。",
+    "suggestRepliesName": "返信を提案",
+    "suggestRepliesDescription": "回答の下にワンタップの返信を表示します。タップすると、その返信があなたのメッセージとして送信されます。",
     "renameAgentName": "エージェントの名前を変更",
     "renameAgentDescription": "このエージェントに名前と説明を付けます。",
     "discoverTriggersName": "トリガーを探す",

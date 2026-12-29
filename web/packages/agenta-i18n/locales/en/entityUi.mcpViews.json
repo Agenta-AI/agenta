@@ -1,4 +1,9 @@
 {
     "connectLeaveDescription": "Save your changes to connect the server in this project, or discard them?",
-    "removedState": "This MCP server is no longer in the agent."
+    "removedState": "This MCP server is no longer in the agent.",
+    "fixTitle": "MCP servers",
+    "fixNotSetUp": "Not set up in this project",
+    "fixDidNotConnect": "Did not connect",
+    "fixConnected": "Connected",
+    "fixTryAgain": "Try again"
 }

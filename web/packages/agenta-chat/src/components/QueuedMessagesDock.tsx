@@ -2,8 +2,8 @@
  * The docked message queue — what you have lined up, pinned above the composer.
  *
  * Sibling of `ApprovalDock` / `ElicitationDock` / `ConnectionDock` in form, but not in kind: those
- * are gates the run is blocked on, this is a list the run will drain on its own. It therefore keeps
- * its place ABOVE them, so the gate that actually wants an answer stays nearest the input.
+ * are gates the run is blocked on, this is a list the run will drain on its own. In a
+ * `DockStack` it therefore comes last, so the gate that actually wants an answer stands in front.
  *
  * Two properties are the point:
  *
@@ -14,14 +14,15 @@
  *    loads it into the input; this card only MARKS which row is under edit and offers the way out.
  *    See `useAgentChatQueue.commitEdit` for what the resulting send does.
  */
-import {memo, useEffect, useMemo, useRef, useState, type ReactNode} from "react"
+import {memo, useEffect, useMemo, useRef, useState, type ComponentType} from "react"
 
 import {useT} from "@agenta/i18n"
 import chatQueuedMessagesDockCatalog from "@agenta/i18n/catalogs/chat.queuedMessagesDock"
 import {splitQuotedMessage, truncateQuoteText, type QuotedExcerpt} from "@agenta/shared/quotes"
 import {getCollapseLabel} from "@agenta/ui/components/presentational"
+import {IconTile, SimpleTooltip} from "@agenta/ui/composed"
 import {HeightCollapse} from "@agenta/ui/layout"
-import {Button} from "@agenta/ui/ui"
+import {Button, MenuGlide} from "@agenta/ui/ui"
 import {
     CaretDown,
     File as FileIcon,
@@ -34,14 +35,14 @@ import {
 } from "@phosphor-icons/react"
 import type {FileUIPart} from "ai"
 
-import {isServerInput, type ChildUpdate} from "../assets/childUpdate"
+import {isServerInput} from "../assets/childUpdate"
 import {fileKind, filePartName} from "../assets/files"
 import type {QueuedMessage} from "../hooks/useAgentChatQueue"
-
-import {ChildUpdateNotice} from "./ChildUpdateNotice"
+import {ChildUpdateLine} from "../transcript/ChildUpdateLine"
 
 /** The dock family's surface: the same border, ground and radius as the other dock cards. */
-const CARD_SURFACE = "rounded-lg border border-solid border-border-muted bg-background"
+const CARD_SURFACE =
+    "box-border flex flex-col justify-end overflow-hidden *:shrink-0 rounded-lg border border-solid border-border bg-background"
 
 /** Five rows at the design's 32px row height. Past that the body scrolls; the card does not grow. */
 const BODY_MAX_H = "max-h-40"
@@ -116,23 +117,28 @@ const QuoteTile = ({quotes}: {quotes: QuotedExcerpt[]}) => {
 const Row = ({
     message,
     editing,
+    active,
+    onHover,
     touch,
     onEdit,
     onCancelEdit,
     onRemove,
     onSendNow,
     sendNowBlocked,
-    renderChildSession,
+    SessionLink,
 }: {
     message: QueuedMessage
     editing: boolean
+    /** Under the pointer: the list's one gliding fill rests here (SURF-05, as the menus). */
+    active: boolean
+    onHover: () => void
     touch: boolean
     onEdit?: (message: QueuedMessage) => void
     onCancelEdit?: () => void
     onRemove: (id: string) => void
     onSendNow?: (id: string) => void
     sendNowBlocked: boolean
-    renderChildSession?: (update: ChildUpdate) => ReactNode
+    SessionLink?: ComponentType<{sessionId: string}>
 }) => {
     const t = useT(chatQueuedMessagesDockCatalog)
     // A server input is read-only: remove is its only control (`editable` already hides edit).
@@ -147,16 +153,17 @@ const Row = ({
     const attachmentCount = Math.max(files.length, message.attachmentCount ?? 0)
     return (
         <div
-            className={`group flex min-h-8 flex-wrap items-center gap-1.5 rounded-sm px-2 transition-colors duration-[var(--duration-fast)] motion-reduce:transition-none ${
-                editing ? "bg-secondary" : "hover:bg-accent"
+            data-glide-active={active || undefined}
+            onMouseMove={touch || active ? undefined : onHover}
+            // No hover fill of its own: the list's one gliding fill is the hover (as the menus).
+            className={`ag-menu-row group relative flex min-h-8 flex-wrap items-center gap-1.5 rounded-sm px-2 ${
+                editing ? "bg-secondary" : ""
             }`}
         >
             {childUpdate ? (
-                <ChildUpdateNotice
-                    update={message.childUpdate}
-                    renderChildSession={renderChildSession}
-                    className="flex-1"
-                />
+                <span className="flex min-w-0 flex-1">
+                    <ChildUpdateLine update={message.childUpdate} SessionLink={SessionLink} />
+                </span>
             ) : (
                 <>
                     {files.length > 0 && <Attachments files={files} />}
@@ -192,23 +199,30 @@ const Row = ({
                         : "opacity-0 focus-within:opacity-100 group-hover:opacity-100"
                 }`}
             >
-                {sendNow && message.source === "server" ? (
-                    <Button
-                        size="xs"
-                        variant="ghost"
-                        className="text-muted-foreground"
-                        disabled={editing || sendingThis || sendNowBlocked || !!message.saving}
+                {/* The row being edited shows only Cancel (queued-editing). */}
+                {sendNow && message.source === "server" && !editing ? (
+                    // The span keeps the "why" tooltip reachable on a held button.
+                    <SimpleTooltip
                         title={
                             !sendingThis && sendNowBlocked
                                 ? t("chat.queuedMessagesDock.sendBlocked")
                                 : undefined
                         }
-                        onClick={() => sendNow(message.id)}
                     >
-                        {sendingThis
-                            ? t("chat.queuedMessagesDock.sending")
-                            : t("chat.queuedMessagesDock.sendNow")}
-                    </Button>
+                        <span className="inline-flex">
+                            <Button
+                                size="xs"
+                                variant="ghost"
+                                className="text-muted-foreground"
+                                disabled={sendingThis || sendNowBlocked || !!message.saving}
+                                onClick={() => sendNow(message.id)}
+                            >
+                                {sendingThis
+                                    ? t("chat.queuedMessagesDock.sending")
+                                    : t("chat.queuedMessagesDock.sendNow")}
+                            </Button>
+                        </span>
+                    </SimpleTooltip>
                 ) : null}
                 {editing ? (
                     <Button
@@ -220,40 +234,46 @@ const Row = ({
                         {t("chat.queuedMessagesDock.cancel")}
                     </Button>
                 ) : onEdit && message.editable !== false ? (
-                    <Button
-                        size="icon-xs"
-                        variant="ghost"
-                        aria-label={t("chat.queuedMessagesDock.editQueued")}
-                        className="text-muted-foreground hover:text-foreground"
-                        // A failed edit comes back, not the text it would have replaced.
-                        onClick={() =>
-                            onEdit(
-                                message.unsavedEdit
-                                    ? {
-                                          ...message,
-                                          text: message.unsavedEdit.text,
-                                          fileParts:
-                                              message.unsavedEdit.fileParts ?? message.fileParts,
-                                      }
-                                    : message,
-                            )
-                        }
-                    >
-                        <PencilSimple />
-                    </Button>
+                    <SimpleTooltip title={t("chat.queuedMessagesDock.edit")}>
+                        <Button
+                            size="icon-xs"
+                            variant="ghost"
+                            aria-label={t("chat.queuedMessagesDock.editQueued")}
+                            disabled={!!message.saving}
+                            className="text-muted-foreground hover:text-foreground"
+                            // A failed edit comes back, not the text it would have replaced.
+                            onClick={() =>
+                                onEdit(
+                                    message.unsavedEdit
+                                        ? {
+                                              ...message,
+                                              text: message.unsavedEdit.text,
+                                              fileParts:
+                                                  message.unsavedEdit.fileParts ??
+                                                  message.fileParts,
+                                          }
+                                        : message,
+                                )
+                            }
+                        >
+                            <PencilSimple />
+                        </Button>
+                    </SimpleTooltip>
                 ) : null}
                 {/* A local row has started, unless it is a just-sent one marked removable. */}
-                {(message.removable ?? message.source !== "local") ? (
-                    <Button
-                        size="icon-xs"
-                        variant="ghost"
-                        aria-label={t("chat.queuedMessagesDock.removeQueued")}
-                        disabled={!!message.saving}
-                        className="text-muted-foreground hover:text-foreground"
-                        onClick={() => onRemove(message.id)}
-                    >
-                        <Trash />
-                    </Button>
+                {!editing && (message.removable ?? message.source !== "local") ? (
+                    <SimpleTooltip title={t("chat.queuedMessagesDock.remove")}>
+                        <Button
+                            size="icon-xs"
+                            variant="ghost"
+                            aria-label={t("chat.queuedMessagesDock.removeQueued")}
+                            disabled={!!message.saving}
+                            className="text-muted-foreground hover:text-foreground"
+                            onClick={() => onRemove(message.id)}
+                        >
+                            <Trash />
+                        </Button>
+                    </SimpleTooltip>
                 ) : null}
             </span>
             {message.error ? (
@@ -268,8 +288,6 @@ const Row = ({
 export interface QueuedMessagesDockProps {
     /** Held messages in FIFO order — index 0 is released first. */
     queued: QueuedMessage[]
-    /** The run is parked on the user (HITL), so the queue is held rather than merely waiting. */
-    held?: boolean
     onRemove: (id: string) => void
     onSendNow?: (id: string) => void
     /** A stop is already carrying one message into the next turn, so Send Now waits for it. */
@@ -283,13 +301,12 @@ export interface QueuedMessagesDockProps {
     /** Invisibly extended tap area; the chrome stays identical. */
     touch?: boolean
     /** Names and links the child session of a child update row. Omitted: a plain label shows. */
-    renderChildSession?: (update: ChildUpdate) => ReactNode
+    SessionLink?: ComponentType<{sessionId: string}>
     className?: string
 }
 
 const QueuedMessagesDock = ({
     queued,
-    held = false,
     onRemove,
     onSendNow,
     sendNowBlocked = false,
@@ -297,11 +314,12 @@ const QueuedMessagesDock = ({
     onCancelEdit,
     editingId = null,
     touch = false,
-    renderChildSession,
+    SessionLink,
     className = "",
 }: QueuedMessagesDockProps) => {
     const t = useT(chatQueuedMessagesDockCatalog)
     const [collapsed, setCollapsed] = useState(false)
+    const [hovered, setHovered] = useState<string | null>(null)
     const bodyRef = useRef<HTMLDivElement>(null)
     const countRef = useRef(queued.length)
 
@@ -319,14 +337,16 @@ const QueuedMessagesDock = ({
     const editingMissingRow = !!editingId && !queued.some((message) => message.id === editingId)
 
     return (
-        <div className={`${CARD_SURFACE} ${className}`}>
-            {/* px-3 so the icon starts on the same 13px line as the row text below it and the
-                composer's own text — the card reads as one left edge, not three. */}
-            <div className="flex items-center gap-2 px-3 py-1.5">
-                <Hourglass size={14} className="shrink-0 text-muted-foreground" aria-hidden />
+        <div data-dock-surface className={`${CARD_SURFACE} ${className}`}>
+            {/* The same header as `DockShell`, so the mark and name stay put when docks change. */}
+            <div
+                className={`flex min-h-11 items-center gap-2 px-3 pt-2.5 ${collapsed ? "pb-2.5" : "pb-1.5"}`}
+            >
+                <IconTile aria-hidden>
+                    <Hourglass />
+                </IconTile>
                 <span className="min-w-0 truncate text-label text-foreground">
                     {t("chat.queuedMessagesDock.queuedCount", {count: queued.length})}
-                    {held ? t("chat.queuedMessagesDock.waitsForAnswer") : ""}
                 </span>
                 <span className="flex-1" />
                 {/* Not `CollapseToggleButton`: it carries a tooltip, and a caret in a two-item
@@ -356,20 +376,27 @@ const QueuedMessagesDock = ({
                 motion as the accordion sections and the sibling docks — and it owns aria-hidden
                 + inert while shut, so the rows are unreachable when they are not visible. */}
             <HeightCollapse open={!collapsed} durationMs={200} fade>
-                <div ref={bodyRef} className={`${BODY_MAX_H} overflow-y-auto px-1 pb-1`}>
+                <div
+                    ref={bodyRef}
+                    onMouseLeave={() => setHovered(null)}
+                    className={`${BODY_MAX_H} overflow-y-auto px-1 pb-1`}
+                >
+                    {touch ? null : <MenuGlide rest={false} />}
                     {queued.map((message) => (
                         <Row
                             // The send's id: the server copy takes over the just-sent row in place.
                             key={message.clientId ?? message.id}
                             message={message}
                             editing={message.id === editingId}
+                            active={hovered === (message.clientId ?? message.id)}
+                            onHover={() => setHovered(message.clientId ?? message.id)}
                             touch={touch}
                             onEdit={onEdit}
                             onCancelEdit={onCancelEdit}
                             onRemove={onRemove}
                             onSendNow={onSendNow}
                             sendNowBlocked={sendNowBlocked}
-                            renderChildSession={renderChildSession}
+                            SessionLink={SessionLink}
                         />
                     ))}
                 </div>

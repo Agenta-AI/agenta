@@ -4,5 +4,6 @@
     "add": "Adicionar esta página como contexto",
     "configuration": "Configuração",
     "noAgent": "Nenhum agente",
-    "session": "Sessão: {{name}}"
+    "session": "Sessão: {{name}}",
+    "about": "Sobre <name>{{name}}</name>"
 }

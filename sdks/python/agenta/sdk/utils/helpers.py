@@ -1,7 +1,7 @@
 import os
 import importlib.metadata
 import re
-from typing import Dict, Tuple
+from typing import Dict, Optional, Tuple
 from urllib.parse import urlsplit, urlunsplit
 
 
@@ -48,6 +48,29 @@ def parse_url(url: str) -> str:
         return url
 
     return url
+
+
+_DEFAULT_PORTS = {"http": 80, "https": 443}
+
+
+def url_origin(url: Optional[str]) -> Optional[Tuple[str, str, Optional[int]]]:
+    """``(scheme, host, port)`` of ``url``, with the default port filled in, or ``None`` when
+    it has no host or cannot be read. User info does not count: a caller that must refuse it
+    checks for it."""
+    try:
+        parts = urlsplit(url or "")
+        port = parts.port
+    except ValueError:
+        return None
+    if not parts.hostname:
+        return None
+    scheme = parts.scheme.lower()
+    return scheme, parts.hostname.lower(), port or _DEFAULT_PORTS.get(scheme)
+
+
+def api_internal_url() -> Optional[str]:
+    """``AGENTA_API_INTERNAL_URL``, or ``None`` when it is unset or blank."""
+    return (os.getenv("AGENTA_API_INTERNAL_URL") or "").strip() or None
 
 
 def strip_trailing_api_segment(url: str) -> str:

@@ -15,6 +15,7 @@ export {
     preserveAgentSecretEnvOverride,
     suggestedAgentSecretEnv,
     type AgentSecretRequestSeed,
+    type EnvBindingError,
     type SecretOwner,
 } from "./agentSecretRules"
 
@@ -29,6 +30,8 @@ export {
     type OwnerFieldProps,
 } from "../accounts/OwnerField"
 export {OwnerChip} from "../accounts/OwnerChip"
+export {useAccountChoice} from "../accounts/useAccountChoice"
+export {useItemAccount} from "../accounts/useItemAccount"
 
 export {secretAttachView, type SecretAttachViewParams} from "./views/secretAttachView"
 export {secretFormView, type SecretFormViewParams} from "./views/secretFormView"

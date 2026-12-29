@@ -16,8 +16,10 @@ import { formatDate } from "../lib/blog";
 interface Props {
   post: Post;
   variant?: "featured" | "secondary" | "grid" | "related";
+  // The card holds the page's largest image above the fold: load it first.
+  priority?: boolean;
 }
-const { post, variant = "grid" } = Astro.props;
+const { post, variant = "grid", priority = false } = Astro.props;
 const { title, description, category, date, heroImage } = post.data;
 const href = `/blog/${post.id}`;
 const dateLabel = formatDate(date);
@@ -84,7 +86,8 @@ const yellowPill =
           <img
             src={heroImage}
             alt={title}
-            loading="lazy"
+            loading={priority ? "eager" : "lazy"}
+            fetchpriority={priority ? "high" : undefined}
             decoding="async"
             style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;"
           />

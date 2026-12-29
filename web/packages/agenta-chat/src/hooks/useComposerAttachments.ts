@@ -5,13 +5,17 @@ import {createT} from "@agenta/i18n"
 import chatMessagesCatalog from "@agenta/i18n/catalogs/chat.messages"
 import {projectIdAtom} from "@agenta/shared/state"
 import {generateId} from "@agenta/shared/utils"
+import type {FileUIPart} from "ai"
 import {useAtomValue, useSetAtom} from "jotai"
 
 import {
     type AttachmentRejection,
     DEFAULT_ATTACHMENT_LIMITS,
+    attachmentIdForPart,
     attachmentRefsToParts,
     exceedsAttachmentLimit,
+    filePartName,
+    filePartSize,
     formatBytes,
     validateIncoming,
 } from "../assets"
@@ -30,7 +34,9 @@ import {removeUploadFile, useAttachmentUploads} from "./useAttachmentUploads"
 const tNow = createT(chatMessagesCatalog)
 
 /** A tray row settles as an attachment reference, or as a file saved to the session drive. */
-export type ComposerUploadResponse = SessionAttachmentResponse | SessionDriveFileResponse
+export type ComposerUploadResponse =
+    | {attachment: Omit<SessionAttachmentResponse["attachment"], "created_at">}
+    | SessionDriveFileResponse
 export type ComposerAttachment = UploadFile<ComposerUploadResponse>
 type StagedFile = ComposerAttachment
 
@@ -79,6 +85,32 @@ export const stagedFilesToParts = (files: StagedFile[], sessionId: string) =>
             }),
         sessionId,
     )
+
+/** Puts a message's uploaded files back in the tray. Null when a part names no upload. */
+export const partsToStagedFiles = (parts: readonly FileUIPart[]): StagedFile[] | null => {
+    const files: StagedFile[] = []
+    for (const part of parts) {
+        const id = attachmentIdForPart(part)
+        if (!id) return null
+        const size = filePartSize(part) ?? 0
+        files.push({
+            uid: `att-${id}`,
+            name: filePartName(part),
+            type: part.mediaType,
+            size,
+            status: "done",
+            response: {
+                attachment: {
+                    attachment_id: id,
+                    filename: filePartName(part),
+                    media_type: part.mediaType,
+                    size,
+                },
+            },
+        })
+    }
+    return files
+}
 
 /**
  * What a send carries for these tray rows: the text, with a line for each row saved to the session
@@ -211,28 +243,16 @@ export const useComposerAttachments = ({
     )
     // Upload lifecycle for the tray (progress / error / retry).
     const uploads = useAttachmentUploads(files, setFiles, attachmentUploader)
-    // In-flight `uploadExtraFiles` requests — see there. Aborted on unmount, mirroring the tray's
-    // own teardown in `useAttachmentUploads`.
-    const extraControllers = useRef(new Set<AbortController>())
-    useEffect(() => {
-        const inFlight = extraControllers.current
-        return () => {
-            inFlight.forEach((controller) => controller.abort())
-            inFlight.clear()
-        }
-    }, [])
     // A staged attachment blocks send until its reference exists; without uploads the inline path
     // only needs every entry to be settled.
     const attachmentsSettled = uploadsEnabled
         ? files.every((file) => file.status === "done" && hasUploadResponse(file))
         : files.every((file) => file.status === "done")
 
-    /** Why send is held, for the send button's tooltip. */
-    const uploadBlockReason = files.some((file) => file.status === "error")
-        ? tNow("chat.messages.uploadBlockFailed")
-        : files.some((file) => file.status === "uploading")
-          ? tNow("chat.messages.uploadBlockWaiting")
-          : undefined
+    /** Why send waits on uploads, for the send button's tooltip; a failed file is the composer's. */
+    const uploadBlockReason = files.some((file) => file.status === "uploading")
+        ? tNow("chat.messages.uploadBlockWaiting")
+        : undefined
 
     /** Add files from paste / programmatic sources through the guardrails. */
     const addFiles = (incoming: File[], extraRejections: AttachmentRejection[] = []) => {
@@ -255,58 +275,6 @@ export const useComposerAttachments = ({
 
     // Removing a chip also aborts its in-flight request.
     const removeFile = (uid: string) => removeUploadFile(uid, uploads.abort, setFiles)
-
-    /**
-     * Upload files that never entered the tray (a voice take sent outright) and return their staged
-     * entries. A failure adopts them into the tray so the error is visible and retryable, and
-     * returns null so the caller holds the send.
-     *
-     * These bypass `useAttachmentUploads.run`, so that hook holds no controller for them — this one
-     * does, or an unmount (session close, pane swap) would leave them running with nothing able to
-     * cancel them.
-     *
-     * NOTE: unlike `addFiles`, this path uploads regardless of `uploadsEnabled`, while
-     * `toUploadFile` marks the same entries settled-without-a-response when the flag is off. Which
-     * of the two is right depends on whether a send-time upload is meant to happen during the
-     * inline-only rollout — no host calls this yet, so the behavior is left as-is rather than
-     * guessed at.
-     */
-    const uploadExtraFiles = async (extraFiles: File[]): Promise<StagedFile[] | null> => {
-        const staged = extraFiles.map((file) => toUploadFile(file, uploadsEnabled))
-        const results = await Promise.allSettled(
-            staged.map(async (entry) => {
-                const controller = new AbortController()
-                extraControllers.current.add(controller)
-                try {
-                    const response = await attachmentUploader(entry.originFileObj as File, {
-                        uid: entry.uid,
-                        onProgress: () => undefined,
-                        signal: controller.signal,
-                    })
-                    return {...entry, status: "done" as const, percent: 100, response}
-                } finally {
-                    extraControllers.current.delete(controller)
-                }
-            }),
-        )
-        if (results.every((result) => result.status === "fulfilled")) {
-            return results.map((result) => (result as PromiseFulfilledResult<StagedFile>).value)
-        }
-        const settledEntries = results.map((result, index) =>
-            result.status === "fulfilled"
-                ? result.value
-                : {
-                      ...staged[index],
-                      status: "error" as const,
-                      error:
-                          result.reason instanceof Error
-                              ? result.reason.message
-                              : tNow("chat.messages.uploadFailed"),
-                  },
-        )
-        setFiles((prev) => [...prev, ...settledEntries])
-        return null
-    }
 
     // Native drag-and-drop onto the whole panel. A depth counter ignores dragenter/leave from
     // nested children so the overlay doesn't flicker; only file drags (not text) are handled.
@@ -421,7 +389,6 @@ export const useComposerAttachments = ({
         addFiles,
         removeFile,
         dismissRejection,
-        uploadExtraFiles,
         uploads,
         clearAttachments,
         restoreAttachments,

@@ -2,7 +2,7 @@ import {useT, createT} from "@agenta/i18n"
 import billingPlanSummaryCardCatalog from "@agenta/i18n/catalogs/billing.planSummaryCard"
 import type {BillingPlanOption, BillingSubscription} from "@agenta/settings-ui"
 import {Button} from "@agenta/ui/ui"
-import {Coins} from "@phosphor-icons/react"
+import {Wallet} from "@phosphor-icons/react"
 
 import {formatCredits, formatDate} from "../wallet/walletFormat"
 
@@ -86,7 +86,7 @@ export const PlanSummaryCard = ({
             </div>
             {credits ? (
                 <span className="bg-brand/15 text-brand inline-flex h-control-sm items-center gap-1.5 self-start whitespace-nowrap rounded-md px-2.5 text-label">
-                    <Coins size={14} />
+                    <Wallet size={14} />
                     {credits}
                 </span>
             ) : null}

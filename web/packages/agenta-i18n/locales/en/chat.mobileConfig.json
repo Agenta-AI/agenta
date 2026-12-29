@@ -1,6 +1,3 @@
 {
-    "configuration": "Configuration",
-    "hideConfiguration": "Hide configuration",
-    "loadingConfiguration": "Loading agent configuration",
-    "showConfiguration": "Show configuration"
+    "loadingConfiguration": "Loading agent configuration"
 }

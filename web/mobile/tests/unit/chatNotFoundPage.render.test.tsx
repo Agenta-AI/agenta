@@ -19,6 +19,10 @@ const {agents, blocked} = vi.hoisted(() => ({
 }))
 
 vi.mock("@agenta/chat/model", () => ({
+    IDLE_RUN: {kind: "idle"},
+    isRunOpen: () => false,
+    mergeAssistantRuns: (turns: unknown[]) => turns,
+    deriveRemoteTurnPresentation: () => ({showActivity: false}),
     buildTurnViewModels: () => [],
     createExecutedToolIdentityCache: () => ({}),
     createTurnViewModelCache: () => ({}),
@@ -26,7 +30,11 @@ vi.mock("@agenta/chat/model", () => ({
 }))
 vi.mock("@agenta/entities/session", async () => {
     const {atom} = await import("jotai")
-    return {fetchSessionRecordsAtom: atom(null, async () => undefined), isSessionFresh: () => false}
+    return {
+        fetchSessionRecordsAtom: atom(null, async () => undefined),
+        isSessionFresh: () => false,
+        localSessionsAtom: atom({}),
+    }
 })
 vi.mock("@agenta/shared/state", async () => {
     const {atom} = await import("jotai")
@@ -48,8 +56,16 @@ vi.mock("@/features/nav/AppShell", () => ({
 vi.mock("@/features/sessions/useLivenessPoll", () => ({
     useLivenessPoll: () => ({data: [], isLoading: false}),
 }))
+vi.mock("@agenta/chat/transcript", () => import("../support/transcriptStub"))
+vi.mock("@/features/chat/useChildSessionsView", () => ({
+    useChildSessionsView: () => ({view: null, onMessagesChanged: () => undefined}),
+}))
+vi.mock("@/features/chat/transcriptParts", () => ({TRANSCRIPT_PARTS: {}}))
+vi.mock("@/features/chat/useOpenMcpServers", () => ({useOpenMcpServers: () => undefined}))
 vi.mock("@/features/chat/useLeaveHeldTask", () => ({useLeaveHeldTask: () => undefined}))
-vi.mock("@/features/chat/ApprovalDock", () => ({ApprovalDock: () => null}))
+vi.mock("@agenta/chat/dock", async () =>
+    (await import("./helpers/dockModuleMock")).dockModuleMock(),
+)
 vi.mock("@/features/chat/ReadOnlyComposerNotice", () => ({ReadOnlyComposerNotice: () => null}))
 // The workspace holds the tab strip and the config pane: it renders only for a chat that opens.
 vi.mock("@/features/chat/SessionWorkspace", () => ({
@@ -68,12 +84,9 @@ vi.mock("@/features/chat/SessionWorkspace", () => ({
     ),
 }))
 vi.mock("@/features/chat/states/ChatStates", () => ({
-    ChatEmpty: () => null,
     ChatLoading: () => <div data-testid="loading" />,
 }))
 vi.mock("@/features/chat/states/ChatUnreachable", () => ({ChatUnreachable: () => null}))
-vi.mock("@/features/chat/TranscriptTurns", () => ({TranscriptTurns: () => null}))
-vi.mock("@/features/chat/turnRuns", () => ({mergeAssistantRuns: (turns: unknown[]) => turns}))
 vi.mock("@/features/chat/useAgentEntity", () => ({
     useAgentEntity: (sessionId: string) => {
         const read = agents[sessionId] ?? {entityId: null, agentId: null, resolving: false}
@@ -111,8 +124,8 @@ vi.mock("@/features/chat/useSessionTranscript", () => ({
     useSessionTranscript: () => ({messages: [], state: "empty"}),
 }))
 vi.mock("@/features/chat/useSessionWatch", () => ({useSessionWatch: () => ({connected: false})}))
-vi.mock("@/features/chat/useTranscriptAutoScroll", () => ({
-    useTranscriptAutoScroll: () => ({ref: {current: null}}),
+vi.mock("@/features/chat/useSessionHeader", () => ({
+    useSessionHeader: () => ({data: undefined, isPending: false, isError: false}),
 }))
 vi.mock("@/features/chat/LiveConversation", () => ({
     LiveConversation: ({sessionId}: {sessionId: string}) => (

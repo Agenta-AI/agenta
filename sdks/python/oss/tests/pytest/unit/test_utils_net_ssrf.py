@@ -4,11 +4,11 @@ Mirrors api/oss/src/core/webhooks/utils.py's test suite; pure function, no netwo
 required (literal-IP cases plus a monkeypatched socket.getaddrinfo for hostnames).
 """
 
-import importlib
 import socket
 
 import pytest
 
+from agenta.sdk.litellm.egress import litellm_egress
 from agenta.sdk.utils import net
 
 
@@ -24,7 +24,7 @@ from agenta.sdk.utils import net
     ],
 )
 def test_format_errors_always_rejected(url, monkeypatch):
-    monkeypatch.setattr(net, "_ALLOW_INSECURE", True)
+    monkeypatch.setenv("AGENTA_INSECURE_EGRESS_ALLOWED", "true")
     with pytest.raises(ValueError):
         net.validate_endpoint_url(url)
 
@@ -42,18 +42,18 @@ def test_format_errors_always_rejected(url, monkeypatch):
     ],
 )
 def test_secure_mode_rejects_private_and_insecure_urls(url, monkeypatch):
-    monkeypatch.setattr(net, "_ALLOW_INSECURE", False)
+    monkeypatch.setenv("AGENTA_INSECURE_EGRESS_ALLOWED", "false")
     with pytest.raises(ValueError):
         net.validate_endpoint_url(url)
 
 
 def test_secure_mode_accepts_public_ip(monkeypatch):
-    monkeypatch.setattr(net, "_ALLOW_INSECURE", False)
+    monkeypatch.setenv("AGENTA_INSECURE_EGRESS_ALLOWED", "false")
     assert net.validate_endpoint_url("https://93.184.216.34/v1") == "93.184.216.34"
 
 
 def test_hostname_resolving_to_private_ip_is_rejected(monkeypatch):
-    monkeypatch.setattr(net, "_ALLOW_INSECURE", False)
+    monkeypatch.setenv("AGENTA_INSECURE_EGRESS_ALLOWED", "false")
     monkeypatch.setattr(
         net.socket,
         "getaddrinfo",
@@ -64,7 +64,7 @@ def test_hostname_resolving_to_private_ip_is_rejected(monkeypatch):
 
 
 def test_hostname_resolving_to_public_ip_is_accepted(monkeypatch):
-    monkeypatch.setattr(net, "_ALLOW_INSECURE", False)
+    monkeypatch.setenv("AGENTA_INSECURE_EGRESS_ALLOWED", "false")
     monkeypatch.setattr(
         net.socket,
         "getaddrinfo",
@@ -76,7 +76,7 @@ def test_hostname_resolving_to_public_ip_is_accepted(monkeypatch):
 
 
 def test_unresolvable_hostname_raises(monkeypatch):
-    monkeypatch.setattr(net, "_ALLOW_INSECURE", False)
+    monkeypatch.setenv("AGENTA_INSECURE_EGRESS_ALLOWED", "false")
     monkeypatch.setattr(
         net.socket,
         "getaddrinfo",
@@ -88,7 +88,7 @@ def test_unresolvable_hostname_raises(monkeypatch):
         net.validate_endpoint_url("https://this-does-not-exist.invalid/v1")
 
 
-_ALLOW_INSECURE_ENV_VARS = (
+_EGRESS_ENV_VARS = (
     "AGENTA_INSECURE_EGRESS_ALLOWED",
     "AGENTA_CUSTOM_PROVIDER_ALLOW_INSECURE",
     "AGENTA_WEBHOOKS_ALLOW_INSECURE",
@@ -98,26 +98,14 @@ _ALLOW_INSECURE_ENV_VARS = (
 
 @pytest.fixture
 def resolve_allow_insecure(monkeypatch):
-    """Re-run net's import-time env resolution under `env` and return the resulting flag.
-
-    Clears every recognized var first so the ambient shell cannot leak in; reloads once more
-    on teardown to restore module state for later tests.
-    """
-
     def _resolve(env=None):
-        for name in _ALLOW_INSECURE_ENV_VARS:
+        for name in _EGRESS_ENV_VARS:
             monkeypatch.delenv(name, raising=False)
         for name, value in (env or {}).items():
             monkeypatch.setenv(name, value)
-        importlib.reload(net)
-        return net._ALLOW_INSECURE
+        return net.insecure_egress_allowed()
 
-    try:
-        yield _resolve
-    finally:
-        for name in _ALLOW_INSECURE_ENV_VARS:
-            monkeypatch.delenv(name, raising=False)
-        importlib.reload(net)
+    return _resolve
 
 
 @pytest.mark.allow_insecure_env
@@ -131,11 +119,12 @@ def test_allow_insecure_canonical_env_var(resolve_allow_insecure):
 
 
 @pytest.mark.allow_insecure_env
-def test_allow_insecure_legacy_alias_still_honored(resolve_allow_insecure):
-    assert (
-        resolve_allow_insecure({"AGENTA_CUSTOM_PROVIDER_ALLOW_INSECURE": "true"})
-        is True
-    )
+def test_only_model_calls_honor_custom_provider_alias(resolve_allow_insecure):
+    assert not resolve_allow_insecure({"AGENTA_CUSTOM_PROVIDER_ALLOW_INSECURE": "true"})
+    assert net.custom_provider_egress_allowed()
+    with litellm_egress():
+        assert net.insecure_egress_allowed()
+    assert not net.insecure_egress_allowed()
 
 
 @pytest.mark.allow_insecure_env
@@ -143,3 +132,57 @@ def test_allow_insecure_ignores_ambient_env(resolve_allow_insecure, monkeypatch)
     # The ambient shell may export it (a loaded dev env file); resolution must still start clean.
     monkeypatch.setenv("AGENTA_INSECURE_EGRESS_ALLOWED", "true")
     assert resolve_allow_insecure() is False
+
+
+@pytest.mark.parametrize(
+    "host", ["127.1", "foo.localhost.", "metadata.google.internal."]
+)
+def test_blocked_name_precedes_lookup(host, monkeypatch):
+    monkeypatch.setattr(
+        socket, "getaddrinfo", lambda *_: pytest.fail("unexpected lookup")
+    )
+    with pytest.raises(ValueError, match="URL hostname is not allowed"):
+        net.checked_host_addresses(host)
+
+
+def test_setting_changes_between_calls(monkeypatch):
+    monkeypatch.setenv("AGENTA_INSECURE_EGRESS_ALLOWED", "true")
+    assert net.checked_host_addresses("127.0.0.1") == ["127.0.0.1"]
+    monkeypatch.setenv("AGENTA_INSECURE_EGRESS_ALLOWED", "false")
+    with pytest.raises(ValueError, match="blocked IP"):
+        net.checked_host_addresses("127.0.0.1")
+
+
+@pytest.mark.allow_insecure_env
+def test_first_nonempty_setting_wins(resolve_allow_insecure):
+    settings = {
+        "AGENTA_INSECURE_EGRESS_ALLOWED": "",
+        "AGENTA_CUSTOM_PROVIDER_ALLOW_INSECURE": "false",
+        "AGENTA_WEBHOOKS_ALLOW_INSECURE": "YES",
+        "AGENTA_WEBHOOK_ALLOW_INSECURE": "false",
+    }
+    assert resolve_allow_insecure(settings)
+    assert not net.custom_provider_egress_allowed()
+    settings["AGENTA_CUSTOM_PROVIDER_ALLOW_INSECURE"] = ""
+    assert resolve_allow_insecure(settings)
+    assert net.custom_provider_egress_allowed()
+    settings["AGENTA_INSECURE_EGRESS_ALLOWED"] = "false"
+    settings["AGENTA_CUSTOM_PROVIDER_ALLOW_INSECURE"] = "true"
+    assert not resolve_allow_insecure(settings)
+    assert not net.custom_provider_egress_allowed()
+
+
+@pytest.mark.parametrize(
+    "host, expected",
+    [
+        ("localhost﹒", "localhost"),
+        ("localhost․", "localhost"),
+        ("127.0.0.⒈", "127.0.0.1"),
+        ("bücher.example﹒", "xn--bcher-kva.example"),
+        ("example㏂", "examplea.m"),
+        ("example㏇", "exampleco"),
+        ("example㏘", "examplep.m"),
+    ],
+)
+def test_normalize_host_removes_one_idna_root_dot(host, expected):
+    assert net.normalize_host(host) == expected

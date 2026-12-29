@@ -118,8 +118,10 @@ def check(path, web_mode, command):
                 "_URI" in name and re.search(r"\$\([^)]+\)|\$\{[^}]+\}", value)
             ):
                 errors.add(f"{service}.{name}")
-    for service in (*backend, "cron"):
+    for service in backend:
         require(service, "AGENTA_AUTH_KEY", selected["AGENTA_AUTH_KEY"])
+    for service in ("api", "cron"):
+        require(service, "AGENTA_MAINTENANCE_KEY", selected["AGENTA_MAINTENANCE_KEY"])
     for service in (*backend, "alembic"):
         require(service, "AGENTA_CRYPT_KEY", selected["AGENTA_CRYPT_KEY"])
     require("api", "SUPERTOKENS_API_KEY", selected["SUPERTOKENS_API_KEY"])

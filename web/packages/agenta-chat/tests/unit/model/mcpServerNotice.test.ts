@@ -16,7 +16,6 @@ import {unwrapToolUseError} from "../../../src/assets/toolFormat"
 import {
     isExplainedByMcpNotice,
     mcpServerNotices,
-    mcpServerNoticeCopy,
     mcpToolServerName,
     readMcpServerNotice,
     slugFromMcpTarget,
@@ -44,24 +43,25 @@ const AUTH_NOTICE = {
     },
 }
 
+/** Each person uses their own sign-in, and the person of the run has none. */
+const OWN_SIGN_IN_NOTICE = {
+    serverName: "acme_notion",
+    reasonCode: "handshake_http_error",
+    status: 404,
+    message: "MCP server acme_notion failed to connect: 404",
+    detail: {
+        code: "sign_in_missing",
+        message: "Sign in to Acme Notion to use it. ⟦agenta_code:sign_in_missing⟧",
+        retryable: false,
+        details: {cause: "sign_in_missing", target: "custom/acme-notion"},
+    },
+}
+
 /** A server that is simply down: no refusal body, so no remedy rides it. */
 const UNREACHABLE_NOTICE = {
     serverName: "acme",
     reasonCode: "handshake_unreachable",
     message: "MCP server acme failed to connect: handshake_unreachable",
-}
-
-/** The agent names a server the project has no endpoint for, as the gateway refuses it. */
-const NOT_SET_UP_NOTICE = {
-    serverName: "loops",
-    reasonCode: "handshake_http_error",
-    status: 404,
-    message: "MCP server loops failed to connect: 404",
-    detail: {
-        code: "endpoint_not_found",
-        message: "MCP endpoint not found: custom/loops",
-        retryable: false,
-    },
 }
 
 const noticePart = (data: unknown) =>
@@ -83,21 +83,22 @@ describe("readMcpServerNotice", () => {
         expect(notice?.serverName).toBe("mock-mcp")
         expect(notice?.needsAuthorization).toBe(true)
         expect(notice?.slug).toBe("or85-oauth-8c3491eb")
+        expect(notice?.needsOwnSignIn).toBe(false)
     })
 
-    it("never carries the runner's machine-addressed marker into the stated message", () => {
-        expect(readMcpServerNotice(AUTH_NOTICE)?.statedMessage).toBe(
-            "Authorization required for custom/or85-oauth-8c3491eb",
-        )
+    it("reads a missing own sign-in, with the server its refusal names", () => {
+        expect(readMcpServerNotice(OWN_SIGN_IN_NOTICE)).toEqual({
+            serverName: "acme_notion",
+            slug: "acme-notion",
+            needsAuthorization: true,
+            needsOwnSignIn: true,
+        })
     })
 
     it("keeps a notice that carries no remedy, and offers none", () => {
         const notice = readMcpServerNotice(UNREACHABLE_NOTICE)
         expect(notice?.needsAuthorization).toBe(false)
         expect(notice?.slug).toBeNull()
-        expect(notice?.statedMessage).toBe(
-            "MCP server acme failed to connect: handshake_unreachable",
-        )
     })
 
     it("is not fooled by a payload that is not a notice", () => {
@@ -110,43 +111,6 @@ describe("readMcpServerNotice", () => {
         expect(slugFromMcpTarget("custom/acme")).toBe("acme")
         expect(slugFromMcpTarget("acme")).toBe("acme")
         expect(slugFromMcpTarget(null)).toBeNull()
-    })
-})
-
-describe("mcpServerNoticeCopy", () => {
-    it("says what is wrong and names the connection, in the drawer banner's words", () => {
-        const notice = readMcpServerNotice(AUTH_NOTICE)!
-        expect(mcpServerNoticeCopy(notice)).toEqual({
-            lead: "mock-mcp needs a new sign-in.",
-            detail: "Its tools fail until someone in the project reconnects.",
-        })
-    })
-
-    it("prefers the connection's own display name once the row is resolved", () => {
-        const notice = readMcpServerNotice(AUTH_NOTICE)!
-        expect(mcpServerNoticeCopy(notice, "Acme Notion").lead).toBe(
-            "Acme Notion needs a new sign-in.",
-        )
-        // An absent or blank name falls back rather than rendering an empty subject.
-        expect(mcpServerNoticeCopy(notice, "  ").lead).toBe("mock-mcp needs a new sign-in.")
-    })
-
-    it("says a server the project has no endpoint for is not set up, without the path", () => {
-        const notice = readMcpServerNotice(NOT_SET_UP_NOTICE)!
-        expect(notice).toMatchObject({notSetUp: true, needsAuthorization: false})
-        expect(mcpServerNoticeCopy(notice)).toEqual({
-            lead: "loops isn't set up yet, so its tools were skipped.",
-            detail: null,
-        })
-    })
-
-    it("keeps the run's own sentence, and only it, for a failure it has not classified", () => {
-        const notice = readMcpServerNotice(UNREACHABLE_NOTICE)!
-        expect(mcpServerNoticeCopy(notice)).toEqual({
-            lead: "MCP server acme failed to connect: handshake_unreachable",
-            // The sign-in sentence would be a guess: nothing says a login is what this needs.
-            detail: null,
-        })
     })
 })
 

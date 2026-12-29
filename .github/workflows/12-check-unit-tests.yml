@@ -722,6 +722,9 @@ jobs:
         working-directory: api
         env:
           AGENTA_GATEWAYS_MOCKS_ENABLED: "true"
+          # This API binds one port, so it serves the admin routes there for the tests.
+          AGENTA_TEST_STACK_ENABLED: "true"
+          AGENTA_API_PRIVATE_ROUTES_ON_PUBLIC_PORT_ENABLED: "true"
         run: |
           set -euo pipefail
           nohup .venv/bin/uvicorn entrypoints.routers:app --host 127.0.0.1 --port 8000 \

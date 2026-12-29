@@ -129,6 +129,11 @@ class RunContext(BaseModel):
     parent_run_deadline_at: Optional[int] = Field(
         default=None, strict=True, gt=0, exclude_if=lambda value: value is None
     )
+    # The key id of the calling run's credential. Nothing writes it yet. It is read here
+    # first, because this model refuses unknown keys and a newer pod may write it.
+    parent_run_signing_key_id: Optional[str] = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     origin: RunOrigin
     # api: key id; installation: binding id; schedule/subscription: trigger id;
     # evaluation: evaluation run id; calling_session: the calling session id;

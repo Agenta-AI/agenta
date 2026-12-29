@@ -140,17 +140,17 @@ A dedicated [prompt management](/blog/the-definitive-guide-to-prompt-management-
 
 Here is what these tools bring to the table.
 
-**A playground for experimentation.** Instead of copying prompts between tools, you edit and test in one place. A good [playground](https://agenta.ai/docs/prompt-engineering/playground/using-playground) lets you run prompts against test inputs, compare outputs across models, and iterate without deploying anything.
+**A playground for experimentation.** Instead of copying prompts between tools, you edit and test in one place. A good [playground](https://agenta.ai/docs/1.0/prompt-engineering/playground/using-playground) lets you run prompts against test inputs, compare outputs across models, and iterate without deploying anything.
 
 **Side-by-side comparison.** Not text diffs. Live output comparisons. Change one word, see how the model’s response changes across ten test cases. This is the workflow prompt engineers actually need.
 
-**Environment management.** Deploy a prompt version to staging with one click. Promote it to production when it passes review. Roll back in seconds if something breaks. In Agenta, for example, [environments](https://agenta.ai/docs/prompt-engineering/concepts) (development, staging, production) are first-class concepts. Each points to a specific prompt version, and you can switch between them without touching code.
+**Environment management.** Deploy a prompt version to staging with one click. Promote it to production when it passes review. Roll back in seconds if something breaks. In Agenta, for example, [environments](https://agenta.ai/docs/1.0/prompt-engineering/concepts) (development, staging, production) are first-class concepts. Each points to a specific prompt version, and you can switch between them without touching code.
 
-**Version control built for prompts.** Agenta uses a [Git-like versioning model](https://agenta.ai/docs/prompt-engineering/concepts): variants work like branches, versions work like commits. But the interface is designed for prompts, not code. You get commit history, branching, and rollback without needing to know Git commands.
+**Version control built for prompts.** Agenta uses a [Git-like versioning model](https://agenta.ai/docs/1.0/prompt-engineering/concepts): variants work like branches, versions work like commits. But the interface is designed for prompts, not code. You get commit history, branching, and rollback without needing to know Git commands.
 
 **Role-based access control.** Engineers, product managers, and domain experts each get the access they need. Non-engineers can edit prompts and run tests without opening a terminal.
 
-**Observability.** Traces linked to prompt versions. When something goes wrong in production, you can see exactly which prompt version produced the bad output, what the input was, and how latency and costs compare across versions. That connection between [prompt versions and production traces](https://agenta.ai/docs/observability/overview) is something Git cannot provide.
+**Observability.** Traces linked to prompt versions. When something goes wrong in production, you can see exactly which prompt version produced the bad output, what the input was, and how latency and costs compare across versions. That connection between [prompt versions and production traces](https://agenta.ai/docs/1.0/observability/concepts) is something Git cannot provide.
 
 **Evaluation.** Run your prompt changes against a test set before deploying. Automated scoring, human review, or both. This turns prompt changes from “hope it works” into “we measured it.”
 
@@ -235,14 +235,14 @@ Many teams use both. Git stays as the source of truth for production prompts. Th
 
 This is how the workflow looks in practice:
 
-1. **Author and test in the prompt management tool.** Product managers and engineers collaborate in the [playground](https://agenta.ai/docs/prompt-engineering/playground/using-playground). They try different approaches, compare outputs, and settle on a version.
+1. **Author and test in the prompt management tool.** Product managers and engineers collaborate in the [playground](https://agenta.ai/docs/1.0/prompt-engineering/playground/using-playground). They try different approaches, compare outputs, and settle on a version.
 2. **Deploy to staging from the tool.** The chosen version goes to a staging environment for final testing.
-3. **Sync to Git.** Once approved, the prompt configuration is pushed to Git (through CI/CD webhooks or the [Agenta SDK](https://agenta.ai/docs/prompt-engineering/integrating-prompts/integrating-with-agenta)). This creates the audit trail and keeps the repo in sync.
+3. **Sync to Git.** Once approved, the prompt configuration is pushed to Git (through CI/CD webhooks or the [Agenta SDK](https://agenta.ai/docs/1.0/prompt-engineering/integrating-prompts/integrating-with-agenta)). This creates the audit trail and keeps the repo in sync.
 4. **Production deploy follows your normal pipeline.** Git triggers the deploy, same as any other change.
 
 This gives you the collaboration and speed of a dedicated tool with the governance and auditability of Git. Engineers keep their familiar workflow. Non-engineers get a path to contribute without learning Git.
 
-Agenta supports this hybrid model directly. You can [manage prompts programmatically](https://agenta.ai/docs/prompt-engineering/integrating-prompts/integrating-with-agenta) through the SDK, integrate with your existing CI/CD, and keep Git as your deployment source of truth while using Agenta for everything upstream.
+Agenta supports this hybrid model directly. You can [manage prompts programmatically](https://agenta.ai/docs/1.0/prompt-engineering/integrating-prompts/integrating-with-agenta) through the SDK, integrate with your existing CI/CD, and keep Git as your deployment source of truth while using Agenta for everything upstream.
 
 ## Decision Framework: When to Use What
 
@@ -283,7 +283,7 @@ Here is how to get started:
 1. **Sign up** at [cloud.agenta.ai](https://cloud.agenta.ai) (free tier available) or self-host the open-source version.
 2. **Create your first prompt** in the playground. Try different models and configurations side by side.
 3. **Commit and deploy** a version to your staging environment.
-4. **Integrate with your app** using the [SDK or API](https://agenta.ai/docs/prompt-engineering/integrating-prompts/integrating-with-agenta). Fetch the production prompt at runtime.
+4. **Integrate with your app** using the [SDK or API](https://agenta.ai/docs/1.0/prompt-engineering/integrating-prompts/integrating-with-agenta). Fetch the production prompt at runtime.
 5. **Connect to your CI/CD** pipeline if you want the hybrid Git workflow.
 
 The whole setup takes about 15 minutes. You can explore [open-source prompt management platforms](/blog/top-open-source-prompt-management-platforms) if you want to compare options.
@@ -304,4 +304,4 @@ Not necessarily. Many teams keep Git as the source of truth for production deplo
 
 ### How does Agenta integrate with Git?
 
-Agenta provides an [SDK and API](https://agenta.ai/docs/prompt-engineering/integrating-prompts/integrating-with-agenta) for managing prompts programmatically. Teams use CI/CD webhooks to sync prompt versions between Agenta and Git. You can author and test in Agenta, then push approved versions to your Git repository for deployment through your existing pipeline.
+Agenta provides an [SDK and API](https://agenta.ai/docs/1.0/prompt-engineering/integrating-prompts/integrating-with-agenta) for managing prompts programmatically. Teams use CI/CD webhooks to sync prompt versions between Agenta and Git. You can author and test in Agenta, then push approved versions to your Git repository for deployment through your existing pipeline.

@@ -42,7 +42,7 @@ spec:
     spec:
       enableServiceLinks: false
       {{- include "agenta.imagePullSecrets" . | nindent 6 }}
-      serviceAccountName: {{ include "agenta.serviceAccountName" . }}
+      serviceAccountName: {{ include "agenta.workloadServiceAccountName" (dict "ctx" . "component" "services") }}
       {{- if hasKey $services "terminationGracePeriodSeconds" }}
       terminationGracePeriodSeconds: {{ $services.terminationGracePeriodSeconds }}
       {{- else }}
@@ -52,11 +52,6 @@ spec:
       {{- with $services.podSecurityContext }}
       securityContext:
         {{- toYaml . | nindent 8 }}
-      {{- end }}
-      {{- $init := include "agenta.initContainers" . }}
-      {{- if $init }}
-      initContainers:
-        {{- $init | nindent 8 }}
       {{- end }}
       containers:
         - name: services

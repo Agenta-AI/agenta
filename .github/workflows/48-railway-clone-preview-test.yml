@@ -157,6 +157,9 @@ jobs:
           COMMENT_ID: ${{ inputs.comment_id }}
           IMAGE_TAG: ${{ inputs.patch_tag }}
           AGENTA_AUTH_KEY: ${{ secrets.AGENTA_TEST_OSS_AUTH_KEY }}
+          AGENTA_ADMIN_KEY: ${{ secrets.AGENTA_TEST_OSS_ADMIN_KEY }}
+          # The tests reach the admin routes through the public address of the preview.
+          RAILWAY_PREVIEW_TEST_STACK: "true"
           AGENTA_CRYPT_KEY: ${{ secrets.AGENTA_TEST_OSS_CRYPT_KEY }}
           RAILWAY_TEMPLATE_PROJECT: ${{ vars.RAILWAY_TEMPLATE_PROJECT || 'agenta-oss-clone-spike' }}
           RAILWAY_TEMPLATE_ENV: ${{ vars.RAILWAY_TEMPLATE_ENV || 'pr-template' }}

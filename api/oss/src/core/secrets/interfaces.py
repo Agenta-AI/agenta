@@ -1,10 +1,11 @@
 from abc import ABC, abstractmethod
 from uuid import UUID
-from typing import Callable, List, Optional, Sequence
+from typing import Any, Awaitable, Callable, List, Optional, Sequence
 
 from oss.src.core.secrets.dtos import (
     CachedEffectiveSecrets,
     CreateSecretDTO,
+    EffectiveSecrets,
     SecretOwner,
     UpdateSecretDTO,
     SecretResponseDTO,
@@ -52,6 +53,11 @@ class LLMEndpointRegistrarInterface(ABC):
         raise NotImplementedError
 
 
+# A second write in the transaction of a secret write, called with the open session and the
+# secret id right before the commit. When it raises, neither write is stored.
+AlsoWrite = Callable[[Any, UUID], Awaitable[None]]
+
+
 class SecretsDAOInterface:
     """Storage of the vault, addressed by owner.
 
@@ -74,6 +80,7 @@ class SecretsDAOInterface:
         availability: Optional[SecretAvailability] = None,
         project_ids: Sequence[UUID] = (),
         user_id: Optional[UUID] = None,
+        also_write: Optional[AlsoWrite] = None,
     ) -> SecretResponseDTO:
         """One transaction. With `availability` (an organization connection), the row
         and its selected projects of the same organization; any refusal leaves no row."""
@@ -110,6 +117,7 @@ class SecretsDAOInterface:
             Callable[[SecretResponseDTO, UpdateSecretDTO], Optional[UpdateSecretDTO]]
         ] = None,
         shareable: bool = False,
+        also_write: Optional[AlsoWrite] = None,
     ) -> Optional[SecretResponseDTO]:
         raise NotImplementedError
 
@@ -121,7 +129,9 @@ class SecretsDAOInterface:
         authorize_delete: Optional[Callable[[SecretResponseDTO], None]] = None,
         shareable: bool = False,
     ) -> Optional[SecretResponseDTO]:
-        """The deleted row, or None when the owner holds no such row."""
+        """The deleted row, or None when the owner holds no such row. A row whose value
+        does not open is deleted too, without `authorize_delete`, and comes back with
+        empty `data`."""
         raise NotImplementedError
 
     async def delete_by_owner(self, *, owner: SecretOwner) -> int:
@@ -156,7 +166,16 @@ class SecretsDAOInterface:
     async def load_effective(self, *, project_id: UUID) -> CachedEffectiveSecrets:
         """ONE statement: the project row's organization, the project's rows, and the
         shareable organization rows available to the project. An unknown project
-        answers `organization_id=None` and no rows."""
+        answers `organization_id=None` and no rows. Rows in the old format need a second
+        statement, which decrypts them."""
+        raise NotImplementedError
+
+    async def open_effective(
+        self, *, project_id: UUID, entry: CachedEffectiveSecrets
+    ) -> EffectiveSecrets:
+        """Decrypt an entry for the project of the request, without a statement. Raises
+        `SecretDoesNotOpen` for an entry that belongs elsewhere or that the settings
+        refuse."""
         raise NotImplementedError
 
     async def set_availability(

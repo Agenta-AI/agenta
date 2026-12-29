@@ -15,7 +15,7 @@ Defined in `api/oss/tests/pytest/utils/` and imported via `api/oss/tests/pytest/
 
 | Fixture | Scope | Source | Returns |
 |---------|-------|--------|---------|
-| `ag_env` | session | `AGENTA_API_URL`, `AGENTA_AUTH_KEY` env vars | `{"api_url": str, "auth_key": str}` |
+| `ag_env` | session | `AGENTA_API_URL`, `AGENTA_ADMIN_KEY` env vars | `{"api_url": str, "admin_key": str}` |
 
 Asserts both variables are set. Fails fast if missing.
 
@@ -39,7 +39,7 @@ Asserts both variables are set. Fails fast if missing.
 | `foo_account` | function | Creates a test account per test function (full isolation) |
 
 All three call `create_account(ag_env)` which:
-1. POSTs to `/admin/account` with `Authorization: Access <auth_key>` header
+1. POSTs to `/admin/account` with `Authorization: Access <admin_key>` header
 2. Extracts `credentials` from the first scope in the response
 3. Returns `{"api_url": str, "credentials": str}`
 
@@ -160,7 +160,7 @@ def assert_has_attr(obj, attr_name):
 
 Both API and SDK tests create test accounts programmatically:
 
-- **API tests:** POST to `/admin/account` with `Authorization: Access <AGENTA_AUTH_KEY>`. Returns scoped credentials. Different fixture scopes (class/module/function) control account reuse.
+- **API tests:** POST to `/admin/account` with `Authorization: Access <AGENTA_ADMIN_KEY>`. Returns scoped credentials. Different fixture scopes (class/module/function) control account reuse.
 - **SDK integration tests:** Use `AGENTA_API_KEY` directly. No account creation --- the key is pre-provisioned.
 
 ---

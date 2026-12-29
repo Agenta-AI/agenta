@@ -56,7 +56,7 @@ def marker_row(monkeypatch, tmp_path):
     decides is also a case about the check taking its own row back out.
     """
     monkeypatch.setenv("AGENTA_API_URL", _API)
-    monkeypatch.setenv("AGENTA_AUTH_KEY", "the-key")
+    monkeypatch.setenv("AGENTA_ADMIN_KEY", "the-key")
     monkeypatch.setattr(helper, "tempfile", _TempDir(tmp_path))
     monkeypatch.setattr(helper, "mint_deployment_marker", lambda _api, _key: _MARKER)
     monkeypatch.setattr(
@@ -264,14 +264,14 @@ def test_a_database_the_marker_cannot_be_read_from_is_refused(monkeypatch, marke
 def test_a_suite_that_cannot_name_the_api_under_test_fails(monkeypatch):
     """Identity needs a deployment to ask. Not knowing which one is a failure, not a skip."""
     monkeypatch.delenv("AGENTA_API_URL", raising=False)
-    monkeypatch.setenv("AGENTA_AUTH_KEY", "any-key")
+    monkeypatch.setenv("AGENTA_ADMIN_KEY", "any-key")
 
     with pytest.raises(AssertionError) as refusal:
         helper.api_under_test()
 
     message = str(refusal.value)
     assert "AGENTA_API_URL" in message
-    assert "AGENTA_AUTH_KEY" in message
+    assert "AGENTA_ADMIN_KEY" in message
     assert "any-key" not in message
 
 
@@ -309,7 +309,7 @@ def test_one_marker_is_minted_however_many_workers_ask(monkeypatch, tmp_path):
     """
     minted: list = []
     monkeypatch.setenv("AGENTA_API_URL", _API)
-    monkeypatch.setenv("AGENTA_AUTH_KEY", "the-key")
+    monkeypatch.setenv("AGENTA_ADMIN_KEY", "the-key")
     monkeypatch.setenv("PYTEST_XDIST_TESTRUNUID", "one-run")
     monkeypatch.setattr(helper, "tempfile", _TempDir(tmp_path))
     monkeypatch.setattr(
@@ -479,10 +479,10 @@ def test_an_unreachable_database_fails_every_layer(monkeypatch):
 
 
 def test_the_migration_helper_still_refuses_another_deployment(monkeypatch, marker_row):
-    """`require_core_uri` has one caller left, and it creates a database of its own.
+    """The callers of `require_core_uri` create a database of their own.
 
-    `test_mcp_oauth_grant_rekey_migration` builds a scratch database on whatever server this
-    returns, so the helper keeps its own case rather than riding on the layers', which no
+    `test_mcp_oauth_grant_rekey_migration` and `test_secret_data_keys` build a scratch
+    database on whatever server this returns, so the helper keeps its own case rather than riding on the layers', which no
     longer go through it.
     """
     monkeypatch.setenv("AGENTA_LICENSE", "ee")

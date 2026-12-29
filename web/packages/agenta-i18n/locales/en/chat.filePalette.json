@@ -1,21 +1,10 @@
 {
-    "acrossDrive": "across the volume",
-    "agent": "Agent",
-    "back": "back",
-    "dismiss": "dismiss",
-    "enterSends": "Enter sends the message as written.",
     "files": "Files",
-    "items": "{{count}} items",
-    "listing": "listing…",
-    "navigate": "navigate",
-    "noFiles": "No files in this volume yet",
-    "noMatch": "No file or folder matches “{{query}}”",
-    "open": "open",
-    "openFolder": "open folder",
-    "recentlyTouched": "Recently touched",
-    "reference": "reference",
-    "referenceFolder": "reference folder",
-    "searchingInside": "searching inside <path>{{cwd}}/</path>",
-    "send": "send",
-    "session": "Session"
+    "folder": "Folder",
+    "folderItems_one": "Folder · {{count}} item",
+    "folderItems_other": "Folder · {{count}} items",
+    "insert": "insert",
+    "noFiles": "No files yet. Add one with + or drop it here.",
+    "noMatch": "No file matches “{{query}}”",
+    "recent": "Recent"
 }

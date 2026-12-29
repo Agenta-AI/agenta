@@ -25,8 +25,8 @@ describe("pendingSendsInFlight", () => {
     })
 
     it("ignores refused sends and sends parked in the queue", () => {
-        expect(pendingSendsInFlight([echo({failed: true})])).toBe(false)
+        expect(pendingSendsInFlight([echo({failure: "refused"})])).toBe(false)
         expect(pendingSendsInFlight([echo({parkedInputId: "in1"})])).toBe(false)
-        expect(pendingSendsInFlight([echo({failed: true}), echo({id: "e2"})])).toBe(true)
+        expect(pendingSendsInFlight([echo({failure: "refused"}), echo({id: "e2"})])).toBe(true)
     })
 })

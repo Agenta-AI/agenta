@@ -62,7 +62,8 @@
         "./agent-icon": "./src/icons/agent-icon/index.ts",
         "./phone": "./src/shell/phone/index.ts",
         "./icons": "./src/icons/index.ts",
-        "./layout": "./src/layout/index.ts"
+        "./layout": "./src/layout/index.ts",
+        "./dock": "./src/patterns/dock/index.ts"
     },
     "peerDependencies": {
         "antd": ">=5.0.0",

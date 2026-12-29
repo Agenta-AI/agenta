@@ -12,21 +12,16 @@ os.environ.setdefault("LITELLM_LOCAL_MODEL_COST_MAP", "True")
 
 import pytest  # noqa: E402
 
-# Egress guards resolve their flag once at import time, so a shell that exported
-# AGENTA_INSECURE_EGRESS_ALLOWED (a loaded dev env file) disables them for the whole test
-# process. Pin both secure-by-default; the `allow_insecure_env` marker opts out for the
-# tests that assert the env-var resolution itself.
-_EGRESS_FLAGS = (
-    ("agenta.sdk.utils.net", "_ALLOW_INSECURE"),
-    ("agenta.sdk.engines.running.handlers", "_HOOK_ALLOW_INSECURE"),
-)
-
 
 @pytest.fixture(autouse=True)
 def _secure_egress_by_default(request, monkeypatch):
     if request.node.get_closest_marker("allow_insecure_env"):
         return
-    from importlib import import_module
 
-    for module_name, attr in _EGRESS_FLAGS:
-        monkeypatch.setattr(import_module(module_name), attr, False, raising=False)
+    for alias in (
+        "AGENTA_CUSTOM_PROVIDER_ALLOW_INSECURE",
+        "AGENTA_WEBHOOKS_ALLOW_INSECURE",
+        "AGENTA_WEBHOOK_ALLOW_INSECURE",
+    ):
+        monkeypatch.delenv(alias, raising=False)
+    monkeypatch.setenv("AGENTA_INSECURE_EGRESS_ALLOWED", "false")

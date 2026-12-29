@@ -83,7 +83,7 @@ def _make_response(status_code: int, text: str, url: str = "http://target/hook")
 async def test_test_subscription_permissive_internal_literal_ip_omits_body(
     url, monkeypatch, _configured_crypt_key
 ):
-    monkeypatch.setattr("oss.src.core.webhooks.utils._WEBHOOK_ALLOW_INSECURE", True)
+    monkeypatch.setenv("AGENTA_INSECURE_EGRESS_ALLOWED", "true")
 
     dao = MagicMock()
     dao.create_delivery = AsyncMock()
@@ -122,7 +122,7 @@ async def test_test_subscription_permissive_internal_literal_ip_omits_body(
 async def test_test_subscription_permissive_hostname_resolving_to_internal_ip_omits_body(
     url, resolved_ip, monkeypatch, _configured_crypt_key
 ):
-    monkeypatch.setattr("oss.src.core.webhooks.utils._WEBHOOK_ALLOW_INSECURE", True)
+    monkeypatch.setenv("AGENTA_INSECURE_EGRESS_ALLOWED", "true")
     monkeypatch.setattr(
         "oss.src.core.webhooks.utils.socket.getaddrinfo",
         lambda *a, **kw: [(None, None, None, None, (resolved_ip, 0))],
@@ -154,14 +154,15 @@ async def test_test_subscription_permissive_hostname_resolving_to_internal_ip_om
 async def test_test_subscription_permissive_saved_internal_persists_no_body(
     monkeypatch, _configured_crypt_key
 ):
-    monkeypatch.setattr("oss.src.core.webhooks.utils._WEBHOOK_ALLOW_INSECURE", True)
+    monkeypatch.setenv("AGENTA_INSECURE_EGRESS_ALLOWED", "true")
 
     subscription_id = uuid4()
     secret_id = uuid4()
     dao = MagicMock()
-    dao.fetch_subscription = AsyncMock(
+    dao.fetch_subscription_with_secret = AsyncMock(
         return_value=SimpleNamespace(
             secret_id=secret_id,
+            secret="saved-secret",
             data=WebhookSubscriptionData(
                 url="http://169.254.169.254/latest/meta-data/"
             ),
@@ -170,7 +171,6 @@ async def test_test_subscription_permissive_saved_internal_persists_no_body(
     dao.create_delivery = AsyncMock(side_effect=lambda **kw: kw["delivery"])
 
     service = WebhooksService(webhooks_dao=dao, vault_service=MagicMock())
-    service._resolve_secret = AsyncMock(return_value="saved-secret")  # type: ignore[attr-defined]
 
     subscription = WebhookSubscriptionEdit(
         id=subscription_id,
@@ -196,7 +196,7 @@ async def test_test_subscription_permissive_saved_internal_persists_no_body(
 async def test_test_subscription_permissive_public_target_keeps_body_up_to_2000(
     monkeypatch, _configured_crypt_key
 ):
-    monkeypatch.setattr("oss.src.core.webhooks.utils._WEBHOOK_ALLOW_INSECURE", True)
+    monkeypatch.setenv("AGENTA_INSECURE_EGRESS_ALLOWED", "true")
 
     service = WebhooksService(webhooks_dao=MagicMock(), vault_service=MagicMock())
     subscription = WebhookSubscriptionCreate(
@@ -237,7 +237,7 @@ async def test_test_subscription_permissive_public_target_keeps_body_up_to_2000(
 async def test_test_subscription_strict_internal_target_blocked_no_body(
     url, monkeypatch, _configured_crypt_key
 ):
-    monkeypatch.setattr("oss.src.core.webhooks.utils._WEBHOOK_ALLOW_INSECURE", False)
+    monkeypatch.setenv("AGENTA_INSECURE_EGRESS_ALLOWED", "false")
 
     service = WebhooksService(webhooks_dao=MagicMock(), vault_service=MagicMock())
     subscription = WebhookSubscriptionCreate(
@@ -264,7 +264,7 @@ async def test_test_subscription_strict_internal_target_blocked_no_body(
 async def test_test_subscription_strict_public_target_keeps_body(
     monkeypatch, _configured_crypt_key
 ):
-    monkeypatch.setattr("oss.src.core.webhooks.utils._WEBHOOK_ALLOW_INSECURE", False)
+    monkeypatch.setenv("AGENTA_INSECURE_EGRESS_ALLOWED", "false")
 
     service = WebhooksService(webhooks_dao=MagicMock(), vault_service=MagicMock())
     subscription = WebhookSubscriptionCreate(
@@ -324,7 +324,7 @@ def _delivery_kwargs(*, url: str, dao: MagicMock, retry_count: int = 0) -> dict:
 async def test_deliver_webhook_permissive_internal_literal_ip_omits_body(
     url, monkeypatch, _configured_crypt_key
 ):
-    monkeypatch.setattr("oss.src.core.webhooks.utils._WEBHOOK_ALLOW_INSECURE", True)
+    monkeypatch.setenv("AGENTA_INSECURE_EGRESS_ALLOWED", "true")
 
     dao = MagicMock()
     dao.create_delivery = AsyncMock()
@@ -354,7 +354,7 @@ async def test_deliver_webhook_permissive_internal_literal_ip_omits_body(
 async def test_deliver_webhook_permissive_hostname_resolving_to_internal_ip_omits_body(
     url, resolved_ip, monkeypatch, _configured_crypt_key
 ):
-    monkeypatch.setattr("oss.src.core.webhooks.utils._WEBHOOK_ALLOW_INSECURE", True)
+    monkeypatch.setenv("AGENTA_INSECURE_EGRESS_ALLOWED", "true")
     monkeypatch.setattr(
         "oss.src.core.webhooks.utils.socket.getaddrinfo",
         lambda *a, **kw: [(None, None, None, None, (resolved_ip, 0))],
@@ -385,7 +385,7 @@ async def test_deliver_webhook_permissive_hostname_resolving_to_internal_ip_omit
 async def test_deliver_webhook_permissive_internal_non_2xx_omits_stored_and_logged_body(
     status_code, log_method, expect_raise, monkeypatch, _configured_crypt_key
 ):
-    monkeypatch.setattr("oss.src.core.webhooks.utils._WEBHOOK_ALLOW_INSECURE", True)
+    monkeypatch.setenv("AGENTA_INSECURE_EGRESS_ALLOWED", "true")
 
     url = "http://169.254.169.254/latest/meta-data/"
     dao = MagicMock()
@@ -422,7 +422,7 @@ async def test_deliver_webhook_permissive_internal_non_2xx_omits_stored_and_logg
 async def test_deliver_webhook_permissive_public_target_keeps_body_and_log_preview(
     monkeypatch, _configured_crypt_key
 ):
-    monkeypatch.setattr("oss.src.core.webhooks.utils._WEBHOOK_ALLOW_INSECURE", True)
+    monkeypatch.setenv("AGENTA_INSECURE_EGRESS_ALLOWED", "true")
 
     url = "https://93.184.216.34/hook"
     dao = MagicMock()
@@ -475,7 +475,7 @@ async def test_deliver_webhook_permissive_public_target_keeps_body_and_log_previ
 async def test_deliver_webhook_strict_internal_target_blocked_no_body(
     url, monkeypatch, _configured_crypt_key
 ):
-    monkeypatch.setattr("oss.src.core.webhooks.utils._WEBHOOK_ALLOW_INSECURE", False)
+    monkeypatch.setenv("AGENTA_INSECURE_EGRESS_ALLOWED", "false")
 
     dao = MagicMock()
     dao.create_delivery = AsyncMock()
@@ -496,7 +496,7 @@ async def test_deliver_webhook_strict_internal_target_blocked_no_body(
 async def test_deliver_webhook_strict_public_target_keeps_body(
     monkeypatch, _configured_crypt_key
 ):
-    monkeypatch.setattr("oss.src.core.webhooks.utils._WEBHOOK_ALLOW_INSECURE", False)
+    monkeypatch.setenv("AGENTA_INSECURE_EGRESS_ALLOWED", "false")
 
     url = "https://93.184.216.34/hook"
     dao = MagicMock()

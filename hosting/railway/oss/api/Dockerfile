@@ -15,6 +15,7 @@ ENV SUPERTOKENS_CONNECTION_URI=http://supertokens.railway.internal:3567
 CMD [ \
     "gunicorn", "entrypoints.routers:app", \
     "--bind", "0.0.0.0:8000", \
+    "--bind", "0.0.0.0:8001", \
     "--worker-class", "entrypoints.uvicorn_worker.DrainingUvicornWorker", \
     "--workers", "2", \
     "--worker-connections", "1000", \

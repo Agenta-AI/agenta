@@ -53,24 +53,19 @@ describe("DriveFileCard", () => {
 
     it("shows a linked zip once the drive lists it", () => {
         state.listed.add("launch-kit-1.0.0.zip")
-        render(<DriveFileCard path="launch-kit-1.0.0.zip" listedOnly />)
+        render(<DriveFileCard path="launch-kit-1.0.0.zip" />)
         expect(container.textContent).toContain("launch-kit-1.0.0.zip")
         expect(download("launch-kit-1.0.0.zip")).not.toBeNull()
     })
 
     it("hides a linked file the drive does not hold", () => {
-        render(<DriveFileCard path="missing.zip" listedOnly />)
+        render(<DriveFileCard path="missing.zip" />)
         expect(container.innerHTML).toBe("")
     })
 
     it("does not point a linked nested file at a root file with the same name", () => {
         state.listed.add("foo.zip")
-        render(<DriveFileCard path="dir/foo.zip" listedOnly />)
+        render(<DriveFileCard path="dir/foo.zip" />)
         expect(container.innerHTML).toBe("")
-    })
-
-    it("still shows a written file the listing has not caught up with", () => {
-        render(<DriveFileCard path="notes.md" op="write" />)
-        expect(container.textContent).toContain("notes.md")
     })
 })

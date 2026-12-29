@@ -52,6 +52,7 @@ describe("createEmbedClient", () => {
                             {label: "Deny", token: "row:deny"},
                         ],
                         posted_at: "2026-10-16T00:00:00Z",
+                        interaction_token: "gate-1",
                     },
                     unstarted_turns: 2,
                 }),
@@ -61,7 +62,10 @@ describe("createEmbedClient", () => {
         const read = await client().readConversation("t1")
 
         expect(read.records[0]).toMatchObject({id: "r", sequence: 4, payload: {text: "hi"}})
-        expect(read.choiceTokens).toEqual(["row:approve", "row:deny"])
+        expect(read.choice).toEqual({
+            approvalId: "gate-1",
+            tokens: ["row:approve", "row:deny"],
+        })
         expect(read.unstartedTurns).toBe(2)
     })
 

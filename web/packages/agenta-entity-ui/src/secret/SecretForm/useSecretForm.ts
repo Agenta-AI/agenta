@@ -50,6 +50,8 @@ export interface UseSecretFormOptions {
     ownerKind?: "user"
     /** Called after a successful save with the persisted row. */
     onSaved?: (row: SavedSecret) => void
+    /** No toasts: the host shows the outcome itself (`submit` resolves null, `slugError` names a clash). */
+    silent?: boolean
 }
 
 export interface SecretFormController {
@@ -100,6 +102,7 @@ export function useSecretForm({
     initialDefaultEnvVar,
     ownerKind,
     onSaved,
+    silent = false,
 }: UseSecretFormOptions): SecretFormController {
     // `handleModifyNamedSecret` already refetches the vault query, so no extra `mutate()`.
     const {handleModifyNamedSecret} = useVaultSecret()
@@ -239,10 +242,14 @@ export function useSecretForm({
         setJsonView("grid")
     }
 
+    const notify = {
+        error: (text: string) => void (silent || message.error(text)),
+        success: (text: string) => void (silent || message.success(text)),
+    }
     const submit = async (): Promise<SavedSecret | null> => {
         const trimmedName = name.trim()
         if (!trimmedName) {
-            message.error(t("entityUi.secretForm.nameRequired"))
+            notify.error(t("entityUi.secretForm.nameRequired"))
             return null
         }
         const result = buildSecretContent({
@@ -260,7 +267,7 @@ export function useSecretForm({
             if (format === CustomSecretFormat.Json && jsonView === "json") {
                 setJsonError(result.error)
             } else {
-                message.error(result.error)
+                notify.error(result.error)
             }
             return null
         }
@@ -273,7 +280,7 @@ export function useSecretForm({
                 ? !content.trim()
                 : !content || Object.keys(content).length === 0)
         ) {
-            message.error(t("entityUi.secretForm.contentRequired"))
+            notify.error(t("entityUi.secretForm.contentRequired"))
             return null
         }
 
@@ -298,7 +305,7 @@ export function useSecretForm({
             setKvRows([{key: "", value: ""}])
             setJsonText("{}")
             setReplacementSupplied(false)
-            message.success(t("entityUi.secretForm.saved"))
+            notify.success(t("entityUi.secretForm.saved"))
             const saved: SavedSecret = {
                 id: savedId,
                 name: trimmedName,
@@ -315,7 +322,7 @@ export function useSecretForm({
             if (status === 409 && !isEditing) {
                 setSlugError(extractApiErrorMessage(error))
             } else {
-                message.error(
+                notify.error(
                     status === 409
                         ? extractApiErrorMessage(error)
                         : t("entityUi.secretForm.saveFailed"),

@@ -4,27 +4,35 @@ import json
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, Dict, Optional
-from urllib.parse import urlparse, urlunparse
-from uuid import UUID
+from uuid import NAMESPACE_DNS, UUID, uuid5
 
 import httpx
+from agenta.sdk.utils.net import (
+    EgressRefused,
+    ResolverTimeout,
+    default_egress_allowed,
+    resolve_checked,
+    tenant_client,
+)
 
 from agenta.sdk.utils.resolvers import resolve_target_fields
 
 from agenta.sdk.utils.header_masking import is_public_header
+from oss.src.core.shared.dtos import Status
 from oss.src.core.webhooks.types import (
     EVENT_CONTEXT_FIELDS,
     SUBSCRIPTION_CONTEXT_FIELDS,
     WEBHOOK_TIMEOUT,
     WebhookDelivery,
+    WebhookDeliveryCreate,
     WebhookDeliveryData,
     WebhookEventType,
+    WebhookSubscription,
 )
 from oss.src.core.webhooks.utils import (
     is_internal_ip,
     resolve_validated_webhook_ip,
 )
-from oss.src.utils.crypting import decrypt
 from oss.src.utils.logging import get_module_logger
 
 log = get_module_logger(__name__)
@@ -49,6 +57,61 @@ REDACTED_HEADERS = {
 
 REDACTED_VALUE = "[REDACTED]"
 
+SECRET_NOT_READABLE_ERROR = (
+    "Not sent, because the secret of this webhook could not be opened."
+)
+
+# Deterministic delivery_id: same (event_id, subscription_id) always derives the same id, so a
+# Redis-Streams redelivery re-mints an identical id instead of a fresh one (dedup backstop).
+_DELIVERY_NAMESPACE = uuid5(uuid5(NAMESPACE_DNS, "agenta"), "webhooks.delivery")
+
+
+def make_delivery_id(*, event_id: UUID, subscription_id: UUID) -> UUID:
+    return uuid5(_DELIVERY_NAMESPACE, f"{event_id}:{subscription_id}")
+
+
+def subscription_context(subscription: WebhookSubscription) -> Dict[str, Any]:
+    """The subscription as a delivery payload may use it, without its secret."""
+    return subscription.model_dump(
+        mode="json",
+        exclude_none=True,
+        exclude={"secret", "secret_id"},
+    )
+
+
+def unsent_delivery(
+    *,
+    subscription_id: UUID,
+    event_id: UUID,
+    event_type: str,
+    url: str,
+    error: str,
+    status_message: str = "failed",
+) -> WebhookDeliveryCreate:
+    """The record of a delivery that never left. Code "0": the receiver gave no answer."""
+    return WebhookDeliveryCreate(
+        id=make_delivery_id(event_id=event_id, subscription_id=subscription_id),
+        subscription_id=subscription_id,
+        event_id=event_id,
+        status=Status(code="0", message=status_message),
+        data=WebhookDeliveryData(
+            event_type=_typed_event_type(event_type),
+            url=url,
+            error=error,
+        ),
+    )
+
+
+def _typed_event_type(event_type: str) -> Optional[WebhookEventType]:
+    try:
+        return WebhookEventType(event_type)
+    except ValueError:
+        log.warning(
+            "[WEBHOOKS DELIVERY] Unrecognized event_type %r — storing None in delivery data",
+            event_type,
+        )
+        return None
+
 
 @dataclass
 class PreparedWebhookRequest:
@@ -63,6 +126,10 @@ class PreparedWebhookRequestError(ValueError):
     def __init__(self, message: str, *, data: WebhookDeliveryData):
         super().__init__(message)
         self.data = data
+
+
+class WebhookLookupTimeoutError(PreparedWebhookRequestError):
+    """The host name was not resolved in time. A later try can work."""
 
 
 def _redact_headers(headers: dict[str, str]) -> dict[str, str]:
@@ -97,7 +164,7 @@ def _merge_headers(
     return merged
 
 
-def prepare_webhook_request(
+async def prepare_webhook_request(
     *,
     project_id: UUID,
     delivery_id: UUID,
@@ -109,16 +176,9 @@ def prepare_webhook_request(
     auth_mode: Optional[str],
     event: Dict[str, Any],
     subscription: Dict[str, Any],
-    encrypted_secret: str,
+    signing_secret: str,
 ) -> PreparedWebhookRequest:
-    try:
-        typed_event_type = WebhookEventType(event_type)
-    except ValueError:
-        log.warning(
-            "[WEBHOOKS DELIVERY] Unrecognized event_type %r — storing None in delivery data",
-            event_type,
-        )
-        typed_event_type = None
+    typed_event_type = _typed_event_type(event_type)
 
     context = {
         "event": {k: v for k, v in event.items() if k in EVENT_CONTEXT_FIELDS},
@@ -138,11 +198,14 @@ def prepare_webhook_request(
     )
 
     try:
-        resolved_ip = resolve_validated_webhook_ip(url)
+        resolved_ip = await resolve_checked(lambda: resolve_validated_webhook_ip(url))
+    except ResolverTimeout as exc:
+        raise WebhookLookupTimeoutError(
+            "The address could not be resolved in time.", data=base_data
+        ) from exc
     except ValueError as exc:
         raise PreparedWebhookRequestError(str(exc), data=base_data) from exc
 
-    signing_secret = decrypt(encrypted_secret)
     resolved_auth_mode = auth_mode or "signature"
     payload_json = json.dumps(payload, sort_keys=True, separators=(",", ":"))
     timestamp = str(int(datetime.now(timezone.utc).timestamp()))
@@ -230,6 +293,9 @@ def delivery_error(
 ) -> str:
     """A transport error as a delivery keeps it. When the request carried the stored
     secret, only the error type is kept: transport messages can quote header values."""
+    if isinstance(exc, EgressRefused):
+        # A fixed text, so it quotes no header value.
+        return f"{prefix}{exc}"
     if _sends_secret(prepared.request_headers):
         return f"{prefix}{type(exc).__name__}"
     return f"{prefix}{exc}"
@@ -258,7 +324,8 @@ def format_webhook_response_body(
 ) -> Optional[str]:
     """Return a bounded response body, or None for internal targets and for a request
     that carried the stored secret (the receiver may return it in any form)."""
-    if is_internal_ip(resolved_ip) or _sends_secret(request_headers):
+    peer = response.extensions.get("agenta_peer", resolved_ip)
+    if not peer or is_internal_ip(peer) or _sends_secret(request_headers):
         return None
     return response.text[:2000]
 
@@ -266,33 +333,14 @@ def format_webhook_response_body(
 async def send_webhook_request(
     *,
     url: str,
-    resolved_ip: str,
     payload_json: str,
     headers: dict[str, str],
 ) -> httpx.Response:
-    """POST to the validated IP pinned at prepare-time, not a re-resolved hostname.
-
-    Closes the validate/send TOCTOU: the URL's host is swapped for the literal IP
-    (SNI + Host header keep the original hostname for TLS and routing).
-    """
-    parsed = urlparse(url)
-    host_literal = f"[{resolved_ip}]" if ":" in resolved_ip else resolved_ip
-    pinned_netloc = f"{host_literal}:{parsed.port}" if parsed.port else host_literal
-    pinned_url = urlunparse(parsed._replace(netloc=pinned_netloc))
-
-    # Host header must mirror the original authority: bracket an IPv6 literal and keep an explicit
-    # port (RFC 9110 host grammar), not the bare hostname urlparse returns.
-    hostname = parsed.hostname or ""
-    host_header = f"[{hostname}]" if ":" in hostname else hostname
-    if parsed.port:
-        host_header = f"{host_header}:{parsed.port}"
-
-    request_headers = {**headers, "Host": host_header}
-
-    async with httpx.AsyncClient(timeout=WEBHOOK_TIMEOUT) as client:
+    async with tenant_client(
+        timeout=WEBHOOK_TIMEOUT, policy=default_egress_allowed
+    ) as client:
         return await client.post(
-            pinned_url,
+            url,
             content=payload_json,
-            headers=request_headers,
-            extensions={"sni_hostname": parsed.hostname},
+            headers={k: v for k, v in headers.items() if k.lower() != "host"},
         )

@@ -15,6 +15,178 @@ Agenta follows semantic versioning with new releases every week. Stay updated by
 The multi-organization release flips OSS from invite-only to open signup. If your instance is reachable beyond a trusted network, set `AGENTA_ACCESS_ALLOWED_OWNER_EMAILS` (and optionally `AGENTA_ACCESS_ALLOWED_DOMAINS`) before upgrading. See [Migrate to Multi-Organization OSS](/self-host/upgrade-and-migrate/multi-org-migration).
 :::
 
+## Upgrading past 0.133.9: set the secret token key {#upgrading-secret-token-key}
+
+Agent runs call the API with short-lived internal tokens. Today `AGENTA_AUTH_KEY` signs them. A later version signs them with a key of their own, `AGENTA_SECRET_TOKEN_KEY`.
+
+This release accepts tokens signed with the new key and still signs with `AGENTA_AUTH_KEY`. The new key is optional: an install without it keeps working. Set it now. The next release then finds the key on every container, and runs in progress continue during that upgrade.
+
+1. Create a value:
+
+   ```bash
+   openssl rand -hex 32  # AGENTA_SECRET_TOKEN_KEY
+   ```
+
+   Do not use the value of another key. The API and the workers refuse to start with a reused value, or with fewer than 32 characters.
+2. Give it to the API and the two workers:
+   - **Docker Compose:** add `AGENTA_SECRET_TOKEN_KEY` to your env file, use the Compose files of this release and recreate the containers.
+   - **Helm:** set `agenta.secretTokenKey` and upgrade the release. With `secrets.existingSecret`, add the key `AGENTA_SECRET_TOKEN_KEY` to that Secret and restart the API and the two workers. If you set `secretAccess.keys.api`, `secretAccess.keys.workerStreams` or `secretAccess.keys.workerQueues` yourself, add the name to each of these lists.
+   - **Railway:** `configure.sh` creates the key and keeps it on later runs.
+
+Keep `AGENTA_AUTH_KEY`. It is still required.
+
+## Upgrading past 0.133.9: the API calls the services container inside the network {#upgrading-services-internal-url}
+
+From this release, the API and the workers call the services container at `AGENTA_SERVICES_INTERNAL_URL` (Helm: `agenta.servicesInternalUrl`). Before, they called the public address in `AGENTA_SERVICES_URL`. The Compose files, the Helm chart and the Railway scripts set the new address for you. Browsers and SDK clients still use `AGENTA_SERVICES_URL`.
+
+Check each item that applies to your deployment:
+
+- **Kubernetes with your own network policies.** Before you upgrade, allow the API, `worker-streams` and `worker-queues` pods to reach the services pods. In a cluster that denies connections by default, runs fail until the rule exists. See [the example policy](/self-host/deploy/kubernetes-production#allow-api-to-services).
+- **A services container that this install does not run.** If `AGENTA_SERVICES_URL` points to a services container that you run elsewhere, set `AGENTA_SERVICES_INTERNAL_URL` to the address at which the API reaches it. With Helm, set `agenta.servicesInternalUrl` if `agenta.servicesUrl` points to another deployment and `services.enabled` is still `true`.
+- **Rules on your proxy or ingress.** Blocked routes, rate limits, body size limits, access rules and access logs on the proxy no longer apply to calls from the API and the workers to the services container. They still apply to browsers and SDK clients. Agenta checks permissions as before.
+- **Encryption inside the network.** These calls use plain HTTP between the containers by default, and each one carries a credential for the run. If you must encrypt this traffic, set an `https` internal address that the services container or a proxy in front of it serves, or use a service mesh.
+- **Your own copy of a Compose file.** Add `AGENTA_SERVICES_INTERNAL_URL=${AGENTA_SERVICES_INTERNAL_URL:-http://services:8080}` to the `environment` of `api`, `worker-streams` and `worker-queues`. Without it, they call the public address as before.
+
+To keep the calls on the public address, set `AGENTA_SERVICES_INTERNAL_URL` to the same value as `AGENTA_SERVICES_URL`. With Helm, set `agenta.servicesInternalUrl` to the same value as `agenta.servicesUrl`.
+
+If you set `AGENTA_SERVICES_FORWARD_USER_RUNS=false` only because the API could not open the public services address, you can remove it.
+
+## Upgrading past 0.133.9: calls inside the deployment skip the outbound proxy {#upgrading-direct-internal-calls}
+
+This applies to you if you set `HTTP_PROXY`, `HTTPS_PROXY` or `ALL_PROXY` on the `services` or `api` container or on a worker. Otherwise, you don't need to do anything.
+
+From this release, three kinds of calls connect directly and never use that proxy:
+
+- The calls from the API and the workers to the services container at `AGENTA_SERVICES_INTERNAL_URL`.
+- The calls from services to the API at `AGENTA_API_INTERNAL_URL`.
+- The calls from services, the API and the workers to the runner at `AGENTA_RUNNER_INTERNAL_URL`.
+
+You no longer need to list these three addresses in `NO_PROXY`. Calls to other fixed addresses, such as Daytona, still use your proxy. Calls to an address that a user enters do not. See [the next section](#upgrading-direct-user-addresses).
+
+:::warning Keep SuperTokens in `NO_PROXY`
+The calls from the API to SuperTokens still use your proxy. If the proxy cannot reach SuperTokens, nobody can sign in: the API answers sign-in requests with status `500`. Keep the host name of SuperTokens in `NO_PROXY` on the API: `supertokens` with Docker Compose, `<fullname>-supertokens` with Helm (`agenta-supertokens` for the release `agenta`).
+:::
+
+If a container can reach one of the three addresses only through the proxy, the calls to that address fail after the upgrade:
+
+- **The runner,** for example one outside the cluster that you set with `agentRunner.externalUrl`. Give the containers a direct route to it before you upgrade.
+- **The services container.** Give the API and the workers a direct route to it, or set `AGENTA_SERVICES_INTERNAL_URL` to the same value as `AGENTA_SERVICES_URL`. The API and the workers then call the public address and use your proxy.
+- **The API.** Give services a direct route to it, or set `AGENTA_API_INTERNAL_URL` to the same value as `AGENTA_API_URL` for the `services` container only: in Docker Compose, in the `environment` of `services` in an override file; in Helm, in `services.env`. Services then calls the public address and uses your proxy. Do not use the Compose env file or `agenta.apiInternalUrl` for this, because they also change the address for the runner and the web app.
+
+## Upgrading past 0.133.9: calls to user-entered addresses connect directly {#upgrading-direct-user-addresses}
+
+This applies to you if your deployment can reach the internet only through a proxy, or if its public address uses plain HTTP or is private. Otherwise, you don't need to do anything.
+
+From this release, these calls connect directly and do not use `HTTP_PROXY`, `HTTPS_PROXY` or `ALL_PROXY`:
+
+- Webhook deliveries, and workflows and evaluators that call a URL you enter.
+- Model calls and MCP server calls through the Agenta gateway, and the test of a custom model provider.
+- Single sign-on (OIDC) providers of an organization.
+- Replies to Microsoft Teams and to a channel bridge.
+- Trace export from the runner to any address other than your own Agenta API.
+
+Before you upgrade, allow direct outbound HTTPS connections from the API, the workers, services and the runner to these addresses. If you cannot, stay on your current version.
+
+A host name is refused when one of its addresses is private, also when the others are public. To allow private addresses, see [Agenta egress](/self-host/reference/configuration#agenta-egress).
+
+Check this item if your public address uses plain HTTP or is private:
+
+- **Trace export from the runner.** Set `AGENTA_API_URL` on the runner to your public API address, or allow private addresses with `AGENTA_INSECURE_EGRESS_ALLOWED=true`. Without one of them, the runner does not send its traces. The Helm chart sets `AGENTA_API_URL` for you.
+
+Upgrade the API, the workers, services and the runner together.
+
+## Upgrading past 0.133.9 with Helm: services and the web app call the API inside the cluster {#upgrading-helm-api-internal-url}
+
+This applies to Helm installs that do not set `agenta.apiInternalUrl`. Docker Compose works this way already.
+
+The services pod and the web pod used to call the API at its public address, through your Ingress. The chart now sets `AGENTA_API_INTERNAL_URL` to the API Service, `http://<fullname>-api:<api port>`, so these calls stay inside the cluster. The runner used the API Service before and still does.
+
+The services pod keeps the public address when you set the runner's address yourself (`agentRunner.externalUrl`, or `AGENTA_RUNNER_INTERNAL_URL` in `services.env` or `services.extraEnv`) and when the chart's runner is off. It also keeps the public address when you set `AGENTA_API_INTERNAL_URL` for the runner pod in `agentRunner.env` or `agentRunner.extraEnv`. No pod gets the default when `api.enabled` is `false`.
+
+Check these points before you upgrade:
+
+- **Your own network policies.** Allow the services pods and the web pods to reach the API pods on the port of the API Service. In a cluster that denies connections between pods by default, their calls fail until the rule exists.
+- **Rules on the public API route.** A rule on your Ingress or load balancer, such as a rate limit, no longer applies to calls from these two pods.
+- **Encryption between pods.** These calls use plain HTTP and carry credentials, as in Docker Compose. If traffic between your pods must be encrypted, set `agenta.apiInternalUrl` to an `https` address or use a service mesh.
+- **`AGENTA_ACCESS_TRUSTED_PROXY_HOPS`.** A run that a user starts goes to services, and services sends it to the API. The request used to pass your Ingress twice and now passes it once. Set the value to the number of proxies in front of the API. If you raised it to count the second pass, lower it again.
+- **`AGENTA_ACCESS_TRUST_CLOUDFLARE_IP`.** This setting needs Cloudflare in front of every request to the API. A run that a user starts now goes from services to the API inside the cluster. If the setting is `true`, put your public services address behind Cloudflare too, or turn the setting off.
+- **An API from another deployment.** If `agenta.apiUrl` points to an API that this release does not run, and `api.enabled` is `true`, set `agenta.apiInternalUrl` to the address of that API.
+
+To keep a pod on the public address, set the variable for that pod to the same value as `agenta.apiUrl`:
+
+```yaml
+services:
+  env:
+    AGENTA_API_INTERNAL_URL: "https://agenta.example.com/api"
+webMobile:
+  env:
+    AGENTA_API_INTERNAL_URL: "https://agenta.example.com/api"
+```
+
+Do not use `agenta.apiInternalUrl` for this, because it also moves the runner to the public address. A value in `envFrom` has no effect, because Kubernetes uses the chart's entry first.
+
+## Data keys for stored secrets {#upgrading-data-keys}
+
+Agenta can encrypt the stored secrets of each organization with a data key of its own. The upgrade to the first version with this feature needs no action and changes no stored secret. To use data keys, or to protect them with Google Cloud KMS, see [Encryption of stored secrets](/self-host/reference/configuration#stored-secrets).
+
+### Go back to a version without data keys {#downgrading-data-keys}
+
+An older version cannot read the secrets that have a data key. Restore the old format before you install the older version:
+
+1. [Run the command](/self-host/deploy/encrypt-secrets-with-kms#run-the-command) `status`. If it shows `Data keys: 0` and you do not use KMS, continue with step 4.
+2. If you use KMS, follow [Stop using KMS](/self-host/deploy/encrypt-secrets-with-kms#stop).
+3. Run `restore-old-format`, and then `status` again. It must show `Data keys: 0`.
+4. Set `ALEMBIC_AUTO_MIGRATIONS=false` in your env file (Helm: `alembic.autoMigrations: false`), and install the older version. Its migration job does not know the newer database schema and would fail. The schema can stay, because the older version ignores it.
+5. Remove the setting when you upgrade again.
+
+## Upgrading past 0.133.9 with Helm: network policies between the pods {#upgrading-helm-network-policies}
+
+This applies to Helm installs. The services pod no longer waits for PostgreSQL and Redis before it starts, because it does not use them. If `networkPolicy.enabled` is off, which is the default, no policy changes. Two checks stop the render with the policies off too: the check of the entries in `networkPolicy.extraIngressFrom`, described below, and the check that `api.port` and `api.privatePort` differ. The second one now also finds equal ports in different notations, such as `"8001 "` with a space at the end.
+
+If you set `networkPolicy.enabled: true`, the chart now admits only the pods that call each target, and it covers more pods. Before, every pod of the release could connect to the bundled stores, and no policy selected the runner or SuperTokens. Check these points before you upgrade:
+
+- **Your own pods that use a bundled store.** `services`, `cron`, `web-mobile`, `supertokens` and `spare-capacity` lose the bundled Redis instances and the bundled SeaweedFS. The runner loses both Redis instances. None of them uses what it loses. A pod that you added with the release's instance label, for example through `extraObjects`, loses the stores too. Add it to `networkPolicy.extraIngressFrom`.
+- **Entries in `networkPolicy.extraIngressFrom`.** The chart now refuses to render an empty entry. It also refuses a misspelled selector key, an empty `matchLabels` or `matchExpressions`, and `matchLabels` without a value, because Kubernetes can read them as "every pod". To admit every pod, write an empty selector: `podSelector: {}`. A blank entry in the `values` of `matchExpressions` is refused as well.
+- **Address ranges in `networkPolicy.extraIngressFrom`.** The chart now refuses the prefix `/0` on any address but `0.0.0.0/0` and `::/0`, IPv4 in dotted notation inside an IPv6 address, and ranges that start with `::ffff:`. Kubernetes can read each of these as every address. An IPv4 range needs its plain notation: `10.0.0.0/8`, not `10/8` or `010.0.0.0/8`. The chart does not check how wide any other range is, so write the narrowest range that covers the source.
+- **Port values.** With `networkPolicy.enabled`, the chart now refuses a port value of a component that is blank or not a number from 1 to 65535. Kubernetes reads a policy port without a value as every port.
+- **Your own tools that call the runner or SuperTokens.** Only the pods of the release that call them can connect now. If another release uses this runner through `agentRunner.externalUrl`, every agent run of that release fails until you add a NetworkPolicy that admits its `services`, `api` and `worker-queues` pods to the runner pods.
+- **Your own policies for the same pods.** Policies are additive. If you already have a narrower policy for the runner or SuperTokens pods, the result is the union of your policy and the chart's. Compare the two before you upgrade.
+- **Health checks.** Kubernetes checks the health of the runner and SuperTokens from the node. The common network plugins admit traffic from the node to its own pods whatever the policies say. The chart already relied on this for the API and the stores.
+
+During the upgrade, a services pod of the old version that Kubernetes has to create again can stay in `Init` until the rollout replaces it, because it still waits for the stores and the new policies refuse it. The other old pods keep serving until the new ones are ready.
+
+Two new values, `networkPolicy.ingressControllerFrom` and `networkPolicy.egress.enabled`, are off until you set them. See [Restrict connections between the pods](/self-host/deploy/kubernetes-production#lock-down-the-bundled-data-stores).
+
+## Upgrading past 0.133.9 with Helm: more memory for the bundled PostgreSQL {#upgrading-helm-postgresql-memory}
+
+This applies to Helm installs that use the bundled PostgreSQL. The chart used to limit it to 192Mi of memory, and Kubernetes could stop the database for lack of memory. The new default is the preset `small`:
+
+| | CPU request | CPU limit | Memory request | Memory limit |
+|---|---|---|---|---|
+| Before (`nano`) | 100m | 150m | 128Mi | 192Mi |
+| Now (`small`) | 500m | 750m | 512Mi | 768Mi |
+
+- **The database restarts once.** The upgrade replaces the PostgreSQL pod, and requests fail until the new pod is ready. The volume and the data stay as they are.
+- **Your node needs room.** The pod needs 400m CPU and 384Mi of memory more than before. If no node that can mount the volume has that much free, the new pod stays `Pending` and the database stays down. Check the free capacity first, or set `postgresql.primary.resources` to values that fit. If the pod is already `Pending`, set smaller values, run the upgrade again, and then delete the pod `<release>-postgresql-0`. Kubernetes does not replace a `Pending` pod by itself. The volume stays.
+- **Your own settings stay.** If you set `postgresql.primary.resources`, or a `postgresql.primary.resourcesPreset` of your own, nothing changes and the database does not restart for this reason.
+- **`helm upgrade --reuse-values` and `hosting/kubernetes/run.sh` keep the old limit.** Both reuse the defaults of the installed chart. Add the new preset to your values file:
+
+```yaml
+postgresql:
+  primary:
+    resourcesPreset: small
+```
+
+## Upgrading past 0.133.9: the scheduled jobs use the private port {#upgrading-scheduled-jobs-private-port}
+
+The scheduled jobs now call the API on [the private port](/self-host/reference/configuration#the-private-port) with `AGENTA_MAINTENANCE_KEY`. The cron container no longer gets `AGENTA_AUTH_KEY`. Upgrade the API and cron together. If you upgrade from 0.133.8 or older, create the two keys first, as the next section describes.
+
+- **Docker Compose:** use the Compose files of the new release. They give the cron container the key and the address. If you keep your own copy, start the API with the second `--bind`, and set `AGENTA_MAINTENANCE_KEY` and `AGENTA_API_PRIVATE_URL` (`http://api:8001`) on `cron` in place of `AGENTA_AUTH_KEY`.
+- **Helm:** if you set `secretAccess.keys.cron` yourself, replace `AGENTA_AUTH_KEY` with `AGENTA_MAINTENANCE_KEY` in it. Until you do, the render fails with `secretAccess.keys.cron must list AGENTA_MAINTENANCE_KEY`. The jobs no longer read `AGENTA_API_INTERNAL_URL`: if you set it in `cron.env` or `cron.extraEnv`, remove it. If the jobs call an API outside the release, set `cron.env.AGENTA_API_PRIVATE_URL` to its private port. If the release has no API (`api.enabled=false`) and needs no scheduled jobs, set `cron.enabled=false`. Until you do one of these, the render fails with a message that names the setting. If you have your own network policies, allow the cron pods to reach the API pods on port `8001`. The policies of the chart already allow it.
+- **Railway:** run the upgrade script. It starts the API with the private port, gives the `cron` service the key and the address, and removes the other Agenta settings from `cron`. A setting that Agenta does not know stays, and the script prints its name. The jobs do not need it: if it is a key or a password, remove it from `cron`.
+
+**Move your own scripts now.** The public port still serves the `/admin/` routes with `AGENTA_AUTH_KEY` in this release. A later release removes them there. Every script that calls a path under `/admin/` must call the private port. Use `AGENTA_ADMIN_KEY` for the account and billing routes. Use `AGENTA_MAINTENANCE_KEY` for the routes that the scheduled jobs call, for example to refresh the trigger schedules. Neither key opens the routes of the other. See the [Platform Administration API](/administration/access-control/platform-administration-api) for examples.
+
 ## Upgrading past 0.133.8: the private port and its two keys {#upgrading-private-port-keys}
 
 From this release, the API serves its admin and maintenance routes on a second port, the private port (`8001`). It needs two new keys, and it does not start without them:
@@ -22,7 +194,7 @@ From this release, the API serves its admin and maintenance routes on a second p
 - `AGENTA_ADMIN_KEY` opens the admin routes (accounts and billing) on the private port.
 - `AGENTA_MAINTENANCE_KEY` opens the routes that the scheduled jobs call, on the private port.
 
-The public port still serves the same routes with the same key in this release: the scheduled jobs and your scripts still call `/admin/` there with `AGENTA_AUTH_KEY`. A later release moves the scheduled jobs to the private port, and the release after that removes the admin routes from the public port and retires `AGENTA_AUTH_KEY`. Move your own admin scripts to the private port and `AGENTA_ADMIN_KEY` before then. See [the private port](/self-host/reference/configuration#the-private-port).
+The public port still serves the same routes to a caller that sends `AGENTA_AUTH_KEY`. A later release removes them there. Move your own admin scripts to the private port and `AGENTA_ADMIN_KEY` before then. See [the private port](/self-host/reference/configuration#the-private-port).
 
 Before you upgrade, create one new value for each key:
 
@@ -38,7 +210,7 @@ One admin request check is stricter, on both ports. The API refuses a `null` wit
 ### Docker Compose {#upgrading-private-port-keys-docker-compose}
 
 1. Add both keys to your env file (`.env.oss.gh` or `.env.ee.gh`).
-2. Use the Compose file of the new release. It starts the API with a second `--bind` for the private port, and gives both keys to the `api` container only. If you keep your own copy of the Compose file, copy these changes from the new file.
+2. Use the Compose file of the new release. It starts the API with a second `--bind` for the private port, gives both keys to the `api` container, and gives `AGENTA_MAINTENANCE_KEY` to the `cron` container. If you keep your own copy of the Compose file, copy these changes from the new file.
 3. Recreate the containers as in [Standard Upgrade Process](#standard-upgrade-process) below.
 
 The private port is not published on the host, and no proxy routes to it.
@@ -51,13 +223,13 @@ If your own setup already serves the public API on port `8001`, set `AGENTA_API_
 2. If you use `secrets.existingSecret`, add the key `AGENTA_MAINTENANCE_KEY` to that Secret. Create a second Secret with the key `AGENTA_ADMIN_KEY` only, and set `secrets.existingAdminKeySecret` to its name. The chart refuses to render without it. With the bundled PostgreSQL, also set `postgresql.auth.usePasswordFiles=false`. By default its pod mounts every key of the shared Secret as files; with this setting it reads only `POSTGRES_PASSWORD`. Changing the setting restarts the PostgreSQL pod.
 3. Upgrade the release. The chart adds the Service `<fullname>-api-private`, which the Ingress never names. `<fullname>` is the release name when it contains `agenta`, and `<release>-agenta` when it does not.
 
-If you use `secrets.existingSecret` or `secrets.existingAdminKeySecret`, restart the API pods after you rotate either key because the chart cannot read the contents of the Secret.
+If you use `secrets.existingSecret` or `secrets.existingAdminKeySecret`, restart the API pods after you rotate either key, and the cron pod after you rotate `AGENTA_MAINTENANCE_KEY`. The chart cannot read the contents of the Secret, so it does not restart them.
 
 See [Deploy to Kubernetes](/self-host/deploy/deploy-to-kubernetes#the-private-port) for the NetworkPolicy and for how to reach the private port.
 
 ### Railway {#upgrading-private-port-keys-railway}
 
-`configure.sh` creates both keys on the `api` service when the environment has none, and keeps the values it finds. Railway installs start the API with one port in this release, so the admin routes stay where they are.
+`configure.sh` creates both keys on the `api` service when the environment has none, and keeps the values it finds. It starts the API with the private port, and gives `AGENTA_MAINTENANCE_KEY` and the address of that port to the `cron` service.
 
 ## Upgrading past 0.133.8: the outbound address guard is on by default {#upgrading-outbound-address-guard}
 
@@ -124,7 +296,7 @@ reads, and takes their values from the file you pass with `--env-file`. Pass `--
 commands in these guides do. A container gets a platform Secret key (the keys the Helm chart keeps
 in its Secret) or a connection string only when the key is on its workload's list
 (`secretAccess.keys` in the Helm chart's `values.yaml`). For example, `cron` gets
-`AGENTA_AUTH_KEY`, the internal API address and the heartbeat file path, and no other setting of the API image,
+`AGENTA_MAINTENANCE_KEY`, the private API address and the heartbeat file path, and no other setting of the API image,
 `api` gets no model provider key, and `web-mobile` gets neither `AGENTA_AUTH_KEY` nor
 `AGENTA_CRYPT_KEY`. Other settings that the API image
 reads, including other credentials such as Stripe, Slack or Telegram settings, still reach `api`,
@@ -157,8 +329,8 @@ services:
             - NO_PROXY
 ```
 
-Known limit: while `HTTPS_PROXY` is set on the `api` container, model calls to OpenAI fail with
-`upstream request failed`. Version 0.133.8 has the same limit.
+Model calls through the Agenta gateway and calls to an address that a user enters do not use this
+proxy. See [Upgrading past 0.133.9](#upgrading-direct-user-addresses).
 
 If you use the bundled file store, the API starts only when `AGENTA_STORE_ACCESS_KEY`,
 `AGENTA_STORE_SECRET_KEY`, `AGENTA_STORE_SIGNING_KEY`, and `AGENTA_STORE_JWT_PRIVATE_KEY` have your
@@ -189,23 +361,89 @@ If either key is unset, blank, or `replace-me`, follow these steps before you up
 2. Generate a new value with `openssl rand -hex 32` for each key that is unset, blank, or `replace-me`. Keep a key that already has your own value.
 3. If `AGENTA_CRYPT_KEY` changes, re-encrypt the stored secrets and clear the cached entries that use the old key. Skip this step when only `AGENTA_AUTH_KEY` changes.
    1. Stop the API and cron containers. Wait until the workers finish the pending webhook deliveries, because queued deliveries are encrypted with the old key and fail after the change. Then stop the workers and the services containers.
-   2. Run the following in `psql` against the core database. If you never set `AGENTA_CRYPT_KEY` or left it empty, the old key is `replace-me`. If it held only spaces, use that exact value as the old key.
+   2. Save this script as `change-crypt-key.sh`. It needs `psql` 16 or newer, and the one in the bundled database container of Docker Compose is new enough.
 
-      ```sql
+      ```bash
+      #!/usr/bin/env bash
+      # Encrypt the stored secrets with a new AGENTA_CRYPT_KEY, in one transaction.
+      set -euo pipefail
+
+      # The psql of the core database. Run the script from the repository root.
+      PSQL=(docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml
+        --env-file hosting/docker-compose/oss/.env.oss.gh
+        exec -T postgres psql -U username -d agenta_oss_core)
+
+      IFS= read -rsp 'Old key: ' old && echo
+      IFS= read -rsp 'New key: ' new && echo
+      IFS= read -rsp 'New key again: ' again && echo
+      [ -n "$old" ] && [ -n "$new" ] || { echo "A key is empty. Nothing was changed."; exit 1; }
+      [ "$new" = "$again" ] || { echo "The new keys differ. Nothing was changed."; exit 1; }
+
+      output=$({
+        printf '\\set old_key %s\n' "$(printf '%s' "$old" | base64 | tr -d '\n')"
+        printf '\\set new_key %s\n' "$(printf '%s' "$new" | base64 | tr -d '\n')"
+        cat <<'SQL'
       \set ON_ERROR_STOP on
-      \set old_key 'replace-me'
-      \set new_key '<NEW_AGENTA_CRYPT_KEY>'
       BEGIN;
+      SET LOCAL lock_timeout = '10s';
+      -- Keep the keys out of the server log, or stop.
+      SET LOCAL debug_print_parse = off;
+      SET LOCAL debug_print_rewritten = off;
+      SET LOCAL debug_print_plan = off;
+      SET LOCAL log_parameter_max_length_on_error = 0;
+      DO $$
+      BEGIN
+        PERFORM set_config('auto_explain.log_min_duration', '-1', true);
+        PERFORM set_config('pgaudit.log_parameter', 'off', true);
+        PERFORM set_config('log_parameter_max_length', '0', true);
+      EXCEPTION WHEN insufficient_privilege THEN
+        IF coalesce(nullif(current_setting('auto_explain.log_min_duration', true), ''), '-1') <> '-1'
+           OR coalesce(nullif(current_setting('pgaudit.log_parameter', true), ''), 'off') <> 'off'
+           OR (current_setting('log_parameter_max_length') <> '0'
+               AND (current_setting('log_statement') NOT IN ('none', 'ddl')
+                    OR current_setting('log_min_duration_statement') <> '-1'
+                    OR current_setting('log_min_duration_sample') <> '-1'
+                    OR current_setting('log_transaction_sample_rate') <> '0'))
+        THEN
+          RAISE EXCEPTION 'This server can log the keys. Run the script as a database superuser, or turn off the logging of statement parameters on the server first.';
+        END IF;
+      END $$;
+
       LOCK TABLE secrets IN ACCESS EXCLUSIVE MODE;
       UPDATE secrets
-         SET data = pgp_sym_encrypt(pgp_sym_decrypt(data, :'old_key'), :'new_key')
-       WHERE data IS NOT NULL;
-      SELECT count(*) AS stored, count(pgp_sym_decrypt(data, :'new_key')) AS readable
-        FROM secrets WHERE data IS NOT NULL;
+         SET data = pgp_sym_encrypt(
+               pgp_sym_decrypt(data, convert_from(decode($1, 'base64'), 'UTF8')),
+               convert_from(decode($2, 'base64'), 'UTF8'))
+      \bind :old_key :new_key \g
+      SELECT count(pgp_sym_decrypt(data, convert_from(decode($1, 'base64'), 'UTF8')))
+        FROM secrets
+      \bind :new_key \g
+      COMMIT;
+      \echo CHANGED
+      SQL
+      } | "${PSQL[@]}" -X)
+
+      [[ "$output" == *CHANGED* ]] || { echo "The database did not confirm the change."; exit 1; }
+      echo "Done. All stored secrets use the new key."
       ```
 
-   3. If `stored` and `readable` are equal, run `COMMIT;`. Otherwise run `ROLLBACK;`. If the `UPDATE` fails with `Wrong key or corrupt data`, some rows use another key. Run `ROLLBACK;`. Your data stays unchanged.
-   4. Clear the cached entries that were encrypted with the old key, while the services are still stopped. They are in the volatile Redis (`redis-volatile` in Docker Compose). Do not clear the durable Redis, which holds the queues.
+      Change the `PSQL` line if your setup differs:
+      - **Enterprise edition:** use `hosting/docker-compose/ee/docker-compose.gh.yml`, `hosting/docker-compose/ee/.env.ee.gh` and the database `agenta_ee_core`.
+      - **Another database user:** if you set `POSTGRES_USER`, use that value in place of `username`.
+      - **Kubernetes:** for the bundled database, use these lines. They read the password in the database pod.
+
+        ```bash
+        PSQL=(kubectl -n agenta exec -i agenta-postgresql-0 -- sh -c
+          'PGPASSWORD="${POSTGRES_PASSWORD:-$(cat "$POSTGRES_PASSWORD_FILE")}" exec psql "$@"'
+          psql -U agenta -d agenta_oss_core)
+        ```
+
+      - **External database:** use your own `psql`, for example `PSQL=(psql "postgresql://user@host:5432/agenta_oss_core")`. Let `psql` ask for the password. If a proxy in front of the database records statement parameters, connect to the database directly.
+   3. Run `bash change-crypt-key.sh` and enter the keys when it asks for them. Enter the values without the quotes of the env file. If you never set `AGENTA_CRYPT_KEY` or left it empty, the old key is `replace-me`. If it held only spaces, use that exact value as the old key.
+   4. Continue only when the last line says `Done`. Keep both keys until Agenta runs again and reads the secrets. If the script stops without `Done`, correct the error it shows and run it again with the same keys. If it says `Wrong key or corrupt data`, run it once with the new key for all three questions:
+      - `Done` means that all secrets already use the new key, for example because the connection was lost after the change. Continue with the next step.
+      - `Wrong key or corrupt data` means that the secrets do not use this new key. The old key is wrong, some rows use another key, or you entered the new key differently in the first run. If you can't find the right key, restore the backup.
+   5. Clear the cached entries that were encrypted with the old key, while the services are still stopped. They are in the volatile Redis (`redis-volatile` in Docker Compose). Do not clear the durable Redis, which holds the queues.
 
       ```bash
       COMPOSE="docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml --env-file hosting/docker-compose/oss/.env.oss.gh"
@@ -221,7 +459,7 @@ If either key is unset, blank, or `replace-me`, follow these steps before you up
 5. If `AGENTA_CRYPT_KEY` changed, restart the agent runs that were running and start again any OAuth connection that was not finished. Ask users to reload open agent app pages, because their folder access tokens use the old key and fail until the page reloads.
 6. If a script calls the `/admin/` endpoints with `Authorization: Access <AGENTA_AUTH_KEY>`, update it to use the new `AGENTA_AUTH_KEY`.
 
-After the upgrade, keep `AGENTA_CRYPT_KEY` stable. A later change needs the same re-encryption step.
+After the upgrade, keep `AGENTA_CRYPT_KEY` stable. For a later change, do not use the script above. It is only for installs without [data keys](/self-host/reference/configuration#stored-secrets). It stops at the first secret that has a data key, and it does not change the data keys. Follow [Replace the encryption key](/self-host/upgrade-and-migrate/replace-crypt-key) instead.
 
 :::note
 In the Enterprise edition, `AGENTA_CRYPT_KEY` also keys the hashes of deleted accounts. These hashes cannot be re-keyed. After a change of the key, the signup credit wait period starts again for accounts that were deleted before the change.

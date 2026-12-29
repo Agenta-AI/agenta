@@ -5,7 +5,7 @@
  * they are provisioned dynamically by the global setup (see setup/global.ts)
  * from an ephemeral account created via the admin endpoint.
  *
- * The only vars the runner must provide are AGENTA_API_URL and AGENTA_AUTH_KEY.
+ * The only vars the runner must provide are AGENTA_API_URL and AGENTA_ADMIN_KEY.
  */
 
 export const TEST_CONFIG = {
@@ -16,7 +16,7 @@ export const TEST_CONFIG = {
 
 /**
  * True when globalSetup successfully provisioned an ephemeral account.
- * Tests guarded by this will skip if AGENTA_API_URL / AGENTA_AUTH_KEY
+ * Tests guarded by this will skip if AGENTA_API_URL / AGENTA_ADMIN_KEY
  * were not set or account creation failed.
  */
 export const hasBackend = Boolean(TEST_CONFIG.apiKey && TEST_CONFIG.projectId)

@@ -683,6 +683,39 @@ const config: Config = {
             from: "/misc/contributing/guides/formatting-and-linting",
             to: "/contributing/guides/formatting-and-linting",
           },
+          // Removed pages whose topic has a page today
+          {
+            from: "/self-host/deploy_remotly/host-remotely",
+            to: "/self-host/deploy/deploy-remotely",
+          },
+          {
+            from: "/self-host/deploy_remotly/host-on-aws",
+            to: "/self-host/deploy/deploy-remotely",
+          },
+          {
+            from: "/self-host/deploy_remotly/host-on-gcp",
+            to: "/self-host/deploy/deploy-remotely",
+          },
+          {
+            from: "/self-host/deploy_remotly/host-on-kubernetes",
+            to: "/self-host/deploy/deploy-to-kubernetes",
+          },
+          {
+            from: "/misc/team_management",
+            to: "/administration/access-control/organizations",
+          },
+          {
+            from: "/tutorials/sdk/evaluate-with-SDK",
+            to: "/1.0/evaluation/evaluation-from-sdk/quick-start",
+          },
+          {
+            from: "/misc/contributing/file-issue",
+            to: "/contributing/overview",
+          },
+          {
+            from: "/contributing/guides/file-issue",
+            to: "/contributing/overview",
+          },
           // FAQ restructure redirects
           {
             from: "/misc/faq",

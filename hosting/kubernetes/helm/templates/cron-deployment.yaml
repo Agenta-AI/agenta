@@ -1,13 +1,25 @@
 {{- $values := include "agenta.values" . | fromYaml -}}
 {{- $cron := default dict $values.cron -}}
-{{- $agenta := default dict $values.agenta -}}
-{{- $apiUrlConfigured := or $agenta.apiInternalUrl (hasKey (default dict $cron.env) "AGENTA_API_INTERNAL_URL") -}}
-{{- range $cron.extraEnv -}}
-  {{- if eq .name "AGENTA_API_INTERNAL_URL" -}}
-    {{- $apiUrlConfigured = true -}}
-  {{- end -}}
-{{- end -}}
+{{- $privateUrlConfigured := include "agenta.operatorSetsEnv" (dict "ctx" . "component" "cron" "name" "AGENTA_API_PRIVATE_URL") -}}
 {{- if eq (include "agenta.cron.enabled" .) "true" }}
+{{- if $privateUrlConfigured }}
+{{- $privateUrl := get (default dict $cron.env) "AGENTA_API_PRIVATE_URL" }}
+{{- range $cron.extraEnv }}
+{{- if eq .name "AGENTA_API_PRIVATE_URL" }}
+{{- $privateUrl = or .valueFrom .value }}
+{{- end }}
+{{- end }}
+{{- if not (trim (toString (default "" $privateUrl))) }}
+{{- fail "CONFIGURATION ERROR: cron.env or cron.extraEnv sets AGENTA_API_PRIVATE_URL to an empty value. Set it to the private port of your API, for example http://my-api:8001. If cron calls the API of this release, remove the setting." }}
+{{- end }}
+{{- else }}
+{{- if ne (include "agenta.api.enabled" .) "true" }}
+{{- fail "CONFIGURATION ERROR: cron is enabled, but this release has no API for it to call (api.enabled is false). Set cron.env.AGENTA_API_PRIVATE_URL to the private port of your API, for example http://my-api:8001, or set cron.enabled=false." }}
+{{- end }}
+{{- if include "agenta.operatorSetsEnv" (dict "ctx" . "component" "cron" "name" "AGENTA_API_INTERNAL_URL") }}
+{{- fail "CONFIGURATION ERROR: cron no longer reads AGENTA_API_INTERNAL_URL, but cron.env or cron.extraEnv sets it. Set cron.env.AGENTA_API_PRIVATE_URL to the private port of your API, for example http://my-api:8001. If cron calls the API of this release, only remove AGENTA_API_INTERNAL_URL." }}
+{{- end }}
+{{- end }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -46,7 +58,7 @@ spec:
     spec:
       enableServiceLinks: false
       {{- include "agenta.imagePullSecrets" . | nindent 6 }}
-      serviceAccountName: {{ include "agenta.serviceAccountName" . }}
+      serviceAccountName: {{ include "agenta.workloadServiceAccountName" (dict "ctx" . "component" "cron") }}
       {{- if hasKey $cron "terminationGracePeriodSeconds" }}
       terminationGracePeriodSeconds: {{ $cron.terminationGracePeriodSeconds }}
       {{- end }}
@@ -74,9 +86,10 @@ spec:
           {{- include "agenta.secretAccess.validate" (dict "ctx" . "component" "cron" "section" "cron" "extraEnv" $cron.extraEnv "envFrom" $cron.envFrom) }}
           env:
             {{- include "agenta.secretAccess.filter" (dict "ctx" . "component" "cron" "env" (include "agenta.commonEnv" .)) | nindent 12 }}
-            {{- if not $apiUrlConfigured }}
-            - name: AGENTA_API_INTERNAL_URL
-              value: {{ printf "http://%s-api:%s" (include "agenta.fullname" .) (include "agenta.api.port" .) | quote }}
+            {{- include "agenta.maintenanceKeyEnv" . | nindent 12 }}
+            {{- if not $privateUrlConfigured }}
+            - name: AGENTA_API_PRIVATE_URL
+              value: {{ printf "http://%s-api-private:%s" (include "agenta.fullname" .) (include "agenta.api.privatePort" .) | quote }}
             {{- end }}
             {{- range $key, $val := $cron.env }}
             - name: {{ $key }}

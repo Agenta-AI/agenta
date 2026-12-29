@@ -1,6 +1,6 @@
 # ── Reset password for old-admin@agenta.ai ───────────────────────────────────
 curl -s -X POST "$AGENTA_API_URL/admin/simple/accounts/reset-password" \
-  -H "Authorization: Access $AGENTA_AUTH_KEY" \
+  -H "Authorization: Access $AGENTA_ADMIN_KEY" \
   -H "Content-Type: application/json" \
   -d '{
     "user_identities": [
@@ -14,7 +14,7 @@ curl -s -X POST "$AGENTA_API_URL/admin/simple/accounts/reset-password" \
 
 # ── Transfer ownership from old-admin to new-admin ───────────────────────────
 curl -s -X POST "$AGENTA_API_URL/admin/simple/accounts/transfer-ownership" \
-  -H "Authorization: Access $AGENTA_AUTH_KEY" \
+  -H "Authorization: Access $AGENTA_ADMIN_KEY" \
   -H "Content-Type: application/json" \
   -d '{
     "users": {
@@ -25,7 +25,7 @@ curl -s -X POST "$AGENTA_API_URL/admin/simple/accounts/transfer-ownership" \
 
 # ── Delete old-admin account by email ─────────────────────────────────────────
 curl -s -X DELETE "$AGENTA_API_URL/admin/simple/accounts/" \
-  -H "Authorization: Access $AGENTA_AUTH_KEY" \
+  -H "Authorization: Access $AGENTA_ADMIN_KEY" \
   -H "Content-Type: application/json" \
   -d '{
     "accounts": {"old-admin": {"user": {"email": "old-admin@agenta.ai"}}},
@@ -34,7 +34,7 @@ curl -s -X DELETE "$AGENTA_API_URL/admin/simple/accounts/" \
 
 # ── Create a single account ─────────────────────────────────────────────────
 curl -s -X POST "$AGENTA_API_URL/admin/simple/accounts/" \
-  -H "Authorization: Access $AGENTA_AUTH_KEY" \
+  -H "Authorization: Access $AGENTA_ADMIN_KEY" \
   -H "Content-Type: application/json" \
   -d '{
     "accounts": {
@@ -51,7 +51,7 @@ curl -s -X POST "$AGENTA_API_URL/admin/simple/accounts/" \
 
 # ── Create multiple accounts in one call ────────────────────────────────────
 curl -s -X POST "$AGENTA_API_URL/admin/simple/accounts/" \
-  -H "Authorization: Access $AGENTA_AUTH_KEY" \
+  -H "Authorization: Access $AGENTA_ADMIN_KEY" \
   -H "Content-Type: application/json" \
   -d '{
     "accounts": {
@@ -62,7 +62,7 @@ curl -s -X POST "$AGENTA_API_URL/admin/simple/accounts/" \
 
 # ── Dry-run create (nothing persisted) ──────────────────────────────────────
 curl -s -X POST "$AGENTA_API_URL/admin/simple/accounts/" \
-  -H "Authorization: Access $AGENTA_AUTH_KEY" \
+  -H "Authorization: Access $AGENTA_ADMIN_KEY" \
   -H "Content-Type: application/json" \
   -d '{
     "options": {"dry_run": true},
@@ -73,7 +73,7 @@ curl -s -X POST "$AGENTA_API_URL/admin/simple/accounts/" \
 
 # ── Delete account by email ──────────────────────────────────────────────────
 curl -s -X DELETE "$AGENTA_API_URL/admin/simple/accounts/" \
-  -H "Authorization: Access $AGENTA_AUTH_KEY" \
+  -H "Authorization: Access $AGENTA_ADMIN_KEY" \
   -H "Content-Type: application/json" \
   -d '{
     "accounts": {"alice": {"user": {"email": "alice@test.agenta.ai"}}},
@@ -82,7 +82,7 @@ curl -s -X DELETE "$AGENTA_API_URL/admin/simple/accounts/" \
 
 # ── Create standalone user (no org/workspace) ────────────────────────────────
 curl -s -X POST "$AGENTA_API_URL/admin/simple/accounts/users/" \
-  -H "Authorization: Access $AGENTA_AUTH_KEY" \
+  -H "Authorization: Access $AGENTA_ADMIN_KEY" \
   -H "Content-Type: application/json" \
   -d '{"user": {"email": "standalone@test.agenta.ai"}}' | jq '.accounts[0].users'
 
@@ -90,7 +90,7 @@ curl -s -X POST "$AGENTA_API_URL/admin/simple/accounts/users/" \
 # Replace USER_ID with the id returned from the create call above.
 USER_ID="<USER_ID>"
 curl -s -X POST "$AGENTA_API_URL/admin/simple/accounts/users/identities/" \
-  -H "Authorization: Access $AGENTA_AUTH_KEY" \
+  -H "Authorization: Access $AGENTA_ADMIN_KEY" \
   -H "Content-Type: application/json" \
   -d "{
     \"user_ref\": {\"id\": \"$USER_ID\"},
@@ -104,7 +104,7 @@ curl -s -X POST "$AGENTA_API_URL/admin/simple/accounts/users/identities/" \
 
 # ── Create a standalone organization ─────────────────────────────────────────
 curl -s -X POST "$AGENTA_API_URL/admin/simple/accounts/organizations/" \
-  -H "Authorization: Access $AGENTA_AUTH_KEY" \
+  -H "Authorization: Access $AGENTA_ADMIN_KEY" \
   -H "Content-Type: application/json" \
   -d '{
     "organization": {"name": "My Org"},
@@ -115,7 +115,7 @@ curl -s -X POST "$AGENTA_API_URL/admin/simple/accounts/organizations/" \
 # Replace ORG_ID with the id returned above.
 ORG_ID="<ORG_ID>"
 curl -s -X POST "$AGENTA_API_URL/admin/simple/accounts/workspaces/" \
-  -H "Authorization: Access $AGENTA_AUTH_KEY" \
+  -H "Authorization: Access $AGENTA_ADMIN_KEY" \
   -H "Content-Type: application/json" \
   -d "{
     \"workspace\": {
@@ -126,7 +126,7 @@ curl -s -X POST "$AGENTA_API_URL/admin/simple/accounts/workspaces/" \
 
 # ── Reset password for an email:password identity ────────────────────────────
 curl -s -X POST "$AGENTA_API_URL/admin/simple/accounts/reset-password" \
-  -H "Authorization: Access $AGENTA_AUTH_KEY" \
+  -H "Authorization: Access $AGENTA_ADMIN_KEY" \
   -H "Content-Type: application/json" \
   -d '{
     "user_identities": [
@@ -142,7 +142,7 @@ curl -s -X POST "$AGENTA_API_URL/admin/simple/accounts/reset-password" \
 # Replace ORG_ID with the org to transfer.
 ORG_ID="<ORG_ID>"
 curl -s -X POST "$AGENTA_API_URL/admin/simple/accounts/transfer-ownership" \
-  -H "Authorization: Access $AGENTA_AUTH_KEY" \
+  -H "Authorization: Access $AGENTA_ADMIN_KEY" \
   -H "Content-Type: application/json" \
   -d "{
     \"organizations\": {\"org\": {\"id\": \"$ORG_ID\"}},

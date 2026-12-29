@@ -333,6 +333,42 @@ false
 {{- end }}
 {{- end }}
 
+{{/* "true" when each workload runs as its own ServiceAccount, else empty. */}}
+{{- define "agenta.serviceAccount.perWorkload" -}}
+{{- if eq (toString (default dict .Values.serviceAccount).perWorkload) "true" -}}true{{- end -}}
+{{- end -}}
+
+{{/* ================================================================
+   ServiceAccount name of one workload: the shared name, or with
+   serviceAccount.perWorkload the shared name plus the component.
+
+   Pass a dict with "ctx" (the root context) and "component" (the
+   app.kubernetes.io/component label of the workload).
+   ================================================================ */}}
+{{- define "agenta.workloadServiceAccountName" -}}
+{{- include "agenta.serviceAccountName" .ctx -}}
+{{- if include "agenta.serviceAccount.perWorkload" .ctx -}}-{{ .component }}{{- end -}}
+{{- end -}}
+
+{{/* ================================================================
+   The workloads that serviceAccount.perWorkload covers: the key under
+   serviceAccount.workloads, and the component label.
+   ================================================================ */}}
+{{- define "agenta.serviceAccount.workloads" -}}
+agentRunner: runner
+alembic: alembic
+api: api
+cron: cron
+redisDurable: redis-durable
+redisVolatile: redis-volatile
+seaweedfs: seaweedfs
+services: services
+supertokens: supertokens
+webMobile: web-mobile
+workerQueues: worker-queues
+workerStreams: worker-streams
+{{- end -}}
+
 {{/* ================================================================
    Agenta edition
    ================================================================ */}}
@@ -1045,6 +1081,58 @@ failureThreshold: 3
 {{- end -}}
 {{- end }}
 
+{{/* The address at which the pods of the release reach the API, for AGENTA_API_INTERNAL_URL.
+   agenta.apiInternalUrl wins; without it, the API Service that this chart creates. Empty when
+   the chart does not create the API: the pods then use the public address. */}}
+{{- define "agenta.apiInternalUrlEffective" -}}
+{{- $agenta := default dict (include "agenta.values" . | fromYaml).agenta -}}
+{{- if $agenta.apiInternalUrl -}}
+{{- $agenta.apiInternalUrl -}}
+{{- else if eq (include "agenta.api.enabled" .) "true" -}}
+{{- printf "http://%s-api:%s" (include "agenta.fullname" .) (include "agenta.api.port" .) -}}
+{{- end -}}
+{{- end }}
+
+{{/* "true" when the operator sets the variable `name` in the `env` or the `extraEnv` of
+   `component`, else empty. The chart then leaves out its own entry: a name that appears twice
+   in one container stops a server-side apply. */}}
+{{- define "agenta.operatorSetsEnv" -}}
+{{- $settings := default dict (get (include "agenta.values" .ctx | fromYaml) .component) -}}
+{{- $set := hasKey (default dict $settings.env) .name -}}
+{{- $name := .name -}}
+{{- range $settings.extraEnv -}}
+  {{- if eq .name $name -}}
+    {{- $set = true -}}
+  {{- end -}}
+{{- end -}}
+{{- if $set -}}true{{- end -}}
+{{- end }}
+
+{{/* The env list `env` without the entries that the operator sets for `component` in `env` or
+   `extraEnv`. The rule covers AGENTA_API_INTERNAL_URL. Other names keep the chart's entry, and
+   the operator's entry comes after it. cron never gets AGENTA_API_INTERNAL_URL from the chart:
+   it calls only the private port. */}}
+{{- define "agenta.withoutOperatorEntries" -}}
+{{- $kept := list -}}
+{{- range $entry := (default list (.env | fromYamlArray)) -}}
+{{- if not (and (eq (toString $entry.name) "AGENTA_API_INTERNAL_URL") (or (eq $.component "cron") (include "agenta.operatorSetsEnv" (dict "ctx" $.ctx "component" $.component "name" $entry.name)))) -}}
+{{- $kept = append $kept $entry -}}
+{{- end -}}
+{{- end -}}
+{{- if $kept -}}
+{{ toYaml $kept }}
+{{- end -}}
+{{- end }}
+
+{{/* The AGENTA_API_INTERNAL_URL entry, or nothing without an address. A pod renders it through
+   agenta.secretAccess.filter, which leaves it out when the operator sets its own. */}}
+{{- define "agenta.apiInternalUrlEnv" -}}
+{{- with include "agenta.apiInternalUrlEffective" . }}
+- name: AGENTA_API_INTERNAL_URL
+  value: {{ . | quote }}
+{{- end }}
+{{- end }}
+
 {{- define "agenta.servicesUrlEffective" -}}
 {{- $values := include "agenta.values" . | fromYaml -}}
 {{- $agenta := default dict $values.agenta -}}
@@ -1053,6 +1141,19 @@ failureThreshold: 3
 {{- $agenta.servicesUrl -}}
 {{- else if and (eq (include "agenta.ingress.enabled" .) "true") $ingress.host -}}
 {{- printf "%s://%s/services" (include "agenta.ingressScheme" .) $ingress.host -}}
+{{- end -}}
+{{- end }}
+
+{{/* Where the api and the workers dial the services container. Empty when the chart
+     does not create the services Service and no value is set: the api then dials
+     AGENTA_SERVICES_URL. */}}
+{{- define "agenta.servicesInternalUrlEffective" -}}
+{{- $values := include "agenta.values" . | fromYaml -}}
+{{- $agenta := default dict $values.agenta -}}
+{{- if $agenta.servicesInternalUrl -}}
+{{- $agenta.servicesInternalUrl -}}
+{{- else if eq (include "agenta.services.enabled" .) "true" -}}
+{{- printf "http://%s-services:%v" (include "agenta.fullname" .) (include "agenta.services.port" .) -}}
 {{- end -}}
 {{- end }}
 
@@ -1209,8 +1310,20 @@ failureThreshold: 3
    email secrets. The LLM provider keys stay, from llm.* and from
    secrets.llmProviders. A name added to commonEnv that services needs
    must also be added here.
+
+   Services sends its API address to the runner with each run, for tool callbacks and
+   traces. So the default of AGENTA_API_INTERNAL_URL is left out when the operator names the
+   runner, which may be outside the cluster, and when the operator sets another API address
+   for the runner pod.
    ================================================================ */}}
 {{- define "agenta.servicesCommonEnv" -}}
+{{- $agenta := default dict (include "agenta.values" . | fromYaml).agenta -}}
+{{- $runnerUsesDefault := and
+  (eq (include "agenta.agentRunner.enabled" .) "true")
+  (not (default dict .Values.agentRunner).externalUrl)
+  (not (include "agenta.operatorSetsEnv" (dict "ctx" . "component" "services" "name" "AGENTA_RUNNER_INTERNAL_URL")))
+  (not (include "agenta.operatorSetsEnv" (dict "ctx" . "component" "agentRunner" "name" "AGENTA_API_INTERNAL_URL")))
+-}}
 {{- $allowed := list
   "AGENTA_LICENSE"
   "AGENTA_API_URL"
@@ -1242,6 +1355,9 @@ failureThreshold: 3
   "XAI_API_KEY"
 -}}
 {{- $allowed = concat $allowed (keys (default dict (default dict .Values.secrets).llmProviders)) -}}
+{{- if not (or $agenta.apiInternalUrl $runnerUsesDefault) -}}
+{{- $allowed = without $allowed "AGENTA_API_INTERNAL_URL" -}}
+{{- end -}}
 {{- $kept := list -}}
 {{- range (include "agenta.commonEnv" . | fromYamlArray) -}}
 {{- if has .name $allowed -}}
@@ -1268,6 +1384,18 @@ failureThreshold: 3
 {{- end }}
 
 {{/* ================================================================
+   The key of the maintenance routes. The api checks it, and the cron
+   jobs send it. Rendered into those two Deployments only.
+   ================================================================ */}}
+{{- define "agenta.maintenanceKeyEnv" -}}
+- name: AGENTA_MAINTENANCE_KEY
+  valueFrom:
+    secretKeyRef:
+      name: {{ include "agenta.secretName" . }}
+      key: AGENTA_MAINTENANCE_KEY
+{{- end }}
+
+{{/* ================================================================
    The private port settings of the api container: the port number and
    the two keys. Rendered into the api Deployment ONLY.
    ================================================================ */}}
@@ -1284,11 +1412,7 @@ failureThreshold: 3
     secretKeyRef:
       name: {{ include "agenta.adminKeySecretName" . }}
       key: AGENTA_ADMIN_KEY
-- name: AGENTA_MAINTENANCE_KEY
-  valueFrom:
-    secretKeyRef:
-      name: {{ include "agenta.secretName" . }}
-      key: AGENTA_MAINTENANCE_KEY
+{{ include "agenta.maintenanceKeyEnv" . }}
 {{- end }}
 
 {{/* ================================================================
@@ -1339,6 +1463,17 @@ failureThreshold: 3
     secretKeyRef:
       name: {{ include "agenta.secretName" . }}
       key: AGENTA_AUTH_KEY
+{{- /* Optional. With secrets.existingSecret the chart cannot see whether the key is there. */}}
+{{- if or $agenta.secretTokenKey $secrets.existingSecret }}
+- name: AGENTA_SECRET_TOKEN_KEY
+  valueFrom:
+    secretKeyRef:
+      name: {{ include "agenta.secretName" . }}
+      key: AGENTA_SECRET_TOKEN_KEY
+      {{- if $secrets.existingSecret }}
+      optional: true
+      {{- end }}
+{{- end }}
 - name: AGENTA_CRYPT_KEY
   valueFrom:
     secretKeyRef:
@@ -1422,12 +1557,14 @@ failureThreshold: 3
   value: {{ include "agenta.webUrlEffective" . | quote }}
 - name: AGENTA_SERVICES_URL
   value: {{ include "agenta.servicesUrlEffective" . | quote }}
+{{- $servicesInternalUrl := include "agenta.servicesInternalUrlEffective" . }}
+{{- if $servicesInternalUrl }}
+- name: AGENTA_SERVICES_INTERNAL_URL
+  value: {{ $servicesInternalUrl | quote }}
+{{- end }}
 - name: AGENTA_API_URL
   value: {{ include "agenta.apiUrlEffective" . | quote }}
-{{- if $agenta.apiInternalUrl }}
-- name: AGENTA_API_INTERNAL_URL
-  value: {{ $agenta.apiInternalUrl | quote }}
-{{- end }}
+{{- include "agenta.apiInternalUrlEnv" . }}
 - name: POSTGRES_URI_CORE
   value: {{ $core | quote }}
 - name: POSTGRES_URI_TRACING
@@ -1691,6 +1828,17 @@ failureThreshold: 3
 {{- if $unsandboxedCode }}
 - name: AGENTA_UNSANDBOXED_CODE_ALLOWED
   value: {{ $unsandboxedCode | quote }}
+{{- end }}
+{{- /* The master key of the stored secrets. In commonEnv, because the API, the workers and the
+     migration job must agree on it: one that has another value refuses to start or cannot open
+     the secrets. */}}
+{{- with $agenta.secretsKmsKeyName }}
+- name: AGENTA_SECRETS_KMS_KEY_NAME
+  value: {{ . | quote }}
+{{- end }}
+{{- if $agenta.secretsLocalKeyAllowed }}
+- name: AGENTA_SECRETS_LOCAL_KEY_ALLOWED
+  value: "true"
 {{- end }}
 {{- /* agenta.insecureEgressAllowed — the outbound address guard override. See
      the agenta.insecureEgressAllowed helper above; the runner renders the same value. */}}
@@ -2104,6 +2252,9 @@ failureThreshold: 3
      REDIS_URI_VOLATILE follow REDIS_VOLATILE_PASSWORD, REDIS_URI_DURABLE
      follows REDIS_DURABLE_PASSWORD. An operator URI can hold the password
      as plain text, so the rule does not look at the value.
+     Before that, agenta.withoutOperatorEntries drops AGENTA_API_INTERNAL_URL
+     when the operator sets it for the workload in env or extraEnv, so the
+     name appears once in the container. This rule is not about secrets.
    * agenta.secretAccess.validate fails the render when the operator's
      extraEnv reads a platform Secret key that is not on the list, when
      envFrom pulls the whole platform Secret, or when env or extraEnv sets
@@ -2166,7 +2317,7 @@ failureThreshold: 3
 {{- dict
   "core" (list
     "AGENTA_AUTH_KEY" "AGENTA_ADMIN_KEY" "AGENTA_MAINTENANCE_KEY" "AGENTA_CRYPT_KEY"
-    "AGENTA_SERVICES_INTERNAL_KEY" "AGENTA_RUNNER_TOKEN"
+    "AGENTA_SECRET_TOKEN_KEY" "AGENTA_SERVICES_INTERNAL_KEY" "AGENTA_RUNNER_TOKEN"
     "POSTGRES_PASSWORD" "REDIS_VOLATILE_PASSWORD" "REDIS_DURABLE_PASSWORD" "SUPERTOKENS_API_KEY"
     "AGENTA_STORE_ACCESS_KEY" "AGENTA_STORE_SECRET_KEY" "AGENTA_STORE_SIGNING_KEY"
     "AGENTA_STORE_JWT_PRIVATE_KEY" "AGENTA_AI_SERVICES_API_KEY"
@@ -2234,7 +2385,7 @@ AGENTA_ADMIN_KEY
 {{- $allowed := include "agenta.secretAccess.list" . | fromJsonArray -}}
 {{- $uriPasswordKeys := include "agenta.secretAccess.uriPasswordKeys" . | fromJson -}}
 {{- $kept := list -}}
-{{- range $entry := (default list (.env | fromYamlArray)) -}}
+{{- range $entry := (default list (include "agenta.withoutOperatorEntries" . | fromYamlArray)) -}}
 {{- $key := include "agenta.secretAccess.refKey" (dict "ref" (dig "valueFrom" "secretKeyRef" dict $entry) "secretNames" $secretNames) -}}
 {{- $name := toString (default "" $entry.name) -}}
 {{- if and $key (not (has $key $allowed)) -}}
@@ -2324,4 +2475,168 @@ AGENTA_ADMIN_KEY
 {{- if not $secrets.existingSecret -}}
 {{- include (print .Template.BasePath "/secrets.yaml") . | sha256sum -}}
 {{- end -}}
+{{- end }}
+
+{{/* ================================================================
+   Network policies.
+
+   agenta.networkPolicy.callers is the table of who connects to whom
+   inside the release, and the only copy of it: per target the
+   component, the port, the chart value that sets the port and the
+   components that call it. Every row gets an ingress policy that admits
+   its callers. The egress policies allow the targets that name the
+   services pods or the runner pods as a caller. A target that the chart
+   does not deploy has no row.
+
+   `sources` names the networkPolicy value whose entries the row admits
+   next to its callers. A row with `sources: ingressControllerFrom` is a
+   port that the Ingress serves: it stays open until that value is set.
+
+   A change that adds a call between two pods adds the caller here.
+   ================================================================ */}}
+{{- define "agenta.networkPolicy.callers" -}}
+{{- if eq (include "agenta.redisVolatile.enabled" .) "true" }}
+redis-volatile:
+  component: redis-volatile
+  port: {{ include "agenta.redisVolatile.port" . }}
+  portValue: redisVolatile.port
+  {{- /* alembic: two migrations take a lock. */}}
+  callers: [api, worker-queues, worker-streams, alembic]
+  sources: extraIngressFrom
+{{- end }}
+{{- if eq (include "agenta.redisDurable.enabled" .) "true" }}
+redis-durable:
+  component: redis-durable
+  port: {{ include "agenta.redisDurable.port" . }}
+  portValue: redisDurable.port
+  callers: [api, worker-queues, worker-streams]
+  sources: extraIngressFrom
+{{- end }}
+{{- if eq (include "agenta.seaweedfs.enabled" .) "true" }}
+seaweedfs:
+  component: seaweedfs
+  port: {{ include "agenta.seaweedfs.port" . }}
+  portValue: store.seaweedfs.port
+  callers: [api, worker-queues, worker-streams, runner]
+  sources: extraIngressFrom
+{{- end }}
+{{- if eq (include "agenta.supertokens.enabled" .) "true" }}
+supertokens:
+  component: supertokens
+  port: {{ include "agenta.supertokens.port" . }}
+  portValue: supertokens.port
+  callers: [api, test-connection]
+{{- end }}
+{{- if eq (include "agenta.agentRunner.enabled" .) "true" }}
+runner:
+  component: runner
+  port: {{ include "agenta.agentRunner.port" . }}
+  portValue: agentRunner.port
+  callers: [services, api, worker-queues]
+{{- end }}
+{{- if eq (include "agenta.services.enabled" .) "true" }}
+services:
+  component: services
+  port: {{ include "agenta.services.port" . }}
+  portValue: services.port
+  callers: [api, worker-queues, worker-streams]
+  sources: ingressControllerFrom
+{{- end }}
+{{- if eq (include "agenta.api.enabled" .) "true" }}
+api:
+  component: api
+  port: {{ include "agenta.api.port" . }}
+  portValue: api.port
+  {{- /* seaweedfs: it reads the signing keys of the store tokens. */}}
+  callers: [services, runner, web-mobile, seaweedfs, test-connection]
+  sources: ingressControllerFrom
+api-private:
+  component: api
+  port: {{ include "agenta.api.privatePort" . }}
+  portValue: api.privatePort
+  callers: [cron]
+{{- end }}
+web-mobile:
+  component: web-mobile
+  port: {{ include "agenta.webMobile.port" . }}
+  portValue: webMobile.port
+  callers: [test-connection]
+  sources: ingressControllerFrom
+{{- end }}
+
+{{- /* A NetworkPolicy peer for the pods of one component. A podSelector with no
+       namespaceSelector means "this namespace only".
+       Arguments: root (the chart context), component. */ -}}
+{{- define "agenta.networkPolicy.peer" -}}
+- podSelector:
+    matchLabels:
+      {{- include "agenta.selectorLabels" .root | nindent 6 }}
+      app.kubernetes.io/component: {{ .component }}
+{{- end }}
+
+{{- /* The egress rules for the cluster's name server when networkPolicy.egress.dnsRules
+       is not set. */ -}}
+{{- define "agenta.networkPolicy.defaultDnsRules" -}}
+- to:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: kube-system
+      podSelector:
+        matchExpressions:
+          - key: k8s-app
+            operator: In
+            values: [kube-dns, node-local-dns]
+  ports:
+    - port: 53
+      protocol: UDP
+    - port: 53
+      protocol: TCP
+{{- end }}
+
+{{- /* The ranges that the internet rule of the egress policies always leaves out
+       (networkPolicy.egress.extraBlockedCidrs adds to them): the IPv4 list
+       of services/runner/src/tools/outbound_blocked_ranges.json, which the runner's
+       outbound address guard uses, and a platform address on Azure. A chart cannot read a
+       file outside its directory, so tests/test_network_policy.py compares the two lists. */ -}}
+{{- define "agenta.networkPolicy.defaultBlockedCidrs" -}}
+- 0.0.0.0/8
+- 10.0.0.0/8
+- 100.64.0.0/10
+- 127.0.0.0/8
+- 169.254.0.0/16
+- 172.16.0.0/12
+- 192.0.0.0/24
+- 192.0.2.0/24
+- 192.168.0.0/16
+- 198.18.0.0/15
+- 198.51.100.0/24
+- 203.0.113.0/24
+- 224.0.0.0/3
+- 168.63.129.16/32
+{{- end }}
+
+{{- /* "true" when the services pod gets an internal API address, else "false". This reads the
+       same sources in the same order as the env list in services-deployment.yaml, and the last
+       entry wins: agenta.servicesCommonEnv, services.env, services.extraEnv. It reads the first
+       list before agenta.secretAccess.filter, which drops the entry of this name only when
+       services.env or services.extraEnv sets it too.
+       Only a literal value counts: the render cannot see what a valueFrom entry resolves to. */ -}}
+{{- define "agenta.services.hasApiInternalUrl" -}}
+{{- $values := include "agenta.values" . | fromYaml -}}
+{{- $services := default dict $values.services -}}
+{{- $url := "" -}}
+{{- range (include "agenta.servicesCommonEnv" . | fromYamlArray) -}}
+{{- if eq .name "AGENTA_API_INTERNAL_URL" -}}
+{{- $url = .value -}}
+{{- end -}}
+{{- end -}}
+{{- if hasKey (default dict $services.env) "AGENTA_API_INTERNAL_URL" -}}
+{{- $url = get $services.env "AGENTA_API_INTERNAL_URL" -}}
+{{- end -}}
+{{- range $services.extraEnv -}}
+{{- if eq .name "AGENTA_API_INTERNAL_URL" -}}
+{{- $url = .value -}}
+{{- end -}}
+{{- end -}}
+{{- if trim (default "" $url | toString) -}}true{{- else -}}false{{- end -}}
 {{- end }}

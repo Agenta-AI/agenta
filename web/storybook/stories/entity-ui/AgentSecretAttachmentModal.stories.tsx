@@ -60,6 +60,7 @@ const baseProps: AgentSecretAttachmentModalProps = {
     target: {revisionId: "revision-story", label: "Repository assistant / Draft"},
     bindings: [],
     baseRevisionId: "revision-story",
+    defaultOwner: "user",
     commitBinding: async () => ({revisionId: "revision-committed"}),
 }
 

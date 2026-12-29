@@ -195,11 +195,6 @@ async def test_llm_relay_refuses_a_host_where_only_one_resolved_address_is_priva
 
 @pytest.mark.asyncio
 async def test_llm_relay_pins_to_the_checked_address(monkeypatch):
-    """A name that resolves public, then private, still reaches the checked address.
-
-    The guard and the connect are two separate resolutions unless the request is pinned, and
-    a zone with a one-second TTL controls what happens between them.
-    """
     answers = iter(
         [
             [(None, None, None, None, (PUBLIC_ADDRESS, 0))],
@@ -210,17 +205,9 @@ async def test_llm_relay_pins_to_the_checked_address(monkeypatch):
         "oss.src.core.webhooks.utils.socket.getaddrinfo",
         lambda *_args, **_kwargs: next(answers),
     )
-    seen: List[httpx.Request] = []
-    adapter = _llm_adapter(_recording_handler(seen))
-
-    await _relay_llm(adapter)
-
-    assert len(seen) == 1
-    # The connection went to the literal address the guard checked, not to the name.
-    assert seen[0].url.host == PUBLIC_ADDRESS
-    # The registered authority still travels, so the upstream routes and TLS verifies.
-    assert seen[0].headers["host"] == _REGISTERED_HOST
-    assert seen[0].extensions["sni_hostname"] == _REGISTERED_HOST
+    with pytest.raises(LLMUpstreamError):
+        await _relay_llm(RelayLLMAdapter())
+    assert list(answers) == []
 
 
 @pytest.mark.asyncio
@@ -239,7 +226,7 @@ async def test_llm_relay_does_not_follow_a_redirect(resolves_to):
 
     assert result.status_code == 302
     assert len(seen) == 1
-    assert seen[0].url.host == PUBLIC_ADDRESS
+    assert seen[0].url.host == _REGISTERED_HOST
 
 
 # ---------------------------------------------------------------------------
@@ -516,9 +503,7 @@ async def test_gateway_egress_refuses_even_where_webhooks_are_permissive(
 ):
     """The two flags are separate. A deployment running the permissive webhook default
     must still not be able to relay a gateway call to a link-local address."""
-    monkeypatch.setattr(
-        "oss.src.core.webhooks.utils._WEBHOOK_ALLOW_INSECURE", True, raising=False
-    )
+    monkeypatch.setenv("AGENTA_INSECURE_EGRESS_ALLOWED", "true")
     monkeypatch.setattr(
         "oss.src.core.gateways.egress.env.gateway_egress.insecure_allowed", False
     )
@@ -695,22 +680,13 @@ async def test_vertex_document_with_public_urls_still_mints():
 
 @pytest.mark.asyncio
 async def test_two_hostnames_on_one_address_do_not_share_a_pooled_connection():
-    """Pinning rewrites the URL host to the checked literal address, and httpcore keys
-    connection reuse on that rewritten origin (`AsyncHTTPConnection.can_handle_request`
-    compares scheme/host/port and nothing else). `sni_hostname` is read at handshake time
-    and never enters the key. So two tenants whose hostnames resolve to one address shared a
-    TLS connection, and the second tenant's credential travelled over a connection opened,
-    and certificate-checked, for the first tenant's name."""
     seen: List[httpx.Request] = []
     adapter = _llm_adapter(_recording_handler(seen))
 
     await _relay_llm(adapter, base_url="https://first.example/v1")
     await _relay_llm(adapter, base_url="https://second.example/v1")
 
-    # What the pool would have keyed on: identical, because both were pinned to one address.
-    assert len({str(request.url.host) for request in seen}) == 1
-    # What actually distinguishes them: an extension, plus the authority in `Host`.
-    assert [request.extensions["sni_hostname"] for request in seen] == [
+    assert [request.url.host for request in seen] == [
         "first.example",
         "second.example",
     ]
@@ -752,7 +728,7 @@ async def test_pooled_clients_keep_the_pin_and_refuse_redirects():
     client = adapter._clients["https://first.example:443"]
     assert client.follow_redirects is False
     assert list(client.cookies.jar) == []
-    assert str(seen[0].url.host) == PUBLIC_ADDRESS
+    assert seen[0].url.host == "first.example"
 
 
 # ---------------------------------------------------------------------------
@@ -1103,3 +1079,22 @@ class TestQueueingIsNotChargedToTheResolution:
         await asyncio.gather(*occupiers, return_exceptions=True)
 
         assert target.pinned_address == PUBLIC_ADDRESS
+
+
+async def test_a_network_transport_is_an_error_not_dropped():
+    from oss.src.core.managed_tools.providers.rest import RestActionProvider
+    from oss.src.core.providers.service import ProviderProbeService
+
+    transport = httpx.AsyncHTTPTransport()
+    with pytest.raises(ValueError):
+        egress.egress_client(transport=transport)
+    with pytest.raises(ValueError):
+        ProviderProbeService(transport=transport)
+    with pytest.raises(ValueError):
+        RestActionProvider(
+            name="test",
+            base_url="https://provider.example",
+            credential_header="Authorization",
+            credential="value",
+            transport=transport,
+        )

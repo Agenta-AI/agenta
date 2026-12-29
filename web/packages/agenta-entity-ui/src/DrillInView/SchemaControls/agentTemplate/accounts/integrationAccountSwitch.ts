@@ -35,8 +35,9 @@ export const defaultAccountOf = (
         : undefined)
 
 /**
- * "Shared account" options: the project's connections of the app by slug, and a saved slug whose
- * connection is gone, so the select still shows what is saved.
+ * "Shared account" options: the project's connections of the app by slug, and a saved slug
+ * that is not in the list, so the select shows it. The caller clears the saved slug of an account
+ * that is known to be gone.
  */
 export const sharedAccountOptions = (
     projectConnections: readonly Pick<ToolConnection, "slug" | "name">[],

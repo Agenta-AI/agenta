@@ -1,6 +1,3 @@
 {
-    "configuration": "配置",
-    "hideConfiguration": "隐藏配置",
-    "loadingConfiguration": "正在加载 Agent 配置",
-    "showConfiguration": "显示配置"
+    "loadingConfiguration": "正在加载 Agent 配置"
 }

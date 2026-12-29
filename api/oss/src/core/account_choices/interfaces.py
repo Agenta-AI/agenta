@@ -8,7 +8,7 @@ from oss.src.core.account_choices.dtos import (
     AccountChoiceQuery,
     AccountChoiceUpsert,
     ChosenAccount,
-    ItemAccount,
+    StoredItemAccount,
 )
 from oss.src.core.shared.dtos import Windowing
 
@@ -66,6 +66,7 @@ class AccountChoicesDAOInterface:
         artifact_id: Optional[UUID],
         user_id: UUID,
         items: Sequence[UserItem],
-    ) -> List[ItemAccount]:
-        """One `ItemAccount` per item, in the order given, in ONE SQL statement."""
+    ) -> List[StoredItemAccount]:
+        """One `StoredItemAccount` per item, in the order given. One SQL statement reads
+        them all; a second one runs only to decrypt the OAuth sign-ins it returned."""
         raise NotImplementedError

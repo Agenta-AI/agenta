@@ -259,7 +259,7 @@ def prepare_provider_call_kwargs(
     """
     from agenta.sdk.litellm.literals import inline_service_account
     from agenta.sdk.middlewares.running.vault import env_provider_keys_enabled
-    from agenta.sdk.utils.net import insecure_egress_allowed
+    from agenta.sdk.utils.net import custom_provider_egress_allowed
 
     # litellm's proxy switch sends every call to a litellm proxy, with the host's proxy key,
     # whatever provider the call names. The services program does not use it.
@@ -286,7 +286,7 @@ def prepare_provider_call_kwargs(
     # credentials from the environment. Only a deployment that shares its provider keys and
     # allows private egress may use them. A provider litellm cannot place is refused where
     # the deployment does not share its keys.
-    shares_host = env_provider_keys_enabled() and insecure_egress_allowed()
+    shares_host = env_provider_keys_enabled() and custom_provider_egress_allowed()
     if not shares_host and (
         (provider is not None and provider not in CONNECTION_PROVIDERS)
         or (provider is None and not env_provider_keys_enabled())

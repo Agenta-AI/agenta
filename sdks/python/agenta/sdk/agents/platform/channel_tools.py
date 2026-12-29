@@ -10,8 +10,7 @@ from __future__ import annotations
 
 from typing import List, Optional
 
-import httpx
-
+from agenta.sdk.utils.http_clients import async_api_http_client
 from agenta.sdk.utils.logging import get_module_logger
 
 from .connection import PlatformConnection
@@ -35,7 +34,9 @@ async def read_channel_tools(
     api_base = connection.base_url()
     if not api_base:
         return []
-    async with httpx.AsyncClient(timeout=session_context_timeout()) as client:
+    async with async_api_http_client(
+        api_base, timeout=session_context_timeout()
+    ) as client:
         response = await client.post(
             f"{api_base}/channels/tools/availability",
             json={"artifact_id": str(workflow_id)},

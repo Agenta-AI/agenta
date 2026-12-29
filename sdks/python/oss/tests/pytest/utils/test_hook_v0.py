@@ -92,17 +92,19 @@ def call_with_url(
 
 def call_with_insecure_url(url: str, **kwargs):
     """call_with_url with insecure mode allowed (http/private hosts)."""
-    with patch("agenta.sdk.workflows.handlers._HOOK_ALLOW_INSECURE", True):
+    with patch.dict("os.environ", AGENTA_INSECURE_EGRESS_ALLOWED="true"):
         return call_with_url(url, **kwargs)
 
 
 def patched_post(response_mock):
-    """Patch httpx.AsyncClient so .post() returns response_mock."""
+    """Patch agenta.sdk.utils.net.tenant_client so .post() returns response_mock."""
     client_instance = AsyncMock()
     client_instance.__aenter__ = AsyncMock(return_value=client_instance)
     client_instance.__aexit__ = AsyncMock(return_value=False)
     client_instance.post = AsyncMock(return_value=response_mock)
-    return patch("httpx.AsyncClient", return_value=client_instance), client_instance
+    return patch(
+        "agenta.sdk.utils.net.tenant_client", return_value=client_instance
+    ), client_instance
 
 
 # ---------------------------------------------------------------------------
@@ -159,12 +161,12 @@ class TestHookV0UrlValidation:
 
     def test_blocked_localhost_rejected(self):
         # Disable insecure mode so private-IP / loopback blocking is enforced.
-        with patch("agenta.sdk.workflows.handlers._HOOK_ALLOW_INSECURE", False):
+        with patch.dict("os.environ", AGENTA_INSECURE_EGRESS_ALLOWED="false"):
             with pytest.raises(InvalidConfigurationParameterV0Error):
                 call_with_url("https://127.0.0.1/hook")
 
     def test_blocked_loopback_name_rejected(self):
-        with patch("agenta.sdk.workflows.handlers._HOOK_ALLOW_INSECURE", False):
+        with patch.dict("os.environ", AGENTA_INSECURE_EGRESS_ALLOWED="false"):
             with pytest.raises(InvalidConfigurationParameterV0Error):
                 call_with_url("https://localhost/hook")
 
@@ -322,7 +324,7 @@ class TestHookV0ErrorHandling:
         client_instance.__aexit__ = AsyncMock(return_value=False)
         client_instance.post = AsyncMock(side_effect=ConnectionError("refused"))
 
-        with patch("httpx.AsyncClient", return_value=client_instance):
+        with patch("agenta.sdk.utils.net.tenant_client", return_value=client_instance):
             with pytest.raises(WebhookClientV0Error):
                 call_with_insecure_url("http://example.com/hook")
 
@@ -336,7 +338,7 @@ class TestHookV0ErrorHandling:
             side_effect=_httpx.TimeoutException("timed out")
         )
 
-        with patch("httpx.AsyncClient", return_value=client_instance):
+        with patch("agenta.sdk.utils.net.tenant_client", return_value=client_instance):
             with pytest.raises(WebhookClientV0Error):
                 call_with_insecure_url("http://example.com/hook")
 

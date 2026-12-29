@@ -25,6 +25,7 @@
  *    "user" for the inbound user turn persisted at run start.
  */
 
+import { fetchApi } from "../tools/api-fetch.ts";
 import { randomUUID } from "node:crypto";
 import { apiBase } from "../apiBase.ts";
 import { envInt, envTimerMs } from "../env.ts";
@@ -170,7 +171,7 @@ async function sendRecord(
     let error: string;
     let transient: boolean;
     try {
-      const res = await fetch(url, {
+      const res = await fetchApi(url, {
         method: "POST",
         // Fail a stalled request instead of hanging the persist chain. The budget decides only
         // whether another attempt starts, so one record waits at most budget + one timeout.
@@ -375,7 +376,7 @@ export async function reportRecordsIncomplete(
   try {
     const res = await fetchControlPlane(
       (signal) =>
-        fetch(`${apiBase()}/sessions/records/incomplete`, {
+        fetchApi(`${apiBase()}/sessions/records/incomplete`, {
           method: "POST",
           signal,
           headers: {

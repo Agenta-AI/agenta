@@ -1,5 +1,7 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from "react"
 
+import type {ComposerFeatures} from "@agenta/chat/components"
+import {ChildSessionsContext} from "@agenta/chat/transcript"
 import type {RichChatInputHandle} from "@agenta/editor/rich-chat-input"
 import {builderAgentRevisionIdQueryAtom, workflowMolecule} from "@agenta/entities/workflow"
 import {DriveSessionProvider, SessionFilesDrawer} from "@agenta/entity-ui/drive"
@@ -12,16 +14,15 @@ import {atom, useAtomValue, useSetAtom, useStore} from "jotai"
 import Router from "next/router"
 
 import {useAgentRow} from "../agent-layout/useAgentRow"
-import {agentHandoffPath} from "../agents/agentHandoff"
 import {NextStepsContext, nextStepPageHref, type NextStepsActions} from "../builder-page/nextSteps"
-import {useBuilderTestSessions} from "../builder-page/useBuilderTestSessions"
+import {OpenAgentContext, type OpenAgent} from "../builder-page/openAgent"
 import {BuilderChatContext} from "../chat/builderChat"
 import {ConversationRoleContext} from "../chat/conversationRole"
 import {LiveConversation} from "../chat/LiveConversation"
 import {pageSessionIdAtom} from "../chat/pageSessionId"
 import {ChatLoading} from "../chat/states/ChatStates"
 import {ChatUnreachable} from "../chat/states/ChatUnreachable"
-import {TestSessionCardsContext, type TestSessionCards} from "../chat/testSessionCards"
+import {useChildSessionsView} from "../chat/useChildSessionsView"
 import {useSessionHeader} from "../chat/useSessionHeader"
 import {viewFormDirtyAtom} from "../chat/viewFormDirty"
 import {useLivenessPoll} from "../sessions/useLivenessPoll"
@@ -51,6 +52,9 @@ import {RecentChats} from "./RecentChats"
 import {sentContextDivider} from "./SentContextDivider"
 import {keepChatBesideAgent, swapToAgent} from "./swapToAgent"
 import {builderChatLinkVersionAtom, useBuilderChatList} from "./useBuilderChatList"
+
+/** The builder's agent is the platform's: its `/` commands are not the person's to change. */
+const NO_SLASH: Partial<ComposerFeatures> = {slash: false}
 
 /** Frames to wait for the composer to mount before the open focus gives up. */
 const FOCUS_FRAMES = 60
@@ -186,40 +190,46 @@ export const BuilderChat = ({
     )
 
     // The builder's test sessions; "View" opens one as the page's session, the panel stays open.
-    const testSessions = useBuilderTestSessions({projectId, chatId: builderSessionId ?? ""})
-    const testSessionCards = useMemo<TestSessionCards>(
-        () => ({
-            byCallId: testSessions.byCallId,
-            onView: (test) => {
-                if (!test.agent) return
-                void Router.push(
-                    agentHandoffPath({
-                        base: `/w/${workspaceId}/p/${projectId}`,
-                        appId: test.agent.id,
-                        sessionId: test.session.session_id,
-                    }),
-                )
-            },
-        }),
-        [projectId, testSessions.byCallId, workspaceId],
-    )
+    const {view: childSessions, onMessagesChanged: onChildMessages} = useChildSessionsView({
+        projectId,
+        workspaceId,
+        chatId: builderSessionId ?? "",
+    })
 
-    // Next steps in the panel (design D7): every row goes to the agent's own pages, with this
-    // panel open on this chat; the block never opens the builder page.
+    // In the panel an agent opens on its own page, with this panel open on this chat.
+    const openAgent = useMemo<OpenAgent | null>(
+        () =>
+            builderSessionId
+                ? (agent) =>
+                      void swapToAgent({
+                          store,
+                          userId,
+                          projectId,
+                          workspaceId,
+                          chatId: builderSessionId,
+                          agentId: agent.id,
+                      })
+                : null,
+        [builderSessionId, projectId, store, userId, workspaceId],
+    )
+    // "Test it" is a new session on that page; a step opens the page that does it.
     const nextSteps = useMemo<NextStepsActions | null>(() => {
-        if (!builderSessionId) return null
+        if (!builderSessionId || !openAgent) return null
         const base = `/w/${workspaceId}/p/${projectId}`
-        const chat = {store, userId, projectId, chatId: builderSessionId}
-        const swap = (agentId: string) => void swapToAgent({...chat, workspaceId, agentId})
         return {
-            testIt: (agent) => swap(agent.id),
-            openAgent: (agent) => swap(agent.id),
+            testIt: (agent) => void openAgent(agent),
             openStep: (agent, kind) => {
-                keepChatBesideAgent({...chat, agentId: agent.id})
+                keepChatBesideAgent({
+                    store,
+                    userId,
+                    projectId,
+                    chatId: builderSessionId,
+                    agentId: agent.id,
+                })
                 void Router.push(nextStepPageHref(base, agent.id, kind))
             },
         }
-    }, [builderSessionId, projectId, store, userId, workspaceId])
+    }, [builderSessionId, openAgent, projectId, store, userId, workspaceId])
 
     // A ready request replaces the composer text and is not sent.
     const inputRef = useRef<RichChatInputHandle | null>(null)
@@ -272,7 +282,7 @@ export const BuilderChat = ({
                     sharedReader={Boolean(liveStream?.capabilities?.shared_reader)}
                     beforeSend={beforeSend}
                     inputRef={inputRef}
-                    hideSlashCommands
+                    composerFeatures={NO_SLASH}
                     composerPlaceholder={t("builder.panel.placeholder")}
                     composerHeaderExtra={<ContextChip projectId={projectId} subject={subject} />}
                     emptyState={<NewChatIntro subject={subject} phone={phone} />}
@@ -305,7 +315,7 @@ export const BuilderChat = ({
                         ) : null
                     }
                     userMessageAccessory={sentContextDivider}
-                    onMessagesChanged={testSessions.onMessagesChanged}
+                    onMessagesChanged={onChildMessages}
                 />
                 <SessionFilesDrawer sessionId={builderSessionId} />
             </DriveSessionProvider>
@@ -358,13 +368,15 @@ export const BuilderChat = ({
                 history, so its composer text and scroll position are there on the way back. */}
             <ConversationRoleContext.Provider value="embedded">
                 <BuilderChatContext.Provider value>
-                    <TestSessionCardsContext.Provider value={testSessionCards}>
-                        <NextStepsContext.Provider value={nextSteps}>
-                            <div className={view === "history" ? "hidden" : "min-h-0 flex-1"}>
-                                {body}
-                            </div>
-                        </NextStepsContext.Provider>
-                    </TestSessionCardsContext.Provider>
+                    <ChildSessionsContext.Provider value={childSessions}>
+                        <OpenAgentContext.Provider value={openAgent}>
+                            <NextStepsContext.Provider value={nextSteps}>
+                                <div className={view === "history" ? "hidden" : "min-h-0 flex-1"}>
+                                    {body}
+                                </div>
+                            </NextStepsContext.Provider>
+                        </OpenAgentContext.Provider>
+                    </ChildSessionsContext.Provider>
                 </BuilderChatContext.Provider>
             </ConversationRoleContext.Provider>
         </div>

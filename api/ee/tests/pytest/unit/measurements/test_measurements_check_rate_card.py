@@ -2,6 +2,7 @@
 
 The sample (read 2026-12-01) holds the `google-vertex` cost blocks of the rate card's
 models. Gemini 3.7 and 3.8 Flash carry a x2 multiplier from 2027-01-01.
+Gemini 4 Hydrogen and Neon (read 2026-12-25) carry a cache write price from 2027-01-12.
 """
 
 import copy

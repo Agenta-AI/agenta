@@ -316,7 +316,6 @@ class BridgeAdapter(ChannelAdapterInterface):
                 target.url,
                 content=body,
                 headers=target.headers,
-                extensions=target.extensions,
             )
             response.raise_for_status()
             payload = response.json()

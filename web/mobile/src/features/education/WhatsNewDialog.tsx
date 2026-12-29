@@ -19,7 +19,7 @@ import {useAtom, useAtomValue} from "jotai"
 
 import {cn} from "@/lib/utils"
 
-import {markdownIcons, proseClassName} from "../chat/AssistantMarkdown"
+import {markdownIcons, chatProseClassName} from "../chat/AssistantMarkdown"
 
 import {FadingScrollBody} from "./FadingScrollBody"
 import {ReleaseCover} from "./ReleaseCover"
@@ -216,7 +216,7 @@ export const WhatsNewDialog = () => {
                                     {feature.title}
                                 </h2>
                                 <ChatMarkdown
-                                    baseClassName={proseClassName}
+                                    baseClassName={chatProseClassName}
                                     content={feature.body}
                                     icons={markdownIcons}
                                     httpsOnly

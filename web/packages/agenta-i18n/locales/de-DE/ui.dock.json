@@ -1,0 +1,11 @@
+{
+    "scopeLabel": "Wer es nutzen kann",
+    "scopeProject": "Projekt",
+    "scopeProjectConnection": "Agenten hier handeln für alle als Ihr Konto",
+    "scopeProjectSecret": "Alle, die diesen Agenten ausführen, nutzen Ihren Schlüssel",
+    "scopeProjectTip": "Alle in diesem Projekt können es nutzen",
+    "scopeUser": "Nur Sie",
+    "scopeUserConnection": "Nur Ihre Chats nutzen Ihr Konto",
+    "scopeUserSecret": "Nur Ihre Chats nutzen es",
+    "scopeUserTip": "Nur Sie können es nutzen. Andere fügen ihr eigenes hinzu"
+}

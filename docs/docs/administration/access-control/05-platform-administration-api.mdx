@@ -11,39 +11,33 @@ The Platform Administration API lets you programmatically create and manage user
 
 ## Configuration
 
-Admin endpoints are protected by a shared secret key. Before using the API, set the `AGENTA_AUTH_KEY` environment variable on your Agenta deployment.
+The admin endpoints have their own key, `AGENTA_ADMIN_KEY`. Set it on your Agenta deployment before you use the API:
 
 ```bash
 # In your deployment environment (e.g. docker-compose, Kubernetes, .env)
 # Use the output of: openssl rand -hex 32
-AGENTA_AUTH_KEY=<output of openssl rand -hex 32>
+AGENTA_ADMIN_KEY=<output of openssl rand -hex 32>
 ```
 
 :::warning
-`AGENTA_AUTH_KEY` has no default value. Example `.env` files ship the placeholder `replace-me`, and the API refuses to start while `AGENTA_AUTH_KEY` is unset or still `replace-me`. Generate a strong random value (for example with `openssl rand -hex 32`).
+`AGENTA_ADMIN_KEY` has no default value. The API refuses to start while it is unset, still `replace-me`, shorter than 32 characters, or equal to another key of the deployment.
 :::
 
 ## Authentication
 
-All admin endpoints require the following header:
+The API serves the admin endpoints on its private port (`8001`), which no proxy and no Ingress routes to. See [the private port](/self-host/reference/configuration#the-private-port) for how to reach it in Docker Compose and in Kubernetes. The examples on this page call it at `http://localhost:8001`.
 
-```http
-Authorization: Access <AGENTA_AUTH_KEY>
-```
-
-This is separate from regular user authentication and API keys. Only requests with a valid admin key can access `/admin/` endpoints.
-
-A request to an `/admin/` path without a valid admin key gets `404 Not Found`, the same answer as a path that does not exist. The admin endpoints are not part of the public API reference.
-
-### The private port
-
-In Docker Compose installs that run released images and in Helm installs, the API also serves the admin endpoints on a second port, the private port (`8001`), which no proxy and no Ingress routes to. There the key is `AGENTA_ADMIN_KEY`, not `AGENTA_AUTH_KEY`:
+Every request needs this header:
 
 ```http
 Authorization: Access <AGENTA_ADMIN_KEY>
 ```
 
-Use the private port for new scripts. A later release removes the admin endpoints from the public port and retires `AGENTA_AUTH_KEY`. See [the private port](/self-host/reference/configuration#the-private-port) for how to reach it in Docker Compose and in Kubernetes.
+This is separate from regular user authentication and API keys. A request without a valid admin key gets `404 Not Found`, the same answer as a path that does not exist. The admin endpoints are not part of the public API reference.
+
+### The public port
+
+In this release the public port still serves the admin endpoints, at `https://your-agenta-instance/api/admin/`, for a caller that sends `AGENTA_AUTH_KEY` as the access key. A later release removes them there. Move your scripts to the private port and `AGENTA_ADMIN_KEY` now.
 
 ## Quick start
 
@@ -52,8 +46,8 @@ Use the private port for new scripts. A later release removes the admin endpoint
 The simplest way to provision a user is the **simple account** endpoint. It creates a user along with a default organization and project in one call.
 
 ```bash
-curl -X POST https://your-agenta-instance/api/admin/simple/accounts/ \
-  -H "Authorization: Access $AGENTA_AUTH_KEY" \
+curl -X POST http://localhost:8001/admin/simple/accounts/ \
+  -H "Authorization: Access $AGENTA_ADMIN_KEY" \
   -H "Content-Type: application/json" \
   -d '{
     "accounts": {
@@ -97,8 +91,8 @@ The response includes IDs for all created entities. Workspaces were removed: the
 Pass multiple entries under `accounts` to provision several users at once:
 
 ```bash
-curl -X POST https://your-agenta-instance/api/admin/simple/accounts/ \
-  -H "Authorization: Access $AGENTA_AUTH_KEY" \
+curl -X POST http://localhost:8001/admin/simple/accounts/ \
+  -H "Authorization: Access $AGENTA_ADMIN_KEY" \
   -H "Content-Type: application/json" \
   -d '{
     "accounts": {
@@ -133,8 +127,8 @@ curl -X POST https://your-agenta-instance/api/admin/simple/accounts/ \
 Force a password reset for users with `email:password` identities:
 
 ```bash
-curl -X POST https://your-agenta-instance/api/admin/simple/accounts/reset-password \
-  -H "Authorization: Access $AGENTA_AUTH_KEY" \
+curl -X POST http://localhost:8001/admin/simple/accounts/reset-password \
+  -H "Authorization: Access $AGENTA_ADMIN_KEY" \
   -H "Content-Type: application/json" \
   -d '{
     "user_identities": [
@@ -156,8 +150,8 @@ Returns `204 No Content` on success.
 Transfer ownership from one user to another. This atomically swaps roles across the organization, workspaces, and projects:
 
 ```bash
-curl -X POST https://your-agenta-instance/api/admin/simple/accounts/transfer-ownership \
-  -H "Authorization: Access $AGENTA_AUTH_KEY" \
+curl -X POST http://localhost:8001/admin/simple/accounts/transfer-ownership \
+  -H "Authorization: Access $AGENTA_ADMIN_KEY" \
   -H "Content-Type: application/json" \
   -d '{
     "users": {
@@ -170,8 +164,8 @@ curl -X POST https://your-agenta-instance/api/admin/simple/accounts/transfer-own
 To transfer ownership for a specific organization only:
 
 ```bash
-curl -X POST https://your-agenta-instance/api/admin/simple/accounts/transfer-ownership \
-  -H "Authorization: Access $AGENTA_AUTH_KEY" \
+curl -X POST http://localhost:8001/admin/simple/accounts/transfer-ownership \
+  -H "Authorization: Access $AGENTA_ADMIN_KEY" \
   -H "Content-Type: application/json" \
   -d '{
     "organizations": {
@@ -189,8 +183,8 @@ Returns `204 No Content` on success.
 ### Delete a user account
 
 ```bash
-curl -X DELETE https://your-agenta-instance/api/admin/simple/accounts/ \
-  -H "Authorization: Access $AGENTA_AUTH_KEY" \
+curl -X DELETE http://localhost:8001/admin/simple/accounts/ \
+  -H "Authorization: Access $AGENTA_ADMIN_KEY" \
   -H "Content-Type: application/json" \
   -d '{
     "accounts": {

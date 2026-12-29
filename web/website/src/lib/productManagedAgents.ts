@@ -1,7 +1,7 @@
 // Content of the Managed AI agents product page (/product/managed-ai-agents).
 
 export const START_FREE = "https://cloud.agenta.ai/";
-export const AGENT_DOCS = "https://docs.agenta.ai/";
+export const AGENT_DOCS = "https://agenta.ai/docs/";
 
 /* ── hero diagram ─────────────────────────────────────────────── */
 

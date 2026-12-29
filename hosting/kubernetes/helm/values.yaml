@@ -86,6 +86,20 @@ agenta:
   # renders: a runner behind agentRunner.externalUrl needs the same variable
   # set to false in its own environment.
   sandboxRequired: false
+
+  # A Google Cloud KMS key that wraps the data keys of the stored secrets, as
+  # projects/<project>/locations/<location>/keyRings/<ring>/cryptoKeys/<key>
+  # (AGENTA_SECRETS_KMS_KEY_NAME). Unset, a key derived from AGENTA_CRYPT_KEY does it.
+  # The identities of the API, the workers and the alembic job need the right to encrypt
+  # and decrypt with the key.
+  # secretsKmsKeyName: ""
+  # True only while stored secrets move to or from KMS
+  # (AGENTA_SECRETS_LOCAL_KEY_ALLOWED): secrets that depend on AGENTA_CRYPT_KEY are then
+  # accepted next to KMS. Without it, an install that has such secrets refuses to start
+  # with secretsKmsKeyName set. Both are rendered into the API, workers, cron and alembic
+  # containers.
+  # secretsLocalKeyAllowed: false
+
   # Sign-up and sign-in rate limits across the deployment, and the run credential
   # deadline. The values below are the API's own defaults. They are commented out on
   # purpose: the chart writes a key as an explicit env entry only when you set it, and
@@ -123,6 +137,8 @@ agenta:
   # fails the install if any of the three resolves to empty — that catches
   # the common "ingress disabled, URLs not set" misconfiguration as well as
   # partial overrides (e.g. setting only webUrl with ingress disabled).
+  #
+  # servicesInternalUrl: ""              # AGENTA_SERVICES_INTERNAL_URL; empty uses the services Service
 
   # ================================================================ #
   # Agenta — Secrets (REPLACE in production!)
@@ -137,6 +153,14 @@ agenta:
   # secrets.existingAdminKeySecret names a second Secret that holds AGENTA_ADMIN_KEY.
   adminKey: "replace-me"
   maintenanceKey: "replace-me"
+  # Optional now, required in a later version. The API accepts the internal tokens of
+  # agent runs that are signed with this key, and a later version signs them with it.
+  # Set it now, so that runs in progress continue when you upgrade to that version. Only
+  # the api and the two workers read it. It needs at least 32 characters and a value that
+  # no other key uses: openssl rand -hex 32
+  # With secrets.existingSecret, add the key AGENTA_SECRET_TOKEN_KEY to that Secret and
+  # restart the api and the two workers.
+  secretTokenKey: ""
   cryptKey: "replace-me"
   servicesInternalKey: "replace-me"
   runnerToken: "replace-me"
@@ -272,6 +296,12 @@ releases:
 #    and the Agenta connection URIs expect
 #  - primary.persistence.size: pinned so the Bitnami default never
 #    floats (volumeClaimTemplates is immutable on a StatefulSet)
+#  - primary.resourcesPreset: the Bitnami default, `nano`, stops the server at
+#    192Mi. PostgreSQL holds 128MB of shared_buffers plus several MB per
+#    connection, so a small install runs out of memory. `small` requests 500m
+#    CPU and 512Mi, and limits at 750m and 768Mi. Keep the default here a
+#    preset: a default in `primary.resources` would override a preset that the
+#    operator sets, and would merge with a partial `resources` block.
 #  - primary.initdb.scriptsConfigMap: points Bitnami at the chart-
 #    managed initdb ConfigMap that creates agenta_{core,tracing,supertokens}.
 #    The single-quoted tpl expression is rendered by the Bitnami subchart
@@ -297,6 +327,7 @@ postgresql:
   auth:
     username: "agenta"
   primary:
+    resourcesPreset: "small"
     initdb:
       scriptsConfigMap: '{{ printf "%s-postgresql-initdb" .Release.Name }}'
     persistence:
@@ -453,7 +484,6 @@ redisDurable:
 #         key: api-key
 #       apiUrl: https://app.daytona.io/api
 #       target: eu
-#       snapshot: agenta-agent-sandbox-v4
 #       autostopMinutes: 15
 #       autodeleteMinutes: 30
 #       sessionIdleTtlMs: ""
@@ -549,19 +579,53 @@ redisDurable:
 #                                # take ten minutes or more.
 
 # ================================================================== #
-# networkPolicy — lock the bundled data stores down to this release.
-# Off by default. When on, the chart renders one NetworkPolicy per
-# bundled store it deploys (redis-volatile, redis-durable, seaweedfs).
-# The bundled PostgreSQL is not covered; the Bitnami subchart owns its
-# own policy. See hosting/kubernetes/README.md.
+# networkPolicy: which connections the pods accept and open.
+# Off by default. When on, each pod that other pods of this release call
+# accepts connections only from those pods. The three ports that the Ingress serves
+# (api, services, web-mobile) stay open until ingressControllerFrom is set.
+# egress.enabled also limits what the services pods and the runner pods may
+# open. The bundled PostgreSQL is not covered; the Bitnami subchart owns its
+# own policy. The table of callers and the limits are in
+# hosting/kubernetes/README.md, "Restricting connections between the pods".
 # ================================================================== #
 # networkPolicy:
 #   enabled: false
-#   extraIngressFrom:            # raw NetworkPolicy `from:` entries
+#   extraIngressFrom:            # more sources for the bundled stores only
 #     - ipBlock:
-#         cidr: 130.211.0.0/22   # Google Cloud health checkers
+#         cidr: 130.211.0.0/22   # Google Cloud load balancers and their health checks
 #     - ipBlock:
 #         cidr: 35.191.0.0/16
+#   ingressControllerFrom:       # where the Ingress controller or load balancer connects
+#                                # from. One entry closes the three ports to all others.
+#     - namespaceSelector:       # both selectors in one entry
+#         matchLabels:
+#           kubernetes.io/metadata.name: traefik
+#       podSelector:
+#         matchLabels:
+#           app.kubernetes.io/name: traefik
+#   egress:
+#     enabled: false             # needs networkPolicy.enabled and an internal api address on
+#                                # the services pods, which the chart sets by default
+#     dnsRules:                  # replaces the default below
+#       - to:
+#           - namespaceSelector:
+#               matchLabels:
+#                 kubernetes.io/metadata.name: kube-system
+#             podSelector:
+#               matchExpressions:
+#                 - {key: k8s-app, operator: In, values: [kube-dns, node-local-dns]}
+#         ports:
+#           - {port: 53, protocol: UDP}
+#           - {port: 53, protocol: TCP}
+#     extraRules:                # complete egress rules, for private destinations
+#       services: []
+#       runner:
+#         - to:
+#             - ipBlock:
+#                 cidr: 10.20.0.15/32
+#           ports:
+#             - {port: 9000, protocol: TCP}
+#     extraBlockedCidrs: []      # more IPv4 ranges that the internet rule refuses
 
 # ================================================================== #
 # Availability under disruption
@@ -669,6 +733,34 @@ redisDurable:
 # ================================================================== #
 
 # ================================================================== #
+# serviceAccount: the Kubernetes identity of the pods
+#
+# By default every workload runs as one shared ServiceAccount. A cloud right
+# that you bind to it, such as an IAM role, then reaches every workload.
+#
+# perWorkload: true gives each workload a ServiceAccount of its own, named
+# <shared name>-<component>, for example agenta-api or agenta-worker-streams.
+# It is off by default because a cloud provider binds a right to the
+# ServiceAccount name: with new names, a right bound to the shared one stops
+# working. Bind the rights to the new names first, then turn it on.
+#
+# With create: false you create the ServiceAccounts yourself, under these same
+# names, before you turn perWorkload on.
+#
+# serviceAccount:
+#   create: true
+#   name: ""               # default: the full release name
+#   annotations: {}        # on the shared ServiceAccount only
+#   automountServiceAccountToken: false
+#   perWorkload: false
+#   workloads:             # needs perWorkload: true and create: true
+#     api:                 # also agentRunner, alembic, cron, redisDurable,
+#                          # redisVolatile, seaweedfs, services, supertokens,
+#                          # webMobile, workerQueues, workerStreams
+#       annotations: {}
+# ================================================================== #
+
+# ================================================================== #
 # secretAccess — the platform Secret keys each workload may read.
 #
 # The platform Secret is the chart's own Secret, or secrets.existingSecret.
@@ -734,6 +826,7 @@ secretAccess:
       - AGENTA_AUTH_KEY
       - AGENTA_ADMIN_KEY
       - AGENTA_MAINTENANCE_KEY
+      - AGENTA_SECRET_TOKEN_KEY
       - AGENTA_CRYPT_KEY
       - AGENTA_SERVICES_INTERNAL_KEY
       - AGENTA_RUNNER_TOKEN
@@ -794,6 +887,7 @@ secretAccess:
       - REDIS_VOLATILE_PASSWORD
       - REDIS_DURABLE_PASSWORD
       - AGENTA_AUTH_KEY
+      - AGENTA_SECRET_TOKEN_KEY
       - AGENTA_CRYPT_KEY
       - AGENTA_STORE_ACCESS_KEY
       - AGENTA_STORE_SECRET_KEY
@@ -802,9 +896,9 @@ secretAccess:
       - SENDGRID_API_KEY
       - SMTP_PASSWORD
     workerQueues: *workerKeys
-    # The scheduled jobs only call admin routes of the API.
+    # The scheduled jobs only call the maintenance routes on the API's private port.
     cron:
-      - AGENTA_AUTH_KEY
+      - AGENTA_MAINTENANCE_KEY
     # Data migrations re-encrypt stored secrets. An EE data migration
     # (ee0000000007) holds the usage report's lock in the volatile Redis.
     alembic:

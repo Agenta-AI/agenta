@@ -305,7 +305,9 @@ async def test_invoke_workflow_detached_returns_run_id_and_threads_meta():
 
     captured = {}
 
-    async def _fake_stream(*, url, credentials, payload, run_id, strict_first_record):
+    async def _fake_stream(
+        *, url, credentials, payload, run_id, strict_first_record, project_id
+    ):
         captured["url"] = url
         captured["payload"] = payload
         captured["run_id"] = run_id
@@ -341,7 +343,9 @@ async def test_invoke_workflow_detached_enables_strict_handshake_for_control_com
     svc._prepare_invoke = AsyncMock(return_value=("Secret tok", "http://svc"))
     captured = {}
 
-    async def _fake_stream(*, url, credentials, payload, run_id, strict_first_record):
+    async def _fake_stream(
+        *, url, credentials, payload, run_id, strict_first_record, project_id
+    ):
         captured["strict_first_record"] = strict_first_record
         from oss.src.core.workflows.dtos import WorkflowServiceDetachedResponse
 
@@ -367,7 +371,9 @@ async def test_invoke_workflow_detached_enables_explicit_strict_start():
     svc._prepare_invoke = AsyncMock(return_value=("Secret tok", "http://svc"))
     captured = {}
 
-    async def _fake_stream(*, url, credentials, payload, run_id, strict_first_record):
+    async def _fake_stream(
+        *, url, credentials, payload, run_id, strict_first_record, project_id
+    ):
         captured["strict_first_record"] = strict_first_record
         from oss.src.core.workflows.dtos import WorkflowServiceDetachedResponse
 
@@ -393,7 +399,9 @@ def _capturing_service(captured: dict) -> WorkflowsService:
     svc = _service()
     svc._prepare_invoke = AsyncMock(return_value=("Secret tok", "http://svc"))
 
-    async def _fake_stream(*, url, credentials, payload, run_id, strict_first_record):
+    async def _fake_stream(
+        *, url, credentials, payload, run_id, strict_first_record, project_id
+    ):
         captured["payload"] = payload
         from oss.src.core.workflows.dtos import WorkflowServiceDetachedResponse
 

@@ -782,6 +782,7 @@ class ChannelsOutboxWorker:
                         ],
                         posted_at=datetime.now(timezone.utc),
                         interaction_id=interaction_id,
+                        interaction_token=item.interaction_id,
                         outbox_event_id=event.id,
                     ),
                 )

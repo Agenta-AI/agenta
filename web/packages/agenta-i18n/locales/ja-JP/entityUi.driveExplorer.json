@@ -8,7 +8,6 @@
     "downloadAsZip": "zip でダウンロード",
     "downloadName": "{{name}} をダウンロード",
     "openName": "{{name}} を開く",
-    "updated": "更新済み",
     "tryLoadingAgain": "ファイルをもう一度読み込む",
     "someFilesFailed": "一部のファイルを読み込めませんでした",
     "someFilesFailedRetry": "一部のファイルを読み込めませんでした。開いて再試行してください",

@@ -11,6 +11,7 @@ import {ConfigRowTriangle, Tag} from "@agenta/ui/components/presentational"
 import {IconTile} from "@agenta/ui/composed"
 import {cn} from "@agenta/ui/styles"
 import {
+    Button,
     SkeletonBlock,
     Tooltip,
     TooltipContent,
@@ -43,6 +44,8 @@ export interface ItemRowStatus {
     reason?: string
     /** The row is tagged by the server's needs-setup check (its tap opens the fix). */
     needsSetup?: boolean
+    /** The words of the button that fixes it; it takes the place of the tag and the caret. */
+    action?: string
 }
 
 const STATUS_BORDER: Record<ItemRowStatusTone, string> = {
@@ -184,6 +187,7 @@ export function ItemRow({
     const twoLine = Boolean(status?.reason || descriptor.description)
     // `disabled` counts: a disabled row that still reads as a button invokes a handler that no-ops.
     const interactive = Boolean(onEdit) && !locked && !disabled
+    const fix = interactive ? status?.action : undefined
     return (
         <div
             style={status ? {borderColor: STATUS_BORDER[status.tone]} : undefined}
@@ -257,7 +261,7 @@ export function ItemRow({
                 </div>
             </div>
             <div className="flex shrink-0 items-center gap-1.5">
-                {status ? <StatusTag status={status} /> : null}
+                {status && !fix ? <StatusTag status={status} /> : null}
                 {descriptor.tags.map((tag, index) => {
                     const label = typeof tag === "string" ? tag : tag.label
                     const tone = typeof tag === "string" ? undefined : tag.tone
@@ -272,7 +276,16 @@ export function ItemRow({
                 {onRemove && !disabled && !locked ? (
                     <RowRemoveAction name={descriptor.name} onRemove={onRemove} />
                 ) : null}
-                {interactive ? (
+                {fix ? (
+                    // The row's own click opens the fix, so this one must not run it twice.
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={(e) => (e.stopPropagation(), onEdit?.())}
+                    >
+                        {fix}
+                    </Button>
+                ) : interactive ? (
                     // Canvas F01: a panel card ends with an outline chevron.
                     <CaretRight aria-hidden size={12} className="shrink-0 text-muted-foreground" />
                 ) : null}

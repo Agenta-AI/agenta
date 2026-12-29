@@ -25,13 +25,17 @@
           "type": "string",
           "description": "Public services URL. Emitted as AGENTA_SERVICES_URL."
         },
+        "servicesInternalUrl": {
+          "type": "string",
+          "description": "Address at which the API and the workers call the services container. Empty uses the services Service of this release, or servicesUrl when services.enabled is false. Set it to the value of servicesUrl to use the public address. Emitted as AGENTA_SERVICES_INTERNAL_URL."
+        },
         "apiUrl": {
           "type": "string",
           "description": "Public API URL. Emitted as AGENTA_API_URL."
         },
         "apiInternalUrl": {
           "type": "string",
-          "description": "Internal API URL (in-cluster). Emitted as AGENTA_API_INTERNAL_URL."
+          "description": "API URL for calls inside the cluster. Emitted as AGENTA_API_INTERNAL_URL. Unset, it is the API Service that the chart creates, http://<fullname>-api:<api port>. The services pod gets no default when the operator sets the address of the runner or the API address of the runner pod, or when the chart's runner is off."
         },
         "authKey": {
           "type": "string",
@@ -47,6 +51,10 @@
           "type": "string",
           "minLength": 1,
           "description": "Key of the maintenance routes (the routes of the scheduled jobs) on the API's private port. Required: `helm install` fails while this is unset or still 'replace-me', unless secrets.existingSecret is set. Emitted as AGENTA_MAINTENANCE_KEY via Secret."
+        },
+        "secretTokenKey": {
+          "type": "string",
+          "description": "Key for the internal tokens of agent runs. Optional: the API accepts tokens signed with it, and a later version signs with it and requires it. At least 32 characters, and not the value of another key. Emitted as AGENTA_SECRET_TOKEN_KEY via Secret, to the api and the two workers only."
         },
         "cryptKey": {
           "type": "string",
@@ -77,6 +85,14 @@
         "sandboxRequired": {
           "type": "boolean",
           "description": "False by default. True makes the install strict: the chart renders AGENTA_UNSANDBOXED_CODE_ALLOWED=false into the API, services, workers, cron, alembic and runner containers and refuses agenta.unsandboxedCodeAllowed: true. The services container and the runner then refuse to start with a code runner or a provider that runs user code outside a sandbox. Agenta Cloud sets it."
+        },
+        "secretsKmsKeyName": {
+          "type": "string",
+          "description": "AGENTA_SECRETS_KMS_KEY_NAME. The Google Cloud KMS key that wraps the data keys of the stored secrets, as projects/<project>/locations/<location>/keyRings/<ring>/cryptoKeys/<key>. Unset by default: a key derived from AGENTA_CRYPT_KEY does it. Rendered into the API, workers, cron and alembic containers."
+        },
+        "secretsLocalKeyAllowed": {
+          "type": "boolean",
+          "description": "AGENTA_SECRETS_LOCAL_KEY_ALLOWED. False by default. True only while stored secrets move to or from KMS: secrets that depend on AGENTA_CRYPT_KEY are then accepted next to KMS. Rendered into the API, workers, cron and alembic containers."
         },
         "runCredential": {
           "type": "object",
@@ -1447,6 +1463,53 @@
           "additionalProperties": {
             "type": "string"
           }
+        },
+        "perWorkload": {
+          "type": "boolean",
+          "description": "False by default: every workload runs as the one shared ServiceAccount. True gives each workload its own, named <shared name>-<component>, for example agenta-api."
+        },
+        "workloads": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Settings of the ServiceAccount of one workload. Needs perWorkload: true and create not false.",
+          "properties": {
+            "agentRunner": {
+              "$ref": "#/$defs/workloadServiceAccount"
+            },
+            "alembic": {
+              "$ref": "#/$defs/workloadServiceAccount"
+            },
+            "api": {
+              "$ref": "#/$defs/workloadServiceAccount"
+            },
+            "cron": {
+              "$ref": "#/$defs/workloadServiceAccount"
+            },
+            "redisDurable": {
+              "$ref": "#/$defs/workloadServiceAccount"
+            },
+            "redisVolatile": {
+              "$ref": "#/$defs/workloadServiceAccount"
+            },
+            "seaweedfs": {
+              "$ref": "#/$defs/workloadServiceAccount"
+            },
+            "services": {
+              "$ref": "#/$defs/workloadServiceAccount"
+            },
+            "supertokens": {
+              "$ref": "#/$defs/workloadServiceAccount"
+            },
+            "webMobile": {
+              "$ref": "#/$defs/workloadServiceAccount"
+            },
+            "workerQueues": {
+              "$ref": "#/$defs/workloadServiceAccount"
+            },
+            "workerStreams": {
+              "$ref": "#/$defs/workloadServiceAccount"
+            }
+          }
         }
       }
     },
@@ -1567,18 +1630,70 @@
     "networkPolicy": {
       "type": "object",
       "additionalProperties": false,
-      "description": "NetworkPolicy for the bundled data stores. The bundled PostgreSQL is not covered: the Bitnami subchart renders its own policy, which allows every source by default, and policies are additive, so a narrower one from this chart would take nothing away. Restrict it with postgresql.primary.networkPolicy.allowExternal and .extraIngress instead.",
+      "description": "NetworkPolicies for the pods of the release. The bundled PostgreSQL is not covered: the Bitnami subchart renders its own policy, which allows every source by default, and policies are additive, so a narrower one from this chart would take nothing away. Restrict it with postgresql.primary.networkPolicy.allowExternal and .extraIngress instead. A cluster whose network plugin does not implement NetworkPolicy ignores these objects.",
       "properties": {
         "enabled": {
           "type": "boolean",
-          "description": "Default false. When true, the chart renders one NetworkPolicy per bundled data store it deploys (the volatile Redis, the durable Redis, SeaweedFS). Each one lets in only pods of this release, in the same namespace, on that store's port, and denies every other ingress to those pods. Policies are additive, so that deny holds only while no other policy selects the same pods. Egress is left alone. A cluster whose CNI does not implement NetworkPolicy ignores these objects."
+          "description": "Default false. The parent switch of the group. When true, the bundled stores, the runner, SuperTokens and the api's private port accept connections only from the pods of this release that call them, in the same namespace, on the listed port. The public port of the api, the services port and the web-mobile port stay open to every source until ingressControllerFrom is set. Policies are additive, so another policy that selects the same pods can still let its own sources in."
         },
         "extraIngressFrom": {
           "type": "array",
-          "description": "Extra `from:` entries added to every store policy, in the shape the NetworkPolicy spec uses (podSelector, namespaceSelector, ipBlock). Use it for a client the release does not own, such as the Google Cloud load balancer health checker on 130.211.0.0/22 and 35.191.0.0/16 when a store is published through an Ingress.",
+          "description": "More `from:` entries for the policies of the bundled data stores only (the volatile Redis, the durable Redis, SeaweedFS), in the shape the NetworkPolicy spec uses (podSelector, namespaceSelector, ipBlock). Use it for a pod of your own that uses a store, or for the Google Cloud load balancers and their health checks on 130.211.0.0/22 and 35.191.0.0/16 when a store is published through an Ingress.",
           "items": {
-            "type": "object",
-            "additionalProperties": true
+            "$ref": "#/$defs/networkPolicyPeer"
+          }
+        },
+        "ingressControllerFrom": {
+          "type": "array",
+          "description": "Where the Ingress controller or the load balancer connects from, as NetworkPolicy peers. Empty (the default): the public port of the api, the services port and the web-mobile port accept every source. One entry or more: these three ports accept only the entries and the pods of the release that call them. The list must cover the forwarded requests and the health checks. Needs networkPolicy.enabled.",
+          "items": {
+            "$ref": "#/$defs/networkPolicyPeer"
+          }
+        },
+        "egress": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Egress policies for the services pods and the runner pods.",
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "description": "Default false. When true, the services pods and the runner pods open connections only to the pods they call, to the name server, to internet addresses and to the destinations in extraRules. Needs networkPolicy.enabled, the chart's own runner, and an internal api address on the services pods, which agenta.apiInternalUrl or services.env sets. The render stops when the pods have none."
+            },
+            "dnsRules": {
+              "type": "array",
+              "description": "Egress rules for the cluster's name server. A value replaces the default: port 53, UDP and TCP, to the pods labelled k8s-app kube-dns or node-local-dns in the namespace kube-system.",
+              "items": {
+                "$ref": "#/$defs/networkPolicyEgressRule"
+              }
+            },
+            "extraRules": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "More egress rules, per pod. Use them for destinations on private addresses.",
+              "properties": {
+                "services": {
+                  "type": "array",
+                  "description": "More egress rules for the services pods.",
+                  "items": {
+                    "$ref": "#/$defs/networkPolicyEgressRule"
+                  }
+                },
+                "runner": {
+                  "type": "array",
+                  "description": "More egress rules for the runner pods.",
+                  "items": {
+                    "$ref": "#/$defs/networkPolicyEgressRule"
+                  }
+                }
+              }
+            },
+            "extraBlockedCidrs": {
+              "type": "array",
+              "description": "More IPv4 ranges that the internet rule refuses, for example a pod range or a control plane on internet addresses. IPv6 ranges are refused: the rule covers IPv4 only, and the cluster rejects a policy that mixes them.",
+              "items": {
+                "$ref": "#/$defs/networkPolicyIpv4Cidr"
+              }
+            }
           }
         }
       }
@@ -1733,6 +1848,18 @@
     }
   },
   "$defs": {
+    "workloadServiceAccount": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "annotations": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      }
+    },
     "secretAccessKeyList": {
       "type": ["array", "null"],
       "description": "Platform Secret key names. \"secrets.oauth\" and \"secrets.llmProviders\" stand for all keys of those maps.",
@@ -2149,6 +2276,161 @@
     "priorityClassName": {
       "type": "string",
       "description": "Name of an existing PriorityClass for this workload's pods. Unset leaves the cluster default, usually priority 0."
+    },
+    "networkPolicySelector": {
+      "type": "object",
+      "description": "A Kubernetes label selector. An empty selector {} selects everything and is the only way to say so. A null or empty matchLabels and an empty matchExpressions would do the same, so they are refused.",
+      "additionalProperties": false,
+      "properties": {
+        "matchLabels": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "matchExpressions": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": [
+              "key",
+              "operator"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "key": {
+                "type": "string"
+              },
+              "operator": {
+                "enum": [
+                  "In",
+                  "NotIn",
+                  "Exists",
+                  "DoesNotExist"
+                ]
+              },
+              "values": {
+                "type": "array",
+                "description": "A blank value is refused: with NotIn it would match almost every pod. For a label that exists, use the operator Exists.",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9]([A-Za-z0-9_.-]*[A-Za-z0-9])?$"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "networkPolicyIpv4Cidr": {
+      "type": "string",
+      "description": "An IPv4 range in plain notation, with a prefix from 1 to 32.",
+      "pattern": "^((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\\.){3}(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])/([1-9]|[12][0-9]|3[0-2])$"
+    },
+    "networkPolicyCidr": {
+      "type": "string",
+      "description": "An address range. Kubernetes reads every range with the prefix /0 as every address, so /0 is accepted only in 0.0.0.0/0 and ::/0. IPv4 in dotted notation inside an IPv6 address and ranges that start with ::ffff: are refused, because they can be read as every IPv4 address. Write the IPv4 range instead. The width of any other range is not checked, so write the narrowest range that covers the address.",
+      "anyOf": [
+        {
+          "enum": [
+            "0.0.0.0/0",
+            "::/0"
+          ]
+        },
+        {
+          "$ref": "#/$defs/networkPolicyIpv4Cidr"
+        },
+        {
+          "pattern": "^[0-9a-fA-F]*:[0-9a-fA-F:]*/[1-9][0-9]{0,2}$",
+          "not": {
+            "pattern": "^[0:]*:[fF]{4}:"
+          }
+        }
+      ]
+    },
+    "networkPolicyPeer": {
+      "type": "object",
+      "description": "One NetworkPolicy peer. It names at least one selector or an ipBlock, because Kubernetes gives an empty peer no meaning.",
+      "minProperties": 1,
+      "additionalProperties": false,
+      "properties": {
+        "podSelector": {
+          "$ref": "#/$defs/networkPolicySelector"
+        },
+        "namespaceSelector": {
+          "$ref": "#/$defs/networkPolicySelector"
+        },
+        "ipBlock": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "cidr"
+          ],
+          "properties": {
+            "cidr": {
+              "$ref": "#/$defs/networkPolicyCidr"
+            },
+            "except": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/networkPolicyCidr"
+              }
+            }
+          }
+        }
+      }
+    },
+    "networkPolicyEgressRule": {
+      "type": "object",
+      "description": "One complete NetworkPolicy egress rule. `to` and `ports` are required: Kubernetes reads a missing or empty `to` as every address, and missing or empty `ports` as every port. To open every port of a protocol, write port: 1 and endPort: 65535.",
+      "required": [
+        "to",
+        "ports"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "to": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/networkPolicyPeer"
+          }
+        },
+        "ports": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": [
+              "port"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "port": {
+                "type": [
+                  "integer",
+                  "string"
+                ],
+                "description": "A port number, or the name of a container port."
+              },
+              "endPort": {
+                "type": "integer",
+                "description": "The last port of a range that starts at port."
+              },
+              "protocol": {
+                "enum": [
+                  "TCP",
+                  "UDP",
+                  "SCTP"
+                ],
+                "description": "Default TCP."
+              }
+            }
+          }
+        }
+      }
     }
   }
 }

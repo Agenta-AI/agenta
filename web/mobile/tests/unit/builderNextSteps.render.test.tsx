@@ -14,6 +14,7 @@ import {
     type NextStepsActions,
 } from "../../src/features/builder-page/nextSteps"
 import {NextStepsBlock} from "../../src/features/builder-page/NextStepsBlock"
+import {OpenAgentContext} from "../../src/features/builder-page/openAgent"
 
 beforeEach(() => window.localStorage.clear())
 afterEach(cleanup)
@@ -38,7 +39,6 @@ describe("readNextSteps", () => {
         expect(readNextSteps([part])).toEqual({
             agent: {id: "agent-1", name: "Email Summary"},
             steps,
-            callId: part.toolCallId,
         })
     })
 
@@ -81,17 +81,18 @@ describe("readNextSteps", () => {
     })
 })
 
-const actions = (): NextStepsActions => ({
-    testIt: vi.fn(),
-    openAgent: vi.fn(),
-    openStep: vi.fn(),
-})
+const actions = (): NextStepsActions => ({testIt: vi.fn(), openStep: vi.fn()})
+const openAgent = vi.fn()
 
 const renderBlock = (parts: unknown[], value: NextStepsActions | null) =>
     render(
-        <NextStepsContext.Provider value={value}>
-            <NextStepsBlock parts={parts} />
-        </NextStepsContext.Provider>,
+        <OpenAgentContext.Provider value={openAgent}>
+            <NextStepsContext.Provider value={value}>
+                <NextStepsBlock parts={parts}>
+                    {(shown) => <p data-testid="after">{shown.join(", ")}</p>}
+                </NextStepsBlock>
+            </NextStepsContext.Provider>
+        </OpenAgentContext.Provider>,
     )
 
 describe("NextStepsBlock", () => {
@@ -129,13 +130,22 @@ describe("NextStepsBlock", () => {
         fireEvent.click(screen.getByTestId("next-step-connect_channel"))
         const agent = {id: "agent-1", name: "Email Summary"}
         expect(value.testIt).toHaveBeenCalledWith(agent)
-        expect(value.openAgent).toHaveBeenCalledWith(agent)
+        expect(openAgent).toHaveBeenCalledWith(agent)
         expect(value.openStep).toHaveBeenCalledWith(agent, "connect_channel")
     })
 
-    it("shows nothing outside a builder chat", () => {
+    it("comes before the suggested replies and names its rows to them", () => {
+        renderBlock(parts, actions())
+        const after = screen.getByTestId("after")
+        expect(after.textContent).toBe("Test it, Open agent, Connect a channel")
+        const order = screen.getByTestId("next-steps").compareDocumentPosition(after)
+        expect(order & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    })
+
+    it("shows nothing outside a builder chat, and keeps the replies", () => {
         renderBlock(parts, null)
         expect(screen.queryByTestId("next-steps")).toBeNull()
+        expect(screen.getByTestId("after").textContent).toBe("")
     })
 
     it("shows nothing for a refused call", () => {

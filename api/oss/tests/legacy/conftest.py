@@ -73,7 +73,7 @@ def pytest_collection_modifyitems(items):
 
 
 async def ahttp_client():
-    access_key = os.getenv("AGENTA_AUTH_KEY")
+    access_key = os.getenv("AGENTA_ADMIN_KEY")
     async with AsyncClient(
         base_url=API_BASE_URL,
         timeout=httpx.Timeout(timeout=6, read=None, write=5),

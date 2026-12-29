@@ -41,12 +41,8 @@ export {preloadEditorPlugins} from "./plugins"
 export {default as DiffView} from "./DiffView"
 
 // Diff utilities (text/JSON line diff engine)
-export {
-    computeDiff,
-    computeTextDiffLines,
-    type DiffLine,
-    type ExtendedDiffLine,
-} from "./utils/diffUtils"
+export {computeDiff} from "./utils/computeDiff"
+export {computeTextDiffLines, type DiffLine, type ExtendedDiffLine} from "./utils/diffUtils"
 
 // Types
 export type {EditorProps, EditorPluginsProps, EditorContextType, EditorProviderProps} from "./types"

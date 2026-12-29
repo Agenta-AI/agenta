@@ -350,7 +350,8 @@ class SessionInteractionTransitionRequest(BaseModel):
 
 class SessionInteractionCancelStaleRequest(BaseModel):
     # Cancels prior turns' pending gates, sparing this turn's own (`turn_id`) and every prior
-    # gate still owned by a live partial resume (`tokens`, including carried gates).
+    # gate still owned by a live partial resume (`tokens`, including carried gates). The
+    # spared gates are marked as carried into `turn_id`, so its pause does not cancel them.
     session_id: str
     turn_id: str
     tokens: Optional[List[str]] = None

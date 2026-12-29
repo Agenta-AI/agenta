@@ -5,7 +5,7 @@ item, by name or by default. A reference resolves only to the exact item it name
 
 A `"user"` item names no account: each person who runs the agent brings their own. The
 check reads those items with the run's own resolver (`AccountChoicesService.resolve`), for
-the person who asks, in one statement and only when the agent has such items. So the
+the person who asks, in one read and only when the agent has such items. So the
 check and the run cannot disagree. The reasons for those items live here, never in the
 resolver.
 

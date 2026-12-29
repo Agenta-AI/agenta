@@ -1,6 +1,6 @@
 """With AGENTA_INSECURE_EGRESS_ALLOWED unset, the API's outbound guard is on.
 
-The flag is read once, when `oss.src.utils.env` is imported, so each case runs in a fresh
+Each case checks startup and runtime settings in a fresh
 interpreter with the flag and its deprecated aliases removed from the environment.
 """
 
@@ -17,6 +17,7 @@ _API_ROOT = Path(__file__).resolve().parents[5]
 
 _FLAGS = (
     "AGENTA_INSECURE_EGRESS_ALLOWED",
+    "AGENTA_CUSTOM_PROVIDER_ALLOW_INSECURE",
     "AGENTA_WEBHOOKS_ALLOW_INSECURE",
     "AGENTA_WEBHOOK_ALLOW_INSECURE",
 )

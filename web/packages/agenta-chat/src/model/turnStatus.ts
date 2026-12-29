@@ -114,13 +114,16 @@ export interface TurnStatusContext {
     errorCode?: string | null
 }
 
+/** How the reader cut a run short: their Stop, or a message that replaced the run. */
+export type RunCut = "stop" | "message"
+
 export interface TurnStatus {
     hasAnswer: boolean
     hasReasoning: boolean
     hasContent: boolean
     noResponse: boolean
-    /** The user stopped this turn, so an empty answer is not a non-response. */
-    stopped: boolean
+    /** The reader cut this turn short, so an empty answer is not a non-response. */
+    cut: RunCut | null
     errorText: string | null
     /** The failure class, only while an error is actually shown. */
     errorCode: string | null
@@ -153,12 +156,19 @@ export const deriveTurnStatus = (
     )
     const hasContent = hasAnswer || hasReasoning
 
-    const stopped = !isUser && (message.metadata as {runStopped?: boolean})?.runStopped === true
+    const ended = message.metadata as {runStopped?: boolean; runInterrupted?: boolean} | undefined
+    const cut: RunCut | null = isUser
+        ? null
+        : ended?.runStopped === true
+          ? "stop"
+          : ended?.runInterrupted === true
+            ? "message"
+            : null
     // A settled assistant turn (NOT the one being generated) with no answer — only a thought,
     // or nothing — means the model ended without responding. Surface it so the bubble doesn't
     // read as frozen/broken. Keyed on `isStreaming`, not the conversation-level `busy`, so
     // earlier answer-less turns don't all light up while a later turn streams.
-    const noResponse = !isUser && !isStreaming && !hasAnswer && !stopped
+    const noResponse = !isUser && !isStreaming && !hasAnswer && cut === null
 
     // A trace-leaf error means a model/tool call failed. When the turn still produced an answer,
     // the agent recovered from it — that failure belongs inline in ToolActivity ("· N failed"),
@@ -192,7 +202,7 @@ export const deriveTurnStatus = (
         hasReasoning,
         hasContent,
         noResponse,
-        stopped,
+        cut,
         errorText,
         errorCode: shownErrorCode,
         showError,

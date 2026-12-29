@@ -72,6 +72,7 @@ class ModelCatalogEntry(BaseModel):
 
     # --- curated judgments (subjective) ---
     label: Optional[str] = None         # display override when `name` is ugly or absent
+    tagline: Optional[str] = None       # a few words, the menu row's second line
     description: Optional[str] = None   # one sentence, shown in a tooltip
     ratings: Optional[ModelRatings] = None
 ```
@@ -105,12 +106,14 @@ the entry, not in an outer key, so it has one source of truth. The frontend grou
   price for a score.
 - Everything except `id`, `provider`, and `source` is optional. Claude has no pricing until a
   human curates it. Pi has pricing but no ratings until a human adds them. Optionality is real,
-  not cosmetic: an uncurated Pi model is a valid entry with `label`, `description`, and `ratings`
-  all absent, and the frontend falls back to `name`, then `id`.
+  not cosmetic: an uncurated Pi model is a valid entry with `label`, `description`, and
+  `ratings` absent, and the frontend falls back to `name`, then `id`. With no `tagline`, the
+  frontend writes one from the model's facts (a strength and a price tier) in the user's
+  language.
 
 ### Curated data is sourced, not remembered
 
-The curated fields (`label`, `description`, `ratings`) state current facts about a model's
+The curated fields (`label`, `tagline`, `description`, `ratings`) state current facts about a model's
 standing, and a language model's training data goes stale. So these fields must be sourced from
 current public information (the vendor's model page, the pricing page, the release announcement)
 at the time they are written, and refreshed when the lineup changes. The `sync-model-catalog`
@@ -181,7 +184,7 @@ Claude's frontier in mid-2026 is Fable 5, above Opus. The entry reflects that:
 The `id` is the alias the Claude harness accepts, confirmed by the skill's probe against the live
 accepted set (`plan.md`). `name`, `pricing`, and `context_window` are sourced from the pi-ai
 `anthropic` block (`claude-fable-5`: input 10, output 50 per million tokens, 1M context) and the
-vendor's current pages. `label`, `description`, and `ratings` are the human's contribution,
+vendor's current pages. `label`, `tagline`, `description`, and `ratings` are the human's contribution,
 written from the current lineup (Fable is the strongest, so `intelligence` is 5; it is the
 priciest of the tiers, so `cost` is 1).
 

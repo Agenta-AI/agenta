@@ -1,5 +1,5 @@
 import {Button} from "@agenta/ui/ui"
-import {Coins, X} from "@phosphor-icons/react"
+import {Wallet, X} from "@phosphor-icons/react"
 
 import {cn} from "@/lib/utils"
 
@@ -123,7 +123,7 @@ export const CreditAlertNotice = ({
             )}
         >
             <span className="flex min-w-0 items-center gap-2 text-label">
-                <Coins size={14} className="shrink-0" />
+                <Wallet size={14} className="shrink-0" />
                 <span className="min-w-0">
                     <span className="block truncate">{title}</span>
                     <span className="block truncate text-meta tabular-nums">{detail}</span>

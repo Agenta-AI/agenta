@@ -1,21 +1,10 @@
 {
-    "acrossDrive": "im gesamten Volume",
-    "agent": "Agent",
-    "back": "zurück",
-    "dismiss": "schließen",
-    "enterSends": "Mit Enter wird die Nachricht wie geschrieben gesendet.",
     "files": "Dateien",
-    "items": "{{count}} Elemente",
-    "listing": "wird aufgelistet …",
-    "navigate": "navigieren",
-    "noFiles": "In diesem Volume gibt es noch keine Dateien",
-    "noMatch": "Keine Datei und kein Ordner passt zu „{{query}}“",
-    "open": "öffnen",
-    "openFolder": "Ordner öffnen",
-    "recentlyTouched": "Zuletzt verwendet",
-    "reference": "referenzieren",
-    "referenceFolder": "Ordner referenzieren",
-    "searchingInside": "Suche in <path>{{cwd}}/</path>",
-    "send": "senden",
-    "session": "Sitzung"
+    "folder": "Ordner",
+    "folderItems_one": "Ordner · {{count}} Element",
+    "folderItems_other": "Ordner · {{count}} Elemente",
+    "insert": "einfügen",
+    "noFiles": "Noch keine Dateien. Füge eine mit + hinzu oder lege sie hier ab.",
+    "noMatch": "Keine Datei passt zu „{{query}}“",
+    "recent": "Zuletzt"
 }

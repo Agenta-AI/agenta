@@ -3,7 +3,7 @@
 An agent names the connection it uses by scope and slug. A project-scoped name (or no name)
 reads the project's own rows only. An organization-scoped name reads only the shareable
 organization rows available to the project, from the organization the project row names
-(`CachedEffectiveSecrets.organization_id`). A request whose organization differs reads no
+(`EffectiveSecrets.organization_id`). A request whose organization differs reads no
 organization row. A project row and an organization row with the same slug never stand in
 for each other.
 """
@@ -11,7 +11,7 @@ for each other.
 from typing import Any, List, Optional
 from uuid import UUID
 
-from oss.src.core.secrets.dtos import CachedEffectiveSecrets, SecretResponseDTO
+from oss.src.core.secrets.dtos import EffectiveSecrets, SecretResponseDTO
 from oss.src.core.secrets.enums import (
     ORGANIZATION_SECRET_KINDS,
     LLMStandardProviderKind,
@@ -19,7 +19,7 @@ from oss.src.core.secrets.enums import (
 
 
 def organization_matches(
-    *, entry: CachedEffectiveSecrets, organization_id: Optional[UUID]
+    *, entry: EffectiveSecrets, organization_id: Optional[UUID]
 ) -> bool:
     """Whether the request's organization is the one the project belongs to."""
     return (
@@ -30,7 +30,7 @@ def organization_matches(
 
 
 def available_organization_secrets(
-    *, entry: CachedEffectiveSecrets, organization_id: Optional[UUID]
+    *, entry: EffectiveSecrets, organization_id: Optional[UUID]
 ) -> List[SecretResponseDTO]:
     """The organization rows an agent of this project may name, or none."""
     if not organization_matches(entry=entry, organization_id=organization_id):

@@ -8,9 +8,9 @@ user-invocable: true
 # Sync model catalog
 
 Keeps the agent model catalog honest. The catalog is the curated decoration over each harness's
-accepted model set: clean labels, one-sentence descriptions, real pricing, and 1-5 ratings, keyed
-by the id the harness accepts. It is published additively next to the ids-only `models` map on the
-harness capability record (`capabilities.py`).
+accepted model set: clean labels, few-word taglines, one-sentence descriptions, real pricing, and
+1-5 ratings, keyed by the id the harness accepts. It is published additively next to the ids-only
+`models` map on the harness capability record (`capabilities.py`).
 
 Design and rationale:
 `docs/design/agent-workflows/projects/model-catalog-schema/{design.md,plan.md}`.
@@ -23,8 +23,8 @@ Four JSON data files under `sdks/python/agenta/sdk/agents/data/`, loaded by
 - `pi_models.generated.json` — machine-generated from the newest pi-ai on npm. Objective facts
   only (name / pricing / context_window / modalities / reasoning), `source: "pi_generated"`.
   **Never hand-edit.**
-- `pi_models.curated.json` — human overlay for the generated file (id -> `{label?, description?,
-  ratings?}`), merged onto the generated facts at load. Survives regeneration.
+- `pi_models.curated.json` — human overlay for the generated file (id -> `{label?, tagline?,
+  description?, ratings?}`), merged onto the generated facts at load. Survives regeneration.
 - `claude_models.curated.json` — hand-curated Claude alias entries (facts + judgments),
   `source: "curated"`.
 - `codex_models.curated.json` — hand-curated Codex entries (facts + judgments),
@@ -127,9 +127,9 @@ Probe live sessions by reading the model config options (the same `getConfigOpti
 session's set blindly. Account entitlements and promotions can add or remove context-hinted variants
 such as `claude-fable-5-1[1m]` while keeping the same model family.
 
-Publish the values that every session shape lists. claude-agent-acp 0.109.0 lists the tier
+Publish the values that every session shape lists. claude-agent-acp 0.119.2 lists the tier
 aliases `default`, `opus`, `fable`, `sonnet` and `haiku` for both an API key and a subscription
-login, and a subscription login also lists older concrete ids (`claude-fable-5-1`,
+login, and a subscription login can also list older concrete ids (`claude-fable-5-1`,
 `claude-haiku-4-5-20251001`). Neither lists the current concrete ids (`claude-fable-5-2`,
 `claude-haiku-5-5`), so the catalog publishes the tier aliases and records the model each one
 runs as `resolved_id`. API tracing prices alias runs by `resolved_id`, and
@@ -148,7 +148,7 @@ locally. Requires an authenticated Claude login for the subscription shape, so t
 manual/periodic step, not a CI gate.
 
 Without a running runner, `probe_claude_models.mjs` (job 0) shows which models the pinned build
-offers. Its `value` column holds the SDK's names. claude-agent-acp 0.109.0 lists the tier aliases
+offers. Its `value` column holds the SDK's names. claude-agent-acp 0.119.2 lists the tier aliases
 under those same names, but an adapter build can rename a value (for example to a concrete id such
 as `claude-fable-5-2`), so read the claude-agent-acp source for the exact values the picker sends.
 
@@ -158,7 +158,10 @@ Labels, descriptions, and ratings state a model's *current* standing, which a la
 training data gets wrong (the Anthropic frontier is Fable 5, above Opus, as of mid-2026). Look up the
 current lineup, pricing, and relative standing from the vendor's pages and announcements (WebSearch +
 WebFetch), then propose updated descriptions and ratings for a human to confirm. Never write a rating
-from memory. Validate the 1-5 range and flag any entry whose facts you could not verify. Ratings:
+from memory. A model with a description also needs a `tagline`: a few words (at most 32 characters)
+taken from that description, shown as the model menu row's second line. A model with no curated
+tagline gets one in the frontend, written from its facts in the user's language; curate one only
+when the facts say too little. Validate the 1-5 range and flag any entry whose facts you could not verify. Ratings:
 higher is better on every axis; `cost` is cost-efficiency (5 = cheapest).
 
 ### 4. Refresh Codex and OpenAI

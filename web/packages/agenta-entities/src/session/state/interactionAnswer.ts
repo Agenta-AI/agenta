@@ -1,11 +1,16 @@
 import {projectIdAtom} from "@agenta/shared/state"
-import {atom} from "jotai"
+import type {QueryClient} from "@tanstack/react-query"
+import {atom, type Setter} from "jotai"
 import {queryClientAtom} from "jotai-tanstack-query"
 
-import {respondInteraction, resumeSessionContinuation} from "../api/api"
+import {
+    isSettledInteractionConflict,
+    respondInteraction,
+    resumeSessionContinuation,
+} from "../api/api"
 
 import {
-    fetchSessionInteractionStatesAtom,
+    readSessionInteractionStatesAtom,
     sessionInteractionRowsQueryKey,
     type SessionInteractionRowStates,
 } from "./interactionStatus"
@@ -24,7 +29,11 @@ export const APPROVAL_NOT_PENDING = "approval_not_pending"
 export class ApprovalNotPendingError extends Error {
     readonly code = APPROVAL_NOT_PENDING
 
-    constructor(message = "This approval is no longer pending. Refresh and retry.") {
+    constructor(
+        message = "This approval is no longer pending. Refresh and retry.",
+        /** The server said that the request was answered or cancelled. */
+        readonly ended = false,
+    ) {
         super(message)
         this.name = "ApprovalNotPendingError"
     }
@@ -35,11 +44,58 @@ export const isApprovalNotPendingError = (error: unknown): boolean =>
     error !== null &&
     (error as {code?: unknown}).code === APPROVAL_NOT_PENDING
 
+/** The server says that the request is over: only then may a dock close without an answer from here. */
+export const isRequestEndedError = (error: unknown): boolean =>
+    (isApprovalNotPendingError(error) && (error as {ended?: unknown}).ended === true) ||
+    isSettledInteractionConflict(error)
+
+/** The gate has no saved row, so nobody can answer it: only a new message continues the chat. */
+export class ApprovalLostError extends ApprovalNotPendingError {
+    readonly lost = true
+}
+
+export const isApprovalLostError = (error: unknown): boolean =>
+    isApprovalNotPendingError(error) && (error as {lost?: unknown}).lost === true
+
+/** The answer is saved, but no run took it: the next message continues the chat. */
+export class ApprovalNotResumedError extends Error {
+    readonly code = "approval_not_resumed"
+}
+
+export const isApprovalNotResumedError = (error: unknown): boolean =>
+    (error as {code?: unknown} | null)?.code === "approval_not_resumed"
+
 const rowForToolCall = (states: SessionInteractionRowStates, toolCallId: string) => {
     for (const state of states.values()) {
         if (state.toolCallId === toolCallId) return state
     }
     return states.get(toolCallId) ?? null
+}
+
+/** The runner saves a row without waiting, so an answer can come first. */
+const MISSING_ROW_WAITS_MS = [0, 300, 700, 1500]
+
+/** The saved row of each call. Reads again for a short time while one is missing. */
+const readRows = async (
+    set: Setter,
+    queryClient: QueryClient,
+    queryKey: readonly unknown[],
+    sessionId: string,
+    toolCallIds: string[],
+) => {
+    const read = async () => {
+        const states = await set(readSessionInteractionStatesAtom, sessionId)
+        return toolCallIds.map((toolCallId) => rowForToolCall(states, toolCallId))
+    }
+    let rows = await read()
+    for (const wait of MISSING_ROW_WAITS_MS) {
+        if (rows.every((row) => row?.id)) break
+        if (wait) await new Promise((resolve) => setTimeout(resolve, wait))
+        await queryClient.invalidateQueries({queryKey})
+        rows = await read()
+    }
+    if (rows.some((row) => !row?.id)) throw new ApprovalLostError()
+    return rows as NonNullable<(typeof rows)[number]>[]
 }
 
 /**
@@ -68,29 +124,27 @@ export const respondInteractionAnswerAtom = atom(
         params: {
             sessionId: string
             toolCallId: string
-        } & ({approved: boolean} | {resolution: Record<string, unknown>}),
+        } & ({approved: boolean; message?: string} | {resolution: Record<string, unknown>}),
     ): Promise<{durable: boolean; recoverable: boolean; executionId?: string}> => {
         const {sessionId, toolCallId} = params
+        // `message` tells the agent why a gate was denied for the user.
         const answer =
             "resolution" in params
                 ? params.resolution
-                : {approved: params.approved, tool_call_id: toolCallId}
+                : {
+                      approved: params.approved,
+                      tool_call_id: toolCallId,
+                      ...(params.message ? {message: params.message} : {}),
+                  }
         const projectId = get(projectIdAtom) ?? ""
         if (!projectId || !sessionId) throw new Error("Approval has no project or session scope.")
 
         const queryClient = get(queryClientAtom)
         const rowsQueryKey = sessionInteractionRowsQueryKey(projectId, sessionId)
-        let states = await set(fetchSessionInteractionStatesAtom, sessionId)
-        let row = rowForToolCall(states, toolCallId)
-        if (!row) {
-            await queryClient.invalidateQueries({queryKey: rowsQueryKey})
-            states = await set(fetchSessionInteractionStatesAtom, sessionId)
-            row = rowForToolCall(states, toolCallId)
-        }
-        if (!row?.id) throw new ApprovalNotPendingError()
+        const [row] = await readRows(set, queryClient, rowsQueryKey, sessionId, [toolCallId])
 
         const result = await respondInteraction({
-            interactionId: row.id,
+            interactionId: row.id as string,
             projectId,
             answer,
             expectedExecutionId: row.turnId,
@@ -129,23 +183,13 @@ export const respondInteractionAnswersAtom = atom(
 
         const queryClient = get(queryClientAtom)
         const rowsQueryKey = sessionInteractionRowsQueryKey(projectId, sessionId)
-        let states = await set(fetchSessionInteractionStatesAtom, sessionId)
-        let rows = toolCallIds.map((toolCallId) => rowForToolCall(states, toolCallId))
-        if (rows.some((row) => !row?.id)) {
-            await queryClient.invalidateQueries({queryKey: rowsQueryKey})
-            states = await set(fetchSessionInteractionStatesAtom, sessionId)
-            rows = toolCallIds.map((toolCallId) => rowForToolCall(states, toolCallId))
-        }
-        if (rows.some((row) => !row?.id)) {
+        const resolvedRows = await readRows(set, queryClient, rowsQueryKey, sessionId, toolCallIds)
+        const executionIds = new Set(resolvedRows.map((row) => row.turnId).filter(Boolean))
+        // A pause cancels older turns' approvals, so a second execution means some are gone.
+        if (executionIds.size !== 1) {
             throw new ApprovalNotPendingError(
                 "One or more approvals are no longer pending. Refresh and retry.",
             )
-        }
-
-        const resolvedRows = rows as NonNullable<(typeof rows)[number]>[]
-        const executionIds = new Set(resolvedRows.map((row) => row.turnId).filter(Boolean))
-        if (executionIds.size !== 1) {
-            throw new Error("Approve all can only answer approvals from one execution.")
         }
         const decision = approved ? "approve" : "deny"
         const sortedIds = resolvedRows.map((row) => row.id as string).sort()

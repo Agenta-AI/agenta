@@ -1,11 +1,7 @@
 /**
  * @vitest-environment jsdom
  *
- * Unit tests for the docked question form's answer state.
- *
- * The behaviours worth pinning are the ones a render test would hide: what auto-advances and what
- * refuses to, that Skip clears a value rather than just moving past it, and that `Send answers`
- * carries exactly the answered keys.
+ * The question form's answer state: navigation, validation codes, skips, what is sent, drafts.
  */
 import {buildElicitationSteps, type ElicitationForm} from "@agenta/shared/utils"
 import {act, renderHook} from "@testing-library/react"
@@ -75,21 +71,19 @@ describe("navigation", () => {
         expect(result.current.total).toBe(5)
         expect(result.current.isMultiStep).toBe(true)
         expect(result.current.canGoBack).toBe(false)
-        expect(result.current.primaryLabel).toBe("Next")
     })
 
-    it("reads Review on the last question and Send answers on the summary", () => {
+    it("marks the last question, then shows the review", () => {
         const {result} = setup()
 
         act(() => result.current.goTo(4))
-        expect(result.current.primaryLabel).toBe("Review")
+        expect(result.current.isLastQuestion).toBe(true)
 
         act(() => result.current.goTo(5))
         expect(result.current.isReview).toBe(true)
         expect(result.current.step).toBeNull()
         // The counter stays inside the question range on the summary.
         expect(result.current.position).toBe(5)
-        expect(result.current.primaryLabel).toBe("Send answers")
     })
 
     it("clamps navigation to the form's ends", () => {
@@ -100,16 +94,13 @@ describe("navigation", () => {
 
         act(() => result.current.goTo(99))
         expect(result.current.index).toBe(5)
-        expect(result.current.canGoForward).toBe(false)
     })
 
     it("skips the review screen for a one-question form", () => {
         const onComplete = vi.fn()
         const {result} = setup(formOf({name: {type: "string"}}), onComplete)
 
-        expect(result.current.hasReview).toBe(false)
         expect(result.current.isMultiStep).toBe(false)
-        expect(result.current.primaryLabel).toBe("Send answers")
 
         act(() => result.current.setValue("name", "Ada"))
         act(() => result.current.primary())
@@ -129,7 +120,6 @@ describe("a form the schema already answered", () => {
         expect(result.current.isReview).toBe(false)
         expect(result.current.step?.name).toBe("region")
         expect(result.current.position).toBe(1)
-        expect(result.current.primaryLabel).toBe("Next")
         expect(result.current.values).toEqual({region: "eu", retries: 3})
     })
 
@@ -148,7 +138,6 @@ describe("a form the schema already answered", () => {
         const {result} = setup(formOf({region: {type: "string", title: "Region", default: "eu"}}))
 
         expect(result.current.isReview).toBe(false)
-        expect(result.current.primaryLabel).toBe("Send answers")
     })
 })
 
@@ -157,7 +146,7 @@ describe("validation", () => {
         const {result} = setup()
 
         act(() => result.current.primary())
-        expect(result.current.error).toBe("This one is required")
+        expect(result.current.error).toEqual({code: "required"})
         expect(result.current.index).toBe(0)
 
         act(() => result.current.setValue("name", "Ada"))
@@ -167,12 +156,12 @@ describe("validation", () => {
         expect(result.current.index).toBe(1)
     })
 
-    it("uses pick-one wording on an enum", () => {
+    it("reports pick-one on an enum", () => {
         const {result} = setup()
 
         act(() => result.current.goTo(1))
         act(() => result.current.primary())
-        expect(result.current.error).toBe("Pick one to continue")
+        expect(result.current.error).toEqual({code: "pick-one"})
     })
 
     it("lets an optional question through untouched", () => {
@@ -189,65 +178,22 @@ describe("validation", () => {
         act(() => result.current.goTo(2))
         act(() => result.current.setValue("days", 200))
         act(() => result.current.primary())
-        expect(result.current.error).toBe("Must be 90 or less")
+        expect(result.current.error).toEqual({code: "max", limit: 90})
     })
 })
 
-describe("auto-advance", () => {
-    it("advances a pick after the hold, showing the label meanwhile", () => {
-        vi.useFakeTimers()
+describe("a pick", () => {
+    it("moves on at once with the Next motion, no hold", () => {
         const {result} = setup()
 
-        act(() => result.current.goTo(2))
-        act(() => result.current.pick("colour", "Blue", "Picked Blue", 1))
+        act(() => result.current.goTo(1))
+        act(() => result.current.pick("colour", "Blue"))
 
         expect(result.current.values.colour).toBe("Blue")
-        expect(result.current.hold).toBe("Picked Blue")
-        expect(result.current.index).toBe(2)
-
-        act(() => void vi.advanceTimersByTime(900))
-        expect(result.current.index).toBe(3)
-        expect(result.current.hold).toBeNull()
-    })
-
-    it("holds when the user does anything before the timer fires", () => {
-        vi.useFakeTimers()
-        const {result} = setup()
-
-        act(() => result.current.goTo(2))
-        act(() => result.current.pick("colour", "Blue", "Picked Blue", 1))
-        act(() => result.current.cancelHold())
-        act(() => void vi.advanceTimersByTime(2000))
-
-        // The value stuck; only the automatic move was cancelled.
-        expect(result.current.values.colour).toBe("Blue")
-        expect(result.current.index).toBe(2)
-    })
-
-    it("restarts the timer when the same option is picked twice", () => {
-        vi.useFakeTimers()
-        const {result} = setup()
-
-        act(() => result.current.goTo(2))
-        act(() => result.current.pick("colour", "Blue", "Picked Blue", 1))
-        act(() => void vi.advanceTimersByTime(600))
-        act(() => result.current.pick("colour", "Blue", "Picked Blue", 1))
-        act(() => void vi.advanceTimersByTime(600))
-
-        expect(result.current.index).toBe(2)
-        act(() => void vi.advanceTimersByTime(400))
-        expect(result.current.index).toBe(3)
-    })
-
-    it("never auto-advances free text — moving mid-sentence is worse than a click", () => {
-        vi.useFakeTimers()
-        const {result} = setup()
-
-        act(() => result.current.setValue("name", "Ada"))
-        act(() => void vi.advanceTimersByTime(5000))
-
-        expect(result.current.index).toBe(0)
-        expect(result.current.hold).toBeNull()
+        expect(result.current.step?.name).toBe("days")
+        expect(result.current.motion).toBe("next")
+        act(() => result.current.back())
+        expect(result.current.motion).toBe("back")
     })
 })
 
@@ -258,17 +204,16 @@ describe("submits on pick", () => {
         )
 
         expect(result.current.submitsOnPick).toBe(true)
-        act(() => result.current.pick("colour", "Blue", "Picked Blue", 1))
+        act(() => result.current.pick("colour", "Blue"))
 
         expect(onComplete).toHaveBeenCalledWith({colour: "Blue"})
-        expect(result.current.hold).toBeNull()
     })
 
     it("completes a one-question boolean on the pick", () => {
         const {result, onComplete} = setup(formOf({proceed: {type: "boolean", title: "Proceed?"}}))
 
         expect(result.current.submitsOnPick).toBe(true)
-        act(() => result.current.pick("proceed", false, "Picked No", 1))
+        act(() => result.current.pick("proceed", false))
 
         expect(onComplete).toHaveBeenCalledWith({proceed: false})
     })
@@ -301,19 +246,20 @@ describe("skip", () => {
 
         expect(result.current.values.name).toBeUndefined()
         expect(result.current.index).toBe(1)
-        expect(result.current.content).toEqual({})
+        expect(result.current.answeredCount).toBe(0)
     })
 
     it("clears a schema default too — skipping means 'do not send this'", () => {
         const {result} = setup(formOf({tz: {type: "string", enum: ["UTC"], default: "UTC"}}))
 
-        expect(result.current.content).toEqual({tz: "UTC"})
+        const tz = result.current.steps[0]
+        expect(result.current.isAnswered(tz)).toBe(true)
         act(() => result.current.skip())
-        expect(result.current.content).toEqual({})
+        expect(result.current.isAnswered(result.current.steps[0])).toBe(false)
     })
 })
 
-describe("skip", () => {
+describe("skip on one question", () => {
     it("lets a one-question required form finish once its question is skipped", () => {
         // total === 1 has no next step to move to, so skip() leaves the index on the step it just
         // declined. Re-validating it there trapped the form with no way out.
@@ -384,16 +330,15 @@ describe("draft", () => {
             note: {type: "string", title: "Note"},
         })
         const first = setup(form)
-        expect(first.result.current.content).toEqual({region: "eu"})
+        expect(first.result.current.values).toEqual({region: "eu"})
 
         // Skipping a defaulted field clears it. Saving only the values would restore the default
         // on the next mount and submit an answer the user explicitly declined.
         act(() => first.result.current.skip())
-        expect(first.result.current.content).toEqual({})
         first.unmount()
 
         const second = setup(form)
-        expect(second.result.current.content).toEqual({})
+        expect(second.result.current.answeredCount).toBe(0)
     })
 
     it("restores values and the user's place on remount", () => {
@@ -467,50 +412,21 @@ describe("draft", () => {
         expect(result.current.values.name).toBe("Ada")
     })
 
-    it("drops the saved draft when the form is sent", () => {
+    it("keeps the draft when the form is sent, and never writes it back once discarded", () => {
         vi.useFakeTimers()
         const {result, unmount, onComplete} = setup(
             formOf({name: {type: "string"}, note: {type: "string"}}),
         )
 
         act(() => result.current.setValue("name", "Ada"))
-        act(() => void vi.advanceTimersByTime(500))
-        expect(storage.getItem("agenta:elicitation-draft:call_1")).not.toBeNull()
-
         act(() => result.current.goTo(2))
         act(() => result.current.primary())
         expect(onComplete).toHaveBeenCalledWith({name: "Ada"})
-        act(() => void vi.advanceTimersByTime(500))
-        unmount()
-        expect(storage.getItem("agenta:elicitation-draft:call_1")).toBeNull()
-    })
-
-    it("drops the saved draft even when the host unmounts the card as the answer leaves", () => {
-        vi.useFakeTimers()
-        let unmountCard = () => {}
-        const form = formOf({name: {type: "string"}, note: {type: "string"}})
-        const view = renderHook(() =>
-            useElicitationStepper({form, toolCallId: "call_1", onComplete: () => unmountCard()}),
-        )
-        unmountCard = view.unmount
-
-        act(() => view.result.current.setValue("name", "Ada"))
-        act(() => view.result.current.goTo(2))
+        // Sent is not landed: a failed answer must find its values again.
         act(() => void vi.advanceTimersByTime(500))
         expect(storage.getItem("agenta:elicitation-draft:call_1")).not.toBeNull()
 
-        act(() => view.result.current.primary())
-        expect(storage.getItem("agenta:elicitation-draft:call_1")).toBeNull()
-    })
-
-    it("drops the saved draft when a one-question pick sends the form", () => {
-        vi.useFakeTimers()
-        const {result, unmount} = setup(formOf({colour: {type: "string", enum: ["Red", "Blue"]}}))
-
-        act(() => result.current.setCursor(1))
-        act(() => void vi.advanceTimersByTime(500))
-        act(() => result.current.pick("colour", "Blue", "Blue", 1))
-        act(() => void vi.advanceTimersByTime(500))
+        act(() => result.current.discardDraft())
         unmount()
         expect(storage.getItem("agenta:elicitation-draft:call_1")).toBeNull()
     })
@@ -529,17 +445,5 @@ describe("draft", () => {
     it("survives a corrupt draft", () => {
         storage.setItem("agenta:elicitation-draft:call_1", "{not json")
         expect(() => setup()).not.toThrow()
-    })
-
-    it("drops the saved draft when the card settles", () => {
-        vi.useFakeTimers()
-        const {result} = setup()
-
-        act(() => result.current.setValue("name", "Ada"))
-        act(() => void vi.advanceTimersByTime(500))
-        expect(storage.getItem("agenta:elicitation-draft:call_1")).not.toBeNull()
-
-        act(() => result.current.discardDraft())
-        expect(storage.getItem("agenta:elicitation-draft:call_1")).toBeNull()
     })
 })

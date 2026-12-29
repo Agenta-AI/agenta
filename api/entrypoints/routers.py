@@ -5,6 +5,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import agenta as ag
+from agenta.sdk.utils.net import log_egress_mode
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from supertokens_python import get_all_cors_headers as get_all_supertokens_cors_headers
@@ -33,6 +34,7 @@ from oss.src.core.access.service import get_access_service
 from oss.src.core.sharing.admission import RunAdmission
 from oss.src.core.sharing.service import get_sharing_service
 from oss.src.core.memberships.service import get_memberships_service
+from oss.src.dbs.postgres.secrets.data_keys import check_data_keys
 from oss.src.dbs.postgres.shared.engine import (
     get_transactions_engine,
     get_analytics_engine,
@@ -411,6 +413,7 @@ async def lifespan(*args, **kwargs):
 
     await check_for_new_core_migrations()
     await check_for_new_tracing_migrations()
+    await check_data_keys(workload="api")
     from ee.src.core.licenses.cloud import validate_cloud_license  # noqa: PLC0415
 
     validate_cloud_license()
@@ -418,6 +421,7 @@ async def lifespan(*args, **kwargs):
 
     await log_telemetry_status()
     schedule_install_ping()
+    log_egress_mode()
     schedule_startup_event()
 
     await _triggers_broker.startup()

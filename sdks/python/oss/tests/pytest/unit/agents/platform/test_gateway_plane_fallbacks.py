@@ -16,6 +16,7 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Optional
 
+import httpx
 import pytest
 
 from agenta.sdk.agents.connections import (
@@ -30,7 +31,6 @@ from agenta.sdk.agents.platform import (
     resolve_mcp,
 )
 from agenta.sdk.agents.platform import connection as platform_connection
-from agenta.sdk.agents.platform import connections
 
 RESOLVE_PATH = "/gateways/llms/resolve"
 SECRETS_PATH = "/secrets/"
@@ -71,9 +71,8 @@ class _Routes:
         self.responses = responses
         self.calls: List[Dict[str, Any]] = []
 
-    def install(self, monkeypatch, *modules) -> "_Routes":
-        for module in modules:
-            monkeypatch.setattr(module.httpx, "AsyncClient", self._client())
+    def install(self, monkeypatch) -> "_Routes":
+        monkeypatch.setattr(httpx, "AsyncClient", self._client())
         return self
 
     def paths(self) -> List[str]:
@@ -161,7 +160,7 @@ async def test_a_refused_llm_plane_resolves_the_model_from_the_vault(
 ):
     routes = _Routes(
         {RESOLVE_PATH: refusal, SECRETS_PATH: _Response(200, _vault())}
-    ).install(monkeypatch, connections, platform_connection)
+    ).install(monkeypatch)
 
     resolved = await VaultConnectionResolver(platform).resolve(
         model=_model(), context=_context()
@@ -211,7 +210,7 @@ async def test_a_bedrock_model_the_gateway_does_not_serve_runs_from_the_vault(
             ),
             SECRETS_PATH: _Response(200, [bedrock]),
         }
-    ).install(monkeypatch, connections, platform_connection)
+    ).install(monkeypatch)
 
     resolved = await VaultConnectionResolver(platform).resolve(
         model=ModelRef(
@@ -236,7 +235,7 @@ async def test_the_vault_fallback_reads_with_the_caller_own_credential(
             RESOLVE_PATH: _Response(403, _envelope("llm_gateway_disabled")),
             SECRETS_PATH: _Response(200, _vault()),
         }
-    ).install(monkeypatch, connections, platform_connection)
+    ).install(monkeypatch)
 
     await VaultConnectionResolver(platform).resolve(model=_model(), context=_context())
 
@@ -255,7 +254,7 @@ async def test_no_gateway_credential_is_minted_for_a_plane_that_is_off(
             RESOLVE_PATH: _Response(403, _envelope("llm_gateway_disabled")),
             SECRETS_PATH: _Response(200, _vault()),
         }
-    ).install(monkeypatch, connections, platform_connection)
+    ).install(monkeypatch)
 
     await VaultConnectionResolver(platform).resolve(model=_model(), context=_context())
 
@@ -282,7 +281,7 @@ async def test_any_other_refusal_still_fails_the_run(
             RESOLVE_PATH: _Response(status, body),
             SECRETS_PATH: _Response(200, _vault()),
         }
-    ).install(monkeypatch, connections, platform_connection)
+    ).install(monkeypatch)
 
     with pytest.raises(GatewayConnectionRefusedError):
         await VaultConnectionResolver(platform).resolve(
@@ -300,7 +299,7 @@ async def test_a_failing_vault_read_on_the_fallback_path_is_reported_as_itself(
             RESOLVE_PATH: _Response(403, _envelope("llm_gateway_disabled")),
             SECRETS_PATH: _Response(500, {"detail": "boom"}),
         }
-    ).install(monkeypatch, connections, platform_connection)
+    ).install(monkeypatch)
 
     with pytest.raises(ConnectionResolutionError, match="HTTP 500"):
         await VaultConnectionResolver(platform).resolve(
@@ -330,7 +329,7 @@ async def test_a_refused_mcp_plane_dials_the_declared_server_directly(
 ):
     routes = _Routes(
         {CREDENTIALS_PATH: _Response(403, _envelope("mcp_gateway_disabled"))}
-    ).install(monkeypatch, platform_connection)
+    ).install(monkeypatch)
 
     resolved = await resolve_mcp(
         [_server()], secret_provider=_EmptySecrets(), connection=platform
@@ -347,7 +346,7 @@ async def test_the_credential_exchange_names_the_plane_it_is_for(platform, monke
     # rather than at the first tool call.
     routes = _Routes(
         {CREDENTIALS_PATH: _Response(200, {"credentials": "Secret gw"})}
-    ).install(monkeypatch, platform_connection)
+    ).install(monkeypatch)
 
     await resolve_mcp([_server()], secret_provider=_EmptySecrets(), connection=platform)
 
@@ -358,7 +357,7 @@ async def test_a_serving_mcp_plane_still_routes_through_the_gateway(
     platform, monkeypatch
 ):
     _Routes({CREDENTIALS_PATH: _Response(200, {"credentials": "Secret gw"})}).install(
-        monkeypatch, platform_connection
+        monkeypatch
     )
 
     resolved = await resolve_mcp(
@@ -377,7 +376,7 @@ async def test_any_other_refused_exchange_still_fails_the_run(
     # author's server with whatever named secrets happen to be lying about.
     _Routes(
         {CREDENTIALS_PATH: _Response(status, _envelope("policy_denied", "denied"))}
-    ).install(monkeypatch, platform_connection)
+    ).install(monkeypatch)
 
     with pytest.raises(platform_connection.GatewayCredentialsError):
         await resolve_mcp(
@@ -393,7 +392,7 @@ async def test_a_builtin_pick_never_falls_back_to_the_vault(platform, monkeypatc
             RESOLVE_PATH: _Response(403, _envelope("llm_gateway_disabled")),
             SECRETS_PATH: _Response(200, _vault()),
         }
-    ).install(monkeypatch, connections, platform_connection)
+    ).install(monkeypatch)
     model = ModelRef(
         provider="openai",
         model="gpt-5.5",
@@ -418,7 +417,7 @@ async def test_an_organization_connection_never_falls_back_to_the_vault(
             RESOLVE_PATH: _Response(403, _envelope("llm_gateway_disabled")),
             SECRETS_PATH: _Response(200, _vault()),
         }
-    ).install(monkeypatch, connections, platform_connection)
+    ).install(monkeypatch)
 
     with pytest.raises(OrganizationConnectionUnavailableError):
         await VaultConnectionResolver(platform).resolve(
@@ -469,7 +468,7 @@ async def test_gateway_credentials_refusal_preserves_status_and_failure_code(
             ),
             CREDENTIALS_PATH: _Response(http_status, _envelope(refusal_code, "denied")),
         }
-    ).install(monkeypatch, connections, platform_connection)
+    ).install(monkeypatch)
 
     with pytest.raises(ConnectionResolutionError) as raised:
         await VaultConnectionResolver(platform).resolve(

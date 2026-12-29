@@ -14,16 +14,18 @@ export interface AgentSecretRequestSeed {
 /** Who may own a secret a person creates: the person ("Only me") or the project. */
 export type SecretOwner = Exclude<OwnerKind, "organization">
 
+/** Why a variable name cannot be attached. */
+export type EnvBindingError = "invalid" | "duplicate"
+
 /** Why a variable name cannot be attached, or null. `editIndex` is the binding being renamed. */
 export const envBindingError = (
     name: string,
     bindings: AgentSecretBinding[],
     editIndex?: number,
-): string | null => {
-    if (!ENV_NAME.test(name))
-        return "Use letters, digits, and underscores; do not start with a digit."
+): EnvBindingError | null => {
+    if (!ENV_NAME.test(name)) return "invalid"
     return bindings.some((item, index) => index !== editIndex && item.binding.name === name)
-        ? "This environment variable is already attached."
+        ? "duplicate"
         : null
 }
 

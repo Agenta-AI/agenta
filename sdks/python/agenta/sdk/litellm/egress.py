@@ -7,7 +7,7 @@ Inside `litellm_egress()` (see `acompletion`), once `install_litellm_egress_guar
   ranges (`checked_host_addresses`). The check runs in the connection backend, so the
   request keeps its hostname: the connection pool, the Host header and TLS (SNI and the
   certificate check) all use the hostname.
-- A redirect to another host is returned to the caller, not followed: its `Location`
+- A redirect to another origin is returned to the caller, not followed: its `Location`
   header is removed.
 - A request through a forward proxy is refused, unless insecure egress is allowed: the
   proxy, not this process, would choose the address.
@@ -17,51 +17,31 @@ client litellm builds uses once its aiohttp transport is switched off. Requests 
 `litellm_egress()` are not changed.
 """
 
-import asyncio
 import os
-from concurrent.futures import ThreadPoolExecutor
-from concurrent.futures import TimeoutError as LookupTimeout
 from contextlib import contextmanager
-from contextvars import ContextVar, copy_context
 from typing import Any, Iterator, Optional
-from urllib.parse import urljoin, urlparse
+from urllib.parse import urlparse
 
-import httpcore
 import httpx
 
 from agenta.sdk.litellm.refusals import log_refused
 from agenta.sdk.utils.net import (
-    checked_host_addresses,
-    checked_url_hostname,
-    insecure_egress_allowed,
+    EgressRefused,
+    custom_provider_egress_allowed,
+    install_tenant_egress_guard,
+    tenant_egress,
+    tenant_egress_guarded,
 )
-
-_GUARDED_MARK = "_agenta_egress_guarded"
-
-# The longest a lookup may take when the caller set no connect timeout.
-_LOOKUP_TIMEOUT_SECONDS = 10.0
-
-# Lookups for the sync connection backend, so they can end at a deadline.
-_SYNC_LOOKUPS = ThreadPoolExecutor(max_workers=4, thread_name_prefix="agenta-lookup")
-
-_in_litellm_call: ContextVar[bool] = ContextVar("agenta_litellm_egress", default=False)
-
-
-class EgressRefused(httpx.ConnectError):
-    """A request litellm sent does not meet the outbound rules.
-
-    A `ConnectError`, so litellm reports it as a failed connection.
-    """
 
 
 @contextmanager
 def litellm_egress() -> Iterator[None]:
     """Apply the outbound rules to the requests sent in this block."""
-    token = _in_litellm_call.set(True)
-    try:
+    with tenant_egress(
+        log_refused=log_refused,
+        policy=custom_provider_egress_allowed,
+    ):
         yield
-    finally:
-        _in_litellm_call.reset(token)
 
 
 # Hosts a connection may name that the provider itself runs (Azure OpenAI resources). An
@@ -137,14 +117,14 @@ def marked_named_endpoint(callback_kwargs: dict, litellm: Any = None) -> bool:
     return names_custom_endpoint(settings, litellm)
 
 
-def _refused(exc: BaseException) -> bool:
+def _refusal(exc: BaseException) -> Optional[EgressRefused]:
     seen = set()
     while exc is not None and id(exc) not in seen:
         if isinstance(exc, EgressRefused):
-            return True
+            return exc
         seen.add(id(exc))
         exc = exc.__cause__ or exc.__context__
-    return False
+    return None
 
 
 # Attributes an error keeps: its kind and our own call settings. Every other attribute
@@ -178,8 +158,9 @@ def _over_context_window(exc: BaseException) -> bool:
 def public_error_text(exc: BaseException) -> str:
     """The fixed text for an error from a named endpoint: its status, never its body."""
     status = getattr(exc, "status_code", None)
-    if _refused(exc):
-        return "The provider endpoint is not allowed."
+    refusal = _refusal(exc)
+    if refusal is not None:
+        return str(refusal)
     if "ContextWindowExceeded" in type(exc).__name__ or _over_context_window(exc):
         return "The model endpoint answered that the input is over its context window."
     if isinstance(status, int):
@@ -252,7 +233,7 @@ async def acompletion(litellm: Any, *args: Any, **kwargs: Any) -> Any:
     The one way this SDK calls litellm. It installs the rules first, so a process that
     did not start through the services entrypoint is covered too.
     """
-    require_litellm_egress_guard(litellm)
+    require_tenant_egress_guard(litellm)
     custom_endpoint = names_custom_endpoint(kwargs, litellm)
     if custom_endpoint:
         kwargs["metadata"] = {
@@ -271,131 +252,6 @@ async def acompletion(litellm: Any, *args: Any, **kwargs: Any) -> Any:
     return response
 
 
-def _refuse(rule: str, field: str) -> EgressRefused:
-    log_refused(rule=rule, field=field)
-    return EgressRefused("The provider endpoint is not allowed.")
-
-
-_PROXY_POOLS = (
-    httpcore.AsyncHTTPProxy,
-    httpcore.AsyncSOCKSProxy,
-    httpcore.HTTPProxy,
-    httpcore.SOCKSProxy,
-)
-
-
-def _check_request(transport: Any, request: httpx.Request) -> None:
-    try:
-        checked_url_hostname(str(request.url))
-    except ValueError as exc:
-        raise _refuse("endpoint_format", "litellm.request") from exc
-    if isinstance(getattr(transport, "_pool", None), _PROXY_POOLS) and not (
-        insecure_egress_allowed()
-    ):
-        raise _refuse("forward_proxy", "litellm.request")
-
-
-def _checked_addresses(host: str) -> list:
-    try:
-        return checked_host_addresses(host)
-    except ValueError as exc:
-        raise _refuse("blocked_address", "litellm.connection") from exc
-
-
-def _drop_redirect_to_other_host(
-    request: httpx.Request, response: httpx.Response
-) -> None:
-    location = response.headers.get("location")
-    if not (300 <= response.status_code < 400) or location is None:
-        return
-    target = httpx.URL(urljoin(str(request.url), location))
-    if target.host.lower() == request.url.host.lower():
-        return
-    log_refused(rule="redirect_to_other_host", field="litellm.response")
-    del response.headers["location"]
-
-
-def _mark(guard, original):
-    setattr(guard, _GUARDED_MARK, True)
-    guard.__wrapped__ = original
-    return guard
-
-
-def _guarded_async_transport(original):
-    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
-        if not _in_litellm_call.get():
-            return await original(self, request)
-        _check_request(self, request)
-        response = await original(self, request)
-        _drop_redirect_to_other_host(request, response)
-        return response
-
-    return _mark(handle_async_request, original)
-
-
-def _guarded_sync_transport(original):
-    def handle_request(self, request: httpx.Request) -> httpx.Response:
-        if not _in_litellm_call.get():
-            return original(self, request)
-        _check_request(self, request)
-        response = original(self, request)
-        _drop_redirect_to_other_host(request, response)
-        return response
-
-    return _mark(handle_request, original)
-
-
-_CONNECT_ERRORS = (httpcore.ConnectError, httpcore.ConnectTimeout, OSError)
-
-
-def _guarded_async_connect(original):
-    async def connect_tcp(self, host, port, timeout=None, *args, **kwargs):
-        if not _in_litellm_call.get():
-            return await original(self, host, port, timeout, *args, **kwargs)
-        try:
-            addresses = await asyncio.wait_for(
-                asyncio.to_thread(_checked_addresses, host),
-                timeout=timeout or _LOOKUP_TIMEOUT_SECONDS,
-            )
-        except TimeoutError as exc:
-            raise _refuse("lookup_timeout", "litellm.connection") from exc
-        for address in addresses[:-1]:
-            try:
-                return await original(self, address, port, timeout, *args, **kwargs)
-            except _CONNECT_ERRORS:
-                continue
-        return await original(self, addresses[-1], port, timeout, *args, **kwargs)
-
-    return _mark(connect_tcp, original)
-
-
-def _guarded_sync_connect(original):
-    def connect_tcp(self, host, port, timeout=None, *args, **kwargs):
-        if not _in_litellm_call.get():
-            return original(self, host, port, timeout, *args, **kwargs)
-        lookup = _SYNC_LOOKUPS.submit(copy_context().run, _checked_addresses, host)
-        try:
-            addresses = lookup.result(timeout=timeout or _LOOKUP_TIMEOUT_SECONDS)
-        except LookupTimeout as exc:
-            raise _refuse("lookup_timeout", "litellm.connection") from exc
-        for address in addresses[:-1]:
-            try:
-                return original(self, address, port, timeout, *args, **kwargs)
-            except _CONNECT_ERRORS:
-                continue
-        return original(self, addresses[-1], port, timeout, *args, **kwargs)
-
-    return _mark(connect_tcp, original)
-
-
-_GUARDS = (
-    (httpx.AsyncHTTPTransport, "handle_async_request", _guarded_async_transport),
-    (httpx.HTTPTransport, "handle_request", _guarded_sync_transport),
-    (httpcore.AnyIOBackend, "connect_tcp", _guarded_async_connect),
-    (httpcore.SyncBackend, "connect_tcp", _guarded_sync_connect),
-)
-
-
 def install_litellm_egress_guard(litellm: Optional[object] = None) -> None:
     """Install the outbound rules and keep litellm on httpx. Safe to call more than once."""
     if litellm is None:
@@ -403,22 +259,20 @@ def install_litellm_egress_guard(litellm: Optional[object] = None) -> None:
 
     # The aiohttp transport resolves, connects and redirects on its own.
     litellm.disable_aiohttp_transport = True  # type: ignore[attr-defined]
-    for cls, name, guard in _GUARDS:
-        method = getattr(cls, name)
-        if not getattr(method, _GUARDED_MARK, False):
-            setattr(cls, name, guard(method))
+    install_tenant_egress_guard()
 
 
 def litellm_egress_guarded(litellm: Optional[object] = None) -> bool:
     if litellm is None:
         import litellm  # noqa: F811
 
-    return getattr(litellm, "disable_aiohttp_transport", False) is True and all(
-        getattr(getattr(cls, name), _GUARDED_MARK, False) for cls, name, _ in _GUARDS
+    return (
+        getattr(litellm, "disable_aiohttp_transport", False) is True
+        and tenant_egress_guarded()
     )
 
 
-def require_litellm_egress_guard(litellm: Optional[object] = None) -> None:
+def require_tenant_egress_guard(litellm: Optional[object] = None) -> None:
     """Install the outbound rules, and stop when they are not in place."""
     install_litellm_egress_guard(litellm)
     if not litellm_egress_guarded(litellm):

@@ -20,6 +20,7 @@
  * the length of the flow), not the verification address with its code embedded. The log lines
  * carry an attempt id, a state word, an HTTP status, and nothing else.
  */
+import { fetchApi } from "./tools/api-fetch.ts";
 import { randomUUID } from "node:crypto";
 
 import { apiBase } from "./apiBase.ts";
@@ -188,7 +189,7 @@ export async function reportAttemptOutcome(
     });
     return;
   }
-  const doFetch = deps.fetchImpl ?? fetch;
+  const doFetch = deps.fetchImpl ?? fetchApi;
   const delays = deps.retryDelaysMs ?? OUTCOME_REPORT_RETRY_DELAYS_MS;
   const url = `${base}/secrets/subscription-login/attempts/${encodeURIComponent(outcome.attemptId)}/outcome`;
   const body = JSON.stringify({

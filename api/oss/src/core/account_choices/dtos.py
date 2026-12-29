@@ -80,6 +80,15 @@ class ItemAccount(BaseModel):
     candidates: int = 0  # the person's accounts that fit the item
 
 
+class StoredItemAccount(BaseModel):
+    """What storage knows of one item. `grant` is the decrypted JSON of an OAuth sign-in,
+    from which the service fills `account.name` and `account.is_ready`. It holds the
+    person's tokens, so it stays inside the service."""
+
+    account: ItemAccount
+    grant: Optional[str] = Field(default=None, repr=False)
+
+
 class RunAccount(BaseModel):
     """One entry of the `run_accounts` claim: the ready account of one "user" item."""
 

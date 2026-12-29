@@ -1,7 +1,5 @@
 import type {FileUIPart, UIMessage} from "ai"
 
-import {REFUSED_SEND_REASON} from "../model/error"
-
 import {getMessageTurnId} from "./agentTurn"
 
 /**
@@ -31,11 +29,29 @@ export interface PendingSendEcho {
     policy?: "queue" | "steer"
     /** Sent while a run was busy, so it is shown as a dock row, not a transcript bubble. */
     docked?: boolean
-    /** The send is known to have failed. The row STAYS, so the text is never silently lost. */
-    failed?: boolean
+    /** The text the model reads, when it differs from `text`. */
+    executionText?: string
+    /** Why the send failed. It then leaves the transcript's rows for `failedSends`. */
+    failure?: string
     /** Fallback user-row count, used only while this send has no identity of its own yet. */
     coveredAtUserCount: number
 }
+
+const isFailed = (item: PendingSendEcho): boolean => item.failure !== undefined
+
+/** A message that was not sent, with all a retry or an edit needs. */
+export interface FailedSend {
+    id: string
+    text: string
+    executionText?: string
+    fileParts?: FileUIPart[]
+    reason: string
+}
+
+export const failedSendsOf = (pending: readonly PendingSendEcho[]): FailedSend[] =>
+    pending.flatMap(({id, text, executionText, fileParts, failure}) =>
+        failure === undefined ? [] : [{id, text, executionText, fileParts, reason: failure}],
+    )
 
 /**
  * Durable input ids a live steer echo already represents, so the dock can leave them out rather
@@ -48,7 +64,7 @@ export interface PendingSendEcho {
 export const echoedDockInputIds = (pending: readonly PendingSendEcho[]): ReadonlySet<string> => {
     const ids = new Set<string>()
     for (const item of pending) {
-        if (item.policy !== "steer" || item.failed || !item.parkedInputId) continue
+        if (item.policy !== "steer" || isFailed(item) || !item.parkedInputId) continue
         ids.add(item.parkedInputId)
     }
     return ids
@@ -68,11 +84,15 @@ export const durableUserTurnIds = (messages: readonly UIMessage[]): ReadonlySet<
     return ids
 }
 
-/** One past the transcript and past every waiting echo, so a burst retires in FIFO order. */
+/** One past the transcript and every waiting echo; a failed send never gets a saved row. */
 export const nextPendingSendCoverage = (
     userCount: number,
     pending: readonly PendingSendEcho[],
-): number => Math.max(userCount, ...pending.map((item) => item.coveredAtUserCount)) + 1
+): number =>
+    Math.max(
+        userCount,
+        ...pending.filter((item) => !isFailed(item)).map((item) => item.coveredAtUserCount),
+    ) + 1
 
 /**
  * Renumber the counts reserved by echoes queued behind one that left without being covered.
@@ -85,8 +105,10 @@ export const compactPendingSendCoverage = (
     userCount: number,
 ): readonly PendingSendEcho[] => {
     let changed = false
-    const next = pending.map((item, index) => {
-        const expected = userCount + index + 1
+    let expected = userCount
+    const next = pending.map((item) => {
+        if (isFailed(item)) return item
+        expected += 1
         if (item.coveredAtUserCount === expected) return item
         changed = true
         return {...item, coveredAtUserCount: expected}
@@ -135,7 +157,7 @@ export const retirePendingSendEchoes = (
             )
         // A failed send outlives everything else here. The composer has already cleared, so
         // dropping the row would delete the user's text with nothing to show for it.
-        if (item.failed) return true
+        if (isFailed(item)) return true
         return userCount < item.coveredAtUserCount
     })
     if (next.length === pending.length) return pending
@@ -153,11 +175,11 @@ export const retirePendingSendEchoes = (
  * liveness poll to notice the run (#6778).
  */
 export const pendingSendsInFlight = (pending: readonly PendingSendEcho[]): boolean =>
-    pending.some((echo) => !echo.failed && !echo.parkedInputId)
+    pending.some((echo) => !isFailed(echo) && !echo.parkedInputId)
 
 /** A docked echo stays in the dock until the server starts it or refuses it. */
 export const showsInDock = (item: PendingSendEcho): boolean =>
-    !!item.docked && !item.failed && !item.executionId
+    !!item.docked && !isFailed(item) && !item.executionId
 
 export const pendingSendEchoMessages = (pending: readonly PendingSendEcho[]): UIMessage[] =>
     pending.map(
@@ -165,28 +187,20 @@ export const pendingSendEchoMessages = (pending: readonly PendingSendEcho[]): UI
             ({
                 id: `pending-send-${item.id}`,
                 role: "user",
+                // The same shape as the saved copy: the model's text, and the typed words to show.
                 parts: [
-                    ...(item.text ? [{type: "text" as const, text: item.text}] : []),
+                    ...((item.executionText ?? item.text)
+                        ? [{type: "text" as const, text: item.executionText ?? item.text}]
+                        : []),
                     ...(item.fileParts ?? []),
                 ],
                 metadata: {
                     pendingSend: true,
+                    ...(item.executionText !== undefined ? {display_content: item.text} : {}),
                     ...(item.executionId ? {pendingSendExecutionId: item.executionId} : {}),
-                    ...(item.failed ? {pendingSendFailed: true} : {}),
                 },
             }) as unknown as UIMessage,
     )
-
-/** True for an echo whose send is known to have failed, so a host can say so on the row. */
-export const isPendingSendFailed = (message: UIMessage): boolean =>
-    (message.metadata as {pendingSendFailed?: unknown} | undefined)?.pendingSendFailed === true
-
-/**
- * Shown on a failed echo. Word for word what the composer says when a send is refused before it
- * resolves, because to the user those are one event and two phrasings read as carelessness. It is
- * built from the composer's own reason half so the two cannot drift apart.
- */
-export const PENDING_SEND_FAILED_NOTE = `Message ${REFUSED_SEND_REASON}`
 
 const previewExecutionId = (message: UIMessage): string | null => {
     const metadata = message.metadata as {executionId?: unknown} | undefined

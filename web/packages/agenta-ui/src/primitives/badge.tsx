@@ -1,5 +1,6 @@
 import * as React from "react"
 
+import {XIcon} from "@phosphor-icons/react"
 import {cva, type VariantProps} from "class-variance-authority"
 
 import {cn} from "../foundation/utils/cn"
@@ -55,9 +56,22 @@ export type LegacyBadgeVariant = keyof typeof LEGACY_VARIANT
 export interface BadgeProps extends React.HTMLAttributes<HTMLSpanElement> {
     variant?: VariantProps<typeof badgeVariants>["variant"] | LegacyBadgeVariant
     icon?: React.ReactNode
+    /** Adds a × at the end that calls this; give `removeLabel` with it. */
+    onRemove?: () => void
+    removeLabel?: string
+    removeDisabled?: boolean
 }
 
-export function Badge({className, variant, icon, children, ...props}: BadgeProps) {
+export function Badge({
+    className,
+    variant,
+    icon,
+    onRemove,
+    removeLabel,
+    removeDisabled,
+    children,
+    ...props
+}: BadgeProps) {
     const tone =
         variant && variant in LEGACY_VARIANT
             ? LEGACY_VARIANT[variant as LegacyBadgeVariant]
@@ -70,6 +84,20 @@ export function Badge({className, variant, icon, children, ...props}: BadgeProps
         >
             {icon}
             {children}
+            {onRemove ? (
+                <button
+                    type="button"
+                    aria-label={removeLabel}
+                    disabled={removeDisabled}
+                    onClick={(event) => {
+                        event.stopPropagation()
+                        onRemove()
+                    }}
+                    className="flex cursor-pointer items-center border-0 bg-transparent p-0 text-muted-foreground hover:text-foreground focus-ring"
+                >
+                    <XIcon aria-hidden />
+                </button>
+            ) : null}
         </span>
     )
 }

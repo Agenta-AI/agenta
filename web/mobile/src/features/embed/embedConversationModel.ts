@@ -1,7 +1,8 @@
+import type {PendingApproval} from "@agenta/chat/model"
 import type {SessionRecord} from "@agenta/entities/session"
 import type {UIMessage} from "ai"
 
-import type {EmbedConversation} from "./embedClient"
+import type {EmbedChoice, EmbedConversation} from "./embedClient"
 
 /** What the list must show before a first message, `!new` or `!use` counts as done. */
 export type EmbedAwaiting =
@@ -78,9 +79,29 @@ export const sendOutcome = (
     return failed > 0 ? "failed" : "replied"
 }
 
-/** The open choice's token for this answer. The outbox writes `<interaction row id>:<option>`. */
-export const choiceToken = (tokens: string[], approved: boolean): string | null =>
-    tokens.find((token) => token.endsWith(approved ? ":approve" : ":deny")) ?? null
+/** The step to show: the one the open choice names, else the last, which the server asks about. */
+export const openApproval = (
+    pending: PendingApproval[],
+    choice: EmbedChoice | null,
+): PendingApproval | null =>
+    pending.find((approval) => approval.approvalId === choice?.approvalId) ??
+    pending[pending.length - 1] ??
+    null
+
+/** The token that answers this step, or null while the open choice is about another one. */
+export const choiceToken = (
+    choice: EmbedChoice | null,
+    approvalId: string,
+    pending: PendingApproval[],
+    approved: boolean,
+): string | null => {
+    if (!choice) return null
+    // An older choice names no step: with one step waiting it can only be that one.
+    if (choice.approvalId === null ? pending.length !== 1 : choice.approvalId !== approvalId)
+        return null
+    // The outbox writes `<interaction row id>:<option>`.
+    return choice.tokens.find((token) => token.endsWith(approved ? ":approve" : ":deny")) ?? null
+}
 
 /** A message this widget sent, shown until the session's records hold it. */
 export const optimisticUserMessage = (

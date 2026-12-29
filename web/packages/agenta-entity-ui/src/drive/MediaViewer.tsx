@@ -101,7 +101,7 @@ const ViewerImage = ({mount, path, name}: {mount: Mount | null; path: string; na
     const [loaded, setLoaded] = useState<string | null>(null)
     if (failed)
         return (
-            <div className="flex w-full max-w-md flex-col rounded-lg bg-background p-2">
+            <div className="flex w-full max-w-md flex-col rounded-lg bg-background p-2 text-foreground">
                 <DownloadCard
                     mount={mount}
                     path={path}
@@ -153,7 +153,7 @@ const ViewerSvg = ({mount, path, name}: {mount: Mount | null; path: string; name
         )
     if (!src)
         return (
-            <div className="flex w-full max-w-md flex-col rounded-lg bg-background p-2">
+            <div className="flex w-full max-w-md flex-col rounded-lg bg-background p-2 text-foreground">
                 <DownloadCard
                     mount={mount}
                     path={path}

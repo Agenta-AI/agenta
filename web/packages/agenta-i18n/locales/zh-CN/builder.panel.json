@@ -9,7 +9,7 @@
     "backToChat": "返回对话",
     "question": "我们要改 {{agent}} 的什么？",
     "intro": "我可以修改它、测试它，并解释它的工作方式。",
-    "placeholder": "提出修改、测试或解释的请求",
+    "placeholder": "请求修改",
     "recentChats": "最近的对话",
     "viewAll": "查看全部",
     "searchChats": "搜索对话…",

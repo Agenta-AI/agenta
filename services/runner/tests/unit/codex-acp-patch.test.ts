@@ -4,23 +4,14 @@ import { describe, it } from "vitest";
 import { applyCodexAcpApprovalPatch } from "../../src/engines/sandbox_agent/codex-acp-patch.ts";
 
 /**
- * Verbatim from the pinned bundle (`@agentclientprotocol/codex-acp` 2.8.0,
- * `dist/index.js`, `src/AgentMode.ts` section). Keep it byte-exact: the patch's only job
+ * Verbatim from the pinned bundle (`@agentclientprotocol/codex-acp` 2.18.0,
+ * `dist/index.js`, `src/AgentMode.ts` section up to the presets). Keep it byte-exact: the patch's only job
  * is to rewrite this shape, so a fixture that drifts from the real bundle proves nothing.
  */
 const AGENT_MODE_SECTION = `// src/AgentMode.ts
 var MODE_CONFIG_ID = "mode";
 var PERMISSION_PROFILE_MODE_PREFIX = "permission-profile:";
 var AgentMode = class _AgentMode {
-  id;
-  name;
-  description;
-  kind;
-  approvalPolicy;
-  approvalsReviewer;
-  sandboxPolicy;
-  sandboxMode;
-  permissionProfileId;
   constructor(id, name, description, kind, approvalPolicy, approvalsReviewer, sandboxPolicy, sandboxMode, permissionProfileId = null) {
     this.id = id;
     this.name = name;
@@ -32,6 +23,15 @@ var AgentMode = class _AgentMode {
     this.sandboxMode = sandboxMode;
     this.permissionProfileId = permissionProfileId;
   }
+  id;
+  name;
+  description;
+  kind;
+  approvalPolicy;
+  approvalsReviewer;
+  sandboxPolicy;
+  sandboxMode;
+  permissionProfileId;
   static ReadOnly = new _AgentMode(
     "read-only",
     "Read-only",
@@ -68,13 +68,7 @@ var AgentMode = class _AgentMode {
     "auto_review",
     "on-request",
     "auto_review",
-    {
-      type: "workspaceWrite",
-      writableRoots: [],
-      networkAccess: false,
-      excludeTmpdirEnvVar: false,
-      excludeSlashTmp: false
-    },
+    _AgentMode.WorkspaceWrite.sandboxPolicy,
     "workspace-write"
   );
   static AgentFullAccess = new _AgentMode(
@@ -86,6 +80,16 @@ var AgentMode = class _AgentMode {
     "user",
     { "type": "dangerFullAccess" },
     "danger-full-access"
+  );
+  static ExternalSandbox = new _AgentMode(
+    "external-sandbox",
+    "Host sandbox",
+    "Ask before untrusted commands and file changes in the host's sandbox.",
+    "standard",
+    "untrusted",
+    "user",
+    { type: "externalSandbox", networkAccess: "restricted" },
+    "external-sandbox"
   );
   static DEFAULT_AGENT_MODE = _AgentMode.Agent;
 };
@@ -114,7 +118,8 @@ describe("applyCodexAcpApprovalPatch", () => {
     assert.equal(patched.includes('"danger-full-access"'), true);
     // read-only, workspace-write and agent stay on-request; the patch must not touch them.
     assert.equal(patched.split('"on-request"').length - 1, 3);
-    assert.equal(patched.split('"untrusted"').length - 1, 1);
+    // The full-access preset, and the external-sandbox preset that ships with it.
+    assert.equal(patched.split('"untrusted"').length - 1, 2);
     assert.equal(patched.includes('type: "workspaceWrite"'), true);
   });
 

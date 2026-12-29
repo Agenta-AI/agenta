@@ -1,19 +1,16 @@
 /**
- * Headless state for the question dock — which parked `request_input` call the card is answering.
- *
- * A trimmed `useConnectionDock`. Deliberately WITHOUT its group latch, batch, position/total and
- * `bringForward`: all of that drives the connect dock's per-card progress dots across a shingle
- * stack, and this dock shows parked calls one card at a time, front first.
- *
- * What IS kept from that hook is the closing latch, which is load-bearing: without it the card's
- * content vanishes the instant the call settles, and the host animates a collapse around an empty box.
+ * The question requests waiting in this chat, as the dock stack lists them: one `QuestionDock`
+ * per call. An unrenderable payload never shows: it settles unseen. A call that the transcript
+ * says was answered elsewhere stays a short while with `settled: true`, so its dock can say so.
  */
 import {useCallback, useEffect, useMemo, useRef, useState} from "react"
 
+import {isApprovalLostError} from "@agenta/entities/session"
 import {createT} from "@agenta/i18n"
 import chatMessagesCatalog from "@agenta/i18n/catalogs/chat.messages"
 import {
     buildCancelResult,
+    buildDeclineResult,
     buildDegradationErrorText,
     parseElicitationPayload,
     parseSecretRefusal,
@@ -28,7 +25,11 @@ import {
 import type {ClientToolMeta} from "../skin"
 
 import {discardElicitationDraft} from "./useElicitationStepper"
+import {requestEnd, useHeldRequests} from "./useHeldRequests"
 import {useSettlingIds} from "./useSettlingIds"
+
+/** One empty list, so a dock that is off gives the same value at each update. */
+const NONE: never[] = []
 
 const tNow = createT(chatMessagesCatalog)
 
@@ -39,40 +40,28 @@ export interface UseElicitationDockArgs {
      * really parked). Hosts pass their own gate; the pending set alone can't tell.
      */
     enabled?: boolean
-    /**
-     * An approval gate is pending. Approvals win: they bind the same Cmd/Ctrl+Enter and Escape, and
-     * both docks can be open on one turn, so this parks the question shortcuts rather than letting
-     * one key fire two decisions. Mirrors `useConnectionDock`.
-     */
-    approvalsPending?: boolean
     /** Settle channel. Also how a payload we cannot render reports itself. */
     onOutput?: ClientToolOutputHandler
 }
 
 export interface ElicitationDockState {
-    /** A question form is parked — the dock should be visible. */
+    /** A question waits: the host lists a dock for each call in `queue`. */
     open: boolean
-    /** The card that owns the actions; null when nothing is parked. */
-    front: ClientToolMeta | null
-    /** Everything parked, front first. */
+    /** Every waiting call, front first; one answered elsewhere carries `settled: true`. */
     queue: ClientToolMeta[]
-    /** Whether the dock may bind its keyboard shortcuts (see `approvalsPending`). */
-    shortcutsEnabled: boolean
     /**
-     * Settle every parked question as its card's ✕ would — a cancel, saved answers dropped —
-     * from outside the cards. The host calls this when the user sends a chat message over the
-     * dock: the message is the better answer, so the forms go and the message follows them in.
-     * Every parked call, not just the front: the dock closes on dismiss, and a straggler left
-     * unsettled would block the run behind a card nobody can see. Resolves once the writes land;
-     * rejects (and re-opens the dock) when one fails, whether the handler threw or reported
-     * `false`. A no-op while nothing is parked.
+     * Declines every waiting question from outside the docks: the host calls it when the user
+     * sends a chat message instead. Resolves once the writes land; rejects when one fails.
      */
     dismiss: () => Promise<void>
-    /** The cards' settle channel: `onOutput` wrapped to close the dock as the answer leaves. */
+    /** The docks' settle channel: `onOutput` that records the call as in flight. */
     settle: ClientToolOutputHandler
     /** Calls answered here whose transcript rows have not arrived. */
     settlingIds: ReadonlySet<string>
 }
+
+/** How long a call answered elsewhere stays: its dock shows the reason for about 2 seconds. */
+const LOST_MS = 2400
 
 /** Fully arrived. `input-streaming` and the `{}` input-refresh announce (sdk `vercel/stream.py`)
  * both parse as garbage but are not degradations — settling either kills a working request. */
@@ -87,6 +76,8 @@ const payloadArrived = (meta: ClientToolMeta): boolean => {
 }
 
 const DEGRADED_RETRY_MS = 3000
+/** Tries for a call that the server has no row for: the row can come late, or never. */
+const LOST_TRIES = 5
 
 /** The cancel for a repeat bad form. The reader sees it too, so it speaks to both. */
 const repeatCancel = (reason: string): Record<string, unknown> =>
@@ -99,11 +90,10 @@ const repeatCancel = (reason: string): Record<string, unknown> =>
 export const useElicitationDock = ({
     messages,
     enabled = true,
-    approvalsPending = false,
     onOutput,
 }: UseElicitationDockArgs): ElicitationDockState => {
     const pending = useMemo(
-        () => (enabled ? getPendingElicitationInteractions(messages) : []),
+        () => (enabled ? getPendingElicitationInteractions(messages) : NONE),
         [messages, enabled],
     )
     const degradedEarlierInTurn = useMemo(
@@ -115,6 +105,7 @@ export const useElicitationDock = ({
 
     // An unrenderable payload never shows: the first settles an error, a repeat settles a cancel.
     const degradedRef = useRef(new Set<string>())
+    const lostTriesRef = useRef(new Map<string, number>())
     const [retryTick, setRetryTick] = useState(0)
     const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
     const unmountedRef = useRef(false)
@@ -157,21 +148,49 @@ export const useElicitationDock = ({
                 .then((landed) => {
                     if (landed === false) retry()
                 })
-                .catch(retry)
+                .catch((error: unknown) => {
+                    if (isApprovalLostError(error)) {
+                        const tries = (lostTriesRef.current.get(toolCallId) ?? 0) + 1
+                        lostTriesRef.current.set(toolCallId, tries)
+                        if (tries >= LOST_TRIES) return
+                    }
+                    retry()
+                })
         } catch {
             retry()
         }
     }, [front, degradedEarlierInTurn, onOutput, retryTick])
 
-    // `pending` through a ref: the host calls `dismiss` from a send handler with a stale closure.
-    const pendingRef = useRef(pending)
-    pendingRef.current = pending
-    const {settlingIds, settle, dismiss: dismissAll} = useSettlingIds(pending, onOutput)
+    const renderable = useMemo(
+        () =>
+            pending.filter(
+                (meta) => payloadArrived(meta) && parseElicitationPayload(meta.input).ok,
+            ),
+        [pending],
+    )
+    const live = useHeldRequests(messages, enabled, renderable)
+    const waiting = useMemo(() => {
+        const ids = new Set(live.map((meta) => meta.toolCallId))
+        return [...live, ...pending.filter((meta) => !ids.has(meta.toolCallId))]
+    }, [live, pending])
+
+    // Through a ref: the host calls `dismiss` from a send handler with a stale closure.
+    const waitingRef = useRef(waiting)
+    waitingRef.current = waiting
+    const {
+        settlingIds,
+        dismissedIds,
+        settle,
+        dismiss: dismissAll,
+    } = useSettlingIds(waiting, onOutput)
 
     const dismiss = useCallback(async () => {
         const dismissed = await dismissAll(
-            pendingRef.current,
-            () => buildCancelResult("Dismissed the request.") as unknown as Record<string, unknown>,
+            waitingRef.current,
+            () =>
+                buildDeclineResult(
+                    "The user sent a chat message instead of answering.",
+                ) as unknown as Record<string, unknown>,
             tNow("chat.messages.questionDismissFailed"),
         )
         // Only once they landed: a failed write re-opens the dock, and the cards must find the
@@ -179,29 +198,44 @@ export const useElicitationDock = ({
         for (const meta of dismissed) discardElicitationDraft(meta.toolCallId)
     }, [dismissAll])
 
-    // A card whose answer is out can never be the front one the actions address. Shown only once
-    // its schema is whole and renders; a bad one settles unseen.
-    const live = useMemo(
-        () =>
-            pending.filter(
-                (meta) =>
-                    !settlingIds.has(meta.toolCallId) &&
-                    payloadArrived(meta) &&
-                    parseElicitationPayload(meta.input).ok,
-            ),
-        [pending, settlingIds],
-    )
-    // Hold the last non-empty view so a host can animate the dock closed around content already gone.
-    const open = live.length > 0
+    // A shown call that was answered, but not here, was answered elsewhere.
+    const [lost, setLost] = useState<ClientToolMeta[]>([])
     const shownRef = useRef<ClientToolMeta[]>([])
-    if (open) shownRef.current = live
-    const shown = shownRef.current
+    const lostTimers = useRef(new Set<ReturnType<typeof setTimeout>>())
+    useEffect(() => {
+        const still = new Set(live.map((meta) => meta.toolCallId))
+        const gone = shownRef.current.filter(
+            (meta) =>
+                !still.has(meta.toolCallId) &&
+                !settlingIds.has(meta.toolCallId) &&
+                requestEnd(messages, meta.toolCallId) === "answered",
+        )
+        shownRef.current = live
+        if (!enabled || gone.length === 0) return
+        const ids = new Set(gone.map((meta) => meta.toolCallId))
+        setLost((prev) => [...prev, ...gone.map((meta) => ({...meta, settled: true}))])
+        const timer = setTimeout(() => {
+            lostTimers.current.delete(timer)
+            setLost((prev) => prev.filter((meta) => !ids.has(meta.toolCallId)))
+        }, LOST_MS)
+        lostTimers.current.add(timer)
+    }, [live, messages, settlingIds, enabled])
+    useEffect(() => {
+        const timers = lostTimers.current
+        return () => timers.forEach(clearTimeout)
+    }, [])
+
+    const queue = useMemo(() => {
+        const ids = new Set(live.map((meta) => meta.toolCallId))
+        return [
+            ...lost.filter((meta) => !ids.has(meta.toolCallId)),
+            ...live.filter((meta) => !dismissedIds.has(meta.toolCallId)),
+        ]
+    }, [lost, live, dismissedIds])
 
     return {
-        open,
-        front: shown[0] ?? null,
-        queue: shown,
-        shortcutsEnabled: !approvalsPending,
+        open: queue.length > 0,
+        queue,
         dismiss,
         settle,
         settlingIds,

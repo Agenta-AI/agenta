@@ -1,4 +1,4 @@
-import {useCallback, useMemo, useRef} from "react"
+import {useCallback, useMemo} from "react"
 
 import {projectPermissionAtomFamily} from "@agenta/entities/access"
 import {workflowMolecule} from "@agenta/entities/workflow"
@@ -87,15 +87,12 @@ const sectionOf = (target: GrantTarget): "tools" | "mcp" | "advanced" => {
 }
 
 /**
- * "Always auto-approve" for the approval card.
+ * "Always allow this tool" for the approval dock.
  *
  * Writes `allow` into the configuration field that holds the approved tool's own permission (see
  * `findGrantTarget`: the `agenta_tools` entry, a gateway connection policy, a tool entry's
  * `permission`, an MCP server's per-tool policy, or a harness rule), then saves the configuration
- * at once, so the next session and every trigger use it. `revoke` puts the tool back to asking:
- * it writes `ask` into the same field (an MCP tool keeps its entry, now `ask`, and the other tools
- * of that server keep their answer), or removes the harness rule. It is not an undo of the grant:
- * a value the field held before the grant, other than `ask`, is not restored.
+ * at once, so the next session and every trigger use it.
  *
  * Offered only to a viewer with `edit_workflows`: anyone else's write would fail to save. The
  * builder chat uses the same path, with the builder's own revision as `entityId`.
@@ -113,9 +110,6 @@ export function useAlwaysAllowTool(entityId?: string) {
         useAtomValue(useMemo(() => workflowMolecule.selectors.data(entityId ?? ""), [entityId]))
             ?.flags?.is_static,
     )
-    // Latest config for a deferred revoke, so it never reverts against a stale snapshot.
-    const configRef = useRef(config)
-    configRef.current = config
     const setConfiguration = useSetAtom(workflowMolecule.actions.updateConfiguration)
     const flushAutoCommit = useSetAtom(flushAgentAutoCommitAtom)
     // Marks the config section this grant lands in so it can pulse for attention — the user
@@ -139,24 +133,6 @@ export function useAlwaysAllowTool(entityId?: string) {
             void flushAutoCommit({revisionId})
         },
         [setConfiguration, flushAutoCommit],
-    )
-
-    // Inverse of grant: put the tools back to asking. Reads the LATEST config (ref).
-    const revokeMany = useCallback(
-        (gates: ApprovalGateRef[]): string[] => {
-            if (!entityId || !canEdit) return []
-            // One folded write: each `with*` returns a whole new `parameters`, so N separate
-            // `setConfiguration` calls in a tick would each build on the same stale base.
-            const {next, applied} = foldPermissions(configRef.current, gates, false, isStatic)
-            if (!applied.length || !next) return []
-            writeAndSave(entityId, next)
-            return applied.map((entry) => entry.toolName)
-        },
-        [entityId, canEdit, isStatic, writeAndSave],
-    )
-    const revoke = useCallback(
-        (gate: ApprovalGateRef): boolean => revokeMany([gate]).length > 0,
-        [revokeMany],
     )
 
     const grantMany = useCallback(
@@ -186,9 +162,5 @@ export function useAlwaysAllowTool(entityId?: string) {
         },
         [entityId, canEdit, config, isStatic, writeAndSave, raiseDraftSignal],
     )
-    const grant = useCallback(
-        (gate: ApprovalGateRef): boolean => grantMany([gate]).length > 0,
-        [grantMany],
-    )
-    return {infoFor, grant, grantMany, revoke, revokeMany}
+    return {infoFor, grantMany}
 }

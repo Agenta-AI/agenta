@@ -123,6 +123,7 @@ describe("useChildApprovals", () => {
         expect(result).toEqual([
             {
                 sessionId: "z-child",
+                name: null,
                 approvals: [{approvalId: "t-child", toolName: "send_email", input: {}}],
             },
         ])

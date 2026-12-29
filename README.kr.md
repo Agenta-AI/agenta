@@ -189,7 +189,7 @@ Agenta를 가장 빠르게 사용해 볼 수 있는 방법입니다.
 아래 내용을 에이전트에 붙여넣으면 설치와 테스트 과정을 안내해 줍니다.
 
 ```text
-1. Install the Agenta self-hosting skill: npx skills add Agenta-AI/agenta-skills
+1. Install the Agenta self-hosting skill: npx skills add Agenta-AI/agenta/skills/self-host-agenta
 2. Help me self-host Agenta with its repository.
 ```
 
@@ -241,7 +241,7 @@ Agenta가 도움이 되었다면 저장소에 스타를 눌러 주시고, 무엇
 ## 기여자 ✨
 
 <!-- ALL-CONTRIBUTORS-BADGE:START - Do not remove or modify this section -->
-[![All Contributors](https://img.shields.io/badge/all_contributors-114-orange.svg?style=flat-square)](#contributors-)
+[![All Contributors](https://img.shields.io/badge/all_contributors-115-orange.svg?style=flat-square)](#contributors-)
 <!-- ALL-CONTRIBUTORS-BADGE:END -->
 
 멋진 기여자 여러분께 감사드립니다([이모지 안내](https://allcontributors.org/docs/en/emoji-key)):
@@ -398,6 +398,8 @@ Agenta가 도움이 되었다면 저장소에 스타를 눌러 주시고, 무엇
     <tr>
       <td align="center" valign="top" width="14.28%"><a href="https://github.com/rahulsjha"><img src="https://avatars.githubusercontent.com/u/132360698?v=4&size=100" width="100px" height="100px" alt="Rahul"/><br /><sub><b>Rahul</b></sub></a><br /><a href="https://github.com/Agenta-AI/agenta/commits?author=rahulsjha" title="Code">💻</a></td>
       <td align="center" valign="top" width="14.28%"><a href="https://github.com/Athertasium"><img src="https://avatars.githubusercontent.com/u/176872010?v=4&size=100" width="100px" height="100px" alt="Abhishek Kumar"/><br /><sub><b>Abhishek Kumar</b></sub></a><br /><a href="https://github.com/Agenta-AI/agenta/commits?author=Athertasium" title="Code">💻</a></td>
+      <td align="center" valign="top" width="14.28%"><a href="https://litmiq.com"><img src="https://avatars.githubusercontent.com/u/358034755?v=4&size=100" width="100px" height="100px" alt="Litmiq"/><br /><sub><b>Litmiq</b></sub></a><br /><a href="https://github.com/Agenta-AI/agenta/commits?author=litmiq" title="Documentation">📖</a></td>
+      <td align="center" valign="top" width="14.28%"><a href="https://github.com/Chinthak123"><img src="https://avatars.githubusercontent.com/u/149614220?v=4&size=100" width="100px" height="100px" alt="Chinthak Divan K"/><br /><sub><b>Chinthak Divan K</b></sub></a><br /><a href="https://github.com/Agenta-AI/agenta/commits?author=Chinthak123" title="Code">💻</a></td>
     </tr>
   </tbody>
 </table>

@@ -10,10 +10,6 @@ import {
 } from "./mcpServerNotice"
 import {isToolPart, partToolName, toolIdentity} from "./parts"
 
-// The one fold both apps render from: the desktop turn (AgentMessage.tsx) and the mobile turn
-// (TurnRow, through buildTurnViewModels) call into this file. It began as a hand-copied twin of
-// the desktop original, which meant a change to when the reconnect notice appears could land on
-// one app and not the other; the copy is gone.
 // Tools can be interleaved with text / reasoning, so fold only *consecutive* tool parts
 // into one ToolActivity group (a run of calls reads as a single "Used N tools" line).
 export type RenderItem =
@@ -52,7 +48,7 @@ export const isSupersededGate = (part: ToolUIPart, executed: Set<string>): boole
 
 export interface BuildTurnRenderItemsOptions {
     executed: Set<string>
-    /** Registry-backed check; the desktop closes over {isStreaming, isLastMessage} + renderMap — see AgentMessage.tsx. */
+    /** Whether a call is drawn by the client: the registry check for this turn. */
     isClientToolPart: (part: ToolUIPart) => boolean
 }
 

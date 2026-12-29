@@ -66,7 +66,6 @@ describe("describeCreateAgent", () => {
             header: {
                 title: "Create an agent",
                 path: ["Invoice helper"],
-                note: "Only you will see it",
             },
             changes: [],
             proposedValues: false,
