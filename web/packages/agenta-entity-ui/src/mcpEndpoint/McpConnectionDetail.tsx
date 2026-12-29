@@ -21,6 +21,7 @@ import {
     gatewayRefusalCode,
     getMcpConnectionStatus,
     getMcpConnectionStatusLabel,
+    isNameTakenRefusal,
     listMcpTools,
     type MCPEndpoint,
     type McpToolSummary,
@@ -28,6 +29,7 @@ import {
 import {createT, useT} from "@agenta/i18n"
 import mcpConnectCatalog from "@agenta/i18n/catalogs/entityUi.mcpConnect"
 import mcpDetailCatalog from "@agenta/i18n/catalogs/entityUi.mcpDetail"
+import mcpJourneyCatalog from "@agenta/i18n/catalogs/entityUi.mcpJourney"
 import {projectIdAtom} from "@agenta/shared/state"
 import {message} from "@agenta/ui/app-message"
 import {StatusIndicator} from "@agenta/ui/components/presentational"
@@ -65,7 +67,7 @@ export interface McpConnectionDetailProps {
 
 /** An OAuth connection whose sign-in could not be renewed, in place of the gateway's words. */
 // Toasts fire from the rename handler, outside render.
-const tNow = createT(mcpDetailCatalog)
+const tNow = createT(mcpDetailCatalog, mcpJourneyCatalog)
 
 type ToolsState =
     | {status: "idle"}
@@ -167,7 +169,11 @@ export default function McpConnectionDetail({
             message.success(tNow("entityUi.mcpDetail.connectionRenamed"))
             onChanged?.()
         } catch (error) {
-            message.error((error as Error)?.message || tNow("entityUi.mcpDetail.couldNotRename"))
+            message.error(
+                isNameTakenRefusal(error)
+                    ? tNow("entityUi.mcpJourney.nameTaken")
+                    : (error as Error)?.message || tNow("entityUi.mcpDetail.couldNotRename"),
+            )
         } finally {
             setSaving(false)
         }

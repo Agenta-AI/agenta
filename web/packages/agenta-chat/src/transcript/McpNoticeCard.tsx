@@ -33,13 +33,19 @@ export const McpNoticeCard = ({notices}: {notices: readonly McpServerNotice[]}) 
     const one = servers.length === 1
     const endpoint = one ? findCustomMcpEndpoint(endpoints, only.slug ?? undefined) : undefined
     const name = endpoint?.name || only.serverName
-    // One lapsed sign-in is fixed at once; anything else opens the list with a fix per server.
-    const signIn = one && only.needsAuthorization && endpoint?.id && endpoint.slug ? endpoint : null
+    const ownSignIn = one && only.needsOwnSignIn
+    // One lapsed project sign-in is fixed at once; anything else opens the list with a fix per server.
+    const signIn =
+        one && only.needsAuthorization && !ownSignIn && endpoint?.id && endpoint.slug
+            ? endpoint
+            : null
     const title = !one
         ? t("chat.transcript.mcpMany", {count: servers.length})
-        : t(only.needsAuthorization ? "chat.transcript.mcpSignIn" : "chat.transcript.mcpOne", {
-              name,
-          })
+        : ownSignIn
+          ? t("chat.transcript.mcpOwnSignIn", {name})
+          : t(only.needsAuthorization ? "chat.transcript.mcpSignIn" : "chat.transcript.mcpOne", {
+                name,
+            })
     return (
         <>
             <CardRow
@@ -56,7 +62,7 @@ export const McpNoticeCard = ({notices}: {notices: readonly McpServerNotice[]}) 
                             className="-ml-2"
                             onClick={() => setFixing(true)}
                         >
-                            {t("chat.transcript.reconnect")}
+                            {t(ownSignIn ? "chat.transcript.signIn" : "chat.transcript.reconnect")}
                         </Button>
                     ) : null
                 }
@@ -76,10 +82,9 @@ export const McpNoticeCard = ({notices}: {notices: readonly McpServerNotice[]}) 
                     request={{
                         view: mcpFixView,
                         params: {
-                            servers: servers.map(({serverName, slug, needsAuthorization}) => ({
+                            servers: servers.map(({serverName, ...server}) => ({
                                 name: serverName,
-                                slug,
-                                needsAuthorization,
+                                ...server,
                             })),
                         },
                         target: {kind: "project"},
