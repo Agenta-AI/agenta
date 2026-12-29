@@ -1,7 +1,8 @@
 import {useT} from "@agenta/i18n"
 import sidebarCatalog from "@agenta/i18n/catalogs/sidebar"
 import type {SidebarArrange, SidebarPage} from "@agenta/navigation/sidebar"
-import {ArrowCounterClockwiseIcon, PushPinIcon, SlidersHorizontalIcon} from "@phosphor-icons/react"
+import {PushPinIcon} from "@agenta/ui/icons"
+import {ArrowCounterClockwiseIcon, SlidersHorizontalIcon} from "@phosphor-icons/react"
 
 import {dragAttributes, PAGES_ZONE} from "./drag"
 import {MenuItem, MenuNote, MenuScroll, MenuSeparator} from "./menuParts"

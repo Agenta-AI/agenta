@@ -1,8 +1,8 @@
 import type {ReactNode} from "react"
 
 import type {SessionHeading} from "@agenta/navigation/sidebar"
-import {AutomationIcon} from "@agenta/ui/icons"
-import {PushPinIcon, RobotIcon, SparkleIcon} from "@phosphor-icons/react"
+import {AutomationIcon, PushPinIcon} from "@agenta/ui/icons"
+import {RobotIcon, SparkleIcon} from "@phosphor-icons/react"
 
 import {isBuilderAgent} from "../builder/isBuilderAgent"
 

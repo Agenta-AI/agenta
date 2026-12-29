@@ -2,8 +2,9 @@ import type {ReactNode} from "react"
 
 import {useT} from "@agenta/i18n"
 import sidebarCatalog from "@agenta/i18n/catalogs/sidebar"
+import {CaretLeftIcon} from "@agenta/ui/icons"
 import {cn} from "@agenta/ui/ui"
-import {CaretLeftIcon, SidebarSimpleIcon, XIcon} from "@phosphor-icons/react"
+import {SidebarSimpleIcon, XIcon} from "@phosphor-icons/react"
 
 import {GLIDE_ROW} from "./GlideArea"
 import {RowLink} from "./RowLink"

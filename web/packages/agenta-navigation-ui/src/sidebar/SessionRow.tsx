@@ -160,7 +160,11 @@ export const SessionRow = memo(function SessionRow({
             <span className="ag-sb-end">
                 {tree && branch ? (
                     <span className="ag-sb-branch flex items-center text-meta tabular-nums text-muted-foreground">
-                        {counts ? formatNumber(tree.row.descendantCount) : null}
+                        {counts ? (
+                            <span className="ag-sb-count">
+                                {formatNumber(tree.row.descendantCount)}
+                            </span>
+                        ) : null}
                         <SidebarIconButton
                             label={treeLabel}
                             side="right"

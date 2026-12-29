@@ -9,10 +9,12 @@ const matchesPath = (path: string, link: string) => {
 const withChildren = (pages: readonly SidebarPage[]): SidebarPage[] =>
     pages.flatMap((page) => [page, ...withChildren(page.children ?? [])])
 
-/** Every row the sections hold, also in "More" and under closed headings. */
+/** Every row that can be the open one, also in "More" and under closed headings. */
 const rowsOf = (section: SidebarSection): Pick<SidebarPage, "key" | "link" | "matchLinks">[] => {
     if (section.kind === "pages")
-        return withChildren([...section.items, ...(section.arrange?.hidden ?? [])])
+        return withChildren([...section.items, ...(section.arrange?.hidden ?? [])]).filter(
+            (page) => !page.button,
+        )
     return section.state.kind === "ready" ? section.state.groups.flatMap((group) => group.rows) : []
 }
 

@@ -18,10 +18,10 @@ import {
     SidebarMenu,
     useSidebarView,
 } from "@agenta/navigation-ui/sidebar"
+import {BookOpenIcon} from "@agenta/ui/icons"
 import {Badge} from "@agenta/ui/ui"
 import {
     ArrowSquareOutIcon,
-    BookOpenIcon,
     ChatCircleIcon,
     CubeIcon,
     GiftIcon,
@@ -104,7 +104,11 @@ const Releases = () => {
             <MenuItem
                 icon={<CubeIcon size={16} />}
                 label={t("sidebar.help.allReleases")}
-                end={<span className="font-normal text-muted-foreground">{version}</span>}
+                end={
+                    <span className="ag-sb-item-value font-normal text-muted-foreground">
+                        {version}
+                    </span>
+                }
                 link={ALL_RELEASES_LINK}
             />
         </>

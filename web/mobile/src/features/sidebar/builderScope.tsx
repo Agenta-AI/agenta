@@ -18,6 +18,7 @@ import {
     type SidebarSelection,
     type SidebarView,
 } from "@agenta/navigation/sidebar"
+import {IconTile} from "@agenta/ui/composed"
 import {ChartLineIcon, ChatsIcon, PlusIcon, SparkleIcon} from "@phosphor-icons/react"
 import {atom, useAtomValue, useSetAtom} from "jotai"
 import {useRouter} from "next/router"
@@ -69,7 +70,7 @@ export const createBuilderScope = (workspaceId: string, projectId: string): Side
             }
         return {
             mode: "route",
-            pinnedKey: query.view === "analytics" ? PAGE.analytics : PAGE.newSession,
+            pinnedKey: query.view === "analytics" ? PAGE.analytics : undefined,
         }
     }
 
@@ -87,6 +88,7 @@ export const createBuilderScope = (workspaceId: string, projectId: string): Side
                     key: PAGE.newSession,
                     title: t("sidebar.newSession"),
                     icon: <PlusIcon size={16} />,
+                    button: true,
                     link: `${projectURL}/builder`,
                 },
                 {
@@ -136,7 +138,14 @@ export const createBuilderScope = (workspaceId: string, projectId: string): Side
                     <AgentSwitcher
                         place={place}
                         name={t("sidebar.page.builder")}
-                        icon={<SparkleIcon size={16} />}
+                        icon={
+                            <IconTile
+                                size={20}
+                                className="-mx-0.5 bg-muted-foreground/14 text-muted-foreground"
+                            >
+                                <SparkleIcon />
+                            </IconTile>
+                        }
                     />
                 )}
             </InnerHeader>

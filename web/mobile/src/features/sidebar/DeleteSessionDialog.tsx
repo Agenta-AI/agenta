@@ -70,7 +70,7 @@ export const DeleteSessionDialog = ({
                         {t("sidebar.delete.body", {name: title})}
                     </AlertDialogDescription>
                 </AlertDialogHeader>
-                <AlertDialogFooter className="mx-0 mb-0 border-0 bg-transparent p-0">
+                <AlertDialogFooter className="ag-sb-dialog-buttons mx-0 mb-0 border-0 bg-transparent p-0">
                     <AlertDialogCancel asChild>
                         <Button variant="outline" size="compact" disabled={deleting}>
                             {t("sidebar.delete.cancel")}

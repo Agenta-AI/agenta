@@ -16,15 +16,8 @@ import {
     type SessionLinkResult,
 } from "@agenta/sessions-ui"
 import {userAtom} from "@agenta/shared/state"
-import {
-    ArchiveIcon,
-    LinkSimpleIcon,
-    PencilSimpleIcon,
-    PushPinIcon,
-    PushPinSlashIcon,
-    TrashIcon,
-    UsersThreeIcon,
-} from "@phosphor-icons/react"
+import {PencilSimpleIcon, PushPinIcon, PushPinSlashIcon, TrashIcon} from "@agenta/ui/icons"
+import {ArchiveIcon, LinkSimpleIcon, UsersThreeIcon} from "@phosphor-icons/react"
 import {useAtomValue, useSetAtom} from "jotai"
 import {useRouter} from "next/router"
 
