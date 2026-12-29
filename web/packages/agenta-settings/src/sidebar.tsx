@@ -1,6 +1,7 @@
 import type {ReactNode} from "react"
 
 import {isBillingEnabled} from "@agenta/shared/api"
+import {FolderSimpleIcon, KeyIcon, UserIcon} from "@agenta/ui/icons"
 import {
     Broadcast,
     Buildings,
@@ -10,16 +11,13 @@ import {
     Coins,
     Cpu,
     CreditCard,
-    FolderSimple,
     HardDrive,
     HardDrives,
-    Key,
     Plugs,
     Receipt,
     Robot,
     ShieldCheck,
     SlidersHorizontal,
-    User,
     UsersThree,
     Vault,
     WebhooksLogo,
@@ -31,7 +29,7 @@ import type {SettingsTabKey} from "./navigation"
 export const getSettingsSidebarIcon = (key: SettingsTabKey): ReactNode => {
     switch (key) {
         case "apiKeys":
-            return <Key size={16} />
+            return <KeyIcon size={16} />
         case "drives":
             return <HardDrive size={16} />
         case "serviceAccounts":
@@ -65,11 +63,11 @@ export const getSettingsSidebarIcon = (key: SettingsTabKey): ReactNode => {
         case "credits":
             return <Coins size={16} />
         case "account":
-            return <User size={16} />
+            return <UserIcon size={16} />
         case "preferences":
             return <SlidersHorizontal size={16} />
         case "projects":
-            return <FolderSimple size={16} />
+            return <FolderSimpleIcon size={16} />
         default: {
             const exhaustiveCheck: never = key
             return exhaustiveCheck

@@ -2,8 +2,8 @@ import type {ComponentProps, ReactElement, ReactNode} from "react"
 
 import {useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
+import {CaretLeftIcon} from "@agenta/ui/icons"
 import {Sheet, SheetContent, SheetTitle, SheetTrigger} from "@agenta/ui/ui"
-import {ArrowLeftIcon} from "@phosphor-icons/react"
 
 import {SidebarIconButton} from "./SidebarIconButton"
 
@@ -55,12 +55,14 @@ export const BottomSheet = ({
                         <SidebarIconButton
                             label={t("common.back")}
                             onClick={onBack}
-                            className="-mr-1"
+                            className="-mx-1"
                         >
-                            <ArrowLeftIcon />
+                            <CaretLeftIcon />
                         </SidebarIconButton>
                     ) : null}
-                    <SheetTitle className="min-w-0 truncate text-subtitle">{title}</SheetTitle>
+                    <SheetTitle className="ag-sb-sheet-title min-w-0 truncate text-subtitle">
+                        {title}
+                    </SheetTitle>
                     {titleNote}
                 </div>
                 <div className="min-h-0 overflow-y-auto overscroll-contain px-2 pb-[calc(8px+env(safe-area-inset-bottom))]">

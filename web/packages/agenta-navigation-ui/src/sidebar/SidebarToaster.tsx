@@ -2,8 +2,9 @@ import {useEffect} from "react"
 
 import {useT} from "@agenta/i18n"
 import sidebarCatalog from "@agenta/i18n/catalogs/sidebar"
+import {CheckIcon} from "@agenta/ui/icons"
 import {Button, cn} from "@agenta/ui/ui"
-import {CheckIcon, WarningCircleIcon} from "@phosphor-icons/react"
+import {WarningCircleIcon} from "@phosphor-icons/react"
 import {useAtom} from "jotai"
 
 import {sidebarToastAtom} from "./toast"

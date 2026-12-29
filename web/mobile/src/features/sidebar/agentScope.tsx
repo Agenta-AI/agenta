@@ -3,7 +3,6 @@ import {useMemo, type MouseEvent} from "react"
 import {useT} from "@agenta/i18n"
 import sidebarCatalog from "@agenta/i18n/catalogs/sidebar"
 import {
-    activeSessionFiltersAtomFamily,
     agentSessionsScope,
     retrySessionsAtomFamily,
     sessionListAtomFamily,
@@ -75,20 +74,14 @@ export const createAgentScope = (
 
     const useSelection = ({collapsed}: SidebarView): SidebarSelection => {
         const {query} = useRouter()
-        const list = useList(collapsed)
-        const filtered = useAtomValue(activeSessionFiltersAtomFamily(scope)).length > 0
         const pinned = (pinnedKey: string): SidebarSelection => ({mode: "route", pinnedKey})
         if (query.agent_id === agentId && isAgentPageView(query.view))
             return pinned(PAGE_OF_VIEW[query.view])
         const sessionId = query.session_id
         if (typeof sessionId !== "string") return {mode: "route"}
-        // Its link names the agent only while the session is new; the list has the last word.
-        const isNew =
-            query.agent === agentId &&
-            (list.kind !== "ready" ||
-                (!filtered && !list.sessions.some((session) => session.sessionId === sessionId)))
-        if (isNew) return pinned(PAGE.newSession)
-        return pinned(collapsed ? PAGE.sessions : sessionRowKey(sessionId))
+        if (!collapsed) return pinned(sessionRowKey(sessionId))
+        // Its link names the agent only while the session is new: it is no session of the list yet.
+        return query.agent === agentId ? {mode: "route"} : pinned(PAGE.sessions)
     }
 
     const usePages = (): SidebarPage[] => {
@@ -111,8 +104,8 @@ export const createAgentScope = (
                     key: PAGE.newSession,
                     title: t("sidebar.newSession"),
                     icon: <PlusIcon size={16} />,
+                    button: true,
                     link: agentEntryHref(projectURL, agentId),
-                    matchLinks: [],
                     prefetch: false,
                     onClick: (event: MouseEvent) => {
                         event.preventDefault()

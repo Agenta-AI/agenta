@@ -53,7 +53,7 @@ export const useSessionEntries = (
             end: (
                 <>
                     {mark ? <SessionMarkIcon mark={mark} /> : null}
-                    {dayText(session.activityAt)}
+                    <span className="ag-sb-find-day">{dayText(session.activityAt)}</span>
                 </>
             ),
             href: sessionPath(projectURL, session),

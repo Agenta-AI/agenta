@@ -126,7 +126,7 @@ const Credits = ({projectId, projectURL}: {projectId: string; projectURL: string
                                 <span className="ag-sb-name">{t("sidebar.credits.title")}</span>
                                 <span
                                     className={cn(
-                                        "flex shrink-0 items-center gap-1 text-meta tabular-nums",
+                                        "ag-sb-credits-value flex shrink-0 items-center gap-1 text-meta tabular-nums",
                                         tone.text,
                                     )}
                                 >

@@ -42,12 +42,11 @@ const MAIN_DEFAULTS: SessionFilters = {
     childSessions: true,
 }
 
-/** One agent's sidebar lists its latest sessions of every kind and age, by day. */
+/** One agent's sidebar lists its latest chats of every age, by day. */
 const AGENT_DEFAULTS: SessionFilters = {
     ...MAIN_DEFAULTS,
     groupBy: "date",
     activity: "all",
-    type: "all",
 }
 
 const sessionFilterDefaults = (scope: string) =>

@@ -8,7 +8,7 @@ const LINE = "flex min-h-7 items-center gap-1 text-body-sm text-muted-foreground
 
 /** One quiet sentence where rows would be. */
 export const NoteLine = ({text, className}: {text: string; className?: string}) => (
-    <p role="status" className={cn("ag-sb-fade m-0 px-4", LINE, className)}>
+    <p role="status" className={cn("ag-sb-note ag-sb-fade m-0 px-4", LINE, className)}>
         {text}
     </p>
 )
@@ -22,7 +22,7 @@ export const FailureLine = ({
 }: SidebarFailure & {className?: string}) => {
     const t = useT(sidebarCatalog)
     return (
-        <div role="alert" className={cn("ag-sb-fade px-4", LINE, className)}>
+        <div role="alert" className={cn("ag-sb-failure ag-sb-fade px-4", LINE, className)}>
             <span className="min-w-0 flex-1">{text}</span>
             <LoadingButton
                 variant="ghost"

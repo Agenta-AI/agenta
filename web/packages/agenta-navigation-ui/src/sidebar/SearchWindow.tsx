@@ -191,7 +191,7 @@ const SearchBody = ({
             shouldFilter={false}
             value={marked}
             onValueChange={(value) => setMoved(value === values[0] ? null : value)}
-            className="p-0"
+            className="ag-sb-find p-0"
         >
             <CommandInput
                 look={phone ? "field" : "window"}
@@ -217,7 +217,7 @@ const SearchBody = ({
                     <>
                         <p
                             role="status"
-                            className="m-0 mt-1 flex min-h-8 items-center px-2 text-body-sm text-muted-foreground"
+                            className="ag-sb-note m-0 mt-1 flex min-h-8 items-center px-2 text-body-sm text-muted-foreground"
                         >
                             {results.text}
                         </p>

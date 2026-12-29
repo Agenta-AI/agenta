@@ -57,6 +57,7 @@ export const PageRow = ({page, current, onSelect, nested = false}: PageRowProps)
             {...GLIDE_ROW}
             className="ag-sb-row"
             data-current={current || undefined}
+            data-button={page.button || undefined}
             data-open={open || undefined}
         >
             {link}

@@ -7,13 +7,9 @@ import {
     MAIN_SESSIONS_SCOPE,
     resetSessionFiltersAtomFamily,
 } from "@agenta/navigation/sidebar"
+import {CaretRightIcon} from "@agenta/ui/icons"
 import {Switch} from "@agenta/ui/ui"
-import {
-    ArchiveIcon,
-    ArrowBendDownRightIcon,
-    ArrowCounterClockwiseIcon,
-    CaretRightIcon,
-} from "@phosphor-icons/react"
+import {ArchiveIcon, ArrowBendDownRightIcon, ArrowCounterClockwiseIcon} from "@phosphor-icons/react"
 import {useAtomValue, useSetAtom} from "jotai"
 
 import {CHOICE_ICON, useChoiceLabels, useChoices, type Choice, type Option} from "./filterChoices"
@@ -152,7 +148,7 @@ export const FilterPanel = ({
             className="ag-sb-choice"
             end={
                 <span className="flex min-w-0 shrink items-center gap-1.5 text-body-sm text-muted-foreground">
-                    <span className="truncate">{valueOf(key)}</span>
+                    <span className="ag-sb-item-value truncate">{valueOf(key)}</span>
                     <CaretRightIcon size={12} className="shrink-0" />
                 </span>
             }

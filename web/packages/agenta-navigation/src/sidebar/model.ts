@@ -24,6 +24,8 @@ export interface SidebarPage {
     /** Route prefixes that select the row; empty opts it out. Defaults to `[link]`. */
     matchLinks?: readonly string[]
     children?: SidebarPage[]
+    /** It starts something: drawn as a button, and never the open row. */
+    button?: boolean
     /** Quiet text at the end of the row (the version). */
     suffix?: ReactNode
     /** A control at the end of the row that shows on hover, focus and touch. */

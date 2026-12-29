@@ -8,8 +8,9 @@ import type {
     SidebarListTail,
     SidebarSessionItem,
 } from "@agenta/navigation/sidebar"
+import {CaretDownIcon} from "@agenta/ui/icons"
 import {HeightCollapse} from "@agenta/ui/layout"
-import {ArrowsOutLineVerticalIcon, CaretDownIcon, PlusIcon} from "@phosphor-icons/react"
+import {ArrowsOutLineVerticalIcon, PlusIcon} from "@phosphor-icons/react"
 import Link from "next/link"
 
 import {dragAttributes} from "./drag"

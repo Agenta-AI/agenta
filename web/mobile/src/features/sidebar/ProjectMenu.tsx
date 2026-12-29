@@ -14,14 +14,9 @@ import {
     type SwitchEntry,
     type SwitchState,
 } from "@agenta/navigation-ui/sidebar"
+import {CaretRightIcon, FolderSimpleIcon} from "@agenta/ui/icons"
 import {themeIcon, useThemeMode, useThemeOptions} from "@agenta/ui/theme"
-import {
-    BuildingsIcon,
-    CaretRightIcon,
-    FolderSimpleIcon,
-    PlusIcon,
-    SignOutIcon,
-} from "@phosphor-icons/react"
+import {BuildingsIcon, PlusIcon, SignOutIcon} from "@phosphor-icons/react"
 import dynamic from "next/dynamic"
 import {useRouter} from "next/router"
 

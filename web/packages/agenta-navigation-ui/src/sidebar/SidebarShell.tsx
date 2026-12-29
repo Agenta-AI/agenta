@@ -155,7 +155,7 @@ export const SidebarShell = ({
         "flex flex-col",
         captioned ? "pb-3" : "gap-0.5",
         captioned && (underBack ? "gap-3" : "gap-4"),
-        captioned && shown && "pt-3.5",
+        captioned && shown && "pt-0.5",
     )
     const sessions =
         list && !shown ? <SessionList section={list} selectedKey={selectedKey} /> : null

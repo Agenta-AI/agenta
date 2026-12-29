@@ -40,8 +40,11 @@ vi.mock("@agenta/shared/state", async () => {
     return {idleReadyAtom: atom(true), projectIdAtom: atom("p")}
 })
 
-const {MAIN_SESSIONS_SCOPE: SCOPE, sessionFiltersAtomFamily} =
-    await import("../../src/sidebar/sessionFilters")
+const {
+    MAIN_SESSIONS_SCOPE: SCOPE,
+    activeSessionFiltersAtomFamily,
+    sessionFiltersAtomFamily,
+} = await import("../../src/sidebar/sessionFilters")
 const {latestSessionsQueryAtomFamily, loadOlderSessionsAtomFamily, olderSessionsQueryAtomFamily} =
     await import("../../src/sidebar/sessionQueries")
 
@@ -51,6 +54,14 @@ const sessions = (name: string, count: number, minutes: number): Row[] =>
         session_id: `${name}${at}`,
         updated_at: new Date(Date.UTC(2030, 0, 30) - at * minutes * 60_000).toISOString(),
     }))
+
+describe("session filter defaults", () => {
+    it.each([SCOPE, "agent-1"])("%s starts with chats only, and counts no filter", (scope) => {
+        const store = createStore()
+        expect(store.get(sessionFiltersAtomFamily(scope)).type).toBe("chat")
+        expect(store.get(activeSessionFiltersAtomFamily(scope))).toEqual([])
+    })
+})
 
 describe("older pages of the session list", () => {
     let store: ReturnType<typeof createStore>

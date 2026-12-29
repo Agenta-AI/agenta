@@ -3,8 +3,9 @@ import {useRef, type MouseEvent, type PointerEvent, type ReactNode} from "react"
 import {useT} from "@agenta/i18n"
 import sidebarCatalog from "@agenta/i18n/catalogs/sidebar"
 import type {SidebarFailure, SidebarMenuGroups} from "@agenta/navigation/sidebar"
+import {CaretLeftIcon, CheckIcon} from "@agenta/ui/icons"
 import {cn, Input, SkeletonBlock} from "@agenta/ui/ui"
-import {CaretLeftIcon, CheckIcon, MagnifyingGlassIcon} from "@phosphor-icons/react"
+import {MagnifyingGlassIcon} from "@phosphor-icons/react"
 import Link from "next/link"
 
 import {GLIDE_ROW} from "./GlideArea"
@@ -121,7 +122,7 @@ export const MenuCaption = ({children}: {children: ReactNode}) => (
 
 /** One line where rows would be. */
 export const MenuNote = ({children}: {children: ReactNode}) => (
-    <p className="m-0 flex min-h-7 items-center px-2 py-0.5 text-body-sm text-muted-foreground">
+    <p className="ag-sb-note m-0 flex min-h-7 items-center px-2 py-0.5 text-body-sm text-muted-foreground">
         {children}
     </p>
 )
