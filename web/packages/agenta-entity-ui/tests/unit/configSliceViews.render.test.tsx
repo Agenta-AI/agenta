@@ -59,7 +59,7 @@ const {writer, created, setup} = vi.hoisted(() => ({
             next: (agent: Record<string, unknown>) => Record<string, unknown>,
         ) => void,
     },
-    created: {calls: [] as unknown[]},
+    created: {calls: [] as unknown[], failWith: null as unknown},
     setup: {
         connections: [] as unknown[],
         requirements: null as unknown[] | null,
@@ -118,6 +118,7 @@ vi.mock("@agenta/entities/gatewayTool", async (importOriginal) => ({
     useToolIntegrationCatalog: () => ({actions: [], complete: true, isLoading: false, error: null}),
     createToolConnection: async (body: unknown) => {
         created.calls.push(body)
+        if (created.failWith) throw created.failWith
         return {connection: {id: "c1", data: {}}}
     },
     invalidateToolConnections: () => undefined,
@@ -216,6 +217,7 @@ beforeEach(() => {
         writer.agent = next(writer.agent)
     })
     created.calls = []
+    created.failWith = null
     Object.assign(setup, {connections: [], requirements: null, refresh: vi.fn(async () => {})})
 })
 
@@ -422,6 +424,28 @@ describe("Connect view", () => {
         await click(byText("Connect"))
         await waitFor(() => expect(created.calls).toHaveLength(1))
         expect(writer.update).not.toHaveBeenCalled()
+    })
+
+    it("a taken name is said at the name, and a new name clears it", async () => {
+        created.failWith = Object.assign(new Error("Conflict"), {statusCode: 409})
+        await openIn(integrationConnectView, {integrationKey: "github"}, PROJECT)
+        await findByText("Connect GitHub")
+        await click(byText("Connect"))
+        expect(await findByText("Pick a name no other connection uses")).toBeTruthy()
+        expect(document.body.textContent).not.toContain("Couldn't start the connection")
+        await change(document.querySelector('input[placeholder^="e.g."]')!, "Work GitHub")
+        expect(byText("Pick a name no other connection uses")).toBeUndefined()
+    })
+
+    it("any other refusal keeps the general sentence", async () => {
+        created.failWith = Object.assign(new Error("Unprocessable"), {statusCode: 422})
+        await openIn(integrationConnectView, {integrationKey: "github"}, PROJECT)
+        await findByText("Connect GitHub")
+        await click(byText("Connect"))
+        await waitFor(() =>
+            expect(document.body.textContent).toContain("Couldn't start the connection"),
+        )
+        expect(byText("Pick a name no other connection uses")).toBeUndefined()
     })
 
     const DrawerHost = () => {
