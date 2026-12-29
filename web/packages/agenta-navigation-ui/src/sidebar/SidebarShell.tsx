@@ -29,6 +29,7 @@ import {useReducedMotion} from "motion/react"
 
 import {PAGES_ZONE, useSidebarDrag, type SidebarDropHandlers} from "./drag"
 import {PageList} from "./PageList"
+import {sessionRenameAtom} from "./rename"
 import {ResizeEdge} from "./ResizeEdge"
 import {ScrollArea} from "./ScrollArea"
 import {SessionList} from "./SessionList"
@@ -163,6 +164,11 @@ export const SidebarShell = ({
     // Settings has only pages and scrolls them; so does a short window, with the sessions.
     const oneScroller = short || !list || shown
 
+    // An overlay opens at its top, and a rename in it ends with it.
+    const keepAs = docked && !shown ? scope.id : undefined
+    const setRename = useSetAtom(sessionRenameAtom)
+    useEffect(() => (docked ? undefined : () => setRename(null)), [docked, setRename])
+
     const setRail = useCallback((node: HTMLDivElement | null) => {
         railRef.current = node
         setBox(node)
@@ -229,7 +235,11 @@ export const SidebarShell = ({
                         >
                             <Header {...view} />
                             {oneScroller ? (
-                                <ScrollArea onReachEnd={list?.onReachEnd}>
+                                <ScrollArea
+                                    onReachEnd={list?.onReachEnd}
+                                    keepAs={keepAs}
+                                    openKey={selectedKey}
+                                >
                                     {/* A margin, not the scroller's padding: a stuck heading would stop under that. */}
                                     <nav
                                         aria-label={t("sidebar.pages")}
@@ -249,6 +259,8 @@ export const SidebarShell = ({
                                     </nav>
                                     <ScrollArea
                                         onReachEnd={list.onReachEnd}
+                                        keepAs={keepAs}
+                                        openKey={selectedKey}
                                         className="mt-2 [&>div]:pt-2"
                                     >
                                         {sessions}

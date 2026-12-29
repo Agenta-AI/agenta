@@ -363,6 +363,8 @@
     flex: 1;
     overflow-y: auto;
     overscroll-behavior: contain;
+    /* A row in view stands clear of the stuck heading and of the fade. */
+    scroll-padding: calc(var(--sb-row) + 2px) 0 28px;
     scrollbar-width: none;
 }
 .ag-sb-scroll::-webkit-scrollbar {
@@ -487,7 +489,7 @@
     position: relative;
 }
 .ag-sb-beside > .ag-sb-item {
-    padding-right: 36px;
+    padding-right: 44px;
 }
 /* A filter keeps its whole name; its value is cut first. */
 .ag-sb-choice > .truncate:first-of-type {

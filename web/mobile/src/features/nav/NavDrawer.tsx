@@ -57,8 +57,8 @@ const usePhoneAgentSidebar = (projectId: string, phone: boolean, open: boolean) 
     }
 }
 
-const PHONE_SHEET = "ag-sb-phone inset-0 w-full max-w-none rounded-none shadow-none"
-const TABLET_SHEET = "w-80 max-w-none"
+const PHONE_SHEET = "ag-sb-phone inset-0 w-full rounded-none sm:max-w-none shadow-none"
+const TABLET_SHEET = "w-80"
 
 /** The menu button of a narrow window, and the sidebar it opens over the page. */
 export const NavDrawer = ({workspaceId, projectId}: {workspaceId: string; projectId: string}) => {

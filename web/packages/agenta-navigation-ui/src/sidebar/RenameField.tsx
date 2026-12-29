@@ -1,4 +1,4 @@
-import {useEffect, useRef, useState} from "react"
+import {useEffect, useRef} from "react"
 
 import {useT} from "@agenta/i18n"
 import sidebarCatalog from "@agenta/i18n/catalogs/sidebar"
@@ -6,22 +6,30 @@ import sidebarCatalog from "@agenta/i18n/catalogs/sidebar"
 /** The name as a field in its row. Enter or a click elsewhere saves; Escape and "" change nothing. */
 export const RenameField = ({
     name,
+    draft,
+    onDraft,
     onSave,
     onDone,
 }: {
     name: string
+    draft: string
+    onDraft: (draft: string) => void
     onSave: (name: string) => Promise<boolean>
     /** `byKey`: the focus goes back to the row. */
     onDone: (byKey: boolean) => void
 }) => {
     const t = useT(sidebarCatalog)
-    const [draft, setDraft] = useState(name)
     const field = useRef<HTMLInputElement>(null)
     const ended = useRef(false)
 
     // After the menu has given its focus back, or the field would lose it at once.
     useEffect(() => {
-        const frame = requestAnimationFrame(() => field.current?.select())
+        // Typed in before its page changed, the field goes on at the end of the text.
+        const typed = draft !== name
+        const frame = requestAnimationFrame(() => {
+            if (typed) field.current?.focus()
+            else field.current?.select()
+        })
         return () => cancelAnimationFrame(frame)
     }, [])
 
@@ -40,7 +48,7 @@ export const RenameField = ({
             autoFocus
             value={draft}
             aria-label={t("sidebar.sessionName")}
-            onChange={(event) => setDraft(event.target.value)}
+            onChange={(event) => onDraft(event.target.value)}
             onBlur={() => end(true)}
             onKeyDown={(event) => {
                 // An input method takes both keys for itself.

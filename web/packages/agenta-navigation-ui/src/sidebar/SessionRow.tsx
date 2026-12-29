@@ -2,6 +2,7 @@ import {
     memo,
     useEffect,
     useId,
+    useMemo,
     useRef,
     useState,
     type MouseEvent,
@@ -15,15 +16,18 @@ import sidebarCatalog from "@agenta/i18n/catalogs/sidebar"
 import type {SidebarSessionItem} from "@agenta/navigation/sidebar"
 import {DotsIcon} from "@agenta/ui/icons"
 import {cn, CollapseCaret} from "@agenta/ui/ui"
+import {atom, useAtomValue, useSetAtom} from "jotai"
 
 import {GLIDE_ROW} from "./GlideArea"
 import {MenuGroups} from "./menuParts"
+import {sessionRenameAtom} from "./rename"
 import {RenameField} from "./RenameField"
 import {RowLink} from "./RowLink"
 import {SessionMarkIcon, useSessionMarkText} from "./SessionMarkIcon"
 import {SidebarIconButton} from "./SidebarIconButton"
 import {LEVEL_WITH_ROW, MenuPanel, SidebarMenu} from "./SidebarMenu"
 import {TREE_STEP, TreeLines} from "./TreeLines"
+import {useSidebarView} from "./view"
 
 const LONG_PRESS_MS = 500
 const PRESS_SLOP_PX = 8
@@ -45,7 +49,21 @@ export const SessionRow = memo(function SessionRow({
     const menuId = useId()
     const [menuOpen, setMenuOpen] = useState(false)
     const [atPointer, setAtPointer] = useState(false)
-    const [renaming, setRenaming] = useState(false)
+    const {surface} = useSidebarView()
+    const {key} = session
+    const draft = useAtomValue(
+        useMemo(
+            () =>
+                atom((get) => {
+                    const rename = get(sessionRenameAtom)
+                    return rename?.key === key && rename.surface === surface ? rename.draft : null
+                }),
+            [key, surface],
+        ),
+    )
+    const setRename = useSetAtom(sessionRenameAtom)
+    const setDraft = (next: string) => setRename({key, surface, draft: next})
+    const renaming = draft !== null
     const row = useRef<HTMLDivElement>(null)
     const kebab = useRef<HTMLButtonElement>(null)
     const anchor: RefObject<Point | null> = useRef(null)
@@ -106,20 +124,22 @@ export const SessionRow = memo(function SessionRow({
         // The second click of a double click renames the session the first one opened.
         if (event.detail === 2 && session.onRename) {
             event.preventDefault()
-            setRenaming(true)
+            setDraft(session.title)
         }
     }
 
     const indent = tree ? tree.row.depth * TREE_STEP : 0
-    if (renaming && session.onRename)
+    if (draft !== null && session.onRename)
         return (
             <div className="ag-sb-row flex items-center" style={{paddingLeft: indent}}>
                 <RenameField
                     name={session.title}
+                    draft={draft}
+                    onDraft={setDraft}
                     onSave={session.onRename}
                     onDone={(byKey) => {
                         refocus.current = byKey
-                        setRenaming(false)
+                        setRename(null)
                     }}
                 />
             </div>
@@ -216,7 +236,7 @@ export const SessionRow = memo(function SessionRow({
                             .map((group) =>
                                 group.map((item) =>
                                     item.key === "rename"
-                                        ? {...item, onSelect: () => setRenaming(true)}
+                                        ? {...item, onSelect: () => setDraft(session.title)}
                                         : item,
                                 ),
                             )}
