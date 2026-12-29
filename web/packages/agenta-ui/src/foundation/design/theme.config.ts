@@ -278,6 +278,14 @@ export const textStyles: TextStyle[] = [
         usage: "Card and dialog titles.",
     },
     {
+        name: "text-body-lg",
+        family: "sans",
+        fontSize: "16px",
+        lineHeight: "24px",
+        fontWeight: 400,
+        usage: "Page and session names in the sidebar below 768px. Nowhere else.",
+    },
+    {
         name: "text-body",
         family: "sans",
         fontSize: "14px",

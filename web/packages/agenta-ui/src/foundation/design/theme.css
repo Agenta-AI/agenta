@@ -59,6 +59,10 @@
     --text-title--line-height: 22px;
     --text-title--font-weight: 600;
     --text-title--letter-spacing: -0.01em;
+    --text-body-lg: 16px;
+    --text-body-lg--line-height: 24px;
+    --text-body-lg--font-weight: 400;
+    --text-body-lg--letter-spacing: 0;
     --text-body: 14px;
     --text-body--line-height: 22px;
     --text-body--font-weight: 400;
