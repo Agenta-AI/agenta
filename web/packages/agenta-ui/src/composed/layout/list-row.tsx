@@ -183,13 +183,23 @@ export function ListRow({
         nameSwapsIn && "ag-pane-swap",
     )
     // One line: its text and its value share the middle of the row, and one baseline.
-    const oneLine = !preview && !(second && (error || lines !== 1))
+    const oneLine = !preview && !(second && (error || lines === 2))
+    // The second line of these shows only at the phone size, so the title moves up only above it.
+    const phoneTwo = oneLine && Boolean(second) && lines === "phone-2"
     // In its own box: `translate` on the button would shrink the area that opens the row.
     const text =
         title === null ? (
             <SkeletonBlock className="my-1 h-3 w-28" />
         ) : (
-            <span className={cn("block truncate", oneLine && !mono && LIFT.body)}>{title}</span>
+            <span
+                className={cn(
+                    "block truncate",
+                    oneLine && !mono && LIFT.body,
+                    phoneTwo && "in-data-[part-size=phone]:[translate:none]",
+                )}
+            >
+                {title}
+            </span>
         )
     const COVER =
         "after:absolute after:inset-0 after:rounded-[inherit] after:content-[''] focus-visible:after:outline-solid focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring"
