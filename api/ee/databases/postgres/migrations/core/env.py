@@ -98,6 +98,7 @@ async def run_async_migrations() -> None:
 
     connectable = create_async_engine(
         url=config.get_main_option("sqlalchemy.url"),
+        hide_parameters=True,
         pool_size=10,  # Maintain 10 connections in the pool
         pool_timeout=43200,  # Timeout of 12 hours
         pool_recycle=43200,  # Timeout of 12 hours
