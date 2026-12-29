@@ -1,8 +1,7 @@
 import {Fragment, type ReactNode} from "react"
 
-import {Check} from "@phosphor-icons/react"
-
 import {cn} from "../../foundation/utils/cn"
+import {CheckIcon as Check} from "../../icons/centred-icons"
 import {GlideList} from "../../primitives/menu-glide"
 import {MENU_ITEM} from "../../primitives/menu-item"
 

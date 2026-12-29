@@ -2,6 +2,7 @@ import {useRef} from "react"
 
 import {useScrollFadeEdges} from "../../foundation/hooks/useScrollFadeEdges"
 import {cn} from "../../foundation/utils/cn"
+import {LIFT} from "../../foundation/utils/lift"
 import {Badge} from "../../primitives/badge"
 import {Tabs, TabsList, TabsTrigger} from "../../primitives/tabs"
 
@@ -71,7 +72,10 @@ export function PaneSegments<Id extends string>({
                                 segment.id === value && "font-medium",
                             )}
                         >
-                            <span data-label={segment.label} className={PANE.tabLabel}>
+                            <span
+                                data-label={segment.label}
+                                className={cn(PANE.tabLabel, LIFT.label)}
+                            >
                                 {segment.label}
                             </span>
                             {segment.badge ? <Badge variant="info">{segment.badge}</Badge> : null}

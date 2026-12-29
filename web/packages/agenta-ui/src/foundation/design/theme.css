@@ -147,6 +147,10 @@
     --dock-body: 236px;
     --border-w: 1px;
     --border-w-thin: 0.5px;
+    --lift-meta: 0.2px;
+    --lift-label: 0.85px;
+    --lift-body: 0.55px;
+    --lift-title: 0.9px;
     --duration-fast: 120ms;
     --duration-base: 200ms;
     --duration-slow: 320ms;

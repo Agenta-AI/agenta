@@ -1,7 +1,6 @@
 import type {ReactNode} from "react"
 
-import {CaretRightIcon} from "@phosphor-icons/react"
-
+import {CaretRightIcon} from "../../icons/centred-icons"
 import {
     DropdownMenuItem,
     DropdownMenuSeparator,

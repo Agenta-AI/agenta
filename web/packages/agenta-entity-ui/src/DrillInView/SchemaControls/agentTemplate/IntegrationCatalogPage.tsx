@@ -20,10 +20,10 @@ import {
     ScopeChip,
     SimpleTooltip,
 } from "@agenta/ui/composed"
-import {DotsIcon} from "@agenta/ui/icons"
+import {DotsIcon, MagnifyingGlassIcon, StarIcon} from "@agenta/ui/icons"
 import {ScrollSentinel} from "@agenta/ui/layout"
 import {Button, DropdownMenu, DropdownMenuContent, DropdownMenuTrigger} from "@agenta/ui/ui"
-import {MagnifyingGlassIcon, PlusIcon, StarIcon} from "@phosphor-icons/react"
+import {PlusIcon} from "@phosphor-icons/react"
 
 import {SCOPE_OF_OWNER} from "../../../accounts/OwnerScopeField"
 import {useConnectionsHeading} from "../../../accounts/ownerWords"

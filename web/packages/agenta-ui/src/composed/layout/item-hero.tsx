@@ -1,6 +1,7 @@
 import * as React from "react"
 
 import {cn} from "../../foundation/utils/cn"
+import {LIFT} from "../../foundation/utils/lift"
 import {SkeletonBlock} from "../../primitives/skeleton"
 import {SimpleTooltip} from "../feedback/simple-tooltip"
 
@@ -61,6 +62,7 @@ export function ItemHero({mark, title, editable, meta, status, actions, classNam
             <span
                 className={cn(
                     "relative flex min-w-0",
+                    !meta && LIFT.title,
                     status ? "-mx-1 max-w-[calc(100%+0.25rem)]" : "-ml-1 grow",
                 )}
             >
@@ -101,7 +103,10 @@ export function ItemHero({mark, title, editable, meta, status, actions, classNam
         name = (
             <h2
                 title={title}
-                className="m-0 min-w-0 truncate text-title font-semibold text-foreground"
+                className={cn(
+                    "m-0 min-w-0 truncate text-title font-semibold text-foreground",
+                    !meta && LIFT.title,
+                )}
             >
                 {title}
             </h2>
@@ -116,7 +121,14 @@ export function ItemHero({mark, title, editable, meta, status, actions, classNam
             <div className="flex min-h-10 min-w-0 flex-1 flex-col justify-center">
                 <div className="flex min-h-5.5 min-w-0 items-center gap-2">
                     {name}
-                    {status}
+                    {status && meta ? (
+                        // Over a second line the name stays, so the badge comes down to its middle.
+                        <span className="flex min-w-0 shrink-0 [translate:0_var(--lift-title)]">
+                            {status}
+                        </span>
+                    ) : (
+                        status
+                    )}
                 </div>
                 {meta ? (
                     <div className="min-w-0 text-body-sm text-muted-foreground">{meta}</div>

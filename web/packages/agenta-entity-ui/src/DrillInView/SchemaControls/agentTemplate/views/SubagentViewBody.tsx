@@ -6,6 +6,7 @@ import configItemsCatalog from "@agenta/i18n/catalogs/entityUi.configItems"
 import integrationViewsCatalog from "@agenta/i18n/catalogs/entityUi.integrationViews"
 import subagentViewsCatalog from "@agenta/i18n/catalogs/entityUi.subagentViews"
 import {AutosizeTextarea, ItemHero, ItemHeroSkeleton} from "@agenta/ui/composed"
+import {RobotIcon as Robot, TrashIcon as Trash} from "@agenta/ui/icons"
 import {PaneBody, useIsPanePhone, type PaneAction} from "@agenta/ui/pane"
 import {Field} from "@agenta/ui/ui"
 import {
@@ -15,7 +16,7 @@ import {
     type ConfigItemRef,
     type ViewProps,
 } from "@agenta/ui/view-stack"
-import {ArrowSquareOut, Robot, Trash} from "@phosphor-icons/react"
+import {ArrowSquareOut} from "@phosphor-icons/react"
 
 import {toolReferenceSlug} from "../itemDescriptors"
 import {ResolvedSubagents, type SubagentFacts} from "../ResolvedSubagents"

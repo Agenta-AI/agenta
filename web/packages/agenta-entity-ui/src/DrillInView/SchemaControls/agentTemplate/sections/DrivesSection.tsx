@@ -30,8 +30,9 @@ import {
     type ListRowAction,
     type ListRowEnd,
 } from "@agenta/ui/composed"
+import {TrashIcon as Trash} from "@agenta/ui/icons"
 import {PaneConfirmDialog} from "@agenta/ui/pane"
-import {HardDrive, Trash} from "@phosphor-icons/react"
+import {HardDrive} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
 import {useDriveNames} from "../../../../drive/useDriveNames"

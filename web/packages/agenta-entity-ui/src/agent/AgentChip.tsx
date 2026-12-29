@@ -1,6 +1,6 @@
 import {IconTile, type IconTileSize} from "@agenta/ui/composed"
+import {RobotIcon as Robot} from "@agenta/ui/icons"
 import {cn} from "@agenta/ui/ui"
-import {Robot} from "@phosphor-icons/react"
 
 import {useAgentIconChrome} from "./agentIcon"
 

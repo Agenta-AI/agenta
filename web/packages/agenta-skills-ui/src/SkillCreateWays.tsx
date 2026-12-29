@@ -4,8 +4,7 @@ import {useT} from "@agenta/i18n"
 import skillsAgentCatalog from "@agenta/i18n/catalogs/skills.agent"
 import {BuilderIcon} from "@agenta/ui/agent-icon"
 import {IconTile, ListGroup, ListRow, useFileDrop} from "@agenta/ui/composed"
-import {GitHubMark} from "@agenta/ui/icons"
-import {PencilSimpleIcon, UploadSimpleIcon} from "@phosphor-icons/react"
+import {GitHubMark, PencilSimpleIcon, UploadSimpleIcon} from "@agenta/ui/icons"
 
 import {startSkillUpload, type PendingSkillUpload, type SkillUploadRead} from "./useSkillUploadRead"
 

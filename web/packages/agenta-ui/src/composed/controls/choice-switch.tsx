@@ -178,7 +178,7 @@ export function ChoiceSwitch<Value extends string>({
                             )}
                         >
                             {choice.icon ? (
-                                <span className="mr-1.5 inline-flex align-[-2px] [&_svg]:size-3.5">
+                                <span className="mr-1.5 inline-flex align-[calc(-2px-var(--lift-label))] [&_svg]:size-3.5">
                                     {choice.icon}
                                 </span>
                             ) : null}

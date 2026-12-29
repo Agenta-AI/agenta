@@ -16,9 +16,9 @@ import {
     RowBadgeView,
     SearchInput,
 } from "@agenta/ui/composed"
+import {MagnifyingGlassIcon, WrenchIcon} from "@agenta/ui/icons"
 import {useIsPanePhone, usePaneAnnounce} from "@agenta/ui/pane"
 import {Field, SkeletonBlock} from "@agenta/ui/ui"
-import {MagnifyingGlassIcon, WrenchIcon} from "@phosphor-icons/react"
 
 import {
     partitionToolsByAccess,

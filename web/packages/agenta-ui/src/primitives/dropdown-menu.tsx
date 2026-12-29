@@ -5,6 +5,7 @@ import * as DropdownMenuPrimitive from "@radix-ui/react-dropdown-menu"
 
 import {cn} from "../foundation/utils/cn"
 
+import {useLiftScope} from "./lift-scope"
 import {MenuGlide} from "./menu-glide"
 import {MENU_ITEM, MENU_ITEM_INSET, MENU_SURFACE} from "./menu-item"
 
@@ -54,10 +55,12 @@ function DropdownMenuContent({
     /** Portal target. Defaults to document.body; pass an element to render inline. */
     container?: HTMLElement | null
 }) {
+    const lift = useLiftScope()
     return (
         <DropdownMenuPrimitive.Portal container={container}>
             <DropdownMenuPrimitive.Content
                 data-slot="dropdown-menu-content"
+                {...lift}
                 sideOffset={sideOffset}
                 className={cn(
                     // font-portal: portalled to <body>, outside the app font scope; box-border: preflight off.
@@ -225,10 +228,12 @@ function DropdownMenuSubContent({
     /** Portal target. Defaults to document.body; pass an element to render inline. */
     container?: HTMLElement | null
 }) {
+    const lift = useLiftScope()
     return (
         <DropdownMenuPrimitive.Portal container={container}>
             <DropdownMenuPrimitive.SubContent
                 data-slot="dropdown-menu-sub-content"
+                {...lift}
                 className={cn(
                     // Same panel as DropdownMenuContent.
                     "relative z-50 min-w-32 max-h-96 overflow-y-auto overflow-x-hidden p-1",

@@ -9,6 +9,7 @@ import {cn} from "../foundation/utils/cn"
 
 import {Button, buttonVariants} from "./button"
 import {useDialogScope} from "./dialog-scope"
+import {useLiftScope} from "./lift-scope"
 import {useOpenerFocus} from "./use-opener-focus"
 
 /**
@@ -126,6 +127,7 @@ function AlertDialogContent({
         onCloseAutoFocus,
         onFocusLost,
     })
+    const lift = useLiftScope()
     return (
         <AlertDialogPortal container={container}>
             <AlertDialogOverlay className={container ? "absolute" : undefined} />
@@ -139,6 +141,7 @@ function AlertDialogContent({
             >
                 <AlertDialogPrimitive.Content
                     data-slot="alert-dialog-content"
+                    {...lift}
                     className={cn(
                         // Same chrome as DialogContent.
                         "relative pointer-events-auto font-portal",

@@ -29,9 +29,10 @@ import {
     LoadErrorBanner,
     type GroupLabelSearch,
 } from "@agenta/ui/composed"
+import {MagnifyingGlassIcon as MagnifyingGlass} from "@agenta/ui/icons"
 import {PaneBody} from "@agenta/ui/pane"
 import type {ViewDef} from "@agenta/ui/view-stack"
-import {MagnifyingGlass, Plus} from "@phosphor-icons/react"
+import {Plus} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
 import {credentialSummaryText} from "../providerCardText"

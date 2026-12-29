@@ -7,6 +7,7 @@ import chatMobileSessionsCatalog from "@agenta/i18n/catalogs/chat.mobileSessions
 import type {SessionRowVm} from "@agenta/sessions/row"
 import {SessionCardList, type SessionAutomationOpeners} from "@agenta/sessions-ui"
 import {playgroundInspectorEnabledAtom} from "@agenta/shared/state"
+import {CaretDownIcon as CaretDown, MagnifyingGlassIcon as MagnifyingGlass} from "@agenta/ui/icons"
 import {BottomSheet} from "@agenta/ui/phone"
 import {cn} from "@agenta/ui/styles"
 import {
@@ -19,7 +20,7 @@ import {
     Spinner,
 } from "@agenta/ui/ui"
 import {useViewOpener} from "@agenta/ui/view-stack"
-import {CaretDown, Chats, MagnifyingGlass, Plus} from "@phosphor-icons/react"
+import {Chats, Plus} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 import Link from "next/link"
 import {useRouter} from "next/router"

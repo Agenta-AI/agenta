@@ -30,7 +30,7 @@ export function SkillMarkdownFrame({
         <div
             aria-invalid={invalid || undefined}
             className={cn(
-                "md-doc flex min-w-0 flex-col rounded-lg border border-solid",
+                "md-prose-panel md-prose-field flex min-w-0 flex-col rounded-lg border border-solid",
                 !readOnly && "focus-ring-field",
                 fill && "h-full min-h-0 overflow-hidden",
                 invalid ? "border-destructive" : "border-input",
@@ -38,7 +38,7 @@ export function SkillMarkdownFrame({
                 readOnly && fill && "border-input/50",
             )}
         >
-            <div className="box-border flex h-8.75 min-w-0 shrink-0 items-center border-0 border-b border-solid border-border-muted px-0.75">
+            <div className="box-border flex h-10 min-w-0 shrink-0 items-center border-0 border-b border-solid border-border-muted px-2">
                 <div ref={setTools} className="min-w-0 flex-1" />
             </div>
             <div
@@ -56,7 +56,6 @@ export function SkillMarkdownFrame({
                     placeholder={placeholder}
                     disabled={readOnly}
                     toolbarContainer={tools}
-                    toolbarVariant="field"
                     inForm
                     // The rendered view only: no switch to the Markdown source.
                     view="rendered"

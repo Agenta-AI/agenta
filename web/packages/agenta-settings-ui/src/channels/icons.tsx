@@ -59,7 +59,8 @@ export const DiscordLogo = ({size = 20}: {size?: number}) => (
 
 /** A plain Teams mark: a white "T" on a Teams purple tile, with the people dots behind it. */
 export const TeamsLogo = ({size = 20}: {size?: number}) => (
-    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
+    // The tile is heavier than the dots at its right: 0.3px of 20 to the middle.
+    <svg width={size} height={size} viewBox="-0.35 0 24 24" aria-hidden="true">
         <circle cx="19" cy="6.5" r="2.5" fill="#7B83EB" />
         <path d="M15.5 10H22a1 1 0 0 1 1 1v5a4 4 0 0 1-7.5 1.9z" fill="#7B83EB" />
         <circle cx="12.5" cy="5" r="3" fill="#5059C9" />

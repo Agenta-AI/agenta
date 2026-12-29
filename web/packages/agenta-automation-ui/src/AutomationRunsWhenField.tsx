@@ -11,9 +11,11 @@ import automationsEditorCatalog from "@agenta/i18n/catalogs/automations.editor"
 import automationsModelCatalog from "@agenta/i18n/catalogs/automations.model"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import {ChoiceSwitch} from "@agenta/ui/composed"
+import {CaretDownIcon} from "@agenta/ui/icons"
 import {useIsPanePhone} from "@agenta/ui/pane"
+import {LIFT} from "@agenta/ui/styles"
 import {Button, cn, selectTriggerVariants} from "@agenta/ui/ui"
-import {CalendarBlank, CaretDownIcon, Lightning} from "@phosphor-icons/react"
+import {CalendarBlank, Lightning} from "@phosphor-icons/react"
 
 import {AutomationField} from "./AutomationField"
 import {runsWhenLabel, type Automation, type AutomationKind} from "./automationModel"
@@ -159,7 +161,9 @@ export const AutomationRunsWhenField = ({
                                 className={cn(
                                     "min-w-0 truncate",
                                     // What was typed, not words.
-                                    isSchedule && !schedule.validation.valid && "font-mono",
+                                    isSchedule && !schedule.validation.valid
+                                        ? "font-mono"
+                                        : LIFT.label,
                                 )}
                             >
                                 {isSchedule

@@ -6,6 +6,7 @@ import {XIcon} from "@phosphor-icons/react"
 
 import {SimpleTooltip} from "../../composed/feedback/simple-tooltip"
 import {cn} from "../../foundation/utils/cn"
+import {LIFT} from "../../foundation/utils/lift"
 import {Badge} from "../../primitives/badge"
 import {SkeletonBlock} from "../../primitives/skeleton"
 
@@ -89,7 +90,7 @@ export function PaneTabButton<Id extends string>({
                         )
                     }
                 >
-                    <span data-label={tab.label} className={PANE.tabLabel}>
+                    <span data-label={tab.label} className={cn(PANE.tabLabel, LIFT.body)}>
                         {tab.label}
                     </span>
                 </SimpleTooltip>

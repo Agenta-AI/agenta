@@ -28,11 +28,11 @@ import {
 import {SharedEditor} from "@agenta/editor/shared-editor"
 import {useT} from "@agenta/i18n"
 import schemaControlsCatalog from "@agenta/i18n/catalogs/entityUi.schemaControls"
+import {UploadSimpleIcon} from "@agenta/ui/icons"
 import {cn} from "@agenta/ui/styles"
 import {registerCodeHighlighting} from "@lexical/code"
 import {$isLinkNode} from "@lexical/link"
 import {$findMatchingParent} from "@lexical/utils"
-import {UploadSimpleIcon} from "@phosphor-icons/react"
 import {$getNearestNodeFromDOMNode, $getRoot} from "lexical"
 import {createPortal} from "react-dom"
 
@@ -70,8 +70,6 @@ export interface MarkdownEditorProps {
     toolbarContainer?: HTMLElement | null
     /** "end": the tools sit at the end of the host's row. */
     toolbarAlign?: "start" | "end"
-    /** "field": the few tools of a text box in a form. */
-    toolbarVariant?: "document" | "field"
     /** Shown while the editor loads, in place of the bar and the text. */
     loadingSkeleton?: ReactNode
     /** Fires once the Lexical editor has taken the requested view (the first paint may precede it). */
@@ -208,7 +206,6 @@ export function MarkdownEditor({
     view,
     toolbarContainer,
     toolbarAlign,
-    toolbarVariant,
     loadingSkeleton,
     onViewApplied,
     grow = false,
@@ -282,11 +279,7 @@ export function MarkdownEditor({
     )
 
     const tools = (
-        <MarkdownToolbar
-            disabled={Boolean(disabled) || markdownView}
-            align={toolbarAlign}
-            variant={toolbarVariant}
-        />
+        <MarkdownToolbar disabled={Boolean(disabled) || markdownView} align={toolbarAlign} />
     )
     const toolbar =
         toolbarContainer === undefined ? (

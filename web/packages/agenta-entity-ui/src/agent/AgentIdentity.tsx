@@ -2,7 +2,7 @@ import {type ElementType, type ReactNode} from "react"
 
 import {useT} from "@agenta/i18n"
 import agentActionsCatalog from "@agenta/i18n/catalogs/entityUi.agentActions"
-import {RobotIcon} from "@phosphor-icons/react"
+import {RobotIcon} from "@agenta/ui/icons"
 
 import {agentAvatar} from "./AgentCard"
 import {AgentChip} from "./AgentChip"

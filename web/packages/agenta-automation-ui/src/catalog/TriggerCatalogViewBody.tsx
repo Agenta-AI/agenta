@@ -19,10 +19,10 @@ import {
     PART,
     SearchInput,
 } from "@agenta/ui/composed"
+import {MagnifyingGlassIcon as MagnifyingGlass} from "@agenta/ui/icons"
 import {PaneBody} from "@agenta/ui/pane"
 import {cn} from "@agenta/ui/ui"
 import {useViewTitle, type ViewProps} from "@agenta/ui/view-stack"
-import {MagnifyingGlass} from "@phosphor-icons/react"
 import {useSetAtom} from "jotai"
 
 import {AppIcon} from "../pickers/AppIcon"

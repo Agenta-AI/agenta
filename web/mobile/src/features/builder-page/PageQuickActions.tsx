@@ -1,6 +1,6 @@
 import {useT} from "@agenta/i18n"
 import builderPageCatalog from "@agenta/i18n/catalogs/builder.page"
-import {CaretDown} from "@phosphor-icons/react"
+import {CaretDownIcon as CaretDown} from "@agenta/ui/icons"
 
 import {ActionChip, ActionChipRow} from "./ActionChipRow"
 import {AgentPicker} from "./AgentPicker"

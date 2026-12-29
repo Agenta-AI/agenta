@@ -6,6 +6,7 @@ import channelsManageCatalog from "@agenta/i18n/catalogs/channels.manage"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import viewStackCatalog from "@agenta/i18n/catalogs/ui.viewStack"
 import {Banner, IconTile, ListGroup, ListRow, LoadingButton} from "@agenta/ui/composed"
+import {SlidersHorizontalIcon} from "@agenta/ui/icons"
 import {
     PaneFooter,
     UnsavedChangesDialog,
@@ -22,7 +23,6 @@ import {
     PauseIcon,
     PlugsIcon,
     PlusIcon,
-    SlidersHorizontalIcon,
 } from "@phosphor-icons/react"
 
 import {ChannelAdvancedSection} from "../ChannelAdvancedSection"

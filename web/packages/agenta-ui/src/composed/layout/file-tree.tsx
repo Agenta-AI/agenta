@@ -11,15 +11,11 @@ import {
     type RefObject,
 } from "react"
 
-import {
-    FileTextIcon,
-    FolderIcon,
-    PencilSimpleIcon,
-    PlusIcon,
-    TrashIcon,
-} from "@phosphor-icons/react"
+import {FileTextIcon, FolderIcon, PlusIcon} from "@phosphor-icons/react"
 
 import {cn} from "../../foundation/utils/cn"
+import {LIFT} from "../../foundation/utils/lift"
+import {PencilSimpleIcon, TrashIcon} from "../../icons/centred-icons"
 import {Button} from "../../primitives/button"
 import {CollapseCaret} from "../../primitives/collapse-caret"
 import {GlideList} from "../../primitives/menu-glide"
@@ -316,7 +312,9 @@ export function FileTree({
                                 (row.file.icon ?? <FileTextIcon />)
                             )}
                         </span>
-                        <span className="min-w-0 truncate">{nameOf(row.path)}</span>
+                        <span className={cn("min-w-0 truncate", LIFT.body)}>
+                            {nameOf(row.path)}
+                        </span>
                         {row.kind === "file" && row.file.dirty ? (
                             <span
                                 role="img"

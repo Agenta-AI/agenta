@@ -2,10 +2,10 @@ import * as React from "react"
 
 import {useT} from "@agenta/i18n"
 import uiControlsCatalog from "@agenta/i18n/catalogs/ui.controls"
-import {CaretDown, CaretUp} from "@phosphor-icons/react"
 import {cva, type VariantProps} from "class-variance-authority"
 
 import {cn} from "../../foundation/utils/cn"
+import {CaretDownIcon as CaretDown, CaretUpIcon as CaretUp} from "../../icons/centred-icons"
 
 /**
  * InputNumber — a cva numeric input in @agenta/ui that reproduces the subset of antd

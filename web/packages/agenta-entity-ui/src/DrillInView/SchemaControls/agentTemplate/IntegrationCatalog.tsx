@@ -22,9 +22,10 @@ import {
     LoadErrorRow,
     SearchInput,
 } from "@agenta/ui/composed"
+import {MagnifyingGlassIcon} from "@agenta/ui/icons"
 import {ScrollSentinel} from "@agenta/ui/layout"
 import {PaneBody} from "@agenta/ui/pane"
-import {MagnifyingGlassIcon, PlusIcon} from "@phosphor-icons/react"
+import {PlusIcon} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
 import type {CreatedConnection} from "../../../gatewayTool/components/ConnectForm"

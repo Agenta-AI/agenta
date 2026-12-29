@@ -9,6 +9,7 @@ import {cn} from "../foundation/utils/cn"
 
 import {Button} from "./button"
 import {useDialogScope} from "./dialog-scope"
+import {useLiftScope} from "./lift-scope"
 import {useOpenerFocus} from "./use-opener-focus"
 
 /**
@@ -121,6 +122,7 @@ function DialogContent({
     const scoped = !containerProp && Boolean(scope)
     useCloseWithContainer(container, contained)
     const {handlers: focusHandlers, probe} = useOpenerFocus({onOpenAutoFocus, onCloseAutoFocus})
+    const lift = useLiftScope()
     return (
         <DialogPortal container={container}>
             <DialogOverlay className={cn(scoped && "absolute", overlayClassName)} />
@@ -147,6 +149,7 @@ function DialogContent({
                 )}
                 <DialogPrimitive.Content
                     data-slot="dialog-content"
+                    {...lift}
                     onInteractOutside={(event) => {
                         onInteractOutside?.(event)
                         // Contained: the rest of the page stays live and never answers the dialog.

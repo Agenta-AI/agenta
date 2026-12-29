@@ -4,6 +4,7 @@ import * as SheetPrimitive from "@radix-ui/react-dialog"
 
 import {cn} from "../foundation/utils/cn"
 
+import {useLiftScope} from "./lift-scope"
 import {useOpenerFocus} from "./use-opener-focus"
 
 /** Past this share of its height, or faster than this (px/ms), a released drag closes the sheet. */
@@ -44,6 +45,7 @@ export function MenuSheet({
     const scrimRef = useRef<HTMLDivElement>(null)
     useSheetDrag(open, sheetRef, scrimRef, () => onOpenChange(false))
 
+    const lift = useLiftScope()
     return (
         <SheetPrimitive.Root open={open} onOpenChange={onOpenChange}>
             <SheetPrimitive.Portal>
@@ -55,6 +57,7 @@ export function MenuSheet({
                 <SheetPrimitive.Content
                     ref={sheetRef}
                     data-slot="menu-sheet"
+                    {...lift}
                     aria-describedby={undefined}
                     {...focusHandlers}
                     onEscapeKeyDown={onEscapeKeyDown}

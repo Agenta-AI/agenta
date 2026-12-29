@@ -4,6 +4,7 @@ import {richText, useT} from "@agenta/i18n"
 import channelsConnectCatalog from "@agenta/i18n/catalogs/channels.connect"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import {Banner, EmptyBlock, LoadingButton, PART} from "@agenta/ui/composed"
+import {WrenchIcon as Wrench} from "@agenta/ui/icons"
 import {usePaneAnnounce} from "@agenta/ui/pane"
 import {cn} from "@agenta/ui/styles"
 import {Button} from "@agenta/ui/ui"
@@ -15,7 +16,6 @@ import {
     Clock,
     Cloud,
     QrCode as QrCodeIcon,
-    Wrench,
 } from "@phosphor-icons/react"
 
 import type {ChannelInstallMode} from "../types"

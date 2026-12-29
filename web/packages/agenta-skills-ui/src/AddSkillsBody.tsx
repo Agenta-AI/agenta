@@ -18,11 +18,11 @@ import {
     PART,
     SearchInput,
 } from "@agenta/ui/composed"
-import {SkillIcon} from "@agenta/ui/icons"
+import {SkillIcon, MagnifyingGlassIcon, TrashIcon} from "@agenta/ui/icons"
 import {PaneBody, useIsPanePhone} from "@agenta/ui/pane"
 import {Button, cn} from "@agenta/ui/ui"
 import {useViewHeader} from "@agenta/ui/view-stack"
-import {MagnifyingGlassIcon, PlusIcon, TrashIcon} from "@phosphor-icons/react"
+import {PlusIcon} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
 import {filterSkillOptions, pickerEmbedEntry, toPickerItem} from "./pickerOptions"

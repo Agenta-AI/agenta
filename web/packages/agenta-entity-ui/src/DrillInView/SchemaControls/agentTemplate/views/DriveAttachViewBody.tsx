@@ -20,6 +20,7 @@ import integrationViewsCatalog from "@agenta/i18n/catalogs/entityUi.integrationV
 import settingsDrivesCatalog from "@agenta/i18n/catalogs/settings.drives"
 import {firstReadFailed} from "@agenta/shared/utils"
 import {ChoiceSwitch, LoadErrorBanner, ScopeChip} from "@agenta/ui/composed"
+import {RobotIcon as Robot, TrashIcon as Trash} from "@agenta/ui/icons"
 import {PaneBody, PaneConfirmDialog, usePaneFeatures} from "@agenta/ui/pane"
 import {
     Field,
@@ -34,7 +35,7 @@ import {
     SkeletonBlock,
 } from "@agenta/ui/ui"
 import {useViewForm, useViewHeader, useViewTitle, type ViewProps} from "@agenta/ui/view-stack"
-import {HardDrive, Plus, Robot, Trash} from "@phosphor-icons/react"
+import {HardDrive, Plus} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
 import {AgentGlyph} from "../../../../agent/agentIcon"
