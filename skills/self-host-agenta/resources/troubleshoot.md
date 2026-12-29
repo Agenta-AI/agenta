@@ -40,6 +40,7 @@ In the table, each page is under `https://agenta.ai/docs/self-host/`.
 | A mounted login works, then stops about a day later | `agents/use-your-own-subscription.md` | 3. Mount the login into the runner. Mount the real directory, not a copy |
 | `The agent could not use the mounted Pi login directory` | `agents/use-your-own-subscription.md` | 2. Check that the runner can read it, and 3. Mount the login into the runner. The mount must be `rw` |
 | Local sandbox: files are gone in the next turn, or `mount failed` in the runner log | `agents/run-agents-locally.md` | Working directories do not persist across turns |
+| Local sandbox: a run fails with `Required local mount isolation unavailable`, or the runner log shows `per-session mount isolation OFF` | `concepts/sandbox-isolation-and-security.md` | What local runs share with each other |
 | Daytona: files are gone in the next turn, `The agent's files could not be attached in the command sandbox`, or `mount SKIPPED`, `remote mount failed`, `remote mount not alive` or `drive could not be mounted` in the runner log | `agents/daytona.md` | 4. Make the store reachable from the sandbox |
 | Daytona: any other error | `agents/daytona.md` | Troubleshooting |
 | `Services unavailable.` or `Services request timed out.` | This file | A chat does not continue |
