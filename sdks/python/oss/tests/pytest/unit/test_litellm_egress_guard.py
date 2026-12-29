@@ -14,8 +14,8 @@ import httpx
 import pytest
 
 from agenta.sdk.contexts.running import RunningContext
-from agenta.sdk.litellm import egress, refusals
 from agenta.sdk.utils import net
+from agenta.sdk.litellm import egress, refusals
 
 PUBLIC_IP = "93.184.216.34"
 _RUN_KEY = "run-key-secret-part"
@@ -28,7 +28,7 @@ class _Stop(Exception):
 @pytest.fixture
 def guard(monkeypatch):
     """Install the rules on the real classes; the test restores the originals."""
-    for cls, name, _ in egress._GUARDS:
+    for cls, name, _ in net._GUARDS:
         monkeypatch.setattr(cls, name, getattr(cls, name))
     litellm = SimpleNamespace(disable_aiohttp_transport=False)
     egress.install_litellm_egress_guard(litellm)
@@ -48,7 +48,7 @@ def dns(monkeypatch):
         return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (address, port or 0))]
 
     monkeypatch.setattr(socket, "getaddrinfo", _getaddrinfo)
-    monkeypatch.setattr(net, "_ALLOW_INSECURE", False)
+    monkeypatch.setenv("AGENTA_INSECURE_EGRESS_ALLOWED", "false")
     return SimpleNamespace(answers=answers, lookups=lookups)
 
 
@@ -142,7 +142,7 @@ async def test_a_name_that_resolves_to_a_blocked_address_is_not_contacted(
 async def test_a_name_with_one_blocked_address_among_others_is_not_contacted(
     connects, guard, monkeypatch
 ):
-    monkeypatch.setattr(net, "_ALLOW_INSECURE", False)
+    monkeypatch.setenv("AGENTA_INSECURE_EGRESS_ALLOWED", "false")
     monkeypatch.setattr(
         socket,
         "getaddrinfo",
@@ -183,7 +183,7 @@ async def test_a_slow_lookup_is_refused_at_the_connect_timeout(
 ):
     import time
 
-    monkeypatch.setattr(net, "_ALLOW_INSECURE", False)
+    monkeypatch.setenv("AGENTA_INSECURE_EGRESS_ALLOWED", "false")
     monkeypatch.setattr(socket, "getaddrinfo", lambda *a, **k: time.sleep(2) or [])
 
     started = time.monotonic()
@@ -200,7 +200,7 @@ def test_a_slow_lookup_on_the_sync_path_is_refused_at_the_connect_timeout(
 ):
     import time
 
-    monkeypatch.setattr(net, "_ALLOW_INSECURE", False)
+    monkeypatch.setenv("AGENTA_INSECURE_EGRESS_ALLOWED", "false")
     monkeypatch.setattr(socket, "getaddrinfo", lambda *a, **k: time.sleep(2) or [])
 
     started = time.monotonic()
@@ -213,7 +213,7 @@ def test_a_slow_lookup_on_the_sync_path_is_refused_at_the_connect_timeout(
 
 
 async def test_the_next_checked_address_is_tried_when_one_does_not_answer(monkeypatch):
-    monkeypatch.setattr(net, "_ALLOW_INSECURE", False)
+    monkeypatch.setenv("AGENTA_INSECURE_EGRESS_ALLOWED", "false")
     monkeypatch.setattr(
         socket,
         "getaddrinfo",
@@ -230,7 +230,7 @@ async def test_the_next_checked_address_is_tried_when_one_does_not_answer(monkey
             raise httpcore.ConnectError("no answer")
         raise _Stop()
 
-    for cls, name, _ in egress._GUARDS:
+    for cls, name, _ in net._GUARDS:
         monkeypatch.setattr(cls, name, getattr(cls, name))
     monkeypatch.setattr(httpcore.AnyIOBackend, "connect_tcp", _connect)
     egress.install_litellm_egress_guard(
@@ -262,7 +262,7 @@ def test_a_forward_proxy_is_refused_on_the_sync_path(connects, guard, dns):
 async def test_a_forward_proxy_is_used_when_insecure_egress_is_allowed(
     connects, guard, monkeypatch
 ):
-    monkeypatch.setattr(net, "_ALLOW_INSECURE", True)
+    monkeypatch.setenv("AGENTA_INSECURE_EGRESS_ALLOWED", "true")
     monkeypatch.setattr(
         socket,
         "getaddrinfo",
@@ -319,7 +319,7 @@ async def test_two_hostnames_on_one_address_do_not_share_a_connection(
 ):
     # The pool keeps the hostname, so a connection opened (and, over TLS, verified) for
     # one hostname is never reused for another one that has the same address.
-    monkeypatch.setattr(net, "_ALLOW_INSECURE", True)
+    monkeypatch.setenv("AGENTA_INSECURE_EGRESS_ALLOWED", "true")
     real = socket.getaddrinfo
 
     def _getaddrinfo(host, port, *args, **kwargs):
@@ -396,14 +396,14 @@ async def test_a_redirect_on_the_same_host_is_followed(wire, guard, dns):
     ]
 
 
-async def test_a_same_host_redirect_to_plain_http_is_refused(wire, guard, dns):
-    wire.responder = lambda request: httpx.Response(
-        308, headers={"location": "http://provider.test/v1/models"}
-    )
-
-    with egress.litellm_egress(), pytest.raises(egress.EgressRefused):
-        await _get("https://provider.test/v1/models")
-
+@pytest.mark.parametrize(
+    "target", ["http://provider.test/v1/models", "https://provider.test:8443/v1/models"]
+)
+async def test_other_origin_redirect_is_removed(wire, guard, dns, target):
+    wire.responder = lambda request: httpx.Response(308, headers={"location": target})
+    with egress.litellm_egress():
+        response = await _get("https://provider.test/v1/models")
+    assert "location" not in response.headers
     assert len(wire.requests) == 1
 
 
@@ -523,9 +523,9 @@ def test_install_keeps_litellm_off_its_aiohttp_transport(guard):
 
 
 def test_install_does_not_wrap_twice(guard):
-    methods = [getattr(cls, name) for cls, name, _ in egress._GUARDS]
+    methods = [getattr(cls, name) for cls, name, _ in net._GUARDS]
     egress.install_litellm_egress_guard(guard)
-    assert [getattr(cls, name) for cls, name, _ in egress._GUARDS] == methods
+    assert [getattr(cls, name) for cls, name, _ in net._GUARDS] == methods
 
 
 def test_the_startup_check_stops_when_the_guard_is_missing(monkeypatch):
@@ -535,7 +535,7 @@ def test_the_startup_check_stops_when_the_guard_is_missing(monkeypatch):
     monkeypatch.setattr(egress, "litellm_egress_guarded", lambda litellm=None: False)
 
     with pytest.raises(RuntimeError):
-        egress.require_litellm_egress_guard()
+        egress.require_tenant_egress_guard()
 
 
 _CALLS = {
@@ -577,10 +577,10 @@ def test_the_sdk_calls_litellm_only_through_the_guarded_call():
 
 async def test_an_sdk_call_installs_the_rules_when_nothing_else_did(monkeypatch):
     """A process that did not start through the services entrypoint."""
-    for cls, name, _ in egress._GUARDS:
+    for cls, name, _ in net._GUARDS:
         method = getattr(cls, name)
         monkeypatch.setattr(cls, name, getattr(method, "__wrapped__", method))
-        assert not getattr(getattr(cls, name), egress._GUARDED_MARK, False)
+        assert not getattr(getattr(cls, name), net._GUARDED_MARK, False)
     calls = []
 
     async def acompletion(*args, **kwargs):
@@ -600,7 +600,7 @@ async def test_mockllm_calls_litellm_under_the_rules(monkeypatch):
     seen = []
 
     async def acompletion(*args, **kwargs):
-        seen.append(egress._in_litellm_call.get())
+        seen.append(net._guarded.get())
         return SimpleNamespace(choices=[])
 
     monkeypatch.setattr(
@@ -616,7 +616,7 @@ async def test_mockllm_calls_litellm_under_the_rules(monkeypatch):
     await mockllm.acompletion(model="openai/m", messages=[])
 
     assert seen == [True]
-    assert egress._in_litellm_call.get() is False
+    assert net._guarded.get() is False
 
 
 async def test_llm_v0_calls_litellm_under_the_rules(monkeypatch):
@@ -625,7 +625,7 @@ async def test_llm_v0_calls_litellm_under_the_rules(monkeypatch):
     seen = []
 
     async def acompletion(**kwargs):
-        seen.append(egress._in_litellm_call.get())
+        seen.append(net._guarded.get())
         message = SimpleNamespace(
             model_dump=lambda exclude_none=True: {"role": "assistant"}
         )
@@ -678,7 +678,7 @@ def real_litellm(monkeypatch):
     import litellm
 
     monkeypatch.setattr(litellm, "disable_aiohttp_transport", False)
-    for cls, name, _ in egress._GUARDS:
+    for cls, name, _ in net._GUARDS:
         monkeypatch.setattr(cls, name, getattr(cls, name))
     return litellm
 
@@ -700,7 +700,7 @@ async def _call(litellm, model, mode):
             async for _ in response:
                 pass
         return
-    egress.require_litellm_egress_guard(litellm)
+    egress.require_tenant_egress_guard(litellm)
     with egress.litellm_egress():
         response = litellm.completion(**kwargs)
         if kwargs["stream"]:
@@ -794,7 +794,7 @@ async def test_a_refused_named_endpoint_says_it_is_not_allowed(wire, dns, real_l
             api_base="http://models.example.com/v1",
         )
 
-    assert str(caught.value) == "The provider endpoint is not allowed."
+    assert str(caught.value) == "The address is not allowed."
     assert wire.requests == []
 
 
@@ -1129,7 +1129,7 @@ async def test_a_direct_litellm_call_to_a_named_endpoint_reaches_the_trace_witho
         stream=mode.endswith("stream"),
     )
 
-    egress.require_litellm_egress_guard(litellm)
+    egress.require_tenant_egress_guard(litellm)
     with pytest.raises(Exception):
         if mode.startswith("async"):
             response = await litellm.acompletion(**kwargs)

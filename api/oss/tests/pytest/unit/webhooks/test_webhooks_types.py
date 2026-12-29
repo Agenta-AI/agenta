@@ -158,7 +158,9 @@ async def test_test_subscription_persists_delivery_for_saved_subscription(
         data=WebhookDeliveryData(url="https://example.com/webhook"),
         resolved_ip="93.184.216.34",
     )
-    response = SimpleNamespace(status_code=200, text="ok", is_success=True)
+    response = SimpleNamespace(
+        status_code=200, text="ok", is_success=True, extensions={}
+    )
 
     with (
         patch(
@@ -263,7 +265,9 @@ async def test_test_subscription_does_not_persist_for_new_subscription(
         data=WebhookDeliveryData(url="https://example.com/webhook"),
         resolved_ip="93.184.216.34",
     )
-    response = SimpleNamespace(status_code=200, text="ok", is_success=True)
+    response = SimpleNamespace(
+        status_code=200, text="ok", is_success=True, extensions={}
+    )
 
     with (
         patch(

@@ -1,12 +1,7 @@
 """Unit tests for HttpMCPAdapter (entities.md §7.1, workstreams/specs-wp8.md).
 
 Nothing running: httpx.MockTransport stands in for the upstream — no real network, no
-real MCP server. SSRF-guard tests monkeypatch
-`oss.src.core.webhooks.utils._WEBHOOK_ALLOW_INSECURE` directly rather than the env var
-(the same technique `unit/webhooks/test_webhooks_utils.py` uses, since the flag is read
-once at import time into that module-level constant) — this is what "set
-AGENTA_INSECURE_EGRESS_ALLOWED=false explicitly" means operationally: the guard must be
-live, not defaulted off, for every one of these cases.
+real MCP server.
 """
 
 import json
@@ -54,7 +49,7 @@ def _secure_egress(monkeypatch):
     """Every test in this module runs with the guard live unless a test overrides it —
     AGENTA_INSECURE_EGRESS_ALLOWED=false, set explicitly rather than relied on as a
     default."""
-    monkeypatch.setattr("oss.src.core.webhooks.utils._WEBHOOK_ALLOW_INSECURE", False)
+    monkeypatch.setenv("AGENTA_INSECURE_EGRESS_ALLOWED", "false")
 
 
 @pytest.fixture(autouse=True)
@@ -379,7 +374,7 @@ async def test_unresolvable_hostname_gives_resolution_message_not_blocked_messag
 
 
 @pytest.mark.asyncio
-async def test_hostname_resolves_to_literal_ip_with_host_header_preserved(monkeypatch):
+async def test_hostname_and_host_header_are_preserved(monkeypatch):
     monkeypatch.setattr(
         "oss.src.core.webhooks.utils.socket.getaddrinfo",
         lambda *a, **kw: [(None, None, None, None, (_PUBLIC_IP, 0))],
@@ -401,7 +396,7 @@ async def test_hostname_resolves_to_literal_ip_with_host_header_preserved(monkey
         headers={},
     )
 
-    assert captured["host"] == _PUBLIC_IP
+    assert captured["host"] == "mcp.example.com"
     assert captured["host_header"] == "mcp.example.com"
 
 
