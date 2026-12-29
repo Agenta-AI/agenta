@@ -274,6 +274,7 @@ from oss.src.core.workflows.types import (
     WorkflowDetachedStartFailed,
     WorkflowDetachedStartNeverSent,
     WorkflowDetachedStartRejected,
+    before_start_is_sent,
     WorkflowSandboxRefused,
     service_failure_status,
     answered_by_service,
@@ -6106,14 +6107,15 @@ class WorkflowsService:
         request.meta = meta
 
         try:
-            credentials, service_url = await self._prepare_invoke(
-                project_id=project_id,
-                user_id=user_id,
-                request=request,
-                envelope=envelope,
-                run_deadline_at=envelope.context.parent_run_deadline_at,
-                admitted_agent_id=admitted_agent_id,
-            )
+            with before_start_is_sent():
+                credentials, service_url = await self._prepare_invoke(
+                    project_id=project_id,
+                    user_id=user_id,
+                    request=request,
+                    envelope=envelope,
+                    run_deadline_at=envelope.context.parent_run_deadline_at,
+                    admitted_agent_id=admitted_agent_id,
+                )
         except RunCredentialDeadlineReached as error:
             if envelope.context.parent_run_deadline_at is None:
                 raise

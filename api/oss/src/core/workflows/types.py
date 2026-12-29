@@ -6,10 +6,11 @@ never raise ``HTTPException`` directly.
 """
 
 import json
+from contextlib import contextmanager
 
 from agenta.sdk.utils.header_masking import MaskedHeaderValueError
 from math import isfinite
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Iterator, List, Optional
 
 import httpx
 
@@ -25,7 +26,9 @@ from agenta.sdk.agents import HarnessKind
 
 from oss.src.core.access.dtos import Decision, DecisionReason
 from oss.src.core.access.types import AccessDenied
+from oss.src.core.gateways.egress import EgressRefusedError
 from oss.src.core.sharing.types import HOME_DRIVE_NOT_ALLOWED
+from oss.src.utils.database_errors import is_transient_database_error
 
 
 class WorkflowError(Exception):
@@ -698,3 +701,41 @@ def invoke_never_dispatched(error: BaseException) -> bool:
     those: a cancel can land with the request already on the wire.
     """
     return isinstance(error, _NEVER_DISPATCHED)
+
+
+@contextmanager
+def before_start_is_sent() -> Iterator[None]:
+    """Wrap the work that comes before the start request. A lost database connection
+    there proves that no request left, so the error says so."""
+    try:
+        yield
+    except Exception as error:
+        if is_transient_database_error(error):
+            raise WorkflowDetachedStartNeverSent(
+                "The server could not prepare the start. Nothing was sent."
+            ) from error
+        raise
+
+
+def start_can_be_retried(error: BaseException) -> bool:
+    """True when the start provably never reached the workflow service, and a later try
+    can go better. A refusal by policy stays a refusal."""
+    if not isinstance(error, WorkflowDetachedStartNeverSent):
+        return False
+    if isinstance(error, WorkflowSandboxRefused):
+        return False
+    refusal = error.__cause__
+    if isinstance(refusal, EgressRefusedError):
+        return refusal.unresolvable or refusal.saturated
+    return True
+
+
+def start_may_have_run(error: BaseException) -> bool:
+    """True when the start request may have left and its answer was lost, so the run may be
+    at work."""
+    if isinstance(error, WorkflowDetachedStartFailed):
+        return not isinstance(
+            error, (WorkflowDetachedStartNeverSent, WorkflowDetachedStartRejected)
+        )
+    # A lost connection or a timeout that reached the caller unclassified.
+    return isinstance(error, (httpx.HTTPError, httpx.StreamError, OSError))

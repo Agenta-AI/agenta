@@ -564,13 +564,12 @@ async def test_detached_dispatch_failure_before_acceptance_marks_delivery_failed
         dispatch_fn=dispatch_fn,
     )
 
-    with pytest.raises(RuntimeError, match="runner unavailable"):
-        await dispatcher.dispatch_subscription(
-            project_id=project_id,
-            subscription=subscription,
-            event_id="e1",
-            event=_EVENT,
-        )
+    await dispatcher.dispatch_subscription(
+        project_id=project_id,
+        subscription=subscription,
+        event_id="e1",
+        event=_EVENT,
+    )
 
     claim = dao.claim_trigger_delivery.await_args.kwargs
     request = dispatch_fn.await_args.kwargs["request"]
@@ -589,9 +588,9 @@ async def test_detached_dispatch_failure_before_acceptance_marks_delivery_failed
 
 
 # --- SCHEDULES ---------------------------------------------------------------- #
-# The schedule dispatch task is registered with retry_on_error, and _run writes a
-# delivery keyed by (schedule_id, event_id) before re-raising. Without a dedup gate a
-# retry would re-invoke the workflow and re-fire its side effects.
+# The queue can deliver a schedule task again, and _run writes a delivery keyed by
+# (schedule_id, event_id). Without a dedup gate a second task would re-invoke the workflow
+# and re-fire its side effects.
 
 _SCHEDULE_EVENT = {
     "metadata": {"trigger_slug": "cron.tick", "id": "sched-1:2026-07-13T00:00:00"},
@@ -696,9 +695,9 @@ async def test_first_schedule_event_invokes_workflow():
     assert update_kwargs["data"].event is None
 
 
-async def test_failed_schedule_invoke_records_the_row_the_retry_dedups_on():
-    """The retry gate only works because the failure path records the delivery
-    (schedule_id + event_id) BEFORE re-raising to taskiq.
+async def test_failed_schedule_invoke_records_the_row_a_redelivery_dedups_on():
+    """The dedup gate only works because the failure path records the delivery
+    (schedule_id + event_id).
     """
     project_id = uuid4()
     schedule = _make_schedule(references={"workflow": Reference(slug="wf-1")})
@@ -713,13 +712,12 @@ async def test_failed_schedule_invoke_records_the_row_the_retry_dedups_on():
         workflows_service=workflows,
     )
 
-    with pytest.raises(RuntimeError):
-        await dispatcher.dispatch_schedule(
-            project_id=project_id,
-            schedule=schedule,
-            event_id="e1",
-            event=_SCHEDULE_EVENT,
-        )
+    await dispatcher.dispatch_schedule(
+        project_id=project_id,
+        schedule=schedule,
+        event_id="e1",
+        event=_SCHEDULE_EVENT,
+    )
 
     # The row was claimed BEFORE invoke and completed to "500" via an UPDATE — a
     # retry's dedup_seen_schedule check will see it, and even if that read raced,
@@ -933,7 +931,7 @@ async def test_a_schedule_fire_whose_model_needs_setup_is_skipped_not_retried():
     dao.abandon_claimed_session.assert_awaited_once()
 
 
-async def test_another_rejected_start_still_fails_and_retries():
+async def test_another_rejected_start_still_fails():
     from oss.src.core.workflows.types import WorkflowDetachedStartRejected
 
     schedule = _make_schedule(references={"workflow": Reference(slug="wf-1")})
@@ -950,12 +948,11 @@ async def test_another_rejected_start_still_fails_and_retries():
         ),
     )
 
-    with pytest.raises(WorkflowDetachedStartRejected):
-        await dispatcher.dispatch_schedule(
-            project_id=uuid4(),
-            schedule=schedule,
-            event_id="sched-1:2026-07-13T00:00:00",
-            event=_SCHEDULE_EVENT,
-        )
+    await dispatcher.dispatch_schedule(
+        project_id=uuid4(),
+        schedule=schedule,
+        event_id="sched-1:2026-07-13T00:00:00",
+        event=_SCHEDULE_EVENT,
+    )
 
     assert dao.update_delivery.await_args.kwargs["status"].code == "500"

@@ -12,9 +12,10 @@ thread get-or-create) stays inside the service.
 
 import asyncio
 from datetime import datetime, timezone
+from contextlib import contextmanager
 from functools import partial
 import mimetypes
-from typing import Any, Awaitable, Callable, Dict, List, Optional, Tuple
+from typing import Any, Awaitable, Callable, Dict, Iterator, List, Optional, Tuple
 from uuid import UUID, uuid4, uuid5
 
 from oss.src.core.access.dtos import (
@@ -44,6 +45,7 @@ from oss.src.core.channels.commands import (
 )
 from oss.src.core.channels.dtos import (
     CHANNEL_TRIGGER_NEVER_SENT,
+    CHANNEL_TRIGGER_RETRYING,
     CHANNEL_TRIGGER_START_REJECTED,
     ChannelCapabilities,
     ChannelConnection,
@@ -85,6 +87,8 @@ from oss.src.core.workflows.types import (
     WorkflowDetachedStartFailed,
     WorkflowDetachedStartNeverSent,
     WorkflowDetachedStartRejected,
+    before_start_is_sent,
+    start_can_be_retried,
 )
 from oss.src.core.channels.fill import run_backfill
 from oss.src.core.channels.service import ChannelsService
@@ -103,6 +107,7 @@ from oss.src.core.sessions.attachments.service import SessionAttachmentsService
 from oss.src.core.sessions.attachments.types import AttachmentTooLarge
 from oss.src.core.sessions.commands.service import SessionCommandsService
 from oss.src.core.workflows.service import WorkflowsService
+from oss.src.tasks.taskiq.shared.retries import NextTry
 from oss.src.utils.logging import get_module_logger
 
 log = get_module_logger(__name__)
@@ -136,6 +141,19 @@ class TurnRefused(Exception):
     the workflow service, as a detached-start failure carrying its
     `session_turn_in_use` code; both are re-raised as this marker.
     """
+
+
+class ChannelActionFailed(Exception):
+    """A step that must not run twice failed after it may have acted: a second `!stop`
+    could stop the next turn, and a second answer could resume the agent again."""
+
+
+@contextmanager
+def _acts_once() -> Iterator[None]:
+    try:
+        yield
+    except Exception as error:
+        raise ChannelActionFailed(str(error)) from error
 
 
 class InboxDispatcher:
@@ -186,10 +204,72 @@ class InboxDispatcher:
         connection_id: UUID,
         channel: str,
         external_id: str,
+        next_try: Optional[NextTry] = None,
+        is_retry: bool = False,
     ) -> None:
         """Entry point from the taskiq task: look up the already-recorded row
-        by `(connection_id, external_id)`, then run the chain."""
+        by `(connection_id, external_id)`, then run the chain.
 
+        `next_try` stores the next try of this task, None on the last one. It is used
+        when the agent provably did not start: a failure before the turn is claimed, or
+        a start that never reached the workflow service. The claim stops any other
+        event from a second start."""
+
+        event: Optional[ChannelInboxEvent] = None
+        try:
+            event = await self._fetch_event(
+                project_id=project_id,
+                connection_id=connection_id,
+                external_id=external_id,
+            )
+            if event is not None:
+                await self.dispatch_event(
+                    project_id=project_id,
+                    connection_id=connection_id,
+                    event=event,
+                    next_try=next_try,
+                    is_retry=is_retry,
+                )
+        except (ChannelActionFailed, ChannelConnectionNotFound):
+            raise
+        except Exception:
+            if next_try is None:
+                raise
+            log.error(
+                "[INBOX DISPATCHER] dispatch failed; it is tried again",
+                external_id=external_id,
+                exc_info=True,
+            )
+            await next_try()
+        finally:
+            if (
+                is_retry
+                and event is not None
+                and not (next_try is not None and next_try.is_stored)
+            ):
+                await self._close_waiting_turns(
+                    project_id=project_id, event_id=event.id
+                )
+
+    async def _close_waiting_turns(self, *, project_id: UUID, event_id: UUID) -> None:
+        try:
+            await self.channels_service.close_waiting_turns(
+                project_id=project_id, event_id=event_id
+            )
+        except Exception:  # pylint: disable=broad-exception-caught
+            log.error(
+                "[INBOX DISPATCHER] waiting turns not closed event=%s",
+                event_id,
+                exc_info=True,
+            )
+
+    async def _fetch_event(
+        self,
+        *,
+        project_id: UUID,
+        connection_id: UUID,
+        external_id: str,
+    ) -> Optional[ChannelInboxEvent]:
         events = await self.channels_service.query_inbox_events(
             project_id=project_id,
             event=ChannelInboxEventQuery(
@@ -203,13 +283,8 @@ class InboxDispatcher:
                 connection_id,
                 external_id,
             )
-            return
-
-        await self.dispatch_event(
-            project_id=project_id,
-            connection_id=connection_id,
-            event=events[0],
-        )
+            return None
+        return events[0]
 
     async def _answer_interaction(
         self,
@@ -259,21 +334,22 @@ class InboxDispatcher:
         # a user turn after the tool result, and here it could only ever be the
         # button label: the agent read the user saying "Approve" and replied to
         # it ("What would you like me to approve?", live QA 2026-09-23).
-        await self._respond_interaction_fn(
-            project_id=project_id,
-            user_id=user_id or resolution.agent.created_by_id,
-            interaction_id=UUID(interaction_id),
-            answer={"approved": approved},
-            approved_by=approved_by,
-        )
-        # Clear only the answered card; a continuation may already have parked
-        # on a newer interaction while the response admission was returning.
-        await self.channels_service.set_pending_choice(
-            project_id=project_id,
-            thread_id=resolution.thread.id,
-            pending_choice=None,
-            expected_interaction_id=interaction_id,
-        )
+        with _acts_once():
+            await self._respond_interaction_fn(
+                project_id=project_id,
+                user_id=user_id or resolution.agent.created_by_id,
+                interaction_id=UUID(interaction_id),
+                answer={"approved": approved},
+                approved_by=approved_by,
+            )
+            # Clear only the answered card; a continuation may already have parked
+            # on a newer interaction while the response admission was returning.
+            await self.channels_service.set_pending_choice(
+                project_id=project_id,
+                thread_id=resolution.thread.id,
+                pending_choice=None,
+                expected_interaction_id=interaction_id,
+            )
         try:
             await self.channels_service.dismiss_approval_choices(
                 project_id=project_id,
@@ -636,6 +712,8 @@ class InboxDispatcher:
         project_id: UUID,
         connection_id: UUID,
         event: ChannelInboxEvent,
+        next_try: Optional[NextTry] = None,
+        is_retry: bool = False,
     ) -> None:
         """Resolve, dispatch-or-compose, open, and invoke for one event.
         Takes an already-fetched row so tests can drive it directly, without
@@ -722,13 +800,26 @@ class InboxDispatcher:
             capabilities=capabilities,
         )
         if parsed is not None:
-            await self._dispatch_command(
-                project_id=project_id,
-                connection_id=connection_id,
-                event=event,
-                resolution=resolution,
-                capabilities=capabilities,
-                parsed=parsed,
+            with _acts_once():
+                await self._dispatch_command(
+                    project_id=project_id,
+                    connection_id=connection_id,
+                    event=event,
+                    resolution=resolution,
+                    capabilities=capabilities,
+                    parsed=parsed,
+                )
+            return
+
+        if is_retry and await self.channels_service.was_carried_by_later_turn(
+            project_id=project_id,
+            resolution=resolution,
+            event=event,
+            capabilities=capabilities,
+        ):
+            log.info(
+                "[INBOX DISPATCHER] event=%s reached the agent with a newer message",
+                event.id,
             )
             return
 
@@ -814,6 +905,7 @@ class InboxDispatcher:
             capabilities=capabilities,
             request_locator=event.data.external_locator,
             envelope=envelope,
+            next_try=next_try,
         )
 
     async def _send_refusal_note(
@@ -1146,9 +1238,12 @@ class InboxDispatcher:
         capabilities: Optional[ChannelCapabilities] = None,
         request_locator: Optional[Dict] = None,
         envelope: Optional[RunEnvelope] = None,
+        next_try: Optional[NextTry] = None,
     ) -> None:
         """Queue behind a running turn, else invoke once, retrying only on a
         refused overlapping turn — never the `force` path, never coalescing.
+        A start that provably never reached the workflow service leaves the
+        trigger waiting and stores `next_try`; the chat hears nothing yet.
         Any other failure settles the trigger FAILED, tells the chat the run
         never started, and stops."""
 
@@ -1182,17 +1277,18 @@ class InboxDispatcher:
                 # Inside the try: a transient failure of the recheck (not a denial)
                 # settles the trigger FAILED below, as an invoke failure does, instead
                 # of escaping after the trigger was claimed.
-                if envelope is not None and not await self._may_run(
-                    project_id=project_id,
-                    resolution=resolution,
-                    turn_id=turn_id,
-                    trigger_id=trigger_id,
-                    envelope=envelope,
-                    connection=connection,
-                    capabilities=capabilities,
-                    request_locator=request_locator,
-                ):
-                    return
+                with before_start_is_sent():
+                    if envelope is not None and not await self._may_run(
+                        project_id=project_id,
+                        resolution=resolution,
+                        turn_id=turn_id,
+                        trigger_id=trigger_id,
+                        envelope=envelope,
+                        connection=connection,
+                        capabilities=capabilities,
+                        request_locator=request_locator,
+                    ):
+                        return
                 # user_id is passed only when identity resolved a linked
                 # account; an injected invoke_fn keeps its four-argument shape.
                 extra = {"user_id": user_id} if user_id is not None else {}
@@ -1263,6 +1359,16 @@ class InboxDispatcher:
                     e,
                     exc_info=True,
                 )
+                if next_try is not None and start_can_be_retried(e):
+                    # Recorded first: the next try claims only a waiting trigger.
+                    await self.channels_service.settle_turn(
+                        project_id=project_id,
+                        trigger_id=trigger_id,
+                        state=ChannelTriggerState.STARTED,
+                        status=Status(code=CHANNEL_TRIGGER_RETRYING, message=str(e)),
+                    )
+                    await next_try()
+                    return
                 # Only a start that provably never reached the workflow
                 # service keeps the offset where it was, so the next turn
                 # carries this one's messages. Any other failure (a response
@@ -1494,13 +1600,14 @@ class InboxDispatcher:
         # Raises `AdmissionDenied` for an agent the installation may not run (the
         # caller settles the turn). Resolves the target once and leaves it on the
         # request, so the invoke runs what was checked.
-        agent_artifact_id = await self.run_admission.admit_request(
-            envelope=envelope,
-            session_id=None,
-            project_id=project_id,
-            request=request,
-            boundary=CHANNEL_TURN_BOUNDARY,
-        )
+        with before_start_is_sent():
+            agent_artifact_id = await self.run_admission.admit_request(
+                envelope=envelope,
+                session_id=None,
+                project_id=project_id,
+                request=request,
+                boundary=CHANNEL_TURN_BOUNDARY,
+            )
 
         try:
             response = await self.workflows_service.invoke_workflow_detached(

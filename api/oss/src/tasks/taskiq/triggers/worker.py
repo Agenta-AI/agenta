@@ -1,15 +1,19 @@
-from typing import Any, Dict, Optional
+from typing import Any, Awaitable, Callable, Dict, Optional
 from uuid import UUID
 
-from taskiq import AsyncBroker, Context, TaskiqDepends
+from taskiq import Context, TaskiqDepends
+from taskiq_redis import RedisStreamBroker
 
-from oss.src.core.triggers.dtos import TRIGGER_MAX_RETRIES
+from oss.src.core.triggers.dtos import TRIGGER_RETRY_DELAYS
 from oss.src.core.triggers.interfaces import TriggersDAOInterface
 from oss.src.tasks.asyncio.triggers.dispatcher import TriggersDispatcher
+from oss.src.tasks.taskiq.shared.retries import NextTry, TaskRetries, retry_count_of
 from oss.src.utils.env import env
 from oss.src.utils.logging import get_module_logger
 
 log = get_module_logger(__name__)
+
+_NOT_TRIED_AGAIN = "The run did not start, and it was not tried again."
 
 
 class TriggersWorker:
@@ -17,27 +21,63 @@ class TriggersWorker:
 
     Schedules and Composio subscriptions use separate tasks because their entry
     differs (DB lookup vs inline row); both converge on ``dispatcher.dispatch``.
+
+    Each try reads the schedule or the subscription again, so it follows a pause, an edit
+    or a delete made during the wait.
     """
 
     def __init__(
         self,
         *,
-        broker: AsyncBroker,
+        broker: RedisStreamBroker,
         dispatcher: TriggersDispatcher,
         triggers_dao: TriggersDAOInterface,
     ):
         self.broker = broker
         self.dispatcher = dispatcher
         self.triggers_dao = triggers_dao
+        self.retries = TaskRetries(broker=broker)
 
         self._register_tasks()
 
+    async def _try(
+        self,
+        *,
+        fire: Callable[[], Awaitable[None]],
+        next_try: Optional[NextTry],
+        owner: Dict[str, UUID],
+        event_id: str,
+        retry_count: int,
+    ) -> None:
+        """Run one try, and store the next one when this one could not record an outcome.
+
+        `owner` names the project and the schedule or subscription of the event's delivery.
+        It is empty while they are unknown."""
+        try:
+            await fire()
+        except Exception:
+            if next_try is None or next_try.is_cancelled:
+                raise
+            log.error(
+                "[TASK] trigger dispatch failed", event_id=event_id, exc_info=True
+            )
+            await next_try()
+        finally:
+            # No try follows, so a delivery that still waits for one ends here.
+            if retry_count and owner and not (next_try and next_try.is_stored):
+                try:
+                    await self.triggers_dao.close_waiting_delivery(
+                        **owner, event_id=event_id, error=_NOT_TRIED_AGAIN
+                    )
+                except Exception:  # pylint: disable=broad-exception-caught
+                    log.error(
+                        "[TASK] waiting trigger delivery not closed",
+                        event_id=event_id,
+                        exc_info=True,
+                    )
+
     def _register_tasks(self):
-        @self.broker.task(
-            task_name="triggers.dispatch",
-            retry_on_error=True,
-            max_retries=TRIGGER_MAX_RETRIES,
-        )
+        @self.broker.task(task_name="triggers.dispatch")
         async def dispatch_trigger(
             *,
             trigger_id: str,
@@ -46,48 +86,65 @@ class TriggersWorker:
             #
             context: Context = TaskiqDepends(),
         ) -> None:
-            retry_count_raw = context.message.labels.get("_taskiq_retry_count", 0) or 0
-            try:
-                retry_count = int(retry_count_raw)
-            except (TypeError, ValueError):
-                retry_count = 0
+            retry_count = retry_count_of(context)
 
             log.info(
                 f"[TASK] triggers.dispatch "
                 f"trigger={trigger_id} event={event_id} "
-                f"attempt={retry_count}/{TRIGGER_MAX_RETRIES}"
+                f"attempt={retry_count}/{len(TRIGGER_RETRY_DELAYS)}"
             )
 
-            resolved = (
-                await self.triggers_dao.get_project_and_subscription_by_trigger_id(
-                    trigger_id=trigger_id,
-                )
+            next_try = self.retries.next_try(
+                task_id=f"{trigger_id}:{event_id}",
+                task_name="triggers.dispatch",
+                kwargs={
+                    "trigger_id": trigger_id,
+                    "event_id": event_id,
+                    "event": event,
+                },
+                retry_count=retry_count,
+                delays=TRIGGER_RETRY_DELAYS,
             )
 
-            if resolved is None:
-                level = log.warning if env.composio.webhook_target else log.info
-                level(
-                    "[TASK] triggers.dispatch Unknown trigger_id %s — skipping",
-                    trigger_id,
+            owner: Dict[str, UUID] = {}
+
+            async def fire() -> None:
+                resolved = (
+                    await self.triggers_dao.get_project_and_subscription_by_trigger_id(
+                        trigger_id=trigger_id,
+                    )
                 )
-                return
 
-            project_id, subscription = resolved
+                if resolved is None:
+                    level = log.warning if env.composio.webhook_target else log.info
+                    level(
+                        "[TASK] triggers.dispatch Unknown trigger_id %s — skipping",
+                        trigger_id,
+                    )
+                    return
 
-            await self.dispatcher.dispatch_subscription(
-                project_id=project_id,
-                subscription=subscription,
+                project_id, subscription = resolved
+                owner.update(project_id=project_id, subscription_id=subscription.id)
+
+                await self.dispatcher.dispatch_subscription(
+                    project_id=project_id,
+                    subscription=subscription,
+                    event_id=event_id,
+                    event=event,
+                    next_try=next_try,
+                )
+
+            await self._try(
+                fire=fire,
+                next_try=next_try,
+                owner=owner,
                 event_id=event_id,
-                event=event,
+                retry_count=retry_count,
             )
 
         self.dispatch_trigger = dispatch_trigger
 
-        @self.broker.task(
-            task_name="triggers.dispatch_schedule",
-            retry_on_error=True,
-            max_retries=TRIGGER_MAX_RETRIES,
-        )
+        @self.broker.task(task_name="triggers.dispatch_schedule")
         async def dispatch_schedule(
             *,
             project_id: str,
@@ -117,28 +174,61 @@ class TriggersWorker:
                 )
                 return
 
-            # The fire path's own read: it also finds a hidden schedule.
-            entity = await self.triggers_dao.fetch_schedule_to_fire(
-                project_id=resolved_project_id,
-                schedule_id=resolved_schedule_id,
+            retry_count = retry_count_of(context)
+            next_try = self.retries.next_try(
+                task_id=event_id,
+                task_name="triggers.dispatch_schedule",
+                kwargs={
+                    "project_id": project_id,
+                    "schedule_id": str(resolved_schedule_id),
+                    "event_id": event_id,
+                    "event": event,
+                },
+                retry_count=retry_count,
+                delays=TRIGGER_RETRY_DELAYS,
             )
-            if entity is None or not entity.flags.is_active:
-                log.info(
-                    "[TASK] triggers.dispatch_schedule Schedule %s is deleted or inactive — skipping",
-                    queued_schedule_id,
+            owner = {
+                "project_id": resolved_project_id,
+                "schedule_id": resolved_schedule_id,
+            }
+
+            async def fire() -> None:
+                # The fire path's own read: it also finds a hidden schedule.
+                entity = await self.triggers_dao.fetch_schedule_to_fire(
+                    project_id=resolved_project_id,
+                    schedule_id=resolved_schedule_id,
                 )
-                return
+                if entity is None or not entity.flags.is_active:
+                    log.info(
+                        "[TASK] triggers.dispatch_schedule Schedule %s is deleted or inactive — skipping",
+                        queued_schedule_id,
+                    )
+                    return
 
-            log.info(
-                f"[TASK] triggers.dispatch_schedule "
-                f"schedule={entity.id} event={event_id}"
-            )
+                # The schedule tick itself fires a one-time schedule again.
+                if entity.data.run_at is not None and next_try is not None:
+                    next_try.cancel()
 
-            await self.dispatcher.dispatch_schedule(
-                project_id=resolved_project_id,
-                schedule=entity,
+                log.info(
+                    f"[TASK] triggers.dispatch_schedule "
+                    f"schedule={entity.id} event={event_id} "
+                    f"attempt={retry_count}/{len(TRIGGER_RETRY_DELAYS)}"
+                )
+
+                await self.dispatcher.dispatch_schedule(
+                    project_id=resolved_project_id,
+                    schedule=entity,
+                    event_id=event_id,
+                    event=event,
+                    next_try=None if entity.data.run_at else next_try,
+                )
+
+            await self._try(
+                fire=fire,
+                next_try=next_try,
+                owner=owner,
                 event_id=event_id,
-                event=event,
+                retry_count=retry_count,
             )
 
         self.dispatch_schedule = dispatch_schedule

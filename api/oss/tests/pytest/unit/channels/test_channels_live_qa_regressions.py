@@ -13,7 +13,7 @@ from oss.src.core.channels.adapters.telegram.mapping import render_content
 from oss.src.core.channels.dtos import ChannelPendingChoice
 from oss.src.core.channels.render.render import render_turn_result
 from oss.src.core.channels.service import ChannelsService
-from oss.src.tasks.asyncio.channels.inbox import InboxDispatcher
+from oss.src.tasks.asyncio.channels.inbox import ChannelActionFailed, InboxDispatcher
 from oss.src.apis.fastapi.channels.ingress import ChannelsIngressRouter
 from oss.src.core.channels.telegram_binding import ChatBoundElsewhere
 from oss.tests.pytest.utils.sharing import NoopRunAdmission
@@ -113,7 +113,8 @@ async def test_controls_are_removed_only_after_admission(fail_admission):
         resolution=resolution,
     )
     if fail_admission:
-        with pytest.raises(RuntimeError):
+        # the answer may have been admitted, so the task never repeats it
+        with pytest.raises(ChannelActionFailed):
             await dispatcher._answer_interaction(**args)
         service.dismiss_approval_choices.assert_not_awaited()
         service.set_pending_choice.assert_not_awaited()

@@ -762,12 +762,24 @@ class ChannelsDAOInterface(ABC):
         #
         trigger: ChannelInboxTriggerCreate,
     ) -> Optional[ChannelInboxTrigger]:
-        """Move the offset — one insert, `ON CONFLICT DO NOTHING`.
+        """Move the offset — one insert per `(thread_id, event_id)`.
 
-        None when `(thread_id, event_id)` is taken: two workers raced the same
-        addressing and this one lost. That is the entire concurrency story
-        inbound; nothing is locked and nothing is claimed.
+        A trigger that waits for a next try (`CHANNEL_TRIGGER_RETRYING`) is taken again
+        in the same statement, under its own id and with the new turn id. None when the
+        pair is taken otherwise: two workers raced the same addressing and this one
+        lost. That is the entire concurrency story inbound; nothing is locked.
         """
+        ...
+
+    @abstractmethod
+    async def close_waiting_triggers(
+        self,
+        *,
+        project_id: UUID,
+        #
+        event_id: UUID,
+    ) -> None:
+        """Fail the event's triggers that still wait for a next try, as never sent."""
         ...
 
     @abstractmethod

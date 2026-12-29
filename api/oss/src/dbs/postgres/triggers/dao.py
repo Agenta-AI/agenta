@@ -13,6 +13,7 @@ from oss.src.core.triggers.dtos import (
     SCHEDULE_INPUT_KEY_PREFIX,
     TRIGGER_DELIVERY_CLAIMED_STATUS_CODE,
     TRIGGER_DELIVERY_RETRYABLE_STATUS_CODE,
+    TRIGGER_DELIVERY_RETRYING_MESSAGE,
     TriggerDelivery,
     TriggerDeliveryCreate,
     TriggerDeliveryData,
@@ -992,6 +993,49 @@ class TriggersDAO(TriggersDAOInterface):
             )
             return False
         return True
+
+    async def close_waiting_delivery(
+        self,
+        *,
+        project_id: UUID,
+        event_id: str,
+        subscription_id: Optional[UUID] = None,
+        schedule_id: Optional[UUID] = None,
+        #
+        error: str,
+    ) -> None:
+        if (schedule_id is None) == (subscription_id is None):
+            raise ValueError("A delivery names exactly one schedule or subscription.")
+        parent = (
+            TriggerDeliveryDBE.schedule_id == schedule_id
+            if schedule_id
+            else TriggerDeliveryDBE.subscription_id == subscription_id
+        )
+        async with self.engine.session() as session:
+            await session.execute(
+                update(TriggerDeliveryDBE)
+                .where(
+                    TriggerDeliveryDBE.project_id == project_id,
+                    parent,
+                    TriggerDeliveryDBE.event_id == event_id,
+                    TriggerDeliveryDBE.status["message"].astext
+                    == TRIGGER_DELIVERY_RETRYING_MESSAGE,
+                )
+                .values(
+                    status=Status(
+                        code=TRIGGER_DELIVERY_RETRYABLE_STATUS_CODE,
+                        message="failed",
+                    ).model_dump(mode="json", exclude_none=True),
+                    data=cast(
+                        func.coalesce(
+                            cast(TriggerDeliveryDBE.data, JSONB), cast({}, JSONB)
+                        ).op("||")(cast({"error": error}, JSONB)),
+                        JSON,
+                    ),
+                    updated_at=datetime.now(timezone.utc),
+                )
+            )
+            await session.commit()
 
     # --- SCHEDULES ---------------------------------------------------------- #
 

@@ -172,6 +172,10 @@ export function readableEventKey(eventKey: string): string {
     return sentence.charAt(0).toUpperCase() + sentence.slice(1)
 }
 
+/** The start request may have left and its answer was lost, so the agent may have run. */
+const isUnconfirmed = (delivery: TriggerDelivery): boolean =>
+    String(delivery.status?.code ?? "") === "504"
+
 export const skippedNeedsSetupLabel = (): string => tNow("automations.model.skippedNeedsSetup")
 
 /** Dot colour, from `deliveryOutcome` — never `status.type`, which the backend never sets. */
@@ -182,6 +186,7 @@ export function runDotClass(delivery: TriggerDelivery): string {
         case "bad":
             return "bg-destructive"
         case "skipped":
+        case "retrying":
             return "bg-warning"
         default:
             return "bg-muted-foreground/50"
@@ -194,10 +199,14 @@ export function runOutcomeLabel(delivery: TriggerDelivery): string {
         case "ok":
             return tNow("automations.model.outcomeSucceeded")
         case "bad":
-            return tNow("automations.model.outcomeFailed")
+            return isUnconfirmed(delivery)
+                ? tNow("automations.model.outcomeUnconfirmed")
+                : tNow("automations.model.outcomeFailed")
         // The dispatcher skips a fire only when the agent's model needs setup.
         case "skipped":
             return skippedNeedsSetupLabel()
+        case "retrying":
+            return tNow("automations.model.outcomeRetrying")
         default:
             // "Running", not "Pending": a delivery that is neither succeeded nor failed has
             // been handed to the runner, which has it in flight rather than queued.
@@ -239,14 +248,15 @@ export function runDuration(delivery: TriggerDelivery): string | null {
 /**
  * Whether this run has a conversation to show.
  *
- * Three ways it does not, and all three are ordinary: a capture-only test delivery never
- * invokes; a delivery that failed before invoking (the dispatcher writes `400` on the rejected
+ * Four ways it does not, and all four are ordinary: a capture-only test delivery never
+ * invokes; a run that waits for its next try has not started; a delivery that failed before invoking (the dispatcher writes `400` on the rejected
  * request) never got as far as a session; and a row written before the dispatcher stamped
  * `session_id` has nothing to point at. Mounting the conversation on any of them would open a
  * transcript that can only ever spin.
  */
 export function runSessionId(delivery: TriggerDelivery): string | null {
     if (delivery.data?.is_test) return null
+    if (deliveryOutcome(delivery) === "retrying") return null
     if (String(delivery.status?.code ?? "") === "400") return null
     return delivery.data?.session_id || null
 }
@@ -261,13 +271,16 @@ export function runError(delivery: TriggerDelivery): string | null {
  *
  * The dispatcher's `status.message` is only ever "failed", so it is never shown; the code says
  * which stage gave up. The error detail, when there is one, follows for the reader who wants it —
- * except for a revoked connection, where the fix is the whole message.
+ * except for a revoked connection and a lost start, where the advice is the whole message.
  */
 export function runFailureReason(delivery: TriggerDelivery): string {
     const code = String(delivery.status?.code ?? "")
     const detail = runError(delivery)?.trim()
     if (code === "409") {
         return tNow("automations.model.failureConnection")
+    }
+    if (isUnconfirmed(delivery)) {
+        return tNow("automations.model.failureUnconfirmed")
     }
     const lead =
         code === "400"

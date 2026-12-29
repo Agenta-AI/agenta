@@ -561,10 +561,13 @@
         "outcomeSucceeded": "6d9a6f97a5fd",
         "outcomeFailed": "031a8f0f659d",
         "outcomeRunning": "f4ccae29e1bb",
+        "outcomeRetrying": "a6bad3e50995",
+        "outcomeUnconfirmed": "000412eb23a9",
         "skippedNeedsSetup": "420b7695cd46",
         "failureConnection": "ed4426cdd2e6",
         "failurePrepare": "d3417444fab1",
         "failureStart": "8ca8c49087ad",
+        "failureUnconfirmed": "e72d36c55250",
         "failureStopped": "840abf73f310",
         "failureWithDetail": "e6ce80637395"
     },

@@ -65,11 +65,17 @@ export const runTypeLabel = (type: Exclude<RunTypeFilter, "all">): string => {
     }
 }
 
+/** A run that waits for its next try has not ended, so it filters with the running ones. */
+function statusFilterOf(delivery: TriggerDelivery) {
+    const outcome = deliveryOutcome(delivery)
+    return outcome === "retrying" ? "pending" : outcome
+}
+
 /** The rows the view asks for, still newest-first. */
 export function deriveRunList(runs: TriggerDelivery[], view: RunListView): TriggerDelivery[] {
     return sortRuns(
         runs.filter((delivery) => {
-            if (view.status !== "all" && deliveryOutcome(delivery) !== view.status) return false
+            if (view.status !== "all" && statusFilterOf(delivery) !== view.status) return false
             if (view.type !== "all" && runType(delivery) !== view.type) return false
             return true
         }),
