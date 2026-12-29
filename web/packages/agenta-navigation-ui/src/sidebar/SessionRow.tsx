@@ -22,7 +22,7 @@ import {RenameField} from "./RenameField"
 import {RowLink} from "./RowLink"
 import {SessionMarkIcon, useSessionMarkText} from "./SessionMarkIcon"
 import {SidebarIconButton} from "./SidebarIconButton"
-import {MenuPanel, SidebarMenu} from "./SidebarMenu"
+import {LEVEL_WITH_ROW, MenuPanel, SidebarMenu} from "./SidebarMenu"
 import {TREE_STEP, TreeLines} from "./TreeLines"
 
 const LONG_PRESS_MS = 500
@@ -206,7 +206,7 @@ export const SessionRow = memo(function SessionRow({
                     ) : null
                 }
                 anchor={anchor}
-                alignOffset={atPointer ? 0 : -14}
+                alignOffset={atPointer ? 0 : LEVEL_WITH_ROW}
                 returnFocus={kebab}
             >
                 <MenuPanel label={session.title}>
