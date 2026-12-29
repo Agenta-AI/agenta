@@ -8,7 +8,7 @@ Exercises `ConnectionsDAO.mark_shared_connections_for_reconnect`,
 import asyncio
 
 import pytest
-from sqlalchemy import text
+from sqlalchemy import text, update
 
 from oss.src.core.gateway.connections.dtos import (
     ConnectionCreate,
@@ -152,6 +152,18 @@ async def test_mark_shared_connections_for_reconnect_and_clear_on_activation(
 
     second_count = await dao.mark_shared_connections_for_reconnect()
     assert second_count == 0
+
+    # A process of an older version ends a sign-in: it sets only is_valid.
+    async with dao.engine.session() as session:
+        await session.execute(
+            update(dao.ConnectionDBE)
+            .where(dao.ConnectionDBE.id == old_project.id)
+            .values(
+                flags={"is_active": True, "is_valid": True, "needs_reconnect": True}
+            )
+        )
+        await session.commit()
+    assert await dao.mark_shared_connections_for_reconnect() == 1
 
     marked_project = await dao.get_connection(
         project_id=project_id, connection_id=old_project.id

@@ -2,7 +2,7 @@ from typing import List, Optional
 from datetime import datetime, timezone
 from uuid import UUID
 
-from sqlalchemy import cast, delete, func, select, update
+from sqlalchemy import cast, delete, func, or_, select, update
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm.attributes import flag_modified
@@ -542,7 +542,9 @@ class ConnectionsDAO(ConnectionsDAOInterface):
     async def mark_shared_connections_for_reconnect(self) -> int:
         """Mark Composio connections that have an account and no provider project as
         invalid and needing reconnect, already invalid ones too, so that their
-        automations are restored as well. Idempotent: a second run updates no rows."""
+        automations are restored as well. A process of an older version can make a marked
+        connection valid again, so a valid one is marked again. Idempotent: a second run
+        updates no rows."""
         async with self.engine.session() as session:
             stmt = (
                 update(self.ConnectionDBE)
@@ -557,10 +559,13 @@ class ConnectionsDAO(ConnectionsDAOInterface):
                         self.ConnectionDBE.data[PROVIDER_PROJECT_ID_KEY].astext, ""
                     )
                     == "",
-                    func.coalesce(
-                        self.ConnectionDBE.flags["needs_reconnect"].astext, "false"
-                    )
-                    != "true",
+                    or_(
+                        func.coalesce(
+                            self.ConnectionDBE.flags["needs_reconnect"].astext, "false"
+                        )
+                        != "true",
+                        self.ConnectionDBE.flags["is_valid"].astext == "true",
+                    ),
                 )
                 .values(
                     flags=func.coalesce(self.ConnectionDBE.flags, cast({}, JSONB)).op(

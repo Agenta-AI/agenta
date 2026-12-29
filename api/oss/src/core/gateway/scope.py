@@ -11,6 +11,10 @@ log = get_module_logger(__name__)
 # lives in. Absent on a connection made in the deployment's shared provider project.
 PROVIDER_PROJECT_ID_KEY = "provider_project_id"
 
+RECONNECT_MESSAGE = (
+    "This app must be connected again. Open the integration and choose Reconnect."
+)
+
 
 class ProviderScope(BaseModel):
     """Who a provider call is for, as the adapter must check it before the call leaves.
@@ -63,9 +67,19 @@ class ProviderScopeRefused(Exception):
     """A provider call named a user, project or account outside the calling organization,
     or its organization could not be told."""
 
+    # What the caller may read. The reason is for the log only.
+    message = "The request was refused for this organization."
+
     def __init__(self, reason: str):
         super().__init__(reason)
         self.reason = reason
+
+
+class ProviderReconnectRequired(ProviderScopeRefused):
+    """The account of the connection is in the shared provider project, which this
+    deployment does not use any more."""
+
+    message = RECONNECT_MESSAGE
 
 
 async def organization_of(

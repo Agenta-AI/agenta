@@ -115,7 +115,7 @@ def handle_adapter_exceptions():
                     detail=str(e),
                 ) from e
             except ProviderScopeRefused as e:
-                # The caller learns only that it was refused; the log says who and why.
+                # The log says who and why; the caller gets only the general message.
                 log_scope_refusal(
                     operation=func.__name__,
                     request=kwargs.get("request")
@@ -124,7 +124,7 @@ def handle_adapter_exceptions():
                 )
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,
-                    detail="The request was refused for this organization.",
+                    detail=e.message,
                 ) from e
             except ComposioProjectSetupError as e:
                 log_setup_failure(

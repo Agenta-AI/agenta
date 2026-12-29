@@ -15,7 +15,11 @@ from oss.src.core.account_choices.claims import run_account
 from oss.src.core.account_choices.items import run_person_id
 from oss.src.core.gateway.connections.dtos import entity_for
 from oss.src.core.gateway.providers.composio.errors import composio_log_reason
-from oss.src.core.gateway.scope import ProviderScope, organization_of
+from oss.src.core.gateway.scope import (
+    RECONNECT_MESSAGE,
+    ProviderScope,
+    organization_of,
+)
 from oss.src.core.secrets.dtos import SecretOwner
 from oss.src.core.gateway.catalog.service import CatalogService
 from oss.src.core.gateway.connections.service import ConnectionsService
@@ -162,7 +166,7 @@ def _usable(
         raise ConnectionInactiveError(connection_id=label)
     if not connection.is_valid:
         detail = (
-            "This app must be connected again. Open the integration and choose Reconnect."
+            RECONNECT_MESSAGE
             if connection.needs_reconnect
             else "Please refresh the connection."
         )

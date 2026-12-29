@@ -23,6 +23,7 @@ from typing import (
     Optional,
     Sequence,
     Tuple,
+    Type,
 )
 from uuid import UUID
 
@@ -30,7 +31,11 @@ import httpx
 
 from oss.src.core.gateway.providers.composio.client import composio_http_client
 from oss.src.core.gateway.providers.composio.errors import composio_log_reason
-from oss.src.core.gateway.scope import ProviderScope, ProviderScopeRefused
+from oss.src.core.gateway.scope import (
+    ProviderReconnectRequired,
+    ProviderScope,
+    ProviderScopeRefused,
+)
 from oss.src.core.secrets.enums import SecretKind
 from oss.src.core.secrets.types import SecretsError
 from oss.src.utils.logging import get_module_logger
@@ -272,6 +277,7 @@ class ComposioProjects:
                 self._refuse(
                     organization_id=organization_id,
                     reason="the connection was made in the shared project; it must be connected again",
+                    error=ProviderReconnectRequired,
                 )
 
         project = await self.project(organization_id=organization_id)
@@ -341,6 +347,7 @@ class ComposioProjects:
         reason: str,
         other_organization_id: Optional[UUID] = None,
         provider_project_id: Optional[str] = None,
+        error: Type[ProviderScopeRefused] = ProviderScopeRefused,
     ) -> None:
         log.warning(
             "[composio.scope] call refused",
@@ -351,7 +358,7 @@ class ComposioProjects:
             provider_project_id=provider_project_id,
             reason=reason,
         )
-        raise ProviderScopeRefused(reason)
+        raise error(reason)
 
     # ------------------------------------------------------------------
     # Keys

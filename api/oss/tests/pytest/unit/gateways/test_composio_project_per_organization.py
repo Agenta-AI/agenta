@@ -25,6 +25,7 @@ from oss.src.core.gateway.providers.composio.projects import (
 from oss.src.core.gateway.scope import (
     PROVIDER_PROJECT_ID_KEY,
     ProviderScope,
+    ProviderReconnectRequired,
     ProviderScopeRefused,
 )
 from oss.src.core.tools.dtos import ToolExecutionRequest
@@ -394,7 +395,7 @@ async def test_a_shared_connection_with_an_account_is_refused_when_per_organizat
     )
     fake.requests.clear()
 
-    with pytest.raises(ProviderScopeRefused) as raised:
+    with pytest.raises(ProviderReconnectRequired) as raised:
         await _tools(fake, projects).execute(
             request=_execute_request(user_id=str(PROJECT_A), account="ca_old"),
             scope=ProviderScope.for_connection(
@@ -1262,11 +1263,27 @@ async def test_a_project_creation_answer_that_is_not_a_project_stores_nothing(an
 
 @pytest.mark.parametrize("router_module", ["tools", "triggers"])
 @pytest.mark.parametrize(
-    "error, status",
-    [(ProviderScopeRefused("x"), 403), (ComposioProjectSetupError("x"), 503)],
+    "error, status, detail",
+    [
+        (
+            ProviderScopeRefused("x"),
+            403,
+            "The request was refused for this organization.",
+        ),
+        (
+            ProviderReconnectRequired("x"),
+            403,
+            "This app must be connected again. Open the integration and choose Reconnect.",
+        ),
+        (
+            ComposioProjectSetupError("x"),
+            503,
+            "Integrations are not available right now. Try again later.",
+        ),
+    ],
 )
 async def test_routes_answer_a_refusal_and_a_setup_failure(
-    router_module, error, status
+    router_module, error, status, detail
 ):
     import importlib
 
@@ -1281,6 +1298,7 @@ async def test_routes_answer_a_refusal_and_a_setup_failure(
     with pytest.raises(HTTPException) as raised:
         await route()
     assert raised.value.status_code == status
+    assert raised.value.detail == detail
 
 
 @pytest.mark.parametrize(

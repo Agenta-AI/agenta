@@ -44,7 +44,7 @@ Alternative: a separate table. It cannot be returned by a vault reader, but it a
 
 ## Making a project
 
-`ComposioOrganizationClient` is the only holder of `COMPOSIO_ORG_API_KEY` and makes one call: create a project with its key, over HTTPS only and without following redirects. The project name is `agenta-<organization id>`. If the name is taken, the API refuses and logs an error for the operator. It never takes over an existing project, because another deployment may own it.
+`ComposioOrganizationClient` is the only holder of `COMPOSIO_ORG_API_KEY` and makes one call: create a project with its key, over HTTPS only and without following redirects. The project name is `agenta-<organization id>`. If the name is taken, the API refuses and logs an error for the operator. It never takes over an existing project, because another deployment may own it. The same happens when a creation was interrupted after Composio made the project: watch the API logs for "a Composio project with this name exists already", check that no other deployment owns the project, and then delete it at Composio.
 
 ## Swapping old connections
 
