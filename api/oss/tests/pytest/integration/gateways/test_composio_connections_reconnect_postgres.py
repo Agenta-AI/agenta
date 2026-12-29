@@ -29,7 +29,12 @@ from oss.src.dbs.postgres.triggers.dao import TriggersDAO
 from oss.tests.pytest.utils.principals import any_principal
 
 
-pytestmark = pytest.mark.integration
+# The mark updates every shared connection in the database, so these tests must not run
+# next to each other: one worker runs the whole file.
+pytestmark = [
+    pytest.mark.integration,
+    pytest.mark.xdist_group("composio_connections_reconnect_postgres"),
+]
 
 
 @pytest.fixture
