@@ -20,6 +20,7 @@ from oss.src.core.secrets.redaction import redact_secret_response
 from oss.src.core.secrets.services import VaultService
 from oss.tests.pytest.utils.organization_secrets import (
     load_effective_from_list,
+    open_plain_effective,
     owner_scope,
 )
 
@@ -37,6 +38,7 @@ class _FakeSecretsDAO:
     """In-memory DAO, same shape as `unit/secrets/test_write_only.py`'s."""
 
     load_effective = load_effective_from_list
+    open_effective = open_plain_effective
 
     def __init__(self):
         self.records: dict = {}

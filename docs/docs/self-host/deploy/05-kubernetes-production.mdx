@@ -549,6 +549,68 @@ list, also the keys that the two `...SecretRef` settings name, and the connectio
 holds. Your own `env`, `extraEnv` and `envFrom` entries are rendered as you wrote them. Move your
 keys to the lists, then remove the setting.
 
+## Give each workload its own service account {#service-account-per-workload}
+
+By default every pod of the release runs as one shared Kubernetes service account. A cloud right that
+you bind to that account, such as an IAM role, reaches every workload. To give a right to some
+workloads only, give each workload its own service account.
+
+The setting is off by default. A cloud provider binds a right to the name of the service account, so a
+right that you bound to the shared account does not follow a workload to its new account.
+
+1. Bind your cloud rights to the new names, for the workloads that need them. Each name is the shared
+   name followed by the component:
+
+   | Values key | Account, when the shared one is `agenta` |
+   | --- | --- |
+   | `api` | `agenta-api` |
+   | `workerStreams` | `agenta-worker-streams` |
+   | `workerQueues` | `agenta-worker-queues` |
+   | `alembic` (the migration job) | `agenta-alembic` |
+   | `cron` | `agenta-cron` |
+   | `services` | `agenta-services` |
+   | `agentRunner` | `agenta-runner` |
+   | `webMobile` | `agenta-web-mobile` |
+   | `supertokens` | `agenta-supertokens` |
+   | `redisVolatile` | `agenta-redis-volatile` |
+   | `redisDurable` | `agenta-redis-durable` |
+   | `seaweedfs` | `agenta-seaweedfs` |
+
+2. Turn the setting on. If your cloud provider reads an annotation on the service account, set it on
+   each workload that needs the right. The annotations in `serviceAccount.annotations` stay on the
+   shared account only.
+
+   ```yaml
+   serviceAccount:
+     perWorkload: true
+     workloads:
+       api:
+         annotations:
+           eks.amazonaws.com/role-arn: arn:aws:iam::111122223333:role/agenta-api
+   ```
+
+   If you set `serviceAccount.create: false`, the chart creates no service account. Create all the
+   accounts above yourself first, with their annotations, and leave `workloads` out.
+
+3. Run `helm upgrade`. It replaces every pod once, also the bundled Redis and SeaweedFS pods, so plan
+   for a short gap there. Do not create the accounts by hand when the chart manages them: Helm refuses
+   to take over an object that it did not create.
+
+4. Check the account of each pod:
+
+   ```bash
+   kubectl -n agenta get pods \
+     -o custom-columns=POD:.metadata.name,ACCOUNT:.spec.serviceAccountName
+   ```
+
+5. Remove the cloud rights of the shared account when no pod runs as it any more. Keep them as long as
+   you may want to go back to a release without the setting.
+
+The shared account stays in the release, because the old pods use it during the upgrade and a rollback
+needs it. The chart creates the account of the migration job before the job runs, on an install and on
+every upgrade. Helm creates that account again each time, so changes that you make to it by hand are
+lost.
+
 ## Settings that are required on Google Kubernetes Engine
 
 These are not optional on GKE. Without them the Ingress never gets an address.

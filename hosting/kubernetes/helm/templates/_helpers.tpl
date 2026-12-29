@@ -333,6 +333,42 @@ false
 {{- end }}
 {{- end }}
 
+{{/* "true" when each workload runs as its own ServiceAccount, else empty. */}}
+{{- define "agenta.serviceAccount.perWorkload" -}}
+{{- if eq (toString (default dict .Values.serviceAccount).perWorkload) "true" -}}true{{- end -}}
+{{- end -}}
+
+{{/* ================================================================
+   ServiceAccount name of one workload: the shared name, or with
+   serviceAccount.perWorkload the shared name plus the component.
+
+   Pass a dict with "ctx" (the root context) and "component" (the
+   app.kubernetes.io/component label of the workload).
+   ================================================================ */}}
+{{- define "agenta.workloadServiceAccountName" -}}
+{{- include "agenta.serviceAccountName" .ctx -}}
+{{- if include "agenta.serviceAccount.perWorkload" .ctx -}}-{{ .component }}{{- end -}}
+{{- end -}}
+
+{{/* ================================================================
+   The workloads that serviceAccount.perWorkload covers: the key under
+   serviceAccount.workloads, and the component label.
+   ================================================================ */}}
+{{- define "agenta.serviceAccount.workloads" -}}
+agentRunner: runner
+alembic: alembic
+api: api
+cron: cron
+redisDurable: redis-durable
+redisVolatile: redis-volatile
+seaweedfs: seaweedfs
+services: services
+supertokens: supertokens
+webMobile: web-mobile
+workerQueues: worker-queues
+workerStreams: worker-streams
+{{- end -}}
+
 {{/* ================================================================
    Agenta edition
    ================================================================ */}}
@@ -1786,6 +1822,17 @@ failureThreshold: 3
 {{- if $unsandboxedCode }}
 - name: AGENTA_UNSANDBOXED_CODE_ALLOWED
   value: {{ $unsandboxedCode | quote }}
+{{- end }}
+{{- /* The master key of the stored secrets. In commonEnv, because the API, the workers and the
+     migration job must agree on it: one that has another value refuses to start or cannot open
+     the secrets. */}}
+{{- with $agenta.secretsKmsKeyName }}
+- name: AGENTA_SECRETS_KMS_KEY_NAME
+  value: {{ . | quote }}
+{{- end }}
+{{- if $agenta.secretsLocalKeyAllowed }}
+- name: AGENTA_SECRETS_LOCAL_KEY_ALLOWED
+  value: "true"
 {{- end }}
 {{- /* agenta.insecureEgressAllowed — the outbound address guard override. See
      the agenta.insecureEgressAllowed helper above; the runner renders the same value. */}}

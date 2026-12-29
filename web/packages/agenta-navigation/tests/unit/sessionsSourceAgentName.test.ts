@@ -14,6 +14,8 @@ vi.mock("@agenta/entities/session", () => ({
     querySessionsFlatPage: vi.fn(async () => ({count: 0, sessions: [], windowing: {}})),
     queryInteractions: vi.fn(async () => []),
     livenessPollInterval: () => false,
+    MAX_SESSION_IDS_PER_QUERY: 500,
+    SESSION_IDLE_POLL_MS: 60_000,
 }))
 
 /** What the artifact query has answered so far, by workflow id. */

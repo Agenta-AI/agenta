@@ -36,7 +36,7 @@ echo "127.0.0.1 agenta.example.com" | sudo tee -a /etc/hosts
 sudo kubectl -n traefik port-forward svc/traefik 80:80 &
 ```
 
-Then set `agenta.webUrl: http://agenta.example.com` (and matching `apiUrl`/`servicesUrl`) in your values file. See [Path Prefix Stripping](#path-prefix-stripping) for the StripPrefix middleware Traefik needs.
+Then set `agenta.webUrl: http://agenta.example.com` (and matching `apiUrl`/`servicesUrl`) in your values file. Traefik needs no path rewrite (see [Path Handling](#path-prefix-stripping)).
 :::
 
 ## Quick Start
@@ -469,6 +469,12 @@ The bundled PostgreSQL init scripts run only when the database volume is first c
 | `postgresql.enabled` | Enable bundled PostgreSQL | `true` |
 | `postgresql.auth.username` | Database user | `agenta` |
 | `postgresql.primary.persistence.size` | PVC size | `10Gi` |
+| `postgresql.primary.resourcesPreset` | CPU and memory of the database. `small` requests 500m CPU and 512Mi of memory, and limits at 750m and 768Mi | `small` |
+| `postgresql.primary.resources` | Your own requests and limits. They replace the preset | `{}` |
+
+The default fits a small install. For a larger one, set `postgresql.primary.resources`. When the
+database needs more memory than its limit, Kubernetes stops it (`OOMKilled`) and starts it again, and
+requests fail in the meantime.
 
 Set the password only once, under `postgres.password`. The chart writes it to a Secret named
 `<release>-pgauth` and points the Bitnami subchart at that Secret. `postgresql.auth.password` is
@@ -541,7 +547,9 @@ release's own ServiceAccount is applied, and Kubernetes refuses a pod that names
 which does not exist. The migration reaches PostgreSQL only, so on that one install its pod takes
 the namespace's default ServiceAccount and mounts no token. Every later upgrade names the
 ServiceAccount again. If a cluster policy requires a named ServiceAccount, create one yourself and
-set `serviceAccount.create: false` with `serviceAccount.name`.
+set `serviceAccount.create: false` with `serviceAccount.name`, or
+[give each workload its own service account](/self-host/deploy/kubernetes-production#service-account-per-workload).
+With that setting, the Job has a named account on the first install too.
 
 ### Set Up Ingress and TLS {#set-up-ingress-and-tls}
 
@@ -619,8 +627,8 @@ You therefore do **not** need path rewriting in your ingress controller. This is
 work behind a managed load balancer such as the GKE Ingress, which cannot rewrite a path.
 
 An ingress controller that strips the prefix also works. After the strip the request arrives with no
-prefix, which both backends route as well. The two examples below are both valid configurations,
-not requirements.
+prefix, which both backends route as well. If you already use a Traefik `StripPrefix` Middleware for
+one or both prefixes, you can keep it.
 
 To publish the services backend under a different prefix, change three values together. The
 variable alone is not enough: the Ingress still routes `/services`, and the derived
@@ -640,26 +648,12 @@ services:
 
 Set `AGENTA_SERVICES_PATH_PREFIX` to an empty string to turn the strip off.
 
-**Traefik**: Use a `StripPrefix` Middleware via `extraObjects`:
+**Traefik**: Set the class. The default paths need no rewrite:
 
 ```yaml
 ingress:
   className: "traefik"
   host: "agenta.example.com"
-  annotations:
-    traefik.ingress.kubernetes.io/router.middlewares: agenta-strip-prefixes@kubernetescrd
-
-extraObjects:
-  - apiVersion: traefik.io/v1alpha1
-    kind: Middleware
-    metadata:
-      name: strip-prefixes
-      namespace: "{{ .Release.Namespace }}"
-    spec:
-      stripPrefix:
-        prefixes:
-          - /api
-          - /services
 ```
 
 **NGINX Ingress Controller**: Set the class. The default paths need no rewrite:
@@ -897,6 +891,10 @@ This does not delete PersistentVolumeClaims. To fully remove data, delete the PV
 ```bash
 kubectl -n agenta delete pvc -l app.kubernetes.io/instance=agenta
 ```
+If you used `serviceAccount.perWorkload`, the service accounts of the workloads stay too:
+```bash
+kubectl -n agenta delete serviceaccount -l app.kubernetes.io/instance=agenta
+```
 :::
 
 ## Troubleshooting
@@ -995,8 +993,8 @@ Route all three through a single public origin using path-based routing:
 
 ```
 https://agenta.example.com            -> web app (redirects to /m)
-https://agenta.example.com/api        -> API (with prefix stripping)
-https://agenta.example.com/services   -> services (with prefix stripping)
+https://agenta.example.com/api        -> API
+https://agenta.example.com/services   -> services
 ```
 
 You can do this with the built-in Ingress resource or with an external reverse proxy (Traefik, NGINX, Caddy, etc.).

@@ -110,7 +110,7 @@ function Shell({ tab, actions, children }) {
       <div className="hx-set">
         <div className="hx-sethd">
           <div className="row g8">
-            <h1>{label(tab)}</h1>
+            <h2>{label(tab)}</h2>
             <span className="grow" />
             {actions}
           </div>

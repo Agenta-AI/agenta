@@ -87,6 +87,14 @@
           "type": "boolean",
           "description": "False by default. True makes the install strict: the chart renders AGENTA_UNSANDBOXED_CODE_ALLOWED=false into the API, services, workers, cron, alembic and runner containers and refuses agenta.unsandboxedCodeAllowed: true. The services container and the runner then refuse to start with a code runner or a provider that runs user code outside a sandbox. Agenta Cloud sets it."
         },
+        "secretsKmsKeyName": {
+          "type": "string",
+          "description": "AGENTA_SECRETS_KMS_KEY_NAME. The Google Cloud KMS key that wraps the data keys of the stored secrets, as projects/<project>/locations/<location>/keyRings/<ring>/cryptoKeys/<key>. Unset by default: a key derived from AGENTA_CRYPT_KEY does it. Rendered into the API, workers, cron and alembic containers."
+        },
+        "secretsLocalKeyAllowed": {
+          "type": "boolean",
+          "description": "AGENTA_SECRETS_LOCAL_KEY_ALLOWED. False by default. True only while stored secrets move to or from KMS: secrets that depend on AGENTA_CRYPT_KEY are then accepted next to KMS. Rendered into the API, workers, cron and alembic containers."
+        },
         "runCredential": {
           "type": "object",
           "additionalProperties": false,
@@ -1456,6 +1464,53 @@
           "additionalProperties": {
             "type": "string"
           }
+        },
+        "perWorkload": {
+          "type": "boolean",
+          "description": "False by default: every workload runs as the one shared ServiceAccount. True gives each workload its own, named <shared name>-<component>, for example agenta-api."
+        },
+        "workloads": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Settings of the ServiceAccount of one workload. Needs perWorkload: true and create not false.",
+          "properties": {
+            "agentRunner": {
+              "$ref": "#/$defs/workloadServiceAccount"
+            },
+            "alembic": {
+              "$ref": "#/$defs/workloadServiceAccount"
+            },
+            "api": {
+              "$ref": "#/$defs/workloadServiceAccount"
+            },
+            "cron": {
+              "$ref": "#/$defs/workloadServiceAccount"
+            },
+            "redisDurable": {
+              "$ref": "#/$defs/workloadServiceAccount"
+            },
+            "redisVolatile": {
+              "$ref": "#/$defs/workloadServiceAccount"
+            },
+            "seaweedfs": {
+              "$ref": "#/$defs/workloadServiceAccount"
+            },
+            "services": {
+              "$ref": "#/$defs/workloadServiceAccount"
+            },
+            "supertokens": {
+              "$ref": "#/$defs/workloadServiceAccount"
+            },
+            "webMobile": {
+              "$ref": "#/$defs/workloadServiceAccount"
+            },
+            "workerQueues": {
+              "$ref": "#/$defs/workloadServiceAccount"
+            },
+            "workerStreams": {
+              "$ref": "#/$defs/workloadServiceAccount"
+            }
+          }
         }
       }
     },
@@ -1794,6 +1849,18 @@
     }
   },
   "$defs": {
+    "workloadServiceAccount": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "annotations": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      }
+    },
     "secretAccessKeyList": {
       "type": ["array", "null"],
       "description": "Platform Secret key names. \"secrets.oauth\" and \"secrets.llmProviders\" stand for all keys of those maps.",

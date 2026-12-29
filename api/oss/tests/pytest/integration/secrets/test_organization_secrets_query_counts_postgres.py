@@ -9,13 +9,16 @@ failing. Every statement and every Redis command is counted, lock and fill inclu
 
 `BEFORE` holds the counts of `origin/main` e90fcbed85 measured with the same harness
 (private evidence `~/agenta-m5-qa/before/query-counts.json`, OSS and EE equal). Every
-existing row must stay at or below it. A failing count is a latency blocker: fix the
+existing row must stay at or below it, for an organization that has a data key. A value in
+the old format needs one more statement each time Postgres decrypts it (`OLD_FORMAT_EXTRA`),
+until the organization's secrets move to the new format. A warm read costs the same in both. A failing count is a latency blocker: fix the
 path, never loosen the test.
 
 Needs a reachable Redis (`REDIS_URI_VOLATILE`); the stack's Redis is not published, so run
 with a throwaway one (see `api/AGENTS.md`).
 """
 
+import os
 from contextlib import asynccontextmanager, contextmanager
 from typing import Dict, List
 from uuid import uuid4
@@ -37,12 +40,14 @@ from oss.src.core.gateways.policy.dtos import (
 )
 from oss.src.core.gateways.policy.resolution import SecretsResolver
 from oss.src.core.gateways.policy.service import GatewayPolicyService
+from oss.src.core.secrets.data_keys import get_data_key_ring
 from oss.src.core.secrets.dtos import CreateSecretDTO, UpdateSecretDTO
 from oss.src.core.secrets.enums import SecretOwnerKind
 from oss.src.core.secrets.limits import NoProjectLimits
 from oss.src.core.secrets.services import VaultService
 from oss.src.dbs.postgres.gateways.llms.dao import LLMEndpointsDAO
 from oss.src.dbs.postgres.secrets.dao import SecretsDAO
+from oss.src.dbs.postgres.secrets.dbes import SecretDataKeyDBE
 from oss.src.dbs.postgres.shared.engine import get_transactions_engine
 from oss.src.dbs.redis.shared.engine import get_cache_engine
 from oss.src.utils.env import env
@@ -95,6 +100,19 @@ AFTER = {
     "M1": (0, 1),  # MCP endpoint list (available_provider_keys)
     "M2": (0, 1),  # MCP relay, standard
     "M3": (1, 0),  # MCP relay, bound secret
+}
+
+# What the old format adds per row, next to one statement for each entry fill: the row reads
+# that do not go through the entry. The first query reads the stored bytes, and a second one
+# decrypts the values in the old format, so `AGENTA_CRYPT_KEY` reaches Postgres only when a
+# value needs it.
+OLD_FORMAT_EXTRA = {"B": 1, "D": 1, "M3": 1}
+
+# Statements of a project write, per stored format. Each write finds the organization's data
+# key first. In the new format it also locks the data key.
+WRITES = {
+    "old": {"P1": 6, "P2": 2, "P3": 5},
+    "new": {"P1": 7, "P2": 3, "P3": 5},
 }
 
 # origin/main e90fcbed85, same harness, OSS == EE.
@@ -281,10 +299,17 @@ ORG_SCOPE = SecretOwnerKind.ORGANIZATION
 NOT_FOUND = {"E2", "I3"}
 
 
-def _expected(row: str, mode: str):
+def _old_format_extra(row: str, mode: str, stored: str) -> int:
+    if stored == "new":
+        return 0
+    return OLD_FORMAT_EXTRA.get(row, 0) + AFTER[row][1] * ENTRY[mode][0]
+
+
+def _expected(row: str, mode: str, stored: str):
     other, reads = AFTER[row]
     statements, redis = ENTRY[mode]
-    return other + reads * statements, reads * redis
+    extra = _old_format_extra(row, mode, stored)
+    return other + reads * statements + extra, reads * redis
 
 
 @pytest.fixture(autouse=True)
@@ -369,11 +394,38 @@ def _custom(name: str, slug=None) -> CreateSecretDTO:
     return CreateSecretDTO.model_validate(body)
 
 
+async def _add_data_key(organization_id) -> None:
+    """A data key under the local master key, as an install without Google Cloud KMS has."""
+    local = await get_data_key_ring()._local_master_key()
+    data_key_id = uuid4()
+    wrapped_key = await local.wrap(
+        key=os.urandom(32), organization_id=organization_id, data_key_id=data_key_id
+    )
+    async with get_transactions_engine().session() as session:
+        session.add(
+            SecretDataKeyDBE(
+                id=data_key_id,
+                organization_id=organization_id,
+                wrapped_key=wrapped_key,
+                master_key_name=local.name,
+            )
+        )
+        await session.commit()
+
+
+@pytest.fixture(params=["old", "new"])
+def stored(request) -> str:
+    """The stored format of the organization's secrets."""
+    return request.param
+
+
 @pytest.fixture
-async def world(redis_reachable):
+async def world(redis_reachable, stored):
     seeded = await seed_organization(
         members={"owner": "owner"}, projects_per_workspace=2
     )
+    if stored == "new":
+        await _add_data_key(seeded.organization_id)
     vault, llm_resolver, mcp_resolver, llm = _build()
     p1, p2 = seeded.project_ids
     org = seeded.organization_id
@@ -568,7 +620,7 @@ async def _measure_once(call, mode, project_ids, user, monkeypatch):
 @pytest.mark.parametrize("mode", MODES)
 @pytest.mark.parametrize("row", list(AFTER))
 async def test_existing_and_new_paths_cost_no_more_than_before(
-    row, mode, world, monkeypatch
+    row, mode, stored, world, monkeypatch
 ):
     call, project_ids = _rows(world)[row]
     statements, redis_calls, _, outcome = await _measure(
@@ -577,15 +629,16 @@ async def test_existing_and_new_paths_cost_no_more_than_before(
     redis = len(redis_calls)
     # Every row answers as intended; any other error fails the test.
     assert outcome == ("not_found" if row in NOT_FOUND else "ok"), (row, mode)
-    assert (statements, redis) == _expected(row, mode), (row, mode)
+    assert (statements, redis) == _expected(row, mode, stored), (row, mode)
     if row in NEW_PATHS or row in UNNAMED_RESOLVE_PATHS:
         return  # pinned exactly above; see NEW_PATHS and UNNAMED_RESOLVE_PATHS
     before = BEFORE[row][mode]
-    assert statements <= before[0] and redis <= before[1], (row, mode, before)
+    allowed = before[0] + _old_format_extra(row, mode, stored)
+    assert statements <= allowed and redis <= before[1], (row, mode, before)
 
 
 @pytest.mark.parametrize("mode", MODES)
-async def test_project_writes_keep_their_statements(mode, world, monkeypatch):
+async def test_project_writes_keep_their_statements(mode, stored, world, monkeypatch):
     vault, p2 = world["vault"], world["p2"]
     counter: List[int] = [0]
 
@@ -627,11 +680,11 @@ async def test_project_writes_keep_their_statements(mode, world, monkeypatch):
         commands = [redis_call.command.upper() for redis_call in redis_calls]
         assert outcome == "ok", (row, mode)
         before = BEFORE[row][mode]
-        # The same statements as before M5, exactly. The Redis side of a write is the
+        # The statements of `WRITES`, exactly. The Redis side of a write is the
         # project-wide invalidation, as before: SCAN, and a DEL when the SCAN found
         # entries. Both depend on the keyspace, not on M5: a SCAN takes one call per
         # cursor page, so a Redis filled by parallel tests needs more pages.
-        assert statements == before[0], (
+        assert statements == WRITES[stored][row], (
             row,
             mode,
             statements,
@@ -644,16 +697,15 @@ async def test_project_writes_keep_their_statements(mode, world, monkeypatch):
         else:
             assert commands == [], (row, mode, commands, before)
         if row == "P2":
-            assert len(sql) == 1 and sql[0].lstrip().upper().startswith(
-                "INSERT INTO SECRETS"
-            )
+            assert sql[-1].lstrip().upper().startswith("INSERT INTO SECRETS")
 
 
 async def test_organization_routes_cost_one_decision_and_their_own_statements(
-    world, monkeypatch
+    world, stored, monkeypatch
 ):
     """Row O (new path): a write adds one statement (the organization's project list)
-    and one batched DEL after the commit; a list is one statement."""
+    and one batched DEL after the commit; a list is one statement, and one more that
+    decrypts values in the old format."""
     vault = world["vault"]
     org = world["s1"].organization_id
     monkeypatch.setattr(env.agenta.api.caching, "enabled", True)
@@ -661,7 +713,7 @@ async def test_organization_routes_cost_one_decision_and_their_own_statements(
     with count_statements(get_transactions_engine()) as statements:
         with count_redis_calls() as calls:
             await vault.list_organization_secrets(organization_id=org)
-    assert len(statements) == 1 and len(calls) == 0
+    assert len(statements) == (2 if stored == "old" else 1) and len(calls) == 0
     with count_statements(get_transactions_engine()) as statements:
         with count_redis_calls() as calls:
             await vault.create_organization_secret(
@@ -671,6 +723,6 @@ async def test_organization_routes_cost_one_decision_and_their_own_statements(
                 ),
                 user_id=world["user"],
             )
-    # insert + project list
-    assert len(statements) == 2, statements
+    # the data key + its lock in the new format + insert + project list
+    assert len(statements) == (3 if stored == "old" else 4), statements
     assert [c.command for c in calls] == ["DEL"]

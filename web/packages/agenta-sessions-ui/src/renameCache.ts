@@ -1,9 +1,12 @@
+import {PINNED_SUBTREE_QUERY_KEY} from "@agenta/sessions/tree"
+
 /** Cached lists that carry a session NAME. `internal-reconciliation` is included though it renders
  * nowhere: the chat panel folds it into its tab cache and prefers the remote title, so an unpatched
  * refetch reverts the rename. `sessions-page` is out (it holds gates a rename cannot change). */
 export const NAMED_SESSION_QUERY_KEYS = [
     "sidebar-sessions",
     "sidebar-sessions-pinned",
+    PINNED_SUBTREE_QUERY_KEY,
     "session-list",
     "internal-reconciliation",
     // One session, not a list — `/m` feeds the browser title from it.

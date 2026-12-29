@@ -220,6 +220,8 @@ export interface IntegrationPermissionListProps {
      * in the same style. Absent, no account block shows.
      */
     account?: ReactNode
+    /** Said above everything else, for example that the account must sign in again. */
+    banner?: ReactNode
 }
 
 /** The Composio five, in the shape a source supplies its own presets in. */
@@ -844,18 +846,16 @@ export function IntegrationTitle({
             // work"): the key and the connection slug are internal ids.
             title={integrationRowLabel(displayName, target.account)}
             status={
-                notConnected || missing ? (
+                attention ? (
+                    <Badge variant="warning" className="shrink-0">
+                        {attention}
+                    </Badge>
+                ) : notConnected || missing ? (
                     // The kit's neutral tone, no restyle (KIT-01).
                     <Badge variant="default" className="shrink-0">
                         {tCommon("common.notConnected")}
                     </Badge>
-                ) : attention !== undefined ? (
-                    attention ? (
-                        <Badge variant="warning" className="shrink-0">
-                            {attention}
-                        </Badge>
-                    ) : null
-                ) : connection && !healthy ? (
+                ) : attention === null ? null : connection && !healthy ? (
                     <span className="shrink-0 text-meta font-normal">
                         <ConnectionStatusBadge connection={connection} />
                     </span>

@@ -71,12 +71,12 @@ const categories = [
         class="ag-pad"
         style="background:var(--bi-sec-0);padding:64px 64px 24px;"
       >
-        <span style="display:block;font:var(--text-caption);letter-spacing:0.06em;text-transform:uppercase;color:var(--bi-label);margin-bottom:24px;">
+        <h2 style="margin:0 0 24px;font:var(--text-caption);letter-spacing:0.06em;text-transform:uppercase;color:var(--bi-label);">
           Featured blog post
-        </span>
+        </h2>
         <div class="ag-featrow" style="display:flex;gap:28px;">
           <div style="flex:1;min-width:0;display:flex;">
-            <PostCard post={primary} variant="featured" />
+            <PostCard post={primary} variant="featured" priority />
           </div>
           {secondary.length > 0 && (
             <div

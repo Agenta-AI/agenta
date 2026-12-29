@@ -86,6 +86,20 @@ agenta:
   # renders: a runner behind agentRunner.externalUrl needs the same variable
   # set to false in its own environment.
   sandboxRequired: false
+
+  # A Google Cloud KMS key that wraps the data keys of the stored secrets, as
+  # projects/<project>/locations/<location>/keyRings/<ring>/cryptoKeys/<key>
+  # (AGENTA_SECRETS_KMS_KEY_NAME). Unset, a key derived from AGENTA_CRYPT_KEY does it.
+  # The identities of the API, the workers and the alembic job need the right to encrypt
+  # and decrypt with the key.
+  # secretsKmsKeyName: ""
+  # True only while stored secrets move to or from KMS
+  # (AGENTA_SECRETS_LOCAL_KEY_ALLOWED): secrets that depend on AGENTA_CRYPT_KEY are then
+  # accepted next to KMS. Without it, an install that has such secrets refuses to start
+  # with secretsKmsKeyName set. Both are rendered into the API, workers, cron and alembic
+  # containers.
+  # secretsLocalKeyAllowed: false
+
   # Sign-up and sign-in rate limits across the deployment, and the run credential
   # deadline. The values below are the API's own defaults. They are commented out on
   # purpose: the chart writes a key as an explicit env entry only when you set it, and
@@ -277,6 +291,12 @@ releases:
 #    and the Agenta connection URIs expect
 #  - primary.persistence.size: pinned so the Bitnami default never
 #    floats (volumeClaimTemplates is immutable on a StatefulSet)
+#  - primary.resourcesPreset: the Bitnami default, `nano`, stops the server at
+#    192Mi. PostgreSQL holds 128MB of shared_buffers plus several MB per
+#    connection, so a small install runs out of memory. `small` requests 500m
+#    CPU and 512Mi, and limits at 750m and 768Mi. Keep the default here a
+#    preset: a default in `primary.resources` would override a preset that the
+#    operator sets, and would merge with a partial `resources` block.
 #  - primary.initdb.scriptsConfigMap: points Bitnami at the chart-
 #    managed initdb ConfigMap that creates agenta_{core,tracing,supertokens}.
 #    The single-quoted tpl expression is rendered by the Bitnami subchart
@@ -302,6 +322,7 @@ postgresql:
   auth:
     username: "agenta"
   primary:
+    resourcesPreset: "small"
     initdb:
       scriptsConfigMap: '{{ printf "%s-postgresql-initdb" .Release.Name }}'
     persistence:
@@ -704,6 +725,34 @@ redisDurable:
 #
 # The chart creates the spare capacity PriorityClass, which is a cluster-wide
 # object, so the account that runs helm needs permission to create one.
+# ================================================================== #
+
+# ================================================================== #
+# serviceAccount: the Kubernetes identity of the pods
+#
+# By default every workload runs as one shared ServiceAccount. A cloud right
+# that you bind to it, such as an IAM role, then reaches every workload.
+#
+# perWorkload: true gives each workload a ServiceAccount of its own, named
+# <shared name>-<component>, for example agenta-api or agenta-worker-streams.
+# It is off by default because a cloud provider binds a right to the
+# ServiceAccount name: with new names, a right bound to the shared one stops
+# working. Bind the rights to the new names first, then turn it on.
+#
+# With create: false you create the ServiceAccounts yourself, under these same
+# names, before you turn perWorkload on.
+#
+# serviceAccount:
+#   create: true
+#   name: ""               # default: the full release name
+#   annotations: {}        # on the shared ServiceAccount only
+#   automountServiceAccountToken: false
+#   perWorkload: false
+#   workloads:             # needs perWorkload: true and create: true
+#     api:                 # also agentRunner, alembic, cron, redisDurable,
+#                          # redisVolatile, seaweedfs, services, supertokens,
+#                          # webMobile, workerQueues, workerStreams
+#       annotations: {}
 # ================================================================== #
 
 # ================================================================== #

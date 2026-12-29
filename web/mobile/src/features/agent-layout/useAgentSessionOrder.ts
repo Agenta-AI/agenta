@@ -30,6 +30,7 @@ export const sessionMenuListArgs = (
     agentId: agentId ?? undefined,
     limit: 20,
     withPinned: true,
+    withPinnedChildren: childSessions,
 })
 
 /** A failed session-list request of this agent that a mounted list reads now. */
@@ -69,14 +70,16 @@ export const useAgentSessionOrder = (agentId: string | null, sessionId: string |
     usePublishRenderedSessionTabs(sessionTabScope(agentId), ids)
 
     const cache = queryClient.getQueryCache()
-    const failed = useSyncExternalStore(
+    const listFailed = useSyncExternalStore(
         (notify) => cache.subscribe(notify),
         () => cache.findAll({predicate: failedListOf(agentId)}).length > 0,
         () => false,
     )
-    const retry = useCallback(
-        () => void queryClient.refetchQueries({predicate: failedListOf(agentId)}),
-        [queryClient, agentId],
-    )
-    return {failed, retry}
+    // The read below the pins, as this menu observes it: off with child sessions hidden.
+    const {treeFailed, retryTree} = list
+    const retry = useCallback(() => {
+        void queryClient.refetchQueries({predicate: failedListOf(agentId)})
+        if (treeFailed) void retryTree()
+    }, [queryClient, agentId, treeFailed, retryTree])
+    return {failed: listFailed || treeFailed, retry}
 }

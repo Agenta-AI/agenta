@@ -114,8 +114,6 @@ describe("mdPath", () => {
   });
 
   it("strips a trailing slash first", () => {
-    // The live sitemap advertises the slash form, and a Cloudflare Transform
-    // Rule may re-add it for /authors/<slug>/.
     expect(mdPath("/authors/mahmoud-mabrouk/")).toBe(
       "/authors/mahmoud-mabrouk.md",
     );

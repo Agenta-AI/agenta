@@ -68,6 +68,10 @@ From this release, three kinds of calls connect directly and never use that prox
 
 You no longer need to list these three addresses in `NO_PROXY`. Calls to every other address, such as a model provider or Daytona, still use your proxy.
 
+:::warning Keep SuperTokens in `NO_PROXY`
+The calls from the API to SuperTokens still use your proxy. If the proxy cannot reach SuperTokens, nobody can sign in: the API answers sign-in requests with status `500`. Keep the host name of SuperTokens in `NO_PROXY` on the API: `supertokens` with Docker Compose, `<fullname>-supertokens` with Helm (`agenta-supertokens` for the release `agenta`).
+:::
+
 If a container can reach one of the three addresses only through the proxy, the calls to that address fail after the upgrade:
 
 - **The runner,** for example one outside the cluster that you set with `agentRunner.externalUrl`. Give the containers a direct route to it before you upgrade.
@@ -104,6 +108,20 @@ webMobile:
 
 Do not use `agenta.apiInternalUrl` for this, because it also moves the runner to the public address. A value in `envFrom` has no effect, because Kubernetes uses the chart's entry first.
 
+## Data keys for stored secrets {#upgrading-data-keys}
+
+Agenta can encrypt the stored secrets of each organization with a data key of its own. The upgrade to the first version with this feature needs no action and changes no stored secret. To use data keys, or to protect them with Google Cloud KMS, see [Encryption of stored secrets](/self-host/reference/configuration#stored-secrets).
+
+### Go back to a version without data keys {#downgrading-data-keys}
+
+An older version cannot read the secrets that have a data key. Restore the old format before you install the older version:
+
+1. [Run the command](/self-host/deploy/encrypt-secrets-with-kms#run-the-command) `status`. If it shows `Data keys: 0` and you do not use KMS, continue with step 4.
+2. If you use KMS, follow [Stop using KMS](/self-host/deploy/encrypt-secrets-with-kms#stop).
+3. Run `restore-old-format`, and then `status` again. It must show `Data keys: 0`.
+4. Set `ALEMBIC_AUTO_MIGRATIONS=false` in your env file (Helm: `alembic.autoMigrations: false`), and install the older version. Its migration job does not know the newer database schema and would fail. The schema can stay, because the older version ignores it.
+5. Remove the setting when you upgrade again.
+
 ## Upgrading past 0.133.9 with Helm: network policies between the pods {#upgrading-helm-network-policies}
 
 This applies to Helm installs. The services pod no longer waits for PostgreSQL and Redis before it starts, because it does not use them. If `networkPolicy.enabled` is off, which is the default, no policy changes. Two checks stop the render with the policies off too: the check of the entries in `networkPolicy.extraIngressFrom`, described below, and the check that `api.port` and `api.privatePort` differ. The second one now also finds equal ports in different notations, such as `"8001 "` with a space at the end.
@@ -121,6 +139,26 @@ If you set `networkPolicy.enabled: true`, the chart now admits only the pods tha
 During the upgrade, a services pod of the old version that Kubernetes has to create again can stay in `Init` until the rollout replaces it, because it still waits for the stores and the new policies refuse it. The other old pods keep serving until the new ones are ready.
 
 Two new values, `networkPolicy.ingressControllerFrom` and `networkPolicy.egress.enabled`, are off until you set them. See [Restrict connections between the pods](/self-host/deploy/kubernetes-production#lock-down-the-bundled-data-stores).
+
+## Upgrading past 0.133.9 with Helm: more memory for the bundled PostgreSQL {#upgrading-helm-postgresql-memory}
+
+This applies to Helm installs that use the bundled PostgreSQL. The chart used to limit it to 192Mi of memory, and Kubernetes could stop the database for lack of memory. The new default is the preset `small`:
+
+| | CPU request | CPU limit | Memory request | Memory limit |
+|---|---|---|---|---|
+| Before (`nano`) | 100m | 150m | 128Mi | 192Mi |
+| Now (`small`) | 500m | 750m | 512Mi | 768Mi |
+
+- **The database restarts once.** The upgrade replaces the PostgreSQL pod, and requests fail until the new pod is ready. The volume and the data stay as they are.
+- **Your node needs room.** The pod needs 400m CPU and 384Mi of memory more than before. If no node that can mount the volume has that much free, the new pod stays `Pending` and the database stays down. Check the free capacity first, or set `postgresql.primary.resources` to values that fit. If the pod is already `Pending`, set smaller values, run the upgrade again, and then delete the pod `<release>-postgresql-0`. Kubernetes does not replace a `Pending` pod by itself. The volume stays.
+- **Your own settings stay.** If you set `postgresql.primary.resources`, or a `postgresql.primary.resourcesPreset` of your own, nothing changes and the database does not restart for this reason.
+- **`helm upgrade --reuse-values` and `hosting/kubernetes/run.sh` keep the old limit.** Both reuse the defaults of the installed chart. Add the new preset to your values file:
+
+```yaml
+postgresql:
+  primary:
+    resourcesPreset: small
+```
 
 ## Upgrading past 0.133.9: the scheduled jobs use the private port {#upgrading-scheduled-jobs-private-port}
 
@@ -306,23 +344,89 @@ If either key is unset, blank, or `replace-me`, follow these steps before you up
 2. Generate a new value with `openssl rand -hex 32` for each key that is unset, blank, or `replace-me`. Keep a key that already has your own value.
 3. If `AGENTA_CRYPT_KEY` changes, re-encrypt the stored secrets and clear the cached entries that use the old key. Skip this step when only `AGENTA_AUTH_KEY` changes.
    1. Stop the API and cron containers. Wait until the workers finish the pending webhook deliveries, because queued deliveries are encrypted with the old key and fail after the change. Then stop the workers and the services containers.
-   2. Run the following in `psql` against the core database. If you never set `AGENTA_CRYPT_KEY` or left it empty, the old key is `replace-me`. If it held only spaces, use that exact value as the old key.
+   2. Save this script as `change-crypt-key.sh`. It needs `psql` 16 or newer, and the one in the bundled database container of Docker Compose is new enough.
 
-      ```sql
+      ```bash
+      #!/usr/bin/env bash
+      # Encrypt the stored secrets with a new AGENTA_CRYPT_KEY, in one transaction.
+      set -euo pipefail
+
+      # The psql of the core database. Run the script from the repository root.
+      PSQL=(docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml
+        --env-file hosting/docker-compose/oss/.env.oss.gh
+        exec -T postgres psql -U username -d agenta_oss_core)
+
+      IFS= read -rsp 'Old key: ' old && echo
+      IFS= read -rsp 'New key: ' new && echo
+      IFS= read -rsp 'New key again: ' again && echo
+      [ -n "$old" ] && [ -n "$new" ] || { echo "A key is empty. Nothing was changed."; exit 1; }
+      [ "$new" = "$again" ] || { echo "The new keys differ. Nothing was changed."; exit 1; }
+
+      output=$({
+        printf '\\set old_key %s\n' "$(printf '%s' "$old" | base64 | tr -d '\n')"
+        printf '\\set new_key %s\n' "$(printf '%s' "$new" | base64 | tr -d '\n')"
+        cat <<'SQL'
       \set ON_ERROR_STOP on
-      \set old_key 'replace-me'
-      \set new_key '<NEW_AGENTA_CRYPT_KEY>'
       BEGIN;
+      SET LOCAL lock_timeout = '10s';
+      -- Keep the keys out of the server log, or stop.
+      SET LOCAL debug_print_parse = off;
+      SET LOCAL debug_print_rewritten = off;
+      SET LOCAL debug_print_plan = off;
+      SET LOCAL log_parameter_max_length_on_error = 0;
+      DO $$
+      BEGIN
+        PERFORM set_config('auto_explain.log_min_duration', '-1', true);
+        PERFORM set_config('pgaudit.log_parameter', 'off', true);
+        PERFORM set_config('log_parameter_max_length', '0', true);
+      EXCEPTION WHEN insufficient_privilege THEN
+        IF coalesce(nullif(current_setting('auto_explain.log_min_duration', true), ''), '-1') <> '-1'
+           OR coalesce(nullif(current_setting('pgaudit.log_parameter', true), ''), 'off') <> 'off'
+           OR (current_setting('log_parameter_max_length') <> '0'
+               AND (current_setting('log_statement') NOT IN ('none', 'ddl')
+                    OR current_setting('log_min_duration_statement') <> '-1'
+                    OR current_setting('log_min_duration_sample') <> '-1'
+                    OR current_setting('log_transaction_sample_rate') <> '0'))
+        THEN
+          RAISE EXCEPTION 'This server can log the keys. Run the script as a database superuser, or turn off the logging of statement parameters on the server first.';
+        END IF;
+      END $$;
+
       LOCK TABLE secrets IN ACCESS EXCLUSIVE MODE;
       UPDATE secrets
-         SET data = pgp_sym_encrypt(pgp_sym_decrypt(data, :'old_key'), :'new_key')
-       WHERE data IS NOT NULL;
-      SELECT count(*) AS stored, count(pgp_sym_decrypt(data, :'new_key')) AS readable
-        FROM secrets WHERE data IS NOT NULL;
+         SET data = pgp_sym_encrypt(
+               pgp_sym_decrypt(data, convert_from(decode($1, 'base64'), 'UTF8')),
+               convert_from(decode($2, 'base64'), 'UTF8'))
+      \bind :old_key :new_key \g
+      SELECT count(pgp_sym_decrypt(data, convert_from(decode($1, 'base64'), 'UTF8')))
+        FROM secrets
+      \bind :new_key \g
+      COMMIT;
+      \echo CHANGED
+      SQL
+      } | "${PSQL[@]}" -X)
+
+      [[ "$output" == *CHANGED* ]] || { echo "The database did not confirm the change."; exit 1; }
+      echo "Done. All stored secrets use the new key."
       ```
 
-   3. If `stored` and `readable` are equal, run `COMMIT;`. Otherwise run `ROLLBACK;`. If the `UPDATE` fails with `Wrong key or corrupt data`, some rows use another key. Run `ROLLBACK;`. Your data stays unchanged.
-   4. Clear the cached entries that were encrypted with the old key, while the services are still stopped. They are in the volatile Redis (`redis-volatile` in Docker Compose). Do not clear the durable Redis, which holds the queues.
+      Change the `PSQL` line if your setup differs:
+      - **Enterprise edition:** use `hosting/docker-compose/ee/docker-compose.gh.yml`, `hosting/docker-compose/ee/.env.ee.gh` and the database `agenta_ee_core`.
+      - **Another database user:** if you set `POSTGRES_USER`, use that value in place of `username`.
+      - **Kubernetes:** for the bundled database, use these lines. They read the password in the database pod.
+
+        ```bash
+        PSQL=(kubectl -n agenta exec -i agenta-postgresql-0 -- sh -c
+          'PGPASSWORD="${POSTGRES_PASSWORD:-$(cat "$POSTGRES_PASSWORD_FILE")}" exec psql "$@"'
+          psql -U agenta -d agenta_oss_core)
+        ```
+
+      - **External database:** use your own `psql`, for example `PSQL=(psql "postgresql://user@host:5432/agenta_oss_core")`. Let `psql` ask for the password. If a proxy in front of the database records statement parameters, connect to the database directly.
+   3. Run `bash change-crypt-key.sh` and enter the keys when it asks for them. Enter the values without the quotes of the env file. If you never set `AGENTA_CRYPT_KEY` or left it empty, the old key is `replace-me`. If it held only spaces, use that exact value as the old key.
+   4. Continue only when the last line says `Done`. Keep both keys until Agenta runs again and reads the secrets. If the script stops without `Done`, correct the error it shows and run it again with the same keys. If it says `Wrong key or corrupt data`, run it once with the new key for all three questions:
+      - `Done` means that all secrets already use the new key, for example because the connection was lost after the change. Continue with the next step.
+      - `Wrong key or corrupt data` means that the secrets do not use this new key. The old key is wrong, some rows use another key, or you entered the new key differently in the first run. If you can't find the right key, restore the backup.
+   5. Clear the cached entries that were encrypted with the old key, while the services are still stopped. They are in the volatile Redis (`redis-volatile` in Docker Compose). Do not clear the durable Redis, which holds the queues.
 
       ```bash
       COMPOSE="docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml --env-file hosting/docker-compose/oss/.env.oss.gh"
@@ -338,7 +442,7 @@ If either key is unset, blank, or `replace-me`, follow these steps before you up
 5. If `AGENTA_CRYPT_KEY` changed, restart the agent runs that were running and start again any OAuth connection that was not finished. Ask users to reload open agent app pages, because their folder access tokens use the old key and fail until the page reloads.
 6. If a script calls the `/admin/` endpoints with `Authorization: Access <AGENTA_AUTH_KEY>`, update it to use the new `AGENTA_AUTH_KEY`.
 
-After the upgrade, keep `AGENTA_CRYPT_KEY` stable. A later change needs the same re-encryption step.
+After the upgrade, keep `AGENTA_CRYPT_KEY` stable. For a later change, do not use the script above. It is only for installs without [data keys](/self-host/reference/configuration#stored-secrets). It stops at the first secret that has a data key, and it does not change the data keys. Follow [Replace the encryption key](/self-host/upgrade-and-migrate/replace-crypt-key) instead.
 
 :::note
 In the Enterprise edition, `AGENTA_CRYPT_KEY` also keys the hashes of deleted accounts. These hashes cannot be re-keyed. After a change of the key, the signup credit wait period starts again for accounts that were deleted before the change.

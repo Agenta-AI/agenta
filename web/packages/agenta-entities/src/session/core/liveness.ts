@@ -97,6 +97,9 @@ const RUNNING_POLL_MS = 15_000
 /** Slow cadence: nothing runs, but a warm session can be resumed from another device. */
 const RESUMABLE_POLL_MS = 60_000
 
+/** The idle cadence of the session lists: slow enough to be background noise. */
+export const SESSION_IDLE_POLL_MS = 60_000
+
 /** Poll cadence after a failed read, so a timeout never ends the poll. */
 const LIVENESS_ERROR_POLL_MS = 5_000
 
