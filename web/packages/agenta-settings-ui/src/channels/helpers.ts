@@ -35,6 +35,29 @@ export const CHANNEL_PLATFORMS: ChannelPlatform[] = [
     "teams",
 ]
 
+/** The platforms whose check accepts any one new secret. The others need the first one. */
+const ANY_SECRET_PLATFORMS: ReadonlySet<string> = new Set(["linear"])
+
+/** Whether the filled fields are enough to save new secrets. A connection the platform
+ *  refused needs its first secret on every platform. */
+export const canSaveSecrets = (
+    connection: ChannelConnection,
+    fields: ChannelSetupField[],
+    isFilled: (field: ChannelSetupField) => boolean,
+): boolean =>
+    acceptsAnySecret(connection)
+        ? fields.some(isFilled)
+        : fields.every((field, index) => index > 0 || !field.required || isFilled(field))
+
+export const acceptsAnySecret = ({platform, status}: ChannelConnection): boolean =>
+    status !== "revoked" && ANY_SECRET_PLATFORMS.has(platform)
+
+/** The platforms where the user still has a step to do after a disconnect. */
+const DISCONNECT_NOTICE_PLATFORMS: ReadonlySet<string> = new Set(["linear"])
+
+export const showsDisconnectNotice = (platform: ChannelPlatform): boolean =>
+    DISCONNECT_NOTICE_PLATFORMS.has(platform)
+
 const PLATFORM_LABELS: Record<ChannelPlatform, string> = {
     slack: "Slack",
     telegram: "Telegram",
@@ -451,7 +474,7 @@ export const NOOP_ACTIONS: ChannelsActions = {
     teamsAppPackage: async () => null,
     connectCustom: async () => null,
     connectHere: async () => {},
-    disconnect: async () => {},
+    disconnect: async () => null,
     turnOn: async () => {},
     listSpaces: async () => [],
     discoverSpaces: async () => [],

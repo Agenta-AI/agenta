@@ -28,6 +28,9 @@ class RenderPart(BaseModel):
     # whose text happens to equal the indicator text must not be mistaken for
     # the indicator.
     indicator: Optional[bool] = None
+    # Marks the message that tells the person the run failed, for an adapter
+    # whose platform shows an error in its own form. The others ignore it.
+    error: Optional[bool] = None
 
 
 class RenderChoiceOption(BaseModel):

@@ -12,14 +12,12 @@ import pytest
 from oss.src.core.webhooks import delivery as delivery_module
 from oss.src.core.webhooks.delivery import (
     REDACTED_VALUE,
-    WebhookTransportError,
     delivery_error,
     format_webhook_response_body,
     prepare_webhook_request,
 )
 from oss.src.core.webhooks.service import WebhooksService
 from oss.src.core.webhooks.types import (
-    WEBHOOK_MAX_RETRIES,
     WebhookDelivery,
     WebhookDeliveryResponseInfo,
     WebhookSubscriptionCreate,
@@ -154,7 +152,7 @@ def _worker_kwargs(dao):
         "event": {"event_id": str(uuid4())},
         "subscription": {"id": str(uuid4()), "name": "notify"},
         "encrypted_secret": encrypt(SECRET),
-        "retry_count": WEBHOOK_MAX_RETRIES,
+        "schedule_retry": None,
         "dao": dao,
     }
 
@@ -171,8 +169,7 @@ async def test_the_worker_stores_no_body_and_no_error_text_with_the_secret():
     error_dao.create_delivery = AsyncMock()
     failing = AsyncMock(side_effect=httpx.RequestError(f"bad header {SECRET}"))
     with patch("oss.src.tasks.taskiq.webhooks.tasks.send_webhook_request", failing):
-        with pytest.raises(WebhookTransportError) as raised:
-            await deliver_webhook(**_worker_kwargs(error_dao))
+        await deliver_webhook(**_worker_kwargs(error_dao))
 
     stored = echo_dao.create_delivery.await_args.kwargs["delivery"]
     assert SECRET not in stored.model_dump_json()
@@ -180,9 +177,6 @@ async def test_the_worker_stores_no_body_and_no_error_text_with_the_secret():
     stored = error_dao.create_delivery.await_args.kwargs["delivery"]
     assert SECRET not in stored.model_dump_json()
     assert stored.data.error == "RequestError"
-    # The retry raises an error that names only the type, with no chained cause.
-    assert str(raised.value) == "RequestError"
-    assert raised.value.__cause__ is None and raised.value.__suppress_context__
 
 
 @pytest.mark.asyncio
@@ -204,16 +198,13 @@ async def test_a_timeout_keeps_only_its_type_on_the_test_route_and_the_worker():
         "oss.src.tasks.taskiq.webhooks.tasks.send_webhook_request",
         AsyncMock(side_effect=timeout),
     ):
-        with pytest.raises(WebhookTransportError) as raised:
-            await deliver_webhook(**_worker_kwargs(dao))
+        await deliver_webhook(**_worker_kwargs(dao))
     stored = dao.create_delivery.await_args.kwargs["delivery"]
 
     assert tested.data.error == "Timeout: ReadTimeout"
     assert SECRET not in tested.model_dump_json()
     assert stored.data.error == "Timeout: ReadTimeout"
     assert SECRET not in stored.model_dump_json()
-    assert str(raised.value) == "ReadTimeout"
-    assert raised.value.__cause__ is None and raised.value.__suppress_context__
 
 
 @pytest.mark.asyncio

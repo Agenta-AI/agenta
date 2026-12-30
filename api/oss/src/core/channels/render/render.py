@@ -7,6 +7,7 @@ from oss.src.core.channels.dtos import ChannelCapabilities
 from oss.src.core.channels.render.approval import (
     approval_details,
     approval_title,
+    bare_tool_name,
     redact_approval_arguments,
 )
 from oss.src.core.channels.render.dtos import RenderChoiceOption, RenderItem, RenderPart
@@ -17,6 +18,14 @@ INDICATOR_TEXT = "Thinking…"
 # run is never a placeholder that sits there forever.
 NO_ANSWER_TEXT = (
     "The agent run failed and produced no answer. Check the session in Agenta."
+)
+# A person stopped the run before it wrote any text.
+STOPPED_TEXT = "Stopped."
+# The run waits for something other than one approval: a form, or several
+# questions at once. The chat has no controls for it.
+UNANSWERABLE_TEXT = (
+    "The agent needs an answer that this chat cannot show. Open the session in "
+    "Agenta to answer, or ask the agent's owner."
 )
 # The run never started at all: said out loud in the chat, so a message that
 # triggered nothing is never silently swallowed (QA finding, 2026-09-22).
@@ -110,6 +119,7 @@ def render_no_answer(*, capabilities: ChannelCapabilities) -> RenderItem:
                 type="text",
                 text=NO_ANSWER_TEXT,
                 format=_plain_or_declared(capabilities),
+                error=True,
             )
         ]
     )
@@ -127,6 +137,7 @@ def render_failed_start(*, capabilities: ChannelCapabilities) -> RenderItem:
                 type="text",
                 text=FAILED_START_TEXT,
                 format=_plain_or_declared(capabilities),
+                error=True,
             )
         ]
     )
@@ -176,10 +187,11 @@ def render_turn_result(
 ) -> List[RenderItem]:
     """The fold result -> one or more independently-postable items.
 
-    `folded` is exactly fold()'s return: {messages, stop_reason,
-    pending_interaction}. A paused turn renders its card from
+    `folded` is fold()'s return {messages, stop_reason, pending_interaction}
+    with the outbox's `failed`. A paused turn renders its card from
     pending_interaction's recorded tool call, never from message text —
-    this hard exclusion holds regardless of stop_reason.
+    this hard exclusion holds regardless of stop_reason. The last part of the
+    text of a `failed` run is marked as an error.
     """
 
     pending_interaction = folded.get("pending_interaction")
@@ -189,7 +201,10 @@ def render_turn_result(
 
     text = extract_final_answer(folded.get("messages") or [])
 
-    return _render_text(capabilities, text)
+    items = _render_text(capabilities, text)
+    if folded.get("failed"):
+        items[-1].parts[-1].error = True
+    return items
 
 
 def _render_pending_interaction(
@@ -209,9 +224,7 @@ def _render_pending_interaction(
             None,
         )
 
-    tool = pending_interaction.get("tool")
-    if isinstance(tool, str) and tool.startswith("mcp__"):
-        tool = tool.split("__", 2)[-1]
+    tool = bare_tool_name(pending_interaction.get("tool")) or None
     title = approval_title(tool)
     arguments = redact_approval_arguments(arguments)
     scope = "Approve allows this tool call once. Deny prevents it."

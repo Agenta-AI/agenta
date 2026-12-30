@@ -3251,15 +3251,16 @@ def _fill_connection_name_and_slug(
 
     The setup form asks only for credentials, so most connections arrive
     with neither. The name comes from what verification discovered about
-    the installation (Slack's workspace name), else the channel. The slug is
-    the slugified name plus a short random suffix, so two installs with the
-    same name never collide and the user never has to type one.
+    the installation (Slack's or Linear's workspace name), else the channel.
+    The slug is the slugified name plus a short random suffix, so two installs
+    with the same name never collide and the user never has to type one.
     """
     if not connection.name:
         connection.name = (
             str(
                 discovered.get("team_name")
                 or discovered.get("verified_name")
+                or discovered.get("linear_organization_name")
                 or discovered.get("application_name")
                 or ""
             ).strip()
