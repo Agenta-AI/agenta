@@ -64,6 +64,19 @@ def test_the_output_of_the_hook_is_left_out(monkeypatch):
     assert TOKEN not in reason
 
 
+def test_a_hook_that_times_out_is_not_quoted(monkeypatch):
+    def times_out(cmd, **_):
+        raise subprocess.TimeoutExpired(cmd, 180)
+
+    monkeypatch.setattr(qa_product, "SUBSCRIPTION_EXPIRE_CMD", f"expire {TOKEN}")
+    monkeypatch.setattr(qa_product.subprocess, "run", times_out)
+    assert qa_product._expire_stored_login("secret-id") == (
+        False,
+        "the expire hook timed out",
+        {},
+    )
+
+
 def test_a_runner_copy_that_does_not_parse_is_not_quoted(monkeypatch):
     err = f'undefined:1\n{{"access": "{TOKEN}\nSyntaxError: Unterminated string'
     monkeypatch.setattr(qa_product, "_docker", lambda *_: (1, "", err))

@@ -2836,7 +2836,13 @@ def _expire_stored_login(secret_id: str) -> tuple[bool, str, dict]:
     steps: dict = {}
     if SUBSCRIPTION_EXPIRE_CMD:
         cmd = SUBSCRIPTION_EXPIRE_CMD.replace("{secret_id}", secret_id)
-        p = subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=180)
+        try:
+            p = subprocess.run(
+                cmd, shell=True, capture_output=True, text=True, timeout=180
+            )
+        except subprocess.TimeoutExpired:
+            # The text of this error quotes the command, which can hold a credential.
+            return False, "the expire hook timed out", steps
         # Without its output, which can quote the login.
         steps["expire_hook"] = {"rc": p.returncode}
         return p.returncode == 0, "the expire hook ran", steps
