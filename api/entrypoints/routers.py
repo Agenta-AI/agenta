@@ -56,6 +56,7 @@ from oss.src.middlewares.auth import auth_middleware, require_admin
 from oss.src.middlewares.analytics import analytics_middleware
 from oss.src.middlewares.access_log import AccessLogMiddleware
 from oss.src.middlewares.gzip import ConditionalGZipMiddleware
+from oss.src.middlewares.openapi_schema import OpenAPISchemaMiddleware
 from oss.src.middlewares.prefix import ApiPrefixStripMiddleware
 from oss.src.middlewares.streaming import StreamingPassthroughMiddleware
 from oss.src.middlewares.private_port import ListenerDispatchMiddleware, PrivateApp
@@ -683,6 +684,7 @@ app = FastAPI(
 # ContextVar mutations back to the outer task, so a support middleware
 # placed above them would never see the handler's `support_ctx.set(...)`.
 app.add_middleware(SupportHeadersMiddleware)
+app.add_middleware(OpenAPISchemaMiddleware, api=app)
 
 from ee.src.middlewares.throttling import throttling_middleware  # noqa: E402
 from oss.src.middlewares.cost_limits import cost_limits_middleware  # noqa: E402
