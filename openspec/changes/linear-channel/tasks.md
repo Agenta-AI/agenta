@@ -43,14 +43,14 @@ These tests need a Linear test workspace with an admin, and a public HTTPS addre
 ## 1. Connection and inbound (backend)
 
 - [x] 1.1 Add `ChannelSecretKind.LINEAR` and the capability declaration of D6, and read `linear_organization_name` before `application_name` for the default connection name.
-- [ ] 1.2 Build the manifest and the prefilled link, with the name rules and the public address check.
-- [ ] 1.3 Write `verify_connection` with the token request, the workspace query and the error messages.
+- [x] 1.2 Build the manifest and the prefilled link, with the name rules and the public address check.
+- [x] 1.3 Write `verify_connection` with the token request, the workspace query and the error messages.
 - [x] 1.4 Write the token cache with one new token after a 401.
-- [ ] 1.5 Write the signature check, the locator and the event mapping, with the payloads of task 0.4 as test data.
-- [ ] 1.6 Add the route with status 200, the registry entry and the four public endpoint entries.
-- [ ] 1.7 List the workspace's active human members for the people picker.
+- [x] 1.5 Write the signature check, the locator and the event mapping, with the payloads of task 0.4 as test data.
+- [ ] 1.6 Add the route with status 200, the registry entry and the four public endpoint entries. Done except the registry entry, which waits for section 5.
+- [x] 1.7 List the workspace's active human members for the people picker.
 - [x] 1.8 Return the disconnect notice from `revoke_installation`.
-- [ ] 1.9 Unit tests for each scenario of `linear-connection` and `linear-conversation`.
+- [x] 1.9 Unit tests for each scenario of `linear-connection` and `linear-conversation`.
 
 ## 2. Shared pipeline (backend)
 
@@ -67,21 +67,21 @@ These tests need a Linear test workspace with an admin, and a public HTTPS addre
 
 ## 3. Delivery (backend)
 
-- [ ] 3.1 Map text, indicator, error and approval parts to activities.
-- [ ] 3.2 Write `post_received` and `post_step`.
-- [ ] 3.3 Map GraphQL errors to status codes, and turn the connection off on a refused credential.
-- [ ] 3.4 Unit tests for `linear-delivery`. Measure the time from the webhook to the first activity on a local stack.
-- [ ] 3.5 Linear's part of D16: send the label as the `value` of each option, and set `sent_at` from `agentActivity.createdAt`. **Depends on the separate pull request for approval answers**, which holds the shared rule for every channel and its tests.
-- [ ] 3.6 Shared: `rendering.controls.progress_reopens`, and no progress after an answer or during a question (D9), with one Redis lock for each conversation. Test it with the dispatcher and two outbox workers.
-- [ ] 3.7 Add `rendering.controls.stop_shown` and the one last message after a stop in Linear (D8). Test a stop during a run with and without text, during an approval, and after the turn ended.
+- [x] 3.1 Map text, indicator, error and approval parts to activities.
+- [x] 3.2 Write `post_received` and `post_step`.
+- [x] 3.3 Map GraphQL errors to status codes, and turn the connection off on a refused credential.
+- [x] 3.4 Unit tests for `linear-delivery`. Measure the time from the webhook to the first activity on a local stack.
+- [x] 3.5 Linear's part of D16: send the label as the `value` of each option, and set `sent_at` from `agentActivity.createdAt`. **Depends on the separate pull request for approval answers**, which holds the shared rule for every channel and its tests.
+- [x] 3.6 Shared: `rendering.controls.progress_reopens`, and no progress after an answer or during a question (D9), with one Redis lock for each conversation. Test it with the dispatcher and two outbox workers.
+- [x] 3.7 Add `rendering.controls.stop_shown` and the one last message after a stop in Linear (D8). Test a stop during a run with and without text, during an approval, and after the turn ended.
 
 ## 4. Setup and settings screens (frontend) and docs
 
-- [ ] 4.1 Add Linear to the platform list, labels, icon and texts in `@agenta/settings-ui`, in every language.
-- [ ] 4.2 Build the setup flow and the states of D5 from the approved design. Read `document.link`, `oauth.client_name` and `webhook.url` from `document.content`, `linear_organization_name`, `linear_url_key` and `application_name`. Use the variant without an approval, with the button "Connect Linear".
-- [ ] 4.3 Build the manage view without place rules, with the people list, the new secrets form and disconnect.
+- [ ] 4.1 Add Linear to the platform list, labels, icon and texts in `@agenta/settings-ui`, in every language. Done except the entry in `CHANNEL_PLATFORMS`, which waits for section 5.
+- [x] 4.2 Build the setup flow and the states of D5 from the approved design. Read `document.link`, `oauth.client_name` and `webhook.url` from `document.content`, `linear_organization_name`, `linear_url_key` and `application_name`. Use the variant without an approval, with the button "Connect Linear".
+- [x] 4.3 Build the manage view without place rules, with the people list, the new secrets form and disconnect.
 - [x] 4.4 Change the shared form for new secrets to the rules of D5: `flags.is_active` for every channel, and any one secret for Linear only. Check that Slack and WhatsApp still require the first secret, and show the notice of the archive response for Linear.
-- [ ] 4.5 Write the "Connect Linear" guide, with the self-hosting needs (a public HTTPS address in `AGENTA_API_URL`), the steps for an owner who is not a Linear admin, the webhook check after a reconnect, and what happens to a waiting message after a stop.
+- [x] 4.5 Write the "Connect Linear" guide, with the self-hosting needs (a public HTTPS address in `AGENTA_API_URL`), the steps for an owner who is not a Linear admin, the webhook check after a reconnect, and what happens to a waiting message after a stop.
 
 ## 5. Live check
 
