@@ -260,6 +260,36 @@ def test_standard_connection_span_is_still_priced():
     assert _costs(span)["total"] == pytest.approx(0.0035)
 
 
+@pytest.mark.parametrize("operation", ["ai.embed", "ai.embedMany"])
+def test_vercelai_embedding_calls_are_priced_once(operation):
+    attributes = {
+        "ai.model.id": "text-embedding-3-small",
+        "ai.model.provider": "openai.embedding",
+        "ai.usage.tokens": 1000,
+    }
+    call = _ingest({**attributes, "ai.operationId": f"{operation}.doEmbed"})
+    parent = _ingest({**attributes, "ai.operationId": operation})
+
+    # 1000 input at 2e-8.
+    assert _costs(call)["total"] == pytest.approx(0.00002)
+    assert call.attributes["ag"]["metrics"]["tokens"]["incremental"]["prompt"] == 1000
+    # The parent repeats the usage of its calls.
+    assert "metrics" not in parent.attributes["ag"]
+
+
+@pytest.mark.parametrize("tokens", [float("nan"), -1, "1000", None])
+def test_vercelai_embedding_without_a_token_count_is_not_priced(tokens):
+    span = _ingest(
+        {
+            "ai.operationId": "ai.embed.doEmbed",
+            "ai.model.id": "text-embedding-3-small",
+            "ai.usage.tokens": tokens,
+        }
+    )
+
+    assert "metrics" not in span.attributes["ag"]
+
+
 def test_provider_billed_cost_keeps_its_source():
     span = _ingest(
         {
