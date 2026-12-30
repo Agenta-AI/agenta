@@ -1,11 +1,4 @@
-/**
- * useDriveLocation: WHERE the explorer is. The open path (a folder or a file, persisted per drive so
- * a close and reopen restores it) with its back / forward history, and the selected row inside the
- * open folder, which is a different thing: a click selects, a double click opens.
- *
- * Handles `mountId` arriving late, NOT one drive being swapped for another: that invalidates every
- * mount-scoped hook at once and is handled by remounting (see `useDriveGeneration`).
- */
+/** Where the explorer is: the open path with its history, and the selected row in the open folder. */
 import {useCallback, useEffect, useRef, useState} from "react"
 
 import {atom, useAtom} from "jotai"

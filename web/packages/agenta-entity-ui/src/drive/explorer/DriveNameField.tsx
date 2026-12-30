@@ -85,7 +85,8 @@ export function DriveNameField({
                 aria-describedby={problem ? problemId : undefined}
                 onChange={(event) => setValue(event.target.value)}
                 onKeyDown={onKeyDown}
-                onBlur={() => void commit()}
+                // Once the click has its focus: a field that goes away during a blur takes it back.
+                onBlur={() => setTimeout(() => void commit())}
                 className={cn(
                     "h-control-xs rounded-md bg-background px-2 py-0 text-label font-normal",
                     tile && "min-w-full max-w-45 text-center [field-sizing:content]",

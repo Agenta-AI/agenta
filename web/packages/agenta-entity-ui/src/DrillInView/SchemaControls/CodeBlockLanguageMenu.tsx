@@ -1,14 +1,4 @@
-/**
- * CodeBlockLanguageMenu
- *
- * Renders a language picker pinned to the top-right of EVERY code block in the editor (not only the
- * focused one), so each block's reserved top strip always carries its language instead of leaving a
- * dead gap. It mounts inside the editor's `EditorProvider`. The picker drives `CodeNode.setLanguage`,
- * which the Prism highlighter (registered in MarkdownEditor) reads.
- *
- * Positioning: absolute in the editor's scroll box (`.md-prose`), so the pickers scroll and clip
- * with the text and stay under every dialog.
- */
+/** A language picker on every code block; it scrolls and clips with the text. */
 import {useCallback, useEffect, useMemo, useState} from "react"
 
 import {useLexicalComposerContext} from "@agenta/editor/editor"

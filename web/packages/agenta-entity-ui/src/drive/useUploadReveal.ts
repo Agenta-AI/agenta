@@ -1,15 +1,4 @@
-/**
- * useUploadReveal — an upload must never finish by vanishing. {@link useMountUpload} drops the
- * optimistic tile the moment the write lands and the real file takes its place from the refetched
- * listing — except when the drive's own filters hide it: a dotfile with hidden files off, or an
- * `.env` / build artefact the repo gitignores. The tile then blinks out into nothing, which reads as
- * a FAILED upload (it isn't) — the report that prompted this.
- *
- * So every completed batch toasts, and whatever the filters would have swallowed is REVEALED.
- * Hidden-ness is decidable from the path; git-ignored-ness is not (the listing simply omits the
- * entry), so a file that never arrives in a directory we have loaded AND settled is taken as
- * git-ignored: the toggle flips and the toast says why the view changed.
- */
+/** Toasts each finished upload batch, and turns on the filter that would hide its files. */
 import {useCallback, useEffect, useRef, useState} from "react"
 
 import {isHiddenPath, nameOf, parentOf} from "@agenta/entities/drive"
@@ -18,9 +7,7 @@ import {createT} from "@agenta/i18n"
 import driveBrowserCatalog from "@agenta/i18n/catalogs/entityUi.driveBrowser"
 import {usePaneToast} from "@agenta/ui/pane"
 
-/** How long a batch waits for its destination listing to settle before we rule on it, and the hard
- * stop after which an unconfirmed batch is dropped without a verdict (never flip a filter on a
- * guess). Both measured from the moment the upload landed. */
+/** From the landing: a file still absent then counts as git-ignored, and a batch is dropped later. */
 const SETTLE_MS = 1500
 const GIVE_UP_MS = 6000
 
@@ -50,17 +37,10 @@ export interface UploadBatch {
     sawFetch: boolean
 }
 
-/** What to do with a watched batch on this pass. `filtered` = the listing settled without it, so
- * only the gitignore filter can be hiding it; `unresolved` = we never got a settled listing to rule
- * against (an unsubscribed folder), so the batch is dropped WITHOUT touching a filter. */
+/** `filtered`: only the gitignore filter can hide it. `unresolved`: no listing settled in time. */
 export type BatchVerdict = "confirmed" | "filtered" | "waiting" | "unresolved"
 
-/**
- * The rule for one watched batch — pure, so the (subtle) settle/give-up timing is testable.
- * A verdict is only meaningful once every destination directory is loaded and no longer in flight;
- * `sawFetch` catches the refetch the upload's own invalidation kicks off, and the age floor covers
- * the case where that refetch was too quick (or too inactive) to ever be observed.
- */
+/** The rule for one batch. `sawFetch`, or its age, tells that the listing is newer than the upload. */
 export function ruleOnBatch({
     batch,
     seen,

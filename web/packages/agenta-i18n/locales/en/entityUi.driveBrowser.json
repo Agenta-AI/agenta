@@ -19,7 +19,6 @@
     "sortModified": "Modified",
     "sortSize": "Size",
     "name": "Name",
-    "somethingWentWrong": "Something went wrong",
     "new": "New",
     "aToZ": "A to Z",
     "zToA": "Z to A",
@@ -83,5 +82,8 @@
     "temporary": "Temporary",
     "open": "Open",
     "remove": "Remove",
-    "showPath": "Show the path of {{name}}"
+    "showPath": "Show the path of {{name}}",
+    "couldNotCreate": "Could not create {{name}}.",
+    "couldNotRename": "Could not rename {{name}}.",
+    "couldNotDelete": "Could not delete {{name}}."
 }

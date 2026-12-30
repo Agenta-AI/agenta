@@ -6,6 +6,7 @@ import driveBrowserCatalog from "@agenta/i18n/catalogs/entityUi.driveBrowser"
 import driveExplorerCatalog from "@agenta/i18n/catalogs/entityUi.driveExplorer"
 import {DotsIcon, MagnifyingGlassIcon} from "@agenta/ui/icons"
 import {
+    isNarrowPane,
     type PaneCrumb,
     PaneHeaderAction,
     PaneIconButton,
@@ -47,8 +48,6 @@ export interface DriveExplorerHeaderProps {
     rootLabel: string
     /** The place above the root. */
     parent?: {label: string; onOpen: () => void}
-    /** A pane too thin for a path: the title opens it as a menu. */
-    narrow: boolean
     onOpen: (path: string) => void
     onBack?: () => void
     search: DriveSearchControl
@@ -95,7 +94,6 @@ const useCrumbs = ({
     isFolder,
     rootLabel,
     parent,
-    narrow,
     onOpen,
     search,
     loading,
@@ -105,6 +103,7 @@ const useCrumbs = ({
 }: DriveExplorerHeaderProps): PaneCrumb[] => {
     const t = useT(driveBrowserCatalog)
     const layout = usePaneLayout()
+    const narrow = isNarrowPane(layout)
     const root: PaneCrumb = {
         key: "root",
         title: {kind: "text", text: rootLabel},
@@ -278,7 +277,7 @@ function FileTools({path, chrome, fileMenu}: DriveExplorerHeaderProps) {
                 </PaneIconButton>
             ) : null}
             <PaneMoreMenu
-                sheetTitle={path.slice(path.lastIndexOf("/") + 1)}
+                sheetTitle={nameOf(path)}
                 items={[
                     ...chrome.menu,
                     ...fileMenu.map((item, index) => (index ? item : {...item, startsGroup: true})),

@@ -1,8 +1,4 @@
-/**
- * useDriveListing: from the drive, the filters and the open place to what the explorer shows. It
- * picks the directories to keep loaded, loads them lazily, applies the filters, folds in the
- * uploads and builds the tree. Pure derivation: it owns no intent of the person.
- */
+/** From the drive, the filters and the open place to the tree the explorer shows. */
 import {useCallback, useMemo, useState} from "react"
 
 import {
@@ -111,5 +107,3 @@ export function useDriveListing({
     )
     return {lazy, tree, nodeByPath, isFolder, isTemporary, levelOf, inGitScope}
 }
-
-export type DriveListing = ReturnType<typeof useDriveListing>

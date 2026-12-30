@@ -37,18 +37,6 @@ const useMountAssembleIo = (mountId: string | null, projectId: string | null) =>
         }
     }, [mountId, projectId])
 
-/** A stable id per host instance, for keying the view that attaches it. */
-const hostKeys = new WeakMap<HtmlAppHost, number>()
-let nextHostKey = 0
-const hostKey = (host: HtmlAppHost): number => {
-    let key = hostKeys.get(host)
-    if (key === undefined) {
-        key = ++nextHostKey
-        hostKeys.set(host, key)
-    }
-    return key
-}
-
 /** Without a manifest: the file's name, or its folder's for an `index.html`. */
 const defaultAppName = (path: string, dir: string) => {
     const stem = nameOf(path).replace(/\.[^.]+$/, "")
@@ -69,6 +57,13 @@ export interface HtmlAppBodyProps {
     onNavigate?: (path: string) => void
     /** More › View code. */
     onViewCode?: () => void
+}
+
+interface BuiltHost {
+    host: HtmlAppHost
+    folder: string
+    /** New for each host, so its view starts fresh. */
+    run: number
 }
 
 export function HtmlAppBody({
@@ -113,7 +108,8 @@ export function HtmlAppBody({
 
     // Callers reuse this body across files without a key: show a host only for its own folder.
     const folder = `${mountId ?? ""}/${dir}`
-    const [built, setBuilt] = useState<{host: HtmlAppHost; folder: string} | null>(null)
+    const [built, setBuilt] = useState<BuiltHost | null>(null)
+    const runs = useRef(0)
     const host = built?.folder === folder ? built.host : null
 
     const hint = useChangedHint({
@@ -121,7 +117,6 @@ export function HtmlAppBody({
         projectId: projectId || null,
         dir,
         host,
-        enabled: !!host,
     })
     const onWriteRef = useRef(hint.onWrite)
     onWriteRef.current = hint.onWrite
@@ -143,7 +138,8 @@ export function HtmlAppBody({
         })
         // A stored change (the setting, another view of this app) applies to the running app.
         const unsubscribe = grants.subscribe(() => next.setAccess?.(stored()))
-        setBuilt({host: next, folder: `${mountId}/${dir}`})
+        runs.current += 1
+        setBuilt({host: next, folder: `${mountId}/${dir}`, run: runs.current})
         return () => {
             unsubscribe()
             next.detach()
@@ -180,7 +176,7 @@ export function HtmlAppBody({
             {host && content !== null ? (
                 <RunView
                     // A new entry or host is a new run: fresh frame, page and back stack.
-                    key={`${path}:${hostKey(host)}`}
+                    key={`${path}:${built?.run}`}
                     host={host}
                     dir={dir}
                     entryPath={path}

@@ -1,7 +1,4 @@
-/**
- * The drive explorer: one header over a list, a grid or the open file. Its own module, so hosts load
- * it lazily. A composition root: each concern lives in a sibling hook or in `explorer/`.
- */
+/** The drive explorer: one header over a list, a grid or the open file. */
 import {
     type KeyboardEvent,
     type MouseEvent,
@@ -37,7 +34,7 @@ import {useT} from "@agenta/i18n"
 import driveBrowserCatalog from "@agenta/i18n/catalogs/entityUi.driveBrowser"
 import driveExplorerCatalog from "@agenta/i18n/catalogs/entityUi.driveExplorer"
 import {LoadErrorBanner, RowMenuItems} from "@agenta/ui/composed"
-import {isNarrowPane, PaneConfirmDialog, usePaneLayout} from "@agenta/ui/pane"
+import {PaneConfirmDialog, usePaneLayout} from "@agenta/ui/pane"
 import {cn} from "@agenta/ui/ui"
 
 import {DriveFileView} from "./DriveFileView"
@@ -111,11 +108,9 @@ const NO_IDS: readonly DriveId[] = []
 type OpenMenu = {kind: "entry"; path: string; at: DriveMenuPoint} | {kind: "blank"; at: DriveMenuPoint}
 
 export function DriveExplorer(props: DriveExplorerProps) {
-    // Another open path, or another drive, leaves the comment mode.
-    const [commentKey, setCommentKey] = useState<string | null>(null)
     return (
-        <PreviewCommentModeProvider fileKey={commentKey}>
-            <Explorer {...props} onFileKey={setCommentKey} />
+        <PreviewCommentModeProvider>
+            <Explorer {...props} />
         </PreviewCommentModeProvider>
     )
 }
@@ -133,8 +128,7 @@ function Explorer({
     stagedFiles,
     onStagedChange,
     readOnly: hostReadOnly = false,
-    onFileKey,
-}: DriveExplorerProps & {onFileKey: (key: string | null) => void}) {
+}: DriveExplorerProps) {
     const t = useT(driveExplorerCatalog, driveBrowserCatalog)
     const layout = usePaneLayout()
     const touch = layout.kind === "phone"
@@ -154,7 +148,13 @@ function Explorer({
     const [searchOpen, setSearchOpen] = useState(false)
     const searching = deferredSearch !== ""
     const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set())
+    // The last menu keeps its rows while it fades out.
     const [menu, setMenu] = useState<OpenMenu | null>(null)
+    const [menuOpen, setMenuOpen] = useState(false)
+    const openMenu = useCallback((next: OpenMenu) => {
+        setMenu(next)
+        setMenuOpen(true)
+    }, [])
     const [deleting, setDeleting] = useState<DriveTreeNode | null>(null)
     const [deleteOpen, setDeleteOpen] = useState(false)
     const [chrome, setChrome] = useState<DriveBodyChrome>(PLAIN_CHROME)
@@ -225,10 +225,10 @@ function Explorer({
     onMoveRef.current = onSelectionChange
     useEffect(() => onMoveRef.current?.({path, isFolder}), [path, isFolder])
     const resolved = path ? drive.resolveMount(path) : null
-    useEffect(
-        () => onFileKey(isFolder ? null : `${resolved?.mount?.id ?? ""}:${path}`),
-        [onFileKey, isFolder, resolved?.mount?.id, path],
-    )
+    const fileKey = `${resolved?.mount?.id ?? ""}:${path}`
+    // Another place leaves the comment mode.
+    const {setEnabled: setCommenting} = comments
+    useEffect(() => setCommenting(false), [setCommenting, isFolder, fileKey])
 
     const folder = isFolder ? path : parentOf(path)
     const folderNodes = useMemo(
@@ -270,6 +270,18 @@ function Explorer({
                 ?.focus({preventScroll: true}),
         )
     }, [])
+    // After a name field: a person who clicked into other text keeps the focus there.
+    const returnFocus = useCallback(
+        (at: string | null) =>
+            requestAnimationFrame(() => {
+                const active = document.activeElement
+                // The page or the pane around the explorer has it when the field went away.
+                const lost = !active || active.contains(root.current)
+                if (lost || (root.current?.contains(active) && !isEditableTarget(active)))
+                    focusEntry(at)
+            }),
+        [focusEntry],
+    )
     const {draft} = chrome
     // Folders made here and still empty can take another name.
     const madeFolders = useRef(new Set<string>())
@@ -286,23 +298,29 @@ function Explorer({
             [path, draft],
         ),
         onCreated: useCallback(
-            (at: string) => {
+            (item: "folder" | "file", at: string) => {
+                if (item === "folder") madeFolders.current.add(at)
                 addFresh(at)
                 setSelected(at)
-                focusEntry(at)
+                returnFocus(at)
             },
-            [addFresh, setSelected, focusEntry],
+            [addFresh, setSelected, returnFocus],
         ),
         onRenamed: useCallback(
             (from: string, to: string) => {
                 if (from === path) return replace(to)
                 if (madeFolders.current.delete(from)) madeFolders.current.add(to)
                 setSelected(to)
-                focusEntry(to)
+                returnFocus(to)
             },
-            [path, replace, setSelected, focusEntry],
+            [path, replace, setSelected, returnFocus],
         ),
-        onCancelled: useCallback(() => focusEntry(selected), [focusEntry, selected]),
+        onCancelled: useCallback(
+            (renamed: string | null) => {
+                returnFocus(renamed ?? selected)
+            },
+            [returnFocus, selected],
+        ),
     })
     const startNewHere = useCallback(
         (item: "folder" | "file") => {
@@ -323,7 +341,6 @@ function Explorer({
 
     const askDelete = (at: string) => {
         const node = nodeByPath.get(at)
-        if (!canChange(at)) return
         setDeleting(node ?? {name: nameOf(at), path: at, isFolder: false, children: []})
         setDeleteOpen(true)
     }
@@ -382,9 +399,6 @@ function Explorer({
         retryUpload: uploads.retryUpload,
         removeUpload: uploads.dismissUpload,
     })
-    useEffect(() => {
-        for (const at of fresh) if (nodeByPath.get(at)?.isFolder) madeFolders.current.add(at)
-    }, [fresh, nodeByPath])
 
     const toggle = useCallback(
         (at: string) =>
@@ -420,7 +434,7 @@ function Explorer({
             },
             toggle,
             goUp: goUpOrLeave,
-            openMenu: (at, point) => setMenu({kind: "entry", path: at, at: point}),
+            openMenu: (at, point) => openMenu({kind: "entry", path: at, at: point}),
         }),
         [
             touch,
@@ -439,6 +453,7 @@ function Explorer({
             openPath,
             toggle,
             goUpOrLeave,
+            openMenu,
         ],
     )
 
@@ -473,6 +488,9 @@ function Explorer({
         const target = isFolder
             ? (focusedEntry(root.current)?.dataset.driveEntry ?? selected)
             : path
+        // An upload has no file to rename or delete yet.
+        const changeable =
+            target !== null && target !== "" && !uploadByPath.has(target) && canChange(target)
         const handled = ((): boolean => {
             switch (action) {
                 case "back":
@@ -496,13 +514,13 @@ function Explorer({
                     else setSearchOpen(true)
                     return true
                 case "rename":
-                    if (!target || !canChange(target)) return false
+                    if (!target || !changeable) return false
                     if (nodeByPath.get(target)?.isFolder && !madeFolders.current.has(target))
                         return false
                     startRename(target, nodeByPath.get(target)?.isFolder ?? false)
                     return true
                 case "delete":
-                    if (!target || !canChange(target)) return false
+                    if (!target || !changeable) return false
                     askDelete(target)
                     return true
                 case "comment":
@@ -633,7 +651,7 @@ function Explorer({
             return
         event.preventDefault()
         if (canAdd || folder)
-            setMenu({kind: "blank", at: {x: event.clientX, y: event.clientY, align: "start"}})
+            openMenu({kind: "blank", at: {x: event.clientX, y: event.clientY, align: "start"}})
     }
 
     return (
@@ -650,7 +668,6 @@ function Explorer({
                 isFolder={isFolder}
                 rootLabel={rootLabel ?? t("entityUi.driveExplorer.allFiles")}
                 parent={parent}
-                narrow={isNarrowPane(layout)}
                 onOpen={openPath}
                 onBack={chrome.onBack ?? (path ? goUp : parent?.onOpen)}
                 search={{
@@ -764,7 +781,8 @@ function Explorer({
                 <LinesSkeleton />
             ) : (
                 <DriveBodyChromeProvider onChange={setChrome}>
-                    <div key={path} className={cn("flex min-h-0 flex-1 flex-col", push)}>
+                    {/* Another file is another body: no editor, app or preview state is kept. */}
+                    <div key={fileKey} className={cn("flex min-h-0 flex-1 flex-col", push)}>
                         <DriveFileView
                             file={fileAt(path)}
                             access={
@@ -777,20 +795,20 @@ function Explorer({
                 </DriveBodyChromeProvider>
             )}
             <DriveMenuAt
-                at={menu?.at ?? null}
-                onClose={() => setMenu(null)}
+                at={menuOpen && menu && (menu.kind === "blank" || menuNode) ? menu.at : null}
+                onClose={() => setMenuOpen(false)}
                 onClosed={() => {
                     if (!deleteOpen) focusEntry(selected)
                 }}
             >
                 {menuNode ? (
                     <RowMenuItems items={entryRows(menuNode, uploadByPath.get(menuNode.path))} />
-                ) : (
+                ) : menu?.kind === "blank" ? (
                     <BlankSpaceRows
                         actions={canAdd ? newActions : null}
                         onCopyPath={folder ? () => copyPath(folder) : undefined}
                     />
-                )}
+                ) : null}
             </DriveMenuAt>
             <PaneConfirmDialog
                 open={deleteOpen}

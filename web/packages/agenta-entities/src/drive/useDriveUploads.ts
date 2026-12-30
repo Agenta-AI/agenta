@@ -1,10 +1,4 @@
-/**
- * useDriveUploads: everything about files the drive does not hold YET. The in-flight uploads (as
- * synthetic tree files, so each shows in place in its destination folder), the drag and drop, and
- * the STAGED files of the composer (unwritten until the person picks a folder for them).
- *
- * Called ABOVE the tree pipeline: `uploadFiles` is an input to its build.
- */
+/** Files the drive does not hold yet: uploads as tree files, the drag and drop, and staged files. */
 import {useCallback, useEffect, useMemo, useRef} from "react"
 
 import {type MountFile} from "@agenta/entities/session"

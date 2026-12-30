@@ -1,9 +1,12 @@
 import {useCallback, useState} from "react"
 
+import {mountFileBlobQueryKey, mountFileBlobVersionsKey} from "@agenta/entities/drive"
 import {type Mount, mountFileContentQueryKey} from "@agenta/entities/session"
 import {projectIdAtom} from "@agenta/shared/state"
 import {useAtomValue} from "jotai"
 import {queryClientAtom} from "jotai-tanstack-query"
+
+import {DRIVE_SOURCE_KEY} from "../driveFileSource"
 
 /** Reads a file again, whatever its bytes come from. The banner stays while `retrying`. */
 export const useRetryDriveFile = (mount: Mount | null, path: string) => {
@@ -15,10 +18,10 @@ export const useRetryDriveFile = (mount: Mount | null, path: string) => {
         const keys = mountId
             ? [
                   mountFileContentQueryKey(projectId, mountId, path),
-                  ["mounts", "file-blob", projectId, mountId, path],
-                  ["mounts", "file-blob-version", projectId, mountId, path],
+                  mountFileBlobQueryKey(projectId, mountId, path),
+                  mountFileBlobVersionsKey(projectId, mountId, path),
               ]
-            : [["drive-source"]]
+            : [[DRIVE_SOURCE_KEY]]
         setRetrying(true)
         try {
             await Promise.all(

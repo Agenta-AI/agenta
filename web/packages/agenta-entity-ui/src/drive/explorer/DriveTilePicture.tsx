@@ -117,7 +117,7 @@ function PagePicture({
     return (
         <span
             aria-hidden
-            className="box-border flex h-14 w-11 flex-col gap-px overflow-hidden rounded-sm border border-solid border-border-muted bg-logo-ground p-1 text-left text-[4px] leading-[5px] text-[#4d4b48]"
+            className="box-border flex h-14 w-11 flex-col gap-px overflow-hidden rounded-sm border border-solid border-border-muted bg-logo-ground p-1 text-left text-[4px] leading-[5px] text-on-logo-ground/80"
         >
             {table ? (
                 <TablePage lines={lines} separator={path.endsWith(".tsv") ? "\t" : ","} />
@@ -129,7 +129,7 @@ function PagePicture({
                             key={index}
                             className={
                                 heading
-                                    ? "whitespace-nowrap font-semibold text-[#1c1b1a]"
+                                    ? "whitespace-nowrap font-semibold text-on-logo-ground"
                                     : markdown
                                       ? "whitespace-nowrap"
                                       : "whitespace-pre font-mono"
@@ -148,7 +148,7 @@ const TABLE_COLUMNS = 3
 
 function TablePage({lines, separator}: {lines: readonly string[]; separator: string}) {
     return (
-        <span className="grid grid-cols-3 border border-solid border-[#e6e4e0]">
+        <span className="grid grid-cols-3 border border-solid border-on-logo-ground/10">
             {lines.flatMap((line, row) =>
                 Array.from({length: TABLE_COLUMNS}, (_, column) => (
                     <span

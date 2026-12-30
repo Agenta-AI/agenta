@@ -97,6 +97,11 @@ export const colors: ThemeVariable<ColorValue>[] = [
         value: {light: "#ffffff", dark: "#ffffff"},
         usage: "Media only: the white tile behind a third-party brand logo.",
     },
+    {
+        name: "on-logo-ground",
+        value: {light: "#1f1e1c", dark: "#1f1e1c"},
+        usage: "Media only: text and lines on logo-ground, as on a page thumbnail.",
+    },
     // Data: categories and chart series only (span types, file kinds, agent Marks, chart lines). Never UI state.
     {
         name: "data-1",

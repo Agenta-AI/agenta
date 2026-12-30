@@ -1,8 +1,4 @@
-/**
- * The explorer's search term, listing filters and persisted view preferences. The hidden toggle is
- * session state seeded from its preference: the menu writes both, a reveal writes the session copy
- * only. Git-ignored files have no toggle: only a reveal shows them.
- */
+/** The search, the listing filters and the kept view choices. A reveal does not change a kept choice. */
 import {useCallback, useDeferredValue, useState} from "react"
 
 import {useAtom, useAtomValue} from "jotai"

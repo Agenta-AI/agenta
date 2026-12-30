@@ -24,8 +24,7 @@ import {usePaneToast} from "@agenta/ui/pane"
 import {useAtomValue} from "jotai"
 import {queryClientAtom} from "jotai-tanstack-query"
 
-/** Mount roots (the root, `agent-files/`, `drives/<slug>/`), the `drives/` folder that holds them
- * and read drives are never renamed or deleted. */
+/** Not for a mount root, the folder that holds the drives, or a read drive. */
 export const canMoveOrDelete = (
     drive: Pick<SessionDriveData, "resolveMount" | "otherDrives">,
     presentedPath: string,
@@ -53,6 +52,9 @@ export interface DriveWrites {
     refuse: (folder: string) => void
 }
 
+const renameFailed = (path: string) =>
+    tNow("entityUi.driveBrowser.couldNotRename", {name: nameOf(path)})
+
 export function useDriveWrites(drive: SessionDriveData): DriveWrites {
     const projectId = useAtomValue(projectIdAtom) ?? ""
     const queryClient = useAtomValue(queryClientAtom)
@@ -72,6 +74,7 @@ export function useDriveWrites(drive: SessionDriveData): DriveWrites {
     const run = useCallback(
         async (
             presentedPath: string,
+            failText: string,
             write: (target: {mount: Mount; path: string}) => Promise<unknown>,
         ): Promise<boolean> => {
             const resolved = driveRef.current.resolveMount(presentedPath)
@@ -79,21 +82,16 @@ export function useDriveWrites(drive: SessionDriveData): DriveWrites {
                 refuse(parentOf(presentedPath))
                 return false
             }
+            let done = true
             try {
                 await write({mount: resolved.mount, path: resolved.path})
-            } catch (error) {
-                show({
-                    kind: "error",
-                    text:
-                        error instanceof Error
-                            ? error.message
-                            : tNow("entityUi.driveBrowser.somethingWentWrong"),
-                })
-                return false
+            } catch {
+                show({kind: "error", text: failText})
+                done = false
             }
-            // A refetch that fails does not undo the write.
-            await refreshMountListing(queryClient, projectId).catch(() => undefined)
-            return true
+            // Also after a failure: half of a rename can have run.
+            await refreshMountListing(queryClient, projectId)
+            return done
         },
         [projectId, queryClient, show, refuse],
     )
@@ -101,25 +99,34 @@ export function useDriveWrites(drive: SessionDriveData): DriveWrites {
     return useMemo<DriveWrites>(
         () => ({
             create: (item, at) =>
-                run(at, ({mount, path}) =>
-                    item === "folder"
-                        ? createMountFolder({mount, path, projectId})
-                        : saveMountText({mount, path, projectId, text: ""}),
+                run(
+                    at,
+                    tNow("entityUi.driveBrowser.couldNotCreate", {name: nameOf(at)}),
+                    ({mount, path}) =>
+                        item === "folder"
+                            ? createMountFolder({mount, path, projectId})
+                            : saveMountText({mount, path, projectId, text: ""}),
                 ),
             renameFile: (at, name) => {
                 const sibling = joinPath(parentOf(at), name)
                 const toPath = driveRef.current.resolveMount(sibling)?.path ?? sibling
-                return run(at, ({mount, path}) => moveMountFile({mount, path, projectId, toPath}))
+                return run(at, renameFailed(at), ({mount, path}) =>
+                    moveMountFile({mount, path, projectId, toPath}),
+                )
             },
             renameEmptyFolder: (at, name) =>
-                run(joinPath(parentOf(at), name), async ({mount, path}) => {
+                run(joinPath(parentOf(at), name), renameFailed(at), async ({mount, path}) => {
                     await createMountFolder({mount, path, projectId})
                     const old = driveRef.current.resolveMount(at)
                     if (old?.mount)
                         await deleteMountPath({mount: old.mount, path: old.path, projectId})
                 }),
             remove: (at) =>
-                run(at, ({mount, path}) => deleteMountPath({mount, path, projectId})),
+                run(
+                    at,
+                    tNow("entityUi.driveBrowser.couldNotDelete", {name: nameOf(at)}),
+                    ({mount, path}) => deleteMountPath({mount, path, projectId}),
+                ),
             canChange: (at) => canMoveOrDelete(drive, at),
             refuse,
         }),

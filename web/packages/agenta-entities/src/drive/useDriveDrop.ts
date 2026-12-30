@@ -2,17 +2,8 @@ import {useCallback, useEffect, useRef, useState} from "react"
 
 import {type DroppedFile, readDroppedFiles} from "./dropEntries"
 
-/**
- * Drag-and-drop upload of the drive's list and grid: marks where a drop lands, opens a folder held
- * under the cursor, and uploads on drop, into that folder or the open one for blank space.
- *
- * Every drop reads its files through {@link readDroppedFiles}, which walks dropped directories into
- * their contents; each file carries the path it should keep under the destination folder.
- */
-
+/** Held over a folder this long, a drag opens it. */
 const SPRING_MS = 700
-
-const anyFolder = () => true
 
 const isFileDrag = (e: React.DragEvent): boolean =>
     Array.from(e.dataTransfer?.types ?? []).includes("Files")
@@ -33,16 +24,17 @@ export interface DriveDrop {
     containerDropProps: (openFolder: string) => DropHandlers
 }
 
+/** Marks where a drop lands, opens a folder a drag is held over, and uploads on drop. */
 export function useDriveDrop({
-    enabled = true,
-    canDropAt = anyFolder,
+    enabled,
+    canDropAt,
     onUpload,
     onNavigate,
 }: {
     /** False leaves the hook mounted but inert — no window listeners, nothing to hover. */
-    enabled?: boolean
+    enabled: boolean
     /** A folder that refuses a drop (a read drive) is not highlighted and does not accept the drag. */
-    canDropAt?: (folder: string) => boolean
+    canDropAt: (folder: string) => boolean
     onUpload: (files: DroppedFile[], folder: string) => void
     onNavigate: (folder: string) => void
 }): DriveDrop {

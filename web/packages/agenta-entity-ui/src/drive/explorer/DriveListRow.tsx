@@ -21,7 +21,7 @@ import {useDriveEntry} from "./useDriveEntry"
 const ROW = "box-border flex h-full w-full min-w-0 items-center rounded-md px-2"
 const META = "shrink-0 text-label font-normal text-muted-foreground"
 /** Kind 88px, Size 56px, Modified 72px, 12px apart. */
-export const COLUMNS = {kind: "w-22", size: "w-14 text-right", modified: "w-18"} as const
+const COLUMNS = {kind: "w-22", size: "w-14 text-right", modified: "w-18"} as const
 
 /** An entry that is being made: its mark and the name field. */
 export function DriveDraftRow({item, field}: {item: "folder" | "file"; field: DriveNameFieldProps}) {

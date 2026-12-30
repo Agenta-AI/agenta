@@ -26,6 +26,10 @@ export interface FilesDrawerProps {
     driveIds?: readonly DriveId[]
     /** Open this path; while open, a new one opens too (a chat link). */
     initialPath?: string | null
+    /** Bump to open the same `initialPath` again. */
+    initialPathSeq?: number
+    /** A path known to be a folder before its level loads. */
+    folderHint?: string | null
     /** Files that wait for a folder; the host owns the list. */
     stagedFiles?: DroppedFile[]
     onStagedChange?: (files: DroppedFile[]) => void
@@ -37,6 +41,8 @@ export function FilesDrawer({
     drive,
     driveIds,
     initialPath,
+    initialPathSeq,
+    folderHint,
     stagedFiles,
     onStagedChange,
 }: FilesDrawerProps) {
@@ -92,6 +98,8 @@ export function FilesDrawer({
                             key={generation}
                             drive={drive}
                             initialPath={initialPath}
+                            initialPathSeq={initialPathSeq}
+                            folderHint={folderHint}
                             parent={phone ? {label: title, onOpen: onClose} : undefined}
                             driveIds={driveIds}
                             stagedFiles={stagedFiles}

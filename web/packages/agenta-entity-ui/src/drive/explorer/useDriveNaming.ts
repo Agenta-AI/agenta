@@ -52,9 +52,10 @@ export function useDriveNaming({
     siblingsOf: (folder: string) => string[]
     /** Writes the open file's unsaved text first. False: it did not save, so nothing moves. */
     beforeRename: (path: string) => Promise<boolean>
-    onCreated: (path: string) => void
+    onCreated: (item: "folder" | "file", path: string) => void
     onRenamed: (from: string, to: string) => void
-    onCancelled: () => void
+    /** The entry whose rename was cancelled; null: a new one. */
+    onCancelled: (renamed: string | null) => void
 }) {
     const [edit, setEdit] = useState<Edit | null>(null)
     if (edit && !enabled) setEdit(null)
@@ -71,8 +72,8 @@ export function useDriveNaming({
     )
     const cancel = useCallback(() => {
         setEdit(null)
-        onCancelled()
-    }, [onCancelled])
+        onCancelled(edit?.kind === "rename" ? edit.path : null)
+    }, [edit, onCancelled])
 
     const naming = useMemo<DriveNaming | null>(() => {
         if (!edit) return null
@@ -91,7 +92,7 @@ export function useDriveNaming({
                         const landed = await writes.create(item, path)
                         if (landed) {
                             setEdit(null)
-                            onCreated(path)
+                            onCreated(item, path)
                         }
                         return landed
                     },

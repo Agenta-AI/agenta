@@ -102,15 +102,3 @@ export function parseManifest(text: string): AppManifest | null {
 
     return manifest
 }
-
-/**
- * True when a folder listing contains an `app.json` file directly (not in a subfolder). Entry
- * paths may be bare names or full paths; only the last segment is compared.
- */
-export function isAppFolderListing(entries: {path: string; isFolder: boolean}[]): boolean {
-    return entries.some((entry) => {
-        if (entry.isFolder) return false
-        const name = entry.path.split("/").pop()
-        return name === APP_MANIFEST_FILENAME
-    })
-}

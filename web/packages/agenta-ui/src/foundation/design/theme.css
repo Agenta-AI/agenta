@@ -15,6 +15,7 @@
     --scrim: rgba(0, 0, 0, 0.55);
     --on-scrim: #ffffff;
     --logo-ground: #ffffff;
+    --on-logo-ground: #1f1e1c;
     --data-1: #4f7cac;
     --data-2: #5b8f68;
     --data-3: #b07d36;
@@ -185,6 +186,7 @@
     --scrim: rgba(0, 0, 0, 0.55);
     --on-scrim: #ffffff;
     --logo-ground: #ffffff;
+    --on-logo-ground: #1f1e1c;
     --data-1: #7ea6d4;
     --data-2: #86bd93;
     --data-3: #d8ad6b;

@@ -5,7 +5,6 @@
     "downloadName": "{{name}} をダウンロード",
     "openName": "{{name}} を開く",
     "preparingDownload": "ダウンロードを準備中…",
-    "copied": "コピーしました",
     "couldNotCopy": "コピーできませんでした",
     "pathCopied": "パスをコピーしました",
     "downloadReady": "ダウンロードの準備ができました",

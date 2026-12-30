@@ -32,7 +32,6 @@ const FileBody = (props: DriveFileBodyProps): ReactNode => {
         case "other":
             return (
                 <DriveFilePreview
-                    key={`${file.mount?.id ?? ""}:${file.path}`}
                     file={file}
                     onNavigate={onNavigate}
                     linkExists={linkExists}
@@ -41,11 +40,10 @@ const FileBody = (props: DriveFileBodyProps): ReactNode => {
     }
 }
 
-/** The body of an open file: an app, an editor or a preview. Another kind fades in. */
+/** The body of an open file: an app, an editor or a preview. Mount one per file. */
 export function DriveFileView(props: DriveFileBodyProps) {
     return (
         <motion.div
-            key={resolveDriveFileKind(props.file.path)}
             initial={{opacity: 0}}
             animate={{opacity: 1}}
             transition={FADE}

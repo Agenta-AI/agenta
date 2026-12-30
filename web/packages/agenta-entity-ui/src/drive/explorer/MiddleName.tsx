@@ -13,7 +13,7 @@ const widthOf = (text: string, font: string): number => {
 }
 
 /** The start and the end of a name that does not fit: "refun...olicy.md". */
-export const cutMiddle = (name: string, fits: (text: string) => boolean): string => {
+const cutMiddle = (name: string, fits: (text: string) => boolean): string => {
     if (fits(name)) return name
     for (let kept = name.length - 1; kept > 2; kept--) {
         // The end keeps the extension, so it gets the larger half.

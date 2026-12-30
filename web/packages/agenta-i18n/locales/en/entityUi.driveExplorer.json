@@ -5,7 +5,6 @@
     "downloadName": "Download {{name}}",
     "openName": "Open {{name}}",
     "preparingDownload": "Preparing download…",
-    "copied": "Copied",
     "couldNotCopy": "Couldn't copy",
     "pathCopied": "Path copied",
     "downloadReady": "Download ready",

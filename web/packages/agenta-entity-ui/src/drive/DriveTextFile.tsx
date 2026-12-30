@@ -55,11 +55,11 @@ export function DriveTextFile(props: DriveTextFileProps) {
     const size = file.size ?? 0
     const fileKey = `${file.mount?.id ?? ""}:${file.path}`
     if (isOverCap(resolveDriveFileKind(file.path), size))
-        return <TooLargeText key={fileKey} {...props} />
-    if (access === "read" || !file.mount) return <ReadText key={fileKey} {...props} />
+        return <TooLargeText {...props} />
+    if (access === "read" || !file.mount) return <ReadText {...props} />
     if (size > (isProse(file.path) ? DRIVE_MARKDOWN_EDIT_CAP : DRIVE_CODE_EDIT_CAP))
-        return <ReadText key={fileKey} {...props} tooLargeToEdit />
-    return <EditText key={fileKey} {...props} fileKey={fileKey} />
+        return <ReadText {...props} tooLargeToEdit />
+    return <EditText {...props} fileKey={fileKey} />
 }
 
 function TooLargeText({file, menu = NO_MENU}: DriveTextFileProps) {

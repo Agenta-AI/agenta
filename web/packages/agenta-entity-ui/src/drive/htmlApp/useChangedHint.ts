@@ -21,8 +21,6 @@ interface ChangedHintOptions {
     /** App dir, mount-relative. */
     dir: string
     host: HtmlAppHost | null
-    /** Only while the app runs; off disables the listing subscription entirely. */
-    enabled: boolean
 }
 
 interface ChangedHint {
@@ -33,8 +31,8 @@ interface ChangedHint {
     onWrite: () => void
 }
 
-export function useChangedHint({mountId, projectId, dir, host, enabled}: ChangedHintOptions) {
-    const active = enabled && !!mountId && !!projectId && !!host
+export function useChangedHint({mountId, projectId, dir, host}: ChangedHintOptions) {
+    const active = !!mountId && !!projectId && !!host
     const listing = useAtomValue(mountDirQueryFamily({mountId: active ? mountId : "", path: dir}))
     const snapshot = useRef<Map<string, string> | null>(null)
     const ownWrite = useRef(false)

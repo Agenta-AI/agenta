@@ -5,7 +5,6 @@
     "downloadName": "{{name}} herunterladen",
     "openName": "{{name}} öffnen",
     "preparingDownload": "Download wird vorbereitet…",
-    "copied": "Kopiert",
     "couldNotCopy": "Kopieren fehlgeschlagen",
     "pathCopied": "Pfad kopiert",
     "downloadReady": "Download bereit",

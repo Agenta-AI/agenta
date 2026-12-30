@@ -1,7 +1,4 @@
-/**
- * Drive (agent files) — UI. The Files pane, the drawer, the explorer and its previews, plus the toast-reporting download hooks, over the headless layer in
- * `@agenta/entities/drive`. antd-free so the mobile app renders it.
- */
+/** The Files pane, the explorer and its previews, over `@agenta/entities/drive`. */
 export * from "./BlockedChatLink"
 export * from "./ChatInlineImage"
 export {isInlineImage} from "./chatFileLookup"
@@ -15,6 +12,7 @@ export * from "./useDriveNames"
 export * from "./FilesDrawer"
 export * from "./MediaViewer"
 export * from "./SessionFilesDrawer"
+export {filesDrawerStagedAtomFamily} from "./useSessionDriveRequest"
 export * from "./chatFileLinkGate"
 export * from "./chatFileRefs"
 export * from "./driveFileSource"
@@ -25,8 +23,6 @@ export * from "./quickLook"
 export * from "./htmlApp"
 export * from "./openFile"
 export {DriveNoteBoxContext} from "./previewCommentMode"
-export * from "./useDriveFileDownload"
-export * from "./useDriveFileLookup"
 
 export {
     SessionFilesPane,

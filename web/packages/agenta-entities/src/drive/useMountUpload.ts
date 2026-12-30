@@ -11,15 +11,6 @@ import {joinPath} from "./driveTreeView"
 import {refreshMountListing} from "./driveWrites"
 import {type DroppedFile} from "./dropEntries"
 
-/**
- * Uploads files INTO a mount from the Files drawer (writing to the agent's working files), with
- * per-item progress and retry — distinct from delivering a composer attachment to the model, which
- * is held on the reference contract. Reuses `driveMedia.uploadMountFile` for the transport.
- *
- * A finished upload invalidates the mount's file queries (host-agnostic: keyed on project + mount,
- * so it refreshes the open directory whether the host is a session or the config panel).
- */
-
 /** How many files upload at once (a dropped folder can queue far more than that). */
 const MAX_CONCURRENT_UPLOADS = 4
 
@@ -40,13 +31,10 @@ export interface MountUploadItem {
     id: string
     /** Stable file identity (see fileKey) — lets a host reconcile staged files against in-flight ones. */
     key: string
-    name: string
     /** Destination path relative to `destFolder` — nested for a file from a dropped folder. */
     relativePath: string
     size: number
     state: MountUploadState
-    /** Mount-relative destination folder (transport). */
-    destFolder: string
     /** Drive-root-relative destination folder ("" = root) — where the item slots into the tree/grid. */
     presentedFolder: string
 }
@@ -67,7 +55,7 @@ interface MountUpload {
     dismiss: (id: string) => void
 }
 
-/** `onUploaded` gets the presented paths of a batch once its last file settled. */
+/** Uploads with progress and retry. `onUploaded` gets the presented paths of a settled batch. */
 export function useMountUpload(onUploaded?: (paths: string[]) => void): MountUpload {
     const projectId = useAtomValue(projectIdAtom)
     const queryClient = useAtomValue(queryClientAtom)
@@ -79,6 +67,7 @@ export function useMountUpload(onUploaded?: (paths: string[]) => void): MountUpl
     // Per-item inputs kept for retry, plus abort controllers for cleanup.
     const sources = useRef(new Map<string, {dropped: DroppedFile; target: MountUploadTarget}>())
     const controllers = useRef(new Map<string, AbortController>())
+    const failed = useRef(new Set<string>())
     // A dropped folder can hold hundreds of files, so runs are gated: ids wait here until a slot frees.
     const waiting = useRef<string[]>([])
     const running = useRef(0)
@@ -139,6 +128,7 @@ export function useMountUpload(onUploaded?: (paths: string[]) => void): MountUpl
                 .catch((e: unknown) => {
                     if (controller.signal.aborted) return
                     controllers.current.delete(id)
+                    failed.current.add(id)
                     patch(id, {
                         kind: "failed",
                         message: e instanceof Error ? e.message : "Upload failed",
@@ -171,14 +161,31 @@ export function useMountUpload(onUploaded?: (paths: string[]) => void): MountUpl
         [pump],
     )
 
+    const retry = useCallback(
+        (id: string) => {
+            failed.current.delete(id)
+            patch(id, {kind: "waiting"})
+            enqueue(id)
+        },
+        [patch, enqueue],
+    )
+
     const upload = useCallback(
         (files: DroppedFile[], target: MountUploadTarget) => {
-            // Skip files already in flight (same key) so a re-drop, or a drop of a file that's also
-            // staged, can't create a second upload item for the same file.
-            const inFlight = new Set(
-                Array.from(sources.current.values()).map((s) => fileKey(s.dropped)),
+            // A file and its folder are one upload; dropped again after a failure, it retries.
+            const placed = (f: DroppedFile, folder: string) => `${folder}::${fileKey(f)}`
+            const held = new Map(
+                [...sources.current].map(([id, s]) => [
+                    placed(s.dropped, s.target.presentedFolder),
+                    id,
+                ]),
             )
-            const fresh = files.filter((f) => !inFlight.has(fileKey(f)))
+            const fresh: DroppedFile[] = []
+            for (const file of files) {
+                const id = held.get(placed(file, target.presentedFolder))
+                if (id === undefined) fresh.push(file)
+                else if (failed.current.has(id)) retry(id)
+            }
             if (!fresh.length) return
             const started: MountUploadItem[] = []
             fresh.forEach((dropped, i) => {
@@ -188,31 +195,23 @@ export function useMountUpload(onUploaded?: (paths: string[]) => void): MountUpl
                 started.push({
                     id,
                     key: fileKey(dropped),
-                    name: file.name,
                     relativePath,
                     size: file.size,
                     state: {kind: "waiting"},
-                    destFolder: target.destFolder,
                     presentedFolder: target.presentedFolder,
                 })
             })
             setItems((prev) => [...prev, ...started])
             started.forEach((it) => enqueue(it.id))
         },
-        [enqueue],
+        [enqueue, retry],
     )
 
-    const retry = useCallback(
-        (id: string) => {
-            patch(id, {kind: "waiting"})
-            enqueue(id)
-        },
-        [patch, enqueue],
-    )
     const dismiss = useCallback((id: string) => {
         controllers.current.get(id)?.abort()
         controllers.current.delete(id)
         sources.current.delete(id)
+        failed.current.delete(id)
         setItems((prev) => prev.filter((it) => it.id !== id))
     }, [])
 

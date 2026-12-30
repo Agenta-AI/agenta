@@ -63,17 +63,20 @@ export async function fetchMountFileBlob({
     }
 }
 
-/** One drive file's raw bytes (up to the 25 MB media cap). MEMORY POLICY: a blob lives only
- * while a body renders it — `gcTime: 0` drops it the moment the viewer unmounts (paging away,
- * closing the preview), so browsing N media files never pins N blobs. Deliberately keyed OUTSIDE
- * the content-key prefix: the drive revalidation must not re-download an actively-viewed video
- * on every finished turn — reopening refetches anyway since nothing is retained. */
+export const mountFileBlobQueryKey = (projectId: string, mountId: string, path: string) =>
+    ["mounts", "file-blob", projectId, mountId, path] as const
+
+/** Bytes by file version; `mountFileBlobVersionsKey` covers every version. */
+export const mountFileBlobVersionsKey = (projectId: string, mountId: string, path: string) =>
+    ["mounts", "file-blob-version", projectId, mountId, path] as const
+
+/** A file's bytes, held only while a body shows them. A finished turn does not read them again. */
 const mountFileBlobQueryFamily = atomFamily(
     ({mountId, path}: {mountId: string; path: string}) =>
         atomWithQuery<Blob | null>((get) => {
             const projectId = get(projectIdAtom) ?? ""
             return {
-                queryKey: ["mounts", "file-blob", projectId, mountId, path],
+                queryKey: mountFileBlobQueryKey(projectId, mountId, path),
                 queryFn: () => fetchMountFileBlob({mountId, projectId, path}),
                 enabled: Boolean(mountId && path && projectId),
                 staleTime: Infinity,

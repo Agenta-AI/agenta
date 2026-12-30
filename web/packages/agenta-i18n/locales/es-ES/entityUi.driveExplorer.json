@@ -5,7 +5,6 @@
     "downloadName": "Descargar {{name}}",
     "openName": "Abrir {{name}}",
     "preparingDownload": "Preparando la descarga…",
-    "copied": "Copiado",
     "couldNotCopy": "No se ha podido copiar",
     "pathCopied": "Ruta copiada",
     "downloadReady": "Descarga lista",

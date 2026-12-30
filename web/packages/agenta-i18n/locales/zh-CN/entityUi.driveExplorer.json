@@ -5,7 +5,6 @@
     "downloadName": "下载 {{name}}",
     "openName": "打开 {{name}}",
     "preparingDownload": "正在准备下载…",
-    "copied": "已复制",
     "couldNotCopy": "无法复制",
     "pathCopied": "已复制路径",
     "downloadReady": "下载已就绪",

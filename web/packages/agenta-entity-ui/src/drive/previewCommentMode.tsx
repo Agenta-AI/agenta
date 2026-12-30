@@ -2,7 +2,6 @@
 import {
     createContext,
     useContext,
-    useEffect,
     useMemo,
     useState,
     type ComponentType,
@@ -31,16 +30,9 @@ export const DriveNoteBoxContext = createContext<ComponentType<QuoteNoteBoxProps
     undefined,
 )
 
-/** One per Files pane; a new `fileKey` turns the mode off. */
-export function PreviewCommentModeProvider({
-    fileKey,
-    children,
-}: {
-    fileKey: string | null
-    children: ReactNode
-}) {
+/** One per Files pane. */
+export function PreviewCommentModeProvider({children}: {children: ReactNode}) {
     const [enabled, setEnabled] = useState(false)
-    useEffect(() => setEnabled(false), [fileKey])
     const value = useMemo(() => ({enabled, setEnabled, inPane: true}), [enabled])
     return (
         <PreviewCommentModeContext.Provider value={value}>
