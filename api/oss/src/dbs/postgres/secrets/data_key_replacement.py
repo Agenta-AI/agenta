@@ -248,6 +248,7 @@ class DataKeyReplacement:
             fits = names or not status.old_format or status.old_format_readable
         if not fits:
             what = "data key" if local else "secret"
+            log_refusal(f"AGENTA_CRYPT_KEY opens no stored {what}")
             raise MasterKeyMisconfigured(_WRONG_CRYPT_KEY.format(what=what))
 
     async def replace(self, organization_id: UUID, *, master_key: MasterKey) -> Moved:

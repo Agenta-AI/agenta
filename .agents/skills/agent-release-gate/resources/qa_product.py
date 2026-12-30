@@ -123,8 +123,8 @@ SUBSCRIPTION_API_CONTAINER = ""
 # The API caches its vault read for 5 minutes, so a turn sent right after the expiry is served
 # the copy from BEFORE it: the harness sees a valid token, nothing refreshes, and the journey
 # measures the cache instead of the product. The built-in expire clears that cache, and the wait
-# below then only covers the runner's own poll. With a hook that does not clear it, raise the wait past the deployment's cache TTL or the journey reports a FAIL that
-# is really the cache.
+# below then only covers the runner's own poll. With a hook that does not clear it, raise the
+# wait past the deployment's cache TTL or the journey reports a FAIL that is really the cache.
 SUBSCRIPTION_CACHE_WAIT = 60.0
 
 
@@ -2959,7 +2959,8 @@ def j_hosted_refresh(cell: dict) -> dict:
             "pass": True,
             "skip": True,
             "why": (
-                "needs --api-container (the driver expires the stored login in it), or --subscription-expire-cmd (an operator hook that does it)"
+                "needs --api-container (the driver expires the stored login in it), or "
+                "--subscription-expire-cmd (an operator hook that does it)"
             ),
         }
     conn, why = hosted_connection()

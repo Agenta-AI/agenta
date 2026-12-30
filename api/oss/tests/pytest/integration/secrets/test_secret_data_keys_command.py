@@ -290,7 +290,11 @@ async def test_the_job_moves_to_kms_when_a_data_key_is_there(world, move, run):
 
 
 @pytest.mark.parametrize("crypt_key", ["", "replace-me", NEW_CRYPT_KEY])
-async def test_the_job_fails_when_the_crypt_key_opens_nothing(world, move, crypt_key):
+async def test_the_job_fails_when_the_crypt_key_opens_nothing(
+    world, move, crypt_key, monkeypatch
+):
+    refusals = []
+    monkeypatch.setattr(replacement_module, "log_refusal", refusals.append)
     stored = await _store_one_per_owner(world, world.former_dao())
     before = await world.rows()
     with pytest.raises(MasterKeyMisconfigured, match="AGENTA_CRYPT_KEY"):
@@ -302,6 +306,11 @@ async def test_the_job_fails_when_the_crypt_key_opens_nothing(world, move, crypt
     with pytest.raises(MasterKeyMisconfigured, match="AGENTA_CRYPT_KEY"):
         await move(crypt_key=crypt_key)
     await _assert_values(world, world.dao(kms=False), stored)
+    if crypt_key == NEW_CRYPT_KEY:
+        assert refusals == [
+            "AGENTA_CRYPT_KEY opens no stored secret",
+            "AGENTA_CRYPT_KEY opens no stored data key",
+        ]
 
 
 async def test_the_job_passes_after_lost_secrets_are_deleted(world, move):
@@ -367,12 +376,14 @@ async def test_an_upgrade_goes_on_when_not_every_secret_moves(world, move, monke
         output = await move()
     assert "Not every stored secret moved" in output and "parameters" in output
 
-    async def fails(*_args, **_keys):
-        raise SecretStorageError()
+    for error in (SecretStorageError(), TimeoutError(), ConnectionRefusedError()):
 
-    with monkeypatch.context() as patch:
-        patch.setattr(DataKeyReplacement, "status", fails)
-        assert "Not every stored secret moved" in await move()
+        async def fails(*_args, _error=error, **_keys):
+            raise _error
+
+        with monkeypatch.context() as patch:
+            patch.setattr(DataKeyReplacement, "status", fails)
+            assert "Not every stored secret moved" in await move()
 
     async def not_finished(*_args, **_keys):
         raise ReplacementNotFinished("a reason")

@@ -217,7 +217,7 @@ DELETE FROM secrets WHERE data_key_id = '019d952f-0000-0000-0000-000000000000';
 ```
 
 **You no longer have the former key, and no organization can be read.**
-Nobody can read the stored secrets without the key. Delete all of them in the core database while Agenta is stopped, and enter them again after the start:
+Nobody can read the stored secrets without the key. Delete all of them in the core database while Agenta is stopped, and enter them again after the start. This also deletes the single sign-on providers of organizations (Enterprise edition), because they need their stored secret. Members who only use single sign-on cannot sign in until an administrator sets up the provider again.
 
 ```sql
 BEGIN;

@@ -143,7 +143,9 @@ The upgrade goes on in these cases, and the next upgrade tries again:
 
 - **`secrets in the old format do not open with AGENTA_CRYPT_KEY`:** these secrets were stored with another key, or they are damaged. Agenta could not read them before the upgrade either. Enter them again in Agenta, or delete them.
 - **`This database server can write the keys to its log`:** the job does not send `AGENTA_CRYPT_KEY` to a server that can write it to its log. Turn off this logging, and run the command `replace`.
-- **`NOT finished`:** nothing changed for this organization, for example because KMS did not answer or because a secret is damaged. The line says why. For a damaged secret, see [the troubleshooting section](/self-host/upgrade-and-migrate/replace-crypt-key#troubleshooting).
+- **`NOT finished`:** the organization still has secrets that did not move, for example because KMS did not answer or because a secret is damaged. The line says why. For a damaged secret, see [the troubleshooting section](/self-host/upgrade-and-migrate/replace-crypt-key#troubleshooting).
+
+- **`The credential could not be read or stored` or `The database connection failed`:** the database did not answer in time. Run the command `replace`.
 
 With KMS and without `AGENTA_SECRETS_LOCAL_KEY_ALLOWED=true`, the job does not look for secrets in the old format and prints nothing about them. `status` counts them.
 
@@ -153,7 +155,7 @@ The message is `AGENTA_CRYPT_KEY opens no stored secret` or `AGENTA_CRYPT_KEY op
 
 - If the value is wrong, set the right one and upgrade again.
 - If you changed the value earlier and still have the former one, follow [Replace the encryption key](/self-host/upgrade-and-migrate/replace-crypt-key), and then upgrade again.
-- If you no longer have the former value, nobody can read the secrets that it protects. Back up the core database, delete these secrets with the SQL for your message, and run the upgrade again. Then enter the secrets again.
+- If you no longer have the former value, nobody can read the secrets that it protects. Back up the core database, delete these secrets with the SQL for your message, and run the upgrade again. Then enter the secrets again. This also deletes the single sign-on providers of organizations (Enterprise edition), because they need their stored secret. Members who only use single sign-on cannot sign in until an administrator sets up the provider again.
 
 For `opens no stored secret`:
 

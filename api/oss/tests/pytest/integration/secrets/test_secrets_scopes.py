@@ -115,9 +115,9 @@ async def test_one_slug_names_two_connections_of_any_kind(org):
 
 
 async def test_project_writes_send_these_statements(org):
-    """Every write reads the organization's data key first. Then a derived-slug create is one
-    insert, and a user update is the lock read, the decrypt of a value in the old format, the
-    update and the refresh, with a plain `BEGIN` (no serializable transaction)."""
+    """Every write reads the organization's data key first, and locks it. Then a derived-slug
+    create is one insert, and a user update is the lock read, the update and the refresh,
+    with a plain `BEGIN` (no serializable transaction)."""
     await _org_row(org, _slug())
     vault = VaultService(SecretsDAO())
     with count_statements(get_transactions_engine()) as created_statements:
@@ -128,8 +128,8 @@ async def test_project_writes_send_these_statements(org):
             ),
         )
     assert created.slug and len(created.slug.rsplit("-", 1)[-1]) == 12
-    assert len(created_statements) == 2
-    assert created_statements[1].lstrip().upper().startswith("INSERT INTO SECRETS")
+    assert len(created_statements) == 3
+    assert created_statements[2].lstrip().upper().startswith("INSERT INTO SECRETS")
 
     with count_statements(get_transactions_engine()) as updated_statements:
         await vault.update_secret(

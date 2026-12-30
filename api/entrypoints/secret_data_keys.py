@@ -19,7 +19,7 @@ from typing import List, Optional, Sequence
 from uuid import UUID
 
 from asyncpg import PostgresError
-from sqlalchemy.exc import DBAPIError
+from sqlalchemy.exc import DBAPIError, SQLAlchemyError
 
 from oss.src.core.secrets.data_keys import DataKeyRing, create_data_key_ring
 from oss.src.core.secrets.master_keys import (
@@ -126,6 +126,9 @@ async def move_old_format(*, ring: DataKeyRing, engine) -> None:
             return
     except (DatabaseLogsParameters, SecretStorageError) as error:
         print(error)
+    except (SQLAlchemyError, OSError) as error:
+        # Only the type: the text of a database error can quote parameters.
+        print(f"The database connection failed: {type(error).__name__}")
     print(
         "Not every stored secret moved to a data key. The others stay readable in the old "
         "format. The next upgrade tries again, or run "

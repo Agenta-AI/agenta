@@ -1,4 +1,5 @@
-"""The webhook subscription routes never cache or read back a signing secret value."""
+"""The webhook subscription routes never cache a subscription, and never read back a signing
+secret value."""
 
 from uuid import uuid4
 
@@ -63,15 +64,6 @@ class _Service:
 def _harness(monkeypatch):
     cache: dict = {}
 
-    async def fake_set_cache(*, namespace, project_id, key, value, **_kwargs):
-        cache[(namespace, project_id, key)] = value
-
-    async def fake_get_cache(*, namespace, project_id, key, **_kwargs):
-        return cache.get((namespace, project_id, key))
-
-    async def fake_invalidate_cache(**_kwargs):
-        return None
-
     async def fake_invalidate_cache_entries(entries):
         for entry in entries:
             cache.pop((entry["namespace"], entry["project_id"], entry["key"]), None)
@@ -79,9 +71,6 @@ def _harness(monkeypatch):
     async def allow(**_kwargs):
         return True
 
-    monkeypatch.setattr(router_module, "set_cache", fake_set_cache)
-    monkeypatch.setattr(router_module, "get_cache", fake_get_cache)
-    monkeypatch.setattr(router_module, "invalidate_cache", fake_invalidate_cache)
     monkeypatch.setattr(
         router_module, "invalidate_cache_entries", fake_invalidate_cache_entries
     )
@@ -126,38 +115,6 @@ def test_create_returns_the_secret_once_and_does_not_cache_it(harness):
     assert all(value.secret is None for value in cache.values())
     assert fetched.status_code == 200, fetched.text
     assert SECRET not in fetched.text
-
-
-def test_the_cache_holds_no_header_value_and_a_cached_read_answers_the_same(harness):
-    client, cache, subscription = harness
-    subscription.data.headers = {"X-Token": "header-value"}
-
-    first = client.get(f"/subscriptions/{subscription.id}")
-    client.post(f"/subscriptions/{subscription.id}/start")
-    client.put(f"/subscriptions/{subscription.id}", json=_edit_body(subscription))
-    cached = client.get(f"/subscriptions/{subscription.id}")
-
-    assert first.status_code == 200, first.text
-    assert "X-Token" in first.text and "header-value" not in first.text
-    assert cached.json() == first.json()
-    assert cache
-    assert all("header-value" not in v.model_dump_json() for v in cache.values())
-    # The stored subscription keeps its values.
-    assert subscription.data.headers == {"X-Token": "header-value"}
-
-
-def test_a_cached_entry_with_a_secret_is_read_without_it(harness):
-    client, cache, subscription = harness
-    # An entry an older pod cached, with the encrypted value inside.
-    cache[("webhooks", str(PROJECT_ID), f"subscription:{subscription.id}")] = (
-        subscription.model_copy(update={"secret": "encrypted-value-from-an-old-pod"})
-    )
-
-    fetched = client.get(f"/subscriptions/{subscription.id}")
-
-    assert fetched.status_code == 200, fetched.text
-    assert "secret" not in fetched.json()["subscription"]
-    assert fetched.json()["subscription"]["secret_id"] == str(subscription.secret_id)
 
 
 def _edit_body(subscription, **fields):
