@@ -551,6 +551,19 @@ class ChannelsDAOInterface(ABC):
         ...
 
     @abstractmethod
+    async def fetch_thread_by_interaction(
+        self,
+        *,
+        project_id: UUID,
+        #
+        space_id: UUID,
+        interaction_id: str,
+    ) -> Optional[ChannelThread]:
+        """The thread in this space whose pending choice is this interaction, closed
+        or not. The newest one when `!use` copied the choice to another thread."""
+        ...
+
+    @abstractmethod
     async def has_other_choice_since(
         self,
         *,

@@ -7,8 +7,6 @@ from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock
 
 import pytest
-from sqlalchemy import text
-
 from oss.src.core.channels.adapters.agenta.capabilities import (
     fetch_agenta_capabilities,
 )
@@ -34,20 +32,22 @@ from oss.src.core.channels.adapters.whatsapp.capabilities import (
     fetch_whatsapp_capabilities,
 )
 from oss.src.core.channels.dtos import (
+    ChannelAgentAudience,
     ChannelAgentCreate,
     ChannelAgentData,
+    ChannelAgentEdit,
     ChannelAgentFlags,
+    ChannelDeliveryState,
     ChannelEventKind,
     ChannelEventOrigin,
     ChannelInboxEventCreate,
     ChannelInboxEventData,
     ChannelInboxEventProcessed,
     ChannelInboxEventQuery,
-    ChannelPendingChoice,
-    ChannelPendingChoiceItem,
-    ChannelDeliveryState,
     ChannelOutboxEventCreate,
     ChannelOutboxEventData,
+    ChannelPendingChoice,
+    ChannelPendingChoiceItem,
     ChannelSpaceCreate,
     ChannelSpaceKind,
     ChannelThreadCreate,
@@ -62,6 +62,7 @@ from oss.src.dbs.postgres.channels.dbes import (
 from oss.src.tasks.asyncio.channels.inbox import InboxDispatcher
 from oss.tests.pytest.unit.channels.contract.fakes import WellBehavedFakeAdapter
 from oss.tests.pytest.utils.sharing import NoopRunAdmission
+from sqlalchemy import text
 
 pytestmark = pytest.mark.integration
 
@@ -902,3 +903,108 @@ async def test_a_click_on_an_old_card_does_not_count(channels_scope):
     await chat.ask()
     await chat.process(late)
     assert chat.answers == []
+
+
+@pytest.mark.parametrize("asked_after_new", [False, True])
+@pytest.mark.parametrize("channel", ["slack", "telegram", "whatsapp"])
+async def test_a_click_answers_its_request_after_new(
+    channels_scope, channel, asked_after_new
+):
+    """`!new` closes the conversation and leaves its run waiting."""
+    chat = await Chat(channels_scope, channel).start()
+    closed = chat.thread_id
+    chat.service.dismiss_approval_choices = AsyncMock()
+    if not asked_after_new:
+        old = await chat.ask()
+    await chat.start_new_conversation()
+    current = chat.thread_id
+    request = await chat.ask()
+    if asked_after_new:
+        chat.thread_id = closed
+        old = await chat.ask()
+
+    click = await chat.receive(f"{old}:approve", kind=ChannelEventKind.ACTION)
+    await chat.process(click)
+
+    # only its own request, on its own card, and no new conversation
+    assert (chat.answers, chat.turns) == ([(old, True)], [])
+    dismissed = chat.service.dismiss_approval_choices.await_args.kwargs
+    assert (dismissed["thread"].id, dismissed["interaction_id"]) == (closed, old)
+    assert len(await chat.dao.query_threads(**chat.project)) == 2
+    chat.thread_id = current
+    assert await chat.open_request() == request
+    chat.thread_id = closed
+    assert await chat.open_request() is None
+
+    await chat.process(click)  # delivered again
+    await chat.process(await chat.receive(f"{old}:deny", kind=ChannelEventKind.ACTION))
+    assert (chat.answers, chat.turns) == ([(old, True)], [])
+
+
+async def test_a_click_reaches_the_agent_that_asked_in_a_closed_conversation(
+    channels_scope,
+):
+    chat = await Chat(channels_scope, kind=ChannelSpaceKind.GROUP).start()
+    first_agents = chat.thread_id
+    request = await chat.ask()
+    chat.thread_id = await chat.second_agent_thread()
+    other = await chat.ask()
+    await chat.service.close_thread(
+        **chat.project, user_id=None, thread_id=chat.thread_id
+    )
+
+    await chat.process(
+        await chat.receive(f"{other}:deny", kind=ChannelEventKind.ACTION)
+    )
+
+    assert chat.answers == [(other, False)]
+    chat.thread_id = first_agents
+    assert await chat.open_request() == request
+
+
+async def test_a_person_who_may_not_answer_cannot_click_in_a_closed_conversation(
+    channels_scope,
+):
+    chat = await Chat(channels_scope).start()
+    request = await chat.ask()
+    await chat.start_new_conversation()
+    [agent] = await chat.dao.query_agents(**chat.project)
+    await chat.dao.edit_agent(
+        **chat.project,
+        user_id=chat.scope["user_id"],
+        agent=ChannelAgentEdit(
+            id=agent.id,
+            slug=agent.slug,
+            data=agent.data.model_copy(
+                update={"audience": ChannelAgentAudience(senders=["U1"])}
+            ),
+            flags=agent.flags,
+        ),
+    )
+
+    for sender, answers in (("U2", []), ("U1", [(request, True)])):
+        await chat.process(
+            await chat.receive(
+                f"{request}:approve", kind=ChannelEventKind.ACTION, sender=sender
+            )
+        )
+        assert chat.answers == answers
+
+
+@pytest.mark.parametrize("value", ["", ":", "approve", ":approve", "unknown:approve"])
+async def test_a_click_without_a_known_request_does_nothing(channels_scope, value):
+    chat = await Chat(channels_scope).start()
+    await chat.ask()
+    await chat.start_new_conversation()
+    await chat.process(await chat.receive(value, kind=ChannelEventKind.ACTION))
+    assert (chat.answers, chat.turns) == ([], [])
+
+
+async def test_a_click_reaches_no_request_of_another_chat(channels_scope):
+    chat = await Chat(channels_scope).start()
+    request = await chat.ask()
+    chat.locator = {key: f"{key}-2" for key in chat.locator}
+    await chat.process(
+        await chat.receive(f"{request}:approve", kind=ChannelEventKind.ACTION)
+    )
+    assert (chat.answers, chat.turns) == ([], [])

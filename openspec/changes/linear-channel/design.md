@@ -436,7 +436,7 @@ The rule covers only approvals, and only answers that name none: a label or a nu
 
 **In Linear,** `sent_at` is `agentActivity.createdAt`, which the test confirmed on the `prompted` events. An agent session belongs to one agent and Linear names no quoted message, so points 2 to 4 never apply there. The open approval that Agenta stored decides, never `agentSession.status`, which was `pending` while a question was open.
 
-**The limit of typed answers (decided by Mahmoud on 2026-12-30).** A typed answer does not name its approval. Agenta takes it for the one open approval that it finds. If the person means something else, for example a colleague, another agent's question or an earlier approval, the open approval is answered. A button always names its approval, so this limit does not apply to it. The buttons of a conversation that was closed with `!new` do not work, as before.
+**The limit of typed answers (decided by Mahmoud on 2026-12-30).** A typed answer does not name its approval. Agenta takes it for the one open approval that it finds. If the person means something else, for example a colleague, another agent's question or an earlier approval, the open approval is answered. A button always names its approval, so this limit does not apply to it. A button also answers its own approval when its conversation was closed with `!new`, because Agenta finds the conversation by the approval that the button names.
 
 Known examples of the limit. "Reproduced in a test" means a one-time test during the review, which is not in the repository.
 

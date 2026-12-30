@@ -2401,12 +2401,22 @@ class ChannelsService:
                 ),
             )
 
-        agent = await self._agent_awaiting_answer(
-            project_id=project_id,
-            space=space,
-            event=event,
-            capabilities=capabilities,
+        # A click names its request, so it reaches the conversation that asked, also
+        # after `!new` closed it.
+        clicked = await self._thread_of_clicked_request(
+            project_id=project_id, space=space, event=event
         )
+        if clicked is not None:
+            agent = await self.channels_dao.fetch_agent(
+                project_id=project_id, agent_id=clicked.agent_id
+            )
+        else:
+            agent = await self._agent_awaiting_answer(
+                project_id=project_id,
+                space=space,
+                event=event,
+                capabilities=capabilities,
+            )
         if agent is None:
             agent = await self._agent_holding_thread(
                 project_id=project_id,
@@ -2526,7 +2536,7 @@ class ChannelsService:
                     ChannelKeyGrain.THREAD,
                     event.data.external_locator,
                 )
-        thread = await self.channels_dao.fetch_current_thread(
+        thread = clicked or await self.channels_dao.fetch_current_thread(
             project_id=project_id,
             space_id=space.id,
             external_key=thread_key,
@@ -2539,7 +2549,7 @@ class ChannelsService:
         # continuity yet to fall back to as an ordinary message.
         pending_choice = (
             thread.data.pending_choice
-            if thread is not None and thread.flags.is_active
+            if thread is not None and (clicked or thread.flags.is_active)
             else None
         )
         resolved_token = resolve_pending_choice(
@@ -2624,7 +2634,7 @@ class ChannelsService:
             )
             return ChannelRouting()
 
-        if thread is None or not thread.flags.is_active:
+        if thread is None or not (clicked or thread.flags.is_active):
             thread = await self.channels_dao.create_thread(
                 project_id=project_id,
                 user_id=None,
@@ -2706,6 +2716,22 @@ class ChannelsService:
                 agent=agent,
                 sender_id=str(sender_id),
             )
+        )
+
+    async def _thread_of_clicked_request(
+        self, *, project_id: UUID, space: ChannelSpace, event: ChannelInboxEvent
+    ) -> Optional[ChannelThread]:
+        """The thread whose open approval this click names, or None: not a click, or
+        the approval was answered or replaced."""
+        if event.kind is not ChannelEventKind.ACTION:
+            return None
+        interaction_id, _, answer = (
+            _first_text(event.data.processed.content).strip().rpartition(":")
+        )
+        if not interaction_id or not answer:
+            return None
+        return await self.channels_dao.fetch_thread_by_interaction(
+            project_id=project_id, space_id=space.id, interaction_id=interaction_id
         )
 
     async def _agent_awaiting_answer(

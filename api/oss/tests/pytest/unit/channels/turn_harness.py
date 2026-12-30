@@ -104,6 +104,7 @@ class InMemoryChannels:
         dao.query_matching_grants = self._async(lambda **kw: [])
         dao.count_grants = self._async(lambda **kw: 0)
         dao.fetch_current_thread = self._async(self._current_thread)
+        dao.fetch_thread_by_interaction = self._async(lambda **_: None)
         dao.fetch_active_thread = self._async(self._current_thread)
         dao.fetch_threads_awaiting_choice = self._async(self._awaiting_choice)
         dao.has_other_choice_since = self._async(lambda **kw: False)

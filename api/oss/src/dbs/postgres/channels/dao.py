@@ -1551,6 +1551,29 @@ class ChannelsDAO(ChannelsDAOInterface):
                 for thread_dbe in result.scalars().all()
             ]
 
+    async def fetch_thread_by_interaction(
+        self,
+        *,
+        project_id: UUID,
+        #
+        space_id: UUID,
+        interaction_id: str,
+    ) -> Optional[ChannelThread]:
+        async with self.engine.session() as session:
+            result = await session.execute(
+                select(ChannelThreadDBE)
+                .where(
+                    ChannelThreadDBE.project_id == project_id,
+                    ChannelThreadDBE.space_id == space_id,
+                    ChannelThreadDBE.data["pending_choice"]["interaction_id"].astext
+                    == interaction_id,
+                )
+                .order_by(ChannelThreadDBE.created_at.desc())
+                .limit(1)
+            )
+            thread_dbe = result.scalar_one_or_none()
+            return map_thread_dbe_to_dto(thread_dbe=thread_dbe) if thread_dbe else None
+
     async def has_other_choice_since(
         self,
         *,
