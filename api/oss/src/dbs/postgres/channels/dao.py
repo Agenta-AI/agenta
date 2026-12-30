@@ -126,6 +126,10 @@ _INSTALLATION_SENDERS_OF_AGENT_SQL = text(
 )
 
 
+def _choice_interaction_id():
+    return ChannelThreadDBE.data["pending_choice"]["interaction_id"].astext
+
+
 def _awaits_choice():
     return and_(
         # a cleared choice is stored as JSON null, which passes a bare
@@ -1565,8 +1569,7 @@ class ChannelsDAO(ChannelsDAOInterface):
                 .where(
                     ChannelThreadDBE.project_id == project_id,
                     ChannelThreadDBE.space_id == space_id,
-                    ChannelThreadDBE.data["pending_choice"]["interaction_id"].astext
-                    == interaction_id,
+                    _choice_interaction_id() == interaction_id,
                 )
                 .order_by(ChannelThreadDBE.created_at.desc())
                 .limit(1)
@@ -1713,17 +1716,29 @@ class ChannelsDAO(ChannelsDAOInterface):
         shown: bool = False,
     ) -> Optional[ChannelThread]:
         async with self.engine.session() as session:
-            stmt = (
-                select(ChannelThreadDBE)
-                .where(
-                    ChannelThreadDBE.project_id == project_id,
-                    ChannelThreadDBE.id == thread_id,
+            table = ChannelThreadDBE
+            rows = table.id == thread_id
+            if pending_choice is None and expected_interaction_id is not None:
+                # `!use` copies an open choice to a new thread. It closes on all of
+                # them at once, so no copy is left to answer.
+                space_id = select(table.space_id).where(
+                    table.project_id == project_id, table.id == thread_id
                 )
+                rows = or_(
+                    rows,
+                    and_(
+                        table.space_id == space_id.scalar_subquery(),
+                        _choice_interaction_id() == expected_interaction_id,
+                    ),
+                )
+            result = await session.execute(
+                select(table)
+                .where(table.project_id == project_id, rows)
+                .order_by(table.id)
                 .with_for_update()
             )
-
-            result = await session.execute(stmt)
-            thread_dbe = result.scalar_one_or_none()
+            holders = result.scalars().all()
+            thread_dbe = next((row for row in holders if row.id == thread_id), None)
 
             if not thread_dbe:
                 return None
@@ -1752,6 +1767,10 @@ class ChannelsDAO(ChannelsDAOInterface):
                 data["pending_choice"]["shown_at"] = now.isoformat()
             thread_dbe.data = data
             thread_dbe.updated_at = now
+            for copy in holders:
+                if copy is not thread_dbe:
+                    copy.data = {**copy.data, "pending_choice": None}
+                    copy.updated_at = now
 
             await session.commit()
 

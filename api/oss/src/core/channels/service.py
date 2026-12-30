@@ -2412,7 +2412,15 @@ class ChannelsService:
             )
             if agent is None:
                 # Deleted: no other agent's people list may stand in for its own.
-                log.info("[CHANNELS] event=%s clicked for a deleted agent", event.id)
+                log.info(
+                    "[CHANNELS] event=%s refused (agent_deleted): project=%s "
+                    "sender=%s space=%s agent=%s addressed=False",
+                    event.id,
+                    project_id,
+                    _sender_id(event),
+                    space.id,
+                    clicked.agent_id,
+                )
                 return ChannelRouting()
         else:
             agent = await self._agent_awaiting_answer(

@@ -626,15 +626,6 @@ class InboxDispatcher:
                 # A message that opened a row between the close and the create wins.
                 if switched.session_id != result.session_id:
                     raise RuntimeError("another conversation opened first")
-                moved = result.data.pending_choice
-                if moved is not None:
-                    # Moved, not copied: one answer closes the request.
-                    await self.channels_service.set_pending_choice(
-                        project_id=project_id,
-                        thread_id=result.id,
-                        pending_choice=None,
-                        expected_interaction_id=moved.interaction_id,
-                    )
             except Exception:
                 # The next message then opens a fresh conversation, as after !new.
                 log.error(

@@ -631,6 +631,9 @@ class ChannelsDAOInterface(ABC):
         newer choice replaces this field wholesale — that wholesale
         replacement is the entire supersession mechanism: an older token
         stops resolving because it is simply no longer stored anywhere.
+
+        Clearing an expected interaction clears it on every thread of the space
+        that holds it, since `!use` copies an open choice.
         """
         ...
 
