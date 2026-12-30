@@ -20,7 +20,7 @@ two reference files the site's code points at.
   agents both read and edit it. Shapes match
   `Agenta landing page pivot/handoff/CONTENT_MODEL.md` (design source-of-truth, repo
   root, git-excluded).
-- **Core CTAs match the live site 1:1** (book-a-demo cal.com link, get-started →
+- **Core CTAs match the live site 1:1** (book-a-call → `/book-a-call`, get-started →
   cloud.agenta.ai). The pivot changes visual treatment and some copy, not the flows.
 - **Fonts (GT Alpina, PP Mondwest) are licensed and self-hosted**, injected at build
   time, never committed. Details in `web/website/AGENTS.md`.

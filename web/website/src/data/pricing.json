@@ -130,7 +130,7 @@
         "chip": null,
         "cta": {
           "label": "Contact sales",
-          "href": "https://cal.com/mahmoud-mabrouk-ogzgey/demo",
+          "href": "/book-a-call",
           "style": "outline"
         },
         "includesLabel": "Everything in Business, plus",
@@ -183,8 +183,8 @@
         "unit": "",
         "chip": null,
         "cta": {
-          "label": "Book a demo",
-          "href": "https://cal.com/mahmoud-mabrouk-ogzgey/demo",
+          "label": "Book a call",
+          "href": "/book-a-call",
           "style": "primary"
         },
         "includesLabel": "Everything in Open source, plus",
