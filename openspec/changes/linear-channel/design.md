@@ -59,7 +59,7 @@ Sources: [agents](https://linear.app/developers/agents), [agent interaction](htt
 | A client credentials token reaches all public teams. An admin can change the team access on the app's page in Linear. | OAuth |
 | With `actor=app` in the browser flow, a workspace admin must approve the install. The access token lasts 24 hours. Its refresh token lasts 30 days and changes at each use. | agents, OAuth |
 | The "create app" form at `https://linear.app/settings/api/applications/new` reads a JSON manifest from the `manifest` URL parameter. The manifest has `display.description`, `display.iconUrl`, `developer.name`, `oauth.client_name`, `oauth.client_uri`, `oauth.redirect_uris`, `oauth.grant_types`, `webhook.url` and `webhook.resourceTypes`. | manifests, search summary |
-| The app name has 2 to 80 characters and cannot contain "Linear" or a URL. The webhook URL must use HTTPS and a public host. | manifests, search summary. The SDK types repeat the name rule. |
+| The app name has 2 to 80 characters. It cannot contain the letters "linear" in any case, also not inside a word such as "Linearity", and no `http://` or `https://`. The webhook URL must use HTTPS and a public host. | manifests, search summary. The SDK types repeat the name rule. |
 | An app is private to its workspace by default. An app that other workspaces install goes through Linear's integration directory. | agents, manifests |
 | An app user is not a billable user. | agents |
 | Only a workspace admin can open the page where OAuth applications are created. On the Free plan every member is an admin. On Enterprise, workspace owners manage the approval of OAuth applications. | [API and webhooks](https://linear.app/docs/api-and-webhooks) and [members and roles](https://linear.app/docs/members-roles) in Linear's help |
@@ -104,6 +104,17 @@ Sources: [agents](https://linear.app/developers/agents), [agent interaction](htt
 | `guidance` | Empty on `created`, so its shape is not confirmed |
 | The status of the delegated issue | The tester saw that Linear itself moved it to "In Progress" |
 
+**Results of the last checks, on 2026-12-30.** The test app and the receiver are deleted.
+
+| Case | Token request | A token from before |
+| --- | --- | --- |
+| Wrong client secret | 400 `invalid_secret` | Not checked |
+| Client credentials turned off | 400 `unauthorized_client` | Still works |
+| New client secret created | The old secret still gave a token soon after. How long it works is not known. | Still works |
+| App deleted | 400 `invalid_client` | 401 with the code `AUTHENTICATION_ERROR` |
+
+The prefilled form had no empty or wrong part, so the icon and the description work too.
+
 ## Goals / Non-Goals
 
 **Goals:** Let a team mention an Agenta agent in Linear and delegate issues to it. Use the existing ingress, inbox, outbox, approvals, access lists and credential storage. Keep the other channels as they are, apart from the text after a stop (D8), an answer to a closed approval (D8), the new secrets form (D5) and the text for a question that a chat cannot show (D10). Mahmoud decided D1, D7, D9 and D11 on 2026-12-28. In each table of options, the bold option is the chosen one.
@@ -129,7 +140,7 @@ The first option is chosen. The adapter stays the same if the third option repla
 | Manifest field | Value |
 | --- | --- |
 | `schemaVersion` | `1.0.0`. [Linear's manifest schema](https://linear.app/.well-known/oauth-app-manifest.schema.json) requires it. |
-| `oauth.client_name` | The agent's name, without the word "Linear" and without URLs, cut to 80 characters. "Agenta agent" when fewer than 2 characters stay. |
+| `oauth.client_name` | The agent's name, without each word that contains "linear" in any case and without URLs, cut to 80 characters. "Agenta agent" when fewer than 2 characters stay. |
 | `display.description` | The agent's description on one line, cut to 1,000 characters. Not sent when it is empty. |
 | `display.iconUrl` | One fixed public Agenta PNG. Agent icons are symbols that the frontend draws, not image files, so the user changes the icon in Linear's form if they want another one. |
 | `developer.name` | "Agenta" |
@@ -172,7 +183,15 @@ The test showed that the token alone is enough: no admin must approve an install
 | Linear does not answer, or any other error | "Could not check these values with Linear. Try again." |
 | The app is already connected to another project | The existing conflict message |
 
-Linear shows both secrets again on the app's page, so "Copy both again" is correct. Linear answered a wrong client secret with 400 and `invalid_secret`. The errors for client credentials that are off and for refused scopes are not known yet (task 0.3). Until then, a known error gets its text, and every other error gets "Could not check these values with Linear. Try again."
+Linear shows both secrets again on the app's page, so "Copy both again" is correct. The adapter reads the `error` field of the token answer:
+
+| `error` | Message |
+| --- | --- |
+| `invalid_secret`, `invalid_client` | "Linear rejected this client ID or client secret." and the rest of that text |
+| `unauthorized_client` | "Turn on client credentials for this app in Linear, then try again." |
+| Any other value | "Could not check these values with Linear. Try again." |
+
+The error for refused scopes is not known, because the test did not see it. If Linear names the scopes, for example with the standard value `invalid_scope`, the text for the agent scopes applies.
 
 Agenta checks the client ID and the client secret when the user selects "Connect Linear".
 
@@ -199,14 +218,15 @@ The settings screen needs these states. Each one comes from data that exists tod
 
 | Problem | Answer |
 | --- | --- |
-| The client secret is wrong | Yes. Linear refuses the token request, at setup, at an update, or at the next answer after someone changed the secret in Linear. |
-| The app was deleted in Linear | Not known. It depends on the error of the token request (task 0.9). Until the test, it is the same state as a wrong client secret, and the text names both causes. |
+| The client secret is wrong | Yes. Linear refuses the token request with `invalid_secret`, at setup or at an update. After someone creates a new secret in Linear, existing tokens still work, so Agenta learns it only when it needs a new token. |
+| The app was deleted in Linear | Yes, when Agenta requests a token: Linear answers `invalid_client`, and `invalid_secret` for a wrong secret. The approved design has one screen for both, and its text names both causes, so Agenta stores no cause. |
+| Client credentials were turned off in Linear | Yes, when Agenta requests a token: `unauthorized_client`. An existing token still works, so Agenta can learn it up to 30 days later. It is the same state, "Credentials refused". When the owner enters the secret, the check names the real cause. |
 | The connection expired | This cannot happen. Agenta gets a new token when it needs one, so there is no state for it. |
 | The webhook signing secret is wrong | Not as a state. Agenta sees a request with a wrong signature, but anyone can send such a request to the public address. A request that nobody signed must not change what the owner sees. The hint after each save names this cause. |
 
 No admin approval is necessary, so there is no state that waits for an admin.
 
-The buttons that open Linear use `https://linear.app/<linear_url_key>`. Task 0.2 records the address of the page where an admin changes the teams.
+The buttons that open Linear use `https://linear.app/<linear_url_key>`. The button for the teams opens `https://linear.app/settings/api`, where an admin finds the app. The exact page for the teams is not known.
 
 ### D6. One Linear agent session is one Agenta conversation
 
@@ -327,7 +347,7 @@ Linear declares the `message` indicator with `update: false`. The outbox then po
 
 **A notice during an open approval.** A refusal to another person, or the note about a file that the agent cannot read, is a `response`. It can end the wait in Linear, although the approval is still open in Agenta. A typed "Approve" still works. This limit is accepted, and task 5.1 checks it.
 
-**API errors.** Linear can answer 200 with an `errors` list. The adapter turns the error into a status code that the shared rules understand (`core/channels/utils.py:224-254`): an authentication error is a 401, `RATELIMITED` is a 429, an input error is a 400, and an internal error is a 500. On a 401 the adapter asks for a new token once. When Linear refuses the client secret, or refuses the new token too, the adapter raises `ChannelCredentialRevoked`. The outbox then turns the connection off at the first indicator or answer. The first activity, notices and command replies only log the error, as today.
+**API errors.** Linear can answer 200 with an `errors` list. The adapter turns the error into a status code that the shared rules understand (`core/channels/utils.py:224-254`): an authentication error is a 401, `RATELIMITED` is a 429, an input error is a 400, and an internal error is a 500. On a 401 the adapter asks for a new token once. The adapter raises `ChannelCredentialRevoked` when the token request gives `invalid_secret`, `invalid_client` or `unauthorized_client`, or when Linear refuses the new token too. A deleted app gives a 401 first and then `invalid_client`. Any other failure of the token request is not a refused credential, and the shared retry rules apply. The outbox then turns the connection off at the first indicator or answer. The first activity, notices and command replies only log the error, as today.
 
 ### D11. The issue's status does not change (decided 2026-12-28)
 

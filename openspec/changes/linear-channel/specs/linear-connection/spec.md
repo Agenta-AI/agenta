@@ -17,6 +17,10 @@ Let a user connect one Linear app to one Agenta agent, check its values with Lin
 - **WHEN** the agent's name is "Linear triage"
 - **THEN** the manifest SHALL use the name "triage", and the setup screen SHALL show that name before the user opens the form
 
+#### Scenario: Word that contains "linear"
+- **WHEN** the agent's name is "Linearity helper"
+- **THEN** the manifest SHALL use the name "helper"
+
 #### Scenario: No usable name
 - **WHEN** fewer than 2 characters of the agent's name stay after the word "Linear" and URLs are removed
 - **THEN** the manifest SHALL use the name "Agenta agent"
@@ -59,11 +63,11 @@ The Linear capability declaration SHALL declare three required fields in this or
 - **THEN** the connection SHALL be stored as active and verified, with "Acme" as the workspace name
 
 #### Scenario: Wrong client ID or secret
-- **WHEN** Linear refuses the client ID or the client secret, for example with `invalid_secret`
+- **WHEN** Linear answers the token request with `invalid_secret` or `invalid_client`
 - **THEN** the error SHALL be "Linear rejected this client ID or client secret. Copy both again from the app's page in Linear."
 
 #### Scenario: Client credentials turned off
-- **WHEN** Linear answers that the app does not support client credentials
+- **WHEN** Linear answers the token request with `unauthorized_client`
 - **THEN** the error SHALL be "Turn on client credentials for this app in Linear, then try again."
 
 #### Scenario: Agent scopes refused
@@ -98,6 +102,14 @@ The adapter SHALL request a client credentials token with the scopes `read,write
 
 ### Requirement: Refused credentials
 When Linear refuses the stored client ID or client secret, or refuses a new token, while the outbox posts an indicator or an answer, Agenta SHALL turn the connection off, and the settings screen SHALL offer to enter a new client secret and SHALL say that the app may be deleted in Linear.
+
+#### Scenario: App deleted in Linear
+- **WHEN** an API call gives 401 and the next token request gives `invalid_client`
+- **THEN** Agenta SHALL turn the connection off
+
+#### Scenario: Token request fails for another reason
+- **WHEN** the token request gets no answer, or an error that is not `invalid_secret`, `invalid_client` or `unauthorized_client`
+- **THEN** the connection SHALL stay on, and the shared retry rules SHALL apply
 
 #### Scenario: Client secret changed in Linear
 - **WHEN** an admin rotates the client secret in Linear and the current token stops working
