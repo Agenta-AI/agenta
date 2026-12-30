@@ -14,6 +14,9 @@
  * harness runs on the runner. A model route is a gateway route when the request carries gateway
  * credentials; an MCP route is one by its path. Daytona runs, direct endpoints, and deployments
  * without an internal api base keep the route they were handed.
+ *
+ * The public proxy sets the client address headers of a request. The in-network hop has no proxy,
+ * so a moved MCP route drops the ones its author configured.
  */
 
 import { inNetworkApiRoute } from "../../apiBase.ts";
@@ -23,6 +26,9 @@ import { isOwnMcpGateway } from "../../tools/mcp-egress.ts";
 import { resolveSandboxProviderId } from "./run-plan.ts";
 
 type Log = (message: string) => void;
+
+/** The headers the api reads a client address from (`api/oss/src/utils/client_ip.py`). */
+const CLIENT_ADDRESS_HEADERS = new Set(["x-forwarded-for", "x-real-ip", "cf-connecting-ip"]);
 
 /** Move `request`'s gateway routes onto the in-network hop. Called once, after sandbox routing. */
 export function routeGatewayInNetwork(request: AgentRunRequest, log: Log = () => {}): void {
@@ -49,7 +55,12 @@ function routeMcpGateways(request: AgentRunRequest, log: Log): void {
     if (!url || !URL.canParse(url) || !isOwnMcpGateway(url)) continue;
     const inNetwork = inNetworkApiRoute(url);
     if (!inNetwork) continue;
-    server.connection = { ...server.connection, url: inNetwork };
+    const headers = Object.fromEntries(
+      Object.entries(server.connection.headers ?? {}).filter(
+        ([name]) => !CLIENT_ADDRESS_HEADERS.has(name.trim().toLowerCase()),
+      ),
+    );
+    server.connection = { ...server.connection, url: inNetwork, headers };
     moved += 1;
   }
   if (moved) log(`[gateway-route] ${moved} MCP server(s) reached over the in-network api base`);

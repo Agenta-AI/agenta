@@ -1054,10 +1054,14 @@ describe("the Pi MCP client's own SSRF posture (CR9)", () => {
 
     const url = "http://proxy:8080/agenta/api/gateways/mcps/custom/ok";
     assert.equal(accept(url)[0].url, url);
-    assert.throws(
-      () => accept("http://proxy:8080/other/gateways/mcps/custom/ok"),
-      /must be a registered Agenta gateway route/,
-    );
+    for (const refused of [
+      "http://proxy:8080/other/gateways/mcps/custom/ok",
+      "http://proxy:8080/agenta/api/gateways/mcps/endpoints/ok/connect",
+      "http://proxy:8080/agenta/api/gateways/mcps/endpoints/gateways/mcps/custom/ok",
+      "http://proxy:8080/agenta/api/sessions/query",
+    ]) {
+      assert.throws(() => accept(refused), /must be a registered Agenta gateway route/);
+    }
   });
 
   it("accepts the host.docker.internal form of a localhost public base", () => {

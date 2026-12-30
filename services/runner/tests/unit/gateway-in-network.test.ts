@@ -184,6 +184,23 @@ describe("routeGatewayInNetwork for MCP servers", () => {
     );
   });
 
+  it("drops the client address headers of a moved route and keeps the others", () => {
+    const headersAfter = (sandbox: "local" | "daytona") => {
+      const server = mcpServer(`${PUBLIC}${MCP_ROUTE}`);
+      server.connection.headers = {
+        "X-Forwarded-For": "203.0.113.7",
+        "x-real-ip": "203.0.113.7",
+        "CF-Connecting-IP": "203.0.113.7",
+        "X-Team": "docs",
+      };
+      const request = piRun({ sandbox, harness: "claude_code", mcpServers: [server] });
+      routeGatewayInNetwork(request);
+      return Object.keys(request.mcpServers![0].connection.headers ?? {});
+    };
+    assert.deepEqual(headersAfter("local"), ["X-Team"]);
+    assert.equal(headersAfter("daytona").length, 4);
+  });
+
   it("leaves a Daytona run on the public route", () => {
     assert.equal(
       routedUrl(`${PUBLIC}${MCP_ROUTE}`, { sandbox: "daytona", harness: "claude_code" }),
