@@ -71,11 +71,7 @@ export const MoreIdeasDialog = ({
     const [category, setCategory] = useState<Category>("all")
     const [search, setSearch] = useState("")
     const phone = useIsPhone()
-    const {handle, className, ...sheet} = usePaneSheet({
-        phone,
-        open,
-        onClose: () => onOpenChange(false),
-    })
+    const {handle, className, ...sheet} = usePaneSheet({phone, onClose: () => onOpenChange(false)})
     const field = useRef<HTMLInputElement>(null)
     const ideas = useMemo(
         () =>
