@@ -2449,6 +2449,7 @@ class ChannelsService:
             if not answers_here:
                 return ChannelRouting()
             return self._refusal(
+                project_id=project_id,
                 reason=ChannelRefusalReason.SENDER_NOT_LISTED,
                 event=event,
                 space=space,
@@ -2479,6 +2480,7 @@ class ChannelsService:
         grant = None
         if effect is ChannelGrantEffect.DENY:
             return self._refusal(
+                project_id=project_id,
                 reason=ChannelRefusalReason.SPACE_OFF,
                 event=event,
                 space=space,
@@ -2496,6 +2498,7 @@ class ChannelsService:
             if has_any_grant:
                 # "Only these channels": a place no rule names is off
                 return self._refusal(
+                    project_id=project_id,
                     reason=ChannelRefusalReason.SPACE_OFF,
                     event=event,
                     space=space,
@@ -2674,6 +2677,7 @@ class ChannelsService:
     def _refusal(
         self,
         *,
+        project_id: UUID,
         reason: ChannelRefusalReason,
         event: ChannelInboxEvent,
         space: ChannelSpace,
@@ -2700,9 +2704,12 @@ class ChannelsService:
             capabilities=capabilities,
         )
         log.info(
-            "[CHANNELS] event=%s refused (%s) in space=%s for agent=%s, addressed=%s",
+            "[CHANNELS] event=%s refused (%s): project=%s sender=%s space=%s "
+            "agent=%s addressed=%s",
             event.id,
             reason.value,
+            project_id,
+            sender_id,
             space.id,
             agent.id,
             addressed,

@@ -1008,3 +1008,19 @@ async def test_a_click_reaches_no_request_of_another_chat(channels_scope):
         await chat.receive(f"{request}:approve", kind=ChannelEventKind.ACTION)
     )
     assert (chat.answers, chat.turns) == ([], [])
+
+
+async def test_a_request_is_found_only_in_its_own_project_and_chat(channels_scope):
+    chat = await Chat(channels_scope).start()
+    request = await chat.ask()
+    here = {
+        **chat.project,
+        "space_id": chat.space_id,
+        "interaction_id": request,
+    }
+
+    assert (await chat.dao.fetch_thread_by_interaction(**here)).id == chat.thread_id
+    for other in ("project_id", "space_id"):
+        assert not await chat.dao.fetch_thread_by_interaction(
+            **{**here, other: uuid.uuid4()}
+        )
