@@ -139,7 +139,7 @@
 }
 
 /* Tablets: the header keeps the GitHub link, the theme toggle and the
-   primary CTA; "Book a demo" moves to the hamburger. Infima hides
+   primary CTA; "Book a call" moves to the hamburger. Infima hides
    .navbar__item below 997px, so the items that stay are shown explicitly. */
 @media (max-width: 996px) {
   .right {
