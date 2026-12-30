@@ -23,6 +23,9 @@ from oss.src.core.channels.adapters.discord.capabilities import (
     fetch_discord_capabilities,
 )
 from oss.src.core.channels.adapters.embed.capabilities import fetch_embed_capabilities
+from oss.src.core.channels.adapters.linear.capabilities import (
+    fetch_linear_capabilities,
+)
 from oss.src.core.channels.adapters.registry import ChannelAdapterRegistry
 from oss.src.core.channels.adapters.slack.adapter import SlackAdapter
 from oss.src.core.channels.adapters.slack.capabilities import fetch_slack_capabilities
@@ -71,6 +74,7 @@ CAPABILITIES = {
     "discord": fetch_discord_capabilities,
     "telegram": fetch_telegram_capabilities,
     "whatsapp": fetch_whatsapp_capabilities,
+    "linear": fetch_linear_capabilities,
     "embed": fetch_embed_capabilities,
     "agenta": fetch_agenta_capabilities,
     # a bridge declares its address fields and its threads on the connection;
