@@ -3,9 +3,8 @@
 import type { APIRoute } from "astro";
 import { markdownResponse, page } from "../lib/markdown";
 
-const body = `30 minutes with Mahmoud, one of the founders, on Google Meet. Tell him what your
-team or your clients need from agents, and get straight answers on self-hosting,
-governance and pricing.
+const body = `Bring your questions about agents, self-hosting, governance and pricing. The call
+takes 30 minutes on Google Meet.
 
 - [Pick a time](https://cal.com/agentaai/call). We confirm it by email.
 - No time that works? Write to team@agenta.ai.
