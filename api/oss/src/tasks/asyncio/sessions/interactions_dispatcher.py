@@ -748,5 +748,6 @@ class InteractionsDispatcher:
             user_id=user_id,
             request=invoke_request,
             envelope=envelope,
+            run_deadline=envelope.context.parent_run_deadline,
             admitted_agent_id=agent_artifact_id,
         )

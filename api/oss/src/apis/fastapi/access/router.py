@@ -13,7 +13,7 @@ from oss.src.middlewares.auth import (
     SERVICE_CALLBACK_TOKEN_AUDIENCE,
     request_audience,
     request_run_envelope,
-    run_deadline_at_of_request,
+    run_deadline_of_request,
     sign_secret_token,
 )
 from oss.src.utils.env import env, is_unconfigured_key
@@ -366,9 +366,9 @@ async def mint_run_credential(
         envelope=envelope,
         run_agent_id=run_agent_id,
         run_session_id=run_session_id,
-        # A renewal keeps the deadline of the run credential it renews. Only a
+        # A renewal keeps the deadline and the key of the credential it renews. Only a
         # caller that is not a run credential starts a new deadline.
-        run_deadline_at=run_deadline_at_of_request(request),
+        run_deadline=run_deadline_of_request(request),
     )
     return f"Secret {secret_token}"
 

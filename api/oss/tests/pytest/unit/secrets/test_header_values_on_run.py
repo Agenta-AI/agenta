@@ -163,6 +163,9 @@ class _Platform:
         self.service.resolve_agent_artifact_id = AsyncMock(return_value=self.agent_id)
 
         monkeypatch.setattr(auth, "_SECRET_KEY", "unit-test-secret-key-with-32-bytes")
+        monkeypatch.setattr(
+            auth, "_SECRET_TOKEN_KEY", "unit-test-secret-key-with-32-bytes"
+        )
         monkeypatch.setattr(env.agenta, "services_url", "http://services.test")
         monkeypatch.setattr(
             workflows,
@@ -344,6 +347,7 @@ class _Platform:
                     user_id=user,
                     request=request,
                     envelope=envelope,
+                    run_deadline=None,
                 )
             except MaskedHeaderValueError as error:
                 self.answers.append(str(error))
@@ -357,7 +361,7 @@ class _Platform:
                 organization_id=str(self.organization_id),
                 grants=[auth.SECRET_RESOLVE_GRANT],
                 envelope=envelope,
-                run_deadline_at=None,
+                run_deadline=None,
             )
             credentials = f"Secret {token}"
         async with httpx.AsyncClient() as client:

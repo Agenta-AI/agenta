@@ -1010,7 +1010,8 @@ def child_envelope(*, caller: SessionCaller, calling_execution_id: str) -> RunEn
             origin=RunOrigin.CALLING_SESSION,
             origin_id=caller.run_session_id,
             parent_run_id=calling_execution_id,
-            parent_run_deadline_at=caller.run_deadline_at,
+            parent_run_deadline_at=caller.run_deadline.at,
+            parent_run_signing_key_id=caller.run_deadline.signing_key_id,
         ),
         approved_by=None,
     )
