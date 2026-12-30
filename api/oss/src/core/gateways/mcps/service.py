@@ -1364,7 +1364,9 @@ class MCPGatewayService:
                         name=target.name,
                     )
                 )
-            return MCPBrokeredAuth(connection=connection)
+            return MCPBrokeredAuth(
+                connection=connection, organization_id=scope.organization_id
+            )
 
         endpoint = target.endpoint
         if target.namespace == GatewayEndpointNamespace.STANDARD:

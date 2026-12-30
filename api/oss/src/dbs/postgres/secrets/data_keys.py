@@ -4,6 +4,7 @@ from typing import Optional
 
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 from oss.src.core.secrets.data_keys import DataKeyRing, get_data_key_ring
 from oss.src.core.secrets.dtos import SecretOwner, WrappedDataKey
@@ -44,12 +45,20 @@ class SecretDataKeysDAO:
         self.engine = engine
         self.ring = ring
 
-    async def of_owner(self, owner: SecretOwner, *, create: bool) -> Optional[DataKey]:
+    async def of_owner(
+        self,
+        owner: SecretOwner,
+        *,
+        create: bool,
+        connection: Optional[AsyncConnection] = None,
+    ) -> Optional[DataKey]:
         """The open data key of the owner's organization. None: the owner does not exist,
         or the organization has no data key and `create` is off. Call it before a
-        transaction opens, so no row stays locked while the key service answers."""
+        transaction opens, so no row stays locked while the key service answers. A caller
+        that must look again inside its transaction passes its `connection`, so the lookup
+        needs no second one."""
         try:
-            found = await self._find(owner)
+            found = await self._find(owner, connection=connection)
             if found is None:
                 return None
             if found.id is None:
@@ -63,7 +72,7 @@ class SecretDataKeysDAO:
                     self.ring.remember(wrapped, data_key)
                     return data_key
                 # Another process was first.
-                found = await self._find(owner)
+                found = await self._find(owner, connection=connection)
                 if found is None or found.id is None:
                     raise SecretStorageError()
         except DBAPIError:
@@ -73,19 +82,20 @@ class SecretDataKeysDAO:
             WrappedDataKey.model_validate(found, from_attributes=True)
         )
 
-    async def _find(self, owner: SecretOwner):
+    async def _find(
+        self, owner: SecretOwner, *, connection: Optional[AsyncConnection] = None
+    ):
         is_project = owner.kind == SecretOwnerKind.PROJECT
+        values = {
+            "project_id": owner.id if is_project else None,
+            "organization_id": (
+                None if is_project else owner.organization_id or owner.id
+            ),
+        }
+        if connection is not None:
+            return (await connection.execute(text(_FIND_SQL), values)).first()
         async with self.engine.session() as session:
-            result = await session.execute(
-                text(_FIND_SQL),
-                {
-                    "project_id": owner.id if is_project else None,
-                    "organization_id": (
-                        None if is_project else owner.organization_id or owner.id
-                    ),
-                },
-            )
-            return result.first()
+            return (await session.execute(text(_FIND_SQL), values)).first()
 
     async def _insert(self, wrapped: WrappedDataKey) -> bool:
         async with self.engine.transaction() as connection:

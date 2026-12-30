@@ -18,6 +18,15 @@ from agenta.sdk.agents.platform.workflow import REFERENCE_TOOL_TIMEOUT_MS
 
 from oss.src.core.access.principals import access_denied_error
 from oss.src.core.secrets.dtos import SecretOwner
+from oss.src.core.gateway.scope import (
+    RECONNECT_MESSAGE,
+    ProviderScope,
+    ProviderScopeRefused,
+    log_scope_refusal,
+    log_setup_failure,
+    organization_of,
+)
+from oss.src.core.gateway.providers.composio.projects import ComposioProjectSetupError
 from oss.src.apis.fastapi.shared.personal import require_person, signed_in_person
 from oss.src.core.account_choices.policy import personal_accounts_enabled
 from oss.src.core.access.service import get_access_service
@@ -196,6 +205,29 @@ def handle_adapter_exceptions():
                 raise HTTPException(
                     status_code=status.HTTP_404_NOT_FOUND,
                     detail=str(e),
+                ) from e
+            except ProviderScopeRefused as e:
+                # The log says who and why; the caller gets only the general message.
+                log_scope_refusal(
+                    operation=func.__name__,
+                    request=kwargs.get("request")
+                    or next((a for a in args if hasattr(a, "state")), None),
+                    reason=e.reason,
+                )
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail=e.message,
+                ) from e
+            except ComposioProjectSetupError as e:
+                log_setup_failure(
+                    operation=func.__name__,
+                    request=kwargs.get("request")
+                    or next((a for a in args if hasattr(a, "state")), None),
+                    reason=str(e),
+                )
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail="Integrations are not available right now. Try again later.",
                 ) from e
             except ActionNotFoundError as e:
                 raise HTTPException(
@@ -1110,6 +1142,7 @@ class ToolsRouter:
         )
 
     @intercept_exceptions()
+    @handle_adapter_exceptions()
     async def create_connection(
         self,
         request: Request,
@@ -1209,6 +1242,7 @@ class ToolsRouter:
         )
 
     @intercept_exceptions()
+    @handle_adapter_exceptions()
     async def delete_connection(
         self,
         request: Request,
@@ -1226,6 +1260,7 @@ class ToolsRouter:
         )
 
     @intercept_exceptions()
+    @handle_adapter_exceptions()
     async def refresh_connection(
         self,
         request: Request,
@@ -1423,6 +1458,16 @@ class ToolsRouter:
                     content=_oauth_card(
                         success=False,
                         error="Connection could not be activated. Please try again.",
+                        slug=state_slug,
+                        integration_key=state_integration,
+                    ),
+                )
+            if conn.needs_reconnect:
+                return HTMLResponse(
+                    status_code=400,
+                    content=_oauth_card(
+                        success=False,
+                        error=RECONNECT_MESSAGE,
                         slug=state_slug,
                         integration_key=state_integration,
                     ),
@@ -1684,6 +1729,12 @@ class ToolsRouter:
             integration_key=integration_key,
             action_key=action_key,
             toolkit_version="latest",
+            scope=ProviderScope.for_connection(
+                organization_id=await organization_of(
+                    project_id=UUID(request.state.project_id)
+                ),
+                data=connection.data,
+            ),
             provider_connection_id=connection.provider_connection_id,
             user_id=user_id,
             arguments=arguments,

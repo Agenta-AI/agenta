@@ -1,5 +1,6 @@
 """Every identifier in a Composio URL path stays one path segment."""
 
+from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import httpx
@@ -15,18 +16,34 @@ from oss.src.core.gateway.connections.exceptions import (
 from oss.src.core.gateway.connections.providers.composio.adapter import (
     ComposioConnectionsAdapter,
 )
+from oss.src.core.gateway.providers.composio.projects import ComposioOrganizationClient
 from oss.src.core.tools.dtos import ToolExecutionRequest
 from oss.src.core.tools.exceptions import AdapterError as ToolAdapterError
 from oss.src.core.tools.providers.composio.adapter import ComposioToolsAdapter
 from oss.src.core.triggers.exceptions import AdapterError as TriggerAdapterError
 from oss.src.core.triggers.providers.composio.adapter import ComposioTriggersAdapter
+from oss.tests.pytest.utils.composio import (
+    TEST_ORGANIZATION_ID,
+    FakeComposioProjectsVault,
+    organization_scope,
+    projects_for,
+    scope_for,
+)
 
 _API_URL = "https://provider.test/api/v3"
 
 
+_PROJECT_ID = "pr_1"
+
+
+def _scope():
+    return scope_for(data={"provider_project_id": _PROJECT_ID})
+
+
 def _connect(adapter, value):
     return adapter.initiate_connection(
-        request=ConnectionRequest(user_id="user", integration_key=value)
+        request=ConnectionRequest(user_id=str(uuid4()), integration_key=value),
+        scope=organization_scope(),
     )
 
 
@@ -37,7 +54,8 @@ def _execute(adapter, value):
             action_key="action",
             provider_action_id=value,
             toolkit_version="1",
-        )
+        ),
+        scope=_scope(),
     )
 
 
@@ -47,6 +65,7 @@ def _create_subscription(adapter, value):
         event_key=value,
         connected_account_id="ca_1",
         trigger_config={},
+        scope=_scope(),
     )
 
 
@@ -61,19 +80,19 @@ _CALLS = {
     "connection_status": (
         ComposioConnectionsAdapter,
         ConnectionAdapterError,
-        lambda a, v: a.get_connection_status(provider_connection_id=v),
+        lambda a, v: a.get_connection_status(provider_connection_id=v, scope=_scope()),
         "/connected_accounts/{}",
     ),
     "refresh_connection": (
         ComposioConnectionsAdapter,
         ConnectionAdapterError,
-        lambda a, v: a.refresh_connection(provider_connection_id=v),
+        lambda a, v: a.refresh_connection(provider_connection_id=v, scope=_scope()),
         "/connected_accounts/{}/refresh",
     ),
     "revoke_connection": (
         ComposioConnectionsAdapter,
         ConnectionAdapterError,
-        lambda a, v: a.revoke_connection(provider_connection_id=v),
+        lambda a, v: a.revoke_connection(provider_connection_id=v, scope=_scope()),
         "/connected_accounts/{}",
     ),
     "catalog_integration": (
@@ -115,13 +134,15 @@ _CALLS = {
     "trigger_status": (
         ComposioTriggersAdapter,
         TriggerAdapterError,
-        lambda a, v: a.set_subscription_status(trigger_id=v, enabled=True),
+        lambda a, v: a.set_subscription_status(
+            trigger_id=v, enabled=True, scope=_scope()
+        ),
         "/trigger_instances/manage/{}",
     ),
     "trigger_delete": (
         ComposioTriggersAdapter,
         TriggerAdapterError,
-        lambda a, v: a.delete_subscription(trigger_id=v),
+        lambda a, v: a.delete_subscription(trigger_id=v, scope=_scope()),
         "/trigger_instances/manage/{}",
     ),
     "trigger_event": (
@@ -137,8 +158,19 @@ _CALLS = {
 _LOOKUPS = {"catalog_integration", "tool_integration", "trigger_event"}
 
 
-async def _adapter(adapter_class, handler):
-    adapter = adapter_class(api_key="test-key", api_url=_API_URL)
+async def _adapter(adapter_class, handler, vault):
+    projects = projects_for(
+        vault=vault,
+        organization_client=ComposioOrganizationClient(
+            org_api_key="org-key", api_url=_API_URL, client=AsyncMock()
+        ),
+    )
+    arguments = {"api_url": _API_URL}
+    if adapter_class is not ComposioConnectionsAdapter:
+        arguments["api_key"] = "test-key"
+    if adapter_class is not ComposioCatalogAdapter:
+        arguments["projects"] = projects
+    adapter = adapter_class(**arguments)
     await adapter.close()
     adapter._client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
     return adapter
@@ -170,7 +202,8 @@ async def test_other_text_is_refused_before_a_request(call, value):
         requests.append(request)
         return httpx.Response(200, json={})
 
-    adapter = await _adapter(adapter_class, handler)
+    vault = FakeComposioProjectsVault()
+    adapter = await _adapter(adapter_class, handler, vault)
 
     if call in _LOOKUPS:
         assert await run(adapter, value) is None
@@ -179,6 +212,7 @@ async def test_other_text_is_refused_before_a_request(call, value):
             await run(adapter, value)
         assert exc_info.value.detail == "The identifier is not valid."
     assert requests == []
+    assert vault.rows == {}  # no Composio project was made
 
 
 @pytest.mark.parametrize("call", _CALLS)
@@ -193,7 +227,13 @@ async def test_a_valid_identifier_reaches_its_endpoint(call, value):
         paths.append(request.url.path)
         return httpx.Response(400, json={"error": {"message": "stop here"}})
 
-    adapter = await _adapter(adapter_class, handler)
+    vault = FakeComposioProjectsVault()
+    vault.put(
+        organization_id=TEST_ORGANIZATION_ID,
+        provider_project_id=_PROJECT_ID,
+        api_key="project-key",
+    )
+    adapter = await _adapter(adapter_class, handler, vault)
 
     with pytest.raises(error):
         await run(adapter, value)

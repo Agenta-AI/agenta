@@ -49,6 +49,7 @@
     "project": "Projeto",
     "qrCode": "QR code",
     "reconnect": "Reconectar",
+    "needsReconnect": "Precisa reconectar",
     "refresh": "Atualizar",
     "remove": "Remover",
     "rename": "Renomear",

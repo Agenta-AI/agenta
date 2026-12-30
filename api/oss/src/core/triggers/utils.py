@@ -8,15 +8,20 @@ Composio is the source of truth and the value is cached encrypted in Redis.
 import json
 from copy import deepcopy
 from datetime import datetime, timezone
+from ipaddress import ip_address
 from typing import Any, Dict, Optional
 from uuid import UUID
 from urllib.parse import urlsplit, urlunsplit
 
 from agenta.sdk.decorators.running import WorkflowServiceRequest
 
+from oss.src.core.gateway.providers.composio.errors import composio_log_reason
+from oss.src.core.gateway.providers.composio.projects import ComposioProjects
+from oss.src.core.gateway.scope import ProviderScope
 from oss.src.core.sessions.inputs.dtos import PendingInputKind
 from oss.src.core.sharing.admission import EXPECTED_REVISION_FLAG
 from oss.src.core.triggers.dtos import TriggerSchedule, TriggerScheduleSessionInput
+from oss.src.core.triggers.exceptions import WebhookAddressError
 from oss.src.core.triggers.interfaces import TriggersDAOInterface
 from oss.src.core.triggers.registry import TriggersGatewayRegistry
 from oss.src.core.git.types import RetrieveRefsInconsistent, RetrieveRefsInsufficient
@@ -40,46 +45,137 @@ _DUMMY_HTTPS_URL = "https://example.com/"
 
 
 class WebhookSecretResolver:
-    """Resolve the Composio webhook signing secret: cache → Composio → cache."""
+    """Resolve the Composio webhook signing secret: cache → Composio → cache.
+
+    The deployment's shared Composio project has one webhook at the ingress path. An
+    organization with its own Composio project has its own webhook, at the ingress path
+    followed by the organization id, with its own secret."""
 
     def __init__(
         self,
         *,
         adapter_registry: TriggersGatewayRegistry,
         provider_key: str = "composio",
+        projects: Optional[ComposioProjects] = None,
     ):
         self._registry = adapter_registry
         self._provider_key = provider_key
+        self._projects = projects
         self._registered_url: Optional[str] = None
 
-    def _webhook_url(self) -> str:
+    def _webhook_url(self, organization_id: Optional[UUID] = None) -> str:
+        suffix = f"{organization_id}/" if organization_id else ""
         if env.composio.webhook_url:
-            return env.composio.webhook_url
-        url = f"{env.agenta.api_url.rstrip('/')}{_INGRESS_PATH}"
+            base = env.composio.webhook_url
+            return f"{base.rstrip('/')}/{suffix}" if suffix else base
+        url = f"{env.agenta.api_url.rstrip('/')}{_INGRESS_PATH}{suffix}"
         return url if url.startswith("https://") else _DUMMY_HTTPS_URL
 
-    async def resolve(self, *, force_refresh: bool = False) -> Optional[str]:
-        """Return the signing secret, or None if it cannot be resolved."""
-        if not force_refresh:
-            cached = await get_cache(namespace=_CACHE_NAMESPACE, key=_CACHE_KEY)
+    def has_public_address(self) -> bool:
+        """False when events cannot reach this API safely: no HTTPS, a local name, or
+        an address that is not public."""
+        url = self._webhook_url()
+        parts = urlsplit(url)
+        host = (parts.hostname or "").rstrip(".")
+        if url == _DUMMY_HTTPS_URL or parts.scheme != "https" or not host:
+            return False
+        try:
+            return ip_address(host).is_global
+        except ValueError:
+            return host != "localhost" and not host.endswith(".localhost")
+
+    async def resolve(
+        self,
+        *,
+        organization_id: Optional[UUID] = None,
+        force_refresh: bool = False,
+        for_setup: bool = False,
+    ) -> Optional[str]:
+        """Return the signing secret, or None if it cannot be resolved.
+
+        `for_setup`, for a trigger on an organization's project: ask Composio, never the
+        cache, and raise `WebhookAddressError` when that project sends its events to
+        another address or names none. An event that does arrive is still verified, for
+        example through an older name of this API.
+
+        With `organization_id`, the secret of that organization's own Composio project;
+        None when the organization has no project of its own, so its address accepts
+        nothing. Without `organization_id`, None when project-per-organization is on, so
+        the shared address accepts nothing."""
+        scope: Optional[ProviderScope] = None
+        cache_key = _CACHE_KEY
+        if organization_id is None:
+            if self._projects is not None and self._projects.project_per_organization:
+                return None
+        else:
+            project = (
+                await self._projects.project(organization_id=organization_id)
+                if self._projects is not None
+                else None
+            )
+            if project is None:
+                log.warning(
+                    "[TRIGGER SIGNATURE] organization has no Composio project of its own",
+                    organization_id=str(organization_id),
+                )
+                return None
+            scope = ProviderScope.in_project(
+                organization_id=organization_id,
+                provider_project_id=project.provider_project_id,
+            )
+            cache_key = f"{_CACHE_KEY}:{organization_id}"
+            if not self.has_public_address():
+                # The placeholder address would accept the webhook and lose its events.
+                log.error(
+                    "[TRIGGER SIGNATURE] an organization's Composio project needs a "
+                    "public HTTPS address of the API (COMPOSIO_WEBHOOK_URL)"
+                )
+                return None
+
+        expected = self._webhook_url(organization_id)
+        if not force_refresh and not for_setup:
+            cached = await get_cache(namespace=_CACHE_NAMESPACE, key=cache_key)
             if cached:
                 return decrypt(cached)
 
         try:
             adapter = self._registry.get(self._provider_key)
             registration = await adapter.ensure_webhook_subscription(
-                webhook_url=self._webhook_url(),
+                webhook_url=expected,
+                scope=scope,
             )
         except Exception as e:
-            log.error("failed to ensure Composio webhook subscription: %s", e)
+            log.error(
+                "failed to ensure Composio webhook subscription: %s",
+                composio_log_reason(e),
+            )
             return None
 
         await set_cache(
             namespace=_CACHE_NAMESPACE,
-            key=_CACHE_KEY,
+            key=cache_key,
             value=encrypt(registration.secret),
             ttl=_CACHE_TTL,
         )
+        if organization_id is not None:
+            if not registration.webhook_url:
+                log.error(
+                    "Composio does not say where it sends the events of organization %s",
+                    organization_id,
+                )
+                if for_setup:
+                    raise WebhookAddressError()
+            elif not _same_url(registration.webhook_url, expected):
+                log.error(
+                    "Composio sends the events of organization %s to %s, but this "
+                    "deployment expects %s. Correct the webhook of its Composio project.",
+                    organization_id,
+                    _loggable_url(registration.webhook_url),
+                    _loggable_url(expected),
+                )
+                if for_setup:
+                    raise WebhookAddressError()
+            return registration.secret
         # Written even when unknown, so a refresh never leaves an older URL behind.
         self._registered_url = registration.webhook_url or ""
         await set_cache(
@@ -115,7 +211,7 @@ class WebhookSecretResolver:
         # The dev tunnel delivers over WebSocket, so the registered URL is unused.
         if expected == _DUMMY_HTTPS_URL:
             return
-        if registered.rstrip("/") != expected.rstrip("/"):
+        if not _same_url(registered, expected):
             log.warning(
                 "Composio trigger webhook is registered at %s, but this deployment "
                 "expects %s. Composio sends this deployment's events to the other "
@@ -124,6 +220,10 @@ class WebhookSecretResolver:
                 _loggable_url(registered),
                 _loggable_url(expected),
             )
+
+
+def _same_url(registered: Optional[str], expected: str) -> bool:
+    return bool(registered) and registered.rstrip("/") == expected.rstrip("/")
 
 
 def _loggable_url(url: str) -> str:

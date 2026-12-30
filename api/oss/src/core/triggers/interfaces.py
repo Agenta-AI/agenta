@@ -4,6 +4,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from uuid import UUID
 
 from oss.src.core.access.dtos import PrincipalRef, RunEnvelope
+from oss.src.core.gateway.scope import ProviderScope
 from oss.src.core.shared.dtos import Status, Windowing
 from oss.src.core.triggers.dtos import (
     TriggerCatalogEventDetails,
@@ -68,6 +69,8 @@ class TriggersGatewayInterface(ABC):
         event_key: str,
         connected_account_id: str,
         trigger_config: Dict[str, Any],
+        scope: ProviderScope,
+        provider_account_id: Optional[str] = None,
     ) -> str:
         """Create the provider-side trigger instance; returns its id (``ti_*``)."""
         ...
@@ -78,6 +81,7 @@ class TriggersGatewayInterface(ABC):
         *,
         trigger_id: str,
         enabled: bool,
+        scope: ProviderScope,
     ) -> None:
         """Enable or disable the provider-side trigger instance."""
         ...
@@ -87,15 +91,18 @@ class TriggersGatewayInterface(ABC):
         self,
         *,
         trigger_id: str,
+        scope: ProviderScope,
     ) -> None:
         """Permanently delete the provider-side trigger instance."""
         ...
 
     @abstractmethod
     async def ensure_webhook_subscription(
-        self, *, webhook_url: str
+        self, *, webhook_url: str, scope: Optional[ProviderScope]
     ) -> TriggerWebhookRegistration:
-        """Idempotently ensure the project-level delivery webhook; return its registration."""
+        """Idempotently ensure the project-level delivery webhook; return its registration.
+
+        Without `scope`, the deployment's shared provider project."""
         ...
 
 
@@ -150,8 +157,30 @@ class TriggersDAOInterface(ABC):
         artifact_id: Any = KEEP_ARTIFACT_ID,
         trigger_id: Optional[str] = None,
         principal: Optional[PrincipalRef] = None,
+        provider_account_id: Optional[str] = None,
+        unless_stopped_since: Optional[TriggerSubscription] = None,
     ) -> Optional[TriggerSubscription]:
-        """With a `principal`, the edit also writes it as the executing principal."""
+        """With a `principal`, the edit also writes it as the executing principal. A
+        `trigger_id` is stored with the account it was made on (`provider_account_id`);
+        without one, both stay. `unless_stopped_since` is the row as the caller read it:
+        an edit that leaves the subscription active is not written over a stop that came
+        after that read, and `SubscriptionBusyError` is raised."""
+        ...
+
+    @abstractmethod
+    async def replace_trigger_id(
+        self,
+        *,
+        project_id: UUID,
+        #
+        expected: TriggerSubscription,
+        #
+        trigger_id: str,
+        provider_account_id: Optional[str] = None,
+    ) -> bool:
+        """Store a new provider trigger id and nothing else, only while the connection,
+        data, flags and trigger id are still as `expected`. False when one changed or
+        the row is gone."""
         ...
 
     @abstractmethod
@@ -207,6 +236,14 @@ class TriggersDAOInterface(ABC):
         trigger_id: str,
     ) -> Optional[TriggerSubscription]:
         """Fetch the live (non-deleted) subscription owning ``trigger_id`` in this project."""
+        ...
+
+    @abstractmethod
+    async def fetch_connection_data(
+        self, *, project_id: UUID, connection_id: UUID
+    ) -> Optional[Dict[str, Any]]:
+        """The data of a subscription's connection ({} when it has none), or None when
+        the row is gone."""
         ...
 
     @abstractmethod

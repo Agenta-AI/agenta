@@ -161,6 +161,7 @@ async def trigger_scope(_fresh_engine_per_test):
     yield {
         "project_id": project_id,
         "user_id": user_id,
+        "organization_id": organization_id,
         "connection_id": connection_id,
     }
 

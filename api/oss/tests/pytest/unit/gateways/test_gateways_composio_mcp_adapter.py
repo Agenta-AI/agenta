@@ -15,11 +15,14 @@ from oss.src.core.gateways.mcps.dtos import (
 )
 from oss.src.core.gateways.mcps.providers.composio import ComposioMCPAdapter
 from oss.src.core.gateways.mcps.types import MCPUpstreamError
+from oss.tests.pytest.utils.composio import TEST_ORGANIZATION_ID, projects_for
+
+_PROJECT_ID = "0196a0b4-0000-7000-8000-00000000c0de"
 
 
 def _connection(*, no_auth: bool = False, integration_key: str = "gmail") -> Connection:
     data = {
-        "project_id": "project-composio-user",
+        "project_id": _PROJECT_ID,
         "no_auth": no_auth,
     }
     if not no_auth:
@@ -37,13 +40,14 @@ def _connection(*, no_auth: bool = False, integration_key: str = "gmail") -> Con
 
 def _auth(*, no_auth: bool = False, integration_key: str = "gmail") -> MCPBrokeredAuth:
     return MCPBrokeredAuth(
-        connection=_connection(no_auth=no_auth, integration_key=integration_key)
+        connection=_connection(no_auth=no_auth, integration_key=integration_key),
+        organization_id=TEST_ORGANIZATION_ID,
     )
 
 
 def _adapter(handler) -> ComposioMCPAdapter:
     return ComposioMCPAdapter(
-        api_key="platform-composio-key",
+        projects=projects_for(shared_api_key="platform-composio-key"),
         api_url="https://backend.composio.test/api/v3.1",
         transport=httpx.MockTransport(handler),
     )
@@ -103,7 +107,7 @@ async def test_creates_a_connection_scoped_session_then_relays_raw_jsonrpc():
     session_request, mcp_request = requests
     assert session_request.headers["x-api-key"] == "platform-composio-key"
     assert json.loads(session_request.content) == {
-        "user_id": "project-composio-user",
+        "user_id": _PROJECT_ID,
         "mcp": True,
         "toolkits": {"enable": ["gmail"]},
         "connected_accounts": {"gmail": ["ca_gmail_123"]},
@@ -168,7 +172,7 @@ async def test_no_auth_connection_does_not_pin_a_connected_account():
     )
 
     assert captured["body"] == {
-        "user_id": "project-composio-user",
+        "user_id": _PROJECT_ID,
         "mcp": True,
         "toolkits": {"enable": ["codeinterpreter"]},
     }
@@ -212,7 +216,7 @@ async def test_session_url_checks_the_connected_address(monkeypatch):
     from unittest.mock import AsyncMock
     from agenta.sdk.utils.net import EgressRefused
 
-    adapter = ComposioMCPAdapter(api_key="test")
+    adapter = ComposioMCPAdapter(projects=projects_for(shared_api_key="test"))
     monkeypatch.setattr(
         adapter,
         "_create_session",

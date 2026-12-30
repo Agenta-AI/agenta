@@ -1845,6 +1845,12 @@ set, the check runs whatever the value of this setting.
 |---|---|---|
 | `COMPOSIO_API_KEY` | `composio.api_key` | `composio.apiKey` |
 | `COMPOSIO_API_URL` | `composio.api_url` | `composio.apiUrl` |
+| `COMPOSIO_ORG_API_KEY` | `composio.org_api_key` | `composio.orgApiKey` |
+| `COMPOSIO_PROJECT_KEY_ALLOWED_IPS` | `composio.project_key_allowed_ips` | `composio.projectKeyAllowedIps` |
+
+`COMPOSIO_ORG_API_KEY` is optional. When you set it, each organization gets its own Composio project, and people must connect their existing apps again. Give it to the API service only. The Docker Compose files and the Helm chart do this. When the chart reads its secrets from your own Secret (`secrets.existingSecret`), put the key there and also set `composio.orgApiKey` to any value. Without the key, or with an empty one, every organization that has no project of its own uses the project of `COMPOSIO_API_KEY`. The chart finds an empty key in your own Secret only when Helm can read the cluster, so check the value yourself when you render the chart without a cluster.
+
+`COMPOSIO_PROJECT_KEY_ALLOWED_IPS` is an optional comma-separated list of outbound addresses. New project keys work only from these addresses.
 
 ## crisp
 

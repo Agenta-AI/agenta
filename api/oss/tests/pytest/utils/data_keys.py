@@ -16,8 +16,8 @@ def as_former_release(dao: SecretsDAO) -> SecretsDAO:
     format."""
     of_owner = dao._data_keys.of_owner
 
-    async def without_a_new_one(owner, *, create):
-        return await of_owner(owner, create=False)
+    async def without_a_new_one(owner, *, create, connection=None):
+        return await of_owner(owner, create=False, connection=connection)
 
     dao._data_keys.of_owner = without_a_new_one
     return dao

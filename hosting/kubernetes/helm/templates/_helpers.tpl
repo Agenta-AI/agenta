@@ -1157,6 +1157,25 @@ failureThreshold: 3
 {{- end -}}
 {{- end }}
 
+{{/* The Composio settings that only the API gets: with the organization key the API makes one
+     Composio project for each organization. Not optional: when an existing Secret lacks the
+     key, the API must not start with the shared project instead. */}}
+{{- define "agenta.composioProjectsEnv" -}}
+{{- $values := include "agenta.values" . | fromYaml -}}
+{{- $composio := default dict $values.composio -}}
+{{- if $composio.orgApiKey }}
+- name: COMPOSIO_ORG_API_KEY
+  valueFrom:
+    secretKeyRef:
+      name: {{ include "agenta.secretName" . }}
+      key: COMPOSIO_ORG_API_KEY
+{{- end }}
+{{- if $composio.projectKeyAllowedIps }}
+- name: COMPOSIO_PROJECT_KEY_ALLOWED_IPS
+  value: {{ $composio.projectKeyAllowedIps | quote }}
+{{- end }}
+{{- end }}
+
 {{/* ================================================================
    SMTP email delivery. Emitted only when smtp.host is set. The web pod
    gets only agenta.smtpWebEnv: its entrypoint needs host, port and sender
@@ -2316,7 +2335,8 @@ failureThreshold: 3
     "AGENTA_STORE_ACCESS_KEY" "AGENTA_STORE_SECRET_KEY" "AGENTA_STORE_SIGNING_KEY"
     "AGENTA_STORE_JWT_PRIVATE_KEY" "AGENTA_AI_SERVICES_API_KEY"
     "AGENTA_AI_SERVICES_REFINE_PROMPT_KEY" "SENDGRID_API_KEY" "SMTP_PASSWORD" "LOOPS_API_KEY"
-    "COMPOSIO_API_KEY" "CLOUDFLARE_TURNSTILE_SECRET_KEY" "DAYTONA_API_KEY"
+    "COMPOSIO_API_KEY" "COMPOSIO_ORG_API_KEY" "CLOUDFLARE_TURNSTILE_SECRET_KEY"
+    "DAYTONA_API_KEY"
     "REDIS_DURABLE_CA_CERT")
   "providers" (list
     "ALEPHALPHA_API_KEY" "ANTHROPIC_API_KEY" "ANYSCALE_API_KEY" "COHERE_API_KEY"
