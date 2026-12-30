@@ -142,6 +142,8 @@ def _make_event(
         kind=ChannelEventKind.MESSAGE,
         origin=ChannelEventOrigin.PUSHED,
         space_id=None,
+        created_at=datetime.now(timezone.utc),
+        sent_at=datetime.now(timezone.utc),
         data=ChannelInboxEventData(
             external_locator=_LOCATOR,
             processed=ChannelInboxEventProcessed(
@@ -1531,6 +1533,7 @@ class TestTriggerGate:
                 ChannelPendingChoiceItem(label="Deny", token="deny"),
             ],
             posted_at=datetime.now(timezone.utc),
+            accepted_at=datetime.now(timezone.utc),
             interaction_id="int-9",
         )
         waiting = ChannelThread(
@@ -1857,6 +1860,7 @@ class TestApprovalAnswers:
                 ChannelPendingChoiceItem(label="Deny", token="deny"),
             ],
             posted_at=datetime.now(timezone.utc),
+            accepted_at=datetime.now(timezone.utc),
             interaction_id="int-42",
         )
         thread = ChannelThread(
@@ -1899,6 +1903,7 @@ class TestApprovalAnswers:
                 ChannelPendingChoiceItem(label="Deny", token="deny"),
             ],
             posted_at=datetime.now(timezone.utc),
+            accepted_at=datetime.now(timezone.utc),
             interaction_id="int-7",
         )
         waiting = ChannelThread(
@@ -2052,6 +2057,7 @@ class TestApprovalAnswers:
                         ChannelPendingChoiceItem(label="Approve", token="approve")
                     ],
                     posted_at=datetime.now(timezone.utc),
+                    accepted_at=datetime.now(timezone.utc),
                     interaction_id="int-7",
                 )
             ),

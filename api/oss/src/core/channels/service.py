@@ -2545,6 +2545,32 @@ class ChannelsService:
             allow_text=event.kind is not ChannelEventKind.ACTION,
         )
 
+        # A second run of an event that was already an answer: only the
+        # interaction it was stored for, never a newer one, never a new turn.
+        if event.flags.is_consumed and (
+            pending_choice is None
+            or pending_choice.interaction_id != event.data.answered_interaction_id
+        ):
+            log.info("[CHANNELS] event=%s was already used as an answer", event.id)
+            return ChannelRouting()
+
+        if (
+            resolved_token is not None
+            and pending_choice is not None
+            and pending_choice.interaction_id is not None
+            and _first_text(event.data.processed.content).strip() != resolved_token
+            and not _written_after(event, pending_choice.accepted_at)
+        ):
+            # The words name no card, and the person wrote them before this one
+            # was shown. Dropped: the approval stays open for a new answer.
+            log.info(
+                "[CHANNELS] event=%s is older than the open approval=%s; ignored",
+                event.id,
+                pending_choice.interaction_id,
+            )
+            await self.mark_event_consumed(project_id=project_id, event_id=event.id)
+            return ChannelRouting()
+
         if event.kind is ChannelEventKind.ACTION and resolved_token is None:
             log.info(
                 "[CHANNELS] action token unresolved (stale, superseded, or "
@@ -2952,11 +2978,19 @@ class ChannelsService:
             ),
         )
 
-    async def mark_event_consumed(self, *, project_id: UUID, event_id: UUID) -> None:
-        """The event answered a parked interaction: keep it out of every
-        later turn's input."""
+    async def mark_event_consumed(
+        self,
+        *,
+        project_id: UUID,
+        event_id: UUID,
+        answered_interaction_id: Optional[str] = None,
+    ) -> None:
+        """The event was an answer, to `answered_interaction_id` or too late for
+        any: keep it out of every later turn's input."""
         await self.channels_dao.mark_inbox_event_consumed(
-            project_id=project_id, event_id=event_id
+            project_id=project_id,
+            event_id=event_id,
+            answered_interaction_id=answered_interaction_id,
         )
 
     async def open_turn(
@@ -3364,6 +3398,15 @@ def resolve_pending_choice(
             return pending_choice.choices[index].token
 
     return None
+
+
+def _written_after(event: ChannelInboxEvent, moment: Optional[datetime]) -> bool:
+    """Did the person write this later than `moment`? The earlier of the
+    platform's time and our arrival time counts: a message can reach us late, and
+    a platform's clock can be ahead. A missing time is a no."""
+    if moment is None or event.sent_at is None or event.created_at is None:
+        return False
+    return min(event.sent_at, event.created_at) > moment
 
 
 def _is_trigger(

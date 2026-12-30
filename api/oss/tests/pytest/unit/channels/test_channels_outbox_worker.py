@@ -352,10 +352,17 @@ class FakeChannelsDAO(ChannelsDAOInterface):
     async def close_thread(self, **kwargs):
         raise NotImplementedError
 
-    async def set_pending_choice(self, *, project_id, thread_id, pending_choice):
+    async def set_pending_choice(
+        self, *, project_id, thread_id, pending_choice, expected_interaction_id=None
+    ):
         thread = self.threads.get(thread_id)
         if thread is None:
             return None
+        stored = thread.data.pending_choice
+        if expected_interaction_id is not None and (
+            stored is None or stored.interaction_id != expected_interaction_id
+        ):
+            return thread
         updated = thread.model_copy(
             update={
                 "data": thread.data.model_copy(
@@ -849,6 +856,44 @@ async def test_pending_interaction_writes_the_thread_s_pending_choice(
     assert stored.data.pending_choice.interaction_id == "row-int-1"
     # the gate id in the session's records: the widget shows the step it names
     assert stored.data.pending_choice.interaction_token == "int-1"
+    assert stored.data.pending_choice.accepted_at is not None
+
+
+@pytest.mark.asyncio
+async def test_a_typed_answer_counts_only_once_the_platform_accepted_the_card(
+    worker, channels_dao, records_dao
+):
+    session_id = "sess-accepted"
+    _, thread = await _seed_connection_and_thread(channels_dao, session_id)
+    records_dao.seed(
+        session_id=session_id,
+        turn_id="turn-1",
+        record_type="interaction_request",
+        attributes={"id": "int-1", "payload": {"toolCall": {"name": "delete_file"}}},
+    )
+    records_dao.seed(
+        session_id=session_id,
+        turn_id="turn-1",
+        record_type="done",
+        attributes={"stopReason": "paused"},
+    )
+    send, during_post = worker._send, []
+
+    async def post(**kwargs):
+        during_post.append(channels_dao.threads[thread.id].data.pending_choice)
+        return outcome and await send(**kwargs)
+
+    worker._send = post
+    for outcome in (False, True):
+        await worker.on_turn_ended(
+            project_id=PROJECT_ID,
+            thread=thread,
+            turn_id="turn-1",
+            session_id=session_id,
+        )
+        pending = channels_dao.threads[thread.id].data.pending_choice
+        assert during_post[-1].accepted_at is None
+        assert (pending.accepted_at is not None) is outcome
 
 
 @pytest.mark.asyncio

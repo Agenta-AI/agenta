@@ -329,6 +329,7 @@ def _pending(interaction_id):
             ChannelPendingChoiceItem(label="Deny", token=f"{interaction_id}:deny"),
         ],
         posted_at=datetime.now(timezone.utc),
+        accepted_at=datetime.now(timezone.utc),
         interaction_id=interaction_id,
     )
 

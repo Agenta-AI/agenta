@@ -464,6 +464,17 @@ class ChannelsOutboxWorker:
                 final=bool(processed.get("final")),
                 include_held=True,
             )
+            pending_choice = thread.data.pending_choice
+            if (
+                delivered
+                and pending_choice is not None
+                and pending_choice.outbox_event_id == event.id
+            ):
+                await self._accept_choice(
+                    project_id=project_id,
+                    thread=thread,
+                    pending_choice=pending_choice,
+                )
             if not delivered:
                 current = await self.channels_service.channels_dao.fetch_outbox_event(
                     project_id=project_id, event_id=event.id
@@ -472,6 +483,24 @@ class ChannelsOutboxWorker:
                     return  # held again: the window closed, so would the rest
                 # Refused, or its outcome unknown: FAILED for good. The parts
                 # after it and the new answer still go.
+
+    async def _accept_choice(
+        self,
+        *,
+        project_id: UUID,
+        thread: ChannelThread,
+        pending_choice: ChannelPendingChoice,
+    ) -> None:
+        """The card is in the chat: from now on a typed answer can count. Skipped
+        when a click has already answered it or a newer card replaced it."""
+        await self.channels_service.set_pending_choice(
+            project_id=project_id,
+            thread_id=thread.id,
+            pending_choice=pending_choice.model_copy(
+                update={"accepted_at": datetime.now(timezone.utc)}
+            ),
+            expected_interaction_id=pending_choice.interaction_id,
+        )
 
     async def _signal_native(
         self,
@@ -745,6 +774,7 @@ class ChannelsOutboxWorker:
                 # releases it (ChannelsService.release_held_replies).
                 continue
 
+            pending_choice = None
             if item.choice:
                 # written here, not at send time -- a choice is state on the
                 # thread from the moment it renders, independent of delivery.
@@ -772,19 +802,20 @@ class ChannelsOutboxWorker:
                 for part in item.parts:
                     if part.type == "button" and part.value in tokens:
                         part.value = tokens[part.value]
+                pending_choice = ChannelPendingChoice(
+                    choices=[
+                        ChannelPendingChoiceItem(label=o.label, token=o.token)
+                        for o in item.choice
+                    ],
+                    posted_at=datetime.now(timezone.utc),
+                    interaction_id=interaction_id,
+                    interaction_token=item.interaction_id,
+                    outbox_event_id=event.id,
+                )
                 await self.channels_service.set_pending_choice(
                     project_id=project_id,
                     thread_id=thread.id,
-                    pending_choice=ChannelPendingChoice(
-                        choices=[
-                            ChannelPendingChoiceItem(label=o.label, token=o.token)
-                            for o in item.choice
-                        ],
-                        posted_at=datetime.now(timezone.utc),
-                        interaction_id=interaction_id,
-                        interaction_token=item.interaction_id,
-                        outbox_event_id=event.id,
-                    ),
+                    pending_choice=pending_choice,
                 )
 
             try:
@@ -798,6 +829,12 @@ class ChannelsOutboxWorker:
                     final=True,
                 )
                 all_delivered = all_delivered and delivered
+                if delivered and pending_choice is not None:
+                    await self._accept_choice(
+                        project_id=project_id,
+                        thread=thread,
+                        pending_choice=pending_choice,
+                    )
             except Exception:
                 await self._update_request_reaction(
                     project_id=project_id,

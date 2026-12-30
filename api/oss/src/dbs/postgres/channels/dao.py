@@ -1008,6 +1008,7 @@ class ChannelsDAO(ChannelsDAOInterface):
         project_id: UUID,
         #
         event_id: UUID,
+        answered_interaction_id: Optional[str] = None,
     ) -> Optional[ChannelInboxEvent]:
         async with self.engine.session() as session:
             stmt = select(ChannelInboxEventDBE).where(
@@ -1025,6 +1026,11 @@ class ChannelsDAO(ChannelsDAOInterface):
             flags = dict(event_dbe.flags or {})
             if not flags.get("is_consumed"):
                 event_dbe.flags = {**flags, "is_consumed": True}
+                if answered_interaction_id is not None:
+                    event_dbe.data = {
+                        **event_dbe.data,
+                        "answered_interaction_id": answered_interaction_id,
+                    }
                 event_dbe.updated_at = datetime.now(timezone.utc)
 
                 await session.commit()

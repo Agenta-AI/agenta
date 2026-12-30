@@ -248,11 +248,16 @@ class InMemoryChannels:
                 return self.triggers[index]
         return None
 
-    def _mark_consumed(self, *, project_id, event_id):
+    def _mark_consumed(self, *, project_id, event_id, answered_interaction_id=None):
         for index, event in enumerate(self.events):
             if event.id == event_id:
                 self.events[index] = event.model_copy(
-                    update={"flags": ChannelInboxEventFlags(is_consumed=True)}
+                    update={
+                        "flags": ChannelInboxEventFlags(is_consumed=True),
+                        "data": event.data.model_copy(
+                            update={"answered_interaction_id": answered_interaction_id}
+                        ),
+                    }
                 )
                 return self.events[index]
         return None
@@ -270,8 +275,10 @@ class InMemoryChannels:
         context=None,
     ):
         """What the ingress does: log the arrival, in arrival order."""
+        arrived_at = created_at or datetime.now(timezone.utc)
         event = ChannelInboxEvent(
-            created_at=created_at or datetime.now(timezone.utc),
+            created_at=arrived_at,
+            sent_at=arrived_at,
             # arrival order, as uuid7 ids give the real inbox
             id=UUID(int=len(self.events) + 1),
             connection_id=self.connection.id,

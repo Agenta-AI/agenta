@@ -715,9 +715,11 @@ class ChannelsDAOInterface(ABC):
         project_id: UUID,
         #
         event_id: UUID,
+        answered_interaction_id: Optional[str] = None,
     ) -> Optional[ChannelInboxEvent]:
-        """Set flags.is_consumed: the event answered a parked interaction and
-        is never composed into a turn as conversation. Idempotent."""
+        """Set flags.is_consumed: the event answered a parked interaction, or
+        came too late for one, and is never composed into a turn as
+        conversation. Idempotent: the first interaction stored stays."""
         ...
 
     @abstractmethod

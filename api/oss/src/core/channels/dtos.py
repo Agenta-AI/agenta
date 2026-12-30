@@ -547,6 +547,9 @@ class ChannelPendingChoice(BaseModel):
 
     choices: List[ChannelPendingChoiceItem]
     posted_at: datetime
+    # when the platform accepted the card, None until then: an answer that names
+    # no card (a typed "Approve" or "1") counts only if it was written later
+    accepted_at: Optional[datetime] = None
     # the parked session interaction this choice answers, when it is an
     # approval card: the answer goes to the sessions respond path, and no
     # new turn opens
@@ -623,6 +626,9 @@ class ChannelInboxEventData(BaseModel):
     # the adapter's verdict on whether the message spoke to the bot (an
     # app_mention, a sigil): the trigger gate reads it at dispatch
     addressed: Optional[bool] = None
+    # the one interaction this event may answer, stored before the answer is sent
+    # on: a second run of the same event can never answer a newer one
+    answered_interaction_id: Optional[str] = None
     # raw:            Optional[Dict[str, Any]] = None
 
 

@@ -252,7 +252,9 @@ class InboxDispatcher:
         # after admission could only be logged, and the answer would reach
         # the agent again on the next mention. Idempotent on a retry.
         await self.channels_service.mark_event_consumed(
-            project_id=project_id, event_id=event.id
+            project_id=project_id,
+            event_id=event.id,
+            answered_interaction_id=interaction_id,
         )
         approved = (resolution.resolved_token or "").rsplit(":", 1)[-1] == "approve"
         # The decision only. An answer's `message` is replayed to the agent as
