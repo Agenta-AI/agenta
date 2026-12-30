@@ -20,12 +20,14 @@ import {useAtomValue} from "jotai"
 
 import {PageTitle} from "@/components/PageTitle"
 import {sharingCopy} from "@/lib/sharingCopy"
+import {useIsNarrower} from "@/lib/useIsNarrower"
 
 import {AgentAccessButton} from "../agents/AgentAccessButton"
 import {heldCommitAtomFamily} from "../chat/selectedRevision"
 import {SessionSharingControl} from "../chat/SessionSharingControl"
 import {useSessionHeader} from "../chat/useSessionHeader"
 import {NavDrawer} from "../nav/NavDrawer"
+import {useInsetLayout} from "../nav/useInsetLayout"
 
 import {AgentMenu, type AgentMenuEntry} from "./AgentMenu"
 import {useAgentPanel} from "./agentPanelContext"
@@ -42,6 +44,9 @@ const HEADER_ICON_CLASS = "shrink-0 text-muted-foreground"
 
 /** The session tab strip's shortcuts; this screen has no strip, so the sheet leaves them out. */
 const TAB_STRIP_SHORTCUTS = ["session.jump", "session.step", "session.close", "session.rename"]
+
+/** A page card of 480px, less its two lines: under it "Shared" is only its icon. */
+const SHARED_NAME_MIN = 478
 
 /** The keys of the panel icons, from the shortcuts registry. The Builder has none. */
 const PANEL_SHORTCUTS: Partial<Record<PanelContent, string>> = {
@@ -120,6 +125,8 @@ export const SessionHeader = ({
         )
     }
 
+    const [narrow, headerRef] = useIsNarrower(SHARED_NAME_MIN)
+    const inset = useInsetLayout()
     const shortcuts = (
         <KeyboardShortcutsSheet
             open={shortcutsOpen}
@@ -242,6 +249,7 @@ export const SessionHeader = ({
 
     return (
         <header
+            ref={headerRef}
             data-testid="session-header"
             className="box-border flex h-12 shrink-0 items-center gap-2 border-0 border-b border-solid border-border-muted bg-background px-3"
         >
@@ -285,6 +293,7 @@ export const SessionHeader = ({
             <div className="flex shrink-0 items-center gap-1">
                 {showAgentActions && agentId && features.accessButton ? (
                     <AgentAccessButton
+                        iconOnly={inset && narrow}
                         agentId={agentId}
                         workspaceId={workspaceId}
                         projectId={projectId}

@@ -562,4 +562,36 @@ export const surfaceRules: RuleExample[] = [
             caption: "No edge, so nothing shows that it moves.",
         },
     },
+    {
+        id: "SURF-08",
+        do: {
+            example: (
+                <div className="flex h-20 w-56 rounded-lg bg-muted text-body">
+                    <div className="w-16 shrink-0 px-2 py-3">Sidebar</div>
+                    <div className="my-2 mr-2 flex flex-1 gap-2">
+                        <div className="flex-1 rounded-lg border border-solid border-border-muted bg-background px-2 py-1">
+                            Page
+                        </div>
+                        <div className="w-14 rounded-lg border border-solid border-border-muted bg-background px-2 py-1">
+                            Pane
+                        </div>
+                    </div>
+                </div>
+            ),
+            caption: "Two cards: the page and the pane.",
+        },
+        avoid: {
+            example: (
+                <div className="flex h-20 w-56 rounded-lg bg-muted text-body">
+                    <div className="w-16 shrink-0 px-2 py-3">Sidebar</div>
+                    <div className="my-2 mr-2 flex-1 rounded-lg border border-solid border-border-muted bg-background p-2">
+                        <div className="rounded-lg border border-solid border-border-muted px-2 py-1">
+                            Page
+                        </div>
+                    </div>
+                </div>
+            ),
+            caption: "A card inside the page's card.",
+        },
+    },
 ]

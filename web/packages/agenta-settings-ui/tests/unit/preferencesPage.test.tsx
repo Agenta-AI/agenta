@@ -89,6 +89,7 @@ describe("PreferencesPage", () => {
                 "agenta:onboarding:u1:nav-simplified-override",
                 "agenta:settings:u1:agenta-channel-surface",
                 "agenta:settings:u1:channel-debug",
+                "agenta:settings:u1:inset-layout",
                 "agenta:settings:u1:playground-inspector",
             ].sort(),
         )

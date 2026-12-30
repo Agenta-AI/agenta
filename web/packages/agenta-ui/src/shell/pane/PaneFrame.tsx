@@ -104,9 +104,12 @@ export function PaneFrame({
     useLayoutEffect(() => {
         const row = rowRef.current
         if (!row) return
-        setRowWidth(row.offsetWidth)
+        // What the page and the pane share: the inset layout keeps a gap between them.
+        const measure = () =>
+            setRowWidth(row.offsetWidth - (parseFloat(getComputedStyle(row).columnGap) || 0))
+        measure()
         if (typeof ResizeObserver === "undefined") return
-        const observer = new ResizeObserver(() => setRowWidth(row.offsetWidth))
+        const observer = new ResizeObserver(measure)
         observer.observe(row)
         return () => observer.disconnect()
     }, [])
@@ -230,8 +233,14 @@ export function PaneFrame({
     const state = open ? "open" : "closed"
     return (
         // Clipped, not scrollable: focus in a row wider than a phone must not scroll it sideways.
-        <div ref={rowRef} className="relative flex h-full min-h-0 min-w-0 overflow-x-clip">
-            <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col" inert={open && covers}>
+        <div
+            ref={rowRef}
+            className="ag-pane-row relative flex h-full min-h-0 min-w-0 overflow-x-clip"
+        >
+            <div
+                className="ag-pane-page flex h-full min-h-0 min-w-0 flex-1 flex-col"
+                inert={open && covers}
+            >
                 {/* What the header does to the pane's item reports in the pane while that is open. */}
                 <PaneToastContext.Provider value={open ? toasts : outside}>
                     {saveStatus ? <PaneSaveToast status={saveStatus} /> : null}

@@ -14,6 +14,7 @@ import {useTrackLastNonSettingsPath} from "./lastNonSettingsPath"
 import {NavRail} from "./NavRail"
 import {useTrackLastMainRailPath} from "./railScope"
 import {editSidebarOpenAtom} from "./sidebarSections"
+import {useInsetLayout} from "./useInsetLayout"
 
 /** Opens from the More menu, so its code loads on first use. */
 const EditSidebarDialog = dynamic(
@@ -24,7 +25,7 @@ const EditSidebarDialog = dynamic(
 /**
  * The viewport-aware app frame: a persistent sidebar at lg+ beside the screen, nothing below
  * lg (where screens carry the NavDrawer hamburger in their own headers). Screens wrap their
- * ScreenScaffold in this — the scaffold's `h-dvh` column becomes the flex-1 main pane.
+ * ScreenScaffold in this — the scaffold's full-height column becomes the flex-1 main pane.
  */
 export const AppShell = ({
     workspaceId,
@@ -40,13 +41,18 @@ export const AppShell = ({
     // Here, not per rail mount: the drawer and the docked rail share one choice.
     useAgentSidebarSync(projectId)
     useCanonicalProjectRoute()
+    const inset = useInsetLayout()
     // Mounted from the first open on, so the dialog can play its close animation.
     const editSidebarOpen = useAtomValue(editSidebarOpenAtom)
     const [editSidebarUsed, setEditSidebarUsed] = useState(false)
     if (editSidebarOpen && !editSidebarUsed) setEditSidebarUsed(true)
 
     return (
-        <div className="flex h-[calc(var(--ag-viewport-height,100dvh)-var(--ag-top-bars-h,0px))]">
+        <div
+            // The inset layout is CSS only (`inset-layout.css`), so the switch keeps the page's state.
+            data-app-layout={inset ? "inset" : undefined}
+            className="flex h-[calc(var(--ag-viewport-height,100dvh)-var(--ag-top-bars-h,0px))]"
+        >
             <NavRail workspaceId={workspaceId} projectId={projectId} />
             <main className="min-w-0 flex-1">
                 {/* The right pane's slot (LAYOUT-04): any page or component fills it with <RightPane>. */}

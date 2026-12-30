@@ -293,7 +293,15 @@
                     "rule": "A resizable edge shows a border at rest and a thicker line when it can move",
                     "why": "A pane that can be dragged needs a visible edge, and a thicker line on hover and while dragging tells the person that the edge moves. The sidebar, the side pane, the file tree and the split pane all do the same.",
                     "avoid": "An invisible edge, a different color or width per pane, a handle drawn beside the border",
-                    "do": "`border-border-muted` at rest, and `ResizeEdgeLine` (2px, `bg-border-strong`) over it on hover, on focus and while dragging",
+                    "do": "`border-border-muted` at rest, and `ResizeEdgeLine` (2px, `bg-border-strong`) over it on hover, on focus and while dragging. In the inset layout the gap between the cards shows the edge: no line at rest, and a 48px handle on hover, on focus and while dragging",
+                    "checkedBy": ["review"]
+                },
+                {
+                    "id": "SURF-08",
+                    "rule": "The page and the side pane are the only inset cards",
+                    "why": "In the inset layout (Preferences) the frame says which part is the page and which is beside it. A second frame inside it says nothing.",
+                    "avoid": "The page frame on another part, or a card inside a card for decoration",
+                    "do": "8px of `muted` around the page and the pane, `rounded-lg`, a 1px border and no shadow (`inset-layout.css`)",
                     "checkedBy": ["review"]
                 }
             ]

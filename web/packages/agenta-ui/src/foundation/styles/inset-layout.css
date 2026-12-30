@@ -1,0 +1,85 @@
+/* The inset layout (Settings > Preferences): the page and the pane beside it are cards on the
+   sidebar's color. `AppShell` sets `data-app-layout` on an expanded window only. Unlayered on
+   purpose: these rules must win over the flat layout's utilities. The sidebar's part is in
+   `sidebar.css` of @agenta/navigation-ui. */
+
+[data-app-layout="inset"] {
+    --ag-card-gap: calc(var(--spacing) * 2);
+    --ag-card-line: var(--border-muted);
+    --ag-card-radius: var(--radius-lg);
+    --ag-ground-h: calc(
+        var(--ag-viewport-height, 100dvh) - var(--ag-top-bars-h, 0px) - 2 * var(--ag-card-gap)
+    );
+    background: var(--muted);
+}
+
+/* The page is darker than the ground here, so its edge needs one step more. */
+.dark [data-app-layout="inset"] {
+    --ag-card-line: var(--border);
+}
+
+/* No space on the left: the sidebar's rows already leave it. */
+[data-app-layout="inset"] > main {
+    --ag-screen-h: var(--ag-ground-h);
+    box-sizing: border-box;
+    padding: var(--ag-card-gap) var(--ag-card-gap) var(--ag-card-gap) 0;
+}
+
+[data-app-layout="inset"] .ag-pane-row {
+    column-gap: var(--ag-card-gap);
+}
+
+/* A session and the Builder have a frame of their own in the app's: the inner page is the card. */
+[data-app-layout="inset"] :is(.ag-pane-page:not(:has(.ag-pane-row)), .ag-pane) {
+    box-sizing: border-box;
+    border: 1px solid var(--ag-card-line);
+    border-radius: var(--ag-card-radius);
+    background: var(--background);
+}
+
+[data-app-layout="inset"] .ag-pane-page:not(:has(.ag-pane-row)) {
+    /* Without the card's two lines. */
+    --ag-screen-h: calc(var(--ag-ground-h) - 2px);
+    overflow: clip;
+}
+
+[data-app-layout="inset"] .ag-app-ground {
+    background: transparent;
+}
+
+/* The pane itself does not clip: its handle is outside, in the gap. So its content and the shade
+   of its dialogs are round themselves. */
+[data-app-layout="inset"] .ag-pane > :not([role="separator"]) {
+    border-radius: calc(var(--ag-card-radius) - 1px);
+}
+
+/* The shade of a dialog over the whole page. */
+[data-app-layout="inset"] [data-slot="page-dialog-scope"] > * {
+    border-radius: var(--ag-card-radius);
+}
+
+[data-app-layout="inset"] .ag-pane > [data-pane-content] {
+    overflow: clip;
+}
+
+/* The settled width less the card's two lines. */
+[data-app-layout="inset"] .ag-pane[data-moving] > [data-pane-content] {
+    width: calc(var(--ag-pane-w) - 2px);
+}
+
+[data-app-layout="inset"] .ag-pane > [role="separator"] {
+    left: calc(-1px - var(--ag-card-gap));
+    width: var(--ag-card-gap);
+}
+
+/* The gap shows the edge at rest. A short handle never cuts through the round corners. */
+[data-app-layout="inset"]
+    :is(.ag-pane, .ag-sb)
+    > [role="separator"]
+    > [data-slot="resize-edge-line"] {
+    top: 50%;
+    bottom: auto;
+    height: calc(var(--spacing) * 12);
+    border-radius: 1px;
+    translate: -50% -50%;
+}

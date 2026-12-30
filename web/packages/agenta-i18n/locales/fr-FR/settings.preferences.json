@@ -13,7 +13,10 @@
     "dictationLanguage": "Langue de dictée",
     "dictationLanguageDescription": "La langue et l’accent avec lesquels vous dictez un message. Choisissez votre accent pour réduire les mots mal reconnus.",
     "featureFlags": "Indicateurs de fonctionnalités",
+    "insetLayout": "Disposition en cartes",
+    "insetLayoutDescription": "Affiche la page et le panneau latéral sous forme de cartes, avec un espace autour.",
     "language": "Langue",
+    "layout": "Disposition",
     "playgroundInspector": "Inspecteur du Playground",
     "playgroundInspectorDescription": "Affiche les commandes pour inspecter les sessions et les tours du Playground."
 }

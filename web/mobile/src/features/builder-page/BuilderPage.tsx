@@ -739,6 +739,7 @@ const BuilderPageBody = ({
                     </PaneToastContext.Provider>
                     <div
                         ref={setDialogHost}
+                        data-slot="page-dialog-scope"
                         className="pointer-events-none absolute inset-0 z-modal [contain:layout]"
                     />
                 </div>
