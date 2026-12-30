@@ -1157,3 +1157,73 @@ async def test_a_request_is_found_only_in_its_own_project_and_chat(channels_scop
         **chat.project, thread_id=chat.thread_id, pending_choice=copied
     )
     assert (await chat.dao.fetch_thread_by_interaction(**here)).id == chat.thread_id
+
+
+async def test_a_newer_request_does_not_keep_old_copies_open(channels_scope):
+    """The continued run can ask again before the answered request is cleared."""
+    chat = await Chat(channels_scope).start()
+    answered = await chat.ask()
+    copied = await chat.pending()
+    first = chat.thread_id
+    await chat.start_new_conversation()
+    await chat.service.set_pending_choice(
+        **chat.project, thread_id=chat.thread_id, pending_choice=copied
+    )
+    newer = await chat.ask()
+
+    await chat.service.set_pending_choice(
+        **chat.project,
+        thread_id=chat.thread_id,
+        pending_choice=None,
+        expected_interaction_id=answered,
+    )
+
+    assert await chat.open_request() == newer
+    chat.thread_id = first
+    assert await chat.open_request() is None
+
+
+async def test_an_answer_clears_nothing_in_another_chat_or_project(channels_scope):
+    chat = await Chat(channels_scope).start()
+    request = await chat.ask()
+    copied = await chat.pending()
+    async with chat.dao.engine.session() as session:
+        await session.execute(
+            text(
+                "INSERT INTO projects (id, project_name, workspace_id, organization_id) "
+                "SELECT :new, 'other', workspace_id, organization_id "
+                "FROM projects WHERE id = :id"
+            ),
+            {"new": (other_project := uuid.uuid4()), "id": chat.project["project_id"]},
+        )
+        await session.commit()
+    [thread] = await chat.dao.query_threads(**chat.project)
+    elsewhere = {}
+    for project_id, space_id in (
+        (chat.project["project_id"], uuid.uuid4()),
+        (other_project, chat.space_id),
+    ):
+        elsewhere[project_id] = await chat.dao.create_thread(
+            project_id=project_id,
+            user_id=None,
+            thread=ChannelThreadCreate(
+                space_id=space_id,
+                agent_id=thread.agent_id,
+                external_key=uuid.uuid4(),
+                session_id=str(uuid.uuid4()),
+                data=thread.data.model_copy(update={"pending_choice": copied}),
+            ),
+        )
+
+    await chat.process(
+        await chat.receive(f"{request}:approve", kind=ChannelEventKind.ACTION)
+    )
+
+    assert chat.answers == [(request, True)]
+    for project_id, other in elsewhere.items():
+        [row] = [
+            row
+            for row in await chat.dao.query_threads(project_id=project_id)
+            if row.id == other.id
+        ]
+        assert row.data.pending_choice.interaction_id == request

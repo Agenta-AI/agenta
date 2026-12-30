@@ -1743,34 +1743,34 @@ class ChannelsDAO(ChannelsDAOInterface):
             if not thread_dbe:
                 return None
 
-            data = dict(thread_dbe.data or {})
-            stored = data.get("pending_choice") or {}
-            if (
-                expected_interaction_id is not None
-                and stored.get("interaction_id") != expected_interaction_id
-            ):
-                return map_thread_dbe_to_dto(thread_dbe=thread_dbe)
-
-            data["pending_choice"] = (
-                pending_choice.model_dump(mode="json") if pending_choice else None
-            )
             # The clock that stamps an inbox event's arrival, so the two compare.
             now = (await session.execute(select(func.clock_timestamp()))).scalar_one()
-            if (
-                pending_choice is not None
-                and stored.get("interaction_id") == pending_choice.interaction_id
-                and stored.get("shown_at")
-            ):
-                # the same card, handled again: it was in the chat since then
-                data["pending_choice"]["shown_at"] = stored["shown_at"]
-            elif pending_choice is not None and shown:
-                data["pending_choice"]["shown_at"] = now.isoformat()
-            thread_dbe.data = data
-            thread_dbe.updated_at = now
-            for copy in holders:
-                if copy is not thread_dbe:
-                    copy.data = {**copy.data, "pending_choice": None}
-                    copy.updated_at = now
+            for row in holders:
+                stored = (row.data or {}).get("pending_choice") or {}
+                if (
+                    expected_interaction_id is not None
+                    and stored.get("interaction_id") != expected_interaction_id
+                ):
+                    continue  # a newer choice replaced it here
+                data = {
+                    **(row.data or {}),
+                    "pending_choice": (
+                        pending_choice.model_dump(mode="json")
+                        if pending_choice
+                        else None
+                    ),
+                }
+                if (
+                    pending_choice is not None
+                    and stored.get("interaction_id") == pending_choice.interaction_id
+                    and stored.get("shown_at")
+                ):
+                    # the same card, handled again: it was in the chat since then
+                    data["pending_choice"]["shown_at"] = stored["shown_at"]
+                elif pending_choice is not None and shown:
+                    data["pending_choice"]["shown_at"] = now.isoformat()
+                row.data = data
+                row.updated_at = now
 
             await session.commit()
 
