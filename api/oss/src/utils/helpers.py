@@ -336,18 +336,18 @@ def validate_private_port_keys():
 
 
 def _validate_secret_token_key():
-    """Stop startup when AGENTA_SECRET_TOKEN_KEY is set to a placeholder, weak or reused
-    value. The messages name variables, never values.
+    """Stop startup when AGENTA_SECRET_TOKEN_KEY is missing, a placeholder, weak or
+    reused. The messages name variables, never values.
 
     It compares only the keys this process has: the workers do not hold the keys of the
     private port. The object store and the SuperTokens core hold some of these keys too.
     """
     key = env.agenta.secret_token_key
-    if not key:
-        return
 
     problems = []
-    if key.strip() == PLACEHOLDER_KEY:
+    if not key.strip():
+        problems.append("it is required")
+    elif key.strip() == PLACEHOLDER_KEY:
         problems.append(f"it must not use the placeholder (`{PLACEHOLDER_KEY}`)")
     elif problem := _weak_key_problem(key):
         problems.append(f"it {problem}")
@@ -488,7 +488,8 @@ def validate_required_env_vars():
         noun = "value" if len(invalid_keys) == 1 else "distinct values"
         raise RuntimeError(
             f"{names} {verb} required and must not use the placeholder (`{PLACEHOLDER_KEY}`). "
-            "AGENTA_AUTH_KEY protects admin endpoints and signs internal tokens; "
+            "AGENTA_AUTH_KEY protects admin endpoints and signs the internal tokens of runs "
+            "that started before the upgrade to AGENTA_SECRET_TOKEN_KEY; "
             "AGENTA_CRYPT_KEY encrypts stored secrets. "
             f"Set {names} to strong {noun} before starting Agenta, "
             "for example generated with `openssl rand -hex 32`."

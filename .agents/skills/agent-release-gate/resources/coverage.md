@@ -72,7 +72,7 @@ cell — keep them in sync if a cell changes.
 | `secret_opaque` | Ask the sandbox to classify its own provider key variable and echo back a verdict word carrying a nonce this run invented. | The verdict says the value begins `dtn_secret_`, so the agent holds a Daytona Secret placeholder and not the real key. **Daytona only** (C2, C4, P3, X2); it `SKIP`s on every local cell, where the harness runs inside the runner container and there is nothing to hide it from. |
 | `rotate` | Change the provider key in the vault **mid-conversation** to a decoy no provider accepts, send a turn, then put the real key back and keep talking. | The turn under the decoy must FAIL (a success means the runner kept serving the old credential), and the turn after the restore must succeed with the durable working directory intact. Skips on subscription cells, which have no vault key, and custom-provider cells, whose write-only key cannot be safely restored. The vault is restored in a `finally`. |
 | `parallel` | Three sessions at once on ONE hosted connection, two turns each. | All three finish both turns. **Hosted cells only** (H1, H2); SKIPs everywhere else. A partial pass is a FAIL: "two of three worked" is the shape a lock contention bug takes, and one session can never see several sandboxes reading and rewriting one stored login at the same time. |
-| `refresh` | Expire the STORED login with a pgcrypto update of its row (and, on a local sandbox, the runner's own copy too), clear the API's cached vault read, then send one turn. | The turn answers AND the stored `login_version` moves. **Hosted cells only.** A refresh that stays inside the sandbox is the same as no refresh: the next sandbox gets the dead token. SKIPs without `--db-container` and `--stack-env` (or `--subscription-expire-cmd`). |
+| `refresh` | Expire the STORED login through the API's own vault code, which also clears its cached vault read (and, on a local sandbox, expire the runner's own copy too), then send one turn. | The turn answers AND the stored `login_version` moves. **Hosted cells only.** A refresh that stays inside the sandbox is the same as no refresh: the next sandbox gets the dead token. SKIPs without `--api-container` (or `--subscription-expire-cmd`). |
 | `dead` | Break the sandbox's copy of the login with garbage tokens at the CURRENT stored version, so there is nothing newer to fall back to and the refresh is genuinely refused. | The run reports the code `subscription_login_required` and the connection moves to `needs_login`. **H1 only** (H2 SKIPs: the copy lives on the remote VM's disk, which the driver cannot reach). A generic error would satisfy a human reader and leave the client with nothing to render. **Leaves the connection needing a human sign-in, so run it last.** |
 | `relogin_needed` | Nothing. It always SKIPs. | It is a marker: signing in again is a device-code flow that needs a person, and a gate that skipped it silently could end with a connection nobody can use and no note saying so. Its reason reports the connection's current state and names the steps. **Hosted cells only.** |
 | `burst` | Send N first messages at the same time, each on a brand new session and therefore a cold sandbox. Default N is 16 (`--burst-size`, capped at 32 concurrent runs). | Every run finishes with a stop reason and no error frame, and every reply carries its OWN nonce and no other run's. **Daytona only** unless `--concurrency-everywhere`. Each run records its session id, phase, start and end offsets, finish reason, runner error code, redacted error text and duration, so a `credential_delivery_failed` names itself instead of hiding in prose. |
@@ -218,8 +218,7 @@ create.
 | Operator hook that SIGKILLs the runner (`--cold2-replace-cmd`) | `cold2` in every cell |
 | A hosted subscription connection in the project, signed in and `ready` (`--subscription-slug`, default `chatgpt`) | H1, H2 |
 | A reachable runner replica for `docker exec` (`--runner`) | `refresh` and `dead` on H1 |
-| The stack's postgres container and its env file, for the pgcrypto expire of the stored login (`--db-container`, `--stack-env`, and `--db-name`/`--db-user` when they are not the defaults) | `refresh` on H1, H2 |
-| The stack's redis container, so the expiry is not hidden by the API's cached vault read (`--redis-container`) | `refresh` on H1, H2 |
+| The stack's API container, for the expire of the stored login (`--api-container`) | `refresh` on H1, H2 |
 
 **The hosted cells end a run with a human step, and that is deliberate.** `dead` proves the
 failure a user actually meets, and proving it means killing the login. There is no way back
@@ -228,25 +227,22 @@ the hosted journeys in this order, `dead` last, and read `relogin_needed`'s reas
 the run:
 
 ```bash
-STACK="--db-container <postgres> --redis-container <redis> --stack-env <env file>"
+STACK="--api-container <api>"
 uv run resources/qa_product.py --cell H1 --only chat --only parallel --only refresh \
   --runner <runner> $STACK
 uv run resources/qa_product.py --cell H2 --only chat --only parallel --only refresh $STACK
 uv run resources/qa_product.py --cell H1 --only dead --only relogin_needed --runner <runner>
 ```
 
-`refresh` expires the stored login itself: it decrypts the connection's row with the stack's
-`AGENTA_CRYPT_KEY`, moves `login.expires` into the past, and encrypts it again. The key is read
-from `--stack-env`, handed to the container through its environment, and never printed or placed
-on a command line. Two details decide whether the journey measures the product or measures a
-cache. The API caches its vault read for 5 minutes and only invalidates it on a write made
-THROUGH the API, so `--redis-container` clears that read; without it, raise
-`--subscription-cache-wait` past 300 seconds. On a local sandbox the runner's own copy is expired
-too, because the materialize rule correctly prefers the newer stored copy and no refresh would
-ever happen.
+`refresh` expires the stored login itself: it runs a short script in the API container that moves
+`login.expires` into the past through the API's own vault code. So it works for each storage format
+and master key, and it prints no token and no key. The API caches its vault read for 5 minutes, and
+this write clears that entry. On a local sandbox the runner's own copy is expired too, because the
+materialize rule correctly prefers the newer stored copy and no refresh would ever happen.
 
-Where the driver cannot reach the database, `--subscription-expire-cmd '<hook> {secret_id}'`
-replaces both flags with an operator hook that does the same thing. It wins when both are given.
+Where the driver cannot reach the container, `--subscription-expire-cmd '<hook> {secret_id}'`
+replaces the flag with an operator hook that does the same thing. It wins when both are given. If the
+hook does not clear the cached vault read, raise `--subscription-cache-wait` past 300 seconds.
 
 ## Standalone interaction-card lifecycle cells
 

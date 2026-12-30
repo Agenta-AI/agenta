@@ -1227,8 +1227,9 @@ class AgentaConfig(BaseModel):
     # hold the maintenance key.
     admin_key: str = os.getenv("AGENTA_ADMIN_KEY") or ""
     maintenance_key: str = os.getenv("AGENTA_MAINTENANCE_KEY") or ""
-    # Verifies the secret tokens whose header names the key id `secret-token-1`. Optional:
-    # the API still signs with `auth_key`. Held by the API and the two workers only.
+    # Signs the first token of each run, with the key id `secret-token-1`, and verifies the
+    # tokens that name it. Required, and held by the API and the two workers only.
+    # `auth_key` signs and verifies only the runs that started before it.
     secret_token_key: str = os.getenv("AGENTA_SECRET_TOKEN_KEY") or ""
     # Shared secret that proves a caller IS the platform runtime (the workflow service),
     # as opposed to a browser or an ApiKey holder reaching the same public route. Only a

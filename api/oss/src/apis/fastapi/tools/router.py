@@ -38,7 +38,7 @@ from oss.src.core.sharing.admission import CHILD_RUN_BOUNDARY, RunAdmission
 from oss.src.core.sharing.types import AdmissionDenied
 from oss.src.middlewares.auth import (
     request_run_envelope,
-    run_deadline_at_of_request,
+    run_deadline_of_request,
 )
 from oss.src.utils.exceptions import UnauthorizedException, intercept_exceptions
 from oss.src.utils.logging import get_module_logger
@@ -1802,7 +1802,7 @@ class ToolsRouter:
                 tracing_service=self.tracing_service,
                 mounts_service=self.mounts_service,
                 envelope=envelope,
-                run_deadline_at=run_deadline_at_of_request(request),
+                run_deadline=run_deadline_of_request(request),
                 run_admission=self.run_admission,
                 agent_owner_user_id=(
                     agent_owner_for_request(request)
@@ -2219,7 +2219,7 @@ class ToolsRouter:
                     admitted_agent_id=agent_artifact_id,
                     # The child run ends with the run that called this tool, at the
                     # latest.
-                    run_deadline_at=run_deadline_at_of_request(request),
+                    run_deadline=run_deadline_of_request(request),
                 )
         except WorkflowDetachedStartNeverSent as e:
             raise HTTPException(status_code=403, detail=e.message) from e

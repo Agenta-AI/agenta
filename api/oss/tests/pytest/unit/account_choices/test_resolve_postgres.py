@@ -50,7 +50,7 @@ from oss.src.dbs.postgres.gateway.connections.dao import ConnectionsDAO
 from oss.src.dbs.postgres.secrets.dao import SecretsDAO
 from oss.src.dbs.postgres.shared.engine import get_transactions_engine
 from oss.src.utils.env import env
-from oss.tests.pytest.utils.data_keys import add_local_data_key
+from oss.tests.pytest.utils.data_keys import add_local_data_key, as_former_release
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.integration]
 
@@ -90,8 +90,16 @@ def item(kind: str, match_text: str) -> UserItem:
     )
 
 
+_init = SecretsDAO.__init__
+
+
+def _former_release_init(self, *args, **kwargs):
+    _init(self, *args, **kwargs)
+    as_former_release(self)
+
+
 @pytest_asyncio.fixture(params=["old format", "new format"])
-async def world(request):
+async def world(request, monkeypatch):
     engine = get_transactions_engine()
     alice, bob = uuid.uuid4(), uuid.uuid4()
     organization_id, workspace_id, project_id = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
@@ -153,7 +161,9 @@ async def world(request):
         await session.commit()
 
     data_keys = {}
-    if request.param == "new format":
+    if request.param == "old format":
+        monkeypatch.setattr(SecretsDAO, "__init__", _former_release_init)
+    else:
         for organization in (organization_id, other_organization_id):
             data_keys[organization] = await add_local_data_key(
                 engine, organization_id=organization, crypt_key=env.agenta.crypt_key

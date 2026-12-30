@@ -106,8 +106,6 @@ class Installation:
     id: str
     connection: dict
     agent: dict
-    caller: Caller
-    linked_caller: Optional[Caller] = None
 
 
 @dataclass
@@ -128,6 +126,20 @@ class Cast:
     @property
     def alice_key(self) -> Caller:
         return self.people["alice"].key
+
+    def installation_caller(self, *, linked_user_id=None) -> Caller:
+        """A caller with the run credential of a channel turn. The test signs it with
+        the key of the API under test, because no API answer contains it."""
+        return self["alice"].with_credentials(
+            installation_run_credential(
+                installation_id=self.installation.id,
+                acting_user_id=self.people["alice"].user_id,
+                project_id=self.project_id,
+                organization_id=self.organization_id,
+                workspace_id=self.workspace_id,
+                linked_user_id=linked_user_id,
+            )
+        )
 
 
 _ROLES = {"alice": "editor", "bob": "editor", "carol": "viewer", "dana": "admin"}
@@ -167,25 +179,7 @@ def _install_mock_channel(cast: Cast) -> Installation:
     marked = alice("POST", f"/channels/agents/{installation_id}/default")
     assert marked.status_code == 200, marked.text
 
-    def credential(linked_user_id=None):
-        return installation_run_credential(
-            installation_id=installation_id,
-            acting_user_id=cast.people["alice"].user_id,
-            project_id=cast.project_id,
-            organization_id=cast.organization_id,
-            workspace_id=cast.workspace_id,
-            linked_user_id=linked_user_id,
-        )
-
-    return Installation(
-        id=installation_id,
-        connection=connection,
-        agent=agent,
-        caller=alice.with_credentials(credential()),
-        linked_caller=alice.with_credentials(
-            credential(linked_user_id=cast.people["alice"].user_id)
-        ),
-    )
+    return Installation(id=installation_id, connection=connection, agent=agent)
 
 
 @pytest.fixture(

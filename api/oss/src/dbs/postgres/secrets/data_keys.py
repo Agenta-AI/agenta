@@ -52,10 +52,11 @@ class SecretDataKeysDAO:
         create: bool,
         connection: Optional[AsyncConnection] = None,
     ) -> Optional[DataKey]:
-        """The open data key of the owner's organization. None: the organization has none
-        and stays in the old format. Call it before a transaction opens, so no row stays
-        locked while the key service answers. A caller that must look again inside its
-        transaction passes its `connection`, so the lookup needs no second one."""
+        """The open data key of the owner's organization. None: the owner does not exist,
+        or the organization has no data key and `create` is off. Call it before a
+        transaction opens, so no row stays locked while the key service answers. A caller
+        that must look again inside its transaction passes its `connection`, so the lookup
+        needs no second one."""
         try:
             found = await self._find(owner, connection=connection)
             if found is None:
@@ -63,13 +64,10 @@ class SecretDataKeysDAO:
             if found.id is None:
                 if not create:
                     return None
-                new = await self.ring.new_data_key(
+                wrapped, data_key = await self.ring.new_data_key(
                     organization_id=found.organization_id,
                     master_key_names=found.master_key_names,
                 )
-                if new is None:
-                    return None
-                wrapped, data_key = new
                 if await self._insert(wrapped):
                     self.ring.remember(wrapped, data_key)
                     return data_key

@@ -591,8 +591,8 @@ async def test_platform_secret_db_error_does_not_carry_key_text(org):
     async def _create():
         return {"project_id": "prj_bad_org", "api_key": SENTINEL_KEY}
 
-    # Unknown organization_id fails the foreign key on insert, where the plaintext key is
-    # a bind parameter of pgp_sym_encrypt.
+    # An unknown organization has no data key, so the insert binds the plaintext key as a
+    # parameter of pgp_sym_encrypt, and the foreign key refuses the row.
     with pytest.raises(SecretStorageError) as excinfo:
         await dao.create_platform_secret_once(
             organization_id=uuid4(),
@@ -621,7 +621,10 @@ async def test_platform_secret_db_error_does_not_carry_key_text(org):
             kind=SecretKind.COMPOSIO_PROJECT,
         )
     read_error = read_excinfo.value
-    assert read_error.__cause__ is None and read_error.__context__ is None
+    assert read_error.__cause__ is None
+    rendered = "".join(traceback.format_exception(read_error))
+    assert SENTINEL_KEY not in rendered
+    assert SENTINEL_KEY not in repr(read_error.__context__)
 
 
 async def test_an_account_choice_never_names_a_platform_secret(org):

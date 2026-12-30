@@ -28,10 +28,10 @@ did both, a new container could sign a token that an old container refuses.
 
 ### The deadline and the key id travel together
 
-In release two, a run is described by one value, `RunDeadline`, with the deadline and the key
-id. `sign_secret_token` has a required argument for it. `None` means the first token of a run
-and selects the new key. Any other value selects the key of the run. A caller cannot copy the
-deadline and forget the key, because there is no separate deadline argument.
+In release two, a run is described by one value, `RunDeadline`, with the deadline and the
+signing key id. `sign_secret_token` has a required argument for it. `None` means the first token
+of a run and selects the new key. Any other value selects the key of the run. A caller cannot
+copy the deadline and forget the key, because there is no separate deadline argument.
 
 Request state alone is not enough. A message to a child run is stored and can be delivered
 later by a worker. So the run envelope stores the key id of the parent run next to its
@@ -39,8 +39,12 @@ deadline, in `parent_run_signing_key_id`. The envelope model refuses unknown fie
 already reads the field, and release two writes it. A stored envelope without the field means
 the old key.
 
-A run credential without the claim `run_deadline_at` gets the expiry of the token as its
-deadline. So every run credential continues as a continuation, never as a first token.
+A run credential without the claim `run_deadline_at` (from a version before the claim) gets a
+deadline when the API verifies it, as before this change, and keeps its key. So every run
+credential continues as a continuation, never as a first token.
+
+An answer to an approval starts a new execution with a new deadline, as before this change. So
+its token is a first token, unless the stored envelope names a parent run.
 
 ## Risks / Trade-offs
 

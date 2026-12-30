@@ -38,6 +38,7 @@ from oss.tests.pytest.integration.secrets.test_secret_data_keys import (
     world,  # noqa: F401
 )
 from oss.tests.pytest.integration.secrets.test_secret_data_keys_command import (
+    move,  # noqa: F401
     run,  # noqa: F401
 )
 from oss.tests.pytest.utils.fake_kms import KMS_NAME, kms_error
@@ -82,7 +83,7 @@ async def _data_key_ids(world):
 
 @pytest.mark.parametrize("state", STATES)
 async def test_another_process_reads_the_key_in_every_state(world, state):
-    process = await _process(world, state)
+    process = _process(world, state)
 
     assert await _create(process(), world.organization) == 1
 
@@ -92,7 +93,7 @@ async def test_another_process_reads_the_key_in_every_state(world, state):
     [row] = await world.rows()
     assert API_KEY.encode() not in bytes(row.data)
     assert [row.data_key_id] == (
-        await _data_key_ids(world) if state in ("local", "kms") else [None]
+        [None] if state.startswith("old") else await _data_key_ids(world)
     )
     # The key of one organization does not open or name the one of another.
     other, _ = await world.new_organization()
@@ -185,7 +186,7 @@ async def test_a_key_that_does_not_open_never_leads_to_the_shared_key(world, pro
 
 
 async def test_the_command_moves_the_key_and_back(world, run):
-    await _create(world.dao(kms=False), world.organization)
+    await _create(world.former_dao(), world.organization)
     assert (await world.rows())[0].data_key_id is None
 
     code, output = await run("replace")
@@ -203,10 +204,21 @@ async def test_the_command_moves_the_key_and_back(world, run):
         "replace", "--master-key", "local", kms=True, local_key_allowed=True
     )
     assert code == 0, output
-    code, output = await run("restore-old-format")
-    assert code == 0, output
-    assert (await world.rows())[0].data_key_id is None
     assert await _get(world.dao(kms=False), world.organization) == PAYLOAD
+
+
+async def test_the_migration_job_moves_the_key_once(world, move):
+    await _create(world.former_dao(), world.organization)
+
+    assert "moved 1 secrets" in await move()
+    [row] = await world.rows()
+    assert [row.data_key_id] == await _data_key_ids(world)
+    assert API_KEY.encode() not in bytes(row.data)
+    assert await _get(world.dao(kms=False), world.organization) == PAYLOAD
+    assert await _create(world.dao(kms=False), world.organization) == 0
+
+    assert await move() == ""
+    assert await world.rows() == [row]
 
 
 @pytest.mark.parametrize("before", ["no data key", "a data key"])

@@ -41,7 +41,11 @@ from oss.src.core.tools.platform_handlers import (
 from oss.src.core.workflows.static_catalog import BUILDER_AGENT_ID
 from oss.src.core.access.permissions.types import Permission
 from oss.tests.pytest.utils.memberships import RecordingRbac
-from oss.tests.pytest.utils.principals import InMemoryPrincipalsDAO, make_envelope
+from oss.tests.pytest.utils.principals import (
+    InMemoryPrincipalsDAO,
+    make_envelope,
+    make_run_deadline,
+)
 from oss.tests.pytest.utils.sharing import SharingWorld
 
 NOW = datetime(2026, 11, 20, 10, 0, tzinfo=timezone.utc)
@@ -232,6 +236,7 @@ class _World:
             ),
             run_session_id=session.session_id,
             run_agent_id=agent_id,
+            run_deadline=make_run_deadline(),
         )
 
     @staticmethod
@@ -1023,6 +1028,7 @@ async def test_a_calling_session_with_no_row_reads_what_the_person_can_see(world
         envelope=world.caller(world.ana, session=shared, agent_id=None).envelope,
         run_session_id="s-without-a-row",
         run_agent_id=BUILDER_AGENT_ID,
+        run_deadline=make_run_deadline(),
     )
     assert (await _read(world, caller, session_id=shared.session_id)).ok
     assert (await _read(world, caller, session_id=private.session_id)).ok

@@ -14,6 +14,7 @@ from agenta.sdk.contexts.tracing import TracingContext, tracing_context_manager
 from agenta.sdk.middlewares.running.resolver import ResolverMiddleware
 from agenta.sdk.models.workflows import WorkflowInvokeRequest
 from agenta.sdk.utils.types import build_agent_v0_default
+from oss.src.core.access.dtos import RunDeadline
 from oss.src.apis.fastapi.tools.router import ToolsRouter
 from oss.src.core.access.permissions.types import Permission
 from oss.src.core.tools.dtos import ToolCall, ToolCallData, ToolCallFunction
@@ -123,9 +124,9 @@ class FakeWorkflowsService:
         )
 
     async def _prepare_invoke(
-        self, *, project_id, user_id, request, envelope, run_deadline_at=None
+        self, *, project_id, user_id, request, envelope, run_deadline=None
     ):
-        self.run_deadline_at = run_deadline_at
+        self.run_deadline = run_deadline
         self.prepare_calls.append(
             {
                 "project_id": project_id,
@@ -231,6 +232,7 @@ async def _run(monkeypatch, *, outputs, args=None, tracing=None, raises=None):
         workflows_service=workflows,
         tracing_service=tracing or FakeTracingService(),
         envelope=make_envelope(),
+        run_deadline=None,
     )
     # The handler returns the generic `PlatformHandlerResult` now. These cells are about
     # the DIGEST, so they get the payload; the cells about the failure envelope reach for
@@ -373,6 +375,7 @@ async def test_test_run_parameters_less_agent_revision_succeeds_with_resolver_ba
         workflows_service=workflows,
         tracing_service=FakeTracingService(),
         envelope=make_envelope(),
+        run_deadline=None,
     )
     result = result.content
 
@@ -409,6 +412,7 @@ async def test_test_run_applies_delta_in_memory(monkeypatch):
         workflows_service=workflows,
         tracing_service=FakeTracingService(),
         envelope=make_envelope(),
+        run_deadline=None,
     )
     result = result.content
 
@@ -495,6 +499,7 @@ async def test_test_run_delta_outside_parameters_is_refused(monkeypatch, delta):
             workflows_service=workflows,
             tracing_service=FakeTracingService(),
             envelope=make_envelope(),
+            run_deadline=None,
         )
 
     assert "parameters" in exc_info.value.message
@@ -769,6 +774,7 @@ async def test_test_run_recursion_marker_is_refused(monkeypatch):
             workflows_service=FakeWorkflowsService(),
             tracing_service=FakeTracingService(),
             envelope=make_envelope(),
+            run_deadline=None,
         )
 
 
@@ -984,6 +990,7 @@ async def test_test_run_ordered_delta_outside_parameters_is_refused(monkeypatch)
             tracing_service=FakeTracingService(),
             envelope=make_envelope(),
             run_admission=NoopRunAdmission(),
+            run_deadline=None,
         )
 
     assert workflows.scope_policies == [PARAMETERS_ONLY]
@@ -1012,6 +1019,7 @@ async def test_test_run_non_scope_delta_error_is_not_reported_as_scope(monkeypat
             tracing_service=FakeTracingService(),
             envelope=make_envelope(),
             run_admission=NoopRunAdmission(),
+            run_deadline=None,
         )
 
     assert exc.value.reason == Reason.INVALID_DELTA
@@ -1044,6 +1052,7 @@ async def test_test_run_ordered_delta_outside_parameters_is_refused_for_each_roo
             tracing_service=FakeTracingService(),
             envelope=make_envelope(),
             run_admission=NoopRunAdmission(),
+            run_deadline=None,
         )
 
     assert isinstance(exc_info.value.__cause__, ChangeSetError)
@@ -1187,7 +1196,9 @@ async def test_test_run_child_keeps_the_run_credential_deadline_of_its_caller(
         tracing_service=FakeTracingService(),
         run_admission=NoopRunAdmission(),
         envelope=make_envelope(),
-        run_deadline_at=1_800_043_200,
+        run_deadline=RunDeadline(at=1_800_043_200, signing_key_id="key-1"),
     )
 
-    assert workflows.run_deadline_at == 1_800_043_200
+    assert workflows.run_deadline == RunDeadline(
+        at=1_800_043_200, signing_key_id="key-1"
+    )

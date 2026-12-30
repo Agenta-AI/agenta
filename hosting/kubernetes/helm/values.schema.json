@@ -54,7 +54,8 @@
         },
         "secretTokenKey": {
           "type": "string",
-          "description": "Key for the internal tokens of agent runs. Optional: the API accepts tokens signed with it, and a later version signs with it and requires it. At least 32 characters, and not the value of another key. Emitted as AGENTA_SECRET_TOKEN_KEY via Secret, to the api and the two workers only."
+          "minLength": 1,
+          "description": "Signs the internal tokens of agent runs. Required: `helm install` fails while this is unset or still 'replace-me' (see agenta.validateRequiredSecrets), unless secrets.existingSecret is set. At least 32 characters, and not the value of another key. Emitted as AGENTA_SECRET_TOKEN_KEY via Secret, to the api and the two workers only."
         },
         "cryptKey": {
           "type": "string",

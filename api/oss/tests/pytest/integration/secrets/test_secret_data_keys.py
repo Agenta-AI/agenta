@@ -72,7 +72,11 @@ from oss.src.dbs.postgres.workflows.dbes import WorkflowArtifactDBE
 from oss.src.models.db_models import OrganizationDB, ProjectDB, UserDB
 from oss.src.utils.env import env
 from oss.src.utils.exceptions import intercept_exceptions
-from oss.tests.pytest.utils.data_keys import add_local_data_key, insert_data_key
+from oss.tests.pytest.utils.data_keys import (
+    add_local_data_key,
+    as_former_release,
+    insert_data_key,
+)
 from oss.tests.pytest.utils.fake_kms import KMS_NAME, FakeKms, kms_error
 from oss.tests.pytest.utils.organization_secrets import org_secret_payload
 from oss.tests.pytest.utils.postgres import require_core_uri
@@ -221,6 +225,10 @@ class World:
             ),
         )
 
+    def former_dao(self, **settings) -> SecretsDAO:
+        """A process of the former release, which stores the old format."""
+        return as_former_release(self.dao(**{"kms": False, **settings}))
+
     async def add_local_data_key(self) -> DataKey:
         """A data key under the local master key, for an install without KMS."""
         return await add_local_data_key(
@@ -298,16 +306,15 @@ HEADER_UPDATE = UpdateSecretDTO.model_validate({"header": {"name": "renamed"}})
 
 # -- each read path against each write path --------------------------------------------
 
-STATES = ["old", "old next to KMS", "local", "kms"]
+STATES = ["old", "old next to KMS", "local", "local next to KMS", "kms"]
 
 
-async def _process(world, state):
+def _process(world, state):
     """How a process of an install in this state is set up."""
-    if state == "local":
-        await world.add_local_data_key()
-    return lambda: world.dao(
-        kms=state in ("kms", "old next to KMS"),
-        local_key_allowed=state == "old next to KMS",
+    dao = world.former_dao if state.startswith("old") else world.dao
+    return lambda: dao(
+        kms=state.endswith("KMS") or state == "kms",
+        local_key_allowed=state.endswith("next to KMS"),
     )
 
 
@@ -334,7 +341,7 @@ async def _read_everywhere(dao, world, owner_kind, created) -> list:
 @pytest.mark.parametrize("owner_kind", ["project", "organization", "user"])
 @pytest.mark.parametrize("state", STATES)
 async def test_every_read_opens_what_every_write_stored(world, state, owner_kind):
-    process = await _process(world, state)
+    process = _process(world, state)
     owner = world.owner(owner_kind)
     reads = {"project": 5, "organization": 7, "user": 4}[owner_kind]
 
@@ -383,7 +390,7 @@ async def test_every_read_opens_what_every_write_stored(world, state, owner_kind
 
 
 async def test_sign_ins_open_in_both_formats(world):
-    old, new = world.dao(kms=False), world.dao(local_key_allowed=True)
+    old, new = world.former_dao(), world.dao(local_key_allowed=True)
     owner = world.owner("project")
     slugs = []
     for dao in (old, new):
@@ -410,10 +417,41 @@ async def test_sign_ins_open_in_both_formats(world):
     assert all(VALUE in secret.data.model_dump_json() for secret in found)
 
 
+async def test_the_first_write_creates_the_data_key_of_the_organization(world):
+    dao = world.dao(kms=False)
+    owner = world.owner("project")
+    old = await world.former_dao().create(
+        owner=owner, create_secret_dto=_provider_key()
+    )
+    await dao.update(owner=owner, secret_id=old.id, update_secret_dto=HEADER_UPDATE)
+    new = await dao.create(owner=owner, create_secret_dto=_provider_key(NEW_VALUE))
+    [(data_key_id, name)] = await world.run(
+        "SELECT id, master_key_name FROM secret_data_keys"
+    )
+    assert name.startswith("local:")
+    assert {row.data_key_id for row in await world.rows()} == {data_key_id}
+    # The former release reads the new format.
+    found = {s.id: _value(s) for s in await world.former_dao().list(owner=owner)}
+    assert found == {old.id: VALUE, new.id: NEW_VALUE}
+
+
+async def test_with_kms_only_no_write_uses_the_old_format(world):
+    """An owner that does not exist has no data key."""
+    from oss.tests.pytest.utils.statements import count_statements
+
+    nobody = SecretOwner(kind=SecretOwnerKind.PROJECT, id=uuid4())
+    with count_statements(world.engine) as statements:
+        with pytest.raises(SecretStorageError):
+            await world.dao().create(owner=nobody, create_secret_dto=_provider_key())
+    assert statements and not any("pgp_sym_encrypt" in str(s) for s in statements)
+
+
 async def test_an_update_moves_an_old_row_when_the_organization_has_a_data_key(world):
     dao = world.dao(kms=False)
     owner = world.owner("project")
-    created = await dao.create(owner=owner, create_secret_dto=_provider_key())
+    created = await world.former_dao().create(
+        owner=owner, create_secret_dto=_provider_key()
+    )
     data_key = await world.add_local_data_key()
 
     assert _value(await dao.get_by_id(owner=owner, secret_id=created.id)) == VALUE
@@ -569,7 +607,7 @@ async def test_a_data_key_moved_to_another_organization_does_not_open(world):
 
 async def test_with_kms_an_old_value_and_a_local_data_key_are_refused(world):
     owner = world.owner("project")
-    old = await world.dao(kms=False).create(
+    old = await world.former_dao().create(
         owner=owner, create_secret_dto=_provider_key()
     )
     seen = []
@@ -610,7 +648,7 @@ async def test_a_process_without_the_kms_name_writes_nothing_when_kms_is_in_use(
 
 async def test_a_crypt_key_that_changed_is_an_error_and_not_an_empty_vault(world):
     owner = world.owner("project")
-    created = await world.dao(kms=False).create(
+    created = await world.former_dao().create(
         owner=owner, create_secret_dto=_provider_key()
     )
     with set_crypt_key(crypt_key="another crypt key"):
@@ -819,13 +857,15 @@ async def test_the_database_refuses_a_row_with_a_data_key_that_is_gone(world):
 async def test_an_old_row_that_changes_between_the_two_queries(world, change, read):
     dao = world.dao(kms=False)
     owner = world.owner("project")
-    created = await dao.create(owner=owner, create_secret_dto=_provider_key())
+    created = await world.former_dao().create(
+        owner=owner, create_secret_dto=_provider_key()
+    )
     decrypt = dao._decrypt_old_format
 
     async def after_the_change(session, rows, **kwargs):
         if change == "moves":
             await world.add_local_data_key()
-        await world.dao(kms=False).update(
+        await world.former_dao().update(
             owner=owner,
             secret_id=created.id,
             update_secret_dto=HEADER_UPDATE
@@ -915,15 +955,14 @@ async def test_a_secret_that_only_the_settings_refuse_is_not_deleted(
     """Its value is intact, so the check of a managed secret still counts. Another value
     that the settings of today open changes nothing."""
     owner = world.owner("project")
-    if stored == "local":
-        await world.add_local_data_key()
-    created = await world.dao(kms=stored == "kms").create(
+    stores = world.former_dao if stored == "old" else world.dao
+    created = await stores(kms=stored == "kms").create(
         owner=owner, create_secret_dto=_provider_key(), management=_MANAGEMENT
     )
     with set_crypt_key(crypt_key=settings.get("crypt_key", CRYPT_KEY)):
         dao = world.dao(**settings)
         if stored == "old" and "crypt_key" in settings:
-            await dao.create(
+            await world.former_dao(**settings).create(
                 owner=world.owner("user"), create_secret_dto=_custom_secret()
             )
         before = await world.rows()
@@ -958,7 +997,7 @@ async def test_a_delete_checks_a_secret_that_opens_with_the_new_data_key(world):
 
 @pytest.mark.parametrize("state", STATES)
 async def test_a_managed_secret_that_opens_is_still_not_deleted(world, state):
-    dao = (await _process(world, state))()
+    dao = _process(world, state)()
     owner = world.owner("project")
     created = await dao.create(
         owner=owner,
@@ -1119,7 +1158,7 @@ def reader(request, world, monkeypatch):
 
 @pytest.mark.parametrize("state", STATES)
 async def test_a_reader_outside_of_the_vault_opens_every_format(world, reader, state):
-    process = await _process(world, state)
+    process = _process(world, state)
     await reader.store(process())
     [[_, _, data_key_id]] = await world.rows()
     assert (data_key_id is None) == state.startswith("old")
@@ -1130,7 +1169,7 @@ async def test_a_reader_outside_of_the_vault_refuses_what_the_vault_refuses(
     world, reader, refusals
 ):
     # An old value, when only KMS counts.
-    created = await reader.store(world.dao(kms=False))
+    created = await reader.store(world.former_dao())
     with pytest.raises(Exception) as caught:
         await reader.read(world.dao())
     # The person's sign-in is not lost: other settings open it.
@@ -1206,7 +1245,7 @@ async def test_a_reader_outside_of_the_vault_during_a_failure_of_kms(world, read
 async def test_a_reader_outside_of_the_vault_hides_the_key_of_a_failed_statement(
     world, reader, monkeypatch
 ):
-    await reader.store(world.dao(kms=False))
+    await reader.store(world.former_dao())
     monkeypatch.setattr(
         secrets_dao_module,
         "DECRYPT_OLD_FORMAT_SQL",
@@ -1282,7 +1321,7 @@ async def test_redis_holds_no_plain_value_and_no_data_key(world, redis, monkeypa
 
 async def test_an_old_row_keeps_the_cache_entry_of_today(world, redis, monkeypatch):
     vault = Vault(world, monkeypatch, kms=False)
-    await vault.dao.create(
+    await world.former_dao().create(
         owner=world.owner("project"), create_secret_dto=_provider_key()
     )
     await vault.values()
@@ -1396,7 +1435,7 @@ async def test_the_start_check_reads_the_database(world, monkeypatch):
     await _check(world)
 
     owner = world.owner("project")
-    await world.dao(kms=False).create(owner=owner, create_secret_dto=_provider_key())
+    await world.former_dao().create(owner=owner, create_secret_dto=_provider_key())
     await _check(world, kms=False)
     await _check(world, local_key_allowed=True)
     with pytest.raises(MasterKeyMisconfigured, match="LOCAL_KEY_ALLOWED=true"):

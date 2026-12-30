@@ -1482,17 +1482,11 @@ failureThreshold: 3
     secretKeyRef:
       name: {{ include "agenta.secretName" . }}
       key: AGENTA_AUTH_KEY
-{{- /* Optional. With secrets.existingSecret the chart cannot see whether the key is there. */}}
-{{- if or $agenta.secretTokenKey $secrets.existingSecret }}
 - name: AGENTA_SECRET_TOKEN_KEY
   valueFrom:
     secretKeyRef:
       name: {{ include "agenta.secretName" . }}
       key: AGENTA_SECRET_TOKEN_KEY
-      {{- if $secrets.existingSecret }}
-      optional: true
-      {{- end }}
-{{- end }}
 - name: AGENTA_CRYPT_KEY
   valueFrom:
     secretKeyRef:

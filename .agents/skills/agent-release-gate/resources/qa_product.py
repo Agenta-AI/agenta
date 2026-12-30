@@ -113,24 +113,18 @@ MCP_URL = DEFAULT_MCP_URL
 # the product's own API by design. Every journey that needs one SKIPs, naming it, when it is
 # absent.
 #
-# The stored login is expired one of two ways. Give the driver the stack (--db-container plus
-# --stack-env, which names the file holding AGENTA_CRYPT_KEY) and it runs the pgcrypto update
-# itself; give it --subscription-expire-cmd instead and it runs that hook, for a deployment whose
-# database the driver cannot reach.
+# The stored login is expired one of two ways. Give the driver the API container
+# (--api-container) and it writes the row there; give it --subscription-expire-cmd instead and it
+# runs that hook, for a deployment whose containers the driver cannot reach.
 SUBSCRIPTION_SLUG = "chatgpt"
 RUNNER_CONTAINER = ""
 SUBSCRIPTION_EXPIRE_CMD = ""
-SUBSCRIPTION_DB_CONTAINER = ""
-SUBSCRIPTION_DB_NAME = "agenta_ee_core"
-SUBSCRIPTION_DB_USER = "username"
-SUBSCRIPTION_STACK_ENV = ""
-SUBSCRIPTION_REDIS_CONTAINER = ""
+SUBSCRIPTION_API_CONTAINER = ""
 # The API caches its vault read for 5 minutes, so a turn sent right after the expiry is served
 # the copy from BEFORE it: the harness sees a valid token, nothing refreshes, and the journey
-# measures the cache instead of the product. The built-in expire clears that cache when
-# --redis-container is set, and the wait below then only covers the runner's own poll. Without a
-# cache clear, raise the wait past the deployment's cache TTL or the journey reports a FAIL that
-# is really the cache.
+# measures the cache instead of the product. The built-in expire clears that cache, and the wait
+# below then only covers the runner's own poll. With a hook that does not clear it, raise the
+# wait past the deployment's cache TTL or the journey reports a FAIL that is really the cache.
 SUBSCRIPTION_CACHE_WAIT = 60.0
 
 
@@ -2786,65 +2780,50 @@ def _docker(container: str, argv: list, timeout: float = 60.0) -> tuple[int, str
     return p.returncode, p.stdout.strip(), p.stderr.strip()
 
 
-# Expire the STORED login of one connection, in place. The `login` blob lives inside an encrypted
-# column, so the update decrypts, moves `login.expires` into the past, and encrypts again with the
-# stack's own AGENTA_CRYPT_KEY. It returns the version and the new expiry, and nothing else: no
-# token and no key ever reaches this driver's output. Test use only.
-#
-# The key is read from the container's environment through psql's own backquote substitution, so
-# it never appears in a command line on the host, where any user could read it from `ps`.
-_EXPIRE_SQL = """\\set k `printf %s "$K"`
-\\set sid `printf %s "$SID"`
-update secrets
-   set data = pgp_sym_encrypt(
-                jsonb_set(
-                  pgp_sym_decrypt(data, :'k')::jsonb,
-                  '{{login,expires}}',
-                  to_jsonb({past}::bigint)
-                )::text,
-                :'k')::bytea
- where id = :'sid'
-returning (pgp_sym_decrypt(data, :'k')::jsonb->>'login_version') as login_version,
-          (pgp_sym_decrypt(data, :'k')::jsonb->'login'->>'expires') as expires;
-"""
+# Expire the STORED login of one connection, inside the API container. The API's own vault
+# service reads and writes the row, so this works for every storage format and master key, keeps
+# `login_version`, and clears the API's cached vault read. It prints the version and the new
+# expiry, and nothing else: no token and no key ever reaches this driver's output. Test use only.
+_NO_SECRET_ROW = "no secret row with this id"
+_EXPIRE_PY = """
+import asyncio, os
+from uuid import UUID
+
+from sqlalchemy import text
+
+import oss.src.models.db_models  # the tables that `secrets` refers to
+from oss.src.core.secrets.services import VaultService
+from oss.src.core.secrets.subscription_service import _update_with
+from oss.src.dbs.postgres.secrets.dao import SecretsDAO
+from oss.src.dbs.postgres.shared.engine import get_transactions_engine
 
 
-def _crypt_key(path: str) -> tuple[str, str]:
-    """AGENTA_CRYPT_KEY out of a stack env file, or "" and a reason. Never logged."""
-    p = pathlib.Path(path).expanduser()
-    if not p.exists():
-        return "", f"--stack-env {path} does not exist"
-    for line in p.read_text().splitlines():
-        if line.startswith("AGENTA_CRYPT_KEY="):
-            key = line.split("=", 1)[1].strip()
-            if key:
-                return key, "found"
-    return "", f"--stack-env {path} holds no AGENTA_CRYPT_KEY"
+def expired(stored):
+    login = stored.data.login.model_dump(mode="json")
+    return _update_with(stored, {"login": {**login, "expires": int(os.environ["PAST"])}})
 
 
-def _clear_vault_cache() -> dict:
-    """Drop the API's cached vault read for this project, so the next turn reads the database.
-
-    The API caches `list_secrets` per project for 5 minutes and invalidates it only when a secret
-    is written THROUGH the API. An expiry written straight into the column is invisible to that
-    rule, so without this the next turn is served the copy from before the expiry.
-    """
-    if not SUBSCRIPTION_REDIS_CONTAINER:
-        return {
-            "cleared": False,
-            "why": "no --redis-container; waiting out the cache TTL instead",
-        }
-    suffix = PROJECT[-12:]
-    rc, out, err = _docker(
-        SUBSCRIPTION_REDIS_CONTAINER,
-        ["redis-cli", "--scan", "--pattern", f"cache:p:{suffix}:*list_secrets*"],
+async def main():
+    secret_id = UUID(os.environ["SID"])
+    async with get_transactions_engine().session() as session:
+        found = await session.execute(
+            text("SELECT project_id, organization_id FROM secrets WHERE id = :id"),
+            {"id": secret_id},
+        )
+        row = found.first()
+    if row is None:
+        raise SystemExit("no secret row with this id")
+    secret = await VaultService(SecretsDAO()).update_secret_atomically(
+        secret_id=secret_id,
+        project_id=row.project_id,
+        organization_id=None if row.project_id else row.organization_id,
+        resolve_update=expired,
     )
-    if rc != 0:
-        return {"cleared": False, "why": f"redis scan failed: {err[:200]}"}
-    keys = [k for k in out.splitlines() if k.strip()]
-    for key in keys:
-        _docker(SUBSCRIPTION_REDIS_CONTAINER, ["redis-cli", "del", key])
-    return {"cleared": True, "keys": len(keys)}
+    print("expired", secret.data.login_version, secret.data.login.expires)
+
+
+asyncio.run(main())
+"""
 
 
 def _expire_stored_login(secret_id: str) -> tuple[bool, str, dict]:
@@ -2857,57 +2836,43 @@ def _expire_stored_login(secret_id: str) -> tuple[bool, str, dict]:
     steps: dict = {}
     if SUBSCRIPTION_EXPIRE_CMD:
         cmd = SUBSCRIPTION_EXPIRE_CMD.replace("{secret_id}", secret_id)
-        p = subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=180)
-        steps["expire_hook"] = {
-            "rc": p.returncode,
-            "out": (p.stdout + p.stderr)[-300:],
-        }
+        try:
+            p = subprocess.run(
+                cmd, shell=True, capture_output=True, text=True, timeout=180
+            )
+        except subprocess.TimeoutExpired:
+            # The text of this error quotes the command, which can hold a credential.
+            return False, "the expire hook timed out", steps
+        # Without its output, which can quote the login.
+        steps["expire_hook"] = {"rc": p.returncode}
         return p.returncode == 0, "the expire hook ran", steps
-    key, why = _crypt_key(SUBSCRIPTION_STACK_ENV)
-    if not key:
-        return False, why, steps
-    sql = _EXPIRE_SQL.format(past=int(time.time() - 3600) * 1000)
+    past = int(time.time() - 3600) * 1000
     p = subprocess.run(
         [
             "docker",
             "exec",
             "-i",
             "-e",
-            "K",
+            f"SID={secret_id}",
             "-e",
-            "SID",
-            SUBSCRIPTION_DB_CONTAINER,
-            "psql",
-            "-U",
-            SUBSCRIPTION_DB_USER,
-            "-d",
-            SUBSCRIPTION_DB_NAME,
-            "-v",
-            "ON_ERROR_STOP=1",
-            "-tA",
-            "-f",
+            f"PAST={past}",
+            SUBSCRIPTION_API_CONTAINER,
+            "python",
             "-",
         ],
-        input=sql,
-        env={**os.environ, "K": key, "SID": secret_id},
+        input=_EXPIRE_PY,
         capture_output=True,
         text=True,
         timeout=120,
     )
-    steps["expire_stored"] = {"rc": p.returncode, "row": p.stdout.strip()[-120:]}
-    if p.returncode != 0:
-        return (
-            False,
-            f"the stored-login update failed: {p.stderr.strip()[-200:]}",
-            steps,
-        )
-    if not p.stdout.strip():
-        return (
-            False,
-            f"no secret row with id {secret_id} in {SUBSCRIPTION_DB_NAME}",
-            steps,
-        )
-    steps["cache"] = _clear_vault_cache()
+    row = re.findall(r"^expired \d+ \d+$", p.stdout, re.M)
+    steps["expire_stored"] = {"rc": p.returncode, "row": row[-1] if row else ""}
+    if p.returncode != 0 or not row:
+        # Only a known text or the type of the error: any other text can quote the login.
+        last = (p.stderr.strip().splitlines() or [""])[-1]
+        known = re.match(rf"{_NO_SECRET_ROW}$|[\w.]*(?:Error|Exception)(?=: )", last)
+        error = known[0] if known else f"exit code {p.returncode}"
+        return False, f"the stored-login update failed: {error}", steps
     return True, "the stored login is now past its expiry", steps
 
 
@@ -2929,8 +2894,9 @@ def _break_local_login(
     argv = ["node", "-e", _BREAK_LOGIN_JS, path, mode]
     if version is not None:
         argv += [str(version), str(generation)]
-    rc, out, err = _docker(RUNNER_CONTAINER, argv)
-    return rc == 0, out or err[:200]
+    rc, out, _ = _docker(RUNNER_CONTAINER, argv)
+    # Without the error text, because Node quotes the file that it cannot parse.
+    return rc == 0, out if rc == 0 else f"exit code {rc}"
 
 
 def _hosted_turn_pair(cell: dict, label: str) -> dict:
@@ -2997,15 +2963,13 @@ def j_hosted_refresh(cell: dict) -> dict:
     """
     if skip := _hosted_only(cell, "the refresh journey"):
         return skip
-    if not SUBSCRIPTION_EXPIRE_CMD and not (
-        SUBSCRIPTION_DB_CONTAINER and SUBSCRIPTION_STACK_ENV
-    ):
+    if not SUBSCRIPTION_EXPIRE_CMD and not SUBSCRIPTION_API_CONTAINER:
         return {
             "pass": True,
             "skip": True,
             "why": (
-                "needs --db-container and --stack-env (the driver expires the stored login "
-                "itself), or --subscription-expire-cmd (an operator hook that does it)"
+                "needs --api-container (the driver expires the stored login in it), or "
+                "--subscription-expire-cmd (an operator hook that does it)"
             ),
         }
     conn, why = hosted_connection()
@@ -3047,7 +3011,7 @@ def j_hosted_refresh(cell: dict) -> dict:
         # the verdict, or the next reader triages the runner instead of the cache.
         why += (
             ". The turn answered but the version did not move. Check first that the cached vault "
-            "read was cleared (pass --redis-container, or an expire hook that clears it), or that "
+            "read was cleared (an expire hook has to do it), or that "
             f"--subscription-cache-wait ({SUBSCRIPTION_CACHE_WAIT:.0f}s here) exceeds the "
             "deployment's cache TTL of 300s; the runner log line `subscription login "
             "materialized=... reason=` names the copy it actually delivered"
@@ -3904,8 +3868,7 @@ def _session_control_result_label(result: dict) -> str:
 
 def main() -> int:
     global SUBSCRIPTION_SLUG, RUNNER_CONTAINER, SUBSCRIPTION_EXPIRE_CMD
-    global SUBSCRIPTION_CACHE_WAIT, SUBSCRIPTION_DB_CONTAINER, SUBSCRIPTION_DB_NAME
-    global SUBSCRIPTION_DB_USER, SUBSCRIPTION_STACK_ENV, SUBSCRIPTION_REDIS_CONTAINER
+    global SUBSCRIPTION_CACHE_WAIT, SUBSCRIPTION_API_CONTAINER
     # Declared here, not beside the assignments below, because the flag help strings read these
     # module defaults and a `global` statement must precede every use of the name in a function.
     global BURST_SIZE, CROSSTALK_CONVERSATIONS, CROSSTALK_APPROVALS
@@ -4002,50 +3965,20 @@ def main() -> int:
         ),
     )
     p.add_argument(
-        "--db-container",
-        default=os.environ.get("AGENTA_QA_DB_CONTAINER", ""),
+        "--api-container",
+        default=os.environ.get("AGENTA_QA_API_CONTAINER", ""),
         help=(
-            "postgres container the `refresh` journey expires the STORED login in, with a "
-            "pgcrypto update of the connection's row. Pair it with --stack-env. Without either "
-            "this pair or --subscription-expire-cmd, `refresh` SKIPs."
-        ),
-    )
-    p.add_argument(
-        "--db-name",
-        default=SUBSCRIPTION_DB_NAME,
-        help=f"database inside --db-container (default {SUBSCRIPTION_DB_NAME})",
-    )
-    p.add_argument(
-        "--db-user",
-        default=SUBSCRIPTION_DB_USER,
-        help=f"postgres role inside --db-container (default {SUBSCRIPTION_DB_USER})",
-    )
-    p.add_argument(
-        "--stack-env",
-        default=os.environ.get("AGENTA_QA_STACK_ENV", ""),
-        help=(
-            "path to the deployment's env file, read for AGENTA_CRYPT_KEY so the `refresh` "
-            "journey can decrypt and re-encrypt the stored login. The key is passed to the "
-            "container through its environment and never printed, and never reaches a command "
-            "line on this host."
-        ),
-    )
-    p.add_argument(
-        "--redis-container",
-        default=os.environ.get("AGENTA_QA_REDIS_CONTAINER", ""),
-        help=(
-            "redis container holding the API's cached vault read. The `refresh` journey clears "
-            "this project's cached read after expiring the login, because an expiry written "
-            "straight into the column does not invalidate it. Without this flag the journey must "
-            "wait out the cache TTL instead (see --subscription-cache-wait)."
+            "API container the `refresh` journey expires the STORED login in, through the API's "
+            "own vault code, which also clears the cached vault read. Without this flag or "
+            "--subscription-expire-cmd, `refresh` SKIPs."
         ),
     )
     p.add_argument(
         "--subscription-expire-cmd",
         default=os.environ.get("AGENTA_QA_SUBSCRIPTION_EXPIRE_CMD", ""),
         help=(
-            "alternative to --db-container/--stack-env for a deployment whose database this "
-            "driver cannot reach: a shell command that expires the STORED login, with "
+            "alternative to --api-container for a deployment whose containers this driver "
+            "cannot reach: a shell command that expires the STORED login, with "
             "`{secret_id}` substituted for the connection's id. It wins when both are given."
         ),
     )
@@ -4310,11 +4243,7 @@ def main() -> int:
     RUNNER_CONTAINER = args.runner_container
     SUBSCRIPTION_EXPIRE_CMD = args.subscription_expire_cmd
     SUBSCRIPTION_CACHE_WAIT = args.subscription_cache_wait
-    SUBSCRIPTION_DB_CONTAINER = args.db_container
-    SUBSCRIPTION_DB_NAME = args.db_name
-    SUBSCRIPTION_DB_USER = args.db_user
-    SUBSCRIPTION_STACK_ENV = args.stack_env
-    SUBSCRIPTION_REDIS_CONTAINER = args.redis_container
+    SUBSCRIPTION_API_CONTAINER = args.api_container
     # The hosted cells run against a connection a HUMAN signed in. Resolve it once, before any
     # journey spends a turn, and skip the whole cell with the reason when it is absent or not
     # ready. Letting the journeys fail one by one would read as a broken release on a deployment

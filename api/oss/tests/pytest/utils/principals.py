@@ -15,6 +15,7 @@ from oss.src.core.access.dtos import (
     RunApproval,
     RunAuthority,
     RunContext,
+    RunDeadline,
     RunEnvelope,
     RunOrigin,
     RunSender,
@@ -61,6 +62,11 @@ def make_envelope(
         sender=sender,
         approved_by=approved_by,
     )
+
+
+def make_run_deadline() -> RunDeadline:
+    """The deadline of a calling run, for tests that do not check it."""
+    return RunDeadline(at=2_000_000_000, signing_key_id=None)
 
 
 def make_request_access(

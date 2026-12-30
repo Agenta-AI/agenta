@@ -17,7 +17,7 @@ Two rules hold for every write here:
 
 A value has one of two formats. `data_key_id` names the data key that encrypted it (the new
 format, `core/secrets/sealing.py`), or is NULL (the old one, which Postgres decrypts). A
-write uses the new format when the organization has a data key.
+write uses the new format, and creates the data key of the organization when it has none.
 
 A project row and an organization row with the same slug are two separate connections. An
 agent names the one it uses by scope and slug, so no write checks one against the other.
@@ -526,8 +526,9 @@ class SecretsDAO(SecretsDAOInterface):
             )
             secrets_dbe.data_key_id = data_key.id
             return
-        if not self._ring.writes_old_format:
-            # The owner does not exist: every other organization has a data key by now.
+        # The owner does not exist, because an organization has a data key by now. So the
+        # foreign key refuses this row.
+        if not self._ring.accepts_old_format:
             raise SecretStorageError()
         secrets_dbe.encrypted_data = func.pgp_sym_encrypt(
             secrets_dbe.data, get_crypt_key()

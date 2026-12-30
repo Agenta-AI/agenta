@@ -153,14 +153,9 @@ agenta:
   # secrets.existingAdminKeySecret names a second Secret that holds AGENTA_ADMIN_KEY.
   adminKey: "replace-me"
   maintenanceKey: "replace-me"
-  # Optional now, required in a later version. The API accepts the internal tokens of
-  # agent runs that are signed with this key, and a later version signs them with it.
-  # Set it now, so that runs in progress continue when you upgrade to that version. Only
-  # the api and the two workers read it. It needs at least 32 characters and a value that
-  # no other key uses: openssl rand -hex 32
-  # With secrets.existingSecret, add the key AGENTA_SECRET_TOKEN_KEY to that Secret and
-  # restart the api and the two workers.
-  secretTokenKey: ""
+  # Signs the internal tokens of agent runs. Only the api and the two workers read it. It
+  # needs at least 32 characters and a value that no other key uses: openssl rand -hex 32
+  secretTokenKey: "replace-me"
   cryptKey: "replace-me"
   servicesInternalKey: "replace-me"
   runnerToken: "replace-me"
@@ -879,9 +874,10 @@ secretAccess:
       - TWITTER_OAUTH_CLIENT_SECRET
       - secrets.oauth
       - DAYTONA_API_KEY
-    # The workers check AGENTA_AUTH_KEY at start and use it to sign internal
-    # tokens. They decrypt stored secrets, read and write session files in the
-    # store, and send e-mail.
+    # The workers check AGENTA_AUTH_KEY and AGENTA_SECRET_TOKEN_KEY at start. They
+    # sign the internal tokens of new runs with AGENTA_SECRET_TOKEN_KEY, and of runs
+    # that started before the upgrade with AGENTA_AUTH_KEY. They decrypt stored
+    # secrets, read and write session files in the store, and send e-mail.
     workerStreams: &workerKeys
       - AGENTA_RUNNER_TOKEN
       - POSTGRES_PASSWORD
