@@ -140,8 +140,8 @@ class CancelAdmission:
         # True when an execution was running or parked and the command is on its way. The route
         # answers 202 for it and 200 otherwise.
         self.accepted = accepted
-        # True when the stopped execution was parked, so no run is left to report its
-        # end. Only `cancel_current_turn` knows it; None everywhere else.
+        # True when `cancel_current_turn` stopped a parked execution, so no run is left
+        # to report its end. None in every other case.
         self.was_parked = was_parked
 
 

@@ -182,6 +182,7 @@ The test showed that the token alone is enough: no admin must approve an install
 | Client credentials are off for the app | "Turn on client credentials for this app in Linear, then try again." |
 | Linear refuses the agent scopes | "Linear did not let this app act as an agent. Ask a Linear admin to approve the app, then try again." |
 | Linear does not answer, or any other error | "Could not check these values with Linear. Try again." |
+| New credentials that belong to another Linear app or workspace than the stored connection | "This client secret belongs to another Linear app. Connect that app as a new connection." |
 | The app is already connected to another project | The existing conflict message |
 
 Linear shows both secrets again on the app's page, so "Copy both again" is correct. The adapter reads the `error` field of the token answer:

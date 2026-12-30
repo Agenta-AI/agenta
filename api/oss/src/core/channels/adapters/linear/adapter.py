@@ -31,6 +31,9 @@ from oss.src.core.channels.types import (
     ChannelSignatureInvalid,
 )
 from oss.src.utils.env import env
+from oss.src.utils.logging import get_module_logger
+
+log = get_module_logger(__name__)
 
 _API_URL = "https://api.linear.app/graphql"
 _TOKEN_URL = "https://api.linear.app/oauth/token"
@@ -70,6 +73,10 @@ _VALUES_REJECTED = (
     "app's page in Linear."
 )
 _APP_GONE = "This app no longer exists in Linear. Connect a new app."
+_OTHER_APP = (
+    "This client secret belongs to another Linear app. Connect that app as a new "
+    "connection."
+)
 _GRANT_OFF = "Turn on client credentials for this app in Linear, then try again."
 _SCOPES_REFUSED = (
     "Linear did not let this app act as an agent. Ask a Linear admin to approve "
@@ -187,7 +194,7 @@ class LinearAdapter(ChannelAdapterInterface):
         if any(discovered.get(key) != value for key, value in (stored or {}).items()):
             # A secret of another app: the row would name one app and act as another.
             raise ChannelConnectionVerificationFailed(
-                channel=self.channel, message=_VALUES_REJECTED
+                channel=self.channel, message=_OTHER_APP
             )
 
         base_url = (env.agenta.api_url or "").rstrip("/")
@@ -211,14 +218,21 @@ class LinearAdapter(ChannelAdapterInterface):
         self, *, request: ChannelRequestContext, connection: ChannelConnection
     ) -> str:
         data = connection.data or {}
-        if not data.get("signing_secret"):
-            # The same answer as for a wrong signature: it names no connection.
-            raise ChannelSignatureInvalid(channel=self.channel)
-        verify_linear_signature(
-            headers=request.headers,
-            body=request.body,
-            signing_secret=_required(connection, "signing_secret"),
-        )
+        try:
+            if not data.get("signing_secret"):
+                # The same answer as for a wrong signature: it names no connection.
+                raise ChannelSignatureInvalid(channel=self.channel)
+            verify_linear_signature(
+                headers=request.headers,
+                body=request.body,
+                signing_secret=_required(connection, "signing_secret"),
+            )
+        except ChannelSignatureInvalid:
+            # Linear cannot check this secret, so a wrong one shows only here.
+            log.warning(
+                "[CHANNELS] linear signature refused connection=%s", connection.id
+            )
+            raise
         return _required_value(data.get("connection_locator") or {}, "app_user_id")
 
     async def parse_event(

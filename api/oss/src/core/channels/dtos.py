@@ -683,8 +683,8 @@ class ChannelConnectionCreate(Slug, Header, Metadata):
     channel: str
     # derived, never taken from the caller — the service composes it from the
     # locator once verification discovers what it must, so a caller cannot
-    # know it and anything sent here is overwritten. The service sets it only for
-    # a stored connection that gets new credentials (`verify_connection`).
+    # know it and anything sent here is overwritten. During
+    # `verify_connection` it is set only for a stored connection.
     external_key: Optional[UUID] = None
     #
     # the plain, non-secret bucket: locator fields (Telegram's chat id, the

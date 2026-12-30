@@ -220,7 +220,10 @@ async def test_a_new_secret_of_another_app_is_refused(adapter, key):
     with pytest.raises(ChannelConnectionVerificationFailed) as failed:
         await _verify(adapter, stored=True, **{key: "another"})
 
-    assert failed.value.message == _REJECTED
+    assert failed.value.message == (
+        "This client secret belongs to another Linear app. Connect that app as a "
+        "new connection."
+    )
 
 
 async def test_a_new_client_secret_alone_is_checked(adapter, linear):

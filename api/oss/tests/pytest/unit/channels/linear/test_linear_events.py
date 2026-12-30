@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 
 import pytest
 
+from oss.src.core.channels.adapters.linear import adapter as adapter_module
 from oss.src.core.channels.dtos import (
     ChannelEventKind,
     ChannelRequestContext,
@@ -71,12 +72,20 @@ async def test_a_changed_body_is_refused(adapter):
         )
 
 
-async def test_another_connections_secret_is_refused(adapter):
+async def test_another_connections_secret_is_refused_and_logged(adapter, monkeypatch):
+    logged = []
+    monkeypatch.setattr(
+        adapter_module.log, "warning", lambda message, *args: logged.append(args)
+    )
+    connection = f.connection()
+
     with pytest.raises(ChannelSignatureInvalid):
         await adapter.verify_signature(
             request=f.signed_request(f.payload("mention"), secret="another secret"),
-            connection=f.connection(),
+            connection=connection,
         )
+
+    assert logged == [(connection.id,)]
 
 
 async def test_a_connection_without_a_signing_secret_accepts_nothing(adapter):
