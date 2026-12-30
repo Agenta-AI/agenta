@@ -66,8 +66,8 @@ def test_the_time_of_the_message_is_the_bridges_time():
     sent_at = parse_inbound_envelope(WORKED_INBOUND).processed.sent_at
     assert sent_at == datetime(2026, 7, 20, 10, tzinfo=timezone.utc)
 
-    # none, unreadable or without a zone: core uses its arrival time
-    for value in (None, "yesterday", "2026-07-20T10:00:00"):
+    # none, unreadable, without a zone or empty in Go: core uses its arrival time
+    for value in (None, "yesterday", "2026-07-20T10:00:00", "0001-01-01T00:00:00Z"):
         event = parse_inbound_envelope({**WORKED_INBOUND, "time": value})
         assert event.processed.sent_at is None
 

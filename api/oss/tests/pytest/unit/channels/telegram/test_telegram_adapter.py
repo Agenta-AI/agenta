@@ -305,6 +305,7 @@ async def test_parse_event_records_date_and_message_id():
             "update_id": 3,
             "message": {
                 "message_id": 12,
+                "reply_to_message": {"message_id": 7},
                 "date": 1700000000,
                 "from": {"id": 555, "is_bot": False},
                 "chat": {"id": 999, "type": "private"},
@@ -314,6 +315,7 @@ async def test_parse_event_records_date_and_message_id():
     ).encode()
     event = await adapter.parse_event(body=body, connection=_connection())
     assert event.processed.message_ref == "12"
+    assert event.processed.quoted_ref == "7"
     assert event.processed.sent_at == datetime.fromtimestamp(1700000000, timezone.utc)
 
 

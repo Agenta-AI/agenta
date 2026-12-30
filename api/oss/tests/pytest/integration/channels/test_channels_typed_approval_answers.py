@@ -39,6 +39,10 @@ from oss.src.core.channels.dtos import (
     ChannelInboxEventProcessed,
     ChannelPendingChoice,
     ChannelPendingChoiceItem,
+    ChannelDeliveryState,
+    ChannelOutboxEventCreate,
+    ChannelOutboxEventData,
+    ChannelSpaceCreate,
     ChannelSpaceKind,
     ChannelThreadCreate,
 )
@@ -47,7 +51,7 @@ from oss.src.core.channels.utils import ChannelKeyGrain
 from oss.src.core.sessions.interactions.dtos import SessionInteractionStatus
 from oss.src.core.sessions.interactions.types import InteractionNotFound
 from oss.src.dbs.postgres.channels.dao import ChannelsDAO
-from oss.src.dbs.postgres.channels.dbes import ChannelInboxEventDBE
+from oss.src.dbs.postgres.channels.dbes import ChannelInboxEventDBE, ChannelThreadDBE
 from oss.src.tasks.asyncio.channels.inbox import InboxDispatcher
 from oss.tests.pytest.unit.channels.contract.fakes import WellBehavedFakeAdapter
 from oss.tests.pytest.utils.sharing import NoopRunAdmission
@@ -170,6 +174,7 @@ class Chat:
         kind=ChannelEventKind.MESSAGE,
         sender="U1",
         sent_at=None,
+        quoted_ref=None,
         addressed=False,
     ):
         return await self.dao.record_inbox_event(
@@ -186,13 +191,31 @@ class Chat:
                         content=[{"type": "text", "text": text}],
                         sender={"id": sender},
                         sent_at=sent_at,
+                        quoted_ref=quoted_ref,
                     ),
                     addressed=addressed,
                 ),
             ),
         )
 
-    async def second_agent_thread(self):
+    async def post(self, message_id):
+        """A message of the agent in the chat, with the platform's receipt."""
+        event = await self.dao.record_outbox_event(
+            **self.project,
+            event=ChannelOutboxEventCreate(
+                connection_id=self.scope["connection_id"],
+                thread_id=self.thread_id,
+                turn_id=uuid.uuid4().hex,
+                key=uuid.uuid4(),
+                state=ChannelDeliveryState.SENT,
+                data=ChannelOutboxEventData(
+                    external_locator={"message_id": int(message_id)}
+                ),
+            ),
+        )
+        return event.id
+
+    async def second_agent_thread(self, *, connection_id=None, external_key=None):
         """Another agent's open conversation in the same place."""
         agent = await self.dao.create_agent(
             **self.project,
@@ -206,20 +229,36 @@ class Chat:
             ),
         )
         [first] = await self.dao.query_threads(**self.project)
+        space_id = first.space_id
+        if connection_id is not None:
+            space = await self.dao.fetch_space(**self.project, space_id=space_id)
+            space_id = (
+                await self.dao.create_space(
+                    **self.project,
+                    user_id=self.scope["user_id"],
+                    space=ChannelSpaceCreate(
+                        connection_id=connection_id,
+                        kind=space.kind,
+                        external_key=space.external_key,
+                        data=space.data,
+                    ),
+                )
+            ).id
         thread = await self.dao.create_thread(
             **self.project,
             user_id=None,
             thread=ChannelThreadCreate(
-                space_id=first.space_id,
+                space_id=space_id,
                 agent_id=agent.id,
-                external_key=first.external_key,
+                external_key=external_key or first.external_key,
                 session_id=str(uuid.uuid4()),
                 data=first.data,
             ),
         )
+        self.second_thread_id = thread.id
         return thread.id
 
-    async def ask(self, interaction_id=None, *, shown=True):
+    async def ask(self, interaction_id=None, *, shown=True, outbox_event_id=None):
         """What the outbox writes for an approval card, before and after the post."""
         interaction_id = interaction_id or str(uuid.uuid4())
         pending_choice = ChannelPendingChoice(
@@ -231,6 +270,7 @@ class Chat:
             ],
             posted_at=datetime.now(timezone.utc),
             interaction_id=interaction_id,
+            outbox_event_id=outbox_event_id,
         )
         for accepted in (False, True) if shown else (False,):
             await self.service.set_pending_choice(
@@ -513,6 +553,61 @@ async def test_a_request_answered_in_agenta_does_not_block_the_other_agent(
     await chat.process(text)
     assert chat.answers == ([(second, True)] if counts else [])
     assert chat.turns == []
+
+
+@pytest.mark.parametrize("place", ["another connection", "one session per message"])
+async def test_another_agents_card_in_the_same_thread_counts_wherever_it_is_stored(
+    channels_scope, place
+):
+    """A second Slack app in the channel has its own connection. An agent with one
+    session for each message keys its thread row on the message."""
+    chat = await Chat(channels_scope, kind=ChannelSpaceKind.TOPIC).start()
+    first = await chat.ask()
+    first_thread = chat.thread_id
+    chat.thread_id = await chat.second_agent_thread(
+        connection_id=uuid.uuid4() if place == "another connection" else None,
+        external_key=uuid.uuid4() if place == "one session per message" else None,
+    )
+    await chat.ask()
+
+    await chat.process(await chat.receive("Approve"))
+    assert (chat.answers, chat.turns) == ([], [])
+
+    # in another thread of the channel it does not matter
+    chat.thread_id = first_thread
+    async with chat.dao.engine.session() as session:
+        row = await session.get(
+            ChannelThreadDBE, (chat.project["project_id"], chat.second_thread_id)
+        )
+        locator = {key: "elsewhere" for key in chat.locator}
+        row.external_key, row.data = (
+            uuid.uuid4(),
+            {
+                **row.data,
+                "external_locator": locator,
+            },
+        )
+        await session.commit()
+    await chat.process(await chat.receive("Approve"))
+    assert chat.answers == [(first, True)]
+
+
+async def test_a_reply_to_another_message_of_the_agent_does_not_answer(channels_scope):
+    chat = await Chat(channels_scope, "telegram").start()
+    old_card = await chat.post("41")
+    card = await chat.post("42")
+    request = await chat.ask(outbox_event_id=card)
+    assert old_card != card
+
+    await chat.process(await chat.receive("Approve", quoted_ref="41"))
+    assert (chat.answers, chat.turns) == ([], [])
+
+    # a reply to the card itself, or to a message that is not the agent's
+    await chat.process(await chat.receive("Approve", quoted_ref="42"))
+    assert chat.answers == [(request, True)]
+    second = await chat.ask()
+    await chat.process(await chat.receive("Approve", quoted_ref="7"))
+    assert chat.answers == [(request, True), (second, True)]
 
 
 async def test_text_is_unclear_once_when_the_other_session_was_deleted(channels_scope):

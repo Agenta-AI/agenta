@@ -73,6 +73,9 @@ def test_ids_and_sender():
     assert event.external_id == p.MESSAGE_ID
     assert event.kind is ChannelEventKind.MESSAGE
     assert event.processed.message_ref == p.MESSAGE_ID
+    assert event.processed.quoted_ref is None
+    reply = _parse({**p.mention(), "message_reference": {"message_id": "77"}})
+    assert reply.processed.quoted_ref == "77"
     assert event.processed.sender == {
         "id": p.USER_ID,
         "name": "Kerry Fisher",

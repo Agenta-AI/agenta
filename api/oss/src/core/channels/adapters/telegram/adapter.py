@@ -309,6 +309,7 @@ class TelegramAdapter(ChannelAdapterInterface):
                     if message.get("message_id") is not None
                     else None
                 ),
+                quoted_ref=_quoted_ref(message),
             ),
             addressed=addressed,
         )
@@ -651,6 +652,11 @@ def _parse_callback_query(callback: Dict[str, Any]) -> Optional[ChannelInboundEv
         ),
         addressed=True,
     )
+
+
+def _quoted_ref(message: Dict[str, Any]) -> Optional[str]:
+    quoted = (message.get("reply_to_message") or {}).get("message_id")
+    return str(quoted) if quoted is not None else None
 
 
 def _telegram_time(value: Any) -> Optional[datetime]:

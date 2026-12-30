@@ -608,6 +608,8 @@ class ChannelInboxEventProcessed(BaseModel):
     # first and matches the bot's own posts by the second
     sent_at: Optional[datetime] = None
     message_ref: Optional[str] = None
+    # the message this one replies to, where the platform names it
+    quoted_ref: Optional[str] = None
     # facts the sender's side supplied about where the message came from (the
     # embed's host page); shown to the model as provided, never verified
     context: Optional[Dict[str, Any]] = None

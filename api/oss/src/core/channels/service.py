@@ -40,6 +40,7 @@ from oss.src.core.channels.dtos import (
     ChannelInboxTrigger,
     ChannelInboxTriggerCreate,
     ChannelKeyGrain,
+    ChannelOutboxEventQuery,
     ChannelPendingChoice,
     ChannelPeopleDirectory,
     ChannelPerson,
@@ -2578,6 +2579,9 @@ class ChannelsService:
             or pending_choice.accepted_at is None
             or event.written_at <= pending_choice.accepted_at
             or not is_only_question
+            or await self._quotes_another_message(
+                project_id=project_id, event=event, thread=thread
+            )
         ):
             # Dropped: the approval stays open for a new answer.
             log.info(
@@ -2738,16 +2742,22 @@ class ChannelsService:
                 )
             except Exception:  # pylint: disable=broad-exception-caught
                 return None, False
-        threads = await self.channels_dao.fetch_threads_awaiting_choice(
-            project_id=project_id,
-            space_id=space.id,
-            external_key=thread_key,
-            changed_since=event.written_at,
-        )
+        threads = [
+            thread
+            for thread in await self.channels_dao.fetch_threads_awaiting_choice(
+                project_id=project_id, space=space, changed_since=event.written_at
+            )
+            if space.kind is ChannelSpaceKind.PRIVATE
+            or thread.external_key == thread_key
+            # one conversation for each message: the row has the message's key
+            or _thread_key(capabilities, thread.data.external_locator) == thread_key
+        ]
         matching = [
             thread
             for thread in threads
             if thread.flags.is_active
+            and thread.space_id == space.id
+            and thread.external_key == thread_key
             and resolve_pending_choice(
                 pending_choice=thread.data.pending_choice,
                 candidate=candidate,
@@ -2771,6 +2781,23 @@ class ChannelsService:
         )
         return agent, not any(
             is_open for id_, is_open in was_open.items() if id_ != asked.id
+        )
+
+    async def _quotes_another_message(
+        self, *, project_id: UUID, event: ChannelInboxEvent, thread: ChannelThread
+    ) -> bool:
+        """Is this a reply to a message of the agent that is not the open card?"""
+        quoted = event.data.processed.quoted_ref
+        if quoted is None:
+            return False
+        posted = await self.channels_dao.query_outbox_events(
+            project_id=project_id,
+            event=ChannelOutboxEventQuery(thread_id=thread.id),
+        )
+        return any(
+            str((row.data.external_locator or {}).get("message_id")) == quoted
+            for row in posted
+            if row.id != thread.data.pending_choice.outbox_event_id
         )
 
     async def _was_open_since(
@@ -3477,6 +3504,15 @@ def resolve_pending_choice(
             return pending_choice.choices[index].token
 
     return None
+
+
+def _thread_key(
+    capabilities: ChannelCapabilities, locator: Optional[Dict[str, Any]]
+) -> Optional[UUID]:
+    try:
+        return compose_external_key(capabilities, ChannelKeyGrain.THREAD, locator or {})
+    except ChannelLocatorIncomplete:
+        return None
 
 
 def _is_trigger(

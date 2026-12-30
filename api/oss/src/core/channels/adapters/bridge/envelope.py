@@ -24,12 +24,15 @@ _SPACE_KIND_BY_WIRE = {
 
 
 def _sent_at(value: Any) -> Optional[datetime]:
-    """CloudEvents `time`; None when it is missing, unreadable or has no zone."""
+    """CloudEvents `time`; None when it is missing, unreadable, has no zone, or is
+    no real time (Go sends the year 1 for an empty one)."""
     try:
         moment = datetime.fromisoformat(value) if isinstance(value, str) else None
     except ValueError:
         return None
-    return moment if moment is not None and moment.tzinfo else None
+    if moment is None or moment.tzinfo is None or not 2000 <= moment.year < 2100:
+        return None
+    return moment
 
 
 def parse_inbound_envelope(payload: Dict[str, Any]) -> Optional[ChannelInboundEvent]:

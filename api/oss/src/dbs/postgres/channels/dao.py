@@ -1527,22 +1527,26 @@ class ChannelsDAO(ChannelsDAOInterface):
         *,
         project_id: UUID,
         #
-        space_id: UUID,
-        external_key: Optional[UUID],
+        space: ChannelSpace,
         changed_since: Optional[datetime] = None,
     ) -> List[ChannelThread]:
-        """The active threads under this key, whichever agent holds them, that
-        have a pending choice. A typed answer carries no agent, so the agent that
-        asked is found through the question it left open. A thread row changes
-        only with its choice or when it closes, which is what `changed_since`
-        reads."""
+        """The active threads in this place, whichever agent holds them, that have
+        a pending choice. A thread row changes only with its choice or when it
+        closes, which is what `changed_since` reads."""
+        in_place = ChannelThreadDBE.space_id == space.id
+        if space.kind is not ChannelSpaceKind.PRIVATE:
+            in_place = ChannelThreadDBE.space_id.in_(
+                select(ChannelSpaceDBE.id).where(
+                    ChannelSpaceDBE.project_id == project_id,
+                    ChannelSpaceDBE.external_key == space.external_key,
+                )
+            )
         async with self.engine.session() as session:
             stmt = (
                 select(ChannelThreadDBE)
                 .where(
                     ChannelThreadDBE.project_id == project_id,
-                    ChannelThreadDBE.space_id == space_id,
-                    ChannelThreadDBE.external_key == external_key,
+                    in_place,
                     or_(
                         # a cleared choice is stored as JSON null, which passes a
                         # bare IS NOT NULL; compare the text form, which `json`
