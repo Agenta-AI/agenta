@@ -17,6 +17,8 @@ import {LoadingButton} from "@agenta/ui/composed"
 import {useViewTitle, type ViewNav, type ViewProps} from "@agenta/ui/view-stack"
 import {useAtomValue, useSetAtom} from "jotai"
 
+import {YourSignInLine} from "../accounts/McpAccountBlock"
+
 import {mcpConnectView} from "./mcpConnectView"
 import type {McpFixViewParams, McpServerToFix} from "./mcpFixView"
 
@@ -49,6 +51,18 @@ const ServerRow = ({server, push}: {server: McpServerToFix; push: ViewNav["push"
         void refresh()
     }
 
+    const name = endpoint?.name || server.name
+
+    // The project's sign-in does not help here, so the row holds the viewer's own.
+    if (server.needsOwnSignIn && endpoint && endpoint.user_sign_in !== undefined) {
+        return (
+            <li className="flex flex-col gap-2 px-4 py-2.5">
+                <span className="truncate text-label text-foreground">{name}</span>
+                <YourSignInLine endpoint={endpoint} name={name} />
+            </li>
+        )
+    }
+
     const signedOut =
         endpoint && (server.needsAuthorization || getMcpConnectionStatus(endpoint) !== "connected")
     const fix = reconnected
@@ -64,15 +78,17 @@ const ServerRow = ({server, push}: {server: McpServerToFix; push: ViewNav["push"
           : signedOut
             ? {
                   reason: t("entityUi.needsSetup.reasonSignInNeeded"),
-                  action: {
-                      label: t("entityUi.needsSetup.actionReconnect"),
-                      run: () =>
-                          void push?.(
-                              mcpConnectView,
-                              {reconnect: target, onConnected},
-                              {kind: "project"},
-                          ),
-                  },
+                  action: server.needsOwnSignIn
+                      ? null
+                      : {
+                            label: t("entityUi.needsSetup.actionReconnect"),
+                            run: () =>
+                                void push?.(
+                                    mcpConnectView,
+                                    {reconnect: target, onConnected},
+                                    {kind: "project"},
+                                ),
+                        },
               }
             : check === "passed"
               ? {reason: t("entityUi.mcpViews.fixConnected"), action: null}
@@ -87,9 +103,7 @@ const ServerRow = ({server, push}: {server: McpServerToFix; push: ViewNav["push"
     return (
         <li className="flex min-h-11.5 items-center gap-3 px-4 py-1.5">
             <span className="flex min-w-0 flex-1 flex-col">
-                <span className="truncate text-label text-foreground">
-                    {endpoint?.name || server.name}
-                </span>
+                <span className="truncate text-label text-foreground">{name}</span>
                 <span role="status" className="text-meta text-muted-foreground">
                     {fix.reason}
                 </span>

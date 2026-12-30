@@ -20,6 +20,7 @@ from oss.src.core.secrets.master_keys import (
     KmsMasterKey,
     LocalMasterKey,
     MasterKey,
+    misconfigured,
     retrieve_exception,
 )
 from oss.src.core.secrets.security_log import log_refusal
@@ -29,7 +30,6 @@ from oss.src.core.secrets.types import (
     MasterKeyNotAccepted,
     MasterKeyRefused,
     SecretDoesNotOpen,
-    MasterKeyMisconfigured,
     MasterKeyUnavailable,
 )
 from oss.src.utils.env import env, is_unconfigured_key
@@ -119,7 +119,7 @@ class DataKeyRing:
         )
 
     @property
-    def writes_old_format(self) -> bool:
+    def accepts_old_format(self) -> bool:
         return self._local_accepted
 
     def _check_local_allowed(self, what: str, **place: Any) -> None:
@@ -180,7 +180,7 @@ class DataKeyRing:
         self._check_kms_name(names)
         if self._kms is not None and not self._local_accepted:
             if has_secrets and not names:
-                raise MasterKeyMisconfigured(_MOVE_MISSING)
+                raise misconfigured(_MOVE_MISSING)
 
         usable = {self._kms.name} if self._kms is not None else set()
         if self._local_accepted:
@@ -201,31 +201,30 @@ class DataKeyRing:
 
     def _check_kms_name(self, names: Sequence[str]) -> None:
         if names and self._kms is None:
-            raise MasterKeyMisconfigured(_KMS_NAME_MISSING)
+            raise misconfigured(_KMS_NAME_MISSING)
         if names and self._kms.name not in names:
-            raise MasterKeyMisconfigured(_KMS_NAME_WRONG)
+            raise misconfigured(_KMS_NAME_WRONG)
 
     # -- a new data key --------------------------------------------------------------
 
-    def _master_key_for_new(
-        self, master_key_names: Sequence[str]
-    ) -> Optional[MasterKey]:
+    async def master_key_for_new(self, master_key_names: Sequence[str]) -> MasterKey:
+        """`master_key_names` are those of all data keys of this install. While local keys
+        are allowed next to KMS, only the command makes the first data key under KMS, so
+        that every process has the settings by then."""
         kms_names = _kms_names(master_key_names)
         self._check_kms_name(kms_names)
         if self._local_accepted and not kms_names:
-            return None
+            return await self._local_master_key()
         return self._kms
 
     async def new_data_key(
         self, *, organization_id: UUID, master_key_names: Sequence[str]
-    ) -> Optional[Tuple[WrappedDataKey, DataKey]]:
-        """A new data key, wrapped and checked, or None when the organization stays in the
-        old format. `master_key_names` are those of all data keys of this install.
+    ) -> Tuple[WrappedDataKey, DataKey]:
+        """A new data key, wrapped and checked. `master_key_names` as in
+        `master_key_for_new`.
 
         The caller stores it, and calls `remember` only after the commit."""
-        master_key = self._master_key_for_new(master_key_names)
-        if master_key is None:
-            return None
+        master_key = await self.master_key_for_new(master_key_names)
         return await self._wrap_new(master_key, organization_id=organization_id)
 
     async def master_key_for_replacement(self, *, local: bool) -> MasterKey:
@@ -233,7 +232,7 @@ class DataKeyRing:
         if self._kms is not None and not local:
             return self._kms
         if not self._local_accepted:
-            raise MasterKeyMisconfigured(_LOCAL_KEY_NOT_ALLOWED)
+            raise misconfigured(_LOCAL_KEY_NOT_ALLOWED)
         return await self._local_master_key()
 
     async def replacement_data_key(
@@ -243,7 +242,7 @@ class DataKeyRing:
         organization_id: UUID,
         master_key_names: Sequence[str],
     ) -> Tuple[WrappedDataKey, DataKey]:
-        """As `new_data_key`, under the master key that the operator chose."""
+        """As `new_data_key`, under the master key that the caller chose."""
         self._check_kms_name(_kms_names(master_key_names))
         return await self._wrap_new(master_key, organization_id=organization_id)
 

@@ -24,7 +24,7 @@ from oss.src.core.gateways.egress import (
     EgressRefusedError,
     EgressTarget,
     classify_transport_error,
-    harden_pooled_client,
+    egress_client,
     open_egress,
 )
 from oss.src.core.gateways.llms.catalog import AGENTA_PROVIDER, BUILTIN_LLM_PROVIDERS
@@ -410,20 +410,6 @@ class RelayLLMAdapter(LLMUpstreamInterface):
     Clients are pooled rather than opened per call: a streaming response keeps its client
     alive past this method's return, so a client opened and closed around one call would cut
     the stream. They are pooled **one per registered origin**, not one for the adapter.
-
-    One client for everything was wrong once the egress guard began pinning (OD26). Pinning
-    rewrites the URL's host to the literal address it checked, and httpcore keys connection
-    reuse on that rewritten origin (`AsyncConnectionPool._assign_requests_to_connections` ->
-    `AsyncHTTPConnection.can_handle_request`, which compares only scheme/host/port).
-    `sni_hostname` rides in the request extensions and is read at handshake time only, so it
-    never reaches the pool key. Two tenants whose hostnames resolve to one address therefore
-    shared a single TLS connection, and the second tenant's provider key travelled over a
-    connection opened, and certificate-checked, for the first tenant's hostname.
-
-    Keying the map on the ORIGINAL origin restores that identity: connection reuse is a
-    per-origin concept to begin with, so nothing is lost by partitioning on it. An evicted
-    entry is dropped, never closed, because a response streaming from it is still being read;
-    its connections retire on their own once the last reader is finished.
     """
 
     def __init__(self, *, client: Optional[httpx.AsyncClient] = None) -> None:
@@ -443,7 +429,7 @@ class RelayLLMAdapter(LLMUpstreamInterface):
         # Each pooled client is shared by every tenant reaching this origin, so it must hold
         # no cookie jar (an upstream `Set-Cookie` would otherwise be stored here and replayed
         # on the next tenant's call) and must not follow a redirect to a host nothing checked.
-        client = harden_pooled_client(httpx.AsyncClient(transport=self._transport))
+        client = egress_client(timeout=5.0, transport=self._transport)
         self._clients[origin] = client
         while len(self._clients) > _MAX_POOLED_CLIENTS:
             self._clients.popitem(last=False)
@@ -535,7 +521,6 @@ class RelayLLMAdapter(LLMUpstreamInterface):
             content=body,
             headers=target.headers,
             timeout=timeout,
-            extensions=target.extensions,
         )
 
         try:

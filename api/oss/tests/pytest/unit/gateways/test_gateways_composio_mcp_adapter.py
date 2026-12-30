@@ -105,7 +105,7 @@ async def test_creates_a_connection_scoped_session_then_relays_raw_jsonrpc():
     assert json.loads(session_request.content) == {
         "user_id": "project-composio-user",
         "mcp": True,
-        "toolkits": {"enabled": ["gmail"]},
+        "toolkits": {"enable": ["gmail"]},
         "connected_accounts": {"gmail": ["ca_gmail_123"]},
     }
     assert mcp_request.content == body
@@ -170,7 +170,7 @@ async def test_no_auth_connection_does_not_pin_a_connected_account():
     assert captured["body"] == {
         "user_id": "project-composio-user",
         "mcp": True,
-        "toolkits": {"enabled": ["codeinterpreter"]},
+        "toolkits": {"enable": ["codeinterpreter"]},
     }
 
 
@@ -205,3 +205,29 @@ async def test_rejects_direct_secret_authentication():
             body=b"{}",
             headers={},
         )
+
+
+@pytest.mark.asyncio
+async def test_session_url_checks_the_connected_address(monkeypatch):
+    from unittest.mock import AsyncMock
+    from agenta.sdk.utils.net import EgressRefused
+
+    adapter = ComposioMCPAdapter(api_key="test")
+    monkeypatch.setattr(
+        adapter,
+        "_create_session",
+        AsyncMock(return_value=("https://mcp.example/session", {})),
+    )
+    answers = iter(["93.184.216.34", "127.0.0.1"])
+    monkeypatch.setattr(
+        "socket.getaddrinfo", lambda *_: [(None, None, None, None, (next(answers), 0))]
+    )
+    with pytest.raises(MCPUpstreamError) as error:
+        await adapter.relay(
+            route=MCPResolvedRoute(url="composio://standard", project_id=uuid4()),
+            auth=_auth(),
+            context=MCPCallContext(method="tools/list"),
+            body=b"{}",
+            headers={},
+        )
+    assert isinstance(error.value.__cause__, EgressRefused)

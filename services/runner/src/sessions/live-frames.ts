@@ -1,3 +1,4 @@
+import { fetchApi } from "../tools/api-fetch.ts";
 import type { AgentEvent } from "../protocol.ts";
 import { apiBase } from "../apiBase.ts";
 import {
@@ -68,7 +69,7 @@ async function postFrames(
   frames: LiveFrameEnvelope[],
   timeoutMs: number = LIVE_FRAME_POST_TIMEOUT_MS,
 ): Promise<void> {
-  const response = await fetch(`${apiBase()}/sessions/records/ingest`, {
+  const response = await fetchApi(`${apiBase()}/sessions/records/ingest`, {
     method: "POST",
     signal: AbortSignal.timeout(timeoutMs),
     headers: {

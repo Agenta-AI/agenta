@@ -14,6 +14,7 @@
  * the key. It keeps the old rule: the agent's drive found by the artifact id through the legacy
  * sign route, mounted at `<cwd>-agent` and linked only at `agent-files`.
  */
+import { fetchApi } from "../../tools/api-fetch.ts";
 import { constants } from "node:fs";
 import { lstat, mkdir, readdir, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -192,7 +193,7 @@ async function signMountCredentialsAt(
   deps: SignMountDeps,
 ): Promise<MountCredentials | null> {
   const log = deps.log ?? defaultLog;
-  const doFetch = deps.fetchImpl ?? fetch;
+  const doFetch = deps.fetchImpl ?? fetchApi;
   const timeoutSignal = AbortSignal.timeout(10_000);
   const signal = deps.signal
     ? AbortSignal.any([deps.signal, timeoutSignal])

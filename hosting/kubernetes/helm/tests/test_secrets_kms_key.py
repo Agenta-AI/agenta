@@ -42,6 +42,8 @@ BASE_ARGS = [
     "--set",
     "agenta.authKey=test-auth-key",
     "--set",
+    "agenta.secretTokenKey=test-secret-token-key-0123456789abcdef",  # gitleaks:allow
+    "--set",
     "agenta.cryptKey=test-crypt-key",
     "--set",
     "agenta.servicesInternalKey=test-services-internal-key",

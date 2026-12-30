@@ -1,4 +1,5 @@
-import { isOwnApiEndpoint, ownApiBasePaths } from "../../apiBase.ts";
+import { isIPv4 } from "node:net";
+import { isOwnMcpGateway } from "../../tools/mcp-egress.ts";
 import type {
   HarnessCapabilities,
   McpServerConfig,
@@ -15,7 +16,10 @@ import {
 } from "../../tools/tool-mcp-env.ts";
 import {
   insecureEgressAllowed,
+  isBlockedHostName,
   isBlockedIpLiteral,
+  mcpHostAllowlist,
+  normalizeHostDots,
   resolveAndCheckHost,
 } from "../../tools/ssrf-guard.ts";
 import type { ToolMcpAssets } from "./tool-mcp-assets.ts";
@@ -177,18 +181,6 @@ export function buildInternalToolMcpEntry(
  *
  * Returns an error message string when the URL is rejected, or `undefined` when it is allowed.
  */
-function mcpHostAllowlist(): Set<string> {
-  return new Set(
-    (process.env.AGENTA_AGENT_MCPS_HOST_ALLOWLIST ?? "")
-      .split(",")
-      .map((h) => h.trim().toLowerCase())
-      .filter(Boolean),
-  );
-}
-
-/** The path of Agenta's own MCP gateway routes, under the API base path. */
-const GATEWAY_MCP_ROUTE = "/gateways/mcps/";
-
 export async function validateUserMcpUrl(
   rawUrl: string,
 ): Promise<string | undefined> {
@@ -198,18 +190,7 @@ export async function validateUserMcpUrl(
   } catch {
     return `http MCP server url is not a valid URL: ${rawUrl}`;
   }
-  if (
-    isOwnApiEndpoint(rawUrl) &&
-    // URL drops tab, LF and CR, reads a backslash as a slash and normalizes encoded dot
-    // segments, so check the original string.
-    !/[\t\n\r\\]/.test(rawUrl) &&
-    !/%2f|%5c|%2e%2e/i.test(rawUrl.split(/[?#]/, 1)[0]) &&
-    ownApiBasePaths(parsed.origin).some((path) =>
-      parsed.pathname.startsWith(path + GATEWAY_MCP_ROUTE),
-    )
-  ) {
-    return undefined;
-  }
+  if (isOwnMcpGateway(rawUrl)) return undefined;
   if (insecureEgressAllowed()) return undefined;
   const allowlist = mcpHostAllowlist();
   const host = parsed.hostname.toLowerCase();
@@ -217,22 +198,39 @@ export async function validateUserMcpUrl(
   if (parsed.protocol !== "https:" && !allowed) {
     return `http MCP server url must use https (got ${parsed.protocol.replace(":", "")}): ${rawUrl}`;
   }
-  if (allowed) return undefined;
 
-  if (host === "localhost" || host.endsWith(".localhost")) {
-    return `http MCP server url targets an internal/metadata host (${host}); not allowed: ${rawUrl}`;
+  // URL canonicalizes odd IPv4 forms before exposing the hostname.
+  const authority = rawUrl
+    .trim()
+    .replace(/[\t\r\n]/g, "")
+    .replace(/^https?:[/\\]*/i, "")
+    .split(/[/\\?#]/, 1)[0];
+  const hostPort = authority.slice(authority.lastIndexOf("@") + 1);
+  const blocked = `http MCP server url targets an internal/metadata host (${host}); not allowed: ${rawUrl}`;
+  let rawHost: string;
+  try {
+    rawHost = decodeURIComponent(hostPort.replace(/:\d*$/, ""));
+  } catch {
+    return blocked;
   }
-  if (isBlockedIpLiteral(host)) {
-    return `http MCP server url targets an internal/metadata host (${host}); not allowed: ${rawUrl}`;
+  if (isIPv4(host) && normalizeHostDots(rawHost).replace(/\.$/, "") !== host)
+    return blocked;
+  if (allowed) return undefined;
+  if (
+    isBlockedHostName(rawHost) ||
+    isBlockedHostName(host) ||
+    isBlockedIpLiteral(host)
+  ) {
+    return blocked;
   }
   const { error } = await resolveAndCheckHost(host);
   if (error) {
     // Distinguish a resolution failure (config error) from an SSRF block, so a plain ENOTFOUND
     // doesn't read as a security rejection to operators.
-    if (/could not be resolved/.test(error)) {
+    if (/could not be resolved|lookup_timeout/.test(error)) {
       return `http MCP server url host could not be resolved (${host}): ${rawUrl}`;
     }
-    return `http MCP server url targets an internal/metadata host (${host}); not allowed: ${rawUrl}`;
+    return blocked;
   }
   return undefined;
 }

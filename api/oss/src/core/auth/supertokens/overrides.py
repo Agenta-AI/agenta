@@ -102,7 +102,7 @@ from oss.src.core.telemetry.service import (
 )
 from oss.src.utils.version import get_agenta_version
 from oss.src.core.webhooks.utils import resolve_validated_webhook_ip
-from oss.src.core.gateways.egress import _pin_to_resolved_address
+from agenta.sdk.utils.net import ResolverTimeout, resolve_checked, tenant_client
 from oss.src.dbs.postgres.users.dao import IdentitiesDAO
 from oss.src.core.users.types import UserIdentityCreate
 from oss.src.core.auth.rate_limit import (
@@ -781,7 +781,7 @@ _OIDC_ENDPOINT_FIELDS = (
 )
 
 
-async def _oidc_pinned_request(
+async def _oidc_request(
     method: str,
     url: str,
     *,
@@ -789,20 +789,9 @@ async def _oidc_pinned_request(
     headers: Optional[Dict[str, str]] = None,
     timeout: float = 30.0,
 ) -> httpx.Response:
-    """Resolve, range-check, and dial an OIDC endpoint pinned to its validated IP with
-    redirects disabled."""
-    resolved_ip = await asyncio.to_thread(resolve_validated_webhook_ip, url)
-    pinned_url, host_header = _pin_to_resolved_address(url, resolved_ip)
-    request_headers = dict(headers or {})
-    request_headers["Host"] = host_header
-    async with httpx.AsyncClient(timeout=timeout, follow_redirects=False) as client:
-        response = await client.request(
-            method,
-            pinned_url,
-            data=data,
-            headers=request_headers,
-            extensions={"sni_hostname": urlparse(url).hostname or ""},
-        )
+    await resolve_checked(lambda: resolve_validated_webhook_ip(url))
+    async with tenant_client(timeout=timeout) as client:
+        response = await client.request(method, url, data=data, headers=headers)
     if 300 <= response.status_code < 400:
         raise ValueError("OIDC endpoint returned a redirect.")
     return response
@@ -815,7 +804,7 @@ async def _verify_oidc_id_token_pinned(
     from jwt import decode as jwt_decode
     from jwt.algorithms import RSAAlgorithm
 
-    response = await _oidc_pinned_request("GET", jwks_uri)
+    response = await _oidc_request("GET", jwks_uri)
     key_payload = response.json()
     public_keys = [RSAAlgorithm.from_jwk(key) for key in key_payload["keys"]]
 
@@ -840,7 +829,7 @@ def _override_dynamic_oidc_provider(provider: Provider) -> Provider:
     default `GenericProvider` later opens its own unpinned `httpx.AsyncClient` and
     re-resolves `token_endpoint`, `jwks_uri`, and `user_info_endpoint`, allowing DNS
     rebinding to reach internal hosts. Overriding both outbound methods routes every
-    request through `_oidc_pinned_request` with redirects disabled.
+    request through `_oidc_request` with redirects disabled.
 
     The two methods follow `GenericProvider` in supertokens-python 0.31, cut down to the
     fields `_get_dynamic_oidc_provider` sets: client id and secret, PKCE, the ID token
@@ -865,7 +854,7 @@ def _override_dynamic_oidc_provider(provider: Provider) -> Provider:
         if redirect_uri_info.pkce_code_verifier is not None:
             access_token_params["code_verifier"] = redirect_uri_info.pkce_code_verifier
 
-        response = await _oidc_pinned_request(
+        response = await _oidc_request(
             "POST",
             provider.config.token_endpoint,
             data=access_token_params,
@@ -894,7 +883,7 @@ def _override_dynamic_oidc_provider(provider: Provider) -> Provider:
             )
 
         if access_token is not None and provider.config.user_info_endpoint is not None:
-            response = await _oidc_pinned_request(
+            response = await _oidc_request(
                 "GET",
                 provider.config.user_info_endpoint,
                 headers={"Authorization": f"Bearer {access_token}"},
@@ -924,7 +913,7 @@ async def _fetch_checked_oidc_endpoints(issuer_url: str) -> Optional[Dict[str, s
     `_override_dynamic_oidc_provider`.
     """
     discovery_url = f"{issuer_url.rstrip('/')}/.well-known/openid-configuration"
-    response = await _oidc_pinned_request("GET", discovery_url, timeout=10.0)
+    response = await _oidc_request("GET", discovery_url, timeout=10.0)
     if response.status_code != 200:
         return None
     document = response.json()
@@ -938,7 +927,7 @@ async def _fetch_checked_oidc_endpoints(issuer_url: str) -> Optional[Dict[str, s
             if field == "jwks_uri":
                 continue
             return None
-        await asyncio.to_thread(resolve_validated_webhook_ip, url)
+        await resolve_checked(lambda url=url: resolve_validated_webhook_ip(url))
         endpoints[field] = url
     return endpoints
 
@@ -1410,6 +1399,7 @@ _PROVIDER_UNREACHABLE = (
     httpx.TimeoutException,
     httpx.NetworkError,
     httpx.RemoteProtocolError,
+    ResolverTimeout,
 )
 
 

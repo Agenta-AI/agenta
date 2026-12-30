@@ -11,8 +11,8 @@ failing. Every statement and every Redis command is counted, lock and fill inclu
 (private evidence `~/agenta-m5-qa/before/query-counts.json`, OSS and EE equal). Every
 existing row must stay at or below it, for an organization that has a data key. A value in
 the old format needs one more statement each time Postgres decrypts it (`OLD_FORMAT_EXTRA`),
-until the organization's secrets move to the new format. A warm read costs the same in both. A failing count is a latency blocker: fix the
-path, never loosen the test.
+until the organization's secrets move to the new format. A warm read costs the same in
+both. A failing count is a latency blocker: fix the path, never loosen the test.
 
 Needs a reachable Redis (`REDIS_URI_VOLATILE`); the stack's Redis is not published, so run
 with a throwaway one (see `api/AGENTS.md`).
@@ -51,6 +51,7 @@ from oss.src.dbs.postgres.secrets.dbes import SecretDataKeyDBE
 from oss.src.dbs.postgres.shared.engine import get_transactions_engine
 from oss.src.dbs.redis.shared.engine import get_cache_engine
 from oss.src.utils.env import env
+from oss.tests.pytest.utils.data_keys import as_former_release
 from oss.tests.pytest.utils.membership_seed import (
     delete_seeded_organization,
     seed_organization,
@@ -108,12 +109,10 @@ AFTER = {
 # value needs it.
 OLD_FORMAT_EXTRA = {"B": 1, "D": 1, "M3": 1}
 
-# Statements of a project write, per stored format. Each write finds the organization's data
-# key first. In the new format it also locks the data key.
-WRITES = {
-    "old": {"P1": 6, "P2": 2, "P3": 5},
-    "new": {"P1": 7, "P2": 3, "P3": 5},
-}
+# Statements of a project write. Each write finds the organization's data key first, and
+# locks it. The first write of an organization creates the data key, so later ones cost the
+# same whatever format the organization had.
+WRITES = {"P1": 7, "P2": 3, "P3": 5}
 
 # origin/main e90fcbed85, same harness, OSS == EE.
 BEFORE = {
@@ -341,12 +340,12 @@ async def redis_reachable():
         await client.aclose()
 
 
-def _build():
+def _build(secrets_dao=None):
     """The services as `entrypoints/routers.py` builds them."""
     engine = get_transactions_engine()
     endpoints_dao = LLMEndpointsDAO(engine=engine)
     vault = VaultService(
-        secrets_dao=SecretsDAO(engine=engine),
+        secrets_dao=secrets_dao or SecretsDAO(engine=engine),
         llm_endpoint_registrar=LLMEndpointRegistrar(llm_endpoints_dao=endpoints_dao),
         project_limits=NoProjectLimits(),
     )
@@ -427,31 +426,35 @@ async def world(redis_reachable, stored):
     if stored == "new":
         await _add_data_key(seeded.organization_id)
     vault, llm_resolver, mcp_resolver, llm = _build()
+    writer = vault
+    if stored == "old":
+        # The former release stored the values in the old format.
+        writer, *_ = _build(as_former_release(SecretsDAO()))
     p1, p2 = seeded.project_ids
     org = seeded.organization_id
     user = seeded.owner_id
     tag = uuid4().hex[:8]
-    openai = await vault.create_secret(
+    openai = await writer.create_secret(
         project_id=p1,
         create_secret_dto=_key("openai", f"openai-sales-{tag}", "sk-proj-openai-1234"),
         user_id=user,
     )
-    await vault.create_secret(
+    await writer.create_secret(
         project_id=p1,
         create_secret_dto=_key("mock", f"mock-{tag}", "sk-proj-mock-1234"),
         user_id=user,
     )
-    custom = await vault.create_secret(
+    custom = await writer.create_secret(
         project_id=p1, create_secret_dto=_custom("Project Azure"), user_id=user
     )
     org_slug = f"openai-company-{tag}"
     org_custom = f"azure-company-{tag}"
-    await vault.create_organization_secret(
+    await writer.create_organization_secret(
         organization_id=org,
         create_secret_dto=_key("anthropic", org_slug, "sk-org-anthropic-1234"),
         user_id=user,
     )
-    await vault.create_organization_secret(
+    await writer.create_organization_secret(
         organization_id=org,
         create_secret_dto=_custom("Company Azure", slug=org_custom),
         user_id=user,
@@ -638,7 +641,7 @@ async def test_existing_and_new_paths_cost_no_more_than_before(
 
 
 @pytest.mark.parametrize("mode", MODES)
-async def test_project_writes_keep_their_statements(mode, stored, world, monkeypatch):
+async def test_project_writes_keep_their_statements(mode, world, monkeypatch):
     vault, p2 = world["vault"], world["p2"]
     counter: List[int] = [0]
 
@@ -684,7 +687,7 @@ async def test_project_writes_keep_their_statements(mode, stored, world, monkeyp
         # project-wide invalidation, as before: SCAN, and a DEL when the SCAN found
         # entries. Both depend on the keyspace, not on M5: a SCAN takes one call per
         # cursor page, so a Redis filled by parallel tests needs more pages.
-        assert statements == WRITES[stored][row], (
+        assert statements == WRITES[row], (
             row,
             mode,
             statements,
@@ -723,6 +726,7 @@ async def test_organization_routes_cost_one_decision_and_their_own_statements(
                 ),
                 user_id=world["user"],
             )
-    # the data key + its lock in the new format + insert + project list
-    assert len(statements) == (3 if stored == "old" else 4), statements
+    # the data key + its lock + insert + project list. The first write also stores the data
+    # key.
+    assert len(statements) == (5 if stored == "old" else 4), statements
     assert [c.command for c in calls] == ["DEL"]

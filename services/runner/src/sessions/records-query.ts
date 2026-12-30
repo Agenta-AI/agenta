@@ -4,6 +4,7 @@
  * ingest client — same apiBase + run-credential auth, project scope resolved server-side.
  */
 
+import { fetchApi } from "../tools/api-fetch.ts";
 import { fetchControlPlane } from "./control-plane-fetch.ts";
 import { apiBase } from "../apiBase.ts";
 import { envTimerMs } from "../env.ts";
@@ -53,7 +54,7 @@ export async function fetchSessionRecords(
   try {
     const res = await fetchControlPlane(
       (signal) =>
-        fetch(url, {
+        fetchApi(url, {
           method: "POST",
           headers: {
             "content-type": "application/json",

@@ -19,12 +19,15 @@ from oss.src.core.shared.dtos import (
 # Seconds before each new try of a delivery that failed. One entry is one more try.
 WEBHOOK_RETRY_DELAYS = (10, 60, 5 * 60, 30 * 60, 2 * 60 * 60)
 
+# New lookups of an address that was not resolved, inside one try.
+WEBHOOK_LOOKUP_RETRIES = 5
+
 WEBHOOK_TIMEOUT = 10.0  # seconds per request
 
 # Cache keys of a project's subscription list, in the namespace "webhooks". The dispatcher
-# fills the first one, with encrypted secrets. The second one is for a list without secrets
-# and header values: nothing fills it yet, but every write already clears it, so that two
-# releases can run side by side.
+# fills the second one with `SubscriptionToDispatch`. The dispatcher of the former
+# release fills the first one, with encrypted secrets: every write still clears it, so that
+# two releases can run side by side.
 SUBSCRIPTIONS_CACHE_KEY = "subscriptions"
 SUBSCRIPTIONS_WITHOUT_SECRETS_CACHE_KEY = "subscriptions_without_secrets"
 
@@ -142,6 +145,14 @@ class WebhookSubscription(Identifier, Lifecycle, Header, Metadata):
 
     secret_id: Optional[UUID] = None
     secret: Optional[str] = None
+
+
+class SubscriptionToDispatch(Identifier):
+    """What the dispatcher needs to match an event. It goes into the cache, so it has no
+    address, no header and no secret."""
+
+    event_types: Optional[List[WebhookEventType]] = None
+    is_active: bool = True
 
 
 class WebhookSubscriptionCreate(Header, Metadata):

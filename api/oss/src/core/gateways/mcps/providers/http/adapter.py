@@ -180,7 +180,6 @@ class HttpMCPAdapter(MCPUpstreamInterface):
                     credentials.request_url(target.url),
                     content=body,
                     headers=target.headers,
-                    extensions=target.extensions,
                 )
         except httpx.RequestError as e:
             # Never `str(e)`: the connection's own grant is in the headers this request

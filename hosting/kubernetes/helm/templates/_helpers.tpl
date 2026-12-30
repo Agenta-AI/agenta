@@ -1463,17 +1463,11 @@ failureThreshold: 3
     secretKeyRef:
       name: {{ include "agenta.secretName" . }}
       key: AGENTA_AUTH_KEY
-{{- /* Optional. With secrets.existingSecret the chart cannot see whether the key is there. */}}
-{{- if or $agenta.secretTokenKey $secrets.existingSecret }}
 - name: AGENTA_SECRET_TOKEN_KEY
   valueFrom:
     secretKeyRef:
       name: {{ include "agenta.secretName" . }}
       key: AGENTA_SECRET_TOKEN_KEY
-      {{- if $secrets.existingSecret }}
-      optional: true
-      {{- end }}
-{{- end }}
 - name: AGENTA_CRYPT_KEY
   valueFrom:
     secretKeyRef:
@@ -2595,7 +2589,7 @@ web-mobile:
 
 {{- /* The ranges that the internet rule of the egress policies always leaves out
        (networkPolicy.egress.extraBlockedCidrs adds to them): the IPv4 list
-       of services/runner/src/tools/ssrf-guard-ranges.generated.json, which the runner's
+       of services/runner/src/tools/outbound_blocked_ranges.json, which the runner's
        outbound address guard uses, and a platform address on Azure. A chart cannot read a
        file outside its directory, so tests/test_network_policy.py compares the two lists. */ -}}
 {{- define "agenta.networkPolicy.defaultBlockedCidrs" -}}

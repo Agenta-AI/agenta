@@ -50,7 +50,9 @@ def test_slack_tool_call_creates_ownerless(sharing_cast):
     with a linked sender (Alice). The agent and the session it creates are ownerless
     and project-visible, although the request asks for `private`."""
 
-    installation = sharing_cast.installation.linked_caller
+    installation = sharing_cast.installation_caller(
+        linked_user_id=sharing_cast["alice"].user_id
+    )
 
     agent = new_agent(installation, visibility="private")
     _assert_ownerless_agent(sharing_cast, agent)

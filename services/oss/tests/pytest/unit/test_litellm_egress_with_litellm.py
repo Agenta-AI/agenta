@@ -11,8 +11,8 @@ import threading
 
 import pytest
 
-from agenta.sdk.litellm import egress
 from agenta.sdk.utils import net
+from agenta.sdk.litellm import egress
 
 _COMPLETION = json.dumps(
     {
@@ -63,7 +63,7 @@ def _ok(handler):
 def litellm(monkeypatch):
     import litellm
 
-    for cls, name, _ in egress._GUARDS:
+    for cls, name, _ in net._GUARDS:
         monkeypatch.setattr(cls, name, getattr(cls, name))
     monkeypatch.setattr(litellm, "disable_aiohttp_transport", False)
     egress.install_litellm_egress_guard(litellm)
@@ -113,7 +113,7 @@ async def _complete(litellm, model, api_base, **extra):
 async def test_a_redirect_to_another_host_is_not_followed(
     litellm, servers, monkeypatch, model, extra
 ):
-    monkeypatch.setattr(net, "_ALLOW_INSECURE", True)
+    monkeypatch.setenv("AGENTA_INSECURE_EGRESS_ALLOWED", "true")
     origin_port, origin_hits, target_hits = servers
 
     with pytest.raises(Exception):
@@ -126,7 +126,7 @@ async def test_a_redirect_to_another_host_is_not_followed(
 async def test_a_provider_name_that_resolves_to_a_blocked_address_is_not_contacted(
     litellm, monkeypatch
 ):
-    monkeypatch.setattr(net, "_ALLOW_INSECURE", False)
+    monkeypatch.setenv("AGENTA_INSECURE_EGRESS_ALLOWED", "false")
     listener = socket.socket()
     listener.bind(("127.0.0.1", 0))
     listener.listen()
@@ -155,7 +155,7 @@ async def test_a_provider_name_that_resolves_to_a_blocked_address_is_not_contact
 
 
 async def test_a_call_to_an_allowed_endpoint_still_completes(litellm, monkeypatch):
-    monkeypatch.setattr(net, "_ALLOW_INSECURE", True)
+    monkeypatch.setenv("AGENTA_INSECURE_EGRESS_ALLOWED", "true")
     target, hits = _serve(_ok)
     try:
         response = await _complete(

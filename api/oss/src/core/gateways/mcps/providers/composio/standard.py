@@ -119,7 +119,6 @@ class StandardComposioMCPAdapter(MCPUpstreamInterface):
                     target.url,
                     content=body,
                     headers=target.headers,
-                    extensions=target.extensions,
                 )
         except httpx.RequestError as exc:
             # The Composio session credential is in these headers (OR86).
@@ -166,7 +165,6 @@ class StandardComposioMCPAdapter(MCPUpstreamInterface):
                     target.url,
                     json={"user_id": project_id, "mcp": True},
                     headers=target.headers,
-                    extensions=target.extensions,
                 )
                 response.raise_for_status()
                 session: Any = response.json()

@@ -1,6 +1,9 @@
 import type {TranscriptFeatures} from "@agenta/chat/transcript"
 import type {Meta, StoryObj} from "@storybook/nextjs"
 
+import type {StoryScope} from "../../.storybook/decorators/withAgentaData"
+import {mcpQueries} from "../../fixtures/builderLayout/mcp-subagents"
+
 import {STATES} from "./transcriptStates"
 import {TranscriptStateView, type StateId} from "./TranscriptStateView"
 
@@ -40,6 +43,11 @@ export const Sending: Story = {args: {area: "sm"}}
 export const Messages: Story = {args: {area: "msg"}}
 export const Running: Story = {args: {area: "run"}}
 export const Timeline: Story = {args: {area: "act"}}
+/** Each person uses their own sign-in, and this reader has none: Sign in opens it. */
+export const McpOwnSignIn: Story = {
+    args: {area: "act-mcp-own"},
+    parameters: {agenta: {queries: (scope: StoryScope) => mcpQueries(scope)}},
+}
 export const Changes: Story = {args: {area: "chg"}}
 export const Failures: Story = {args: {area: "err"}}
 export const ChildSessions: Story = {args: {area: "ch"}}

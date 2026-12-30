@@ -228,6 +228,12 @@
       "label": "Solar Mini 4.5",
       "tagline": "Compact, 524K context",
       "description": "Upstage's compact mixture-of-experts language model with a 524K-token context window."
+    },
+    "openrouter/tencent/hy4.1-flash": {
+      "label": "Tencent Hy4.1 Flash",
+      "tagline": "Small open multimodal model",
+      "description": "Tencent's open-weight multimodal reasoning model for text and image input, about a quarter of the size of Hy4, with a 1M-token context.",
+      "ratings": {"cost": 5, "intelligence": 4, "speed": 3}
     }
   }
 }
