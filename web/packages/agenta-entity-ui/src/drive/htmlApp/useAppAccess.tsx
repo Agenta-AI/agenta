@@ -58,7 +58,7 @@ export function useAppAccess({
                 open={setting.open}
                 appName={appName}
                 folder={folder}
-                current={level ?? "none"}
+                current={level}
                 canWrite={canEditMounts}
                 onCancel={close}
                 onSave={save}

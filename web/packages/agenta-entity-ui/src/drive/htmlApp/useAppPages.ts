@@ -1,9 +1,9 @@
 /** The app's page on screen, and the ones behind it. A link out of the app opens in the drive. */
 import {useCallback, useEffect, useState} from "react"
 
-import type {HtmlAppHost} from "@agenta/entities/drive"
+import {parentOf, type HtmlAppHost} from "@agenta/entities/drive"
 
-import {dirOf, isExternalUrl, resolveRel, withinDir} from "./assemble"
+import {isExternalUrl, resolveRel, withinDir} from "./assemble"
 
 export function useAppPages({
     host,
@@ -33,7 +33,7 @@ export function useAppPages({
             host.onNav((href) => {
                 const clean = href.split(/[?#]/)[0]
                 if (!clean || isExternalUrl(clean)) return
-                const target = resolveRel(dirOf(path), clean)
+                const target = resolveRel(parentOf(path), clean)
                 if (!withinDir(dir, target)) {
                     onNavigate?.(toDisplayPath(target))
                     return

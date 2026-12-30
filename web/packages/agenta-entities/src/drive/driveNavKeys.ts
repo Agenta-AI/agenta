@@ -2,7 +2,7 @@
  * The Files pane's chords, resolved from a key event (pure, so the map is testable). The list and
  * the grid own their arrows; this map holds what works wherever the focus is in the pane.
  */
-export type DriveNavAction =
+type DriveNavAction =
     /** ⌥← / ⌘[ and ⌘]: through the history. */
     | "back"
     | "forward"
@@ -19,7 +19,7 @@ export type DriveNavAction =
     /** ⌥M */
     | "comment"
 
-export interface DriveNavKeyEvent {
+interface DriveNavKeyEvent {
     key: string
     /** ⌥M types "µ" on a Mac: the physical key says what was pressed. */
     code: string

@@ -1,15 +1,4 @@
-/**
- * Tells a running app when files in its folder changed underneath it (an agent write, an upload)
- * and gives the host's `onWrite` the drive bump that keeps the Files pane honest.
- *
- * The drive has no generation counter: `useDriveGeneration` in FilesDrawer is a mount-SWAP key,
- * and what actually moves after a write is the per-directory listing query
- * (`mountDirQueryFamily`) once `refreshMountListing` invalidates it — every drive write, the
- * finished-turn revalidation and the upload path all go through that invalidation. So this hook
- * subscribes to the app dir's listing, snapshots `etag` (mtime, then size, until lane B's etag
- * ships) per path, and on a refetch NOT caused by the app's own write diffs the snapshot and
- * calls `host.notifyChanged` with the paths that moved, relative to the app dir.
- */
+/** Tells a running app which files in its folder changed by a write that was not its own. */
 import {useCallback, useEffect, useRef, useState} from "react"
 
 import {refreshMountListing, type HtmlAppHost} from "@agenta/entities/drive"
@@ -20,13 +9,13 @@ import {useAtomValue} from "jotai"
 import {driveFileFingerprint} from "../driveFileSource"
 
 /** The bump behind the drive's listings: invalidate them (not the bodies — the app has the text). */
-export const bumpDriveListing = (projectId: string): Promise<void> =>
+const bumpDriveListing = (projectId: string): Promise<void> =>
     refreshMountListing(getHostQueryClient(), projectId, {contents: false})
 
 const relativeTo = (dir: string, path: string): string =>
     dir && path.startsWith(`${dir}/`) ? path.slice(dir.length + 1) : path
 
-export interface ChangedHintOptions {
+interface ChangedHintOptions {
     mountId: string | null
     projectId: string | null
     /** App dir, mount-relative. */
@@ -36,7 +25,7 @@ export interface ChangedHintOptions {
     enabled: boolean
 }
 
-export interface ChangedHint {
+interface ChangedHint {
     /** Paths (relative to the app dir) from the most recent outside change; empty after `clear`. */
     changedPaths: string[]
     clear: () => void

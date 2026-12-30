@@ -62,7 +62,7 @@ export const isHiddenPath = (path: string): boolean =>
  * an O(1) set lookup instead of an O(n) `all.some(startsWith)` rescan per entry (which made the
  * whole drive O(n²) and froze the main thread on large agent-written trees).
  */
-export const buildFolderIndex = (files: MountFile[] | null | undefined): Set<string> => {
+const buildFolderIndex = (files: MountFile[] | null | undefined): Set<string> => {
     const dirs = new Set<string>()
     for (const f of files ?? []) {
         const p = cleanPath(f.path)
@@ -83,7 +83,7 @@ export const buildFolderIndex = (files: MountFile[] | null | undefined): Set<str
  * (which show files, descending INTO folders) and render as folders in the tree instead of a
  * spurious 0 B "file". Pass a {@link buildFolderIndex} set built once from the same listing.
  */
-export const isFolderEntry = (file: MountFile, folderIndex: Set<string>): boolean => {
+const isFolderEntry = (file: MountFile, folderIndex: Set<string>): boolean => {
     if (file.is_folder) return true
     const self = cleanPath(file.path)
     if (!self) return false
@@ -91,7 +91,7 @@ export const isFolderEntry = (file: MountFile, folderIndex: Set<string>): boolea
     return (file.size ?? 0) === 0 && !hasExtension(self.split("/").pop() ?? self)
 }
 
-export interface DriveFileStats {
+interface DriveFileStats {
     /** Non-folder, non-internal entries — the real user files. */
     files: MountFile[]
     /** Sum of `files` sizes. */

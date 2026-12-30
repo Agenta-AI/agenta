@@ -34,8 +34,8 @@ const DRIVE_AUTOSAVE_DELAY_MS = 1500
 export const DRIVE_CODE_EDIT_CAP = 96 * 1024
 export const DRIVE_MARKDOWN_EDIT_CAP = 512 * 1024
 
-export type DriveFileLoad = "loading" | "failed" | "ready"
-export type DriveSaveState = "idle" | "saving" | "failed"
+type DriveFileLoad = "loading" | "failed" | "ready"
+type DriveSaveState = "idle" | "saving" | "failed"
 
 export interface DriveFileEditor {
     load: DriveFileLoad

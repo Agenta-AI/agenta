@@ -836,9 +836,6 @@ importers:
       lodash:
         specifier: ^4.17.23
         version: 4.18.1
-      motion:
-        specifier: ^12.0.0
-        version: 12.38.0(react-dom@19.2.6(react@19.2.6))(react@19.2.6)
       openapi-json-schema:
         specifier: ^2.0.0
         version: 2.0.0

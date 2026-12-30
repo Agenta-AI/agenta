@@ -18,9 +18,9 @@ const TEXT_CAP = 256 * 1024
 const PAGE_CHARS = 2048
 const PAGE_LINES = 9
 
-/** The thumbnail box: as wide as the tile. */
+/** The thumbnail box: as wide as a pane's tile; a page's wider tiles keep that size. */
 const WIDE =
-    "relative box-border flex h-full w-full items-center justify-center overflow-hidden rounded-md border border-solid border-border-muted bg-muted"
+    "relative box-border flex h-full w-full max-w-24 items-center justify-center overflow-hidden rounded-md border border-solid border-border-muted bg-muted"
 
 interface PictureProps {
     mount: Mount | null
@@ -117,7 +117,7 @@ function PagePicture({
     return (
         <span
             aria-hidden
-            className="box-border flex h-14 w-11 flex-col gap-px overflow-hidden rounded-sm border border-solid border-border-muted bg-logo-ground p-1 text-[4px] leading-[5px] text-[#4d4b48]"
+            className="box-border flex h-14 w-11 flex-col gap-px overflow-hidden rounded-sm border border-solid border-border-muted bg-logo-ground p-1 text-left text-[4px] leading-[5px] text-[#4d4b48]"
         >
             {table ? (
                 <TablePage lines={lines} separator={path.endsWith(".tsv") ? "\t" : ","} />

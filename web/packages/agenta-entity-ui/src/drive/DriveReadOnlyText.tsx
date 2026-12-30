@@ -2,13 +2,12 @@ import {type ReactNode, useMemo, useRef} from "react"
 
 import type {DriveFileKind} from "@agenta/entities/drive"
 
-import {useDriveFileText} from "./driveFileSource"
 import {DriveMarkdown} from "./driveMarkdown"
 import {DriveQuoteLayer} from "./DriveQuoteLayer"
 import type {DriveOpenFile} from "./openFile"
 import {PreviewLoadError} from "./previews/PreviewLoadError"
 import {LinesSkeleton} from "./previews/PreviewSkeleton"
-import {useRetryDriveFile} from "./previews/useRetryDriveFile"
+import type {PreviewText} from "./previews/usePreviewText"
 import {useQuotableFile} from "./quotable"
 import {useDriveAnchorClickCapture} from "./useDriveLinkClick"
 
@@ -43,14 +42,6 @@ const NumberedCode = ({text, quotable}: {text: string; quotable: object}) => {
     )
 }
 
-/** Where the text comes from, for the body that publishes the header. */
-export const useReadOnlyText = (file: DriveOpenFile) => {
-    const {data, isPending} = useDriveFileText(file.mount, file.path)
-    const {retry, retrying} = useRetryDriveFile(file.mount, file.path)
-    const text = typeof data === "string" ? data : null
-    return {text, retry, retrying, failed: retrying || (!isPending && text === null)}
-}
-
 /** The read view of a text file. */
 export function DriveReadOnlyText({
     file,
@@ -61,7 +52,7 @@ export function DriveReadOnlyText({
 }: {
     file: DriveOpenFile
     kind: DriveFileKind
-    source: ReturnType<typeof useReadOnlyText>
+    source: PreviewText
     onNavigate?: (path: string) => void
     linkExists?: (path: string) => boolean
 }) {

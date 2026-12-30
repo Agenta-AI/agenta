@@ -23,8 +23,6 @@ import {usePaneToast} from "@agenta/ui/pane"
  * guess). Both measured from the moment the upload landed. */
 const SETTLE_MS = 1500
 const GIVE_UP_MS = 6000
-/** Uploads completing within this window toast as ONE message — a dropped folder is one event. */
-const BATCH_MS = 300
 
 // The toasts fire from effects and timers, outside render.
 const tNow = createT(driveBrowserCatalog)
@@ -112,42 +110,25 @@ export function useUploadReveal({
 }) {
     const {show} = usePaneToast()
     const [batches, setBatches] = useState<UploadBatch[]>([])
-    // Completed paths held for BATCH_MS so a folder drop toasts once, not once per file.
-    const buffer = useRef<string[]>([])
-    const flushTimer = useRef<number | null>(null)
     const seq = useRef(0)
-    // Read inside the debounced flush, which must not re-key on every filter change.
-    const showHiddenRef = useRef(showHidden)
-    showHiddenRef.current = showHidden
 
-    const flush = useCallback(() => {
-        flushTimer.current = null
-        const paths = buffer.current
-        buffer.current = []
-        if (!paths.length) return
-        // Hidden-ness is knowable now, so reveal before the toast and say so in it.
-        const revealHidden = !showHiddenRef.current && paths.some(isHiddenPath)
-        if (revealHidden) setShowHidden(true)
-        const key = `drive-upload-${(seq.current += 1)}`
-        show({
-            id: key,
-            kind: "success",
-            text: revealHidden
-                ? `${label(paths)} ${tNow("entityUi.driveBrowser.hiddenNowShown")}`
-                : label(paths),
-        })
-        setBatches((prev) => [...prev, {key, paths, at: Date.now(), sawFetch: false}])
-    }, [show, setShowHidden])
-
-    /** Call when one upload's write has landed, with its presented path. */
+    /** Call when the writes of a batch have landed, with their presented paths. */
     const onUploaded = useCallback(
-        (path: string) => {
-            buffer.current.push(path)
-            if (flushTimer.current == null) {
-                flushTimer.current = window.setTimeout(flush, BATCH_MS)
-            }
+        (paths: string[]) => {
+            // Hidden-ness is knowable now, so reveal before the toast and say so in it.
+            const revealHidden = !showHidden && paths.some(isHiddenPath)
+            if (revealHidden) setShowHidden(true)
+            const key = `drive-upload-${(seq.current += 1)}`
+            show({
+                id: key,
+                kind: "success",
+                text: revealHidden
+                    ? `${label(paths)} ${tNow("entityUi.driveBrowser.hiddenNowShown")}`
+                    : label(paths),
+            })
+            setBatches((prev) => [...prev, {key, paths, at: Date.now(), sawFetch: false}])
         },
-        [flush],
+        [show, showHidden, setShowHidden],
     )
 
     // Batches age out on their own schedule, so drive the re-check off a ticker that runs ONLY while
@@ -193,13 +174,6 @@ export function useUploadReveal({
         setShowGitignored,
         show,
     ])
-
-    useEffect(
-        () => () => {
-            if (flushTimer.current != null) window.clearTimeout(flushTimer.current)
-        },
-        [],
-    )
 
     return onUploaded
 }

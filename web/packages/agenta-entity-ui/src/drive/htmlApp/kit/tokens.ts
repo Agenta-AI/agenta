@@ -1,8 +1,4 @@
-/**
- * Kit token resolver. Maps every `--ag-*` kit token (KIT_TOKENS) onto the host's theme
- * variables (theme-variables.css, antd's cssVar layer, the mobile shadcn layer) so an app in
- * the sandboxed iframe follows the host theme without sharing its stylesheet.
- */
+/** Maps each `--ag-*` kit token to a theme variable of the host, so an app follows its theme. */
 import {KIT_TOKENS, type KitToken} from "@agenta/entities/drive"
 
 export type KitScheme = "light" | "dark"

@@ -82,7 +82,8 @@ const GridRow = memo(function GridRow({
             {range(width).map((c) => {
                 const cell = cells[c]
                 if (!cell) return <td key={c} className={`${CELL} ${pin}`} />
-                const end = "value" in cell ? cell.numeric : true
+                // The first column names the row, so its numbers read as text.
+                const end = "value" in cell ? cell.numeric && c > 0 : true
                 const picked = c >= selLeft && c <= selRight ? (commenting ? FILL : RING) : ""
                 return (
                     <td

@@ -57,6 +57,7 @@ export function useDriveMenuRows(verbs: DriveVerbs) {
                     folder && !folder.renames
                         ? t("entityUi.driveBrowser.renameFilesOnly")
                         : undefined,
+                takesFocus: true,
                 onSelect: () => verbs.rename(path, folder !== null),
             },
             {

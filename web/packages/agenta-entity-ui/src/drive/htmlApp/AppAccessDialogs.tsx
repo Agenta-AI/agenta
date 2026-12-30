@@ -29,7 +29,8 @@ function AccessChoice({
     levels,
     onChange,
 }: {
-    value: AppAccess
+    /** Null: nothing is chosen yet. */
+    value: AppAccess | null
     levels: readonly AppAccess[]
     onChange: (next: AppAccess) => void
 }) {
@@ -50,8 +51,9 @@ function AccessChoice({
                 choices={choices}
                 onChange={onChange}
             />
-            <p aria-live="polite" className="m-0 text-meta text-muted-foreground">
-                {t(ACCESS_TEXT[value].help)}
+            {/* The line keeps its height while nothing is chosen. */}
+            <p aria-live="polite" className="m-0 min-h-[1lh] text-meta text-muted-foreground">
+                {value ? t(ACCESS_TEXT[value].help) : null}
             </p>
         </div>
     )
@@ -86,6 +88,8 @@ export function AccessQuestion({
     return (
         <PaneDialog
             open={open}
+            // The app asks by itself, so the chat beside the pane stays usable.
+            modal={false}
             onClose={() => onAnswer("none")}
             title={t(
                 need === "change"
@@ -120,7 +124,8 @@ export interface AccessSettingProps {
     appName: string
     /** The app's folder, by name. */
     folder: string
-    current: AppAccess
+    /** Null: never answered, so nothing is chosen and Save is off. */
+    current: AppAccess | null
     /** Off: no Edit choice. */
     canWrite: boolean
     onCancel: () => void
@@ -147,7 +152,7 @@ export function AccessSetting({
         <Button key="cancel" variant="ghost" onClick={onCancel}>
             {t("entityUi.driveApp.cancel")}
         </Button>,
-        <Button key="save" onClick={() => onSave(level)}>
+        <Button key="save" disabled={level === null} onClick={() => level && onSave(level)}>
             {t("entityUi.driveApp.save")}
         </Button>,
     ]

@@ -1,13 +1,19 @@
 /** The HTML app viewer: runs the app in its folder and asks for file access on demand. */
 import {useCallback, useContext, useEffect, useMemo, useRef, useState} from "react"
 
-import {createHtmlAppHost, fetchMountFileBlob, type HtmlAppHost} from "@agenta/entities/drive"
+import {
+    createHtmlAppHost,
+    fetchMountFileBlob,
+    nameOf,
+    parentOf,
+    type HtmlAppHost,
+} from "@agenta/entities/drive"
 import type {Mount} from "@agenta/entities/session"
 import {projectIdAtom} from "@agenta/shared/state"
 import {useAtomValue} from "jotai"
 
 import {AccessQuestion} from "./AppAccessDialogs"
-import {blobToDataUri, dirOf, type AssembleIo} from "./assemble"
+import {blobToDataUri, type AssembleIo} from "./assemble"
 import {defaultGrants, effectiveAccess, HtmlAppEnvContext} from "./htmlAppEnv"
 import {HtmlAppStarting} from "./HtmlAppStarting"
 import {KIT_CSS} from "./kit"
@@ -18,7 +24,7 @@ import {useAppManifest} from "./useAppManifest"
 import {useChangedHint} from "./useChangedHint"
 
 /** Mount-backed {@link AssembleIo}; null without a mount. */
-export const useMountAssembleIo = (mountId: string | null, projectId: string | null) =>
+const useMountAssembleIo = (mountId: string | null, projectId: string | null) =>
     useMemo<AssembleIo | null>(() => {
         if (!mountId || !projectId) return null
         return {
@@ -43,8 +49,6 @@ const hostKey = (host: HtmlAppHost): number => {
     return key
 }
 
-const nameOf = (path: string) => path.split("/").pop() ?? path
-
 /** Without a manifest: the file's name, or its folder's for an `index.html`. */
 const defaultAppName = (path: string, dir: string) => {
     const stem = nameOf(path).replace(/\.[^.]+$/, "")
@@ -65,8 +69,6 @@ export interface HtmlAppBodyProps {
     onNavigate?: (path: string) => void
     /** More › View code. */
     onViewCode?: () => void
-    /** The pane is on screen (a hidden tab pauses the app via `host.setVisible`). */
-    visible?: boolean
 }
 
 export function HtmlAppBody({
@@ -77,7 +79,6 @@ export function HtmlAppBody({
     readOnly = false,
     onNavigate,
     onViewCode,
-    visible = true,
 }: HtmlAppBodyProps) {
     const env = useContext(HtmlAppEnvContext)
     const projectId = useAtomValue(projectIdAtom)
@@ -86,12 +87,12 @@ export function HtmlAppBody({
     const io = env.io === undefined ? mountIo : env.io
     const grants = env.grants ?? defaultGrants
     const canEditMounts = !readOnly && (env.canEditMounts ?? !!mountId)
-    const dir = dirOf(path)
+    const dir = parentOf(path)
 
     const {manifest, loaded: manifestLoaded} = useAppManifest(mountId ? io : null, dir)
     const declared = manifest?.access
     const appName = manifest?.name ?? defaultAppName(path, dir)
-    const folderName = nameOf(dirOf(displayPath)) || "/"
+    const folderName = nameOf(parentOf(displayPath)) || "/"
 
     const {question, needsWrite, requestAccess, answer, cancel} = useAccessQuestion({
         mountId,
@@ -138,7 +139,6 @@ export function HtmlAppBody({
             grant: stored(),
             requestAccess,
             tokens: (env.resolveTokens ?? resolveHostKitTokens)(),
-            visible,
             onWrite: () => onWriteRef.current(),
         })
         // A stored change (the setting, another view of this app) applies to the running app.
@@ -150,7 +150,6 @@ export function HtmlAppBody({
             cancel()
             setBuilt(null)
         }
-        // `visible` is pushed through host.setVisible by RunView; it must not recreate the host.
     }, [
         mountId,
         projectId,
@@ -192,7 +191,6 @@ export function HtmlAppBody({
                     bridgeStub={env.bridgeStub}
                     title={appName}
                     resolveTokens={env.resolveTokens}
-                    visible={visible}
                     changedPaths={hint.changedPaths}
                     onReload={hint.clear}
                     onNavigate={onNavigate}

@@ -1,17 +1,15 @@
 import {useEffect, useState} from "react"
 
-import {useDriveFileBlob, useDriveFileVersion} from "../driveFileSource"
 import type {DriveOpenFile} from "../openFile"
 import {previewTarget} from "../previewCommentMode"
 import type {Workbook} from "../workbook"
 
 import {NoPreview} from "./NoPreview"
-import {isOverCap} from "./previewCaps"
 import {PreviewLoadError} from "./PreviewLoadError"
 import {LinesSkeleton} from "./PreviewSkeleton"
 import {SpreadsheetView} from "./SpreadsheetView"
+import {usePreviewBlob} from "./usePreviewBlob"
 import {usePreviewChrome} from "./usePreviewChrome"
-import {useRetryDriveFile} from "./useRetryDriveFile"
 
 type ParsedWorkbook =
     | {status: "ready"; workbook: Workbook}
@@ -44,13 +42,8 @@ function useWorkbook(blob: Blob | null): ParsedWorkbook | undefined {
 }
 
 export const SpreadsheetPreview = ({file}: {file: DriveOpenFile}) => {
-    const version = useDriveFileVersion(file.mount, file.path)
-    const {blob, isPending, failed: unread} = useDriveFileBlob(file.mount, file.path, version)
-    const {retry, retrying} = useRetryDriveFile(file.mount, file.path)
-    // The blob's own size: an attachment comes with no size to check first.
-    const tooLarge = blob !== null && isOverCap("spreadsheet", blob.size)
-    const parsed = useWorkbook(tooLarge ? null : blob)
-    const failed = retrying || unread
+    const {blob, tooLarge, failed, retry, retrying} = usePreviewBlob(file, "spreadsheet")
+    const parsed = useWorkbook(blob)
     const noPreview = tooLarge
         ? "too-large"
         : parsed === undefined || parsed.status === "ready"
@@ -60,7 +53,7 @@ export const SpreadsheetPreview = ({file}: {file: DriveOpenFile}) => {
 
     if (failed) return <PreviewLoadError retry={retry} retrying={retrying} />
     if (noPreview) return <NoPreview file={file} reason={noPreview} />
-    if (isPending || parsed?.status !== "ready") return <LinesSkeleton />
+    if (parsed?.status !== "ready") return <LinesSkeleton />
     return (
         <SpreadsheetView
             workbook={parsed.workbook}

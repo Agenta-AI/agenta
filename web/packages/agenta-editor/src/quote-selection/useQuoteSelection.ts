@@ -110,10 +110,13 @@ const sameRange = (a: Range, b: Range) =>
 export const useQuoteSelection = ({
     rootRef,
     enabled,
+    replyOnSelect = false,
     onReply,
 }: {
     rootRef: React.RefObject<HTMLElement | null>
     enabled: boolean
+    /** A finished selection replies at once: no candidate waits for Reply. */
+    replyOnSelect?: boolean
     /** ⌥Q and the pill's Reply both land here. */
     onReply: (candidate: QuoteCandidate) => void
 }) => {
@@ -133,6 +136,7 @@ export const useQuoteSelection = ({
         let frame = 0
         let timer: ReturnType<typeof setTimeout> | undefined
         let dragging = false
+        let extending = false
         const coarse = hasCoarsePointer()
 
         const evaluate = () => {
@@ -164,19 +168,26 @@ export const useQuoteSelection = ({
                 return
             }
             const key = target.dataset.quoteSource
-            setCandidate({
+            const next = {
                 text,
                 source,
                 sourceText: key ? getQuoteSource(key) : undefined,
                 target,
                 rect,
                 range: range.cloneRange(),
-            })
+            }
+            if (!replyOnSelect) {
+                setCandidate(next)
+                return
+            }
+            setCandidate(null)
+            dismissedRef.current = next.range
+            onReply(next)
         }
 
         const schedule = () => {
             // Mid-drag the pill would land under the cursor and cut the selection short.
-            if (dragging) return
+            if (dragging || extending) return
             const selection = window.getSelection()
             if (!selection || selection.isCollapsed) {
                 if (candidateRef.current) setCandidate(null)
@@ -190,6 +201,8 @@ export const useQuoteSelection = ({
         const onPointerDown = (e: PointerEvent) => {
             if (e.button !== 0 || isOwnUi(e.target as Node)) return
             dragging = true
+            // A Shift released outside the window sends no keyup.
+            extending = replyOnSelect && e.shiftKey
             // Pressed on selected words, the browser starts no new selection.
             if (candidateRef.current || dismissedRef.current) {
                 setCandidate(null)
@@ -217,7 +230,14 @@ export const useQuoteSelection = ({
             setCandidate(rect ? {...held, rect} : null)
         }
 
+        const onKeyUp = (e: KeyboardEvent) => {
+            if (e.key === "Shift") extending = false
+            schedule()
+        }
+
         const onKeyDown = (e: KeyboardEvent) => {
+            // Shift and the arrows grow a selection: it is finished once Shift is up.
+            if (replyOnSelect && e.key === "Shift") extending = true
             const held = candidateRef.current
             if (!held) return
             if (
@@ -238,11 +258,13 @@ export const useQuoteSelection = ({
         document.addEventListener("pointerdown", onPointerDown, true)
         document.addEventListener("pointerup", onPointerUp, true)
         document.addEventListener("pointercancel", onPointerUp, true)
-        document.addEventListener("keyup", schedule)
+        document.addEventListener("keyup", onKeyUp)
         document.addEventListener("keydown", onKeyDown)
         window.addEventListener("resize", reposition)
         // Capture: scroll does not bubble up from the pane's scroller.
         document.addEventListener("scroll", reposition, true)
+        // Text selected before the option came on.
+        if (replyOnSelect) schedule()
         return () => {
             if (frame) cancelAnimationFrame(frame)
             if (timer) clearTimeout(timer)
@@ -250,12 +272,12 @@ export const useQuoteSelection = ({
             document.removeEventListener("pointerdown", onPointerDown, true)
             document.removeEventListener("pointerup", onPointerUp, true)
             document.removeEventListener("pointercancel", onPointerUp, true)
-            document.removeEventListener("keyup", schedule)
+            document.removeEventListener("keyup", onKeyUp)
             document.removeEventListener("keydown", onKeyDown)
             window.removeEventListener("resize", reposition)
             document.removeEventListener("scroll", reposition, true)
         }
-    }, [enabled, rootRef, onReply])
+    }, [enabled, replyOnSelect, rootRef, onReply])
 
     return {candidate, dismiss}
 }

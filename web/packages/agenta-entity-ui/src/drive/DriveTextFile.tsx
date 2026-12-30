@@ -3,6 +3,7 @@ import {useMemo} from "react"
 import {
     DRIVE_CODE_EDIT_CAP,
     DRIVE_MARKDOWN_EDIT_CAP,
+    nameOf,
     resolveDriveFileKind,
     useDriveFileEditor,
 } from "@agenta/entities/drive"
@@ -11,7 +12,7 @@ import drivePreviewCatalog from "@agenta/i18n/catalogs/entityUi.drivePreview"
 import type {PaneMenuItem} from "@agenta/ui/pane"
 import dynamic from "next/dynamic"
 
-import {DriveReadOnlyText, useReadOnlyText} from "./DriveReadOnlyText"
+import {DriveReadOnlyText} from "./DriveReadOnlyText"
 import {
     type DriveBodyChrome,
     type DriveFileBodyProps,
@@ -23,6 +24,7 @@ import {NoPreview} from "./previews/NoPreview"
 import {isOverCap} from "./previews/previewCaps"
 import {PreviewLoadError} from "./previews/PreviewLoadError"
 import {LinesSkeleton} from "./previews/PreviewSkeleton"
+import {usePreviewText} from "./previews/usePreviewText"
 import {useRetryDriveFile} from "./previews/useRetryDriveFile"
 import {useDriveSaveToasts} from "./useDriveSaveToasts"
 
@@ -73,7 +75,7 @@ function ReadText({
     tooLargeToEdit = false,
 }: DriveTextFileProps & {tooLargeToEdit?: boolean}) {
     const t = useT(drivePreviewCatalog)
-    const source = useReadOnlyText(file)
+    const source = usePreviewText(file)
     const session = usePreviewCommentSession()
     const comment = session !== null && !source.failed && !tooLargeToEdit ? "on" : "off"
     const readOnlyReason = tooLargeToEdit ? t("entityUi.drivePreview.tooLargeToEdit") : null
@@ -114,7 +116,7 @@ function EditText({
             [menu, comment, saving, flush, discard],
         ),
     )
-    useDriveSaveToasts(editor, fileKey, file.path.split("/").pop() ?? file.path)
+    useDriveSaveToasts(editor, fileKey, nameOf(file.path))
     const onSave = () => void flush()
 
     if (failed) return <PreviewLoadError retry={retry} retrying={retrying} />

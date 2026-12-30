@@ -44,7 +44,7 @@ const Question = ({
     )
 }
 
-const Setting = ({current, canWrite = true}: {current: AppAccess; canWrite?: boolean}) => {
+const Setting = ({current, canWrite = true}: {current: AppAccess | null; canWrite?: boolean}) => {
     const [open, setOpen] = useState(true)
     return (
         <AccessSetting
@@ -67,6 +67,18 @@ export const ReadQuestion: Story = {
         <AppPane name={NAME}>
             <Question need="read" />
         </AppPane>
+    ),
+}
+
+/** The question covers the pane only: the field beside it stays usable. */
+export const QuestionBesideChat: Story = {
+    render: () => (
+        <div className="flex gap-4">
+            <textarea aria-label="Chat" className="w-72" />
+            <AppPane name={NAME}>
+                <Question need="read" />
+            </AppPane>
+        </div>
     ),
 }
 
@@ -102,6 +114,15 @@ export const SettingRead: Story = {
     render: () => (
         <AppPane name={NAME}>
             <Setting current="read" />
+        </AppPane>
+    ),
+}
+
+/** Never answered: nothing is chosen, and Save waits for a choice. */
+export const SettingNotSet: Story = {
+    render: () => (
+        <AppPane name={NAME}>
+            <Setting current={null} />
         </AppPane>
     ),
 }

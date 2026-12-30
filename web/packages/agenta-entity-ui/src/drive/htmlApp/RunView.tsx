@@ -1,12 +1,11 @@
 /** The running app in a sandboxed iframe, under at most one notice. */
-import {useCallback, useEffect, useRef, useState} from "react"
+import {useCallback, useRef, useState} from "react"
 
 import {PreviewCommentLayer} from "@agenta/editor/quote-selection"
 import {SANDBOX_FLAGS, type HtmlAppHost} from "@agenta/entities/drive"
 import {useT} from "@agenta/i18n"
 import driveAppCatalog from "@agenta/i18n/catalogs/entityUi.driveApp"
 import {usePaneLayout} from "@agenta/ui/pane"
-import {cn} from "@agenta/ui/ui"
 
 import {AppNotice, pickNotice} from "./AppNotice"
 import type {AssembleIo} from "./assemble"
@@ -40,8 +39,6 @@ export interface RunViewProps {
     title?: string
     /** Token resolver; defaults to {@link resolveHostKitTokens}. */
     resolveTokens?: () => Record<string, string>
-    /** Tab shown/hidden → `host.setVisible`. */
-    visible?: boolean
     /** Paths that changed underneath the app (from `useChangedHint`). */
     changedPaths?: string[]
     /** Called on Reload (the caller clears the changed hint). */
@@ -54,7 +51,6 @@ export interface RunViewProps {
     mountId?: string
     /** What the pane's header offers for this app, beside Reload and Back. */
     header?: HtmlAppHeader
-    className?: string
 }
 
 const NO_CHANGES: string[] = []
@@ -71,14 +67,12 @@ export function RunView({
     bridgeStub,
     title,
     resolveTokens = resolveHostKitTokens,
-    visible = true,
     changedPaths = NO_CHANGES,
     onReload,
     onNavigate,
     toDisplayPath = samePath,
     mountId,
     header = BARE_HEADER,
-    className,
 }: RunViewProps) {
     const t = useT(driveAppCatalog)
     const layout = usePaneLayout()
@@ -119,7 +113,6 @@ export function RunView({
         onReload?.()
     }, [startPage, onReload])
 
-    useEffect(() => host.setVisible(visible), [host, visible])
     useRootThemeChange(() => host.setTheme(resolveTokens()))
     useHtmlAppChrome({header, onReload: reload, onBack: back})
     const comments = useAppComments({
@@ -146,16 +139,14 @@ export function RunView({
     })
 
     return (
-        <div className={cn("flex min-h-0 flex-1 flex-col", className)}>
+        <div className="flex min-h-0 flex-1 flex-col">
             <AppNotice notice={notice} onReload={reload} />
             {doc === null ? (
                 <HtmlAppSkeleton />
             ) : stopped ? (
                 <div data-slot="run-stopped" className="min-h-0 flex-1" />
             ) : (
-                // No allow-same-origin: the app is an opaque origin and reaches the drive only over
-                // the port the host hands it on load. The srcdoc is the wrapper from
-                // `buildRunFrame`, which holds the app in a nested frame that cannot navigate out.
+                // No allow-same-origin: the app reaches the drive only over the host's port.
                 <div ref={rootRef} className="relative flex min-h-0 flex-1 flex-col">
                     <iframe
                         key={doc.version}

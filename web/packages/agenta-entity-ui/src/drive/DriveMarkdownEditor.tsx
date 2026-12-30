@@ -25,8 +25,7 @@ export function DriveMarkdownEditor({
     linkExists?: (path: string) => boolean
 }) {
     const {value, onChange: onDraftChange} = useDriveFileDraft(file.mount, file.path)
-    // The rich view re-serialises the file when it loads. Only text that follows the person's own
-    // input counts as an edit, so opening a file never saves it.
+    // The rich view rewrites the text on load: only what follows the person's input is an edit.
     const userInput = useRef(false)
     const markInput = useCallback(() => {
         userInput.current = true

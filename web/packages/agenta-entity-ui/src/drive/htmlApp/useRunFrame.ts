@@ -16,9 +16,7 @@ export function useRunFrame(host: HtmlAppHost) {
 
     useEffect(() => () => host.detach(), [host])
 
-    // The hello goes to "*" (the frame is an opaque origin), so a later load means someone else's
-    // document would get the bridge port. Each page we assemble gets a new iframe, so a second
-    // load on the same element is never ours.
+    // Each of our pages gets a new iframe: a second load is a stranger that must not get the port.
     const onLoad = useCallback(() => {
         const frame = frameRef.current
         if (!frame) return

@@ -41,12 +41,15 @@ export const QuoteSelectionLayer = ({
     rootRef,
     sessionId,
     touch,
+    replyOnSelect = false,
     NoteBox,
 }: {
     rootRef: React.RefObject<HTMLElement | null>
     /** Null outside a conversation: nothing to reply into, so the layer stays inert. */
     sessionId: string | null
     touch?: boolean
+    /** Selecting text opens its note at once. A touch screen keeps the Reply button. */
+    replyOnSelect?: boolean
     /** The box the note is written in; without one, the plain field. */
     NoteBox?: ComponentType<QuoteNoteBoxProps>
 }) => {
@@ -66,11 +69,12 @@ export const QuoteSelectionLayer = ({
     const {candidate, dismiss} = useQuoteSelection({
         rootRef,
         enabled: !!sessionId,
+        replyOnSelect: replyOnSelect && !hasCoarsePointer(),
         onReply: beginReply,
     })
 
     // The native selection is gone once the note takes focus; this keeps the span visible.
-    useDraftHighlight(draftRange)
+    useDraftHighlight(draftRange, replyOnSelect ? "comment" : "quote")
 
     // The note rides with its span as the pane scrolls.
     useEffect(() => {

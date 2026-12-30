@@ -41,8 +41,8 @@ export function useDriveUploads({
     openFolder: (path: string) => void
     stagedFiles?: DroppedFile[]
     onStagedChange?: (files: DroppedFile[]) => void
-    /** One file's write landed, at its presented path (see `useUploadReveal`). */
-    onUploaded: (path: string) => void
+    /** The writes of a batch landed, at their presented paths (see `useUploadReveal`). */
+    onUploaded: (paths: string[]) => void
     /** The folder takes no write. */
     onRefused: (folder: string) => void
 }) {

@@ -1,6 +1,5 @@
 import {useMemo} from "react"
 
-import {useDriveFileText} from "../driveFileSource"
 import type {DriveOpenFile} from "../openFile"
 import {previewTarget} from "../previewCommentMode"
 import {SheetFooter} from "../SheetGrid"
@@ -12,7 +11,7 @@ import {NoPreview} from "./NoPreview"
 import {PreviewLoadError} from "./PreviewLoadError"
 import {LinesSkeleton} from "./PreviewSkeleton"
 import {usePreviewChrome} from "./usePreviewChrome"
-import {useRetryDriveFile} from "./useRetryDriveFile"
+import {usePreviewText} from "./usePreviewText"
 
 const ROW_CAP = 500
 
@@ -35,14 +34,11 @@ const toWorkbook = (text: string, path: string): Workbook => {
 }
 
 export const CsvPreview = ({file}: {file: DriveOpenFile}) => {
-    const {data, isPending} = useDriveFileText(file.mount, file.path)
-    const {retry, retrying} = useRetryDriveFile(file.mount, file.path)
-    const text = typeof data === "string" ? data : null
+    const {text, failed, retry, retrying} = usePreviewText(file)
     const workbook = useMemo(
         () => (text === null ? null : toWorkbook(text, file.path)),
         [text, file.path],
     )
-    const failed = retrying || (!isPending && text === null)
     const empty = workbook !== null && workbook.sheets[0].rows.length === 0
     usePreviewChrome({commentable: !failed && !empty})
 

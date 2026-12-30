@@ -68,7 +68,7 @@ export async function fetchMountFileBlob({
  * closing the preview), so browsing N media files never pins N blobs. Deliberately keyed OUTSIDE
  * the content-key prefix: the drive revalidation must not re-download an actively-viewed video
  * on every finished turn — reopening refetches anyway since nothing is retained. */
-export const mountFileBlobQueryFamily = atomFamily(
+const mountFileBlobQueryFamily = atomFamily(
     ({mountId, path}: {mountId: string; path: string}) =>
         atomWithQuery<Blob | null>((get) => {
             const projectId = get(projectIdAtom) ?? ""
@@ -104,7 +104,7 @@ export function useMountFileObjectUrl(
 const THUMB_PX = 256
 
 /** A downscaled image: a small data URL, its drawn size, and the original's byte size. */
-export interface DriveImageThumb {
+interface DriveImageThumb {
     src: string
     width: number
     height: number

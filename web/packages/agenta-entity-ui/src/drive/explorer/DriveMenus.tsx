@@ -229,11 +229,11 @@ function NewRows({actions}: {actions: DriveNewActions}) {
     const t = useT(driveBrowserCatalog)
     return (
         <>
-            <DropdownMenuItem onSelect={() => actions.onNew("folder")}>
+            <DropdownMenuItem takesFocus onSelect={() => actions.onNew("folder")}>
                 <FolderPlusIcon aria-hidden />
                 {t("entityUi.driveBrowser.newFolder")}
             </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => actions.onNew("file")}>
+            <DropdownMenuItem takesFocus onSelect={() => actions.onNew("file")}>
                 <FilePlusIcon aria-hidden />
                 {t("entityUi.driveBrowser.newFile")}
             </DropdownMenuItem>
@@ -264,8 +264,6 @@ export function DriveNewMenu({
             label={t("entityUi.driveBrowser.new")}
             icon={<FilePlusIcon aria-hidden />}
             disabledReason={disabledReason}
-            // A name field or the file picker takes the focus.
-            keepFocus
         >
             <NewRows actions={actions} />
         </HeaderMenu>
@@ -276,13 +274,11 @@ function HeaderMenu({
     label,
     icon,
     disabledReason,
-    keepFocus = false,
     children,
 }: {
     label: string
     icon: ReactNode
     disabledReason?: string
-    keepFocus?: boolean
     children: ReactNode
 }) {
     const [open, setOpen] = useState(false)
@@ -296,14 +292,7 @@ function HeaderMenu({
                     </PaneIconButton>
                 </DropdownMenuTrigger>
             </span>
-            <DropdownMenuContent
-                align="end"
-                className="min-w-50"
-                onCloseAutoFocus={(event) => {
-                    const field = document.activeElement instanceof HTMLInputElement
-                    if (keepFocus && field) event.preventDefault()
-                }}
-            >
+            <DropdownMenuContent align="end" className="min-w-50">
                 {children}
             </DropdownMenuContent>
         </DropdownMenu>

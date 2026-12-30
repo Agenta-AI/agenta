@@ -2,7 +2,7 @@ import type {ReactNode} from "react"
 
 import {type DriveFileKind, resolveDriveFileKind} from "@agenta/entities/drive"
 
-import {DriveReadOnlyText, useReadOnlyText} from "./DriveReadOnlyText"
+import {DriveReadOnlyText} from "./DriveReadOnlyText"
 import type {DriveOpenFile} from "./openFile"
 import {CsvPreview} from "./previews/CsvPreview"
 import {ImagePreview} from "./previews/ImagePreview"
@@ -13,6 +13,7 @@ import {PdfPreview} from "./previews/PdfPreview"
 import {isOverCap} from "./previews/previewCaps"
 import {SpreadsheetPreview} from "./previews/SpreadsheetPreview"
 import {usePreviewChrome} from "./previews/usePreviewChrome"
+import {usePreviewText} from "./previews/usePreviewText"
 
 export interface DriveFilePreviewProps {
     file: DriveOpenFile
@@ -28,7 +29,7 @@ const StaticNoPreview = ({file, reason}: {file: DriveOpenFile; reason: NoPreview
 }
 
 const TextPreview = (props: DriveFilePreviewProps & {kind: DriveFileKind}) => {
-    const source = useReadOnlyText(props.file)
+    const source = usePreviewText(props.file)
     usePreviewChrome({commentable: !source.failed})
     return <DriveReadOnlyText {...props} source={source} />
 }

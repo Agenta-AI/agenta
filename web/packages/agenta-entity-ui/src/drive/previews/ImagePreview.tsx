@@ -1,19 +1,18 @@
 import {useLayoutEffect, useMemo, useRef, useState} from "react"
 
+import {nameOf} from "@agenta/entities/drive"
 import {useT} from "@agenta/i18n"
 import drivePreviewCatalog from "@agenta/i18n/catalogs/entityUi.drivePreview"
 import type {PaneAction} from "@agenta/ui/pane"
 import {MagnifyingGlassMinusIcon, MagnifyingGlassPlusIcon} from "@phosphor-icons/react"
 
-import {useDriveMediaSrc} from "../driveFileSource"
 import type {DriveOpenFile} from "../openFile"
 
 import {NoPreview} from "./NoPreview"
-import {isObjectUrl} from "./objectUrl"
 import {PreviewLoadError} from "./PreviewLoadError"
 import {BlockSkeleton} from "./PreviewSkeleton"
 import {usePreviewChrome} from "./usePreviewChrome"
-import {useRetryDriveFile} from "./useRetryDriveFile"
+import {usePreviewMedia} from "./usePreviewMedia"
 import {useUnfocusedKeys} from "./useUnfocusedKeys"
 
 const NO_ACTIONS: readonly PaneAction[] = []
@@ -21,17 +20,12 @@ const NO_ACTIONS: readonly PaneAction[] = []
 /** An image that fits the pane; zoomed, it has its full size and scrolls both ways. */
 export const ImagePreview = ({file}: {file: DriveOpenFile}) => {
     const t = useT(drivePreviewCatalog)
-    const media = useDriveMediaSrc(file.mount, file.path)
-    const {retry, retrying} = useRetryDriveFile(file.mount, file.path)
+    const {src, broken, failed, retry, retrying, onError} = usePreviewMedia(file)
     const [loadedSrc, setLoadedSrc] = useState<string | null>(null)
-    const [brokenSrc, setBrokenSrc] = useState<string | null>(null)
     const [zoomed, setZoomed] = useState(false)
     const stageRef = useRef<HTMLDivElement>(null)
 
-    const broken = brokenSrc !== null && brokenSrc === media.src
-    const failed = !broken && (retrying || media.failed)
-    const drawn = !broken && !failed
-    const loaded = media.src !== null && loadedSrc === media.src
+    const loaded = src !== null && loadedSrc === src
 
     const label = zoomed
         ? t("entityUi.drivePreview.zoomOut")
@@ -48,7 +42,7 @@ export const ImagePreview = ({file}: {file: DriveOpenFile}) => {
         ],
         [label, zoomed],
     )
-    usePreviewChrome({commentable: false, actions: drawn ? actions : NO_ACTIONS})
+    usePreviewChrome({commentable: false, actions: broken || failed ? NO_ACTIONS : actions})
     useUnfocusedKeys((key) => {
         if (key !== "Enter" || !loaded) return false
         setZoomed((on) => !on)
@@ -80,7 +74,7 @@ export const ImagePreview = ({file}: {file: DriveOpenFile}) => {
                     <BlockSkeleton shape="page" />
                 </div>
             )}
-            {media.src ? (
+            {src ? (
                 <button
                     type="button"
                     aria-label={label}
@@ -93,13 +87,10 @@ export const ImagePreview = ({file}: {file: DriveOpenFile}) => {
                 >
                     {/* An authenticated or object URL; next/image can optimize neither. */}
                     <img
-                        src={media.src}
-                        alt={file.path.split("/").pop() ?? file.path}
-                        onLoad={() => setLoadedSrc(media.src)}
-                        onError={() => {
-                            if (media.src && isObjectUrl(media.src)) setBrokenSrc(media.src)
-                            else media.onError()
-                        }}
+                        src={src}
+                        alt={nameOf(file.path)}
+                        onLoad={() => setLoadedSrc(src)}
+                        onError={onError}
                         className={
                             zoomed
                                 ? "max-w-none shrink-0"

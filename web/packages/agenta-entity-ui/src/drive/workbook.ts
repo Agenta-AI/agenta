@@ -3,10 +3,7 @@ import {read, SSF, utils, type CellObject, type WorkSheet} from "xlsx"
 
 import type {CellOrigin} from "./cellAddress"
 
-/**
- * A stored value with its formula if any, or the formula of a cell that has no stored value.
- * `raw` is the stored number when the display text differs from it (`25.6%` stores `0.256`).
- */
+/** A stored value, or the formula of a cell without one. `raw`: the number behind `25.6%`. */
 export type SheetCell =
     | {value: string; formula?: string; numeric?: true; raw?: string}
     | {formula: string}

@@ -14,7 +14,7 @@ const SPRING_MS = 700
 
 const anyFolder = () => true
 
-export const isFileDrag = (e: React.DragEvent): boolean =>
+const isFileDrag = (e: React.DragEvent): boolean =>
     Array.from(e.dataTransfer?.types ?? []).includes("Files")
 
 type DropHandlers = Pick<

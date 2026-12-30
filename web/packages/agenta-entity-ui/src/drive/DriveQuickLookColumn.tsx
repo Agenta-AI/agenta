@@ -1,6 +1,6 @@
 import type {ReactNode} from "react"
 
-import {type DriveFileKind, resolveDriveFileKind} from "@agenta/entities/drive"
+import {type DriveFileKind, nameOf, resolveDriveFileKind} from "@agenta/entities/drive"
 import {useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import drivePreviewCatalog from "@agenta/i18n/catalogs/entityUi.drivePreview"
@@ -124,7 +124,7 @@ export function DriveQuickLookColumn({file, onOpen}: {file: DriveOpenFile; onOpe
     const t = useT(drivePreviewCatalog, commonCatalog)
     const download = useDriveDownload(file.mount, file.path)
     const still = useReducedMotion()
-    const name = file.displayPath.split("/").pop() ?? file.displayPath
+    const name = nameOf(file.displayPath)
     return (
         <motion.aside
             aria-label={name}

@@ -174,13 +174,13 @@ function Explorer({
     // --- What the drive holds ---------------------------------------------------------------
     const writes = useDriveWrites(drive)
     // A finished upload can only be told from a hidden one against the listing below.
-    const reveal = useRef<(path: string) => void>(() => undefined)
+    const reveal = useRef<(paths: string[]) => void>(() => undefined)
     const {fresh, add: addFresh} = useFreshEntries(`${path}/${sort.key}/${sort.direction}`)
     const onUploaded = useCallback(
-        (at: string) => {
-            reveal.current(at)
-            addFresh(at)
-            setSelected(at)
+        (paths: string[]) => {
+            reveal.current(paths)
+            paths.forEach(addFresh)
+            setSelected(paths.at(-1) ?? null)
         },
         [addFresh, setSelected],
     )
@@ -759,8 +759,7 @@ function Explorer({
                 at={menu?.at ?? null}
                 onClose={() => setMenu(null)}
                 onClosed={() => {
-                    const inField = document.activeElement instanceof HTMLInputElement
-                    if (!inField && !deleteOpen) focusEntry(selected)
+                    if (!deleteOpen) focusEntry(selected)
                 }}
             >
                 {menuNode ? (

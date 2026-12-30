@@ -1,3 +1,5 @@
+import {nameOf} from "@agenta/entities/drive"
+
 import {useDriveObjectUrl} from "../driveFileSource"
 import type {DriveOpenFile} from "../openFile"
 
@@ -24,7 +26,7 @@ export const PdfPreview = ({file}: {file: DriveOpenFile}) => {
                 <embed
                     src={`${url}${VIEW}`}
                     type="application/pdf"
-                    title={file.path.split("/").pop()}
+                    title={nameOf(file.path)}
                     className="size-full"
                 />
             ) : (

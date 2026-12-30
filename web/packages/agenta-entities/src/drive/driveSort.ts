@@ -6,7 +6,7 @@ export const DRIVE_SORT_KEYS = ["name", "kind", "modified", "size"] as const
 export type DriveSortKey = (typeof DRIVE_SORT_KEYS)[number]
 
 /** "natural": A to Z, newest first, largest first. */
-export type DriveSortDirection = "natural" | "reversed"
+type DriveSortDirection = "natural" | "reversed"
 
 export interface DriveSort {
     key: DriveSortKey

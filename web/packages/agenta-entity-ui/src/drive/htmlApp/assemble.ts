@@ -5,11 +5,10 @@ import driveAppCatalog from "@agenta/i18n/catalogs/entityUi.driveApp"
 
 import {tokensToCss} from "./kit"
 
-// The messages land in the Run view's error strip; they read the language when pushed.
+// The messages read the language when they are pushed.
 const tNow = createT(driveAppCatalog)
 
-/** A URL the iframe would resolve against ITS OWN origin (external / absolute / anchor / data) —
- * we leave those alone. Only same-mount relative paths get inlined. */
+/** Not a path in the mount (another site, an anchor, data): it stays as it is. */
 export const isExternalUrl = (u: string): boolean =>
     /^[a-z][a-z0-9+.-]*:/i.test(u) || u.startsWith("//") || u.startsWith("#")
 
@@ -24,24 +23,14 @@ export const resolveRel = (dir: string, rel: string): string => {
     return out.join("/")
 }
 
-/** Folder of a mount-relative path (`""` for a root-level file). */
-export const dirOf = (path: string): string =>
-    path.includes("/") ? path.split("/").slice(0, -1).join("/") : ""
-
-/** `dir/name`, or just `name` at the root. */
-export const joinAppPath = (dir: string, name: string): string => (dir ? `${dir}/${name}` : name)
-
 /** True when `path` is `dir` itself or sits below it (`dir === ""` is the mount root: everything). */
 export const withinDir = (dir: string, path: string): boolean =>
     dir === "" || path === dir || path.startsWith(`${dir}/`)
 
 /** Largest asset folded into the document as a data URI. */
-export const INLINE_ASSET_CAP = 8 * 1024 * 1024
+const INLINE_ASSET_CAP = 8 * 1024 * 1024
 
-/**
- * How the assembler reaches the mount. Paths are mount-relative (already resolved against the
- * HTML file's folder). `null` in a context means "no mount" and skips every asset fetch.
- */
+/** How the assembler reads the mount, by mount-relative path. */
 export interface AssembleIo {
     /** Text of a file, or null when it cannot be read. */
     fetchText: (path: string) => Promise<string | null>
@@ -64,7 +53,7 @@ export const blobToDataUri = (blob: Blob | null): Promise<string | null> => {
 interface InlineOptions {
     /** App dir every reference must stay inside. */
     confine: string
-    /** Sink for references dropped by `confine`, surfaced in the Run tab's error strip. */
+    /** Sink for references dropped by `confine`, shown in the error banner. */
     errors?: string[]
 }
 
@@ -125,11 +114,7 @@ async function inlineAssets(
     )
 }
 
-// ---------------------------------------------------------------------------------------------
-// Run
-// ---------------------------------------------------------------------------------------------
-
-export interface RunContext {
+interface RunContext {
     /** App dir, mount-relative (`""` for the root). Scripts and assets resolve against it. */
     dir: string
     /** Mount access, or null when nothing but the entry text is reachable. */
@@ -140,27 +125,20 @@ export interface RunContext {
     kitCss: string | null
     /** The bridge stub source; defaults to `BRIDGE_STUB` (tests and stories may inject another). */
     bridgeStub?: string
-    /** Document title when the app has none (the manifest name, else the file name) — axe flags a
-     * missing `<title>`, and so does a missing `lang`; both are stamped only when absent. */
+    /** Document title when the app has none. */
     title?: string
 }
 
-export interface RunDocument {
+interface RunDocument {
     html: string
-    /** Human-readable notes about what the assembler had to drop (shown in the error strip). */
+    /** Human-readable notes about what the assembler had to drop (shown in the error banner). */
     errors: string[]
 }
 
 /** A script body can close its own tag when inlined; neutralise the terminator. */
 const escapeInlineScript = (text: string): string => text.replace(/<\/script/gi, "<\\/script")
 
-/**
- * The Run document: same-mount assets inlined, author scripts kept (same-folder `<script src>`
- * inlined through `io`, `https:` ones left for the browser to load under {@link RUN_CSP}, any other
- * scheme dropped with a note), then — at the top of `<head>`, in this
- * order — the CSP meta, the kit tokens, the kit CSS (when enabled) and the bridge stub, so the stub
- * runs before any author script. No nav interceptor: the stub posts `nav` over the port.
- */
+/** One document: the app's own files inlined, and our CSP, tokens, kit and stub before its scripts. */
 export async function assembleRunDocument(html: string, ctx: RunContext): Promise<RunDocument> {
     const errors: string[] = []
     try {
@@ -173,8 +151,7 @@ export async function assembleRunDocument(html: string, ctx: RunContext): Promis
             Array.from(doc.querySelectorAll<HTMLScriptElement>("script[src]")).map(
                 async (script) => {
                     const src = script.getAttribute("src") ?? ""
-                    // Remote scripts load as-is: RUN_CSP allows `https:`. Protocol-relative URLs
-                    // resolve against the host page, which is served over https.
+                    // RUN_CSP lets the browser load these; `//` takes the page's https.
                     if (/^https:\/\//i.test(src) || src.startsWith("//")) return
                     if (!src || isExternalUrl(src)) {
                         errors.push(
@@ -186,8 +163,7 @@ export async function assembleRunDocument(html: string, ctx: RunContext): Promis
                         return
                     }
                     const path = resolveRel(dir, src)
-                    // The grant is for this folder: a script that climbs out of it is refused
-                    // before it is fetched, never mind executed.
+                    // The grant is for this folder, so a script outside it is not even read.
                     if (!withinDir(dir, path)) {
                         errors.push(tNow("entityUi.driveApp.scriptOutside", {src}))
                         script.remove()

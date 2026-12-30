@@ -7,6 +7,7 @@ import {queryClientAtom} from "jotai-tanstack-query"
 import {type Mount} from "@agenta/entities/session"
 
 import {uploadMountFile} from "./driveMedia"
+import {joinPath} from "./driveTreeView"
 import {refreshMountListing} from "./driveWrites"
 import {type DroppedFile} from "./dropEntries"
 
@@ -51,7 +52,7 @@ export interface MountUploadItem {
 }
 
 /** Where an upload lands: the resolved mount (cwd or the folded agent-files mount) + folder. */
-export interface MountUploadTarget {
+interface MountUploadTarget {
     mount: Mount
     /** Mount-relative folder ("" = root) — the transport path. */
     destFolder: string
@@ -59,19 +60,15 @@ export interface MountUploadTarget {
     presentedFolder: string
 }
 
-export interface MountUpload {
+interface MountUpload {
     items: MountUploadItem[]
     upload: (files: DroppedFile[], target: MountUploadTarget) => void
     retry: (id: string) => void
     dismiss: (id: string) => void
 }
 
-/**
- * @param onUploaded called with the PRESENTED (drive-root-relative) path of each file whose write
- * landed — the hook drops its optimistic item at that moment, so this is the host's only chance to
- * account for a file the listing filters will hide (see {@link useUploadReveal}).
- */
-export function useMountUpload(onUploaded?: (path: string) => void): MountUpload {
+/** `onUploaded` gets the presented paths of a batch once its last file settled. */
+export function useMountUpload(onUploaded?: (paths: string[]) => void): MountUpload {
     const projectId = useAtomValue(projectIdAtom)
     const queryClient = useAtomValue(queryClientAtom)
     const [items, setItems] = useState<MountUploadItem[]>([])
@@ -85,6 +82,8 @@ export function useMountUpload(onUploaded?: (path: string) => void): MountUpload
     // A dropped folder can hold hundreds of files, so runs are gated: ids wait here until a slot frees.
     const waiting = useRef<string[]>([])
     const running = useRef(0)
+    /** Landed files of the running batch, by item id. */
+    const landed = useRef(new Map<string, string>())
     const pumpRef = useRef<() => void>(() => undefined)
 
     const patch = useCallback((id: string, state: MountUploadState) => {
@@ -95,6 +94,19 @@ export function useMountUpload(onUploaded?: (path: string) => void): MountUpload
         () => refreshMountListing(queryClient, projectId ?? ""),
         [queryClient, projectId],
     )
+
+    // One listing refresh for a batch: a refresh for each file would cancel the one before it.
+    const settle = useCallback(() => {
+        running.current = Math.max(0, running.current - 1)
+        pumpRef.current()
+        if (running.current > 0 || !landed.current.size) return
+        const batch = new Map(landed.current)
+        landed.current.clear()
+        void refreshListing().then(() =>
+            setItems((prev) => prev.filter((it) => !batch.has(it.id))),
+        )
+        onUploadedRef.current?.([...batch.values()])
+    }, [refreshListing])
 
     const run = useCallback(
         (id: string) => {
@@ -114,27 +126,17 @@ export function useMountUpload(onUploaded?: (path: string) => void): MountUpload
                 signal: controller.signal,
             })
                 .then(() => {
-                    running.current = Math.max(0, running.current - 1)
-                    pumpRef.current()
                     if (controller.signal.aborted) return
                     controllers.current.delete(id)
-                    // The tile stays ("Uploaded") until the listing carries the real file, so the
-                    // grid never shows a gap between the two.
+                    // The entry stays until the listing carries the real file.
                     patch(id, {kind: "done"})
                     sources.current.delete(id)
-                    void refreshListing().then(() =>
-                        setItems((prev) => prev.filter((it) => it.id !== id)),
-                    )
-                    const {presentedFolder} = src.target
-                    onUploadedRef.current?.(
-                        presentedFolder
-                            ? `${presentedFolder}/${src.dropped.relativePath}`
-                            : src.dropped.relativePath,
+                    landed.current.set(
+                        id,
+                        joinPath(src.target.presentedFolder, src.dropped.relativePath),
                     )
                 })
                 .catch((e: unknown) => {
-                    running.current = Math.max(0, running.current - 1)
-                    pumpRef.current()
                     if (controller.signal.aborted) return
                     controllers.current.delete(id)
                     patch(id, {
@@ -142,8 +144,9 @@ export function useMountUpload(onUploaded?: (path: string) => void): MountUpload
                         message: e instanceof Error ? e.message : "Upload failed",
                     })
                 })
+                .finally(settle)
         },
-        [projectId, patch, refreshListing],
+        [projectId, patch, settle],
     )
 
     // Start queued uploads up to the concurrency limit; ids dismissed while waiting are skipped.

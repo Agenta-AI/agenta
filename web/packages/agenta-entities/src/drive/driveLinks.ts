@@ -8,13 +8,13 @@
  */
 
 /** A URL the browser owns: a scheme, a protocol-relative host, or a same-page fragment. */
-export const isExternalDriveHref = (href: string): boolean =>
+const isExternalDriveHref = (href: string): boolean =>
     /^[a-z][a-z0-9+.-]*:/i.test(href) ||
     href.replace(/\\/g, "/").startsWith("//") ||
     href.startsWith("#")
 
 /** Resolve a relative path against a folder, folding `.` and `..` (never above the root). */
-export const resolveRelativePath = (dir: string, rel: string): string => {
+const resolveRelativePath = (dir: string, rel: string): string => {
     const out: string[] = []
     for (const seg of (dir ? dir.split("/") : []).concat(rel.split("/"))) {
         if (seg === "" || seg === ".") continue
@@ -41,7 +41,7 @@ const linkTarget = (href: string | null | undefined): string | null => {
 
 /** One reading of a link: the path it names, and the folder its first segment lands in (`head`),
  * which a lazily loaded tree knows even when the leaf isn't loaded yet. */
-export interface DriveLinkCandidate {
+interface DriveLinkCandidate {
     path: string
     head: string
 }
@@ -54,7 +54,7 @@ export interface DriveLinkCandidate {
  * `agent-files/`). An explicit `./` or `../` is the first; a leading `/` is the root; a bare path
  * is either, so both come back and the caller picks the one it knows.
  */
-export const driveLinkCandidates = (
+const driveLinkCandidates = (
     href: string | null | undefined,
     fromPath: string,
 ): DriveLinkCandidate[] => {
