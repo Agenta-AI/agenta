@@ -2764,7 +2764,7 @@ class ChannelsService:
         if len(matching) > 1 and event.kind is not ChannelEventKind.ACTION:
             # typed text fits each of them: the newest one that is still open
             for thread in matching:
-                if await self._was_open_or_drop_orphan(
+                if await self._was_open_since(
                     project_id=project_id, thread=thread, moment=event.written_at
                 ):
                     asked = thread
@@ -2789,19 +2789,27 @@ class ChannelsService:
         for thread in await self.channels_dao.fetch_threads_with_choice_since(
             project_id=project_id, space=space, since=event.written_at
         ):
-            if (
-                thread.id != asked.id
-                and (
-                    space.kind is ChannelSpaceKind.PRIVATE
-                    or thread.external_key == asked.external_key
-                    # one conversation for each message: the row has that message's key
-                    or _thread_key(capabilities, thread.data.external_locator)
-                    == asked.external_key
+            is_other_here = thread.id != asked.id and (
+                space.kind is ChannelSpaceKind.PRIVATE
+                or thread.external_key == asked.external_key
+                # one conversation for each message: the row has that message's key
+                or _thread_key(capabilities, thread.data.external_locator)
+                == asked.external_key
+            )
+            if not is_other_here:
+                continue
+            was_open = await self._was_open_since(
+                project_id=project_id, thread=thread, moment=event.written_at
+            )
+            if was_open is None:
+                # In doubt it was open. The leftover goes, so the next text is clear.
+                await self.set_pending_choice(
+                    project_id=project_id,
+                    thread_id=thread.id,
+                    pending_choice=None,
+                    expected_interaction_id=thread.data.pending_choice.interaction_id,
                 )
-                and await self._was_open_or_drop_orphan(
-                    project_id=project_id, thread=thread, moment=event.written_at
-                )
-            ):
+            if was_open is not False:
                 return True
         return False
 
@@ -2824,16 +2832,16 @@ class ChannelsService:
         receipt = (card.data.external_locator if card and card.data else None) or {}
         return str(receipt.get("message_id")) == quoted
 
-    async def _was_open_or_drop_orphan(
+    async def _was_open_since(
         self,
         *,
         project_id: UUID,
         thread: ChannelThread,
         moment: Optional[datetime],
-    ) -> bool:
+    ) -> Optional[bool]:
         """Did this thread have an open question at `moment` or later? A thread
-        keeps an approval that was answered in Agenta, so its session is asked. An
-        approval whose session was deleted counts once, and is cleared here."""
+        keeps an approval that was answered in Agenta, so its session is asked. None
+        when that session was deleted: nobody knows when the question ended."""
         if moment is None or (
             thread.updated_at is not None and thread.updated_at >= moment
         ):
@@ -2849,14 +2857,7 @@ class ChannelsService:
                 interaction_id=UUID(pending_choice.interaction_id),
             )
         except InteractionNotFound:
-            # Nobody knows when it was deleted, so in doubt it was open.
-            await self.set_pending_choice(
-                project_id=project_id,
-                thread_id=thread.id,
-                pending_choice=None,
-                expected_interaction_id=pending_choice.interaction_id,
-            )
-            return True
+            return None
         return (
             interaction.status is SessionInteractionStatus.pending
             or interaction.updated_at is None

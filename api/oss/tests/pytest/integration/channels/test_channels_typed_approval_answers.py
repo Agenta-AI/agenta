@@ -8,6 +8,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
+from sqlalchemy import text
 
 from oss.src.core.channels.adapters.agenta.capabilities import (
     fetch_agenta_capabilities,
@@ -221,10 +222,10 @@ class Chat:
         )
         return event.id
 
-    async def other_connection(self):
+    async def other_connection(self, *, project_id=None):
         connection = ChannelConnectionDBE(
             id=uuid.uuid4(),
-            project_id=self.project["project_id"],
+            project_id=project_id or self.project["project_id"],
             slug=f"second-{uuid.uuid4().hex[:8]}",
             channel="slack",
             external_key=uuid.uuid4(),
@@ -527,8 +528,8 @@ async def test_typed_text_answers_nothing_while_two_agents_wait(channels_scope):
     chat.thread_id = await chat.second_agent_thread()
     second = await chat.ask()
 
-    for text in ("Approve", "1"):
-        await chat.process(await chat.receive(text))
+    for typed in ("Approve", "1"):
+        await chat.process(await chat.receive(typed))
     assert (chat.answers, chat.turns) == ([], [])
 
     # a click names its card, also the older one
@@ -632,7 +633,10 @@ async def test_another_agents_card_in_the_same_thread_counts_wherever_it_is_stor
     assert chat.answers == [(first, True)]
 
 
-async def test_a_request_left_on_a_removed_connection_blocks_nothing(channels_scope):
+@pytest.mark.parametrize("how", ["archived", "switched off"])
+async def test_a_request_left_on_a_removed_connection_blocks_nothing(
+    channels_scope, how
+):
     chat = await Chat(channels_scope, kind=ChannelSpaceKind.TOPIC).start()
     request = await chat.ask()
     first_thread = chat.thread_id
@@ -640,9 +644,12 @@ async def test_a_request_left_on_a_removed_connection_blocks_nothing(channels_sc
     chat.thread_id = await chat.second_agent_thread(connection_id=other)
     await chat.ask()
     before = await chat.receive("Approve")
-    await chat.dao.archive_connection(
-        **chat.project, user_id=channels_scope["user_id"], connection_id=other
-    )
+    if how == "archived":
+        await chat.dao.archive_connection(
+            **chat.project, user_id=channels_scope["user_id"], connection_id=other
+        )
+    else:
+        await chat.service.deactivate_connection(**chat.project, connection_id=other)
 
     # both waited when the person wrote this
     chat.thread_id = first_thread
@@ -651,6 +658,69 @@ async def test_a_request_left_on_a_removed_connection_blocks_nothing(channels_sc
 
     await chat.process(await chat.receive("Approve"))
     assert chat.answers == [(request, True)]
+
+
+async def test_a_request_of_another_project_is_never_read(channels_scope):
+    """The same channel, thread and time in two projects."""
+    chat = await Chat(channels_scope, kind=ChannelSpaceKind.TOPIC).start()
+    request = await chat.ask()
+    [thread] = await chat.dao.query_threads(**chat.project)
+    space = await chat.dao.fetch_space(**chat.project, space_id=chat.space_id)
+    other_project = uuid.uuid4()
+    async with chat.dao.engine.session() as session:
+        await session.execute(
+            text(
+                "INSERT INTO projects "
+                "(id, project_name, workspace_id, organization_id) "
+                "SELECT :other, 'other', workspace_id, organization_id "
+                "FROM projects WHERE id = :project_id"
+            ),
+            {"other": other_project, **chat.project},
+        )
+        await session.commit()
+    try:
+        connection_id = await chat.other_connection(project_id=other_project)
+        other_space = await chat.dao.create_space(
+            project_id=other_project,
+            user_id=channels_scope["user_id"],
+            space=ChannelSpaceCreate(
+                connection_id=connection_id,
+                kind=space.kind,
+                external_key=space.external_key,
+                data=space.data,
+            ),
+        )
+        other_thread = await chat.dao.create_thread(
+            project_id=other_project,
+            user_id=None,
+            thread=ChannelThreadCreate(
+                space_id=other_space.id,
+                agent_id=uuid.uuid4(),
+                external_key=thread.external_key,
+                session_id=str(uuid.uuid4()),
+                data=thread.data,
+            ),
+        )
+
+        rows = await chat.dao.fetch_threads_with_choice_since(
+            **chat.project, space=space, since=datetime.now(timezone.utc)
+        )
+        assert [row.id for row in rows] == [thread.id]
+        rows = await chat.dao.fetch_threads_with_choice_since(
+            project_id=other_project,
+            space=other_space,
+            since=datetime.now(timezone.utc),
+        )
+        assert [row.id for row in rows] == [other_thread.id]
+
+        await chat.process(await chat.receive("Approve"))
+        assert chat.answers == [(request, True)]
+    finally:
+        async with chat.dao.engine.session() as session:
+            await session.execute(
+                text("DELETE FROM projects WHERE id = :id"), {"id": other_project}
+            )
+            await session.commit()
 
 
 async def test_a_reply_answers_only_the_card_it_quotes(channels_scope):
@@ -693,14 +763,19 @@ async def test_a_late_stamp_never_brings_back_an_answered_or_replaced_card(
     assert await chat.open_request() == current
 
 
-async def test_text_is_unclear_once_when_the_other_session_was_deleted(channels_scope):
+@pytest.mark.parametrize("deleted", ["older", "newer"])
+async def test_text_is_unclear_once_when_the_other_session_was_deleted(
+    channels_scope, deleted
+):
     chat = await Chat(channels_scope).start()
-    await chat.ask()
+    requests = {"older": await chat.ask()}
     chat.thread_id = await chat.second_agent_thread()
-    second = await chat.ask()
+    requests["newer"] = await chat.ask()
+    del requests[deleted]
+    [left] = requests.values()
     chat.service.interactions_service = _Interactions(
         {
-            second: SimpleNamespace(
+            left: SimpleNamespace(
                 status=SessionInteractionStatus.pending, updated_at=None
             )
         }
@@ -709,7 +784,7 @@ async def test_text_is_unclear_once_when_the_other_session_was_deleted(channels_
     assert (chat.answers, chat.turns) == ([], [])
 
     await chat.process(await chat.receive("Approve"))
-    assert chat.answers == [(second, True)]
+    assert chat.answers == [(left, True)]
 
 
 async def test_the_newest_request_was_answered_in_agenta(channels_scope):

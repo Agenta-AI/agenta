@@ -219,6 +219,7 @@ class ChannelsDAO(ChannelsDAOInterface):
                 #
                 connection=connection,
             )
+            connection_dbe.updated_at = func.clock_timestamp()
 
             await session.commit()
 
