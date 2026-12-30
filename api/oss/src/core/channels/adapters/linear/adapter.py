@@ -155,7 +155,7 @@ class LinearAdapter(ChannelAdapterInterface):
 
         credentials = credentials or {}
         is_stored = connection.external_key is not None
-        if is_stored and not credentials.get("client_secret"):
+        if is_stored and "client_secret" not in credentials:
             _required_value(credentials, "signing_secret")
             return {}
         client_id = _required(connection, "client_id")

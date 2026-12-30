@@ -5,7 +5,7 @@ real external-key composition, as in production."""
 import json
 
 import pytest
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.testclient import TestClient
 
 from oss.src.apis.fastapi.channels.ingress import ChannelsIngressRouter
@@ -119,22 +119,58 @@ def test_an_event_that_is_not_for_the_agent_is_accepted_and_not_stored(client, s
     assert service.recorded == []
 
 
-@pytest.mark.parametrize("registered, status_code", [(True, 413), (False, 404)])
-def test_a_body_that_is_too_large_is_refused(service, adapter, registered, status_code):
-    adapters = {"linear": adapter} if registered else {}
-    app = FastAPI()
-    app.include_router(
-        ChannelsIngressRouter(
-            channels_service=service,
-            adapter_registry=ChannelAdapterRegistry(adapters=adapters),
-        ).router,
-        prefix="/channels",
+def _router(service, **adapters):
+    return ChannelsIngressRouter(
+        channels_service=service,
+        adapter_registry=ChannelAdapterRegistry(adapters=adapters),
     )
-    body = b"x" * (5 * 1024 * 1024 + 1)
 
-    response = TestClient(app).post("/channels/linear/events/", content=body)
 
-    assert response.status_code == status_code
+def _request(receive, **headers):
+    return Request(
+        {
+            "type": "http",
+            "method": "POST",
+            "path": "/channels/linear/events/",
+            "headers": [(k.encode(), v.encode()) for k, v in headers.items()],
+        },
+        receive,
+    )
+
+
+async def _never_read():
+    raise AssertionError("the body was read")
+
+
+async def test_the_body_is_not_read_while_linear_is_off(service):
+    with pytest.raises(HTTPException) as refused:
+        await _router(service).ingest_linear_event(_request(_never_read))
+
+    assert refused.value.status_code == 404
+
+
+async def test_a_body_that_says_it_is_too_large_is_not_read(service, adapter):
+    request = _request(_never_read, **{"content-length": str(5 * 1024 * 1024 + 1)})
+
+    response = await _router(service, linear=adapter).ingest_linear_event(request)
+
+    assert response.status_code == 413
+
+
+async def test_a_streamed_body_is_read_only_up_to_the_limit(service, adapter):
+    chunks = []
+
+    async def receive():
+        chunks.append(1)
+        return {"type": "http.request", "body": b"x" * 1024 * 1024, "more_body": True}
+
+    response = await _router(service, linear=adapter).ingest_linear_event(
+        _request(receive)
+    )
+
+    assert response.status_code == 413
+    assert len(chunks) == 6
+    assert service.recorded == []
 
 
 def test_the_stored_event_keeps_no_email_of_the_sender(client, service):

@@ -233,15 +233,15 @@ async def test_a_new_secret_of_another_app_is_refused(adapter, key):
     )
 
 
-async def test_a_blank_signing_secret_is_refused_for_a_stored_connection(
-    adapter, linear
+@pytest.mark.parametrize("blank", ["", "  "])
+@pytest.mark.parametrize("field", ["client_secret", "signing_secret"])
+async def test_a_blank_secret_is_refused_for_a_stored_connection(
+    adapter, linear, field, blank
 ):
+    credentials = {"client_secret": "new", "signing_secret": "new", field: blank}
+
     with pytest.raises(ChannelConnectionIncomplete):
-        await _verify(
-            adapter,
-            credentials={"client_secret": "new", "signing_secret": "  "},
-            stored=True,
-        )
+        await _verify(adapter, credentials=credentials, stored=True)
 
     assert linear.token_requests == []
 
